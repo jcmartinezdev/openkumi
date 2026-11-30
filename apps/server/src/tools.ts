@@ -571,10 +571,15 @@ const runsAt = {
   days: {
     type: 'array',
     items: { type: 'string', enum: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] },
-    description: 'With time: the days of the week to run on. Omit for every day.',
+    description: 'With time, or with between: the days of the week to run on. Omit for every day.',
   },
   // automations.ts may not have loaded yet when this does (they reach each other through agent.ts), so its MIN_INTERVAL is written out.
   every_minutes: { type: 'number', description: 'Run again and again, this many minutes apart (at least 5)' },
+  between: str(
+    'With every_minutes: run only between these two local times of day, "HH:MM-HH:MM" in 24-hour time, the second later the same day. ' +
+      'It then runs at the first, and every_minutes apart up to the second: "07:00-21:00" every 360 minutes is 07:00, 13:00 and 19:00, ' +
+      'each day or on the given days, and never at night. Left out on update_automation, the hours it has stay; "none" takes them away.',
+  ),
 }
 
 // Or when something changes (a watch), or when one of the bot's apps calls (a hook), in place of a time.
@@ -627,7 +632,7 @@ const automationTools: Tool[] = [
       'Make an automation: a prompt you will be given at a set time, again and again, whenever something you watch ' +
       'changes, or when one of your apps calls. Each run happens in the background, in a thread of its own that sees nothing of this conversation, so ' +
       'the prompt must be self-contained; what came of it is passed to your conversation with the user. Give exactly ' +
-      'one of at, in_minutes, time (with days if not every day), every_minutes, watch or hook. Times are the user\'s local time.',
+      'one of at, in_minutes, time (with days if not every day), every_minutes (with between to keep to some hours), watch or hook. Times are the user\'s local time.',
     parameters: params(
       {
         title: str('A short name, e.g. "Morning news brief"'),
@@ -655,7 +660,7 @@ const automationTools: Tool[] = [
     name: 'update_automation',
     description:
       'Change an automation you made (the main assistant can change any): its name, its prompt, what starts it, the model it runs on ' +
-      'or whether it tells the user only when there\'s news, or pause or resume it. Giving one of at, in_minutes, time, every_minutes, watch or hook replaces what starts it.',
+      'or whether it tells the user only when there\'s news, or pause or resume it. Giving one of at, in_minutes, time, every_minutes, watch or hook replaces what starts it; between alone changes only the hours of one that repeats.',
     parameters: params(
       {
         id: str('The automation id, from list_automations'),

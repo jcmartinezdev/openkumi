@@ -1,7 +1,7 @@
 // Automations in words, the same in every app: what starts one, when it runs next, and how its
 // runs and its watch's looks went.
 import { useEffect, useRef, useState } from 'react'
-import type { Automation, Schedule, Thread, Trigger, Watch, WatchCheck } from '@openkumi/shared'
+import type { Automation, Between, Schedule, Thread, Trigger, Watch, WatchCheck } from '@openkumi/shared'
 import { api, useStore } from './store'
 
 export const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
@@ -34,16 +34,72 @@ const every = (minutes: number) => {
   return Number.isInteger(hours) ? (hours === 1 ? 'every hour' : `every ${hours} hours`) : `every ${minutes} minutes`
 }
 
+/** Days of the week in a few words: "Every day", "Weekdays", "Mon, Wed, Fri". */
+function daysLabel(days: number[]): string {
+  const list = days.join()
+  return !days.length ? 'Every day' : list === '1,2,3,4,5' ? 'Weekdays' : list === '0,6' ? 'Weekends' : WEEK.filter((d) => days.includes(d)).map((d) => DAY_SHORT[d]).join(', ')
+}
+
 /**
- * When an automation runs, e.g. "Weekdays at 08:00". A time of day is kept in the time zone of the
- * computer running OpenKumi; `zone` names it when it is not this device's.
+ * When an automation runs, e.g. "Weekdays at 08:00", "Every 6 hours, 07:00–21:00", "Weekdays,
+ * every 30 minutes, 09:00–18:00". A time of day is kept in the time zone of the computer running
+ * OpenKumi; `zone` names it when it is not this device's.
  */
 export function scheduleLabel(s: Schedule, zone?: string): string {
   if (s.type === 'once') return `Once, ${moment(s.at)}`
-  if (s.type === 'interval') return upper(every(s.minutes))
-  const days = s.days.join()
-  const on = !s.days.length ? 'Every day' : days === '1,2,3,4,5' ? 'Weekdays' : days === '0,6' ? 'Weekends' : WEEK.filter((d) => s.days.includes(d)).map((d) => DAY_SHORT[d]).join(', ')
-  return `${on} at ${s.time}${zone && zone !== localZone() ? ` (${zone})` : ''}`
+  const elsewhere = zone && zone !== localZone() ? ` (${zone})` : ''
+  if (s.type === 'daily') return `${daysLabel(s.days)} at ${s.time}${elsewhere}`
+  if (!s.between) return upper(every(s.minutes))
+  const { from, until, days } = s.between
+  return `${days.length ? `${daysLabel(days)}, ${every(s.minutes)}` : upper(every(s.minutes))}, ${from}–${until}${elsewhere}`
+}
+
+/** The shortest time, in minutes, between two runs of an automation that repeats, as the server has it. */
+const MIN_INTERVAL = 5
+
+const minuteOf = (time: string) => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(time)
+  return m ? Number(m[1]) * 60 + Number(m[2]) : NaN
+}
+
+/**
+ * The times of day an automation that repeats every `minutes` runs at within its hours, as the
+ * server works them out: the first hour, then every `minutes` up to the second, that one too.
+ */
+export function timesBetween(minutes: number, between: Between): string[] {
+  const times: string[] = []
+  // Whole minutes, as the server keeps them; while what is typed is too often for it, there are none.
+  const every = Math.round(minutes)
+  if (!(every >= MIN_INTERVAL)) return times
+  for (let t = minuteOf(between.from), until = minuteOf(between.until); t <= until; t += every) times.push(`${pad(Math.floor(t / 60))}:${pad(t % 60)}`)
+  return times
+}
+
+/** What is wrong with hours to keep to, as the server would refuse them, or null when nothing is. */
+export function hoursTrouble(minutes: number, between: Between): string | null {
+  const [from, until] = [minuteOf(between.from), minuteOf(between.until)]
+  if (!(Math.round(minutes) >= MIN_INTERVAL)) return `It can repeat at most every ${MIN_INTERVAL} minutes.`
+  if (Number.isNaN(from) || Number.isNaN(until)) return 'Give both times.'
+  if (until <= from) return `It has to end after it starts, on the same day: ${between.until} is not after ${between.from}.`
+  if (Math.round(minutes) > until - from) return `${upper(every(minutes))} does not fit between ${between.from} and ${between.until}: it would run only at ${between.from}. For one run a day, run it at a time of day instead.`
+  return null
+}
+
+const listed = (items: string[]) => (items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}` : items[0])
+
+/**
+ * When an automation kept to hours runs, for its form: "Runs at 07:00, 13:00 and 19:00", or when
+ * there are too many to list, "Runs 19 times, from 09:00 to 18:00".
+ */
+export function hoursLabel(minutes: number, between: Between): string {
+  const times = timesBetween(minutes, between)
+  return !times.length ? '' : times.length <= 8 ? `Runs at ${listed(times)}` : `Runs ${times.length} times, from ${times[0]} to ${times.at(-1)}`
+}
+
+/** The days an automation kept to hours runs on, after its times: "every day", "on weekdays", "on Mon, Wed and Fri". */
+export function hoursDays(days: number[]): string {
+  const list = days.join()
+  return !days.length ? 'every day' : list === '1,2,3,4,5' ? 'on weekdays' : list === '0,6' ? 'at weekends' : `on ${listed(WEEK.filter((d) => days.includes(d)).map((d) => DAY_SHORT[d]))}`
 }
 
 /** What a watch looks at, in full: the app and its tool, or the page's address. */

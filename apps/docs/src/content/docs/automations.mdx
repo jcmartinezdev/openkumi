@@ -49,10 +49,24 @@ automation's model is switched off or no longer signed in, its runs fail and the
 Once (at a date and time), at a time of day (every day, or on chosen days), or every so often
 (every 5 minutes at most).
 
+Every so often can be kept to some hours of the day, with **Only between**: every 6 hours between
+07:00 and 21:00 runs at 07:00, 13:00 and 19:00, every day or on the days chosen, and not at night.
+Its runs are counted from the first of the two times, not from when it was turned on, and a run
+that falls on the second still happens. The hours end later the same day than they start (they
+cannot go past midnight), and have room for two runs at least: for one run a day, use a time of
+day. Ask a bot for it in the same words ("every 30 minutes on weekdays, between 9 and 6").
+
+<Aside type="tip" title="Keep it to its hours, not to a rule in its prompt">
+  An automation told in its prompt to do nothing at night still starts a run at night, and the
+  model it runs on is paid for that run. Kept to its hours, it does not run at all then.
+</Aside>
+
 Times of day keep to the time zone of the computer running OpenKumi, also across a change of the
 clocks. When that computer was asleep or off, a run at a time of day that is more than ten minutes
-late is marked as missed and the next one is awaited. An automation that runs once, or every so
-often, runs as soon as it can.
+late is marked as missed and the next one is awaited. One kept to hours of the day runs late, once,
+when the computer wakes within its hours, and then keeps to its times again; when it wakes after
+them, the run is marked as missed and the next start is awaited. An automation that runs once, or
+every so often at all hours, runs as soon as it can.
 
 ### A watch
 

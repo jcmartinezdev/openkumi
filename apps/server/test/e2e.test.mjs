@@ -1901,6 +1901,69 @@ test('automations: run by hand, paused and resumed, checked, and quiet when ther
   assert.ok(!(await api('GET', '/api/automations')).some((t) => t.id === hourly.id))
 })
 
+test('automations: every so often between two times, from the apps and from bots', async () => {
+  // Hours that take in the whole day, so that when the test runs makes no difference.
+  const allDay = { from: '00:00', until: '23:00', days: [] }
+  const hourly = (between) => ({ kind: 'time', schedule: { type: 'interval', minutes: 60, ...(between === undefined ? {} : { between }) } })
+  assert.equal((await api('GET', '/api/state')).about.hours, true, 'the apps are told hours are kept')
+
+  // Runs are counted from the first hour, not from now: on the hour.
+  const made = await api('POST', '/api/automations', { botId: bot.id, title: 'Hours', prompt: 'x', trigger: hourly({ ...allDay, from: '0:00', days: [0, 1, 2, 3, 4, 5, 6] }) })
+  assert.deepEqual(made.trigger, hourly(allDay), 'cleaned: all seven days is every day')
+  assert.equal(new Date(made.nextRunAt).getMinutes(), 0)
+  assert.ok(made.nextRunAt > Date.now() && made.nextRunAt <= Date.now() + 3_600_000)
+
+  // An app from before there were hours sends an interval without them, and they stay; null takes them away.
+  const renamed = await api('PATCH', `/api/automations/${made.id}`, { title: 'Hours renamed' })
+  assert.deepEqual([renamed.trigger, renamed.nextRunAt], [made.trigger, made.nextRunAt])
+  const older = await api('PATCH', `/api/automations/${made.id}`, { trigger: { kind: 'time', schedule: { type: 'interval', minutes: 120 } } })
+  assert.deepEqual(older.trigger, { kind: 'time', schedule: { type: 'interval', minutes: 120, between: allDay } })
+  const same = await api('PATCH', `/api/automations/${made.id}`, { trigger: { kind: 'time', schedule: { type: 'interval', minutes: 120 } } })
+  assert.equal(same.nextRunAt, older.nextRunAt, 'the same schedule again keeps its next run')
+  const none = await api('PATCH', `/api/automations/${made.id}`, { trigger: hourly(null) })
+  assert.deepEqual(none.trigger, hourly())
+  assert.ok(Math.abs(none.nextRunAt - (Date.now() + 3_600_000)) < 5000, 'without hours, counted from now, as before')
+  // Moved to a time of day and back, it has none to keep.
+  await api('PATCH', `/api/automations/${made.id}`, { trigger: { kind: 'time', schedule: { type: 'daily', time: '08:00', days: [] } } })
+  assert.deepEqual((await api('PATCH', `/api/automations/${made.id}`, { trigger: hourly() })).trigger, hourly())
+
+  const refused = async (between, minutes = 60) => {
+    const res = await fetch(`${BASE}/api/automations`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...auth() }, body: JSON.stringify({ botId: bot.id, title: 'X', prompt: 'x', trigger: { kind: 'time', schedule: { type: 'interval', minutes, between } } }) })
+    return [res.status, (await res.json()).error]
+  }
+  assert.deepEqual(await refused({ from: '22:00', until: '06:30', days: [] }), [400, 'The hours to run between have to end later the same day than they start: 06:30 is not after 22:00. They cannot go past midnight.'])
+  assert.deepEqual(await refused({ from: '07:00', until: '12:00', days: [] }, 480), [400, 'Every 8 hours does not fit between 07:00 and 12:00: it would run only at 07:00. Make it more often, or the hours longer, or have it run at a time of day instead.'])
+  assert.equal((await refused({ from: '7', until: '12:00', days: [] }))[0], 400)
+  await api('DELETE', `/api/automations/${made.id}`)
+
+  // Bots give the hours with every_minutes, and are shown them.
+  await api('PATCH', `/api/bots/${bot.id}`, { provider: 'mock' })
+  const set = await tool('create_automation', { title: 'School check', prompt: 'Check the school app.', every_minutes: 360, between: '07:00-21:00', days: ['mon', 'tue', 'wed', 'thu', 'fri'] })
+  assert.match(set, /"runs": "every 6 hours from 07:00 to 21:00 on weekdays, so at 07:00, 13:00 and 19:00"/)
+  const school = (await api('GET', '/api/automations')).find((t) => t.title === 'School check')
+  assert.deepEqual(school.trigger, { kind: 'time', schedule: { type: 'interval', minutes: 360, between: { from: '07:00', until: '21:00', days: [1, 2, 3, 4, 5] } } })
+  assert.ok([7, 13, 19].includes(new Date(school.nextRunAt).getHours()))
+  const listed = JSON.parse((await tool('list_automations', {})).replace(/^Tool result: /, '')).automations.find((t) => t.id === school.id)
+  assert.equal(listed.runs, 'every 6 hours from 07:00 to 21:00 on weekdays, so at 07:00, 13:00 and 19:00')
+  // How often alone keeps the hours; hours alone keep how often and the days, unless days are given; "none" takes them away.
+  assert.match(await tool('update_automation', { id: school.id, every_minutes: 240 }), /"runs": "every 4 hours from 07:00 to 21:00 on weekdays, so at 07:00, 11:00, 15:00 and 19:00"/)
+  assert.match(await tool('update_automation', { id: school.id, between: '08:00 to 20:00' }), /"runs": "every 4 hours from 08:00 to 20:00 on weekdays, so at 08:00, 12:00, 16:00 and 20:00"/)
+  assert.match(await tool('update_automation', { id: school.id, between: '08:00-20:00', days: [] }), /"runs": "every 4 hours from 08:00 to 20:00, so at 08:00, 12:00, 16:00 and 20:00"/)
+  assert.match(await tool('update_automation', { id: school.id, every_minutes: 30, between: '09:00–18:00', days: ['sat', 'sun'] }), /"runs": "every 30 minutes from 09:00 to 18:00 at weekends, so 19 times a day, the last at 18:00"/)
+  assert.match(await tool('update_automation', { id: school.id, between: 'none' }), /"runs": "every 30 minutes",/)
+  // What does not go together is said.
+  assert.match(await tool('create_automation', { title: 'X', prompt: 'x', time: '08:00', between: '07:00-21:00' }), /^Error: between goes with every_minutes: how often it repeats within those hours\. For set times of day, give time alone\./)
+  assert.match(await tool('create_automation', { title: 'X', prompt: 'x', between: '07:00-21:00' }), /^Error: between goes with every_minutes/)
+  assert.match(await tool('create_automation', { title: 'X', prompt: 'x', every_minutes: 60, days: ['mon'] }), /^Error: days goes with time, or with between/)
+  assert.match(await tool('create_automation', { title: 'X', prompt: 'x', every_minutes: 60, between: 'mornings' }), /^Error: between is two local times of day, "HH:MM-HH:MM"/)
+  assert.match(await tool('create_automation', { title: 'X', prompt: 'x', every_minutes: 60, between: '22:00-06:00' }), /^Error: The hours to run between have to end later the same day than they start/)
+  // A model that fills what it does not use with nothing is not refused for it.
+  assert.match(await tool('create_automation', { title: 'Plain', prompt: 'x', every_minutes: 60, between: '', days: [] }), /"runs": "every hour",/)
+  // And it is told to keep runs to their hours that way, not with a rule in the prompt.
+  assert.match(await told(), /never with a rule in the prompt that skips some of its runs/)
+  for (const t of await api('GET', '/api/automations')) await api('DELETE', `/api/automations/${t.id}`)
+})
+
 test('automations: one runs on what its bot runs on, or on a model of its own of any provider, and its subagents with it', async () => {
   const id = await fresh()
   const all = async () => api('GET', '/api/automations')

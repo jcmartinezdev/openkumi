@@ -1886,6 +1886,87 @@ test('automations: one set in the form to tell only when there’s news keeps a 
   await until(async () => !(await up(LOCAL_PORT)), 15_000)
 })
 
+test('automations: every so often, only between two times, chosen in the form', async () => {
+  fs.mkdirSync(`${tmp}/app`, { recursive: true })
+  fs.writeFileSync(`${tmp}/app/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local' }))
+  const win = await launch()
+  await showsBot(win, 'Kumi')
+  win.on('dialog', (dialog) => dialog.accept())
+  const shot = (name) => process.env.OPENKUMI_TEST_SHOTS && win.screenshot({ path: path.join(process.env.OPENKUMI_TEST_SHOTS, `${name}.png`), fullPage: true })
+  const helper = (await ask(LOCAL_PORT, 'local-home', 'GET', '/api/state')).bots.find((b) => b.name === 'Helper') ?? (await ask(LOCAL_PORT, 'local-home', 'POST', '/api/bots', { name: 'Helper', provider: 'mock' }))
+  const row = (title) => win.locator('.set-row', { has: win.locator('h3', { hasText: new RegExp(`^${title}$`) }) })
+
+  await win.evaluate(() => (location.hash = '/automations'))
+  await win.getByRole('button', { name: 'New automation' }).click()
+  await win.getByLabel('Bot', { exact: true }).selectOption(helper.id)
+  await win.getByLabel('Name', { exact: true }).fill('School check')
+  await win.getByLabel('Prompt', { exact: true }).fill('Check the school app')
+  await win.getByLabel('Starts', { exact: true }).selectOption('interval')
+  await win.getByLabel('How many', { exact: true }).fill('6')
+  assert.equal(await win.getByLabel('Unit', { exact: true }).inputValue(), 'hours')
+  // Off, it runs at all hours, as before, and has no days.
+  assert.match(await row('Only between').innerText(), /It runs at all hours/)
+  assert.equal(await row('Days').count(), 0)
+
+  // On: from 07:00 to 21:00, counted from 07:00, and the times it runs at are listed.
+  await win.getByRole('switch', { name: 'Only between' }).click()
+  assert.equal(await win.getByLabel('From', { exact: true }).inputValue(), '07:00')
+  assert.equal(await win.getByLabel('Until', { exact: true }).inputValue(), '21:00')
+  assert.match(await row('Every').innerText(), /Counted from the start of the hours below\./)
+  assert.match(await row('Only between').innerText(), /Runs at 07:00, 13:00 and 19:00, then waits until 07:00\./)
+  assert.match(await row('Days').innerText(), /Every day\. Choose days to run on those only\./)
+  for (const day of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']) await win.getByRole('button', { name: day, exact: true }).click()
+
+  // Hours that end before they start, or that hold only one run, cannot be saved.
+  await win.getByLabel('Until', { exact: true }).fill('06:00')
+  assert.match(await row('Only between').locator('.err').innerText(), /It has to end after it starts, on the same day: 06:00 is not after 07:00\./)
+  assert.ok(await win.getByRole('button', { name: 'Create automation' }).isDisabled())
+  await win.getByLabel('Until', { exact: true }).fill('12:00')
+  await win.getByLabel('How many', { exact: true }).fill('8')
+  assert.match(await row('Only between').locator('.err').innerText(), /Every 8 hours does not fit between 07:00 and 12:00/)
+  assert.ok(await win.getByRole('button', { name: 'Create automation' }).isDisabled())
+  await win.getByLabel('How many', { exact: true }).fill('6')
+  await win.getByLabel('Until', { exact: true }).fill('21:00')
+  await shot('automation-hours')
+  await win.getByRole('button', { name: 'Create automation' }).click()
+
+  const card = win.locator('.automation-card', { hasText: 'School check' })
+  await card.waitFor()
+  assert.match(await card.locator('.automation-head').innerText(), /Weekdays, every 6 hours, 07:00–21:00 · Helper · made by you\s+Next /)
+  const made = (await ask(LOCAL_PORT, 'local-home', 'GET', '/api/automations')).find((a) => a.title === 'School check')
+  assert.deepEqual(made.trigger, { kind: 'time', schedule: { type: 'interval', minutes: 360, between: { from: '07:00', until: '21:00', days: [1, 2, 3, 4, 5] } } })
+  const next = new Date(made.nextRunAt)
+  assert.ok([7, 13, 19].includes(next.getHours()) && next.getMinutes() === 0 && next.getDay() >= 1 && next.getDay() <= 5)
+
+  // Opened again, the form shows it as it is; renaming it sends nothing else.
+  await card.locator('.automation-open').click()
+  assert.equal(await win.getByRole('switch', { name: 'Only between' }).isChecked(), true)
+  assert.equal(await win.getByRole('button', { name: 'Monday', exact: true }).getAttribute('aria-pressed'), 'true')
+  await win.getByLabel('Name', { exact: true }).fill('School + Hort check')
+  await win.getByRole('button', { name: 'Save', exact: true }).click()
+  await win.getByRole('button', { name: 'Saved', exact: true }).waitFor()
+  const renamed = (await ask(LOCAL_PORT, 'local-home', 'GET', '/api/automations')).find((a) => a.id === made.id)
+  assert.deepEqual([renamed.trigger, renamed.nextRunAt], [made.trigger, made.nextRunAt])
+  // All seven days is every day, saved as none, and the form agrees that it is saved.
+  for (const day of ['Saturday', 'Sunday']) await win.getByRole('button', { name: day, exact: true }).click()
+  await win.getByRole('button', { name: 'Save', exact: true }).click()
+  await win.getByRole('button', { name: 'Saved', exact: true }).waitFor()
+  assert.deepEqual((await ask(LOCAL_PORT, 'local-home', 'GET', '/api/automations')).find((a) => a.id === made.id).trigger.schedule.between.days, [])
+
+  // Switched off, it runs at all hours again.
+  await win.getByRole('switch', { name: 'Only between' }).click()
+  assert.match(await row('Every').innerText(), /Counted from when it is turned on, or from the run before\./)
+  await win.getByRole('button', { name: 'Save', exact: true }).click()
+  await win.getByRole('button', { name: 'Saved', exact: true }).waitFor()
+  assert.deepEqual((await ask(LOCAL_PORT, 'local-home', 'GET', '/api/automations')).find((a) => a.id === made.id).trigger, { kind: 'time', schedule: { type: 'interval', minutes: 360 } })
+  await win.getByRole('button', { name: 'All automations' }).click()
+  assert.match(await win.locator('.automation-card', { hasText: 'School + Hort check' }).locator('.automation-head').innerText(), /School \+ Hort check\s+Every 6 hours · Helper · made by you/)
+  await ask(LOCAL_PORT, 'local-home', 'DELETE', `/api/automations/${made.id}`)
+
+  await app.close()
+  await until(async () => !(await up(LOCAL_PORT)), 15_000)
+})
+
 test('a webhook is set up on its app’s page, and an automation chosen in the form starts on its call', async () => {
   fs.writeFileSync(`${tmp}/app/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local' }))
   // An app that calls: its superpower says how its calls are signed and what they are about.

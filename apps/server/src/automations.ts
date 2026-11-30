@@ -5,7 +5,7 @@
 // tools, within the rules at the end of this file: a bot makes them only for itself and changes or
 // deletes only what it made, except the main assistant (the first bot), which may do all of that
 // for every bot.
-import type { Automation, Bot, Effort, RunsOn, Schedule, Thread, Trigger, Watch } from '@openkumi/shared'
+import type { Automation, Between, Bot, Effort, RunsOn, Schedule, Thread, Trigger, Watch } from '@openkumi/shared'
 import * as agent from './agent.ts'
 import { EFFORTS, findBot, getBot, mainBot } from './bots.ts'
 import * as db from './db.ts'
@@ -55,10 +55,48 @@ export function when(time: number): string {
   return `${DAY_NAMES[d.getDay()].slice(0, 3)} ${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
+const minuteOf = (time: string) => {
+  const at = clock(time)
+  return at ? at.hour * 60 + at.minute : NaN
+}
+
+/** The times of day, in minutes since midnight, that an automation kept to hours runs at: the first hour, then every `every` minutes up to the second, that one too. */
+function timesBetween(every: number, between: Between): number[] {
+  const times: number[] = []
+  for (let t = minuteOf(between.from), until = minuteOf(between.until); t <= until; t += every) times.push(t)
+  return times
+}
+
+/** Whether a moment is within the hours an automation keeps to: on one of its days, from the first hour to the last minute of the second. */
+function within(between: Between, time: number): boolean {
+  const d = new Date(time)
+  const minute = d.getHours() * 60 + d.getMinutes()
+  return (!between.days.length || between.days.includes(d.getDay())) && minute >= minuteOf(between.from) && minute <= minuteOf(between.until)
+}
+
 /** When an automation on this schedule runs next after `after`, or null when it does not. */
 export function nextRun(schedule: Schedule, after: number): number | null {
   if (schedule.type === 'once') return schedule.at > after ? schedule.at : null
-  if (schedule.type === 'interval') return after + schedule.minutes * 60_000
+  if (schedule.type === 'interval') {
+    const { between } = schedule
+    if (!between) return after + schedule.minutes * 60_000
+    const times = timesBetween(schedule.minutes, between)
+    // Two weeks: on one day a week, the clocks may skip all of its times.
+    for (let offset = 0; offset <= 14; offset++) {
+      const day = new Date(after)
+      day.setDate(day.getDate() + offset)
+      if (between.days.length && !between.days.includes(day.getDay())) continue
+      // Set by the calendar, as a time of day is: counted from the first hour each day, so 07:00 stays 07:00 when the clocks change.
+      for (const t of times) {
+        const at = new Date(day)
+        at.setHours(Math.floor(t / 60), t % 60, 0, 0)
+        // A time the clocks skip that day (02:30 when 02:00 becomes 03:00) is not run: the next time is.
+        if (at.getHours() * 60 + at.getMinutes() !== t) continue
+        if (at.getTime() > after) return at.getTime()
+      }
+    }
+    return null
+  }
   const at = clock(schedule.time)
   if (!at) return null
   for (let offset = 0; offset <= 7; offset++) {
@@ -78,13 +116,23 @@ const minutes = (n: number) => {
   return Number.isInteger(hours) ? (hours === 1 ? 'hour' : `${hours} hours`) : `${n} minutes`
 }
 
-/** A schedule in words, e.g. "every weekday at 08:00". */
+/** Times in words: "07:00, 13:00 and 19:00". */
+const listed = (times: string[]) => (times.length > 1 ? `${times.slice(0, -1).join(', ')} and ${times.at(-1)}` : times[0])
+
+/** A schedule in words, e.g. "every weekday at 08:00", "every 6 hours from 07:00 to 21:00, so at 07:00, 13:00 and 19:00". */
 export function describeSchedule(s: Schedule): string {
   if (s.type === 'once') return `once, on ${when(s.at)}`
-  if (s.type === 'interval') return `every ${minutes(s.minutes)}`
+  if (s.type === 'interval') return `every ${minutes(s.minutes)}${s.between ? ` ${describeBetween(s.minutes, s.between)}` : ''}`
   const days = s.days.join()
   const on = !s.days.length ? 'every day' : days === '1,2,3,4,5' ? 'every weekday' : days === '0,6' ? 'at weekends' : `every ${s.days.map((d) => DAY_NAMES[d]).join(', ')}`
   return `${on} at ${s.time}`
+}
+
+function describeBetween(every: number, between: Between): string {
+  const days = between.days.join()
+  const on = !between.days.length ? '' : days === '1,2,3,4,5' ? ' on weekdays' : days === '0,6' ? ' at weekends' : ` on ${listed(between.days.map((d) => DAY_NAMES[d]))}`
+  const times = timesBetween(every, between).map((t) => `${pad(Math.floor(t / 60))}:${pad(t % 60)}`)
+  return `from ${between.from} to ${between.until}${on}, so ${times.length <= 8 ? `at ${listed(times)}` : `${times.length} times a day, the last at ${times.at(-1)}`}`
 }
 
 /** What starts an automation, in words. */
@@ -104,16 +152,49 @@ export function cleanSchedule(input: any): Schedule {
   if (input?.type === 'daily') {
     const at = clock(String(input.time ?? ''))
     if (!at) throw new Error('A time of day is written like 08:30.')
-    const days = [...new Set<number>((Array.isArray(input.days) ? input.days : []).map(Number))].filter((d) => Number.isInteger(d) && d >= 0 && d <= 6).sort((a, b) => a - b)
-    // All seven days is every day, which is said by giving none.
-    return { type: 'daily', time: `${pad(at.hour)}:${pad(at.minute)}`, days: days.length === 7 ? [] : days }
+    return { type: 'daily', time: `${pad(at.hour)}:${pad(at.minute)}`, days: cleanDays(input.days) }
   }
   if (input?.type === 'interval') {
     const minutes = Math.round(Number(input.minutes))
     if (!Number.isFinite(minutes) || minutes < MIN_INTERVAL) throw new Error(`An automation can repeat at most every ${MIN_INTERVAL} minutes.`)
-    return { type: 'interval', minutes: Math.min(minutes, 366 * 24 * 60) }
+    const every = Math.min(minutes, 366 * 24 * 60)
+    // None, or null, is at all hours.
+    return input.between == null ? { type: 'interval', minutes: every } : { type: 'interval', minutes: every, between: cleanBetween(input.between, every) }
   }
   throw new Error('A schedule is "once", "daily" or "interval".')
+}
+
+/** Days of the week, 0 to 6, in order. All seven is every day, which is said by giving none. */
+function cleanDays(input: unknown): number[] {
+  const days = [...new Set<number>((Array.isArray(input) ? input : []).map(Number))].filter((d) => Number.isInteger(d) && d >= 0 && d <= 6).sort((a, b) => a - b)
+  return days.length === 7 ? [] : days
+}
+
+/**
+ * The hours an automation that repeats every `every` minutes keeps to, checked. They are within
+ * one day, and hold two runs at least: one that fits only one is a time of day.
+ */
+function cleanBetween(input: any, every: number): Between {
+  const from = clock(String(input?.from ?? ''))
+  const until = clock(String(input?.until ?? ''))
+  if (!from || !until) throw new Error('The hours an automation runs between are two times of day, written like 07:00 and 21:00.')
+  const [start, end] = [from.hour * 60 + from.minute, until.hour * 60 + until.minute]
+  const between = { from: `${pad(from.hour)}:${pad(from.minute)}`, until: `${pad(until.hour)}:${pad(until.minute)}`, days: cleanDays(input.days) }
+  if (end <= start) throw new Error(`The hours to run between have to end later the same day than they start: ${between.until} is not after ${between.from}. They cannot go past midnight.`)
+  if (every > end - start) {
+    throw new Error(`Every ${minutes(every)} does not fit between ${between.from} and ${between.until}: it would run only at ${between.from}. Make it more often, or the hours longer, or have it run at a time of day instead.`)
+  }
+  return between
+}
+
+/**
+ * An interval sent without hours keeps the ones it had: apps from before there were any send an
+ * interval without them, and would otherwise drop them. Null takes them away.
+ */
+function keepsHours(input: any, before: Trigger): any {
+  const had = before.kind === 'time' && before.schedule.type === 'interval' ? before.schedule.between : undefined
+  if (!had || input?.kind !== 'time' || input.schedule?.type !== 'interval' || input.schedule.between !== undefined) return input
+  return { ...input, schedule: { ...input.schedule, between: had } }
 }
 
 /** A trigger from what was sent, checked. A watch is checked as the bot that will do it: the tool has to be one of its own. */
@@ -234,7 +315,7 @@ export async function updateAutomation(automation: Automation, patch: Record<str
   if (!getBot(next.botId)) throw new Error(`No bot with id ${next.botId}.`)
   // Moved to another bot, a watched tool has to be one that bot has too, and so has a webhook; one turned on again has to be there still.
   const resumed = next.enabled && !automation.enabled
-  if (patch.trigger !== undefined || next.botId !== automation.botId || (resumed && next.trigger.kind === 'hook')) next.trigger = await cleanTrigger(next.botId, patch.trigger ?? next.trigger)
+  if (patch.trigger !== undefined || next.botId !== automation.botId || (resumed && next.trigger.kind === 'hook')) next.trigger = await cleanTrigger(next.botId, keepsHours(patch.trigger, automation.trigger) ?? next.trigger)
   const draft = checked(next, automation)
   // A watch on something else, or by another bot's account, starts from where things stand now.
   if (draft.trigger.kind !== automation.trigger.kind || !same(looksAt(draft.trigger), looksAt(automation.trigger)) || draft.botId !== automation.botId) {
@@ -405,6 +486,17 @@ function failed(automation: Automation, seen: watching.Seen | null, error: unkno
   return saved
 }
 
+/**
+ * Whether a run that would start long after it fell due (the computer was asleep or off) is no
+ * longer what was asked for: one at a time of day, more than a few minutes late, or one kept to
+ * hours of the day, once they are over. It is noted as missed, and the next one is awaited. The
+ * others run late, once, and then keep to their times again.
+ */
+export function tooLate(schedule: Schedule, due: number, now: number): boolean {
+  if (schedule.type === 'daily') return now - due > GRACE
+  return schedule.type === 'interval' && !!schedule.between && !within(schedule.between, now)
+}
+
 let timer: NodeJS.Timeout | undefined
 
 /** Sets the timer for the next automation that is due. It wakes at least once a minute, so a computer waking from sleep, or a clock that was changed, is noticed. */
@@ -430,9 +522,7 @@ function tick() {
         void check(db.saveAutomation({ ...automation, nextRunAt: now + trigger.watch.every * 60_000 })).catch((e) => console.error('A watch could not be looked at:', e))
       } else if (trigger.kind === 'hook') {
         fire(automation, trigger.hook)
-      } else if (trigger.schedule.type === 'daily' && now - automation.nextRunAt! > GRACE) {
-        // A run at a time of day that would start long after that time (the computer was asleep or
-        // off) is no longer what was asked for: it is noted as missed, and the next one is awaited.
+      } else if (tooLate(trigger.schedule, automation.nextRunAt!, now)) {
         db.saveAutomation({ ...automation, lastStatus: 'missed', lastRunAt: automation.nextRunAt, lastError: null, nextRunAt: nextRun(trigger.schedule, now) })
       } else start(automation, true)
     } catch (e: any) {
@@ -522,11 +612,32 @@ function yesNo(value: unknown, name: string): boolean | undefined {
   throw new Error(`${name} is true or false.`)
 }
 
-/** The schedule a bot asked for with its tool's arguments, or null when it gave none. */
-function scheduleFrom(a: Record<string, any>): Schedule | null {
+const daysFrom = (days: unknown) => (days === undefined || days === null ? [] : (Array.isArray(days) ? days : [days]).map(dayNumber))
+
+/** What a bot gives in between to take the hours away. */
+const NO_HOURS = /^(none|null|no|off|all day|any time)$/i
+
+/** The hours a bot gave in between, like "07:00-21:00", still to be checked; null for "none". */
+function hoursFrom(between: unknown, days: unknown): { from: string; until: string; days: number[] } | null {
+  const text = String(between).trim()
+  if (NO_HOURS.test(text)) {
+    if (daysFrom(days).length) throw new Error('days goes with time, or with between: an automation that repeats at all hours does so every day.')
+    return null
+  }
+  const m = /^(\d{1,2}:\d{2})\s*(?:-|–|—|to|and|until)\s*(\d{1,2}:\d{2})$/i.exec(text)
+  if (!m) throw new Error('between is two local times of day, "HH:MM-HH:MM" in 24-hour time, like "07:00-21:00". Give "none" to take the hours away.')
+  return { from: m[1], until: m[2], days: daysFrom(days) }
+}
+
+/**
+ * The schedule a bot asked for with its tool's arguments, or null when it gave none. Hours given as
+ * "none" are sent on as null, which takes away the ones it had; left out, it keeps them (keepsHours).
+ */
+function scheduleFrom(a: Record<string, any>): Record<string, unknown> | null {
   const times = ['at', 'in_minutes', 'time', 'every_minutes'].filter((k) => given(a[k]))
+  if (given(a.between) && !given(a.every_minutes)) throw new Error(`between goes with every_minutes: how often it repeats within those hours.${given(a.time) ? ' For set times of day, give time alone.' : ''}`)
   if (!times.length) {
-    if (a.days !== undefined) throw new Error('days goes with time.')
+    if (a.days !== undefined) throw new Error('days goes with time, or with between.')
     return null
   }
   if (times.length > 1) throw new Error(`Give only one of at, in_minutes, time and every_minutes (you gave ${times.join(' and ')}).`)
@@ -541,11 +652,11 @@ function scheduleFrom(a: Record<string, any>): Schedule | null {
     if (!(minutes > 0)) throw new Error('in_minutes must be more than 0.')
     return { type: 'once', at: Date.now() + Math.round(minutes * 60_000) }
   }
-  if (given(a.time)) {
-    const days = a.days === undefined || a.days === null ? [] : (Array.isArray(a.days) ? a.days : [a.days]).map(dayNumber)
-    return cleanSchedule({ type: 'daily', time: String(a.time), days })
-  }
-  return cleanSchedule({ type: 'interval', minutes: a.every_minutes })
+  if (given(a.time)) return cleanSchedule({ type: 'daily', time: String(a.time), days: daysFrom(a.days) })
+  if (!given(a.between) && daysFrom(a.days).length) throw new Error('days goes with time, or with between: without hours to keep to, an automation that repeats does so every day.')
+  const between = given(a.between) ? hoursFrom(a.between, a.days) : undefined
+  const schedule = cleanSchedule({ type: 'interval', minutes: a.every_minutes, between })
+  return between === null ? { ...schedule, between: null } : schedule
 }
 
 /** What a bot asked for with its tool's arguments to start an automation, still to be checked, or null when it gave nothing. */
@@ -670,7 +781,11 @@ export async function updateAs(bot: Bot, a: Record<string, any>): Promise<string
   const onlyNews = yesNo(a.only_news, 'only_news')
   if (onlyNews !== undefined) patch.onlyNews = onlyNews
   if (a.bot_id !== undefined && a.bot_id !== automation.botId) patch.botId = target(bot, a.bot_id)
-  const trigger = triggerFrom(a)
+  // Hours alone, for one that repeats already: as often as it does now, and on the days it had unless others are given.
+  const repeats = automation.trigger.kind === 'time' && automation.trigger.schedule.type === 'interval' ? automation.trigger.schedule : null
+  const hoursOnly = repeats && given(a.between) && !given(a.every_minutes)
+  const kept = hoursOnly ? { every_minutes: repeats.minutes, ...(a.days === undefined && repeats.between && !NO_HOURS.test(String(a.between).trim()) ? { days: repeats.between.days.map((d) => DAYS[d]) } : {}) } : {}
+  const trigger = triggerFrom({ ...a, ...kept })
   if (trigger) patch.trigger = trigger
   const on = await runsOnFrom(getBot(String(patch.botId ?? automation.botId)) ?? bot, a, automation.runsOn)
   if (on !== undefined) patch.runsOn = on
