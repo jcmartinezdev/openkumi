@@ -109,7 +109,7 @@ The code is in `apps/mobile/src/appUpdates.ts`; the settings are `runtimeVersion
 ## In a car
 
 The app shows in a car, through CarPlay: the bots as a list, and a tap on one calls it, with the
-car's microphone and loudspeakers. It is in every build since Apple allowed it on 2026-11-27.
+car's microphone and loudspeakers. It is in every build since 0.0.9 (Apple allowed it on 2026-11-27).
 
 - **Apple's permission.** An app is only let into CarPlay with an entitlement Apple gives on
   request, and a build for a phone cannot be signed while the app asks for one its profile does not
@@ -120,10 +120,14 @@ car's microphone and loudspeakers. It is in every build since Apple allowed it o
   the app is talked with, holds the car's sound only during a call, shows the screen for a voice
   while one is on, and does not answer with text or pictures.
 - **Where it is switched on.** The identifier `ai.openkumi.mobile` has the capability (Certificates,
-  Identifiers & Profiles › Identifiers › its Capability Requests tab; only the account holder or an
-  Admin sees it there, and the App Store Connect API cannot set it). The provisioning profile on
-  EAS was made after that, so it carries the entitlement. A profile made anew carries it too, as
-  long as the identifier keeps the capability. In the app, `apps/mobile/modules/car/plugin.js`
+  Identifiers & Profiles › Identifiers › `ai.openkumi.mobile`). Apple's yes shows as "Assigned" in
+  its Capability Requests tab, but that alone does not switch it on: the box **CarPlay Voice Based
+  Conversation** in its Additional Capabilities tab does. Only the account holder or an Admin can
+  tick it, and the App Store Connect API cannot. Ticking it made Apple mark the profiles made
+  before as invalid, so the one on EAS was made anew on 2026-11-30
+  (`npx eas-cli credentials:configure-build -p ios -e production`, answering no to reusing the old
+  one) and carries the entitlement. A profile made anew carries it too, as long as the identifier
+  keeps the capability. In the app, `apps/mobile/modules/car/plugin.js`
   (in `plugins` in `app.json`) adds the entitlement, and the car's screen to the app's `Info.plist`,
   which then also says the app has more than one screen at a time. An iPad has no CarPlay and
   would take that to mean the app can be opened in several windows, so it gets the screens as they
