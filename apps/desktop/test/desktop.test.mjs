@@ -1831,6 +1831,61 @@ test('automations: made on their page, run, and each run opened from beneath its
   await until(async () => !(await up(LOCAL_PORT)), 15_000)
 })
 
+test('automations: one set in the form to tell only when there’s news keeps a run that found nothing among its runs', async () => {
+  fs.writeFileSync(`${tmp}/app/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local' }))
+  const win = await launch()
+  await showsBot(win, 'Kumi')
+  const helper = await ask(LOCAL_PORT, 'local-home', 'POST', '/api/bots', { name: 'Checker', provider: 'mock' })
+  const shot = (name) => process.env.OPENKUMI_TEST_SHOTS && win.screenshot({ path: path.join(process.env.OPENKUMI_TEST_SHOTS, `${name}.png`) })
+
+  // A switch in the form, right after the model, which says what it does and starts off.
+  await win.evaluate(() => (location.hash = '/automations/new'))
+  await win.getByLabel('Bot', { exact: true }).selectOption(helper.id)
+  await win.getByLabel('Name', { exact: true }).fill('School check')
+  await win.getByLabel('Prompt', { exact: true }).fill('!say Nothing to report.')
+  const row = win.locator('.set-row', { hasText: 'Only when there’s news' })
+  assert.match(await row.innerText(), /When a run finds nothing worth telling you, it stays among this automation’s runs and Checker says nothing\. A failed run is always passed on\./)
+  const quiet = win.getByRole('switch', { name: 'Only when there’s news' })
+  assert.equal(await quiet.isChecked(), false)
+  await quiet.click()
+  await shot('automation-only-news')
+  await win.getByRole('button', { name: 'Create automation' }).click()
+  const card = win.locator('.automation-card', { hasText: 'School check' })
+  await card.waitFor()
+  assert.match(await card.locator('.automation-head').innerText(), /Every day at 08:00 · Checker · made by you · only when there’s news\s+Next /)
+  const [made] = await ask(LOCAL_PORT, 'local-home', 'GET', '/api/automations')
+  assert.equal(made.onlyNews, true)
+
+  // A run that found nothing is listed as such, and nothing reaches Checker's conversation.
+  await card.getByRole('button', { name: 'Run School check now' }).click()
+  await until(async () => /Nothing new/.test(await card.locator('.automation-run').first().innerText().catch(() => '')), 20_000)
+  await shot('automation-nothing-new')
+  await new Promise((r) => setTimeout(r, 300))
+  const conversation = (await ask(LOCAL_PORT, 'local-home', 'GET', '/api/state')).threads.find((t) => t.botId === helper.id && t.kind === 'chat' && !t.archivedAt)
+  const { items } = await ask(LOCAL_PORT, 'local-home', 'GET', `/api/threads/${conversation.id}`)
+  assert.ok(!items.some((i) => i.data.source === 'automation'), 'Checker was told nothing')
+
+  // Turned off in the form: the list stops saying it, and a run with something to say is done, beside the one that found nothing.
+  await card.locator('.automation-open').click()
+  await win.locator('.set-section', { hasText: 'Runs' }).locator('.automation-run', { hasText: 'Nothing new' }).waitFor()
+  assert.equal(await quiet.isChecked(), true)
+  await quiet.click()
+  await win.getByLabel('Prompt', { exact: true }).fill('Say good morning')
+  await win.getByRole('button', { name: 'Save', exact: true }).click()
+  await win.getByRole('button', { name: 'Saved', exact: true }).waitFor()
+  assert.equal((await ask(LOCAL_PORT, 'local-home', 'GET', '/api/automations'))[0].onlyNews, false)
+  await win.getByRole('button', { name: 'Run now' }).click()
+  const runs = win.locator('.set-section', { hasText: 'Runs' }).locator('.automation-run')
+  await until(async () => (await runs.allInnerTexts()).map((text) => /Running|Done|Nothing new/.exec(text)?.[0]).join() === 'Done,Nothing new', 20_000)
+  await win.getByRole('button', { name: 'All automations' }).click()
+  assert.doesNotMatch(await card.locator('.automation-head').innerText(), /only when there’s news/)
+
+  await ask(LOCAL_PORT, 'local-home', 'DELETE', `/api/automations/${made.id}`)
+  await ask(LOCAL_PORT, 'local-home', 'DELETE', `/api/bots/${helper.id}`)
+  await app.close()
+  await until(async () => !(await up(LOCAL_PORT)), 15_000)
+})
+
 test('a webhook is set up on its app’s page, and an automation chosen in the form starts on its call', async () => {
   fs.writeFileSync(`${tmp}/app/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local' }))
   // An app that calls: its superpower says how its calls are signed and what they are about.

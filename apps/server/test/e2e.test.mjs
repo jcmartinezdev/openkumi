@@ -2040,6 +2040,92 @@ test('automations: a run is told who set it up, and one a bot wrote is not the u
   await api('DELETE', `/api/automations/${automation.id}`)
 })
 
+test('automations: one that tells only when there’s news keeps a run that found nothing among its runs, and passes on news and failures', async () => {
+  const all = async () => api('GET', '/api/automations')
+
+  // Bots set it, and see it. Left out, it is off: an automation passes on every run, as it always has.
+  assert.match(await tool('create_automation', { title: 'School check', prompt: 'x', every_minutes: 360, only_news: true }), /"paused": false,\n "only_news": true,/)
+  const check = (await all()).find((a) => a.title === 'School check')
+  assert.equal(check.onlyNews, true)
+  assert.match(await tool('update_automation', { id: check.id, only_news: false }), /"only_news": false,/)
+  assert.match(await tool('update_automation', { id: check.id, only_news: 'true' }), /"only_news": true,/, 'some models write it out as text')
+  assert.match(await tool('update_automation', { id: check.id, only_news: 'yes' }), /^Error: only_news is true or false\./)
+  assert.match(await tool('update_automation', { id: check.id, title: 'School + Hort check' }), /"only_news": true,/, 'a change to something else leaves it as it was')
+  assert.ok(JSON.parse((await tool('list_automations', {})).replace(/^Tool result: /, '')).automations.find((a) => a.id === check.id).only_news)
+  assert.match(await tool('create_automation', { title: 'Brief', prompt: 'x', time: '08:00' }), /"only_news": false,/)
+  for (const a of await all()) if (['School + Hort check', 'Brief'].includes(a.title)) await api('DELETE', `/api/automations/${a.id}`)
+
+  const id = await fresh()
+  const made = await api('POST', '/api/automations', { botId: bot.id, title: 'Hort', prompt: 'x', trigger: { kind: 'time', schedule: { type: 'interval', minutes: 360 } } })
+  assert.equal(made.onlyNews, false, 'off unless asked for')
+  const automation = await api('PATCH', `/api/automations/${made.id}`, { onlyNews: true })
+  assert.equal(automation.onlyNews, true)
+  /** What its runs reported to the conversation so far. */
+  const reports = async () => (await api('GET', `/api/threads/${id}`)).items.map((i) => i.data).filter((d) => d.source === 'automation')
+  /** Runs it now with this prompt, and gives its run once it is over. */
+  const ran = async (prompt) => {
+    await api('PATCH', `/api/automations/${automation.id}`, { prompt })
+    const started = await api('POST', `/api/automations/${automation.id}/run`)
+    await until(async () => (await all()).find((a) => a.id === automation.id).lastStatus !== 'running')
+    return (await api('GET', `/api/automations/${automation.id}/runs`)).runs.find((r) => r.id === started.lastThreadId)
+  }
+  /** That a run reported nothing: a moment after it ended, the conversation still has only `count` reports. */
+  const quiet = async (count) => {
+    await new Promise((r) => setTimeout(r, 300))
+    assert.equal((await reports()).length, count)
+  }
+  /** What the run that reported `count`th said, once it has. */
+  const report = async (count) => (await until(async () => (await reports())[count - 1]))?.text
+  /** What a run was told: its prompt, which it ends with and passes on. The bot's long answer to that is cut short. */
+  const toldRun = async (run, count) => {
+    const text = lastText((await api('GET', `/api/threads/${run.id}`)).items.map((i) => i.data))
+    await report(count)
+    await api('POST', `/api/threads/${id}/stop`)
+    await settle(id)
+    return text
+  }
+
+  // Nothing found: the run stays among the automation's runs, marked so, and the conversation is left alone. The words may come dressed up a little.
+  let run = await ran('!say **Nothing to report.**')
+  assert.deepEqual([run.reported, run.nothingNew], [true, true])
+  await quiet(0)
+  assert.equal((await api('GET', '/api/state')).threads.find((t) => t.id === run.id).nothingNew, true, 'the apps are told')
+  run = await ran('!say  Nothing to report! ')
+  assert.equal(run.nothingNew, true)
+  await quiet(0)
+
+  // News is passed on, also when it comes after the words.
+  run = await ran('!say A letter from the school: the trip is on Friday.')
+  assert.equal(run.nothingNew, false)
+  assert.match(await report(1), /— completed\nA letter from the school: the trip is on Friday\.\n<\/automation_result>$/)
+  run = await ran('!say Nothing to report.\nBut the Hort closes early on Friday.')
+  assert.equal(run.nothingNew, false)
+  assert.match(await report(2), /— completed\nNothing to report\.\nBut the Hort closes early on Friday\.\n<\/automation_result>$/)
+
+  // A run that failed always is, whatever it said.
+  run = await ran('!fail Nothing to report.')
+  assert.equal(run.nothingNew, false)
+  assert.match(await report(3), /— failed\nError: Nothing to report\.\n<\/automation_result>$/)
+  assert.equal((await all()).find((a) => a.id === automation.id).lastStatus, 'failed')
+
+  // The run is told what to say when there is nothing, over what its prompt says.
+  assert.match(await toldRun(await ran('!system'), 4), /It is set to tell the user only when there's news\. So when this run finds nothing worth telling them, make your final message exactly "Nothing to report\."/)
+
+  // Turned off, it is as it always was: only the words exactly are not passed on, and such a run is still said to have found nothing new.
+  await api('PATCH', `/api/automations/${automation.id}`, { onlyNews: false })
+  const toldOff = await toldRun(await ran('!system'), 5)
+  assert.match(toldOff, /If it is to report only when something happened and nothing did, make your final message exactly "Nothing to report\." and it will not be passed on\./)
+  assert.doesNotMatch(toldOff, /It is set to tell the user only when there's news/)
+  run = await ran('!say Nothing to report.')
+  assert.equal(run.nothingNew, true)
+  await quiet(5)
+  run = await ran('!say **Nothing to report.**')
+  assert.equal(run.nothingNew, false)
+  await report(6)
+  await settle(id)
+  await api('DELETE', `/api/automations/${automation.id}`)
+})
+
 test('stop cancels a running thread and its subagents', async () => {
   const id = await fresh()
   await say(id, '!tool spawn_subagent {"name":"Doomed","task":"!slow"}')
@@ -2242,7 +2328,8 @@ test('automations: a watch that cannot be looked at is tried again, paused after
   try {
     await api('PUT', `/api/bots/${bot.id}/superpowers/shelf`, { on: true })
     const id = await fresh()
-    let automation = await api('POST', '/api/automations', { botId: bot.id, title: 'Shelf', prompt: '!say Nothing to report.', trigger: { kind: 'watch', watch: { on: 'tool', tool: 'mcp__shelf__list_items', track: ['id'], every: 5 } } })
+    // Told only when there's news, it still says that it was paused.
+    let automation = await api('POST', '/api/automations', { botId: bot.id, title: 'Shelf', prompt: '!say Nothing to report.', onlyNews: true, trigger: { kind: 'watch', watch: { on: 'tool', tool: 'mcp__shelf__list_items', track: ['id'], every: 5 } } })
     assert.deepEqual([automation.createdBy, automation.lastCheck.outcome, automation.lastCheck.detail], ['user', 'baseline', '1 item now. A run starts when one is new, updated or gone.'])
     const look = () => api('POST', `/api/automations/${automation.id}/look`)
 

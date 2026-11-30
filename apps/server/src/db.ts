@@ -146,6 +146,11 @@ if (!hasColumn('flag')) db.exec('ALTER TABLE threads ADD COLUMN flag TEXT')
 // How often something that was already in a thread was rewritten (Thread.rewrites): an app that holds
 // a copy of the thread from before fetches it afresh. Older versions leave it as it is.
 if (!hasColumn('rewrites')) db.exec('ALTER TABLE threads ADD COLUMN rewrites INTEGER NOT NULL DEFAULT 0')
+// An automation may pass on only the runs that found something (Automation.onlyNews), and a run
+// that found nothing says so (Thread.nothingNew). Older versions ignore both: there, every run is
+// passed on, unless it says exactly "Nothing to report.".
+if (!hasColumn('only_news', 'automations')) db.exec('ALTER TABLE automations ADD COLUMN only_news INTEGER NOT NULL DEFAULT 0')
+if (!hasColumn('nothing_new')) db.exec('ALTER TABLE threads ADD COLUMN nothing_new INTEGER NOT NULL DEFAULT 0')
 
 // Nothing survives a restart mid-run, so no thread can still be running. That is a change like any
 // other, or an app's copy would show those threads at work for good.
@@ -182,6 +187,7 @@ function toThread(r: any): Thread {
     model: r.model,
     effort: r.effort ?? null,
     reported: !!r.reported,
+    nothingNew: !!r.nothing_new,
     held: !!r.held,
     told: r.told ?? 0,
     readTo: r.read_to ?? 0,
@@ -282,6 +288,7 @@ export function createThread(init: Pick<Thread, 'botId'> & Partial<Thread>): Thr
     model: null,
     effort: null,
     reported: false,
+    nothingNew: false,
     held: false,
     told: 0,
     readTo: 0,
@@ -298,7 +305,7 @@ export function createThread(init: Pick<Thread, 'botId'> & Partial<Thread>): Thr
   return t
 }
 
-export function updateThread(id: string, patch: Partial<Pick<Thread, 'title' | 'status' | 'reported' | 'archivedAt' | 'held' | 'told' | 'readTo' | 'flag'>>): Thread | undefined {
+export function updateThread(id: string, patch: Partial<Pick<Thread, 'title' | 'status' | 'reported' | 'nothingNew' | 'archivedAt' | 'held' | 'told' | 'readTo' | 'flag'>>): Thread | undefined {
   const t = getThread(id)
   return t && write({ ...t, ...patch, updatedAt: Date.now() })
 }
@@ -314,8 +321,8 @@ export function markThread(id: string, patch: Partial<Pick<Thread, 'readTo' | 'f
 }
 
 function write(next: Thread): Thread {
-  db.prepare('UPDATE threads SET title = ?, status = ?, reported = ?, archived_at = ?, held = ?, told = ?, read_to = ?, flag = ?, updated_at = ? WHERE id = ?').run(
-    next.title, next.status, next.reported ? 1 : 0, next.archivedAt, next.held ? 1 : 0, next.told ?? 0, next.readTo ?? 0, next.flag ? JSON.stringify(next.flag) : null, next.updatedAt, next.id,
+  db.prepare('UPDATE threads SET title = ?, status = ?, reported = ?, nothing_new = ?, archived_at = ?, held = ?, told = ?, read_to = ?, flag = ?, updated_at = ? WHERE id = ?').run(
+    next.title, next.status, next.reported ? 1 : 0, next.nothingNew ? 1 : 0, next.archivedAt, next.held ? 1 : 0, next.told ?? 0, next.readTo ?? 0, next.flag ? JSON.stringify(next.flag) : null, next.updatedAt, next.id,
   )
   emit({ type: 'thread.upsert', thread: next, seq: changed(next.id) })
   return next
@@ -685,6 +692,7 @@ function toAutomation(r: any): Automation {
     prompt: r.prompt,
     trigger: JSON.parse(r.starts_on),
     runsOn: r.runs_on ? JSON.parse(r.runs_on) : null,
+    onlyNews: !!r.only_news,
     enabled: !!r.enabled,
     createdBy: r.created_by,
     nextRunAt: r.next_run_at,
@@ -713,12 +721,12 @@ export function getAutomation(id: string): Automation | undefined {
 export function saveAutomation(automation: Automation): Automation {
   const a = { ...automation, updatedAt: Date.now() }
   db.prepare(
-    `INSERT INTO automations (id, bot_id, title, prompt, starts_on, runs_on, enabled, created_by, next_run_at, last_run_at, last_status, last_error, last_thread_id, last_check, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO automations (id, bot_id, title, prompt, starts_on, runs_on, only_news, enabled, created_by, next_run_at, last_run_at, last_status, last_error, last_thread_id, last_check, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (id) DO UPDATE SET bot_id = excluded.bot_id, title = excluded.title, prompt = excluded.prompt, starts_on = excluded.starts_on, runs_on = excluded.runs_on,
-       enabled = excluded.enabled, next_run_at = excluded.next_run_at, last_run_at = excluded.last_run_at, last_status = excluded.last_status,
+       only_news = excluded.only_news, enabled = excluded.enabled, next_run_at = excluded.next_run_at, last_run_at = excluded.last_run_at, last_status = excluded.last_status,
        last_error = excluded.last_error, last_thread_id = excluded.last_thread_id, last_check = excluded.last_check, updated_at = excluded.updated_at`,
-  ).run(a.id, a.botId, a.title, a.prompt, JSON.stringify(a.trigger), a.runsOn ? JSON.stringify(a.runsOn) : null, a.enabled ? 1 : 0, a.createdBy, a.nextRunAt, a.lastRunAt, a.lastStatus, a.lastError, a.lastThreadId, a.lastCheck ? JSON.stringify(a.lastCheck) : null, a.createdAt, a.updatedAt)
+  ).run(a.id, a.botId, a.title, a.prompt, JSON.stringify(a.trigger), a.runsOn ? JSON.stringify(a.runsOn) : null, a.onlyNews ? 1 : 0, a.enabled ? 1 : 0, a.createdBy, a.nextRunAt, a.lastRunAt, a.lastStatus, a.lastError, a.lastThreadId, a.lastCheck ? JSON.stringify(a.lastCheck) : null, a.createdAt, a.updatedAt)
   emit({ type: 'automation.upsert', automation: a })
   return a
 }

@@ -331,6 +331,11 @@ export interface Thread {
   /** Subagents and runs of automations: whether the latest result has been delivered. */
   reported: boolean
   /**
+   * A run of an automation that ended with "Nothing to report.", and so was not passed on to the
+   * conversation. Missing from older servers.
+   */
+  nothingNew?: boolean
+  /**
    * The messages waiting for the bot in this thread (see Queued) are held back: it was stopped, or
    * failed, while they waited. They go in once the owner writes to it or lets them go.
    */
@@ -502,6 +507,12 @@ export interface Automation {
    * the bot runs on at the time.
    */
   runsOn: RunsOn | null
+  /**
+   * Only when there's news: a run that finds nothing worth telling ends with "Nothing to report."
+   * and is not passed on to the conversation. A run that failed always is. Missing from older
+   * servers, where it is off.
+   */
+  onlyNews?: boolean
   /** Paused when false. */
   enabled: boolean
   /** Who made it: 'user' for the owner, or the id of the bot that made it. */

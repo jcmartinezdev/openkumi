@@ -129,6 +129,7 @@ function instructions(bot: Bot, thread: Thread, problems: Record<string, string>
     automation: thread.kind === 'automation',
     watch: automation?.trigger.kind === 'watch',
     hook: automation?.trigger.kind === 'hook',
+    only_news: !!automation?.onlyNews,
     subagent: thread.kind === 'subagent',
     call,
     shared: sharedComputer(),

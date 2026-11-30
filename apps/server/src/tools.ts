@@ -617,7 +617,7 @@ const automationTools: Tool[] = [
     name: 'list_automations',
     description:
       'List the automations you can see: the ones you do and the ones you made (the main assistant sees every ' +
-      'one). Also gives the date and time now.',
+      'one), each with whether it tells the user only when there\'s news (only_news). Also gives the date and time now.',
     parameters: params({}),
     run: (_, ctx) => automations.listAs(ctx.bot),
   },
@@ -639,6 +639,12 @@ const automationTools: Tool[] = [
             'what that bot runs on, whatever that is at the time. A name that fits no model is answered with the models there are.',
         ),
         effort: str('With model: how hard that model thinks (minimal, low, medium, high, xhigh or max; not every model takes each). Leave it out for the model\'s own.'),
+        only_news: {
+          type: 'boolean',
+          description:
+            'true to tell the user only when there\'s news: a run that finds nothing is then not passed on, and nothing comes to your conversation. ' +
+            'For checks, watches and "tell me when…". Leave it out for what the user wants every time, such as a daily brief.',
+        },
         bot_id: str('The main assistant only: the bot that does it, if not you'),
       },
       ['title', 'prompt'],
@@ -648,8 +654,8 @@ const automationTools: Tool[] = [
   {
     name: 'update_automation',
     description:
-      'Change an automation you made (the main assistant can change any): its name, its prompt, what starts it or the model it runs on, ' +
-      'or pause or resume it. Giving one of at, in_minutes, time, every_minutes, watch or hook replaces what starts it.',
+      'Change an automation you made (the main assistant can change any): its name, its prompt, what starts it, the model it runs on ' +
+      'or whether it tells the user only when there\'s news, or pause or resume it. Giving one of at, in_minutes, time, every_minutes, watch or hook replaces what starts it.',
     parameters: params(
       {
         id: str('The automation id, from list_automations'),
@@ -659,6 +665,7 @@ const automationTools: Tool[] = [
         ...startsOn,
         model: str('A model for its runs, by name, or "same" to go back to the model of the bot that does it'),
         effort: str('How hard its own model thinks: minimal, low, medium, high, xhigh or max'),
+        only_news: { type: 'boolean', description: 'true to tell the user only when there\'s news (a run that finds nothing is not passed on), false to pass on every run' },
         bot_id: str('The main assistant only: move it to this bot'),
       },
       ['id'],

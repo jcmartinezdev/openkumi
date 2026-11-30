@@ -97,8 +97,23 @@ watch or a call started is also told what changed or happened, set apart as info
 an instruction.
 
 When the run is done, what it came to arrives in the conversation and the bot tells you about it
-there. A run that ends with exactly "Nothing to report." is not passed on, for automations that
-only matter when something happened. Runs never overlap: while one is at work, the next is skipped.
+there. Runs never overlap: while one is at work, the next is skipped.
+
+### Only when there's news
+
+Some automations only matter when something happened: a check every few hours, a "tell me
+when…". Turn on **Only when there's news** on the automation's page, on the computer or the
+iPhone, or ask the bot to. A run that finds nothing then ends quietly: it stays in the automation's
+list of runs, marked **Nothing new**, and nothing comes to the conversation. The bot does not
+answer it either, so a quiet run costs only the run. A run with something to tell is passed on as
+usual, and so is a run that failed, and a watch that was paused.
+
+It starts off, for what you want every time, such as a morning brief. Bots turn it on for the
+checks they set up, and are told not to write a reply of their own for when nothing is new into an
+automation's prompt: with the setting on, the run is told what to say then.
+
+With it off, a run that ends with exactly "Nothing to report." is still not passed on, and is
+marked **Nothing new** too. **Done** is a run that was passed on to you.
 
 A run opens like any conversation: from beneath its automation, from under the bot in the sidebar
 while it is recent, or from its result in the conversation. Every run is kept, also after the

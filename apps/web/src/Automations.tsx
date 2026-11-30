@@ -93,7 +93,7 @@ function AutomationCard({ automation }: { automation: Automation }) {
             {bot ? <BotHead bot={bot} /> : <span className="avatar">🤖</span>}
             <span className="set-row-text">
               <h3>{automation.title}</h3>
-              <p>{triggerLabel(automation.trigger, zone)} · {bot?.name ?? automation.botId}{automation.runsOn && ` on ${runsOnLabel(automation.runsOn, lists, providers)}`} · made by {madeBy(automation, bots)}</p>
+              <p>{triggerLabel(automation.trigger, zone)} · {bot?.name ?? automation.botId}{automation.runsOn && ` on ${runsOnLabel(automation.runsOn, lists, providers)}`} · made by {madeBy(automation, bots)}{automation.onlyNews && ' · only when there’s news'}</p>
               <p className="set-status">{standing(automation)}</p>
             </span>
           </a>
@@ -120,6 +120,8 @@ interface Draft {
   prompt: string
   /** What its runs work on, or null for what its bot runs on. */
   runsOn: RunsOn | null
+  /** Whether a run that finds nothing stays among its runs, and is not passed on. */
+  onlyNews: boolean
   enabled: boolean
   /** How it goes by the clock, what it watches (a web page, or one of the bot's apps, which only a bot sets up), or the app whose calls start it. */
   kind: Schedule['type'] | 'page' | 'app' | `hook:${string}`
@@ -159,6 +161,7 @@ function draftOf(automation: Automation | undefined, botId: string): Draft {
     title: automation?.title ?? '',
     prompt: automation?.prompt ?? '',
     runsOn: automation?.runsOn ?? null,
+    onlyNews: automation?.onlyNews ?? false,
     enabled: automation?.enabled ?? true,
     kind: trigger?.kind === 'hook' ? `hook:${trigger.hook.power}` : watch ? (watch.on === 'tool' ? 'app' : 'page') : (s?.type ?? 'daily'),
     at: fieldTime(s?.type === 'once' ? s.at : nextHour.getTime()),
@@ -189,7 +192,7 @@ function bodyOf(d: Draft) {
           : d.kind === 'daily' ? { type: 'daily', time: d.time, days: d.days }
           : { type: 'interval', minutes: d.every * (d.unit === 'hours' ? 60 : 1) },
       }
-  return { botId: d.botId, title: d.title.trim(), prompt: d.prompt.trim(), runsOn: d.runsOn, enabled: d.enabled, trigger }
+  return { botId: d.botId, title: d.title.trim(), prompt: d.prompt.trim(), runsOn: d.runsOn, onlyNews: d.onlyNews, enabled: d.enabled, trigger }
 }
 
 /** `botId` is the bot a new automation is for, when it was made from that bot's settings. */
@@ -292,6 +295,14 @@ function Editor({ automation, botId }: { automation?: Automation; botId?: string
             title="Model"
             description={draft.runsOn ? `What each run works on. What came of a run is still told to you by ${bot.name}, on its own model.` : `What each run works on. It follows ${bot.name}: change the bot’s model and its automations run on that. A run can have a model of its own instead, such as a lighter one for a simple check.`}
             control={<ModelPicker key={bot.id} bot={bot} own={{ value: draft.runsOn, onChange: (runsOn) => change({ runsOn }) }} />}
+          />
+        )}
+        {/* An environment that has not been updated yet passes on every run. */}
+        {(!automation || automation.onlyNews !== undefined) && (
+          <Row
+            title="Only when there’s news"
+            description={`When a run finds nothing worth telling you, it stays among this automation’s runs and ${bot?.name ?? 'the bot'} says nothing. A failed run is always passed on.`}
+            control={<Switch label="Only when there’s news" checked={draft.onlyNews} onChange={(onlyNews) => change({ onlyNews })} />}
           />
         )}
       </Section>

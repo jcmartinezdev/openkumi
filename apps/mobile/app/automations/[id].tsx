@@ -13,7 +13,7 @@ import * as Haptics from 'expo-haptics'
 import type { Schedule, Automation, RunsOn } from '@openkumi/shared'
 import { api, useStore, useSuperpowers } from '@openkumi/client/store'
 import { runsOnLabel, useModelLists } from '@openkumi/client/models'
-import { DAY_LETTERS, DAY_NAMES, STATUS_LABEL, WEEK, localZone, lookLabel, madeBy, moment, nextRun, runStatus, runTime, trouble, useRuns, watchEvery, watchLabel } from '@openkumi/client/automations'
+import { DAY_LETTERS, DAY_NAMES, WEEK, lastRunStatus, localZone, lookLabel, madeBy, moment, nextRun, runStatus, runTime, trouble, useRuns, watchEvery, watchLabel } from '@openkumi/client/automations'
 import { useHandoff } from '../../src/handoff'
 import { Avatar, Field, Note, Row, Section, Segments, SettingsPage, SwitchRow } from '../../src/SettingsUi'
 import { useAppearance, useTheme } from '../../src/theme'
@@ -24,6 +24,8 @@ interface Draft {
   prompt: string
   /** What its runs work on, or null for what its bot runs on. */
   runsOn: RunsOn | null
+  /** Whether a run that finds nothing stays among its runs, and is not passed on. Saved for every kind of automation, a watch's too. */
+  onlyNews: boolean
   enabled: boolean
   /** How it goes by the clock, or 'watch' for one that does not: it runs when something changes, or when an app calls. */
   kind: Schedule['type'] | 'watch'
@@ -48,6 +50,7 @@ function draftOf(automation: Automation | undefined, botId: string): Draft {
     title: automation?.title ?? '',
     prompt: automation?.prompt ?? '',
     runsOn: automation?.runsOn ?? null,
+    onlyNews: automation?.onlyNews ?? false,
     enabled: automation?.enabled ?? true,
     kind: trigger && trigger.kind !== 'time' ? 'watch' : (s?.type ?? 'daily'),
     at: s?.type === 'once' ? s.at : nextHour.getTime(),
@@ -64,7 +67,7 @@ function bodyOf(d: Draft) {
     d.kind === 'once' ? { type: 'once', at: d.at }
     : d.kind === 'daily' ? { type: 'daily', time: d.time, days: d.days }
     : { type: 'interval', minutes: Number(d.every) * (d.unit === 'hours' ? 60 : 1) }
-  return { botId: d.botId, title: d.title.trim(), prompt: d.prompt.trim(), runsOn: d.runsOn, enabled: d.enabled, trigger: d.kind === 'watch' ? undefined : { kind: 'time' as const, schedule } }
+  return { botId: d.botId, title: d.title.trim(), prompt: d.prompt.trim(), runsOn: d.runsOn, onlyNews: d.onlyNews, enabled: d.enabled, trigger: d.kind === 'watch' ? undefined : { kind: 'time' as const, schedule } }
 }
 
 /** A time of day as the picker takes it: today, at that time. Only the hours and minutes are read back. */
@@ -177,7 +180,7 @@ export default function AutomationPage() {
         <Section>
           <Row label={watch ? 'Next look' : 'Next run'} value={nextRun(automation)} />
           {watch && automation.lastCheck && <Row label="Last look" value={lookLabel(automation.lastCheck)} />}
-          {!!automation.lastRunAt && !!automation.lastStatus && <Row label="Last run" value={`${STATUS_LABEL[automation.lastStatus]}, ${moment(automation.lastRunAt)}`} />}
+          {!!automation.lastRunAt && !!automation.lastStatus && <Row label="Last run" value={`${lastRunStatus(automation, runs)}, ${moment(automation.lastRunAt)}`} />}
           <Row label="Made by" value={automation.createdBy === 'user' ? 'You' : madeBy(automation, bots)} />
           <Row icon="play" label={running ? 'Running now' : 'Run now'} tone="action" disabled={busy || running} onPress={() => void run(() => api('POST', `/api/automations/${automation.id}/run`))} />
           {watch && <Row icon="search" label="Look now" tone="action" disabled={busy || running} onPress={() => void run(() => api('POST', `/api/automations/${automation.id}/look`))} />}
@@ -215,6 +218,10 @@ export default function AutomationPage() {
           onPress={() => router.push({ pathname: '/automations/prompt', params: { key: promptKey, title: draft.title.trim() || automation?.title || '', bot: bot?.name ?? '' } })}
         />
         {ownModel && <Row label="Model" value={draft.runsOn ? runsOnLabel(draft.runsOn, lists, providers) : `Same as ${bot?.name ?? 'the bot'}`} opens disabled={!bot} onPress={pickModel} />}
+        {/* An environment that has not been updated yet passes on every run. */}
+        {(!automation || automation.onlyNews !== undefined) && (
+          <SwitchRow label="Only when there’s news" detail="A run that finds nothing stays in Runs; nothing comes to the conversation." value={draft.onlyNews} onChange={(onlyNews) => change({ onlyNews })} />
+        )}
       </Section>
 
       <Section
