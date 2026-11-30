@@ -39,7 +39,7 @@ test('a mistake in the template is not passed over', () => {
 test('the master prompt OpenKumi comes with fills in for every kind of thread', () => {
   const fill = {
     bot_name: 'Travel', model: 'Claude Opus 5.5', today: 'Fri Nov 13 2026', other_bots: '- 🤖 Kumi (bot_id: kumi), the main assistant: Everyday questions\n- 🧳 Travel (bot_id: travel): Plans trips and books',
-    main: false, chat: true, can_message: true, automation: false, watch: false, hook: false, subagent: false, call: false, shared: false, codex: false, rules: '', time_zone: 'Europe/Berlin',
+    main: false, chat: true, can_message: true, automation: false, watch: false, hook: false, only_news: false, subagent: false, call: false, shared: false, codex: false, rules: '', time_zone: 'Europe/Berlin',
     instructions_limit: '12000', agents_md: '', memory: '', superpowers: '', secrets: '', automation_title: '', by_user: false, by_you: false,
     by_other: false, automation_author: '', automation_gone: true,
   }
@@ -68,6 +68,13 @@ test('the master prompt OpenKumi comes with fills in for every kind of thread', 
     masterPrompt({ ...fill, automation: true, hook: true, automation_title: 'New issues', automation_gone: false, by_user: true }),
     /it will not be passed on\.\n\nIt runs when one of your apps calls OpenKumi\. The first message ends with a <hook_events> part[\s\S]*Read each item with the app's tools before you act on it\./,
   )
+  // One that tells the user only when there's news is told what to say when there is none, over what its prompt says.
+  const quiet = masterPrompt({ ...fill, automation: true, only_news: true, automation_title: 'School check', automation_gone: false, by_user: true })
+  assert.match(quiet, /where you will tell them\. It is set to tell the user only when there's news\. So when this run finds nothing worth telling them, make your final message exactly "Nothing to report\.", and nothing else: it is then not passed on\. That holds over whatever the automation's prompt says to reply when nothing is new/)
+  assert.doesNotMatch(quiet, /If it is to report only when something happened/)
+  assert.doesNotMatch(run, /It is set to tell the user only when there's news/)
+  // The conversation, where automations are made, is told when to ask for that, and not to make up a reply of its own for it.
+  assert.match(told, /An automation can tell the user only when there's news \(only_news\)\. Turn it on for checks, watches and other "tell me when…" automations[\s\S]*Leave it off for what the user wants every time, such as a daily brief\. Never write into a prompt what to reply when nothing is new/)
 
   assert.match(masterPrompt({ ...fill, subagent: true, chat: false, can_message: false }), /# You are running as a subagent\nThe task in the first message was split off for you/)
   // A turn that answers something asked on a call is told that it only passes work on.

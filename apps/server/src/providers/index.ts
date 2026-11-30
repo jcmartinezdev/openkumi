@@ -16,7 +16,7 @@ import type { ModelEvent, ModelRequest, Provider } from './types.ts'
 /**
  * Scripted offline provider for tests and UI development (enabled with OPENKUMI_MOCK=1).
  * "!tool <name> <json>" calls a tool, "!steps <n>" calls one n times in a row, "!slow" takes a few
- * seconds, "!say <text>" replies with exactly that text, "!system", "!tools" and "!sent" report what
+ * seconds, "!say <text>" replies with exactly that text, "!fail <text>" fails with that error, "!system", "!tools" and "!sent" report what
  * the model was sent, "!seen" how many pictures of the conversation it was shown, "!bounce a b" starts
  * two bots writing back and forth, anything else is
  * echoed, with the files that came with it and how many of them it was shown. A command in a
@@ -88,6 +88,7 @@ const mock: Provider = {
         yield { type: 'item', item: { type: 'message', role: 'assistant', text: kept ? `Noted after the call: ${kept}` : 'Nothing to do.' } }
         return
       }
+      if (text.startsWith('!fail')) throw new Error(text.slice(5).trim() || 'Scripted failure.')
       if (text.startsWith('!slow')) await sleep(4000)
       const said = () => text.split('\n').filter((line) => /^(User|Summary): /.test(line)).map((line) => line.replace(/^Summary: /, '').slice(0, 40))
       // Asked to choose a bot's look, it dresses every bot for travel.

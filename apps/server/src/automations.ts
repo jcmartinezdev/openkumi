@@ -27,6 +27,17 @@ const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frid
 /** What a run says when it has nothing to pass on; such a run is not reported. */
 const NOTHING = /^nothing to report\.?$/i
 
+/**
+ * Whether a run that completed found nothing to pass on. For an automation that tells only when
+ * there's news, the words may come dressed up a little, as models write them: in bold or in quotes,
+ * with other closing punctuation, or none. Anything said besides them is passed on: it may be news.
+ */
+function nothingToReport(body: string, onlyNews: boolean): boolean {
+  const said = body.trim()
+  if (NOTHING.test(said)) return true
+  return onlyNews && /^nothing to report[.!]?$/i.test(said.replace(/^[#*_`"'“‘\s]+|[*_`"'”’\s]+$/g, '').replace(/\s+/g, ' '))
+}
+
 export const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone
 
 // ---- when
@@ -186,6 +197,8 @@ export async function createAutomation(input: Record<string, any>, by: string): 
     prompt: input.prompt,
     trigger: await cleanTrigger(botId, input.trigger),
     runsOn: cleanRunsOn(input.runsOn),
+    // Off unless asked for: an automation passes on every run, as it always has.
+    onlyNews: input.onlyNews === true,
     enabled: input.enabled !== false,
     createdBy: by,
     nextRunAt: null,
@@ -215,6 +228,7 @@ export async function updateAutomation(automation: Automation, patch: Record<str
   if (typeof patch.title === 'string') next.title = patch.title
   if (typeof patch.prompt === 'string') next.prompt = patch.prompt
   if (typeof patch.enabled === 'boolean') next.enabled = patch.enabled
+  if (typeof patch.onlyNews === 'boolean') next.onlyNews = patch.onlyNews
   // Given to another bot, it keeps what it runs on: a model of its own is not the bot's.
   if (patch.runsOn !== undefined) next.runsOn = cleanRunsOn(patch.runsOn)
   if (!getBot(next.botId)) throw new Error(`No bot with id ${next.botId}.`)
@@ -444,8 +458,10 @@ export function finishRun(thread: Thread) {
   if (automation && status !== 'stopped') track('automation ran', { trigger: automation.trigger.kind, outcome: status === 'failed' ? 'failed' : 'done' })
   // Stopped by the owner, or already passed on (the owner wrote in the run afterwards).
   if (thread.reported || status === 'stopped') return
-  db.updateThread(thread.id, { reported: true })
-  if (status === 'completed' && NOTHING.test(body.trim())) return
+  // A run that found nothing stays among the automation's runs, marked so, and the conversation is left alone. One that failed is always passed on.
+  const quiet = status === 'completed' && nothingToReport(body, !!automation?.onlyNews)
+  db.updateThread(thread.id, { reported: true, nothingNew: quiet })
+  if (quiet) return
   const conversation = agent.conversation(thread.botId)
   agent.postMessage(conversation.id, {
     source: 'automation',
@@ -497,6 +513,14 @@ function dayNumber(day: unknown): number {
 }
 
 const given = (value: unknown) => value !== undefined && value !== null && value !== ''
+
+/** A yes or no a bot gave, which some models write out as text; undefined when it gave none. */
+function yesNo(value: unknown, name: string): boolean | undefined {
+  if (!given(value)) return undefined
+  if (value === true || value === 'true') return true
+  if (value === false || value === 'false') return false
+  throw new Error(`${name} is true or false.`)
+}
 
 /** The schedule a bot asked for with its tool's arguments, or null when it gave none. */
 function scheduleFrom(a: Record<string, any>): Schedule | null {
@@ -602,6 +626,7 @@ function view(automation: Automation, bot: Bot) {
     ...(watch ? { watch: watched(watch) } : {}),
     ...(trigger.kind === 'hook' ? { hook: { app: trigger.hook.power, ...(trigger.hook.events.length ? { events: trigger.hook.events } : {}) } } : {}),
     paused: !automation.enabled,
+    only_news: !!automation.onlyNews,
     ...(watch ? { next_look: automation.nextRunAt ? when(automation.nextRunAt) : null, last_look: automation.lastCheck ? seenAt(automation.lastCheck) : null } : { next_run: automation.nextRunAt ? when(automation.nextRunAt) : null }),
     last_run: automation.lastRunAt ? `${when(automation.lastRunAt)}, ${automation.lastStatus}${automation.lastError ? `: ${automation.lastError}` : ''}` : null,
     you_can_change_it: mayChange(bot, automation),
@@ -629,7 +654,8 @@ export async function createAs(bot: Bot, a: Record<string, any>): Promise<string
   const trigger = triggerFrom(a)
   if (!trigger) throw new Error('Say what starts it: give one of at, in_minutes, time or every_minutes, or a watch, or a hook.')
   const botId = target(bot, a.bot_id)
-  const automation = await createAutomation({ botId, title: a.title, prompt: a.prompt, trigger, runsOn: await runsOnFrom(getBot(botId)!, a) }, bot.id)
+  const onlyNews = yesNo(a.only_news, 'only_news')
+  const automation = await createAutomation({ botId, title: a.title, prompt: a.prompt, trigger, runsOn: await runsOnFrom(getBot(botId)!, a), onlyNews }, bot.id)
   const { trigger: starts } = automation
   const made = starts.kind === 'watch' ? `Watching. ${automation.lastCheck?.detail ?? ''}` : starts.kind === 'hook' ? `Waiting for ${starts.hook.app} to call.` : 'Scheduled.'
   return `${made.trim()} It is now ${now()}.\n${JSON.stringify(view(automation, bot), null, 1)}`
@@ -641,6 +667,8 @@ export async function updateAs(bot: Bot, a: Record<string, any>): Promise<string
   if (a.title !== undefined) patch.title = String(a.title)
   if (a.prompt !== undefined) patch.prompt = String(a.prompt)
   if (typeof a.paused === 'boolean') patch.enabled = !a.paused
+  const onlyNews = yesNo(a.only_news, 'only_news')
+  if (onlyNews !== undefined) patch.onlyNews = onlyNews
   if (a.bot_id !== undefined && a.bot_id !== automation.botId) patch.botId = target(bot, a.bot_id)
   const trigger = triggerFrom(a)
   if (trigger) patch.trigger = trigger
