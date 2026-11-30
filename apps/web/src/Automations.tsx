@@ -187,7 +187,9 @@ function draftOf(automation: Automation | undefined, botId: string): Draft {
 }
 
 const minutesOf = (d: Draft) => d.every * (d.unit === 'hours' ? 60 : 1)
-const hoursOf = (d: Draft): Between => ({ from: d.from, until: d.until, days: d.days })
+/** All seven days is every day, which the server keeps as none: so a saved automation matches its form. */
+const daysOf = (d: Draft) => (d.days.length === 7 ? [] : d.days)
+const hoursOf = (d: Draft): Between => ({ from: d.from, until: d.until, days: daysOf(d) })
 
 /** What the server is sent for a draft. */
 function bodyOf(d: Draft) {
@@ -202,7 +204,7 @@ function bodyOf(d: Draft) {
         kind: 'time',
         schedule:
           d.kind === 'once' ? { type: 'once', at: new Date(d.at).getTime() }
-          : d.kind === 'daily' ? { type: 'daily', time: d.time, days: d.days }
+          : d.kind === 'daily' ? { type: 'daily', time: d.time, days: daysOf(d) }
           : { type: 'interval', minutes: minutesOf(d), between: d.hours ? hoursOf(d) : null },
       }
   return { botId: d.botId, title: d.title.trim(), prompt: d.prompt.trim(), runsOn: d.runsOn, onlyNews: d.onlyNews, enabled: d.enabled, trigger }

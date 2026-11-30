@@ -71,13 +71,15 @@ function draftOf(automation: Automation | undefined, botId: string): Draft {
 }
 
 const minutesOf = (d: Draft) => Number(d.every) * (d.unit === 'hours' ? 60 : 1)
-const hoursOf = (d: Draft): Between => ({ from: d.from, until: d.until, days: d.days })
+/** All seven days is every day, which the server keeps as none: so a saved automation matches its form. */
+const daysOf = (d: Draft) => (d.days.length === 7 ? [] : d.days)
+const hoursOf = (d: Draft): Between => ({ from: d.from, until: d.until, days: daysOf(d) })
 
 /** What the server is sent for a draft. An interval is sent with its hours, or with null for none: one sent without them keeps the ones it had. */
 function bodyOf(d: Draft) {
   const schedule: Schedule | { type: 'interval'; minutes: number; between: Between | null } =
     d.kind === 'once' ? { type: 'once', at: d.at }
-    : d.kind === 'daily' ? { type: 'daily', time: d.time, days: d.days }
+    : d.kind === 'daily' ? { type: 'daily', time: d.time, days: daysOf(d) }
     : { type: 'interval', minutes: minutesOf(d), between: d.hours ? hoursOf(d) : null }
   return { botId: d.botId, title: d.title.trim(), prompt: d.prompt.trim(), runsOn: d.runsOn, onlyNews: d.onlyNews, enabled: d.enabled, trigger: d.kind === 'watch' ? undefined : { kind: 'time' as const, schedule } }
 }
@@ -274,7 +276,7 @@ export default function AutomationPage() {
           : draft.kind === 'watch' ? `Looked at by OpenKumi itself, which starts a run only when it changed. What it watches is changed on the computer, or by asking ${bot?.name ?? 'the bot'}.`
           : draft.kind === 'daily' ? (otherZone ? `In ${zone}, the time zone of the computer running OpenKumi.` : draft.days.length ? undefined : 'Every day. Choose days to run on those only.')
           : hoursWrong ? <Note tone="error">{hoursWrong}</Note>
-          : hours ? `${hoursLabel(minutesOf(draft), hoursOf(draft))}, ${hoursDays(draft.days)}.${otherZone ? ` In ${zone}, the time zone of the computer running OpenKumi.` : ''}`
+          : hours ? `${hoursLabel(minutesOf(draft), hoursOf(draft))}, ${hoursDays(daysOf(draft))}.${otherZone ? ` In ${zone}, the time zone of the computer running OpenKumi.` : ''}`
           : draft.kind === 'interval' ? 'Counted from when it is turned on, or from the run before. At most every 5 minutes.'
           : undefined
         }

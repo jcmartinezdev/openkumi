@@ -1947,6 +1947,11 @@ test('automations: every so often, only between two times, chosen in the form', 
   await win.getByRole('button', { name: 'Saved', exact: true }).waitFor()
   const renamed = (await ask(LOCAL_PORT, 'local-home', 'GET', '/api/automations')).find((a) => a.id === made.id)
   assert.deepEqual([renamed.trigger, renamed.nextRunAt], [made.trigger, made.nextRunAt])
+  // All seven days is every day, saved as none, and the form agrees that it is saved.
+  for (const day of ['Saturday', 'Sunday']) await win.getByRole('button', { name: day, exact: true }).click()
+  await win.getByRole('button', { name: 'Save', exact: true }).click()
+  await win.getByRole('button', { name: 'Saved', exact: true }).waitFor()
+  assert.deepEqual((await ask(LOCAL_PORT, 'local-home', 'GET', '/api/automations')).find((a) => a.id === made.id).trigger.schedule.between.days, [])
 
   // Switched off, it runs at all hours again.
   await win.getByRole('switch', { name: 'Only between' }).click()
