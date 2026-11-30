@@ -120,8 +120,9 @@ function AutomationRow({ automation, attention = false }: { automation: Automati
   const providers = useStore((s) => s.providers)
   const lists = useModelLists(automation.runsOn ? [automation.runsOn.provider] : [])
   const [error, setError] = useState('')
-  // For whether the last run found nothing, which only its thread knows.
-  const { runs } = useRuns(automation.id)
+  // For whether the last run found nothing, which only its thread knows. A failed or missed one,
+  // as those that need a look are, the automation says itself.
+  const { runs } = useRuns(attention ? undefined : automation.id)
   const last = lastRun(automation, runs)
   const act = (fn: () => Promise<unknown>) => fn().then(() => setError(''), (e) => setError(e.message))
   return (

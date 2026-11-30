@@ -32,7 +32,7 @@ export default function Automations() {
         <Stack.Toolbar.Button icon="plus" accessibilityLabel="New automation" disabled={!all.length} onPress={() => router.push({ pathname: '/automations/[id]', params: { id: 'new' } })} />
       </Stack.Toolbar>
 
-      {automations.length > 0 && <Note>{overview(automations).slice(0, 2).join(' · ')}</Note>}
+      {automations.length > 0 && <Note>{overview(automations).join(' · ')}</Note>}
 
       {attention.length > 0 && (
         <Section title="Needs a look" inset={60}>
