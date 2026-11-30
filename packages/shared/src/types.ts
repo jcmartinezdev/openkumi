@@ -451,11 +451,25 @@ export interface Item {
 /**
  * When an automation that goes by the clock runs. Times of day are in the time zone of the computer running OpenKumi.
  * 'daily' runs at `time` ("HH:MM") on the days of the week in `days` (0 is Sunday), every day when it is empty.
+ * 'interval' runs every `minutes`, counted from when it was turned on or from the run before; with `between`, only within those hours.
  */
 export type Schedule =
   | { type: 'once'; at: number }
   | { type: 'daily'; time: string; days: number[] }
-  | { type: 'interval'; minutes: number }
+  | { type: 'interval'; minutes: number; between?: Between }
+
+/**
+ * The hours of the day an automation that repeats keeps to: it runs at `from`, then every so many
+ * minutes up to `until` itself, which is later the same day ("HH:MM" both), on the days of the week
+ * in `days` (0 is Sunday), every day when it is empty. Outside them it does not run, also after the
+ * computer was asleep. Missing from servers from before (see `About.hours`), which run at all hours.
+ * An app sends null to take them away; an interval sent without them keeps the ones it had.
+ */
+export interface Between {
+  from: string
+  until: string
+  days: number[]
+}
 
 /**
  * What an automation that runs "when something changes" looks at. OpenKumi itself, not a model,
@@ -696,6 +710,8 @@ export interface About {
   lanForced: boolean
   /** The time zone automations keep to, such as "Europe/Berlin". */
   timeZone: string
+  /** Whether an automation that repeats can be kept to hours of the day (`Between`). Missing from older servers, which would drop them. */
+  hours?: boolean
   /** The port, on this computer only, that takes the calls of webhooks: what a tunnel from the internet points at. */
   hooksPort: number
   /** The number the apps compare with their own (packages/shared/src/protocol.ts). */

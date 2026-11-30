@@ -10,10 +10,10 @@ import { ActionSheetIOS, ActivityIndicator, Alert, Pressable, StyleSheet, Text, 
 import { Stack, useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router'
 import DateTimePicker from '@react-native-community/datetimepicker'
 import * as Haptics from 'expo-haptics'
-import type { Schedule, Automation, RunsOn } from '@openkumi/shared'
+import type { Schedule, Automation, Between, RunsOn } from '@openkumi/shared'
 import { api, useStore, useSuperpowers } from '@openkumi/client/store'
 import { runsOnLabel, useModelLists } from '@openkumi/client/models'
-import { DAY_LETTERS, DAY_NAMES, WEEK, lastRunStatus, localZone, lookLabel, madeBy, moment, nextRun, runStatus, runTime, trouble, useRuns, watchEvery, watchLabel } from '@openkumi/client/automations'
+import { DAY_LETTERS, DAY_NAMES, WEEK, hoursDays, hoursLabel, hoursTrouble, lastRunStatus, localZone, lookLabel, madeBy, moment, nextRun, runStatus, runTime, trouble, useRuns, watchEvery, watchLabel } from '@openkumi/client/automations'
 import { useHandoff } from '../../src/handoff'
 import { Avatar, Field, Note, Row, Section, Segments, SettingsPage, SwitchRow } from '../../src/SettingsUi'
 import { useAppearance, useTheme } from '../../src/theme'
@@ -33,10 +33,15 @@ interface Draft {
   at: number
   /** For "daily": "HH:MM" on the clock of the computer running OpenKumi. */
   time: string
+  /** For "daily", and for "interval" when it keeps to hours. */
   days: number[]
   /** For "interval": as typed. */
   every: string
   unit: 'minutes' | 'hours'
+  /** For "interval": whether it runs only between two times of day, and which, on the same clock as `time`. */
+  hours: boolean
+  from: string
+  until: string
 }
 
 function draftOf(automation: Automation | undefined, botId: string): Draft {
@@ -45,6 +50,7 @@ function draftOf(automation: Automation | undefined, botId: string): Draft {
   const nextHour = new Date()
   nextHour.setHours(nextHour.getHours() + 1, 0, 0, 0)
   const hourly = s?.type === 'interval' && s.minutes % 60 === 0
+  const between = s?.type === 'interval' ? s.between : undefined
   return {
     botId: automation?.botId ?? botId,
     title: automation?.title ?? '',
@@ -55,18 +61,24 @@ function draftOf(automation: Automation | undefined, botId: string): Draft {
     kind: trigger && trigger.kind !== 'time' ? 'watch' : (s?.type ?? 'daily'),
     at: s?.type === 'once' ? s.at : nextHour.getTime(),
     time: s?.type === 'daily' ? s.time : '08:00',
-    days: s?.type === 'daily' ? s.days : [],
+    days: s?.type === 'daily' ? s.days : (between?.days ?? []),
     every: String(s?.type === 'interval' ? (hourly ? s.minutes / 60 : s.minutes) : 1),
     unit: s?.type === 'interval' && !hourly ? 'minutes' : 'hours',
+    hours: !!between,
+    from: between?.from ?? '07:00',
+    until: between?.until ?? '21:00',
   }
 }
 
-/** What the server is sent for a draft. */
+const minutesOf = (d: Draft) => Number(d.every) * (d.unit === 'hours' ? 60 : 1)
+const hoursOf = (d: Draft): Between => ({ from: d.from, until: d.until, days: d.days })
+
+/** What the server is sent for a draft. An interval is sent with its hours, or with null for none: one sent without them keeps the ones it had. */
 function bodyOf(d: Draft) {
-  const schedule: Schedule =
+  const schedule: Schedule | { type: 'interval'; minutes: number; between: Between | null } =
     d.kind === 'once' ? { type: 'once', at: d.at }
     : d.kind === 'daily' ? { type: 'daily', time: d.time, days: d.days }
-    : { type: 'interval', minutes: Number(d.every) * (d.unit === 'hours' ? 60 : 1) }
+    : { type: 'interval', minutes: minutesOf(d), between: d.hours ? hoursOf(d) : null }
   return { botId: d.botId, title: d.title.trim(), prompt: d.prompt.trim(), runsOn: d.runsOn, onlyNews: d.onlyNews, enabled: d.enabled, trigger: d.kind === 'watch' ? undefined : { kind: 'time' as const, schedule } }
 }
 
@@ -78,6 +90,7 @@ const clockDate = (time: string) => {
   return d
 }
 const pad = (n: number) => String(n).padStart(2, '0')
+const clockOf = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`
 
 const KINDS = [['daily', 'At a time'], ['interval', 'Every so often'], ['once', 'Once']] as const
 
@@ -89,6 +102,8 @@ export default function AutomationPage() {
   const automation = useStore((s) => s.automations.find((t) => t.id === id))
   const bots = useStore((s) => s.bots)
   const zone = useStore((s) => s.about.timeZone)
+  // A server from before there were hours would drop them.
+  const keepsHours = useStore((s) => !!s.about.hours)
   const [draft, setDraft] = useState(() => draftOf(automation, botId || (bots[0]?.id ?? '')))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -121,7 +136,9 @@ export default function AutomationPage() {
   const body = bodyOf(draft)
   const saved = automation && bodyOf(draftOf(automation, automation.botId))
   const changed = saved ? (Object.keys(body) as (keyof typeof body)[]).filter((k) => JSON.stringify(body[k]) !== JSON.stringify(saved[k])) : []
-  const ready = !!body.title && !!body.prompt && !!bot && (draft.kind !== 'interval' || Number(draft.every) > 0)
+  const hours = draft.kind === 'interval' && draft.hours
+  const hoursWrong = hours ? hoursTrouble(minutesOf(draft), hoursOf(draft)) : null
+  const ready = !!body.title && !!body.prompt && !!bot && (draft.kind !== 'interval' || Number(draft.every) > 0) && !hoursWrong
   const { runs, more, showOlder, error: runsError } = useRuns(automation?.id)
   const running = automation?.lastStatus === 'running'
   const watch = automation?.trigger.kind === 'watch' ? automation.trigger.watch : undefined
@@ -164,6 +181,32 @@ export default function AutomationPage() {
   // The sheet the composer opens, here for the automation: its first choice is the bot's own model.
   const pickModel = () => bot && router.push({ pathname: '/model/[botId]', params: { botId: bot.id, for: modelKey } })
   const toggleDay = (day: number) => (void Haptics.selectionAsync(), change({ days: draft.days.includes(day) ? draft.days.filter((d) => d !== day) : [...draft.days, day].sort((a, b) => a - b) }))
+  const days = (
+    <View accessibilityRole="none" accessibilityLabel="Days" style={styles.days}>
+      {WEEK.map((d) => {
+        const on = draft.days.includes(d)
+        return (
+          <Pressable
+            key={d}
+            accessibilityRole="checkbox"
+            accessibilityLabel={DAY_NAMES[d]}
+            accessibilityState={{ checked: on }}
+            hitSlop={4}
+            style={[styles.day, { backgroundColor: on ? theme.primary : theme.bubble }]}
+            onPress={() => toggleDay(d)}
+          >
+            <Text style={{ color: on ? theme.onPrimary : theme.text, fontSize: 14, fontWeight: '600' }}>{DAY_LETTERS[d]}</Text>
+          </Pressable>
+        )
+      })}
+    </View>
+  )
+  /** A row with a time of day on the clock of the computer running OpenKumi, picked as the daily time is. */
+  const timeRow = (label: string, value: string, set: (time: string) => void) => (
+    <Row label={label}>
+      <DateTimePicker accessibilityLabel={label} value={clockDate(value)} mode="time" display="compact" themeVariant={appearance} onValueChange={(_, d) => set(clockOf(d))} />
+    </Row>
+  )
 
   return (
     <SettingsPage title={automation ? automation.title : 'New automation'} subtitle={automation ? bot?.name : 'Automation'} buttons={1}>
@@ -230,6 +273,8 @@ export default function AutomationPage() {
           hook ? `A run is told what happened by id alone, and reads the rest in ${hook.app} itself. What it runs on is changed on the computer, or by asking ${bot?.name ?? 'the bot'}.`
           : draft.kind === 'watch' ? `Looked at by OpenKumi itself, which starts a run only when it changed. What it watches is changed on the computer, or by asking ${bot?.name ?? 'the bot'}.`
           : draft.kind === 'daily' ? (otherZone ? `In ${zone}, the time zone of the computer running OpenKumi.` : draft.days.length ? undefined : 'Every day. Choose days to run on those only.')
+          : hoursWrong ? <Note tone="error">{hoursWrong}</Note>
+          : hours ? `${hoursLabel(minutesOf(draft), hoursOf(draft))}, ${hoursDays(draft.days)}.${otherZone ? ` In ${zone}, the time zone of the computer running OpenKumi.` : ''}`
           : draft.kind === 'interval' ? 'Counted from when it is turned on, or from the run before. At most every 5 minutes.'
           : undefined
         }
@@ -249,30 +294,11 @@ export default function AutomationPage() {
               mode="time"
               display="compact"
               themeVariant={appearance}
-              onValueChange={(_, d) => change({ time: `${pad(d.getHours())}:${pad(d.getMinutes())}` })}
+              onValueChange={(_, d) => change({ time: clockOf(d) })}
             />
           </Row>
         )}
-        {draft.kind === 'daily' && (
-          <View accessibilityRole="none" accessibilityLabel="Days" style={styles.days}>
-            {WEEK.map((d) => {
-              const on = draft.days.includes(d)
-              return (
-                <Pressable
-                  key={d}
-                  accessibilityRole="checkbox"
-                  accessibilityLabel={DAY_NAMES[d]}
-                  accessibilityState={{ checked: on }}
-                  hitSlop={4}
-                  style={[styles.day, { backgroundColor: on ? theme.primary : theme.bubble }]}
-                  onPress={() => toggleDay(d)}
-                >
-                  <Text style={{ color: on ? theme.onPrimary : theme.text, fontSize: 14, fontWeight: '600' }}>{DAY_LETTERS[d]}</Text>
-                </Pressable>
-              )
-            })}
-          </View>
-        )}
+        {draft.kind === 'daily' && days}
         {draft.kind === 'interval' && (
           <Row label="Every">
             <View style={styles.every}>
@@ -291,6 +317,10 @@ export default function AutomationPage() {
             </View>
           </Row>
         )}
+        {draft.kind === 'interval' && keepsHours && <SwitchRow label="Only between" value={draft.hours} onChange={(on) => change({ hours: on })} />}
+        {hours && timeRow('From', draft.from, (from) => change({ from }))}
+        {hours && timeRow('Until', draft.until, (until) => change({ until }))}
+        {hours && days}
         {draft.kind === 'once' && (
           <Row label="Date">
             <DateTimePicker value={new Date(draft.at)} mode="datetime" display="compact" minimumDate={new Date()} themeVariant={appearance} onValueChange={(_, d) => change({ at: d.getTime() })} />

@@ -7,9 +7,9 @@
 // the app's page under Superpowers. Its runs work on what its bot runs on, or on a model chosen for
 // it here with the picker the conversation has.
 import { useState } from 'react'
-import type { Automation, Bot, RunsOn, Schedule, Thread, Trigger, Watch } from '@openkumi/shared'
+import type { Automation, Between, Bot, RunsOn, Schedule, Thread, Trigger, Watch } from '@openkumi/shared'
 import { runsOnLabel, useModelLists } from '@openkumi/client/models'
-import { DAY_LETTERS, DAY_NAMES, WEEK, localZone, lookLabel, madeBy, nextRun, runStatus, runTime, standing, triggerLabel, trouble, useRuns, watchLabel } from '@openkumi/client/automations'
+import { DAY_LETTERS, DAY_NAMES, WEEK, hoursLabel, hoursTrouble, localZone, lookLabel, madeBy, nextRun, runStatus, runTime, standing, triggerLabel, trouble, useRuns, watchLabel } from '@openkumi/client/automations'
 import { Icon } from './Icon'
 import { Page, Pick, Row, Section, Switch } from './settingsUi'
 import { api, openAutomations, useStore, useSuperpowers } from './store'
@@ -128,9 +128,14 @@ interface Draft {
   /** For "once": a date and time as a datetime-local field holds it, on this device's clock. */
   at: string
   time: string
+  /** For "daily", and for "interval" when it keeps to hours. */
   days: number[]
   every: number
   unit: 'minutes' | 'hours'
+  /** For "interval": whether it runs only between two times of day, and which. */
+  hours: boolean
+  from: string
+  until: string
   /** For a watch on a page: its address. */
   url: string
   /** For a watch: the tracked fields as typed, with commas between them. */
@@ -156,6 +161,7 @@ function draftOf(automation: Automation | undefined, botId: string): Draft {
   const nextHour = new Date()
   nextHour.setHours(nextHour.getHours() + 1, 0, 0, 0)
   const hourly = s?.type === 'interval' && s.minutes % 60 === 0
+  const between = s?.type === 'interval' ? s.between : undefined
   return {
     botId: automation?.botId ?? botId,
     title: automation?.title ?? '',
@@ -166,9 +172,12 @@ function draftOf(automation: Automation | undefined, botId: string): Draft {
     kind: trigger?.kind === 'hook' ? `hook:${trigger.hook.power}` : watch ? (watch.on === 'tool' ? 'app' : 'page') : (s?.type ?? 'daily'),
     at: fieldTime(s?.type === 'once' ? s.at : nextHour.getTime()),
     time: s?.type === 'daily' ? s.time : '08:00',
-    days: s?.type === 'daily' ? s.days : [],
+    days: s?.type === 'daily' ? s.days : (between?.days ?? []),
     every: s?.type === 'interval' ? (hourly ? s.minutes / 60 : s.minutes) : 1,
     unit: s?.type === 'interval' && !hourly ? 'minutes' : 'hours',
+    hours: !!between,
+    from: between?.from ?? '07:00',
+    until: between?.until ?? '21:00',
     url: watch?.on === 'page' ? watch.url : '',
     track: watch?.track.join(', ') ?? '',
     look: watch?.every ?? 15,
@@ -177,11 +186,15 @@ function draftOf(automation: Automation | undefined, botId: string): Draft {
   }
 }
 
+const minutesOf = (d: Draft) => d.every * (d.unit === 'hours' ? 60 : 1)
+const hoursOf = (d: Draft): Between => ({ from: d.from, until: d.until, days: d.days })
+
 /** What the server is sent for a draft. */
 function bodyOf(d: Draft) {
   const track = d.track.split(',').map((f) => f.trim()).filter(Boolean)
-  // The server fills in the app's name, so it is not part of what is sent or compared.
-  const trigger: Trigger | { kind: 'hook'; hook: { power: string; events: string[] } } =
+  // The server fills in the app's name, so it is not part of what is sent or compared. An interval
+  // is sent with its hours, or with null for none: one sent without them keeps the ones it had.
+  const trigger: Trigger | { kind: 'hook'; hook: { power: string; events: string[] } } | { kind: 'time'; schedule: Schedule | { type: 'interval'; minutes: number; between: Between | null } } =
     d.kind.startsWith('hook:') ? { kind: 'hook', hook: { power: d.kind.slice(5), events: d.events } }
     : d.kind === 'page' ? { kind: 'watch', watch: { on: 'page', url: d.url.trim(), track, every: d.look } }
     : d.kind === 'app' && d.app ? { kind: 'watch', watch: { ...d.app, track, every: d.look } }
@@ -190,7 +203,7 @@ function bodyOf(d: Draft) {
         schedule:
           d.kind === 'once' ? { type: 'once', at: new Date(d.at).getTime() }
           : d.kind === 'daily' ? { type: 'daily', time: d.time, days: d.days }
-          : { type: 'interval', minutes: d.every * (d.unit === 'hours' ? 60 : 1) },
+          : { type: 'interval', minutes: minutesOf(d), between: d.hours ? hoursOf(d) : null },
       }
   return { botId: d.botId, title: d.title.trim(), prompt: d.prompt.trim(), runsOn: d.runsOn, onlyNews: d.onlyNews, enabled: d.enabled, trigger }
 }
@@ -199,6 +212,8 @@ function bodyOf(d: Draft) {
 function Editor({ automation, botId }: { automation?: Automation; botId?: string }) {
   const bots = useStore((s) => s.bots)
   const zone = useStore((s) => s.about.timeZone)
+  // A server from before there were hours would drop them.
+  const keepsHours = useStore((s) => !!s.about.hours)
   const hooks = useStore((s) => s.hooks)
   // The apps that can start an automation with a call.
   const { superpowers } = useSuperpowers()
@@ -208,12 +223,15 @@ function Editor({ automation, botId }: { automation?: Automation; botId?: string
   const change = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }))
   const bot: Bot | undefined = bots.find((b) => b.id === draft.botId)
   const watching = draft.kind === 'page' || draft.kind === 'app'
+  const hours = draft.kind === 'interval' && draft.hours
+  const hoursWrong = hours ? hoursTrouble(minutesOf(draft), hoursOf(draft)) : null
+  const otherZone = !!zone && zone !== localZone()
 
   // Only what was changed is sent, so that an automation's schedule is not started over by renaming it.
   const body = bodyOf(draft)
   const saved = automation && bodyOf(draftOf(automation, automation.botId))
   const changed = saved ? (Object.keys(body) as (keyof typeof body)[]).filter((k) => JSON.stringify(body[k]) !== JSON.stringify(saved[k])) : []
-  const ready = !!body.title && !!body.prompt && !!bot && (draft.kind !== 'page' || !!draft.url.trim())
+  const ready = !!body.title && !!body.prompt && !!bot && (draft.kind !== 'page' || !!draft.url.trim()) && !hoursWrong
 
   const run = async (fn: () => Promise<unknown>) => {
     setBusy(true)
@@ -242,6 +260,21 @@ function Editor({ automation, botId }: { automation?: Automation; botId?: string
     })
   }
   const toggleDay = (day: number) => change({ days: draft.days.includes(day) ? draft.days.filter((d) => d !== day) : [...draft.days, day].sort((a, b) => a - b) })
+  const days = (
+    <Row
+      title="Days"
+      description={draft.days.length ? undefined : 'Every day. Choose days to run on those only.'}
+      control={
+        <div className="days" role="group" aria-label="Days">
+          {WEEK.map((d) => (
+            <button key={d} className={`day ${draft.days.includes(d) ? 'on' : ''}`} title={DAY_NAMES[d]} aria-label={DAY_NAMES[d]} aria-pressed={draft.days.includes(d)} onClick={() => toggleDay(d)}>
+              {DAY_LETTERS[d]}
+            </button>
+          ))}
+        </div>
+      }
+    />
+  )
   const { runs, more, showOlder, error: runsError } = useRuns(automation?.id)
   const looked = automation?.trigger.kind === 'watch' ? automation.lastCheck : null
   // The apps that call this bot: the ones whose webhook is set up, and the one this automation starts on even if that is gone.
@@ -318,28 +351,16 @@ function Editor({ automation, botId }: { automation?: Automation; botId?: string
           <>
             <Row
               title="Time"
-              description={zone && zone !== localZone() ? `In ${zone}, the time zone of the computer running OpenKumi.` : undefined}
+              description={otherZone ? `In ${zone}, the time zone of the computer running OpenKumi.` : undefined}
               control={<input type="time" className="set-input time" aria-label="Time" value={draft.time} onChange={(e) => change({ time: e.target.value })} />}
             />
-            <Row
-              title="Days"
-              description={draft.days.length ? undefined : 'Every day. Choose days to run on those only.'}
-              control={
-                <div className="days" role="group" aria-label="Days">
-                  {WEEK.map((d) => (
-                    <button key={d} className={`day ${draft.days.includes(d) ? 'on' : ''}`} title={DAY_NAMES[d]} aria-label={DAY_NAMES[d]} aria-pressed={draft.days.includes(d)} onClick={() => toggleDay(d)}>
-                      {DAY_LETTERS[d]}
-                    </button>
-                  ))}
-                </div>
-              }
-            />
+            {days}
           </>
         )}
         {draft.kind === 'interval' && (
           <Row
             title="Every"
-            description="Counted from when it is turned on, or from the run before."
+            description={hours ? 'Counted from the start of the hours below.' : 'Counted from when it is turned on, or from the run before.'}
             control={
               <>
                 <input type="number" className="set-input number" aria-label="How many" min={1} value={draft.every} onChange={(e) => change({ every: Number(e.target.value) })} />
@@ -348,6 +369,30 @@ function Editor({ automation, botId }: { automation?: Automation; botId?: string
             }
           />
         )}
+        {draft.kind === 'interval' && keepsHours && (
+          <Row
+            title="Only between"
+            description={
+              !hours ? 'It runs at all hours. Switch this on to keep it to some hours of the day.'
+              : hoursWrong ? <span className="err">{hoursWrong}</span>
+              : `${hoursLabel(minutesOf(draft), hoursOf(draft))}, then waits until ${draft.from}.`
+            }
+            status={hours && otherZone ? `In ${zone}, the time zone of the computer running OpenKumi.` : undefined}
+            control={
+              <>
+                {hours && (
+                  <>
+                    <input type="time" className="set-input time" aria-label="From" value={draft.from} onChange={(e) => change({ from: e.target.value })} />
+                    <span className="faint">and</span>
+                    <input type="time" className="set-input time" aria-label="Until" value={draft.until} onChange={(e) => change({ until: e.target.value })} />
+                  </>
+                )}
+                <Switch label="Only between" checked={draft.hours} onChange={(on) => change({ hours: on })} />
+              </>
+            }
+          />
+        )}
+        {hours && keepsHours && days}
         {draft.kind === 'page' && (
           <Row title="Address" description="A public page, read without a sign-in. OpenKumi looks at it itself and starts a run only when it changed, so nothing is spent while it stays the same.">
             <input className="set-input" aria-label="Address" type="url" value={draft.url} placeholder="https://example.com/prices" onChange={(e) => change({ url: e.target.value })} />
