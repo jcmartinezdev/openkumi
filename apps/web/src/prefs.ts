@@ -20,6 +20,8 @@ export interface Prefs {
   notifications: boolean
   /** Models kept at hand in the model picker, as "<provider>:<model>". */
   favoriteModels: string[]
+  /** The bots whose automations are folded away on the Automations page. */
+  foldedBots: string[]
 }
 
 export const PREF_DEFAULTS: Prefs = {
@@ -33,6 +35,7 @@ export const PREF_DEFAULTS: Prefs = {
   confirmDelete: true,
   notifications: true,
   favoriteModels: [],
+  foldedBots: [],
 }
 
 const KEY = 'openkumi.prefs'

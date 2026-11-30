@@ -1,11 +1,13 @@
 // Every automation of every bot: the phone's version of the computer's Automations page,
 // reached from the bottom of the list of bots (as from the bottom of the computer's sidebar) and
-// from Settings. Each opens to its runs and a form to change it; + makes a new one.
-import { Alert, Switch, Text } from 'react-native'
+// from Settings. They are listed under the bot that does each, in the order of the list of bots,
+// with what needs a look above them. Each opens to its runs and a form to change it; + makes a new one.
+import { Alert, StyleSheet, Switch, Text, View } from 'react-native'
 import { Stack, useRouter } from 'expo-router'
 import type { Automation } from '@openkumi/shared'
 import { api, useStore } from '@openkumi/client/store'
-import { localZone, standing, triggerLabel, trouble } from '@openkumi/client/automations'
+import { bySoonest, groupByBot, localZone, needsLook, overview, problem, standing, triggerLabel, trouble } from '@openkumi/client/automations'
+import { useBotOrder } from '@openkumi/client/bots'
 import { runsOnLabel, useModelLists } from '@openkumi/client/models'
 import { useSession } from '../../src/session'
 import { Avatar, Note, Row, Section, SettingsPage } from '../../src/SettingsUi'
@@ -13,25 +15,53 @@ import { useTheme } from '../../src/theme'
 
 export default function Automations() {
   const router = useRouter()
+  const theme = useTheme()
   const { server } = useSession()
   const automations = useStore((s) => s.automations)
-  const bots = useStore((s) => s.bots)
+  const all = useStore((s) => s.bots)
   const zone = useStore((s) => s.about.timeZone)
-  const main = bots.length > 1 ? bots[0] : undefined
-  // What runs soonest first; what will not run again last.
-  const sorted = [...automations].sort((a, b) => (a.nextRunAt ?? Infinity) - (b.nextRunAt ?? Infinity) || a.title.localeCompare(b.title))
+  const main = all.length > 1 ? all[0] : undefined
+  // In the order of the list of bots, so each bot is where the owner looks for it.
+  const { bots } = useBotOrder()
+  const groups = groupByBot(automations, bots)
+  const attention = automations.filter(needsLook).sort(bySoonest)
 
   return (
     <SettingsPage title="Automations" subtitle={server?.name} buttons={1}>
       <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button icon="plus" accessibilityLabel="New automation" disabled={!bots.length} onPress={() => router.push({ pathname: '/automations/[id]', params: { id: 'new' } })} />
+        <Stack.Toolbar.Button icon="plus" accessibilityLabel="New automation" disabled={!all.length} onPress={() => router.push({ pathname: '/automations/[id]', params: { id: 'new' } })} />
       </Stack.Toolbar>
 
-      <Section inset={60} footer={zone && zone !== localZone() ? `Times of day are kept in ${zone}, the time zone of the computer running OpenKumi.` : undefined}>
-        {sorted.map((automation) => <AutomationRow key={automation.id} automation={automation} />)}
-        {!sorted.length && <Row label="No automations yet" detail="Tap + to make one, or ask a bot, for example “every weekday at 8, send me a short news brief” or “tell me when this page changes”." />}
-      </Section>
+      {automations.length > 0 && <Note>{overview(automations).slice(0, 2).join(' · ')}</Note>}
 
+      {attention.length > 0 && (
+        <Section title="Needs a look" inset={60}>
+          {attention.map((automation) => <AutomationRow key={automation.id} automation={automation} attention />)}
+        </Section>
+      )}
+
+      {groups.map(({ botId, bot, automations: own }) => (
+        <Section
+          key={botId}
+          heading={
+            <View accessibilityRole="header" style={styles.heading}>
+              <Avatar bot={bot} size={22} />
+              <Text style={[styles.name, { color: theme.muted }]} numberOfLines={1}>{bot?.name ?? botId}</Text>
+              <Text style={[styles.count, { color: theme.faint }]}>{own.length}</Text>
+            </View>
+          }
+        >
+          {own.map((automation) => <AutomationRow key={automation.id} automation={automation} />)}
+        </Section>
+      ))}
+
+      {!automations.length && (
+        <Section>
+          <Row label="No automations yet" detail="Tap + to make one, or ask a bot, for example “every weekday at 8, send me a short news brief” or “tell me when this page changes”." />
+        </Section>
+      )}
+
+      {!!zone && zone !== localZone() && <Note>Times of day are kept in {zone}, the time zone of the computer running OpenKumi.</Note>}
       <Note>
         An automation gives a bot a prompt without you asking: at set times, or when something it watches changes. Each run happens in the background, beneath the bot’s conversation, and the bot tells you what came of it. Bots make automations too, only for themselves, and change only the ones they made
         {main ? `. ${main.emoji} ${main.name}, the first bot, is the main assistant: it can make, change and delete automations for every bot.` : '.'}
@@ -40,23 +70,34 @@ export default function Automations() {
   )
 }
 
-function AutomationRow({ automation }: { automation: Automation }) {
+/**
+ * One automation: when it runs, and when it runs next. Under its bot the bot goes without saying;
+ * under "Needs a look" its head and name come first, and what is wrong takes the second line.
+ */
+function AutomationRow({ automation, attention = false }: { automation: Automation; attention?: boolean }) {
   const theme = useTheme()
   const router = useRouter()
   const bot = useStore((s) => s.bots.find((b) => b.id === automation.botId))
   const zone = useStore((s) => s.about.timeZone)
-  // One with a model of its own names it, after the bot that does it.
+  // One with a model of its own names it.
   const providers = useStore((s) => s.providers)
   const lists = useModelLists(automation.runsOn ? [automation.runsOn.provider] : [])
-  const problem = trouble(automation)
+  const wrong = attention ? problem(automation) : trouble(automation)
+  const line = (text: string, color: string) => <Text style={{ color, fontSize: 13.5, lineHeight: 18 }} numberOfLines={1}>{text}</Text>
+  const when = [
+    attention && (bot?.name ?? automation.botId),
+    triggerLabel(automation.trigger, zone),
+    automation.runsOn && `on ${runsOnLabel(automation.runsOn, lists, providers)}`,
+    !attention && automation.onlyNews && 'only when there’s news',
+  ].filter(Boolean).join(' · ')
   return (
     <Row
-      leading={<Avatar bot={bot} />}
+      leading={attention ? <Avatar bot={bot} /> : undefined}
       label={automation.title}
       detail={
         <>
-          <Text style={{ color: theme.faint, fontSize: 13.5, lineHeight: 18 }} numberOfLines={2}>{triggerLabel(automation.trigger, zone)} · {bot?.name ?? automation.botId}{automation.runsOn ? ` on ${runsOnLabel(automation.runsOn, lists, providers)}` : ''}</Text>
-          <Text style={{ color: problem ? theme.err : automation.lastStatus === 'running' ? theme.run : theme.faint, fontSize: 13.5, lineHeight: 18 }} numberOfLines={2}>{automation.lastStatus === 'running' ? 'Running now' : standing(automation)}</Text>
+          {line(when, theme.faint)}
+          {attention ? line(wrong ?? '', theme.err) : line(automation.lastStatus === 'running' ? 'Running now' : standing(automation), wrong ? theme.err : automation.lastStatus === 'running' ? theme.run : theme.faint)}
         </>
       }
       onPress={() => router.push({ pathname: '/automations/[id]', params: { id: automation.id } })}
@@ -70,3 +111,9 @@ function AutomationRow({ automation }: { automation: Automation }) {
     </Row>
   )
 }
+
+const styles = StyleSheet.create({
+  heading: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16 },
+  name: { flexShrink: 1, fontSize: 13, fontWeight: '600' },
+  count: { marginLeft: 'auto', fontSize: 13 },
+})

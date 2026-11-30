@@ -1064,13 +1064,49 @@ kbd.bot-number { min-width: 26px; background: var(--active); color: var(--text);
 /* ---- automations: shown in the conversation's place, built from the settings' rows */
 
 .automations-body { grid-row: scroll / foot; grid-column: 1 / -1; min-height: 0; display: flex; flex-direction: column; }
-.automation-card .automation-head .set-row-main { flex-direction: row; align-items: center; gap: 12px; }
-.automation-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; color: inherit; text-decoration: none; }
+/* The list: a section per bot, its head folding it away, and one line per automation. */
+.automations-body .set-column { gap: 24px; }
+.automations-bot { gap: 8px; }
+.automations-bot-head { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 4px 0 2px; }
+button.automations-fold { height: 32px; gap: 8px; padding: 0 8px 0 4px; border: none; color: var(--text); min-width: 0; flex: 0 1 auto; }
+.automations-fold > .ic { color: var(--faint); rotate: 90deg; transition: rotate 0.15s; }
+.automations-bot.folded .automations-fold > .ic { rotate: 0deg; }
+.automations-fold .avatar.head { width: 26px; height: 26px; }
+.automations-fold h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.automations-bot-head .faint { font-size: 12.5px; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.automations-new { height: 28px; padding: 0 9px; font-size: 12px; gap: 4px; }
+.automation-row { container-type: inline-size; }
+.automation-line { display: flex; align-items: center; gap: 6px; padding: 10px 12px 10px 16px; }
+.automation-row:hover { background: var(--hover); }
+.automation-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; color: inherit; text-decoration: none; }
 .automation-open:hover h3 { text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
-.automation-head .set-control { flex: none; }
-.automation-head .err { margin-top: 8px; font-size: 12px; }
-a.automation-run, button.automation-run { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 6px 16px 6px 60px; font-size: 13px; color: var(--muted); text-decoration: none; font-variant-numeric: tabular-nums; }
-.set-group > a.automation-run:first-child { padding-left: 16px; }
+.automation-open > .avatar.head { width: 30px; height: 30px; }
+.automation-text { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.automation-text h3 { margin: 0; font-size: 14px; font-weight: 500; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.automation-when-line { display: flex; align-items: center; gap: 6px; font-size: 12px; line-height: 1.45; color: var(--muted); white-space: nowrap; overflow: hidden; }
+.automation-when-line .pill { height: 17px; padding: 0 7px; font-weight: 400; }
+.automation-problem { color: var(--err); overflow: hidden; text-overflow: ellipsis; }
+.automation-status { flex: none; display: grid; justify-items: end; gap: 1px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.automation-next { font-size: 13px; line-height: 1.4; }
+.automation-last { display: flex; align-items: center; gap: 6px; font-size: 11.5px; line-height: 1.45; color: var(--faint); }
+.automation-last .dot { width: 6px; height: 6px; }
+.automation-last .spinner { width: 10px; height: 10px; }
+.dot.done { background: var(--ok); }
+.dot.bad { background: var(--err); }
+/* A run that found nothing: there, but nothing to tell. */
+.dot.quiet { background: transparent; box-shadow: inset 0 0 0 1.3px var(--faint); }
+/* Run now, when the pointer is on the line; always, where nothing points. */
+.automation-play { opacity: 0; }
+.automation-row:hover .automation-play, .automation-play:focus-visible { opacity: 1; }
+@media (hover: none) { .automation-play { opacity: 1; } }
+.automation-row > .err { padding: 0 16px 10px; font-size: 12px; }
+/* Narrow, when it runs next goes under what it is. */
+@container (max-width: 460px) {
+  .automation-open { flex-wrap: wrap; row-gap: 4px; }
+  .automation-status { flex-basis: 100%; justify-items: start; text-align: left; }
+}
+/* An automation's runs, on its page. */
+a.automation-run, button.automation-run { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 6px 16px; font-size: 13px; color: var(--muted); text-decoration: none; font-variant-numeric: tabular-nums; }
 a.automation-run:hover, button.automation-run:hover { background: var(--hover); color: var(--text); }
 button.automation-run { width: 100%; border: 0; border-radius: 0; background: none; text-align: left; font-family: inherit; cursor: pointer; }
 a.automation-run .ic:last-child { color: var(--faint); }

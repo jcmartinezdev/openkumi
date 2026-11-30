@@ -34,16 +34,17 @@ export function SettingsPage({ title, subtitle, buttons, refresh, children }: { 
 /**
  * A card of rows, with a heading above it and a note below. The lines between rows start where
  * the rows' text does: `inset` is how far in that is (more when the rows have icons). A `bare`
- * section has no card, for what draws its own.
+ * section has no card, for what draws its own. `heading` takes the title's place when it is more
+ * than words, such as a bot's head and name.
  */
-export function Section({ title, footer, inset = 16, bare, children }: { title?: string; footer?: ReactNode; inset?: number; bare?: boolean; children: ReactNode }) {
+export function Section({ title, heading, footer, inset = 16, bare, children }: { title?: string; heading?: ReactNode; footer?: ReactNode; inset?: number; bare?: boolean; children: ReactNode }) {
   const theme = useTheme()
   // Fragments are looked into, so a page can hand over rows it builds in a list or behind a condition.
   const flat = (nodes: ReactNode): ReactNode[] => Children.toArray(nodes).flatMap((node) => (isValidElement<{ children?: ReactNode }>(node) && node.type === Fragment ? flat(node.props.children) : [node]))
   const rows = flat(children)
   return (
     <View style={styles.section}>
-      {!!title && <Text accessibilityRole="header" style={[styles.heading, { color: theme.muted }]}>{title}</Text>}
+      {heading ?? (!!title && <Text accessibilityRole="header" style={[styles.heading, { color: theme.muted }]}>{title}</Text>)}
       {bare ? children : rows.length > 0 && (
         <View style={[styles.card, { backgroundColor: theme.groupCard }]}>
           {rows.map((row, i) => (

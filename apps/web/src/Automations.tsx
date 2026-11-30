@@ -1,6 +1,6 @@
-// The automations, in the conversation's place: every automation of every bot with its runs beneath
-// it, and a page to make or change one. Each run is a thread beneath the bot's conversation and
-// opens like any other. Unlike the settings, an automation is a form: it is saved when it is whole.
+// The automations, in the conversation's place: every automation, one line each under the bot that
+// does it, and a page to make or change one, which lists its runs. Each run is a thread beneath the
+// bot's conversation and opens like any other. Unlike the settings, an automation is a form: it is saved when it is whole.
 // One starts at a time, when something it watches changes, or when one of the bot's apps calls. The
 // form makes watches on web pages; a watch on one of a bot's apps is set up by the bot, which knows
 // its tools, and can be changed here. An app that calls is offered once its webhook is set up, on
@@ -9,10 +9,12 @@
 import { useState } from 'react'
 import type { Automation, Between, Bot, RunsOn, Schedule, Thread, Trigger, Watch } from '@openkumi/shared'
 import { runsOnLabel, useModelLists } from '@openkumi/client/models'
-import { DAY_LETTERS, DAY_NAMES, WEEK, hoursLabel, hoursTrouble, localZone, lookLabel, madeBy, nextRun, runStatus, runTime, standing, triggerLabel, trouble, useRuns, watchLabel } from '@openkumi/client/automations'
+import { DAY_LETTERS, DAY_NAMES, WEEK, botCount, bySoonest, groupByBot, hoursLabel, hoursTrouble, lastRun, localZone, lookLabel, madeBy, moment, needsLook, nextRun, overview, problem, runStatus, runTime, triggerLabel, trouble, upcoming, useRuns, watchLabel } from '@openkumi/client/automations'
+import { useBotOrder } from '@openkumi/client/bots'
 import { Icon } from './Icon'
 import { Page, Pick, Row, Section, Switch } from './settingsUi'
 import { api, openAutomations, useStore, useSuperpowers } from './store'
+import { setPrefs, usePrefs } from './prefs'
 import { BotHead } from './Mascot'
 import { ModelPicker } from './ModelPicker'
 
@@ -33,33 +35,65 @@ export function Automations({ path, openNav }: { path: string[]; openNav: () => 
   )
 }
 
-// ---- every automation
+// ---- every automation, under the bot that does it
 
 function AutomationList() {
   const automations = useStore((s) => s.automations)
-  const bots = useStore((s) => s.bots)
+  const main = useStore((s) => s.bots[0])
   const zone = useStore((s) => s.about.timeZone)
-  const main = bots[0]
-  // What runs (or looks) soonest first; what will not run again last.
-  const sorted = [...automations].sort((a, b) => (a.nextRunAt ?? Infinity) - (b.nextRunAt ?? Infinity) || a.title.localeCompare(b.title))
+  // In the sidebar's order, so each bot is where the owner looks for it.
+  const { bots } = useBotOrder()
+  const { foldedBots } = usePrefs()
+  const groups = groupByBot(automations, bots)
+  const attention = automations.filter(needsLook).sort(bySoonest)
+  const fold = (botId: string) => setPrefs({ foldedBots: foldedBots.includes(botId) ? foldedBots.filter((id) => id !== botId) : [...foldedBots, botId] })
+  const intro = (
+    <p className="set-intro">
+      An automation gives a bot a prompt without you asking: at set times, or when something it watches changes. Each run happens in the background,
+      beneath the bot’s conversation, and the bot tells you what came of it. Bots make automations too, only for themselves, and change only the ones
+      they made
+      {main && <>. {main.emoji} {main.name}, your first bot, is the main assistant: it can make, change and delete automations for every bot</>}.
+    </p>
+  )
   return (
     <Page>
-      <p className="set-intro">
-        An automation gives a bot a prompt without you asking: at set times, or when something it watches changes. Each run happens in the background,
-        beneath the bot’s conversation, and the bot tells you what came of it. Bots make automations too, only for themselves, and change only the ones
-        they made
-        {main && <>. {main.emoji} {main.name}, your first bot, is the main assistant: it can make, change and delete automations for every bot</>}.
-      </p>
+      {/* With nothing to list, what automations are comes first; once there are some, how many and what is next. */}
+      {automations.length ? <p className="set-intro automations-summary">{overview(automations).join(' · ')}</p> : intro}
       {zone && zone !== localZone() && <p className="set-intro">Times of day are kept in {zone}, the time zone of the computer running OpenKumi.</p>}
-      <section className="set-section">
-        <div className="set-section-head"><h2>Automations</h2></div>
-        {sorted.map((automation) => <AutomationCard key={automation.id} automation={automation} />)}
-        {!sorted.length && (
+      {attention.length > 0 && (
+        <section className="set-section">
+          <div className="set-section-head"><h2>Needs a look</h2></div>
+          <div className="set-group">{attention.map((automation) => <AutomationRow key={automation.id} automation={automation} attention />)}</div>
+        </section>
+      )}
+      {groups.map(({ botId, bot, automations: own }) => {
+        const folded = foldedBots.includes(botId)
+        const name = bot?.name ?? botId
+        // Folded, the bot's next run by the clock shows beside it (a watch's next look may start nothing).
+        const next = own.find((a) => a.enabled && a.nextRunAt && a.trigger.kind !== 'watch')
+        return (
+          <section key={botId} className={`set-section automations-bot ${folded ? 'folded' : ''}`}>
+            <div className="automations-bot-head">
+              <button className="automations-fold" aria-expanded={!folded} title={folded ? `Show ${name}’s automations` : `Fold ${name}’s automations away`} onClick={() => fold(botId)}>
+                <Icon name="chevron" size={12} />
+                {bot ? <BotHead bot={bot} /> : <span className="avatar">🤖</span>}
+                <h2>{name}</h2>
+              </button>
+              <span className="faint grow">{botCount(own)}{folded && next && ` · next ${moment(next.nextRunAt!)}`}</span>
+              {bot && <button className="ghost automations-new" aria-label={`New automation for ${name}`} onClick={() => openAutomations('new', botId)}><Icon name="plus" size={13} /> New</button>}
+            </div>
+            {!folded && <div className="set-group">{own.map((automation) => <AutomationRow key={automation.id} automation={automation} />)}</div>}
+          </section>
+        )
+      })}
+      {!automations.length && (
+        <section className="set-section">
           <div className="set-group">
             <Row title="No automations yet" description="Make one with New automation, or ask a bot, for example “every weekday at 8, send me a short news brief” or “tell me when a new issue is assigned to me”." />
           </div>
-        )}
-      </section>
+        </section>
+      )}
+      {automations.length > 0 && intro}
     </Page>
   )
 }
@@ -75,39 +109,52 @@ function RunRow({ run, automation }: { run: Thread; automation: Automation }) {
   )
 }
 
-function AutomationCard({ automation }: { automation: Automation }) {
-  const bots = useStore((s) => s.bots)
+/**
+ * One automation, in one line: what it is and when it runs, then when it runs next and how its last
+ * run went. Run now shows when the pointer is on it. Under "Needs a look" it says whose it is and
+ * what is wrong instead of when it runs.
+ */
+function AutomationRow({ automation, attention = false }: { automation: Automation; attention?: boolean }) {
+  const bot = useStore((s) => s.bots.find((b) => b.id === automation.botId))
   const zone = useStore((s) => s.about.timeZone)
-  const [error, setError] = useState('')
-  const bot = bots.find((b) => b.id === automation.botId)
   const providers = useStore((s) => s.providers)
   const lists = useModelLists(automation.runsOn ? [automation.runsOn.provider] : [])
+  const [error, setError] = useState('')
+  // For whether the last run found nothing, which only its thread knows.
   const { runs } = useRuns(automation.id)
+  const last = lastRun(automation, runs)
   const act = (fn: () => Promise<unknown>) => fn().then(() => setError(''), (e) => setError(e.message))
-  const running = automation.lastStatus === 'running'
   return (
-    <div className="set-group automation-card">
-      <div className="set-row automation-head">
-        <div className="set-row-main">
-          <a className="automation-open" href={`#/automations/${encodeURIComponent(automation.id)}`}>
-            {bot ? <BotHead bot={bot} /> : <span className="avatar">🤖</span>}
-            <span className="set-row-text">
-              <h3>{automation.title}</h3>
-              <p>{triggerLabel(automation.trigger, zone)} · {bot?.name ?? automation.botId}{automation.runsOn && ` on ${runsOnLabel(automation.runsOn, lists, providers)}`} · made by {madeBy(automation, bots)}{automation.onlyNews && ' · only when there’s news'}</p>
-              <p className="set-status">{standing(automation)}</p>
+    <div className={`automation-row ${attention ? 'attention' : ''}`}>
+      <div className="automation-line">
+        <a className="automation-open" href={`#/automations/${encodeURIComponent(automation.id)}`}>
+          {attention && (bot ? <BotHead bot={bot} /> : <span className="avatar">🤖</span>)}
+          <span className="automation-text">
+            <h3>{automation.title}</h3>
+            {attention ? (
+              <p className="automation-when-line">{`${bot?.name ?? automation.botId} ·`}<span className="automation-problem">{problem(automation)}</span></p>
+            ) : (
+              <p className="automation-when-line">
+                {triggerLabel(automation.trigger, zone)}
+                {automation.runsOn && <span className="pill" title="What its runs work on">{runsOnLabel(automation.runsOn, lists, providers)}</span>}
+                {automation.onlyNews && <span className="pill">Only when there’s news</span>}
+              </p>
+            )}
+          </span>
+          <span className="automation-status">
+            <span className="automation-next">{upcoming(automation)}</span>
+            <span className="automation-last">
+              {last.tone === 'running' ? <span className="spinner" aria-hidden /> : last.tone !== 'none' && <span className={`dot ${last.tone}`} aria-hidden />}
+              {last.text}
             </span>
-          </a>
-          <div className="set-control">
-            <button className="icon" title="Run now" aria-label={`Run ${automation.title} now`} disabled={running} onClick={() => act(() => api('POST', `/api/automations/${automation.id}/run`))}>
-              <Icon name="play" size={15} />
-            </button>
-            <Switch label={`${automation.title} is on`} checked={automation.enabled} onChange={(enabled) => act(() => api('PATCH', `/api/automations/${automation.id}`, { enabled }))} />
-          </div>
-        </div>
-        {error && <p className="err">{error}</p>}
+          </span>
+        </a>
+        <button className="icon automation-play" title="Run now" aria-label={`Run ${automation.title} now`} disabled={automation.lastStatus === 'running'} onClick={() => act(() => api('POST', `/api/automations/${automation.id}/run`))}>
+          <Icon name="play" size={14} />
+        </button>
+        <Switch label={`${automation.title} is on`} checked={automation.enabled} onChange={(enabled) => act(() => api('PATCH', `/api/automations/${automation.id}`, { enabled }))} />
       </div>
-      {runs.slice(0, 3).map((run) => <RunRow key={run.id} run={run} automation={automation} />)}
-      {runs.length > 3 && <a className="automation-run automation-more" href={`#/automations/${encodeURIComponent(automation.id)}`}>All runs</a>}
+      {error && <p className="err">{error}</p>}
     </div>
   )
 }
