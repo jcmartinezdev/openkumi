@@ -44,6 +44,11 @@ test('running, failed and stopped come first, and a server from before says done
   // A time missed afterwards, or a run that could not start, has no run of its own: the one before keeps how it went.
   assert.equal(automations.runStatus(run('t_last', { nothingNew: true }), automation({ lastStatus: 'missed' })), 'Nothing new')
   assert.equal(automations.runStatus(run('t_last'), automation({ lastStatus: 'failed', lastError: 'No such bot' })), 'Done')
+  assert.equal(automations.runStatus(run('t_last', { reported: false }), automation({ lastStatus: 'missed' })), 'Stopped')
+  // An earlier run that was stopped was never passed on, so it is not done.
+  assert.equal(automations.runStatus(run('t_before', { reported: false }), automation()), 'Stopped')
+  // The latest run has ended and is about to be passed on.
+  assert.equal(automations.runStatus(run('t_last', { reported: false }), automation()), 'Done')
   const { nothingNew, ...older } = run('t_last')
   assert.equal(automations.runStatus(older, automation({ onlyNews: undefined })), 'Done')
 })

@@ -665,7 +665,7 @@ const automationTools: Tool[] = [
         ...startsOn,
         model: str('A model for its runs, by name, or "same" to go back to the model of the bot that does it'),
         effort: str('How hard its own model thinks: minimal, low, medium, high, xhigh or max'),
-        only_news: { type: 'boolean', description: 'true to tell the user only when there\'s news (a run that finds nothing is not passed on), false to pass on every run' },
+        only_news: { type: 'boolean', description: 'true to tell the user only when there\'s news (a run that finds nothing is not passed on), false to turn that off' },
         bot_id: str('The main assistant only: move it to this bot'),
       },
       ['id'],
