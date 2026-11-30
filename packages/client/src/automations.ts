@@ -103,17 +103,16 @@ export const standing = (automation: Automation) =>
 export const runTime = (run: Thread) => upper(moment(run.createdAt))
 
 /**
- * How a run went. "Done" is a run that was passed on to the conversation; "Nothing new" one that
- * found nothing, and stayed among the runs; one that was neither was stopped. The automation says
- * how its latest run ended, which is passed on a moment after. A missed time, or a run that could
- * not start, has no thread, and leaves the run before it as it was.
+ * How a run went. Only the automation knows that its latest run was stopped; the rest the thread
+ * says. A missed time, or a run that could not start, has no thread, and leaves the run before it as
+ * it was. "Done" is a run that was passed on to the conversation; "Nothing new" one that found
+ * nothing, and stayed among the runs.
  */
 export function runStatus(run: Thread, automation: Automation): string {
   if (run.status === 'running') return 'Running'
   if (run.status === 'error') return 'Failed'
   const last = run.id === automation.lastThreadId ? automation.lastStatus : null
-  if (last === 'running') return 'Running'
-  if (last === 'stopped' || (!run.reported && last !== 'completed')) return 'Stopped'
+  if (last === 'stopped' || last === 'running') return STATUS_LABEL[last]
   return run.nothingNew ? 'Nothing new' : 'Done'
 }
 
