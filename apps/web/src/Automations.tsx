@@ -120,9 +120,8 @@ function AutomationRow({ automation, attention = false }: { automation: Automati
   const providers = useStore((s) => s.providers)
   const lists = useModelLists(automation.runsOn ? [automation.runsOn.provider] : [])
   const [error, setError] = useState('')
-  // For whether the last run found nothing, which only its thread knows. A failed or missed one,
-  // as those that need a look are, the automation says itself.
-  const { runs } = useRuns(attention ? undefined : automation.id)
+  // For whether the last run found nothing, which only its thread knows.
+  const { runs } = useRuns(automation.id)
   const last = lastRun(automation, runs)
   const act = (fn: () => Promise<unknown>) => fn().then(() => setError(''), (e) => setError(e.message))
   return (
@@ -137,7 +136,7 @@ function AutomationRow({ automation, attention = false }: { automation: Automati
             ) : (
               <p className="automation-when-line">
                 {triggerLabel(automation.trigger, zone)}
-                {automation.runsOn && <span className="pill" title="What its runs work on">{runsOnLabel(automation.runsOn, lists, providers)}</span>}
+                {automation.runsOn && <span className="pill" title={`Its runs work on ${runsOnLabel(automation.runsOn, lists, providers)}`}>{runsOnLabel(automation.runsOn, lists, providers)}</span>}
                 {automation.onlyNews && <span className="pill">Only when there’s news</span>}
               </p>
             )}

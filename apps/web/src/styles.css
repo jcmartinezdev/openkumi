@@ -1084,8 +1084,9 @@ button.automations-new { height: 28px; padding: 0 9px; font-size: 12px; gap: 4px
 .automation-text { flex: 1; min-width: 0; display: grid; gap: 1px; }
 .automation-text h3 { margin: 0; font-size: 14px; font-weight: 500; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Its pills go to a second line when the schedule leaves no room for them. */
-.automation-when-line { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; font-size: 12px; line-height: 1.45; color: var(--muted); }
-.automation-when-line .pill { height: 17px; padding: 0 7px; font-weight: 400; }
+.automation-when-line { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; min-width: 0; font-size: 12px; line-height: 1.45; color: var(--muted); }
+/* A pill longer than the line, such as a model's long name, is cut short; its title has all of it. */
+.automation-when-line .pill { display: block; max-width: 100%; height: 17px; padding: 0 7px; font-weight: 400; line-height: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .automation-problem { color: var(--err); }
 .automation-status { flex: none; display: grid; justify-items: end; gap: 1px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .automation-next { font-size: 13px; line-height: 1.4; }
