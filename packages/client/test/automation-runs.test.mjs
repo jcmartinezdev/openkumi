@@ -41,6 +41,9 @@ test('running, failed and stopped come first, and a server from before says done
   assert.equal(automations.runStatus(run('t_last', { status: 'error' }), automation({ lastStatus: 'failed' })), 'Failed')
   // A run that found nothing, written to by the owner afterwards and stopped there, is stopped.
   assert.equal(automations.runStatus(run('t_last', { nothingNew: true }), automation({ lastStatus: 'stopped' })), 'Stopped')
+  // A time missed afterwards, or a run that could not start, has no run of its own: the one before keeps how it went.
+  assert.equal(automations.runStatus(run('t_last', { nothingNew: true }), automation({ lastStatus: 'missed' })), 'Nothing new')
+  assert.equal(automations.runStatus(run('t_last'), automation({ lastStatus: 'failed', lastError: 'No such bot' })), 'Done')
   const { nothingNew, ...older } = run('t_last')
   assert.equal(automations.runStatus(older, automation({ onlyNews: undefined })), 'Done')
 })
