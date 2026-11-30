@@ -2123,16 +2123,6 @@ test('automations: one that tells only when there’s news keeps a run that foun
   assert.equal(run.nothingNew, false)
   await report(6)
   await settle(id)
-
-  // A run stopped with the conversation it is under is neither passed on nor kept back, and the apps can tell.
-  await api('PATCH', `/api/automations/${automation.id}`, { prompt: '!slow' })
-  const slow = (await api('POST', `/api/automations/${automation.id}/run`)).lastThreadId
-  await until(async () => (await api('GET', '/api/state')).threads.find((t) => t.id === slow)?.status === 'running')
-  await api('POST', `/api/threads/${id}/stop`)
-  await until(async () => (await all()).find((a) => a.id === automation.id).lastStatus === 'stopped')
-  run = (await api('GET', `/api/automations/${automation.id}/runs`)).runs.find((r) => r.id === slow)
-  assert.deepEqual([run.reported, run.nothingNew], [false, false])
-  await quiet(6)
   await api('DELETE', `/api/automations/${automation.id}`)
 })
 

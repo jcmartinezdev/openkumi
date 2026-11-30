@@ -910,9 +910,8 @@ export function resume(thread: Thread): Thread {
 /** Stops a thread and every subagent (and run of an automation) beneath it. */
 export function stop(threadId: string) {
   for (const child of db.childrenOf(threadId)) {
-    // The parent is being stopped too, so there is nobody to report to. A run of an automation that
-    // is stopped reports nothing anyway (finishRun), and keeps that it was not passed on.
-    if (!child.reported && child.kind !== 'automation') db.updateThread(child.id, { reported: true })
+    // The parent is being stopped too, so there is nobody to report to.
+    if (!child.reported) db.updateThread(child.id, { reported: true })
     if (busy(child)) stop(child.id)
   }
   running.get(threadId)?.abort.abort(new Error('Stopped'))
