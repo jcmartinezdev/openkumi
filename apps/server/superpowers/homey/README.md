@@ -21,10 +21,11 @@ the bot does not have to be at home. Your Homey has to be online.
 **What the bot asks first.** It reads freely, and does everyday things when you ask: lights,
 heating, blinds, music, Flows, Moods. It asks before it unlocks a door, opens a garage door or a
 gate, or switches an alarm off, and it never does any of those in an automation, where nobody is
-there to approve. That is an instruction to the bot, not a lock, so give this superpower only to
+there to approve. It also asks before it makes or changes a Flow, renames a device or moves one
+to another room. That is an instruction to the bot, not a lock, so give this superpower only to
 a bot you trust with your home.
 
 **Limits.** Homey decides what the bot can do: today that is checking and controlling devices,
-starting Flows and Advanced Flows, and setting Moods. It may not be able to make or change a
-Flow. It cannot tell the bot the moment something happens at home; the bot looks every so often
-instead.
+starting, making and changing Flows and Advanced Flows, renaming devices or moving them to
+another room, and setting Moods. It cannot tell the bot the moment something happens at home;
+the bot looks every so often instead.
