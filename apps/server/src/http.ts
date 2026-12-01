@@ -289,9 +289,10 @@ route('PUT', '/api/bots/:id/superpowers/:power', async ([id, power], body) => {
 route('POST', '/api/bots/:id/superpowers/check', ([id]) => mcp.checkServices(needBot(id).id))
 // A superpower with an app becomes active by signing the bot in to it: in the owner's own browser
 // ("app"), whose way back the desktop app passes on, or in the bot's browser, from any device.
+// For a service the owner runs themselves, `address` says where it is.
 route('POST', '/api/bots/:id/superpowers/:power/login', ([id, power], body) => {
   const bot = needBot(id)
-  return mcp.login(bot.id, power, bot.headless, body.via === 'app' ? 'app' : 'bot').catch((e) => fail(400, e.message))
+  return mcp.login(bot.id, power, bot.headless, body.via === 'app' ? 'app' : 'bot', typeof body.address === 'string' ? body.address : undefined).catch((e) => fail(400, e.message))
 })
 route('DELETE', '/api/bots/:id/superpowers/:power/login', ([id, power]) => mcp.cancelLogin(needBot(id).id, power))
 route('POST', '/api/superpowers/return', (_, body) => mcp.finishAppSignIn(String(body.url ?? '')).catch((e) => fail(400, e.message)))

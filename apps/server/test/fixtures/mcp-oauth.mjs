@@ -3,12 +3,15 @@
 // With `openList`, anyone can connect and list the tools, but using one needs an account.
 // With `webReturnsOnly`, it refuses to register a client with any way back that is not https or
 // http on this computer, as T3 Code does. `seen.refuse` makes every account stop working.
+// With `indieAuth`, it has nowhere to register, as Home Assistant has not: a client says who it is
+// with a web address, and is sent back only to an address on that same host and port. `paths` are
+// where the MCP server is, in place of /mcp.
 import http from 'node:http'
 
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]'])
 
-export async function startOAuthServer({ openList = false, webReturnsOnly = false, port = 0 } = {}) {
-  const seen = { registered: 0, tokens: 0, authorize: null, refuse: false, redirectUris: null }
+export async function startOAuthServer({ openList = false, webReturnsOnly = false, indieAuth = false, paths = ['/mcp'], port = 0 } = {}) {
+  const seen = { registered: 0, tokens: 0, authorize: null, refuse: false, redirectUris: null, calls: [] }
   /** The codes given out, with the address each was sent back to: a code is exchanged only with that same address. */
   const codes = new Map()
   const server = http.createServer(async (req, res) => {
@@ -26,21 +29,21 @@ export async function startOAuthServer({ openList = false, webReturnsOnly = fals
       return res.end()
     }
     if (url.pathname.startsWith('/.well-known/oauth-protected-resource')) {
-      return json(200, { resource: `${base}/mcp`, authorization_servers: [base], scopes_supported: ['read', 'write', 'admin'] })
+      return json(200, { resource: indieAuth ? base : `${base}/mcp`, authorization_servers: [base], scopes_supported: ['read', 'write', 'admin'] })
     }
     if (url.pathname.startsWith('/.well-known/oauth-authorization-server')) {
       return json(200, {
         issuer: base,
         authorization_endpoint: `${base}/authorize`,
         token_endpoint: `${base}/token`,
-        registration_endpoint: `${base}/register`,
+        ...(indieAuth ? { client_id_metadata_document_supported: true } : { registration_endpoint: `${base}/register` }),
         response_types_supported: ['code'],
         grant_types_supported: ['authorization_code', 'refresh_token'],
         code_challenge_methods_supported: ['S256'],
         token_endpoint_auth_methods_supported: ['none'],
       })
     }
-    if (url.pathname === '/register') {
+    if (url.pathname === '/register' && !indieAuth) {
       const asked = JSON.parse(raw)
       const web = (uri) => {
         const at = new URL(uri)
@@ -54,8 +57,18 @@ export async function startOAuthServer({ openList = false, webReturnsOnly = fals
       return json(201, { ...asked, client_id: `client-${seen.registered}` })
     }
     if (url.pathname === '/authorize') {
+      // `seen.stall`: the sign-in page is shown and nobody signs in.
+      if (seen.stall) {
+        res.writeHead(200, { 'Content-Type': 'text/html' })
+        return res.end('<p>Sign in</p>')
+      }
       seen.authorize = Object.fromEntries(url.searchParams)
       const back = new URL(url.searchParams.get('redirect_uri'))
+      if (indieAuth) {
+        // Home Assistant's rule: the client id is a web address, and the way back has its scheme, host and port.
+        const client = URL.canParse(url.searchParams.get('client_id') ?? '') ? new URL(url.searchParams.get('client_id')) : null
+        if (!client || !/^https?:$/.test(client.protocol) || client.protocol !== back.protocol || client.host !== back.host) return json(400, { error: 'invalid client id or redirect uri' })
+      }
       const code = `code-${codes.size + 1}`
       codes.set(code, String(back))
       back.searchParams.set('code', code)
@@ -65,6 +78,7 @@ export async function startOAuthServer({ openList = false, webReturnsOnly = fals
     }
     if (url.pathname === '/token') {
       const form = new URLSearchParams(raw)
+      if (indieAuth && form.get('client_id') !== seen.authorize?.client_id) return json(400, { error: 'invalid_request' })
       if (form.get('grant_type') === 'authorization_code' && (codes.get(form.get('code')) !== form.get('redirect_uri') || !form.get('code_verifier'))) {
         return json(400, { error: 'invalid_grant' })
       }
@@ -72,7 +86,7 @@ export async function startOAuthServer({ openList = false, webReturnsOnly = fals
       seen.tokens++
       return json(200, { access_token: `token-${seen.tokens}`, token_type: 'Bearer', expires_in: 3600, refresh_token: 'refresh' })
     }
-    if (url.pathname === '/mcp') {
+    if (paths.includes(url.pathname)) {
       const token = (req.headers.authorization ?? '').replace(/^Bearer /, '')
       const signedIn = /^token-\d+$/.test(token) && !seen.refuse
       const msg = req.method === 'POST' ? JSON.parse(raw) : {}
@@ -91,11 +105,14 @@ export async function startOAuthServer({ openList = false, webReturnsOnly = fals
       if (msg.method === 'tools/list') {
         return reply({ tools: [{ name: 'whoami', description: 'Which account is signed in', inputSchema: { type: 'object', properties: {} } }] })
       }
-      if (msg.method === 'tools/call') return reply({ content: [{ type: 'text', text: `signed in with ${token}` }] })
+      if (msg.method === 'tools/call') {
+        seen.calls.push(url.pathname)
+        return reply({ content: [{ type: 'text', text: `signed in with ${token}` }] })
+      }
       return json(200, { jsonrpc: '2.0', id: msg.id, error: { code: -32601, message: 'Method not found' } })
     }
     json(404, { error: 'not found' })
   })
   await new Promise((resolve) => server.listen(port, '127.0.0.1', resolve))
-  return { url: `http://127.0.0.1:${server.address().port}/mcp`, seen, close: () => new Promise((resolve) => server.close(resolve)) }
+  return { url: `http://127.0.0.1:${server.address().port}${paths[0]}`, seen, close: () => new Promise((resolve) => server.close(resolve)) }
 }

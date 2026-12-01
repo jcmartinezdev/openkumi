@@ -102,6 +102,16 @@ anything private.
   browser** instead.
 - **T3 Code is not open on this computer.** The T3 Code superpower only works while T3 Code runs
   on the computer that runs the bot. Open it there, then ask again.
+- **Home Assistant: "An address that starts with http:// has to be the numbers of a device at
+  home".** A name such as `homeassistant.local` is taken only with `https`. Type the numbers
+  the message gives (`http://192.168.1.20:8123`), and give Home Assistant a fixed address in your
+  router so they stay the same.
+- **Home Assistant: "it has no Model Context Protocol Server".** Add that integration in Home
+  Assistant under Settings → Devices & services, then activate again.
+- **Home Assistant did not answer at its address.** It is off, or its address changed. On the
+  superpower's page choose **Change address**, give the new one, and sign the bot in again.
+- **The bot cannot find a device in Home Assistant.** It sees only what is exposed under
+  Settings → Voice assistants → Expose.
 
 ## Secrets
 

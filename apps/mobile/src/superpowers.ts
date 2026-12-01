@@ -84,11 +84,13 @@ export async function activate(bot: Bot, power: Superpower) {
  * Starts signing a bot in, from the sheet that asked where. What starts, or fails to, is the
  * sheet's to show; once it has started the sheet closes (`close`) and the rest happens over the
  * superpower's page: the phone's own sign-in sheet, or the bot's browser in control. A sign-in that
- * comes back failed says why on the page.
+ * comes back failed says why on the page. `address` is where the service is, for one the owner
+ * runs themselves.
  */
-export async function signIn(bot: Bot, power: Superpower, via: 'app' | 'bot', router: ReturnType<typeof useRouter>, close: () => void) {
+export async function signIn(bot: Bot, power: Superpower, via: 'app' | 'bot', router: ReturnType<typeof useRouter>, close: () => void, address?: string) {
   const path = `/api/bots/${bot.id}/superpowers/${power.id}/login`
-  const started = await api<{ url?: string; windowId?: string; done?: true }>('POST', path, { via })
+  if (power.address && !address?.trim()) throw new Error(`Enter the address first, like ${power.address.example}.`)
+  const started = await api<{ url?: string; windowId?: string; done?: true }>('POST', path, { via, ...(power.address && { address }) })
   setAttempt(bot.id, power.id, {})
   close()
   if (started.windowId) return router.push({ pathname: '/browser/[botId]', params: { botId: bot.id, threadId: signInThread(power.id), take: '1' } })

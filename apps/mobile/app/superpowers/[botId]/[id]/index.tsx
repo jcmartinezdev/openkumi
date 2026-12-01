@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import * as Haptics from 'expo-haptics'
 import type { Bot, Superpower, SuperpowerStatus } from '@openkumi/shared'
 import { useBotId } from '@openkumi/client/bots'
-import { unwrap } from '@openkumi/client/superpowers'
+import { shortAddress, unwrap } from '@openkumi/client/superpowers'
 import { hookStanding } from '@openkumi/client/webhooks'
 import { useStore, useSuperpowers } from '@openkumi/client/store'
 import { Glyph, SuperpowerIcon } from '../../../../src/icons'
@@ -56,7 +56,8 @@ export default function SuperpowerScreen() {
   if (!bot || !power) return null
 
   const on = bot.superpowers.includes(power.id)
-  const signIn = (again = false) => router.push({ pathname: '/superpowers/[botId]/[id]/sign-in', params: { botId: bot.id, id: power.id, ...(again ? { again: '1' } : {}) } })
+  const signIn = (again = false, change = false) =>
+    router.push({ pathname: '/superpowers/[botId]/[id]/sign-in', params: { botId: bot.id, id: power.id, ...(again ? { again: '1' } : {}), ...(change ? { change: '1' } : {}) } })
   const main: Main | null = !on
     ? attempt.busy === 'activating' || attempt.busy === 'signing-in'
       ? { label: attempt.busy === 'signing-in' ? 'Signing in…' : 'Activating…', short: '', run: () => {}, busy: true }
@@ -117,7 +118,7 @@ export default function SuperpowerScreen() {
               </View>
             </View>
           </View>
-          <Top bot={bot} power={power} status={status} on={on} main={main} hooked={!!hook} placed={setButtonEnd} />
+          <Top bot={bot} power={power} status={status} on={on} main={main} hooked={!!hook} placed={setButtonEnd} changeAddress={() => signIn(true, true)} />
         </View>
 
         <Section title="What a bot can do with it" inset={ICON_INSET}>
@@ -166,7 +167,7 @@ export default function SuperpowerScreen() {
  * bot. Every state takes the same place, so the page below never jumps. Deactivate is right under
  * how it stands, as the computer has it by the name.
  */
-function Top({ bot, power, status, on, main, hooked, placed }: { bot: Bot; power: Superpower; status: SuperpowerStatus | undefined; on: boolean; main: Main | null; hooked: boolean; placed: (end: number) => void }) {
+function Top({ bot, power, status, on, main, hooked, placed, changeAddress }: { bot: Bot; power: Superpower; status: SuperpowerStatus | undefined; on: boolean; main: Main | null; hooked: boolean; placed: (end: number) => void; changeAddress: () => void }) {
   const theme = useTheme()
   const router = useRouter()
   const attempt = useAttempt(bot.id, power.id)
@@ -187,7 +188,9 @@ function Top({ bot, power, status, on, main, hooked, placed }: { bot: Bot; power
           <Text style={[styles.hint, { color: theme.muted }]}>
             {!power.signIn
               ? `Nothing to sign in to. ${bot.name} can use it as soon as it is active.`
-              : power.botBrowserOnly
+              : power.address
+                ? `Next, you say where your ${power.name} is, and ${bot.name} signs in to it inside its own browser.`
+                : power.botBrowserOnly
                 ? `Next, ${bot.name} signs in to ${power.name} inside its own browser.`
                 : `Next, you choose where ${bot.name} signs in to ${power.name}.`}
           </Text>
@@ -197,6 +200,13 @@ function Top({ bot, power, status, on, main, hooked, placed }: { bot: Bot; power
   }
   const off = (
     <View style={[styles.offCard, { backgroundColor: theme.groupCard }]}>
+      {/* Where the owner said it is, for a service they run themselves; another address means signing in again there. */}
+      {power.address && !!status?.address && status.state !== 'needs-login' && (
+        <>
+          <Row label="Change address" detail={shortAddress(status.address)} opens disabled={attempt.busy === 'deactivating'} onPress={changeAddress} />
+          <View style={{ height: StyleSheet.hairlineWidth, marginLeft: 16, backgroundColor: theme.border }} />
+        </>
+      )}
       <Row
         label={attempt.busy === 'deactivating' ? 'Deactivating…' : 'Deactivate superpower'}
         tone={attempt.busy === 'deactivating' ? 'normal' : 'destructive'}

@@ -1,9 +1,11 @@
 // Where a bot signs in to a superpower's app, asked as a sheet over its page: on this phone, with
 // the accounts Safari has, or inside the bot's own browser, which suits a different account; an app
 // that refuses any other way back offers only the bot's browser. The superpower is active once the
-// bot is signed in. "again" signs a bot in that was signed out.
+// bot is signed in. "again" signs a bot in that was signed out. One the owner runs themselves, such
+// as Home Assistant, is asked the address of first; "change" gives it another, which means signing
+// in again there.
 import { useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useBotId } from '@openkumi/client/bots'
 import { useStore, useSuperpowers } from '@openkumi/client/store'
@@ -14,28 +16,30 @@ import { useTheme } from '../../../../src/theme'
 export default function SignInSheet() {
   const theme = useTheme()
   const router = useRouter()
-  const { botId: given, id, again } = useLocalSearchParams<{ botId: string; id: string; again?: string }>()
+  const { botId: given, id, again, change } = useLocalSearchParams<{ botId: string; id: string; again?: string; change?: string }>()
   // Its id may change while this is open: the screen goes on with the bot.
   const botId = useBotId(given)
   const bot = useStore((s) => s.bots.find((b) => b.id === botId))
   // Fetched if it is not held yet (this screen can be the first shown, from a link).
   useSuperpowers()
   const power = useStore((s) => s.superpowers.find((p) => p.id === id))
+  const had = useStore((s) => s.superpowerStatus[botId]?.[id]?.address)
   const [starting, setStarting] = useState<'app' | 'bot' | null>(null)
   const [error, setError] = useState('')
+  const [address, setAddress] = useState(had ?? '')
   if (!bot || !power) return null
 
   const choose = async (via: 'app' | 'bot') => {
     setStarting(via)
     setError('')
     try {
-      await signIn(bot, power, via, router, () => router.back())
+      await signIn(bot, power, via, router, () => router.back(), address)
     } catch (e) {
       setError(failed('Couldn’t start the sign-in', e))
       setStarting(null)
     }
   }
-  const title = again ? `Sign ${bot.name} in to ${power.name} again` : `Activate ${power.name}`
+  const title = change ? `Change ${power.name}’s address` : again ? `Sign ${bot.name} in to ${power.name} again` : `Activate ${power.name}`
 
   return (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.sheet} bounces={false}>
@@ -43,16 +47,41 @@ export default function SignInSheet() {
         <SuperpowerIcon power={power} size={40} />
         <View style={{ flex: 1 }}>
           <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>{title}</Text>
-          {!again && <Text style={[styles.subtitle, { color: theme.faint }]}>for {bot.name}</Text>}
+          {(!again || !!change) && <Text style={[styles.subtitle, { color: theme.faint }]}>for {bot.name}</Text>}
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={8} style={[styles.close, { backgroundColor: theme.bubble }]} onPress={() => router.back()}>
           <Glyph name="x" size={13} color={theme.muted} weight={2.4} />
         </Pressable>
       </View>
       <Text style={[styles.text, { color: theme.muted }]}>
-        {power.botBrowserOnly ? `${bot.name} signs in to ${power.name} inside its own browser, the only way ${power.name} allows.` : `Choose where ${bot.name} signs in to ${power.name}.`}
+        {change
+          ? `${bot.name} signs in again at the new address. Its sign-in at the old one is forgotten as soon as you go on.`
+          : power.address
+            ? `Say where your ${power.name} is. Then ${bot.name} signs in to it inside its own browser.`
+            : power.botBrowserOnly
+              ? `${bot.name} signs in to ${power.name} inside its own browser, the only way ${power.name} allows.`
+              : `Choose where ${bot.name} signs in to ${power.name}.`}
         {again ? '' : ` It is active once ${bot.name} is signed in.`}
       </Text>
+      {power.address && (
+        <View style={styles.address}>
+          <Text style={[styles.addressLabel, { color: theme.text }]}>{power.address.ask}</Text>
+          <TextInput
+            accessibilityLabel={power.address.ask}
+            style={[styles.input, { color: theme.text, borderColor: theme.border, backgroundColor: theme.groupCard }]}
+            value={address}
+            onChangeText={setAddress}
+            placeholder={power.address.example}
+            placeholderTextColor={theme.faint}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="url"
+            returnKeyType="go"
+            onSubmitEditing={() => void choose('bot')}
+          />
+          <Text style={[styles.addressHint, { color: theme.faint }]}>The computer that runs {bot.name} has to reach it there. An address that starts with http:// has to be in numbers, as in the example.</Text>
+        </View>
+      )}
       {!!error && (
         <View accessibilityRole="alert" style={[styles.error, { backgroundColor: theme.errTint }]}>
           <Glyph name="info" size={16} color={theme.err} weight={2.2} />
@@ -108,6 +137,10 @@ const styles = StyleSheet.create({
   text: { fontSize: 14.5, lineHeight: 20, paddingHorizontal: 4 },
   error: { flexDirection: 'row', gap: 8, alignItems: 'flex-start', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
   errorText: { flex: 1, fontSize: 14, lineHeight: 19 },
+  address: { gap: 6, paddingHorizontal: 4 },
+  addressLabel: { fontSize: 15, fontWeight: '600' },
+  addressHint: { fontSize: 13, lineHeight: 18 },
+  input: { minHeight: 46, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 14, fontSize: 16.5 },
   card: { borderRadius: 16, overflow: 'hidden' },
   line: { height: StyleSheet.hairlineWidth, marginLeft: 52 },
   choice: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingHorizontal: 16, paddingVertical: 12 },

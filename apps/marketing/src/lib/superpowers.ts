@@ -11,7 +11,7 @@ interface Manifest {
   tagline: string
   can: string[]
   /** The app's own service, which the bot signs in to. Know-how has none. */
-  mcp?: { url: string }
+  mcp?: { url?: string; address?: { example: string } }
   site?: string
   hooks?: { events: { id: string; name: string }[] }
 }
@@ -25,8 +25,10 @@ export interface Superpower {
   can: string[]
   /** Works in an app, which the bot signs in to with an account of its own. */
   app: boolean
-  /** Where the app's service is, for an app. */
+  /** Where the app's service is, for an app whose service is at the same address for everyone. */
   service: string | null
+  /** The service is one each owner runs themselves, such as at home (Home Assistant), at an address they give. */
+  own: boolean
   /** The app runs on the same computer as the bots (T3 Code), rather than on the web. */
   local: boolean
   site: string | null
@@ -53,8 +55,9 @@ export const superpowers: Superpower[] = Object.entries(manifests)
       categories: m.categories ?? [],
       can: m.can,
       app: !!m.mcp,
-      service: m.mcp ? new URL(m.mcp.url).host : null,
-      local: !!m.mcp && ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(m.mcp.url).hostname),
+      service: m.mcp?.url ? new URL(m.mcp.url).host : null,
+      own: !!m.mcp?.address,
+      local: !!m.mcp?.url && ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(m.mcp.url).hostname),
       site: m.site ?? null,
       hooks: m.hooks?.events.map((e) => e.name) ?? [],
       icon: icon ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(icon)}` : null,

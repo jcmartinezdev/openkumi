@@ -1,6 +1,8 @@
 // Superpowers: what a bot can do beyond its own tools, such as working in the user's Notion or
 // researching a question properly. Every one ships with OpenKumi, as a folder in superpowers/<id>:
 //   superpower.json   its name, what it is for and what a bot can do with it, its service, and how its app calls (a webhook)
+//                     A service is at one address for everyone, or, for one each owner runs at home, at
+//                     an address the owner gives when activating it (see ServiceAddress).
 //   icon.svg          its app icon, on a square, with nothing outside a viewBox (the apps round its corners)
 //   README.md         its page in the app
 //   instructions.md   how the bot goes about it, read when a task calls for it
@@ -23,7 +25,15 @@ import { track } from './telemetry.ts'
 /** Where a superpower's tools come from: a service on the web, or a program run on this computer. */
 export interface Service {
   name: string
+  /** Where it is, when that is the same for everyone. */
   url?: string
+  /** It is where each owner says it is: every bot has an address of its own, kept with its sign-in (mcp.ts). */
+  address?: ServiceAddress
+  /**
+   * 'return-address': the bot does not register with the service. It says who it is with the
+   * address its browser comes back to, as services that go by IndieAuth want (Home Assistant).
+   */
+  client?: 'return-address'
   command?: string
   args?: string[]
   /** What the bot asks the service for when it signs in. Without them, whatever the service offers. */
@@ -39,6 +49,21 @@ export interface Service {
   botBrowserOnly?: boolean
   /** What the owner and the bot are told when nothing answers at its address, such as an app on this computer that is not open. */
   unreachable?: string
+}
+
+/**
+ * A service each owner runs themselves, such as at home: OpenKumi asks where it is, and looks for
+ * the service there.
+ */
+export interface ServiceAddress {
+  /** What the owner is asked, in a line. */
+  ask: string
+  /** An address like the one wanted, as an example. */
+  example: string
+  /** Where the service is at that address. The first of these that is there is used, so an older version's path can come second. */
+  paths: string[]
+  /** What the owner is told when none of the paths is there. */
+  missing?: string
 }
 
 /**
@@ -77,6 +102,13 @@ interface Manifest {
          * this computer is taken; until there is one, `url` is used as it is.
          */
         origin?: { file: string; key: string }
+        unreachable?: string
+      }
+    | {
+        /** Asked of the owner for each bot, in place of a `url`. The bot signs in inside its own browser alone. */
+        address: ServiceAddress
+        scopes?: string[]
+        client?: 'return-address'
         unreachable?: string
       }
     | { command: string; args?: string[] }
@@ -192,6 +224,22 @@ export function serviceOf(id: string): Service | null {
   if (!m?.mcp) return null
   const reads = Array.isArray(m.mcp.reads) ? m.mcp.reads.map(String) : undefined
   const tools = Array.isArray(m.mcp.tools) ? m.mcp.tools.map(String) : undefined
+  if ('address' in m.mcp) {
+    const { ask, example, paths, missing } = m.mcp.address ?? {}
+    const usable = typeof ask === 'string' && typeof example === 'string' && Array.isArray(paths) && paths.length > 0 && paths.every((p) => typeof p === 'string' && p.startsWith('/'))
+    if (!usable) return null
+    return {
+      name: m.name,
+      address: { ask, example, paths, missing: typeof missing === 'string' ? missing : undefined },
+      client: m.mcp.client === 'return-address' ? 'return-address' : undefined,
+      scopes: m.mcp.scopes,
+      reads,
+      tools,
+      // The owner's own browser may be on a phone away from home, where the address leads nowhere; the bot's is where the server is.
+      botBrowserOnly: true,
+      unreachable: typeof m.mcp.unreachable === 'string' ? m.mcp.unreachable : undefined,
+    }
+  }
   if (!('url' in m.mcp)) return { name: m.name, command: m.mcp.command, args: m.mcp.args, reads, tools }
   const { url, scopes, botBrowserOnly, origin, unreachable } = m.mcp
   return {
@@ -216,7 +264,10 @@ export function hookRecipe(id: string): HookRecipe | null {
 export const superpowerName = (id: string) => manifest(id)?.name ?? id
 
 /** A superpower that works in an app on the web is active only once the bot is signed in to it. */
-export const needsSignIn = (id: string) => !!serviceOf(id)?.url
+export const needsSignIn = (id: string) => {
+  const service = serviceOf(id)
+  return !!(service?.url || service?.address)
+}
 
 /** A superpower's folder, for reading its instructions. */
 export const superpowerDir = (id: string) => path.join(SUPERPOWERS, id)
@@ -262,7 +313,8 @@ export function listSuperpowers(): Superpower[] {
       files: filesOf(id),
       signIn: needsSignIn(id),
       botBrowserOnly: !!service?.botBrowserOnly,
-      service: service ? (!service.url ? 'a program on this computer' : onThisComputer(service.url) ? `${m.name} on this computer` : new URL(service.url).host) : null,
+      service: service ? (service.address ? `your ${m.name}` : !service.url ? 'a program on this computer' : onThisComputer(service.url) ? `${m.name} on this computer` : new URL(service.url).host) : null,
+      address: service?.address ? { ask: service.address.ask, example: service.address.example } : null,
       site: m.site ?? '',
       onFor: botsWith(id),
       hooks: hooks && { events: hooks.events.map(({ id, name }) => ({ id, name })), setup: hooks.setup.map(String) },

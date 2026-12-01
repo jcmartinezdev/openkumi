@@ -13,7 +13,7 @@ a bot can use what you gave it but cannot change it or give itself more.
 ## What there is
 
 Every superpower ships with OpenKumi; there is no way to add one from the app. They are grouped by
-what they are for (Productivity, Work, Creative, Marketing, Travel, Everyday, Fun), and the same one can
+what they are for (Productivity, Work, Creative, Marketing, Home, Travel, Everyday, Fun), and the same one can
 be in several groups.
 
 **Apps**, which a bot signs in to with an account of its own:
@@ -27,6 +27,7 @@ be in several groups.
 | Sites and marketing | Webflow, Wix, Klaviyo, Typefully |
 | Money | PocketSmith |
 | Coding | T3 Code, open on the same computer as your bots ([below](#t3-code)) |
+| Home | Home Assistant, your own, at the address you give ([below](#home-assistant)) |
 
 **Know-how**, with nothing to sign in to: Weather, Exchange rates, Holidays, Watch a page, SEO &
 AI search, Social posts, Launch, Landing pages, Competitors, Game night. These use free services the bot
@@ -79,7 +80,8 @@ Deactivating a superpower for a bot forgets that bot's sign-in. A bot whose sign
   ways do not.
 
 An app that refuses the `openkumi://` way back accepts only the last of these, so for it the popup
-and the phone offer only the bot's browser. T3 Code is one.
+and the phone offer only the bot's browser. T3 Code is one. So is a service you run yourself,
+such as Home Assistant, which is first asked the address of ([below](#home-assistant)).
 
 Either way the bot gets an account of its own (two bots can use two different accounts), and
 cancelling leaves the superpower as it was, with nothing kept.
@@ -136,6 +138,61 @@ wait for it and tell you what it did.
 A bot still cannot run code. The agents it starts in T3 Code can, as far as the mode you picked
 lets them, so pick the lowest mode that does the job.
 
+## Home Assistant
+
+The Home Assistant superpower lets a bot see how things are at home and control your devices,
+through your own [Home Assistant](https://www.home-assistant.io/) and its Model Context Protocol
+Server. It is the one superpower whose service is yours, at an address only you know.
+
+**In Home Assistant, first:**
+
+1. Add the **Model Context Protocol Server** integration (Settings → Devices & services → Add
+   integration).
+2. Expose the devices the bot may see and control (Settings → Voice assistants → Expose). The bot
+   gets nothing else.
+3. Best, add a user for the bot that is not an administrator (Settings → People → Users), and
+   sign the bot in as that user.
+
+**The address.** Activating asks where your Home Assistant is, for that bot. Give the address the
+computer that runs your bots opens it at:
+
+| You type | What happens |
+| --- | --- |
+| `http://192.168.1.20:8123` or `192.168.1.20:8123` | Used. Plain `http` goes only to an address in numbers, at home or on that computer. |
+| `https://home.example.com` | Used. With `https`, a name is fine. |
+| `http://homeassistant.local:8123` | Refused, with the numbers the name leads to right now, to type instead. A name can lead somewhere else, and the bot's sign-in would go there with it. |
+| `http://100.x.x.x:8123` (Tailscale) or a public address in numbers | Refused. Use an `https` address. |
+
+OpenKumi then looks for the server at `/api/mcp/assist`, and at `/api/mcp` on a Home Assistant
+that has only that. `/api/mcp/assist` works for a user who is not an administrator; `/api/mcp`
+needs an administrator unless you switch that off in the integration's options. If neither is
+there, you are told to add the integration.
+
+**Signing in.** Home Assistant's own sign-in page opens inside the bot's browser, on the computer
+that runs your bots, so it works from the phone away from home too. There is nothing to register
+anywhere: the bot says who it is with the address its browser comes back to
+(`http://localhost:<port>/`), and Home Assistant sends a browser back only to that same host and
+port. The bot's tokens are kept in its private folder with the address. Home Assistant lists the
+sign-in under your profile → Security → Refresh tokens, where you can end it.
+
+**Changing the address.** The superpower's page shows the address for each bot. **Change
+address** asks for a new one and signs the bot in again there; its sign-in at the old address is
+forgotten as soon as you go on. Deactivating forgets both.
+
+**What the bot does and does not do.**
+
+- It reads states and controls what you exposed: lights, switches, heating, covers, media
+  players, vacuums, to-do lists. It cannot change Home Assistant itself.
+- It is told to ask you before unlocking a lock, opening a garage door or gate, or switching off
+  anything that guards the home, and never to do those in an automation. That is an instruction
+  to the bot, not a lock: what must never happen by mistake, do not expose to Assist.
+- An [automation](/automations/) can watch Home Assistant's read tool and run when the home
+  changes, or look at a set time. Nothing is pushed to the bot the moment something happens.
+- **Read-only**, in the integration's options in Home Assistant, leaves the bot only the tools
+  that look.
+
+Tested with Home Assistant 2026.11.3.
+
 ## What a superpower is made of
 
 Each superpower is a folder in the code, `apps/server/superpowers/<id>`:
@@ -160,6 +217,13 @@ writes down its address (`mcp.origin`, only an address on this computer is taken
 signed in to only in the bot's browser (`mcp.botBrowserOnly`), and what to say when it is not open
 (`mcp.unreachable`). For a service that offers far more than the superpower is for, `mcp.tools`
 names the only tools a bot gets.
+
+A service each owner runs themselves has no address of its own in the folder. In place of
+`mcp.url` it has `mcp.address`: what to ask the owner (`ask`), an address like the one wanted
+(`example`), where the MCP server is at that address (`paths`, the first that is there is used)
+and what to say when none is (`missing`). With `mcp.client: "return-address"` the bot does not
+register with the service: it gives the address its browser comes back to as its client id, which
+is what services that go by IndieAuth, such as Home Assistant, expect.
 
 <Aside type="caution" title="A superpower acts as the bot">
   A superpower's instructions are followed with the bot's own browser and accounts, so each is
