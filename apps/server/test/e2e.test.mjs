@@ -1045,14 +1045,14 @@ test('superpowers: one is switched on for one bot, which is told of it and reads
   // What ships, each with a page of its own saying what it does and what it gives a bot; then the one the tests bring.
   const all = await list()
   const shipped = [
-    'atlassian', 'attio', 'clickup', 'evernote', 'fathom', 'folk', 'granola', 'jotform', 'klaviyo', 'linear', 'miro', 'notion',
+    'atlassian', 'attio', 'clickup', 'evernote', 'fathom', 'folk', 'granola', 'homey', 'jotform', 'klaviyo', 'linear', 'miro', 'notion',
     'otter', 'pandadoc', 'pocketsmith', 'posthog', 'readwise', 'sentry', 't3-code', 'tldv', 'todoist', 'typefully', 'webflow', 'wix',
   ]
   const knowHow = ['competitors', 'exchange-rates', 'game-night', 'holidays', 'landing-pages', 'launch', 'seo', 'social-posts', 'watch-a-page', 'weather']
   assert.deepEqual(Object.keys(all), [...shipped, ...knowHow, 'field-guide'].sort(), 'by name, apps and know-how together')
   // Grouped by what they are for, in the catalog's order, the same one in as many groups as fit; the tests' own group comes last.
-  assert.deepEqual((await api('GET', '/api/state')).superpowerCategories, ['Productivity', 'Work', 'Creative', 'Marketing', 'Travel', 'Everyday', 'Fun', 'Tests'])
-  assert.deepEqual([all.notion.categories, all.weather.categories, all['field-guide'].categories], [['Productivity', 'Work'], ['Travel', 'Everyday'], ['Tests']])
+  assert.deepEqual((await api('GET', '/api/state')).superpowerCategories, ['Productivity', 'Work', 'Creative', 'Marketing', 'Travel', 'Everyday', 'Home', 'Fun', 'Tests'])
+  assert.deepEqual([all.notion.categories, all.weather.categories, all.homey.categories, all['field-guide'].categories], [['Productivity', 'Work'], ['Travel', 'Everyday'], ['Everyday', 'Home'], ['Tests']])
   const { notion, 'field-guide': guide } = all
   assert.deepEqual([notion.name, notion.instructions, notion.service, notion.site, notion.onFor], ['Notion', true, 'mcp.notion.com', 'https://www.notion.so/', []])
   assert.deepEqual([guide.instructions, guide.service], [true, null])
