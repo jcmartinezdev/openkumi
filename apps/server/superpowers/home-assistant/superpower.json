@@ -8,7 +8,7 @@
     "Turn lights, switches and scenes on and off, set brightness, temperature and volume, start the vacuum",
     "Add to and tick off your Home Assistant to-do and shopping lists",
     "Watch for something at home, such as a door left open, and tell you only when there is news",
-    "Unlock or open a door, garage or gate only after you say yes, and never in an automation"
+    "Unlock or open a door, garage or gate, which it is told to do only after you say yes"
   ],
   "mcp": {
     "address": {

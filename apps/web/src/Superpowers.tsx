@@ -296,6 +296,8 @@ function Activate({ bot, power, mode, close }: { bot: Bot; power: Superpower; mo
   // Where the owner says the service is, starting from where the bot has it; and where the sign-in under way is for.
   const [address, setAddress] = useState(status?.address ?? '')
   const [expected, setExpected] = useState('')
+  // While a sign-in is being started, so that a second press does not start another.
+  const [starting, setStarting] = useState(false)
   const catchesSignIns = !!useDesktop().catchesSignIns
   const ownBrowser = catchesSignIns && !power.botBrowserOnly
   const path = `/api/bots/${bot.id}/superpowers/${power.id}`
@@ -313,7 +315,9 @@ function Activate({ bot, power, mode, close }: { bot: Bot; power: Superpower; mo
   }, [])
 
   const begin = async (via: 'app' | 'bot') => {
+    if (starting) return
     setError('')
+    setStarting(true)
     try {
       if (power.address && !address.trim()) return setError(`Enter the address first, like ${power.address.example}.`)
       const started = await api<{ url?: string; windowId?: string; done?: true; address?: string }>('POST', `${path}/login`, { via, ...(power.address && { address }) })
@@ -327,6 +331,8 @@ function Activate({ bot, power, mode, close }: { bot: Bot; power: Superpower; mo
       setStep(via === 'app' ? 'browser' : 'bot')
     } catch (e: any) {
       setError(e.message)
+    } finally {
+      setStarting(false)
     }
   }
   const activate = () => api('PUT', path, { on: true }).then(() => setStep('done'), (e) => setError(e.message))
@@ -376,6 +382,7 @@ function Activate({ bot, power, mode, close }: { bot: Bot; power: Superpower; mo
                     spellCheck={false}
                     autoComplete="off"
                     value={address}
+                    disabled={starting}
                     placeholder={power.address.example}
                     onChange={(e) => setAddress(e.target.value)}
                     onKeyDown={(e) => e.key === 'Enter' && void begin('bot')}
@@ -385,12 +392,12 @@ function Activate({ bot, power, mode, close }: { bot: Bot; power: Superpower; mo
               )}
               <div className="sign-in-choices">
                 {ownBrowser && (
-                  <button className="primary" onClick={() => begin('app')}>
+                  <button className="primary" disabled={starting} onClick={() => begin('app')}>
                     <strong>Sign in with your browser</strong>
                     <span>With the accounts you are already signed in to there.</span>
                   </button>
                 )}
-                <button className={ownBrowser ? '' : 'primary'} onClick={() => begin('bot')}>
+                <button className={ownBrowser ? '' : 'primary'} disabled={starting} onClick={() => begin('bot')}>
                   <strong>Sign in inside {bot.name}’s browser</strong>
                   <span>{bot.name}’s own browser, on the computer that runs your bots.{power.botBrowserOnly ? '' : ' Good for using a different account for this bot.'}</span>
                 </button>

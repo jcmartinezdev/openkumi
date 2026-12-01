@@ -185,11 +185,13 @@ forgotten as soon as you go on. Deactivating forgets both.
   players, vacuums, to-do lists. It cannot change Home Assistant itself.
 - It is told to ask you before unlocking a lock, opening a garage door or gate, or switching off
   anything that guards the home, and never to do those in an automation. That is an instruction
-  to the bot, not a lock: what must never happen by mistake, do not expose to Assist.
+  to the bot, not a lock: an automation run has the same tools as the conversation. What must
+  never happen by mistake, do not expose to Assist.
 - An [automation](/automations/) can watch Home Assistant's read tool and run when the home
   changes, or look at a set time. Nothing is pushed to the bot the moment something happens.
-- **Read-only**, in the integration's options in Home Assistant, leaves the bot only the tools
-  that look.
+- The **Read-only** option of the integration in Home Assistant does not hold the bot back: it
+  applies to `/api/mcp` only, and the bot uses `/api/mcp/assist` where there is one. To keep a
+  bot from controlling something, do not expose it.
 
 Tested with Home Assistant 2026.11.3.
 

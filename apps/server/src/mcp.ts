@@ -152,16 +152,19 @@ export async function givenAddress(service: Service, said: string): Promise<stri
 
 /** Where the service is at the address an owner gave: the first of its superpower's paths that is there. */
 async function locate(service: Service, origin: string): Promise<string> {
+  const nothing = `Nothing answered at ${origin}. Check the address, and that ${service.name} is on and can be reached from the computer that runs your bots.`
   for (const at of service.address!.paths) {
     const answer = await fetch(origin + at, { redirect: 'manual', signal: AbortSignal.timeout(10_000) }).catch((e) => {
       const why = String(e?.cause?.message ?? e?.message ?? e).split('\n')[0]
       throw new Error(
         refused(e) || e?.name === 'TimeoutError'
-          ? `Nothing answered at ${origin}. Check the address, and that ${service.name} is on and can be reached from the computer that runs your bots.`
+          ? nothing
           : `Could not connect to ${origin}: ${why}`,
       )
     })
     await answer.body?.cancel().catch(() => {})
+    // Something in front of the service answered for it, and the service did not.
+    if ([502, 503, 504].includes(answer.status)) throw new Error(nothing)
     if (answer.status !== 404) return origin + at
   }
   throw new Error(service.address!.missing ?? `There is no ${service.name} for a bot at ${origin}.`)
@@ -288,7 +291,11 @@ async function signInTo(botId: string, id: string, given?: string) {
 export async function login(botId: string, id: string, headless: boolean, via: Via, address?: string): Promise<{ url?: string; windowId?: string; done?: true; address?: string }> {
   const service = needService(id)
   if (via === 'app' && service.botBrowserOnly) throw new Error(`${service.name} can be signed in to only inside the bot’s browser.`)
+  // Looking for the service at an address takes a while. An attempt that another has overtaken by then gives way to it.
+  const attempt = (attempts.get(key(botId, id)) ?? 0) + 1
+  attempts.set(key(botId, id), attempt)
   const signIn = await signInTo(botId, id, address)
+  if (attempts.get(key(botId, id)) !== attempt) throw new Error('Another sign-in was started after this one.')
   // Activating starts afresh: whatever an earlier attempt left behind is of no use. So does a
   // sign-in to an app that has moved since, or that the owner gave another address for.
   const before = new Credentials(botId, id)
@@ -344,6 +351,9 @@ export function finishAppSignIn(address: string) {
   if (!address.startsWith(`${APP_RETURN}?`)) throw new Error('That is not the way back from a sign-in.')
   return finishLogin(new URL(address).searchParams, 'app')
 }
+
+/** How many sign-ins have been started for each bot and superpower, so that one started earlier does not undo a later one. */
+const attempts = new Map<string, number>()
 
 /** Sign-ins that have come back and whose keys are being fetched and kept. */
 const finishing = new Set<{ botId: string }>()

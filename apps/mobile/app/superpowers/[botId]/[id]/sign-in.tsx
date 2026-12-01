@@ -77,7 +77,8 @@ export default function SignInSheet() {
             autoCorrect={false}
             keyboardType="url"
             returnKeyType="go"
-            onSubmitEditing={() => void choose('bot')}
+            editable={!starting}
+            onSubmitEditing={() => !starting && void choose('bot')}
           />
           <Text style={[styles.addressHint, { color: theme.faint }]}>The computer that runs {bot.name} has to reach it there. An address that starts with http:// has to be in numbers, as in the example.</Text>
         </View>

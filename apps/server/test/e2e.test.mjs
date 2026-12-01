@@ -1385,6 +1385,11 @@ test('superpowers: one the owner runs themselves is asked the address of for eac
     // Nothing there, and something there that is not it.
     await assert.rejects(login({ via: 'bot', address: `http://127.0.0.1:${nobody}` }), new RegExp(`Nothing answered at http://127\\.0\\.0\\.1:${nobody}\\. Check the address`))
     await assert.rejects(login({ via: 'bot', address: at(other) }), /Hearth has no door for bots\./)
+    // Something in front of it that answers for it while it is down is not it either.
+    const proxy = http.createServer((_, res) => res.writeHead(502).end('Bad gateway'))
+    await new Promise((resolve) => proxy.listen(0, '127.0.0.1', resolve))
+    await assert.rejects(login({ via: 'bot', address: `http://127.0.0.1:${proxy.address().port}` }), /Nothing answered at http:\/\/127\.0\.0\.1:\d+\. Check the address/)
+    await new Promise((resolve) => proxy.close(resolve))
     assert.equal(await state(), undefined)
     assert.ok(!fs.existsSync(path.join(botPath('private'), 'superpowers', 'hearth.json')), 'nothing is kept of an address that was refused')
 

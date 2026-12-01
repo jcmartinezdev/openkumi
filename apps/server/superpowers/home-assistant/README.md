@@ -42,7 +42,8 @@ sign the bot in again.
   automations, dashboards, add-ons or settings.
 - It hears about changes only when it looks. An automation can look every few minutes; nothing is
   pushed to the bot the moment something happens.
-- It asks you before it unlocks or opens a door, garage or gate, and never does so in an
-  automation. For anything that must never happen by mistake, do not expose it to Assist.
-- With "Read-only" switched on in the integration's options in Home Assistant, the bot can look
-  but not control.
+- It is told to ask you before it unlocks or opens a door, garage or gate, and not to do so in
+  an automation. That is an instruction to the bot, not a lock. For anything that must never
+  happen by mistake, do not expose it to Assist.
+- The "Read-only" option of the integration in Home Assistant does not hold the bot back. To keep
+  it from controlling something, do not expose it.
