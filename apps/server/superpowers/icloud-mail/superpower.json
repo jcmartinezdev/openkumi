@@ -1,0 +1,48 @@
+{
+  "name": "iCloud Mail",
+  "categories": [
+    "Productivity",
+    "Work"
+  ],
+  "tagline": "Read, sort and answer your iCloud mail, with your own address.",
+  "summary": "Read the user's iCloud mail in the folders they let you read, write mails from their address (sent, asked about or left as drafts, as the user set it), and sort and delete mail as far as they allow it.",
+  "can": [
+    "Find and read your mail, in the folders you choose and as far back as you say",
+    "Write mails from your address: left as drafts, sent once you say yes, or sent to the people you list",
+    "Mark, flag, move and delete mail, as far as you allow it"
+  ],
+  "builtin": {
+    "kind": "mail",
+    "servers": "icloud"
+  },
+  "password": {
+    "account": "iCloud Mail address",
+    "placeholder": "you@icloud.com",
+    "password": "App-specific password",
+    "steps": [
+      "At Apple, make an app-specific password just for this: Sign-In and Security › App-Specific Passwords. Call it “{name}”.",
+      "Apple shows it once. Paste it here with your iCloud Mail address (the one ending in @icloud.com, even if you send from your own domain)."
+    ],
+    "name": "OpenKumi · {bot} · Mail",
+    "link": {
+      "label": "Open account.apple.com",
+      "url": "https://account.apple.com/account/manage"
+    },
+    "warning": "Apple’s app passwords can’t be limited: this one also opens your iCloud calendars and contacts. OpenKumi uses it only for mail, and only as you set it next."
+  },
+  "actions": [
+    {
+      "id": "tidy",
+      "name": "Mark read, flag, move to a folder",
+      "about": "",
+      "default": "own"
+    },
+    {
+      "id": "delete",
+      "name": "Delete mail",
+      "about": "Moves it to Trash.",
+      "default": "never"
+    }
+  ],
+  "site": "https://www.icloud.com/mail/"
+}

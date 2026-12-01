@@ -15,7 +15,8 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type { Superpower } from '@openkumi/shared'
+import type { Allowance, PasswordSignIn, PowerSettings, Superpower, SuperpowerAction } from '@openkumi/shared'
+import * as accounts from './accounts.ts'
 import { announce } from './bots.ts'
 import { HOME, ROOT, botDir, emit, privateDir, readSecrets, writeSecret } from './config.ts'
 import { remove as removeHook } from './hooks.ts'
@@ -121,6 +122,16 @@ interface Manifest {
    */
   call?: { instructions: string; prepared?: string }
   site?: string
+  /**
+   * What it lets a bot do that the owner decides about, each with what it is called, its default,
+   * and, for a service's tools, the tools that are that action (by the service's own names). The
+   * tools of no action only read, and are always there.
+   */
+  actions?: (SuperpowerAction & { tools?: string[] })[]
+  /** It is activated with an account and an app-specific password (see PasswordSignIn). */
+  password?: PasswordSignIn
+  /** It works in a service OpenKumi speaks to itself, rather than over MCP: a calendar (CalDAV) at `url`, or a mailbox. */
+  builtin?: { kind: 'calendar'; url: string } | { kind: 'mail'; servers: 'icloud' }
 }
 
 /** The superpowers that ship with OpenKumi. Tests bring a set of their own. */
@@ -263,10 +274,41 @@ export function hookRecipe(id: string): HookRecipe | null {
 /** A superpower's name, or its id when it is gone. */
 export const superpowerName = (id: string) => manifest(id)?.name ?? id
 
-/** A superpower that works in an app on the web is active only once the bot is signed in to it. */
+const ALLOWANCES = new Set<string>(['own', 'ask', 'never'])
+
+/**
+ * What a superpower lets a bot do that its owner decides about, each with the tools of its service
+ * that are that action, by the service's own names (none for one OpenKumi speaks to itself, whose
+ * tools say which action a call is).
+ */
+export function actionsOf(id: string): (SuperpowerAction & { tools: string[] })[] {
+  const listed = manifest(id)?.actions
+  if (!Array.isArray(listed)) return []
+  return listed.flatMap((a) =>
+    typeof a?.id === 'string' && typeof a.name === 'string'
+      ? [{ id: a.id, name: a.name, about: typeof a.about === 'string' ? a.about : '', default: ALLOWANCES.has(a.default) ? a.default : 'ask', tools: Array.isArray(a.tools) ? a.tools.map(String) : [] }]
+      : [],
+  )
+}
+
+/** How a superpower is activated with an app-specific password, when it is. */
+export function passwordOf(id: string): PasswordSignIn | null {
+  const p = manifest(id)?.password
+  return p && typeof p.account === 'string' && typeof p.password === 'string' && Array.isArray(p.steps) && typeof p.link?.url === 'string' ? p : null
+}
+
+/** The service OpenKumi speaks to itself for a superpower, when it does. */
+export function builtinOf(id: string): Manifest['builtin'] | null {
+  const b = manifest(id)?.builtin
+  if (b?.kind === 'calendar' && typeof b.url === 'string') return b
+  if (b?.kind === 'mail' && b.servers === 'icloud') return b
+  return null
+}
+
+/** A superpower that works in an app is active only once the bot is signed in to it: on a sign-in page, or with a password. */
 export const needsSignIn = (id: string) => {
   const service = serviceOf(id)
-  return !!(service?.url || service?.address)
+  return !!(service?.url || service?.address || passwordOf(id))
 }
 
 /** A superpower's folder, for reading its instructions. */
@@ -274,18 +316,69 @@ export const superpowerDir = (id: string) => path.join(SUPERPOWERS, id)
 
 // ---- which bot has which
 
+/** Where a service OpenKumi speaks to itself is, for display. */
+function builtinHost(id: string): string {
+  const b = builtinOf(id)
+  if (b?.kind === 'calendar') return new URL(b.url).host
+  return b?.kind === 'mail' ? 'imap.mail.me.com' : ''
+}
+
+/**
+ * A bot's superpowers.json: the superpowers switched on for it (`on`), and how it may use each, as
+ * its owner set it (`settings`). It is beside the bot's workspace, where the bot cannot change it.
+ */
+interface BotPowers {
+  on: string[]
+  settings?: Record<string, PowerSettings>
+}
 const botFile = (botId: string) => path.join(botDir(botId), 'superpowers.json')
+
+function readBotFile(botId: string): BotPowers {
+  try {
+    const kept = JSON.parse(fs.readFileSync(botFile(botId), 'utf8'))
+    return { on: Array.isArray(kept?.on) ? kept.on : [], ...(kept?.settings && typeof kept.settings === 'object' ? { settings: kept.settings } : {}) }
+  } catch {
+    return { on: [] }
+  }
+}
+const writeBotFile = (botId: string, kept: BotPowers) => fs.writeFileSync(botFile(botId), JSON.stringify(kept, null, 2) + '\n')
 
 /** The superpowers switched on for a bot that OpenKumi still has. */
 export function enabledSuperpowers(botId: string): string[] {
-  try {
-    const list = JSON.parse(fs.readFileSync(botFile(botId), 'utf8')).on
-    return Array.isArray(list) ? list.filter((id) => typeof id === 'string' && !!manifest(id)).sort() : []
-  } catch {
-    return []
-  }
+  return readBotFile(botId).on.filter((id) => typeof id === 'string' && !!manifest(id)).sort()
 }
-const record = (botId: string, list: string[]) => fs.writeFileSync(botFile(botId), JSON.stringify({ on: [...new Set(list)].sort() }, null, 2) + '\n')
+const record = (botId: string, list: string[]) => writeBotFile(botId, { ...readBotFile(botId), on: [...new Set(list)].sort() })
+
+/** How a bot may use a superpower, as its owner set it, each action that was never set having its default. */
+export function powerSettings(botId: string, id: string): PowerSettings {
+  const kept = readBotFile(botId).settings?.[id]
+  const actions: Record<string, Allowance> = {}
+  for (const action of actionsOf(id)) {
+    const chosen = kept?.actions?.[action.id]
+    actions[action.id] = typeof chosen === 'string' && ALLOWANCES.has(chosen) ? chosen : action.default
+  }
+  return { ...(kept && typeof kept === 'object' ? kept : {}), actions }
+}
+
+/** Keeps how a bot may use a superpower. The apps showing it are told. */
+export function savePowerSettings(botId: string, id: string, settings: PowerSettings) {
+  const kept = readBotFile(botId)
+  writeBotFile(botId, { ...kept, settings: { ...kept.settings, [id]: settings } })
+  emit({ type: 'superpower.settings', botId, id })
+}
+
+/** Forgets how a bot may use a superpower: activated again, it starts from the defaults. */
+export function forgetSettings(botId: string, id: string) {
+  const kept = readBotFile(botId)
+  if (!kept.settings?.[id]) return
+  const { [id]: gone, ...rest } = kept.settings
+  writeBotFile(botId, { ...kept, settings: rest })
+}
+
+/** What a bot may do with one of a superpower's actions. */
+export function allowanceOf(botId: string, id: string, action: string): Allowance {
+  return powerSettings(botId, id).actions[action] ?? 'ask'
+}
 const botsWith = (id: string) => fs.readdirSync(path.join(HOME, 'bots')).filter((botId) => enabledSuperpowers(botId).includes(id))
 
 /** Every superpower, by name, those that work in an app among those that are know-how only. */
@@ -313,11 +406,24 @@ export function listSuperpowers(): Superpower[] {
       files: filesOf(id),
       signIn: needsSignIn(id),
       botBrowserOnly: !!service?.botBrowserOnly,
-      service: service ? (service.address ? `your ${m.name}` : !service.url ? 'a program on this computer' : onThisComputer(service.url) ? `${m.name} on this computer` : new URL(service.url).host) : null,
+      service: service
+        ? service.address
+          ? `your ${m.name}`
+          : !service.url
+            ? 'a program on this computer'
+            : onThisComputer(service.url)
+              ? `${m.name} on this computer`
+              : new URL(service.url).host
+        : builtinOf(id)
+          ? builtinHost(id)
+          : null,
       address: service?.address ? { ask: service.address.ask, example: service.address.example } : null,
       site: m.site ?? '',
       onFor: botsWith(id),
       hooks: hooks && { events: hooks.events.map(({ id, name }) => ({ id, name })), setup: hooks.setup.map(String) },
+      actions: actionsOf(id).map(({ tools, ...action }) => action),
+      password: passwordOf(id),
+      builtin: builtinOf(id)?.kind ?? null,
     }
   }).sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
 }
@@ -327,14 +433,20 @@ export const announceSuperpowers = () => emit({ type: 'superpowers', superpowers
 export async function setSuperpower(botId: string, id: string, on: boolean) {
   const m = manifest(id)
   if (!m) throw new Error('No such superpower')
-  if (on && needsSignIn(id)) throw new Error(`${m.name} becomes active once the bot is signed in to it.`)
+  // One that takes a password is activated once its account is kept; one with a sign-in page, by signing in.
+  if (on && needsSignIn(id) && !(passwordOf(id) && accounts.accountOf(botId, id))) throw new Error(`${m.name} becomes active once the bot is signed in to it.`)
   const now = enabledSuperpowers(botId)
   if (on === now.includes(id)) return
   record(botId, on ? [...now, id] : now.filter((other) => other !== id))
   track('superpower switched', { superpower: id, on })
-  if (on) mcp.wake(botId, id)
-  else {
+  if (on) {
+    accounts.activated(botId, id)
+    mcp.wake(botId, id)
+  } else {
     await mcp.forget(botId, id)
+    // Its account and its settings go with it: activated again, it starts afresh.
+    accounts.forget(botId, id)
+    forgetSettings(botId, id)
     // Without the app's tools a bot cannot read what a call is about, so its webhook goes too.
     removeHook(botId, id)
   }
@@ -349,13 +461,24 @@ export function signedIn(botId: string, id: string) {
   announce(botId)
 }
 
+const SAID: Record<Allowance, string> = { own: 'on your own', ask: 'only once the user says yes (the call shows them a card and waits for them)', never: 'never' }
+
+/** What a bot is told of how its owner lets it use a superpower: each action, and whether it may. */
+function allowancesFor(botId: string, id: string): string {
+  const actions = actionsOf(id)
+  if (!actions.length) return ''
+  const { actions: chosen } = powerSettings(botId, id)
+  return `What the user lets you do: ${actions.map((a) => `${a.name}: ${SAID[chosen[a.id]]}`).join('; ')}.`
+}
+
 /** What a bot is told about its superpowers: a line each, with where its instructions are and anything that is wrong. */
 export function superpowerIndex(botId: string, problems: Record<string, string>): string[] {
   return enabledSuperpowers(botId).map((id) => {
     const m = manifest(id)!
     const how = [
       hasInstructions(id) && `Instructions: superpowers/${id}/instructions.md.`,
-      m.mcp && `Its tools' names start with mcp__${id}__.`,
+      (m.mcp || builtinOf(id)) && `Its tools' names start with mcp__${id}__.`,
+      allowancesFor(botId, id),
       problems[id] && `Not available right now: ${problems[id]}.`,
     ].filter(Boolean)
     return `- ${m.name}: ${m.summary}${how.length ? ` ${how.join(' ')}` : ''}`

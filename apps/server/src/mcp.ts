@@ -27,11 +27,13 @@ import {
 } from '@modelcontextprotocol/client'
 import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotocol/client/stdio'
 import type { SuperpowerStatus } from '@openkumi/shared'
+import { type PlannedTool, guarded, lookUpWith } from './approvals.ts'
+import * as builtin from './builtin.ts'
 import { SIGN_IN_RETURN, browserFor } from './browser.ts'
 import { VERSION, emit, privateDir, workspaceDir } from './config.ts'
 import { served } from './network.ts'
-import { type Service, enabledSuperpowers, serviceOf, signedIn } from './superpowers.ts'
-import type { Tool } from './tools.ts'
+import { type Service, actionsOf, allowanceOf, builtinOf, enabledSuperpowers, serviceOf, signedIn, superpowerName } from './superpowers.ts'
+import type { Tool, ToolContext } from './tools.ts'
 
 /** A bot's account with a service has lapsed, or does not allow what was asked: the owner has to sign it in again. */
 export class NeedsSignIn extends Error {}
@@ -40,13 +42,20 @@ export class NeedsSignIn extends Error {}
 export interface ServiceTool extends Tool {
   /** The service it belongs to, by name. */
   app: string
+  /** The service's own name for it. */
+  own: string
   /** It only reads: the service marks it so, or the superpower's manifest lists it. */
   readOnly: boolean
   call(args: Record<string, unknown>, signal?: AbortSignal): Promise<CallToolResult>
+  /** For one whose calls are actions the owner decides about (approvals.ts). */
+  plan?: PlannedTool['plan']
+  power?: string
 }
 
-/** The superpowers switched on for a bot that bring a service. */
+/** The superpowers switched on for a bot that bring a service over MCP. */
 const services = (botId: string) => enabledSuperpowers(botId).filter((id) => serviceOf(id))
+/** The superpowers switched on for a bot whose service OpenKumi speaks to itself (builtin.ts). */
+const builtins = (botId: string) => enabledSuperpowers(botId).filter((id) => builtinOf(id))
 
 /**
  * Nothing answered at the service's address: the connection was refused, as it is when an app on
@@ -454,6 +463,7 @@ async function open(botId: string, id: string): Promise<Live> {
         description: `[${service.name}] ${t.description ?? t.name}`.slice(0, 1200),
         parameters: { type: 'object', properties: {}, ...(t.inputSchema as object) },
         app: service.name,
+        own: t.name,
         readOnly: t.annotations?.readOnlyHint === true || !!service.reads?.includes(t.name),
         call,
         run: async (args, ctx) => resultText(await call(args, ctx.signal)),
@@ -576,7 +586,10 @@ export function wake(botId: string, id: string) {
 
 /** A superpower was switched off for a bot: the connection ends and the bot's account with the service is forgotten. */
 export async function forget(botId: string, id: string) {
+  // A check of it still under way says nothing once it is gone.
+  checks.set(key(botId, id), (checks.get(key(botId, id)) ?? 0) + 1)
   await drop(botId, id)
+  await builtin.close(botId, id)
   new Credentials(botId, id).clear()
   setStatus(botId, id, null)
 }
@@ -589,6 +602,93 @@ export function checkServices(botId: string) {
     failed.delete(key(botId, id))
     void connect(botId, id).catch(() => {})
   }
+  // One OpenKumi speaks to itself is checked by signing in to it.
+  for (const id of builtins(botId)) if (statuses.get(key(botId, id))?.state !== 'connecting') recheck(botId, id)
+}
+
+/** The latest check of each superpower OpenKumi speaks to itself: an earlier one that ends later says nothing. */
+const checks = new Map<string, number>()
+
+/** Checks one superpower OpenKumi speaks to itself afresh, as with a password just given; a check under way gives way to it. */
+export function recheck(botId: string, id: string) {
+  const k = key(botId, id)
+  const mine = (checks.get(k) ?? 0) + 1
+  checks.set(k, mine)
+  setStatus(botId, id, { state: 'connecting', tools: 0 })
+  void builtin.status(botId, id).then((status) => checks.get(k) === mine && setStatus(botId, id, status))
+}
+
+/** What an argument a tool was called with is, as the owner reads it on a card. */
+const shownValue = (value: unknown) => (typeof value === 'string' ? value : JSON.stringify(value) ?? '').slice(0, 300)
+
+/** A call of a service's tool that is one of its superpower's actions, as the owner is asked about it: the tool, and what it was called with. */
+function asAction(tool: ServiceTool, power: string, action: { id: string; name: string } | null): ServiceTool {
+  const name = action?.name ?? `Other changes`
+  const plan: PlannedTool['plan'] = async (args: Record<string, any>, ctx: ToolContext) => ({
+    actions: action ? [action.id] : [],
+    // A tool the superpower does not sort into one of its actions, and does not only read, is always asked about.
+    ...(action ? {} : { allowance: 'ask' as const, why: `${ctx.bot.name} asks because ${superpowerName(power)} has no setting for ${tool.own}, so it is always asked about.` }),
+    what: `${name} in ${superpowerName(power)}${action ? '' : ` (${tool.own})`}`,
+    key: JSON.stringify({ tool: tool.own, args }),
+    card: () => ({ kind: 'call' as const, question: `${name} in ${superpowerName(power)}?`, lines: [...(action ? [] : [{ label: 'tool', value: tool.own }]), ...Object.entries(args).slice(0, 12).map(([label, value]) => ({ label, value: shownValue(value) }))] }),
+    run: async () => {
+      const result = await tool.call(args, ctx.signal)
+      // What the service says went wrong is a failure, not something done.
+      if (result.isError) throw new Error(resultText(result).replace(/^Error: /, ''))
+      return resultText(result)
+    },
+  })
+  return { ...tool, power, plan }
+}
+
+/**
+ * A superpower's tools as the bot gets them, with its owner's settings held to (approvals.ts): those
+ * that are an action the bot may never do are left out, and the calls of the others go through
+ * the settings. A service's tool is an action when its superpower's manifest says so; one that is
+ * in no action and does not only read is asked about, whatever the settings, for a superpower that
+ * has actions at all. One OpenKumi speaks to itself says which action each call is, and leaves out
+ * what may never be done itself.
+ */
+function withSettings(botId: string, id: string, tools: ServiceTool[]): ServiceTool[] {
+  const actions = actionsOf(id)
+  return tools.flatMap((tool): ServiceTool[] => {
+    let planned = tool
+    if (!tool.plan) {
+      const action = actions.find((a) => a.tools.includes(tool.own))
+      if (!action && (tool.readOnly || !actions.length)) return [tool]
+      if (action && allowanceOf(botId, id, action.id) === 'never') return []
+      planned = asAction(tool, id, action ?? null)
+    }
+    const { run } = guarded(planned as ServiceTool & PlannedTool)
+    // Only what reads is watched, so a watch never calls an action, but should one try, it goes through the settings too.
+    return [{ ...planned, readOnly: false, run, call: async () => ({ isError: true, content: [{ type: 'text', text: 'This is an action the user decides about, which only the bot itself can call.' }] }) }]
+  })
+}
+
+/**
+ * A superpower OpenKumi speaks to itself, as its tools and how it stands. Each call finds its tool
+ * again as the superpower is set up now, so one listed before the owner changed something (a
+ * calendar hidden, sending set to drafts, the superpower deactivated) does not act on how it was.
+ */
+function builtinFor(botId: string, id: string): ServiceTool[] {
+  const k = key(botId, id)
+  const report = (status: SuperpowerStatus) => setStatus(botId, id, status)
+  const tools = builtin.toolsFor(botId, id, report)
+  if (!statuses.has(k)) setStatus(botId, id, { state: 'connected', tools: tools.length, signedIn: true })
+  const now = (name: string): ServiceTool => {
+    const tool = builtins(botId).includes(id) ? builtin.toolsFor(botId, id, report).find((t) => t.name === name) : undefined
+    if (!tool) throw new Error(`the user no longer lets you use ${name} as it was: look at your tools again.`)
+    return tool
+  }
+  const current = tools.map(
+    (tool): ServiceTool => ({
+      ...tool,
+      run: (args, ctx) => now(tool.name).run(args, ctx),
+      call: (args, signal) => now(tool.name).call(args, signal),
+      ...(tool.plan ? { plan: (args, ctx) => now(tool.name).plan!(args, ctx) } : {}),
+    }),
+  )
+  return withSettings(botId, id, current)
 }
 
 /** The tools of a bot's services for one model request, and why any of them cannot be used right now, by superpower. */
@@ -601,7 +701,7 @@ export async function serviceTools(botId: string): Promise<{ tools: Tool[]; prob
       const recentFailure = Date.now() - (failed.get(k) ?? 0) < 60_000
       try {
         if (recentFailure && !live.has(k)) throw new Error('unavailable')
-        tools.push(...(await connect(botId, id)).tools)
+        tools.push(...withSettings(botId, id, (await connect(botId, id)).tools))
       } catch {
         const status = statuses.get(k)
         problems[id] =
@@ -611,23 +711,33 @@ export async function serviceTools(botId: string): Promise<{ tools: Tool[]; prob
       }
     }),
   )
+  for (const id of builtins(botId)) {
+    try {
+      tools.push(...builtinFor(botId, id))
+      if (statuses.get(key(botId, id))?.state === 'needs-login') problems[id] = `${superpowerName(id)} did not accept its password last time; if it fails again, the user activates it again with a new app-specific password`
+    } catch (e: any) {
+      problems[id] = String(e?.message ?? e)
+    }
+  }
   tools.sort((a, b) => a.name.localeCompare(b.name))
   return { tools, problems }
 }
 
 /** The superpower a tool of one of the bot's services belongs to, or undefined for any other tool. */
-export const superpowerOfTool = (botId: string, name: string): string | undefined => services(botId).find((id) => name.startsWith(toolName(id, '')))
+export const superpowerOfTool = (botId: string, name: string): string | undefined => [...services(botId), ...builtins(botId)].find((id) => name.startsWith(toolName(id, '')))
 
 /**
  * One of a bot's service tools, by the name the bot calls it by, for a watch to call without a
  * model. Undefined when the bot has no such tool; an error when its service cannot be asked.
  */
 export async function serviceTool(botId: string, name: string): Promise<ServiceTool | undefined> {
+  const own = builtins(botId).find((id) => name.startsWith(toolName(id, '')))
+  if (own) return builtinFor(botId, own).find((t) => t.name === name)
   // A tool's name begins with its superpower's, so only that one service is asked.
   const id = services(botId).find((id) => name.startsWith(toolName(id, '')))
   if (!id) return undefined
   try {
-    return (await connect(botId, id)).tools.find((t) => t.name === name)
+    return withSettings(botId, id, (await connect(botId, id)).tools).find((t) => t.name === name)
   } catch (e) {
     const service = needService(id)
     if (statuses.get(key(botId, id))?.state === 'needs-login') throw new NeedsSignIn(lapsed(service.name))
@@ -635,15 +745,22 @@ export async function serviceTool(botId: string, name: string): Promise<ServiceT
   }
 }
 
+// The owner said yes to something a bot asked to do: it is done with the bot's tool as it is now.
+lookUpWith(async (botId, name) => {
+  const tool = (await serviceTool(botId, name)) as (ServiceTool & PlannedTool) | undefined
+  return tool?.plan && tool.power ? tool : undefined
+})
+
 /** Ends a bot's connections, when the bot is deleted. */
 export async function closeBot(botId: string) {
   const ids = [...live.keys()].filter((k) => k.startsWith(`${botId}\n`)).map((k) => k.split('\n')[1])
   await Promise.all(ids.map((id) => drop(botId, id)))
+  await builtin.closeBot(botId)
   for (const k of [...statuses.keys()]) if (k.startsWith(`${botId}\n`)) statuses.delete(k)
 }
 
 export async function closeAll() {
   const all = [...live.values()]
   live.clear()
-  await Promise.all(all.map((c) => c.then((l) => l.client.close()).catch(() => {})))
+  await Promise.all([...all.map((c) => c.then((l) => l.client.close()).catch(() => {})), builtin.closeAll()])
 }

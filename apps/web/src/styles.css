@@ -659,6 +659,35 @@ button.question-option.on { border-color: color-mix(in srgb, var(--run) 70%, var
 input.question-own { height: 36px; padding: 0 12px; border-radius: 10px; background: var(--bg); font-size: 13.5px; }
 .questions-foot { display: flex; align-items: center; gap: 6px; min-height: 30px; }
 .questions-foot > button { flex: none; height: 30px; }
+/* What a bot waits for its owner's yes to (Approvals.tsx): the mail, the event as it is and would be, or what a tool was called with. */
+.approval .mailbox { border: 1px solid var(--border); border-radius: 10px; background: var(--bg); font-size: 13px; overflow: hidden; }
+.approval .mail-fields { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 3px 8px; padding: 9px 12px; color: var(--muted); }
+.approval .mailbox .mail-fields { border-bottom: 1px solid var(--border); }
+.approval .mail-fields > span:nth-child(even) { color: var(--text); overflow-wrap: anywhere; }
+.approval .mail-body { padding: 10px 12px 12px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow-y: auto; }
+.approval .mail-edit-subject { height: 26px; padding: 0 8px; border-radius: 6px; font-size: 13px; }
+.approval .mail-edit-body { display: block; width: 100%; border: none; border-radius: 0; padding: 10px 12px 12px; font-size: 13px; line-height: 1.55; background: transparent; resize: vertical; }
+.approval-lines { border: 1px solid var(--border); border-radius: 10px; background: var(--bg); font-size: 13px; }
+.approval-lines .approval-line { display: contents; }
+.approval-lines .approval-line > span:first-child { color: var(--muted); }
+.approval-lines .approval-line > span:last-child { color: var(--text); overflow-wrap: anywhere; }
+.approval-event { display: grid; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); font-size: 13px; }
+.approval-event.two { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+.approval-event > span { display: grid; gap: 1px; min-width: 0; }
+.approval-event b { font-weight: 600; overflow-wrap: anywhere; }
+.approval-event small { margin: 0; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.approval-event > .ic { color: var(--faint); }
+.approval-event .approval-was { color: var(--muted); }
+.approval-event .approval-was b { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent); }
+.approval-why { font-size: 12px; color: var(--faint); text-wrap: pretty; }
+/* In the conversation: the owner's answer to one, in a line. */
+.approval-done { display: flex; align-items: flex-start; gap: 8px; padding: 7px 12px; border-radius: 12px; border: 1px solid var(--border); font-size: 13px; color: var(--muted); }
+.approval-done > .ic { flex: none; margin-top: 2px; color: var(--ok); }
+.approval-done.declined > .ic { color: var(--faint); }
+.approval-done.failed > .ic { color: var(--err); }
+.approval-done b { color: var(--text); font-weight: 500; }
+.approval-done small { margin-top: 2px; }
+.approval-done .faint { flex: none; margin-top: 1px; }
 /* In the conversation: what was asked, in the bot's words, once the card is gone. */
 .msg.asked { align-self: flex-start; max-width: 85%; padding: 8px 14px 10px; border: 1px solid var(--border); border-radius: 14px; }
 .asked-head { display: flex; align-items: center; gap: 6px; height: 24px; margin-bottom: 2px; color: var(--faint); }
@@ -1494,6 +1523,45 @@ html[data-inset] .set-nav::before { content: ''; position: fixed; top: 0; left: 
 .activate-done { display: flex; align-items: center; gap: 8px; font-weight: 500; }
 .activate-done .ic { color: var(--ok); }
 .set-row h3 > .avatar { width: 22px; height: 22px; font-size: 13px; border-radius: 6px; }
+/* How a bot may use a superpower (PowerSettings.tsx): its calendars, the folders it reads, what happens to a mail it writes. */
+.cal-table { display: grid; }
+.cal-row { display: grid; grid-template-columns: minmax(0, 1fr) 92px 92px; align-items: center; min-height: 42px; padding: 0 16px; }
+.cal-row + .cal-row { border-top: 1px solid var(--border); }
+.cal-row > span:not(.cal-name) { display: grid; justify-items: center; }
+.cal-headrow { min-height: 34px; font-size: 12px; color: var(--faint); }
+.cal-headrow > span:first-child { display: block; }
+.cal-name { display: flex; align-items: center; gap: 9px; min-width: 0; font-size: 13.5px; font-weight: 500; overflow-wrap: anywhere; }
+.cal-name i { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.cal-name small { display: inline; margin: 0 0 0 4px; font-size: 11.5px; color: var(--faint); font-weight: 400; }
+.power-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.power-chip { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border: 1px solid var(--border); border-radius: 99px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.power-chip.on { color: var(--text); border-color: var(--border-strong); background: var(--hover); }
+.power-chip button.icon { width: 18px; height: 18px; margin-right: -5px; border-radius: 50%; }
+.power-chip-add { display: inline-flex; gap: 6px; }
+.power-chip-add .set-input { width: 200px; height: 28px; border-radius: 99px; font-size: 12.5px; }
+.power-chip-add button { height: 28px; border-radius: 99px; font-size: 12.5px; }
+.power-choices { display: grid; gap: 6px; padding: 12px 16px 14px; }
+.activate .power-choices { padding: 0; }
+button.power-choice { display: grid; grid-template-columns: 18px minmax(0, 1fr); column-gap: 10px; row-gap: 2px; align-items: center; justify-content: stretch; height: auto; padding: 10px 12px; border-radius: 10px; text-align: left; white-space: normal; font-weight: 400; background: var(--bg); }
+button.power-choice:hover:not(:disabled) { background: var(--bg); border-color: var(--border-strong); }
+button.power-choice.on { border-color: color-mix(in srgb, var(--ok) 55%, var(--border)); background: color-mix(in srgb, var(--ok) 5%, var(--bg)); }
+.power-choice.on .question-mark { border-color: transparent; background: var(--primary); }
+.power-choice strong { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 600; }
+.power-choice-about { grid-column: 2; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+.set-group > .power-sub { margin: 0 16px 14px 44px; border: 1px solid var(--border); border-radius: 10px; }
+.set-group > .power-choices + .power-sub { border-top: 1px solid var(--border); }
+.power-sub > * + * { border-top: 1px solid var(--border); }
+.password-form { gap: 14px; }
+.password-steps { margin: 0; padding-left: 20px; display: grid; gap: 8px; font-size: 13px; color: var(--muted); }
+.password-steps .button { height: 26px; margin-left: 6px; padding: 0 9px; font-size: 12px; vertical-align: 1px; }
+.password-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.password-fields .set-input { width: 100%; height: 34px; }
+.callout { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 9px; padding: 10px 12px; border-radius: 9px; font-size: 12.5px; line-height: 1.5; color: var(--muted); background: var(--hover); }
+.callout .ic { margin-top: 2px; color: var(--faint); }
+.callout b { color: var(--text); font-weight: 500; }
+.callout.warn { background: color-mix(in srgb, var(--run) 9%, transparent); }
+.callout.warn .ic { color: var(--run); }
+.form label.pick-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--text); font-weight: 400; }
 @media (max-width: 560px) { .power-head { flex-wrap: wrap; } }
 
 .pair-qr { display: flex; align-items: center; gap: 16px; padding: 4px 0; }

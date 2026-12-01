@@ -12,6 +12,7 @@ import { attach, discard, handOver, outgoing, stageCopy, toShow, unstage, withFi
 import { findBot, getBot, listBots } from './bots.ts'
 import { browserFor, retireWindow } from './browser.ts'
 import { emit, sharedComputer, workspaceDir } from './config.ts'
+import * as approvals from './approvals.ts'
 import * as db from './db.ts'
 import { heard, isOverflow, prepare, shorten, tokens, transcript } from './history.ts'
 import { masterPrompt } from './prompt.ts'
@@ -257,7 +258,7 @@ function letIn(waiting: Queued, thread: Thread): Item {
   db.removeQueued(waiting.id)
   emptied(thread.id)
   // The owner has written since the bot raised something for them: it is not put on the conversation after all.
-  const state = message.source === 'user' ? running.get(thread.id) : undefined
+  const state = message.source === 'user' && !message.approval ? running.get(thread.id) : undefined
   if (state) state.flag = undefined
   track('message sent', { from: message.source, engine: getBot(thread.botId)?.provider, attachments: message.attachments?.length ?? 0, on_call: message.via === 'call' })
   const answer = awaited.get(waiting.id)
@@ -306,9 +307,12 @@ export function postMessage(
   }
   // The owner writing to their bot has read what is there, and answers whatever it raised for them. What they
   // ask on a call answers it too, but they have read nothing: a call is listened to, not looked at.
-  if (said.source === 'user' && thread.kind === 'chat') {
+  // An answer to a card is not the owner writing: what else waits for them, and what they have not read, stay as they are.
+  if (said.source === 'user' && thread.kind === 'chat' && !said.approval) {
     const upTo = said.via === 'call' ? 0 : db.lastItem(threadId)
     if (thread.flag || upTo > (thread.readTo ?? 0)) db.markThread(threadId, { readTo: Math.max(upTo, thread.readTo ?? 0), flag: null })
+    // What still waits for their yes still needs them.
+    approvals.reflag(threadId)
   }
   const attachments = opts.files?.length ? attach(thread.botId, thread.id, opts.files) : []
   const waiting = db.addQueued(threadId, { type: 'message', role: 'user', ...said, ...(attachments.length ? { attachments } : {}) })
@@ -495,6 +499,8 @@ async function loop(threadId: string, state: Run) {
     }
     const held = !!stopped && db.queueOf(threadId).length > 0
     const thread = db.updateThread(threadId, { status, ...(held ? { held } : {}), ...forOwner(threadId, state, broken) })
+    // What it raised does not hide what waits for the owner's yes.
+    if (thread?.approvals?.length) approvals.reflag(threadId)
     if (thread) finished(thread)
   }
 }
@@ -883,6 +889,8 @@ export function startFresh(botId: string): Thread {
   mustBeRead(current)
   db.updateThread(current.id, { archivedAt: Date.now(), flag: null })
   const next = db.createThread({ botId })
+  // What waits for the owner's yes is not set aside with it.
+  approvals.carry(current.id, next.id)
   // The bot carries on in the browser window it was using.
   browserFor(botId).handOver(current.id, next.id)
   return next
@@ -900,6 +908,7 @@ export function resume(thread: Thread): Thread {
   if (current) {
     if (busy(current)) throw new Error('The bot is still working. Stop it first, or wait until it is done.')
     mustBeRead(current)
+    approvals.carry(current.id, thread.id)
     if (db.hasItems(current.id)) db.updateThread(current.id, { archivedAt: Date.now(), flag: null })
     else db.deleteThread(current.id)
     browserFor(thread.botId).handOver(current.id, thread.id)

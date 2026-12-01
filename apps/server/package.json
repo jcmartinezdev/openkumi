@@ -14,12 +14,19 @@
   },
   "dependencies": {
     "@modelcontextprotocol/client": "^2.4.0",
+    "fast-xml-parser": "^5.12.1",
+    "ical.js": "^2.2.1",
+    "imapflow": "^2.12.2",
+    "mailparser": "^3.15.1",
+    "nodemailer": "^10.6.2",
     "playwright-core": "^1.50.0",
     "unpdf": "^1.9.1",
     "ws": "^8.18.0"
   },
   "devDependencies": {
     "@openkumi/shared": "*",
+    "@types/mailparser": "^3.9.0",
+    "@types/nodemailer": "^8.0.2",
     "@types/ws": "^8.5.0"
   }
 }

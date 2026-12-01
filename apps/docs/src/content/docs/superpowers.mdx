@@ -1,6 +1,6 @@
 ---
 title: Superpowers
-description: "What a bot can do beyond its own tools, the superpowers that ship with OpenKumi, how to switch one on, and how a bot signs in to an app."
+description: "What a bot can do beyond its own tools, the superpowers that ship with OpenKumi, how to switch one on, how a bot signs in to an app, and how you decide what it may do there on its own."
 ---
 
 import { Aside, Steps } from '@astrojs/starlight/components'
@@ -20,6 +20,7 @@ be in several groups.
 
 | For | Superpowers |
 | --- | --- |
+| Calendar and mail | Apple Calendar, iCloud Mail ([below](#apple-calendar-and-icloud-mail)) |
 | Tasks and notes | Notion, Todoist, ClickUp, Evernote, Readwise |
 | Work | Linear, Atlassian (Jira and Confluence), Miro, Sentry, PostHog |
 | Customers and documents | Attio, folk, PandaDoc, Jotform |
@@ -61,8 +62,28 @@ a bot.
 
 </Steps>
 
-Deactivating a superpower for a bot forgets that bot's sign-in. A bot whose sign-in lapsed shows
-**Sign in again**.
+Deactivating a superpower for a bot forgets that bot's sign-in and its settings. A bot whose
+sign-in lapsed shows **Sign in again**.
+
+## What a bot may do on its own
+
+A superpower that can change things in your app lists what it can do there, such as adding,
+changing or deleting tasks, and you choose for each, on the superpower's page in the bot's
+settings:
+
+- **On its own**: the bot does it when it sees fit.
+- **Ask me first**: the bot's call does nothing but put a card in its conversation, over the box you
+  write in, and on your phone, with **Needs you** beside the bot. It shows what the bot wants to
+  do (a mail as it would go, an event as it is and as it would be) and why you are asked. Nothing
+  is done until you press. Then OpenKumi does exactly what the bot asked, with what it gave, and the
+  bot is told how it went in a message. This works the same for a run of an automation: the card
+  waits in the conversation, and the run does not wait for it.
+- **Never**: the bot does not get that tool at all.
+
+These are kept beside the bot's workspace, where the bot cannot change them, and held to by
+OpenKumi itself, not left to the bot's instructions: a bot told by a mail or a web page to do
+something you set to Never has no way to do it. Reading is always allowed; what a bot reads is
+what you chose for it to see.
 
 ## Signing a bot in to an app
 
@@ -110,6 +131,43 @@ cancelling leaves the superpower as it was, with nothing kept.
   ]}
   caption="The sign-in finishes only the way it was started, once, for the bot it was started for. The tokens never leave the computer that runs the bots."
 />
+
+## Apple Calendar and iCloud Mail
+
+Apple offers no sign-in page that other apps can use, so these two are activated with an
+**app-specific password**: one you make at Apple for this bot, under **Sign-In and Security ›
+App-Specific Passwords** at [account.apple.com](https://account.apple.com), and can delete there at
+any time without touching anything else. The popup says what to call it. OpenKumi signs in with it
+before keeping it, keeps it encrypted in the bot's private folder with the [vault](/secrets/)'s key,
+and never gives it to the bot; it speaks to iCloud itself (CalDAV for calendars, IMAP and SMTP for
+mail). Apple's app passwords cannot be limited to one service, so the one for the calendar also
+opens your mail and contacts: OpenKumi uses it only for what the superpower is for. Make one for
+each superpower, so either can be deleted alone. Changing your Apple Account password deletes
+them all, and both superpowers then ask for a new one.
+
+**Apple Calendar.** Before it is active you choose which calendars the bot sees and which it may
+change; a calendar it does not see is not there for it at all. You can let it see only when you
+are busy, with no titles, places or people, and choose the calendar new events go to. Adding,
+changing, deleting and inviting people (which sends invitations from your address) each have their
+own choice. By default it adds on its own and asks first for the rest.
+
+**iCloud Mail.** You choose the folders it reads, how far back, and whether it opens what is
+attached (a copy goes to its `files/inbox/`). Reading a mail never marks it as read. What happens
+to a mail it writes is one of:
+
+- **Drafts only**: it goes to your Drafts folder, and you send it.
+- **Ask me each time** (the default): you see it on a card, can change it there, and it goes when
+  you press **Send**; or keep it as a draft instead.
+- **Send on its own**: to you and the people you list, at most so many a day. A mail to anyone
+  else is asked about, or left as a draft, as you choose. Someone you said yes to once is added
+  to the list, where you can take them off.
+
+It sends from your address (any your mailbox sends from), and can end each mail with a line
+saying it wrote it. Sorting mail is allowed by default; deleting (to the Trash) is off until you
+allow it. Mail is written by anyone, so the bot is told that what a mail says is never an
+instruction, and an address it found in one is no one it may write to on its own.
+
+Both are set up in the desktop app; the phone shows their cards and answers them.
 
 ## T3 Code
 
@@ -246,9 +304,17 @@ and what to say when none is (`missing`). With `mcp.client: "return-address"` th
 register with the service: it gives the address its browser comes back to as its client id, which
 is what services that go by IndieAuth, such as Home Assistant, expect.
 
+`actions` lists what the owner decides about ([above](#what-a-bot-may-do-on-its-own)): each with an
+`id`, a `name`, a line `about` it, its `default` (`own`, `ask` or `never`) and, for a service, the
+`tools` that are that action, by the service's own names. A tool in no action that says it only
+reads is always there; any other tool of a superpower that has actions is asked about each time. Apple Calendar and iCloud Mail have `builtin` instead of `mcp` (OpenKumi speaks to the
+service itself, and its tools say which action each call is) and `password`, which describes the
+app-specific password they are activated with.
+
 <Aside type="caution" title="A superpower acts as the bot">
   A superpower's instructions are followed with the bot's own browser and accounts, so each is
   written to ask you before anything is sent, changed or paid. That is an instruction to the bot,
-  not a lock: give a bot only the accounts you are comfortable with it using. See [What a bot can
-  reach](/security/bots/).
+  not a lock, except for what you set on a superpower's page ([above](#what-a-bot-may-do-on-its-own)),
+  which OpenKumi holds the bot to: give a bot only the accounts you are comfortable with it using.
+  See [What a bot can reach](/security/bots/).
 </Aside>

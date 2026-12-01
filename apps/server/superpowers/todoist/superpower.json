@@ -1,15 +1,80 @@
 {
   "name": "Todoist",
-  "categories": ["Productivity", "Everyday"],
+  "categories": [
+    "Productivity",
+    "Everyday"
+  ],
   "tagline": "Keep your to-do list: add tasks, plan the day and see what is due.",
-  "summary": "Read and manage the user's Todoist: tasks, projects, labels and reminders. Tasks are completed, rescheduled or deleted only when the user asked for it or approves.",
+  "summary": "Read and manage the user's Todoist: tasks, projects, labels and reminders.",
   "can": [
     "Read your tasks, projects and labels, and what is due when",
     "Add tasks, with due dates, priorities and reminders",
-    "Complete, reschedule or delete a task, only after you approve it"
+    "Complete, reschedule or delete tasks, as far as you allow it"
   ],
   "mcp": {
     "url": "https://ai.todoist.net/mcp"
   },
-  "site": "https://todoist.com/"
+  "site": "https://todoist.com/",
+  "actions": [
+    {
+      "id": "add",
+      "name": "Add tasks and reminders",
+      "about": "Also projects, sections, labels and comments.",
+      "default": "own",
+      "tools": [
+        "add-tasks",
+        "add-reminders",
+        "add-comments",
+        "add-labels",
+        "add-projects",
+        "add-sections",
+        "add-filters",
+        "add-folders",
+        "add-template",
+        "import-into-project"
+      ]
+    },
+    {
+      "id": "complete",
+      "name": "Complete tasks",
+      "about": "",
+      "default": "own",
+      "tools": [
+        "complete-tasks",
+        "uncomplete-tasks"
+      ]
+    },
+    {
+      "id": "change",
+      "name": "Change or reschedule tasks",
+      "about": "Also projects, sections, labels, reminders and who a task is for.",
+      "default": "own",
+      "tools": [
+        "update-tasks",
+        "reschedule-tasks",
+        "update-comments",
+        "update-labels",
+        "update-projects",
+        "update-sections",
+        "update-reminders",
+        "update-filters",
+        "update-folders",
+        "update-template",
+        "reorder-objects",
+        "project-move",
+        "project-management",
+        "manage-assignments",
+        "set-user-status"
+      ]
+    },
+    {
+      "id": "delete",
+      "name": "Delete tasks and projects",
+      "about": "Anything deleted in Todoist.",
+      "default": "ask",
+      "tools": [
+        "delete-object"
+      ]
+    }
+  ]
 }

@@ -180,6 +180,23 @@ When a superpower is switched on or off for a bot.
 | `superpower` | A name from OpenKumi’s own code or catalog | Which superpower of the catalog. |
 | `on` | Yes or no | On or off. |
 
+### approval asked
+
+When a bot wants to do something its owner set to “Ask me first”, and a card asks them.
+
+| Name | What it can be | What it says |
+| --- | --- | --- |
+| `superpower` | A name from OpenKumi’s own code or catalog | Which superpower of the catalog. |
+
+### approval answered
+
+When the owner answers such a card.
+
+| Name | What it can be | What it says |
+| --- | --- | --- |
+| `superpower` | A name from OpenKumi’s own code or catalog | Which superpower of the catalog. |
+| `answer` | One of `allowed`, `drafted`, `declined`, `failed` | Done, kept as a draft instead, said no to, or said yes to and it failed. |
+
 ### automation created
 
 When an automation is made.

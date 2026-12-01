@@ -20,6 +20,7 @@ import { Dialog } from './Modals'
 import { CopyButton, Field, Page, Row, Section } from './settingsUi'
 import { api, saveSettings, useStore, useSuperpowers } from './store'
 import { BotHead } from './Mascot'
+import { PasswordActivate, PowerSettingsSections } from './PowerSettings'
 
 /** A superpower's app icon, or its first letter when it has none. Drawn as a picture, so nothing in it can run. */
 export const Tile = ({ power, size = 'card' }: { power: Superpower; size?: 'row' | 'card' | 'big' }) => (
@@ -175,7 +176,12 @@ function usePower(power: Superpower, bot: Bot, fail: (message: string) => void):
     now: on ? standing(power, status) : 'Not active',
     control: (
       <>
-        {activating && <Activate bot={bot} power={power} mode={activating} close={() => setActivating(null)} />}
+        {activating &&
+          (power.password ? (
+            <PasswordActivate bot={bot} power={power} again={activating === 'again'} close={() => setActivating(null)} />
+          ) : (
+            <Activate bot={bot} power={power} mode={activating} close={() => setActivating(null)} />
+          ))}
         {on && status?.state === 'needs-login' && <button className="primary" onClick={() => setActivating('again')}>Sign in again</button>}
         {on && power.address && status && status.state !== 'needs-login' && (
           <button className="ghost" aria-label={`Change address: ${which}`} onClick={() => setActivating('address')}>Change address</button>
@@ -553,6 +559,8 @@ export function SuperpowerPage({ id, bot }: { id: string; bot?: Bot }) {
   const power = useStore((s) => s.superpowers.find((p) => p.id === id))
   const bots = useStore((s) => s.bots)
   const [error, setError] = useState('')
+  // A new app-specific password for one that is active.
+  const [replacing, setReplacing] = useState(false)
   useCheck(power?.service ? (bot ? [bot.id] : bots.filter((b) => b.superpowers.includes(power.id)).map((b) => b.id)) : [])
 
   const all = bot ? `#/settings/bots/${encodeURIComponent(bot.id)}/superpowers` : '#/settings/superpowers'
@@ -576,6 +584,10 @@ export function SuperpowerPage({ id, bot }: { id: string; bot?: Bot }) {
       </header>
       {error && <div className="notice error">{error}</div>}
 
+      {/* How the bot may use it, once it is active for the bot: its own settings, a choice for each action, its sign-in. */}
+      {bot && bot.superpowers.includes(power.id) && <PowerSettingsSections bot={bot} power={power} replace={() => setReplacing(true)} />}
+      {bot && replacing && <PasswordActivate bot={bot} power={power} again close={() => setReplacing(false)} />}
+
       <section className="power-about"><Markdown text={unwrap(power.about)} /></section>
 
       <Section title="What a bot can do with it">
@@ -593,7 +605,11 @@ export function SuperpowerPage({ id, bot }: { id: string; bot?: Bot }) {
         {power.service && (
           <Row
             title={<><Icon name="plug" size={15} />Tools from {power.service}</>}
-            description="Each bot signs in in its own browser, with an account of its own, kept in that bot’s folder where the bot itself cannot read it. Deactivating the superpower for a bot forgets its sign-in."
+            description={
+              power.password
+                ? `OpenKumi speaks to ${power.service} itself, with an app-specific password kept for each bot, encrypted, where the bot cannot read it. The tools are held to your settings: one set to Never is not given to the bot at all, and one set to Ask me first waits for you. Deactivating it forgets the password and the settings.`
+                : 'Each bot signs in in its own browser, with an account of its own, kept in that bot’s folder where the bot itself cannot read it. Deactivating the superpower for a bot forgets its sign-in.'
+            }
           />
         )}
       </Section>

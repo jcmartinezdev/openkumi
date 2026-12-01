@@ -1,0 +1,31 @@
+{
+  "name": "Apple Calendar",
+  "categories": ["Productivity", "Everyday"],
+  "tagline": "See what’s coming in your iCloud calendars, add events and move them.",
+  "summary": "Read the user's iCloud calendars, and add, move, change and delete events in them, as far as the user allows it. Its tools say which calendars you see and may change.",
+  "can": [
+    "See your events in the calendars you choose, or only when you are busy",
+    "Add events, with alerts and the people you invite",
+    "Move, change or delete events, as far as you allow it"
+  ],
+  "builtin": { "kind": "calendar", "url": "https://caldav.icloud.com" },
+  "password": {
+    "account": "Apple Account",
+    "placeholder": "you@icloud.com",
+    "password": "App-specific password",
+    "steps": [
+      "At Apple, make an app-specific password just for this: Sign-In and Security › App-Specific Passwords. Call it “{name}”.",
+      "Apple shows it once. Paste it here with your Apple Account."
+    ],
+    "name": "OpenKumi · {bot} · Calendar",
+    "link": { "label": "Open account.apple.com", "url": "https://account.apple.com/account/manage" },
+    "warning": "Apple’s app passwords can’t be limited: this one also opens your iCloud mail and contacts. OpenKumi uses it only for calendars, and only the ones you pick next."
+  },
+  "actions": [
+    { "id": "add", "name": "Add events", "about": "To the calendars it can change.", "default": "own" },
+    { "id": "change", "name": "Change or move events", "about": "Times, places, notes and alerts.", "default": "ask" },
+    { "id": "delete", "name": "Delete events", "about": "", "default": "ask" },
+    { "id": "invite", "name": "Invite people", "about": "Invitations go out from your Apple Account, in your name.", "default": "ask" }
+  ],
+  "site": "https://www.icloud.com/calendar/"
+}

@@ -4,6 +4,7 @@
 // one it leaves stays the bot's (Bot.formerIds): other bots' notes, automations and links from
 // before still reach it, and no other bot can take it.
 import type { Bot, Call } from '@openkumi/shared'
+import * as accounts from './accounts.ts'
 import * as agent from './agent.ts'
 import { lookingFor } from './automations.ts'
 import { getBot, idFrom, moveFolder } from './bots.ts'
@@ -13,6 +14,12 @@ import * as db from './db.ts'
 import * as mcp from './mcp.ts'
 import * as secrets from './secrets.ts'
 import { settings, updateSettings } from './settings.ts'
+
+/** Two sets of sealed things moved as one: written, and put back, together. */
+const both = (...parts: { write: () => void; undo: () => void }[]) => ({
+  write: () => parts.forEach((part) => part.write()),
+  undo: () => parts.forEach((part) => part.undo()),
+})
 
 /** Why a bot cannot move right now, if it cannot: something is at work in its folder, or with its records. */
 function busy(bot: Bot, call: Call | null): string | undefined {
@@ -47,7 +54,7 @@ export async function moveBot(from: string, given: unknown): Promise<Bot> {
   idFrom(given, now)
 
   // A vault that cannot be opened stops it here, before anything moved.
-  const vault = secrets.resealed(from, to)
+  const vault = both(secrets.resealed(from, to), accounts.resealed(from, to))
   const back = moveFolder(from, to)
   let announce: () => void
   try {

@@ -296,6 +296,14 @@ export function copyIn(botId: string, from: string, name: string): string {
   return rel
 }
 
+/** Puts a file that came from outside, such as what was attached to a mail, in files/inbox/, and gives where it went. */
+export function writeIn(botId: string, name: string, data: Buffer): string {
+  const rel = incoming(botId, name)
+  fs.writeFileSync(resolve(botId, rel).abs, data)
+  changed(botId)
+  return rel
+}
+
 // ---- what goes into the prompt
 
 /** The bot's own instructions, cut off at the limit so they cannot crowd out the conversation. */
