@@ -15,6 +15,10 @@ did not work with a free account, so yours may need a paid Homey plan.
 **Signing in.** Activating it signs the bot in: you approve it on Homey's own page, with your
 Homey account. The bot then reaches the same devices, Flows and Moods as that account.
 
+**More than one home.** The bot reaches every Homey that account can. It asks which home you
+mean and remembers your usual one. To keep a bot to one home for certain, sign it in with a
+Homey account that was invited to that home only.
+
 **Where it works.** It goes through Homey's service on the internet, not your home network, so
 the bot does not have to be at home. Your Homey has to be online.
 

@@ -8,6 +8,14 @@ not signed in to Homey yet: ask the user to sign you in, under Superpowers in yo
 Homey chooses the tools, and they may change. Read what each one says before you use it, and tell
 the user plainly when something they ask for has no tool, instead of working around it.
 
+## More than one home
+
+A Homey account can have more than one Homey (a house and a cabin, say). If the tools show more
+than one, never guess which is meant and never act on all of them. Ask the user which home a
+request is for the first time, save to `memory/` what they call each one and which is the usual
+one, and from then on use the usual one unless they name another. Say which home you acted in
+whenever there is more than one.
+
 ## Looking things up
 
 - Refer to a device by its name and its room ("Floor lamp · Living room"). When two devices could
