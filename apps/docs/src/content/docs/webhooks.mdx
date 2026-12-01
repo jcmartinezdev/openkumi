@@ -5,6 +5,7 @@ description: "Letting an app call OpenKumi the moment something happens, so an a
 
 import { Aside, Steps } from '@astrojs/starlight/components'
 import WebhookPath from '../../components/diagrams/WebhookPath.astro'
+import Screenshot from '../../components/Screenshot.astro'
 
 A webhook lets an app call OpenKumi the moment something happens there ("an issue was assigned"),
 so an automation starts at once instead of at a [watch](/automations/#a-watch)'s next look. Linear
@@ -53,6 +54,8 @@ up, once, and a door of their own.
    - Under **Data change events** tick **Issues** and **Comments**, and choose the team it is for,
      or all public teams.
    - Create it, open it, copy its **signing secret**, and give it to OpenKumi.
+
+   <Screenshot name="webhook" alt="The Webhook section of Linear's superpower page: the public address, an https address on Tailscale; and Kumi's webhook, waiting for the secret Linear signs its calls with, with the four steps to take in Linear and a box for the signing secret." caption="Kumi's webhook is set up and waits for Linear's signing secret. The steps carry the address to give Linear." />
 
 4. **Make an automation that starts on it.** In the automation form, **Starts** offers "When
    Linear calls" for a bot whose webhook is set up, with what to run on (an issue is created,

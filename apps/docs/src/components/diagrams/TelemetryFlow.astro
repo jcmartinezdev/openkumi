@@ -1,0 +1,31 @@
+---
+// Usage and error reports: what the apps hand to the server, what the server sends and where,
+// what it keeps a copy of, and what is never sent.
+import Arrow from '../diagram/Arrow.astro'
+import Box from '../diagram/Box.astro'
+import Figure from '../diagram/Figure.astro'
+import Note from '../diagram/Note.astro'
+import Zone from '../diagram/Zone.astro'
+
+const { caption } = Astro.props as { caption?: string }
+---
+
+<Figure width={680} height={322} title="Usage and error reports: the apps hand theirs to the server, which alone sends, to PostHog in the EU, once you said yes" caption={caption}>
+  <Box x={8} y={44} w={138} h={56} kind="ours" title="Desktop app" lines={['opened, screens']} />
+  <Box x={8} y={124} w={138} h={56} kind="ours" title="iPhone app" lines={['opened, screens']} />
+  <Note x={8} y={208} lines={['Never what a', 'screen shows. They', 'send nothing', 'themselves.']} />
+
+  <Zone x={170} y={8} w={262} h={306} label="Where your bots run" />
+  <Box x={186} y={40} w={230} h={140} kind="ours" title="OpenKumi server" lines={['sends only once you said yes;', 'checks every value against', 'the list on this page;', 'goes by a random id']} />
+  <Box x={186} y={222} w={230} h={60} title="A copy of what went" lines={['logs/telemetry.ndjson']} code />
+  <Arrow points={[[146, 72], [186, 72]]} />
+  <Arrow points={[[146, 152], [186, 152]]} />
+  <Arrow points={[[301, 180], [301, 222]]} label="Settings → Privacy shows it" dx={0} />
+
+  <Box x={468} y={40} w={204} h={56} kind="outside" title="pulse.openkumi.ai" lines={['an address of OpenKumi’s']} />
+  <Box x={468} y={132} w={204} h={70} kind="outside" title="PostHog, in the EU" lines={['keeps the country, not', 'the address it came from']} />
+  <Box x={468} y={232} w={204} h={70} kind="danger" title="Never sent" lines={['what anyone writes, names,', 'addresses, sign-ins']} />
+  <Arrow points={[[416, 68], [468, 68]]} />
+  <Arrow points={[[570, 96], [570, 132]]} />
+  <Arrow points={[[416, 160], [442, 160], [442, 267], [468, 267]]} blocked />
+</Figure>

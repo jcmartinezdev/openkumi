@@ -1,0 +1,31 @@
+---
+// A bot's workspace: what of it the bot is told on every turn, what is recorded in its history,
+// and what is only working material.
+import Arrow from '../diagram/Arrow.astro'
+import Box from '../diagram/Box.astro'
+import Figure from '../diagram/Figure.astro'
+import Note from '../diagram/Note.astro'
+import Zone from '../diagram/Zone.astro'
+
+const { caption } = Astro.props as { caption?: string }
+const MID = { x: 240, w: 200 }
+---
+
+<Figure width={680} height={330} title="A bot's workspace: what it is told on every turn, what its history records, and its working files" caption={caption}>
+  <Box x={8} y={44} w={178} h={156} title="Told on every turn" lines={['all of AGENTS.md, up to', '12,000 characters', '', 'the list of its notes:', 'the name and first line', 'of each, 60 at most']} />
+
+  <Zone x={MID.x - 14} y={8} w={MID.w + 28} h={314} label="workspace/" kind="trusted" />
+  <Box x={MID.x} y={44} w={MID.w} h={64} kind="ours" title="AGENTS.md" lines={['its instructions to itself']} />
+  <Box x={MID.x} y={136} w={MID.w} h={64} kind="ours" title="memory/" lines={['its notes, one topic each']} />
+  <Box x={MID.x} y={228} w={MID.w} h={78} kind="ours" title="files/" lines={['its work; in inbox/, what', 'it is sent and downloads']} />
+
+  <Box x={494} y={44} w={178} h={156} kind="secret" title="Its history" lines={['private/history.git:', 'every change, and who', 'made it: the bot, you,', 'or OpenKumi', '', 'Changes, and Undo']} />
+
+  <Arrow points={[[MID.x, 76], [186, 76]]} />
+  <Arrow points={[[MID.x, 168], [186, 168]]} />
+  <Arrow points={[[MID.x + MID.w, 76], [494, 76]]} kind="secret" />
+  <Arrow points={[[MID.x + MID.w, 168], [494, 168]]} kind="secret" />
+
+  <Note x={97} y={262} align="middle" lines={['A note is read', 'when it is needed.']} />
+  <Note x={583} y={262} align="middle" lines={['files/ is working', 'material: not in', 'the history.']} />
+</Figure>

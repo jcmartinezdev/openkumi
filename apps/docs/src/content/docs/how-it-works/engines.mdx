@@ -4,6 +4,7 @@ description: "What bots run on: how OpenKumi starts the Claude Code, Codex and G
 ---
 
 import { Aside } from '@astrojs/starlight/components'
+import Sequence from '../../../components/diagram/Sequence.astro'
 import EngineTurn from '../../../components/diagrams/EngineTurn.astro'
 
 Bots run on an **engine** by default: a program that keeps the conversation and runs the
@@ -64,6 +65,25 @@ For a local model (Ollama, LM Studio) or an OpenAI-compatible API, OpenKumi runs
    time, and each result is cut at 40,000 characters.
 3. It sends the results back and asks again, until the model answers without calling a tool, or
    the turn reaches **Settings → Advanced → Steps per turn** (80 unless you change it).
+
+<Sequence
+  title="A turn on OpenKumi's own loop: the server asks the model one step at a time and runs the tools it asks for"
+  actors={[
+    { id: 'server', label: 'OpenKumi server', sub: 'runs the loop', kind: 'ours' },
+    { id: 'model', label: 'The model', sub: 'local, or an API' },
+    { id: 'tools', label: 'The bot’s tools', sub: 'in the server', kind: 'ours' },
+  ]}
+  steps={[
+    { from: 'server', to: 'model', text: ['what the bot is told, the', 'conversation, the tools'] },
+    { from: 'model', to: 'server', text: 'two tools to call', reply: true },
+    { from: 'server', to: 'tools', text: 'both at the same time' },
+    { from: 'tools', to: 'server', text: ['their results, each cut', 'at 40,000 characters'], reply: true },
+    { from: 'server', to: 'model', text: 'the results: asked again' },
+    { from: 'model', to: 'server', text: 'an answer, and no tool', reply: true },
+    { note: ['The turn is over. A turn that reaches', 'its step limit is stopped instead.'], over: ['server', 'model'] },
+  ]}
+  caption="Each time the model is asked is a step. The server records every tool call and its result in the conversation, as it does for an engine."
+/>
 
 A long conversation is cut to fit **Settings → Advanced → Length of a conversation**: the model
 summarises the older part, and from then on is sent that summary and what came after it (see [One

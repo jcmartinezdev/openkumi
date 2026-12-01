@@ -1,0 +1,31 @@
+---
+// Who reaches the server from where: this computer, the home network, and devices away from home,
+// which come only through an https address in front of it.
+import Arrow from '../diagram/Arrow.astro'
+import Box from '../diagram/Box.astro'
+import Figure from '../diagram/Figure.astro'
+import Zone from '../diagram/Zone.astro'
+
+const { caption } = Astro.props as { caption?: string }
+---
+
+<Figure width={680} height={344} title="Who reaches the server from where: this computer and the home network over plain http; away from home only through an https address" caption={caption}>
+  <Zone x={4} y={8} w={672} h={328} label="Tailscale and the internet" kind="outside" side="right" />
+  <Zone x={16} y={36} w={420} h={288} label="Your home network" />
+  <Zone x={28} y={64} w={256} h={248} label="This computer" kind="trusted" />
+
+  <Box x={44} y={104} w={224} h={78} kind="ours" title="OpenKumi server" lines={['plain http, at its port;', 'a turn’s tools: from here only']} />
+  <Box x={44} y={232} w={104} h={64} title="The app" lines={['access code']} />
+  <Box x={160} y={232} w={108} h={64} title="A proxy" lines={['https, passes', 'requests on']} />
+
+  <Box x={304} y={104} w={120} h={78} kind="ours" title="A laptop" lines={['at home, with', 'its paired key']} />
+
+  <Box x={456} y={104} w={208} h={64} title="Straight to the port" lines={['from Tailscale or the web']} />
+  <Box x={456} y={232} w={208} h={64} kind="ours" title="A phone, away" lines={['at an https address', 'that you set up']} />
+
+  <Arrow points={[[96, 232], [96, 182]]} kind="secret" />
+  <Arrow points={[[214, 232], [214, 182]]} kind="secret" />
+  <Arrow points={[[304, 143], [268, 143]]} kind="secret" />
+  <Arrow points={[[560, 104], [560, 84], [156, 84], [156, 104]]} blocked label="closed at once, unread" at={0.4} />
+  <Arrow points={[[456, 264], [268, 264]]} kind="secret" label="https" at={0.6} />
+</Figure>

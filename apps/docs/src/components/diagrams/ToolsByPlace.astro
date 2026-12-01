@@ -1,0 +1,68 @@
+---
+// Which of a bot's tools it has, depending on where it is at work: a grid of tool groups and places.
+import Arrow from '../diagram/Arrow.astro'
+import Box from '../diagram/Box.astro'
+import Figure from '../diagram/Figure.astro'
+import Note from '../diagram/Note.astro'
+
+const { caption } = Astro.props as { caption?: string }
+// y: has it. n: does not. A number: has it, within the limit of that footnote.
+type Cell = 'y' | 'n' | number
+const places = [
+  { title: 'Answering', sub: 'you', kind: 'ours' },
+  { title: 'Answering', sub: 'another bot', kind: 'ours' },
+  { title: 'A subagent', sub: '', kind: 'plain' },
+  { title: 'A run of an', sub: 'automation', kind: 'plain' },
+  { title: 'On a call', sub: '', kind: 'plain' },
+] as const
+const rows: { tools: string; cells: Cell[] }[] = [
+  { tools: 'list_bots', cells: ['y', 'y', 'y', 'y', 'y'] },
+  { tools: 'message_bot', cells: ['y', 1, 'n', 'n', 'y'] },
+  { tools: 'create_bot, update_bot', cells: [2, 'n', 'n', 'n', 2] },
+  { tools: 'subagent tools', cells: ['y', 'y', 3, 3, 4] },
+  { tools: 'automation tools', cells: ['y', 'y', 'y', 'y', 5] },
+  { tools: 'files, its history', cells: ['y', 'y', 'y', 'y', 'n'] },
+  { tools: 'browser', cells: ['y', 'y', 'y', 'y', 'n'] },
+  { tools: 'browser_ask_user', cells: ['y', 'y', 'y', 'n', 'n'] },
+  { tools: 'web_fetch, web search', cells: ['y', 'y', 'y', 'y', 'n'] },
+  { tools: 'superpower tools', cells: ['y', 'y', 'y', 'y', 'n'] },
+  { tools: 'save_secret', cells: ['y', 'y', 'y', 'y', 'n'] },
+  { tools: 'ask_secret, ask_login', cells: ['y', 'y', 'n', 'n', 'n'] },
+  { tools: 'show_page', cells: ['y', 'y', 'y', 'y', 'n'] },
+  { tools: 'notify_user, ask_user', cells: ['y', 'y', 'n', 'n', 'n'] },
+]
+const notes = [
+  'only to the bot that wrote, and only if it asked for a reply',
+  'only the main assistant, and only on your word',
+  'not at the last level of subagents',
+  'all but wait_subagents',
+  'only automations that start at a time',
+]
+const LEFT = 196
+const col = (i: number) => LEFT + 18 + i * 94 + 47
+const TOP = 64
+const ROW = 24
+const ry = (i: number) => TOP + i * ROW + ROW / 2
+const end = TOP + rows.length * ROW
+---
+
+<Figure width={680} height={end + 22 + notes.length * 15} title="Which tools a bot has in its conversation, as a subagent, in a run of an automation and on a call" caption={caption} minWidth={600}>
+  {places.map((p, i) => <Box x={col(i) - 45} y={4} w={90} h={48} kind={p.kind} title={p.title} lines={p.sub ? [p.sub] : []} />)}
+  {rows.map((_, i) => i % 2 === 0 && <rect x={4} y={TOP + i * ROW} width={672} height={ROW} rx="6" class="dg-band" />)}
+  {rows.map((r, i) => <Note x={14} y={ry(i) + 4} kind="ink" code lines={[r.tools]} />)}
+  {
+    rows.flatMap((r, i) =>
+      r.cells.map((c, j) =>
+        c === 'n' ? (
+          <Arrow points={[[col(j), ry(i)], [col(j), ry(i)]]} blocked />
+        ) : (
+          <g>
+            <circle cx={col(j)} cy={ry(i)} r={c === 'y' ? 6 : 5.5} class={c === 'y' ? 'dg-dot' : 'dg-dot-part'} />
+            {typeof c === 'number' && <Note x={col(j) + 10} y={ry(i) + 4} kind="ours" lines={[String(c)]} />}
+          </g>
+        ),
+      ),
+    )
+  }
+  {notes.map((n, i) => <Note x={14} y={end + 22 + i * 15} lines={[`${i + 1}  ${n}`]} />)}
+</Figure>

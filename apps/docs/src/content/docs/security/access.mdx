@@ -5,6 +5,7 @@ description: "Who can connect to an OpenKumi server and from where, how a device
 
 import { Aside } from '@astrojs/starlight/components'
 import Sequence from '../../../components/diagram/Sequence.astro'
+import NetworkDoors from '../../../components/diagrams/NetworkDoors.astro'
 
 An OpenKumi server can drive browsers that hold your sign-ins, so it lets nobody in on trust. This
 page covers the keys, the network, pairing, and how a device makes sure it is talking to your
@@ -46,6 +47,8 @@ never gets an answer: the server only speaks plain `http`, which goes no further
 network. Devices away from home come through an `https` address their owner put in front of the
 server (Tailscale's own certificate for the computer's name, or a proxy or tunnel), which passes
 requests on from this computer.
+
+<NetworkDoors caption="This computer and the home network reach the server over plain http. A connection straight from Tailscale or the internet is closed before anything is read; a device away from home comes through an https address on this computer, with its paired key, never the access code." />
 
 | From | The API, port 4317 | A turn's tools, `/mcp/…` | Webhooks, port 4318 |
 | --- | --- | --- | --- |

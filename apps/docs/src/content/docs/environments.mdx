@@ -5,6 +5,7 @@ description: "Environments, pairing another computer or an iPhone with the one t
 
 import { Aside, Steps } from '@astrojs/starlight/components'
 import Reaching from '../../components/diagrams/Reaching.astro'
+import Screenshot from '../../components/Screenshot.astro'
 
 Your bots run on one computer, and you can talk to them from others. A computer that runs the
 OpenKumi server is an **environment**. This page is about letting another computer or a phone in,
@@ -27,6 +28,8 @@ top of Settings, says whose they are and on which computer, and picks another: a
 this computer, or one of the other computers. The **People** menu does the same. The window stays as
 it is and only what it is connected to changes. See [Servers and addresses](/connections/#several-servers).
 
+<Screenshot name="switcher" width={300} alt="The switcher at the top of the sidebar, open: Alex on this computer, ticked; Add a person; and Connect to another computer." caption="The switcher: whose bots, and on which computer." />
+
 ## Pairing another computer
 
 <Steps>
@@ -36,12 +39,16 @@ it is and only what it is connected to changes. See [Servers and addresses](/con
    `ABCD-EFGH-JKMN`, and the same as a QR code. The device gets the bots of whoever is picked at
    the top of Settings.
 
+   <Screenshot name="pair" alt="Settings, Profile and devices: Let other devices connect is on; Pair a device shows a code, this computer's address and a QR code to scan with the phone, and says when the code stops working." />
+
    With no app there (a server installed alone), run `openkumi lan on`, then `openkumi pair`. From
    a clone of the repository it is `npm run pair`.
 
 2. **On the other computer**, choose **Connect to another computer** in the switcher at the top of
    the sidebar (or **Settings → Environments → Add environment**; on a fresh install, **Connect to
    another computer**), and enter the address and the code.
+
+   <Screenshot name="add-environment" alt="Settings, Environments: the local environment, switched on and showing now; under Other computers, the form to add one, with the address 192.168.1.20:4317, a pairing code and the name Mac mini, and Pair and add." />
 
 3. That is all. The other computer now has a key of its own, and the bots appear.
 

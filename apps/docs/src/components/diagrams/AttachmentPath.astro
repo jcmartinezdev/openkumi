@@ -1,0 +1,27 @@
+---
+// The way a file you send with a message goes: waiting out of the bot's sight, kept by the
+// conversation, and copied into the bot's inbox when it reads the message.
+import Arrow from '../diagram/Arrow.astro'
+import Box from '../diagram/Box.astro'
+import Figure from '../diagram/Figure.astro'
+import Note from '../diagram/Note.astro'
+import Zone from '../diagram/Zone.astro'
+
+const { caption } = Astro.props as { caption?: string }
+---
+
+<Figure width={680} height={296} title="A file you send: it waits out of the bot's sight, the conversation keeps a copy, and the bot gets its own in files/inbox/" caption={caption}>
+  <Box x={8} y={46} w={120} h={60} title="You" lines={['attach a file']} />
+  <Note x={8} y={140} lines={['Never sent?', 'Thrown away', 'after a day.']} />
+
+  <Zone x={156} y={8} w={248} h={280} label="private/ · never seen by the bot" />
+  <Box x={172} y={40} w={216} h={72} kind="secret" title="Waiting" lines={['attachments/waiting/', 'until you send']} />
+  <Box x={172} y={196} w={216} h={72} kind="secret" title="The conversation’s copy" lines={['attachments/', 'kept with what was said']} />
+
+  <Zone x={470} y={160} w={206} h={128} label="The bot’s workspace" kind="trusted" side="right" />
+  <Box x={484} y={196} w={178} h={72} kind="ours" title="The bot’s own copy" lines={['files/inbox/', 'to use, rename, delete']} />
+
+  <Arrow points={[[128, 76], [172, 76]]} />
+  <Arrow points={[[280, 112], [280, 196]]} label="you send the message" />
+  <Arrow points={[[388, 232], [484, 232]]} label={['as it', 'reads it']} at={0.51} dy={-24} />
+</Figure>

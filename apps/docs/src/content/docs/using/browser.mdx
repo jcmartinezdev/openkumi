@@ -4,6 +4,7 @@ description: "The browser every bot has: watching it, taking control for a sign-
 ---
 
 import { Aside, Steps } from '@astrojs/starlight/components'
+import Screenshot from '../../../components/Screenshot.astro'
 
 Every bot has a browser of its own: a Chrome profile that belongs to that bot alone. Sign it in to
 a site once and it stays signed in. Nothing is shared between bots, or with your own Chrome.
@@ -16,9 +17,13 @@ subagent's or a run's window closes a minute after it finishes.
 
 When a bot starts browsing, a small live view floats over its chat. From there you can:
 
+<Screenshot name="browser" alt="Travel's conversation while it works: steps Open en.wikivoyage.org/wiki/Lisbon and Scroll down, and Working; a small live view of its browser floats over the chat, showing the Wikivoyage page about Lisbon, with buttons to dock it, fill the window or close it." caption="Travel reads a travel guide, and its browser floats over the chat as it does." />
+
 - **dock it beside the chat** (the dock button), or make it fill the window;
 - pop it out in **picture in picture**, to keep an eye on it while you do something else;
 - close it; the bot goes on browsing.
+
+<Screenshot name="browser-docked" alt="The same browser docked beside Travel's conversation: an address bar with back and reload, picture in picture, and the page, with Take control under it." caption="Docked beside the chat, with its own address bar." />
 
 **Settings → Browser → Show the browser when a bot starts browsing** decides whether the live view
 opens by itself. The live view works the same from another computer or the phone. Separately, a
@@ -41,6 +46,8 @@ Watching is not driving: while you watch, nothing you do reaches the page.
 3. Press **Hand back**. The bot is told you used the window, and carries on from where the page is
    now.
 
+   <Screenshot name="browser-control" alt="Travel's browser while you have control: the page is yours to use, with Hand back at the bottom." />
+
 </Steps>
 
 While you have control, the bot can still read the page (`browser_snapshot`, `browser_read`), but
@@ -53,6 +60,8 @@ A bot that needs you for something it cannot or should not do (a sign-in, a CAPT
 form) asks with `browser_ask_user`. Its window shows what it needs ("Sign in to LinkedIn") with
 **Take control** and **Not now**. The bot waits until you hand back, say no, or 25 minutes pass.
 Runs of automations cannot ask, since nobody is watching them.
+
+<Screenshot name="browser-ask" alt="Kumi's browser on GitHub's sign-in page, with Kumi's request over it: sign in to GitHub, so I can star the repository, and the buttons Take control and Not now." caption="Kumi needs a sign-in it should not do itself, so it asks in its browser's window." />
 
 ## Staying signed in
 

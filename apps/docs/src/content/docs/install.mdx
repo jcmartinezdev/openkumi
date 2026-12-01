@@ -4,6 +4,8 @@ description: "How to install the OpenKumi desktop app, or the server alone on a 
 ---
 
 import { Aside, Steps, Tabs, TabItem } from '@astrojs/starlight/components'
+import Screenshot from '../../components/Screenshot.astro'
+import UpdatePaths from '../../components/diagrams/UpdatePaths.astro'
 
 There are two ways to run OpenKumi. Most people want the first.
 
@@ -58,6 +60,8 @@ Calls need Codex signed in with a ChatGPT plan, whatever the bots run on (see [C
 The first time, the app asks where your bots should run: **Run them on this computer** (it then
 asks what you are called here), or **Connect to another computer** that already runs OpenKumi. [Your first bot](/getting-started/)
 goes on from there.
+
+<Screenshot name="welcome" alt="The OpenKumi welcome screen: three bot mascots, and two choices under them, Run them on this computer and Connect to another computer." caption="The first screen, before anything is set up." />
 
 Every release is installed, opened and tried on Windows and Linux automatically before it is
 published, but nobody has used OpenKumi there day to day yet. If something is off,
@@ -132,6 +136,8 @@ the rest, for contributors.
 Both parts keep themselves up to date from the project's releases on GitHub. You do not have to do
 anything.
 
+<UpdatePaths caption="The desktop app and a server installed alone each look for new releases on GitHub and update themselves. The app waits for you to restart; a server waits until no bot is working." />
+
 - **The desktop app** looks for a newer version 8 seconds after it starts and every 4 hours,
   downloads it in the background, and shows **Restart to update** in the sidebar and under
   **Settings → About** when it is ready. It never restarts by itself: quitting stops the bots that
@@ -159,6 +165,8 @@ anything.
   differ, the app says which of the two has to be updated instead of half working. For a server
   that is behind, **Update it**, beside the environment, asks that server to update itself.
 </Aside>
+
+<Screenshot name="about" alt="Settings, About: the version of OpenKumi with an Alpha mark, Report a problem, what it runs with, its port and its data folder." caption="Settings → About says which version you have, the port it listens on and where its data is." />
 
 Your data in `~/.openkumi` is kept across versions. A version that finds data written by a newer
 one changes nothing and does not start, so going back to an older version never damages it.

@@ -292,8 +292,9 @@ apps/
                      screenshots`), and the film on the front page (`npm run video`, which needs
                      ffmpeg), each with `-w @openkumi/marketing`
   docs/              the documentation at docs.openkumi.ai (Astro with Starlight, built to static
-                     pages); its pages are the Markdown files in `src/content/docs`, and its
-                     diagrams are drawn at build time from `src/components/diagram` (see below)
+                     pages); its pages are the Markdown files in `src/content/docs`, its diagrams
+                     are drawn at build time from `src/components/diagram`, and its screenshots
+                     are taken from the real app (`npm run screenshots -w @openkumi/docs`; see below)
 packages/
   shared/            the types every app agrees on
   client/            what every app needs to talk to a server: the connection, the state
@@ -314,11 +315,54 @@ in `apps/docs/src/components/diagram`:
   words).
 - `Sequence` lays out a sequence diagram from a list of actors and steps, so a page only says what
   happens: `{ from, to, text }`, `{ note, over }` and `{ section }`.
+- A few classes in `src/styles/diagrams.css` go on plain SVG elements: `dg-heading` (a heading set
+  like a zone's label), and `dg-band`, `dg-dot` and `dg-dot-part` for a grid of marks, as in the
+  diagram of which tools a bot has where.
 
 The diagrams used on more than one page are in `apps/docs/src/components/diagrams`; sequence
 diagrams are written in the page itself. Diagrams are drawn 680 units wide, about the width of the
 text, and scroll sideways on a narrow screen. Words in SVG do not wrap: the build prints a
 `[diagram]` warning when a line is wider than its box.
+
+## Screenshots in the documentation
+
+The pictures of the app in the documentation are taken from the real desktop app, built from the
+source, by `apps/docs/scripts/screenshots.mjs`:
+
+```sh
+npm run screenshots -w @openkumi/docs                    # all of them (about ten minutes)
+npm run screenshots -w @openkumi/docs -- queue palette   # only these scenes
+npm run screenshots -w @openkumi/docs -- --explore       # set up, then take orders (below)
+```
+
+It makes a home of its own in a temporary folder, with a crew of five bots (Kumi, Researcher,
+Inbox, Chef, Travel), their conversations, files, secrets, superpowers and automations, made
+through the server's API, then opens the app on it and takes each scene in light and in dark, as
+WebP at twice the size in `apps/docs/src/assets/screenshots/<name>-light.webp` and `-dark.webp`.
+The bots run on `apps/marketing/scripts/stage-engine.mjs`, which stands in for the `claude`
+program with replies written for these scenes (and the website's), and calls OpenKumi's tools as a
+real model does: the subagents start, the browser opens and the question cards appear for real.
+Nothing about the computer it runs on shows in the pictures: the folder, ports, this computer's
+name and its network addresses are written over as they would be anywhere (`tidy()`), and the
+pairing code's QR picture is drawn again with that address.
+
+A page shows one with `<Screenshot name="queue" alt="…" caption="…" />`
+(`src/components/Screenshot.astro`): it picks the light or dark picture with the site, draws it at
+the size the app showed it (or `width`, in points, narrower), and opens it full size when
+pressed. Two in a `<div class="shots">` stand side by side where both fit at a readable size.
+
+To work out a new scene, `--explore` sets everything up, opens the app and listens on
+`http://127.0.0.1:4799` for code to run with the script's helpers (`go`, `open`, `section`,
+`snap`, `shoot`, `scene`, `api`, …):
+
+```sh
+curl -s localhost:4799 -d 'await go("/automations"); return snap("look")'   # a PNG to look at
+curl -s localhost:4799 -d 'return scene("queue")'                            # take a scene
+curl -s localhost:4799 -d stop
+```
+
+Then add it to `SCENES` in the script, which runs them in order, each leaving the app as the next
+expects it.
 
 ## Trying a call without a microphone
 

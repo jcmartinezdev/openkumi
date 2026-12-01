@@ -8,7 +8,8 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
-    "preview": "astro preview"
+    "preview": "astro preview",
+    "screenshots": "node scripts/screenshots.mjs"
   },
   "dependencies": {
     "@astrojs/starlight": "^0.43.1",
@@ -16,5 +17,9 @@
     "@fontsource-variable/inter": "^5.3.0",
     "astro": "^7.4.0",
     "sharp": "^0.35.5"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.50.0",
+    "qrcode-generator": "^2.0.4"
   }
 }

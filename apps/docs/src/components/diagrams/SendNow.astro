@@ -1,0 +1,42 @@
+---
+// When a message sent with Send now reaches a bot that is at work, on each kind of engine: the
+// same turn, pressed during a tool call.
+import Arrow from '../diagram/Arrow.astro'
+import Box from '../diagram/Box.astro'
+import Figure from '../diagram/Figure.astro'
+import Note from '../diagram/Note.astro'
+
+const { caption } = Astro.props as { caption?: string }
+const lanes = [
+  { title: 'OpenKumi’s loop', sub: 'local models, APIs', at: 404, how: 'before its next step' },
+  { title: 'Codex', sub: '(turn/steer)', at: 330, how: 'at once' },
+  { title: 'Claude Code', sub: 'marked to read next', at: 404, how: 'after the tool call' },
+  { title: 'Grok', sub: 'cannot be told', at: 424, how: 'in a new turn', cut: true },
+]
+const ly = (i: number) => 62 + i * 66
+const PRESS = 330
+---
+
+<Figure width={680} height={330} title="When a message sent with Send now reaches a bot at work, on each kind of engine, if it is pressed during a tool call" caption={caption}>
+  <Arrow points={[[PRESS, 30], [PRESS, ly(3) + 34]]} bare dashed kind="ours" />
+  <Note x={PRESS} y={22} align="middle" kind="ours" lines={['You press Send now']} />
+
+  {
+    lanes.map((l, i) => (
+      <g>
+        <Note x={8} y={ly(i) + 14} kind="ink" lines={[l.title]} />
+        <Note x={8} y={ly(i) + 30} lines={[l.sub]} />
+        <Box x={176} y={ly(i)} w={86} h={34} title="writing" />
+        <Box x={266} y={ly(i)} w={134} h={34} title="a tool call" />
+        {l.cut ? (
+          <Box x={424} y={ly(i)} w={248} h={34} kind="ours" title="a new turn, which reads it" />
+        ) : (
+          <Box x={404} y={ly(i)} w={268} h={34} kind="ours" title="writing, with it in view" />
+        )}
+        <Arrow points={[[l.at, ly(i) - 16], [l.at, ly(i)]]} kind="ours" />
+        <Note x={l.at + 8} y={ly(i) - 6} kind="ours" lines={[l.how]} />
+      </g>
+    ))
+  }
+  <Note x={176} y={ly(3) + 52} lines={['The turn is cut short once the tool call has been answered;', 'the same conversation goes on in the next turn.']} />
+</Figure>

@@ -1,0 +1,38 @@
+---
+// What a bot runs on: an engine program on your own plan, or OpenKumi's own loop with a local
+// model or an API.
+import Arrow from '../diagram/Arrow.astro'
+import Box from '../diagram/Box.astro'
+import Figure from '../diagram/Figure.astro'
+import Zone from '../diagram/Zone.astro'
+
+const { caption } = Astro.props as { caption?: string }
+const engines = [
+  { title: 'Codex', line: 'codex login', plan: 'Your ChatGPT plan', sub: 'or an OpenAI API key' },
+  { title: 'Claude Code', line: 'claude', plan: 'Your Claude plan', sub: 'your Claude account' },
+  { title: 'Grok', line: 'grok login', plan: 'Your Grok account', sub: 'signed in to Grok' },
+]
+const ey = (i: number) => 40 + i * 70
+const MID = { x: 250, w: 178 }
+---
+
+<Figure width={680} height={392} title="What a bot runs on: an engine program signed in to your plan, or OpenKumi's own loop with a local model or an API" caption={caption}>
+  <Box x={8} y={140} w={176} h={92} kind="ours" title="A bot" lines={['Runs on, Model and', 'Reasoning effort,', 'in its settings']} />
+
+  <Zone x={MID.x - 14} y={8} w={MID.w + 28} h={226} label="Engines" />
+  {engines.map((e, i) => <Box x={MID.x} y={ey(i)} w={MID.w} h={56} title={e.title} lines={[e.line]} code />)}
+  {engines.map((e, i) => <Box x={496} y={ey(i)} w={176} h={56} kind="outside" title={e.plan} lines={[e.sub]} />)}
+  {engines.map((_, i) => <Arrow points={[[MID.x + MID.w, ey(i) + 28], [496, ey(i) + 28]]} kind="secret" />)}
+
+  <Zone x={MID.x - 14} y={250} w={MID.w + 28} h={134} label="OpenKumi’s own loop" />
+  <Box x={MID.x} y={282} w={MID.w} h={86} kind="ours" title="The server" lines={['asks the model for', 'one step at a time']} />
+  <Box x={496} y={262} w={176} h={56} title="Ollama, LM Studio" lines={['on the same computer']} />
+  <Box x={496} y={328} w={176} h={56} kind="outside" title="An API" lines={['with the key you gave']} />
+  <Arrow points={[[MID.x + MID.w, 306], [496, 290]]} />
+  <Arrow points={[[MID.x + MID.w, 344], [496, 356]]} kind="secret" />
+
+  <Arrow points={[[184, 166], [212, 166], [212, ey(0) + 28], [MID.x, ey(0) + 28]]} />
+  <Arrow points={[[212, ey(1) + 28], [MID.x, ey(1) + 28]]} />
+  <Arrow points={[[212, ey(2) + 28], [MID.x, ey(2) + 28]]} />
+  <Arrow points={[[184, 206], [212, 206], [212, 325], [MID.x, 325]]} />
+</Figure>

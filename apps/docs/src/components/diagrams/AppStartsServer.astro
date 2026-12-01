@@ -1,0 +1,31 @@
+---
+// What the desktop app does about the server when it starts: use one that is running and proves
+// it is yours, or start its own and then everyone else's.
+import Arrow from '../diagram/Arrow.astro'
+import Box from '../diagram/Box.astro'
+import Figure from '../diagram/Figure.astro'
+import Note from '../diagram/Note.astro'
+
+const { caption } = Astro.props as { caption?: string }
+---
+
+<Figure width={680} height={372} title="When the desktop app starts: it uses an OpenKumi server already running that proves it is yours, or starts its own and then everyone else's" caption={caption}>
+  <Box x={8} y={24} w={160} h={64} kind="ours" title="The app starts" lines={['with this computer’s', 'environment on']} />
+
+  <Box x={220} y={24} w={210} h={64} title="Running already?" lines={['OpenKumi at its port, from', 'a terminal or a service']} />
+  <Box x={220} y={140} w={210} h={84} title="Can it prove it?" lines={['it signs a value the app', 'made up with the access', 'code in the data folder']} />
+  <Box x={220} y={276} w={210} h={64} kind="ours" title="The app uses it" lines={['and leaves it running', 'when you quit']} />
+
+  <Box x={476} y={24} w={196} h={84} kind="ours" title="It starts its own" lines={['OpenKumi Server, at the', 'port or a free one, and', 'waits until it is ready']} />
+  <Box x={476} y={256} w={196} h={84} title="Then everyone else’s" lines={['the server of each other', 'person with bots here,', 'unless it runs already']} />
+
+  <Arrow points={[[168, 56], [220, 56]]} />
+  <Arrow points={[[325, 88], [325, 140]]} label="yes" />
+  <Arrow points={[[325, 224], [325, 276]]} label="yes" />
+  <Arrow points={[[430, 56], [476, 56]]} label="no" />
+  <Arrow points={[[430, 182], [530, 182], [530, 108]]} label="no" at={0.3} />
+  <Arrow points={[[620, 108], [620, 256]]} />
+
+  <Note x={8} y={290} lines={['Yours, but too old', 'or too new for the', 'app? It says which', 'of them to update.']} />
+  <Note x={8} y={366} lines={['What the app started, it stops when you quit, asking first while bots are at work.']} />
+</Figure>

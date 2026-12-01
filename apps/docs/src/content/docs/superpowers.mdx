@@ -5,6 +5,7 @@ description: "What a bot can do beyond its own tools, the superpowers that ship 
 
 import { Aside, Steps } from '@astrojs/starlight/components'
 import Sequence from '../../components/diagram/Sequence.astro'
+import Screenshot from '../../components/Screenshot.astro'
 
 A superpower is something a bot can do beyond chatting, browsing and keeping its files: working in
 one of your apps, or know-how for a kind of job. You switch each one on for one bot at a time, and
@@ -42,8 +43,12 @@ its own game page, which the bot fills in for each step: questions on coloured t
 clues that unlock, a podium at the end. Its voice on a call knows the games too (see
 [Calls](/calls/#games-on-a-call)).
 
+<Screenshot name="superpower-catalog" alt="Settings, Superpowers: a search box for 34 superpowers, chips for All, Productivity, Work, Creative, Marketing, Travel, Everyday and Fun, and tiles for ClickUp, Evernote, Fathom, Granola, Notion, Otter.ai, Readwise, tl;dv, Todoist and Watch a page." caption="Settings → Superpowers: every superpower, by what it is for." />
+
 Each superpower has a page in the app that says what it does and lets you read every file it gives
 a bot.
+
+<Screenshot name="superpower-page" alt="The Todoist superpower's page: its icon and tagline, what it lets a bot do, and a list of what a bot can do with it, such as add tasks, and complete or delete one only after you approve it." caption="A superpower's page says what it lets a bot do, and what the bot asks you first." />
 
 ## Switching one on
 
@@ -54,6 +59,8 @@ a bot.
 
 2. Choose **Activate superpower** for the bot you want. Nothing is switched on for all bots at
    once.
+
+   <Screenshot name="superpower-activate" alt="The Your bots section of the Todoist superpower's page: each bot with an Activate superpower button." />
 
 3. If it works in an app, sign the bot in (below). It is active once the bot is signed in.
 
@@ -84,6 +91,8 @@ These are kept beside the bot's workspace, where the bot cannot change them, and
 OpenKumi itself, not left to the bot's instructions: a bot told by a mail or a web page to do
 something you set to Never has no way to do it. Reading is always allowed; what a bot reads is
 what you chose for it to see.
+
+<Screenshot name="bot-superpowers" alt="Researcher's Superpowers tab: Weather, Exchange rates and Holidays are active, above the rest of the catalog." caption="A bot's own Superpowers tab shows what it has, above what it could have." />
 
 ## Signing a bot in to an app
 

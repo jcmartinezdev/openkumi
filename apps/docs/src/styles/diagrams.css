@@ -286,3 +286,26 @@
   border-color: var(--dg-danger);
   background: var(--dg-danger-fill);
 }
+
+/* A grid of marks (which tools a bot has where): bands behind every other row, and a dot for
+   "has it", or a dashed ring for "has it, within a limit". */
+.dg-band {
+  fill: var(--dg-box);
+  stroke: none;
+}
+.dg-dot {
+  fill: var(--dg-ours);
+}
+.dg-dot-part {
+  fill: none;
+  stroke: var(--dg-ours);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 2.5;
+}
+/* A heading set like a zone's label, for a part of a diagram that has no zone round it. */
+.dg .dg-heading {
+  fill: var(--dg-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}

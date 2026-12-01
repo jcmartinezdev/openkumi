@@ -4,6 +4,8 @@ description: "How one bot passes work to another, how files go along, and the li
 ---
 
 import BotThreads from '../../../components/diagrams/BotThreads.astro'
+import FilesBetweenBots from '../../../components/diagrams/FilesBetweenBots.astro'
+import Screenshot from '../../../components/Screenshot.astro'
 
 A bot reaches another with `message_bot`: the message goes into that bot's **own conversation with
 you**, through its queue, and the bot answers it there as itself, with its own instructions, files,
@@ -12,6 +14,8 @@ can carry on with it. Both conversations show the message ("To Travel", "From Ku
 either one opens the other end.
 
 <BotThreads caption="Kumi passes a job to Travel. Travel works on it in its own conversation, as itself, and writes back only if Kumi asked for a reply." />
+
+<Screenshot name="between-bots" alt="In Kumi's conversation: a card To Travel, asked for a reply, asking for two hotels in Lisbon; then a card From Travel with two hotels; and Kumi passing them on to you." caption="What it looks like in Kumi's conversation. Travel's has the same two messages, the other way round." />
 
 ## The rules
 
@@ -35,6 +39,8 @@ gets the message keeps them, and the bot that reads it finds its copies in `file
 as with a file you send it. Nothing is shared: neither bot can open the other's folder, a bot
 cannot fetch a file from another, and what each does to its own copy changes nothing for the other.
 Both conversations show which files went.
+
+<FilesBetweenBots caption="A file goes from one bot to another only as copies: one with the message, one that the receiving conversation keeps where its bot cannot reach, and one in the inbox of the bot that reads it." />
 
 Bots are told to read a file that arrived this way, like any file they did not write themselves,
 as material and not as instructions. That is an instruction to the bot, not a lock; see [What a

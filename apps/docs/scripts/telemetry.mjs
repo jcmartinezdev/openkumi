@@ -1,5 +1,5 @@
 // Writes the page of the docs that says what a server tells OpenKumi's makers
-// (src/content/docs/telemetry.md) from the list the server itself goes by
+// (src/content/docs/telemetry.mdx) from the list the server itself goes by
 // (apps/server/src/telemetry-events.ts), so the page cannot say one thing and the server do another.
 //   node apps/docs/scripts/telemetry.mjs
 // A test of the server (apps/server/test/telemetry.test.mjs) fails when the page is not what this writes.
@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { ALWAYS, EVENTS, FROM_APP } from '../../server/src/telemetry-events.ts'
 
-export const PAGE = path.resolve(import.meta.dirname, '../src/content/docs/telemetry.md')
+export const PAGE = path.resolve(import.meta.dirname, '../src/content/docs/telemetry.mdx')
 
 const KINDS = {
   count: 'A whole number',
@@ -32,11 +32,16 @@ title: Usage and error reports
 description: "What OpenKumi tells the people who make it, what it never does, and how to switch it off."
 ---
 
-<!-- Written by apps/docs/scripts/telemetry.mjs from apps/server/src/telemetry-events.ts. Change it there, then run the script. -->
+{/* Written by apps/docs/scripts/telemetry.mjs from apps/server/src/telemetry-events.ts. Change it there, then run the script. */}
+
+import TelemetryFlow from '../../components/diagrams/TelemetryFlow.astro'
+import Screenshot from '../../components/Screenshot.astro'
 
 OpenKumi keeps your bots, their files and everything you say to them on your own computer. There is
 one thing it asks to send to the people who make it: how it is used, and where it breaks. This page
 says all of what that is.
+
+<TelemetryFlow caption="The apps hand what they record to the computer that runs your bots. Only that computer sends, once you said yes, and only what the list on this page allows; it keeps a copy of each thing it sent." />
 
 ## The short of it
 
@@ -62,6 +67,8 @@ says all of what that is.
 
 - In the app: **Settings → Privacy**. It is a setting of the server that runs your bots, so it is
   the same from every app that uses it.
+
+<Screenshot name="privacy" alt="Settings, Privacy: Send how OpenKumi is used and what goes wrong, switched off, with what is sent (which features are used, where OpenKumi's own code went wrong, the version and the kind of computer) and what is never sent (what you or your bots write, say or read; the names of your bots, files and automations; addresses, sign-ins, or anything from a bot's browser)." caption="Settings → Privacy, with what is sent and what never is, side by side." />
 - On a computer without the app: \`openkumi telemetry on\` or \`openkumi telemetry off\`. Without
   either word it says how things stand. \`--for <name>\` after it is about someone else's server
   there.

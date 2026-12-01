@@ -1,0 +1,46 @@
+---
+// A bot's one conversation over time, and what of it a model is sent: on an engine, on OpenKumi's
+// own loop, and after a move to another engine.
+import Arrow from '../diagram/Arrow.astro'
+import Box from '../diagram/Box.astro'
+import Figure from '../diagram/Figure.astro'
+import Note from '../diagram/Note.astro'
+import Zone from '../diagram/Zone.astro'
+
+const { caption } = Astro.props as { caption?: string }
+// Two columns under the conversation: its older part and its most recent part.
+const OLD = { x: 216, w: 222 }
+const NEW = { x: 446, w: 226 }
+const lane = (i: number) => 150 + i * 58
+const label = (i: number, title: string, sub: string) => [
+  { x: 8, y: lane(i) + 18, kind: 'ink' as const, text: title },
+  { x: 8, y: lane(i) + 34, kind: 'muted' as const, text: sub },
+]
+const labels = [...label(0, 'On OpenKumi’s loop', 'local models, APIs'), ...label(1, 'On an engine', 'Codex, Claude Code, Grok'), ...label(2, 'Moved to another engine', 'the first turn there')]
+---
+
+<Figure width={680} height={364} title="A bot's conversation over time, and what of it the model is sent on each kind of engine" caption={caption}>
+  <Box x={8} y={34} w={124} h={52} title="Earlier" lines={['kept and searched']} />
+  <Arrow points={[[132, 60], [216, 60]]} label={['Start', 'fresh']} at={0.4} dy={-20} />
+
+  <Zone x={204} y={6} w={472} h={92} label="The conversation now" />
+  <Box x={OLD.x} y={34} w={OLD.w} h={52} title="Its older part" lines={['what came first']} />
+  <Box x={NEW.x} y={34} w={NEW.w} h={52} title="Its most recent part" lines={['what came after it']} />
+
+  <text x={8} y={130} class="dg-heading">WHAT THE MODEL IS SENT</text>
+  {labels.map((l) => <Note x={l.x} y={l.y} kind={l.kind} lines={[l.text]} />)}
+
+  <Box x={OLD.x} y={lane(0)} w={OLD.w} h={46} kind="ours" title="A summary of it" lines={['written by the model']} />
+  <Box x={NEW.x} y={lane(0)} w={NEW.w} h={46} title="Sent as it is" lines={['old tool results shortened']} />
+  <Arrow points={[[OLD.x + OLD.w / 2, 86], [OLD.x + OLD.w / 2, lane(0)]]} kind="ours" label="past the length set" at={0.42} />
+  <Arrow points={[[NEW.x + NEW.w / 2, 86], [NEW.x + NEW.w / 2, lane(0)]]} />
+
+  <Box x={OLD.x} y={lane(1)} w={344} h={46} title="The engine’s own record" lines={['which it shortens by itself']} />
+  <Box x={568} y={lane(1)} w={104} h={46} kind="ours" title="What is new" lines={['from OpenKumi']} />
+
+  <Box x={OLD.x} y={lane(2)} w={OLD.w} h={46} kind="ours" title="The summary" lines={['if there is one']} />
+  <Box x={NEW.x} y={lane(2)} w={NEW.w} h={46} title="What was said lately" lines={['as a transcript']} />
+
+  <Note x={8} y={338} lines={['Nothing is deleted. You still see every message, and the bot can look up what is no longer in front of it']} />
+  <Note x={8} y={353} lines={['with search_history and read_history.']} />
+</Figure>

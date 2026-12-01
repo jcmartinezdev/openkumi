@@ -1,0 +1,29 @@
+---
+// A file sent from one bot to another: a copy goes with the message, the conversation that gets
+// it keeps one, and the bot that reads it gets its own. Neither reaches the other's folder.
+import Arrow from '../diagram/Arrow.astro'
+import Box from '../diagram/Box.astro'
+import Figure from '../diagram/Figure.astro'
+import Note from '../diagram/Note.astro'
+import Zone from '../diagram/Zone.astro'
+
+const { caption } = Astro.props as { caption?: string }
+---
+
+<Figure width={680} height={300} title="A file sent from Kumi to Travel goes as copies: one with the message, one the conversation keeps, one in Travel's inbox" caption={caption}>
+  <Zone x={4} y={8} w={204} h={240} label="Kumi’s folder" />
+  <Box x={18} y={44} w={176} h={60} kind="ours" title="Its file" lines={['files/report.pdf']} code />
+  <Note x={106} y={140} align="middle" lines={['Kumi keeps its own;', 'what it does to it', 'changes nothing', 'for Travel.']} />
+
+  <Box x={240} y={44} w={200} h={60} kind="ours" title="The message" lines={['message_bot, with a copy']} />
+  <Arrow points={[[194, 74], [240, 74]]} />
+  <Note x={340} y={132} align="middle" lines={['Up to ten files,', '100 MB together.']} />
+
+  <Zone x={472} y={8} w={204} h={240} label="Travel’s folder" side="right" />
+  <Box x={486} y={44} w={176} h={60} kind="secret" title="Its conversation" lines={['keeps a copy, privately']} />
+  <Box x={486} y={168} w={176} h={60} kind="ours" title="Travel’s own copy" lines={['files/inbox/report.pdf']} code />
+  <Arrow points={[[440, 74], [486, 74]]} />
+  <Arrow points={[[574, 104], [574, 168]]} label="as it reads it" />
+
+  <Arrow points={[[106, 248], [106, 276], [574, 276], [574, 248]]} blocked label="no way into the other’s folder" at={0.5} />
+</Figure>

@@ -1,0 +1,29 @@
+---
+// The computer account that runs OpenKumi is the wall: what is kept under it, what of that is
+// encrypted, and who can read all of it anyway.
+import Arrow from '../diagram/Arrow.astro'
+import Box from '../diagram/Box.astro'
+import Figure from '../diagram/Figure.astro'
+import Note from '../diagram/Note.astro'
+import Zone from '../diagram/Zone.astro'
+
+const { caption } = Astro.props as { caption?: string }
+---
+
+<Figure width={680} height={330} title="Your computer account is the boundary: what is kept under it, what is encrypted, and who can read it all" caption={caption}>
+  <Box x={8} y={112} w={140} h={84} kind="danger" title="Anyone using" lines={['your account: a', 'person, or a program', 'that runs as you']} />
+  <Arrow points={[[148, 154], [186, 154]]} kind="danger" />
+  <Note x={78} y={222} align="middle" kind="danger" lines={['can read all of it,', 'and ask for the', 'vault’s key']} />
+
+  <Zone x={186} y={8} w={490} h={314} label="Your account on the computer that runs OpenKumi" />
+  <text x={202} y={52} class="dg-heading">NOT ENCRYPTED</text>
+  <Box x={202} y={62} w={226} h={118} title="~/.openkumi" lines={['conversations, the database,', 'auth.json (the access code,', 'API keys), the bots’ sign-ins', 'to the apps of superpowers']} />
+  <Box x={446} y={62} w={214} h={52} title="The engines’ records" lines={['~/.claude, ~/.codex, ~/.grok']} />
+  <Box x={446} y={128} w={214} h={52} title="The server’s memory" lines={['passwords it has used']} />
+
+  <text x={202} y={218} class="dg-heading">ENCRYPTED</text>
+  <Box x={202} y={228} w={226} h={56} kind="secret" title="Each bot’s vault" lines={['secrets and logins']} />
+  <Box x={446} y={228} w={214} h={56} kind="secret" title="The vault’s key" lines={['keychain, keyring, or a file']} />
+  <Arrow points={[[446, 256], [428, 256]]} kind="secret" />
+  <Note x={202} y={306} lines={['A copy of the folder alone cannot open a vault: the key is not in it.']} />
+</Figure>

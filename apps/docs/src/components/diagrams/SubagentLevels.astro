@@ -1,0 +1,37 @@
+---
+// How deep subagents go: the conversation, the levels beneath it, and a run of an automation,
+// which counts as one level.
+import Arrow from '../diagram/Arrow.astro'
+import Box from '../diagram/Box.astro'
+import Figure from '../diagram/Figure.astro'
+import Note from '../diagram/Note.astro'
+
+const { caption } = Astro.props as { caption?: string }
+const row = [24, 128, 232]
+const H = 60
+---
+
+<Figure width={680} height={342} title="Levels of subagents: the conversation, subagents beneath it, and their subagents; a run of an automation counts as a level" caption={caption}>
+  <text x={8} y={row[0] + 26} class="dg-heading">THE CONVERSATION</text>
+  <text x={8} y={row[1] + 26} class="dg-heading">LEVEL 1</text>
+  <text x={8} y={row[2] + 26} class="dg-heading">LEVEL 2</text>
+  <Note x={8} y={row[2] + 42} lines={['the last, unless', 'you change it']} />
+
+  <Box x={240} y={row[0]} w={200} h={H} kind="ours" title="The conversation" lines={['starts subagents']} />
+
+  <Box x={140} y={row[1]} w={156} h={H} title="Subagent" lines={['can start its own']} />
+  <Box x={310} y={row[1]} w={156} h={H} title="Subagent" lines={['can start its own']} />
+  <Box x={496} y={row[1]} w={176} h={H} title="Run of an automation" lines={['started by its trigger']} />
+
+  <Box x={140} y={row[2]} w={156} h={H} title="Subagent" lines={['no subagent tools']} />
+  <Box x={496} y={row[2]} w={176} h={H} title="Subagent" lines={['no subagent tools']} />
+
+  <Arrow points={[[300, row[0] + H], [218, row[1]]]} />
+  <Arrow points={[[360, row[0] + H], [388, row[1]]]} />
+  <Arrow points={[[440, row[0] + 30], [584, row[0] + 30], [584, row[1]]]} kind="muted" dashed bare label="beneath it" at={0.45} />
+  <Arrow points={[[218, row[1] + H], [218, row[2]]]} />
+  <Arrow points={[[584, row[1] + H], [584, row[2]]]} />
+
+  <Note x={8} y={318} lines={['At most eight at work at once for each thread, and two levels, unless you change them in Settings → Advanced.']} />
+  <Note x={8} y={333} lines={['Each has a browser window of its own, and shares the bot’s folder, sign-ins and superpowers.']} />
+</Figure>

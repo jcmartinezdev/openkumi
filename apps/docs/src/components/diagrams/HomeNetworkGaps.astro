@@ -1,0 +1,25 @@
+---
+// Two gaps on the home network: a bot's browser can reach the devices on it, and a paired
+// device's key travels over plain http, where someone on the network could copy it.
+import Arrow from '../diagram/Arrow.astro'
+import Box from '../diagram/Box.astro'
+import Figure from '../diagram/Figure.astro'
+import Note from '../diagram/Note.astro'
+import Zone from '../diagram/Zone.astro'
+
+const { caption } = Astro.props as { caption?: string }
+---
+
+<Figure width={680} height={318} title="On the home network, a bot's browser can reach other devices, and a paired device's key travels in plain http" caption={caption}>
+  <Zone x={4} y={8} w={672} h={302} label="Your home network" />
+
+  <Box x={24} y={44} w={210} h={70} kind="ours" title="OpenKumi server" lines={['and its bots’ browsers', 'and web_fetch']} />
+  <Box x={446} y={44} w={210} h={70} title="Other devices" lines={['a router’s admin page,', 'a printer, a NAS']} />
+  <Arrow points={[[234, 79], [446, 79]]} kind="muted" label="a bot can open their pages" />
+  <Note x={551} y={136} align="middle" lines={['Refused: this computer, as', 'localhost or 127.0.0.1. A watch', 'refuses the home network too.']} />
+
+  <Box x={24} y={210} w={210} h={70} kind="ours" title="A paired laptop" lines={['or phone, at home']} />
+  <Arrow points={[[129, 210], [129, 114]]} kind="secret" label={['its key, with each', 'request, in plain http']} at={0.32} />
+  <Box x={446} y={210} w={210} h={70} kind="danger" title="Someone watching" lines={['the network could', 'copy the key']} />
+  <Arrow points={[[446, 245], [300, 245], [300, 138], [137, 138]]} kind="danger" dashed label="listens" at={0.3} />
+</Figure>
