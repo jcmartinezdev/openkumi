@@ -321,6 +321,33 @@ test('Gmail: Google asks its owner before a bot reads what others sent, on a car
   await setSettings('gmail', { folders: [{ path: 'CATEGORY_PROMOTIONS', reads: true }], days: 0 })
   assert.match(await tool('mcp__gmail__search_mail', {}), /Sale![\s\S]*Old news|Old news[\s\S]*Sale!/)
   await setSettings('gmail', { folders: [{ path: 'CATEGORY_PROMOTIONS', reads: false }], days: 90 })
+
+  // Google's questions about reading are one account's from the first to the last: with the bot signed in as someone else
+  // between two of them, the rest is not gone through with the other account's key.
+  const allowed = [...google.state.allowed.tools]
+  google.state.allowed.tools.clear()
+  next = await api('POST', reading)
+  assert.equal(next.question.title, 'Allow this app to use search_threads?')
+  let letGo
+  google.state.hold = { tool: 'search_threads', until: new Promise((ok) => (letGo = ok)) }
+  from = google.state.calls.length
+  const going = call('POST', reading, { token: next.token, option: 'ALLOW_ONCE' })
+  for (let i = 0; i < 200 && !google.state.holding; i++) await new Promise((r) => setTimeout(r, 25))
+  assert.equal(google.state.holding, true)
+  google.state.account = 'other@gmail.com'
+  await signIn('gmail')
+  google.state.hold = null
+  letGo()
+  assert.match((await going).json.error, /Gmail was signed in to again while this was under way/)
+  assert.deepEqual(callsSince(from).filter((c) => c.startsWith('get_thread')), [], 'Google is asked nothing more with the other account’s key')
+  google.state.account = ACCOUNT
+  await signIn('gmail')
+  for (const tool of allowed) google.state.allowed.tools.add(tool)
+  // What a sign-in looks at by itself afterwards (the labels) is waited out, so it is not taken for a call of the next test's.
+  for (let n = -1; n !== google.state.calls.length; ) {
+    n = google.state.calls.length
+    await new Promise((r) => setTimeout(r, 400))
+  }
 })
 
 test('Gmail: a mail the bot writes is a draft, asked about, or sent, as the owner set it, and the owner is asked once though Google asks too', async () => {
@@ -454,6 +481,12 @@ test('Google Calendar: the calendars the owner picks, events others made only on
   assert.deepEqual(view.settings.calendars.map((c) => [c.name, c.readOnly, c.sees, c.changes]), [['Personal', false, true, true], ['Holidays', true, true, false]])
   assert.equal(view.settings.newEventsTo, ACCOUNT)
   assert.deepEqual(view.settings.actions, { add: 'own', change: 'ask', delete: 'ask', invite: 'ask', respond: 'ask' })
+  // Shared for changing, though without the details of its private events, is still a calendar Google lets the account change.
+  const again0 = () => api('GET', `/api/bots/${bot.id}/superpowers/google-calendar/settings?fresh`)
+  google.state.calendars[1].accessRole = 'writerWithoutPrivateAccess'
+  assert.equal((await again0()).settings.calendars[1].readOnly, false)
+  google.state.calendars[1].accessRole = 'reader'
+  assert.deepEqual((await again0()).settings.calendars.map((c) => [c.name, c.readOnly, c.sees, c.changes]), [['Personal', false, true, true], ['Holidays', true, true, false]])
   await api('PUT', `/api/bots/${bot.id}/superpowers/google-calendar`, { on: true })
   assert.match(await tool('mcp__google-calendar__calendars', {}), /^- Personal \(you may add and change events\) — where new events go\n- Holidays \(you may only look\)$/)
 

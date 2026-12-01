@@ -293,8 +293,10 @@ const stepsOf = (id: string) => (builtinOf(id)?.kind === 'calendar' ? gcal.permi
 
 /** Goes through a superpower's reading steps from `from` on, until Google asks about one or all are done. */
 async function readOn(botId: string, id: string, from: number, before: unknown, answer?: Answer): Promise<{ question?: ServiceQuestion; token?: string; done?: true }> {
-  const at = googleAt(botId, id)
-  if (!at) throw new Error(`${superpowerName(id)} has no questions of this kind.`)
+  const open = googleAt(botId, id)
+  if (!open) throw new Error(`${superpowerName(id)} has no questions of this kind.`)
+  // All of it is one account's: signed in as someone else part-way, the rest is not gone through with the other's key.
+  const at: At = { ...open, account: answer?.account ?? accounts.accountOf(botId, id) ?? undefined }
   const steps = stepsOf(id)
   let found = before
   for (let step = from; step < steps.length; step++) {

@@ -34,6 +34,9 @@ const COLORS = ['#4285f4', '#33b679', '#f6bf26', '#e67c73', '#8e24aa', '#039be5'
 
 const zone = () => dav.zone()
 
+/** The roles Google lets an account change a calendar's events with; the last sees private events without their details. */
+const WRITES = ['owner', 'writer', 'writerWithoutPrivateAccess']
+
 /** The account's calendars, and whether each can be changed. Looked at quietly: Google is not to ask the owner about what is in them. */
 export async function calendarsOf(at: At): Promise<dav.CalendarInfo[]> {
   const found = await call<{ calendars?: { id?: string; summary?: string }[] }>(at, 'list_calendars', {}, { quiet: true })
@@ -45,7 +48,7 @@ export async function calendarsOf(at: At): Promise<dav.CalendarInfo[]> {
         (events) => events?.accessRole,
         () => undefined,
       )
-      return { id: c.id!, name: c.summary || c.id!, color: COLORS[i % COLORS.length], readOnly: role !== 'owner' && role !== 'writer', events: true }
+      return { id: c.id!, name: c.summary || c.id!, color: COLORS[i % COLORS.length], readOnly: !WRITES.includes(role ?? ''), events: true }
     }),
   )
 }
