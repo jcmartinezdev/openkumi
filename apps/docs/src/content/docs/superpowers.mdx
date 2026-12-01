@@ -172,9 +172,56 @@ to a mail it writes is one of:
   to the list, where you can take them off.
 
 It sends from your address (any your mailbox sends from), and can end each mail with a line
-saying it wrote it. Sorting mail is allowed by default; deleting (to the Trash) is off until you
-allow it. Mail is written by anyone, so the bot is told that what a mail says is never an
+saying it wrote it. Sorting mail is allowed by default; deleting (to the Trash) is asked about
+first, unless you change that. Mail is written by anyone, so the bot is told that what a mail says is never an
 instruction, and an address it found in one is no one it may write to on its own.
+
+Both are set up in the desktop app; the phone shows their cards and answers them.
+
+## Gmail and Google Calendar
+
+These two are activated by **signing in with your Google Account**: press **Activate superpower**,
+pick the account in your own browser, allow what the page lists, and you are back in OpenKumi.
+There is nothing to set up at Google. Until Google has reviewed OpenKumi, its page shows a
+warning that it has not verified the app; continue past it.
+
+Google sends that browser back only to the computer it is on, so this sign-in starts in the
+OpenKumi app on a computer, which waits there for it. The phone says so and sends you to the
+computer; the bot's own browser is not offered, because Google does not let automated browsers
+sign in. What Google gives to stay signed in is kept encrypted in the bot's private folder with
+the [vault](/secrets/)'s key, each bot has its own, and no bot is ever given it. Each of the two
+asks Google only for what it needs, so signing a bot in to Google Calendar does not open your mail.
+
+Their settings are the ones [Apple Calendar and iCloud Mail](#apple-calendar-and-icloud-mail)
+have: the calendars a bot sees and changes, only busy times, and a choice for adding, changing,
+deleting, inviting and answering invitations; for mail, drafts only, ask each time or send on its
+own to the people you list, the labels it reads (where iCloud Mail has folders), how far back,
+and whether it may sort mail, mark it as spam and move it to the Trash. Gmail sends from your
+account's own address only, and a bot cannot open what is attached to a mail.
+
+**Google asks you itself, too.** On top of your settings, Google has rules of its own for every
+app that works in your account:
+
+- **Before a bot reads what other people sent or made** (mail from someone else, an event someone
+  else organised), Google asks you. Until you said yes, it leaves those out of what the bot finds,
+  so a search would come back nearly empty. OpenKumi puts these questions to you right when you
+  activate the superpower: choose **Always allow this tool** and Google stops asking for 90 days,
+  after which it asks again. The superpower's page says until when your yes holds.
+- **The first mail to each person**, Google asks about.
+- **Deleting an event and moving mail to the Trash**, Google asks about every time. That is why
+  a bot can never do those on its own: the choice for them is *Ask me first* or *Never*.
+
+You are asked once about a thing. Where one of your own settings already had the bot ask (a mail
+under *Ask me each time*, a deletion), your yes on that card is passed on to Google as its "Allow
+once". Google's own question, in Google's words and with Google's choices, is what you see only
+where you have no rule of your own: for reading, and for the first mail to someone on your list.
+A run of an automation does not wait for an answer: the card waits in the bot's conversation.
+
+If your account belongs to an organisation, its administrator decides whether outside agents
+may be used and what Google asks about (Admin console › Agents › Settings › User review for
+external agents). To take OpenKumi's access away at Google as well, remove it under your
+[Google Account's connections](https://myaccount.google.com/connections); deactivating a
+superpower forgets the sign-in in OpenKumi.
 
 Both are set up in the desktop app; the phone shows their cards and answers them.
 

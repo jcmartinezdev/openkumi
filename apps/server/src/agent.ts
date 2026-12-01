@@ -792,7 +792,8 @@ export interface Basis {
 
 export function basisOf(thread: Thread): Basis {
   const asked = (running.get(thread.id)?.asked ?? []).map((i) => i.data as Said)
-  const owner = asked.some((m) => m.source === 'user')
+  // Their own words only: an answer on a card (a yes to one thing, with what a tool then gave) is not them asking for anything more.
+  const owner = asked.some((m) => m.source === 'user' && !m.approval)
   // Woken by its own subagents, a bot goes on with what it was doing: that is still the answer to what came before them.
   let causes = asked.filter((m) => m.source !== 'subagent')
   if (!causes.length) causes = db.listItems(thread.id).map((i) => i.data).filter((d): d is Said => d.type === 'message' && d.role === 'user' && d.source !== 'subagent').slice(-1)

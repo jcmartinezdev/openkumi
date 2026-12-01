@@ -1,0 +1,26 @@
+{
+  "name": "Gmail",
+  "categories": ["Productivity", "Work"],
+  "tagline": "Read, sort and answer your Gmail, with your own address.",
+  "summary": "Read the user's Gmail under the labels they let you read, write mails from their address (sent, asked about or left as drafts, as the user set it), and sort, mark as spam and delete mail as far as they allow it. Google itself asks the user before you read mail other people sent them; until they said yes, such mail is left out of what you find.",
+  "can": [
+    "Find and read your mail, under the labels you choose and as far back as you say",
+    "Write mails from your address: left as drafts, sent once you say yes, or sent to the people you list",
+    "Mark, star, label and archive mail, and delete it once you say yes"
+  ],
+  "builtin": {
+    "kind": "mail",
+    "google": "https://gmailmcp.googleapis.com/mcp/v1",
+    "scopes": [
+      "https://www.googleapis.com/auth/gmail.readonly",
+      "https://www.googleapis.com/auth/gmail.compose",
+      "https://www.googleapis.com/auth/gmail.modify"
+    ]
+  },
+  "actions": [
+    { "id": "tidy", "name": "Label, archive, mark read", "about": "Also stars.", "default": "own" },
+    { "id": "spam", "name": "Mark as spam", "about": "", "default": "ask" },
+    { "id": "delete", "name": "Move to Trash", "about": "Always needs your yes: Google lets no app do this alone.", "default": "ask", "noOwn": true }
+  ],
+  "site": "https://mail.google.com/"
+}

@@ -6,7 +6,7 @@ import { App } from './App'
 import { watchAttention } from './attention'
 import { desktop, desktopState, inDesktopApp, onDesktopState } from './desktop'
 import { shelf } from './shelf'
-import { passSignIn } from './Superpowers'
+import { passSignIn } from './signIn'
 import { checkConnection, follow, onLearn, recheck } from './store'
 import './styles.css'
 

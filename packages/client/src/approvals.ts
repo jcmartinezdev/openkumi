@@ -4,7 +4,7 @@
 // composer, and answering on one closes it on the others. The answer reaches the bot as a message,
 // which the conversation shows in a line (Said.approval).
 import { useEffect, useState } from 'react'
-import type { Allowance, Approval, ApprovalAnswer, PowerSettings, PowerSettingsView, Said, Thread } from '@openkumi/shared'
+import type { Allowance, Approval, ApprovalAnswer, PowerSettings, PowerSettingsView, Said, ServiceQuestion, Thread } from '@openkumi/shared'
 import { api, useStore } from './store'
 
 const NONE: Approval[] = []
@@ -12,9 +12,28 @@ const NONE: Approval[] = []
 /** What waits for the owner's yes in a conversation: none in a subagent's thread, or one that was set aside. */
 export const openApprovals = (thread: Thread | undefined): Approval[] => (thread && !thread.parentId && !thread.archivedAt && thread.approvals?.length ? thread.approvals : NONE)
 
-/** The owner answers: does it ("allow"), keeps a mail as a draft instead ("draft"), or says no ("decline"). `edit` is a mail as they changed it. */
-export const answerApproval = (thread: Thread, approval: Approval, answer: 'allow' | 'draft' | 'decline', edit?: { subject?: string; body?: string }) =>
-  api<{ answer: ApprovalAnswer; outcome: string }>('POST', `/api/threads/${encodeURIComponent(thread.id)}/approvals/${encodeURIComponent(approval.id)}`, { answer, ...(edit ? { edit } : {}) })
+/**
+ * The owner answers: does it ("allow"), keeps a mail as a draft instead ("draft"), or says no
+ * ("decline"). `edit` is a mail as they changed it. A question of the service's own (Approval.asks)
+ * is answered with one of its choices, by its id (`option`).
+ */
+export const answerApproval = (thread: Thread, approval: Approval, answer: 'allow' | 'draft' | 'decline', edit?: { subject?: string; body?: string }, option?: string) =>
+  api<{ answer: ApprovalAnswer; outcome: string }>('POST', `/api/threads/${encodeURIComponent(thread.id)}/approvals/${encodeURIComponent(approval.id)}`, { answer, ...(edit ? { edit } : {}), ...(option ? { option } : {}) })
+
+/** A question a service has for the owner before a bot may read what others sent, put to them ahead of time, with what to answer it under. */
+export interface ReadingQuestion {
+  question?: ServiceQuestion
+  token?: string
+  /** The service asks nothing (more): the owner answered, or there was nothing for it to ask about. */
+  done?: true
+}
+
+/**
+ * Puts a service's own questions about reading to the owner, one at a time: without an answer the
+ * first is given, with one (`token` and the chosen `option`) the next, until `done`.
+ */
+export const aboutReading = (botId: string, power: string, answer?: { token: string; option: string }) =>
+  api<ReadingQuestion>('POST', `/api/bots/${encodeURIComponent(botId)}/superpowers/${encodeURIComponent(power)}/reading`, answer ?? {})
 
 /** How an answer reads in the conversation, after what it was: "you allowed it", "you said no". */
 export function answered(said: NonNullable<Said['approval']>): string {
@@ -32,8 +51,8 @@ export const ALLOWANCES: readonly (readonly [Allowance, string])[] = [
 ]
 
 /** The three ways a mail the bot writes can go. */
-export const SENDING: readonly { id: NonNullable<PowerSettings['sending']>; name: string; about: (bot: string) => string }[] = [
-  { id: 'drafts', name: 'Drafts only', about: (bot) => `${bot} writes the mail and leaves it in your Drafts folder. You read it and send it yourself, from Mail.` },
+export const SENDING: readonly { id: NonNullable<PowerSettings['sending']>; name: string; about: (bot: string, app?: string) => string }[] = [
+  { id: 'drafts', name: 'Drafts only', about: (bot, app = 'Mail') => `${bot} writes the mail and leaves it in your Drafts folder. You read it and send it yourself, from ${app}.` },
   { id: 'ask', name: 'Ask me each time', about: (bot) => `${bot} shows you the mail on a card. It goes when you press Send, here or on your phone.` },
   { id: 'own', name: 'Send on its own', about: (bot) => `${bot} sends without asking, to the people you list. Mail to anyone else follows the choice under the list.` },
 ]

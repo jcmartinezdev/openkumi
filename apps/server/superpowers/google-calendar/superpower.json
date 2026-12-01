@@ -1,0 +1,29 @@
+{
+  "name": "Google Calendar",
+  "categories": ["Productivity", "Everyday"],
+  "tagline": "See what’s coming in your Google calendars, add events and move them.",
+  "summary": "Read the user's Google calendars, and add, move, change and delete events in them and answer invitations, as far as the user allows it. Its tools say which calendars you see and may change. Google itself asks the user before you read events other people made.",
+  "can": [
+    "See your events in the calendars you choose, or only when you are busy",
+    "Add events, with alerts and the people you invite",
+    "Move, change or delete events and answer invitations, as far as you allow it"
+  ],
+  "builtin": {
+    "kind": "calendar",
+    "google": "https://calendarmcp.googleapis.com/mcp/v1",
+    "scopes": [
+      "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
+      "https://www.googleapis.com/auth/calendar.events.freebusy",
+      "https://www.googleapis.com/auth/calendar.events.readonly",
+      "https://www.googleapis.com/auth/calendar.events"
+    ]
+  },
+  "actions": [
+    { "id": "add", "name": "Add events", "about": "To the calendars it can change.", "default": "own" },
+    { "id": "change", "name": "Change or move events", "about": "Times, places, notes and alerts.", "default": "ask" },
+    { "id": "delete", "name": "Delete events", "about": "Always needs your yes: Google lets no app do this alone.", "default": "ask", "noOwn": true },
+    { "id": "invite", "name": "Invite people", "about": "Invitations go out from your Google Account, in your name.", "default": "ask" },
+    { "id": "respond", "name": "Answer invitations", "about": "Yes, no or maybe to what others invite you to.", "default": "ask" }
+  ],
+  "site": "https://calendar.google.com/"
+}

@@ -14,6 +14,7 @@ import path from 'node:path'
 import zlib from 'node:zlib'
 import { after, before, test } from 'node:test'
 import { _electron } from 'playwright-core'
+import { startGoogle } from '../../server/test/fixtures/google-server.mjs'
 import { startOAuthServer } from '../../server/test/fixtures/mcp-oauth.mjs'
 
 const LOCAL_PORT = 4950 + Math.floor(Math.random() * 20)
@@ -1036,7 +1037,7 @@ test('superpowers: browse them, open one, activate it for one bot here or in the
     const group = (name) => win.locator('.set-section', { has: win.locator('h2', { hasText: name }) }).locator('.power-card h3').allInnerTexts()
     assert.deepEqual(await group('Fun'), ['Game night'])
     assert.deepEqual(await group('Home'), ['Home Assistant', 'Homey'])
-    assert.deepEqual(await group('Work'), ['Atlassian', 'Attio', 'ClickUp', 'Competitors', 'Fathom', 'folk', 'Granola', 'iCloud Mail', 'Jotform', 'Linear', 'Miro', 'Notion', 'Otter.ai', 'PandaDoc', 'PostHog', 'Sentry', 'T3 Code', 'tl;dv'])
+    assert.deepEqual(await group('Work'), ['Atlassian', 'Attio', 'ClickUp', 'Competitors', 'Fathom', 'folk', 'Gmail', 'Granola', 'iCloud Mail', 'Jotform', 'Linear', 'Miro', 'Notion', 'Otter.ai', 'PandaDoc', 'PostHog', 'Sentry', 'T3 Code', 'tl;dv'])
     assert.deepEqual(await group('Travel'), ['Exchange rates', 'Holidays', 'Weather'])
     assert.equal((await cards()).filter((name) => name === 'Notion').length, 2, 'in Productivity and in Work')
     const nav = await win.locator('.set-nav').innerText()
@@ -1161,6 +1162,138 @@ test('superpowers: browse them, open one, activate it for one bot here or in the
     await home.close()
   }
   await until(async () => !(await up(LOCAL_PORT)), 15_000)
+})
+
+test('Gmail: one button signs a bot in with Google in this computer’s browser, which comes back to the app; Google’s own questions are answered here, and its choices are on the card', async () => {
+  fs.mkdirSync(`${tmp}/app`, { recursive: true })
+  fs.writeFileSync(`${tmp}/app/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local' }))
+  // A stand-in for Google, and the client every copy of OpenKumi signs in with there.
+  const google = await startGoogle()
+  const HOUR = 3_600_000
+  const mail = (id, sender, subject, labelIds, ago) => ({ id, messages: [{ id: `m-${id}`, threadId: id, sender, addressDisplayNames: [{ displayName: 'School office', emailAddress: sender }], toRecipients: [google.state.account], subject, snippet: 'The class goes to the museum on Friday.', plaintextBody: 'The class goes to the museum on Friday.', labelIds, date: new Date(Date.now() - ago).toISOString() }] })
+  google.state.mail = [mail('t1', 'office@school.example', 'Trip on Friday', ['INBOX', 'UNREAD', 'CATEGORY_PERSONAL'], HOUR), mail('t2', 'anna@example.com', 'Dinner on Saturday?', ['INBOX', 'CATEGORY_PERSONAL'], 2 * HOUR)]
+  fs.writeFileSync(`${tmp}/google-client.json`, JSON.stringify({ installed: { client_id: google.client.id, client_secret: google.client.secret } }))
+  Object.assign(env, { OPENKUMI_FAKE_GOOGLE: google.url, OPENKUMI_GOOGLE_CLIENT: `${tmp}/google-client.json` })
+  try {
+    const win = await launch()
+    const shot = (name) => process.env.OPENKUMI_TEST_SHOTS && win.screenshot({ path: path.join(process.env.OPENKUMI_TEST_SHOTS, `${name}.png`), fullPage: true })
+    await showsBot(win, 'Kumi')
+    win.on('dialog', (dialog) => dialog.accept())
+    assert.equal(await win.evaluate(() => window.openkumiDesktop.initial.listensForSignIns), true)
+    const state = () => ask(LOCAL_PORT, 'local-home', 'GET', '/api/state')
+    const bot = (await state()).bots.find((b) => b.name === 'Kumi')
+    await app.evaluate(({ shell }) => {
+      globalThis.opened = []
+      shell.openExternal = async (url) => void globalThis.opened.push(url)
+    })
+
+    // One button, no choice of browser and nothing to fill in: the page opens in this computer's own browser.
+    await win.evaluate((id) => (location.hash = `/settings/bots/${id}/superpowers/gmail`), bot.id)
+    await win.locator('.power-head h1', { hasText: 'Gmail' }).waitFor()
+    await win.locator('.power-head').getByRole('button', { name: 'Activate superpower: Gmail for Kumi' }).click()
+    const popup = win.locator('.dialog', { hasText: 'Activate Gmail for Kumi' })
+    assert.deepEqual(await popup.locator('.sign-in-choices button strong').allInnerTexts(), ['Sign in with Google'])
+    await shot('gmail-1-activate')
+    await popup.getByRole('button', { name: /Sign in with Google/ }).click()
+    await popup.locator('p', { hasText: 'Finish signing in with Google in your browser' }).waitFor()
+    await until(() => app.evaluate(() => globalThis.opened.length > 0))
+    const page = new URL((await app.evaluate(() => globalThis.opened))[0])
+    assert.equal(page.origin, google.url)
+    // Google sends the browser back to this computer itself, where the app waits: on this computer alone, at a port of its own.
+    const waitsAt = page.searchParams.get('redirect_uri')
+    assert.match(waitsAt, /^http:\/\/127\.0\.0\.1:\d+\/$/)
+    // Anything on this computer can knock there: only the way back of the sign-in that was started is taken, and only once.
+    // The rest is turned away at the door, and the popup goes on waiting.
+    assert.equal((await fetch(`${waitsAt}elsewhere?state=${page.searchParams.get('state')}&code=y`)).status, 404)
+    assert.equal((await fetch(waitsAt)).status, 404)
+    assert.equal((await fetch(`${waitsAt}?state=not-the-one&code=whatever`)).status, 404)
+    assert.equal((await fetch(`http://127.0.0.1:${new URL(waitsAt).port}//[`).catch(() => ({ status: 404 }))).status, 404, 'nor does something that is no address at all upset it')
+    await new Promise((r) => setTimeout(r, 300))
+    await popup.locator('p', { hasText: 'Finish signing in with Google in your browser' }).waitFor()
+    assert.equal(await popup.locator('.notice.error').count(), 0)
+    assert.deepEqual((await state()).bots.find((b) => b.id === bot.id).superpowers, [])
+
+    const scopes = page.searchParams.get('scope').split(' ').filter((scope) => scope.startsWith('https'))
+    const way = `${waitsAt}?state=${page.searchParams.get('state')}&code=${encodeURIComponent(`good:${scopes.join(' ')}`)}`
+    const back = await fetch(way)
+    assert.match(await back.text(), /Back to OpenKumi[\s\S]*OpenKumi finishes signing in/, 'the person is told, in their browser, where to carry on')
+    assert.equal((await fetch(way)).status, 404, 'a way back is taken once')
+
+    // Signed in, the owner picks what happens to a mail the bot writes, and only then is it active.
+    await popup.locator('.activate-done', { hasText: 'Signed in as owner@gmail.com.' }).waitFor()
+    assert.deepEqual((await popup.locator('.power-choice strong').allInnerTexts()).map((name) => name.replace(/\s*Default$/, '')), ['Drafts only', 'Ask me each time', 'Send on its own'])
+    assert.match(await popup.locator('.power-choice.on strong').innerText(), /^Ask me each time/)
+    assert.deepEqual((await state()).bots.find((b) => b.id === bot.id).superpowers, [], 'not active before the owner says so')
+    await shot('gmail-2-pick')
+    await popup.getByRole('button', { name: 'Activate superpower' }).click()
+
+    // Then Google's own questions about reading, in Google's words and with Google's choices, one after the other.
+    await popup.locator('.activate-done', { hasText: 'Gmail is active for Kumi.' }).waitFor()
+    const question = popup.locator('.questions.approval')
+    await question.locator('.question-text', { hasText: 'Allow this app to use search_threads?' }).waitFor()
+    assert.match(await question.locator('.eyebrow').innerText(), /Google asks · Gmail/i)
+    assert.match(await question.locator('.service-says').innerText(), /permission to read 2 external items: "Trip on Friday", "Dinner on Saturday\?"/)
+    assert.deepEqual(await question.locator('.questions-foot button').allInnerTexts(), ["Don't allow", 'Allow once', 'Always allow this tool'])
+    assert.match(await question.locator('.questions-foot button.primary').innerText(), /Always allow this tool/)
+    await shot('gmail-3-google-asks')
+    await question.getByRole('button', { name: 'Always allow this tool' }).click()
+    await question.locator('.question-text', { hasText: 'Allow this app to use get_thread?' }).waitFor()
+    await question.getByRole('button', { name: 'Always allow this tool' }).click()
+    await popup.locator('.activate-done', { hasText: 'Google has nothing more to ask about reading.' }).waitFor()
+    await popup.getByRole('button', { name: 'Done' }).click()
+    assert.deepEqual([...google.state.allowed.tools].sort(), ['get_thread', 'search_threads'])
+
+    // Its page: the same settings as iCloud Mail, labels where that has folders, until when Google's yes holds, and what can never be the bot's alone.
+    assert.deepEqual(await win.locator('.set-section h2').allInnerTexts(), ['Sending', 'Reading', 'Tidying', 'Sign-in', 'What a bot can do with it', 'What it gives a bot'])
+    const row = (name) => win.locator('.set-row', { has: win.locator('h3', { hasText: name }) })
+    await row('Mail from other people').locator('.pill.good', { hasText: /^Allowed until .*\d/ }).waitFor()
+    assert.deepEqual(await row('Labels it reads').locator('.power-chip.on').allInnerTexts(), ['Inbox', 'Starred', 'Important', 'Sent', 'Primary', 'Updates', 'Forums', 'Receipts'])
+    assert.equal(await row('Attachments').count(), 0)
+    assert.equal(await row('Send as').count(), 0)
+    assert.equal(await row('Move to Trash').getByRole('button', { name: 'On its own' }).isDisabled(), true)
+    assert.equal(await row('Label, archive, mark read').getByRole('button', { name: 'On its own' }).isDisabled(), false)
+    await row('Google Account').locator('p', { hasText: 'owner@gmail.com' }).waitFor()
+    await row('Add my Gmail signature').locator('.switch').click()
+    await until(async () => (await ask(LOCAL_PORT, 'local-home', 'GET', `/api/bots/${bot.id}/superpowers/gmail/settings`)).settings.ownSignature === true)
+    await shot('gmail-4-settings')
+
+    // In the conversation. A mail under "Ask me each time": the owner's own card, and their Send is all it takes, though Google asks too.
+    await win.evaluate(() => (location.hash = '/'))
+    const composer = win.locator('.composer textarea')
+    await composer.waitFor()
+    await composer.fill('!tool mcp__gmail__send_mail {"to":["office@school.example"],"subject":"About Friday","body":"We will be there."}')
+    await composer.press('Enter')
+    const card = win.locator('.questions.approval')
+    await card.locator('.question-text', { hasText: 'Send this mail to office@school.example?' }).waitFor()
+    assert.match(await card.locator('.eyebrow').innerText(), /Kumi needs you · Gmail/i)
+    assert.deepEqual(await card.locator('.questions-foot:not([hidden]) button').allInnerTexts(), ['Don’t send', 'Save as draft', 'Edit', 'Send'])
+    await shot('gmail-5-own-card')
+    const calls = google.state.calls.length
+    await card.getByRole('button', { name: 'Send', exact: true }).click()
+    await win.locator('.approval-done', { hasText: 'About Friday' }).waitFor()
+    assert.deepEqual(google.state.calls.slice(calls).map((c) => `${c.tool}:${c.choice}:${c.ended}`), ['send_message:new:asked', 'send_message:ALLOW_ONCE:done'], 'their yes was passed on as Google’s “once”')
+    assert.equal(google.state.sent.at(-1).includeSignature, true)
+
+    // Where the owner has no rule of their own, Google's question is the card: a mail the bot may send by itself, to someone Google was not told about.
+    await ask(LOCAL_PORT, 'local-home', 'PATCH', `/api/bots/${bot.id}/superpowers/gmail/settings`, { sending: 'own' })
+    await composer.fill('!tool mcp__gmail__send_mail {"to":["office@school.example"],"subject":"On its own","body":"Hello again."}')
+    await composer.press('Enter')
+    await card.locator('.question-text', { hasText: 'Allow this app to use send_message for this recipient?' }).waitFor()
+    assert.match(await card.locator('.eyebrow').innerText(), /Google asks · Gmail/i)
+    assert.deepEqual(await card.locator('.service-choices button').allInnerTexts(), ["Don't allow", 'Allow once', 'Always allow for this recipient', 'Always allow this tool'])
+    assert.equal(await card.locator('.mailbox').count(), 1, 'with the mail it is about')
+    assert.equal(await card.locator('.service-says').count(), 0, 'and not Google’s account of the same mail as well')
+    await shot('gmail-6-google-card')
+    await card.getByRole('button', { name: 'Always allow for this recipient' }).click()
+    await win.locator('.approval-done', { hasText: 'On its own' }).waitFor()
+    assert.equal(google.state.sent.at(-1).subject, 'On its own')
+    assert.ok(google.state.allowed.people.has('office@school.example'))
+  } finally {
+    delete env.OPENKUMI_FAKE_GOOGLE
+    delete env.OPENKUMI_GOOGLE_CLIENT
+    await app?.close().catch(() => {})
+    await google.close()
+  }
 })
 
 test('a bot has one conversation: starting fresh sets it aside, and earlier ones are searched, read and continued', async () => {

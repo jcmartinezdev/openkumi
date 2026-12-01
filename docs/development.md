@@ -131,7 +131,7 @@ each only when the ones before it passed:
 
 | | Job | What it does |
 | --- | --- | --- |
-| 1 | Check the version and run the tests | refuses a tag that is not the code's version, or a release without the Mac signing secrets |
+| 1 | Check the version and run the tests | refuses a tag that is not the code's version, or a release without the Mac signing secrets or OpenKumi's client at Google |
 | 2 | Server: build the archives | the server as it is installed on its own, for macOS and Linux |
 | 2 | Server: install and start on … | installs each archive with `install.sh` on a computer of its kind, and starts it |
 | 2 | Desktop app: build for Mac, Windows, Linux | the installers, signed and notarized on a Mac; each is then installed the way people install it, opened and used |
@@ -204,6 +204,35 @@ The iPhone app is released by the same tag, once the release is published: over 
 only its JavaScript changed, through TestFlight and its public beta when its native side did. It
 needs the `EXPO_TOKEN` secret; without it everything else is still released. See
 [Releasing the iPhone app](mobile-releases.md).
+
+## Signing in with Google
+
+Gmail and Google Calendar are activated by signing in with a Google Account, and everybody who
+uses OpenKumi signs in with the same client at Google: nobody registers anything. The client is
+a "Desktop app" one in the Google Cloud project `openkumi-ai`, with "Use this client for an
+AI-powered agent" ticked, which Google's own servers for Gmail and Calendar need.
+
+Google wants a desktop client's secret said when it gives out keys, though it does not treat it
+as a password (every copy of an app holds it). It is still not in the repository, where GitHub
+would stop the push and Google might disable it. Instead:
+
+- **A release** is given it by two repository secrets, `GOOGLE_CLIENT_ID` and
+  `GOOGLE_CLIENT_SECRET`. `apps/server/scripts/stage.mjs` writes them into `google-client.json`
+  beside the server in every installer and archive. A tag without them is refused at step 1.
+- **From the repository**, put the file Google's console gives for the client (Clients › the
+  client › Download JSON) at `~/.openkumi-dev/google-client.json`, or say where it is with
+  `OPENKUMI_GOOGLE_CLIENT`. Without it everything else works, and Gmail and Google Calendar say
+  that this copy cannot sign in.
+- **A build made by hand** (`npm run dist`) takes `apps/server/google-client.json` when it is
+  there. Git ignores that file.
+
+The tests use neither: `apps/server/test/google.test.mjs` runs against a stand-in for Google
+(`test/fixtures/google-server.mjs`), which behaves as the real servers were seen to.
+
+While the project's consent screen is in "Testing", only the test users listed there can sign
+in, and a sign-in lasts seven days. Published without Google's review, anyone can sign in past a
+warning, up to 100 accounts in all; the review lifts both. What Google's terms ask of an app
+that reads Gmail is in the [Google Workspace AI tools addendum](https://workspace.google.com/terms/ai-tools).
 
 ## What GitHub enforces
 

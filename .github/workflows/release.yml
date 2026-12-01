@@ -62,6 +62,7 @@ jobs:
         name: The tag and every part say the same version
         env:
           SIGNING: ${{ secrets.MAC_CERTIFICATE_P12_BASE64 != '' && secrets.APPLE_API_KEY_P8 != '' && secrets.APPLE_API_KEY_ID != '' && secrets.APPLE_API_ISSUER != '' }}
+          GOOGLE: ${{ secrets.GOOGLE_CLIENT_ID != '' && secrets.GOOGLE_CLIENT_SECRET != '' }}
         run: |
           stop() { echo "::error::$1"; exit 1; }
           version=$(node -p "require('./apps/server/package.json').version")
@@ -73,6 +74,7 @@ jobs:
           if [ "$GITHUB_REF_TYPE" = tag ]; then
             [ "$GITHUB_REF_NAME" = "v$version" ] || stop "The tag is $GITHUB_REF_NAME but the code says $version. Delete the tag, run “npm run bump <version>”, commit, and tag that commit."
             [ "$SIGNING" = true ] || stop "A release needs the Mac app signed: set the signing secrets first (docs/development.md, “Releasing”)."
+            [ "$GOOGLE" = true ] || stop "A release needs OpenKumi’s client at Google, or Gmail and Google Calendar cannot sign in: set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET first (docs/development.md, “Signing in with Google”)."
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - run: npm ci
@@ -93,6 +95,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: node apps/server/scripts/archive.mjs
+        env:
+          # OpenKumi's client at Google goes into what is built, not into the repository (apps/server/scripts/stage.mjs).
+          OPENKUMI_GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          OPENKUMI_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
       - uses: actions/upload-artifact@v5
         with:
           name: server
@@ -211,6 +217,9 @@ jobs:
         env:
           OPENKUMI_REQUIRE_DICTATION: ${{ runner.os == 'macOS' && '1' || '' }}
       - run: npm run dist -w @openkumi/desktop -- --arch=${{ matrix.archs }}
+        env:
+          OPENKUMI_GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          OPENKUMI_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
       - name: Check the Mac app is signed and notarized
         if: runner.os == 'macOS' && steps.signing.outputs.signed == 'true'
         run: |

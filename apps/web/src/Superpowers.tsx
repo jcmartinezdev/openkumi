@@ -20,7 +20,8 @@ import { Dialog } from './Modals'
 import { CopyButton, Field, Page, Row, Section } from './settingsUi'
 import { api, saveSettings, useStore, useSuperpowers } from './store'
 import { BotHead } from './Mascot'
-import { PasswordActivate, PowerSettingsSections } from './PowerSettings'
+import { AccountActivate, PasswordActivate, PowerSettingsSections } from './PowerSettings'
+import { onSignInReturned } from './signIn'
 
 /** A superpower's app icon, or its first letter when it has none. Drawn as a picture, so nothing in it can run. */
 export const Tile = ({ power, size = 'card' }: { power: Superpower; size?: 'row' | 'card' | 'big' }) => (
@@ -139,18 +140,6 @@ function useCheck(botIds: string[]) {
   }, [key])
 }
 
-// ---- sign-ins in this computer's own browser, which come back by way of the app
-
-/** What the views waiting for a sign-in hear when one came back: nothing, or what went wrong. */
-const returns = new Set<(error: string) => void>()
-
-/** The computer's own browser came back from a sign-in, and the app handed over where to: the environment finishes it. */
-export function passSignIn(url: string) {
-  api('POST', '/api/superpowers/return', { url }).then(
-    () => returns.forEach((heard) => heard('')),
-    (e) => returns.forEach((heard) => heard(e.message)),
-  )
-}
 
 /**
  * One superpower for one bot: whether it is active and how it stands, and the buttons that activate
@@ -179,6 +168,8 @@ function usePower(power: Superpower, bot: Bot, fail: (message: string) => void):
         {activating &&
           (power.password ? (
             <PasswordActivate bot={bot} power={power} again={activating === 'again'} close={() => setActivating(null)} />
+          ) : power.signInWith ? (
+            <AccountActivate bot={bot} power={power} again={activating === 'again'} close={() => setActivating(null)} />
           ) : (
             <Activate bot={bot} power={power} mode={activating} close={() => setActivating(null)} />
           ))}
@@ -314,11 +305,7 @@ function Activate({ bot, power, mode, close }: { bot: Bot; power: Superpower; mo
     // With a new address the bot is connected at the old one for a moment still.
     if (waiting && (again ? status?.state === 'connected' && (!expected || status.address === expected) : active)) setStep('done')
   }, [waiting, active, status?.state, status?.address, expected])
-  useEffect(() => {
-    const heard = (problem: string) => problem && setError(problem)
-    returns.add(heard)
-    return () => void returns.delete(heard)
-  }, [])
+  useEffect(() => onSignInReturned((problem) => problem && setError(problem)), [])
 
   const begin = async (via: 'app' | 'bot') => {
     if (starting) return
@@ -586,7 +573,7 @@ export function SuperpowerPage({ id, bot }: { id: string; bot?: Bot }) {
 
       {/* How the bot may use it, once it is active for the bot: its own settings, a choice for each action, its sign-in. */}
       {bot && bot.superpowers.includes(power.id) && <PowerSettingsSections bot={bot} power={power} replace={() => setReplacing(true)} />}
-      {bot && replacing && <PasswordActivate bot={bot} power={power} again close={() => setReplacing(false)} />}
+      {bot && replacing && (power.signInWith ? <AccountActivate bot={bot} power={power} again close={() => setReplacing(false)} /> : <PasswordActivate bot={bot} power={power} again close={() => setReplacing(false)} />)}
 
       <section className="power-about"><Markdown text={unwrap(power.about)} /></section>
 

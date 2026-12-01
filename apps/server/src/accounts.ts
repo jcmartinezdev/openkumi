@@ -1,7 +1,9 @@
-// The accounts of the superpowers that are activated with a password the owner makes for them (an
-// Apple app-specific password), rather than with a sign-in page. Each bot keeps its own, in its
-// private folder, where the bot cannot read it, and the password is encrypted with the vault's key
-// (vault.ts): a copy of the folder alone does not give it away. No tool ever hands it to a bot.
+// The accounts of the superpowers whose service OpenKumi speaks to itself: those activated with a
+// password the owner makes for them (an Apple app-specific password), and those signed in to with a
+// Google Account, whose "password" here is what Google gave to stay signed in (google/account.ts).
+// Each bot keeps its own, in its private folder, where the bot cannot read it, and the secret is
+// encrypted with the vault's key (vault.ts): a copy of the folder alone does not give it away. No
+// tool ever hands it to a bot.
 import fs from 'node:fs'
 import path from 'node:path'
 import { privateDir } from './config.ts'
@@ -39,6 +41,12 @@ function write(botId: string, id: string, kept: Kept) {
 /** Keeps the account and password a bot uses for a superpower, in place of any it had. */
 export function keep(botId: string, id: string, account: string, password: string, active: boolean) {
   write(botId, id, { account, password: vault.seal(password, about(botId, id)), active, sent: load(botId, id)?.sent })
+}
+
+/** Keeps a new secret for the account a bot has (a sign-in that was renewed), everything else about it staying as it is. */
+export function resecret(botId: string, id: string, password: string) {
+  const kept = load(botId, id)
+  if (kept) write(botId, id, { ...kept, password: vault.seal(password, about(botId, id)) })
 }
 
 /** The superpower became active with the account that was kept for it. */

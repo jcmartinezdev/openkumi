@@ -132,6 +132,11 @@ export interface DesktopState {
    * superpower's sign-in can happen there. Only an installed app can be. Missing from older apps.
    */
   catchesSignIns?: boolean
+  /**
+   * This app can wait on this computer for a sign-in to come back from its browser (`listenForSignIn`),
+   * as services that send it back only to the computer itself want (Google). Missing from older apps.
+   */
+  listensForSignIns?: boolean
 }
 
 export type EnvironmentStatus = 'connected' | 'unreachable' | 'refused' | 'outdated' | 'newer' | 'off'
@@ -247,4 +252,11 @@ export interface DesktopBridge {
    * Missing from older apps.
    */
   onSignIn?(listener: (url: string) => void): () => void
+  /**
+   * Starts waiting, on this computer alone, for a sign-in in its browser to come back, and gives the
+   * address the service is to send the browser to. Called again with the value the sign-in was
+   * started with (`expect`, its `state`), once that is known: only a way back that carries it is
+   * taken, once, and reaches `onSignIn`. Missing from older apps.
+   */
+  listenForSignIn?(expect?: string): Promise<string>
 }

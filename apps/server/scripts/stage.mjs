@@ -15,6 +15,21 @@ const modules = path.join(ROOT, 'node_modules')
 export function stageServer(dir) {
   for (const part of ['src', 'superpowers', 'master-prompt.md', 'package.json']) fs.cpSync(path.join(ROOT, 'apps', 'server', part), path.join(dir, part), { recursive: true })
   fs.cpSync(path.join(ROOT, 'LICENSE'), path.join(dir, 'LICENSE'))
+  stageGoogleClient(dir)
+}
+
+/**
+ * OpenKumi's client at Google, which signing in with Google needs (apps/server/src/google/account.ts),
+ * goes in beside the server. It is not in the repository: a release is given it by the two values
+ * named below, and a build made by hand takes the file from apps/server when it is there. Without
+ * it the build still works, and says of Gmail and Google Calendar that it cannot sign in.
+ */
+function stageGoogleClient(dir) {
+  const { OPENKUMI_GOOGLE_CLIENT_ID: id, OPENKUMI_GOOGLE_CLIENT_SECRET: secret } = process.env
+  const own = path.join(ROOT, 'apps', 'server', 'google-client.json')
+  if (id && secret) fs.writeFileSync(path.join(dir, 'google-client.json'), JSON.stringify({ client_id: id, client_secret: secret }) + '\n')
+  else if (fs.existsSync(own)) fs.cpSync(own, path.join(dir, 'google-client.json'))
+  else console.warn('No Google client given (OPENKUMI_GOOGLE_CLIENT_ID and OPENKUMI_GOOGLE_CLIENT_SECRET): this build cannot sign in with Google.')
 }
 
 /** Copies the packages the server needs to run into `dir`, which becomes its node_modules. */

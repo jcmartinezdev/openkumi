@@ -3,3 +3,5 @@ apps/*/dist
 .DS_Store
 *.log
 release
+# OpenKumi's client at Google, for a build made by hand (docs/development.md, “Signing in with Google”). Never committed.
+apps/server/google-client.json
