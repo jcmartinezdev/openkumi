@@ -107,6 +107,17 @@ async function until(check, timeoutMs = 40_000) {
   }
 }
 
+/**
+ * Waits for an activation popup to say the sign-in is done. Only its last line says so: the line
+ * that explains the sign-in before it starts ("Once it is signed in, … is active for …") has the
+ * same words. A sign-in that does not finish fails with what the popup said instead.
+ */
+async function finishes(popup, text) {
+  await popup.locator('.activate-done', { hasText: text }).waitFor({ timeout: 60_000 }).catch(async (e) => {
+    throw new Error(`"${text}" was not shown. The popup said: ${await popup.innerText({ timeout: 1_000 }).catch(() => '(nothing, it was gone)')}`, { cause: e })
+  })
+}
+
 let electron
 let app
 /** What a test starts the app with, besides the usual. */
@@ -1088,7 +1099,7 @@ test('superpowers: browse them, open one, activate it for one bot here or in the
     assert.deepEqual((await powersOf())['Second bot'], [], 'not active before the sign-in is done')
     const back = (await fetch(page, { redirect: 'manual' })).headers.get('location')
     await app.evaluate(({ app }, url) => app.emit('open-url', { preventDefault() {} }, url), back)
-    await popup.locator('p', { hasText: 'Notion is active for Second bot.' }).waitFor()
+    await finishes(popup, 'Notion is active for Second bot.')
     await popup.getByRole('button', { name: 'Done' }).click()
     await row.locator('p', { hasText: 'Signed in · 1 tool' }).waitFor({ timeout: 30_000 })
     assert.deepEqual(await powersOf(), { Kumi: [], 'Second bot': ['notion'] }, 'only that bot gets it')
@@ -1113,7 +1124,7 @@ test('superpowers: browse them, open one, activate it for one bot here or in the
     await win.locator('.power-head').getByRole('button', { name: 'Activate superpower: Linear for Second bot' }).click()
     const again = win.locator('.dialog', { hasText: 'Activate Linear for Second bot' })
     await again.getByRole('button', { name: /Sign in inside Second bot’s browser/ }).click()
-    await again.locator('p', { hasText: 'Linear is active for Second bot.' }).waitFor({ timeout: 30_000 })
+    await finishes(again, 'Linear is active for Second bot.')
     await again.getByRole('button', { name: 'Done' }).click()
     assert.deepEqual((await powersOf())['Second bot'], ['linear', 'notion'])
     await win.locator('.power-head .power-standing', { hasText: 'Signed in' }).waitFor({ timeout: 30_000 })
@@ -1141,7 +1152,7 @@ test('superpowers: browse them, open one, activate it for one bot here or in the
     await house.locator('.notice.error', { hasText: `Right now localhost is at http://127.0.0.1:${new URL(home.url).port}.` }).waitFor()
     await where.fill(new URL(home.url).host)
     await where.press('Enter')
-    await house.locator('p', { hasText: 'Home Assistant is active for Second bot.' }).waitFor({ timeout: 30_000 })
+    await finishes(house, 'Home Assistant is active for Second bot.')
     await house.getByRole('button', { name: 'Done' }).click()
     await win.locator('.power-head .power-standing', { hasText: `Signed in · 1 tool · at ${new URL(home.url).host}` }).waitFor({ timeout: 30_000 })
     assert.equal(home.seen.authorize.client_id, `http://localhost:${LOCAL_PORT}/`)
