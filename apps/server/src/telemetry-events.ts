@@ -140,6 +140,17 @@ export const EVENTS = {
       on: { is: 'flag', what: 'On or off.' },
     },
   },
+  'approval asked': {
+    when: 'When a bot wants to do something its owner set to “Ask me first”, and a card asks them.',
+    carries: { superpower: { is: 'name', what: 'Which superpower of the catalog.' } },
+  },
+  'approval answered': {
+    when: 'When the owner answers such a card.',
+    carries: {
+      superpower: { is: 'name', what: 'Which superpower of the catalog.' },
+      answer: { is: ['allowed', 'drafted', 'declined', 'failed'], what: 'Done, kept as a draft instead, said no to, or said yes to and it failed.' },
+    },
+  },
   'automation created': {
     when: 'When an automation is made.',
     carries: {

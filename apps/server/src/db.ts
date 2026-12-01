@@ -151,6 +151,8 @@ if (!hasColumn('rewrites')) db.exec('ALTER TABLE threads ADD COLUMN rewrites INT
 // passed on, unless it says exactly "Nothing to report.".
 if (!hasColumn('only_news', 'automations')) db.exec('ALTER TABLE automations ADD COLUMN only_news INTEGER NOT NULL DEFAULT 0')
 if (!hasColumn('nothing_new')) db.exec('ALTER TABLE threads ADD COLUMN nothing_new INTEGER NOT NULL DEFAULT 0')
+// What a bot waits for its owner's yes to (Thread.approvals), on its conversation. Older versions do not look at it.
+if (!hasColumn('approvals')) db.exec('ALTER TABLE threads ADD COLUMN approvals TEXT')
 
 // Nothing survives a restart mid-run, so no thread can still be running. That is a change like any
 // other, or an app's copy would show those threads at work for good.
@@ -192,6 +194,7 @@ function toThread(r: any): Thread {
     told: r.told ?? 0,
     readTo: r.read_to ?? 0,
     flag: r.flag ? JSON.parse(r.flag) : null,
+    approvals: r.approvals ? JSON.parse(r.approvals) : [],
     rewrites: r.rewrites ?? 0,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
@@ -293,6 +296,7 @@ export function createThread(init: Pick<Thread, 'botId'> & Partial<Thread>): Thr
     told: 0,
     readTo: 0,
     flag: null,
+    approvals: [],
     createdAt: now,
     updatedAt: now,
     ...init,
@@ -315,14 +319,15 @@ export function updateThread(id: string, patch: Partial<Pick<Thread, 'title' | '
  * in the conversation, so when it last changed stays as it was: that is the time shown beside the
  * bot, and what the bots are ordered by.
  */
-export function markThread(id: string, patch: Partial<Pick<Thread, 'readTo' | 'flag'>>): Thread | undefined {
+export function markThread(id: string, patch: Partial<Pick<Thread, 'readTo' | 'flag' | 'approvals'>>): Thread | undefined {
   const t = getThread(id)
   return t && write({ ...t, ...patch })
 }
 
 function write(next: Thread): Thread {
-  db.prepare('UPDATE threads SET title = ?, status = ?, reported = ?, nothing_new = ?, archived_at = ?, held = ?, told = ?, read_to = ?, flag = ?, updated_at = ? WHERE id = ?').run(
-    next.title, next.status, next.reported ? 1 : 0, next.nothingNew ? 1 : 0, next.archivedAt, next.held ? 1 : 0, next.told ?? 0, next.readTo ?? 0, next.flag ? JSON.stringify(next.flag) : null, next.updatedAt, next.id,
+  db.prepare('UPDATE threads SET title = ?, status = ?, reported = ?, nothing_new = ?, archived_at = ?, held = ?, told = ?, read_to = ?, flag = ?, approvals = ?, updated_at = ? WHERE id = ?').run(
+    next.title, next.status, next.reported ? 1 : 0, next.nothingNew ? 1 : 0, next.archivedAt, next.held ? 1 : 0, next.told ?? 0, next.readTo ?? 0, next.flag ? JSON.stringify(next.flag) : null,
+    next.approvals?.length ? JSON.stringify(next.approvals) : null, next.updatedAt, next.id,
   )
   emit({ type: 'thread.upsert', thread: next, seq: changed(next.id) })
   return next

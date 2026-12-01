@@ -5,12 +5,13 @@ import { ActionSheetIOS, ActivityIndicator, Alert, AppState, Keyboard, KeyboardA
 import { LegendList, type LegendListRef } from '@legendapp/list/react-native'
 import { Stack, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import type { Attachment, Bot, BotRef, CallLine, Item, Thread } from '@openkumi/shared'
+import type { Attachment, Bot, BotRef, CallLine, Item, Said, Thread } from '@openkumi/shared'
 import { useBotId } from '@openkumi/client/bots'
 import { note } from '@openkumi/client/telemetry'
 import { MAX, addFiles, ready, removeFile, sent, usePending } from '@openkumi/client/attachments'
 import { clearFlag, markRead, unread } from '@openkumi/client/attention'
 import { askedIn, openQuestions } from '@openkumi/client/questions'
+import { openApprovals } from '@openkumi/client/approvals'
 import { moment, runBrief } from '@openkumi/client/automations'
 import { useDictation } from '@openkumi/client/dictation'
 import { bothEnds, canTakeBack, fromWhom, letGo, sendNow, takeBack, useWaiting, waitingText } from '@openkumi/client/queue'
@@ -30,6 +31,7 @@ import { ListeningBar, MicButton, listener, useDictationChecks } from '../../src
 import { ModelChip } from '../../src/ModelChip'
 import { PageSheet, PageView, Sheet } from '../../src/PageView'
 import { Asked, Questions } from '../../src/Questions'
+import { Answered, Approvals } from '../../src/Approvals'
 import { useTextScale } from '../../src/prefs'
 import { ScreenTitle } from '../../src/ScreenTitle'
 import { PILL_ROOM, SyncNote } from '../../src/SyncNote'
@@ -61,6 +63,8 @@ type Row =
   | { key: string; kind: 'asked'; questions: string[] }
   /** The bot asked for a secret: its owner types it here while the bot waits, and reads afterwards what became of it. */
   | { key: string; kind: 'secret'; ask: SecretAsk }
+  /** The owner's answer to something the bot asked them to allow, in a line. */
+  | { key: string; kind: 'answered'; said: NonNullable<Said['approval']> }
   /** A message between bots: one that came from another bot (`from`), or one this bot sent (`to`). */
   | { key: string; kind: 'between'; from?: string; to?: BotRef; text: string; replyWanted: boolean; messageKey?: string; attachments?: Attachment[]; threadId?: string }
 
@@ -88,6 +92,7 @@ function rows(items: Item[], running: boolean): Row[] {
     const key = String(item.id)
     const report = d.type === 'message' && d.role === 'user' && (d.source === 'subagent' || d.source === 'automation') ? parseReport(d.text) : null
     if (report) out.push({ key, kind: 'report', report, at: item.createdAt })
+    else if (d.type === 'message' && d.role === 'user' && d.approval) out.push({ key, kind: 'answered', said: d.approval })
     else if (d.type === 'message' && d.role === 'user' && d.source === 'bot') out.push({ key, kind: 'between', from: d.bot?.name ?? 'another bot', text: d.text, replyWanted: !!d.replyWanted, messageKey: d.key, attachments: d.attachments, threadId: item.threadId })
     else if (d.type === 'message') out.push(d.role === 'assistant' ? { key, kind: 'bot', text: d.text } : d.source === 'user' ? { key, kind: 'user', text: d.text, attachments: d.attachments, threadId: item.threadId, onCall: d.via === 'call' } : { key, kind: 'notice', text: `${FROM[d.source as keyof typeof FROM]}: ${d.source === 'trigger' ? brief(d.text) : d.text}` })
     else if (d.type === 'sent') out.push({ key, kind: 'between', to: d.to, text: d.text, replyWanted: d.replyWanted, messageKey: d.key, attachments: d.attachments, threadId: d.threadId })
@@ -436,6 +441,7 @@ const Line = memo(function Line({ row, theme, scale }: { row: Row; theme: Theme;
   if (row.kind === 'call') return <CallCard row={row} theme={theme} scale={scale} />
   if (row.kind === 'asked') return <Asked questions={row.questions} theme={theme} scale={scale} />
   if (row.kind === 'secret') return <SecretCard row={row} theme={theme} scale={scale} />
+  if (row.kind === 'answered') return <Answered said={row.said} theme={theme} scale={scale} />
   return <Text style={[styles.notice, { color: row.error ? theme.err : theme.faint }]}>{row.text}</Text>
 })
 
@@ -718,7 +724,9 @@ export default function Chat() {
       <View style={[styles.dock, { paddingBottom: keyboard ? 8 : Math.max(insets.bottom, 10) }]}>
         {/* What the bot asked, to answer by choosing; or only what it said it cannot go on without. Either stays until its owner writes, or clears it here. */}
         {bot && thread && openQuestions(thread).length > 0 && <Questions bot={bot} thread={thread} connected={connected} keyboard={keyboard} onError={setError} />}
-        {bot && thread?.flag?.kind === 'answer' && !thread.parentId && !thread.archivedAt && !openQuestions(thread).length && (
+        {/* What the bot waits for the owner's yes to: one card at a time, until nothing waits. */}
+        {bot && thread && openApprovals(thread).length > 0 && <Approvals bot={bot} thread={thread} connected={connected} keyboard={keyboard} onError={setError} />}
+        {bot && thread?.flag?.kind === 'answer' && !thread.flag.approval && !thread.parentId && !thread.archivedAt && !openQuestions(thread).length && (
           <View style={[styles.needsYou, { backgroundColor: theme.runTint }]}>
             <Text style={{ flex: 1, color: theme.text, fontSize: 13.5 * scale, lineHeight: 18 * scale }}>
               <Text style={{ fontWeight: '600' }}>{bot.name} needs you: </Text>

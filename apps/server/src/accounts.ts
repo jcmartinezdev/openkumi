@@ -1,0 +1,126 @@
+// The accounts of the superpowers that are activated with a password the owner makes for them (an
+// Apple app-specific password), rather than with a sign-in page. Each bot keeps its own, in its
+// private folder, where the bot cannot read it, and the password is encrypted with the vault's key
+// (vault.ts): a copy of the folder alone does not give it away. No tool ever hands it to a bot.
+import fs from 'node:fs'
+import path from 'node:path'
+import { privateDir } from './config.ts'
+import * as vault from './vault.ts'
+
+interface Kept {
+  account: string
+  password: vault.Sealed
+  /** Whether the superpower was active when this was kept: one kept while it was being activated is thrown away if that is given up. */
+  active?: boolean
+  /** Mails sent without asking, on which day (for the daily limit). */
+  sent?: { day: string; count: number }
+}
+
+const fileOf = (botId: string, id: string) => path.join(privateDir(botId), 'superpowers', `${id}.account.json`)
+/** What the password is sealed as: one bot's, for one superpower, so it cannot be put in another's place. */
+const about = (botId: string, id: string) => `superpower account:${botId}:${id}`
+
+function load(botId: string, id: string): Kept | null {
+  try {
+    const kept = JSON.parse(fs.readFileSync(fileOf(botId, id), 'utf8'))
+    return typeof kept?.account === 'string' && kept.password ? kept : null
+  } catch {
+    return null
+  }
+}
+
+function write(botId: string, id: string, kept: Kept) {
+  const file = fileOf(botId, id)
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, JSON.stringify(kept, null, 2), { mode: 0o600 })
+  fs.chmodSync(file, 0o600)
+}
+
+/** Keeps the account and password a bot uses for a superpower, in place of any it had. */
+export function keep(botId: string, id: string, account: string, password: string, active: boolean) {
+  write(botId, id, { account, password: vault.seal(password, about(botId, id)), active, sent: load(botId, id)?.sent })
+}
+
+/** The superpower became active with the account that was kept for it. */
+export function activated(botId: string, id: string) {
+  const kept = load(botId, id)
+  if (kept && !kept.active) write(botId, id, { ...kept, active: true })
+}
+
+/** The account a bot uses for a superpower, without its password, or null when it has none. */
+export const accountOf = (botId: string, id: string): string | null => load(botId, id)?.account ?? null
+
+/** Whether one was kept while the superpower was being activated, and so goes if that is given up. */
+export const pending = (botId: string, id: string) => load(botId, id)?.active === false
+
+/** The account and its password, for OpenKumi to sign in with. Throws when there is none, or it cannot be read. */
+export function credentials(botId: string, id: string): { account: string; password: string } {
+  const kept = load(botId, id)
+  if (!kept) throw new Error('There is no account for this superpower. The user activates it again, under Superpowers in your settings.')
+  return { account: kept.account, password: vault.open(kept.password, about(botId, id)) }
+}
+
+/** Forgets a bot's account for a superpower. */
+export function forget(botId: string, id: string) {
+  fs.rmSync(fileOf(botId, id), { force: true })
+}
+
+const today = () => new Date().toLocaleDateString('en-CA')
+
+/** How many mails the bot sent today without asking. */
+export const sentToday = (botId: string, id: string) => {
+  const sent = load(botId, id)?.sent
+  return sent?.day === today() ? sent.count : 0
+}
+
+/**
+ * Takes one of today's places for a mail sent without asking, when one is left under `limit`.
+ * Done at once, with nothing in between, so mails sent together cannot all take the last place.
+ */
+export function takeSend(botId: string, id: string, limit: number): string | false {
+  const kept = load(botId, id)
+  const count = sentToday(botId, id)
+  if (!kept || count >= limit) return false
+  const day = today()
+  write(botId, id, { ...kept, sent: { day, count: count + 1 } })
+  return day
+}
+
+/** A mail that took a place on `day` did not go after all: the place is given back, if that day is still today. */
+export function giveBackSend(botId: string, id: string, day: string) {
+  const kept = load(botId, id)
+  const count = sentToday(botId, id)
+  if (kept && day === today() && count > 0) write(botId, id, { ...kept, sent: { day, count: count - 1 } })
+}
+
+/**
+ * A bot's accounts, sealed again for the id the bot is moving to (move.ts), as its vault is: each
+ * password is sealed to the bot's id. Read before the folder moves, so that one that cannot be
+ * opened stops the move first. `write` puts them in the folder once it is under the new id, and
+ * `undo` puts back what was there.
+ */
+export function resealed(from: string, to: string): { write: () => void; undo: () => void } {
+  const dir = path.join(privateDir(from), 'superpowers')
+  const ids = fs.existsSync(dir) ? fs.readdirSync(dir).filter((name) => name.endsWith('.account.json')).map((name) => name.slice(0, -'.account.json'.length)) : []
+  const before = ids.flatMap((id) => {
+    const kept = load(from, id)
+    return kept ? [{ id, kept }] : []
+  })
+  const after = before.map(({ id, kept }) => {
+    let password: string
+    try {
+      password = vault.open(kept.password, about(from, id))
+    } catch (e) {
+      throw new Error(`The bot’s superpower accounts are sealed to its id, and each has to be opened to seal it to the new one. The one for ${id} could not be: ${(e as Error).message} Or deactivate that superpower first.`)
+    }
+    return { id, kept: { ...kept, password: vault.seal(password, about(to, id)) } }
+  })
+  return {
+    write: () => {
+      for (const { id, kept } of after) write(to, id, kept)
+    },
+    undo: () => {
+      for (const { id, kept } of before) write(to, id, kept)
+    },
+  }
+}

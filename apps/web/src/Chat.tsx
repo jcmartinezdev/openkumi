@@ -4,6 +4,7 @@ import { note } from '@openkumi/client/telemetry'
 import { MAX, addFiles, ready, removeFile, sent, usePending } from '@openkumi/client/attachments'
 import { clearFlag, markRead, unread } from '@openkumi/client/attention'
 import { askedIn, openQuestions } from '@openkumi/client/questions'
+import { openApprovals } from '@openkumi/client/approvals'
 import { runBrief } from '@openkumi/client/automations'
 import { useDictation } from '@openkumi/client/dictation'
 import { SentFiles, Tray, picked } from './Attachments'
@@ -17,6 +18,7 @@ import { ModelPicker } from './ModelPicker'
 import { PageFrame, PageViewer } from './PageFrame'
 import { usePrefs } from './prefs'
 import { Asked, Questions } from './Questions'
+import { Answered, Approvals } from './Approvals'
 import { StatusDot } from './Sidebar'
 import { bothEnds, canTakeBack, fromWhom, letGo, sendNow, takeBack, useWaiting, waitingText } from '@openkumi/client/queue'
 import { parseReport, reportWord } from '@openkumi/client/reports'
@@ -387,6 +389,8 @@ function Items({ items, running, openFile, name }: { items: Item[]; running: boo
           </div>,
         )
       }
+      // The owner's answer to something the bot asked them to allow: a line, not their own words.
+      else if (data.approval) blocks.push(<Answered key={id} id={id} said={data.approval} />)
       else if (data.source === 'bot') blocks.push(<BotMessage key={id} id={id} from={data.bot?.name ?? 'another bot'} text={data.text} replyWanted={!!data.replyWanted} messageKey={data.key} files={data.attachments} keptIn={threadId} />)
       else if (data.source === 'subagent' || data.source === 'automation') blocks.push(<Report key={id} id={id} text={data.text} />)
       else if (data.source === 'parent') blocks.push(<div key={id} className="msg task"><div className="eyebrow">Task</div>{data.text}</div>)
@@ -816,7 +820,9 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
           <>
           {/* What the bot asked, to answer by choosing; or only what it said it cannot go on without. Either stays until its owner writes, or clears it here. */}
           {main && thread && openQuestions(thread).length > 0 && <Questions bot={bot} thread={thread} connected={connected} setError={setError} />}
-          {main && thread?.flag?.kind === 'answer' && !openQuestions(thread).length && (
+          {/* What the bot waits for the owner's yes to: one card at a time, until nothing waits. */}
+          {main && thread && openApprovals(thread).length > 0 && <Approvals bot={bot} thread={thread} connected={connected} setError={setError} />}
+          {main && thread?.flag?.kind === 'answer' && !openQuestions(thread).length && !thread.flag.approval && (
             <div className="needs-you" role="status">
               <span className="grow"><strong>{bot.name} needs you:</strong> {thread.flag.reason}</span>
               <button title="Clear this without answering" onClick={() => clearFlag(thread.id).catch((e) => setError(e.message))}>Clear</button>

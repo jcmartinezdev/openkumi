@@ -125,7 +125,155 @@ export interface Superpower {
   onFor: string[]
   /** Its app can call OpenKumi when something happens there (a webhook): what it can call about, and how the owner sets that up in the app. */
   hooks: { events: { id: string; name: string }[]; setup: string[] } | null
+  /**
+   * What it lets a bot do that the owner decides about, one choice each: on its own, only once
+   * they said yes, or never. Empty when there is nothing to decide. Missing from older servers.
+   */
+  actions?: SuperpowerAction[]
+  /** It is activated with an account and a password made for it (an app-specific password), not with a sign-in page. Missing from older servers. */
+  password?: PasswordSignIn | null
+  /** It works in a service OpenKumi itself speaks to, and has settings of its own beyond its actions (see PowerSettings). Missing from older servers. */
+  builtin?: 'calendar' | 'mail' | null
 }
+
+/** How far a bot may go with one of a superpower's actions: by itself, only once its owner said yes, or not at all. */
+export type Allowance = 'own' | 'ask' | 'never'
+
+/** One thing a superpower lets a bot do, which its owner allows, has it ask about, or forbids. */
+export interface SuperpowerAction {
+  id: string
+  /** What it is, as the owner reads it ("Delete events"). */
+  name: string
+  /** More about it, in a line, or empty. */
+  about: string
+  default: Allowance
+}
+
+/** How the owner activates a superpower that takes an account and an app-specific password. */
+export interface PasswordSignIn {
+  /** What the account is called there ("Apple Account"). */
+  account: string
+  /** An example of one ("you@icloud.com"). */
+  placeholder: string
+  /** What the password is called there ("App-specific password"). */
+  password: string
+  /** What the owner does to make one, a step each. "{name}" stands for the name to give it. */
+  steps: string[]
+  /** The name to give the password, "{bot}" standing for the bot's name. */
+  name: string
+  /** Where the owner makes it. */
+  link: { label: string; url: string }
+  /** What the owner should know before giving it, such as that it opens more than this superpower uses. */
+  warning: string
+}
+
+/** One of an account's calendars, and what a bot may do with it. */
+export interface CalendarChoice {
+  id: string
+  name: string
+  color: string
+  /** The service lets nobody change it, such as a subscription. */
+  readOnly: boolean
+  sees: boolean
+  changes: boolean
+}
+
+/** One of a mailbox's folders, and whether a bot reads it. */
+export interface FolderChoice {
+  path: string
+  name: string
+  /** What the folder is for, when the mail service says. */
+  use?: string
+  reads: boolean
+}
+
+/**
+ * How a bot may use one of its superpowers, as its owner set it. `actions` is for every superpower
+ * that has any; the rest is for the superpowers OpenKumi speaks to itself (Superpower.builtin).
+ */
+export interface PowerSettings {
+  /** Each action's choice, by its id. One that is missing has its default. */
+  actions: Record<string, Allowance>
+  /** A calendar: the account's calendars and what the bot may do with each. */
+  calendars?: CalendarChoice[]
+  /** A calendar: where an event goes when no calendar is named, by id. */
+  newEventsTo?: string
+  /** A calendar: the bot sees only when the owner is busy, nothing about what. */
+  busyOnly?: boolean
+  /** Mail: what happens to a mail the bot writes: left as a draft, sent once the owner says yes, or sent by the bot. */
+  sending?: 'drafts' | 'ask' | 'own'
+  /** Mail: who the bot may write to without asking, when it sends on its own. The owner's own addresses always count. */
+  sendTo?: string[]
+  /** Mail: a mail to anyone else, when the bot sends on its own: asked about, or left as a draft. */
+  otherwise?: 'ask' | 'drafts'
+  /** Mail: the most mails a day the bot sends without asking. */
+  dailyLimit?: number
+  /** Mail: the address it sends from. */
+  sendAs?: string
+  /** Mail: the line added at the end of each mail it writes, or empty for none. */
+  signature?: string
+  /** Mail: the mailbox's folders, and which the bot reads. */
+  folders?: FolderChoice[]
+  /** Mail: how many days back the bot reads, 0 for all. */
+  days?: number
+  /** Mail: the bot may open what is attached to a mail and keep a copy. */
+  files?: boolean
+  /** Mail: the addresses the account sends from, as last found in its Sent folder, most used first. */
+  sendsAs?: { name: string; address: string }[]
+}
+
+/** A superpower's settings for one bot, with who it is signed in as and what there is to choose from. */
+export interface PowerSettingsView {
+  settings: PowerSettings
+  /** The account it is signed in as, for one that takes a password; null when there is none. */
+  account: string | null
+  /** Mail: the addresses the account sends from. */
+  sendsAs?: { name: string; address: string }[]
+}
+
+/**
+ * Something a bot wants to do that its owner said it has to ask about first: it waits on the bot's
+ * conversation (Thread.approvals), shown over the composer, until the owner answers. Nothing is
+ * done until then. What they answer reaches the bot as a message.
+ */
+export interface Approval {
+  id: string
+  /** The superpower it is part of. */
+  power: string
+  powerName: string
+  /** The tool the bot called, and what it called it with. */
+  tool: string
+  args: Record<string, unknown>
+  /** What it is, in a line, as it was worked out when asked: what is done once the owner says yes has to be the same. */
+  what?: string
+  /** What it would do, exactly, as a digest: what is done once the owner says yes has to come out the same. */
+  key?: string
+  card: ApprovalCard
+  at: number
+  /** Asked from elsewhere than the conversation, such as a run of an automation: where, in a few words. */
+  from?: string
+}
+
+/** What the owner is shown of what a bot wants to do, by what it is. */
+export type ApprovalCard = { question: string; why: string } & (
+  | { kind: 'mail'; from: string; to: string[]; cc: string[]; bcc: string[]; subject: string; body: string }
+  | { kind: 'event'; calendar: string; before?: EventCard; after?: EventCard }
+  | { kind: 'call'; lines: { label: string; value: string }[] }
+)
+
+/** An event as an approval shows it. */
+export interface EventCard {
+  title: string
+  /** When, in words ("Thu 3 Dec · 13:20–14:00"). */
+  when: string
+  where?: string
+  people?: string[]
+  /** What else is set or changed, a line each ("Notes: …", "Alerts: 15 min before"). */
+  details?: string[]
+}
+
+/** How the owner answered an approval: did it, left a mail as a draft instead, said no, or said yes and it failed. */
+export type ApprovalAnswer = 'allowed' | 'drafted' | 'declined' | 'failed'
 
 /**
  * A webhook: the way one bot's app (a superpower) calls OpenKumi the moment something happens
@@ -264,6 +412,8 @@ export interface Flag {
    * owner, which clears it like anything they write. Missing when the bot only said it needs them.
    */
   questions?: Question[]
+  /** Raised for something the bot waits for the owner's yes to (Thread.approvals): its id. It goes once nothing waits any more. */
+  approval?: string
   /** The last thing the bot had said when it raised it (see Thread.told). */
   item: number
   at: number
@@ -357,6 +507,8 @@ export interface Thread {
   readTo?: number
   /** A bot's conversation: what the bot raised to reach its owner, until that is dealt with. */
   flag?: Flag | null
+  /** A bot's conversation: what the bot wants to do and waits for its owner's yes to, oldest first. Missing from older servers. */
+  approvals?: Approval[]
   /**
    * How often something that was already in the thread was rewritten (a secret taken out of it).
    * An app that holds items of the thread from before a rewrite fetches them afresh. Missing from older servers.
@@ -397,6 +549,11 @@ export interface Said {
   via?: 'call'
   /** Said on a call: what was said on the call just before, for the bot to understand the request. Not shown as part of the message. */
   before?: string
+  /**
+   * The owner's answer to something the bot asked them to allow (an Approval): the text tells the
+   * bot, and the apps show this instead, in a line.
+   */
+  approval?: { answer: ApprovalAnswer; /** What it was, in a line ("Move “Physio” to Fri 4 Dec, 09:00"). */ what: string; powerName: string; /** What came of it, when it was done or failed. */ outcome?: string }
 }
 
 /** One thing said on a call, by the owner or by the bot's voice. */
@@ -897,6 +1054,8 @@ export type ServerEvent =
   /** The superpower catalog changed, for an app that connected with `without=superpowers`: one that shows it fetches it again. */
   | { type: 'superpowers.changed' }
   | { type: 'superpower.status'; botId: string; id: string; status: SuperpowerStatus | null }
+  /** The owner changed how a bot may use one of its superpowers: an app showing those settings fetches them again. */
+  | { type: 'superpower.settings'; botId: string; id: string }
   | { type: 'files.changed'; botId: string }
   /** A bot's secrets changed: one was added, replaced or removed. */
   | { type: 'secrets.changed'; botId: string }

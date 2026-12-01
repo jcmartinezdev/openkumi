@@ -3,7 +3,7 @@
 // a bot can do with it, what it gives a bot (the skill to read, the app's tools, a webhook), and its
 // own page, its README. Once the main button scrolls away, the bar repeats it.
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import * as Haptics from 'expo-haptics'
@@ -56,8 +56,16 @@ export default function SuperpowerScreen() {
   if (!bot || !power) return null
 
   const on = bot.superpowers.includes(power.id)
+  // One activated with an app-specific password, and its settings, are done in the desktop app, where the password is typed in once.
+  const onComputer = (again: boolean) =>
+    Alert.alert(
+      again ? `A new password for ${power.name}` : `Activate ${power.name} on your computer`,
+      `${power.name} takes an app-specific password from Apple. In the OpenKumi app on your computer, open ${bot.name}’s settings, then Superpowers, then ${power.name}${again ? ', and replace its password there' : ''}. What ${bot.name} may do with it is set there too.`,
+    )
   const signIn = (again = false, change = false) =>
-    router.push({ pathname: '/superpowers/[botId]/[id]/sign-in', params: { botId: bot.id, id: power.id, ...(again ? { again: '1' } : {}), ...(change ? { change: '1' } : {}) } })
+    power.password
+      ? onComputer(again)
+      : router.push({ pathname: '/superpowers/[botId]/[id]/sign-in', params: { botId: bot.id, id: power.id, ...(again ? { again: '1' } : {}), ...(change ? { change: '1' } : {}) } })
   const main: Main | null = !on
     ? attempt.busy === 'activating' || attempt.busy === 'signing-in'
       ? { label: attempt.busy === 'signing-in' ? 'Signing in…' : 'Activating…', short: '', run: () => {}, busy: true }

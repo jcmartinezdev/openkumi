@@ -21,7 +21,9 @@ import { homeAddresses, served, tailscaleAddresses } from './network.ts'
 import { announceProviders, callsInfo, getProvider, providerInfos, refreshProviders } from './providers/index.ts'
 import * as secrets from './secrets.ts'
 import { DEFAULTS, onSettingsChange, settings, updateSettings } from './settings.ts'
-import { announceSuperpowers, enabledSuperpowers, listSuperpowers, setSuperpower, superpowerCategories, superpowerFile } from './superpowers.ts'
+import { announceSuperpowers, enabledSuperpowers, listSuperpowers, passwordOf, setSuperpower, superpowerCategories, superpowerFile, superpowerName } from './superpowers.ts'
+import * as approvals from './approvals.ts'
+import * as builtin from './builtin.ts'
 import * as automations from './automations.ts'
 import * as calls from './calls.ts'
 import * as hooks from './hooks.ts'
@@ -292,7 +294,30 @@ route('POST', '/api/bots/:id/superpowers/check', ([id]) => mcp.checkServices(nee
 // For a service the owner runs themselves, `address` says where it is.
 route('POST', '/api/bots/:id/superpowers/:power/login', ([id, power], body) => {
   const bot = needBot(id)
+  if (passwordOf(power)) fail(400, `${superpowerName(power)} is activated with an app-specific password. Update OpenKumi on this device to activate it.`)
   return mcp.login(bot.id, power, bot.headless, body.via === 'app' ? 'app' : 'bot', typeof body.address === 'string' ? body.address : undefined).catch((e) => fail(400, e.message))
+})
+// A superpower activated with an app-specific password: the owner gives the account and password,
+// which are tried and kept, and is shown what the account has to choose from before it is active.
+route('POST', '/api/bots/:id/superpowers/:power/password', async ([id, power], body) => {
+  const bot = needBot(id)
+  const view = await builtin.givePassword(bot.id, power, body).catch((e) => fail(400, e.message))
+  // A password that replaces one that was turned down is tried again at once, so the app stops asking for a new one.
+  if (getBot(bot.id)?.superpowers.includes(power)) mcp.recheck(bot.id, power)
+  return view
+})
+route('DELETE', '/api/bots/:id/superpowers/:power/password', ([id, power]) => builtin.giveUp(needBot(id).id, power))
+// How a bot may use one of its superpowers: each action on its own, only once the owner says yes,
+// or never, and what else the superpower has to set. `fresh` looks again at the account first.
+route('GET', '/api/bots/:id/superpowers/:power/settings', ([id, power], _, { url }) => builtin.view(needBot(id).id, power, url.searchParams.has('fresh')).catch((e) => fail(400, e.message)))
+route('PATCH', '/api/bots/:id/superpowers/:power/settings', ([id, power], body) => {
+  const bot = needBot(id)
+  try {
+    builtin.changeSettings(bot.id, power, body ?? {})
+  } catch (e: any) {
+    fail(400, e.message)
+  }
+  return builtin.view(bot.id, power)
 })
 route('DELETE', '/api/bots/:id/superpowers/:power/login', ([id, power]) => mcp.cancelLogin(needBot(id).id, power))
 route('POST', '/api/superpowers/return', (_, body) => mcp.finishAppSignIn(String(body.url ?? '')).catch((e) => fail(400, e.message)))
@@ -500,6 +525,8 @@ route('POST', '/api/threads/:id/seen', ([id], body) => {
   agent.seen(needThread(id), upTo)
 })
 route('DELETE', '/api/threads/:id/flag', ([id]) => agent.unflag(needThread(id)))
+// The owner answers something a bot waits for their yes to: "allow", "draft" (a mail kept as a draft instead) or "decline".
+route('POST', '/api/threads/:id/approvals/:approval', ([id, approval], body) => approvals.answer(needThread(id).id, approval, body ?? {}).catch((e) => fail(409, e.message)))
 route('POST', '/api/threads/:id/stop', ([id]) => agent.stop(needThread(id).id))
 route('DELETE', '/api/threads/:id', ([id]) => {
   agent.stop(needThread(id).id)

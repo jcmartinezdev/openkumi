@@ -1,0 +1,94 @@
+// What a bot waits for its owner's yes to, and how the owner lets it use its superpowers, as both
+// apps show them. An action the owner set to "Ask me first" stands on the bot's conversation
+// (Thread.approvals) with its "Needs you" mark, so every device shows the same card over its
+// composer, and answering on one closes it on the others. The answer reaches the bot as a message,
+// which the conversation shows in a line (Said.approval).
+import { useEffect, useState } from 'react'
+import type { Allowance, Approval, ApprovalAnswer, PowerSettings, PowerSettingsView, Said, Thread } from '@openkumi/shared'
+import { api, useStore } from './store'
+
+const NONE: Approval[] = []
+
+/** What waits for the owner's yes in a conversation: none in a subagent's thread, or one that was set aside. */
+export const openApprovals = (thread: Thread | undefined): Approval[] => (thread && !thread.parentId && !thread.archivedAt && thread.approvals?.length ? thread.approvals : NONE)
+
+/** The owner answers: does it ("allow"), keeps a mail as a draft instead ("draft"), or says no ("decline"). `edit` is a mail as they changed it. */
+export const answerApproval = (thread: Thread, approval: Approval, answer: 'allow' | 'draft' | 'decline', edit?: { subject?: string; body?: string }) =>
+  api<{ answer: ApprovalAnswer; outcome: string }>('POST', `/api/threads/${encodeURIComponent(thread.id)}/approvals/${encodeURIComponent(approval.id)}`, { answer, ...(edit ? { edit } : {}) })
+
+/** How an answer reads in the conversation, after what it was: "you allowed it", "you said no". */
+export function answered(said: NonNullable<Said['approval']>): string {
+  if (said.answer === 'allowed') return 'you allowed it'
+  if (said.answer === 'drafted') return 'kept as a draft'
+  if (said.answer === 'declined') return 'you said no'
+  return 'you allowed it, but it failed'
+}
+
+/** The three choices of an action, as the owner reads them. */
+export const ALLOWANCES: readonly (readonly [Allowance, string])[] = [
+  ['own', 'On its own'],
+  ['ask', 'Ask me first'],
+  ['never', 'Never'],
+]
+
+/** The three ways a mail the bot writes can go. */
+export const SENDING: readonly { id: NonNullable<PowerSettings['sending']>; name: string; about: (bot: string) => string }[] = [
+  { id: 'drafts', name: 'Drafts only', about: (bot) => `${bot} writes the mail and leaves it in your Drafts folder. You read it and send it yourself, from Mail.` },
+  { id: 'ask', name: 'Ask me each time', about: (bot) => `${bot} shows you the mail on a card. It goes when you press Send, here or on your phone.` },
+  { id: 'own', name: 'Send on its own', about: (bot) => `${bot} sends without asking, to the people you list. Mail to anyone else follows the choice under the list.` },
+]
+
+const settingsPath = (botId: string, power: string) => `/api/bots/${encodeURIComponent(botId)}/superpowers/${encodeURIComponent(power)}/settings`
+
+/**
+ * A superpower's settings for a bot, fetched again whenever they change on any device. `fresh`
+ * has the server look again at what the account has (its calendars, its folders) when it is first fetched.
+ */
+export function usePowerSettings(botId: string, power: string, fresh = false): {
+  view: PowerSettingsView | null
+  error: string
+  change: (patch: Record<string, unknown>) => Promise<void>
+} {
+  const version = useStore((s) => s.powerSettingsVersion[`${botId}/${power}`] ?? 0)
+  const connected = useStore((s) => s.connected)
+  const [fetched, setFetched] = useState<{ key: string; view: PowerSettingsView } | null>(null)
+  const [error, setError] = useState('')
+  const key = `${botId}/${power}`
+  const [looked, setLooked] = useState('')
+  useEffect(() => {
+    if (!connected) return
+    let current = true
+    const look = fresh && looked !== key
+    api<PowerSettingsView>('GET', `${settingsPath(botId, power)}${look ? '?fresh' : ''}`).then(
+      (view) => current && (setError(''), setFetched({ key, view }), look && setLooked(key)),
+      (e: Error) => current && setError(e.message),
+    )
+    return () => {
+      current = false
+    }
+  }, [botId, power, version, connected])
+  const change = async (patch: Record<string, unknown>) => {
+    setError('')
+    try {
+      const view = await api<PowerSettingsView>('PATCH', settingsPath(botId, power), patch)
+      setFetched({ key, view })
+    } catch (e: any) {
+      setError(e.message)
+      throw e
+    }
+  }
+  return { view: fetched?.key === key ? fetched.view : null, error, change }
+}
+
+/** Gives a bot's account and app-specific password for a superpower: tried, kept, and what the account has to choose from comes back. */
+export const givePassword = (botId: string, power: string, account: string, password: string) =>
+  api<PowerSettingsView>('POST', `/api/bots/${encodeURIComponent(botId)}/superpowers/${encodeURIComponent(power)}/password`, { account, password })
+
+/** Activating was given up: an account kept for it goes. */
+export const giveUpPassword = (botId: string, power: string) => api('DELETE', `/api/bots/${encodeURIComponent(botId)}/superpowers/${encodeURIComponent(power)}/password`)
+
+/** Changes a superpower's settings for a bot, outside a page that shows them. */
+export const changePowerSettings = (botId: string, power: string, patch: Record<string, unknown>) => api<PowerSettingsView>('PATCH', settingsPath(botId, power), patch)
+
+/** The name a superpower's password is to be given at the service: its pattern with the bot's name in it. */
+export const passwordName = (pattern: string, bot: string) => pattern.replace('{bot}', bot)

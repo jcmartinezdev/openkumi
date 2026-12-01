@@ -30,6 +30,8 @@ export interface State extends AppState {
   filesVersion: Record<string, number>
   /** Counts changes to each bot's secrets, the same way. */
   secretsVersion: Record<string, number>
+  /** How often the owner's settings for a bot's superpower changed, by "<bot>/<superpower>": a page showing them fetches them again. */
+  powerSettingsVersion: Record<string, number>
   connected: boolean
   loaded: boolean
   /** The connection is back, and what changed while it was away is being asked for: what is shown may be behind until it comes. */
@@ -78,6 +80,7 @@ const EMPTY: State = {
   partial: {},
   filesVersion: {},
   secretsVersion: {},
+  powerSettingsVersion: {},
   connected: false,
   loaded: false,
   syncing: false,
@@ -328,6 +331,10 @@ function handle(ev: ServerEvent) {
       return set({ filesVersion: { ...state.filesVersion, [ev.botId]: (state.filesVersion[ev.botId] ?? 0) + 1 } })
     case 'secrets.changed':
       return set({ secretsVersion: { ...state.secretsVersion, [ev.botId]: (state.secretsVersion[ev.botId] ?? 0) + 1 } })
+    case 'superpower.settings': {
+      const key = `${ev.botId}/${ev.id}`
+      return set({ powerSettingsVersion: { ...state.powerSettingsVersion, [key]: (state.powerSettingsVersion[key] ?? 0) + 1 } })
+    }
     case 'browser.state':
       return set({ browsers: { ...state.browsers, [ev.botId]: ev.state } })
   }

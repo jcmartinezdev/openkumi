@@ -1045,7 +1045,7 @@ test('superpowers: one is switched on for one bot, which is told of it and reads
   // What ships, each with a page of its own saying what it does and what it gives a bot; then the one the tests bring.
   const all = await list()
   const shipped = [
-    'atlassian', 'attio', 'clickup', 'evernote', 'fathom', 'folk', 'granola', 'home-assistant', 'homey', 'jotform', 'klaviyo', 'linear', 'miro', 'notion',
+    'apple-calendar', 'atlassian', 'attio', 'clickup', 'evernote', 'fathom', 'folk', 'granola', 'home-assistant', 'homey', 'icloud-mail', 'jotform', 'klaviyo', 'linear', 'miro', 'notion',
     'otter', 'pandadoc', 'pocketsmith', 'posthog', 'readwise', 'sentry', 't3-code', 'tldv', 'todoist', 'typefully', 'webflow', 'wix',
   ]
   const knowHow = ['competitors', 'exchange-rates', 'game-night', 'holidays', 'landing-pages', 'launch', 'seo', 'social-posts', 'watch-a-page', 'weather']
@@ -1061,6 +1061,11 @@ test('superpowers: one is switched on for one bot, which is told of it and reads
   // Home Assistant is the owner's own, wherever they say it is: asked for when activating, and signed in to inside the bot's browser.
   const house = all['home-assistant']
   assert.deepEqual([house.service, house.botBrowserOnly, house.categories, house.address, notion.address], ['your Home Assistant', true, ['Home'], { ask: 'Where is your Home Assistant?', example: 'http://192.168.1.20:8123' }, null])
+  // Apple's two speak to iCloud through OpenKumi itself, and are activated with an app-specific password, not a sign-in page.
+  assert.deepEqual([all['apple-calendar'].service, all['apple-calendar'].builtin, !!all['apple-calendar'].password, all['icloud-mail'].service, all['icloud-mail'].builtin], ['caldav.icloud.com', 'calendar', true, 'imap.mail.me.com', 'mail'])
+  // What the owner decides about comes with each: Todoist's deleting waits for their yes unless they say otherwise.
+  assert.deepEqual(all.todoist.actions.map((a) => [a.id, a.default]), [['add', 'own'], ['complete', 'own'], ['change', 'own'], ['delete', 'ask']])
+  assert.deepEqual(notion.actions, [])
   for (const id of shipped) assert.ok(all[id].icon && all[id].tagline && all[id].about && all[id].can.length >= 3 && all[id].instructions && all[id].signIn, id)
   for (const id of knowHow) assert.ok(all[id].icon && all[id].tagline && all[id].about && all[id].can.length >= 3 && all[id].instructions && !all[id].signIn && !all[id].service, id)
 
