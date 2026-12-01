@@ -1945,9 +1945,12 @@ test('automations: made on their page, listed under their bot, run, and each run
   const [automation] = await ask(LOCAL_PORT, 'local-home', 'GET', '/api/automations')
   assert.deepEqual([automation.botId, automation.createdBy, automation.trigger], [helper.id, 'user', { kind: 'time', schedule: { type: 'daily', time: '07:30', days: [1, 3, 5] } }])
 
-  // The bot's settings have a tab of its own automations, counted on the tab, with the same line; New automation there is for that bot.
-  await win.evaluate((id) => (location.hash = `/settings/bots/${id}/automations`), helper.id)
+  // The bot's settings have a tab of its own automations, counted on the tab, with the same line, not a section of the Bot tab; New automation there is for that bot.
+  await win.evaluate((id) => (location.hash = `/settings/bots/${id}`), helper.id)
   const settings = win.locator('.set-view')
+  await settings.locator('.set-section h2', { hasText: 'Browser' }).waitFor()
+  assert.equal(await settings.locator('.set-section h2', { hasText: 'Automations' }).count(), 0)
+  await settings.getByRole('tab', { name: /^Automations/ }).click()
   await settings.locator('.tabbar .active', { hasText: 'Automations' }).waitFor()
   assert.match(await settings.locator('.tabbar .active').innerText(), /^Automations\s*1$/)
   assert.match(await settings.locator('.automation-row', { hasText: 'Morning brief' }).innerText(), /^Morning brief\s+Mon, Wed, Fri at 07:30\s+\S.+07:30\s+No runs yet$/)
