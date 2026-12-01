@@ -92,6 +92,7 @@ const bridge: DesktopBridge | null = initial && {
     searches.add(listener)
     return () => void searches.delete(listener)
   },
+  listenForSignIn: (expect) => ipcRenderer.invoke('desktop:listen-sign-in', expect),
   onSignIn(listener) {
     returns.add(listener)
     if (returned) {

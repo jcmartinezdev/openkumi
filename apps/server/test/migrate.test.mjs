@@ -179,7 +179,8 @@ test('skills, connections and plugins become superpowers: what a bot had that is
 
     for (const run of [1, 2]) {
       const state = await withServer(home, (get) => get('/api/state'))
-      assert.deepEqual(state.bots.map((b) => [b.id, b.superpowers]), [['one', ['linear', 'notion']], ['two', []]], `start ${run}`)
+      // Gmail is a superpower again: what a bot had of it stays on, and asks for its sign-in, as the others do.
+      assert.deepEqual(state.bots.map((b) => [b.id, b.superpowers]), [['one', ['gmail', 'linear', 'notion']], ['two', []]], `start ${run}`)
     }
     for (const gone of ['skills', 'mcp.json', 'plugins.json', 'private/mcp']) assert.ok(!fs.existsSync(path.join(one, gone)), gone)
     assert.ok(!fs.existsSync(path.join(two, 'superpowers.json')), 'a bot that had nothing gets nothing')

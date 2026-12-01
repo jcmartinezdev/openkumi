@@ -18,6 +18,7 @@ import path from 'node:path'
 import type { Allowance, PasswordSignIn, PowerSettings, Superpower, SuperpowerAction } from '@openkumi/shared'
 import * as accounts from './accounts.ts'
 import { announce } from './bots.ts'
+import * as google from './google/account.ts'
 import { HOME, ROOT, botDir, emit, privateDir, readSecrets, writeSecret } from './config.ts'
 import { remove as removeHook } from './hooks.ts'
 import * as mcp from './mcp.ts'
@@ -130,8 +131,12 @@ interface Manifest {
   actions?: (SuperpowerAction & { tools?: string[] })[]
   /** It is activated with an account and an app-specific password (see PasswordSignIn). */
   password?: PasswordSignIn
-  /** It works in a service OpenKumi speaks to itself, rather than over MCP: a calendar (CalDAV) at `url`, or a mailbox. */
-  builtin?: { kind: 'calendar'; url: string } | { kind: 'mail'; servers: 'icloud' }
+  /**
+   * It works in a service OpenKumi speaks to itself, with settings of its own: a calendar (CalDAV) at
+   * `url`, a mailbox, or a calendar or mailbox at Google, reached through Google's server for it
+   * (`google`, an address) once the owner signed the bot in with their Google Account for `scopes`.
+   */
+  builtin?: { kind: 'calendar'; url: string } | { kind: 'mail'; servers: 'icloud' } | { kind: 'calendar' | 'mail'; google: string; scopes: string[] }
 }
 
 /** The superpowers that ship with OpenKumi. Tests bring a set of their own. */
@@ -286,7 +291,17 @@ export function actionsOf(id: string): (SuperpowerAction & { tools: string[] })[
   if (!Array.isArray(listed)) return []
   return listed.flatMap((a) =>
     typeof a?.id === 'string' && typeof a.name === 'string'
-      ? [{ id: a.id, name: a.name, about: typeof a.about === 'string' ? a.about : '', default: ALLOWANCES.has(a.default) ? a.default : 'ask', tools: Array.isArray(a.tools) ? a.tools.map(String) : [] }]
+      ? [
+          {
+            id: a.id,
+            name: a.name,
+            about: typeof a.about === 'string' ? a.about : '',
+            // What the service asks its owner about every time can never be the bot's to do alone.
+            default: ALLOWANCES.has(a.default) && !(a.noOwn === true && a.default === 'own') ? a.default : 'ask',
+            ...(a.noOwn === true ? { noOwn: true } : {}),
+            tools: Array.isArray(a.tools) ? a.tools.map(String) : [],
+          },
+        ]
       : [],
   )
 }
@@ -300,15 +315,23 @@ export function passwordOf(id: string): PasswordSignIn | null {
 /** The service OpenKumi speaks to itself for a superpower, when it does. */
 export function builtinOf(id: string): Manifest['builtin'] | null {
   const b = manifest(id)?.builtin
-  if (b?.kind === 'calendar' && typeof b.url === 'string') return b
-  if (b?.kind === 'mail' && b.servers === 'icloud') return b
+  if (!b) return null
+  if ('google' in b) return (b.kind === 'calendar' || b.kind === 'mail') && typeof b.google === 'string' && URL.canParse(b.google) && Array.isArray(b.scopes) && b.scopes.every((s) => typeof s === 'string') ? b : null
+  if (b.kind === 'calendar' && typeof (b as { url?: unknown }).url === 'string') return b
+  if (b.kind === 'mail' && (b as { servers?: unknown }).servers === 'icloud') return b
   return null
+}
+
+/** Whether a superpower works in Google, and so is activated by signing in with a Google Account (google/account.ts). */
+export const worksInGoogle = (id: string) => {
+  const b = builtinOf(id)
+  return !!b && 'google' in b
 }
 
 /** A superpower that works in an app is active only once the bot is signed in to it: on a sign-in page, or with a password. */
 export const needsSignIn = (id: string) => {
   const service = serviceOf(id)
-  return !!(service?.url || service?.address || passwordOf(id))
+  return !!(service?.url || service?.address || passwordOf(id) || worksInGoogle(id))
 }
 
 /** A superpower's folder, for reading its instructions. */
@@ -319,7 +342,8 @@ export const superpowerDir = (id: string) => path.join(SUPERPOWERS, id)
 /** Where a service OpenKumi speaks to itself is, for display. */
 function builtinHost(id: string): string {
   const b = builtinOf(id)
-  if (b?.kind === 'calendar') return new URL(b.url).host
+  if (b && 'google' in b) return new URL(b.google).host
+  if (b?.kind === 'calendar') return new URL((b as { url: string }).url).host
   return b?.kind === 'mail' ? 'imap.mail.me.com' : ''
 }
 
@@ -424,6 +448,7 @@ export function listSuperpowers(): Superpower[] {
       actions: actionsOf(id).map(({ tools, ...action }) => action),
       password: passwordOf(id),
       builtin: builtinOf(id)?.kind ?? null,
+      signInWith: worksInGoogle(id) ? { name: 'Google', ready: !!google.client(), manage: google.MANAGE } : null,
     }
   }).sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
 }
@@ -433,8 +458,8 @@ export const announceSuperpowers = () => emit({ type: 'superpowers', superpowers
 export async function setSuperpower(botId: string, id: string, on: boolean) {
   const m = manifest(id)
   if (!m) throw new Error('No such superpower')
-  // One that takes a password is activated once its account is kept; one with a sign-in page, by signing in.
-  if (on && needsSignIn(id) && !(passwordOf(id) && accounts.accountOf(botId, id))) throw new Error(`${m.name} becomes active once the bot is signed in to it.`)
+  // One that takes a password, or a Google Account, is activated once its account is kept; one with a sign-in page, by signing in.
+  if (on && needsSignIn(id) && !((passwordOf(id) || worksInGoogle(id)) && accounts.accountOf(botId, id))) throw new Error(`${m.name} becomes active once the bot is signed in to it.`)
   const now = enabledSuperpowers(botId)
   if (on === now.includes(id)) return
   record(botId, on ? [...now, id] : now.filter((other) => other !== id))

@@ -134,6 +134,13 @@ export interface Superpower {
   password?: PasswordSignIn | null
   /** It works in a service OpenKumi itself speaks to, and has settings of its own beyond its actions (see PowerSettings). Missing from older servers. */
   builtin?: 'calendar' | 'mail' | null
+  /**
+   * It is activated by signing in with an account at the service's maker ("Google"), in the browser
+   * of the computer the owner is at, which comes back to the OpenKumi app there. `ready` is false in
+   * a build of OpenKumi that was not given what that sign-in needs; `manage` is where the owner takes
+   * OpenKumi's access away at the service. Missing from older servers.
+   */
+  signInWith?: { name: string; ready: boolean; manage: string } | null
 }
 
 /** How far a bot may go with one of a superpower's actions: by itself, only once its owner said yes, or not at all. */
@@ -147,6 +154,8 @@ export interface SuperpowerAction {
   /** More about it, in a line, or empty. */
   about: string
   default: Allowance
+  /** The service asks its owner every time, so a bot can never do it on its own. Missing from older servers. */
+  noOwn?: boolean
 }
 
 /** How the owner activates a superpower that takes an account and an app-specific password. */
@@ -220,6 +229,8 @@ export interface PowerSettings {
   files?: boolean
   /** Mail: the addresses the account sends from, as last found in its Sent folder, most used first. */
   sendsAs?: { name: string; address: string }[]
+  /** Mail: the owner's own signature, as they set it at the service, is added to what the bot sends (Gmail). */
+  ownSignature?: boolean
 }
 
 /** A superpower's settings for one bot, with who it is signed in as and what there is to choose from. */
@@ -229,6 +240,27 @@ export interface PowerSettingsView {
   account: string | null
   /** Mail: the addresses the account sends from. */
   sendsAs?: { name: string; address: string }[]
+  /**
+   * For a service that itself asks its owner before a bot reads what other people sent or made
+   * (Google): until when the owner's yes holds, or null when the service asks each time. Missing
+   * where the service does not ask.
+   */
+  reading?: { until: number | null }
+}
+
+/**
+ * What a service asks its owner itself before it lets a bot go on, in the service's own words and
+ * with its own choices, which are shown as it gives them (Google's "Allow once", "Always allow this tool").
+ */
+export interface ServiceQuestion {
+  /** Who asks ("Google"). */
+  by: string
+  /** What it asks, in a line. */
+  title: string
+  /** What it is about, as the service wrote it, in Markdown. */
+  message: string
+  /** Its choices, in its order. `no` marks the one that refuses. */
+  options: { id: string; name: string; no?: boolean }[]
 }
 
 /**
@@ -248,10 +280,20 @@ export interface Approval {
   what?: string
   /** What it would do, exactly, as a digest: what is done once the owner says yes has to come out the same. */
   key?: string
+  /** The account it would be done with, for a superpower signed in to one: the owner's yes is for that account alone. Missing from older servers. */
+  account?: string
   card: ApprovalCard
   at: number
   /** Asked from elsewhere than the conversation, such as a run of an automation: where, in a few words. */
   from?: string
+  /**
+   * It is the service that asks, not a rule of the owner's: its question, answered with one of its
+   * choices (`option`). An app that does not know of these answers yes or no, which stand for the
+   * service's "once" and its refusal. Missing from older servers.
+   */
+  asks?: ServiceQuestion
+  /** What the server answers the service with, for a question of the service's. Of no use to an app. */
+  reply?: string
 }
 
 /** What the owner is shown of what a bot wants to do, by what it is. */

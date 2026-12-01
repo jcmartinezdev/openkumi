@@ -160,6 +160,8 @@ before(async () => {
       OPENKUMI_PORT: String(PORT),
       OPENKUMI_MOCK: '1',
       OPENKUMI_SUPERPOWERS: powers,
+      // No client at Google, whatever the computer the tests run on has: as in a copy built without one.
+      OPENKUMI_GOOGLE_CLIENT: path.join(home, 'no-google-client.json'),
       // Scripted stand-ins for the Claude Code and Codex programs.
       OPENKUMI_CLAUDE_BIN: path.resolve('test/fixtures/fake-claude.mjs'),
       OPENKUMI_CODEX_BIN: path.resolve('test/fixtures/fake-codex.mjs'),
@@ -1045,7 +1047,7 @@ test('superpowers: one is switched on for one bot, which is told of it and reads
   // What ships, each with a page of its own saying what it does and what it gives a bot; then the one the tests bring.
   const all = await list()
   const shipped = [
-    'apple-calendar', 'atlassian', 'attio', 'clickup', 'evernote', 'fathom', 'folk', 'granola', 'home-assistant', 'homey', 'icloud-mail', 'jotform', 'klaviyo', 'linear', 'miro', 'notion',
+    'apple-calendar', 'atlassian', 'attio', 'clickup', 'evernote', 'fathom', 'folk', 'gmail', 'google-calendar', 'granola', 'home-assistant', 'homey', 'icloud-mail', 'jotform', 'klaviyo', 'linear', 'miro', 'notion',
     'otter', 'pandadoc', 'pocketsmith', 'posthog', 'readwise', 'sentry', 't3-code', 'tldv', 'todoist', 'typefully', 'webflow', 'wix',
   ]
   const knowHow = ['competitors', 'exchange-rates', 'game-night', 'holidays', 'landing-pages', 'launch', 'seo', 'social-posts', 'watch-a-page', 'weather']
@@ -1063,6 +1065,10 @@ test('superpowers: one is switched on for one bot, which is told of it and reads
   assert.deepEqual([house.service, house.botBrowserOnly, house.categories, house.address, notion.address], ['your Home Assistant', true, ['Home'], { ask: 'Where is your Home Assistant?', example: 'http://192.168.1.20:8123' }, null])
   // Apple's two speak to iCloud through OpenKumi itself, and are activated with an app-specific password, not a sign-in page.
   assert.deepEqual([all['apple-calendar'].service, all['apple-calendar'].builtin, !!all['apple-calendar'].password, all['icloud-mail'].service, all['icloud-mail'].builtin], ['caldav.icloud.com', 'calendar', true, 'imap.mail.me.com', 'mail'])
+  // Google's two speak to Google's own servers through OpenKumi itself, and are activated by signing in with a Google Account.
+  // The tests are not given OpenKumi's client at Google, as a copy built without it is not: it says so, and does not sign in.
+  assert.deepEqual([all.gmail.service, all.gmail.builtin, all.gmail.password, all.gmail.signInWith, all['google-calendar'].builtin], ['gmailmcp.googleapis.com', 'mail', null, { name: 'Google', ready: false, manage: 'https://myaccount.google.com/connections' }, 'calendar'])
+  assert.equal(notion.signInWith, null)
   // What the owner decides about comes with each: Todoist's deleting waits for their yes unless they say otherwise.
   assert.deepEqual(all.todoist.actions.map((a) => [a.id, a.default]), [['add', 'own'], ['complete', 'own'], ['change', 'own'], ['delete', 'ask']])
   assert.deepEqual(notion.actions, [])

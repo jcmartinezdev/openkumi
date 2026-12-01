@@ -1,23 +1,28 @@
 // How a bot may use one of its superpowers, on that superpower's page in the bot's settings. Every
-// superpower with actions has a choice for each: on its own, ask me first, or never. Apple Calendar
-// and iCloud Mail have more: the calendars or folders the bot sees, and what happens to a mail it
-// writes. They are activated with an app-specific password, which the owner makes at Apple and
-// gives here (PasswordActivate); it is tried before it is kept, and the bot never sees it.
-import { type FormEvent, useState } from 'react'
+// superpower with actions has a choice for each: on its own, ask me first, or never. The calendars
+// and the mailboxes have more: the calendars or folders the bot sees, and what happens to a mail it
+// writes. Apple's are activated with an app-specific password, which the owner makes at Apple and
+// gives here (PasswordActivate); it is tried before it is kept, and the bot never sees it. Google's
+// are activated by signing in with a Google Account in the owner's own browser (AccountActivate),
+// and Google has questions of its own about what a bot reads, which the owner answers here too.
+import { type FormEvent, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Allowance, Bot, CalendarChoice, PowerSettings, PowerSettingsView, Superpower } from '@openkumi/shared'
-import { ALLOWANCES, SENDING, givePassword, giveUpPassword, passwordName, usePowerSettings } from '@openkumi/client/approvals'
+import { ALLOWANCES, type ReadingQuestion, SENDING, aboutReading, givePassword, giveUpPassword, passwordName, usePowerSettings } from '@openkumi/client/approvals'
+import { ServiceQuestionCard } from './Approvals'
+import { desktop, reason } from './desktop'
 import { Icon } from './Icon'
 import { Dialog } from './Modals'
 import { Field, Pick as Select, Row, Section, Switch } from './settingsUi'
+import { onSignInReturned, serverNow, startedHere, stateOf } from './signIn'
 import { api } from './store'
 
-/** On its own, ask me first, or never: one action's choice. */
-function Choice({ value, set, label }: { value: Allowance; set: (value: Allowance) => void; label: string }) {
+/** On its own, ask me first, or never: one action's choice. `noOwn` when the service asks every time, so the bot can never do it alone. */
+function Choice({ value, set, label, noOwn }: { value: Allowance; set: (value: Allowance) => void; label: string; noOwn?: boolean }) {
   return (
     <div className="segmented" role="group" aria-label={label}>
       {ALLOWANCES.map(([id, name]) => (
-        <button key={id} className={value === id ? 'active' : ''} aria-pressed={value === id} onClick={() => value !== id && set(id)}>
+        <button key={id} className={value === id ? 'active' : ''} aria-pressed={value === id} disabled={noOwn && id === 'own'} title={noOwn && id === 'own' ? 'It always needs your yes' : undefined} onClick={() => value !== id && set(id)}>
           {name}
         </button>
       ))}
@@ -25,8 +30,84 @@ function Choice({ value, set, label }: { value: Allowance; set: (value: Allowanc
   )
 }
 
+/** A day as the settings say it ("1 Mar", with its year when it is not this one). */
+const dayOf = (at: number) => new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(new Date(at).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) })
+
+/**
+ * The questions a service has for the owner before a bot may read what others sent or made, put to
+ * them one at a time, each with the service's own words and choices. `settled` once it asks no more.
+ */
+function ReadingQuestions({ bot, power, settled }: { bot: Bot; power: Superpower; settled: () => void }) {
+  const by = power.signInWith?.name ?? power.name
+  const [now, setNow] = useState<ReadingQuestion | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const take = (next: ReadingQuestion) => {
+    setNow(next)
+    if (next.done || !next.question) settled()
+  }
+  useEffect(() => {
+    let current = true
+    aboutReading(bot.id, power.id).then(
+      (next) => current && take(next),
+      (e: Error) => current && (setError(e.message), settled()),
+    )
+    return () => {
+      current = false
+    }
+  }, [bot.id, power.id])
+  const answer = (option: string) => {
+    if (!now?.token || busy) return
+    setBusy(true)
+    setError('')
+    aboutReading(bot.id, power.id, { token: now.token, option })
+      .then(take, (e: Error) => (setError(e.message), settled()))
+      .finally(() => setBusy(false))
+  }
+  if (error) return <div className="notice error">{error}</div>
+  if (!now) return <p className="activate-wait"><span className="spinner" /> Asking {by}…</p>
+  if (now.done || !now.question) return <p className="activate-done"><Icon name="check" size={16} /> {by} has nothing more to ask about reading.</p>
+  return <ServiceQuestionCard question={now.question} where={power.name} busy={busy} prefer="ALLOW_TOOL_ALWAYS" answer={answer} />
+}
+
+/**
+ * What a service itself asks before a bot reads what other people sent or made: until when the
+ * owner's yes holds, and, while the service still asks each time, a way to answer its questions now.
+ */
+function ReadingRow({ bot, power, view }: { bot: Bot; power: Superpower; view: PowerSettingsView }) {
+  const [asking, setAsking] = useState(false)
+  const [settled, setSettled] = useState(false)
+  const by = power.signInWith?.name ?? power.name
+  const calendar = power.builtin === 'calendar'
+  const until = view.reading?.until ?? null
+  const close = () => (setAsking(false), setSettled(false))
+  return (
+    <>
+      <Row
+        title={calendar ? 'Events other people made' : 'Mail from other people'}
+        description={`${by} asks before an app may read ${calendar ? 'an event someone else put in your calendar' : 'mail someone sent you'}, and keeps your yes for 90 days. Until you say yes, it leaves ${calendar ? 'those events' : 'that mail'} out of what ${bot.name} finds.`}
+        control={until ? <span className="pill good">Allowed until {dayOf(until)}</span> : <button onClick={() => setAsking(true)}>Answer {by}’s questions</button>}
+      />
+      {asking &&
+        createPortal(
+          <Dialog title={`${by}’s questions about reading`} close={close} wide>
+            <div className="form activate">
+              <p className="muted">Pick “Always allow this tool” and {by} stops asking for 90 days, which {by} has no way to take back sooner. These are {by}’s words and {by}’s choices.</p>
+              <ReadingQuestions bot={bot} power={power} settled={() => setSettled(true)} />
+              <div className="actions">
+                <span className="grow" />
+                <button className={settled ? 'primary' : 'ghost'} onClick={close}>{settled ? 'Done' : 'Not now'}</button>
+              </div>
+            </div>
+          </Dialog>,
+          document.body,
+        )}
+    </>
+  )
+}
+
 /** The calendars of an account, and whether the bot sees and changes each. */
-function CalendarTable({ bot, calendars, change }: { bot: Bot; calendars: CalendarChoice[]; change: (patch: Record<string, unknown>) => void }) {
+function CalendarTable({ bot, calendars, change, where = 'iCloud' }: { bot: Bot; calendars: CalendarChoice[]; change: (patch: Record<string, unknown>) => void; where?: string }) {
   if (!calendars.length) return <Row title="No calendars" description="The account has no calendars with events in them." />
   const set = (c: CalendarChoice, patch: Partial<Pick<CalendarChoice, 'sees' | 'changes'>>) => change({ calendars: [{ id: c.id, ...patch }] })
   return (
@@ -41,7 +122,7 @@ function CalendarTable({ bot, calendars, change }: { bot: Bot; calendars: Calend
           <span className="cal-name">
             <i style={{ background: c.color || 'var(--faint)' }} />
             {c.name}
-            {c.readOnly && <small>Read-only at iCloud</small>}
+            {c.readOnly && <small>Read-only at {where}</small>}
           </span>
           <span>
             <Switch label={`${bot.name} sees ${c.name}`} checked={c.sees} onChange={(sees) => set(c, { sees, ...(sees ? {} : { changes: false }) })} />
@@ -70,7 +151,7 @@ function FolderChips({ folders, change }: { folders: NonNullable<PowerSettings['
 }
 
 /** What happens to a mail the bot writes: three choices, each with what it means. */
-function SendingChoice({ bot, value, set }: { bot: Bot; value: PowerSettings['sending']; set: (value: NonNullable<PowerSettings['sending']>) => void }) {
+function SendingChoice({ bot, value, set, app }: { bot: Bot; value: PowerSettings['sending']; set: (value: NonNullable<PowerSettings['sending']>) => void; app?: string }) {
   return (
     <div className="power-choices" role="radiogroup" aria-label="Sending">
       {SENDING.map((choice) => {
@@ -82,7 +163,7 @@ function SendingChoice({ bot, value, set }: { bot: Bot; value: PowerSettings['se
               {choice.name}
               {choice.id === 'ask' && <span className="pill">Default</span>}
             </strong>
-            <span className="power-choice-about">{choice.about(bot.name)}</span>
+            <span className="power-choice-about">{choice.about(bot.name, app)}</span>
           </button>
         )
       })}
@@ -91,7 +172,7 @@ function SendingChoice({ bot, value, set }: { bot: Bot; value: PowerSettings['se
 }
 
 /** The people a bot may write to on its own, with a box to add one. */
-function SendToList({ bot, view, change }: { bot: Bot; view: PowerSettingsView; change: (patch: Record<string, unknown>) => Promise<void> }) {
+function SendToList({ bot, view, change, first }: { bot: Bot; view: PowerSettingsView; change: (patch: Record<string, unknown>) => Promise<void>; first?: string }) {
   const [adding, setAdding] = useState('')
   const list = view.settings.sendTo ?? []
   // The owner's own addresses: the account, and the one it sends as.
@@ -103,7 +184,7 @@ function SendToList({ bot, view, change }: { bot: Bot; view: PowerSettingsView; 
     change({ sendTo: [...list, address] }).then(() => setAdding(''), () => {})
   }
   return (
-    <Row title="Sends on its own to" description={`You (${own.join(', ') || 'your addresses'}), and the people you add. ${bot.name} can’t add anyone to this list; someone you say yes to once is added.`}>
+    <Row title="Sends on its own to" description={`You (${own.join(', ') || 'your addresses'}), and the people you add. ${bot.name} can’t add anyone to this list; someone you say yes to once is added.${first ? ` The first mail to each person, ${first} asks you about once.` : ''}`}>
       <div className="power-chips">
         {list.map((address) => (
           <span key={address} className="power-chip on">
@@ -133,13 +214,13 @@ const DAYS: readonly (readonly [number, string])[] = [
 const LIMITS = [5, 10, 20, 50, 100] as const
 
 /** Apple Calendar's own settings: the calendars, where new events go, and what the bot reads in one. */
-function CalendarSettings({ bot, view, change }: { bot: Bot; view: PowerSettingsView; change: (patch: Record<string, unknown>) => Promise<void> }) {
+function CalendarSettings({ bot, power, view, change }: { bot: Bot; power: Superpower; view: PowerSettingsView; change: (patch: Record<string, unknown>) => Promise<void> }) {
   const { settings } = view
   const changeable = (settings.calendars ?? []).filter((c) => c.changes)
   const quiet = (patch: Record<string, unknown>) => void change(patch).catch(() => {})
   return (
     <Section title="Calendars">
-      <CalendarTable bot={bot} calendars={settings.calendars ?? []} change={quiet} />
+      <CalendarTable bot={bot} calendars={settings.calendars ?? []} change={quiet} where={power.signInWith?.name} />
       {changeable.length > 0 && (
         <Row
           title="New events go to"
@@ -163,22 +244,24 @@ function CalendarSettings({ bot, view, change }: { bot: Bot; view: PowerSettings
           </div>
         }
       />
+      {view.reading && <ReadingRow bot={bot} power={power} view={view} />}
     </Section>
   )
 }
 
-/** iCloud Mail's own settings: what happens to a mail the bot writes, and what it reads. */
-function MailSettings({ bot, view, change }: { bot: Bot; view: PowerSettingsView; change: (patch: Record<string, unknown>) => Promise<void> }) {
+/** A mailbox's own settings: what happens to a mail the bot writes, and what it reads. Gmail has labels where iCloud Mail has folders. */
+function MailSettings({ bot, power, view, change }: { bot: Bot; power: Superpower; view: PowerSettingsView; change: (patch: Record<string, unknown>) => Promise<void> }) {
   const { settings } = view
+  const labels = !!power.signInWith
   const quiet = (patch: Record<string, unknown>) => void change(patch).catch(() => {})
   const signed = !!settings.signature
   return (
     <>
       <Section title="Sending">
-        <SendingChoice bot={bot} value={settings.sending} set={(sending) => quiet({ sending })} />
+        <SendingChoice bot={bot} value={settings.sending} set={(sending) => quiet({ sending })} app={labels ? power.name : undefined} />
         {settings.sending === 'own' && (
           <div className="power-sub">
-            <SendToList bot={bot} view={view} change={change} />
+            <SendToList bot={bot} view={view} change={change} first={power.signInWith?.name} />
             <Row
               title="Anyone else"
               description={`Someone ${bot.name} hasn’t written to with your OK before.`}
@@ -205,13 +288,27 @@ function MailSettings({ bot, view, change }: { bot: Bot; view: PowerSettingsView
         >
           {signed && <Field className="set-input set-line" label="The line it ends with" value={settings.signature ?? ''} onCommit={(signature) => change({ signature })} />}
         </Row>
+        {labels && (
+          <Row
+            title={`Add my ${power.name} signature`}
+            description={`The one you set in ${power.name}, under what ${bot.name} wrote.`}
+            control={<Switch label={`Add my ${power.name} signature`} checked={!!settings.ownSignature} onChange={(ownSignature) => quiet({ ownSignature })} />}
+          />
+        )}
       </Section>
       <Section title="Reading">
-        <Row title="Folders it reads" description="A folder it doesn’t read doesn’t exist for it. Reading a mail never marks it as read.">
-          <FolderChips folders={settings.folders ?? []} change={quiet} />
-        </Row>
+        {labels ? (
+          <Row title="Labels it reads" description={`${bot.name} reads a mail that has one of the ticked labels. Mail in a category, in Spam or in Trash that is not ticked stays hidden, whatever else it has. Reading a mail never marks it as read.`}>
+            <FolderChips folders={settings.folders ?? []} change={quiet} />
+          </Row>
+        ) : (
+          <Row title="Folders it reads" description="A folder it doesn’t read doesn’t exist for it. Reading a mail never marks it as read.">
+            <FolderChips folders={settings.folders ?? []} change={quiet} />
+          </Row>
+        )}
         <Row title="How far back" control={<Select label="How far back" value={settings.days ?? 90} options={DAYS} onChange={(days) => quiet({ days })} />} />
-        <Row title="Attachments" description={`Opens the ones a task needs; copies go to ${bot.name}’s files/inbox.`} control={<Switch label="Attachments" checked={settings.files !== false} onChange={(files) => quiet({ files })} />} />
+        {!labels && <Row title="Attachments" description={`Opens the ones a task needs; copies go to ${bot.name}’s files/inbox.`} control={<Switch label="Attachments" checked={settings.files !== false} onChange={(files) => quiet({ files })} />} />}
+        {view.reading && <ReadingRow bot={bot} power={power} view={view} />}
       </Section>
     </>
   )
@@ -230,12 +327,12 @@ export function PowerSettingsSections({ bot, power, replace }: { bot: Bot; power
   return (
     <>
       {error && <div className="notice error">{error}</div>}
-      {power.builtin === 'calendar' && <CalendarSettings bot={bot} view={view} change={change} />}
-      {power.builtin === 'mail' && <MailSettings bot={bot} view={view} change={change} />}
+      {power.builtin === 'calendar' && <CalendarSettings bot={bot} power={power} view={view} change={change} />}
+      {power.builtin === 'mail' && <MailSettings bot={bot} power={power} view={view} change={change} />}
       {actions.length > 0 && (
         <Section title={power.builtin === 'mail' ? 'Tidying' : `What ${bot.name} may do`}>
           {actions.map((action) => (
-            <Row key={action.id} title={action.name} description={action.about || undefined} control={<Choice label={action.name} value={view.settings.actions[action.id] ?? action.default} set={(value) => set(action.id, value)} />} />
+            <Row key={action.id} title={action.name} description={action.about || undefined} control={<Choice label={action.name} noOwn={action.noOwn} value={view.settings.actions[action.id] ?? action.default} set={(value) => set(action.id, value)} />} />
           ))}
         </Section>
       )}
@@ -257,7 +354,215 @@ export function PowerSettingsSections({ bot, power, replace }: { bot: Bot; power
           />
         </Section>
       )}
+      {power.signInWith && view.account && (
+        <Section title="Sign-in">
+          <Row
+            title={<><Icon name="key" size={15} />{power.signInWith.name} Account</>}
+            description={`${view.account}. The sign-in is encrypted in ${bot.name}’s vault; ${bot.name} never sees it.`}
+            control={<button className="ghost" onClick={replace}>Sign in again</button>}
+          />
+          <Row
+            title={<><Icon name="power" size={15} />Remove OpenKumi at {power.signInWith.name} too</>}
+            description={`Deactivating forgets the sign-in here. To be sure it works nowhere, also remove OpenKumi under your ${power.signInWith.name} Account’s connections.`}
+            control={
+              <a className="button" href={power.signInWith.manage} target="_blank" rel="noreferrer">
+                Open {new URL(power.signInWith.manage).host}
+              </a>
+            }
+          />
+        </Section>
+      )}
     </>
+  )
+}
+
+/**
+ * Activating a superpower by signing in with an account at the service's maker (Google), or signing
+ * it in again. One button opens the sign-in in the owner's own browser, and the OpenKumi app on this
+ * computer waits for it to come back. What the account has (calendars, labels) is then chosen from
+ * before the superpower is active, and once it is, the service's own questions about reading are
+ * put to the owner right here, so the bot does not run into them later. Giving up leaves nothing behind.
+ */
+export function AccountActivate({ bot, power, again, close }: { bot: Bot; power: Superpower; again: boolean; close: () => void }) {
+  const sign = power.signInWith!
+  const [step, setStep] = useState<'ask' | 'browser' | 'pick' | 'reading' | 'done'>('ask')
+  const [page, setPage] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [settled, setSettled] = useState(false)
+  const live = usePowerSettings(bot.id, power.id)
+  const path = `/api/bots/${bot.id}/superpowers/${power.id}`
+  const canWait = !!desktop?.listenForSignIn
+
+  // The browser came back by way of the app, and the environment finished the sign-in, or said why not.
+  // Only the sign-in this popup started is its to hear of.
+  useEffect(
+    () =>
+      onSignInReturned((problem, url) => {
+        if (step !== 'browser' || !page || stateOf(url) !== stateOf(page)) return
+        if (problem) return void (setError(problem), setStep('ask'))
+        setStep(again ? 'done' : 'pick')
+      }),
+    [step, again, page],
+  )
+
+  const begin = async () => {
+    if (busy) return
+    setBusy(true)
+    setError('')
+    try {
+      // Whose bots the window shows now: the sign-in is theirs, whoever it shows by the time the browser comes back.
+      const server = serverNow()
+      // The app waits on this computer for the browser to come back, and says where.
+      const redirect = await desktop.listenForSignIn!()
+      const { url } = await api<{ url: string }>('POST', `${path}/login`, { via: 'app', redirect })
+      if (serverNow() !== server) throw new Error('You switched to other bots while signing in. Start the sign-in again.')
+      // It takes only the way back of the sign-in that was just started.
+      startedHere(url, server)
+      await desktop.listenForSignIn!(stateOf(url))
+      setPage(url)
+      // Opens in the computer's own browser.
+      window.open(url)
+      setStep('browser')
+    } catch (e) {
+      setError(reason(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const activate = () => {
+    setBusy(true)
+    setError('')
+    api('PUT', path, { on: true }).then(
+      () => (setBusy(false), setStep(live.view?.reading ? 'reading' : 'done')),
+      (e: Error) => (setError(e.message), setBusy(false)),
+    )
+  }
+  const cancel = () => {
+    // One that was being activated goes with what was kept for it; an active one stays signed in as it was.
+    if (step === 'ask' || step === 'browser' || step === 'pick') void api('DELETE', `${path}/login`).catch(() => {})
+    close()
+  }
+  const change = (patch: Record<string, unknown>) => void live.change(patch).catch((e: Error) => setError(e.message))
+  const shown = live.view
+  const title = again ? `Sign ${bot.name} in to ${power.name} again` : `Activate ${power.name} for ${bot.name}`
+
+  return createPortal(
+    <Dialog title={title} close={cancel} wide>
+      <div className="form activate">
+        {step === 'ask' && (
+          <>
+            <div className="activate-head">
+              <span className="power-tile card" aria-hidden>
+                {power.icon ? <img src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(power.icon)}`} alt="" /> : power.name.slice(0, 1)}
+              </span>
+              <p>{power.tagline}</p>
+            </div>
+            <p className="muted">
+              {again ? `${bot.name} is not signed in to ${power.name} any more.` : `${bot.name} signs in to ${power.name} with your ${sign.name} Account. You pick what it may see and do before it is active.`}
+            </p>
+            {error && <div className="notice error">{error}</div>}
+            {!sign.ready ? (
+              <div className="notice">This copy of OpenKumi was built without what signing in with {sign.name} needs. Use a released version of OpenKumi.</div>
+            ) : !canWait ? (
+              <div className="notice">Signing in with {sign.name} needs the latest OpenKumi app on this computer. Update it, then try again.</div>
+            ) : (
+              <div className="sign-in-choices">
+                <button className="primary" disabled={busy} onClick={() => void begin()}>
+                  <strong>Sign in with {sign.name}</strong>
+                  <span>Opens your browser. Pick the account, allow what it asks, and you are back here.</span>
+                </button>
+              </div>
+            )}
+            <div className="actions">
+              <span className="grow" />
+              <button className="ghost" onClick={cancel}>Cancel</button>
+            </div>
+          </>
+        )}
+        {step === 'browser' && (
+          <>
+            <p className="activate-wait"><span className="spinner" /> Finish signing in with {sign.name} in your browser. This updates by itself when you are done.</p>
+            <div className="actions">
+              <button onClick={cancel}>Cancel</button>
+              <button onClick={() => window.open(page)}>Open the page again</button>
+            </div>
+          </>
+        )}
+        {step === 'pick' && (
+          <>
+            {!shown?.account ? (
+              <p className="activate-wait"><span className="spinner" /> Looking at what the account has…</p>
+            ) : (
+              <>
+                <p className="activate-done">
+                  <Icon name="check" size={16} /> Signed in as {shown.account}.
+                </p>
+                {power.builtin === 'calendar' && (
+                  <>
+                    <p className="muted">Pick what {bot.name} may use. A calendar it doesn’t see doesn’t exist for it: not its events, not its name.</p>
+                    <div className="set-group">
+                      <CalendarTable bot={bot} calendars={shown.settings.calendars ?? []} change={change} where={sign.name} />
+                    </div>
+                    {(shown.settings.calendars ?? []).some((c) => c.changes) && (
+                      <label className="pick-line">
+                        New events go to
+                        <Select
+                          label="New events go to"
+                          value={shown.settings.newEventsTo ?? ''}
+                          options={(shown.settings.calendars ?? []).filter((c) => c.changes).map((c) => [c.id, c.name] as const)}
+                          onChange={(newEventsTo) => change({ newEventsTo })}
+                        />
+                      </label>
+                    )}
+                  </>
+                )}
+                {power.builtin === 'mail' && (
+                  <>
+                    <p className="muted">Pick what happens to a mail {bot.name} writes. The labels it reads, and everything else, are on {power.name}’s page afterwards.</p>
+                    <SendingChoice bot={bot} value={shown.settings.sending} set={(sending) => change({ sending })} app={power.name} />
+                  </>
+                )}
+              </>
+            )}
+            {error && <div className="notice error">{error}</div>}
+            <div className="actions">
+              <span className="grow" />
+              <button className="ghost" onClick={cancel}>Cancel</button>
+              <button className="primary" disabled={busy || !shown?.account} onClick={activate}>Activate superpower</button>
+            </div>
+          </>
+        )}
+        {step === 'reading' && (
+          <>
+            <p className="activate-done">
+              <Icon name="check" size={16} /> {power.name} is active for {bot.name}.
+            </p>
+            <p className="muted">
+              One more thing: {sign.name} asks you itself before an app reads what other people {power.builtin === 'calendar' ? 'put in your calendar' : 'sent you'}. Pick “Always allow this tool” and it stops asking for 90 days, which {sign.name} has no way to take back sooner; otherwise it asks whenever {bot.name} reads.
+            </p>
+            <ReadingQuestions bot={bot} power={power} settled={() => setSettled(true)} />
+            <div className="actions">
+              <span className="grow" />
+              <button className={settled ? 'primary' : 'ghost'} onClick={close}>{settled ? 'Done' : 'Not now'}</button>
+            </div>
+          </>
+        )}
+        {step === 'done' && (
+          <>
+            <p className="activate-done">
+              <Icon name="check" size={16} /> {again ? `${bot.name} is signed in to ${power.name} again.` : `${power.name} is active for ${bot.name}.`}
+            </p>
+            {!again && <p className="faint">Everything else {bot.name} may do with it is on this page.</p>}
+            <div className="actions">
+              <span className="grow" />
+              <button className="primary" onClick={close}>Done</button>
+            </div>
+          </>
+        )}
+      </div>
+    </Dialog>,
+    document.body,
   )
 }
 

@@ -680,6 +680,14 @@ input.question-own { height: 36px; padding: 0 12px; border-radius: 10px; backgro
 .approval-event .approval-was { color: var(--muted); }
 .approval-event .approval-was b { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent); }
 .approval-why { font-size: 12px; color: var(--faint); text-wrap: pretty; }
+/* A service's own question (Google's), in its words: what it says it is about, and its choices as buttons. */
+.service-says { padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); font-size: 13px; color: var(--muted); text-wrap: pretty; overflow-wrap: anywhere; }
+.service-says > :first-child { margin-top: 0; }
+.service-says > :last-child { margin-bottom: 0; }
+.service-says strong { color: var(--text); font-weight: 600; }
+.questions-foot.service-choices { flex-wrap: wrap; }
+.questions-foot[hidden] { display: none; }
+.questions.inline { margin: 0; }
 /* In the conversation: the owner's answer to one, in a line. */
 .approval-done { display: flex; align-items: flex-start; gap: 8px; padding: 7px 12px; border-radius: 12px; border: 1px solid var(--border); font-size: 13px; color: var(--muted); }
 .approval-done > .ic { flex: none; margin-top: 2px; color: var(--ok); }

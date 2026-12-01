@@ -27,10 +27,11 @@ import {
 } from '@modelcontextprotocol/client'
 import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotocol/client/stdio'
 import type { SuperpowerStatus } from '@openkumi/shared'
-import { type PlannedTool, guarded, lookUpWith } from './approvals.ts'
+import { type PlannedTool, guarded, lookUpWith, orAsk } from './approvals.ts'
 import * as builtin from './builtin.ts'
 import { SIGN_IN_RETURN, browserFor } from './browser.ts'
 import { VERSION, emit, privateDir, workspaceDir } from './config.ts'
+import * as google from './google/account.ts'
 import { served } from './network.ts'
 import { type Service, actionsOf, allowanceOf, builtinOf, enabledSuperpowers, serviceOf, signedIn, superpowerName } from './superpowers.ts'
 import type { Tool, ToolContext } from './tools.ts'
@@ -356,9 +357,30 @@ async function finishLogin(params: URLSearchParams, via: Via, botId?: string): P
 }
 
 /** The owner's own browser came back to the app with `address`, which the app passed on. */
-export function finishAppSignIn(address: string) {
+export async function finishAppSignIn(address: string): Promise<{ botId: string; id: string }> {
+  // From Google it comes back to the computer the browser is on, where the app waited for it.
+  if (google.returned(address)) {
+    const done = await google.finish(address, (botId, id) => enabledSuperpowers(botId).includes(id))
+    try {
+      await builtin.signedInWithGoogle(done.botId, done.id)
+    } finally {
+      // One that is active is tried again at once, so the app stops asking for a sign-in.
+      if (enabledSuperpowers(done.botId).includes(done.id)) recheck(done.botId, done.id)
+    }
+    return done
+  }
   if (!address.startsWith(`${APP_RETURN}?`)) throw new Error('That is not the way back from a sign-in.')
   return finishLogin(new URL(address).searchParams, 'app')
+}
+
+/**
+ * Starts signing a bot in with the owner's Google Account, for a superpower that works in Google:
+ * gives the page to open in their browser. `redirect` is where the OpenKumi app on the computer
+ * they are at waits for Google to send that browser back.
+ */
+export function loginWithGoogle(botId: string, id: string, redirect: unknown): { url: string } {
+  if (typeof redirect !== 'string') throw new Error(`${superpowerName(id)} is activated from the OpenKumi app on a computer, which opens Google’s sign-in in your browser. Update the app there if it does not offer that.`)
+  return { url: google.begin(botId, id, builtin.googleScopes(id), redirect) }
 }
 
 /** How many sign-ins have been started for each bot and superpower, so that one started earlier does not undo a later one. */
@@ -369,10 +391,12 @@ const finishing = new Set<{ botId: string }>()
 
 /** Whether one of a bot's sign-ins is under way: what it brings back is kept in the bot's folder. */
 export const signingIn = (botId: string) =>
-  [...pending.values()].some((p) => p.botId === botId && Date.now() - p.at <= SIGN_IN_TIME) || [...finishing].some((p) => p.botId === botId)
+  [...pending.values()].some((p) => p.botId === botId && Date.now() - p.at <= SIGN_IN_TIME) || [...finishing].some((p) => p.botId === botId) || google.signingIn(botId)
 
 /** The owner gave up on a sign-in. A superpower that was being activated is left as it was, with nothing kept. */
 export function cancelLogin(botId: string, id: string) {
+  // One with Google that was being activated goes with what was kept for it; one that is active stays signed in as it was.
+  if (builtin.worksInGoogle(id)) return builtin.giveUp(botId, id)
   browserFor(botId).endSignIn(id)
   for (const [state, p] of pending) if (p.botId === botId && p.id === id) pending.delete(state)
   if (!enabledSuperpowers(botId).includes(id)) new Credentials(botId, id).clear()
@@ -683,7 +707,8 @@ function builtinFor(botId: string, id: string): ServiceTool[] {
   const current = tools.map(
     (tool): ServiceTool => ({
       ...tool,
-      run: (args, ctx) => now(tool.name).run(args, ctx),
+      // A question the service itself has for the owner (Google's, before a bot reads what others sent) waits for them like any other.
+      run: (args, ctx) => orAsk({ name: tool.name, power: id }, args, ctx, () => now(tool.name).run(args, ctx)),
       call: (args, signal) => now(tool.name).call(args, signal),
       ...(tool.plan ? { plan: (args, ctx) => now(tool.name).plan!(args, ctx) } : {}),
     }),
@@ -746,10 +771,13 @@ export async function serviceTool(botId: string, name: string): Promise<ServiceT
 }
 
 // The owner said yes to something a bot asked to do: it is done with the bot's tool as it is now.
-lookUpWith(async (botId, name) => {
-  const tool = (await serviceTool(botId, name)) as (ServiceTool & PlannedTool) | undefined
-  return tool?.plan && tool.power ? tool : undefined
-})
+lookUpWith(
+  async (botId, name) => {
+    const tool = (await serviceTool(botId, name)) as (ServiceTool & PlannedTool) | undefined
+    return tool?.plan && tool.power ? tool : undefined
+  },
+  (botId, name) => serviceTool(botId, name),
+)
 
 /** Ends a bot's connections, when the bot is deleted. */
 export async function closeBot(botId: string) {

@@ -62,10 +62,18 @@ export default function SuperpowerScreen() {
       again ? `A new password for ${power.name}` : `Activate ${power.name} on your computer`,
       `${power.name} takes an app-specific password from Apple. In the OpenKumi app on your computer, open ${bot.name}’s settings, then Superpowers, then ${power.name}${again ? ', and replace its password there' : ''}. What ${bot.name} may do with it is set there too.`,
     )
+  // One signed in to with an account at the service's maker (Google) is too: the sign-in comes back to the app on the computer.
+  const withAccount = (again: boolean) =>
+    Alert.alert(
+      again ? `Sign in to ${power.name} again on your computer` : `Activate ${power.name} on your computer`,
+      `${power.name} is signed in to with your ${power.signInWith?.name} Account, in the browser of a computer. In the OpenKumi app there, open ${bot.name}’s settings, then Superpowers, then ${power.name}${again ? ', and sign in again' : ''}. What ${bot.name} may do with it is set there too.`,
+    )
   const signIn = (again = false, change = false) =>
     power.password
       ? onComputer(again)
-      : router.push({ pathname: '/superpowers/[botId]/[id]/sign-in', params: { botId: bot.id, id: power.id, ...(again ? { again: '1' } : {}), ...(change ? { change: '1' } : {}) } })
+      : power.signInWith
+        ? withAccount(again)
+        : router.push({ pathname: '/superpowers/[botId]/[id]/sign-in', params: { botId: bot.id, id: power.id, ...(again ? { again: '1' } : {}), ...(change ? { change: '1' } : {}) } })
   const main: Main | null = !on
     ? attempt.busy === 'activating' || attempt.busy === 'signing-in'
       ? { label: attempt.busy === 'signing-in' ? 'Signing in…' : 'Activating…', short: '', run: () => {}, busy: true }

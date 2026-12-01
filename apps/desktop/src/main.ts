@@ -8,6 +8,7 @@ import { BrowserWindow, Menu, type MenuItemConstructorOptions, Notification, app
 import type { DesktopState, Link, Notice } from '@openkumi/shared/desktop'
 import { shownName } from '@openkumi/shared/people'
 import fs from 'node:fs'
+import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { checkNew, ordered, refusal, withFound } from '@openkumi/client/addresses'
@@ -37,12 +38,71 @@ let waitingReturn: string | null = null
 
 function signInReturned(url: string) {
   if (!url.startsWith(SIGN_IN_RETURN)) return
+  handBack(url)
+}
+
+/** Gives the window a way back from a sign-in, to pass on to its environment, and brings the person back to the app. */
+function handBack(url: string) {
   if (win && !win.isDestroyed() && !win.webContents.isLoading()) win.webContents.send('desktop:sign-in', url)
   else waitingReturn = url
   // The person was in their browser; they carry on here.
   if (win?.isMinimized()) win.restore()
   win?.show()
   app.focus({ steal: true })
+}
+
+// ---- sign-ins that come back to this computer itself
+// Some services (Google) send a browser back from their sign-in only to the computer the browser
+// is on, at a port the app picks. So the app waits there for a while, hands what arrives to the
+// window like any other way back, and tells the person in their browser to return to OpenKumi.
+// Anything on this computer can knock there, so only what carries the value of a sign-in the window
+// said it started is taken; whether it is good is then for the environment to tell.
+
+/** Where the app waits for a sign-in to come back, while one may, and the values (`state`) of the sign-ins it waits for. */
+let waitingHere: { server: http.Server; address: string; timer: ReturnType<typeof setTimeout>; expected: Set<string> } | null = null
+/** How long it waits. */
+const WAITS_FOR = 15 * 60_000
+
+const backPage = (allowed: boolean) =>
+  `<!doctype html><meta charset="utf-8"><title>OpenKumi</title><meta name="viewport" content="width=device-width"><body style="font: 16px/1.5 -apple-system, system-ui, sans-serif; margin: 12vh auto; max-width: 26em; padding: 0 1.5em; color: #18181b"><h1 style="font-size: 20px">${allowed ? 'Back to OpenKumi' : 'Not signed in'}</h1><p>${allowed ? 'You can close this tab. OpenKumi finishes signing in and shows you the rest.' : 'The sign-in was not completed. Go back to OpenKumi and start it again.'}</p></body>`
+
+function stopWaitingHere() {
+  if (!waitingHere) return
+  clearTimeout(waitingHere.timer)
+  waitingHere.server.close()
+  waitingHere = null
+}
+
+/**
+ * Starts waiting for a sign-in to come back to this computer, and gives where to. Asked again while
+ * it waits, it waits on at the same address. `expect` is the value of a sign-in the window started
+ * (its `state`): only a way back that carries one of those is passed on.
+ */
+async function listenForSignIn(expect?: unknown): Promise<string> {
+  if (!waitingHere) {
+    const server = http.createServer((req, res) => {
+      const here = waitingHere
+      let url: URL | null = null
+      try {
+        url = new URL(req.url ?? '/', 'http://127.0.0.1')
+      } catch {
+        // Not an address at all.
+      }
+      // Only what a sign-in the window started comes back with: its own page, with that sign-in's value. Each is taken once.
+      const state = url?.searchParams.get('state') ?? ''
+      if (!here || !url || req.method !== 'GET' || url.pathname !== '/' || !here.expected.delete(state)) return void res.writeHead(404).end()
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' }).end(backPage(url.searchParams.has('code')))
+      handBack(`${here.address}${url.search}`)
+    })
+    // On this computer alone: nothing on the network can reach it.
+    await new Promise<void>((done, fail) => server.once('error', fail).listen(0, '127.0.0.1', done))
+    const { port } = server.address() as { port: number }
+    waitingHere = { server, address: `http://127.0.0.1:${port}/`, timer: setTimeout(stopWaitingHere, WAITS_FOR), expected: new Set() }
+  }
+  clearTimeout(waitingHere.timer)
+  waitingHere.timer = setTimeout(stopWaitingHere, WAITS_FOR)
+  if (typeof expect === 'string' && expect.length >= 16 && expect.length <= 200 && waitingHere.expected.size < 20) waitingHere.expected.add(expect)
+  return waitingHere.address
 }
 
 // ---- what the bots have for their owner, outside the window
@@ -194,6 +254,7 @@ function state(): DesktopState {
     current: showing(),
     connection: connection(),
     catchesSignIns,
+    listensForSignIns: true,
   }
 }
 
@@ -459,6 +520,7 @@ answer('desktop:microphone-settings', () => openMicrophoneSettings())
 // Before a call: the person is asked, the first time, whether the app may use the microphone.
 answer('desktop:microphone', () => FAKE_MICROPHONE || microphone())
 answer('desktop:attention', (count, notices) => attention(count, notices))
+answer('desktop:listen-sign-in', (expect) => listenForSignIn(expect))
 // What is said goes back to the window that asked to listen.
 ipcMain.handle('desktop:dictate', (event, locale) => {
   if (!fromApp(event)) throw new Error('Not allowed.')

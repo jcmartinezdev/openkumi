@@ -295,6 +295,14 @@ route('POST', '/api/bots/:id/superpowers/check', ([id]) => mcp.checkServices(nee
 route('POST', '/api/bots/:id/superpowers/:power/login', ([id, power], body) => {
   const bot = needBot(id)
   if (passwordOf(power)) fail(400, `${superpowerName(power)} is activated with an app-specific password. Update OpenKumi on this device to activate it.`)
+  // With a Google Account, in the owner's own browser, which comes back to the app on the computer they are at (`redirect`).
+  if (builtin.worksInGoogle(power)) {
+    try {
+      return mcp.loginWithGoogle(bot.id, power, body.via === 'app' ? body.redirect : undefined)
+    } catch (e: any) {
+      fail(400, e.message)
+    }
+  }
   return mcp.login(bot.id, power, bot.headless, body.via === 'app' ? 'app' : 'bot', typeof body.address === 'string' ? body.address : undefined).catch((e) => fail(400, e.message))
 })
 // A superpower activated with an app-specific password: the owner gives the account and password,
@@ -318,6 +326,13 @@ route('PATCH', '/api/bots/:id/superpowers/:power/settings', ([id, power], body) 
     fail(400, e.message)
   }
   return builtin.view(bot.id, power)
+})
+// What the service asks its owner itself before a bot reads what other people sent or made (Google):
+// its questions, put to the owner ahead of time, one at a time, each answered with one of its choices.
+route('POST', '/api/bots/:id/superpowers/:power/reading', ([id, power], body) => {
+  const bot = needBot(id)
+  const next = body?.token === undefined ? builtin.askAboutReading(bot.id, power) : builtin.answerAboutReading(bot.id, power, body.token, body.option)
+  return next.catch((e) => fail(400, e.message))
 })
 route('DELETE', '/api/bots/:id/superpowers/:power/login', ([id, power]) => mcp.cancelLogin(needBot(id).id, power))
 route('POST', '/api/superpowers/return', (_, body) => mcp.finishAppSignIn(String(body.url ?? '')).catch((e) => fail(400, e.message)))

@@ -41,7 +41,7 @@
       "id": "delete",
       "name": "Delete mail",
       "about": "Moves it to Trash.",
-      "default": "never"
+      "default": "ask"
     }
   ],
   "site": "https://www.icloud.com/mail/"

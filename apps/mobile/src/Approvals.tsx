@@ -41,12 +41,17 @@ export function Approvals({ bot, thread, connected, keyboard, onError }: { bot: 
   const { card } = approval
   const ready = !busy && connected
 
-  const answer = (choice: 'allow' | 'draft' | 'decline') => {
+  const answer = (choice: 'allow' | 'draft' | 'decline', option?: string) => {
     if (!ready) return
     setBusy(true)
     onError('')
-    answerApproval(thread, approval, choice).catch((e) => (onError((e as Error).message), setBusy(false)))
+    answerApproval(thread, approval, choice, undefined, option).catch((e) => (onError((e as Error).message), setBusy(false)))
   }
+  // A question of the service's own (Google's): its words and its choices, in place of yes and no.
+  const asks = approval.asks
+  const plain = card.kind === 'call' && card.lines.length === 0
+  /** The service writes what it is about with **bold** marks, which are left out here. */
+  const said = asks?.message.replace(/\*\*/g, '').replace(/[ \t]+\n/g, '\n').trim()
   const field = (label: string, value: string, key: string | number = label) => (
     <View style={styles.field} key={key}>
       <Text style={{ width: 54, color: theme.muted, fontSize: 12.5 * scale }}>{label}</Text>
@@ -57,11 +62,16 @@ export function Approvals({ bot, thread, connected, keyboard, onError }: { bot: 
   return (
     <View accessibilityLabel={`${bot.name} asks to ${card.question}`} style={[styles.card, { backgroundColor: theme.runTint, borderColor: theme.border }]}>
       <View style={styles.head}>
-        <Text style={[styles.eyebrow, { flex: 1, color: theme.runText }]} numberOfLines={1}>{bot.name} needs you · {approval.powerName}</Text>
+        <Text style={[styles.eyebrow, { flex: 1, color: theme.runText }]} numberOfLines={1}>{asks ? `${asks.by} asks` : `${bot.name} needs you`} · {approval.powerName}</Text>
         {waiting.length > 1 && <Text style={{ color: theme.muted, fontSize: 12.5, fontVariant: ['tabular-nums'] }}>1 of {waiting.length}</Text>}
       </View>
-      <Text style={{ color: theme.text, fontSize: 16 * scale, lineHeight: 22 * scale, fontWeight: '600' }}>{card.question}</Text>
+      <Text style={{ color: theme.text, fontSize: 16 * scale, lineHeight: 22 * scale, fontWeight: '600' }}>{asks ? asks.title : card.question}</Text>
       <ScrollView style={{ maxHeight: keyboard ? 120 : 260, flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}>
+        {!!said && plain && (
+          <View style={[styles.box, { backgroundColor: theme.raised, borderColor: theme.border }]}>
+            <Text selectable style={{ padding: 10, color: theme.muted, fontSize: 13.5 * scale, lineHeight: 19 * scale }}>{said}</Text>
+          </View>
+        )}
         {card.kind === 'mail' && (
           <View style={[styles.box, { backgroundColor: theme.raised, borderColor: theme.border }]}>
             <View style={[styles.fields, { borderBottomColor: theme.border }]}>
@@ -89,7 +99,27 @@ export function Approvals({ bot, thread, connected, keyboard, onError }: { bot: 
         {card.why}
         {approval.from ? ` Asked from ${approval.from}.` : ''}
       </Text>
-      <View style={styles.foot}>
+      {asks && (
+        <View style={[styles.foot, { flexWrap: 'wrap', justifyContent: 'flex-end' }]}>
+          {[...asks.options.filter((o) => o.no), ...asks.options.filter((o) => !o.no)].map((o, i, all) => {
+            const main = !o.no && i === all.findIndex((other) => !other.no)
+            return (
+              <Pressable
+                key={o.id}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: !ready }}
+                disabled={!ready}
+                hitSlop={4}
+                style={[styles.button, main ? { backgroundColor: theme.primary } : o.no ? null : { borderColor: theme.border, borderWidth: StyleSheet.hairlineWidth }, { opacity: ready ? 1 : 0.35 }]}
+                onPress={() => answer(o.no ? 'decline' : 'allow', o.id)}
+              >
+                <Text style={{ color: main ? theme.onPrimary : o.no ? theme.muted : theme.text, fontSize: 14, fontWeight: main ? '600' : '500' }}>{o.name}</Text>
+              </Pressable>
+            )
+          })}
+        </View>
+      )}
+      <View style={[styles.foot, asks ? { display: 'none' } : null]}>
         <View style={{ flex: 1 }} />
         <Pressable accessibilityRole="button" accessibilityState={{ disabled: !ready }} disabled={!ready} hitSlop={4} style={[styles.button, { opacity: ready ? 1 : 0.35 }]} onPress={() => answer('decline')}>
           <Text style={{ color: theme.muted, fontSize: 14, fontWeight: '500' }}>{card.kind === 'mail' ? 'Don’t send' : 'Not now'}</Text>

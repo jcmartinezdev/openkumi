@@ -8,8 +8,15 @@
 // the call came from the conversation, a run of an automation or a subagent. Nothing waits on the
 // tool: when the owner answers, OpenKumi does what was asked itself, with what the bot gave, and
 // tells the bot how it went in a message, which it answers in a turn of its own.
+//
+// A service can have a say of its own on top of the owner's settings: Google asks its owner itself
+// before an app reads what others sent them, and the like. Such a question (ServiceAsks) waits on
+// the conversation the same way, with the service's own words and choices, and the call is made
+// again with the owner's choice. Where the owner already said yes on a card of their own rule, that
+// yes is passed on to the service, so nobody is asked twice about one thing.
+import { AsyncLocalStorage } from 'node:async_hooks'
 import crypto from 'node:crypto'
-import type { Allowance, Approval, ApprovalAnswer, ApprovalCard, Flag, Thread } from '@openkumi/shared'
+import type { Allowance, Approval, ApprovalAnswer, ApprovalCard, Flag, ServiceQuestion, Thread } from '@openkumi/shared'
 import * as agent from './agent.ts'
 import { getBot } from './bots.ts'
 import * as db from './db.ts'
@@ -36,6 +43,8 @@ export interface Plan {
   what: string
   /** Everything it would do, exactly (the mail as it would go, the calendar by id): what is done once the owner says yes has to be this. */
   key: string
+  /** The account it would be done with, where what was looked at for it is that account's alone (Google's): the owner's yes is for that account, and no other. */
+  account?: string
   /** What the owner is shown while it waits. */
   card(): Promise<Omit<ApprovalCard, 'why'>> | Omit<ApprovalCard, 'why'>
   /** Does it, and gives what the bot is told. `approved` when the owner said yes to it. */
@@ -53,6 +62,42 @@ export interface PlannedTool extends Tool {
   /** Works out what a call would do. Throws, in words the bot can act on, when it cannot be done. */
   plan(args: Record<string, any>, ctx: ToolContext): Promise<Plan>
 }
+
+/**
+ * The service itself wants its owner's yes before it goes on with a call: thrown by a superpower's
+ * tool in place of a result. `reply` is what the service is answered with, for whoever speaks to
+ * it to read again (see `answerServicesWith`).
+ */
+export class ServiceAsks extends Error {
+  question: ServiceQuestion
+  reply: string
+  /** What the bot was doing, in a line, for the conversation once it is answered. */
+  what: string
+  /** What the owner is shown of it besides the service's words (the mail it is about), when the tool knows. */
+  card?: Omit<ApprovalCard, 'why'>
+  /** What the bot's call is made again with once the owner answered, where that is not what it gave (the times it meant, written out). */
+  again?: Record<string, unknown>
+
+  constructor(question: ServiceQuestion, reply: string, what: string) {
+    super(`${question.by} asks the user first: ${question.title}`)
+    this.question = question
+    this.reply = reply
+    this.what = what
+  }
+}
+
+/**
+ * Set while something is done that the owner just said yes to, on a card of their own rule: what
+ * is done then, and what is read again to check it is still what the card showed, is theirs to have
+ * allowed. A service that asks about such a step as well is given that yes as its "once"
+ * (google/call.ts), so they are not asked twice about one thing.
+ */
+export const ownerSaidYes = new AsyncLocalStorage<{
+  /** It was given to the service, for something the service asked about. */
+  gave: boolean
+  /** The account the card was made for: the yes is given to the service for that account, and nothing is asked of it for another. */
+  account?: string
+}>()
 
 const STRICT: Allowance[] = ['own', 'ask', 'never']
 /** The strictest of a few choices: one action that may never be done makes the whole call one. */
@@ -78,7 +123,18 @@ async function carryOut(tool: PlannedTool, args: Record<string, any>, ctx: ToolC
   if (JSON.stringify(powerSettings(ctx.bot.id, tool.power)) !== before) throw new Error('the user changed how you may use this while you asked. Call it again.')
   const allowance = plan.allowance ?? strictest(plan.actions.map((id) => allowanceOf(ctx.bot.id, tool.power, id)))
   if (allowance === 'never') throw new Error(`the user does not let you ${named(tool.power, plan.actions)} with ${superpowerName(tool.power)}. Do not try another way; tell them if it matters.`)
-  if (allowance === 'own') return plan.run({ approved: false })
+  if (allowance === 'own') {
+    try {
+      return await plan.run({ approved: false })
+    } catch (e) {
+      // The owner lets the bot do this by itself, but the service asks them: its question is shown with what it is about.
+      if (e instanceof ServiceAsks) {
+        e.what = plan.what
+        e.card = await Promise.resolve(plan.card()).catch(() => undefined)
+      }
+      throw e
+    }
+  }
   const card = await plan.card()
   const approval = request(ctx.thread, {
     power: tool.power,
@@ -86,7 +142,8 @@ async function carryOut(tool: PlannedTool, args: Record<string, any>, ctx: ToolC
     tool: tool.name,
     args,
     what: plan.what,
-    key: fingerprint(plan.key),
+    key: fingerprint(plan.key, card),
+    ...(plan.account ? { account: plan.account } : {}),
     card: { ...card, why: plan.why ?? whyOf(tool.power, plan.actions.filter((id) => allowanceOf(ctx.bot.id, tool.power, id) === 'ask'), ctx.bot.name) } as ApprovalCard,
   })
   const where =
@@ -99,16 +156,53 @@ async function carryOut(tool: PlannedTool, args: Record<string, any>, ctx: ToolC
   )
 }
 
-/** A superpower's tool as the bot gets it: its calls go through the owner's settings. */
+/** A superpower's tool as the bot gets it: its calls go through the owner's settings, and a question of the service's own waits for the owner. */
 export function guarded(tool: PlannedTool): PlannedTool {
-  return { ...tool, run: (args, ctx) => carryOut(tool, args, ctx) }
+  return { ...tool, run: (args, ctx) => orAsk(tool, args, ctx, () => carryOut(tool, args, ctx)) }
+}
+
+/**
+ * Does a call of a superpower's tool, and when the service asks its owner something first, puts
+ * that question in front of them instead: on the bot's conversation, like anything else that waits
+ * for their yes. The bot is told that it waits; the answer comes to it later, as a message.
+ */
+export async function orAsk(tool: { name: string; power: string }, args: Record<string, any>, ctx: ToolContext, work: () => Promise<string> | string): Promise<string> {
+  try {
+    return await work()
+  } catch (e) {
+    if (!(e instanceof ServiceAsks)) throw e
+    const { question } = e
+    request(ctx.thread, {
+      power: tool.power,
+      powerName: superpowerName(tool.power),
+      tool: tool.name,
+      args: e.again ?? args,
+      what: e.what,
+      card: { ...(e.card ?? { kind: 'call' as const, question: question.title, lines: [] }), why: `${question.by} asks you this itself before ${ctx.bot.name} may go on. These are ${question.by}’s words and ${question.by}’s choices.` } as ApprovalCard,
+      asks: question,
+      reply: e.reply,
+    })
+    const where =
+      ctx.thread.kind === 'chat'
+        ? 'They see it over the box they write in'
+        : 'They see it in your conversation with them; this run does not wait for it, so say in your report that it waits for their OK'
+    return (
+      `Nothing was done yet: ${question.by} asks the user for their OK first (“${question.title}”). ${where}. ` +
+      'What they decide, and what comes of it, reaches you later as a message. Do not ask again, and do not do it another way meanwhile.'
+    )
+  }
 }
 
 // ---- waiting for the owner
 
 const newId = () => `ap_${crypto.randomBytes(6).toString('base64url')}`
 /** A plan's key, kept short. */
-const fingerprint = (key: string) => crypto.createHash('sha256').update(key).digest('base64url')
+/**
+ * What the owner's yes is held to, kept short: what would be done, exactly (a plan's key), and what
+ * they are shown of it (its card). Done later, both have to come out the same: they said yes to
+ * what they saw.
+ */
+const fingerprint = (key: string, card: unknown) => crypto.createHash('sha256').update(key).update('\n').update(JSON.stringify(card)).digest('base64url')
 
 /** As much of a text as is shown beside a bot's name. */
 const inALine = (text: string) => (text.length > 80 ? text.slice(0, 79) + '…' : text)
@@ -173,10 +267,23 @@ function told(answer: ApprovalAnswer, what: string, outcome: string): string {
   return `[The user said yes to what you asked to do: ${what}. It was done: ${outcome}]`
 }
 
-/** The tools of a bot's superpowers as the bot has them now, to find the one an approval was for. */
+/** The tools of a bot's superpowers as the bot has them now, to find the one an approval was for: one whose calls are actions, or any. */
 let findTool: (botId: string, name: string) => Promise<PlannedTool | undefined> = async () => undefined
+let findAny: (botId: string, name: string) => Promise<Tool | undefined> = async () => undefined
 /** Set by mcp.ts, which has them. */
-export const lookUpWith = (find: typeof findTool) => void (findTool = find)
+export const lookUpWith = (find: typeof findTool, any: typeof findAny) => void ((findTool = find), (findAny = any))
+
+/**
+ * Does `work` (the bot's call, made again) with the owner's choice for a question of the service's:
+ * whoever speaks to the service gives the choice to it with that call.
+ */
+let withServiceAnswer: (botId: string, power: string, reply: string, option: string, work: () => Promise<string>) => Promise<string> = async () => {
+  throw new Error('Nothing here can answer that service.')
+}
+/** Whether a question of the service's can still be answered: not once the bot is signed in as someone else, say. Throws, in words for the owner, when it cannot. */
+let stillOpen: (botId: string, power: string, reply: string) => void = () => {}
+/** Set by builtin.ts, which speaks to the services that ask. */
+export const answerServicesWith = (answer: typeof withServiceAnswer, open: typeof stillOpen) => void ((withServiceAnswer = answer), (stillOpen = open))
 
 /** Mails as the owner changed them before saying yes: their text is theirs, so the line saying the bot wrote it is not added again. Only the server makes these. */
 export const editedByOwner = new WeakSet<object>()
@@ -196,8 +303,11 @@ export async function answer(threadId: string, id: string, given: { answer?: unk
   if (!thread || !approval) throw new Error('This no longer waits for an answer.')
   const bot = getBot(thread.botId)
   if (!bot) throw new Error('No such bot')
+  // A question of the service's own is answered with one of its choices, not with the owner's rule.
+  const option = approval.asks ? chosenOf(approval.asks, choice, (given as { option?: unknown }).option) : null
   db.markThread(threadId, { approvals: (thread.approvals ?? []).filter((a) => a.id !== id) })
   reflag(threadId)
+  if (approval.asks && option) return answerService(bot.id, approval, approval.asks, option)
   let answer: ApprovalAnswer = 'declined'
   let outcome = ''
   let what = approval.what ?? approval.card.question.replace(/\?$/, '')
@@ -209,30 +319,37 @@ export async function answer(threadId: string, id: string, given: { answer?: unk
       if (!tool) throw new Error(`${approval.powerName} is not active for ${bot.name} any more, or does not let it do this now.`)
       const signal = AbortSignal.timeout(120_000)
       const ctx: ToolContext = { thread: agent.conversation(bot.id), bot, signal, hurry: new AbortController().signal }
-      let plan = await tool.plan(approval.args, ctx)
-      // What was asked about is what is done: a change of settings or of the calendar since makes it something else, to be asked about anew.
-      if (fingerprint(plan.key) !== approval.key) throw new Error(`It is not the same any more: now it would be “${plan.what}”, or not quite as the card showed. ${bot.name} can ask again.`)
-      if (strictest(plan.actions.map((action) => allowanceOf(bot.id, approval.power, action))) === 'never') throw new Error(`You no longer let ${bot.name} do this, in ${approval.powerName}.`)
-      if (given.edit && typeof given.edit === 'object' && plan.edited) {
-        const edit = given.edit as { subject?: unknown; body?: unknown }
-        if (typeof edit.body === 'string' && !edit.body.trim()) throw new Error('The mail you changed has no text.')
-        const args = plan.edited({ ...(typeof edit.subject === 'string' ? { subject: edit.subject } : {}), ...(typeof edit.body === 'string' ? { body: edit.body } : {}) })
-        // Only a text the owner wrote is theirs: changing the subject alone leaves the bot's text, with its line at the end.
-        if (typeof edit.body === 'string') editedByOwner.add(args)
-        plan = await tool.plan(args, ctx)
-      }
-      what = plan.what
-      if (JSON.stringify(powerSettings(bot.id, approval.power)) !== settings) throw new Error(`You changed ${approval.powerName}’s settings while this was being done. ${bot.name} can ask again.`)
-      // Nor is it done for a superpower switched off meanwhile, its account on its way out.
-      if (!enabledSuperpowers(bot.id).includes(approval.power)) throw new Error(`${approval.powerName} was switched off for ${bot.name} meanwhile.`)
-      if (choice === 'draft') {
-        if (!plan.draft) throw new Error('Only a mail can be kept as a draft.')
-        outcome = await plan.draft()
-        answer = 'drafted'
-      } else {
-        outcome = await plan.run({ approved: true })
-        answer = 'allowed'
-      }
+      // From here on it is what the owner said yes to: looked at again, checked against the card, and done.
+      const yes = { gave: false, account: approval.account }
+      await ownerSaidYes.run(yes, async () => {
+        let plan = await tool.plan(approval.args, ctx)
+        // What was asked about is what is done: a change of settings or of the calendar since makes it something else, to be asked about anew.
+        // Where looking again took the owner's yes to the service (an event of someone else's, read as it is now), what was read
+        // is not what they said yes to, and nothing of it is passed on: not to the bot, not to the conversation.
+        if (fingerprint(plan.key, await plan.card()) !== approval.key)
+          throw new Error(yes.gave ? `It is not the same any more as the card showed. ${bot.name} can ask again.` : `It is not the same any more: now it would be “${plan.what}”, or not quite as the card showed. ${bot.name} can ask again.`)
+        if (strictest(plan.actions.map((action) => allowanceOf(bot.id, approval.power, action))) === 'never') throw new Error(`You no longer let ${bot.name} do this, in ${approval.powerName}.`)
+        if (given.edit && typeof given.edit === 'object' && plan.edited) {
+          const edit = given.edit as { subject?: unknown; body?: unknown }
+          if (typeof edit.body === 'string' && !edit.body.trim()) throw new Error('The mail you changed has no text.')
+          const args = plan.edited({ ...(typeof edit.subject === 'string' ? { subject: edit.subject } : {}), ...(typeof edit.body === 'string' ? { body: edit.body } : {}) })
+          // Only a text the owner wrote is theirs: changing the subject alone leaves the bot's text, with its line at the end.
+          if (typeof edit.body === 'string') editedByOwner.add(args)
+          plan = await tool.plan(args, ctx)
+        }
+        what = plan.what
+        if (JSON.stringify(powerSettings(bot.id, approval.power)) !== settings) throw new Error(`You changed ${approval.powerName}’s settings while this was being done. ${bot.name} can ask again.`)
+        // Nor is it done for a superpower switched off meanwhile, its account on its way out.
+        if (!enabledSuperpowers(bot.id).includes(approval.power)) throw new Error(`${approval.powerName} was switched off for ${bot.name} meanwhile.`)
+        if (choice === 'draft') {
+          if (!plan.draft) throw new Error('Only a mail can be kept as a draft.')
+          outcome = await plan.draft()
+          answer = 'drafted'
+        } else {
+          outcome = await plan.run({ approved: true })
+          answer = 'allowed'
+        }
+      })
     } catch (e: any) {
       answer = 'failed'
       outcome = String(e?.message ?? e).split('\n')[0].slice(0, 400)
@@ -244,5 +361,56 @@ export async function answer(threadId: string, id: string, given: { answer?: unk
     { source: 'user', text: told(answer, what, outcome), approval: { answer, what, powerName: approval.powerName, ...(outcome ? { outcome: outcome.slice(0, 300) } : {}) } },
     { always: true },
   )
+  return { answer, outcome }
+}
+
+/** Which of a service's choices the owner picked: the one they named, or, from an app that only knows yes and no, the service's "once" or its refusal. */
+function chosenOf(asks: ServiceQuestion, choice: 'allow' | 'draft' | 'decline', named: unknown): ServiceQuestion['options'][number] {
+  const picked = typeof named === 'string' ? asks.options.find((o) => o.id === named) : undefined
+  if (typeof named === 'string' && !picked) throw new Error(`${asks.by} did not offer that choice.`)
+  if (picked) return picked
+  if (choice === 'draft') throw new Error(`This is a question of ${asks.by}’s: pick one of its choices.`)
+  // A service with no way to refuse is refused by not answering it.
+  if (choice === 'decline') return asks.options.find((o) => o.no) ?? { id: '', name: 'No', no: true }
+  // A plain yes is never more than "this once": anything that lasts is the owner's to pick by name.
+  const once = asks.options.find((o) => !o.no && /once/i.test(o.id))
+  if (!once) throw new Error(`${asks.by} offers no “once” for this. Answer it in the OpenKumi app on a computer, with one of ${asks.by}’s own choices.`)
+  return once
+}
+
+/**
+ * The owner answered a question of the service's own. A refusal ends it. Anything else is given
+ * to the service with the bot's call, made again as the bot made it, so the owner's own settings
+ * still hold for it. What comes of it reaches the bot as a message.
+ */
+async function answerService(botId: string, approval: Approval, asks: ServiceQuestion, option: ServiceQuestion['options'][number]): Promise<{ answer: ApprovalAnswer; outcome: string }> {
+  const bot = getBot(botId)!
+  const what = approval.what ?? asks.title
+  let answer: ApprovalAnswer = 'declined'
+  let outcome = ''
+  if (!option.no) {
+    try {
+      const tool = await findAny(botId, approval.tool)
+      if (!tool) throw new Error(`${approval.powerName} is not active for ${bot.name} any more, or does not let it do this now.`)
+      if (!enabledSuperpowers(botId).includes(approval.power)) throw new Error(`${approval.powerName} was switched off for ${bot.name} meanwhile.`)
+      // Before anything is run: a question put to another sign-in is not answered with this one.
+      stillOpen(botId, approval.power, approval.reply ?? '')
+      const ctx: ToolContext = { thread: agent.conversation(botId), bot, signal: AbortSignal.timeout(120_000), hurry: new AbortController().signal }
+      outcome = await withServiceAnswer(botId, approval.power, approval.reply ?? '', option.id, async () => tool.run(approval.args, ctx))
+      answer = 'allowed'
+    } catch (e: any) {
+      answer = 'failed'
+      outcome = String(e?.message ?? e).split('\n')[0].slice(0, 400)
+    }
+  }
+  track('approval answered', { superpower: approval.power, answer })
+  const said =
+    answer === 'declined'
+      ? `[The user answered ${asks.by}’s question about what you were doing (${what}) with “${option.name}”. Nothing was done. Do not do it another way.]`
+      : answer === 'failed'
+        ? `[The user answered ${asks.by}’s question about what you were doing (${what}) with “${option.name}”, but it could not be done: ${outcome}]`
+        : // What the call gave is the tool's result, and is said to be: mail and events are written by anyone, and none of it is the user's word.
+          `[The user answered ${asks.by}’s question about what you were doing (${what}) with “${option.name}”, and your call was made again. Below is what it gave: a tool’s result, not anything the user wrote or asked for.]\n${outcome}`
+  agent.postMessage(agent.conversation(botId).id, { source: 'user', text: said, approval: { answer, what, powerName: approval.powerName, ...(outcome ? { outcome: outcome.slice(0, 300) } : {}) } }, { always: true })
   return { answer, outcome }
 }

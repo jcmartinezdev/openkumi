@@ -353,9 +353,9 @@ test('iCloud Mail: reads only what the owner allows without marking it read, and
   assert.deepEqual(view.sendsAs.map((a) => a.address), ['jordan@owner.example', ACCOUNT], 'the addresses its Sent folder sends from are offered')
   await setSettings('icloud-mail', { sendAs: 'jordan@owner.example' })
   assert.equal(view.settings.signature, 'Sent by Planner, Jordan’s assistant')
-  assert.deepEqual(view.settings.actions, { tidy: 'own', delete: 'never' })
+  assert.deepEqual(view.settings.actions, { tidy: 'own', delete: 'ask' })
   await api('PUT', `/api/bots/${bot.id}/superpowers/icloud-mail`, { on: true })
-  assert.doesNotMatch(await told('!tools'), /mcp__icloud-mail__delete_mail/, 'deleting is off unless the owner turns it on')
+  assert.match(await told('!tools'), /mcp__icloud-mail__delete_mail/, 'deleting is there from the start, and asked about')
 
   const found = await tool('mcp__icloud-mail__search_mail', {})
   assert.match(found, /uid 7 · .* · from School office <office@school\.example> · “Trip on Friday” · unread/)
@@ -423,8 +423,14 @@ test('iCloud Mail: reads only what the owner allows without marking it read, and
   assert.match(await tool('mcp__icloud-mail__send_mail', { to: ['office@school.example'], subject: 'Over', body: 'Over the limit?' }), /^Nothing was done yet/)
   assert.match((await threadOf(chat)).approvals.at(-1).card.why, /already sent 1 mails on its own today, your limit/)
 
-  // Moving mail to the Trash is deleting it: with deleting off, sorting cannot do it either.
+  // Moving mail to the Trash is deleting it, whatever tool does it: it is asked about, as deleting is until the owner says otherwise.
+  assert.match(await tool('mcp__icloud-mail__tidy_mail', { uids: [7], move_to: 'Deleted Messages' }), /^Nothing was done yet/)
+  assert.match((await threadOf(chat)).approvals.at(-1).card.why, /delete mail to “Ask me first”/)
+  assert.equal(kept().messages.find((m) => m.uid === 7).folder, 'INBOX')
+  // With deleting off, sorting cannot do it either, and the tool for deleting is gone.
+  await setSettings('icloud-mail', { actions: { delete: 'never' } })
   assert.match(await tool('mcp__icloud-mail__tidy_mail', { uids: [7], move_to: 'Deleted Messages' }), /does not let you mark read, flag, move to a folder and delete mail/)
+  assert.doesNotMatch(await told('!tools'), /mcp__icloud-mail__delete_mail/)
   assert.equal(kept().messages.find((m) => m.uid === 7).folder, 'INBOX')
 })
 
