@@ -1325,22 +1325,24 @@ test('Apple Calendar: once active, its page shows the settings, after one look a
     await ask(LOCAL_PORT, 'local-home', 'PUT', at, { on: true })
 
     // The page looks at the account once. That look saves a calendar it had not seen, which every app showing the settings
-    // hears of, this page among them, often before the look's own answer: here always, its answer held back a moment.
-    // The page shows the settings all the same.
+    // hears of, this page among them, often before the look's own answer: here always, its answer held back until the
+    // page shows the settings. It shows them all the same.
     let looked = 0
+    let release
+    const held = new Promise((r) => (release = r))
     await win.route(/\/superpowers\/apple-calendar\/settings\?fresh$/, async (route) => {
       looked++
       try {
         const answer = await route.fetch()
         const body = await answer.body()
-        await new Promise((r) => setTimeout(r, 500))
+        await held
         await route.fulfill({ status: answer.status(), headers: answer.headers(), body })
       } catch {
         // The app was closed meanwhile.
       }
     })
     await win.evaluate((id) => (location.hash = `/settings/bots/${id}/superpowers/apple-calendar`), bot.id)
-    await win.locator('.set-section h2', { hasText: 'Sign-in' }).waitFor({ timeout: 20_000 })
+    await win.locator('.set-section h2', { hasText: 'Sign-in' }).waitFor({ timeout: 20_000 }).finally(release)
     assert.deepEqual(await win.locator('.set-section h2').allInnerTexts(), ['Calendars', 'What Kumi may do', 'Sign-in', 'What a bot can do with it', 'What it gives a bot'])
     const row = (name) => win.locator('.set-row', { has: win.locator('h3', { hasText: name }) })
     assert.equal(await row('Add events').locator('button[aria-pressed="true"]').innerText(), 'On its own')

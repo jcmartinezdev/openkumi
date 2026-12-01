@@ -80,5 +80,5 @@ export async function startCalDav({ user, password, onLook }) {
   })
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   const url = `http://127.0.0.1:${server.address().port}`
-  return { url, files, listing, put: (name, data, calendar = 'personal') => put(`${home}${calendar}/${name}.ics`, data), close: () => new Promise((r) => server.close(r)) }
+  return { url, files, put: (name, data, calendar = 'personal') => put(`${home}${calendar}/${name}.ics`, data), close: () => new Promise((r) => server.close(r)) }
 }
