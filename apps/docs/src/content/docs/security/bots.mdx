@@ -5,6 +5,7 @@ description: "The walls round a bot: its workspace, its browser, its accounts, n
 
 import { Aside } from '@astrojs/starlight/components'
 import BotReach from '../../../components/diagrams/BotReach.astro'
+import PathCheck from '../../../components/diagrams/PathCheck.astro'
 
 A bot acts for you with real sign-ins, and it reads things written by strangers. So it is given a
 small set of tools, each of which reaches only what is the bot's own, and it is told, again and
@@ -24,6 +25,8 @@ A bot's file tools reach its workspace (`bots/<id>/workspace/`) and nothing else
 - Its rules (`bot.md`), its superpowers (`superpowers.json`) and everything in `private/` (its
   sign-ins, its browser profile, its history) sit beside the workspace, out of reach. Another bot's
   folder is out of reach the same way.
+
+<PathCheck caption="Every path a file tool is given goes through the same checks, in this order. Only a path that passes them all reaches the workspace." />
 
 Every change it makes to its instructions and notes is recorded in a history it cannot touch, and
 you can undo it.

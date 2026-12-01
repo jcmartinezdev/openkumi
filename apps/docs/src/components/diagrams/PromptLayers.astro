@@ -1,0 +1,60 @@
+---
+// What a bot is told before each step, in order: the parts of the master prompt, where each one's
+// words come from, and the conversation that follows it.
+import Arrow from '../diagram/Arrow.astro'
+import Box from '../diagram/Box.astro'
+import Figure from '../diagram/Figure.astro'
+import Note from '../diagram/Note.astro'
+
+const { caption } = Astro.props as { caption?: string }
+// fixed: OpenKumi's own words, the same for every bot. filled: words from files of yours or the bot's.
+// sometimes: there only when it applies.
+type Kind = 'fixed' | 'filled' | 'sometimes'
+const parts: { title: string; from: string; kind: Kind; code?: boolean }[] = [
+  { title: 'Who it is, and today’s date', from: 'its name, the model’s name', kind: 'fixed' },
+  { title: 'Principles', from: 'the same for every bot', kind: 'fixed' },
+  { title: 'The other bots', from: 'each one’s line, from you', kind: 'filled' },
+  { title: 'Other people on this computer', from: 'only when there are some', kind: 'sometimes' },
+  { title: 'Working in OpenKumi', from: 'the same for every bot', kind: 'fixed' },
+  { title: 'Rules from you', from: 'bot.md', kind: 'filled', code: true },
+  { title: 'Its conversation', from: 'the same for every bot', kind: 'fixed' },
+  { title: 'Automations', from: 'the same for every bot', kind: 'fixed' },
+  { title: 'Its workspace', from: 'the same for every bot', kind: 'fixed' },
+  { title: 'Its secrets', from: 'names and sites, never values', kind: 'filled' },
+  { title: 'Its own instructions', from: 'workspace/AGENTS.md', kind: 'filled', code: true },
+  { title: 'The list of its notes', from: 'workspace/memory/', kind: 'filled', code: true },
+  { title: 'Its superpowers', from: 'superpowers.json', kind: 'filled', code: true },
+  { title: 'Where it is', from: 'in a run, on a call, a subagent', kind: 'sometimes' },
+]
+const TOP = 34
+const ROW = 25
+const y = (i: number) => TOP + i * ROW
+const BAR = { x: 40, w: 300 }
+const end = y(parts.length)
+const box = { fixed: 'ours', filled: 'plain', sometimes: 'outside' } as const
+---
+
+<Figure width={680} height={end + 132} title="What a bot is told before each step: fourteen parts of the master prompt in order, then the conversation" caption={caption}>
+  <text x={BAR.x} y={20} class="dg-heading">THE MASTER PROMPT, FILLED IN</text>
+  <text x={364} y={20} class="dg-heading">WHERE THE WORDS COME FROM</text>
+  {
+    parts.map((p, i) => (
+      <g>
+        <Note x={26} y={y(i) + 15} align="end" lines={[String(i + 1)]} />
+        <Box x={BAR.x} y={y(i)} w={BAR.w} h={21} kind={box[p.kind]} />
+        <Note x={BAR.x + 12} y={y(i) + 15} kind="ink" lines={[p.title]} />
+        <Note x={364} y={y(i) + 15} code={p.code} kind={p.code ? 'ink' : 'muted'} lines={[p.from]} />
+      </g>
+    ))
+  }
+  <Arrow points={[[BAR.x + BAR.w / 2, end + 2], [BAR.x + BAR.w / 2, end + 34]]} label="then, after it" dx={58} dy={0} />
+  <Box x={BAR.x} y={end + 34} w={BAR.w} h={56} kind="plain" title="The conversation" lines={['not part of what it is told']} />
+  <Note x={364} y={end + 54} lines={['On an engine, only what is new;', 'on OpenKumi’s loop, trimmed to fit.']} />
+
+  <Box x={BAR.x} y={end + 106} w={14} h={12} kind="ours" />
+  <Note x={BAR.x + 20} y={end + 116} lines={['OpenKumi’s words']} />
+  <Box x={BAR.x + 140} y={end + 106} w={14} h={12} kind="plain" />
+  <Note x={BAR.x + 160} y={end + 116} lines={['filled in from files']} />
+  <Box x={BAR.x + 290} y={end + 106} w={14} h={12} kind="outside" />
+  <Note x={BAR.x + 310} y={end + 116} lines={['only when it applies']} />
+</Figure>

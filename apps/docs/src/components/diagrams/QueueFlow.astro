@@ -1,0 +1,39 @@
+---
+// A bot's queue: who puts messages in, how they wait, and how one goes in at a time (or now).
+import Arrow from '../diagram/Arrow.astro'
+import Box from '../diagram/Box.astro'
+import Figure from '../diagram/Figure.astro'
+import Note from '../diagram/Note.astro'
+import Zone from '../diagram/Zone.astro'
+
+const { caption } = Astro.props as { caption?: string }
+const senders = [
+  { title: 'You', line: 'what you write', kind: 'plain' },
+  { title: 'Another bot', line: 'with message_bot', kind: 'ours' },
+  { title: 'Its subagents', line: 'their reports', kind: 'plain' },
+  { title: 'Its automations', line: 'what a run came to', kind: 'plain' },
+] as const
+const sy = (i: number) => 36 + i * 58
+const BUS = 174
+---
+
+<Figure width={680} height={330} title="A bot's queue: messages from you, other bots, subagents and automations wait, and go in one at a time, or at once with Send now" caption={caption}>
+  {senders.map((s, i) => <Box x={8} y={sy(i)} w={146} h={46} kind={s.kind} title={s.title} lines={[s.line]} />)}
+  {senders.map((_, i) => <Arrow points={[[154, sy(i) + 23], [BUS, sy(i) + 23]]} bare />)}
+  <Arrow points={[[BUS, sy(0) + 23], [BUS, sy(3) + 23]]} bare />
+  <Arrow points={[[BUS, 234], [204, 234]]} />
+
+  <Zone x={192} y={8} w={244} h={270} label="The queue, on the server" />
+  <Box x={204} y={36} w={220} h={46} title="From you" lines={['goes in next']} />
+  <Box x={204} y={92} w={220} h={46} kind="ours" title="From Travel" lines={['waits its turn']} />
+  <Box x={204} y={148} w={220} h={46} title="From you" lines={['you pressed Send now']} />
+  <Box x={204} y={206} w={220} h={56} kind="outside" title="The end of the queue" lines={['at most ten wait;', 'one more is refused']} />
+
+  <Box x={510} y={36} w={162} h={158} kind="ours" title="The bot" lines={['at work on one', 'message, in a turn', 'of its own']} />
+  <Arrow points={[[424, 59], [510, 59]]} label={['next, when', 'it is done']} at={0.5} dy={-22} />
+  <Arrow points={[[424, 171], [510, 171]]} kind="ours" label={['read now,', 'as it works']} at={0.5} dy={-22} />
+
+  <Note x={591} y={222} align="middle" lines={['Stopped, or failed?', 'What waits is held', 'until you write,', 'press Resume, or', 'send one now.']} />
+  <Note x={8} y={300} lines={['What its subagents and automations report always gets in, and so does a reply it asked for.']} />
+  <Note x={8} y={315} lines={['× takes back a message from you or from another bot, with its files, before the bot reads it.']} />
+</Figure>

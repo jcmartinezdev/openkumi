@@ -1,0 +1,38 @@
+---
+// The checks a path goes through before a bot's file tool touches it, in the order they are made
+// (workspace.ts, resolve): .. anywhere, then each name in turn, then where it leads, links followed.
+import Arrow from '../diagram/Arrow.astro'
+import Box from '../diagram/Box.astro'
+import Figure from '../diagram/Figure.astro'
+
+const { caption } = Astro.props as { caption?: string }
+const X = 160
+const W = 286
+const checks = [
+  { y: 78, title: 'A part that is ..?', line: 'anywhere in the path' },
+  { y: 148, title: 'A name that is not allowed?', line: 'invisible characters, .git…, git~1' },
+  { y: 218, title: 'Under superpowers/?', line: 'a superpower’s own files' },
+  { y: 288, title: 'Does it lead outside?', line: 'through a link' },
+]
+const H = 50
+const END = 366
+const mid = (y: number) => y + H / 2
+---
+
+<Figure width={680} height={430} title="The checks a path goes through before a bot's file tool reads or writes it" caption={caption}>
+  <Box x={X} y={8} w={W} h={44} kind="ours" title="A path a file tool is given" />
+  {checks.map((c) => <Box x={X} y={c.y} w={W} h={H} title={c.title} lines={[c.line]} />)}
+  <Box x={X} y={END} w={W} h={56} kind="ours" title="Its workspace" lines={['read and written; changes to', 'AGENTS.md and memory/ recorded']} />
+
+  <Arrow points={[[X + W / 2, 52], [X + W / 2, 78]]} />
+  {checks.map((c, i) => <Arrow points={[[X + W / 2, c.y + H], [X + W / 2, checks[i + 1]?.y ?? END]]} label="no" dx={16} />)}
+
+  <Box x={498} y={78} w={174} h={120} kind="danger" title="Refused" />
+  {checks.slice(0, 2).map((c) => <Arrow points={[[X + W, mid(c.y)], [498, mid(c.y)]]} label="yes" />)}
+
+  <Box x={498} y={212} w={174} h={62} title="Read, never written" lines={['when switched on, and', 'only inside its folder']} />
+  <Arrow points={[[X + W, mid(218)], [498, mid(218)]]} label="yes" />
+
+  <Box x={498} y={288} w={174} h={50} kind="danger" title="Refused" lines={['links are followed first']} />
+  <Arrow points={[[X + W, mid(288)], [498, mid(288)]]} label="yes" />
+</Figure>

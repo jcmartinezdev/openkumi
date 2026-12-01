@@ -4,6 +4,8 @@ description: "Setting up Codex, Claude Code, Grok, local models and OpenAI-compa
 ---
 
 import { Aside, Steps, Tabs, TabItem } from '@astrojs/starlight/components'
+import Screenshot from '../../../components/Screenshot.astro'
+import ProviderChain from '../../../components/diagrams/ProviderChain.astro'
 
 A bot needs a model to think with. OpenKumi does not sell one or hold an API key of its own: it
 uses what you already have, on the computer that runs the bots. There are two kinds.
@@ -17,11 +19,15 @@ uses what you already have, on the computer that runs the bots. There are two ki
 [Engines and models](/how-it-works/engines/) explains the difference in depth. Here is how to set
 each one up.
 
+<ProviderChain caption="On an engine, the program runs the model on your own plan. On OpenKumi's own loop, the server asks a local model or an API itself." />
+
 ## Setting one up
 
 Everything here is done on **the computer that runs the bots**, which is not always the one in front
 of you. Install the program, sign in in a terminal, then open **Settings → Providers** and press
 **Check again**.
+
+<Screenshot name="providers" alt="Settings, Providers: Codex, Claude Code, Grok, local models and an OpenAI-compatible API down the left, each with a switch; Claude Code is picked and shows Signed in, Max plan, the program it uses, its three models and the bots on it." caption="Each provider says whether it is ready. Picked, it shows the program it found, the models it offers and the bots that run on it." />
 
 <Tabs>
   <TabItem label="Codex (ChatGPT)">
@@ -82,7 +88,10 @@ of you. Install the program, sign in in a terminal, then open **Settings → Pro
   a new bot runs as the main assistant does; when neither is, it gets the first one connected, in
   this order: Codex, Claude Code, Grok, local models, an API.
 - **One bot**: its settings have **Runs on**, **Model** and, where the model has one,
-  **Reasoning effort**. **Default** means the engine's own default model.
+  **Reasoning effort**. **Default** means the engine's own default model. The model button under
+  the message box changes the same thing from the conversation, with a number key for each model.
+
+  <Screenshot name="model-picker" alt="The model menu open above Researcher's message box: Claude Opus 5.5 with Reasoning set to High, Claude Sonnet 5.5 and Claude Haiku 5.5, and down the left an icon for each provider." caption="The model button under the message box: the providers down the left, each one's models, and how long the model may think." />
 - **One subagent**: a bot can give a subagent another model for a part of the job.
 
 A bot can move from one to another at any time. Its conversation stays, and the new engine is
@@ -95,6 +104,8 @@ to bots, and a bot set to run on it stops with an error until you choose another
 off also turns calls off.
 
 ## When it says "not connected"
+
+<Screenshot name="providers-missing" alt="Settings, Providers with Codex picked: Not installed, and under it: Install the Codex CLI on this computer, then run codex login in a terminal." caption="A provider that is not ready says why, and what to do about it." />
 
 | It says | What to do |
 | --- | --- |

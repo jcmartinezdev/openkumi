@@ -5,6 +5,8 @@ description: "How a bot splits a job into parallel parts, how deep that goes, an
 
 import { Aside } from '@astrojs/starlight/components'
 import BotThreads from '../../../components/diagrams/BotThreads.astro'
+import SubagentLevels from '../../../components/diagrams/SubagentLevels.astro'
+import Screenshot from '../../../components/Screenshot.astro'
 
 A subagent is the bot itself, at work on a part of a job in a thread of its own. A bot asked to
 compare five hotels can start five subagents, one per hotel, and bring what they find together. To
@@ -30,6 +32,8 @@ bots](/how-it-works/messages-between-bots/)).
   to it, or stop it.
 - **Stopping.** Stopping a bot stops every subagent beneath it.
 
+<Screenshot name="subagents" alt="Researcher's conversation: three subagent reports, Lisbon, Porto and Seville, each completed with Open, and Researcher's comparison; in the sidebar the three subagents are listed beneath Researcher, and 3 done sits over the message box." caption="Three subagents, one per city, listed beneath Researcher in the sidebar. Each report arrived in the conversation; the last one brought the comparison." />
+
 ## Limits
 
 | Limit | Default | Where |
@@ -39,6 +43,8 @@ bots](/how-it-works/messages-between-bots/)).
 
 A subagent at the last level has no subagent tools at all. A run of an automation counts as one
 level, so its subagents are one level down.
+
+<SubagentLevels caption="With the usual two levels: the conversation and its subagents can start subagents, and theirs cannot. A run of an automation sits beneath the conversation as a level of its own, so its subagents are the last." />
 
 A subagent cannot message other bots or make bots: only the conversation itself talks to other
 bots. It can ask you to take over its browser window, like the conversation can. Its window

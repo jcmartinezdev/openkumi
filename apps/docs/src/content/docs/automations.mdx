@@ -5,6 +5,7 @@ description: "Giving a bot a prompt without asking: at set times, when something
 
 import { Aside } from '@astrojs/starlight/components'
 import AutomationFlow from '../../components/diagrams/AutomationFlow.astro'
+import Screenshot from '../../components/Screenshot.astro'
 
 An automation gives a bot a prompt without you asking: at set times, when something changes, or
 when one of its apps calls. The bot does the work in a run of its own, and tells you in its
@@ -25,8 +26,12 @@ conversation what came of it.
   **Needs a look**, above the bots, until the next run goes well (for a watch, the next look). On the iPhone it is at the bottom of the
   list of bots.
 
+<Screenshot name="automations" alt="The Automations page: five automations from four bots, about 62 runs a week. Under Kumi, What's new in OpenKumi (when github.com changes, on Claude Haiku 5.5) and Sort new issues (when Linear calls); under Inbox, Morning briefing on weekdays at 07:30, done today; under Chef, Plan next week's dinners on Sundays at 17:00; under Travel, Check my flight every 2 hours between 08:00 and 22:00, only when there's news. Each has a switch." caption="Automations, at the bottom of the sidebar: one line each, under the bot that does it, with when it runs next and how the last run went." />
+
 An automation has a name, the bot that runs it, what starts it, and a **prompt**: what the bot
 should do each time. A run sees nothing of the conversation, so the prompt has to stand on its own.
+
+<Screenshot name="automation-new" alt="The New automation page: Bot Kumi, Name Weekend weather, the prompt: look at the weather for Saturday and Sunday here and tell me which day is better for the allotment, Model Same as Kumi, and Only when there's news, switched off." caption="New automation: the bot, a name, the prompt, its model, and whether to hear only when there's news." />
 
 ## The model it runs on
 
@@ -52,6 +57,11 @@ automation's model is switched off or no longer signed in, its runs fail and the
 
 Once (at a date and time), at a time of day (every day, or on chosen days), or every so often
 (every 5 minutes at most).
+
+<div class="shots">
+  <Screenshot name="automation-when" alt="The When section set to At a time of day: a time, the days of the week, and Turned on." caption="At a time of day" />
+  <Screenshot name="automation-hours" alt="The When section set to Every so often: every 1 hours, Only between switched on with its two times and days, and Turned on." caption="Every so often, only between two times" />
+</div>
 
 Every so often can be kept to some hours of the day, with **Only between**: every 6 hours between
 07:00 and 21:00 runs at 07:00, 13:00 and 19:00, every day or on the days chosen, and not at night.
@@ -83,6 +93,8 @@ model is used for looking, so a watch costs nothing while nothing changes. It ca
   superpower lists it under `mcp.reads`;
 - **a public web page**: `https` only, no sign-in, at most 1 MB. Addresses on this computer, the
   home network or Tailscale are refused, also when a redirect or a name leads there.
+
+  <Screenshot name="automation-watch" alt="The When section set to When a web page changes, with the address of a concert's ticket page and how often to look." caption="A watch on a web page, made in the app." />
 
 When what comes back is a list of items in JSON, a watch can **track** fields: the first tells
 items apart and the others (up to four) are what counts as an item changing. The run is then told
@@ -132,6 +144,10 @@ automation's prompt: with the setting on, the run is told what to say then.
 
 With it off, a run that ends with exactly "Nothing to report." is still not passed on, and is
 marked **Nothing new** too. **Done** is a run that was passed on to you.
+
+<Screenshot name="automation-runs" alt="The page of the automation Check my flight: made by you, its next run, and three runs today, each marked Nothing new." caption="Three checks of the flight found nothing, so none of them reached the conversation." />
+
+<Screenshot name="automation-report" alt="In Inbox's conversation: a card saying the automation Morning briefing ran, with Open, and Inbox's message under it: three things need you today, the landlord, the gym contract and Ana." caption="A run that was passed on: its card in the conversation, and the bot's word on it." />
 
 A run opens like any conversation: from the list of runs on its automation's page, from under the
 bot in the sidebar while it is recent, or from its result in the conversation. Every run is kept, also after the

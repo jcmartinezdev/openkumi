@@ -3,6 +3,7 @@ title: Where everything lives
 description: "The folder an environment keeps its bots, conversations and settings in, what belongs to you, what to the bot, and what the bot never sees."
 ---
 
+import AttachmentPath from '../../../components/diagrams/AttachmentPath.astro'
 import BotAnatomy from '../../../components/diagrams/BotAnatomy.astro'
 
 OpenKumi keeps everything in `~/.openkumi` (override with `OPENKUMI_HOME`). Bots belong to a
@@ -100,6 +101,8 @@ nothing but a `bot.md` in it, becomes a bot the next time the server starts, whi
 workspace.
 
 ## Files you send
+
+<AttachmentPath caption="A file you attach waits in the bot's private folder until you send the message. Then the conversation keeps its copy there, and the bot gets one of its own in its inbox." />
 
 A file you attach to a message first waits in `private/attachments/waiting/`, out of the bot's
 sight, until you send the message (and is thrown away after a day if you never do). When you send

@@ -4,6 +4,7 @@ description: "The one conversation you have with each bot: writing while it work
 ---
 
 import { Aside } from '@astrojs/starlight/components'
+import Screenshot from '../../../components/Screenshot.astro'
 
 A bot is someone you talk to, not a list of chats. Each bot has **one conversation** with you:
 whatever you say lands in the same place, and the bot can look up anything said there, however
@@ -22,13 +23,21 @@ turn it is on is over, one message at a time.
   messages are held back until you write to it, press **Resume**, or send one of them now.
 - At most ten messages wait for a bot. One more is refused, and you keep what you wrote.
 
+<div class="shots">
+  <Screenshot name="queue" alt="Two messages waiting at the foot of Kumi's conversation while it works, each with Send now and a cross to take it back, over the message box with a stop button." caption="Waiting while Kumi works: Send now, or × to take one back." />
+  <Screenshot name="queue-held" alt="The same two messages after Kumi was stopped, now marked Held back: they wait until you write to Kumi or let them go, with Resume." caption="After Stop, held back until you Resume." />
+</div>
+
 [The queue](/how-it-works/queue/) explains how each engine takes a message mid-turn.
 
 ## Sending files
 
 Attach files to a message with **Attach files** in the composer, or drop or paste them there: up
 to ten at once,
-100 MB each. The conversation keeps a copy, which you can open from the message later. When the bot
+100 MB each.
+
+<Screenshot name="attachments" alt="The message box with two files attached, a photo of a fridge and a PDF, receipt-november.pdf, above the message: what can I make with this? And add the receipt to November." />
+ The conversation keeps a copy, which you can open from the message later. When the bot
 reads the message, it gets a copy of its own in `files/inbox/`, which it can keep, move or tidy
 away like any of its files.
 
@@ -51,13 +60,19 @@ To talk out loud and hear the bot answer, [call it](/calls/).
 - **Steps.** Each thing the bot does (a page opened, a file written, a search) shows as a step.
   Once a turn is over, its steps fold into one line ("12 steps · 1m 04s"). **Settings → Chat →
   Show the details of each step** chooses how much a step shows.
+
+  <Screenshot name="steps" alt="Travel's answer about trains from Lisbon to Porto, after a folded line, 4 steps, opened to show them: two pages fetched, a look in its files, and a file written, with View." />
 - **Its browser.** When the bot starts browsing, a small live view of its browser floats over the
   chat. See [A bot's browser](/using/browser/).
 - **Subagents.** A bot can split work into parallel subagents, each in a thread of its own beneath
   the conversation. Watch them live, open one to read or write to it, or stop it. What each comes
   to arrives back in the conversation as a report. See [Subagents](/how-it-works/subagents/).
+
+  <Screenshot name="subagents" alt="Researcher's conversation: three subagent reports, Lisbon, Porto and Seville, each completed with Open; Researcher's comparison as a table and its pick, Lisbon; and in the sidebar, the three subagents listed under Researcher." caption="Researcher sent three subagents out at once, one per city, and compared what they found." />
 - **Messages between bots.** A bot passing work to another shows it in both conversations ("To
   Travel", "From Kumi"); either opens the other end.
+
+  <Screenshot name="between-bots" alt="In Kumi's conversation: a card To Travel, asked for a reply, asking for two hotels in Lisbon; then a card From Travel with two hotels; and Kumi passing them on." />
 - **Automation results** arrive as cards, with the bot's word on them.
 
 ## What a reply can hold
@@ -67,6 +82,8 @@ tables that scroll sideways, ```` ```mermaid ```` diagrams, and formulas (`$…$
 `$$…$$` on lines of their own). When a picture says more than words, a bot can show a page in the
 conversation (a chart, a dashboard, a timeline) that follows light and dark mode and opens full
 size. See [Replies and pages](/how-it-works/replies-and-pages/).
+
+<Screenshot name="page" alt="In Chef's conversation, a page with a chart: food in November, €406 in all, a stacked bar for each week, groceries and eating out, the third week the tallest; and Chef's reply under it." caption="Asked for a month's spending, Chef shows a page with a chart, in the app's colours." />
 
 ## When a bot has something for you
 
@@ -81,6 +98,8 @@ computer and in the list on the phone. The first of these that holds is the one 
 | A spinner | It is at work. | When it is done. |
 | A red dot | Its last run failed. | When it next runs. |
 | A blue dot, before the time | It said something you have not read. | When you open its conversation. |
+
+<Screenshot name="marks" width={300} alt="The list of bots: Kumi with a spinner, at work; Inbox marked Needs you; Chef with a blue dot; Travel marked Read this." caption="Kumi is at work, Inbox waits for an answer, Chef said something new, and Travel has news that should not wait." />
 
 What you have read is kept by the environment, not by the device: read a conversation on the
 phone and its mark goes on the computer too. A conversation counts as read while it is in front of
@@ -106,6 +125,8 @@ comes with the answers the bot thinks likely, the one it would recommend first:
 - **Send answer** sends what you chose to the bot as a message from you, which you can read back
   in the conversation, and the bot goes on from there.
 
+<Screenshot name="question" alt="A card over Inbox's message box: Inbox needs you, Repair, 1 of 2: when can the engineer come to fix the boiler? Tuesday morning is ticked, Wednesday after 16:00 and Saturday are not; a box for something else, and Next." caption="Inbox asks before it answers the landlord: a question with several answers that may fit, the first of two." />
+
 The card is the same on the computer and the phone, and answering on one closes it on the other.
 You can also ignore the options and write to the bot as usual, or close the card with **×**: that
 takes **Needs you** away without answering. The questions stay in the conversation, where the bot
@@ -129,6 +150,8 @@ is open, and has no notifications of its own yet.
 empty one. What the bot knows is untouched, because that lives in its folder, not in the
 conversation. The clock button beside it lists earlier conversations and searches everything that
 was said; any of them can be read, or continued in place of the current one.
+
+<Screenshot name="history" alt="The earlier conversations of Kumi, opened from the clock button: a box to search what was said, and one earlier conversation, about moving a dentist appointment." />
 
 Nothing is deleted unless you delete it: every message, run and subagent thread is kept.
 **Settings → Advanced → Delete all conversations** is there when you want a clean slate.

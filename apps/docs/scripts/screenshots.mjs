@@ -1,0 +1,852 @@
+// Takes the pictures of the app in the docs (src/assets/screenshots) again, from the app as it is
+// now. The desktop app runs from the source with a home of its own that is thrown away afterwards,
+// like the website's pictures (apps/marketing/scripts/screenshots.mjs), and its bots run on the
+// same stand-in for the `claude` program (apps/marketing/scripts/stage-engine.mjs). Each scene is
+// taken in light and in dark, on a Retina screen, and kept as WebP.
+//   npm run screenshots -w @openkumi/docs
+//   npm run screenshots -w @openkumi/docs -- queue palette        (only these)
+//   npm run screenshots -w @openkumi/docs -- --explore            (set up, then take orders, below)
+// With --explore it sets everything up, opens the app and listens on a socket file in its temporary
+// folder (printed when it is ready; no network port, so no web page can reach it) for code to run
+// with the helpers here in scope, which is how a new scene is worked out:
+//   curl -s --unix-socket <socket> http://x -d 'await go("/automations"); return snap("look")'
+import { spawn, spawnSync } from 'node:child_process'
+import fs from 'node:fs'
+import http from 'node:http'
+import net from 'node:net'
+import os from 'node:os'
+import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { _electron } from 'playwright-core'
+import qrcode from 'qrcode-generator'
+import sharp from 'sharp'
+
+/** A server keeps its data in the folder of the person it runs for: the first one in its list of people. */
+const dataOf = (home) => path.join(home, 'people', JSON.parse(fs.readFileSync(path.join(home, 'people.json'), 'utf8'))[0].name)
+
+const here = path.resolve(import.meta.dirname, '..')
+const root = path.resolve(here, '../..')
+const desktop = path.join(root, 'apps/desktop')
+const SERVER = path.join(root, 'apps/server/src/index.ts')
+const STAGE = path.join(root, 'apps/marketing/scripts/stage-engine.mjs')
+const OUT = path.join(here, 'src/assets/screenshots')
+const args = process.argv.slice(2)
+const EXPLORE = args.includes('--explore')
+const only = args.filter((a) => !a.startsWith('--'))
+/** While exploring, the scenes asked for by name; otherwise those on the command line, or all. */
+let forced = null
+const wanted = (scene) => (forced ? forced.includes(scene) : !EXPLORE && (!only.length || only.includes(scene)))
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-docs-shots-'))
+const home = path.join(tmp, 'home')
+/** Whether nothing listens on a port here, so that another session's server is never taken for ours. */
+const free = (port) => new Promise((resolve) => {
+  const probe = net.createServer().once('error', () => resolve(false))
+  probe.listen(port, () => probe.close(() => resolve(true)))
+})
+/** A port that is free, with the one after it (a server takes its port and the next, for webhooks). */
+async function freePair(from) {
+  for (let port = from + Math.floor(Math.random() * 400); ; port += 2) if ((await free(port)) && (await free(port + 1))) return port
+}
+const PORT = await freePair(4900)
+// Another computer of Alex's to pair with, for the pictures of environments: a second server here.
+const MINI = { home: path.join(tmp, 'mini'), port: await freePair(5400) }
+const env = {
+  ...process.env,
+  OPENKUMI_HOME: home,
+  OPENKUMI_PORT: String(PORT),
+  OPENKUMI_DESKTOP_DATA: path.join(tmp, 'app'),
+  OPENKUMI_DESKTOP_HIDDEN: '1',
+  OPENKUMI_DESKTOP_YES: '1',
+  OPENKUMI_TELEMETRY: '0',
+  // The vault's key in a folder that goes with the rest, and not in this Mac's keychain.
+  OPENKUMI_VAULT_KEYS: path.join(tmp, 'keys'),
+  // Whose bots they are: someone, and not whoever runs this.
+  OPENKUMI_NAME: 'alex',
+  OPENKUMI_CLAUDE_BIN: STAGE,
+  // Only Claude Code is there, whatever else is installed here.
+  OPENKUMI_CODEX_BIN: path.join(tmp, 'none'),
+  OPENKUMI_GROK_BIN: path.join(tmp, 'none'),
+}
+delete env.ELECTRON_RUN_AS_NODE
+delete env.OPENKUMI_DEV_URL
+delete env.OPENKUMI_MOCK
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+async function until(check, what, timeoutMs = 60_000) {
+  const deadline = Date.now() + timeoutMs
+  while (!(await check())) {
+    if (Date.now() > deadline) throw new Error(`Gave up waiting for ${what}`)
+    await sleep(250)
+  }
+}
+const up = () => fetch(`http://127.0.0.1:${PORT}/api/hello`).then((r) => r.ok, () => false)
+/** Asks the server, or with `at` the other one (the "Mac mini" the app pairs with). */
+async function api(method, url, body, at = { home, port: PORT }) {
+  const token = JSON.parse(fs.readFileSync(path.join(dataOf(at.home), 'auth.json'), 'utf8')).accessToken
+  const res = await fetch(`http://127.0.0.1:${at.port}${url}`, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) })
+  if (!res.ok) throw new Error(`${method} ${url}: ${res.status} ${await res.text()}`)
+  return res.status === 204 ? null : res.json()
+}
+const state = () => api('GET', '/api/state')
+const itemsOf = async (threadId) => (await api('GET', `/api/threads/${threadId}`)).items.map((item) => item.data)
+const idle = () => until(async () => (await state()).threads.every((t) => t.status !== 'running'), 'every bot to finish')
+/** Says something to a bot and waits for the answer that has `words` in it. */
+async function say(botId, text, words) {
+  const thread = await api('POST', `/api/bots/${botId}/messages`, { text })
+  await until(async () => (await itemsOf(thread.id)).some((d) => d.type === 'message' && d.role === 'assistant' && d.text.includes(words)), `${botId} to answer "${words}"`)
+  await idle()
+  return thread
+}
+
+// The bots in the pictures: the website's crew.
+const CREW = [
+  { name: 'Researcher', emoji: '🔬', description: 'Digs into questions, compares options and cites its sources.', look: { creature: 'cat', color: 'periwinkle', hat: 'grad', extra: 'glasses', clothes: 'navy' }, model: '', effort: 'high' },
+  { name: 'Inbox', emoji: '📬', description: 'Sorts mail and drafts the replies.', look: { creature: 'bunny', color: 'lemon', hat: 'cap', extra: 'none', clothes: 'teal' }, model: 'sonnet' },
+  { name: 'Chef', emoji: '🍳', description: 'Plans the week’s meals and the shopping.', look: { creature: 'blob', color: 'tangerine', hat: 'chef', extra: 'bowtie', clothes: 'red' }, model: 'sonnet' },
+  { name: 'Travel', emoji: '✈️', description: 'Finds flights and keeps the itinerary.', look: { creature: 'bug', color: 'mint', hat: 'beanie', extra: 'scarf', clothes: 'purple' }, model: 'sonnet' },
+]
+
+const HOUR = 3_600_000
+const bots = {}
+
+/** Everything the pictures show, made through the server's own API before the app opens. */
+async function setUp() {
+  const kumi = (await state()).bots[0]
+  await api('PATCH', `/api/bots/${kumi.id}`, { provider: 'claude-code' })
+  bots.kumi = kumi
+  for (const { name, ...rest } of CREW) bots[name.toLowerCase()] = await api('POST', '/api/bots', { name, provider: 'claude-code', ...rest })
+
+  await say(kumi.id, 'Can you move my dentist appointment to Thursday afternoon?', 'Thursday at 16:30')
+  // That one is an earlier conversation, set aside with Start fresh, for the list of them.
+  await api('POST', `/api/bots/${kumi.id}/fresh`)
+  await say(kumi.id, 'What is on the front page of Hacker News? Show me the five most discussed as a table.', 'most discussed')
+  await say(bots.inbox.id, 'Anything in my inbox that needs me today?', 'drafted replies')
+  await say(bots.inbox.id, 'Answer the landlord for me.', 'once you’ve picked')
+  await say(bots.chef.id, 'What can I cook tonight with what’s in the fridge?', '35 minutes')
+  await say(bots.travel.id, 'Find the trains from Lisbon to Porto on Saturday morning and keep them for the trip.', 'Alfa Pendular')
+  await say(bots.chef.id, 'Show me what we spent on food each week this month.', 'the third week')
+  await say(kumi.id, 'Can you ask Travel to find a hotel in Lisbon for the last weekend of March? Under €160 a night, near the river.', 'Shall I ask it')
+  await say(bots.researcher.id, 'Lisbon, Porto or Seville for a long weekend at the end of March? Compare the weather, getting there from Berlin and what a decent hotel costs, then pick one for me.', 'My pick: Lisbon')
+
+  // Its instructions, changed by the bot when told, for the history of its folder.
+  await say(bots.chef.id, 'From now on, never suggest anything with mushrooms.', 'no mushrooms')
+
+  // Files in Chef's folder, for the explorer.
+  const files = {
+    'memory/tastes.md': '# Tastes\n\n- No mushrooms.\n- Likes it spicy; Sam does not.\n- Vegetarian on weekdays.\n',
+    'memory/kitchen.md': '# Kitchen\n\n- Oven runs hot: take 10 °C off.\n- No microwave.\n',
+    'files/shopping-list.md': '# Shopping list\n\n- Peppers (3)\n- Courgette\n- Feta, 200 g\n- Lemons\n- Couscous\n- Greek yoghurt\n',
+    'files/favourites.md': '# Favourites\n\n- Roast vegetables with feta and lemon couscous\n- Dal with spinach\n- Fish tacos on Fridays\n',
+    'files/plans/week-48.md': '# Week 48\n\n| Day | Dinner |\n|---|---|\n| Mon | Dal with spinach |\n| Tue | Roast vegetables, feta, couscous |\n| Wed | Leftovers |\n| Thu | Fish tacos |\n',
+    'files/plans/week-49.md': '# Week 49\n\n| Day | Dinner |\n|---|---|\n| Mon | Minestrone |\n| Tue | Shakshuka |\n',
+  }
+  for (const [file, text] of Object.entries(files)) await api('PUT', `/api/bots/${bots.chef.id}/file?path=${encodeURIComponent(file)}`, { content: text })
+
+  // The vault: keys and a login, for its page.
+  for (const s of [
+    { name: 'github', sites: ['api.github.com'], value: 'github_pat_11ABCDEFG0123456789abcdef', what: 'GitHub token, read-only' },
+    { name: 'openweather', sites: ['api.openweathermap.org'], value: 'b6c1e0f3a2d94e7c8f5a1b2c3d4e5f60', what: 'OpenWeather API key' },
+    { name: 'amadeus', sites: ['api.amadeus.com'], value: 'AmXq7rT2vLk9sD3fG8hJ1pZw', what: 'Amadeus flight search key', for: 'travel' },
+    { sites: ['www.ryanair.com'], user: 'alex@example.com', value: 'correct-horse-battery-staple', page: 'https://www.ryanair.com/gb/en/login' },
+  ]) await api('POST', `/api/bots/${s.user || s.for ? bots.travel.id : kumi.id}/secrets`, s).catch((e) => console.warn(`No secret ${s.name ?? s.sites[0]}: ${e.message}`))
+
+  // Superpowers: three of the everyday ones for Researcher.
+  for (const power of ['weather', 'exchange-rates', 'holidays']) await api('PUT', `/api/bots/${bots.researcher.id}/superpowers/${power}`, { on: true })
+
+  // Automations: each kind of start.
+  await api('POST', '/api/automations', { botId: bots.chef.id, title: 'Plan next week’s dinners', prompt: 'Plan dinners for next week from what I like and what is in season, and put the shopping list in my notes.', trigger: { kind: 'time', schedule: { type: 'daily', time: '17:00', days: [0] } } })
+  const briefing = await api('POST', '/api/automations', { botId: bots.inbox.id, title: 'Morning briefing', prompt: 'Go through what came in overnight and tell me what needs me today.', trigger: { kind: 'time', schedule: { type: 'daily', time: '07:30', days: [1, 2, 3, 4, 5] } } })
+  await api('POST', '/api/automations', { botId: bots.travel.id, title: 'Check my flight', prompt: 'Check whether my flight to Lisbon on Friday is still on time, and tell me only if anything changed.', trigger: { kind: 'time', schedule: { type: 'interval', minutes: 120, between: { from: '08:00', until: '22:00', days: [] } } }, onlyNews: true }).catch((e) => console.warn(`No interval automation: ${e.message}`))
+  await api('POST', '/api/automations', { botId: kumi.id, title: 'What’s new in OpenKumi', prompt: 'Read the new release notes and tell me in three lines what changed for me.', trigger: { kind: 'watch', watch: { on: 'page', url: 'https://github.com/jcmartinezdev/openkumi/releases', every: 360 } }, runsOn: { provider: 'claude-code', model: 'haiku' } }).catch((e) =>
+    console.warn(`No page watch: ${e.message}`),
+  )
+  fs.writeFileSync(path.join(dataOf(home), 'bots', kumi.id, 'superpowers.json'), JSON.stringify({ on: ['linear'] }))
+  await api('PUT', `/api/bots/${kumi.id}/hooks/linear`, {})
+  await api('POST', '/api/automations', { botId: kumi.id, title: 'Sort new issues', prompt: 'Give the new issue a priority and a label, and tell me only if it is urgent.', trigger: { kind: 'hook', hook: { power: 'linear', events: ['issue.created'] } } })
+  // Runs of the flight check that found nothing, which stay among its runs.
+  const flight = (await api('GET', '/api/automations')).find((a) => a.title === 'Check my flight')
+  bots.flight = flight
+  for (let i = 0; flight && i < 3; i++) {
+    await api('POST', `/api/automations/${flight.id}/run`)
+    await until(async () => (await state()).threads.filter((t) => t.automationId === flight.id).length > i, 'the flight check to run')
+    await idle()
+  }
+  // One run of the briefing, whose result Inbox passes on in its conversation.
+  await api('POST', `/api/automations/${briefing.id}/run`)
+  await until(async () => (await state()).threads.some((t) => t.botId === bots.inbox.id && t.kind !== 'chat'), 'the briefing to run')
+  await idle()
+}
+
+/** Moves each bot's conversation back in time, as if it was had a while ago, and fills the usage page. */
+function age() {
+  const ago = { [bots.kumi.id]: 2 * HOUR, [bots.travel.id]: 2 * HOUR + 60_000, [bots.inbox.id]: 5 * HOUR, [bots.chef.id]: 26 * HOUR, [bots.researcher.id]: 2 * 60_000 }
+  const db = new DatabaseSync(path.join(dataOf(home), 'openkumi.db'))
+  for (const [botId, by] of Object.entries(ago)) {
+    const end = db.prepare('SELECT MAX(updated_at) AS t FROM threads WHERE bot_id = ?').get(botId).t
+    const shift = Date.now() - by - end
+    db.prepare('UPDATE items SET created_at = created_at + ? WHERE thread_id IN (SELECT id FROM threads WHERE bot_id = ?)').run(shift, botId)
+    db.prepare('UPDATE threads SET created_at = created_at + ?, updated_at = updated_at + ? WHERE bot_id = ?').run(shift, shift, botId)
+  }
+  // The flight was checked every two hours, not three times in a minute.
+  const runs = db.prepare('SELECT id FROM threads WHERE automation_id = ? ORDER BY created_at DESC').all(bots.flight?.id ?? '')
+  runs.forEach(({ id }, i) => {
+    const at = Math.floor((Date.now() - (i + 1) * 2 * HOUR) / HOUR) * HOUR + 60_000 * (1 + i)
+    db.prepare('UPDATE threads SET created_at = ?, updated_at = ? WHERE id = ?').run(at, at + 40_000, id)
+    db.prepare('UPDATE items SET created_at = ? WHERE thread_id = ?').run(at, id)
+  })
+  // Read on another device, all but Chef's answer, which is still new.
+  for (const bot of [bots.kumi, bots.researcher, bots.travel]) db.prepare('UPDATE threads SET read_to = told WHERE bot_id = ? AND parent_id IS NULL').run(bot.id)
+  const use = db.prepare('INSERT INTO usage (hour, bot_id, provider, model, costed, input, cached, output, cost) VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?)')
+  const PRICES = { 'claude-opus-5-5': [5, 0.5, 25], 'claude-sonnet-5-5': [3, 0.3, 15], 'claude-haiku-5-5': [1, 0.1, 5] }
+  const busy = [[bots.kumi.id, 'claude-opus-5-5', 1.1], [bots.researcher.id, 'claude-opus-5-5', 1.9], [bots.inbox.id, 'claude-sonnet-5-5', 1.3], [bots.chef.id, 'claude-sonnet-5-5', 0.5], [bots.travel.id, 'claude-sonnet-5-5', 0.8], [bots.kumi.id, 'claude-haiku-5-5', 0.25]]
+  const today = Math.floor(Date.now() / HOUR) * HOUR - 3 * HOUR
+  for (let day = 0; day < 92; day++) {
+    const hour = today - day * 24 * HOUR
+    const weekend = [0, 6].includes(new Date(hour).getDay())
+    busy.forEach(([botId, model, share], i) => {
+      const tokens = Math.round(share * (weekend ? 0.45 : 1) * (0.7 + 0.3 * Math.sin(day * 1.7 + i)) * 1_400_000)
+      const cached = Math.round(tokens * 0.62)
+      const output = Math.round(tokens * 0.05)
+      const [inPrice, cachedPrice, outPrice] = PRICES[model]
+      use.run(hour, botId, 'claude-code', model, tokens, cached, output, ((tokens - cached) * inPrice + cached * cachedPrice + output * outPrice) / 1e6)
+    })
+  }
+  db.close()
+}
+
+// ── Taking the pictures ─────────────────────────────────────────────────────────────────────────
+
+/** The window's size, in points, unless a scene asks for another. */
+const SIZE = { width: 960, height: 640 }
+let app
+let win
+
+const resize = (width = SIZE.width, height = SIZE.height) => app.evaluate(({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0].setContentSize(w, h), [width, height])
+async function go(hash) {
+  await win.evaluate((to) => (location.hash = to), hash)
+  await sleep(700)
+}
+/** Closes whatever is open over the app: the search, a dialog, a menu. */
+async function closeAll() {
+  const scrim = win.locator('.palette-scrim')
+  if (await scrim.count()) await scrim.click({ position: { x: 4, y: 4 } }).catch(() => {})
+  // The switcher's menu closes on a click anywhere else; it covers the sidebar under it.
+  if (await win.locator('.switcher-menu').count()) await win.mouse.click(700, 12)
+  await win.keyboard.press('Escape')
+  await sleep(200)
+}
+/** Opens a bot's conversation. */
+async function open(bot) {
+  await closeAll()
+  await go('/')
+  await win.locator('.sidebar .item', { hasText: bot.name }).first().click()
+  await sleep(700)
+}
+
+/**
+ * Rings drawn over the app round what a picture is about, removed again afterwards. Each is a
+ * selector or a locator, with a number beside it when `numbered`.
+ */
+async function ring(targets, { numbered = false } = {}) {
+  const boxes = []
+  for (const t of targets) {
+    const box = await (typeof t === 'string' ? win.locator(t).first() : t).boundingBox()
+    if (box) boxes.push(box)
+  }
+  await win.evaluate(
+    ([boxes, numbered]) => {
+      for (const [i, b] of boxes.entries()) {
+        const el = document.createElement('div')
+        el.className = 'docs-ring'
+        Object.assign(el.style, { position: 'fixed', left: `${b.x - 5}px`, top: `${b.y - 5}px`, width: `${b.width + 10}px`, height: `${b.height + 10}px`, border: '2.5px solid #ff4f7b', borderRadius: '10px', boxShadow: '0 0 0 3px rgba(255,79,123,.22)', zIndex: 99999, pointerEvents: 'none' })
+        if (numbered) {
+          const n = document.createElement('div')
+          n.textContent = String(i + 1)
+          Object.assign(n.style, { position: 'absolute', right: '-13px', top: '-13px', width: '22px', height: '22px', borderRadius: '11px', background: '#ff4f7b', color: '#fff', font: '700 12px/22px Inter, system-ui, sans-serif', textAlign: 'center' })
+          el.append(n)
+        }
+        document.body.append(el)
+      }
+    },
+    [boxes, numbered],
+  )
+}
+const unring = () => win.evaluate(() => document.querySelectorAll('.docs-ring').forEach((el) => el.remove()))
+
+/** Where on the window a picture is taken: the whole of it, or round an element with some room. */
+async function areaOf({ el, pad = 16, clip, also = [], maxHeight }) {
+  if (clip) return clip
+  if (!el) return undefined
+  const boxes = []
+  for (const t of [el, ...also]) {
+    const box = await (typeof t === 'string' ? win.locator(t).first() : t).boundingBox()
+    if (!box) throw new Error(`Nothing to frame: ${t}`)
+    boxes.push(box)
+  }
+  const { width, height } = await win.evaluate(() => ({ width: innerWidth, height: innerHeight }))
+  const x = Math.max(0, Math.min(...boxes.map((b) => b.x)) - pad)
+  const y = Math.max(0, Math.min(...boxes.map((b) => b.y)) - pad)
+  const right = Math.min(width, Math.max(...boxes.map((b) => b.x + b.width)) + pad)
+  const bottom = Math.min(height, Math.max(...boxes.map((b) => b.y + b.height)) + pad, maxHeight ? y + maxHeight : Infinity)
+  return { x, y, width: right - x, height: bottom - y }
+}
+
+/** A look at the window as it is now, for working a scene out, at its size in points: the path of a PNG. */
+async function snap(name = 'look', options = {}) {
+  const file = path.join(tmp, `${name}.png`)
+  await tidy()
+  await win.screenshot({ path: file, clip: await areaOf(options), scale: 'css' })
+  return file
+}
+
+/**
+ * What would give away where and by whom the pictures were taken (the throwaway folder, its port,
+ * this computer's name and addresses) is written as it would be on anyone's computer.
+ */
+async function tidy() {
+  const real = (p) => fs.realpathSync(p)
+  const pairs = [
+    [STAGE, '/opt/homebrew/bin/claude'],
+    [real(home), '~/.openkumi'],
+    [home, '~/.openkumi'],
+    [real(tmp), '/tmp/openkumi'],
+    [tmp, '/tmp/openkumi'],
+    [String(PORT + 1), '4318'],
+    [String(PORT), '4317'],
+    [String(MINI.port), '4317'],
+    [os.userInfo().username, 'alex'],
+    [os.hostname().replace(/\.local$/, ''), 'alexs-mac-mini'],
+  ]
+  await win.evaluate((pairs) => {
+    const swap = (text) => {
+      let out = text
+      for (const [from, to] of pairs) out = out.split(from).join(to)
+      return out
+        .replace(/\b(?:192\.168|10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])|169\.254)\.\d{1,3}\.\d{1,3}\b/g, '192.168.1.20')
+        // What the computer runs, in Settings › About: a release like anyone's.
+        .replace(/(Node\.js [\d.]+ on macOS )\d+(?:\.\d+)*/g, (_, lead) => `${lead}26.1`)
+        .replace(/\b100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}\b/g, '100.101.102.103')
+        .replace(/\b[\w-]+\.[\w-]+\.ts\.net\b/g, 'alexs-mac-mini.tail1234.ts.net')
+    }
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = swap(node.nodeValue)
+      if (text !== node.nodeValue) node.nodeValue = text
+    }
+    for (const input of document.querySelectorAll('input, textarea')) {
+      const value = swap(input.value)
+      if (value !== input.value) input.value = value
+    }
+    for (const el of document.querySelectorAll('[placeholder], [title], [aria-label]')) {
+      for (const name of ['placeholder', 'title', 'aria-label']) {
+        const was = el.getAttribute(name)
+        if (was && swap(was) !== was) el.setAttribute(name, swap(was))
+      }
+    }
+  }, pairs)
+}
+
+/**
+ * Takes a scene in light and in dark. `settle` runs in each before the picture (wait for something,
+ * open something); `rings` are drawn round what it is about; `el`/`clip` frame part of the window.
+ */
+async function shoot(name, { settle = async () => {}, rings = [], numbered = false, ...frame } = {}) {
+  if (!wanted(name)) return
+  for (const theme of ['light', 'dark']) {
+    await win.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+    // Away from anything that would show it is pointed at, or that it has the keyboard.
+    await win.mouse.move(2, 2)
+    await win.evaluate(() => document.activeElement?.blur())
+    await sleep(500)
+    await settle()
+    await tidy()
+    if (rings.length) await ring(rings, { numbered })
+    const png = await win.screenshot({ clip: await areaOf(frame) })
+    await unring()
+    await sharp(png).webp({ quality: 88, effort: 6 }).toFile(path.join(OUT, `${name}-${theme}.webp`))
+    console.log(`${name}-${theme}.webp`)
+  }
+}
+
+// ── The scenes ──────────────────────────────────────────────────────────────────────────────────
+
+/** A section of a settings page, by its heading. */
+const section = (heading) => win.locator('section.set-section').filter({ has: win.locator('.set-section-head', { hasText: heading }) }).first()
+/** The conversation scrolled to its top, or to its end. */
+const scroll = (to) => win.locator('.chat .scroller').evaluate((el, to) => (el.scrollTop = to === 'top' ? 0 : el.scrollHeight), to)
+/** Scrolls the conversation so that `locator` is at its top, with a little room above it. */
+const atTop = (locator) => locator.evaluate((el) => {
+  el.scrollIntoView({ block: 'start' })
+  el.closest('.scroller').scrollTop -= 24
+})
+/** A bot's settings, on one of its tabs. */
+const botPage = (bot, tab = 'bot') => go(`/settings/bots/${bot.id}/${tab}`)
+const click = async (locator) => (await locator.click(), await sleep(700))
+/** Runs a scene with the window at another size, and puts it back afterwards. */
+async function sized(width, height, run) {
+  await resize(width, height)
+  await sleep(500)
+  try {
+    await run()
+  } finally {
+    await resize()
+    await sleep(300)
+  }
+}
+
+/**
+ * Each scene: the names of the pictures it takes, and how. They run in this order, each leaving
+ * the app as the next expects it; the last ones set bots to work.
+ */
+const SCENES = [
+  // Start here
+  [['kumi-hello'], async () => {
+    await open(bots.kumi)
+    await shoot('kumi-hello', { settle: () => scroll('top') })
+  }],
+  [['between-bots'], async () => {
+    await open(bots.kumi)
+    await scroll('end')
+    await shoot('between-bots', { settle: () => scroll('end'), el: '.msg.between.to', also: ['.msg.between.from', win.locator('.msg.assistant').last()], pad: 14 })
+  }],
+  [['history'], async () => {
+    await open(bots.kumi)
+    await shoot('history', { settle: async () => (await win.locator('.earlier-pop').count()) || click(win.locator('.earlier button.icon')), el: '.earlier-pop', also: ['.earlier button.icon'], pad: 14 })
+    await win.keyboard.press('Escape')
+  }],
+  [['new-bot'], async () => {
+    await open(bots.kumi)
+    await click(win.locator('.side-head button.icon'))
+    await win.locator('.dialog input').first().fill('Gardener')
+    await win.locator('.dialog textarea').first().fill('Keeps the garden alive: what to sow when, watering in hot weeks, and reminders for the allotment.')
+    await shoot('new-bot', { el: '.dialog', pad: 24 })
+    await win.keyboard.press('Escape')
+  }],
+  [['palette-empty', 'palette'], async () => {
+    await open(bots.kumi)
+    await win.keyboard.press('Meta+k')
+    await sleep(700)
+    await shoot('palette-empty', { el: '.palette-main', pad: 24 })
+    // The picture before took the keyboard from the search box.
+    await win.locator('.palette-main input').first().fill('boiler')
+    await sleep(1500)
+    await shoot('palette', { el: '.palette-main', pad: 24 })
+    await closeAll()
+  }],
+  [['switcher'], async () => {
+    await go('/')
+    await click(win.locator('.switcher-current'))
+    await shoot('switcher', { el: '.switcher-menu', also: ['.switcher-current'], pad: 14 })
+    await closeAll()
+  }],
+
+  // Conversations
+  [['subagents'], async () => {
+    await open(bots.researcher)
+    await shoot('subagents', { settle: () => scroll('end') })
+  }],
+  [['model-picker'], async () => {
+    await open(bots.researcher)
+    await click(win.locator('.model-button'))
+    await shoot('model-picker', { el: '.model-pop', also: ['.composer'], pad: 16 })
+    await win.keyboard.press('Escape')
+  }],
+  [['steps'], async () => {
+    await open(bots.travel)
+    await scroll('end')
+    const folded = win.locator('details.steps').last()
+    const asked = win.locator('.msg.user', { hasText: 'trains from Lisbon' }).last()
+    await sized(SIZE.width, 900, () =>
+      shoot('steps', {
+        settle: async () => ((await folded.getAttribute('open')) === null && (await click(folded.locator('summary').first())), await atTop(asked)),
+        el: asked,
+        also: [win.locator('.msg.assistant', { hasText: 'Alfa Pendular' }).last()],
+        pad: 14,
+      }),
+    )
+  }],
+  [['question', 'automation-report'], async () => {
+    await open(bots.inbox)
+    await scroll('end')
+    // One answer picked already, as someone part way through.
+    await click(win.locator('.questions button', { hasText: 'Tuesday morning' }).first())
+    await shoot('question', { el: '.questions', also: ['.composer'], pad: 16 })
+    const report = win.locator('.report-title', { hasText: 'Morning briefing' }).last().locator('xpath=ancestor::div[contains(concat(" ", @class, " "), " msg ")][1]')
+    // Framed close under the bot's message, as the question card over the message box comes right after it.
+    const told = win.locator('.msg.assistant', { hasText: 'Your morning briefing' }).last()
+    await sized(SIZE.width, 1000, async () => {
+      await atTop(report)
+      const [top, end] = [await report.boundingBox(), await told.boundingBox()]
+      const clip = { x: top.x - 14, y: top.y - 14, width: top.width + 28, height: end.y + end.height - top.y + 2 }
+      await shoot('automation-report', { settle: () => atTop(report), clip })
+    })
+  }],
+  [['page'], async () => {
+    await open(bots.chef)
+    const asked = win.locator('.msg.user', { hasText: 'spent on food' }).last()
+    await sized(SIZE.width, 900, () => shoot('page', { settle: () => atTop(asked), el: asked, also: ['.page-frame', win.locator('.msg.assistant', { hasText: 'third week' }).last()], pad: 14 }))
+  }],
+  [['attachments'], async () => {
+    await open(bots.chef)
+    const dir = path.join(tmp, 'attach')
+    fs.mkdirSync(dir, { recursive: true })
+    // A photo of the fridge, as a thumbnail would show one: shelves with vegetables on them.
+    const veg = [['#e2452f', 150, 250, 70], ['#f2c230', 330, 240, 60], ['#3f9d3a', 520, 260, 80], ['#ef7d22', 720, 250, 64], ['#7a3f8f', 300, 560, 74], ['#e2452f', 520, 570, 56], ['#f4f1e6', 760, 560, 84], ['#3f9d3a', 960, 250, 66]]
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="900"><rect width="1200" height="900" fill="#e9eef1"/><rect x="40" y="340" width="1120" height="18" fill="#c9d3d9"/><rect x="40" y="660" width="1120" height="18" fill="#c9d3d9"/>${veg.map(([c, x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`).join('')}</svg>`
+    await sharp(Buffer.from(svg)).jpeg({ quality: 85 }).toFile(path.join(dir, 'fridge.jpg'))
+    fs.writeFileSync(path.join(dir, 'receipt-november.pdf'), '%PDF-1.4\n%…\n')
+    await win.locator('.composer input[type=file]').setInputFiles([path.join(dir, 'fridge.jpg'), path.join(dir, 'receipt-november.pdf')])
+    await win.locator('.composer textarea').fill('What can I make with this? And add the receipt to November.')
+    await sleep(1500)
+    await shoot('attachments', { el: '.composer', pad: 16 })
+    for (const x of await win.locator('.composer .tray-x').all()) await x.click().catch(() => {})
+    await win.locator('.composer textarea').fill('')
+  }],
+  [['call-button'], async () => {
+    await open(bots.kumi)
+    const call = win.getByRole('button', { name: `Call ${bots.kumi.name}` })
+    await shoot('call-button', { el: call, also: [win.locator('.chat header .heading')], rings: [call], pad: 14 })
+  }],
+
+  // Settings
+  [['providers', 'providers-missing'], async () => {
+    await go('/settings/providers')
+    await click(win.locator('.prov-item a', { hasText: 'Claude Code' }))
+    await shoot('providers')
+    await click(win.locator('.prov-item a', { hasText: 'Codex' }))
+    await shoot('providers-missing', { el: '.prov-page', pad: 0 })
+  }],
+  [['bots-list'], async () => {
+    await go('/settings/bots')
+    await shoot('bots-list', { el: section('Bots'), pad: 16 })
+  }],
+  [['bot-identity', 'bot-look', 'bot-rules', 'bot-engine'], async () => {
+    await botPage(bots.chef)
+    await shoot('bot-identity', { el: section('Identity') })
+    await sized(SIZE.width, 1100, async () => {
+      await section('Look').scrollIntoViewIfNeeded()
+      await shoot('bot-look', { el: section('Look') })
+    })
+    for (const [name, heading] of [['bot-rules', 'Rules'], ['bot-engine', 'Model']]) {
+      if (!(await section(heading).count())) {
+        console.warn(`No section "${heading}" on a bot's page`)
+        continue
+      }
+      await section(heading).scrollIntoViewIfNeeded()
+      await shoot(name, { el: section(heading) })
+    }
+  }],
+  [['bot-workspace', 'bot-changes'], async () => {
+    await botPage(bots.chef, 'workspace')
+    await click(win.locator('.files-tab .title', { hasText: /^memory$/ }).first()).catch(() => {})
+    await shoot('bot-workspace', { el: '.files-tab', pad: 0 })
+    await click(win.getByRole('button', { name: 'Changes', exact: true }))
+    await click(win.locator('.files-tab').getByText('Write AGENTS.md').first())
+    await shoot('bot-changes', { el: '.files-tab', pad: 0 })
+  }],
+  [['superpower-catalog', 'superpower-page', 'superpower-activate', 'bot-superpowers', 'webhook'], async () => {
+    await go('/settings/superpowers')
+    await shoot('superpower-catalog')
+    await go('/settings/superpowers/todoist')
+    await sleep(800)
+    await shoot('superpower-page', { el: '.set-column', pad: 8, maxHeight: 640 })
+    await sized(SIZE.width, 1100, async () => {
+      await section('Your bots').scrollIntoViewIfNeeded()
+      await shoot('superpower-activate', { el: section('Your bots') })
+    })
+    // Everyday, where the three it has are.
+    await botPage(bots.researcher, 'superpowers')
+    await sleep(800)
+    await click(win.locator('.catalog-chips button', { hasText: 'Everyday' }))
+    await shoot('bot-superpowers')
+    // The address Linear calls, as someone with Tailscale Funnel would give it.
+    await api('PATCH', '/api/settings', { hookAddress: 'https://alexs-mac-mini.tail1234.ts.net' })
+    await go('/settings/superpowers/linear')
+    await sized(SIZE.width, 1100, async () => {
+      const hooks = section('Webhook')
+      await hooks.scrollIntoViewIfNeeded()
+      await shoot('webhook', { el: hooks })
+    })
+  }],
+  [['secrets', 'add-secret'], async () => {
+    await botPage(bots.travel, 'secrets')
+    await shoot('secrets', { el: '.set-column', pad: 8 })
+    await click(win.getByRole('button', { name: 'Add a secret' }))
+    const form = win.locator('.secret-form').first()
+    await form.locator('input').nth(0).fill('amadeus-test')
+    await form.locator('input').nth(1).fill('Amadeus test key')
+    await form.locator('input').nth(2).fill('test.api.amadeus.com')
+    await sized(SIZE.width, 1000, async () => {
+      const top = () => section('Secrets').evaluate((el) => el.scrollIntoView({ block: 'start' }))
+      await shoot('add-secret', { el: section('Secrets'), settle: top, pad: 8 })
+    })
+    await win.keyboard.press('Escape')
+  }],
+  [['ask-secret'], async () => {
+    const asked = await api('POST', `/api/bots/${bots.kumi.id}/messages`, { text: 'How many people visited my blog this week?' })
+    await until(async () => (await itemsOf(asked.id)).some((d) => d.type === 'function_call' && d.name === 'ask_secret'), 'Kumi to ask for a key')
+    await open(bots.kumi)
+    await win.locator('.secret-card').last().waitFor()
+    await shoot('ask-secret', { settle: () => scroll('end'), el: win.locator('.msg.user', { hasText: 'visited my blog' }).last(), also: ['.secret-card'], pad: 16 })
+    await api('POST', `/api/threads/${asked.id}/stop`)
+    await until(async () => (await state()).threads.every((t) => t.botId !== bots.kumi.id || t.status !== 'running'), 'Kumi to stop')
+  }],
+  [['automations', 'automation-new', 'automation-when', 'automation-hours', 'automation-watch', 'automation-runs'], async () => {
+    await go('/automations')
+    await shoot('automations')
+    await click(win.getByRole('button', { name: 'New automation', exact: true }))
+    await win.locator('.set-row', { hasText: 'Name' }).locator('input').fill('Weekend weather')
+    await win.locator('.set-row', { hasText: 'Prompt' }).locator('textarea').fill('Look at the weather for Saturday and Sunday here, and tell me which day is better for the allotment.')
+    await shoot('automation-new', { el: section('Automation') })
+    await sized(SIZE.width, 1000, async () => {
+      const when = section('When')
+      const top = () => when.evaluate((el) => el.scrollIntoView({ block: 'start' }))
+      await top()
+      await shoot('automation-when', { el: when, settle: top, pad: 8 })
+      await when.locator('select').first().selectOption({ label: 'Every so often' })
+      await sleep(400)
+      await when.getByRole('switch').first().check()
+      await sleep(600)
+      await shoot('automation-hours', { el: when, settle: top, pad: 8 })
+      await when.locator('select').first().selectOption({ label: 'When a web page changes' })
+      await sleep(600)
+      await when.locator('input[type=url], input[type=text]').first().fill('https://www.ticketmaster.com/event/radiohead-berlin').catch(() => {})
+      await shoot('automation-watch', { el: when, settle: top, pad: 8 })
+    })
+    await go('/automations')
+    await click(win.locator('.automation-row', { hasText: 'Check my flight' }).locator('.automation-line'))
+    await shoot('automation-runs', { el: section('Status'), also: [section('Runs')] })
+  }],
+  [['usage'], async () => {
+    await go('/-usage')
+    await sized(SIZE.width, 1100, () => shoot('usage', { settle: () => win.getByText('5-hour session').waitFor() }))
+  }],
+  [['settings-general', 'settings-chat', 'settings-appearance', 'settings-advanced', 'settings-browser', 'master-prompt', 'privacy', 'about'], async () => {
+    await sized(SIZE.width, 1300, async () => {
+      for (const [name, page] of [['settings-general', 'general'], ['settings-chat', 'chat'], ['settings-appearance', 'appearance'], ['settings-advanced', 'advanced'], ['settings-browser', 'browser']]) {
+        await go(`/settings/${page}`)
+        await shoot(name, { el: win.locator('section.set-section').first(), also: [win.locator('section.set-section').last()], pad: 8 })
+      }
+    })
+    await go('/settings/prompt')
+    await shoot('master-prompt')
+    await go('/settings/privacy')
+    await shoot('privacy', { el: section('Usage and errors') })
+    await go('/settings/about')
+    await shoot('about', { el: section('OpenKumi') })
+  }],
+  [['add-environment', 'pair'], async () => {
+    await go('/settings/environments')
+    await click(win.getByRole('button', { name: 'Add environment' }))
+    const form = section('Other computers')
+    await form.locator('input').nth(0).fill('192.168.1.20:4317')
+    await form.locator('input').nth(2).fill('Mac mini')
+    await shoot('add-environment', { el: '.set-column', pad: 8 })
+    await go('/settings/profile')
+    const lan = win.getByRole('switch', { name: 'Let other devices connect' })
+    await lan.check()
+    await sleep(1500)
+    await click(win.getByRole('button', { name: 'Pair a device' }))
+    // The picture to scan carries this computer's address: drawn again with the one the words show.
+    const code = (await win.locator('.pair-code').textContent()).trim()
+    const qr = qrcode(0, 'M')
+    qr.addData(`openkumi://pair?address=${encodeURIComponent('192.168.1.20:4317')}&code=${encodeURIComponent(code)}`)
+    qr.make()
+    const size = qr.getModuleCount()
+    const squares = []
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (qr.isDark(y, x)) squares.push(`M${x + 2} ${y + 2}h1v1h-1z`)
+    await win.evaluate(([box, d]) => {
+      const svg = document.querySelector('.pair-qr svg')
+      svg.setAttribute('viewBox', box)
+      svg.querySelector('path').setAttribute('d', d)
+    }, [`0 0 ${size + 4} ${size + 4}`, squares.join('')])
+    await sized(SIZE.width, 1100, () => shoot('pair', { el: section('Devices') }))
+    await lan.uncheck()
+  }],
+
+  // Last, as they set bots to work.
+  [['queue', 'marks', 'queue-held'], async () => {
+    // Something new for each of the other bots to wear beside its name: news from Travel that should
+    // not wait, and a result from one of Chef's automations.
+    await say(bots.travel.id, 'Keep an eye on Friday’s flight for me.', '18:40')
+    const dinners = (await api('GET', '/api/automations')).find((a) => a.title === 'Plan next week’s dinners')
+    await api('POST', `/api/automations/${dinners.id}/run`)
+    await until(async () => (await itemsOf((await state()).threads.find((t) => t.botId === bots.chef.id && t.kind === 'chat' && !t.archivedAt).id)).some((d) => d.type === 'message' && d.text?.includes('dinners are planned')), 'Chef to pass on its result')
+    await open(bots.kumi)
+    const busy = await api('POST', `/api/bots/${bots.kumi.id}/messages`, { text: 'Sort the photos from the Lisbon trip into albums, by day.' })
+    await until(async () => (await state()).threads.some((t) => t.id === busy.id && t.status === 'running'), 'Kumi to start')
+    await api('POST', `/api/bots/${bots.kumi.id}/messages`, { text: 'Only the ones with people in them, actually.' })
+    await api('POST', `/api/bots/${bots.kumi.id}/messages`, { text: 'And make a separate album for the food.' })
+    await win.locator('.waiting-card').nth(1).waitFor()
+    await shoot('queue', { settle: () => scroll('end'), el: '.waiting', also: ['.composer'], pad: 16 })
+    await shoot('marks', { el: win.locator('.side-scroll .item').first(), also: [win.locator('.side-scroll .item').last()], pad: 8 })
+    await api('POST', `/api/threads/${busy.id}/stop`)
+    await win.getByText('Held back').waitFor()
+    await shoot('queue-held', { settle: () => scroll('end'), el: '.waiting', also: ['.composer'], pad: 16 })
+  }],
+  [['browser', 'browser-docked', 'browser-control'], async () => {
+    await open(bots.travel)
+    const told = await api('POST', `/api/bots/${bots.travel.id}/messages`, { text: 'Put together three days in Lisbon for the end of March: what to see, where to eat and how to get around. Keep it relaxed.' })
+    await until(async () => (await itemsOf(told.id)).filter((d) => d.type === 'function_call_output').length >= 2, 'Travel to browse')
+    await sleep(3000)
+    await shoot('browser')
+    if (wanted('browser-docked') || wanted('browser-control')) {
+      await click(win.getByRole('button', { name: 'Dock beside the chat' }))
+      await sleep(1500)
+      await shoot('browser-docked')
+      await click(win.locator('aside.pane').getByRole('button', { name: 'Take control' }).first())
+      await sleep(1500)
+      await shoot('browser-control', { el: 'aside.pane', pad: 0 })
+      await click(win.locator('aside.pane').getByRole('button', { name: 'Hand back' }).first()).catch(() => {})
+    }
+    await api('POST', `/api/threads/${told.id}/stop`)
+  }],
+  [['browser-ask'], async () => {
+    await open(bots.kumi)
+    const told = await api('POST', `/api/bots/${bots.kumi.id}/messages`, { text: 'Star the OpenKumi repository on GitHub for me.' })
+    await until(async () => (await itemsOf(told.id)).some((d) => d.type === 'function_call' && d.name === 'browser_ask_user'), 'Kumi to ask for a sign-in')
+    await sleep(4000)
+    await shoot('browser-ask')
+    await api('POST', `/api/threads/${told.id}/stop`)
+  }],
+]
+
+/** Starts the other computer, open to the home network as one that lets devices connect is. */
+async function startMini() {
+  mini = spawn(process.execPath, [SERVER], { env: { ...env, OPENKUMI_HOME: MINI.home, OPENKUMI_PORT: String(MINI.port), OPENKUMI_LAN: '1' }, stdio: 'ignore' })
+  await until(() => fetch(`http://127.0.0.1:${MINI.port}/api/hello`).then((r) => r.ok, () => false), 'the other server to start')
+}
+
+SCENES.push([['environments-remote'], async () => {
+  if (!mini) await startMini()
+  // Paired over the home network, as from another computer in the house.
+  const { addresses } = await api('GET', '/api/addresses', undefined, MINI)
+  const address = (addresses.find((a) => /\/\/(192\.168|10\.|172\.)/.test(a)) ?? addresses[0] ?? `http://127.0.0.1:${MINI.port}`).replace(/^http:\/\//, '')
+  const { code } = await api('POST', '/api/pairing', undefined, MINI)
+  await go('/settings/environments')
+  await click(win.getByRole('button', { name: 'Add environment' }))
+  const form = section('Other computers')
+  await form.locator('input').nth(0).fill(address)
+  await form.locator('input').nth(1).fill(code)
+  await form.locator('input').nth(2).fill('Mac mini')
+  await click(form.getByRole('button', { name: 'Pair and add' }))
+  await win.getByText('Connected', { exact: false }).first().waitFor({ timeout: 30_000 })
+  await go('/settings/environments')
+  await click(win.locator('section.set-section button', { hasText: /\d+ address/ }).first()).catch(() => console.warn('No list of addresses to open'))
+  await sleep(1500)
+  await shoot('environments-remote', { el: '.set-column', pad: 8 })
+}])
+
+/** Every scene that takes a picture wanted, in order. One that fails is said, and the rest go on. */
+async function scenes(names) {
+  const failed = []
+  for (const [shots, run] of SCENES) {
+    if (!shots.some((name) => (names ? names.includes(name) : wanted(name)))) continue
+    try {
+      await run()
+    } catch (e) {
+      failed.push(shots.join(', '))
+      console.error(`Scene ${shots.join(', ')} failed: ${e.stack}`)
+      await win.keyboard.press('Escape').catch(() => {})
+    }
+  }
+  if (failed.length) console.error(`\nThese failed: ${failed.join('; ')}`)
+  return failed
+}
+
+/** Takes orders over a socket file only this account can reach, with the helpers in scope, until told to stop. */
+function explore() {
+  // scene('queue', …) takes those pictures, as the full run would.
+  const scene = async (...names) => {
+    forced = names
+    try {
+      return await scenes(names)
+    } finally {
+      forced = null
+    }
+  }
+  const helpers = { win, app, api, state, itemsOf, say, go, open, snap, shoot, scene, section, scroll, click, sized, tidy, ring, unring, resize, sleep, until, bots, tmp, home, dataOf, path, fs, sharp }
+  const AsyncFunction = (async () => {}).constructor
+  return new Promise((resolve, reject) => {
+    const server = http.createServer(async (req, res) => {
+      try {
+        let code = ''
+        for await (const chunk of req) code += chunk
+        if (code.trim() === 'stop') return res.end('stopping\n'), server.close(), resolve()
+        const result = await new AsyncFunction(...Object.keys(helpers), code)(...Object.values(helpers))
+        res.end((typeof result === 'string' ? result : JSON.stringify(result, null, 1)) + '\n')
+      } catch (e) {
+        // Also when whoever asked went away before the whole of the code came: nothing to answer then.
+        if (!res.destroyed) res.end(`Error: ${e instanceof Error ? e.stack : String(e)}\n`)
+      }
+    })
+    const socket = path.join(tmp, 'explore.sock')
+    server.once('error', reject)
+    server.listen(socket, () => console.log(`Exploring: curl -s --unix-socket ${socket} http://x -d "<code>"   (-d stop to end)`))
+  })
+}
+
+let server
+let mini
+/** Closes the app, stops the servers and takes the temporary folder away: at the end, or when stopped. */
+let cleaning
+function cleanUp() {
+  cleaning ??= (async () => {
+    await app?.close().catch(() => {})
+    // Each server lets go of its folder before the folder is taken away: asked to stop, then made to.
+    for (const child of [server, mini]) {
+      if (!child || child.exitCode !== null || child.signalCode !== null) continue
+      const gone = new Promise((resolve) => child.once('exit', resolve))
+      child.kill('SIGTERM')
+      let timer
+      const late = await Promise.race([gone.then(() => false), new Promise((resolve) => (timer = setTimeout(resolve, 10_000, true)))])
+      clearTimeout(timer)
+      if (late) {
+        child.kill('SIGKILL')
+        await gone
+      }
+    }
+    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+  })()
+  return cleaning
+}
+for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => cleanUp().finally(() => process.exit(130)))
+try {
+  if (!fs.existsSync(path.join(root, 'apps/desktop/dist/main.cjs')) || !args.includes('--no-build')) {
+    for (const app of ['@openkumi/web', '@openkumi/desktop']) {
+      const built = spawnSync('npm', ['run', 'build', '-w', app], { cwd: root, stdio: 'inherit' })
+      if (built.status) throw new Error(`Building ${app} failed`)
+    }
+  }
+  fs.mkdirSync(OUT, { recursive: true })
+
+  // 1. The server alone, to set the scenes up.
+  server = spawn(process.execPath, [SERVER], { env, stdio: 'ignore' })
+  await until(up, 'the server to start')
+  await setUp()
+  server.kill('SIGTERM')
+  await new Promise((resolve) => server.once('exit', resolve))
+  server = null
+  age()
+
+  // 2. The app, running the bots on this computer.
+  const electron = (await import('electron')).default
+  app = await _electron.launch({ executablePath: electron, args: ['.', '--force-device-scale-factor=2'], cwd: desktop, env })
+  win = await app.firstWindow()
+  await resize()
+  await win.emulateMedia({ reducedMotion: 'reduce' })
+  await win.locator('.welcome-start').first().waitFor()
+  // Tall enough for both ways to start. Kept still (reduced motion), without the line that says so.
+  await resize(SIZE.width, 860)
+  await shoot('welcome', { settle: () => win.getByText('set to reduce motion').evaluateAll((els) => els.forEach((el) => (el.style.visibility = 'hidden'))) })
+  await resize()
+  await win.locator('.welcome-start', { hasText: 'Run them on this computer' }).click()
+  await win.locator('.sidebar .item', { hasText: 'Travel' }).waitFor({ timeout: 90_000 })
+  await sleep(1500)
+
+  if (EXPLORE) await explore()
+  else if ((await scenes()).length) process.exitCode = 1
+} finally {
+  await cleanUp()
+}

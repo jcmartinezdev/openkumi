@@ -4,6 +4,8 @@ description: "Making a bot, and everything you can set for it: what it is for, i
 ---
 
 import { Aside, FileTree } from '@astrojs/starlight/components'
+import Screenshot from '../../../components/Screenshot.astro'
+import BotWorkspace from '../../../components/diagrams/BotWorkspace.astro'
 
 A bot is someone you hand a kind of work to: a travel planner, a researcher, a bot that keeps your
 inbox in order. Each one keeps its own memory, files, browser sign-ins and superpowers, so make one
@@ -13,6 +15,9 @@ for each kind of work rather than one bot for everything.
 
 - **In the app:** press **+** in the sidebar, give it a **Name** and say in a sentence or two
   what it is for, then **Create**.
+
+  <Screenshot name="new-bot" alt="The New bot dialog: a plain mascot on the left, the name Gardener, and what it is for: keeps the garden alive, what to sow when, watering in hot weeks, and reminders for the allotment." />
+
 - **By asking:** tell your main assistant (the first bot, **Kumi** unless you renamed it)
   what you want: "Make me a bot called Research that digs into a topic and writes me a summary."
   It can give the new bot a first job at once, which the new bot starts on in its own
@@ -26,7 +31,10 @@ said so.
 ## What you can set
 
 Everything is on the bot's page: its name in **Settings → Bots**, or **Bot settings** in the
-header of its conversation. Changes are saved as you make them. You can also ask your main
+header of its conversation. Changes are saved as you make them.
+
+<Screenshot name="bots-list" alt="Settings, Bots: Kumi marked Main assistant, then Researcher, Inbox, Chef and Travel, each with what it is for, what it runs on and how many superpowers it has, and a New bot button." caption="Settings → Bots lists every bot with what it is for and what it runs on." />
+ You can also ask your main
 assistant: "Rename Assistant to Scheduler and say it keeps my calendar", or "Put Research on
 Sonnet". It changes a bot's name, its id, what it is for, emoji, model and reasoning effort, web
 search and browser window, never its rules or superpowers.
@@ -46,6 +54,15 @@ search and browser window, never its rules or superpowers.
 | **Workspace** | its files, and every recorded change to its instructions and notes. |
 | **Where it lives** | its folder, and **Open folder** on the computer that runs it. |
 | **Danger zone** | **Delete this bot**: removes its conversations, files, memory and saved logins. This cannot be undone. |
+
+<div class="shots">
+  <Screenshot name="bot-identity" alt="A bot's Identity section: Name Chef, its id chef with Change id, and What it is for: plans the week's meals and the shopping." caption="Identity" />
+  <Screenshot name="bot-engine" alt="A bot's Model section: Runs on Claude Code, Model Claude Sonnet 5.5, Reasoning effort Auto, and Web search switched on." caption="Model" />
+</div>
+
+<Screenshot name="bot-look" width={560} alt="The Look section: Chef's mascot, a tangerine blob with a chef's hat and a bow tie, and the choices beside it: sign, creature, colour, hat, extra and clothes colour, with Pick for me and Surprise me." caption="Look: pick each part, or let the bot pick from its name with Pick for me." />
+
+<Screenshot name="bot-rules" alt="The Rules section: Rules from you, an empty box with the example: never send an email without asking me first." caption="Rules from you are the bot's to follow, never to change." />
 
 ## Its id
 
@@ -89,11 +106,18 @@ rules, which is why anything that must hold belongs there.
     - inbox/ files you or another bot sent it, and browser downloads
 </FileTree>
 
+<BotWorkspace caption="On every turn the bot is told all of AGENTS.md and the list of its notes. Every change to those two is recorded in its history, which you can undo; files/ is working material." />
+
 The **Workspace** section shows the folder as a tree. Open a file to read or edit it; add one, or
-download one. **Changes** lists every change to `AGENTS.md` and `memory/`, newest first, with who
+download one.
+
+<Screenshot name="bot-workspace" alt="Chef's Workspace tab: a tree with AGENTS.md, memory with two notes, files and its folders; AGENTS.md is open, read as a page, with Chef changed this a few minutes ago and See change." caption="Chef's folder. The line under AGENTS.md says who changed it last, and links to the change." />
+ **Changes** lists every change to `AGENTS.md` and `memory/`, newest first, with who
 made it (the bot, you, or OpenKumi) and exactly what changed. **Undo** takes one back, as a new
 change of its own; when a later change touched the same lines, it says so and you edit the file
 instead. `files/` is for working material and is not kept in that history.
+
+<Screenshot name="bot-changes" alt="The Changes list in Chef's Workspace: each change with who made it and when, and the change to AGENTS.md opened, its new lines in green, with Undo." caption="Changes: Chef wrote no mushrooms into its own instructions when told. Undo takes it back." />
 
 The history needs git on the computer that runs the bots. Edits you make to the folder by hand
 while OpenKumi is not running are recorded as yours the next time it starts.
@@ -106,7 +130,7 @@ while OpenKumi is not running are recorded as yours the next time it starts.
 
 ## The main assistant
 
-The first bot is the **main assistant**, marked in **Settings → Bots**. It can do three things
+The first bot is the **main assistant**, marked in **Settings → Bots** (see the list above). It can do three things
 other bots cannot: make and change bots when you ask, see and set up automations for every bot, and be
 the default stop for anything that has no bot of its own yet. Otherwise it is a bot like the
 others.
@@ -121,6 +145,8 @@ does **Settings → General → Order of the bots**:
 - **Last message**: the bot you last talked with first.
 - **My own order**: drag each bot to where you want it. On the phone, hold a bot, then drag it.
   From the keyboard, **Alt** with the up or down arrow moves the bot that has the focus one place.
+
+<Screenshot name="settings-general" alt="Settings, General: Order of the bots set to Date created; New bots run on Same as Kumi, with Web search and Show the browser window; Notify me when a bot needs me; and Confirmations." caption="Settings → General, where the order of the bots and what new bots run on are chosen." />
 
 The order is kept with your bots, so your computer and your phone list them the same way. It
 changes nothing else: the main assistant is still the first bot you made, wherever it is listed.

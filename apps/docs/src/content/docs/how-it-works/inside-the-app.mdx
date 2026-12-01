@@ -4,6 +4,7 @@ description: "How the desktop app spreads its work over processes and a worker t
 ---
 
 import AppProcesses from '../../../components/diagrams/AppProcesses.astro'
+import AppStartsServer from '../../../components/diagrams/AppStartsServer.astro'
 
 The app is not a web page in a window. Its work is spread out so that no part can hold up another.
 
@@ -30,6 +31,8 @@ this computer, unless one is already running (as a background service, say), and
 started when you quit too. A server found running, rather than started by the app, is left to
 look after its own people: the app shows anyone's bots once they are picked, but does not start or
 change them.
+
+<AppStartsServer caption="An OpenKumi server already running is used only once it has signed a value the app made up, with the access code from the data folder. Otherwise the app starts its own, and after it the other people's." />
 
 ## Speed
 

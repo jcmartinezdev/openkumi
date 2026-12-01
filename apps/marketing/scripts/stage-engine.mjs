@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// Stands in for the `claude` program while screenshots.mjs photographs the app: the same command
-// line and output as the real one, with replies written for the scenes on the website. Its tool
-// calls go to OpenKumi like a real model's do, so subagents start and the browser opens for real.
+// Stands in for the `claude` program while screenshots.mjs photographs the app, for the website
+// and for the docs (apps/docs/scripts/screenshots.mjs): the same command line and output as the
+// real one, with replies written for their scenes. Its tool calls go to OpenKumi like a real
+// model's do, so subagents start and the browser opens for real.
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import readline from 'node:readline'
@@ -71,6 +72,39 @@ const COMPARISON = `Here’s how they compare for the last weekend of March:
 
 **My pick: Lisbon.** Daily direct flights, so you can leave Friday after work, and mild enough for long walks without Seville’s Easter crowds. Porto is the bargain, if you don’t mind rain.`
 
+const HACKER_NEWS = `Here are the five most discussed on the front page right now:
+
+| # | Story | Points | Comments |
+|---|---|---:|---:|
+| 1 | A 1 kB chess engine, explained line by line | 812 | 344 |
+| 2 | Why we went back to a monolith | 645 | 301 |
+| 3 | The quiet death of the RSS reader (2026) | 402 | 287 |
+| 4 | Show HN: A tiny database that fits in a URL | 377 | 198 |
+| 5 | How lighthouses got their flashes | 529 | 176 |
+
+The monolith one is the liveliest argument, if you want something to read with coffee.`
+
+// A page a bot shows in the conversation: a chart in the app's own colours, as the guide for pages asks.
+const WEEKS = [['Week 1', 62, 22], ['Week 2', 58, 13], ['Week 3', 71, 92], ['Week 4', 66, 22]]
+const SPENDING = `<style>
+  body { margin: 0; font: 14px/1.4 var(--font-sans); color: var(--foreground); }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+  .head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 14px; }
+  .head b { font-size: 15px; } .muted { color: var(--muted-foreground); font-size: 12px; }
+  .key { display: flex; gap: 14px; } .key i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; }
+  .chart { display: flex; gap: 28px; align-items: flex-end; height: 170px; padding: 0 8px; border-bottom: 1px solid var(--axis); }
+  .col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; }
+  .col span { font-weight: 600; font-size: 13px; margin-bottom: 4px; }
+  .bar { width: 46px; display: flex; flex-direction: column; } .bar div:first-child { border-radius: 4px 4px 0 0; }
+  .weeks { display: flex; gap: 28px; padding: 6px 8px 0; } .weeks span { flex: 1; text-align: center; }
+</style>
+<div class="card">
+  <div class="head"><div><b>Food in November</b> <span class="muted">· €406 in all</span></div>
+  <div class="key muted"><span><i style="background: var(--chart-2)"></i>Eating out</span><span><i style="background: var(--chart-1)"></i>Groceries</span></div></div>
+  <div class="chart">${WEEKS.map(([, home, out]) => `<div class="col"><span>€${home + out}</span><div class="bar"><div style="height:${out}px;background:var(--chart-2)"></div><div style="height:${home}px;background:var(--chart-1)"></div></div></div>`).join('')}</div>
+  <div class="weeks muted">${WEEKS.map(([week]) => `<span>${week}</span>`).join('')}</div>
+</div>`
+
 /** What it says to a message, by what is in it; null when it has nothing more to say than its tool calls. */
 async function answer(prompt) {
   if (system().startsWith('You dress up the mascot')) return '{"creature":"bear","color":"sky","hat":"headphones","extra":"none","clothes":"orange","emoji":"🤖"}'
@@ -137,6 +171,50 @@ async function answer(prompt) {
     await sleep(1500)
     await tool('browser_scroll', { direction: 'down', pages: 2 })
     // Still reading when the picture is taken.
+    await sleep(30 * 60_000)
+    return null
+  }
+  // The docs' scenes (apps/docs/scripts/screenshots.mjs).
+  if (prompt.includes('front page of Hacker News')) {
+    await tool('web_fetch', { url: 'https://news.ycombinator.com/' })
+    return HACKER_NEWS
+  }
+  if (prompt.includes('what we spent on food')) {
+    await tool('show_page', { title: 'Food in November', html: SPENDING, height: 260 })
+    return 'Most went in the third week, on the dinner party out; the other weeks stayed under €90.'
+  }
+  if (prompt.includes('never suggest anything with mushrooms')) {
+    const now = await tool('read_file', { path: 'AGENTS.md' })
+    await tool('write_file', { path: 'AGENTS.md', content: `${now.trimEnd()}\n\n## Food\n\n- Never suggest anything with mushrooms: the owner can’t stand them.\n` })
+    return 'Got it: no mushrooms, from now on. I wrote it into my instructions.'
+  }
+  if (prompt.includes('Go through what came in overnight')) return 'Three things need you today: the landlord asks when the engineer can fix the boiler, the gym contract waits for a signature, and Ana asks about Saturday. The rest is newsletters.'
+  if (prompt.includes('<automation_result>') && prompt.includes('Morning briefing')) return 'Your morning briefing is in: **three things need you today**. The landlord wants a time for the boiler engineer, the gym contract waits for your signature, and Ana asks about Saturday. Shall I draft the replies?'
+  if (prompt.includes('<automation_result>') && prompt.includes('Plan next week')) return 'Next week’s dinners are planned, without mushrooms, and the shopping list is in `files/shopping-list.md`.'
+  if (prompt.includes('<automation_result>')) return null
+  if (prompt.includes('Plan dinners for next week')) return 'Planned: minestrone, shakshuka, dal with spinach, fish tacos and a tray bake. The shopping list is in files/shopping-list.md.'
+  if (prompt.includes('Keep an eye on Friday')) {
+    await tool('notify_user', { kind: 'read', reason: 'Friday’s flight now leaves at 18:40' })
+    return 'Heads up: your Friday flight to Lisbon now leaves at **18:40** instead of 17:05. The hotel knows you’ll check in late.'
+  }
+  if (prompt.includes('Is my flight to Lisbon still on time') || prompt.includes('Check whether my flight')) return 'Nothing to report.'
+  if (prompt.includes('trains from Lisbon to Porto')) {
+    await tool('web_fetch', { url: 'https://www.cp.pt/passageiros/en/train-times' })
+    await sleep(800)
+    await tool('web_fetch', { url: 'https://www.cp.pt/passageiros/en/buy-tickets' })
+    await sleep(600)
+    await tool('list_files', { path: 'files' })
+    await tool('write_file', { path: 'files/trips/porto-trains.md', content: '# Lisbon to Porto, Saturday\n\n| Leaves | Arrives | Train | From |\n|---|---|---|---|\n| 07:09 | 09:58 | Alfa Pendular | €24.30 |\n| 08:39 | 11:28 | Alfa Pendular | €24.30 |\n| 09:39 | 12:44 | Intercidades | €19.80 |\n' })
+    return 'Three direct trains on Saturday morning: 07:09 and 08:39 on the Alfa Pendular (2 h 50, from €24.30), and 09:39 on the Intercidades (3 h 05, from €19.80). I kept them in `files/trips/porto-trains.md`.'
+  }
+  // It needs the owner for a sign-in, and asks in its browser's window. Still waiting when the picture is taken.
+  if (prompt.includes('Star the OpenKumi repository')) {
+    await tool('browser_navigate', { url: 'https://github.com/login' })
+    await tool('browser_ask_user', { request: 'Sign in to GitHub, so I can star the repository' })
+    return 'Starred it, thanks for signing in.'
+  }
+  if (prompt.includes('Sort the photos from the Lisbon trip')) {
+    // Slow on purpose: what is written meanwhile waits in the queue.
     await sleep(30 * 60_000)
     return null
   }

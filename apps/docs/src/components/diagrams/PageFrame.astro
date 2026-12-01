@@ -1,0 +1,30 @@
+---
+// A page a bot shows with show_page: how it gets to the conversation, and the frame it runs in.
+import Arrow from '../diagram/Arrow.astro'
+import Box from '../diagram/Box.astro'
+import Figure from '../diagram/Figure.astro'
+import Lines from '../diagram/Lines.astro'
+import Zone from '../diagram/Zone.astro'
+
+const { caption } = Astro.props as { caption?: string }
+---
+
+<Figure width={680} height={338} title="A page from show_page: the server puts the bot's pictures in, and the app shows it in a frame that may load from https but cannot reach the app or make requests of its own" caption={caption}>
+  <Box x={8} y={36} w={150} h={56} kind="ours" title="The bot" lines={['show_page, with HTML']} />
+  <Box x={8} y={150} w={150} h={70} kind="ours" title="The server" lines={['puts the pictures', 'from its workspace', 'into the page']} />
+  <Arrow points={[[83, 92], [83, 150]]} label="up to 1 MB" />
+
+  <Zone x={190} y={8} w={306} h={322} label="The app" />
+  <Box x={206} y={38} w={274} h={60} kind="secret" title="The app itself" lines={['its keys, the server, your', 'other conversations']} />
+  <Box x={206} y={148} w={274} h={164} title="The page, in a frame" lines={['openkumi://page/ on the computer;', 'a web view of its own on the phone']} valign="top" />
+  <Lines x={222} y={232} items={['Its scripts run.', 'It is drawn in the app’s colours,', 'light or dark, fitted to its height.', 'It only holds what the bot put in it.']} />
+  <Arrow points={[[83, 220], [83, 260], [206, 260]]} label="shown" at={0.7} />
+  <Arrow points={[[343, 148], [343, 98]]} blocked label="no way in" />
+
+  <Box x={530} y={38} w={142} h={70} kind="outside" title="The web" lines={['scripts, styles,', 'fonts, pictures,', 'from https']} />
+  <Box x={530} y={140} w={142} h={70} kind="danger" title="Its own requests" lines={['fetch, connect, send', 'a form, go elsewhere']} />
+  <Box x={530} y={242} w={142} h={70} title="Your browser" lines={['opens a link when', 'you click it']} />
+  <Arrow points={[[480, 168], [505, 168], [505, 73], [530, 73]]} label="loads" at={0.55} />
+  <Arrow points={[[480, 196], [530, 196]]} blocked />
+  <Arrow points={[[480, 286], [530, 286]]} />
+</Figure>

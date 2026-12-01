@@ -5,6 +5,7 @@ description: "A call step by step: how it is set up through Codex, where the sou
 
 import { Aside } from '@astrojs/starlight/components'
 import Sequence from '../../../components/diagram/Sequence.astro'
+import CallVoiceKnows from '../../../components/diagrams/CallVoiceKnows.astro'
 
 A call has two paths. **The sound** goes straight between the app you call from (the desktop app
 or the iPhone app) and OpenAI's speech model, over WebRTC. **The words** that matter (what the
@@ -67,6 +68,8 @@ everything. It is given:
   wrote and what the bot answered (not what other bots or tools put in).
 
 It is not given the bot's rules, instructions, notes or files.
+
+<CallVoiceKnows caption="The voice knows enough to sound like the bot and to know what to hand over. What the bot knows stays with the bot, which answers what is handed over in its own conversation." />
 
 ## A request, handed over
 

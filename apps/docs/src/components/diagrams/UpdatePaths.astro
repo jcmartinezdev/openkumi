@@ -1,0 +1,55 @@
+---
+// How OpenKumi keeps itself up to date: the desktop app (with the server inside it), and a server
+// installed alone, both from the releases on GitHub.
+import Arrow from '../diagram/Arrow.astro'
+import Box from '../diagram/Box.astro'
+import Figure from '../diagram/Figure.astro'
+import Note from '../diagram/Note.astro'
+
+const { caption } = Astro.props as { caption?: string }
+const col = [150, 324, 498]
+const W = 174 - 14
+const lanes = [
+  {
+    y: 36,
+    head: 'THE DESKTOP APP, AND THE SERVER INSIDE IT',
+    steps: [
+      { title: 'Looks', lines: ['8 seconds after it', 'starts, then every', '4 hours'] },
+      { title: 'Downloads it', lines: ['in the background', ''] },
+      { title: 'Restart to update', lines: ['when you choose, or the', 'next time you quit'] },
+    ],
+  },
+  {
+    y: 186,
+    head: 'A SERVER INSTALLED ALONE',
+    steps: [
+      { title: 'Looks', lines: ['30 seconds after it', 'starts, then every', '6 hours'] },
+      { title: 'Downloads it', lines: ['checks its checksum,', 'and tries it once'] },
+      { title: 'Starts it', lines: ['once no bot is working;', 'everyone’s servers too'] },
+    ],
+  },
+]
+const H = 76
+---
+
+<Figure width={680} height={344} title="How the desktop app and a server installed alone update themselves from the releases on GitHub" caption={caption}>
+  <Box x={8} y={36} w={118} h={226} kind="outside" title="GitHub" lines={['the project’s', 'releases']} />
+  {
+    lanes.map((lane) => (
+      <g>
+        <text x={col[0]} y={lane.y - 10} class="dg-heading">
+          {lane.head}
+        </text>
+        {lane.steps.map((s, i) => (
+          <Box x={col[i]} y={lane.y} w={W} h={H} kind={i === 2 ? 'ours' : 'plain'} title={s.title} lines={s.lines.filter(Boolean)} />
+        ))}
+        <Arrow points={[[126, lane.y + H / 2], [col[0], lane.y + H / 2]]} />
+        <Arrow points={[[col[0] + W, lane.y + H / 2], [col[1], lane.y + H / 2]]} />
+        <Arrow points={[[col[1] + W, lane.y + H / 2], [col[2], lane.y + H / 2]]} />
+      </g>
+    ))
+  }
+  <Note x={8} y={300} lines={['On another computer, Settings → About has Update for the app there: it fetches the new version and restarts']} />
+  <Note x={8} y={315} lines={['into it once no bot is working there. A server alone can be told not to update by itself; then openkumi update,']} />
+  <Note x={8} y={330} lines={['or Update in Settings → About, does it.']} />
+</Figure>

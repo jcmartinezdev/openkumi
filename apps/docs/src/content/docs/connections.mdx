@@ -6,6 +6,7 @@ description: "How one app works with several OpenKumi servers, and how it reache
 import { Aside, Steps } from '@astrojs/starlight/components'
 import Sequence from '../../components/diagram/Sequence.astro'
 import Reaching from '../../components/diagrams/Reaching.astro'
+import Screenshot from '../../components/Screenshot.astro'
 
 An OpenKumi app can work with **several servers** (environments), and reach each one at **several
 addresses**. You pair once; from then on the app finds the best way to each server by itself, at
@@ -224,6 +225,8 @@ keys alone, so prefer Tailscale where you can.
   added to an `https` address). Another person's server on that
   computer has a port of its own: type it, as in `192.168.1.20:4327`.
 
+<Screenshot name="environments-remote" alt="Settings, Environments: the local environment, showing now; under Other computers the Mac mini, connected via the home network at 192.168.1.20:4317, with its list of addresses open: that one address, which answers, and a box to add another, such as an https address on Tailscale." caption="A Mac mini paired over the home network. Its list of addresses is open, with room to add an https one for away from home." />
+
 An address is checked when you add it. If something else answers there, it is refused and nothing
 is sent. If nothing answers yet, it is kept, and the key goes there only once the server answers
 and proves itself.
@@ -231,7 +234,10 @@ and proves itself.
 ### On the computer that runs the bots
 
 **Settings → Profile & devices → Let other devices connect** (or `openkumi lan on`) lets other devices
-reach it at all; off, it listens on this computer only and reports no addresses. Below it, **Pair a
+reach it at all; off, it listens on this computer only and reports no addresses.
+
+<Screenshot name="pair" alt="Settings, Profile and devices: Let other devices connect is on; Pair a device shows a code, this computer's address and a QR code." />
+ Below it, **Pair a
 device** shows the computer's home network addresses, for typing in; the QR code carries the
 first one, and the device learns the rest once it connects. Pair at home, or type the code with an
 `https` address of your own.

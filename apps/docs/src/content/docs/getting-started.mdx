@@ -4,6 +4,7 @@ description: "From the first launch to a bot that knows what it is for, has the 
 ---
 
 import { Aside, Steps } from '@astrojs/starlight/components'
+import Screenshot from '../../components/Screenshot.astro'
 
 This page takes you from a fresh install to a small team that works for you. It assumes the app is
 installed ([Installing and updating](/install/)) and that one thing for the bots to run on is
@@ -21,9 +22,13 @@ signed in on this computer: Codex, Claude Code or Grok, or a local model
    (Choose **Connect to another computer** instead when your bots run on a computer of yours that
    already has OpenKumi; see [Other computers and your phone](/environments/).)
 
+   <Screenshot name="welcome" alt="The OpenKumi welcome screen, with Run them on this computer and Connect to another computer under three bot mascots." />
+
 2. Open **Settings → Providers** and check that at least one shows as connected, such as "Codex:
    Signed in with ChatGPT". Each one that is not connected says why and what to do ("Run `codex
    login` in a terminal on this computer").
+
+   <Screenshot name="providers" alt="Settings, Providers: Codex, Claude Code, Grok, local models and an OpenAI-compatible API down the left, each with a switch; Claude Code is picked and shows Signed in, Max plan, its models and the bots on it." caption="Claude Code is signed in here; Codex and Grok are not installed." />
 
 3. Close Settings. In the sidebar is **Kumi**, the bot that comes with OpenKumi.
 
@@ -37,6 +42,8 @@ change them when you ask, it can set up automations for any bot, and it is the o
 are not sure which bot fits.
 
 Write to it as you would to a person. Some things to try:
+
+<Screenshot name="kumi-hello" alt="The app with Kumi's conversation open: a question about Hacker News, one step (Fetch news.ycombinator.com), and Kumi's answer as a table of five stories with points and comments. The sidebar lists the bots Kumi, Researcher, Inbox, Chef and Travel." caption="Kumi answers with a table, after one step: it fetched the page." />
 
 - "What is on the front page of Hacker News? Show me the five most discussed as a table."
 - "Compare the three cheapest flights from Lisbon to Berlin next Friday." It opens its own browser
@@ -56,6 +63,9 @@ Either:
 
 - press **+** in the sidebar, give it a name and say in a sentence or two what it is for, then
   **Create**; or
+
+  <Screenshot name="new-bot" alt="The New bot dialog: a plain mascot on the left, the name Gardener, and what it is for: keeps the garden alive, what to sow when, watering in hot weeks, and reminders for the allotment." caption="A name and a sentence or two are all a new bot needs. It chooses its own look." />
+
 - ask Kumi: "Make me a bot called Travel that plans my trips, and have it find me a hotel in
   Porto for the 12th."
 
@@ -71,6 +81,8 @@ Todoist, or know-how such as the weather or SEO. You switch each one on for one 
 <Steps>
 
 1. Open **Settings → Superpowers** (or the bot's settings), pick one, and choose **Activate**.
+
+   <Screenshot name="superpower-activate" alt="The Your bots section of the Todoist superpower's page: each bot with an Activate superpower button." />
 
 2. If it works in an app, sign the bot in. The usual way is **With your browser**: the app's own
    sign-in page opens in your browser, and the bot gets an account of its own with it.
@@ -92,12 +104,16 @@ It sets the automation up with its own tools; you see it under **Automations**, 
 the sidebar, where you can change, pause, run or delete it. When a run is done, the bot tells you
 what came of it in its conversation. See [Automations](/automations/).
 
+<Screenshot name="automation-report" alt="In Inbox's conversation: a card saying the automation Morning briefing ran, and under it Inbox's message: three things need you today." caption="Inbox's morning briefing ran, and Inbox says what came of it." />
+
 ## 6. Reach it from anywhere
 
 <Steps>
 
 1. On this computer, open **Settings → Profile & devices**, turn on **Let other devices connect**,
    and choose **Pair a device**. It shows a code and a QR code.
+
+   <Screenshot name="pair" alt="Settings, Profile and devices: Let other devices connect is on; Pair a device shows a code, this computer's address and a QR code to scan with the phone." />
 
 2. On your laptop, open OpenKumi, choose **Connect to another computer**, and enter the address
    and the code. On the iPhone app, scan the QR code.
