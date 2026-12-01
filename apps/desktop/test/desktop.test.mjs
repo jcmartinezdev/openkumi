@@ -1945,6 +1945,22 @@ test('automations: made on their page, listed under their bot, run, and each run
   const [automation] = await ask(LOCAL_PORT, 'local-home', 'GET', '/api/automations')
   assert.deepEqual([automation.botId, automation.createdBy, automation.trigger], [helper.id, 'user', { kind: 'time', schedule: { type: 'daily', time: '07:30', days: [1, 3, 5] } }])
 
+  // The bot's settings have a tab of its own automations, counted on the tab, with the same line, not a section of the Bot tab; New automation there is for that bot.
+  await win.evaluate((id) => (location.hash = `/settings/bots/${id}`), helper.id)
+  const settings = win.locator('.set-view')
+  await settings.locator('.set-section h2', { hasText: 'Browser' }).waitFor()
+  assert.equal(await settings.locator('.set-section h2', { hasText: 'Automations' }).count(), 0)
+  await settings.getByRole('tab', { name: /^Automations/ }).click()
+  await settings.locator('.tabbar .active', { hasText: 'Automations' }).waitFor()
+  assert.match(await settings.locator('.tabbar .active').innerText(), /^Automations\s*1$/)
+  assert.match(await settings.locator('.automation-row', { hasText: 'Morning brief' }).innerText(), /^Morning brief\s+Mon, Wed, Fri at 07:30\s+\S.+07:30\s+No runs yet$/)
+  assert.match(await settings.locator('.set-intro', { hasText: 'Every bot’s automations' }).innerText(), /^1 automation · about 3 runs a week · next: Morning brief, .+07:30\. Every bot’s automations are together under Automations/)
+  await settings.getByRole('button', { name: 'New automation', exact: true }).click()
+  await until(async () => (await here()) === `#/automations/new/${helper.id}`, 10_000)
+  assert.equal(await win.getByLabel('Bot', { exact: true }).inputValue(), helper.id)
+  await win.evaluate(() => (location.hash = '/automations'))
+  await card.waitFor()
+
   // A bot's automations fold away, with when the next one runs beside its name, and stay so on this computer.
   await section.locator('.automations-fold').click()
   await card.waitFor({ state: 'detached' })

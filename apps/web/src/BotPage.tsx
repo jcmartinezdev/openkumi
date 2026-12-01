@@ -1,11 +1,11 @@
-// One bot's settings, as pages inside Settings. Each tab only reads and writes the bot's folder on
-// the server: the owner's settings (Bot), what more the bot may do (Superpowers), the keys and
-// passwords it works with (Secrets) and what the bot itself keeps (Workspace: its instructions,
+// One bot's settings, as pages inside Settings. Each tab only reads and writes what is the bot's on
+// the server: the owner's settings (Bot), what more the bot may do (Superpowers), what it does
+// without being asked (Automations, which open on the Automations page), the keys and passwords it
+// works with (Secrets) and what the bot itself keeps (Workspace: its instructions,
 // its memory and its working files).
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import type { Bot, Effort, FileEntry, HistoryEntry, Look } from '@openkumi/shared'
 import { Icon } from './Icon'
-import { triggerLabel } from '@openkumi/client/automations'
 import { botById } from '@openkumi/client/bots'
 import { sizeOf } from '@openkumi/client/attachments'
 import { windowCount } from '@openkumi/client/browser'
@@ -17,14 +17,15 @@ import { type Dress, LookEditor } from './LookEditor'
 import { FileLinks, Markdown } from './Markdown'
 import { Mascot } from './Mascot'
 import { Field, Page, Pick, Row, Section, Switch, onServer } from './settingsUi'
-import { api, download, openAutomations, openSettings, request, useChanges, useFiles, useStore } from './store'
+import { api, download, openSettings, request, useChanges, useFiles, useStore } from './store'
 import { useSecrets } from '@openkumi/client/secrets'
 import { Secrets } from './Secrets'
 import { SuperpowerCatalog, SuperpowerPage } from './Superpowers'
+import { BotAutomations } from './Automations'
 import { VoiceControl, VoicePage } from './Voices'
 
-export type BotTab = 'bot' | 'superpowers' | 'secrets' | 'workspace'
-export const TABS: [BotTab, string][] = [['bot', 'Bot'], ['superpowers', 'Superpowers'], ['secrets', 'Secrets'], ['workspace', 'Workspace']]
+export type BotTab = 'bot' | 'superpowers' | 'automations' | 'secrets' | 'workspace'
+export const TABS: [BotTab, string][] = [['bot', 'Bot'], ['superpowers', 'Superpowers'], ['automations', 'Automations'], ['secrets', 'Secrets'], ['workspace', 'Workspace']]
 
 const workspaceLink = (botId: string, path = '') => `#/settings/bots/${encodeURIComponent(botId)}/workspace${path ? `/${path.split('/').map(encodeURIComponent).join('/')}` : ''}`
 
@@ -135,8 +136,9 @@ export function BotPage({ botId, tab, file, power, voice }: { botId: string; tab
     if (!bot) openSettings('bots')
   }, [bot])
   const secrets = useSecrets(bot?.id ?? botId).data?.secrets.length
+  const automations = useStore((s) => s.automations.filter((a) => a.botId === bot?.id).length)
   if (!bot) return null
-  const counts: Partial<Record<BotTab, number>> = { superpowers: bot.superpowers.length, secrets }
+  const counts: Partial<Record<BotTab, number>> = { superpowers: bot.superpowers.length, automations, secrets }
   return (
     <>
       <div className="tabbar" role="tablist">
@@ -149,6 +151,7 @@ export function BotPage({ botId, tab, file, power, voice }: { botId: string; tab
       </div>
       {tab === 'bot' && (voice ? <VoicePage bot={bot} /> : <General bot={bot} />)}
       {tab === 'superpowers' && (power ? <SuperpowerPage id={power} bot={bot} /> : <SuperpowerCatalog bot={bot} />)}
+      {tab === 'automations' && <BotAutomations bot={bot} />}
       {tab === 'secrets' && <Secrets bot={bot} />}
       {tab === 'workspace' && <Workspace key={file} bot={bot} initial={file} />}
     </>
@@ -161,8 +164,6 @@ function General({ bot }: { bot: Bot }) {
   const providers = useStore((s) => s.providers)
   const home = useStore((s) => s.home)
   const browser = useStore((s) => s.browsers[bot.id])
-  const zone = useStore((s) => s.about.timeZone)
-  const automations = useStore((s) => s.automations).filter((a) => a.botId === bot.id)
   const { entries } = useFiles(bot.id)
   const { run, note } = useAction()
   const save = (patch: Partial<Bot>) => run(() => api('PATCH', `/api/bots/${bot.id}`, patch))
@@ -269,22 +270,6 @@ function General({ bot }: { bot: Bot }) {
           status={calls?.available === false ? calls.reason : hearing.error || undefined}
           control={<VoiceControl bot={bot} />}
         />
-      </Section>
-
-      <Section title="Automations" action={<button onClick={() => openAutomations('new', bot.id)}><Icon name="plus" size={14} /> New automation</button>}>
-        {automations.map((automation) => (
-          <a key={automation.id} className="set-row set-link" href={`#/automations/${encodeURIComponent(automation.id)}`}>
-            <div className="set-row-main">
-              <span className="row-ic"><Icon name={automation.trigger.kind === 'time' ? 'clock' : automation.trigger.kind === 'watch' ? 'eye' : 'bolt'} size={15} /></span>
-              <div className="set-row-text">
-                <h3>{automation.title}</h3>
-                <p>{automation.enabled ? triggerLabel(automation.trigger, zone) : 'Paused'}</p>
-              </div>
-              <Icon name="chevron" size={14} />
-            </div>
-          </a>
-        ))}
-        {!automations.length && <Row title="No automations yet" description={`Make one with New automation, or ask ${bot.name}, for example “every weekday at 8, send me a short news brief”.`} />}
       </Section>
 
       <Section title="Browser">
