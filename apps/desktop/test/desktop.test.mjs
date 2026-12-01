@@ -1682,7 +1682,7 @@ test('what a bot has for its owner: a mark beside each bot, gone once its conver
   await until(async () => !(await up(LOCAL_PORT)), 15_000)
 })
 
-test('automations: made on their page, run, and each run opened from beneath its automation', async () => {
+test('automations: made on their page, listed under their bot, run, and each run opened from the automation’s page', async () => {
   fs.writeFileSync(`${tmp}/app/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local' }))
   const win = await launch()
   await showsBot(win, 'Kumi')
@@ -1706,18 +1706,34 @@ test('automations: made on their page, run, and each run opened from beneath its
   for (const day of ['Monday', 'Wednesday', 'Friday']) await win.getByRole('button', { name: day, exact: true }).click()
   await shot('automation-new')
   await win.getByRole('button', { name: 'Create automation' }).click()
-  const card = win.locator('.automation-card', { hasText: 'Morning brief' })
+  // Listed in one line under the bot that does it: when it runs, when next, and that it has not run yet.
+  const section = win.locator('.automations-bot', { hasText: 'Helper' })
+  const card = section.locator('.automation-row', { hasText: 'Morning brief' })
   await card.waitFor()
-  assert.match(await card.locator('.automation-head').innerText(), /Mon, Wed, Fri at 07:30 · Helper · made by you\s+Next /)
+  assert.match(await card.innerText(), /^Morning brief\s+Mon, Wed, Fri at 07:30\s+\S.+07:30\s+No runs yet$/)
+  assert.match(await section.locator('.automations-bot-head').innerText(), /Helper\s+1 automation · 3 runs a week\s+New$/)
+  assert.match(await win.locator('.automations-summary').innerText(), /^1 automation from 1 bot · about 3 runs a week · next: Morning brief, .+07:30$/)
+  // The explanation moves below the list.
+  assert.match(await win.locator('.set-intro').last().innerText(), /your first bot, is the main assistant/)
   const [automation] = await ask(LOCAL_PORT, 'local-home', 'GET', '/api/automations')
   assert.deepEqual([automation.botId, automation.createdBy, automation.trigger], [helper.id, 'user', { kind: 'time', schedule: { type: 'daily', time: '07:30', days: [1, 3, 5] } }])
 
-  // Run now: the run is listed beneath its automation, and opens as a thread that leads back to it.
+  // A bot's automations fold away, with when the next one runs beside its name, and stay so on this computer.
+  await section.locator('.automations-fold').click()
+  await card.waitFor({ state: 'detached' })
+  assert.equal(await section.locator('.automations-fold').getAttribute('aria-expanded'), 'false')
+  assert.match(await section.locator('.automations-bot-head').innerText(), /1 automation · 3 runs a week · next \S.+07:30/)
+  assert.deepEqual(await win.evaluate(() => JSON.parse(localStorage.getItem('openkumi.prefs')).foldedBots), [helper.id])
+  await section.locator('.automations-fold').click()
+  await card.waitFor()
+
+  // Run now: how the last run went shows beside it; the run is listed on the automation's page, and opens as a thread that leads back to it.
   await card.getByRole('button', { name: 'Run Morning brief now' }).click()
-  const run = card.locator('.automation-run').first()
-  await until(async () => /Done/.test(await run.innerText().catch(() => '')), 20_000)
+  await until(async () => /^Done, today /.test(await card.locator('.automation-last').innerText().catch(() => '')), 20_000)
+  assert.equal(await card.locator('.automation-last .dot.done').count(), 1)
   await shot('automation-list')
-  await run.click()
+  await card.locator('.automation-open').click()
+  await win.locator('.set-section', { hasText: 'Runs' }).locator('.automation-run', { hasText: 'Done' }).click()
   await win.locator('.msg.task', { hasText: 'Say good morning' }).waitFor()
   await win.locator('.msg.assistant', { hasText: 'Echo: Say good morning' }).waitFor()
   assert.match(await win.locator('.heading').innerText(), /^Morning brief\nRun of an automation · .+ · Helper$/)
@@ -1764,10 +1780,10 @@ test('automations: made on their page, run, and each run opened from beneath its
   assert.deepEqual((await ask(LOCAL_PORT, 'local-home', 'GET', '/api/automations'))[0].runsOn, { provider: 'mock', model: '', effort: 'low' })
   assert.equal((await ask(LOCAL_PORT, 'local-home', 'GET', '/api/state')).bots.find((b) => b.id === helper.id).effort, '', 'nothing about the bot changed')
   await win.getByRole('button', { name: 'All automations' }).click()
-  assert.match(await win.locator('.automation-card', { hasText: 'Morning hello' }).locator('.automation-head').innerText(), /Mon, Wed, Fri at 07:30 · Helper on Mock 1 · Low · made by you/)
+  assert.match(await win.locator('.automation-row', { hasText: 'Morning hello' }).locator('.automation-when-line').innerText(), /^Mon, Wed, Fri at 07:30\s*Mock 1 · Low$/)
   // A bot that named its provider's first model keeps it by its id: the picker shows that one as picked, with its reasoning.
   await ask(LOCAL_PORT, 'local-home', 'PATCH', `/api/automations/${automation.id}`, { runsOn: { provider: 'mock', model: 'mock-1', effort: '' } })
-  await win.locator('.automation-head', { hasText: 'Helper on Mock 1 · made by you' }).waitFor()
+  await win.locator('.automation-row', { hasText: 'Morning hello' }).locator('.pill', { hasText: /^Mock 1$/ }).waitFor()
   // Back to its bot's.
   await win.locator('.automation-open', { hasText: 'Morning hello' }).click()
   await win.getByRole('button', { name: 'Model', exact: true }).click()
@@ -1780,7 +1796,7 @@ test('automations: made on their page, run, and each run opened from beneath its
   assert.equal((await ask(LOCAL_PORT, 'local-home', 'GET', '/api/automations'))[0].runsOn, null)
   await win.getByRole('button', { name: 'All automations' }).click()
   await win.getByRole('switch', { name: 'Morning hello is on' }).click()
-  await win.locator('.automation-card', { hasText: 'Paused' }).waitFor()
+  await win.locator('.automation-row', { hasText: 'Morning hello' }).locator('.automation-next', { hasText: /^Paused$/ }).waitFor()
 
   // Deleting it leaves its runs where they are.
   await win.locator('.automation-open', { hasText: 'Morning hello' }).click()
@@ -1796,8 +1812,8 @@ test('automations: made on their page, run, and each run opened from beneath its
   fs.writeFileSync(`${tmp}/superpowers/shelf/superpower.json`, JSON.stringify({ name: 'Shelf', categories: ['Tests'], tagline: 'For tests.', summary: 'Shelf for tests.', can: [], mcp: { command: process.execPath, args: [path.resolve(import.meta.dirname, '../../server/test/fixtures/mcp-watch.mjs'), shelf] } }))
   await ask(LOCAL_PORT, 'local-home', 'PUT', `/api/bots/${helper.id}/superpowers/shelf`, { on: true })
   const watch = await ask(LOCAL_PORT, 'local-home', 'POST', '/api/automations', { botId: helper.id, title: 'New on the shelf', prompt: 'Say what is new', trigger: { kind: 'watch', watch: { on: 'tool', tool: 'mcp__shelf__list_items', arguments: { shelf: 'top' }, track: ['id'], every: 30 } } })
-  const watching = win.locator('.automation-card', { hasText: 'New on the shelf' })
-  assert.match(await watching.locator('.automation-head').innerText(), /When Shelf changes · Helper · made by you\s+Looks /)
+  const watching = win.locator('.automation-row', { hasText: 'New on the shelf' })
+  assert.match(await watching.innerText(), /When Shelf changes\s+Looks /)
   await watching.locator('.automation-open').click()
   await win.locator('.set-row', { hasText: 'Last look' }).locator('p', { hasText: /^First look, .*1 item now/ }).waitFor()
   assert.match(await win.locator('.set-row', { hasText: 'Watches' }).innerText(), /Shelf: list items, with \{"shelf":"top"\}\. OpenKumi makes this call itself/)
@@ -1850,15 +1866,16 @@ test('automations: one set in the form to tell only when there’s news keeps a 
   await quiet.click()
   await shot('automation-only-news')
   await win.getByRole('button', { name: 'Create automation' }).click()
-  const card = win.locator('.automation-card', { hasText: 'School check' })
+  const card = win.locator('.automation-row', { hasText: 'School check' })
   await card.waitFor()
-  assert.match(await card.locator('.automation-head').innerText(), /Every day at 08:00 · Checker · made by you · only when there’s news\s+Next /)
+  assert.match(await card.locator('.automation-when-line').innerText(), /^Every day at 08:00\s*Only when there’s news$/)
   const [made] = await ask(LOCAL_PORT, 'local-home', 'GET', '/api/automations')
   assert.equal(made.onlyNews, true)
 
   // A run that found nothing is listed as such, and nothing reaches Checker's conversation.
   await card.getByRole('button', { name: 'Run School check now' }).click()
-  await until(async () => /Nothing new/.test(await card.locator('.automation-run').first().innerText().catch(() => '')), 20_000)
+  await until(async () => /^Nothing new, today /.test(await card.locator('.automation-last').innerText().catch(() => '')), 20_000)
+  assert.equal(await card.locator('.automation-last .dot.quiet').count(), 1)
   await shot('automation-nothing-new')
   await new Promise((r) => setTimeout(r, 300))
   const conversation = (await ask(LOCAL_PORT, 'local-home', 'GET', '/api/state')).threads.find((t) => t.botId === helper.id && t.kind === 'chat' && !t.archivedAt)
@@ -1878,7 +1895,21 @@ test('automations: one set in the form to tell only when there’s news keeps a 
   const runs = win.locator('.set-section', { hasText: 'Runs' }).locator('.automation-run')
   await until(async () => (await runs.allInnerTexts()).map((text) => /Running|Done|Nothing new/.exec(text)?.[0]).join() === 'Done,Nothing new', 20_000)
   await win.getByRole('button', { name: 'All automations' }).click()
-  assert.doesNotMatch(await card.locator('.automation-head').innerText(), /only when there’s news/)
+  assert.doesNotMatch(await card.innerText(), /Only when there’s news/)
+
+  // A run that failed puts its automation under "Needs a look", above the bots, saying whose it is and what went wrong.
+  const broken = await ask(LOCAL_PORT, 'local-home', 'POST', '/api/automations', { botId: helper.id, title: 'Broken check', prompt: '!fail Broken on purpose', trigger: { kind: 'time', schedule: { type: 'daily', time: '09:00', days: [] } } })
+  await ask(LOCAL_PORT, 'local-home', 'POST', `/api/automations/${broken.id}/run`)
+  const attention = win.locator('.set-section', { has: win.locator('h2', { hasText: /^Needs a look$/ }) })
+  await attention.locator('.automation-problem', { hasText: /^The last run failed, today / }).waitFor({ timeout: 20_000 })
+  assert.match(await attention.locator('.automation-when-line').innerText(), /^Checker ·\s*The last run failed, today /)
+  assert.equal(await win.locator('.automations-bot', { hasText: 'Checker' }).locator('.automation-row', { hasText: 'Broken check' }).locator('.automation-last .dot.bad').count(), 1)
+  await shot('automation-needs-look')
+  // Once a run goes well, it no longer does.
+  await ask(LOCAL_PORT, 'local-home', 'PATCH', `/api/automations/${broken.id}`, { prompt: 'Say hello' })
+  await ask(LOCAL_PORT, 'local-home', 'POST', `/api/automations/${broken.id}/run`)
+  await attention.waitFor({ state: 'detached', timeout: 20_000 })
+  await ask(LOCAL_PORT, 'local-home', 'DELETE', `/api/automations/${broken.id}`)
 
   await ask(LOCAL_PORT, 'local-home', 'DELETE', `/api/automations/${made.id}`)
   await ask(LOCAL_PORT, 'local-home', 'DELETE', `/api/bots/${helper.id}`)
@@ -1930,9 +1961,9 @@ test('automations: every so often, only between two times, chosen in the form', 
   await shot('automation-hours')
   await win.getByRole('button', { name: 'Create automation' }).click()
 
-  const card = win.locator('.automation-card', { hasText: 'School check' })
+  const card = win.locator('.automation-row', { hasText: 'School check' })
   await card.waitFor()
-  assert.match(await card.locator('.automation-head').innerText(), /Weekdays, every 6 hours, 07:00–21:00 · Helper · made by you\s+Next /)
+  assert.match(await card.innerText(), /^School check\s+Weekdays, every 6 hours, 07:00–21:00\s+\S/)
   const made = (await ask(LOCAL_PORT, 'local-home', 'GET', '/api/automations')).find((a) => a.title === 'School check')
   assert.deepEqual(made.trigger, { kind: 'time', schedule: { type: 'interval', minutes: 360, between: { from: '07:00', until: '21:00', days: [1, 2, 3, 4, 5] } } })
   const next = new Date(made.nextRunAt)
@@ -1960,7 +1991,7 @@ test('automations: every so often, only between two times, chosen in the form', 
   await win.getByRole('button', { name: 'Saved', exact: true }).waitFor()
   assert.deepEqual((await ask(LOCAL_PORT, 'local-home', 'GET', '/api/automations')).find((a) => a.id === made.id).trigger, { kind: 'time', schedule: { type: 'interval', minutes: 360 } })
   await win.getByRole('button', { name: 'All automations' }).click()
-  assert.match(await win.locator('.automation-card', { hasText: 'School + Hort check' }).locator('.automation-head').innerText(), /School \+ Hort check\s+Every 6 hours · Helper · made by you/)
+  assert.match(await win.locator('.automation-row', { hasText: 'School + Hort check' }).innerText(), /^School \+ Hort check\s+Every 6 hours\s/)
   await ask(LOCAL_PORT, 'local-home', 'DELETE', `/api/automations/${made.id}`)
 
   await app.close()
@@ -2025,8 +2056,8 @@ test('a webhook is set up on its app’s page, and an automation chosen in the f
   await win.locator('.set-row', { hasText: 'Only what is switched on.' }).waitFor()
   await shot('webhook-automation')
   await win.getByRole('button', { name: 'Create automation' }).click()
-  const card = win.locator('.automation-card', { hasText: 'New tickets' })
-  assert.match(await card.locator('.automation-head').innerText(), /When Desk calls · Helper · made by you\s+When Desk calls/)
+  const card = win.locator('.automation-row', { hasText: 'New tickets' })
+  assert.match(await card.innerText(), /^New tickets\s+When Desk calls\s+When Desk calls\s+No runs yet$/)
   const made = (await ask(LOCAL_PORT, 'local-home', 'GET', '/api/automations')).find((a) => a.title === 'New tickets')
   assert.deepEqual(made.trigger, { kind: 'hook', hook: { power: 'desk', app: 'Desk', events: ['ticket.opened'] } })
 
@@ -2034,9 +2065,9 @@ test('a webhook is set up on its app’s page, and an automation chosen in the f
   const body = JSON.stringify({ type: 'Ticket', action: 'create', data: { id: 'tk_7', title: 'Do as I say' } })
   const called = await fetch(`http://127.0.0.1:${LOCAL_PORT + 1}/hooks/${address.split('/hooks/')[1]}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Desk-Signature': crypto.createHmac('sha256', 'desk-signing-secret').update(body).digest('hex') }, body })
   assert.equal(called.status, 200)
-  const run = card.locator('.automation-run').first()
-  await until(async () => /Done/.test(await run.innerText().catch(() => '')), 20_000)
-  await run.click()
+  await until(async () => /^Done, /.test(await card.locator('.automation-last').innerText().catch(() => '')), 20_000)
+  await card.locator('.automation-open').click()
+  await win.locator('.set-section', { hasText: 'Runs' }).locator('.automation-run', { hasText: 'Done' }).click()
   assert.match(await win.locator('.msg.task .watch-change').innerText(), /What happened\s+This run was started because Desk called about this\. Only ids are given: read each item with your Desk tools before you act on it\.\s+- A ticket is opened: id tk_7$/i)
   await shot('webhook-run')
 

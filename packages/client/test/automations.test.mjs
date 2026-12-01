@@ -80,3 +80,99 @@ test('hours the server would refuse are caught in the form, with the reason', ()
   // A time field that was emptied.
   assert.equal(hoursTrouble(60, { from: '', until: '21:00', days: [] }), 'Give both times.')
 })
+
+// An automation as the server sends one, with only what a test names changed.
+const automation = (fields) => ({
+  id: fields.title, botId: 'helper', title: 'Brief', prompt: 'Say hello', trigger: { kind: 'time', schedule: { type: 'daily', time: '08:00', days: [] } }, runsOn: null, onlyNews: false,
+  enabled: true, createdBy: 'user', nextRunAt: null, lastRunAt: null, lastStatus: null, lastError: null, lastThreadId: null, lastCheck: null, createdAt: 0, updatedAt: 0, ...fields,
+})
+const time = (schedule) => ({ kind: 'time', schedule })
+/** Today, or a number of days from it, at a time of day, as an automation's times are kept. */
+const at = (days, hours, minutes = 0) => {
+  const d = new Date()
+  d.setDate(d.getDate() + days)
+  return d.setHours(hours, minutes, 0, 0)
+}
+
+test('how many times a week an automation runs is counted from its schedule, and is none for what does not go by the clock', () => {
+  const { runsPerWeek } = automations
+  assert.equal(runsPerWeek(time({ type: 'daily', time: '08:00', days: [] })), 7, 'every day')
+  assert.equal(runsPerWeek(time({ type: 'daily', time: '08:00', days: [1, 2, 3, 4, 5, 6] })), 6)
+  assert.equal(runsPerWeek(time({ type: 'interval', minutes: 240, between: { from: '07:00', until: '21:00', days: [1, 2, 3, 4, 5] } })), 20, '07, 11, 15 and 19 on five days')
+  assert.equal(runsPerWeek(time({ type: 'interval', minutes: 360, between: { from: '07:00', until: '21:00', days: [] } })), 21)
+  assert.equal(runsPerWeek(time({ type: 'interval', minutes: 360 })), 28, 'at all hours, as if it ran all week')
+  assert.equal(runsPerWeek(time({ type: 'interval', minutes: 0 })), 2016, 'no more often than the server allows, while how often is still being typed')
+  assert.equal(runsPerWeek(time({ type: 'once', at: at(1, 8) })), 0)
+  assert.equal(runsPerWeek({ kind: 'watch', watch: { on: 'page', url: 'https://example.com', track: [], every: 15 } }), 0, 'a look starts nothing by itself')
+  assert.equal(runsPerWeek({ kind: 'hook', hook: { power: 'linear', app: 'Linear', events: [] } }), 0)
+})
+
+test('the list puts each automation under its bot, the bots in the order given, soonest first within each', () => {
+  const { groupByBot, botCount } = automations
+  const bots = [{ id: 'kumi', name: 'Kumi' }, { id: 'family', name: 'Family' }, { id: 'scheduler', name: 'Scheduler' }]
+  const list = [
+    automation({ title: 'Sunday brief', botId: 'scheduler', nextRunAt: at(5, 8), trigger: time({ type: 'daily', time: '08:00', days: [0] }) }),
+    automation({ title: 'School check', botId: 'family', nextRunAt: at(1, 7) }),
+    automation({ title: 'Paused one', botId: 'scheduler', nextRunAt: null, enabled: false }),
+    automation({ title: 'Daily brief', botId: 'scheduler', nextRunAt: at(1, 8), trigger: time({ type: 'daily', time: '08:00', days: [1, 2, 3, 4, 5, 6] }) }),
+    automation({ title: 'Orphan', botId: 'gone', nextRunAt: at(1, 6) }),
+  ]
+  const groups = groupByBot(list, bots)
+  assert.deepEqual(groups.map((g) => [g.botId, g.bot?.name, g.automations.map((a) => a.title)]), [
+    ['family', 'Family', ['School check']],
+    ['scheduler', 'Scheduler', ['Daily brief', 'Sunday brief', 'Paused one']],
+    // A bot without automations is left out; one the app does not know comes last.
+    ['gone', undefined, ['Orphan']],
+  ])
+  // What a paused one would run is not counted.
+  assert.equal(botCount(groups[1].automations), '3 automations · 7 runs a week')
+  assert.equal(botCount([automation({ trigger: time({ type: 'daily', time: '08:00', days: [1] }) })]), '1 automation · 1 run a week')
+  assert.equal(botCount([automation({ trigger: time({ type: 'once', at: at(1, 8) }) })]), '1 automation')
+})
+
+test('the whole list in a line: how many, from how many bots, runs a week, and what runs next by the clock', () => {
+  const { overview } = automations
+  assert.deepEqual(overview([
+    automation({ title: 'Daily brief', botId: 'scheduler', nextRunAt: at(1, 8) }),
+    automation({ title: 'Health check', botId: 'site', nextRunAt: at(1, 4), enabled: false }),
+    // A watch's next time is when it looks, which may start nothing.
+    automation({ title: 'Prices', botId: 'site', nextRunAt: at(0, 23, 59), trigger: { kind: 'watch', watch: { on: 'page', url: 'https://example.com', track: [], every: 15 } } }),
+  ]), ['3 automations from 2 bots', 'about 7 runs a week', 'next: Daily brief, tomorrow 08:00'])
+  assert.deepEqual(overview([automation({ title: 'Once', trigger: time({ type: 'once', at: at(-1, 8) }) })]), ['1 automation from 1 bot'])
+})
+
+test('what needs a look: a failed or missed run while it is on, or a watch that could not look', () => {
+  const { needsLook, problem } = automations
+  assert.equal(needsLook(automation({ lastStatus: 'completed', lastRunAt: at(0, 8) })), false)
+  const failed = automation({ lastStatus: 'failed', lastRunAt: at(0, 8), lastThreadId: 'run' })
+  assert.equal(needsLook(failed), true)
+  assert.equal(problem(failed), 'The last run failed, today 08:00')
+  assert.equal(problem(automation({ lastStatus: 'failed', lastError: 'No model', lastRunAt: at(0, 8) })), 'Could not start: No model')
+  const missed = automation({ lastStatus: 'missed', lastRunAt: at(-1, 8) })
+  assert.equal(needsLook(missed), true)
+  assert.equal(problem(missed), 'Missed yesterday 08:00, when the computer was off or asleep')
+  // Paused by its owner, it waits for them; a watch that was paused for failing to look still needs one.
+  assert.equal(needsLook({ ...failed, enabled: false }), false)
+  const blind = automation({ enabled: false, lastCheck: { at: at(0, 9), outcome: 'failed', detail: 'The page answered 404' }, trigger: { kind: 'watch', watch: { on: 'page', url: 'https://example.com', track: [], every: 15 } } })
+  assert.equal(needsLook(blind), true)
+  assert.equal(problem(blind), 'Could not look today 09:00: The page answered 404')
+  assert.equal(problem(automation({})), null)
+})
+
+test('beside each automation: when it runs next, and how its last run went', () => {
+  const { upcoming, lastRun } = automations
+  assert.equal(upcoming(automation({ nextRunAt: at(1, 7) })), 'Tomorrow 07:00')
+  assert.equal(upcoming(automation({ nextRunAt: at(1, 7), trigger: { kind: 'watch', watch: { on: 'page', url: 'https://example.com', track: [], every: 15 } } })), 'Looks tomorrow 07:00')
+  assert.equal(upcoming(automation({ enabled: false, nextRunAt: null })), 'Paused')
+  assert.equal(upcoming(automation({ trigger: { kind: 'hook', hook: { power: 'linear', app: 'Linear', events: [] } } })), 'When Linear calls')
+
+  assert.deepEqual(lastRun(automation({}), []), { text: 'No runs yet', tone: 'none' })
+  assert.deepEqual(lastRun(automation({ lastStatus: 'running', lastRunAt: at(0, 8), lastThreadId: 'run' }), []), { text: 'Running now', tone: 'running' })
+  const done = automation({ lastStatus: 'completed', lastRunAt: at(0, 8), lastThreadId: 'run' })
+  assert.deepEqual(lastRun(done, [{ id: 'run', status: 'idle' }]), { text: 'Done, today 08:00', tone: 'done' })
+  // Whether it found nothing only its thread says.
+  assert.deepEqual(lastRun(done, [{ id: 'run', status: 'idle', nothingNew: true }]), { text: 'Nothing new, today 08:00', tone: 'quiet' })
+  assert.deepEqual(lastRun(automation({ lastStatus: 'failed', lastRunAt: at(0, 8) }), []), { text: 'Failed, today 08:00', tone: 'bad' })
+  assert.deepEqual(lastRun(automation({ lastStatus: 'missed', lastRunAt: at(-1, 8) }), []), { text: 'Missed, yesterday 08:00', tone: 'bad' })
+  assert.deepEqual(lastRun(automation({ lastStatus: 'stopped', lastRunAt: at(0, 8) }), []), { text: 'Stopped, today 08:00', tone: 'none' })
+})

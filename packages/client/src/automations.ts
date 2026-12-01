@@ -1,7 +1,7 @@
-// Automations in words, the same in every app: what starts one, when it runs next, and how its
-// runs and its watch's looks went.
+// Automations in words, the same in every app: what starts one, when it runs next, how its runs
+// and its watch's looks went, and how the list of them is grouped by bot and counted.
 import { useEffect, useRef, useState } from 'react'
-import type { Automation, Between, Schedule, Thread, Trigger, Watch, WatchCheck } from '@openkumi/shared'
+import type { Automation, Between, Bot, Schedule, Thread, Trigger, Watch, WatchCheck } from '@openkumi/shared'
 import { api, useStore } from './store'
 
 export const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
@@ -155,6 +155,84 @@ export function trouble(automation: Automation): string | null {
 export const standing = (automation: Automation) =>
   [automation.enabled && automation.nextRunAt ? `${automation.trigger.kind === 'watch' ? 'Looks' : 'Next'} ${moment(automation.nextRunAt)}` : nextRun(automation), trouble(automation)].filter(Boolean).join(' · ')
 
+/** When an automation runs next, beside it in a list: "Tomorrow 08:00", a watch's "Looks today 14:15", or why it does not. */
+export const upcoming = (automation: Automation) =>
+  automation.enabled && automation.nextRunAt && automation.trigger.kind === 'watch' ? `Looks ${moment(automation.nextRunAt)}` : nextRun(automation)
+
+/**
+ * How many times a week an automation runs by the clock. One that runs once, watches, or waits for
+ * its app to call has no such count: 0. One that repeats at all hours is counted as if it ran all week.
+ */
+export function runsPerWeek(trigger: Trigger): number {
+  if (trigger.kind !== 'time') return 0
+  const s = trigger.schedule
+  if (s.type === 'once') return 0
+  if (s.type === 'daily') return s.days.length || 7
+  if (!s.between) return Math.floor((7 * 24 * 60) / Math.max(s.minutes, MIN_INTERVAL))
+  return timesBetween(s.minutes, s.between).length * (s.between.days.length || 7)
+}
+
+/** How many runs a week the automations that are on add up to. */
+const weekly = (automations: Automation[]) => automations.reduce((sum, a) => sum + (a.enabled ? runsPerWeek(a.trigger) : 0), 0)
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+
+/** Soonest first; one that will not run again by the clock last. */
+export const bySoonest = (a: Automation, b: Automation) => (a.nextRunAt ?? Infinity) - (b.nextRunAt ?? Infinity) || a.title.localeCompare(b.title)
+
+/** A bot's automations, under it in a list. `bot` is missing for automations of a bot the app does not know. */
+export interface BotAutomations {
+  botId: string
+  bot: Bot | undefined
+  automations: Automation[]
+}
+
+/**
+ * Automations under the bots that do them: in the order `bots` come in (the sidebar's), soonest
+ * first within each bot. A bot with none is left out; automations of a bot not among `bots` come last.
+ */
+export function groupByBot(automations: Automation[], bots: Bot[]): BotAutomations[] {
+  const groups = new Map<string, BotAutomations>(bots.map((bot) => [bot.id, { botId: bot.id, bot, automations: [] }]))
+  for (const automation of [...automations].sort(bySoonest)) {
+    if (!groups.has(automation.botId)) groups.set(automation.botId, { botId: automation.botId, bot: undefined, automations: [] })
+    groups.get(automation.botId)!.automations.push(automation)
+  }
+  return [...groups.values()].filter((group) => group.automations.length)
+}
+
+/** What a bot's automations come to, beside its name: "3 automations · 8 runs a week". */
+export function botCount(automations: Automation[]): string {
+  const runs = weekly(automations)
+  return `${count(automations.length, 'automation', 'automations')}${runs ? ` · ${count(runs, 'run', 'runs')} a week` : ''}`
+}
+
+/**
+ * Every automation in a few words, in parts to put a dot between: "10 automations from 5 bots",
+ * "about 45 runs a week", "next: Daily brief, tomorrow 08:00". A part with nothing to say is left out.
+ */
+export function overview(automations: Automation[]): string[] {
+  const bots = new Set(automations.map((a) => a.botId)).size
+  const runs = weekly(automations)
+  // A watch's next time is when it looks, which may start nothing.
+  const next = automations.filter((a) => a.enabled && a.nextRunAt && a.trigger.kind !== 'watch').sort(bySoonest)[0]
+  return [
+    `${count(automations.length, 'automation', 'automations')} from ${count(bots, 'bot', 'bots')}`,
+    runs ? `about ${count(runs, 'run', 'runs')} a week` : '',
+    next ? `next: ${next.title}, ${moment(next.nextRunAt!)}` : '',
+  ].filter(Boolean)
+}
+
+/**
+ * Whether an automation needs its owner to look at it: its watch could not look (and may have been
+ * paused for it), or, while it is on, its last run failed or was missed. It stops needing a look
+ * once a run or a look goes well.
+ */
+export const needsLook = (automation: Automation) =>
+  automation.lastCheck?.outcome === 'failed' || (automation.enabled && (automation.lastStatus === 'failed' || automation.lastStatus === 'missed'))
+
+/** What is wrong with an automation that needs a look, in one line, or null when nothing is. */
+export const problem = (automation: Automation) =>
+  trouble(automation) ?? (automation.lastStatus === 'failed' ? `The last run failed${automation.lastRunAt ? `, ${moment(automation.lastRunAt)}` : ''}` : null)
+
 /** When a run started, as a list of runs shows it: "Today 08:00". */
 export const runTime = (run: Thread) => upper(moment(run.createdAt))
 
@@ -177,6 +255,19 @@ export function lastRunStatus(automation: Automation, runs: Thread[]): string | 
   if (!automation.lastStatus) return null
   const last = runs.find((r) => r.id === automation.lastThreadId)
   return automation.lastStatus === 'completed' && last?.nothingNew ? 'Nothing new' : STATUS_LABEL[automation.lastStatus]
+}
+
+/**
+ * How the latest run went and when, beside an automation in a list: "Done, today 08:00", "Nothing
+ * new, today 19:00", "Running now", or "No runs yet". `tone` is for the mark before it.
+ */
+export function lastRun(automation: Automation, runs: Thread[]): { text: string; tone: 'running' | 'done' | 'quiet' | 'bad' | 'none' } {
+  if (automation.lastStatus === 'running') return { text: 'Running now', tone: 'running' }
+  const status = lastRunStatus(automation, runs)
+  if (!status) return { text: 'No runs yet', tone: 'none' }
+  const text = automation.lastRunAt ? `${status}, ${moment(automation.lastRunAt)}` : status
+  const tone = automation.lastStatus === 'failed' || automation.lastStatus === 'missed' ? 'bad' : status === 'Nothing new' ? 'quiet' : automation.lastStatus === 'completed' ? 'done' : 'none'
+  return { text, tone }
 }
 
 /**

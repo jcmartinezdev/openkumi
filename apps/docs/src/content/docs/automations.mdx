@@ -17,9 +17,13 @@ conversation what came of it.
 - **Ask the bot.** "Every weekday at 8:00, give me a briefing of my calendar and the weather." "Tell
   me when an issue is assigned to me in Linear." A bot knows its own tools and what they give back,
   so this is the easiest way to set up a watch on an app.
-- **In the app.** **Automations**, at the bottom of the sidebar, lists every automation with its
-  latest runs beneath it, and is where you make, change, pause, run and delete them. On the iPhone
-  it is at the bottom of the list of bots.
+- **In the app.** **Automations**, at the bottom of the sidebar, is where you make, change, pause,
+  run and delete them. It lists them under the bot that does each, in the sidebar's order, one line
+  each: when it runs, when it runs next, and how its last run went. Each bot's head shows how many it
+  has and how many runs a week they come to, and folds its automations away (the computer remembers
+  which). A run that failed or was missed, or a watch that could not look, is also listed under
+  **Needs a look**, above the bots, until the next run goes well (for a watch, the next look). On the iPhone it is at the bottom of the
+  list of bots.
 
 An automation has a name, the bot that runs it, what starts it, and a **prompt**: what the bot
 should do each time. A run sees nothing of the conversation, so the prompt has to stand on its own.
@@ -129,8 +133,8 @@ automation's prompt: with the setting on, the run is told what to say then.
 With it off, a run that ends with exactly "Nothing to report." is still not passed on, and is
 marked **Nothing new** too. **Done** is a run that was passed on to you.
 
-A run opens like any conversation: from beneath its automation, from under the bot in the sidebar
-while it is recent, or from its result in the conversation. Every run is kept, also after the
+A run opens like any conversation: from the list of runs on its automation's page, from under the
+bot in the sidebar while it is recent, or from its result in the conversation. Every run is kept, also after the
 automation is deleted.
 
 ## Who may do what
