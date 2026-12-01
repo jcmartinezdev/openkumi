@@ -555,8 +555,10 @@ const SCENES = [
       await section('Your bots').scrollIntoViewIfNeeded()
       await shoot('superpower-activate', { el: section('Your bots') })
     })
+    // Everyday, where the three it has are.
     await botPage(bots.researcher, 'superpowers')
     await sleep(800)
+    await click(win.locator('.catalog-chips button', { hasText: 'Everyday' }))
     await shoot('bot-superpowers')
     // The address Linear calls, as someone with Tailscale Funnel would give it.
     await api('PATCH', '/api/settings', { hookAddress: 'https://alexs-mac-mini.tail1234.ts.net' })
