@@ -98,6 +98,30 @@ function AutomationList() {
   )
 }
 
+/**
+ * One bot's automations, as a tab of its settings: the same lines as under the bot on the
+ * Automations page, with New automation for this bot. Each opens on the Automations page.
+ */
+export function BotAutomations({ bot }: { bot: Bot }) {
+  const own = useStore((s) => s.automations).filter((a) => a.botId === bot.id).sort(bySoonest)
+  const zone = useStore((s) => s.about.timeZone)
+  // How many, how often and what is next, as the Automations page says it for all of them; it is one bot, so not "from 1 bot".
+  const [, ...rest] = overview(own)
+  return (
+    <Page>
+      <p className="set-intro">
+        {own.length ? `${[`${own.length} ${own.length === 1 ? 'automation' : 'automations'}`, ...rest].join(' · ')}.` : `An automation gives ${bot.name} a prompt without you asking: at set times, or when something it watches changes.`}
+        {' '}Every bot’s automations are together under <a href="#/automations">Automations</a>, at the bottom of the sidebar.
+      </p>
+      {zone && zone !== localZone() && <p className="set-intro">Times of day are kept in {zone}, the time zone of the computer running OpenKumi.</p>}
+      <Section title="Automations" action={<button onClick={() => openAutomations('new', bot.id)}><Icon name="plus" size={14} /> New automation</button>}>
+        {own.map((automation) => <AutomationRow key={automation.id} automation={automation} />)}
+        {!own.length && <Row title="No automations yet" description={`Make one with New automation, or ask ${bot.name}, for example “every weekday at 8, send me a short news brief”.`} />}
+      </Section>
+    </Page>
+  )
+}
+
 function RunRow({ run, automation }: { run: Thread; automation: Automation }) {
   return (
     <a className="automation-run" href={`#/${encodeURIComponent(run.botId)}/${encodeURIComponent(run.id)}`}>
