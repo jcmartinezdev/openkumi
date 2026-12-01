@@ -1,0 +1,15 @@
+{
+  "name": "Homey",
+  "categories": ["Home", "Everyday"],
+  "tagline": "Check and control your smart home: lights, heating, sensors, Flows and Moods.",
+  "summary": "Check and control the devices in the user's Homey smart home, start, make and change their Flows and set their Moods. Doors, locks, garage doors, gates and alarms are opened, unlocked or switched off only after the user approves, and never in an automation; Flows are made or changed only after the user approves.",
+  "can": [
+    "Tell you what is on, open, locked or how warm it is at home",
+    "Switch and dim lights, set the heating, start a Flow or set a Mood when you ask",
+    "Unlock a door, open a garage door or gate, or switch an alarm off, only after you approve it"
+  ],
+  "mcp": {
+    "url": "https://mcp.athom.com"
+  },
+  "site": "https://homey.app/"
+}

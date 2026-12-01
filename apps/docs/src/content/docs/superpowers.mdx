@@ -13,7 +13,7 @@ a bot can use what you gave it but cannot change it or give itself more.
 ## What there is
 
 Every superpower ships with OpenKumi; there is no way to add one from the app. They are grouped by
-what they are for (Productivity, Work, Creative, Marketing, Home, Travel, Everyday, Fun), and the same one can
+what they are for (Productivity, Work, Creative, Marketing, Travel, Everyday, Home, Fun), and the same one can
 be in several groups.
 
 **Apps**, which a bot signs in to with an account of its own:
@@ -26,8 +26,8 @@ be in several groups.
 | Meetings | Granola, Otter.ai, Fathom, tl;dv |
 | Sites and marketing | Webflow, Wix, Klaviyo, Typefully |
 | Money | PocketSmith |
+| Smart home | Homey ([below](#homey)); Home Assistant, your own, at the address you give ([below](#home-assistant)) |
 | Coding | T3 Code, open on the same computer as your bots ([below](#t3-code)) |
-| Home | Home Assistant, your own, at the address you give ([below](#home-assistant)) |
 
 **Know-how**, with nothing to sign in to: Weather, Exchange rates, Holidays, Watch a page, SEO &
 AI search, Social posts, Launch, Landing pages, Competitors, Game night. These use free services the bot
@@ -194,6 +194,25 @@ forgotten as soon as you go on. Deactivating forgets both.
   bot from controlling something, do not expose it.
 
 Tested with Home Assistant 2026.11.3.
+
+## Homey
+
+The Homey superpower lets a bot check and control your smart home through
+[Homey](https://homey.app/)'s own service: tell you what is on, open or locked, switch and dim
+lights, set the heating, start a Flow and set a Mood. Homey also lets it make and change Flows,
+rename devices and move them to another room, which the bot does only when you ask for exactly
+that and say yes.
+
+- **What you need.** A Homey account with a Homey Pro or Homey Cloud. It may not work with a free
+  account.
+- **Not only at home.** It goes through Homey's service on the internet, so it works wherever the
+  bot runs, on a call and from the car.
+- **What it asks first.** The bot asks before it unlocks a door, opens a garage door or a gate,
+  or switches an alarm off, and never does any of those in an automation. That is an instruction
+  to the bot, not a lock.
+- **Checks.** A nightly "is anything open?" automation that tells you [only when there's
+  news](/automations/) suits it well. Homey cannot call OpenKumi the moment something happens, so
+  the bot looks every so often instead.
 
 ## What a superpower is made of
 

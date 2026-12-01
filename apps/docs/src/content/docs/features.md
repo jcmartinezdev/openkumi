@@ -53,11 +53,11 @@ that stays logged in.
   Readwise or Typefully; keeping customers in Attio or folk, documents in PandaDoc and forms in
   Jotform; running sites in Webflow or Wix, email marketing in Klaviyo, product analytics in
   PostHog and error tracking in Sentry; handing coding work to T3 Code on the same computer;
-  seeing to your home through your own Home Assistant;
+  checking and controlling your smart home with Homey or your own Home Assistant;
   reading your money in PocketSmith or your meetings in Granola, Otter.ai, Fathom or tl;dv; or
   know-how such as the weather, exchange rates, public holidays, watching a page, SEO and AI
-  search, social posts, launches, landing pages and competitors. They are grouped by what they are for (Productivity, Work, Creative, Marketing, Home,
-  Travel, Everyday), and each has a page that says what it does and lets you read the files it
+  search, social posts, launches, landing pages and competitors. They are grouped by what they are for (Productivity, Work, Creative, Marketing,
+  Travel, Everyday, Home, Fun), and each has a page that says what it does and lets you read the files it
   gives a bot. Those that work in an app sign in with an account of the bot's own. A bot can use
   what you give it but cannot change it or give itself more. See [Superpowers](/superpowers/).
 - **Replies you can look at.** Replies are drawn with code in colour (with a copy button), tables
