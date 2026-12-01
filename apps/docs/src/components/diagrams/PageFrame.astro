@@ -9,7 +9,7 @@ import Zone from '../diagram/Zone.astro'
 const { caption } = Astro.props as { caption?: string }
 ---
 
-<Figure width={680} height={338} title="A page from show_page: the server puts the bot's pictures in, and the app shows it in a frame that cannot reach the app or make requests" caption={caption}>
+<Figure width={680} height={338} title="A page from show_page: the server puts the bot's pictures in, and the app shows it in a frame that may load from https but cannot reach the app or make requests of its own" caption={caption}>
   <Box x={8} y={36} w={150} h={56} kind="ours" title="The bot" lines={['show_page, with HTML']} />
   <Box x={8} y={150} w={150} h={70} kind="ours" title="The server" lines={['puts the pictures', 'from its workspace', 'into the page']} />
   <Arrow points={[[83, 92], [83, 150]]} label="up to 1 MB" />
@@ -22,7 +22,7 @@ const { caption } = Astro.props as { caption?: string }
   <Arrow points={[[343, 148], [343, 98]]} blocked label="no way in" />
 
   <Box x={530} y={38} w={142} h={70} kind="outside" title="The web" lines={['scripts, styles,', 'fonts, pictures,', 'from https']} />
-  <Box x={530} y={140} w={142} h={70} kind="danger" title="Any request" lines={['fetch, connect, send', 'a form, go elsewhere']} />
+  <Box x={530} y={140} w={142} h={70} kind="danger" title="Its own requests" lines={['fetch, connect, send', 'a form, go elsewhere']} />
   <Box x={530} y={242} w={142} h={70} title="Your browser" lines={['opens a link when', 'you click it']} />
   <Arrow points={[[480, 168], [505, 168], [505, 73], [530, 73]]} label="loads" at={0.55} />
   <Arrow points={[[480, 196], [530, 196]]} blocked />

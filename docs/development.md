@@ -351,14 +351,16 @@ A page shows one with `<Screenshot name="queue" alt="…" caption="…" />`
 the size the app showed it (or `width`, in points, narrower), and opens it full size when
 pressed. Two in a `<div class="shots">` stand side by side where both fit at a readable size.
 
-To work out a new scene, `--explore` sets everything up, opens the app and listens on
-`http://127.0.0.1:4799` for code to run with the script's helpers (`go`, `open`, `section`,
-`snap`, `shoot`, `scene`, `api`, …):
+To work out a new scene, `--explore` sets everything up, opens the app and listens on a socket
+file in its temporary folder, which it prints when it is ready (a file and not a network port, so
+no web page can send it code), for code to run with the script's helpers (`go`, `open`,
+`section`, `snap`, `shoot`, `scene`, `api`, …):
 
 ```sh
-curl -s localhost:4799 -d 'await go("/automations"); return snap("look")'   # a PNG to look at
-curl -s localhost:4799 -d 'return scene("queue")'                            # take a scene
-curl -s localhost:4799 -d stop
+S="/var/folders/…/T/openkumi-docs-shots-AbC123/explore.sock"   # the one it printed
+curl -s --unix-socket "$S" http://x -d 'await go("/automations"); return snap("look")'  # a PNG to look at
+curl -s --unix-socket "$S" http://x -d 'return scene("queue")'                          # take a scene
+curl -s --unix-socket "$S" http://x -d stop
 ```
 
 Then add it to `SCENES` in the script, which runs them in order, each leaving the app as the next

@@ -6,9 +6,10 @@
 //   npm run screenshots -w @openkumi/docs
 //   npm run screenshots -w @openkumi/docs -- queue palette        (only these)
 //   npm run screenshots -w @openkumi/docs -- --explore            (set up, then take orders, below)
-// With --explore it sets everything up, opens the app and listens on http://127.0.0.1:4799 for
-// code to run with the helpers here in scope, which is how a new scene is worked out:
-//   curl -s localhost:4799 -d 'await go("/automations"); return snap("look")'
+// With --explore it sets everything up, opens the app and listens on a socket file in its temporary
+// folder (printed when it is ready; no network port, so no web page can reach it) for code to run
+// with the helpers here in scope, which is how a new scene is worked out:
+//   curl -s --unix-socket <socket> http://x -d 'await go("/automations"); return snap("look")'
 import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import http from 'node:http'
@@ -322,7 +323,9 @@ async function tidy() {
       let out = text
       for (const [from, to] of pairs) out = out.split(from).join(to)
       return out
-        .replace(/\b(?:192\.168|10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}\b/g, '192.168.1.20')
+        .replace(/\b(?:192\.168|10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])|169\.254)\.\d{1,3}\.\d{1,3}\b/g, '192.168.1.20')
+        // What the computer runs, in Settings › About: a release like anyone's.
+        .replace(/(Node\.js [\d.]+ on macOS )\d+(?:\.\d+)*/g, (_, lead) => `${lead}26.1`)
         .replace(/\b100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}\b/g, '100.101.102.103')
         .replace(/\b[\w-]+\.[\w-]+\.ts\.net\b/g, 'alexs-mac-mini.tail1234.ts.net')
     }
@@ -707,7 +710,14 @@ const SCENES = [
   }],
 ]
 
+/** Starts the other computer, open to the home network as one that lets devices connect is. */
+async function startMini() {
+  mini = spawn(process.execPath, [SERVER], { env: { ...env, OPENKUMI_HOME: MINI.home, OPENKUMI_PORT: String(MINI.port), OPENKUMI_LAN: '1' }, stdio: 'ignore' })
+  await until(() => fetch(`http://127.0.0.1:${MINI.port}/api/hello`).then((r) => r.ok, () => false), 'the other server to start')
+}
+
 SCENES.push([['environments-remote'], async () => {
+  if (!mini) await startMini()
   // Paired over the home network, as from another computer in the house.
   const { addresses } = await api('GET', '/api/addresses', undefined, MINI)
   const address = (addresses.find((a) => /\/\/(192\.168|10\.|172\.)/.test(a)) ?? addresses[0] ?? `http://127.0.0.1:${MINI.port}`).replace(/^http:\/\//, '')
@@ -743,7 +753,7 @@ async function scenes(names) {
   return failed
 }
 
-/** Takes orders over http, with the helpers in scope, until told to stop. */
+/** Takes orders over a socket file only this account can reach, with the helpers in scope, until told to stop. */
 function explore() {
   // scene('queue', …) takes those pictures, as the full run would.
   const scene = async (...names) => {
@@ -756,24 +766,50 @@ function explore() {
   }
   const helpers = { win, app, api, state, itemsOf, say, go, open, snap, shoot, scene, section, scroll, click, sized, tidy, ring, unring, resize, sleep, until, bots, tmp, home, dataOf, path, fs, sharp }
   const AsyncFunction = (async () => {}).constructor
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const server = http.createServer(async (req, res) => {
-      let code = ''
-      for await (const chunk of req) code += chunk
-      if (code.trim() === 'stop') return res.end('stopping\n'), server.close(), resolve()
       try {
+        let code = ''
+        for await (const chunk of req) code += chunk
+        if (code.trim() === 'stop') return res.end('stopping\n'), server.close(), resolve()
         const result = await new AsyncFunction(...Object.keys(helpers), code)(...Object.values(helpers))
         res.end((typeof result === 'string' ? result : JSON.stringify(result, null, 1)) + '\n')
       } catch (e) {
-        res.end(`Error: ${e.stack}\n`)
+        // Also when whoever asked went away before the whole of the code came: nothing to answer then.
+        if (!res.destroyed) res.end(`Error: ${e instanceof Error ? e.stack : String(e)}\n`)
       }
     })
-    server.listen(4799, '127.0.0.1', () => console.log('Exploring: curl -s localhost:4799 -d "<code>"   (-d stop to end)'))
+    const socket = path.join(tmp, 'explore.sock')
+    server.once('error', reject)
+    server.listen(socket, () => console.log(`Exploring: curl -s --unix-socket ${socket} http://x -d "<code>"   (-d stop to end)`))
   })
 }
 
 let server
 let mini
+/** Closes the app, stops the servers and takes the temporary folder away: at the end, or when stopped. */
+let cleaning
+function cleanUp() {
+  cleaning ??= (async () => {
+    await app?.close().catch(() => {})
+    // Each server lets go of its folder before the folder is taken away: asked to stop, then made to.
+    for (const child of [server, mini]) {
+      if (!child || child.exitCode !== null || child.signalCode !== null) continue
+      const gone = new Promise((resolve) => child.once('exit', resolve))
+      child.kill('SIGTERM')
+      let timer
+      const late = await Promise.race([gone.then(() => false), new Promise((resolve) => (timer = setTimeout(resolve, 10_000, true)))])
+      clearTimeout(timer)
+      if (late) {
+        child.kill('SIGKILL')
+        await gone
+      }
+    }
+    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+  })()
+  return cleaning
+}
+for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => cleanUp().finally(() => process.exit(130)))
 try {
   if (!fs.existsSync(path.join(root, 'apps/desktop/dist/main.cjs')) || !args.includes('--no-build')) {
     for (const app of ['@openkumi/web', '@openkumi/desktop']) {
@@ -791,12 +827,6 @@ try {
   await new Promise((resolve) => server.once('exit', resolve))
   server = null
   age()
-
-  // The other computer, open to the home network as one that lets devices connect is.
-  if (wanted('environments-remote')) {
-    mini = spawn(process.execPath, [SERVER], { env: { ...env, OPENKUMI_HOME: MINI.home, OPENKUMI_PORT: String(MINI.port), OPENKUMI_LAN: '1' }, stdio: 'ignore' })
-    await until(() => fetch(`http://127.0.0.1:${MINI.port}/api/hello`).then((r) => r.ok, () => false), 'the other server to start')
-  }
 
   // 2. The app, running the bots on this computer.
   const electron = (await import('electron')).default
@@ -816,12 +846,5 @@ try {
   if (EXPLORE) await explore()
   else if ((await scenes()).length) process.exitCode = 1
 } finally {
-  await app?.close().catch(() => {})
-  for (const child of [server, mini]) {
-    if (!child || child.exitCode !== null) continue
-    const gone = new Promise((resolve) => child.once('exit', resolve))
-    child.kill('SIGTERM')
-    await Promise.race([gone, sleep(10_000)])
-  }
-  fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+  await cleanUp()
 }
