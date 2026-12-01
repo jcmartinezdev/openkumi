@@ -12,9 +12,14 @@ const xmlText = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>
 export const icsEvent = ({ uid, title, start, end, extra = [] }) =>
   ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Apple Inc.//macOS 26.1//EN', 'BEGIN:VEVENT', `UID:${uid}`, 'DTSTAMP:20261101T090000Z', `DTSTART:${start}`, `DTEND:${end}`, `SUMMARY:${title}`, 'SEQUENCE:0', ...extra, 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n')
 
-export async function startCalDav({ user, password }) {
+/**
+ * `onLook` is called each time the calendar home is listed (a look at what calendars the account
+ * has), with `looks` counted so far and `more`, calendars beyond the two, which it may add to.
+ */
+export async function startCalDav({ user, password, onLook }) {
   const basic = `Basic ${Buffer.from(`${user}:${password}`).toString('base64')}`
   const files = new Map()
+  const listing = { looks: 0, more: [] }
   let etags = 0
   const put = (path, data) => files.set(path, { data, etag: `"${++etags}"` })
   const home = '/1/calendars/'
@@ -44,7 +49,10 @@ export async function startCalDav({ user, password }) {
         )
       }
       if (req.method === 'PROPFIND' && path === home) {
-        return reply(`<response><href>${home}</href>${ok('<resourcetype><collection/></resourcetype>')}</response>` + calendar('personal', 'Personal', { color: '#FF3B30FF' }) + calendar('holidays', 'Holidays', { color: '#8E8E93', subscribed: true }))
+        listing.looks++
+        onLook?.(listing)
+        const more = listing.more.map((c) => calendar(c.name, c.title, { color: c.color ?? '#34C759' })).join('')
+        return reply(`<response><href>${home}</href>${ok('<resourcetype><collection/></resourcetype>')}</response>` + calendar('personal', 'Personal', { color: '#FF3B30FF' }) + calendar('holidays', 'Holidays', { color: '#8E8E93', subscribed: true }) + more)
       }
       if (req.method === 'REPORT') {
         const inside = [...files].filter(([p]) => p.startsWith(path))
@@ -72,5 +80,5 @@ export async function startCalDav({ user, password }) {
   })
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   const url = `http://127.0.0.1:${server.address().port}`
-  return { url, files, put: (name, data, calendar = 'personal') => put(`${home}${calendar}/${name}.ics`, data), close: () => new Promise((r) => server.close(r)) }
+  return { url, files, listing, put: (name, data, calendar = 'personal') => put(`${home}${calendar}/${name}.ics`, data), close: () => new Promise((r) => server.close(r)) }
 }

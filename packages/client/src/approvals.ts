@@ -3,7 +3,7 @@
 // (Thread.approvals) with its "Needs you" mark, so every device shows the same card over its
 // composer, and answering on one closes it on the others. The answer reaches the bot as a message,
 // which the conversation shows in a line (Said.approval).
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Allowance, Approval, ApprovalAnswer, PowerSettings, PowerSettingsView, Said, ServiceQuestion, Thread } from '@openkumi/shared'
 import { api, useStore } from './store'
 
@@ -73,13 +73,18 @@ export function usePowerSettings(botId: string, power: string, fresh = false): {
   const [fetched, setFetched] = useState<{ key: string; view: PowerSettingsView } | null>(null)
   const [error, setError] = useState('')
   const key = `${botId}/${power}`
-  const [looked, setLooked] = useState('')
+  // The account is looked at once, from when that is asked for. What the look finds is saved, and the
+  // change that saving makes known comes here too, often before the look's own answer: it is then
+  // the settings as they are that are fetched. Were the look not taken as done by then, it would be
+  // asked for again, its answer passed over for the next change, and the page left without settings.
+  const looked = useRef('')
   useEffect(() => {
     if (!connected) return
     let current = true
-    const look = fresh && looked !== key
+    const look = fresh && looked.current !== key
+    if (look) looked.current = key
     api<PowerSettingsView>('GET', `${settingsPath(botId, power)}${look ? '?fresh' : ''}`).then(
-      (view) => current && (setError(''), setFetched({ key, view }), look && setLooked(key)),
+      (view) => current && (setError(''), setFetched({ key, view })),
       (e: Error) => current && setError(e.message),
     )
     return () => {
