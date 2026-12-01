@@ -1,0 +1,24 @@
+{
+  "name": "Home Assistant",
+  "categories": ["Home"],
+  "tagline": "Ask how things are at home, and turn lights, heating and more on and off.",
+  "summary": "See how the devices in the user's home stand and control them, through the user's own Home Assistant: lights, switches, heating, covers, media players, vacuums and to-do lists, as far as the user shared them with Assist. Doors, locks, garage doors and alarms only after the user says yes, each time.",
+  "can": [
+    "Tell you how things stand at home: which lights are on, what is open, how warm it is",
+    "Turn lights, switches and scenes on and off, set brightness, temperature and volume, start the vacuum",
+    "Add to and tick off your Home Assistant to-do and shopping lists",
+    "Watch for something at home, such as a door left open, and tell you only when there is news",
+    "Unlock or open a door, garage or gate, which it is told to do only after you say yes"
+  ],
+  "mcp": {
+    "address": {
+      "ask": "Where is your Home Assistant?",
+      "example": "http://192.168.1.20:8123",
+      "paths": ["/api/mcp/assist", "/api/mcp"],
+      "missing": "Home Assistant answered, but it has no Model Context Protocol Server. In Home Assistant, open Settings, then Devices & services, choose Add integration and add “Model Context Protocol Server”. Then try again."
+    },
+    "client": "return-address",
+    "unreachable": "Home Assistant did not answer at its address. Check that it is on, and that its address is still the same."
+  },
+  "site": "https://www.home-assistant.io/"
+}

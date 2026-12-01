@@ -3,14 +3,15 @@
 // it. Both come in two kinds: for every bot, under Superpowers, and for one bot, in its settings,
 // where activating is for that bot alone. A superpower is always activated for one bot, never for
 // all of them. Activating one that works in an app means signing the bot in to it, in this
-// computer's browser or in the bot's own. An app that can call OpenKumi when something happens
-// there has its webhook set up on its page too, once for each bot.
+// computer's browser or in the bot's own. One the owner runs themselves, such as Home Assistant,
+// is first asked the address of. An app that can call OpenKumi when something happens there has
+// its webhook set up on its page too, once for each bot.
 import { type ReactNode, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Bot, Superpower, SuperpowerStatus } from '@openkumi/shared'
 import { control, driverOf, signInThread, windowOf } from '@openkumi/client/browser'
 import { hookAddress, hookStanding } from '@openkumi/client/webhooks'
-import { matches, searchWords, unwrap } from '@openkumi/client/superpowers'
+import { matches, searchWords, shortAddress, unwrap } from '@openkumi/client/superpowers'
 import { PageView } from './BrowserPane'
 import { useDesktop } from './desktop'
 import { Markdown } from './Markdown'
@@ -122,8 +123,9 @@ export function SuperpowerCatalog({ bot }: { bot?: Bot }) {
 /** How a superpower stands for a bot it is active for, in a few words. */
 function standing(power: Superpower, status: SuperpowerStatus | undefined): string {
   if (!power.service) return 'Active. Nothing to sign in to.'
-  if (status?.state === 'connected') return `${status.signedIn ? 'Signed in' : 'Connected'} · ${status.tools} ${status.tools === 1 ? 'tool' : 'tools'}`
-  if (status?.state === 'needs-login') return 'Not signed in any more. Sign in again to use it.'
+  const at = status?.address ? ` · at ${shortAddress(status.address)}` : ''
+  if (status?.state === 'connected') return `${status.signedIn ? 'Signed in' : 'Connected'} · ${status.tools} ${status.tools === 1 ? 'tool' : 'tools'}${at}`
+  if (status?.state === 'needs-login') return `Not signed in any more. Sign in again to use it${at ? `, ${at.slice(3)}` : ''}.`
   if (status?.state === 'error') return status.error ?? 'Not working.'
   return 'Connecting…'
 }
@@ -157,7 +159,7 @@ export function passSignIn(url: string) {
 function usePower(power: Superpower, bot: Bot, fail: (message: string) => void): { on: boolean; now: string; control: ReactNode } {
   const status = useStore((s) => s.superpowerStatus[bot.id]?.[power.id])
   const on = bot.superpowers.includes(power.id)
-  const [activating, setActivating] = useState<'activate' | 'again' | null>(null)
+  const [activating, setActivating] = useState<Mode | null>(null)
   // Until the server has answered, so a second press does not undo the first.
   const [busy, setBusy] = useState(false)
   const deactivate = () => {
@@ -173,8 +175,11 @@ function usePower(power: Superpower, bot: Bot, fail: (message: string) => void):
     now: on ? standing(power, status) : 'Not active',
     control: (
       <>
-        {activating && <Activate bot={bot} power={power} again={activating === 'again'} close={() => setActivating(null)} />}
+        {activating && <Activate bot={bot} power={power} mode={activating} close={() => setActivating(null)} />}
         {on && status?.state === 'needs-login' && <button className="primary" onClick={() => setActivating('again')}>Sign in again</button>}
+        {on && power.address && status && status.state !== 'needs-login' && (
+          <button className="ghost" aria-label={`Change address: ${which}`} onClick={() => setActivating('address')}>Change address</button>
+        )}
         {on ? (
           <button className="ghost" disabled={busy} aria-label={`Deactivate superpower: ${which}`} onClick={deactivate}>Deactivate superpower</button>
         ) : (
@@ -276,14 +281,23 @@ function SkillFiles({ power }: { power: Superpower }) {
  * signed in to it, so the popup asks how: in the browser on this computer, where the person's
  * accounts already are, or in the bot's own browser, which works from any device and suits another
  * account. An app that refuses any other way back is signed in to in the bot's browser alone.
- * Giving up leaves the superpower as it was. `again` signs a bot in again that was signed out.
+ * Giving up leaves the superpower as it was. 'again' signs a bot in again that was signed out.
+ * One the owner runs themselves is asked the address of first, and 'address' gives it another,
+ * which means signing in again there.
  */
-function Activate({ bot, power, again, close }: { bot: Bot; power: Superpower; again: boolean; close: () => void }) {
+type Mode = 'activate' | 'again' | 'address'
+function Activate({ bot, power, mode, close }: { bot: Bot; power: Superpower; mode: Mode; close: () => void }) {
+  const again = mode !== 'activate'
   const [step, setStep] = useState<'ask' | 'browser' | 'bot' | 'done'>('ask')
   const [error, setError] = useState('')
   const [page, setPage] = useState('')
   const status = useStore((s) => s.superpowerStatus[bot.id]?.[power.id])
   const active = useStore((s) => !!s.bots.find((b) => b.id === bot.id)?.superpowers.includes(power.id))
+  // Where the owner says the service is, starting from where the bot has it; and where the sign-in under way is for.
+  const [address, setAddress] = useState(status?.address ?? '')
+  const [expected, setExpected] = useState('')
+  // While a sign-in is being started, so that a second press does not start another.
+  const [starting, setStarting] = useState(false)
   const catchesSignIns = !!useDesktop().catchesSignIns
   const ownBrowser = catchesSignIns && !power.botBrowserOnly
   const path = `/api/bots/${bot.id}/superpowers/${power.id}`
@@ -291,8 +305,9 @@ function Activate({ bot, power, again, close }: { bot: Bot; power: Superpower; a
 
   // Done once the bot is signed in: the superpower is active, or (signing in again) works again.
   useEffect(() => {
-    if (waiting && (again ? status?.state === 'connected' : active)) setStep('done')
-  }, [waiting, active, status?.state])
+    // With a new address the bot is connected at the old one for a moment still.
+    if (waiting && (again ? status?.state === 'connected' && (!expected || status.address === expected) : active)) setStep('done')
+  }, [waiting, active, status?.state, status?.address, expected])
   useEffect(() => {
     const heard = (problem: string) => problem && setError(problem)
     returns.add(heard)
@@ -300,10 +315,14 @@ function Activate({ bot, power, again, close }: { bot: Bot; power: Superpower; a
   }, [])
 
   const begin = async (via: 'app' | 'bot') => {
+    if (starting) return
     setError('')
+    setStarting(true)
     try {
-      const started = await api<{ url?: string; windowId?: string; done?: true }>('POST', `${path}/login`, { via })
+      if (power.address && !address.trim()) return setError(`Enter the address first, like ${power.address.example}.`)
+      const started = await api<{ url?: string; windowId?: string; done?: true; address?: string }>('POST', `${path}/login`, { via, ...(power.address && { address }) })
       if (started.done) return setStep('done')
+      setExpected(started.address ?? '')
       if (started.url) {
         setPage(started.url)
         // Opens in the computer's own browser.
@@ -312,6 +331,8 @@ function Activate({ bot, power, again, close }: { bot: Bot; power: Superpower; a
       setStep(via === 'app' ? 'browser' : 'bot')
     } catch (e: any) {
       setError(e.message)
+    } finally {
+      setStarting(false)
     }
   }
   const activate = () => api('PUT', path, { on: true }).then(() => setStep('done'), (e) => setError(e.message))
@@ -320,7 +341,7 @@ function Activate({ bot, power, again, close }: { bot: Bot; power: Superpower; a
     close()
   }
 
-  const title = again ? `Sign ${bot.name} in to ${power.name} again` : `Activate ${power.name} for ${bot.name}`
+  const title = mode === 'address' ? `Change the address of ${power.name} for ${bot.name}` : again ? `Sign ${bot.name} in to ${power.name} again` : `Activate ${power.name} for ${bot.name}`
   return createPortal(
     <Dialog title={title} close={cancel} full={step === 'bot'} wide={step !== 'bot'}>
       {step === 'bot' ? (
@@ -345,21 +366,43 @@ function Activate({ bot, power, again, close }: { bot: Bot; power: Superpower; a
           {step === 'ask' && power.signIn && (
             <>
               <p className="muted">
-                {again ? `${bot.name} is not signed in to ${power.name} any more.` : `${bot.name} signs in to ${power.name} with an account of its own. Once it is signed in, ${power.name} is active for ${bot.name}.`}
+                {mode === 'address'
+                  ? `${bot.name} signs in again at the new address. Its sign-in at the old one is forgotten as soon as you go on.`
+                  : again
+                    ? `${bot.name} is not signed in to ${power.name} any more.`
+                    : `${bot.name} signs in to ${power.name} with an account of its own. Once it is signed in, ${power.name} is active for ${bot.name}.`}
               </p>
+              {power.address && (
+                <label className="activate-address">
+                  <span>{power.address.ask}</span>
+                  <input
+                    className="set-input wide"
+                    type="text"
+                    autoFocus
+                    spellCheck={false}
+                    autoComplete="off"
+                    value={address}
+                    disabled={starting}
+                    placeholder={power.address.example}
+                    onChange={(e) => setAddress(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && void begin('bot')}
+                  />
+                  <span className="faint">The computer that runs your bots has to reach it there. An address that starts with http:// has to be in numbers, as in the example.</span>
+                </label>
+              )}
               <div className="sign-in-choices">
                 {ownBrowser && (
-                  <button className="primary" onClick={() => begin('app')}>
+                  <button className="primary" disabled={starting} onClick={() => begin('app')}>
                     <strong>Sign in with your browser</strong>
                     <span>With the accounts you are already signed in to there.</span>
                   </button>
                 )}
-                <button className={ownBrowser ? '' : 'primary'} onClick={() => begin('bot')}>
+                <button className={ownBrowser ? '' : 'primary'} disabled={starting} onClick={() => begin('bot')}>
                   <strong>Sign in inside {bot.name}’s browser</strong>
                   <span>{bot.name}’s own browser, on the computer that runs your bots.{power.botBrowserOnly ? '' : ' Good for using a different account for this bot.'}</span>
                 </button>
               </div>
-              {power.botBrowserOnly ? (
+              {power.address ? null : power.botBrowserOnly ? (
                 <p className="faint">{power.name} lets apps sign in only this way.</p>
               ) : (
                 !catchesSignIns && <p className="faint">To sign in with your own browser, use the latest OpenKumi app installed on this computer.</p>
@@ -377,7 +420,7 @@ function Activate({ bot, power, again, close }: { bot: Bot; power: Superpower; a
           )}
           {step === 'done' && (
             <>
-              <p className="activate-done"><Icon name="check" size={16} /> {again ? `${bot.name} is signed in to ${power.name} again.` : `${power.name} is active for ${bot.name}.`}</p>
+              <p className="activate-done"><Icon name="check" size={16} /> {mode === 'address' ? `${bot.name} uses ${power.name} at the new address now.` : again ? `${bot.name} is signed in to ${power.name} again.` : `${power.name} is active for ${bot.name}.`}</p>
               <p className="faint">{standing(power, status)}</p>
               <div className="actions">
                 <button className="primary" onClick={close}>Done</button>

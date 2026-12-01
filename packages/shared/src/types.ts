@@ -112,8 +112,13 @@ export interface Superpower {
   signIn: boolean
   /** The bot signs in to it only inside its own browser: the app refuses any other way back. */
   botBrowserOnly: boolean
-  /** Where its tools come from, for display ("mcp.notion.com", "T3 Code on this computer"), when it brings a service. */
+  /** Where its tools come from, for display ("mcp.notion.com", "T3 Code on this computer", "your Home Assistant"), when it brings a service. */
   service: string | null
+  /**
+   * Its service is one each owner runs themselves, so activating it asks where it is: what to ask,
+   * and an address like the one wanted. Null for a service that is at the same address for everyone.
+   */
+  address: { ask: string; example: string } | null
   /** Where the service is on the web. */
   site: string
   /** Ids of the bots it is switched on for. */
@@ -201,6 +206,8 @@ export interface SuperpowerStatus {
   tools: number
   /** This bot has an account saved for the service (so it can be signed out). */
   signedIn?: boolean
+  /** Where the owner said the service is, for a service each owner runs themselves ("http://192.168.1.20:8123"). */
+  address?: string
   error?: string
 }
 

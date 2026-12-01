@@ -1488,6 +1488,8 @@ html[data-inset] .set-nav::before { content: ''; position: fixed; top: 0; left: 
 .sign-in-choices > button { height: auto; display: grid; gap: 3px; padding: 12px 14px; text-align: left; justify-content: stretch; justify-items: start; white-space: normal; }
 .sign-in-choices > button strong { font-weight: 600; }
 .sign-in-choices > button span { font-size: 12.5px; font-weight: 400; opacity: 0.8; line-height: 1.4; }
+.activate-address { display: grid; gap: 6px; font-weight: 500; }
+.activate-address .faint { font-weight: 400; font-size: 12.5px; line-height: 1.4; }
 .activate-wait { display: flex; align-items: center; gap: 10px; }
 .activate-done { display: flex; align-items: center; gap: 8px; font-weight: 500; }
 .activate-done .ic { color: var(--ok); }

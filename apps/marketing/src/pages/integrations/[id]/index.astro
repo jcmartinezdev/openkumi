@@ -47,6 +47,8 @@ const siteName = power.site && new URL(power.site).host.replace(/^www\./, '')
             <dd>
               {power.local
                 ? <>Through {power.name} itself, open on the same computer as your bots. Switching it on signs the bot in, with the access you choose there.</>
+                : power.own
+                  ? <>Through your own {power.name}, at the address you give when you switch it on. The bot signs in there with an account of its own.</>
                 : power.app
                   ? <>Through {power.name}’s own service ({power.service}). Switching it on signs the bot in with an account of its own.</>
                   : 'Nothing to sign in to: switch it on for a bot and ask.'}

@@ -1045,7 +1045,7 @@ test('superpowers: one is switched on for one bot, which is told of it and reads
   // What ships, each with a page of its own saying what it does and what it gives a bot; then the one the tests bring.
   const all = await list()
   const shipped = [
-    'atlassian', 'attio', 'clickup', 'evernote', 'fathom', 'folk', 'granola', 'homey', 'jotform', 'klaviyo', 'linear', 'miro', 'notion',
+    'atlassian', 'attio', 'clickup', 'evernote', 'fathom', 'folk', 'granola', 'home-assistant', 'homey', 'jotform', 'klaviyo', 'linear', 'miro', 'notion',
     'otter', 'pandadoc', 'pocketsmith', 'posthog', 'readwise', 'sentry', 't3-code', 'tldv', 'todoist', 'typefully', 'webflow', 'wix',
   ]
   const knowHow = ['competitors', 'exchange-rates', 'game-night', 'holidays', 'landing-pages', 'launch', 'seo', 'social-posts', 'watch-a-page', 'weather']
@@ -1058,6 +1058,9 @@ test('superpowers: one is switched on for one bot, which is told of it and reads
   assert.deepEqual([guide.instructions, guide.service], [true, null])
   // An app on this computer is named as such, not by its address; T3 Code is signed in to inside the bot's browser alone.
   assert.deepEqual([all['t3-code'].service, all['t3-code'].botBrowserOnly, notion.botBrowserOnly], ['T3 Code on this computer', true, false])
+  // Home Assistant is the owner's own, wherever they say it is: asked for when activating, and signed in to inside the bot's browser.
+  const house = all['home-assistant']
+  assert.deepEqual([house.service, house.botBrowserOnly, house.categories, house.address, notion.address], ['your Home Assistant', true, ['Home'], { ask: 'Where is your Home Assistant?', example: 'http://192.168.1.20:8123' }, null])
   for (const id of shipped) assert.ok(all[id].icon && all[id].tagline && all[id].about && all[id].can.length >= 3 && all[id].instructions && all[id].signIn, id)
   for (const id of knowHow) assert.ok(all[id].icon && all[id].tagline && all[id].about && all[id].can.length >= 3 && all[id].instructions && !all[id].signIn && !all[id].service, id)
 
@@ -1343,6 +1346,125 @@ test('superpowers: an app on this computer that refuses the desktop app’s way 
     removePower('mill')
     fs.rmSync(said, { force: true })
     await mill.close().catch(() => {})
+  }
+})
+
+test('superpowers: one the owner runs themselves is asked the address of for each bot, and signed in to without registering anywhere', async () => {
+  // Two homes: one with the newer path, one with only the older, and a server that has neither.
+  const home1 = await startOAuthServer({ indieAuth: true, paths: ['/api/mcp/assist', '/api/mcp'] })
+  const home2 = await startOAuthServer({ indieAuth: true, paths: ['/api/mcp'] })
+  const other = await startOAuthServer()
+  const nobody = await new Promise((resolve) => {
+    const probe = http.createServer().listen(0, '127.0.0.1', () => {
+      const { port } = probe.address()
+      probe.close(() => resolve(port))
+    })
+  })
+  const address = { ask: 'Where is your Hearth?', example: 'http://192.168.1.20:8123', paths: ['/api/mcp/assist', '/api/mcp'], missing: 'Hearth has no door for bots.' }
+  addPower('hearth', { name: 'Hearth', mcp: { address, client: 'return-address', unreachable: 'Hearth did not answer.' } })
+  const second = await api('POST', '/api/bots', { name: 'Second home', provider: 'mock' })
+  const state = async (botId = bot.id) => (await api('GET', '/api/state')).superpowerStatus[botId]?.hearth
+  const login = (body, botId = bot.id) => api('POST', `/api/bots/${botId}/superpowers/hearth/login`, body)
+  const saved = (botId = bot.id) => JSON.parse(fs.readFileSync(path.join(dataOf(home), 'bots', botId, 'private', 'superpowers', 'hearth.json'), 'utf8'))
+  const noWindow = () => until(async () => !(await api('GET', '/api/state')).browsers[bot.id]?.windows.some((w) => w.threadId?.startsWith('sign-in:')))
+  const at = (server) => new URL(server.url).origin
+  try {
+    const listed = (await api('GET', '/api/superpowers')).find((p) => p.id === 'hearth')
+    assert.deepEqual([listed.signIn, listed.botBrowserOnly, listed.service, listed.address], [true, true, 'your Hearth', { ask: address.ask, example: address.example }])
+    await assert.rejects(api('PUT', `/api/bots/${bot.id}/superpowers/hearth`, { on: true }), /becomes active once the bot is signed in/)
+
+    // No address, or one that cannot be used. Plain http goes only to an address in numbers, at home.
+    await assert.rejects(login({ via: 'bot' }), /Enter the address of your Hearth, like http:\/\/192\.168\.1\.20:8123/)
+    await assert.rejects(login({ via: 'bot', address: '  ' }), /Enter the address of your Hearth/)
+    await assert.rejects(login({ via: 'app', address: at(home1) }), /only inside the bot’s browser/)
+    await assert.rejects(login({ via: 'bot', address: `http://localhost:${new URL(home1.url).port}` }), /has to be the numbers of a device at home.*Right now localhost is at http:\/\/127\.0\.0\.1:\d+\./)
+    for (const name of ['http://hearth.example.com:8123', 'hearth.local:8123', 'http://8.8.8.8:8123', 'http://100.100.1.2:8123']) {
+      await assert.rejects(login({ via: 'bot', address: name }), /has to be the numbers of a device at home/, name)
+    }
+    for (const not of ['ftp://192.168.1.20', 'http://user:pass@127.0.0.1:1', 'http://']) await assert.rejects(login({ via: 'bot', address: not }), /That is not an address/, not)
+    // Nothing there, and something there that is not it.
+    await assert.rejects(login({ via: 'bot', address: `http://127.0.0.1:${nobody}` }), new RegExp(`Nothing answered at http://127\\.0\\.0\\.1:${nobody}\\. Check the address`))
+    await assert.rejects(login({ via: 'bot', address: at(other) }), /Hearth has no door for bots\./)
+    // Something in front of it that answers for it while it is down is not it either.
+    const proxy = http.createServer((_, res) => res.writeHead(502).end('Bad gateway'))
+    await new Promise((resolve) => proxy.listen(0, '127.0.0.1', resolve))
+    await assert.rejects(login({ via: 'bot', address: `http://127.0.0.1:${proxy.address().port}` }), /Nothing answered at http:\/\/127\.0\.0\.1:\d+\. Check the address/)
+    await new Promise((resolve) => proxy.close(resolve))
+    assert.equal(await state(), undefined)
+    assert.ok(!fs.existsSync(path.join(botPath('private'), 'superpowers', 'hearth.json')), 'nothing is kept of an address that was refused')
+
+    // Given as people write it: without http://, with something after it. The first path that is there is used.
+    const started = await login({ via: 'bot', address: ` ${at(home1).replace('http://', '')}/lovelace/home ` })
+    assert.equal(started.address, at(home1))
+    await until(async () => (await state())?.state === 'connected', 20_000)
+    assert.deepEqual(await state(), { state: 'connected', tools: 1, signedIn: true, address: at(home1) })
+    assert.equal(saved().url, `${at(home1)}/api/mcp/assist`)
+    // It never registered: who it is, is the address its browser comes back to, which the way back shares.
+    assert.equal(home1.seen.registered, 0)
+    assert.equal(saved().client.client_id, `http://localhost:${PORT}/`)
+    assert.deepEqual([home1.seen.authorize.client_id, home1.seen.authorize.redirect_uri], [`http://localhost:${PORT}/`, `http://localhost:${PORT}/api/superpowers/callback`])
+    assert.equal(await tool('mcp__hearth__whoami', {}), 'signed in with token-1')
+    assert.deepEqual(home1.seen.calls, ['/api/mcp/assist'])
+
+    // Signing in again needs no address: the bot has one. It is still signed in, so there is nothing to do.
+    assert.deepEqual(await login({ via: 'bot' }), { done: true })
+    assert.deepEqual(await login({ via: 'bot', address: at(home1) }), { done: true })
+
+    // Another bot has an address of its own: the older home, which has only the older path.
+    await login({ via: 'bot', address: at(home2) }, second.id)
+    await until(async () => (await state(second.id))?.state === 'connected', 20_000)
+    assert.deepEqual([(await state(second.id)).address, saved(second.id).url, (await state()).address], [at(home2), `${at(home2)}/api/mcp`, at(home1)])
+    assert.equal(await tool('mcp__hearth__whoami', {}, second.id), 'signed in with token-1')
+    assert.equal(home2.seen.tokens, 1)
+
+    // A new address means a new sign-in: the old one is forgotten as it starts, and the bot is connected at the new one once it is done.
+    await noWindow()
+    const moved = await login({ via: 'bot', address: at(home2) })
+    assert.equal(moved.address, at(home2))
+    await until(async () => home2.seen.tokens === 2 && (await state())?.state === 'connected', 20_000)
+    assert.deepEqual(await state(), { state: 'connected', tools: 1, signedIn: true, address: at(home2) })
+    assert.equal(await tool('mcp__hearth__whoami', {}), 'signed in with token-2')
+    assert.deepEqual(home1.seen.calls, ['/api/mcp/assist'], 'nothing more went to the old address')
+
+    // An address given and then given up on: the bot is signed out and shows the address it was given, to sign in at.
+    await noWindow()
+    home1.seen.stall = true
+    await login({ via: 'bot', address: at(home1) })
+    assert.deepEqual(await state(), { state: 'needs-login', tools: 0, address: at(home1) })
+    await api('DELETE', `/api/bots/${bot.id}/superpowers/hearth/login`)
+    assert.deepEqual([(await state()).state, saved().url, saved().tokens], ['needs-login', `${at(home1)}/api/mcp/assist`, undefined])
+    assert.match(await told(), /- Hearth: Hearth for tests\. Its tools' names start with mcp__hearth__\. Not available right now: the user has to sign you in first/)
+
+    // Deactivating forgets the address with the sign-in.
+    await api('PUT', `/api/bots/${bot.id}/superpowers/hearth`, { on: false })
+    assert.ok(!fs.existsSync(path.join(botPath('private'), 'superpowers', 'hearth.json')))
+    await assert.rejects(login({ via: 'bot' }), /Enter the address of your Hearth/)
+  } finally {
+    await api('PUT', `/api/bots/${bot.id}/superpowers/hearth`, { on: false }).catch(() => {})
+    await api('DELETE', `/api/bots/${second.id}`).catch(() => {})
+    removePower('hearth')
+    await Promise.all([home1, home2, other].map((s) => s.close().catch(() => {})))
+  }
+})
+
+test('superpowers: a sign-in saved before a service could have an address of the owner’s still works', async () => {
+  // As 0.0.1 wrote it: the registration and the tokens, and nothing about where the service is.
+  const vault = await startOAuthServer()
+  addPower('cellar', { name: 'Cellar', mcp: { url: vault.url } })
+  try {
+    fs.mkdirSync(botPath('private', 'superpowers'), { recursive: true })
+    fs.writeFileSync(botPath('private', 'superpowers', 'cellar.json'), JSON.stringify({ client: { client_id: 'client-9', redirect_uris: [] }, tokens: { access_token: 'token-9', token_type: 'Bearer', refresh_token: 'refresh' } }))
+    const had = (await api('GET', '/api/state')).bots.find((b) => b.id === bot.id).superpowers
+    fs.writeFileSync(botPath('superpowers.json'), JSON.stringify({ on: [...had, 'cellar'] }))
+    await api('POST', `/api/bots/${bot.id}/superpowers/check`)
+    await until(async () => (await api('GET', '/api/state')).superpowerStatus[bot.id]?.cellar?.state === 'connected', 10_000)
+    assert.deepEqual((await api('GET', '/api/state')).superpowerStatus[bot.id].cellar, { state: 'connected', tools: 1, signedIn: true })
+    assert.equal(await tool('mcp__cellar__whoami', {}), 'signed in with token-9')
+    assert.equal(vault.seen.registered, 0)
+  } finally {
+    await api('PUT', `/api/bots/${bot.id}/superpowers/cellar`, { on: false }).catch(() => {})
+    removePower('cellar')
+    await vault.close()
   }
 })
 

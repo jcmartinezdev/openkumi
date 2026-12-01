@@ -1012,6 +1012,8 @@ test('superpowers: browse them, open one, activate it for one bot here or in the
   fs.writeFileSync(`${tmp}/app/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local' }))
   // Notion and Linear are reached at a stand-in that asks for a sign-in the way they do, and approves it at once.
   const service = await startOAuthServer()
+  // And a home of the owner's own, which registers nobody, as Home Assistant does not.
+  const home = await startOAuthServer({ indieAuth: true, paths: ['/api/mcp/assist'] })
   try {
     const pointAt = (id, url) => {
       const file = `${tmp}/superpowers/${id}/superpower.json`
@@ -1033,7 +1035,7 @@ test('superpowers: browse them, open one, activate it for one bot here or in the
     assert.deepEqual(await win.locator('.set-section h2').allInnerTexts(), ['Productivity', 'Work', 'Creative', 'Marketing', 'Travel', 'Everyday', 'Home', 'Fun'])
     const group = (name) => win.locator('.set-section', { has: win.locator('h2', { hasText: name }) }).locator('.power-card h3').allInnerTexts()
     assert.deepEqual(await group('Fun'), ['Game night'])
-    assert.deepEqual(await group('Home'), ['Homey'])
+    assert.deepEqual(await group('Home'), ['Home Assistant', 'Homey'])
     assert.deepEqual(await group('Work'), ['Atlassian', 'Attio', 'ClickUp', 'Competitors', 'Fathom', 'folk', 'Granola', 'Jotform', 'Linear', 'Miro', 'Notion', 'Otter.ai', 'PandaDoc', 'PostHog', 'Sentry', 'T3 Code', 'tl;dv'])
     assert.deepEqual(await group('Travel'), ['Exchange rates', 'Holidays', 'Weather'])
     assert.equal((await cards()).filter((name) => name === 'Notion').length, 2, 'in Productivity and in Work')
@@ -1121,6 +1123,33 @@ test('superpowers: browse them, open one, activate it for one bot here or in the
     await win.locator('.power-head').getByRole('button', { name: 'Deactivate superpower: Notion for Second bot' }).click()
     await until(async () => (await powersOf())['Second bot'].join() === 'linear')
 
+    // Home Assistant is the owner's own, so activating it asks where it is first, and says what is wrong with an address
+    // it cannot use. The bot then signs in there, inside its own browser, and its page shows the address, which can be changed.
+    await win.evaluate((id) => (location.hash = `/settings/bots/${id}/superpowers/home-assistant`), second.id)
+    await win.locator('.power-head h1', { hasText: 'Home Assistant' }).waitFor()
+    await win.locator('.set-row h3', { hasText: 'Tools from your Home Assistant' }).waitFor()
+    await win.locator('.power-head').getByRole('button', { name: 'Activate superpower: Home Assistant for Second bot' }).click()
+    const house = win.locator('.dialog', { hasText: 'Activate Home Assistant for Second bot' })
+    const where = house.getByRole('textbox', { name: 'Where is your Home Assistant?' })
+    assert.equal(await where.getAttribute('placeholder'), 'http://192.168.1.20:8123')
+    assert.deepEqual(await house.locator('.sign-in-choices button strong').allInnerTexts(), ['Sign in inside Second bot’s browser'], 'the only way')
+    await house.getByRole('button', { name: /Sign in inside Second bot’s browser/ }).click()
+    await house.locator('.notice.error', { hasText: 'Enter the address first, like http://192.168.1.20:8123.' }).waitFor()
+    await where.fill(`http://localhost:${new URL(home.url).port}`)
+    await where.press('Enter')
+    await house.locator('.notice.error', { hasText: `Right now localhost is at http://127.0.0.1:${new URL(home.url).port}.` }).waitFor()
+    await where.fill(new URL(home.url).host)
+    await where.press('Enter')
+    await house.locator('p', { hasText: 'Home Assistant is active for Second bot.' }).waitFor({ timeout: 30_000 })
+    await house.getByRole('button', { name: 'Done' }).click()
+    await win.locator('.power-head .power-standing', { hasText: `Signed in · 1 tool · at ${new URL(home.url).host}` }).waitFor({ timeout: 30_000 })
+    assert.equal(home.seen.authorize.client_id, `http://localhost:${LOCAL_PORT}/`)
+    await win.locator('.power-head').getByRole('button', { name: 'Change address: Home Assistant for Second bot' }).click()
+    const change = win.locator('.dialog', { hasText: 'Change the address of Home Assistant for Second bot' })
+    assert.equal(await change.getByRole('textbox', { name: 'Where is your Home Assistant?' }).inputValue(), new URL(home.url).origin, 'starting from the one it has')
+    await change.getByRole('button', { name: 'Close' }).click()
+    assert.deepEqual((await powersOf())['Second bot'], ['home-assistant', 'linear'])
+
     // The list shows where each one is active.
     await win.evaluate(() => (location.hash = '/settings/superpowers'))
     await win.locator('.power-card.on', { hasText: 'Linear' }).locator('.pill', { hasText: 'Active for 1 of 2 bots' }).waitFor()
@@ -1129,6 +1158,7 @@ test('superpowers: browse them, open one, activate it for one bot here or in the
   } finally {
     await app?.close().catch(() => {})
     await service.close()
+    await home.close()
   }
   await until(async () => !(await up(LOCAL_PORT)), 15_000)
 })

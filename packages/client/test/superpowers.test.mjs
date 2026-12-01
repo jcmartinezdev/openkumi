@@ -16,6 +16,7 @@ const power = (over = {}) => ({
   signIn: true,
   botBrowserOnly: false,
   service: 'mcp.granola.ai',
+  address: null,
   site: '',
   onFor: [],
   hooks: null,

@@ -41,6 +41,9 @@ export function unwrap(text: string): string {
   return out.join('\n')
 }
 
+/** An address the owner gave for a service, as a line has room for it: without its http:// or https://. */
+export const shortAddress = (address: string) => address.replace(/^https?:\/\//, '')
+
 /** How one a bot has stands, settled or not. */
 export type Standing = { words: string; tone: 'ok' | 'bad' | 'muted'; settled: boolean }
 

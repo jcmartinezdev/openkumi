@@ -4,8 +4,13 @@
 // It happens in the owner's own browser (the desktop app catches the way back, at APP_RETURN) or
 // in the bot's browser, which works from any device (see browser.ts). A service that refuses the
 // app's address is signed in to in the bot's browser alone (`botBrowserOnly`).
+// A service each owner runs themselves, such as Home Assistant, is at an address the owner gives
+// for each bot when activating it. It is kept with the bot's sign-in, and a new address means a new
+// sign-in.
 import crypto from 'node:crypto'
+import dns from 'node:dns/promises'
 import fs from 'node:fs'
+import net from 'node:net'
 import path from 'node:path'
 import {
   Client,
@@ -24,6 +29,7 @@ import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotoc
 import type { SuperpowerStatus } from '@openkumi/shared'
 import { SIGN_IN_RETURN, browserFor } from './browser.ts'
 import { VERSION, emit, privateDir, workspaceDir } from './config.ts'
+import { served } from './network.ts'
 import { type Service, enabledSuperpowers, serviceOf, signedIn } from './superpowers.ts'
 import type { Tool } from './tools.ts'
 
@@ -88,6 +94,82 @@ interface Saved {
   url?: string
 }
 
+const savedFile = (botId: string, id: string) => path.join(privateDir(botId), 'superpowers', `${id}.json`)
+function readSaved(file: string): Saved {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'))
+  } catch {
+    return {}
+  }
+}
+
+/**
+ * Where a bot's service is: the superpower's own address, or, for a service each owner runs
+ * themselves, the one the owner gave for this bot. Undefined until there is one.
+ */
+function urlOf(botId: string, id: string): string | undefined {
+  const service = serviceOf(id)
+  if (!service?.address) return service?.url
+  const { url } = readSaved(savedFile(botId, id))
+  return typeof url === 'string' && URL.canParse(url) ? url : undefined
+}
+
+/**
+ * Whether plain http is used with this host: only an address written out as numbers, of this
+ * computer or of the local network. A name is not taken for where it leads (the vault's rule, see
+ * secrets.ts): what the bot's account sends would go wherever the name led that day.
+ */
+const plainAllowed = (hostname: string) => {
+  const host = hostname.replace(/^\[|\]$/g, '')
+  return net.isIP(host) !== 0 && served(host)
+}
+
+/** The address an owner gave for a service they run themselves, checked, without anything after its port. */
+export async function givenAddress(service: Service, said: string): Promise<string> {
+  const { example } = service.address!
+  let text = said.trim()
+  if (!text) throw new Error(`Enter the address of your ${service.name}, like ${example}.`)
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) {
+    // Written without http:// or https://: numbers and names of the home network are plain http, any other name is https.
+    const host = text.split(/[/:?#]/)[0]
+    text = `${net.isIP(host) || !host.includes('.') || /\.(local|lan|home|internal)$/i.test(host) ? 'http' : 'https'}://${text}`
+  }
+  let at: URL
+  try {
+    at = new URL(text)
+  } catch {
+    throw new Error(`That is not an address. It looks like ${example}.`)
+  }
+  if (!/^https?:$/.test(at.protocol) || !at.hostname || at.username || at.password) throw new Error(`That is not an address OpenKumi can use. It looks like ${example}.`)
+  if (at.protocol === 'http:' && !plainAllowed(at.hostname)) {
+    // Where the name leads right now is offered, for the owner to enter instead.
+    const found = await dns.lookup(at.hostname, { family: 4 }).catch(() => null)
+    const numbers = found && served(found.address) ? ` Right now ${at.hostname} is at http://${found.address}${at.port ? `:${at.port}` : ''}.` : ''
+    throw new Error(`An address that starts with http:// has to be the numbers of a device at home, like ${example}, because a name can lead somewhere else.${numbers} A name works when the address starts with https://.`)
+  }
+  return at.origin
+}
+
+/** Where the service is at the address an owner gave: the first of its superpower's paths that is there. */
+async function locate(service: Service, origin: string): Promise<string> {
+  const nothing = `Nothing answered at ${origin}. Check the address, and that ${service.name} is on and can be reached from the computer that runs your bots.`
+  for (const at of service.address!.paths) {
+    const answer = await fetch(origin + at, { redirect: 'manual', signal: AbortSignal.timeout(10_000) }).catch((e) => {
+      const why = String(e?.cause?.message ?? e?.message ?? e).split('\n')[0]
+      throw new Error(
+        refused(e) || e?.name === 'TimeoutError'
+          ? nothing
+          : `Could not connect to ${origin}: ${why}`,
+      )
+    })
+    await answer.body?.cancel().catch(() => {})
+    // Something in front of the service answered for it, and the service did not.
+    if ([502, 503, 504].includes(answer.status)) throw new Error(nothing)
+    if (answer.status !== 404) return origin + at
+  }
+  throw new Error(service.address!.missing ?? `There is no ${service.name} for a bot at ${origin}.`)
+}
+
 /** One bot's account with one service, kept in the bot's private folder where the bot cannot read it. */
 class Credentials implements OAuthClientProvider {
   private file: string
@@ -99,20 +181,16 @@ class Credentials implements OAuthClientProvider {
   /** Where the user has to go to sign in, once the service has asked for that. */
   authUrl: URL | null = null
 
-  constructor(botId: string, id: string, via: Via = 'bot', url = serviceOf(id)?.url) {
+  constructor(botId: string, id: string, via: Via = 'bot', url = urlOf(botId, id)) {
     this.botId = botId
     this.id = id
     this.via = via
     this.url = url
-    this.file = path.join(privateDir(botId), 'superpowers', `${id}.json`)
+    this.file = savedFile(botId, id)
   }
 
   private load(): Saved {
-    try {
-      return JSON.parse(fs.readFileSync(this.file, 'utf8'))
-    } catch {
-      return {}
-    }
+    return readSaved(this.file)
   }
 
   private save(patch: Partial<Saved>) {
@@ -153,7 +231,14 @@ class Credentials implements OAuthClientProvider {
     return state
   }
 
-  clientInformation = () => this.load().client
+  /** Writes down where the service is, for one the owner gave the address of, before there is a sign-in to keep it with. */
+  at(url: string) {
+    this.save({ url })
+  }
+
+  // A service that goes by the way back's own address is never registered with: that address, as a page's, is who the bot says it is.
+  // What is kept of it is only what the sign-in itself notes beside it, such as who gave the tokens out.
+  clientInformation = () => (serviceOf(this.id)?.client === 'return-address' ? { ...this.load().client, client_id: `${new URL(SIGN_IN_RETURN).origin}/` } : this.load().client)
   saveClientInformation = (client: StoredOAuthClientInformation) => this.save({ client })
   tokens = () => this.load().tokens
   saveTokens = (tokens: StoredOAuthTokens) => this.save({ tokens, url: this.url })
@@ -180,27 +265,49 @@ class Credentials implements OAuthClientProvider {
   }
 }
 
-/** What a sign-in to a superpower's service is done with: its address, and what the bot asks for there. */
-function signInTo(id: string) {
+/**
+ * What a sign-in to a superpower's service is done with: its address, and what the bot asks for
+ * there. For a service each owner runs themselves the address is the one just `given`, looked for
+ * there, or else the one the bot has.
+ */
+async function signInTo(botId: string, id: string, given?: string) {
   const service = needService(id)
-  if (!service.url) throw new Error('That superpower has nothing to sign in to.')
-  return { serverUrl: service.url, scope: service.scopes?.join(' ') }
+  let serverUrl = service.url
+  if (service.address) {
+    serverUrl = given?.trim() ? await locate(service, await givenAddress(service, given)) : urlOf(botId, id)
+    if (!serverUrl) throw new Error(`Enter the address of your ${service.name}, like ${service.address.example}.`)
+  }
+  if (!serverUrl) throw new Error('That superpower has nothing to sign in to.')
+  return { serverUrl, scope: service.scopes?.join(' ') }
 }
 
 /**
  * Starts signing a bot in to a superpower's service, which activates the superpower once it is
  * done. In the owner's own browser, the page to open there is given back; in the bot's browser, the
  * window it opened in, which the owner then uses from whichever device they are on. `done` when the
- * account the bot has still works.
+ * account the bot has still works. `address` is where the service is, for one the owner runs
+ * themselves: given the first time and to change it, and otherwise the one the bot has.
  */
-export async function login(botId: string, id: string, headless: boolean, via: Via): Promise<{ url?: string; windowId?: string; done?: true }> {
-  const signIn = signInTo(id)
+export async function login(botId: string, id: string, headless: boolean, via: Via, address?: string): Promise<{ url?: string; windowId?: string; done?: true; address?: string }> {
   const service = needService(id)
   if (via === 'app' && service.botBrowserOnly) throw new Error(`${service.name} can be signed in to only inside the bot’s browser.`)
+  // Looking for the service at an address takes a while. An attempt that another has overtaken by then gives way to it.
+  const attempt = (attempts.get(key(botId, id)) ?? 0) + 1
+  attempts.set(key(botId, id), attempt)
+  const signIn = await signInTo(botId, id, address)
+  if (attempts.get(key(botId, id)) !== attempt) throw new Error('Another sign-in was started after this one.')
   // Activating starts afresh: whatever an earlier attempt left behind is of no use. So does a
-  // sign-in to an app that has moved since.
+  // sign-in to an app that has moved since, or that the owner gave another address for.
   const before = new Credentials(botId, id)
-  if (!enabledSuperpowers(botId).includes(id) || before.savedFor(signIn.serverUrl)) before.clear()
+  const active = enabledSuperpowers(botId).includes(id)
+  if (!active || before.savedFor(signIn.serverUrl)) {
+    before.clear()
+    if (service.address) {
+      before.at(signIn.serverUrl)
+      // The connection it had was to the address before.
+      if (active) await signedOut(botId, id)
+    }
+  }
   const creds = new Credentials(botId, id, via, signIn.serverUrl)
   const result = await auth(creds, signIn).catch((e) => {
     throw service.unreachable && refused(e) ? new Error(service.unreachable) : e
@@ -213,7 +320,8 @@ export async function login(botId: string, id: string, headless: boolean, via: V
   // The page is opened in a browser, so it must be a web address and nothing else.
   if (!creds.authUrl || !/^https?:$/.test(creds.authUrl.protocol)) throw new Error('The service did not offer a sign-in page.')
   if (via === 'app') return { url: String(creds.authUrl) }
-  return { windowId: await browserFor(botId).signIn(id, String(creds.authUrl), headless, async (back) => void (await finishLogin(back.searchParams, 'bot', botId))) }
+  // For a service the owner gave the address of, the address as it was taken: the app waits for the bot to be connected there.
+  return { ...(service.address && { address: new URL(signIn.serverUrl).origin }), windowId: await browserFor(botId).signIn(id, String(creds.authUrl), headless, async (back) => void (await finishLogin(back.searchParams, 'bot', botId))) }
 }
 
 /** Finishes a sign-in with what the service sent the browser back with, and activates the superpower. */
@@ -226,7 +334,7 @@ async function finishLogin(params: URLSearchParams, via: Via, botId?: string): P
   const code = params.get('code')
   if (!code) throw new Error(params.get('error_description') || 'The sign-in was not completed.')
   // At the address the sign-in began at: if the app has moved since, the bot is asked to sign in again there.
-  const signIn = { ...signInTo(waiting.id), ...(waiting.url && { serverUrl: waiting.url }) }
+  const signIn = { ...(await signInTo(waiting.botId, waiting.id)), ...(waiting.url && { serverUrl: waiting.url }) }
   finishing.add(waiting)
   try {
     await auth(new Credentials(waiting.botId, waiting.id, via, signIn.serverUrl), { ...signIn, authorizationCode: code, iss: params.get('iss') ?? undefined })
@@ -243,6 +351,9 @@ export function finishAppSignIn(address: string) {
   if (!address.startsWith(`${APP_RETURN}?`)) throw new Error('That is not the way back from a sign-in.')
   return finishLogin(new URL(address).searchParams, 'app')
 }
+
+/** How many sign-ins have been started for each bot and superpower, so that one started earlier does not undo a later one. */
+const attempts = new Map<string, number>()
 
 /** Sign-ins that have come back and whose keys are being fetched and kept. */
 const finishing = new Set<{ botId: string }>()
@@ -272,6 +383,9 @@ const statuses = new Map<string, SuperpowerStatus>()
 const failed = new Map<string, number>()
 
 function setStatus(botId: string, id: string, status: SuperpowerStatus | null) {
+  // For a service the owner gave the address of, where that is, as the owner gave it.
+  const at = status && serviceOf(id)?.address ? urlOf(botId, id) : undefined
+  if (at) status = { ...status!, address: new URL(at).origin }
   if (status) statuses.set(key(botId, id), status)
   else statuses.delete(key(botId, id))
   emit({ type: 'superpower.status', botId, id, status })
@@ -374,10 +488,12 @@ async function open(botId: string, id: string): Promise<Live> {
     })
     await client.connect(transport, { timeout: 30_000 })
   } else {
-    const url = new URL(service.url!)
-    const options = { authProvider: new Credentials(botId, id, 'bot', service.url) }
+    const at = urlOf(botId, id)
+    if (!at) throw new UnauthorizedError(`${service.name} has no address yet.`)
+    const url = new URL(at)
+    const options = { authProvider: new Credentials(botId, id, 'bot', at) }
     // An app on this computer that moved since the bot signed in knows nothing of that sign-in.
-    if (options.authProvider.savedFor(service.url!)) throw new UnauthorizedError(`${service.name} moved to ${url.host} since the bot signed in.`)
+    if (options.authProvider.savedFor(at)) throw new UnauthorizedError(`${service.name} moved to ${url.host} since the bot signed in.`)
     try {
       await client.connect(new StreamableHTTPClientTransport(url, options), { timeout: 30_000 })
     } catch (first) {

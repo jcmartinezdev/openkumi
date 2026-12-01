@@ -53,7 +53,7 @@ that stays logged in.
   Readwise or Typefully; keeping customers in Attio or folk, documents in PandaDoc and forms in
   Jotform; running sites in Webflow or Wix, email marketing in Klaviyo, product analytics in
   PostHog and error tracking in Sentry; handing coding work to T3 Code on the same computer;
-  checking and controlling your smart home with Homey;
+  checking and controlling your smart home with Homey or your own Home Assistant;
   reading your money in PocketSmith or your meetings in Granola, Otter.ai, Fathom or tl;dv; or
   know-how such as the weather, exchange rates, public holidays, watching a page, SEO and AI
   search, social posts, launches, landing pages and competitors. They are grouped by what they are for (Productivity, Work, Creative, Marketing,
