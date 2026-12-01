@@ -384,9 +384,13 @@ export function powerSettings(botId: string, id: string): PowerSettings {
   return { ...(kept && typeof kept === 'object' ? kept : {}), actions }
 }
 
-/** Keeps how a bot may use a superpower. The apps showing it are told. */
+/**
+ * Keeps how a bot may use a superpower. The apps showing it are told. Settings that are already so
+ * (a look at the account that found nothing new) are neither written again nor made known.
+ */
 export function savePowerSettings(botId: string, id: string, settings: PowerSettings) {
   const kept = readBotFile(botId)
+  if (JSON.stringify(kept.settings?.[id]) === JSON.stringify(settings)) return
   writeBotFile(botId, { ...kept, settings: { ...kept.settings, [id]: settings } })
   emit({ type: 'superpower.settings', botId, id })
 }

@@ -14,6 +14,7 @@ import path from 'node:path'
 import zlib from 'node:zlib'
 import { after, before, test } from 'node:test'
 import { _electron } from 'playwright-core'
+import { startCalDav } from '../../server/test/fixtures/caldav-server.mjs'
 import { startGoogle } from '../../server/test/fixtures/google-server.mjs'
 import { startOAuthServer } from '../../server/test/fixtures/mcp-oauth.mjs'
 
@@ -1304,6 +1305,57 @@ test('Gmail: one button signs a bot in with Google in this computer’s browser,
     delete env.OPENKUMI_GOOGLE_CLIENT
     await app?.close().catch(() => {})
     await google.close()
+  }
+})
+
+test('Apple Calendar: once active, its page shows the settings, after one look at the account', async () => {
+  fs.mkdirSync(`${tmp}/app`, { recursive: true })
+  fs.writeFileSync(`${tmp}/app/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local' }))
+  // An account that has a new calendar each time it is looked at: every look changes the settings, and the apps are told.
+  const caldav = await startCalDav({ user: 'owner@icloud.com', password: 'abcd-efgh-ijkl-mnop', onLook: (listing) => listing.more.push({ name: `new-${listing.looks}`, title: `New ${listing.looks}` }) })
+  const file = `${tmp}/superpowers/apple-calendar/superpower.json`
+  const shipped = fs.readFileSync(file, 'utf8')
+  fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(shipped), builtin: { kind: 'calendar', url: caldav.url } }))
+  try {
+    const win = await launch()
+    await showsBot(win, 'Kumi')
+    const bot = (await ask(LOCAL_PORT, 'local-home', 'GET', '/api/state')).bots.find((b) => b.name === 'Kumi')
+    const at = `/api/bots/${bot.id}/superpowers/apple-calendar`
+    assert.equal((await ask(LOCAL_PORT, 'local-home', 'POST', `${at}/password`, { account: 'owner@icloud.com', password: 'abcd-efgh-ijkl-mnop' })).account, 'owner@icloud.com')
+    await ask(LOCAL_PORT, 'local-home', 'PUT', at, { on: true })
+
+    // The page looks at the account once. That look saves a calendar it had not seen, which every app showing the settings
+    // hears of, this page among them, often before the look's own answer: here always, its answer held back until the
+    // page shows the settings. It shows them all the same.
+    let looked = 0
+    let release
+    const held = new Promise((r) => (release = r))
+    await win.route(/\/superpowers\/apple-calendar\/settings\?fresh$/, async (route) => {
+      looked++
+      try {
+        const answer = await route.fetch()
+        const body = await answer.body()
+        await held
+        await route.fulfill({ status: answer.status(), headers: answer.headers(), body })
+      } catch {
+        // The app was closed meanwhile.
+      }
+    })
+    await win.evaluate((id) => (location.hash = `/settings/bots/${id}/superpowers/apple-calendar`), bot.id)
+    await win.locator('.set-section h2', { hasText: 'Sign-in' }).waitFor({ timeout: 20_000 }).finally(release)
+    assert.deepEqual(await win.locator('.set-section h2').allInnerTexts(), ['Calendars', 'What Kumi may do', 'Sign-in', 'What a bot can do with it', 'What it gives a bot'])
+    const row = (name) => win.locator('.set-row', { has: win.locator('h3', { hasText: name }) })
+    assert.equal(await row('Add events').locator('button[aria-pressed="true"]').innerText(), 'On its own')
+    assert.equal(await row('Delete events').locator('button[aria-pressed="true"]').innerText(), 'Ask me first')
+    if (process.env.OPENKUMI_TEST_SHOTS) await win.screenshot({ path: path.join(process.env.OPENKUMI_TEST_SHOTS, 'apple-calendar-settings.png'), fullPage: true })
+
+    // And it does not look again: what it heard of was its own look.
+    await new Promise((r) => setTimeout(r, 2_000))
+    assert.equal(looked, 1, 'the page looked at the account once')
+  } finally {
+    fs.writeFileSync(file, shipped)
+    await app?.close().catch(() => {})
+    await caldav.close()
   }
 })
 

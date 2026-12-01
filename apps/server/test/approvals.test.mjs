@@ -272,6 +272,13 @@ test('Apple Calendar: activated with an app-specific password that is tried, kep
   assert.equal((await settingsOf('apple-calendar')).account, null)
   await api('POST', `/api/bots/${bot.id}/superpowers/apple-calendar/password`, { account: ACCOUNT, password: PASSWORD })
   await api('PUT', `/api/bots/${bot.id}/superpowers/apple-calendar`, { on: true })
+  // Its page looks at the account again. Finding nothing new, it leaves the settings as they were: not written again, nor
+  // made known as changed, which would have every page showing them fetch them anew.
+  const kept = path.join(dataOf(home), 'bots', bot.id, 'superpowers.json')
+  const written = fs.statSync(kept).mtimeMs
+  await new Promise((r) => setTimeout(r, 20))
+  assert.equal((await api('GET', `/api/bots/${bot.id}/superpowers/apple-calendar/settings?fresh`)).settings.calendars.length, 2)
+  assert.equal(fs.statSync(kept).mtimeMs, written)
   // Shown, it is checked by signing in, and stands as signed in.
   await api('POST', `/api/bots/${bot.id}/superpowers/check`)
   const status = await until(async () => {
