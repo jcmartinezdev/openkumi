@@ -484,12 +484,12 @@ function Words({ parts }: { parts: Part[] }) {
  * one to open it, × to stop one at work, Hide to put away what is over. They leave by themselves
  * once the bot has finished a turn after them, and stay in the line their turn left further up.
  */
-function Subagents({ list, current }: { list: Thread[]; current: Thread }) {
+function Subagents({ list, current, setError }: { list: Thread[]; current: Thread; setError: (message: string) => void }) {
   const [hiding, setHiding] = useState(false)
   if (!list.length) return null
   const hide = () => {
     setHiding(true)
-    Promise.all(list.map((t) => api('POST', `/api/threads/${t.id}/settle`))).catch(() => {}).finally(() => setHiding(false))
+    Promise.all(list.map((t) => api('POST', `/api/threads/${t.id}/settle`))).catch((e) => setError(e.message)).finally(() => setHiding(false))
   }
   return (
     <div className="subagents">
@@ -917,7 +917,7 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
 
       <footer>
         <div className="column">
-          {thread && <Subagents list={tray} current={thread} />}
+          {thread && <Subagents list={tray} current={thread} setError={setError} />}
           {archived ? (
             <div className="set-aside">
               <span className="grow">This is an earlier conversation with {bot.name}. It can be read, and continued in place of the current one.</span>

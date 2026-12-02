@@ -94,10 +94,10 @@ export function SubagentTray({ list, theme, scale, keyboard, open, onError }: { 
     setHiding(true)
     Promise.all(list.map((t) => api('POST', `/api/threads/${t.id}/settle`))).catch((e) => onError((e as Error).message)).finally(() => setHiding(false))
   }
-  // With the keyboard up only the head shows: unfolding it then puts the keyboard away.
+  // With the keyboard up only the head shows, whatever the fold: tapping it puts the keyboard away and shows the rows.
   const fold = () => {
-    if (keyboard && !unfolded) Keyboard.dismiss()
-    setChosen({ key, open: keyboard ? true : !unfolded })
+    if (keyboard) Keyboard.dismiss()
+    setChosen({ key, open: keyboard || !unfolded })
   }
   const stop = (t: Thread) =>
     ActionSheetIOS.showActionSheetWithOptions({ title: t.title, options: ['Stop', 'Cancel'], destructiveButtonIndex: 0, cancelButtonIndex: 1 }, (choice) => {
