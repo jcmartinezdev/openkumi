@@ -15,9 +15,11 @@ import UIKit
 @objc(OpenKumiCarSceneDelegate)
 public class CarSceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
   public func templateApplicationScene(_ templateApplicationScene: CPTemplateApplicationScene, didConnect interfaceController: CPInterfaceController) {
-    startTheApp()
     Car.shared.inFront = true
+    // The car's screen first, with the list from last time: starting the app takes a moment, and
+    // the car shows nothing (black) until it is handed something.
     Car.shared.connect(interfaceController)
+    DispatchQueue.main.async { self.startTheApp() }
   }
 
   public func templateApplicationScene(_ templateApplicationScene: CPTemplateApplicationScene, didDisconnectInterfaceController interfaceController: CPInterfaceController) {

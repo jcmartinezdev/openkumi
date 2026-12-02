@@ -13,7 +13,7 @@ export interface CarRow {
   id: string
   title: string
   detail: string
-  /** The name of the bot's face as a picture (`faceOf`). Until the car has it, `emoji` is drawn. */
+  /** The name of the bot's head as a picture (`pictureOf`), with `emoji` on its sign. Until the car has it, the emoji alone is drawn. */
   picture: string
   emoji: string
 }
@@ -24,6 +24,7 @@ export interface CarCall {
   id: string
   name: string
   state: 'calling' | 'listening' | 'working' | 'muted'
+  /** The whole bot as a picture (`pictureOf`), with `emoji` on its sign. */
   picture: string
   emoji: string
 }
@@ -45,6 +46,14 @@ export interface CarScreen {
   busy: boolean
   call: CarCall | null
   alert: CarAlert | null
+  /**
+   * Nothing is known yet (the saved computer is being read, or what it holds): a car that has
+   * shown nothing else since the app started keeps the list it showed last time, which is very
+   * likely still right, rather than say it is connecting.
+   */
+  wait: boolean
+  /** There is no list to call from (no computer, or no bots on it): the one a car kept from last time goes. */
+  forget: boolean
 }
 
 /** What the app knows, as far as a car shows any of it. */
@@ -64,6 +73,8 @@ export interface CarKnown {
 
 /** The name of a bot's face as a picture: bots that look alike share one. */
 export const faceOf = (look: Look | undefined) => (look ? [look.creature, look.color, look.hat, look.extra, look.clothes].join('.') : 'none')
+/** The name of a picture of a bot: its head with its name plate for a row, the whole bot for a call (`mascotPicture`). */
+export const pictureOf = (kind: 'head' | 'whole', look: Look | undefined) => `${kind}:${faceOf(look)}`
 
 /**
  * What to say in the car when the app may not listen, given what the phone says about its
@@ -88,31 +99,37 @@ export function carScreen({ server, ready, locked, state: s, calling, said }: Ca
         id: calling.botId,
         name: on?.name ?? 'Your bot',
         state: calling.phase !== 'live' ? 'calling' : calling.muted ? 'muted' : s.call?.id === calling.id && s.call.working > 0 ? 'working' : 'listening',
-        picture: faceOf(on?.look),
+        picture: pictureOf('whole', on?.look),
         emoji: on?.emoji ?? '',
       }
     : null
-  const note = (note: string, noteDetail = '', busy = false): CarScreen => ({ rows: [], note, noteDetail, busy, call, alert })
+  const note = (note: string, noteDetail = '', busy = false, more: Partial<CarScreen> = {}): CarScreen => ({ rows: [], note, noteDetail, busy, call, alert, wait: false, forget: false, ...more })
+  // Nothing to show yet but a spinner. A call or something to say cannot wait, though.
+  const wait = !call && !alert
 
   if (locked) return note('Unlock your iPhone', 'Then open OpenKumi on it once.')
-  if (!ready) return note('', '', true)
-  if (!server) return note('Pair your iPhone first', 'Open OpenKumi on your iPhone and pair it with the computer that runs your bots.')
-  if (s.refused) return note(`${server.name} no longer lets this iPhone in`, 'Pair it again in OpenKumi on your iPhone.')
+  if (!ready) return note('', '', true, { wait })
+  if (!server) return note('Pair your iPhone first', 'Open OpenKumi on your iPhone and pair it with the computer that runs your bots.', false, { forget: true })
+  if (s.refused) return note(`${server.name} no longer lets this iPhone in`, 'Pair it again in OpenKumi on your iPhone.', false, { forget: true })
   if (s.outdated) return note(`${server.name} needs an update`, 'It runs an older OpenKumi than this app can work with.')
   if (s.newer) return note('Update OpenKumi on your iPhone', `${server.name} runs a newer OpenKumi than this app can work with.`)
-  // The phone may hold the bots from last time, but none can be called while the computer cannot be reached.
-  if (!s.loaded || !s.connected) return s.failures >= 2 ? note(`${server.name} cannot be reached`, 'Still trying…', true) : note('Connecting…', '', true)
-  if (!s.calls?.available) return note('Calls are not set up', s.calls?.reason || `Update OpenKumi on ${server.name} first.`)
+  // The bots the phone holds from last time stay while the computer is being reached, which takes a
+  // few seconds, so a call can be made at once: it goes through once the computer answers. They give
+  // way when it does not answer.
+  if (!s.connected && s.failures >= 2) return note(`${server.name} cannot be reached`, 'Still trying…', true)
+  if (!s.loaded) return note('Connecting…', '', true, { wait })
+  // Whether the computer can make calls is only known from it.
+  if (s.connected && !s.calls?.available) return note('Calls are not set up', s.calls?.reason || `Update OpenKumi on ${server.name} first.`, false, { forget: !s.bots.length })
   const bots = sortBots(s.bots, s.threads, s.settings.botSort, s.settings.botOrder)
-  if (!bots.length) return note('No bots yet', 'Create one in OpenKumi on your computer.')
+  if (!bots.length) return note('No bots yet', 'Create one in OpenKumi on your computer.', false, { forget: s.connected })
 
   return {
     rows: bots.map((bot) => ({
       id: bot.id,
       title: bot.name,
       // A call made from another device: one made here takes its place. Not the one just hung up here, which the server is still ending.
-      detail: !mine && s.call && s.call.id !== calling.last && s.call.botId === bot.id ? 'On a call on another device' : '',
-      picture: faceOf(bot.look),
+      detail: !mine && s.connected && s.call && s.call.id !== calling.last && s.call.botId === bot.id ? 'On a call on another device' : '',
+      picture: pictureOf('head', bot.look),
       emoji: bot.emoji,
     })),
     note: '',
@@ -120,5 +137,7 @@ export function carScreen({ server, ready, locked, state: s, calling, said }: Ca
     busy: false,
     call,
     alert,
+    wait: false,
+    forget: false,
   }
 }
