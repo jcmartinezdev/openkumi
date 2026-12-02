@@ -58,8 +58,10 @@ export default function SignInSheet() {
           ? `${bot.name} signs in again at the new address. Its sign-in at the old one is forgotten as soon as you go on.`
           : power.address
             ? `Say where your ${power.name} is. Then ${bot.name} signs in to it inside its own browser.`
-            : power.botBrowserOnly
-              ? `${bot.name} signs in to ${power.name} inside its own browser, the only way ${power.name} allows.`
+            : power.loopback
+              ? `${bot.name} signs in to ${power.name} inside its own browser. To sign in with your own browser, activate it from the OpenKumi app on your computer.`
+              : power.botBrowserOnly
+                ? `${bot.name} signs in to ${power.name} inside its own browser, the only way ${power.name} allows.`
               : `Choose where ${bot.name} signs in to ${power.name}.`}
         {again ? '' : ` It is active once ${bot.name} is signed in.`}
       </Text>

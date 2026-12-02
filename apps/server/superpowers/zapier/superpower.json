@@ -1,0 +1,64 @@
+{
+  "name": "Zapier",
+  "categories": ["Work", "Productivity"],
+  "tagline": "Reach thousands of apps, such as Slack, Outlook and Google Sheets, through your Zapier.",
+  "summary": "Work in the user's other apps through their Zapier account: look things up and run actions in any app Zapier connects to, such as sending a Slack message, adding a row to a Google Sheet or finding an email in Outlook, with the app accounts the user connected in Zapier. Actions that write or send, as far as the user allows it. Each call can use one of the user's Zapier tasks.",
+  "can": [
+    "Look things up in the apps you connected to Zapier, such as Slack, Outlook or Google Sheets",
+    "Send, create and update things in those apps, as far as you allow it",
+    "Choose the Zapier actions it needs, and pick which of your connected accounts each app uses"
+  ],
+  "mcp": {
+    "url": "https://mcp.zapier.com/api/v1/connect",
+    "botBrowserOnly": true,
+    "loopback": true,
+    "reads": [
+      "inspect_zapier_actions", "discover_zapier_actions", "list_zapier_connections", "get_configuration_url",
+      "execute_zapier_read_action", "list_zapier_skills", "get_zapier_skill",
+      "list_workflows", "get_workflow", "list_workflow_versions", "get_workflow_version", "list_workflow_runs",
+      "check_workflow_run", "get_run_output", "list_workflow_drafts", "get_workflow_draft",
+      "search_triggers", "get_trigger_fields", "get_trigger_field_choices", "get_trigger_run"
+    ]
+  },
+  "site": "https://zapier.com/mcp",
+  "actions": [
+    {
+      "id": "setup",
+      "name": "Choose app actions",
+      "about": "Adds or removes the actions it can use, and picks which connected account each app uses. It changes nothing in your apps.",
+      "default": "own",
+      "tools": ["enable_zapier_action", "disable_zapier_action", "auto_provision_mcp", "manage_zapier_connections"]
+    },
+    {
+      "id": "write",
+      "name": "Do things in your apps",
+      "about": "Send a message, create or change a record: any action in an app that writes.",
+      "default": "ask",
+      "tools": ["execute_zapier_write_action"]
+    },
+    {
+      "id": "skills",
+      "name": "Change Zapier skills",
+      "about": "Write, change or delete the skills saved in your Zapier.",
+      "default": "ask",
+      "tools": ["create_zapier_skill", "update_zapier_skill", "delete_zapier_skill"]
+    },
+    {
+      "id": "zaps",
+      "name": "Build and run Zaps",
+      "about": "Next Gen Zaps, on Enterprise plans that turned them on: make, test, publish, switch on or off, run and delete.",
+      "default": "ask",
+      "tools": [
+        "create_workflow", "import_zap_to_workflow", "update_workflow", "delete_workflow", "enable_workflow", "disable_workflow",
+        "create_workflow_draft", "update_workflow_draft", "run_workflow_draft", "discard_workflow_draft", "publish_workflow_draft", "run_workflow"
+      ]
+    },
+    {
+      "id": "code",
+      "name": "Write code actions",
+      "about": "Zapier writes code that calls an app's own API when no ready-made action fits, and runs it.",
+      "default": "never",
+      "tools": ["write_code_action"]
+    }
+  ]
+}

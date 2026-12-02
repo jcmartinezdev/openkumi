@@ -112,6 +112,12 @@ export interface Superpower {
   signIn: boolean
   /** The bot signs in to it only inside its own browser: the app refuses any other way back. */
   botBrowserOnly: boolean
+  /**
+   * With `botBrowserOnly`: the owner's own browser can sign in after all, from the desktop app,
+   * which waits for it to come back to the computer it is on (`listenForSignIn`). Missing from older
+   * environments.
+   */
+  loopback?: boolean
   /** Where its tools come from, for display ("mcp.notion.com", "T3 Code on this computer", "your Home Assistant"), when it brings a service. */
   service: string | null
   /**
