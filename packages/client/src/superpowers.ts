@@ -62,3 +62,20 @@ export function shortStanding(power: Superpower, status: SuperpowerStatus | unde
   if (status?.state === 'error') return { words: 'Not working', tone: 'bad', settled: true }
   return { words: 'Connecting…', tone: 'muted', settled: false }
 }
+
+/** What a catalog's Active chip is chosen as, beside its groups: a name no group has. */
+export const ACTIVE = ':active'
+
+/** Whether one a bot has needs its owner: signed out, or not working. */
+export const needsOwner = (status: SuperpowerStatus | undefined) => status?.state === 'needs-login' || status?.state === 'error'
+
+/**
+ * The ones the Active chip lists, in the catalog's order, but with those that need their owner
+ * first. `statuses` is how each stands for the bot whose catalog it is; the catalog for every bot
+ * has none, and keeps its order.
+ */
+export function activeList(powers: Superpower[], active: (power: Superpower) => boolean, statuses?: Record<string, SuperpowerStatus>): Superpower[] {
+  const on = powers.filter(active)
+  const needs = (power: Superpower) => needsOwner(statuses?.[power.id])
+  return [...on.filter(needs), ...on.filter((power) => !needs(power))]
+}

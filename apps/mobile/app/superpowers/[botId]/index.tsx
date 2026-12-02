@@ -1,16 +1,17 @@
 // Every superpower there is, for one bot: to browse by what it is for, or to search, as on the
 // computer. One the bot has says how it stands; each opens on its own page, which activates it for
 // this bot. A superpower is in every group it belongs to; a search lists each once, from every
-// group, as the model picker's search does. Reached from the bot's settings, which list only the
-// ones it has, and from a group on a superpower's page, which opens the catalog on that group.
-import { useEffect, useRef, useState } from 'react'
+// group, as the model picker's search does. Beside the groups, Active lists only the ones the bot
+// has, those that need its owner first. Reached from the bot's settings, which list only the ones it
+// has, and from a group on a superpower's page, which opens the catalog on that group.
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Keyboard, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Text, TextInput, type TextInputInstance, View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Canvas, LinearGradient, Rect, vec } from '@shopify/react-native-skia'
 import type { Superpower } from '@openkumi/shared'
 import { useBotId } from '@openkumi/client/bots'
-import { matches, searchWords } from '@openkumi/client/superpowers'
+import { ACTIVE, activeList, matches, searchWords } from '@openkumi/client/superpowers'
 import { useStore, useSuperpowers } from '@openkumi/client/store'
 import { Glyph } from '../../../src/icons'
 import { PowerRow } from '../../../src/PowerUi'
@@ -57,10 +58,19 @@ export default function Catalog() {
   const categories = listed.length ? listed : [...new Set(powers.flatMap((p) => p.categories))]
   const words = searchWords(query)
   const searching = words.length > 0
-  const shown = category && categories.includes(category) ? category : ''
+  const active = activeList(powers, (p) => bot.superpowers.includes(p.id), statuses)
+  // Active, once the bot has none, shows them all again.
+  const shown = category === ACTIVE ? (active.length ? ACTIVE : '') : category && categories.includes(category) ? category : ''
   const groups: [title: string, powers: Superpower[]][] = searching
     ? [[`${powers.filter((p) => matches(p, words)).length} found · searching all groups`, powers.filter((p) => matches(p, words))]]
-    : (shown ? [shown] : categories).map((c) => [c, powers.filter((p) => p.categories.includes(c))])
+    : shown === ACTIVE
+      ? [[`Active for ${bot.name}`, active]]
+      : (shown ? [shown] : categories).map((c) => [c, powers.filter((p) => p.categories.includes(c))])
+  const chipList: [id: string, label: string, n: number][] = [
+    ['', 'All', powers.length],
+    ...(active.length ? [[ACTIVE, 'Active', active.length] as [string, string, number]] : []),
+    ...categories.map((c): [string, string, number] => [c, c, powers.filter((p) => p.categories.includes(c)).length]),
+  ]
   // Ones in no listed group would otherwise not be shown at all.
   const loose = powers.filter((p) => !p.categories.some((c) => categories.includes(c)))
   if (!searching && !shown && loose.length) groups.push(['More', loose])
@@ -103,24 +113,28 @@ export default function Catalog() {
         {!searching && (
           <View>
             <ScrollView ref={chips} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} accessibilityRole="tablist">
-              {[['', 'All', powers.length] as const, ...categories.map((c) => [c, c, powers.filter((p) => p.categories.includes(c)).length] as const)].map(([id, label, n]) => (
-                <Pressable
-                  key={id || 'all'}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: shown === id }}
-                  accessibilityLabel={`${label}, ${n}`}
-                  hitSlop={{ top: 5, bottom: 5 }}
-                  style={[styles.chip, { backgroundColor: shown === id ? theme.primary : theme.bubble }]}
-                  onPress={() => (setCategory(id), list.current?.scrollTo({ y: 0, animated: false }))}
-                  onLayout={(e) => {
-                    chipAt.current.set(id, e.nativeEvent.layout.x)
-                    if (reveal.current && id === shown) (reveal.current = false), showChip(e.nativeEvent.layout.x)
-                  }}
-                >
-                  <Text style={{ color: shown === id ? theme.onPrimary : theme.text, fontSize: 14.5, fontWeight: '500' }}>
-                    {label} <Text style={{ color: shown === id ? theme.onPrimary : theme.faint, opacity: shown === id ? 0.6 : 1, fontWeight: '400' }}>{n}</Text>
-                  </Text>
-                </Pressable>
+              {chipList.map(([id, label, n]) => (
+                <Fragment key={id || 'all'}>
+                  <Pressable
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: shown === id }}
+                    accessibilityLabel={`${label}, ${n}`}
+                    hitSlop={{ top: 5, bottom: 5 }}
+                    style={[styles.chip, { backgroundColor: shown === id ? theme.primary : theme.bubble }]}
+                    onPress={() => (setCategory(id), list.current?.scrollTo({ y: 0, animated: false }))}
+                    onLayout={(e) => {
+                      chipAt.current.set(id, e.nativeEvent.layout.x)
+                      if (reveal.current && id === shown) (reveal.current = false), showChip(e.nativeEvent.layout.x)
+                    }}
+                  >
+                    {/* The same mark as the line under one the bot has. */}
+                    {id === ACTIVE && <Glyph name="check" size={13} color={shown === id ? theme.onPrimary : theme.okText} weight={2.6} />}
+                    <Text style={{ color: shown === id ? theme.onPrimary : theme.text, fontSize: 14.5, fontWeight: '500' }}>
+                      {label} <Text style={{ color: shown === id ? theme.onPrimary : theme.faint, opacity: shown === id ? 0.6 : 1, fontWeight: '400' }}>{n}</Text>
+                    </Text>
+                  </Pressable>
+                  {id === ACTIVE && <View style={[styles.chipLine, { backgroundColor: theme.border }]} />}
+                </Fragment>
               ))}
             </ScrollView>
             <Fade color={theme.bg} />
@@ -185,7 +199,8 @@ const styles = StyleSheet.create({
   search: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, height: 38, paddingHorizontal: 10, borderRadius: 11 },
   searchInput: { flex: 1, height: 38, fontSize: 16 },
   chips: { gap: 8, paddingHorizontal: 16, paddingTop: 0, paddingBottom: 10 },
-  chip: { flexDirection: 'row', alignItems: 'center', height: 34, paddingHorizontal: 13, borderRadius: 17 },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 34, paddingHorizontal: 13, borderRadius: 17 },
+  chipLine: { width: 1, height: 18, alignSelf: 'center' },
   fade: { position: 'absolute', top: 0, right: 0, width: 36, height: 54 },
   page: { paddingHorizontal: 16, paddingTop: 14, gap: 26 },
   empty: { alignItems: 'center', gap: 6, paddingTop: 48, paddingHorizontal: 24 },

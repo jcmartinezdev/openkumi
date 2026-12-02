@@ -1,7 +1,7 @@
 // Superpowers in words: what a search found, how a file reads formatted, and how one a bot has stands.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { foundIn, matches, searchWords, shortStanding, unwrap } from '../src/superpowers.ts'
+import { activeList, foundIn, matches, needsOwner, searchWords, shortStanding, unwrap } from '../src/superpowers.ts'
 
 const power = (over = {}) => ({
   id: 'granola',
@@ -50,4 +50,24 @@ test('a list says how one a bot has stands in a few words', () => {
   assert.equal(shortStanding(power(), { state: 'error', tools: 0, signedIn: true, error: '503' }).words, 'Not working')
   assert.deepEqual(shortStanding(power(), { state: 'connecting', tools: 0, signedIn: true }), { words: 'Connecting…', tone: 'muted', settled: false })
   assert.equal(shortStanding(power(), undefined).settled, false)
+})
+
+test('the Active chip lists the active ones in the catalog’s order, those that need their owner first', () => {
+  const powers = ['gmail', 'granola', 'notion', 'todoist', 'weather'].map((id) => power({ id, name: id }))
+  const on = ['granola', 'notion', 'todoist', 'weather']
+  const active = (p) => on.includes(p.id)
+  assert.deepEqual(activeList(powers, active).map((p) => p.id), ['granola', 'notion', 'todoist', 'weather'], 'for every bot: as the catalog has them')
+  const statuses = {
+    granola: { state: 'connected', tools: 3, signedIn: true },
+    todoist: { state: 'needs-login', tools: 0, signedIn: false },
+    weather: { state: 'error', tools: 0, signedIn: false, error: '503' },
+    gmail: { state: 'needs-login', tools: 0, signedIn: false },
+  }
+  assert.deepEqual(activeList(powers, active, statuses).map((p) => p.id), ['todoist', 'weather', 'granola', 'notion'], 'not one it does not have, even signed out')
+  assert.deepEqual(activeList(powers, () => false, statuses), [])
+  assert.equal(needsOwner(statuses.todoist), true)
+  assert.equal(needsOwner(statuses.weather), true)
+  assert.equal(needsOwner(statuses.granola), false)
+  assert.equal(needsOwner({ state: 'connecting', tools: 0, signedIn: true }), false)
+  assert.equal(needsOwner(undefined), false)
 })
