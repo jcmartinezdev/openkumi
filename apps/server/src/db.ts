@@ -328,11 +328,12 @@ export function updateThread(id: string, patch: Partial<Pick<Thread, 'title' | '
 }
 
 /**
- * Notes how far a conversation's owner has read, or what its bot raised for them. Nothing happened
- * in the conversation, so when it last changed stays as it was: that is the time shown beside the
- * bot, and what the bots are ordered by.
+ * Notes how far a conversation's owner has read, or what its bot raised for them; or, of a subagent
+ * or run, whether what it came to is still to be passed on, or was taken in. Nothing happened in the
+ * thread, so when it last changed stays as it was: that is the time shown beside the bot, what the
+ * bots are ordered by, and, for a subagent, when it finished and how long it has been at work.
  */
-export function markThread(id: string, patch: Partial<Pick<Thread, 'readTo' | 'flag' | 'approvals'>>): Thread | undefined {
+export function markThread(id: string, patch: Partial<Pick<Thread, 'readTo' | 'flag' | 'approvals' | 'reported' | 'settled'>>): Thread | undefined {
   const t = getThread(id)
   return t && write({ ...t, ...patch })
 }

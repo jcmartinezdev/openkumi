@@ -524,8 +524,8 @@ function Subagents({ list, current }: { list: Thread[]; current: Thread }) {
 
 /**
  * The subagents a run of steps started, once none of them is in the tray: one line beside the
- * steps, which unfolds into a row for each. How an older one went is not known when it is not
- * among the threads the app was sent; it opens all the same.
+ * steps, which unfolds into a row for each. How an older one went is not among the threads the app
+ * was sent (they are the last hour's): unfolding the line fetches it.
  */
 function SubagentLine({ spawned }: { spawned: Spawned[] }) {
   const threads = useStore((s) => s.threads)
@@ -536,7 +536,7 @@ function SubagentLine({ spawned }: { spawned: Spawned[] }) {
   const words = lineWords(found.map((t) => t && stateOf(t)))
   return (
     <div className="activity">
-      <details className="step" open={open || undefined}>
+      <details className="step" open={open || undefined} onToggle={(e) => e.currentTarget.open && spawned.forEach((s, i) => !found[i] && loadThread(s.id).catch(() => {}))}>
         <summary className="step-head">
           <Icon name="agents" size={14} />
           <span className="step-label">{spawned.length} {spawned.length === 1 ? 'subagent' : 'subagents'}{words.length > 0 && ' — '}<Words parts={words} /></span>

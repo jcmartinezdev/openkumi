@@ -71,8 +71,8 @@ export function noun(list: Pick<Thread, 'kind'>[]): string {
 /** The tray folds itself to one line once nothing in it works or failed: there is nothing to watch. */
 export const foldsByItself = (list: Thread[]) => list.every((t) => stateOf(t) === 'done' || stateOf(t) === 'stopped')
 
-/** Only what is over can be hidden: one at work stays in sight, to be watched or stopped. */
-export const hideable = (list: Thread[]) => list.length > 0 && list.every((t) => stateOf(t) !== 'running')
+/** Only what is over can be hidden: one at work stays in sight, to be watched or stopped. A server from before Thread.settled cannot hide. */
+export const hideable = (list: Thread[]) => list.length > 0 && list.every((t) => stateOf(t) !== 'running' && t.settled !== undefined)
 
 /** A part of what the tray or a line says, with what it is about, for the apps to colour. */
 export interface Part {
@@ -138,20 +138,28 @@ export function spawnedBy(call: Extract<ItemData, { type: 'function_call' }>, ou
 }
 
 /**
- * What the bot is doing while it waits for its subagents (a wait_subagents call that has not come
- * back): "Waiting for 2 subagents". Null when it is not waiting, or none of them is still at work.
+ * What the bot is doing while it waits for its subagents (wait_subagents calls that have not come
+ * back; its calls run side by side): "Waiting for 2 subagents". Null when it is not waiting, or none
+ * of them is still at work.
  */
 export function waitingFor(items: Item[], threads: Thread[], thread: Thread): string | null {
   if (thread.status !== 'running') return null
   const back = new Set(items.flatMap(({ data }) => (data.type === 'function_call_output' ? [data.call_id] : [])))
-  const waiting = items.findLast(({ data }) => data.type === 'function_call' && data.name === 'wait_subagents' && !back.has(data.call_id))
-  if (!waiting || waiting.data.type !== 'function_call') return null
-  let ids: string[] = []
-  try {
-    const args = JSON.parse(waiting.data.arguments || '{}')
-    if (Array.isArray(args?.ids)) ids = args.ids.filter((id: unknown) => typeof id === 'string')
-  } catch {}
-  const at = threads.filter((t) => t.parentId === thread.id && t.kind === 'subagent' && t.status === 'running' && (!ids.length || ids.includes(t.id))).length
+  let every = false
+  const ids = new Set<string>()
+  for (const { data } of items) {
+    if (data.type !== 'function_call' || data.name !== 'wait_subagents' || back.has(data.call_id)) continue
+    let named: unknown
+    try {
+      named = JSON.parse(data.arguments || '{}')?.ids
+    } catch {}
+    const listed = Array.isArray(named) ? named.filter((id): id is string => typeof id === 'string') : []
+    // Without ids it waits for all of them.
+    if (!listed.length) every = true
+    listed.forEach((id) => ids.add(id))
+  }
+  if (!every && !ids.size) return null
+  const at = threads.filter((t) => t.parentId === thread.id && t.kind === 'subagent' && t.status === 'running' && (every || ids.has(t.id))).length
   return at ? `Waiting for ${plural(at, 'subagent')}` : null
 }
 

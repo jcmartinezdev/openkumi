@@ -77,6 +77,7 @@ test('the tray folds by itself once there is nothing to watch, and only what is 
   assert.equal(hideable([thread(), thread({ status: 'error' })]), true)
   assert.equal(hideable([thread(), thread({ status: 'running' })]), false)
   assert.equal(hideable([]), false)
+  assert.equal(hideable([thread({ settled: undefined })]), false, 'an older server has no way to hide them')
 })
 
 test('what the line in the conversation says', () => {
@@ -114,6 +115,10 @@ test('while the bot waits for its subagents, it says for how many', () => {
   assert.equal(waitingFor(waits({}), all, { ...me, status: 'idle' }), null)
   assert.equal(waitingFor(waits({ ids: [c.id] }), all, me), null, 'none of them is still at work')
   assert.equal(waitingFor([], all, me), null)
+  // Two waits at once, as the bot's calls run side by side: what both wait for.
+  const two = [item(1, { type: 'function_call', call_id: 'w1', name: 'wait_subagents', arguments: JSON.stringify({ ids: [a.id] }) }), item(2, { type: 'function_call', call_id: 'w2', name: 'wait_subagents', arguments: JSON.stringify({ ids: [b.id, c.id] }) })]
+  assert.equal(waitingFor(two, all, me), 'Waiting for 2 subagents')
+  assert.equal(waitingFor([...two, item(3, { type: 'function_call_output', call_id: 'w2', output: '…' })], all, me), 'Waiting for 1 subagent', 'the first wait is still open')
 })
 
 test('how long one has been at work', () => {

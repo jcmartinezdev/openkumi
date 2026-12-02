@@ -2584,8 +2584,10 @@ test('stop cancels a running thread and its subagents', async () => {
   // Both say they were stopped, which the apps show; the owner can then put the child out of sight.
   const stopped = (await api('GET', '/api/state')).threads
   assert.deepEqual([stopped.find((t) => t.id === id).stopped, stopped.find((t) => t.id === child.id).stopped], [true, true])
+  const before = stopped.find((t) => t.id === child.id).updatedAt
   await api('POST', `/api/threads/${child.id}/settle`)
-  assert.equal((await api('GET', '/api/state')).threads.find((t) => t.id === child.id).settled, true)
+  const hidden = (await api('GET', '/api/state')).threads.find((t) => t.id === child.id)
+  assert.deepEqual([hidden.settled, hidden.updatedAt], [true, before], 'hidden, and still says when it ended')
   // A thread at work again is no longer stopped.
   await say(id, 'and again')
   assert.equal((await api('GET', '/api/state')).threads.find((t) => t.id === id).stopped, false)

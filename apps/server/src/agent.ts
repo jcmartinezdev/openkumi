@@ -951,7 +951,7 @@ export function resume(thread: Thread): Thread {
  */
 export function settle(threadId: string) {
   const thread = db.getThread(threadId)
-  if (thread?.parentId && !thread.settled && !isRunning(thread.id)) db.updateThread(thread.id, { settled: true })
+  if (thread?.parentId && !thread.settled && !isRunning(thread.id)) db.markThread(thread.id, { settled: true })
 }
 
 /** Stops a thread and every subagent (and run of an automation) beneath it. */

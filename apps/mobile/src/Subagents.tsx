@@ -6,7 +6,7 @@ import { ActionSheetIOS, ActivityIndicator, Keyboard, Pressable, ScrollView, Sty
 import type { Thread } from '@openkumi/shared'
 import { moment } from '@openkumi/client/automations'
 import { type Part, type Spawned, type SubagentState, STATE_WORD, elapsed, foldsByItself, hideable, lineWords, stateOf, trayWords } from '@openkumi/client/subagents'
-import { api, useStore } from '@openkumi/client/store'
+import { api, loadThread, useStore } from '@openkumi/client/store'
 import { Glyph } from './icons'
 import type { Theme } from './theme'
 
@@ -138,8 +138,8 @@ export function SubagentTray({ list, theme, scale, keyboard, open, onError }: { 
 
 /**
  * The subagents a turn started, once none of them is in the tray: one line, like the steps beside
- * it, that unfolds into a row for each. How an older one went is not known when it is not among
- * the threads the app was sent; it opens all the same.
+ * it, that unfolds into a row for each. How an older one went is not among the threads the app was
+ * sent (they are the last hour's): unfolding the line fetches it.
  */
 export function SubagentLine({ spawned, theme, open }: { spawned: Spawned[]; theme: Theme; open: (id: string) => void }) {
   const threads = useStore((s) => s.threads)
@@ -150,7 +150,15 @@ export function SubagentLine({ spawned, theme, open }: { spawned: Spawned[]; the
   const words = lineWords(found.map((t) => t && stateOf(t)))
   return (
     <View>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: unfolded }} style={styles.line} onPress={() => setUnfolded(!unfolded)}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: unfolded }}
+        style={styles.line}
+        onPress={() => {
+          if (!unfolded) spawned.forEach((s, i) => !found[i] && loadThread(s.id).catch(() => {}))
+          setUnfolded(!unfolded)
+        }}
+      >
         <Text style={[styles.lineText, { color: theme.muted }]} numberOfLines={1}>
           · {spawned.length} {spawned.length === 1 ? 'subagent' : 'subagents'}
           {words.length > 0 && ' — '}
