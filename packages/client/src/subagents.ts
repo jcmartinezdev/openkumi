@@ -129,10 +129,17 @@ const OUTCOMES: Record<string, SubagentState> = { completed: 'done', failed: 'fa
  */
 export function outcomesIn(items: Item[]): Map<string, SubagentState> {
   const found = new Map<string, SubagentState>()
+  // The first line of each, as the server writes it (apps/server/src/agent.ts describeSubagent);
+  // never a line further down, which is what a subagent said and may quote another's.
+  const head = (text: string) => {
+    const [, id, status] = /^Subagent ".*" \(id: (\S+)\) — (\w+)$/m.exec(text.split('\n', 1)[0]) ?? []
+    if (id && OUTCOMES[status]) found.set(id, OUTCOMES[status])
+  }
+  const waits = new Set(items.flatMap(({ data }) => (data.type === 'function_call' && data.name === 'wait_subagents' ? [data.call_id] : [])))
   for (const { data } of items) {
-    // Both say it in the same line, as the server writes it (apps/server/src/agent.ts describeSubagent).
-    const text = data.type === 'message' && data.role === 'user' && data.source === 'subagent' ? data.text : data.type === 'function_call_output' ? data.output : ''
-    for (const [, id, status] of text.matchAll(/^Subagent ".*" \(id: (\S+)\) — (\w+)$/gm)) if (OUTCOMES[status]) found.set(id, OUTCOMES[status])
+    if (data.type === 'message' && data.role === 'user' && data.source === 'subagent') head(data.text.replace(/^<subagent_notification>\n/, ''))
+    // What a wait gave back: one part for each subagent, after a line when it gave way to a message.
+    else if (data.type === 'function_call_output' && waits.has(data.call_id)) data.output.replace(/^Stopped waiting:[^\n]*\n\n/, '').split('\n\n---\n\n').forEach(head)
   }
   return found
 }

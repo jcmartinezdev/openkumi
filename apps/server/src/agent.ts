@@ -1001,6 +1001,8 @@ export function ownSubagent(parent: Thread, id: unknown): Thread {
 export function subagentStatus(thread: Thread): 'running' | 'completed' | 'failed' | 'stopped' {
   if (isRunning(thread.id)) return 'running'
   if (thread.status === 'error') return 'failed'
+  // Cut off by a restart, it has no notice that says so (db.ts).
+  if (thread.stopped) return 'stopped'
   const last = db.listItems(thread.id).at(-1)?.data
   return last?.type === 'notice' ? 'stopped' : 'completed'
 }

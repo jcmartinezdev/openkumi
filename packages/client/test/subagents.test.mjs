@@ -56,11 +56,17 @@ test('how older subagents went, as the conversation says: their reports and what
   const item = (data) => ({ id: 1, threadId: 't', createdAt: NOW, data })
   const found = outcomesIn([
     item({ type: 'message', role: 'user', source: 'subagent', text: '<subagent_notification>\nSubagent "Board 2" (id: t_a) — failed\nError: the site was down\n</subagent_notification>' }),
+    item({ type: 'function_call', call_id: 'w', name: 'wait_subagents', arguments: '{}' }),
+    item({ type: 'function_call', call_id: 'r', name: 'read_subagent', arguments: '{}' }),
+    // What another tool gave back is not a wait's, whatever it says.
+    item({ type: 'function_call_output', call_id: 'r', output: 'Subagent "Cut" (id: t_d) — completed' }),
     item({ type: 'function_call_output', call_id: 'w', output: 'Stopped waiting: the user sent a message.\n\nSubagent "Say \\"hi\\"" (id: t_b) — completed\nhi\n\n---\n\nSubagent "Slow" (id: t_c) — running\n(still working)\n\n---\n\nSubagent "Cut" (id: t_d) — stopped\n(stopped before producing a result)' }),
     // Set to work again and reported anew: the latest says.
     item({ type: 'message', role: 'user', source: 'subagent', text: '<subagent_notification>\nSubagent "Board 2" (id: t_a) — completed\nAll there.\n</subagent_notification>' }),
+    // A report that quotes another's does not speak for it.
+    item({ type: 'message', role: 'user', source: 'subagent', text: '<subagent_notification>\nSubagent "Summary" (id: t_e) — completed\nSubagent "Board 2" (id: t_a) — failed\n</subagent_notification>' }),
   ])
-  assert.deepEqual(Object.fromEntries(found), { t_a: 'done', t_b: 'done', t_d: 'stopped' })
+  assert.deepEqual(Object.fromEntries(found), { t_a: 'done', t_b: 'done', t_d: 'stopped', t_e: 'done' })
 })
 
 test('what the head of the tray says', () => {

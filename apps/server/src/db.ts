@@ -163,9 +163,11 @@ if (!hasColumn('settled')) {
 }
 
 // Nothing survives a restart mid-run, so no thread can still be running: what it was doing was
-// stopped. That is a change like any other, or an app's copy would show those threads at work for good.
+// stopped. That is a change like any other, or an app's copy would show those threads at work for
+// good; a subagent or run that started over an hour ago is only sent to the apps when it changed
+// within the hour (listedThreads), so it changed now. A conversation is always sent, and keeps its time.
 for (const { id } of db.prepare(`SELECT id FROM threads WHERE status = 'running'`).all() as { id: string }[]) {
-  db.prepare(`UPDATE threads SET status = 'idle', stopped = 1 WHERE id = ?`).run(id)
+  db.prepare(`UPDATE threads SET status = 'idle', stopped = 1, updated_at = CASE WHEN parent_id IS NULL THEN updated_at ELSE ? END WHERE id = ?`).run(Date.now(), id)
   changed(id)
 }
 db.exec(`UPDATE automations SET last_status = 'stopped' WHERE last_status = 'running'`)
