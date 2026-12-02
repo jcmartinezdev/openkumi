@@ -87,6 +87,8 @@ export default function Layout() {
         {/* Where a bot signs in to a superpower's app, and why one could not be reached: sheets over the superpower's page. */}
         <Stack.Screen name="superpowers/[botId]/[id]/sign-in" options={{ presentation: 'formSheet', headerShown: false, sheetAllowedDetents: 'fitToContents', sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: theme.group } }} />
         <Stack.Screen name="superpowers/[botId]/[id]/problem" options={{ presentation: 'formSheet', headerShown: false, sheetAllowedDetents: [0.45, 1], sheetGrabberVisible: true, contentStyle: { backgroundColor: theme.card } }} />
+        {/* Google's own questions about what a bot may read, from the settings on the superpower's page. */}
+        <Stack.Screen name="superpowers/[botId]/[id]/reading" options={{ presentation: 'formSheet', headerShown: false, sheetAllowedDetents: [0.7, 1], sheetGrabberVisible: true, contentStyle: { backgroundColor: theme.card } }} />
         {/* The one question a server has for its owner (src/Telemetry.tsx), over the list of bots. */}
         <Stack.Screen name="telemetry" options={{ presentation: 'formSheet', headerShown: false, sheetAllowedDetents: 'fitToContents', sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: theme.group } }} />
         {/* A picture from a conversation, on black, whatever the app's appearance. */}

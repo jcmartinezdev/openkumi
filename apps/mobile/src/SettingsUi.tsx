@@ -151,7 +151,7 @@ export function Field({ label, value, placeholder, onCommit, onChange, multiline
   required?: boolean
   maxLength?: number
   autoCapitalize?: 'none' | 'sentences' | 'words'
-  keyboardType?: 'default' | 'number-pad' | 'url'
+  keyboardType?: 'default' | 'number-pad' | 'url' | 'email-address'
   /** What is typed is not shown: a password, a key. */
   secure?: boolean
   /** Typed in as soon as it shows: it was asked for. */
@@ -216,8 +216,11 @@ export function Field({ label, value, placeholder, onCommit, onChange, multiline
   )
 }
 
-/** A few choices side by side, the picked one raised, like the phone's own segmented controls. */
-export function Segments<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: readonly (readonly [T, string])[]; onChange: (value: T) => void }) {
+/**
+ * A few choices side by side, the picked one raised, like the phone's own segmented controls.
+ * `off` are choices shown but not to be picked, faded, with `offHint` read out to say why.
+ */
+export function Segments<T extends string>({ label, value, options, onChange, off, offHint }: { label: string; value: T; options: readonly (readonly [T, string])[]; onChange: (value: T) => void; off?: readonly T[]; offHint?: string }) {
   const theme = useTheme()
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel={label} style={[styles.segments, { backgroundColor: theme.bubble }]}>
@@ -225,8 +228,10 @@ export function Segments<T extends string>({ label, value, options, onChange }: 
         <Pressable
           key={option}
           accessibilityRole="radio"
-          accessibilityState={{ checked: value === option }}
-          style={[styles.segment, value === option && [styles.segmentOn, { backgroundColor: theme.segment }]]}
+          accessibilityState={{ checked: value === option, disabled: !!off?.includes(option) }}
+          accessibilityHint={off?.includes(option) ? offHint : undefined}
+          disabled={off?.includes(option)}
+          style={[styles.segment, value === option && [styles.segmentOn, { backgroundColor: theme.segment }], off?.includes(option) && { opacity: 0.35 }]}
           onPress={() => value !== option && onChange(option)}
         >
           <Text style={{ color: theme.text, fontSize: 13.5, fontWeight: value === option ? '600' : '400' }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{text}</Text>

@@ -1,7 +1,8 @@
 // One superpower, for one bot: the phone's version of its page on the computer. The top says what it
-// is for and either activates it or says how it stands, with what can be done about that; then what
-// a bot can do with it, what it gives a bot (the skill to read, the app's tools, a webhook), and its
-// own page, its README. Once the main button scrolls away, the bar repeats it.
+// is for and either activates it or says how it stands, with what can be done about that; once it is
+// active, how the bot may use it (its settings, as on the computer); then what a bot can do with it,
+// what it gives a bot (the skill to read, the app's tools, a webhook), and its own page, its README.
+// Once the main button scrolls away, the bar repeats it.
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
@@ -14,6 +15,7 @@ import { hookStanding } from '@openkumi/client/webhooks'
 import { useStore, useSuperpowers } from '@openkumi/client/store'
 import { Glyph, SuperpowerIcon } from '../../../../src/icons'
 import { Markdown } from '../../../../src/Markdown'
+import { PowerSettingsSections } from '../../../../src/PowerSettings'
 import { ScreenTitle } from '../../../../src/ScreenTitle'
 import { ICON_INSET, Row, Section } from '../../../../src/SettingsUi'
 import { activate, check, deactivate, useAttempt } from '../../../../src/superpowers'
@@ -56,17 +58,17 @@ export default function SuperpowerScreen() {
   if (!bot || !power) return null
 
   const on = bot.superpowers.includes(power.id)
-  // One activated with an app-specific password, and its settings, are done in the desktop app, where the password is typed in once.
+  // One activated with an app-specific password is activated in the desktop app, where the password is typed in once. What the bot may do with it is set here too, once it is active.
   const onComputer = (again: boolean) =>
     Alert.alert(
       again ? `A new password for ${power.name}` : `Activate ${power.name} on your computer`,
-      `${power.name} takes an app-specific password from Apple. In the OpenKumi app on your computer, open ${bot.name}’s settings, then Superpowers, then ${power.name}${again ? ', and replace its password there' : ''}. What ${bot.name} may do with it is set there too.`,
+      `${power.name} takes an app-specific password from Apple. In the OpenKumi app on your computer, open ${bot.name}’s settings, then Superpowers, then ${power.name}${again ? ', and replace its password there.' : `. Once it is active, what ${bot.name} may do with it can be changed here too.`}`,
     )
   // One signed in to with an account at the service's maker (Google) is too: the sign-in comes back to the app on the computer.
   const withAccount = (again: boolean) =>
     Alert.alert(
       again ? `Sign in to ${power.name} again on your computer` : `Activate ${power.name} on your computer`,
-      `${power.name} is signed in to with your ${power.signInWith?.name} Account, in the browser of a computer. In the OpenKumi app there, open ${bot.name}’s settings, then Superpowers, then ${power.name}${again ? ', and sign in again' : ''}. What ${bot.name} may do with it is set there too.`,
+      `${power.name} is signed in to with your ${power.signInWith?.name} Account, in the browser of a computer. In the OpenKumi app there, open ${bot.name}’s settings, then Superpowers, then ${power.name}${again ? ', and sign in again.' : `. Once it is active, what ${bot.name} may do with it can be changed here too.`}`,
     )
   const signIn = (again = false, change = false) =>
     power.password
@@ -107,6 +109,10 @@ export default function SuperpowerScreen() {
       <ScrollView
         style={{ flex: 1, backgroundColor: theme.group }}
         contentContainerStyle={[styles.page, { paddingBottom: Math.max(insets.bottom, 16) + 24 }]}
+        // Its settings have fields (an address to add, a line a mail ends with): kept clear of the keyboard, as on every settings page.
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+        automaticallyAdjustKeyboardInsets
         scrollEventThrottle={32}
         onScroll={(e) => setPast(e.nativeEvent.contentOffset.y > heroY + buttonEnd)}
       >
@@ -136,6 +142,9 @@ export default function SuperpowerScreen() {
           </View>
           <Top bot={bot} power={power} status={status} on={on} main={main} hooked={!!hook} placed={setButtonEnd} changeAddress={() => signIn(true, true)} />
         </View>
+
+        {/* How the bot may use it, once it is active for the bot: its own settings, a choice for each action, its sign-in. */}
+        {on && <PowerSettingsSections bot={bot} power={power} replace={() => signIn(true)} />}
 
         <Section title="What a bot can do with it" inset={ICON_INSET}>
           {power.can.map((line) => (
