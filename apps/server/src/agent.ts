@@ -398,8 +398,7 @@ async function giveNow(state: Run, engine: EngineTurn, thread: Thread, id: numbe
     const files = toShow(bot.id, thread.id, message.attachments ?? [], getProvider(runsOn(thread, bot).provider).sees)
     // What the owner reacted to since the engine was last told goes with it, also what came just before a message it was given.
     const items = db.listItems(thread.id)
-    const { notes, last } = reactionNotes(items, engine.reactedTo)
-    const reacted = [...notes.values()].join('') + last
+    const reacted = reactionNotes(items, engine.reactedTo, Infinity).last
     const taken = await engine.steering.deliver(told([message], [reacted]), files).catch(() => false)
     const still = db.getQueued(id)
     if (taken) engine.reactedTo = Math.max(engine.reactedTo, items.at(-1)?.id ?? 0)
@@ -679,12 +678,11 @@ async function turn(threadId: string, state: Run) {
       // Something asked on a call that the engine never got to hear (the turn for it failed before the engine ran) is
       // told to it now, with whatever came next: this turn answers it too, so it is one in which the bot only passes work on.
       const passing = call || fresh.some(onCall)
-      // What the owner reacted to since the engine was last told goes with what it is told now: what came before a message
-      // it was given as it worked (made while that was being given), with the first; what came after the last message, with that.
+      // What the owner reacted to since the engine was last told goes with what it is told now, also what came before a
+      // message it was given as it worked (made while that was being given); what came after the last message, with that.
       // Starting from what was said, it reads those before earlier messages in the transcript, and the rest with the first new one.
-      const { notes, last } = reactionNotes(items, session ? Math.min(session.reactedTo ?? upTo, upTo) : 0)
-      const missed = session ? [...notes].flatMap(([id, note]) => (id <= upTo ? [note] : [])).join('') : ''
-      const before = fresh.map((i, at) => (at === 0 ? missed : '') + (notes.get(i.id) ?? '') + (at === fresh.length - 1 ? last : ''))
+      const { notes, last } = session ? reactionNotes(items, Math.min(session.reactedTo ?? upTo, upTo), upTo) : reactionNotes(items)
+      const before = fresh.map((i, at) => (notes.get(i.id) ?? '') + (at === fresh.length - 1 ? last : ''))
       const said = (resumed ? CUT_SHORT : '') + told(fresh.map((i) => i.data), before)
       const input = session ? said : transcript(items.filter((i) => i.id < fresh[0].id)) + said
       // The engine runs until it is done, the bot is stopped, or the turn is cut short for a message to be read now.

@@ -50,9 +50,11 @@ function quoted(text: string | undefined): string {
  * to be told with whatever is said to it next: by the id of that message, the lines to put in
  * front of it. Only the reactions after item `after` count, which is how far an engine was already
  * told; one that was put on and taken off again before the bot heard of it is not told at all.
- * `last` is what came after the last message, which nothing is said with yet.
+ * The messages up to item `had` the bot already has, without what came before them, so what came
+ * before them waits for the next one. `last` is what came after the last message, which nothing is
+ * said with yet.
  */
-export function reactionNotes(all: Item[], after = 0): { notes: Map<number, string>; last: string } {
+export function reactionNotes(all: Item[], after = 0, had = 0): { notes: Map<number, string>; last: string } {
   const replies = new Map<number, string>()
   /** The owner's reaction that stands on each reply. */
   const standing = new Map<number, string>()
@@ -74,7 +76,7 @@ export function reactionNotes(all: Item[], after = 0): { notes: Map<number, stri
         changed.set(data.on, { ...one, now: data.emoji })
       }
       standing.set(data.on, data.emoji)
-    } else if (data.type === 'message' && data.role === 'user' && changed.size) {
+    } else if (data.type === 'message' && data.role === 'user' && changed.size && id > had) {
       const note = told()
       if (note) notes.set(id, note)
     }

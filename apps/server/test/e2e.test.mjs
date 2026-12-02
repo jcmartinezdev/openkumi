@@ -594,6 +594,16 @@ test('reactions: the owner puts an emoji on a reply, which the bot is told of wi
   data.prepare('UPDATE threads SET session = ? WHERE id = ?').run(JSON.stringify({ ...kept, upTo: reaction, reactedTo: reaction - 1 }), id)
   data.close()
   assert.match(lastText(await say(id, 'After')), /^Echo \(turn 6\): \[In the app, the user reacted to what you wrote, with an emoji:\n- 🎉 on your reply “Echo \(turn 1\)/)
+  // Changed then, and changed back before it heard of it, nothing is told: the message it was given then does not count as hearing it.
+  await react(engineReply.id, '😂')
+  const changedThen = (await itemsOf()).at(-1).id
+  const again = new DatabaseSync(path.join(dataOf(home), 'openkumi.db'))
+  const given = Number(again.prepare('INSERT INTO items (thread_id, data, created_at) VALUES (?, ?, ?)').run(id, JSON.stringify({ type: 'message', role: 'user', source: 'user', text: 'Given as it worked' }), Date.now()).lastInsertRowid)
+  const session = JSON.parse(again.prepare('SELECT session FROM threads WHERE id = ?').get(id).session)
+  again.prepare('UPDATE threads SET session = ? WHERE id = ?').run(JSON.stringify({ ...session, upTo: given, reactedTo: changedThen - 1 }), id)
+  again.close()
+  await react(engineReply.id, '🎉')
+  assert.equal(lastText(await say(id, 'Quiet')), 'Echo (turn 7): Quiet')
   assert.match(lastText(await say(id, '!tool react {"emoji":"❤️"}')), /^Tool result: Done: it shows on their message\./)
   assert.equal((await reactions()).at(-1)[2], '❤️')
 

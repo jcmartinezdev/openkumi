@@ -353,7 +353,13 @@ function Said({ row, theme, scale }: { row: Row & { kind: 'user' }; theme: Theme
   const name = useContext(BotName)
   return (
     <View style={styles.said}>
-      {!!row.attachments?.length && <SentFiles threadId={row.threadId!} files={row.attachments} show={show} />}
+      {!!row.attachments?.length && (
+        // With no words, what the bot put on the message sits on the corner of its files.
+        <View style={!row.text && !!row.reaction ? styles.reacted : undefined}>
+          <SentFiles threadId={row.threadId!} files={row.attachments} show={show} />
+          {!row.text && !!row.reaction && <BotReaction emoji={row.reaction} name={name} theme={theme} />}
+        </View>
+      )}
       {/* Said out loud, on a call: the voice passed it on, and read the answer out. */}
       {row.onCall && (
         <View style={styles.onCall}>
@@ -368,7 +374,6 @@ function Said({ row, theme, scale }: { row: Row & { kind: 'user' }; theme: Theme
           {!!row.reaction && <BotReaction emoji={row.reaction} name={name} theme={theme} />}
         </Pressable>
       )}
-      {!row.text && !!row.reaction && <View style={styles.reacted}><BotReaction emoji={row.reaction} name={name} theme={theme} /></View>}
     </View>
   )
 }

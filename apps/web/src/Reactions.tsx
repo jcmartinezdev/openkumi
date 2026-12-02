@@ -63,7 +63,18 @@ function Picker({ chosen, react }: { chosen: string; react: (emoji: string) => v
       {open && (
         <div className="reaction-strip" role="group" aria-label="Pick a reaction">
           {QUICK_REACTIONS.map((one) => (
-            <button key={one} className={one === chosen ? 'on' : ''} aria-pressed={one === chosen} title={one === chosen ? 'Take it off' : undefined} onClick={() => (react(one), setOpen(false))}>
+            <button
+              key={one}
+              className={one === chosen ? 'on' : ''}
+              aria-pressed={one === chosen}
+              title={one === chosen ? 'Take it off' : undefined}
+              onClick={() => {
+                react(one)
+                setOpen(false)
+                // The button pressed goes with the strip: the keyboard stays where it was, on React.
+                box.current?.querySelector<HTMLButtonElement>('button')?.focus()
+              }}
+            >
               {one}
             </button>
           ))}

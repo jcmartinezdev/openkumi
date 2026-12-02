@@ -1956,6 +1956,7 @@ test('reactions: an emoji picked under a reply goes on it and comes off again, t
   await reply.getByRole('button', { name: 'React', exact: true }).click()
   await strip.getByRole('button', { name: '👍' }).click()
   await strip.waitFor({ state: 'detached' })
+  assert.equal(await win.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'React', 'the keyboard stays on React once one is picked')
   const chip = reply.locator('.reaction-chip')
   await until(async () => (await chip.count()) === 1 && (await chip.innerText()) === '👍', 10_000)
   await until(async () => (await owners()).join() === '👍', 10_000)
