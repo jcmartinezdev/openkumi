@@ -1,13 +1,13 @@
 // How a bot may use one of its superpowers, on that superpower's page in the bot's settings. Every
 // superpower with actions has a choice for each: on its own, ask me first, or never. The calendars
 // and the mailboxes have more: the calendars or folders the bot sees, and what happens to a mail it
-// writes. Apple's are activated with an app-specific password, which the owner makes at Apple and
+// writes. Google Search Console shows the sites the account has there, which only Google decides. Apple's are activated with an app-specific password, which the owner makes at Apple and
 // gives here (PasswordActivate); it is tried before it is kept, and the bot never sees it. Google's
 // are activated by signing in with a Google Account in the owner's own browser (AccountActivate),
 // and Google has questions of its own about what a bot reads, which the owner answers here too.
 import { type FormEvent, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { Allowance, Bot, CalendarChoice, PowerSettings, PowerSettingsView, Superpower } from '@openkumi/shared'
+import type { Allowance, Bot, CalendarChoice, PowerSettings, PowerSettingsView, SiteChoice, Superpower } from '@openkumi/shared'
 import { ALLOWANCES, type ReadingQuestion, SENDING, aboutReading, givePassword, giveUpPassword, passwordName, usePowerSettings } from '@openkumi/client/approvals'
 import { ServiceQuestionCard } from './Approvals'
 import { desktop, reason } from './desktop'
@@ -205,6 +205,45 @@ function SendToList({ bot, view, change, first }: { bot: Bot; view: PowerSetting
   )
 }
 
+const ACCESS: Record<SiteChoice['access'], string> = { owner: 'Owner', full: 'Full user', restricted: 'Restricted user', unverified: 'Not verified' }
+
+/** The sites a Search Console account has, as Google says it has them: nothing to choose, only to see. */
+function SiteRows({ bot, sites }: { bot: Bot; sites: SiteChoice[] }) {
+  if (!sites.length) return <Row title="No sites" description={`This Google Account has no sites in Search Console. Add one there, and ${bot.name} sees it.`} />
+  return (
+    <>
+      {sites.map((s) => (
+        <Row
+          key={s.url}
+          title={s.url.startsWith('sc-domain:') ? s.url.slice('sc-domain:'.length) : s.url}
+          description={s.access === 'unverified' ? 'Not verified in Search Console yet, so Google shows nothing of it.' : s.url.startsWith('sc-domain:') ? 'The whole domain' : 'This address and what is under it'}
+          control={<span className={s.access === 'unverified' ? 'pill warn' : 'pill good'}>{ACCESS[s.access]}</span>}
+        />
+      ))}
+    </>
+  )
+}
+
+/** Google Search Console's own settings: the sites the account has, and that the bot only reads them. */
+function SiteSettings({ bot, power, view }: { bot: Bot; power: Superpower; view: PowerSettingsView }) {
+  return (
+    <Section title="Sites">
+      <SiteRows bot={bot} sites={view.settings.sites ?? []} />
+      <Row
+        title="Read only"
+        description={`${bot.name} reads search figures, page indexing and sitemaps, and changes nothing in Search Console. A site you add there shows here the next time you open this page.`}
+        control={
+          power.site ? (
+            <a className="button" href={power.site} target="_blank" rel="noreferrer">
+              Open Search Console
+            </a>
+          ) : undefined
+        }
+      />
+    </Section>
+  )
+}
+
 const DAYS: readonly (readonly [number, string])[] = [
   [30, 'Last 30 days'],
   [90, 'Last 90 days'],
@@ -329,6 +368,7 @@ export function PowerSettingsSections({ bot, power, replace }: { bot: Bot; power
       {error && <div className="notice error">{error}</div>}
       {power.builtin === 'calendar' && <CalendarSettings bot={bot} power={power} view={view} change={change} />}
       {power.builtin === 'mail' && <MailSettings bot={bot} power={power} view={view} change={change} />}
+      {power.builtin === 'search-console' && <SiteSettings bot={bot} power={power} view={view} />}
       {actions.length > 0 && (
         <Section title={power.builtin === 'mail' ? 'Tidying' : `What ${bot.name} may do`}>
           {actions.map((action) => (
@@ -459,7 +499,7 @@ export function AccountActivate({ bot, power, again, close }: { bot: Bot; power:
               <p>{power.tagline}</p>
             </div>
             <p className="muted">
-              {again ? `${bot.name} is not signed in to ${power.name} any more.` : `${bot.name} signs in to ${power.name} with your ${sign.name} Account. You pick what it may see and do before it is active.`}
+              {again ? `${bot.name} is not signed in to ${power.name} any more.` : `${bot.name} signs in to ${power.name} with your ${sign.name} Account. ${power.builtin === 'search-console' ? 'You see the sites it reads before it is active.' : 'You pick what it may see and do before it is active.'}`}
             </p>
             {error && <div className="notice error">{error}</div>}
             {!sign.ready ? (
@@ -521,6 +561,14 @@ export function AccountActivate({ bot, power, again, close }: { bot: Bot; power:
                   <>
                     <p className="muted">Pick what happens to a mail {bot.name} writes. The labels it reads, and everything else, are on {power.name}’s page afterwards.</p>
                     <SendingChoice bot={bot} value={shown.settings.sending} set={(sending) => change({ sending })} app={power.name} />
+                  </>
+                )}
+                {power.builtin === 'search-console' && (
+                  <>
+                    <p className="muted">{bot.name} sees these sites, as this account has them in Search Console. It only reads: it changes nothing there.</p>
+                    <div className="set-group">
+                      <SiteRows bot={bot} sites={shown.settings.sites ?? []} />
+                    </div>
                   </>
                 )}
               </>

@@ -1155,8 +1155,8 @@ test('superpowers: one is switched on for one bot, which is told of it and reads
   // What ships, each with a page of its own saying what it does and what it gives a bot; then the one the tests bring.
   const all = await list()
   const shipped = [
-    'apple-calendar', 'atlassian', 'attio', 'clickup', 'evernote', 'fathom', 'folk', 'gmail', 'google-calendar', 'granola', 'home-assistant', 'homey', 'icloud-mail', 'jotform', 'klaviyo', 'linear', 'miro', 'notion',
-    'otter', 'pandadoc', 'pocketsmith', 'posthog', 'readwise', 'sentry', 't3-code', 'tldv', 'todoist', 'typefully', 'webflow', 'wix',
+    'apple-calendar', 'atlassian', 'attio', 'clickup', 'evernote', 'fathom', 'folk', 'gmail', 'google-calendar', 'google-search-console', 'granola', 'home-assistant', 'homey', 'icloud-mail', 'jotform', 'klaviyo', 'linear',
+    'miro', 'notion', 'otter', 'pandadoc', 'pocketsmith', 'posthog', 'readwise', 'sentry', 't3-code', 'tldv', 'todoist', 'typefully', 'webflow', 'wix',
   ]
   const knowHow = ['competitors', 'exchange-rates', 'game-night', 'holidays', 'landing-pages', 'launch', 'seo', 'social-posts', 'watch-a-page', 'weather']
   assert.deepEqual(Object.keys(all), [...shipped, ...knowHow, 'field-guide'].sort(), 'by name, apps and know-how together')

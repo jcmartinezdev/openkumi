@@ -23,12 +23,12 @@ ones that need you, such as a sign-in to do again, come first.
 
 | For | Superpowers |
 | --- | --- |
-| Calendar and mail | Apple Calendar, iCloud Mail ([below](#apple-calendar-and-icloud-mail)) |
+| Calendar and mail | Apple Calendar, iCloud Mail ([below](#apple-calendar-and-icloud-mail)); Gmail, Google Calendar ([below](#gmail-and-google-calendar)) |
 | Tasks and notes | Notion, Todoist, ClickUp, Evernote, Readwise |
 | Work | Linear, Atlassian (Jira and Confluence), Miro, Sentry, PostHog |
 | Customers and documents | Attio, folk, PandaDoc, Jotform |
 | Meetings | Granola, Otter.ai, Fathom, tl;dv |
-| Sites and marketing | Webflow, Wix, Klaviyo, Typefully |
+| Sites and marketing | Webflow, Wix, Klaviyo, Typefully; Google Search Console ([below](#google-search-console)) |
 | Money | PocketSmith |
 | Smart home | Homey ([below](#homey)); Home Assistant, your own, at the address you give ([below](#home-assistant)) |
 | Coding | T3 Code, open on the same computer as your bots ([below](#t3-code)) |
@@ -229,6 +229,22 @@ superpower forgets the sign-in in OpenKumi.
 Both are activated in the desktop app. Once they are active, their settings, Google's questions
 about reading included, are on the superpower's page on the phone too, and the phone shows their
 cards and answers them.
+
+## Google Search Console
+
+Google Search Console lets a bot read how your sites do in Google Search: the searches that
+bring people, with clicks, impressions, click-through rate and position, by page, country,
+device or day; whether Google has a page in its index and why not; and the sitemaps Google read.
+It is activated like Gmail, by **signing in with your Google Account** from the OpenKumi app on
+a computer, and asks Google only for Search Console's read-only access: a bot cannot change
+anything there, such as submitting a sitemap or adding a site.
+
+The bot sees the sites your account has in Search Console. Its page lists them, with what the
+account may do in each; to add one, add it in Search Console. Google has no questions about
+reading here. Figures are two or three days behind; Google leaves rarely searched queries out
+of the rows, so they add up to less than the totals, which the bot is given as well; and more
+than 200 rows are saved as a CSV file in the bot's files. With the SEO & AI search superpower on
+the same bot, its audits use these figures instead of an export you attach.
 
 ## T3 Code
 

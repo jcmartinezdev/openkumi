@@ -1,5 +1,7 @@
-// A stand-in for Google, for tests: the part of its sign-in that gives out keys, and its servers for
-// Gmail and Calendar, each keeping a small mailbox and a calendar in memory. It behaves as the real
+// A stand-in for Google, for tests: the part of its sign-in that gives out keys, its servers for
+// Gmail and Calendar, each keeping a small mailbox and a calendar in memory, and Search Console's
+// web API (not a server for agents: plain requests, at /searchconsole/), keeping a few sites, what
+// was searched to find them, and their pages and sitemaps. It behaves as the real
 // ones were seen to (see the notes in apps/server/src/google/call.ts):
 //  - a call's headers have to repeat what its body says, or it is refused;
 //  - before it answers with mail or events that someone else sent or made, sends a mail to someone
@@ -52,6 +54,14 @@ export async function startGoogle({ account = 'owner@gmail.com', client = { id: 
     sent: [],
     calendars: [],
     events: [],
+    /** Search Console: the account's sites (as Google lists them), a row per day of what was searched for each, the first day whose figures are not final, pages inspected, sitemaps by site, every request made, and whether the next answer comes cut short. */
+    sites: [],
+    searches: [],
+    incompleteFrom: null,
+    inspections: {},
+    sitemaps: {},
+    rest: [],
+    cutShort: false,
   }
 
   const text = (value) => ({ content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value) }], ...(typeof value === 'string' ? {} : { structuredContent: value }), resultType: 'complete' })
@@ -259,6 +269,69 @@ export async function startGoogle({ account = 'owner@gmail.com', client = { id: 
   }
   const servers = { gmailmcp: gmail, calendarmcp: calendar }
 
+  // ---- Search Console, as its web API answers
+
+  const FIELD = { QUERY: 'query', PAGE: 'page', COUNTRY: 'country', DEVICE: 'device', DATE: 'date', BRANDED_CLASSIFICATION: 'branded' }
+  const MATCH = {
+    EQUALS: (value, x) => value === x,
+    NOT_EQUALS: (value, x) => value !== x,
+    CONTAINS: (value, x) => value.includes(x),
+    NOT_CONTAINS: (value, x) => !value.includes(x),
+    INCLUDING_REGEX: (value, x) => new RegExp(x).test(value),
+    EXCLUDING_REGEX: (value, x) => !new RegExp(x).test(value),
+  }
+  /** What searchAnalytics.query gives: the rows of a site's searches in the days asked for, grouped, most clicks first. */
+  function analytics(siteUrl, body) {
+    let rows = state.searches.filter((r) => r.site === siteUrl && r.date >= body.startDate && r.date <= body.endDate && (r.type ?? 'WEB') === (body.type ?? 'WEB'))
+    if (body.dataState !== 'ALL' && state.incompleteFrom) rows = rows.filter((r) => r.date < state.incompleteFrom)
+    for (const f of body.dimensionFilterGroups?.[0]?.filters ?? []) rows = rows.filter((r) => MATCH[f.operator ?? 'EQUALS'](String(r[FIELD[f.dimension]] ?? ''), f.expression))
+    const dims = body.dimensions ?? []
+    const groups = new Map()
+    for (const r of rows) {
+      const keys = dims.map((d) => String(r[FIELD[d]]))
+      const group = groups.get(JSON.stringify(keys)) ?? { keys, clicks: 0, impressions: 0, weighted: 0 }
+      group.clicks += r.clicks
+      group.impressions += r.impressions
+      group.weighted += r.position * r.impressions
+      groups.set(JSON.stringify(keys), group)
+    }
+    // Discover has no position.
+    const found = [...groups.values()]
+      .map(({ keys, clicks, impressions, weighted }) => ({ ...(dims.length ? { keys } : {}), clicks, impressions, ctr: impressions ? clicks / impressions : 0, ...(body.type === 'DISCOVER' ? {} : { position: impressions ? weighted / impressions : 0 }) }))
+      .sort(dims[0] === 'DATE' ? (a, b) => a.keys[0].localeCompare(b.keys[0]) : (a, b) => b.clicks - a.clicks || a.keys?.[0]?.localeCompare(b.keys?.[0]))
+      .slice(body.startRow ?? 0, (body.startRow ?? 0) + (body.rowLimit ?? 1000))
+    // Where the incomplete days begin is said only for all data grouped by day, whatever rows the site has.
+    const incomplete = body.dataState === 'ALL' && dims.includes('DATE') && state.incompleteFrom && state.incompleteFrom <= body.endDate
+    return { ...(found.length ? { rows: found } : {}), responseAggregationType: 'byProperty', ...(incomplete ? { metadata: { firstIncompleteDate: state.incompleteFrom } } : {}) }
+  }
+
+  function searchConsole(method, at, body, authorization, send, res) {
+    state.rest.push({ method, path: decodeURIComponent(at), body })
+    const token = /^Bearer (.+)$/.exec(authorization ?? '')?.[1]
+    if (state.revoked || !state.keys.has(token)) return send(401, { error: { code: 401, message: 'Request had invalid authentication credentials.', status: 'UNAUTHENTICATED' } })
+    if (state.cutShort) {
+      state.cutShort = false
+      return res.writeHead(200, { 'content-type': 'application/json' }).end('{"siteEntry": [')
+    }
+    if (method === 'GET' && at === 'webmasters/v3/sites') return send(200, state.sites.length ? { siteEntry: state.sites } : {})
+    // Its answers write the access as siteOwner; its reference as SITE_OWNER.
+    const verified = (site) => state.sites.some((s) => s.siteUrl === site && !/^site_?unverified_?user$/i.test(s.permissionLevel))
+    const denied = (site) => send(403, { error: { code: 403, message: `User does not have sufficient permission for site '${site}'. See also: https://support.google.com/webmasters/answer/2451999.`, status: 'PERMISSION_DENIED' } })
+    if (method === 'POST' && at === 'v1/urlInspection/index:inspect') {
+      if (!verified(body.siteUrl)) return denied(body.siteUrl)
+      const under = body.siteUrl.startsWith('sc-domain:') ? new URL(body.inspectionUrl).hostname.endsWith(body.siteUrl.slice('sc-domain:'.length)) : body.inspectionUrl.startsWith(body.siteUrl)
+      if (!under) return send(400, { error: { code: 400, message: `URL ${body.inspectionUrl} is not in property ${body.siteUrl}.`, status: 'INVALID_ARGUMENT' } })
+      return send(200, { inspectionResult: state.inspections[body.inspectionUrl] ?? { indexStatusResult: { verdict: 'NEUTRAL', coverageState: 'URL is unknown to Google' } } })
+    }
+    const [, site, rest] = /^webmasters\/v3\/sites\/([^/]+)\/(.+)$/.exec(at) ?? []
+    if (site === undefined) return send(404, { error: { code: 404, message: 'Not Found' } })
+    const siteUrl = decodeURIComponent(site)
+    if (!verified(siteUrl)) return denied(siteUrl)
+    if (method === 'GET' && rest === 'sitemaps') return send(200, state.sitemaps[siteUrl]?.length ? { sitemap: state.sitemaps[siteUrl] } : {})
+    if (method === 'POST' && rest === 'searchAnalytics/query') return send(200, analytics(siteUrl, body))
+    return send(404, { error: { code: 404, message: 'Not Found' } })
+  }
+
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://google.test')
     let raw = ''
@@ -287,6 +360,9 @@ export async function startGoogle({ account = 'owner@gmail.com', client = { id: 
       }
       return send(400, { error: 'unsupported_grant_type' })
     }
+
+    const sc = /^\/searchconsole\/(.+)$/.exec(url.pathname)
+    if (sc) return searchConsole(req.method, sc[1], raw ? JSON.parse(raw) : undefined, req.headers.authorization, send, res)
 
     const [, name, rest] = /^\/(\w+)(\/mcp\/v1)$/.exec(url.pathname) ?? []
     const tools = servers[name]

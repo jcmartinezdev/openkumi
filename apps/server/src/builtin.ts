@@ -1,9 +1,10 @@
 // The superpowers whose service OpenKumi speaks to itself, with settings of their own for what a
 // bot may do there: Apple Calendar (CalDAV) and iCloud Mail (IMAP and SMTP), activated with an Apple
-// app-specific password the owner makes for them, and Google Calendar and Gmail, signed in to with
-// the owner's Google Account and reached through Google's own servers (google/). Here is what they
-// have in common: checking an account before it is kept, how one stands, the owner's settings for
-// them, and their tools, which come from apple/ and google/ with those settings applied.
+// app-specific password the owner makes for them, and Google Calendar, Gmail and Google Search
+// Console, signed in to with the owner's Google Account and reached through Google's own servers
+// (google/). Here is what they have in common: checking an account before it is kept, how one
+// stands, the owner's settings for them, and their tools, which come from apple/ and google/ with
+// those settings applied.
 import type { Allowance, PowerSettings, PowerSettingsView, ServiceQuestion, SuperpowerStatus } from '@openkumi/shared'
 import crypto from 'node:crypto'
 import * as accounts from './accounts.ts'
@@ -16,6 +17,7 @@ import * as google from './google/account.ts'
 import * as gcal from './google/calendar.ts'
 import { type Answer, Asks, type At, type Earlier, call, withAnswer } from './google/call.ts'
 import * as gmail from './google/mail.ts'
+import * as gsc from './google/search-console.ts'
 import type { ServiceTool } from './mcp.ts'
 import { actionsOf, builtinOf, enabledSuperpowers, forgetSettings, powerSettings, savePowerSettings, superpowerName } from './superpowers.ts'
 
@@ -154,6 +156,8 @@ export function toolsFor(botId: string, id: string, report: (status: SuperpowerS
     const account = accounts.accountOf(botId, id)
     if (!account) throw new Error('There is no account for this superpower. The user activates it again, under Superpowers in your settings.')
     const setup = { ...at, botName: bot?.name ?? 'The bot', account, settings: powerSettings(botId, id), report }
+    // Search Console's tools are OpenKumi's own, over Google's web API, and Google asks its owner nothing there.
+    if (b.kind === 'search-console') return gsc.tools(setup)
     return (b.kind === 'calendar' ? gcal.tools(setup) : gmail.tools(setup)).map((tool) => asking(botId, id, account, tool))
   }
   const { account, password } = accounts.credentials(botId, id)
@@ -172,7 +176,7 @@ export async function status(botId: string, id: string): Promise<SuperpowerStatu
   }
   try {
     const at = googleAt(botId, id)
-    if (at) await (b.kind === 'calendar' ? gcal.check(at) : gmail.check(at))
+    if (at) await (b.kind === 'calendar' ? gcal.check(at) : b.kind === 'search-console' ? gsc.check(at) : gmail.check(at))
     else if (b.kind === 'calendar') await calendar.check((b as { url: string }).url, creds.account, creds.password)
     else await mail.check(creds.account, creds.password)
     return { state: 'connected', tools: toolsFor(botId, id, () => {}).length, signedIn: true }
@@ -193,6 +197,8 @@ export async function view(botId: string, id: string, fresh = false): Promise<Po
     if (accounts.accountOf(botId, id) === account) savePowerSettings(botId, id, merge(powerSettings(botId, id)))
   }
   const settings = powerSettings(botId, id)
+  // Search Console has nothing of anyone else's in it, and Google asks nothing about reading it.
+  if (b && 'google' in b && b.kind === 'search-console') return { settings, account }
   if (b && 'google' in b) return { settings, account, reading: { until: account ? google.allowedUntil(botId, id, b.kind === 'calendar' ? gcal.READS : gmail.READS) : null } }
   return { settings, account, ...(b?.kind === 'mail' ? { sendsAs: mail.sendsAs(account ?? '', settings) } : {}) }
 }
@@ -209,6 +215,10 @@ async function lookAgain(botId: string, id: string, account: string, password: s
   if (at && b.kind === 'calendar') {
     const found = await gcal.calendarsOf(at)
     return (settings) => gcal.withCalendars(settings, found)
+  }
+  if (at && b.kind === 'search-console') {
+    const found = await gsc.sitesOf(at)
+    return (settings) => gsc.withSites(settings, found)
   }
   if (at) {
     const found = await gmail.lookAt(at)
@@ -289,7 +299,11 @@ interface Asking {
 /** The questions put to an owner this way that wait for an answer, by a name only the app asking has. */
 const askings = new Map<string, Asking>()
 
-const stepsOf = (id: string) => (builtinOf(id)?.kind === 'calendar' ? gcal.permissionSteps : gmail.permissionSteps)
+function stepsOf(id: string) {
+  const kind = builtinOf(id)?.kind
+  // Search Console has no such questions.
+  return kind === 'calendar' ? gcal.permissionSteps : kind === 'mail' ? gmail.permissionSteps : []
+}
 
 /** Goes through a superpower's reading steps from `from` on, until Google asks about one or all are done. */
 async function readOn(botId: string, id: string, from: number, before: unknown, answer?: Answer): Promise<{ question?: ServiceQuestion; token?: string; done?: true }> {
@@ -365,7 +379,8 @@ export function changeSettings(botId: string, id: string, patch: Record<string, 
   const b = builtinOf(id)
   const rest = Object.fromEntries(Object.entries(patch).filter(([key]) => key !== 'actions'))
   if (Object.keys(rest).length) {
-    if (!b) throw new Error(`${superpowerName(id)} has only its actions to set.`)
+    // The sites a Search Console account has are what Google says they are: there is nothing to choose.
+    if (!b || b.kind === 'search-console') throw new Error(`${superpowerName(id)} has only its actions to set.`)
     const botName = getBot(botId)?.name ?? 'The bot'
     const account = accounts.accountOf(botId, id) ?? ''
     Object.assign(next, b.kind === 'calendar' ? calendar.changed(now, rest, bool) : 'google' in b ? gmail.changed(now, rest, bool, account, botName) : mail.changed(now, rest, bool, account, botName))

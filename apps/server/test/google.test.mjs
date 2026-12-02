@@ -752,3 +752,174 @@ test('a sign-in Google no longer takes is said plainly, signing in again keeps t
   }
   assert.doesNotMatch(await told('!tools'), /mcp__gmail__|mcp__google-calendar__/)
 })
+
+test('Google Search Console: one sign-in for read-only access, the account’s sites to see, and figures, pages and sitemaps for the bot', async () => {
+  const id = 'google-search-console'
+  const power = (await api('GET', '/api/superpowers')).find((p) => p.id === id)
+  assert.deepEqual([power.builtin, power.signIn, power.service, power.password, power.actions], ['search-console', true, 'searchconsole.googleapis.com', null, []])
+  assert.equal(power.signInWith.name, 'Google')
+
+  // Search Console's days are California's; its figures are final up to three days ago.
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+  const day = (n) => new Date(Date.parse(`${today}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10)
+  // As Google's answers write the access (siteOwner); one as its reference does (SITE_UNVERIFIED_USER).
+  google.state.sites = [
+    { siteUrl: 'https://openkumi.ai/blog/', permissionLevel: 'siteFullUser' },
+    { siteUrl: 'https://old.example/', permissionLevel: 'SITE_UNVERIFIED_USER' },
+    { siteUrl: 'sc-domain:openkumi.ai', permissionLevel: 'siteOwner' },
+  ]
+  google.state.incompleteFrom = day(-2)
+  for (let n = -60; n <= 0; n++) {
+    google.state.searches.push(
+      { site: 'sc-domain:openkumi.ai', date: day(n), query: 'openkumi', page: 'https://openkumi.ai/', country: 'usa', device: 'DESKTOP', branded: 'BRANDED', clicks: 10, impressions: 40, position: 1 },
+      { site: 'sc-domain:openkumi.ai', date: day(n), query: 'personal ai bots', page: 'https://openkumi.ai/features', country: 'deu', device: 'MOBILE', branded: 'NON_BRANDED', clicks: 1, impressions: 60, position: 12 },
+    )
+  }
+  google.state.searches.push({ site: 'sc-domain:openkumi.ai', type: 'DISCOVER', date: day(-4), page: 'https://openkumi.ai/blog/post', country: 'usa', device: 'MOBILE', clicks: 30, impressions: 900, position: 0 })
+  for (let n = 1; n <= 300; n++) google.state.searches.push({ site: 'https://openkumi.ai/blog/', date: day(-5), query: `question ${n}`, page: 'https://openkumi.ai/blog/post', country: 'usa', device: 'MOBILE', branded: 'NON_BRANDED', clicks: n, impressions: 10 * n, position: 5 })
+
+  // The sign-in asks Google for Search Console's read-only access, and nothing else.
+  const page = await startSignIn(id)
+  assert.deepEqual(page.searchParams.get('scope').split(' '), ['openid', 'email', 'https://www.googleapis.com/auth/webmasters.readonly'])
+  await api('DELETE', `/api/bots/${bot.id}/superpowers/${id}/login`)
+  await signIn(id)
+
+  // Signed in: the account's sites are there to see, whole domains first, before it is active. There is nothing to choose,
+  // and Google asks nothing about reading.
+  const view = await settingsOf(id)
+  assert.equal(view.account, ACCOUNT)
+  assert.equal(view.reading, undefined)
+  assert.deepEqual(view.settings, {
+    actions: {},
+    sites: [
+      { url: 'sc-domain:openkumi.ai', access: 'owner' },
+      { url: 'https://old.example/', access: 'unverified' },
+      { url: 'https://openkumi.ai/blog/', access: 'full' },
+    ],
+  })
+  assert.match((await call('PATCH', `/api/bots/${bot.id}/superpowers/${id}/settings`, { sites: [] })).json.error, /has only its actions to set/)
+  assert.deepEqual(await api('POST', `/api/bots/${bot.id}/superpowers/${id}/reading`), { done: true })
+  await api('PUT', `/api/bots/${bot.id}/superpowers/${id}`, { on: true })
+  const tools = (await told('!tools')).match(/mcp__google-search-console__\w+/g)
+  assert.deepEqual([...new Set(tools)].sort(), ['inspect_page', 'search_performance', 'sitemaps', 'sites'].map((t) => `mcp__google-search-console__${t}`))
+
+  assert.equal(
+    await tool('mcp__google-search-console__sites', {}),
+    [
+      `Sites of ${ACCOUNT} in Search Console:`,
+      '- sc-domain:openkumi.ai (owner)',
+      '- https://old.example/ (not verified: Google shows nothing of it until the user verifies it in Search Console)',
+      '- https://openkumi.ai/blog/ (full user)',
+    ].join('\n'),
+  )
+
+  // Without dates: the 28 days up to the last full day, found out from Google, with the totals.
+  let from = google.state.rest.length
+  let said = await tool('mcp__google-search-console__search_performance', { site: 'openkumi.ai' })
+  assert.equal(said, [`sc-domain:openkumi.ai, web search, ${day(-27 - 3)} to ${day(-3)} (28 days).`, 'In total: 308 clicks, 2,800 impressions, click-through rate 11.0%, average position 7.6.'].join('\n'))
+  const asked = google.state.rest.slice(from).map((r) => r.body)
+  assert.deepEqual(asked[0], { startDate: day(-10), endDate: today, dimensions: ['DATE'], type: 'WEB', dataState: 'ALL', rowLimit: 20 })
+  assert.deepEqual(asked[1], { startDate: day(-30), endDate: day(-3), type: 'WEB', dataState: 'FINAL', dimensions: [], rowLimit: 50, startRow: 0 })
+  // The last full day is remembered for an hour.
+  from = google.state.rest.length
+  said = await tool('mcp__google-search-console__search_performance', { site: 'sc-domain:openkumi.ai', dimensions: ['query'], startDate: day(-9), endDate: day(-3) })
+  assert.equal(google.state.rest.length - from, 2, 'the rows, and the totals beside them')
+  assert.equal(
+    said,
+    [
+      `sc-domain:openkumi.ai, web search, ${day(-9)} to ${day(-3)} (7 days), by query.`,
+      'In total: 77 clicks, 700 impressions, click-through rate 11.0%, average position 7.6.',
+      '',
+      'query | clicks | impressions | ctr | position',
+      'openkumi | 70 | 280 | 25.0% | 1.0',
+      'personal ai bots | 7 | 420 | 1.7% | 12.0',
+    ].join('\n'),
+  )
+  // Filtered, and with the last days that are not complete yet.
+  said = await tool('mcp__google-search-console__search_performance', { site: 'https://openkumi.ai/features', dimensions: ['date', 'device'], filters: [{ dimension: 'brandedClassification', expression: 'NON_BRANDED' }], startDate: day(-1), fresh: true })
+  assert.match(said, new RegExp(`^sc-domain:openkumi\\.ai, web search, ${day(-1)} to ${today} \\(2 days, with the last days still incomplete\\), by date and device, filtered\\.\\nIn total: 2 clicks, 120 impressions`))
+  assert.match(said, new RegExp(`Figures from ${day(-2)} on are not complete yet\\.`))
+  assert.match(said, new RegExp(`\\n${day(-1)} \\| MOBILE \\| 1 \\| 60 \\| 1\\.7% \\| 12\\.0\\n${today} \\| MOBILE \\| 1 \\| 60 \\| 1\\.7% \\| 12\\.0$`))
+  assert.deepEqual(google.state.rest.at(-1).body.dimensionFilterGroups, [{ groupType: 'AND', filters: [{ dimension: 'BRANDED_CLASSIFICATION', operator: 'EQUALS', expression: 'NON_BRANDED' }] }])
+
+  // Rows by page have totals counted by page, as Google counts the rows. Discover has no position, and none is made up.
+  said = await tool('mcp__google-search-console__search_performance', { site: 'openkumi.ai', dimensions: ['page'], type: 'discover' })
+  const [rowsAsked, totalsAsked] = [google.state.rest.slice(-2).find((r) => r.body.dimensions), google.state.rest.slice(-2).find((r) => !r.body.dimensions)]
+  assert.deepEqual([rowsAsked.body.dimensions, rowsAsked.body.aggregationType, totalsAsked.body.aggregationType], [['PAGE'], undefined, 'BY_PAGE'])
+  assert.match(said, /, Discover, .+, by page\.\nIn total, counted by page: 30 clicks, 900 impressions, click-through rate 3\.3%, average position n\/a\.\n\npage \| clicks \| impressions \| ctr \| position\nhttps:\/\/openkumi\.ai\/blog\/post \| 30 \| 900 \| 3\.3% \| n\/a$/)
+
+  // A page deeper in a site is the site around it; more than 200 rows go to a file, and the bot is shown the first 50.
+  said = await tool('mcp__google-search-console__search_performance', { site: 'https://openkumi.ai/blog/post', dimensions: ['query'], startDate: day(-5), endDate: day(-5), rows: 1000 })
+  const [, file] = /saved in full to (files\/inbox\/.+?\.csv) \(the/.exec(said) ?? []
+  assert.ok(file, said.slice(0, 600))
+  assert.match(said, /^https:\/\/openkumi\.ai\/blog\/, web search/)
+  assert.match(said, /300 rows, saved in full to files\/inbox\/search-console openkumi\.ai-blog .+ by query\.csv/)
+  assert.equal(said.split('\n').filter((l) => /^question \d+ \|/.test(l)).length, 50)
+  assert.match(said, /\nquestion 300 \| 300 \| 3,000 \| 10\.0% \| 5\.0\n/)
+  const csv = fs.readFileSync(path.join(dataOf(home), 'bots', bot.id, 'workspace', file), 'utf8').trim().split('\n')
+  assert.deepEqual([csv.length, csv[0], csv[1]], [301, 'query,clicks,impressions,ctr,position', 'question 300,300,3000,0.1,5'])
+
+  // What is not the account's, or not verified, Google shows nothing of: said plainly, with what there is.
+  assert.match(await tool('mcp__google-search-console__search_performance', { site: 'elsewhere.example' }), /“elsewhere\.example” is not a site the user’s account \(owner@gmail\.com\) has in Search Console\. It has: sc-domain:openkumi\.ai, https:\/\/old\.example\/, https:\/\/openkumi\.ai\/blog\//)
+  assert.match(await tool('mcp__google-search-console__sitemaps', { site: 'https://old.example/' }), /is not verified for https:\/\/old\.example\/ in Search Console/)
+  assert.match(await tool('mcp__google-search-console__search_performance', { site: 'openkumi.ai', dimensions: ['queries'] }), /“queries” is not something to group by/)
+  // An answer that comes cut short is said to be one, and is not taken for an account with no sites.
+  google.state.cutShort = true
+  assert.match(await tool('mcp__google-search-console__sites', {}), /Google Search Console answered with something that is not an answer/)
+  assert.equal((await settingsOf(id)).settings.sites.length, 3)
+  // A site added at Google since is found when the bot names it, and shown to the owner from then on. Its only visit was
+  // eight days ago: the 28 days still end on the last day Google's figures are final, not on that visit.
+  google.state.sites.push({ siteUrl: 'sc-domain:example.org', permissionLevel: 'siteOwner' })
+  google.state.searches.push({ site: 'sc-domain:example.org', date: day(-8), query: 'example', page: 'https://example.org/', country: 'usa', device: 'DESKTOP', clicks: 1, impressions: 3, position: 2 })
+  assert.equal(
+    await tool('mcp__google-search-console__search_performance', { site: 'example.org' }),
+    [`sc-domain:example.org, web search, ${day(-30)} to ${day(-3)} (28 days).`, 'In total: 1 clicks, 3 impressions, click-through rate 33.3%, average position 2.0.'].join('\n'),
+  )
+  assert.deepEqual((await settingsOf(id)).settings.sites.map((s) => s.url), ['sc-domain:example.org', 'sc-domain:openkumi.ai', 'https://old.example/', 'https://openkumi.ai/blog/'])
+
+  // A page: whether Google has it, and why not.
+  google.state.inspections['https://openkumi.ai/features'] = {
+    inspectionResultLink: 'https://search.google.com/search-console/inspect?resource_id=sc-domain:openkumi.ai&id=x',
+    indexStatusResult: { verdict: 'NEUTRAL', coverageState: 'Crawled - currently not indexed', robotsTxtState: 'ALLOWED', indexingState: 'INDEXING_ALLOWED', lastCrawlTime: `${day(-4)}T08:00:00Z`, pageFetchState: 'SUCCESSFUL', crawledAs: 'MOBILE', userCanonical: 'https://openkumi.ai/features', sitemap: ['https://openkumi.ai/sitemap.xml'], referringUrls: ['https://openkumi.ai/'] },
+    richResultsResult: { verdict: 'PASS', detectedItems: [{ richResultType: 'Breadcrumbs', items: [{ name: 'x', issues: [{ issueMessage: 'Missing field "item"', severity: 'WARNING' }] }] }] },
+  }
+  assert.equal(
+    await tool('mcp__google-search-console__inspect_page', { url: 'https://openkumi.ai/features' }),
+    [
+      'https://openkumi.ai/features (in sc-domain:openkumi.ai):',
+      '- In Google’s index: no (left out, not an error) (Crawled - currently not indexed).',
+      `- Last crawled: ${day(-4)}, as mobile; fetching it: successful.`,
+      '- robots.txt: allowed; indexing: indexing allowed.',
+      '- Canonical: the page says https://openkumi.ai/features; Google chose none (not indexed).',
+      '- Listed in sitemaps: https://openkumi.ai/sitemap.xml.',
+      '- Linked from (some): https://openkumi.ai/.',
+      '- Rich results: yes: Breadcrumbs (warning: Missing field "item").',
+      '- In Search Console: https://search.google.com/search-console/inspect?resource_id=sc-domain:openkumi.ai&id=x',
+    ].join('\n'),
+  )
+  assert.deepEqual(google.state.rest.at(-1).body, { inspectionUrl: 'https://openkumi.ai/features', siteUrl: 'sc-domain:openkumi.ai' })
+  assert.match(await tool('mcp__google-search-console__inspect_page', { url: 'openkumi.ai/features' }), /Give the page’s full address/)
+
+  // The sitemaps Google read.
+  assert.match(await tool('mcp__google-search-console__sitemaps', { site: 'openkumi.ai' }), /Google knows no sitemaps for sc-domain:openkumi\.ai/)
+  google.state.sitemaps['sc-domain:openkumi.ai'] = [
+    { path: 'https://openkumi.ai/sitemap.xml', lastSubmitted: `${day(-30)}T10:00:00Z`, lastDownloaded: `${day(-2)}T10:00:00Z`, isPending: false, isSitemapsIndex: false, errors: '0', warnings: '1', contents: [{ type: 'web', submitted: '1240' }] },
+  ]
+  assert.equal(
+    await tool('mcp__google-search-console__sitemaps', { site: 'openkumi.ai' }),
+    ['Sitemaps of sc-domain:openkumi.ai:', `- https://openkumi.ai/sitemap.xml: submitted ${day(-30)}, last read ${day(-2)}; 0 errors, 1 warnings; lists 1,240 web.`].join('\n'),
+  )
+
+  // The owner took OpenKumi's access away at Google: said plainly, and the superpower asks to be signed in again.
+  google.state.revoked = true
+  assert.match(await tool('mcp__google-search-console__sites', {}), /Google Search Console is not signed in any more\. The user signs you in again/)
+  assert.equal((await api('GET', '/api/state')).superpowerStatus[bot.id][id].state, 'needs-login')
+  google.state.revoked = false
+  await signIn(id)
+  assert.match(await tool('mcp__google-search-console__sites', {}), /sc-domain:openkumi\.ai \(owner\)/)
+
+  // Deactivated, the account and what was found go.
+  await api('PUT', `/api/bots/${bot.id}/superpowers/${id}`, { on: false })
+  assert.deepEqual([(await settingsOf(id)).account, (await settingsOf(id)).settings.sites], [null, undefined])
+  assert.doesNotMatch(await told('!tools'), /mcp__google-search-console__/)
+})

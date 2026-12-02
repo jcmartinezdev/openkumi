@@ -1,0 +1,17 @@
+{
+  "name": "Google Search Console",
+  "categories": ["Marketing", "Work"],
+  "tagline": "See how your sites do on Google: searches, clicks, rankings, and what is not indexed.",
+  "summary": "Read the user's Google Search Console, for the sites their Google Account has there: how each does in Google Search (clicks, impressions, click-through rate and position, by search, page, country, device or day), whether Google has a page in its index and why not, and the sitemaps Google read. Read only: it changes nothing in Search Console.",
+  "can": [
+    "Tell you which searches bring people to your site, and how that changed",
+    "Find out why a page is not on Google, and when Google last looked at it",
+    "Check your sitemaps, and compare your pages and countries over any months"
+  ],
+  "builtin": {
+    "kind": "search-console",
+    "google": "https://searchconsole.googleapis.com/",
+    "scopes": ["https://www.googleapis.com/auth/webmasters.readonly"]
+  },
+  "site": "https://search.google.com/search-console"
+}
