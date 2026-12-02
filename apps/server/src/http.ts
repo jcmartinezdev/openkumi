@@ -554,6 +554,8 @@ route('POST', '/api/threads/:id/reactions', ([id], body) => {
 // The owner answers something a bot waits for their yes to: "allow", "draft" (a mail kept as a draft instead) or "decline".
 route('POST', '/api/threads/:id/approvals/:approval', ([id, approval], body) => approvals.answer(needThread(id).id, approval, body ?? {}).catch((e) => fail(409, e.message)))
 route('POST', '/api/threads/:id/stop', ([id]) => agent.stop(needThread(id).id))
+// The owner hides a subagent or run that is done from the tray at the foot of the conversation (Thread.settled).
+route('POST', '/api/threads/:id/settle', ([id]) => agent.settle(needThread(id).id))
 route('DELETE', '/api/threads/:id', ([id]) => {
   agent.stop(needThread(id).id)
   db.deleteThread(id)

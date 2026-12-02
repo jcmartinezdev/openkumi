@@ -22,6 +22,7 @@
     "./secrets": "./src/secrets.ts",
     "./queue": "./src/queue.ts",
     "./reports": "./src/reports.ts",
+    "./subagents": "./src/subagents.ts",
     "./mascot": "./src/mascot.ts",
     "./browser": "./src/browser.ts",
     "./attachments": "./src/attachments.ts",

@@ -21,7 +21,8 @@ import { type Report, parseReport, reportWord } from '@openkumi/client/reports'
 import { type SecretAsk, answerSecret, declineSecret, isSecretAsk, secretAsk } from '@openkumi/client/secrets'
 import { describe } from '@openkumi/client/steps'
 import { useSync } from '@openkumi/client/sync'
-import { api, loadOlder, loadThread, mainThread, openThread, recentSubagents, useStore } from '@openkumi/client/store'
+import { api, loadOlder, loadThread, mainThread, openThread, useStore } from '@openkumi/client/store'
+import { type Spawned, spawnedBy, trayOf, waitingFor } from '@openkumi/client/subagents'
 import { SentFiles, Tray, chooseFiles } from '../../src/Attachments'
 import { Glyph } from '../../src/icons'
 import { FileLinks, Markdown, copy } from '../../src/Markdown'
@@ -39,6 +40,7 @@ import { ScreenTitle } from '../../src/ScreenTitle'
 import { PILL_ROOM, SyncNote } from '../../src/SyncNote'
 import { type Theme, useTheme } from '../../src/theme'
 import { Bobbing, BotHead, Mascot } from '../../src/Mascot'
+import { InTray, SubagentLine, SubagentTray } from '../../src/Subagents'
 
 /** Whether this screen is the one in front, in an app that is open: what is on it is then being looked at. */
 function useInFront(): boolean {
@@ -55,8 +57,8 @@ function useInFront(): boolean {
 type Row =
   /** `id` is the message's, and `reaction` the emoji on it: the owner's on a reply of the bot's, the bot's on what the owner said. */
   | { key: string; kind: 'user' | 'bot' | 'notice'; text: string; error?: boolean; attachments?: Attachment[]; threadId?: string; onCall?: boolean; id?: number; reaction?: string }
-  /** What the bot did between two messages, folded into one line. */
-  | { key: string; kind: 'steps'; steps: string[] }
+  /** What the bot did between two messages, folded into one line, and the subagents it started then. */
+  | { key: string; kind: 'steps'; steps: string[]; spawned: Spawned[] }
   | { key: string; kind: 'page'; title: string; html: string; height: number }
   /** Files the bot showed its owner (show_files), kept by the conversation `threadId`. */
   | { key: string; kind: 'shown'; attachments: Attachment[]; threadId: string }
@@ -89,10 +91,11 @@ function rows(items: Item[], running: boolean): Row[] {
   // What stands on each message: the owner's emoji on the bot's replies, the bot's on what the owner said.
   const reactions = reactionsOf(items)
   const out: Row[] = []
-  const step = (key: string, text: string) => {
+  const step = (key: string, text: string, spawned?: Spawned | null) => {
     const last = out.at(-1)
     if (last?.kind === 'steps') last.steps.push(text)
-    else out.push({ key, kind: 'steps', steps: [text] })
+    else out.push({ key, kind: 'steps', steps: [text], spawned: [] })
+    if (spawned) (out.at(-1) as Row & { kind: 'steps' }).spawned.push(spawned)
   }
   for (const item of items) {
     const d = item.data
@@ -115,7 +118,7 @@ function rows(items: Item[], running: boolean): Row[] {
     // A bot asking for a secret is answered in a card; one that could not be asked is a step like any that failed.
     else if (d.type === 'function_call' && isSecretAsk(d.name) && !failed.has(d.call_id)) out.push({ key, kind: 'secret', ask: secretAsk(d, outputs.get(d.call_id), running) })
     // A page stands for the call that showed it, files for the call that showed them, a message to another bot for the call that sent it, and an emoji on the owner's message for the call that put it there; the call is only listed when it failed.
-    else if (d.type === 'function_call' && ((d.name !== 'show_page' && d.name !== 'show_files' && d.name !== 'message_bot' && d.name !== 'react') || failed.has(d.call_id))) step(key, describe(d))
+    else if (d.type === 'function_call' && ((d.name !== 'show_page' && d.name !== 'show_files' && d.name !== 'message_bot' && d.name !== 'react') || failed.has(d.call_id))) step(key, describe(d), spawnedBy(d, outputs.get(d.call_id)))
     else if (d.type === 'web_search_call') step(key, 'Search the web')
     else if (d.type === 'page') out.push({ key, kind: 'page', title: d.title, html: d.html, height: d.height })
     else if (d.type === 'shown') out.push({ key, kind: 'shown', attachments: d.attachments, threadId: item.threadId })
@@ -144,6 +147,11 @@ function Steps({ steps, theme }: { steps: string[]; theme: Theme }) {
       {open && steps.map((text, i) => <Text key={i} style={[styles.step, styles.inner, { color: theme.muted, borderLeftColor: theme.border }]} numberOfLines={2}>{text}</Text>)}
     </Pressable>
   )
+}
+
+/** The subagents a turn started, as a line of their own once they are out of the tray. */
+function TurnSubagents({ spawned, theme }: { spawned: Spawned[]; theme: Theme }) {
+  return <SubagentLine spawned={spawned} theme={theme} open={useContext(OpenRun)} />
 }
 
 /** What the bot of the conversation is called, for the lines that name it. */
@@ -472,7 +480,15 @@ const Line = memo(function Line({ row, theme, scale }: { row: Row; theme: Theme;
       </View>
     )
   }
-  if (row.kind === 'steps') return <Steps steps={row.steps} theme={theme} />
+  if (row.kind === 'steps') {
+    if (!row.spawned.length) return <Steps steps={row.steps} theme={theme} />
+    return (
+      <View>
+        <Steps steps={row.steps} theme={theme} />
+        <TurnSubagents spawned={row.spawned} theme={theme} />
+      </View>
+    )
+  }
   if (row.kind === 'page') return <PageView title={row.title} html={row.html} height={row.height} />
   if (row.kind === 'shown') return <Shown row={row} />
   if (row.kind === 'report') return <ReportCard row={row} theme={theme} scale={scale} />
@@ -591,9 +607,10 @@ export default function Chat() {
     [threads],
   )
   const running = thread?.status === 'running'
-  // A run whose report is in the conversation is opened from there, so it leaves the strip.
-  const reported = useMemo(() => new Set(shown.flatMap((row) => (row.kind === 'report' && row.report.run ? [row.report.run] : []))), [shown])
-  const subagents = thread ? recentSubagents(threads, thread).filter((t) => t.kind !== 'automation' || !reported.has(t.id)) : []
+  // The subagents and runs at work beneath it, or done and not taken in yet; a turn's line waits until its own are out of here.
+  const tray = thread ? trayOf(threads, thread) : []
+  const trayKey = tray.map((t) => t.id).join()
+  const inTray = useMemo(() => new Set(trayKey ? trayKey.split(',') : []), [trayKey])
   const openRun = useMemo(() => (runId: string) => router.push({ pathname: '/chat/[id]', params: { id: runId } }), [router])
 
   // A reply's link to one of the bot's files: a page opens as one, Markdown and other text are shown as they are.
@@ -658,19 +675,8 @@ export default function Chat() {
   const tail = (
     <View style={{ paddingBottom: 12 }}>
       {!!partial?.text && <View style={styles.bot}><Markdown text={partial.text} live /></View>}
-      {running && !partial?.text && <View style={styles.working}>{bot ? <Bobbing><BotHead bot={bot} size={24} sign={false} /></Bobbing> : <ActivityIndicator size="small" color={theme.muted} />}<Text style={{ color: theme.muted, fontSize: 14 }}>Working</Text></View>}
+      {running && !partial?.text && <View style={styles.working}>{bot ? <Bobbing><BotHead bot={bot} size={24} sign={false} /></Bobbing> : <ActivityIndicator size="small" color={theme.muted} />}<Text style={{ color: theme.muted, fontSize: 14 }}>{(thread && items && waitingFor(items, threads, thread)) || 'Working'}</Text></View>}
       {thread && bot && <Waiting thread={thread} bot={bot} theme={theme} onError={setError} />}
-      {subagents.length > 0 && (
-        <View style={styles.chips}>
-          {subagents.map((t) => (
-            <Pressable key={t.id} accessibilityRole="button" style={[styles.chip, { borderColor: theme.border }]} onPress={() => router.push({ pathname: '/chat/[id]', params: { id: t.id } })}>
-              {t.status === 'running' && <ActivityIndicator size="small" color={theme.run} />}
-              {t.kind === 'automation' && <Glyph name="clock" size={14} color={theme.muted} />}
-              <Text style={{ color: theme.text, fontSize: 13 }} numberOfLines={1}>{t.title}</Text>
-            </Pressable>
-          ))}
-        </View>
-      )}
       {!!error && <Text accessibilityRole="alert" style={[styles.notice, { color: theme.err }]}>{error}</Text>}
     </View>
   )
@@ -708,6 +714,7 @@ export default function Chat() {
         <ShowText.Provider value={showText}>
         <OpenOtherEnd.Provider value={otherEnd}>
         <OpenRun.Provider value={openRun}>
+        <InTray.Provider value={inTray}>
         <BotName.Provider value={bot?.name ?? 'the bot'}>
         <Reacting.Provider value={reacting}>
         <LegendList
@@ -741,6 +748,7 @@ export default function Chat() {
         />
         </Reacting.Provider>
         </BotName.Provider>
+        </InTray.Provider>
         </OpenRun.Provider>
         </OpenOtherEnd.Provider>
         </ShowText.Provider>
@@ -780,6 +788,8 @@ export default function Chat() {
             </Pressable>
           </View>
         )}
+        {/* The subagents at work beneath it, or done and not taken in yet. */}
+        <SubagentTray list={tray} theme={theme} scale={scale} keyboard={keyboard} open={openRun} onError={setError} />
         <View style={[styles.composer, { backgroundColor: theme.raised, borderColor: theme.border }]}>
           <Tray files={files} remove={(file) => removeFile(id, file)} />
           <TextInput
@@ -864,7 +874,6 @@ const styles = StyleSheet.create({
   secretButtons: { flexDirection: 'row', gap: 8, marginTop: 2 },
   onCall: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   working: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingVertical: 6 },
   between: { maxWidth: '86%', marginVertical: 6, paddingHorizontal: 14, paddingTop: 8, paddingBottom: 10, borderWidth: StyleSheet.hairlineWidth, borderRadius: 16 },
   betweenWords: { gap: 3 },
   eyebrow: { fontSize: 11, fontWeight: '600', letterSpacing: 0.5, textTransform: 'uppercase' },
@@ -873,7 +882,6 @@ const styles = StyleSheet.create({
   waitingCard: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 12, paddingRight: 8, paddingVertical: 8, borderRadius: 12 },
   pill: { height: 30, paddingHorizontal: 12, borderWidth: StyleSheet.hairlineWidth, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   takeBack: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '100%', height: 32, paddingHorizontal: 12, borderWidth: 1, borderRadius: 16 },
   dock: { paddingHorizontal: 10, paddingTop: 6 },
   needsYou: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8, paddingVertical: 8, paddingLeft: 12, paddingRight: 8, borderRadius: 14 },
   composer: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 26 },

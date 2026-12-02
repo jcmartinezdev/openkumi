@@ -2206,16 +2206,23 @@ test('subagent: result is pushed to the parent when it finishes', async () => {
   const child = threads.find((t) => t.parentId === id)
   assert.equal(child.kind, 'subagent')
   assert.equal(child.reported, true)
+  assert.deepEqual([child.stopped, child.settled], [false, true], 'done, and taken in by the turn that answered its report')
 })
 
 test('subagent: wait_subagents blocks and returns the report without a duplicate notification', async () => {
   const id = await fresh()
   await api('POST', `/api/threads/${id}/messages`, { text: '!tool spawn_subagent {"name":"Slow","task":"!slow work"}' })
   await new Promise((r) => setTimeout(r, 300))
+  // At work, it is not taken in, however long the conversation's turns are.
+  const slow = (await api('GET', '/api/state')).threads.find((t) => t.parentId === id)
+  assert.deepEqual([slow.status, slow.settled], ['running', false])
   const items = await say(id, '!tool wait_subagents {}')
   assert.match(lastText(items), /Subagent "Slow".*completed\nEcho: !slow work/)
   await new Promise((r) => setTimeout(r, 300))
   assert.ok(!(await settle(id)).some((d) => d.source === 'subagent'))
+  // The turn that waited for it is over: what it came to was taken in.
+  const done = (await api('GET', '/api/state')).threads.find((t) => t.parentId === id)
+  assert.deepEqual([done.status, done.stopped, done.settled], ['idle', false, true])
 })
 
 test('automations: one the owner makes runs in the background beneath the conversation, and the bot passes the result on', async () => {
@@ -2574,6 +2581,14 @@ test('stop cancels a running thread and its subagents', async () => {
   const child = threads.find((t) => t.parentId === id)
   assert.equal(child.status, 'idle')
   assert.ok(!(await settle(id)).some((d) => d.source === 'subagent'), 'a stopped parent is not woken by its children')
+  // Both say they were stopped, which the apps show; the owner can then put the child out of sight.
+  const stopped = (await api('GET', '/api/state')).threads
+  assert.deepEqual([stopped.find((t) => t.id === id).stopped, stopped.find((t) => t.id === child.id).stopped], [true, true])
+  await api('POST', `/api/threads/${child.id}/settle`)
+  assert.equal((await api('GET', '/api/state')).threads.find((t) => t.id === child.id).settled, true)
+  // A thread at work again is no longer stopped.
+  await say(id, 'and again')
+  assert.equal((await api('GET', '/api/state')).threads.find((t) => t.id === id).stopped, false)
 })
 
 test('a reply stopped part-way is kept as it stood, and the bot sees it next time', async () => {

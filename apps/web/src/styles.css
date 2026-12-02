@@ -762,6 +762,25 @@ button.chip { padding: 0 10px; }
 .chip button { height: 24px; border: none; border-radius: 99px; font-size: 12px; font-weight: 400; color: inherit; }
 .chip-main { padding: 0 10px; max-width: 200px; min-width: 0; }
 .chip-title { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* A subagent's chip: what is at work or failed reads in full, what is over is quieter. */
+.chip.sub .chip-main { display: inline-flex; align-items: center; gap: 6px; }
+.chip.sub.running, .chip.sub.failed { color: var(--text); }
+.chip.sub.failed { border-color: color-mix(in srgb, var(--err) 40%, transparent); }
+.chip-hide { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 10px; border: 1px solid var(--border); border-radius: 99px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 400; }
+.chip-hide:hover { color: var(--text); background: var(--hover); }
+.spinner.run { border-color: color-mix(in srgb, var(--run) 28%, transparent); border-top-color: var(--run); }
+.sub-mark { width: 14px; height: 14px; flex: none; display: inline-grid; place-items: center; border-radius: 50%; font-size: 10px; font-weight: 800; line-height: 1; }
+.sub-mark.done { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
+.sub-mark.failed { color: var(--err); background: color-mix(in srgb, var(--err) 15%, transparent); }
+.sub-mark.stopped { background: var(--hover); }
+.sub-mark.stopped i { width: 6px; height: 6px; border-radius: 1.5px; background: var(--muted); }
+.run-word { color: var(--run); }
+.bad-word { color: var(--err); }
+/* The subagents a turn started, once they are out of the tray: a row for each under the line. */
+.sub-rows { display: flex; flex-direction: column; margin: 2px 0 6px 6px; padding-left: 15px; border-left: 1px solid var(--border); }
+.sub-row { display: flex; align-items: center; gap: 8px; min-height: 28px; min-width: 0; }
+.sub-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sub-title.strong { color: var(--text); }
 .chip-main:has(+ .chip-x) { padding-right: 4px; }
 .chip-x { width: 22px; padding: 0; margin-right: 1px; }
 

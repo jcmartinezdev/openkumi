@@ -553,6 +553,14 @@ export interface Thread {
    * conversation. Missing from older servers.
    */
   nothingNew?: boolean
+  /** Its latest turn was stopped before it was done. Missing from older servers. */
+  stopped?: boolean
+  /**
+   * Subagents and runs of automations whose work is over: the thread above has finished a turn
+   * since, so what it came to has been taken in, or the owner put it out of sight. Until then the
+   * apps keep it in the tray at the foot of the conversation. Missing from older servers.
+   */
+  settled?: boolean
   /**
    * The messages waiting for the bot in this thread (see Queued) are held back: it was stopped, or
    * failed, while they waited. They go in once the owner writes to it or lets them go.

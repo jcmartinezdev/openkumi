@@ -422,7 +422,8 @@ export function run(threadId: string) {
   if (!thread || !next(thread)) return
   const state: Run = { abort: new AbortController(), partial: { text: '', reasoning: '' }, asked: [], cutShort: false, hurry: new AbortController(), startedAt: Date.now(), steps: 0, used: new Map() }
   running.set(threadId, state)
-  db.updateThread(threadId, { status: 'running' })
+  // New work: whatever it comes to is not taken in yet.
+  db.updateThread(threadId, { status: 'running', stopped: false, settled: false })
   state.done = loop(threadId, state)
 }
 
@@ -506,9 +507,11 @@ async function loop(threadId: string, state: Run) {
       if (broken || closing || !waits) unanswered(id, waits ? 'The bot stopped before it got to that. It waits in the conversation.' : 'The conversation was deleted before the bot got to that.')
     }
     const held = !!stopped && db.queueOf(threadId).length > 0
-    const thread = db.updateThread(threadId, { status, ...(held ? { held } : {}), ...forOwner(threadId, state, broken) })
+    const thread = db.updateThread(threadId, { status, stopped: broken && status !== 'error', ...(held ? { held } : {}), ...forOwner(threadId, state, broken) })
     // What it raised does not hide what waits for the owner's yes.
     if (thread?.approvals?.length) approvals.reflag(threadId)
+    // A turn is over: what its subagents and runs that are done came to has been taken in.
+    if (!closing) for (const child of db.unsettledChildren(threadId)) if (!isRunning(child.id)) settle(child.id)
     if (thread) finished(thread)
   }
 }
@@ -940,6 +943,15 @@ export function resume(thread: Thread): Thread {
     browserFor(thread.botId).handOver(current.id, thread.id)
   }
   return db.updateThread(thread.id, { archivedAt: null })!
+}
+
+/**
+ * A subagent or run whose work is over leaves the tray at the foot of the conversation in the apps
+ * (Thread.settled): the thread above has finished a turn since, or the owner put it out of sight.
+ */
+export function settle(threadId: string) {
+  const thread = db.getThread(threadId)
+  if (thread?.parentId && !thread.settled && !isRunning(thread.id)) db.updateThread(thread.id, { settled: true })
 }
 
 /** Stops a thread and every subagent (and run of an automation) beneath it. */

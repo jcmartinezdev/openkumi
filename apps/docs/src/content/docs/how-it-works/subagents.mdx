@@ -28,8 +28,17 @@ bots](/how-it-works/messages-between-bots/)).
   that wait short.
 - **Looking in.** The bot can list its subagents, read what one has done so far, write to one
   that is still at work, or stop it (`list_subagents`, `read_subagent`, `message_subagent`,
-  `cancel_subagent`). So can you: open one from beneath the conversation to watch it live, write
-  to it, or stop it.
+  `cancel_subagent`). So can you: open one from the tray over the message box to watch it live,
+  write to it, or stop it.
+- **Watching them.** While subagents work, the tray over the message box has a row for each: a
+  spinner and a clock while it works, then a tick when it is done, a red **!** when it failed and a
+  grey square when it was stopped. While the bot waits for them, the line under it says so
+  ("Waiting for 2 subagents").
+- **Afterwards.** Once the bot has finished a turn after a subagent is done, the subagent leaves
+  the tray. The steps that started it keep a line, such as "2 subagents — both done", that unfolds
+  into a row for each. **Hide** clears the ones that are over from the tray at once; one at work
+  stays until it is done. On the iPhone, touch and hold one at work to stop it; on the computer,
+  use its ×.
 - **Stopping.** Stopping a bot stops every subagent beneath it.
 
 <Screenshot name="subagents" alt="Researcher's conversation: three subagent reports, Lisbon, Porto and Seville, each completed with Open, and Researcher's comparison; in the sidebar the three subagents are listed beneath Researcher, and 3 done sits over the message box." caption="Three subagents, one per city, listed beneath Researcher in the sidebar. Each report arrived in the conversation; the last one brought the comparison." />
