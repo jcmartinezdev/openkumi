@@ -140,7 +140,12 @@ car's microphone and loudspeakers. It is in every build since 0.0.9 (Apple allow
   (Swift). A car is often the only screen the app is on, the phone locked in a pocket. So the app is
   started without its window then (`CarSceneDelegate.swift`, and `index.js`, which loads the car's
   part before the screens), and the paired server is kept where a locked phone can read it
-  (`apps/mobile/src/session.ts`).
+  (`apps/mobile/src/session.ts`). Starting the app and reaching the computer take a few seconds,
+  so the car first shows the list it showed last time, kept by the Swift side
+  (`CarPictures.swift`); a bot tapped there is called once the app has started, and the call goes
+  through once the computer answers. The bots' pictures are drawn by the app with Skia
+  (`mascotPicture` in `packages/client/src/mascot.ts`) and the emoji is put on their sign in Swift,
+  since Skia's SVG draws none.
 - **Trying it.** Xcode 27 shows no CarPlay for a simulated iPhone. A real one can be tried on a
   cable with CarPlay Simulator in Xcode's Device Hub (Device → CarPlay Simulator), or in a car.
   What the car would show can also be read from the test of `packages/client/src/car.ts`.

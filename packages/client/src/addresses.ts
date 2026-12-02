@@ -169,17 +169,45 @@ export async function probe(url: string, key: string, serverId?: string): Promis
 }
 
 /**
- * Asks every address at once, and gives the first, in their order, where the server answered, as
- * soon as the ones before it have answered too. `answers` has what was heard up to there.
+ * How long the addresses before one where the server answered are waited for. Away from home, the
+ * home address does not answer at all, and waiting the whole of its patience held every connection
+ * up by seconds (a phone in a car). At home it answers well within this. The connection moves to an
+ * earlier address once it answers (`keep` in store.ts).
  */
-export async function reach(urls: string[], key: string, serverId?: string): Promise<{ found: Probe | null; answers: Probe[] }> {
-  const asked = urls.map((url) => probe(url, key, serverId))
-  const answers: Probe[] = []
-  for (const answer of asked) {
-    answers.push(await answer)
-    if (answers.at(-1)!.answer === 'ok') return { found: answers.at(-1)!, answers }
-  }
-  return { found: null, answers }
+export const HEAD_START = 700
+
+/**
+ * Asks every address at once, and gives the first, in their order, where the server answered, as
+ * soon as the ones before it have answered too, or have had `HEAD_START` to. `answers` has what was
+ * heard up to there.
+ */
+export function reach(urls: string[], key: string, serverId?: string, headStart = HEAD_START): Promise<{ found: Probe | null; answers: Probe[] }> {
+  const heard: (Probe | undefined)[] = urls.map(() => undefined)
+  return new Promise((resolve) => {
+    let late = false
+    let done = false
+    const look = () => {
+      if (done) return
+      const first = heard.findIndex((probe) => !probe || probe.answer === 'ok')
+      const found = first === -1 ? undefined : (heard[first] ?? (late ? heard.slice(first).find((probe) => probe?.answer === 'ok') : undefined))
+      if (first !== -1 && !found) return
+      done = true
+      clearTimeout(timer)
+      const upTo = found ? heard.indexOf(found) + 1 : heard.length
+      resolve({ found: found ?? null, answers: heard.slice(0, upTo).filter((probe): probe is Probe => !!probe) })
+    }
+    const timer = setTimeout(() => {
+      late = true
+      look()
+    }, headStart)
+    urls.forEach((url, i) =>
+      void probe(url, key, serverId).then((answer) => {
+        heard[i] = answer
+        look()
+      }),
+    )
+    if (!urls.length) look()
+  })
 }
 
 /** How a server stands, from what its addresses said. */

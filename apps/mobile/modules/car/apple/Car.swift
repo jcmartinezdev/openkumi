@@ -6,6 +6,10 @@
 // Over the list at most one thing shows at a time: the call or an alert. Putting one up and taking
 // it down take a moment each, and CarPlay refuses a second while the first is on its way, so they
 // are done one after the other, each time towards what the app wants by then.
+//
+// A car's screen is there before the app has started (a phone locked in a pocket) and before it has
+// reached the computer, which takes a few seconds. Meanwhile the car shows the list it showed last
+// (CarPictures.swift), and a bot tapped there is called once the app is up.
 import CarPlay
 import ExpoModulesCore
 import UIKit
@@ -16,8 +20,16 @@ struct CarRow: Record {
   @Field var detail = ""
   /// The name of a picture handed over with `keep`, or none.
   @Field var picture = ""
-  /// Drawn in the picture's place when there is none.
+  /// Put on the picture's sign, or drawn in its place when there is none.
   @Field var emoji = ""
+}
+
+/// Where the emoji goes on a picture: see EmojiSpot.
+struct CarEmoji: Record {
+  @Field var x: Double = 0.5
+  @Field var y: Double = 0.5
+  @Field var size: Double = 0
+  @Field var angle: Double = 0
 }
 
 struct CarCall: Record {
@@ -46,6 +58,10 @@ struct CarScreen: Record {
   @Field var busy = false
   @Field var call: CarCall?
   @Field var alert: CarAlert?
+  /// Nothing is known yet: the list the car showed last stays until there is.
+  @Field var wait = false
+  /// There are no bots to call (no computer, or none on it): the list kept from last time is wrong.
+  @Field var forget = false
 }
 
 @MainActor
@@ -57,12 +73,28 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
 
   private var interface: CPInterfaceController?
   private var list: CPListTemplate?
-  private var wanted = CarScreen()
+  /// Until the app says otherwise: a spinner, unless there is a list from last time.
+  private var wanted: CarScreen = {
+    var screen = CarScreen()
+    screen.busy = true
+    return screen
+  }()
+  /// The app has said what to show since it started. Until then the car shows the list kept from last time.
+  private var answered = false
+  private var kept: KeptList?
+  /// What the list kept for the next car was filled with.
+  private var keptKey: String?
   /// What the list was last filled with, in short: it is only filled again when that differs.
   private var filled: String?
-  private var pictures: [String: UIImage] = [:]
-  /// The same pictures at the sizes the car showed them, by name and size.
+  /// Pictures the list wanted and did not have yet: one that comes fills it again.
+  private var missing: Set<String> = []
+  private var pictures: [String: (image: UIImage, spot: EmojiSpot?)] = [:]
+  /// The same pictures as the car showed them, by name, emoji and size.
   private var sized: [String: UIImage] = [:]
+  /// The app hears what is tapped: it has started and said so (`start`).
+  private var listening = false
+  /// A bot tapped before the app could hear it, and the row's spinner to stop once it has.
+  private var tapped: (id: String, done: () -> Void)?
 
   /// What shows over the list.
   private enum Over: Equatable {
@@ -93,6 +125,10 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
     let list = CPListTemplate(title: "OpenKumi", sections: [])
     self.list = list
     filled = nil
+    if !answered && kept == nil {
+      kept = KeptList.read()
+      keptKey = kept?.key
+    }
     over = .nothing
     settling = false
     refused = nil
@@ -112,6 +148,8 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
     voice = nil
     over = .nothing
     settling = false
+    tapped?.done()
+    tapped = nil
     // The next car starts with the list alone, until the app says what else there is.
     wanted.call = nil
     wanted.alert = nil
@@ -120,63 +158,102 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
 
   // ---- what the app wants shown
 
-  func keep(_ name: String, png: String) {
+  func keep(_ name: String, png: String, emoji spot: CarEmoji?) {
     guard let data = Data(base64Encoded: png), let image = UIImage(data: data) else { return }
-    pictures[name] = image
-    sized = sized.filter { !$0.key.hasPrefix("\(name)@") }
-    filled = nil
-    fill()
+    pictures[name] = (image, spot.map { EmojiSpot(x: $0.x, y: $0.y, size: $0.size, angle: $0.angle) })
+    sized = sized.filter { !$0.key.hasPrefix("\(name)\u{1}") }
+    if missing.contains(name) {
+      filled = nil
+      fill()
+    }
   }
 
   func show(_ screen: CarScreen) {
+    // The list from last time stays until the app knows better.
+    if screen.wait && !answered { return }
+    answered = true
+    kept = nil
     wanted = screen
+    if screen.forget, keptKey != nil {
+      keptKey = nil
+      KeptList.forget()
+    }
     fill()
     settle()
   }
 
+  /// The app hears what is tapped from now on. Says whether a car is there, and which bot was tapped before the app could hear it.
+  func start() -> (connected: Bool, tapped: String) {
+    listening = true
+    let waiting = tapped
+    tapped = nil
+    waiting?.done()
+    return (connected, waiting?.id ?? "")
+  }
+
+  private func pick(_ id: String, done: @escaping () -> Void) {
+    if listening {
+      tell?("onPick", ["id": id])
+      return done()
+    }
+    // The app is still starting: the row shows a spinner until it hears of the tap. The last one tapped counts.
+    tapped?.done()
+    tapped = (id, done)
+  }
+
   private func fill() {
     guard let list else { return }
+    if !answered, let kept {
+      // What the car showed last, as it showed it, until the app says what to show now.
+      guard filled == nil else { return }
+      filled = kept.key
+      let items = kept.rows.map { row -> CPListItem in
+        let item = CPListItem(text: row.title, detailText: nil, image: row.image.flatMap { UIImage(data: $0, scale: 3) })
+        item.handler = { [weak self] _, done in self?.pick(row.id, done: done) }
+        return item
+      }
+      list.updateSections(items.isEmpty ? [] : [CPListSection(items: items)])
+      return
+    }
     // A list that is filled again starts over on the car's screen, so it is left alone while it says the same.
-    let rows = wanted.rows.map { [$0.id, $0.title, $0.detail, pictures[$0.picture] == nil ? $0.emoji : $0.picture].joined(separator: "\u{1}") }
+    let rows = wanted.rows.map { [$0.id, $0.title, $0.detail, $0.picture, $0.emoji, pictures[$0.picture] == nil ? "" : "drawn"].joined(separator: "\u{1}") }
     let now = (rows + [wanted.note, wanted.noteDetail, wanted.busy ? "busy" : ""]).joined(separator: "\u{2}")
     if now == filled { return }
     filled = now
+    missing = Set(wanted.rows.map(\.picture).filter { !$0.isEmpty && pictures[$0] == nil })
     let size = CPListItem.maximumImageSize
+    let side = min(size.width, size.height)
     // A car shows no more rows than this.
-    let items = wanted.rows.prefix(Int(CPListTemplate.maximumItemCount)).map { row -> CPListItem in
-      let item = CPListItem(text: row.title, detailText: row.detail.isEmpty ? nil : row.detail, image: picture(row.picture, emoji: row.emoji, side: min(size.width, size.height)))
-      item.handler = { [weak self] _, done in
-        self?.tell?("onPick", ["id": row.id])
-        done()
-      }
+    let shown = wanted.rows.prefix(Int(CPListTemplate.maximumItemCount))
+    let images = shown.map { picture($0.picture, emoji: $0.emoji, side: side) }
+    let items = zip(shown, images).map { row, image -> CPListItem in
+      let item = CPListItem(text: row.title, detailText: row.detail.isEmpty ? nil : row.detail, image: image)
+      item.handler = { [weak self] _, done in self?.pick(row.id, done: done) }
       return item
     }
     list.emptyViewTitleVariants = wanted.note.isEmpty ? [] : [wanted.note]
     list.emptyViewSubtitleVariants = wanted.noteDetail.isEmpty ? [] : [wanted.noteDetail]
     if #available(iOS 18.4, *) { list.showsSpinnerWhileEmpty = wanted.busy }
     list.updateSections(items.isEmpty ? [] : [CPListSection(items: items)])
+    // Kept for the next car, without what only holds now (a call on another device). The same key as above,
+    // so the app's list, when it says the same next time, is not filled in again.
+    if !shown.isEmpty {
+      let key = (shown.map { [$0.id, $0.title, "", $0.picture, $0.emoji, pictures[$0.picture] == nil ? "" : "drawn"].joined(separator: "\u{1}") } + ["", "", ""]).joined(separator: "\u{2}")
+      if key != keptKey {
+        keptKey = key
+        KeptList(key: key, rows: zip(shown, images).map { KeptRow(id: $0.id, title: $0.title, image: $1?.pngData()) }).write()
+      }
+    }
   }
 
-  /// A picture the app handed over, or its emoji drawn as one, at the size the car wants.
+  /// A picture the app handed over with the emoji on its sign, or the emoji drawn as one, at the size the car wants.
   private func picture(_ name: String, emoji: String, side: CGFloat) -> UIImage? {
-    let box = CGSize(width: side, height: side)
-    if let image = pictures[name] {
-      let key = "\(name)@\(Int(side))"
-      if let fitted = sized[key] { return fitted }
-      // Sharp on any car's screen, whatever the phone's own.
-      let format = UIGraphicsImageRendererFormat()
-      format.scale = 3
-      format.opaque = false
-      let fitted = UIGraphicsImageRenderer(size: box, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: box)) }
-      sized[key] = fitted
-      return fitted
-    }
-    guard !emoji.isEmpty else { return nil }
-    return UIGraphicsImageRenderer(size: box).image { _ in
-      let text = NSAttributedString(string: emoji, attributes: [.font: UIFont.systemFont(ofSize: side * 0.78)])
-      let drawn = text.size()
-      text.draw(at: CGPoint(x: (side - drawn.width) / 2, y: (side - drawn.height) / 2))
-    }
+    let handed = pictures[name]
+    let key = "\(name)\u{1}\(emoji)\u{1}\(Int(side))"
+    if handed != nil, let drawn = sized[key] { return drawn }
+    let drawn = drawPicture(handed?.image, spot: handed?.spot, emoji: emoji, side: side)
+    if handed != nil { sized[key] = drawn }
+    return drawn
   }
 
   // ---- the call and the alert, over the list

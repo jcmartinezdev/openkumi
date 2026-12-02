@@ -7,15 +7,15 @@
 // what the app knows changes (the server, the bots, the call), what the car should show is worked
 // out anew (@openkumi/client/car) and handed over whole. It runs from when the app starts
 // (index.js), with or without the phone's own screens: in a car the phone is often locked, and the
-// app not open on it.
+// app not open on it. Until it has started, the car shows the list it showed last time.
 import { AppRegistry } from 'react-native'
 import { ImageFormat, Skia } from '@shopify/react-native-skia'
 import { permissions } from 'react-native-webrtc'
 import type { Bot } from '@openkumi/shared'
 import { call, callingNow, dismissCallError, hangUp, mute, onCalling } from '@openkumi/client/calls'
-import { type CarAlert, carScreen, faceOf, microphoneAlert } from '@openkumi/client/car'
-import { UNDECIDED, mascotSvg } from '@openkumi/client/mascot'
-import { onState, stateNow } from '@openkumi/client/store'
+import { type CarAlert, carScreen, microphoneAlert, pictureOf } from '@openkumi/client/car'
+import { UNDECIDED, mascotPicture } from '@openkumi/client/mascot'
+import { onState, recheck, stateNow } from '@openkumi/client/store'
 import { car } from '../modules/car'
 // Gives the app its way of making calls.
 import './calls'
@@ -32,25 +32,30 @@ let fromCar = false
 /** Something the car has to say that is not about a call under way, until it is dismissed. */
 let said: CarAlert | null = null
 
-// ---- the bots' faces
+// ---- the bots' pictures
 
-/** The faces handed to the car so far, by name. */
+/** The pictures handed to the car so far, by name. */
 const drawn = new Set<string>()
-/** As many points as the largest place a face goes (the call's screen), three times over for a sharp screen. */
+/** As many points as the largest place a picture goes (the call's screen), three times over for a sharp screen. */
 const FACE = 450
 
-/** Draws the bot's face and hands it to the car, unless it has it. Without one, the car draws the bot's emoji. */
-function draw(bot: Bot) {
-  const name = faceOf(bot.look)
+/**
+ * Draws a bot as the car shows it (its head for a row, the whole bot for a call) and hands it to the
+ * car, unless it has it. Bots that look alike share a picture: the car puts each one's emoji on the
+ * sign itself, since Skia's SVG draws none. Without a picture, the car draws the bot's emoji.
+ */
+function draw(kind: 'head' | 'whole', bot: Bot) {
+  const name = pictureOf(kind, bot.look)
   if (drawn.has(name)) return
   drawn.add(name)
   try {
-    const svg = Skia.SVG.MakeFromString(mascotSvg(bot.look ?? UNDECIDED, '', { crop: 'head', bare: true }))
+    const { svg: markup, emoji } = mascotPicture(bot.look ?? UNDECIDED, kind)
+    const svg = Skia.SVG.MakeFromString(markup)
     const surface = Skia.Surface.Make(FACE, FACE)
     if (!svg || !surface) return
     surface.getCanvas().drawSvg(svg, FACE, FACE)
     surface.flush()
-    void car?.keep(name, surface.makeImageSnapshot().encodeToBase64(ImageFormat.PNG, 100)).catch(() => {})
+    void car?.keep(name, surface.makeImageSnapshot().encodeToBase64(ImageFormat.PNG, 100), emoji).catch(() => {})
   } catch {
     // The emoji it is, then.
   }
@@ -74,7 +79,9 @@ function show() {
     const text = JSON.stringify(next)
     if (text === shown) return
     shown = text
-    if (next.rows.length) state.bots.forEach(draw)
+    if (next.rows.length) state.bots.forEach((bot) => draw('head', bot))
+    const on = next.call && state.bots.find((bot) => bot.id === next.call!.id)
+    if (on) draw('whole', on)
     void car?.show(next).catch(() => {})
   }, 40)
 }
@@ -92,12 +99,33 @@ async function pick(botId: string) {
   } catch {
     // Not known: the call finds out.
   }
+  // A bot tapped in the list from last time, while the app was starting: the call goes to the computer
+  // the phone is paired with, once it has been read. Locked away, it cannot be, and the car says so.
+  if (!(await pairingRead())) return
   // Asking took a moment, in which the car may have gone or a call begun.
   if (!connected || callingNow().phase !== 'off') return
   said = microphoneAlert(microphone)
   if (said) return show()
   fromCar = true
   void call(botId)
+}
+
+/** Waits, a few seconds at most, for the phone to have read which computer it is paired with. */
+function pairingRead(): Promise<boolean> {
+  const { ready, locked } = sessionNow()
+  if (ready || locked) return Promise.resolve(ready)
+  return new Promise((resolve) => {
+    const done = (read: boolean) => {
+      clearTimeout(late)
+      stop()
+      resolve(read)
+    }
+    const stop = onSession(() => {
+      const now = sessionNow()
+      if (now.ready || now.locked) done(now.ready)
+    })
+    const late = setTimeout(() => done(false), 5000)
+  })
 }
 
 /** Whether what the app knows is being followed yet: it is from the first car on, and not at all in an app no car shows. */
@@ -120,6 +148,9 @@ function setConnected(now: boolean) {
   connected = now
   if (now) {
     follow()
+    // A connection that has been quiet in a pocket may be gone without saying so: asked now, rather
+    // than when it is next used for a call. The phone's screens do the same when they are looked at.
+    recheck()
     // A car starts from nothing each time.
     shown = ''
     show()
@@ -146,6 +177,9 @@ if (car) {
       show()
     }
   })
-  // A car that was there before the app was: the app is told of the ones that come after.
-  car.connected().then(setConnected, () => {})
+  // A car that was there before the app was, and a bot tapped there meanwhile: the app is told of what comes after.
+  car.start().then(({ connected, tapped }) => {
+    setConnected(connected)
+    if (connected && tapped) void pick(tapped)
+  }, () => {})
 }

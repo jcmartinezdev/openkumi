@@ -270,3 +270,45 @@ export function mascotSvg(look: Look, emoji: string, options?: MascotOptions): s
   const { viewBox, body } = drawMascot(look, emoji, options)
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}">${body}</svg>`
 }
+
+/** Where an app puts the emoji on a picture it draws itself: the centre and the font's size, each a share of the picture's side, and the tilt in degrees. */
+export interface EmojiSpot {
+  x: number
+  y: number
+  size: number
+  angle: number
+}
+
+/** The squares the pictures are drawn on: room for the hat or ears above and the sign below, and nothing cut off. */
+const PICTURES = { head: { x: 2, y: -4, side: 196 }, whole: { x: -18, y: -18, side: 236 } }
+
+/**
+ * A bot as a square picture, for a place that is handed pictures rather than drawing the bot itself
+ * (a car's screen). `head` is the head holding its name plate, as lists show it (`HEAD_SIGN`), and
+ * `whole` the whole bot holding its sign. The SVG has no emoji, since Skia's SVG draws none:
+ * `emoji` says where the app puts it.
+ */
+export function mascotPicture(look: Look, kind: keyof typeof PICTURES): { svg: string; emoji: EmojiSpot } {
+  const square = PICTURES[kind]
+  const spot = (x: number, y: number, size: number, angle: number): EmojiSpot => ({ x: (x - square.x) / square.side, y: (y - square.y) / square.side, size: size / square.side, angle })
+  const svg = (body: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${square.x} ${square.y} ${square.side} ${square.side}">${body}</svg>`
+  if (kind === 'whole') return { svg: svg(drawMascot(look, '', { crop: 'full', id: 'whole', bare: true }).body), emoji: spot(SIGN.x, SIGN.y, SIGN.size, SIGN.angle) }
+
+  // The head as lists show it (BotHead in either app): cut off below the cheeks, with the plate held
+  // in front of the cut. Lengths are shares of the head's square, as in HEAD_SIGN.
+  const head = VIEWS.head
+  const s = HEAD_SIGN
+  const size = head.width
+  const plate = { width: s.width * size, height: s.height * size, x: head.x + ((1 - s.width) / 2) * size, y: head.y + (1 - s.bottom - s.height) * size }
+  const middle = { x: plate.x + plate.width / 2, y: plate.y + plate.height / 2 }
+  const { card, paw, pawEdge } = signColors(look)
+  const body =
+    `<defs><clipPath id="cheeks"><rect x="${head.x}" y="${head.y}" width="${head.width}" height="${head.height}"/></clipPath></defs>` +
+    `<g clip-path="url(#cheeks)">${drawMascot(look, '', { crop: 'head', id: 'head', bare: true }).body}</g>` +
+    `<g transform="rotate(${s.angle} ${middle.x} ${middle.y})">` +
+    `<rect x="${plate.x}" y="${plate.y + 2}" width="${plate.width}" height="${plate.height}" rx="${s.radius * size}" fill="#000000" opacity="0.14"/>` +
+    `<rect x="${plate.x}" y="${plate.y}" width="${plate.width}" height="${plate.height}" rx="${s.radius * size}" fill="${card}" stroke="#000000" stroke-opacity="0.22" stroke-width="1"/>` +
+    [plate.x, plate.x + plate.width].map((x) => `<circle cx="${x}" cy="${middle.y}" r="${(s.paw * size) / 2}" fill="${paw}" stroke="${pawEdge}" stroke-width="1"/>`).join('') +
+    `</g>`
+  return { svg: svg(body), emoji: spot(middle.x, middle.y, s.emoji * size, s.angle) }
+}
