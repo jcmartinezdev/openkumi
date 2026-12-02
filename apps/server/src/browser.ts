@@ -45,6 +45,9 @@ export const OWNER_HAS_CONTROL =
   '(browser_snapshot, browser_read) but cannot act in it until they hand it back. Do not retry now: go on ' +
   'with other work, or end your turn and say what you are waiting for.'
 
+/** What Chrome, or Playwright, says when the page it was asked through has just closed. */
+const wentAway = (e: unknown) => /No target with given id|has been closed|Target closed|Session closed/i.test(String((e as Error)?.message ?? e))
+
 /** Pages a bot may read and act on: the web, and blank or inline pages. Never files on this computer or the browser's own pages. */
 export function isWebPage(url: string) {
   return /^(https?|about|data|blob):/i.test(url)
@@ -385,29 +388,48 @@ class BotBrowser {
     this.announce()
   }
 
-  /** Opens a new window, with one empty tab. */
-  private async openWindow(): Promise<Win> {
+  /**
+   * Opens a new window, with one empty tab. Chrome is asked through one of its pages, since a
+   * browser kept with its profile has no session of its own to ask. A page that is closing as it
+   * is asked cannot answer (a sign-in's window closes itself once done), so the next is asked; when
+   * every page is on its way out, they are let go first.
+   */
+  private async openWindow(waited = false): Promise<Win> {
     const context = this.context
     if (!context) throw new Error('Browser is not running')
-    const any = this.tabs.values().next().value
-    if (!any) {
+    let targetId: string | undefined
+    const closing: Tab[] = []
+    for (const any of [...this.tabs.values()]) {
+      let cdp: CDPSession | undefined
+      try {
+        cdp = await context.newCDPSession(any.page)
+        ;({ targetId } = await cdp.send('Target.createTarget', { url: 'about:blank', newWindow: true }))
+        break
+      } catch (e) {
+        // Only a page that went away is passed over: anything else is why no window opens.
+        if (!any.page.isClosed() && !wentAway(e)) throw e
+        closing.push(any)
+      } finally {
+        cdp?.detach().catch(() => {})
+      }
+    }
+    if (!targetId) {
+      // Until those are closed, Chrome could put the new tab in one of their windows.
+      if (closing.length && !waited) {
+        await Promise.all(closing.map((tab) => (tab.page.isClosed() ? undefined : tab.page.waitForEvent('close', { timeout: 10_000 }).catch(() => {}))))
+        return this.openWindow(true)
+      }
       // With no window open, Chrome puts a new tab in a window of its own.
       const tab = await this.adopt(await context.newPage())
       if (!tab) throw new Error('The new browser window closed as it opened')
       return tab.win
     }
-    const cdp = await context.newCDPSession(any.page)
-    let targetId: string
-    try {
-      ;({ targetId } = await cdp.send('Target.createTarget', { url: 'about:blank', newWindow: true }))
-    } finally {
-      cdp.detach().catch(() => {})
-    }
+    const created = targetId
     const tab =
-      this.targets.get(targetId) ??
+      this.targets.get(created) ??
       (await new Promise<Tab>((resolve, reject) => {
-        const timer = setTimeout(() => (this.expected.delete(targetId), reject(new Error('A new browser window did not open'))), 15_000)
-        this.expected.set(targetId, (tab) => (clearTimeout(timer), this.expected.delete(targetId), resolve(tab)))
+        const timer = setTimeout(() => (this.expected.delete(created), reject(new Error('A new browser window did not open'))), 15_000)
+        this.expected.set(created, (tab) => (clearTimeout(timer), this.expected.delete(created), resolve(tab)))
       }))
     return tab.win
   }
