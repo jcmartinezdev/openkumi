@@ -1479,6 +1479,10 @@ html[data-inset] .set-nav::before { content: ''; position: fixed; top: 0; left: 
 .catalog-chips button:hover:not(:disabled) { color: var(--text); }
 .catalog-chips button.active, .catalog-chips button.active:hover { background: var(--text); border-color: var(--text); color: var(--bg); }
 .catalog-chips button.active .count { color: inherit; opacity: 0.7; }
+/* Active, beside the groups: a mark like the one its cards wear, and a line between it and the groups. */
+.catalog-chips .on-chip .ic { color: var(--ok); }
+.catalog-chips .on-chip.active .ic { color: inherit; }
+.catalog-chips .chip-sep { width: 1px; height: 16px; margin: 0 4px; background: var(--border-strong); }
 .power-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
 .power-card { display: flex; gap: 14px; padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); text-decoration: none; transition: border-color 0.12s, background 0.12s; }
 .power-card:hover { border-color: var(--border-strong); background: var(--hover); }

@@ -11,7 +11,7 @@ import { createPortal } from 'react-dom'
 import type { Bot, Superpower, SuperpowerStatus } from '@openkumi/shared'
 import { control, driverOf, signInThread, windowOf } from '@openkumi/client/browser'
 import { hookAddress, hookStanding } from '@openkumi/client/webhooks'
-import { matches, searchWords, shortAddress, unwrap } from '@openkumi/client/superpowers'
+import { ACTIVE, activeList, matches, needsOwner, searchWords, shortAddress, unwrap } from '@openkumi/client/superpowers'
 import { PageView } from './BrowserPane'
 import { useDesktop } from './desktop'
 import { Markdown } from './Markdown'
@@ -42,6 +42,8 @@ const lastLook = { query: '', category: '' }
  * Every superpower, apps and know-how together, to browse by what it is for or search. A superpower
  * is in every group it belongs to, and stands out where it is active; a search lists each once. For
  * one bot, active means for that bot, and each opens on a page that activates it for that bot.
+ * Beside the groups, Active lists only the active ones (for any bot, in the catalog for every bot),
+ * those that need their owner first; it is there once one is.
  */
 export function SuperpowerCatalog({ bot }: { bot?: Bot }) {
   const { superpowers: powers, categories: listed, loaded } = useSuperpowers()
@@ -53,13 +55,20 @@ export function SuperpowerCatalog({ bot }: { bot?: Bot }) {
   useCheck(bot ? [bot.id] : [])
 
   const categories = listed.length ? listed : [...new Set(powers.flatMap((p) => p.categories))]
-  const shown = category && categories.includes(category) ? category : ''
-  const words = searchWords(query)
-  const found = powers.filter((p) => (!shown || p.categories.includes(shown)) && matches(p, words))
-  const groups: [title: string, powers: Superpower[]][] = words.length
-    ? [[`${found.length} found`, found]]
-    : (shown ? [shown] : categories).map((c) => [c, found.filter((p) => p.categories.includes(c))])
   const on = (p: Superpower) => (bot ? bot.superpowers.includes(p.id) : p.onFor.length > 0)
+  const needs = (p: Superpower) => needsOwner(statuses?.[p.id])
+  const active = activeList(powers, on, needs)
+  // Active, once none is, shows them all again.
+  const shown = category === ACTIVE ? (active.length ? ACTIVE : '') : category && categories.includes(category) ? category : ''
+  // Said only when it changes the order: some need their owner and some do not.
+  const needing = active.filter(needs).length
+  const words = searchWords(query)
+  const found = (shown === ACTIVE ? active : powers.filter((p) => !shown || p.categories.includes(shown))).filter((p) => matches(p, words))
+  const groups: [title: string, powers: Superpower[], aside?: string][] = words.length
+    ? [[`${found.length} found`, found]]
+    : shown === ACTIVE
+      ? [[bot ? `Active for ${bot.name}` : bots > 1 ? 'Active for your bots' : 'Active', found, needing && needing < active.length ? 'Ones that need you come first' : undefined]]
+      : (shown ? [shown] : categories).map((c) => [c, found.filter((p) => p.categories.includes(c))])
   const badge = (power: Superpower) => {
     if (!on(power)) return null
     if (!bot) return <span className="pill good"><Icon name="check" size={11} />{count(power.onFor.length, bots)}</span>
@@ -68,6 +77,11 @@ export function SuperpowerCatalog({ bot }: { bot?: Bot }) {
     if (status?.state === 'error') return <span className="pill bad">Not working</span>
     return <span className="pill good"><Icon name="check" size={11} />Active</span>
   }
+  const chip = (id: string, label: ReactNode, n: number) => (
+    <button key={id || 'all'} className={`${shown === id ? 'active' : ''} ${id === ACTIVE ? 'on-chip' : ''}`} aria-pressed={shown === id} onClick={() => setCategory(id)}>
+      {label} <span className="count">{n}</span>
+    </button>
+  )
 
   return (
     <Page wide>
@@ -83,7 +97,7 @@ export function SuperpowerCatalog({ bot }: { bot?: Bot }) {
             <input
               type="text"
               value={query}
-              placeholder={`Search ${powers.length} superpowers`}
+              placeholder={shown === ACTIVE ? `Search ${active.length} active ${active.length === 1 ? 'superpower' : 'superpowers'}` : `Search ${powers.length} superpowers`}
               aria-label="Search superpowers"
               onChange={(e) => setQuery(e.target.value)}
               // Escape clears the search first; a second press closes the settings.
@@ -91,17 +105,16 @@ export function SuperpowerCatalog({ bot }: { bot?: Bot }) {
             />
           </label>
           <div className="catalog-chips" role="group" aria-label="Groups">
-            {[['', 'All', powers.length] as const, ...categories.map((c) => [c, c, powers.filter((p) => p.categories.includes(c)).length] as const)].map(([id, label, n]) => (
-              <button key={id || 'all'} className={shown === id ? 'active' : ''} aria-pressed={shown === id} onClick={() => setCategory(id)}>
-                {label} <span className="count">{n}</span>
-              </button>
-            ))}
+            {chip('', 'All', powers.length)}
+            {active.length > 0 && chip(ACTIVE, <><Icon name="check" size={12} />Active</>, active.length)}
+            {active.length > 0 && <span className="chip-sep" aria-hidden />}
+            {categories.map((c) => chip(c, c, powers.filter((p) => p.categories.includes(c)).length))}
           </div>
         </div>
       )}
-      {groups.filter(([, list]) => list.length).map(([title, list], i) => (
+      {groups.filter(([, list]) => list.length).map(([title, list, aside], i) => (
         <section key={title} className="set-section">
-          <div className="set-section-head"><h2>{title}</h2></div>
+          <div className="set-section-head"><h2>{title}</h2>{aside && <span className="faint">{aside}</span>}</div>
           <div className="power-grid" id={i === 0 && !bot ? 'superpowers' : undefined}>
             {list.map((power) => (
               <a key={power.id} className={`power-card ${on(power) ? 'on' : ''}`} href={pageOf(power, bot)}>
@@ -116,7 +129,7 @@ export function SuperpowerCatalog({ bot }: { bot?: Bot }) {
           </div>
         </section>
       ))}
-      {powers.length > 0 && !found.length && <p className="set-intro">No superpowers match{query ? ` “${query.trim()}”` : ''}{shown ? ` in ${shown}` : ''}.</p>}
+      {powers.length > 0 && !found.length && <p className="set-intro">No superpowers match{query ? ` “${query.trim()}”` : ''}{shown ? ` in ${shown === ACTIVE ? 'Active' : shown}` : ''}.</p>}
       {loaded && !powers.length && <p className="set-intro">There are no superpowers in this version of OpenKumi.</p>}
     </Page>
   )
