@@ -9,24 +9,32 @@ import { api, useStore } from './store'
 
 const path = (botId: string, name = '') => `/api/bots/${encodeURIComponent(botId)}/secrets${name ? `/${encodeURIComponent(name)}` : ''}`
 
-/** A bot's secrets, fetched again whenever one is added, replaced or removed. Null until they have come. */
-export function useSecrets(botId: string): { data: Secrets | null; error: string } {
+/**
+ * A bot's secrets, fetched again whenever one is added, replaced or removed. Null until they have
+ * come. `loading` is true while they are being asked for, also when what came before is still shown.
+ */
+export function useSecrets(botId: string): { data: Secrets | null; error: string; loading: boolean } {
   const version = useStore((s) => s.secretsVersion[botId] ?? 0)
   const connected = useStore((s) => s.connected)
   const [fetched, setFetched] = useState<(Secrets & { botId: string }) | null>(null)
-  const [error, setError] = useState('')
+  // Each is about one bot: what another bot's request came to says nothing of this one's.
+  const [error, setError] = useState<{ botId: string; message: string } | null>(null)
+  const [asking, setAsking] = useState<string | null>(null)
   useEffect(() => {
     if (!connected) return
     let current = true
-    api<Secrets>('GET', path(botId)).then(
-      (r) => current && (setError(''), setFetched({ botId, ...r })),
-      (e: Error) => current && setError(e.message),
-    )
+    setAsking(botId)
+    api<Secrets>('GET', path(botId))
+      .then(
+        (r) => current && (setError(null), setFetched({ botId, ...r })),
+        (e: Error) => current && setError({ botId, message: e.message }),
+      )
+      .finally(() => current && setAsking(null))
     return () => {
       current = false
     }
   }, [botId, version, connected])
-  return { data: fetched?.botId === botId ? fetched : null, error }
+  return { data: fetched?.botId === botId ? fetched : null, error: error?.botId === botId ? error.message : '', loading: asking === botId }
 }
 
 /** What stands in for a name where a new secret is being added: no secret can be called this (a name begins with a letter or a digit). */

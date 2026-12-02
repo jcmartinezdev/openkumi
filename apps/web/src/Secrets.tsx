@@ -137,7 +137,9 @@ function SecretRow({ bot, secret }: { bot: Bot; secret: Secret }) {
 }
 
 export function Secrets({ bot }: { bot: Bot }) {
-  const { data, error } = useSecrets(bot.id)
+  const { data, error, loading } = useSecrets(bot.id)
+  // Still on its way, or asked for again (after a reconnect or a change): an empty list from before is not said to be empty now.
+  const waiting = !error && (!data || loading)
   const [adding, setAdding] = useState(false)
   const [addingLogin, setAddingLogin] = useState(false)
   const logins = data ? loginsOf(data.secrets) : []
@@ -156,10 +158,10 @@ export function Secrets({ bot }: { bot: Bot }) {
           </Row>
         )}
         {logins.map((login) => <SecretRow key={login.name} bot={bot} secret={login} />)}
-        {data && !logins.length && !addingLogin && (
+        {data && !waiting && !logins.length && !addingLogin && (
           <Row title="None yet" description={`${howLogins(bot.name)} Add one here, or sign in yourself in ${bot.name}’s browser and say yes when you are asked whether to save it.`} />
         )}
-        {!data && !error && <Row title="Loading…" />}
+        {waiting && !logins.length && !addingLogin && <Row title="Loading…" />}
       </Section>
       <Section title="Secrets" action={!adding && data ? <button onClick={() => setAdding(true)}><Icon name="plus" size={14} /> Add a secret</button> : undefined}>
         {adding && (
@@ -168,10 +170,10 @@ export function Secrets({ bot }: { bot: Bot }) {
           </Row>
         )}
         {secrets.map((secret) => <SecretRow key={secret.name} bot={bot} secret={secret} />)}
-        {data && !secrets.length && !adding && (
+        {data && !waiting && !secrets.length && !adding && (
           <Row title="None yet" description={`${bot.name} asks for one in the conversation when a task needs it, and you type it into a card there. Or add one here.`} />
         )}
-        {!data && !error && <Row title="Loading…" />}
+        {waiting && !secrets.length && !adding && <Row title="Loading…" />}
       </Section>
     </Page>
   )

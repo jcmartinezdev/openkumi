@@ -35,10 +35,11 @@ export default function BotSettings() {
   const zone = useStore((s) => s.about.timeZone)
   const statuses = useStatuses(botId)
   const { entries } = useFiles(botId)
-  const { data: vault, error: secretsError } = useSecrets(botId)
+  const { data: vault, error: secretsError, loading: askingVault } = useSecrets(botId)
   const secrets = vault && plainSecretsOf(vault.secrets)
   const logins = vault && loginsOf(vault.secrets)
-  const waitingForVault = !vault && !secretsError
+  // Still on its way, or asked for again (after a reconnect or a change): an empty list from before is not said to be empty now.
+  const waitingForVault = !secretsError && (!vault || askingVault)
   const allAutomations = useStore((s) => s.automations)
   const calls = useStore((s) => s.calls)
   const voices = useVoiceChoices(stored?.voice ?? '')
@@ -170,9 +171,9 @@ export default function BotSettings() {
             onPress={() => router.push({ pathname: '/settings/secrets/[botId]/[name]', params: { botId: bot.id, name: login.name } })}
           />
         ))}
-        {/* Still on its way, or there are none: never the same sight, or a slow answer reads as an empty vault. */}
-        {waitingForVault && <Row label="Loading…" trailing={<ActivityIndicator size="small" color={theme.faint} />} />}
-        {logins && !logins.length && <Row label="None yet" />}
+        {/* Still on its way, or there are none: never the same sight, or a slow answer reads as an empty vault. Ones already shown stay while they are asked for again. */}
+        {waitingForVault && !logins?.length && <Row label="Loading…" trailing={<ActivityIndicator size="small" color={theme.faint} />} />}
+        {!waitingForVault && logins && !logins.length && <Row label="None yet" />}
         <Row icon="plus" label="Add a login" tone="action" onPress={() => router.push({ pathname: '/settings/secrets/[botId]/[name]', params: { botId: bot.id, name: NEW_LOGIN } })} />
       </Section>
 
@@ -187,8 +188,8 @@ export default function BotSettings() {
             onPress={() => router.push({ pathname: '/settings/secrets/[botId]/[name]', params: { botId: bot.id, name: secret.name } })}
           />
         ))}
-        {waitingForVault && <Row label="Loading…" trailing={<ActivityIndicator size="small" color={theme.faint} />} />}
-        {secrets && !secrets.length && <Row label="None yet" />}
+        {waitingForVault && !secrets?.length && <Row label="Loading…" trailing={<ActivityIndicator size="small" color={theme.faint} />} />}
+        {!waitingForVault && secrets && !secrets.length && <Row label="None yet" />}
         <Row icon="plus" label="Add a secret" tone="action" onPress={() => router.push({ pathname: '/settings/secrets/[botId]/[name]', params: { botId: bot.id, name: NEW_SECRET } })} />
       </Section>
 
