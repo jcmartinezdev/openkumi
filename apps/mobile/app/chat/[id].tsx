@@ -11,6 +11,7 @@ import { note } from '@openkumi/client/telemetry'
 import { MAX, addFiles, ready, removeFile, sent, usePending } from '@openkumi/client/attachments'
 import { clearFlag, markRead, unread } from '@openkumi/client/attention'
 import { askedIn, openQuestions } from '@openkumi/client/questions'
+import { canReact, reactionsOf, reactionsOn } from '@openkumi/client/reactions'
 import { openApprovals } from '@openkumi/client/approvals'
 import { moment, runBrief } from '@openkumi/client/automations'
 import { useDictation } from '@openkumi/client/dictation'
@@ -31,6 +32,7 @@ import { ListeningBar, MicButton, listener, useDictationChecks } from '../../src
 import { ModelChip } from '../../src/ModelChip'
 import { PageSheet, PageView, Sheet } from '../../src/PageView'
 import { Asked, Questions } from '../../src/Questions'
+import { BotReaction, ReplyFoot, Reacting } from '../../src/Reactions'
 import { Answered, Approvals } from '../../src/Approvals'
 import { useTextScale } from '../../src/prefs'
 import { ScreenTitle } from '../../src/ScreenTitle'
@@ -51,7 +53,8 @@ function useInFront(): boolean {
 
 /** What one line of the chat shows. Tool results and the bot's private reasoning are left out on a phone. */
 type Row =
-  | { key: string; kind: 'user' | 'bot' | 'notice'; text: string; error?: boolean; attachments?: Attachment[]; threadId?: string; onCall?: boolean }
+  /** `id` is the message's, and `reaction` the emoji on it: the owner's on a reply of the bot's, the bot's on what the owner said. */
+  | { key: string; kind: 'user' | 'bot' | 'notice'; text: string; error?: boolean; attachments?: Attachment[]; threadId?: string; onCall?: boolean; id?: number; reaction?: string }
   /** What the bot did between two messages, folded into one line. */
   | { key: string; kind: 'steps'; steps: string[] }
   | { key: string; kind: 'page'; title: string; html: string; height: number }
@@ -81,6 +84,8 @@ function rows(items: Item[], running: boolean): Row[] {
   /** The calls that came back. */
   const done = new Set(items.flatMap(({ data: d }) => (d.type === 'function_call_output' ? [d.call_id] : [])))
   const outputs = new Map(items.flatMap(({ data: d }) => (d.type === 'function_call_output' ? [[d.call_id, d.output] as const] : [])))
+  // What stands on each message: the owner's emoji on the bot's replies, the bot's on what the owner said.
+  const reactions = reactionsOf(items)
   const out: Row[] = []
   const step = (key: string, text: string) => {
     const last = out.at(-1)
@@ -94,14 +99,21 @@ function rows(items: Item[], running: boolean): Row[] {
     if (report) out.push({ key, kind: 'report', report, at: item.createdAt })
     else if (d.type === 'message' && d.role === 'user' && d.approval) out.push({ key, kind: 'answered', said: d.approval })
     else if (d.type === 'message' && d.role === 'user' && d.source === 'bot') out.push({ key, kind: 'between', from: d.bot?.name ?? 'another bot', text: d.text, replyWanted: !!d.replyWanted, messageKey: d.key, attachments: d.attachments, threadId: item.threadId })
-    else if (d.type === 'message') out.push(d.role === 'assistant' ? { key, kind: 'bot', text: d.text } : d.source === 'user' ? { key, kind: 'user', text: d.text, attachments: d.attachments, threadId: item.threadId, onCall: d.via === 'call' } : { key, kind: 'notice', text: `${FROM[d.source as keyof typeof FROM]}: ${d.source === 'trigger' ? brief(d.text) : d.text}` })
+    else if (d.type === 'message') {
+      const on = reactionsOn(reactions, item.id)
+      out.push(
+        d.role === 'assistant' ? { key, kind: 'bot', text: d.text, id: item.id, reaction: on.user }
+        : d.source === 'user' ? { key, kind: 'user', text: d.text, attachments: d.attachments, threadId: item.threadId, onCall: d.via === 'call', id: item.id, reaction: on.bot }
+        : { key, kind: 'notice', text: `${FROM[d.source as keyof typeof FROM]}: ${d.source === 'trigger' ? brief(d.text) : d.text}` },
+      )
+    }
     else if (d.type === 'sent') out.push({ key, kind: 'between', to: d.to, text: d.text, replyWanted: d.replyWanted, messageKey: d.key, attachments: d.attachments, threadId: d.threadId })
     // What the bot asked its owner is said to them, like a reply: it stands in the conversation, not among the steps. A call that failed asked nothing.
     else if (d.type === 'function_call' && d.name === 'ask_user' && done.has(d.call_id) && !failed.has(d.call_id) && askedIn(d).length) out.push({ key, kind: 'asked', questions: askedIn(d) })
     // A bot asking for a secret is answered in a card; one that could not be asked is a step like any that failed.
     else if (d.type === 'function_call' && isSecretAsk(d.name) && !failed.has(d.call_id)) out.push({ key, kind: 'secret', ask: secretAsk(d, outputs.get(d.call_id), running) })
-    // A page stands for the call that showed it, and a message to another bot for the call that sent it; the call is only listed when it failed.
-    else if (d.type === 'function_call' && ((d.name !== 'show_page' && d.name !== 'message_bot') || failed.has(d.call_id))) step(key, describe(d))
+    // A page stands for the call that showed it, a message to another bot for the call that sent it, and an emoji on the owner's message for the call that put it there; the call is only listed when it failed.
+    else if (d.type === 'function_call' && ((d.name !== 'show_page' && d.name !== 'message_bot' && d.name !== 'react') || failed.has(d.call_id))) step(key, describe(d))
     else if (d.type === 'web_search_call') step(key, 'Search the web')
     else if (d.type === 'page') out.push({ key, kind: 'page', title: d.title, html: d.html, height: d.height })
     else if (d.type === 'notice') out.push({ key, kind: 'notice', text: d.text, error: d.level === 'error' })
@@ -338,6 +350,7 @@ const ShowText = createContext<(name: string, text: string) => void>(() => {})
 /** What the owner said: the files they sent, then their words. */
 function Said({ row, theme, scale }: { row: Row & { kind: 'user' }; theme: Theme; scale: number }) {
   const show = useContext(ShowText)
+  const name = useContext(BotName)
   return (
     <View style={styles.said}>
       {!!row.attachments?.length && <SentFiles threadId={row.threadId!} files={row.attachments} show={show} />}
@@ -349,10 +362,13 @@ function Said({ row, theme, scale }: { row: Row & { kind: 'user' }; theme: Theme
         </View>
       )}
       {!!row.text && (
-        <Pressable onLongPress={() => offerCopy(row.text)} style={[styles.user, { backgroundColor: theme.bubble }]}>
+        <Pressable onLongPress={() => offerCopy(row.text)} style={[styles.user, { backgroundColor: theme.bubble }, !!row.reaction && styles.reacted]}>
           <Text style={{ color: theme.text, fontSize: 16 * scale, lineHeight: 22 * scale }}>{row.text}</Text>
+          {/* What the bot put on it sits on its corner. */}
+          {!!row.reaction && <BotReaction emoji={row.reaction} name={name} theme={theme} />}
         </Pressable>
       )}
+      {!row.text && !!row.reaction && <View style={styles.reacted}><BotReaction emoji={row.reaction} name={name} theme={theme} /></View>}
     </View>
   )
 }
@@ -434,7 +450,14 @@ function Waiting({ thread, bot, theme, onError }: { thread: Thread; bot: Bot; th
 const Line = memo(function Line({ row, theme, scale }: { row: Row; theme: Theme; scale: number }) {
   if (row.kind === 'user') return <Said row={row as Row & { kind: 'user' }} theme={theme} scale={scale} />
   if (row.kind === 'between') return <Between row={row} theme={theme} scale={scale} />
-  if (row.kind === 'bot') return <View style={styles.bot}><Markdown text={row.text} /><CopyReply text={row.text} theme={theme} /></View>
+  if (row.kind === 'bot') {
+    return (
+      <View style={styles.bot}>
+        <Markdown text={row.text} />
+        <ReplyFoot id={row.id!} reaction={row.reaction} theme={theme}><CopyReply text={row.text} theme={theme} /></ReplyFoot>
+      </View>
+    )
+  }
   if (row.kind === 'steps') return <Steps steps={row.steps} theme={theme} />
   if (row.kind === 'page') return <PageView title={row.title} html={row.html} height={row.height} />
   if (row.kind === 'report') return <ReportCard row={row} theme={theme} scale={scale} />
@@ -516,6 +539,9 @@ export default function Chat() {
   // Whether the bot is at work decides what a card it asked a secret with shows: a field while it waits, and what became of it after.
   const atWork = thread?.status === 'running'
   const shown = useMemo(() => rows(items ?? [], atWork), [items, atWork])
+  // Where the owner's emoji on a reply goes, and whether they can put one there: in the bot's own conversation, on a server that keeps them.
+  const reactable = useStore((s) => canReact(thread, s.about))
+  const reacting = useMemo(() => ({ threadId: thread?.id ?? '', can: reactable }), [thread?.id, reactable])
 
   // Opened for one message (the other end of a message between bots): it is brought into view once it is there.
   const sought = useRef(item)
@@ -668,6 +694,7 @@ export default function Chat() {
         <OpenOtherEnd.Provider value={otherEnd}>
         <OpenRun.Provider value={openRun}>
         <BotName.Provider value={bot?.name ?? 'the bot'}>
+        <Reacting.Provider value={reacting}>
         <LegendList
           ref={list}
           data={shown}
@@ -697,6 +724,7 @@ export default function Chat() {
           contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12 }}
           keyboardDismissMode="interactive"
         />
+        </Reacting.Provider>
         </BotName.Provider>
         </OpenRun.Provider>
         </OpenOtherEnd.Provider>
@@ -803,7 +831,8 @@ const styles = StyleSheet.create({
   said: { alignSelf: 'flex-end', alignItems: 'flex-end', maxWidth: '86%', marginVertical: 6, gap: 6 },
   user: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 18 },
   bot: { marginVertical: 4 },
-  copy: { alignSelf: 'flex-start', paddingVertical: 2, marginTop: -4 },
+  copy: { paddingVertical: 2 },
+  reacted: { marginBottom: 12 },
   step: { fontSize: 13.5, paddingVertical: 3 },
   inner: { marginLeft: 4, paddingLeft: 10, borderLeftWidth: StyleSheet.hairlineWidth },
   notice: { fontSize: 13, lineHeight: 18, paddingVertical: 6 },

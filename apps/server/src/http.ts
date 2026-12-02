@@ -23,6 +23,7 @@ import * as secrets from './secrets.ts'
 import { DEFAULTS, onSettingsChange, settings, updateSettings } from './settings.ts'
 import { announceSuperpowers, enabledSuperpowers, listSuperpowers, passwordOf, setSuperpower, superpowerCategories, superpowerFile, superpowerName } from './superpowers.ts'
 import * as approvals from './approvals.ts'
+import * as reactions from './reactions.ts'
 import * as builtin from './builtin.ts'
 import * as automations from './automations.ts'
 import * as calls from './calls.ts'
@@ -182,7 +183,7 @@ route('GET', '/api/state', (_, __, { url }): AppState => {
     home: HOME_LABEL,
     settings: settings(),
     defaults: DEFAULTS,
-    about: { version: VERSION, node: process.version, platform: `${SYSTEMS[process.platform] ?? process.platform} ${os.release()}`, port: PORT, lanForced: LAN, timeZone: automations.TIME_ZONE, hours: true, hooksPort: hooks.HOOKS_PORT, protocol: PROTOCOL, telemetry: telemetry.telemetryInfo(), person: PERSON, computer: computerName() },
+    about: { version: VERSION, node: process.version, platform: `${SYSTEMS[process.platform] ?? process.platform} ${os.release()}`, port: PORT, lanForced: LAN, timeZone: automations.TIME_ZONE, hours: true, reactions: true, hooksPort: hooks.HOOKS_PORT, protocol: PROTOCOL, telemetry: telemetry.telemetryInfo(), person: PERSON, computer: computerName() },
     update: updateInfo(),
   }
 })
@@ -540,6 +541,15 @@ route('POST', '/api/threads/:id/seen', ([id], body) => {
   agent.seen(needThread(id), upTo)
 })
 route('DELETE', '/api/threads/:id/flag', ([id]) => agent.unflag(needThread(id)))
+// The owner puts an emoji on a reply of the bot's ({on: its id, emoji}), or takes theirs off it with an empty one. The bot is told with what it is said next.
+route('POST', '/api/threads/:id/reactions', ([id], body) => {
+  const thread = needThread(id)
+  try {
+    reactions.ownerReacts(thread, body?.on, body?.emoji)
+  } catch (e: any) {
+    fail(400, e.message)
+  }
+})
 // The owner answers something a bot waits for their yes to: "allow", "draft" (a mail kept as a draft instead) or "decline".
 route('POST', '/api/threads/:id/approvals/:approval', ([id, approval], body) => approvals.answer(needThread(id).id, approval, body ?? {}).catch((e) => fail(409, e.message)))
 route('POST', '/api/threads/:id/stop', ([id]) => agent.stop(needThread(id).id))

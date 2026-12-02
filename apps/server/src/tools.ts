@@ -180,6 +180,27 @@ const notifyTool: Tool = {
 }
 
 /**
+ * An emoji on what the owner said, now and then: offered in a bot's own conversation. It goes on
+ * the latest message from them that the turn answers (agent.react), where the apps show it.
+ */
+const reactTool: Tool = {
+  name: 'react',
+  description:
+    'Put an emoji on the user\'s message, as a person would in a chat: it shows on their message in the app. Only now ' +
+    'and then, when a reaction says something better than words or says it with fewer: good news (🎉), thanks (❤️), ' +
+    'something funny (😂), or a "got it" (👍) for a message that needs nothing more from you. Never on most ' +
+    'messages, never instead of answering a question or doing what was asked, never in place of bad news. When the ' +
+    'reaction is the whole answer (they only thanked you, or said goodbye), end your turn without writing anything. ' +
+    'Calling it again replaces the emoji.',
+  parameters: params({ emoji: str('One emoji, e.g. "🎉"') }, ['emoji']),
+  run: (a, ctx) => {
+    const { changed } = agent.react(ctx.thread, a.emoji)
+    return (changed ? 'Done: it shows on their message.' : 'That emoji was already on their message.') +
+      ' If it says all there is to say, end your turn now without writing anything; otherwise write your reply as usual.'
+  },
+}
+
+/**
  * Asking the owner something they answer by choosing: offered in a bot's own conversation. The
  * questions are put on the conversation when the turn is over (agent.askOwner), where the apps show
  * them as a card with the options, and the answers come back as the owner's next message.
@@ -1299,7 +1320,7 @@ export async function toolsFor(thread: Thread): Promise<{ tools: Tool[]; problem
     ...(agent.canMessage(thread) ? [messageBotTool] : []),
   ]
   // Only its own conversation is the owner's to read: a subagent and a run of an automation report to it.
-  const reaching = thread.kind === 'chat' ? [notifyTool, askTool] : []
+  const reaching = thread.kind === 'chat' ? [notifyTool, askTool, reactTool] : []
   const secretTools = [...(thread.kind === 'chat' ? [askSecretTool, askLoginTool] : []), saveSecretTool]
   const own = [...botTools, ...fileTools, ...historyTools, ...(canSpawn ? [spawnTool, ...subagentTools] : []), ...automationTools, ...browsing, ...webTools, ...secretTools, pageTool, ...reaching]
   return { tools: [...own, ...services.tools], problems: services.problems }

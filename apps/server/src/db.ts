@@ -339,6 +339,11 @@ export interface EngineSession {
   id: string
   /** The last item of the thread that the engine has seen or produced. */
   upTo: number
+  /**
+   * How far the owner's reactions have been told to it, when that is short of `upTo`: one made
+   * while a message was being given to it as it worked. Missing from older servers, and means `upTo`.
+   */
+  reactedTo?: number
 }
 
 export function getSession(threadId: string): EngineSession | null {
@@ -480,6 +485,15 @@ export function lastTold(threadId: string): number {
        OR json_extract(data, '$.type') = 'page')`,
   ).get(threadId) as { id: number }
   return r.id
+}
+
+/** The emoji that stands on a message of a thread, put there by the owner or by the bot: its latest reaction, empty when there is none. */
+export function reactionOn(threadId: string, on: number, by: 'user' | 'bot'): string {
+  const r = db.prepare(
+    `SELECT json_extract(data, '$.emoji') AS emoji FROM items WHERE thread_id = ? AND json_extract(data, '$.type') = 'reaction'
+       AND json_extract(data, '$.on') = ? AND json_extract(data, '$.by') = ? ORDER BY id DESC LIMIT 1`,
+  ).get(threadId, on, by) as { emoji: string } | undefined
+  return r?.emoji ?? ''
 }
 
 export function hasItems(threadId: string): boolean {

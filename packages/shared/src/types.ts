@@ -631,6 +631,24 @@ export type ItemData =
    * What the owner asked the bot to do on it is in the conversation as messages of its own.
    */
   | { type: 'call'; seconds: number; lines: CallLine[] }
+  /**
+   * An emoji put on a message of a bot's conversation: the owner's on a reply of the bot's, or the
+   * bot's on a message of the owner's. It is kept where it happened, so a reaction travels like any
+   * other item; the latest one `by` each on message `on` is the one that stands, and one with an
+   * empty `emoji` takes it away. The owner's reach the bot with what is said to it next.
+   * Missing from older servers, and an app from before them shows nothing of them.
+   */
+  | Reaction
+
+/** An emoji put on a message, or taken off it (see ItemData). */
+export interface Reaction {
+  type: 'reaction'
+  /** The id of the message it is on. */
+  on: number
+  /** One emoji, or empty when the one before is taken away. */
+  emoji: string
+  by: 'user' | 'bot'
+}
 
 /**
  * A message waiting for a bot. Everything said to a bot (by the owner, another bot, a subagent or a
@@ -918,6 +936,8 @@ export interface About {
   timeZone: string
   /** Whether an automation that repeats can be kept to hours of the day (`Between`). Missing from older servers, which would drop them. */
   hours?: boolean
+  /** Whether the owner can react to a bot's replies with an emoji (Reaction). Missing from older servers, which have nowhere to keep one. */
+  reactions?: boolean
   /** The port, on this computer only, that takes the calls of webhooks: what a tunnel from the internet points at. */
   hooksPort: number
   /** The number the apps compare with their own (packages/shared/src/protocol.ts). */

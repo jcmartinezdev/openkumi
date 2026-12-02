@@ -4,6 +4,7 @@ import { note } from '@openkumi/client/telemetry'
 import { MAX, addFiles, ready, removeFile, sent, usePending } from '@openkumi/client/attachments'
 import { clearFlag, markRead, unread } from '@openkumi/client/attention'
 import { askedIn, openQuestions } from '@openkumi/client/questions'
+import { type Reactions, canReact, reactionsOf, reactionsOn } from '@openkumi/client/reactions'
 import { openApprovals } from '@openkumi/client/approvals'
 import { runBrief } from '@openkumi/client/automations'
 import { useDictation } from '@openkumi/client/dictation'
@@ -18,6 +19,7 @@ import { ModelPicker } from './ModelPicker'
 import { PageFrame, PageViewer } from './PageFrame'
 import { usePrefs } from './prefs'
 import { Asked, Questions } from './Questions'
+import { BotReaction, YourReaction } from './Reactions'
 import { Answered, Approvals } from './Approvals'
 import { StatusDot } from './Sidebar'
 import { bothEnds, canTakeBack, fromWhom, letGo, sendNow, takeBack, useWaiting, waitingText } from '@openkumi/client/queue'
@@ -312,7 +314,9 @@ function Activity({ steps, took, live }: { steps: ReactNode[]; took: number; liv
   )
 }
 
-function Items({ items, running, openFile, name }: { items: Item[]; running: boolean; openFile: OpenFile; name: string }) {
+function Items({ items, running, openFile, name, reactable }: { items: Item[]; running: boolean; openFile: OpenFile; name: string; reactable: boolean }) {
+  // What stands on each message: the owner's emoji on the bot's replies, the bot's on what the owner said.
+  const reactions = useMemo(() => reactionsOf(items), [items])
   const outputs = useMemo(() => {
     const map = new Map<string, string>()
     for (const { data } of items) if (data.type === 'function_call_output') map.set(data.call_id, data.output)
@@ -340,9 +344,9 @@ function Items({ items, running, openFile, name }: { items: Item[]; running: boo
   }
   let marked = false
   for (const { id, threadId, data, createdAt } of items) {
-    if (data.type === 'function_call_output' || data.type === 'summary') continue
-    // A page stands for the call that showed it, and a message to another bot for the call that sent it; the call is only listed when it failed.
-    if (data.type === 'function_call' && (data.name === 'show_page' || data.name === 'message_bot') && !outputs.get(data.call_id)?.startsWith('Error:')) continue
+    if (data.type === 'function_call_output' || data.type === 'summary' || data.type === 'reaction') continue
+    // A page stands for the call that showed it, a message to another bot for the call that sent it, and an emoji on the owner's message for the call that put it there; the call is only listed when it failed.
+    if (data.type === 'function_call' && (data.name === 'show_page' || data.name === 'message_bot' || data.name === 'react') && !outputs.get(data.call_id)?.startsWith('Error:')) continue
     if (summary && !marked && id > summary.upTo) {
       marked = true
       flush(-id)
@@ -382,12 +386,7 @@ function Items({ items, running, openFile, name }: { items: Item[]; running: boo
     flush(id)
     if (data.type === 'message') {
       if (data.role === 'assistant') {
-        blocks.push(
-          <div key={id} data-item={id} className="msg assistant">
-            <Markdown text={data.text} />
-            <div className="msg-actions"><CopyButton text={data.text} label="Copy reply" /></div>
-          </div>,
-        )
+        blocks.push(<Reply key={id} id={id} threadId={threadId} text={data.text} reactions={reactionsOn(reactions, id)} reactable={reactable} />)
       }
       // The owner's answer to something the bot asked them to allow: a line, not their own words.
       else if (data.approval) blocks.push(<Answered key={id} id={id} said={data.approval} />)
@@ -407,14 +406,20 @@ function Items({ items, running, openFile, name }: { items: Item[]; running: boo
           </div>,
         )
       }
-      else if (!data.attachments?.length) blocks.push(<div key={id} data-item={id} className="msg user">{data.text}</div>)
       else {
-        blocks.push(
-          <div key={id} data-item={id} className="said">
-            <SentFiles threadId={threadId} files={data.attachments} />
-            {data.text && <div className="msg user">{data.text}</div>}
-          </div>,
-        )
+        // What the bot put on it, if anything, sits on its corner: on the words, or on the files when there are none.
+        const reacted = reactionsOn(reactions, id).bot
+        const badge = reacted && <BotReaction emoji={reacted} name={name} />
+        if (!data.attachments?.length) blocks.push(<div key={id} data-item={id} className={`msg user${reacted ? ' reacted' : ''}`}>{data.text}{badge}</div>)
+        else {
+          blocks.push(
+            <div key={id} data-item={id} className={`said${reacted && !data.text ? ' reacted' : ''}`}>
+              <SentFiles threadId={threadId} files={data.attachments} />
+              {data.text && <div className={`msg user${reacted ? ' reacted' : ''}`}>{data.text}{badge}</div>}
+              {!data.text && badge}
+            </div>,
+          )
+        }
       }
     } else if (data.type === 'notice') {
       blocks.push(<div key={id} className={`notice ${data.level}`}>{data.text}</div>)
@@ -428,6 +433,18 @@ function Items({ items, running, openFile, name }: { items: Item[]; running: boo
   }
   flush(-1, running)
   return <>{blocks}</>
+}
+
+/** A reply of the bot's: under it, the owner's emoji on it, and, on hover, copying it and reacting to it. */
+function Reply({ id, threadId, text, reactions, reactable }: { id: number; threadId: string; text: string; reactions: Reactions; reactable: boolean }) {
+  return (
+    <div data-item={id} className="msg assistant">
+      <Markdown text={text} />
+      <YourReaction id={id} threadId={threadId} standing={reactions.user} reactable={reactable}>
+        <CopyButton text={text} label="Copy reply" />
+      </YourReaction>
+    </div>
+  )
 }
 
 /**
@@ -517,6 +534,8 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
   const archived = !!thread?.archivedAt
   /** The bot's own conversation, as opposed to a subagent's thread or an earlier conversation. */
   const main = !thread || (!thread.parentId && !archived)
+  // The owner reacts to the bot's replies in its own conversation, on a server that keeps reactions.
+  const reactable = useStore((s) => canReact(thread, s.about))
   const draftKey = main ? bot.id : thread.id
   const [draft, setDraftState] = useState(drafts.get(draftKey) ?? '')
   const setDraft = (text: string) => {
@@ -790,7 +809,7 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
               )}
             </div>
           )}
-          {items && <Items items={items} running={running} openFile={openFile} name={bot.name} />}
+          {items && <Items items={items} running={running} openFile={openFile} name={bot.name} reactable={reactable} />}
           {partial?.reasoning && (
             <div className="activity">
               <details className="step">

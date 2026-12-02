@@ -514,9 +514,36 @@ button.icon.small { width: 26px; height: 26px; border-radius: 6px; }
 .dialog.full { display: flex; flex-direction: column; width: min(1240px, 100%); height: min(92dvh, 1000px); max-height: none; overflow: hidden; }
 .page-full { flex: 1; min-height: 0; padding: 0 12px 12px; }
 
-/* Under a reply: copy it. Shown on hover, so replies read as text. */
-.msg-actions { display: flex; gap: 2px; height: 26px; margin: 6px 0 -10px -6px; opacity: 0; transition: opacity 0.12s; }
-.msg.assistant:hover .msg-actions, .msg-actions:focus-within { opacity: 1; }
+/* Under a reply: copy it, react to it. Shown on hover, so replies read as text; an emoji the owner put on it stays. */
+.msg-actions { display: flex; align-items: center; gap: 2px; height: 26px; margin: 6px 0 -10px -6px; }
+.msg-actions > * { opacity: 0; transition: opacity 0.12s; }
+.msg.assistant:hover .msg-actions > *, .msg-actions:focus-within > *, .msg-actions > .reaction-chip { opacity: 1; }
+.msg-actions.has-reaction { margin: 8px 0 0 0; }
+button.reaction-chip {
+  height: 24px; min-width: 34px; padding: 0 8px; margin-right: 4px; border-radius: 12px; font-size: 13px; font-weight: 400;
+  border: 1px solid color-mix(in srgb, var(--new) 55%, transparent); background: color-mix(in srgb, var(--new) 12%, transparent);
+}
+button.reaction-chip:hover:not(:disabled) { background: color-mix(in srgb, var(--new) 20%, transparent); }
+button.reaction-chip:disabled { opacity: 1; cursor: default; }
+.reaction-picker { position: relative; display: flex; }
+/* The emoji to pick from, beside the button that opened them. */
+.reaction-strip {
+  position: absolute; left: calc(100% + 4px); top: 50%; transform: translateY(-50%); z-index: 6;
+  display: flex; gap: 2px; padding: 4px; border-radius: 20px;
+  background: var(--raised); border: 1px solid var(--border-strong); box-shadow: var(--shadow);
+}
+.reaction-strip button { width: 32px; height: 32px; padding: 0; border: none; border-radius: 16px; font-size: 18px; font-weight: 400; display: grid; place-items: center; }
+.reaction-strip button:hover, .reaction-strip button:focus-visible { background: var(--hover); }
+.reaction-strip button.on { background: color-mix(in srgb, var(--new) 18%, transparent); }
+/* What the bot put on its owner's message: on its corner, hanging below it. */
+.msg.user.reacted, .said.reacted { position: relative; margin-bottom: 12px; }
+.reaction-badge {
+  position: absolute; left: 8px; bottom: -18px; display: grid; place-items: center; min-width: 26px; height: 24px; padding: 0 5px;
+  border-radius: 12px; background: var(--raised); border: 1px solid var(--border-strong); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+  font-size: 13px; line-height: 1; white-space: nowrap; user-select: none; cursor: default;
+}
+@media (prefers-reduced-motion: no-preference) { .reaction-badge, button.reaction-chip { animation: reaction-in 0.22s cubic-bezier(0.3, 1.5, 0.6, 1); } }
+@keyframes reaction-in { from { transform: scale(0.4); opacity: 0; } }
 
 /* Activity log: tool calls and thoughts as quiet one-line steps. */
 .activity { display: flex; flex-direction: column; gap: 1px; font-size: 13px; color: var(--muted); }
