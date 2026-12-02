@@ -189,6 +189,20 @@ if (car) {
       show()
     }
   })
+  // The phone forgets its computer, or is paired with another: the car forgets that computer's bots,
+  // the list it keeps for the next drive with them. Watched from the start, with or without a car.
+  let pairedWith: string | null | undefined
+  onSession(() => {
+    const { server, ready } = sessionNow()
+    if (!ready) return
+    const before = pairedWith
+    pairedWith = server?.key ?? null
+    if (before === undefined || before === pairedWith) return
+    void car?.forget().catch(() => {})
+    // What the car shows was put back to waiting: it is handed what to show now.
+    shown = ''
+    show()
+  })
   // A car that was there before the app was, and a bot tapped there meanwhile: the app is told of what comes after.
   car.start().then(({ connected, tapped }) => {
     setConnected(connected)
