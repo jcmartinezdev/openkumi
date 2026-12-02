@@ -25,7 +25,7 @@ import { bothEnds, canTakeBack, fromWhom, letGo, sendNow, takeBack, useWaiting, 
 import { parseReport, reportWord } from '@openkumi/client/reports'
 import { type SecretAsk, answerSecret, declineSecret, isSecretAsk, secretAsk } from '@openkumi/client/secrets'
 import { describe, parse, site } from '@openkumi/client/steps'
-import { type Part, type Spawned, type SubagentState, STATE_WORD, countWords, hideable, lineWords, spawnedBy, stateOf, trayOf, waitingFor } from '@openkumi/client/subagents'
+import { type Part, type Spawned, type SubagentState, STATE_WORD, countWords, hideable, lineWords, outcomesIn, spawnedBy, stateOf, trayOf, waitingFor } from '@openkumi/client/subagents'
 import { api, loadOlder, loadThread, mainThread, navigate, onEnvironmentChange, openAutomations, openSettings, openThread, rootOf, useStore } from './store'
 import { BotHead, Mascot } from './Mascot'
 
@@ -323,6 +323,9 @@ function Items({ items, running, openFile, name, reactable }: { items: Item[]; r
     return map
   }, [items])
 
+  // How the subagents went, as the conversation says, for the ones older than the app was sent.
+  const outcomes = useMemo(() => outcomesIn(items), [items])
+
   // Where the bot's own view of a long conversation begins: before it, it has a summary.
   const summary = useMemo(() => items.findLast((i) => i.data.type === 'summary')?.data as Extract<ItemData, { type: 'summary' }> | undefined, [items])
 
@@ -382,7 +385,7 @@ function Items({ items, running, openFile, name, reactable }: { items: Item[]; r
       if (data.type === 'function_call') {
         steps.push(<ToolStep key={id} call={data} output={outputs.get(data.call_id)} running={running} openFile={openFile} />)
         const made = spawnedBy(data, outputs.get(data.call_id))
-        if (made) spawned.push(made)
+        if (made) spawned.push({ ...made, outcome: outcomes.get(made.id) })
       }
       else if (data.type === 'reasoning') steps.push(<Step key={id} icon="thought" label="Thought"><Markdown text={data.summary} /></Step>)
       else if (data.type === 'web_search_call') {
@@ -533,7 +536,7 @@ function SubagentLine({ spawned }: { spawned: Spawned[] }) {
   const open = usePrefs().expandSteps
   if (spawned.some((s) => tray.has(s.id))) return null
   const found = spawned.map((s) => threads.find((t) => t.id === s.id))
-  const words = lineWords(found.map((t) => t && stateOf(t)))
+  const words = lineWords(found.map((t, i) => (t ? stateOf(t) : spawned[i].outcome)))
   return (
     <div className="activity">
       <details className="step" open={open || undefined} onToggle={(e) => e.currentTarget.open && spawned.forEach((s, i) => !found[i] && loadThread(s.id).catch(() => {}))}>
@@ -545,12 +548,12 @@ function SubagentLine({ spawned }: { spawned: Spawned[] }) {
         <div className="sub-rows">
           {spawned.map((s, i) => {
             const t = found[i]
-            const state = t && stateOf(t)
+            const state = t ? stateOf(t) : s.outcome
             return (
               <div key={s.id} className="sub-row">
                 <SubagentMark state={state} />
                 <span className={`sub-title ${state === 'running' || state === 'failed' ? 'strong' : ''}`}>{s.title}</span>
-                {t && state !== 'running' && <span className={state === 'failed' ? 'bad-word' : 'faint'}>{state === 'done' ? moment(t.updatedAt).replace(/^today /, '') : STATE_WORD[state!]}</span>}
+                {state && state !== 'running' && <span className={state === 'failed' ? 'bad-word' : 'faint'}>{t && state === 'done' ? moment(t.updatedAt).replace(/^today /, '') : STATE_WORD[state]}</span>}
                 <SubagentLink id={s.id} />
               </div>
             )

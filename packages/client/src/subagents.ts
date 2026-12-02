@@ -13,22 +13,18 @@ export function stateOf(t: Pick<Thread, 'status' | 'stopped'>): SubagentState {
 }
 
 /**
- * How long one whose work is over stays in the tray when nothing says it was taken in: a run
- * nobody answers (it found nothing, or was stopped), or a server from before Thread.settled.
+ * How long one whose work is over stays in the tray at most: as long as the apps are sent it at
+ * all (the server lists the last hour's), when nothing says it was taken in before that, such as a
+ * run nobody answers (it found nothing, or was stopped) or a server from before Thread.settled.
  */
 export const KEEP_MS = 60 * 60_000
 
 /**
  * Whether a subagent or run is in the tray: always while it works; once it is done, until the
- * thread above it has finished a turn since (Thread.settled) or the owner hid it. While the thread
- * above is still at work it may yet be reading what it came to, so it stays.
+ * thread above it has finished a turn since (Thread.settled), the owner hid it, or an hour went by.
  */
-export function inTray(t: Thread, above: Thread | undefined, now = Date.now()): boolean {
-  if (t.status === 'running') return true
-  if (t.settled) return false
-  // An older server does not say when it was taken in: it stays as long as it always did.
-  if (t.settled === undefined) return now - t.updatedAt < KEEP_MS
-  return above?.status === 'running' || now - t.updatedAt < KEEP_MS
+export function inTray(t: Thread, now = Date.now()): boolean {
+  return t.status === 'running' || (!t.settled && now - t.updatedAt < KEEP_MS)
 }
 
 /** What is in the tray of a conversation (or of a subagent's thread): what is beneath it, at any depth, oldest first. */
@@ -37,7 +33,7 @@ export function trayOf(threads: Thread[], root: Thread, now = Date.now()): Threa
   const collect = (parent: Thread) => {
     for (const t of threads) {
       if (t.parentId !== parent.id) continue
-      if (inTray(t, parent, now)) found.push(t)
+      if (inTray(t, now)) found.push(t)
       collect(t)
     }
   }
@@ -117,10 +113,28 @@ export function lineWords(states: (SubagentState | undefined)[]): Part[] {
   return parts(count)
 }
 
-/** One that the bot started, as its spawn_subagent call says once it has come back. */
+/** One that the bot started, as its spawn_subagent call says once it has come back; and how it went, as far as the conversation says. */
 export interface Spawned {
   id: string
   title: string
+  outcome?: SubagentState
+}
+
+const OUTCOMES: Record<string, SubagentState> = { completed: 'done', failed: 'failed', stopped: 'stopped' }
+
+/**
+ * How the subagents of a conversation went, as what they came to says in it: their reports, and
+ * what wait_subagents gave back. The app is only sent the last hour's subagents, so for an older
+ * turn this is all there is. The latest says, for one that was set to work again.
+ */
+export function outcomesIn(items: Item[]): Map<string, SubagentState> {
+  const found = new Map<string, SubagentState>()
+  for (const { data } of items) {
+    // Both say it in the same line, as the server writes it (apps/server/src/agent.ts describeSubagent).
+    const text = data.type === 'message' && data.role === 'user' && data.source === 'subagent' ? data.text : data.type === 'function_call_output' ? data.output : ''
+    for (const [, id, status] of text.matchAll(/^Subagent ".*" \(id: (\S+)\) — (\w+)$/gm)) if (OUTCOMES[status]) found.set(id, OUTCOMES[status])
+  }
+  return found
 }
 
 /** The subagent a spawn_subagent call started, once the call has come back with it; null for any other call. */
@@ -159,7 +173,8 @@ export function waitingFor(items: Item[], threads: Thread[], thread: Thread): st
     listed.forEach((id) => ids.add(id))
   }
   if (!every && !ids.size) return null
-  const at = threads.filter((t) => t.parentId === thread.id && t.kind === 'subagent' && t.status === 'running' && (every || ids.has(t.id))).length
+  // Without ids it waits for the ones whose result it has not had (apps/server/src/agent.ts waitSubagents).
+  const at = threads.filter((t) => t.parentId === thread.id && t.kind === 'subagent' && t.status === 'running' && (ids.has(t.id) || (every && !t.reported))).length
   return at ? `Waiting for ${plural(at, 'subagent')}` : null
 }
 

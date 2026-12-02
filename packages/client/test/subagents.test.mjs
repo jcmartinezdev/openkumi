@@ -2,7 +2,7 @@
 // turn's subagents leave behind once they are out of it.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { elapsed, hideable, foldsByItself, inTray, lineWords, spawnedBy, stateOf, trayOf, trayWords, waitingFor } from '../src/subagents.ts'
+import { elapsed, hideable, foldsByItself, inTray, lineWords, outcomesIn, spawnedBy, stateOf, trayOf, trayWords, waitingFor } from '../src/subagents.ts'
 
 const NOW = 1_800_000_000_000
 const MIN = 60_000
@@ -17,24 +17,20 @@ test('how one went: at work, done, failed or stopped', () => {
 })
 
 test('one at work is in the tray, however long ago it started', () => {
-  assert.equal(inTray(thread({ status: 'running', updatedAt: NOW - 5 * 60 * MIN }), thread({ kind: 'chat' }), NOW), true)
+  assert.equal(inTray(thread({ status: 'running', updatedAt: NOW - 5 * 60 * MIN }), NOW), true)
 })
 
-test('one that is done stays until what it came to is taken in', () => {
-  const idle = thread({ kind: 'chat' })
-  const busy = thread({ kind: 'chat', status: 'running' })
-  assert.equal(inTray(thread(), idle, NOW), true, 'the conversation has not finished a turn since')
-  assert.equal(inTray(thread({ settled: true }), busy, NOW), false, 'taken in')
-  // The bot may still be reading it, however long that takes.
-  assert.equal(inTray(thread({ updatedAt: NOW - 2 * 60 * MIN }), busy, NOW), true)
-  // Nobody answers it (a run that found nothing, or a stopped one): it goes after an hour.
-  assert.equal(inTray(thread({ updatedAt: NOW - 2 * 60 * MIN }), idle, NOW), false)
+test('one that is done stays until what it came to is taken in, an hour at most', () => {
+  assert.equal(inTray(thread(), NOW), true, 'the conversation has not finished a turn since')
+  assert.equal(inTray(thread({ settled: true }), NOW), false, 'taken in, or hidden')
+  // Nobody answers it (a run that found nothing, or a stopped one), or the bot is still at work
+  // after an hour: the server no longer sends it, so the tray does not keep it either.
+  assert.equal(inTray(thread({ updatedAt: NOW - 61 * MIN }), NOW), false)
 })
 
 test('from an older server, which does not say what was taken in, one stays an hour, as it always did', () => {
-  const busy = thread({ kind: 'chat', status: 'running' })
-  assert.equal(inTray(thread({ settled: undefined, updatedAt: NOW - 59 * MIN }), busy, NOW), true)
-  assert.equal(inTray(thread({ settled: undefined, updatedAt: NOW - 61 * MIN }), busy, NOW), false, 'not every old one while the bot works')
+  assert.equal(inTray(thread({ settled: undefined, updatedAt: NOW - 59 * MIN }), NOW), true)
+  assert.equal(inTray(thread({ settled: undefined, updatedAt: NOW - 61 * MIN }), NOW), false)
 })
 
 test('the tray holds what is beneath the conversation at any depth, oldest first, and nothing of other conversations', () => {
@@ -54,6 +50,17 @@ test('a nested one that is done leaves once the subagent above it is done with i
   const above = thread({ parentId: root.id, status: 'idle', settled: false })
   const nested = thread({ parentId: above.id, settled: true })
   assert.deepEqual(trayOf([root, above, nested], root, NOW).map((t) => t.id), [above.id])
+})
+
+test('how older subagents went, as the conversation says: their reports and what a wait gave back', () => {
+  const item = (data) => ({ id: 1, threadId: 't', createdAt: NOW, data })
+  const found = outcomesIn([
+    item({ type: 'message', role: 'user', source: 'subagent', text: '<subagent_notification>\nSubagent "Board 2" (id: t_a) — failed\nError: the site was down\n</subagent_notification>' }),
+    item({ type: 'function_call_output', call_id: 'w', output: 'Stopped waiting: the user sent a message.\n\nSubagent "Say \\"hi\\"" (id: t_b) — completed\nhi\n\n---\n\nSubagent "Slow" (id: t_c) — running\n(still working)\n\n---\n\nSubagent "Cut" (id: t_d) — stopped\n(stopped before producing a result)' }),
+    // Set to work again and reported anew: the latest says.
+    item({ type: 'message', role: 'user', source: 'subagent', text: '<subagent_notification>\nSubagent "Board 2" (id: t_a) — completed\nAll there.\n</subagent_notification>' }),
+  ])
+  assert.deepEqual(Object.fromEntries(found), { t_a: 'done', t_b: 'done', t_d: 'stopped' })
 })
 
 test('what the head of the tray says', () => {
@@ -115,6 +122,10 @@ test('while the bot waits for its subagents, it says for how many', () => {
   assert.equal(waitingFor(waits({}), all, { ...me, status: 'idle' }), null)
   assert.equal(waitingFor(waits({ ids: [c.id] }), all, me), null, 'none of them is still at work')
   assert.equal(waitingFor([], all, me), null)
+  // One the owner set to work again after it reported: a wait without ids does not wait for it.
+  const again = thread({ parentId: me.id, status: 'running', reported: true })
+  assert.equal(waitingFor(waits({}), [...all, again], me), 'Waiting for 2 subagents')
+  assert.equal(waitingFor(waits({ ids: [again.id] }), [...all, again], me), 'Waiting for 1 subagent', 'named, it is waited for')
   // Two waits at once, as the bot's calls run side by side: what both wait for.
   const two = [item(1, { type: 'function_call', call_id: 'w1', name: 'wait_subagents', arguments: JSON.stringify({ ids: [a.id] }) }), item(2, { type: 'function_call', call_id: 'w2', name: 'wait_subagents', arguments: JSON.stringify({ ids: [b.id, c.id] }) })]
   assert.equal(waitingFor(two, all, me), 'Waiting for 2 subagents')

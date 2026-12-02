@@ -169,7 +169,7 @@ test('a thread left running by a crash is idle when the server starts again, and
     try {
       const since = await server.api('GET', `/api/state?since=${seq}&db=${database}`)
       assert.equal(since.database, database, 'the same database, so the app keeps what it has')
-      assert.deepEqual(since.threads.map((t) => [t.id, t.status]), [[thread.id, 'idle']])
+      assert.deepEqual(since.threads.map((t) => [t.id, t.status, t.stopped]), [[thread.id, 'idle', true]], 'and says it was stopped, not done')
     } finally {
       await server.stop()
     }

@@ -147,7 +147,7 @@ export function SubagentLine({ spawned, theme, open }: { spawned: Spawned[]; the
   const [unfolded, setUnfolded] = useState(false)
   if (!spawned.length || spawned.some((s) => tray.has(s.id))) return null
   const found = spawned.map((s) => threads.find((t) => t.id === s.id))
-  const words = lineWords(found.map((t) => t && stateOf(t)))
+  const words = lineWords(found.map((t, i) => (t ? stateOf(t) : spawned[i].outcome)))
   return (
     <View>
       <Pressable
@@ -174,9 +174,10 @@ export function SubagentLine({ spawned, theme, open }: { spawned: Spawned[]; the
                 {t ? (
                   <Row t={t} theme={theme} now={Date.now()} end={stateOf(t) === 'done' ? moment(t.updatedAt).replace(/^today /, '') : undefined} open={open} />
                 ) : (
-                  <Pressable accessibilityRole="button" accessibilityLabel={s.title} style={({ pressed }) => [styles.row, pressed && { backgroundColor: theme.bubble }]} onPress={() => open(s.id)}>
-                    <Mark state={undefined} theme={theme} />
-                    <Text style={[styles.rowTitle, { color: theme.muted }]} numberOfLines={1}>{s.title}</Text>
+                  <Pressable accessibilityRole="button" accessibilityLabel={s.outcome && s.outcome !== 'running' ? `${s.title}, ${STATE_WORD[s.outcome].toLowerCase()}` : s.title} style={({ pressed }) => [styles.row, pressed && { backgroundColor: theme.bubble }]} onPress={() => open(s.id)}>
+                    <Mark state={s.outcome} theme={theme} />
+                    <Text style={[styles.rowTitle, { color: s.outcome === 'failed' ? theme.text : theme.muted }]} numberOfLines={1}>{s.title}</Text>
+                    {s.outcome && s.outcome !== 'running' && <Text style={[styles.rowEnd, { color: s.outcome === 'failed' ? theme.err : theme.muted }]}>{STATE_WORD[s.outcome]}</Text>}
                     <Glyph name="chevron" size={14} color={theme.faint} />
                   </Pressable>
                 )}

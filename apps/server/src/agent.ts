@@ -1060,7 +1060,7 @@ export async function waitSubagents(parent: Thread, ids: string[] | undefined, t
     .map((t) => {
       const fresh = db.getThread(t.id)
       if (!fresh) return `Subagent ${t.id} was deleted.`
-      if (!isRunning(fresh.id)) db.updateThread(fresh.id, { reported: true })
+      if (!isRunning(fresh.id)) db.markThread(fresh.id, { reported: true })
       return describeSubagent(fresh)
     })
     .join('\n\n---\n\n')

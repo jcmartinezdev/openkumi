@@ -22,7 +22,7 @@ import { type SecretAsk, answerSecret, declineSecret, isSecretAsk, secretAsk } f
 import { describe } from '@openkumi/client/steps'
 import { useSync } from '@openkumi/client/sync'
 import { api, loadOlder, loadThread, mainThread, openThread, useStore } from '@openkumi/client/store'
-import { type Spawned, spawnedBy, trayOf, waitingFor } from '@openkumi/client/subagents'
+import { type Spawned, outcomesIn, spawnedBy, trayOf, waitingFor } from '@openkumi/client/subagents'
 import { SentFiles, Tray, chooseFiles } from '../../src/Attachments'
 import { Glyph } from '../../src/icons'
 import { FileLinks, Markdown, copy } from '../../src/Markdown'
@@ -88,6 +88,12 @@ function rows(items: Item[], running: boolean): Row[] {
   /** The calls that came back. */
   const done = new Set(items.flatMap(({ data: d }) => (d.type === 'function_call_output' ? [d.call_id] : [])))
   const outputs = new Map(items.flatMap(({ data: d }) => (d.type === 'function_call_output' ? [[d.call_id, d.output] as const] : [])))
+  // How the subagents went, as the conversation says, for the ones older than the app was sent.
+  const outcomes = outcomesIn(items)
+  const spawned = (d: Extract<Item['data'], { type: 'function_call' }>) => {
+    const made = spawnedBy(d, outputs.get(d.call_id))
+    return made && { ...made, outcome: outcomes.get(made.id) }
+  }
   // What stands on each message: the owner's emoji on the bot's replies, the bot's on what the owner said.
   const reactions = reactionsOf(items)
   const out: Row[] = []
@@ -118,7 +124,7 @@ function rows(items: Item[], running: boolean): Row[] {
     // A bot asking for a secret is answered in a card; one that could not be asked is a step like any that failed.
     else if (d.type === 'function_call' && isSecretAsk(d.name) && !failed.has(d.call_id)) out.push({ key, kind: 'secret', ask: secretAsk(d, outputs.get(d.call_id), running) })
     // A page stands for the call that showed it, files for the call that showed them, a message to another bot for the call that sent it, and an emoji on the owner's message for the call that put it there; the call is only listed when it failed.
-    else if (d.type === 'function_call' && ((d.name !== 'show_page' && d.name !== 'show_files' && d.name !== 'message_bot' && d.name !== 'react') || failed.has(d.call_id))) step(key, describe(d), spawnedBy(d, outputs.get(d.call_id)))
+    else if (d.type === 'function_call' && ((d.name !== 'show_page' && d.name !== 'show_files' && d.name !== 'message_bot' && d.name !== 'react') || failed.has(d.call_id))) step(key, describe(d), spawned(d))
     else if (d.type === 'web_search_call') step(key, 'Search the web')
     else if (d.type === 'page') out.push({ key, kind: 'page', title: d.title, html: d.html, height: d.height })
     else if (d.type === 'shown') out.push({ key, kind: 'shown', attachments: d.attachments, threadId: item.threadId })

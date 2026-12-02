@@ -156,12 +156,16 @@ if (!hasColumn('approvals')) db.exec('ALTER TABLE threads ADD COLUMN approvals T
 // Whether a thread's latest turn was stopped (Thread.stopped), and whether what a subagent or run came
 // to has been taken in (Thread.settled). What was done before is all taken in. Older versions ignore both.
 if (!hasColumn('stopped')) db.exec('ALTER TABLE threads ADD COLUMN stopped INTEGER NOT NULL DEFAULT 0')
-if (!hasColumn('settled')) db.exec(`ALTER TABLE threads ADD COLUMN settled INTEGER NOT NULL DEFAULT 0; UPDATE threads SET settled = 1 WHERE parent_id IS NOT NULL AND status != 'running'`)
+if (!hasColumn('settled')) {
+  db.exec(`ALTER TABLE threads ADD COLUMN settled INTEGER NOT NULL DEFAULT 0; UPDATE threads SET settled = 1 WHERE parent_id IS NOT NULL AND status != 'running'`)
+  // The ones an app may hold a copy of (the last hour's, as in RECENT below) are sent again, with the new fields.
+  for (const { id } of db.prepare('SELECT id FROM threads WHERE parent_id IS NOT NULL AND updated_at > ?').all(Date.now() - 60 * 60_000) as { id: string }[]) changed(id)
+}
 
-// Nothing survives a restart mid-run, so no thread can still be running. That is a change like any
-// other, or an app's copy would show those threads at work for good.
+// Nothing survives a restart mid-run, so no thread can still be running: what it was doing was
+// stopped. That is a change like any other, or an app's copy would show those threads at work for good.
 for (const { id } of db.prepare(`SELECT id FROM threads WHERE status = 'running'`).all() as { id: string }[]) {
-  db.prepare(`UPDATE threads SET status = 'idle' WHERE id = ?`).run(id)
+  db.prepare(`UPDATE threads SET status = 'idle', stopped = 1 WHERE id = ?`).run(id)
   changed(id)
 }
 db.exec(`UPDATE automations SET last_status = 'stopped' WHERE last_status = 'running'`)
