@@ -9,7 +9,7 @@ interface Native {
   /** The app hears what is tapped from now on. Says whether a car's screen is there, and the bot tapped there before the app could hear it ("" for none). */
   start(): Promise<{ connected: boolean; tapped: string }>
   show(screen: CarScreen): Promise<void>
-  /** Forgets the list kept for the next car: the phone has left the computer it was of. */
+  /** Forgets the list kept for the next car, and the one shown: the phone has left the computer it was of. */
   forget(): Promise<void>
   /** A picture for rows and calls to name, and where the bot's emoji goes on it. */
   keep(name: string, png: string, emoji: EmojiSpot | null): Promise<void>

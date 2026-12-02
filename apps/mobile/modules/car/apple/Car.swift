@@ -74,11 +74,13 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
   private var interface: CPInterfaceController?
   private var list: CPListTemplate?
   /// Until the app says otherwise: a spinner, unless there is a list from last time.
-  private var wanted: CarScreen = {
-    var screen = CarScreen()
+  private static var waiting: CarScreen {
+    // A record's fields are set in place.
+    let screen = CarScreen()
     screen.busy = true
     return screen
-  }()
+  }
+  private var wanted = Car.waiting
   /// The app has said what to show since it started. Until then the car shows the list kept from last time.
   private var answered = false
   private var kept: KeptList?
@@ -184,6 +186,15 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
     kept = nil
     keptKey = nil
     KeptList.forget()
+  }
+
+  /// The phone has left the computer: its bots go from the car's screen too, until the app says what to show.
+  func leave() {
+    wanted = Car.waiting
+    filled = nil
+    forgetList()
+    fill()
+    settle()
   }
 
   /// The app hears what is tapped from now on. Says whether a car is there, and which bot was tapped before the app could hear it.
