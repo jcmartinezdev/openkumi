@@ -9,6 +9,7 @@ import { api, useStore } from '@openkumi/client/store'
 import { bySoonest, groupByBot, localZone, needsLook, overview, problem, standing, triggerLabel, trouble } from '@openkumi/client/automations'
 import { useBotOrder } from '@openkumi/client/bots'
 import { runsOnLabel, useModelLists } from '@openkumi/client/models'
+import { FaceHead } from '../../src/Mascot'
 import { useSession } from '../../src/session'
 import { Avatar, Note, Row, Section, SettingsPage } from '../../src/SettingsUi'
 import { useTheme } from '../../src/theme'
@@ -45,8 +46,8 @@ export default function Automations() {
           key={botId}
           heading={
             <View accessibilityRole="header" style={styles.heading}>
-              <Avatar bot={bot} size={22} />
-              <Text style={[styles.name, { color: theme.muted }]} numberOfLines={1}>{bot?.name ?? botId}</Text>
+              <FaceHead bot={bot} size={32} />
+              <Text style={[styles.name, { color: theme.text }]} numberOfLines={1}>{bot?.name ?? botId}</Text>
               <Text style={[styles.count, { color: theme.faint }]}>{own.length}</Text>
             </View>
           }
@@ -113,7 +114,7 @@ function AutomationRow({ automation, attention = false }: { automation: Automati
 }
 
 const styles = StyleSheet.create({
-  heading: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16 },
-  name: { flexShrink: 1, fontSize: 13, fontWeight: '600' },
+  heading: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingBottom: 2 },
+  name: { flexShrink: 1, fontSize: 15, fontWeight: '600' },
   count: { marginLeft: 'auto', fontSize: 13 },
 })

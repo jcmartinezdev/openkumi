@@ -218,6 +218,8 @@ export function signColors(look: Look): { card: string; paw: string; pawEdge: st
   const c = BODY_COLORS[look.color]?.hex ?? BODY_COLORS.cloud.hex
   return { card: CARD, paw: mix(c, WHITE, 0.12), pawEdge: mix(c, BLACK, 0.2) }
 }
+/** How far down the drawing the jelly's round top is. Ears and hats rise above it. */
+export const JELLY_TOP = 46
 /** The square each crop shows: the whole creature, or its head for small places. */
 export const VIEWS = { full: { x: 0, y: -12, width: 200, height: 224 }, head: { x: 24, y: -4, width: 152, height: 152 } }
 
@@ -246,7 +248,7 @@ export function drawMascot(look: Look, emoji: string, { crop = 'full', id = 'mas
     (crop === 'full' ? '<ellipse cx="100" cy="206" rx="56" ry="6" fill="#000000" opacity="0.16"/>' : '') +
     `<g class="m-body">${ears}` +
     `<ellipse cx="72" cy="196" rx="18" ry="9" fill="${mix(c, BLACK, 0.3)}"/><ellipse cx="128" cy="196" rx="18" ry="9" fill="${mix(c, BLACK, 0.3)}"/>` +
-    `<path d="M100 46 C144 46 170 80 170 126 C170 172 142 198 100 198 C58 198 30 172 30 126 C30 80 56 46 100 46Z" fill="url(#${id})"/>` +
+    `<path d="M100 ${JELLY_TOP} C144 ${JELLY_TOP} 170 80 170 126 C170 172 142 198 100 198 C58 198 30 172 30 126 C30 80 56 ${JELLY_TOP} 100 ${JELLY_TOP}Z" fill="url(#${id})"/>` +
     // The jelly's shine: a highlight up on the left, and a rim of light low on the right.
     `<ellipse cx="70" cy="76" rx="20" ry="11" transform="rotate(-35 70 76)" fill="#ffffff" opacity="0.55"/><circle cx="54" cy="98" r="4.5" fill="#ffffff" opacity="0.45"/>` +
     `<path d="M156 146 C150 170 132 186 110 191" stroke="#ffffff" stroke-opacity="0.22" stroke-width="4" stroke-linecap="round" fill="none"/>` +
