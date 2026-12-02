@@ -133,10 +133,11 @@ interface Manifest {
   password?: PasswordSignIn
   /**
    * It works in a service OpenKumi speaks to itself, with settings of its own: a calendar (CalDAV) at
-   * `url`, a mailbox, or a calendar or mailbox at Google, reached through Google's server for it
-   * (`google`, an address) once the owner signed the bot in with their Google Account for `scopes`.
+   * `url`, a mailbox, or a calendar, mailbox or Search Console at Google, reached through Google's
+   * server for it (`google`, an address) once the owner signed the bot in with their Google Account
+   * for `scopes`.
    */
-  builtin?: { kind: 'calendar'; url: string } | { kind: 'mail'; servers: 'icloud' } | { kind: 'calendar' | 'mail'; google: string; scopes: string[] }
+  builtin?: { kind: 'calendar'; url: string } | { kind: 'mail'; servers: 'icloud' } | { kind: 'calendar' | 'mail' | 'search-console'; google: string; scopes: string[] }
 }
 
 /** The superpowers that ship with OpenKumi. Tests bring a set of their own. */
@@ -316,7 +317,7 @@ export function passwordOf(id: string): PasswordSignIn | null {
 export function builtinOf(id: string): Manifest['builtin'] | null {
   const b = manifest(id)?.builtin
   if (!b) return null
-  if ('google' in b) return (b.kind === 'calendar' || b.kind === 'mail') && typeof b.google === 'string' && URL.canParse(b.google) && Array.isArray(b.scopes) && b.scopes.every((s) => typeof s === 'string') ? b : null
+  if ('google' in b) return (b.kind === 'calendar' || b.kind === 'mail' || b.kind === 'search-console') && typeof b.google === 'string' && URL.canParse(b.google) && Array.isArray(b.scopes) && b.scopes.every((s) => typeof s === 'string') ? b : null
   if (b.kind === 'calendar' && typeof (b as { url?: unknown }).url === 'string') return b
   if (b.kind === 'mail' && (b as { servers?: unknown }).servers === 'icloud') return b
   return null

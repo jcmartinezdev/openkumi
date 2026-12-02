@@ -132,8 +132,11 @@ export interface Superpower {
   actions?: SuperpowerAction[]
   /** It is activated with an account and a password made for it (an app-specific password), not with a sign-in page. Missing from older servers. */
   password?: PasswordSignIn | null
-  /** It works in a service OpenKumi itself speaks to, and has settings of its own beyond its actions (see PowerSettings). Missing from older servers. */
-  builtin?: 'calendar' | 'mail' | null
+  /**
+   * It works in a service OpenKumi itself speaks to, and has settings of its own beyond its actions
+   * (see PowerSettings): a calendar, a mailbox, or Google Search Console. Missing from older servers.
+   */
+  builtin?: 'calendar' | 'mail' | 'search-console' | null
   /**
    * It is activated by signing in with an account at the service's maker ("Google"), in the browser
    * of the computer the owner is at, which comes back to the OpenKumi app there. `ready` is false in
@@ -231,6 +234,16 @@ export interface PowerSettings {
   sendsAs?: { name: string; address: string }[]
   /** Mail: the owner's own signature, as they set it at the service, is added to what the bot sends (Gmail). */
   ownSignature?: boolean
+  /** Search Console: the sites the account has there, and what it may do in each, as last found. */
+  sites?: SiteChoice[]
+}
+
+/** A site in Google Search Console, as the account signed in sees it. */
+export interface SiteChoice {
+  /** Search Console's name for it: `sc-domain:example.com` for a whole domain, or an address such as `https://example.com/`. */
+  url: string
+  /** What the account may do there: 'owner', 'full' (everything but managing it), 'restricted' (most data, read only) or 'unverified' (none yet). */
+  access: 'owner' | 'full' | 'restricted' | 'unverified'
 }
 
 /** A superpower's settings for one bot, with who it is signed in as and what there is to choose from. */

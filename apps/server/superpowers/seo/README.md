@@ -14,6 +14,6 @@ browser, the way Google sees it; and the raw files, for robots.txt and the sitem
 each audit in its files, under `marketing/seo/`, and keeps a short brief about your product in
 `marketing/brief.md`, which its other marketing superpowers use too.
 
-For real search figures, export the Performance report from Google Search Console and attach
-it to a message. The bot never changes your site: it tells you, or your developer, what to
-change.
+For real search figures, activate Google Search Console for the same bot, and it reads them
+itself; or export the Performance report from Search Console and attach it to a message. The bot
+never changes your site: it tells you, or your developer, what to change.

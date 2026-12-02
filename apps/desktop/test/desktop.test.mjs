@@ -1049,7 +1049,7 @@ test('superpowers: browse them, open one, activate it for one bot here or in the
     const group = (name) => win.locator('.set-section', { has: win.locator('h2', { hasText: name }) }).locator('.power-card h3').allInnerTexts()
     assert.deepEqual(await group('Fun'), ['Game night'])
     assert.deepEqual(await group('Home'), ['Home Assistant', 'Homey'])
-    assert.deepEqual(await group('Work'), ['Atlassian', 'Attio', 'ClickUp', 'Competitors', 'Fathom', 'folk', 'Gmail', 'Granola', 'iCloud Mail', 'Jotform', 'Linear', 'Miro', 'Notion', 'Otter.ai', 'PandaDoc', 'PostHog', 'Sentry', 'T3 Code', 'tl;dv'])
+    assert.deepEqual(await group('Work'), ['Atlassian', 'Attio', 'ClickUp', 'Competitors', 'Fathom', 'folk', 'Gmail', 'Google Search Console', 'Granola', 'iCloud Mail', 'Jotform', 'Linear', 'Miro', 'Notion', 'Otter.ai', 'PandaDoc', 'PostHog', 'Sentry', 'T3 Code', 'tl;dv'])
     assert.deepEqual(await group('Travel'), ['Exchange rates', 'Holidays', 'Weather'])
     assert.equal((await cards()).filter((name) => name === 'Notion').length, 2, 'in Productivity and in Work')
     const nav = await win.locator('.set-nav').innerText()
@@ -1329,6 +1329,66 @@ test('Gmail: one button signs a bot in with Google in this computer’s browser,
     await win.locator('.approval-done', { hasText: 'On its own' }).waitFor()
     assert.equal(google.state.sent.at(-1).subject, 'On its own')
     assert.ok(google.state.allowed.people.has('office@school.example'))
+  } finally {
+    delete env.OPENKUMI_FAKE_GOOGLE
+    delete env.OPENKUMI_GOOGLE_CLIENT
+    await app?.close().catch(() => {})
+    await google.close()
+  }
+})
+
+test('Google Search Console: the same one button signs a bot in, it shows the sites the account has, and Google asks nothing about reading', async () => {
+  fs.mkdirSync(`${tmp}/app`, { recursive: true })
+  fs.writeFileSync(`${tmp}/app/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local' }))
+  const google = await startGoogle()
+  google.state.sites = [
+    { siteUrl: 'https://old.example/', permissionLevel: 'siteUnverifiedUser' },
+    { siteUrl: 'sc-domain:openkumi.ai', permissionLevel: 'siteOwner' },
+  ]
+  fs.writeFileSync(`${tmp}/google-client.json`, JSON.stringify({ installed: { client_id: google.client.id, client_secret: google.client.secret } }))
+  Object.assign(env, { OPENKUMI_FAKE_GOOGLE: google.url, OPENKUMI_GOOGLE_CLIENT: `${tmp}/google-client.json` })
+  try {
+    const win = await launch()
+    const shot = (name) => process.env.OPENKUMI_TEST_SHOTS && win.screenshot({ path: path.join(process.env.OPENKUMI_TEST_SHOTS, `${name}.png`), fullPage: true })
+    await showsBot(win, 'Kumi')
+    const state = () => ask(LOCAL_PORT, 'local-home', 'GET', '/api/state')
+    const bot = (await state()).bots.find((b) => b.name === 'Kumi')
+    await app.evaluate(({ shell }) => {
+      globalThis.opened = []
+      shell.openExternal = async (url) => void globalThis.opened.push(url)
+    })
+
+    await win.evaluate((id) => (location.hash = `/settings/bots/${id}/superpowers/google-search-console`), bot.id)
+    await win.locator('.power-head h1', { hasText: 'Google Search Console' }).waitFor()
+    await win.locator('.power-head').getByRole('button', { name: 'Activate superpower: Google Search Console for Kumi' }).click()
+    const popup = win.locator('.dialog', { hasText: 'Activate Google Search Console for Kumi' })
+    await popup.locator('p', { hasText: 'You see the sites it reads before it is active.' }).waitFor()
+    await popup.getByRole('button', { name: /Sign in with Google/ }).click()
+    await until(() => app.evaluate(() => globalThis.opened.length > 0))
+    const page = new URL((await app.evaluate(() => globalThis.opened))[0])
+    assert.deepEqual(page.searchParams.get('scope').split(' '), ['openid', 'email', 'https://www.googleapis.com/auth/webmasters.readonly'])
+    await fetch(`${page.searchParams.get('redirect_uri')}?state=${page.searchParams.get('state')}&code=${encodeURIComponent('good:https://www.googleapis.com/auth/webmasters.readonly')}`)
+
+    // Signed in: the sites the account has, whole domains first, and nothing to pick.
+    await popup.locator('.activate-done', { hasText: 'Signed in as owner@gmail.com.' }).waitFor()
+    assert.deepEqual(await popup.locator('.set-row h3').allInnerTexts(), ['openkumi.ai', 'https://old.example/'])
+    assert.deepEqual(await popup.locator('.set-row .pill').allInnerTexts(), ['Owner', 'Not verified'])
+    await shot('search-console-1-sites')
+    await popup.getByRole('button', { name: 'Activate superpower' }).click()
+    // Google has no questions about reading Search Console: it is done at once.
+    await popup.locator('.activate-done', { hasText: 'Google Search Console is active for Kumi.' }).waitFor()
+    assert.equal(await popup.locator('.questions').count(), 0)
+    await popup.getByRole('button', { name: 'Done' }).click()
+    assert.ok((await state()).bots.find((b) => b.id === bot.id).superpowers.includes('google-search-console'))
+
+    // Its page: the sites, that it only reads, and the sign-in, once its settings are read.
+    await win.locator('.set-section h2', { hasText: 'Sites' }).waitFor()
+    assert.deepEqual((await win.locator('.set-section h2').allInnerTexts()).slice(0, 2), ['Sites', 'Sign-in'])
+    const row = (name) => win.locator('.set-row', { has: win.locator('h3', { hasText: name }) })
+    await row('openkumi.ai').locator('.pill.good', { hasText: 'Owner' }).waitFor()
+    await row('Read only').getByRole('link', { name: 'Open Search Console' }).waitFor()
+    await row('Google Account').locator('p', { hasText: 'owner@gmail.com' }).waitFor()
+    await shot('search-console-2-settings')
   } finally {
     delete env.OPENKUMI_FAKE_GOOGLE
     delete env.OPENKUMI_GOOGLE_CLIENT

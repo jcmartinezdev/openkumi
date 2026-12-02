@@ -107,10 +107,10 @@ Work through these in order, for the home page and the five to ten pages that ma
    match what the page visibly says. Give missing markup as JSON-LD ready to paste.
 6. **Speed.** Google counts a page as good when, for three in four real visits, it shows its
    main content within 2.5 s (LCP), reacts to input within 200 ms (INP) and barely shifts
-   (CLS 0.1 or less). Real visitors' figures are in Search Console's Core Web Vitals report,
-   which needs the user's sign-in, and on pagespeed.web.dev, which turns automated browsers
-   away (and its programming interface needs a key): ask the user for a screenshot or an export
-   when speed matters. For a rough check of your own:
+   (CLS 0.1 or less). Real visitors' figures are in Search Console's Core Web Vitals report
+   (which the Search Console superpower cannot read), and on pagespeed.web.dev, which turns
+   automated browsers away (and its programming interface needs a key): ask the user for a
+   screenshot or an export when speed matters. For a rough check of your own:
 
 ```js
 (async () => {
@@ -143,8 +143,13 @@ ranked by how much each should help against how much work it is. Each fix names 
 is wrong, and the change, as exact text or markup, then what is already fine. Show a short
 scorecard with `show_page`.
 
-For real search figures, ask the user to export the Performance report (and the Generative AI
-performance report) from Google Search Console and attach it.
+For real search figures, use the Google Search Console superpower when you have it (tools
+starting with `mcp__google-search-console__`): `search_performance` for the searches and pages
+that bring people, and what changed; `inspect_page` for the pages that matter, to see whether
+Google has them and why not; `sitemaps` for step 3. Put its figures in the report, with the days
+they cover. Without it, ask the user to export the Performance report from Google Search
+Console and attach it, or to activate Google Search Console for you. The Generative AI
+performance report is only in Search Console itself: ask for an export of that either way.
 
 Offer to check again every month: an automation whose prompt names the site, the pages and
 the last report, compares with it, saves a new report, and reports only what got worse or
