@@ -1,0 +1,68 @@
+// Saving and sharing on the iPhone what the app has downloaded from the server into its caches: a
+// picture into Photos, and any file through the system's share sheet (Save Image, Save to Files,
+// AirDrop, Messages…), several at once.
+//
+// Photos is asked only for leave to add to it (`.addOnly`), never to see what is in it, so the
+// question the owner is asked once says no more than that (NSPhotoLibraryAddUsageDescription).
+import ExpoModulesCore
+import Photos
+import UIKit
+
+public class SaveModule: Module {
+  public func definition() -> ModuleDefinition {
+    Name("OpenKumiSave")
+
+    // Adds each picture to Photos, as it is (given as file:// addresses or paths). Gives back the ones Photos would not take; fails with
+    // ERR_DENIED, adding none, when the owner has not allowed it.
+    AsyncFunction("saveToPhotos") { (paths: [String], promise: Promise) in
+      PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
+        guard status == .authorized || status == .limited else {
+          promise.reject("ERR_DENIED", "OpenKumi is not allowed to add to Photos.")
+          return
+        }
+        Task {
+          var refused: [String] = []
+          for path in paths {
+            do {
+              try await PHPhotoLibrary.shared().performChanges {
+                PHAssetCreationRequest.forAsset().addResource(with: .photo, fileURL: fileURL(path), options: nil)
+              }
+            } catch {
+              refused.append(path)
+            }
+          }
+          promise.resolve(refused)
+        }
+      }
+    }
+
+    // Opens the share sheet with the files, over whatever is on screen. Resolves once it is closed,
+    // with whether something was done with them.
+    AsyncFunction("share") { (paths: [String], promise: Promise) in
+      guard let presenter = self.appContext?.utilities?.currentViewController() else {
+        promise.reject("ERR_NO_SCREEN", "There is nothing on screen to share from.")
+        return
+      }
+      let sheet = UIActivityViewController(activityItems: paths.map(fileURL), applicationActivities: nil)
+      var answered = false
+      sheet.completionWithItemsHandler = { _, completed, _, _ in
+        guard !answered else { return }
+        answered = true
+        promise.resolve(completed)
+      }
+      // On an iPad the sheet is a popover, which needs somewhere to come from: the foot of the screen.
+      if let popover = sheet.popoverPresentationController, let view = presenter.view {
+        popover.sourceView = view
+        popover.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.maxY - 60, width: 0, height: 0)
+        popover.permittedArrowDirections = []
+      }
+      presenter.present(sheet, animated: true)
+    }.runOnQueue(.main)
+  }
+}
+
+/// A file on the phone, given as a file:// address (as the app's file system gives them) or as a path.
+private func fileURL(_ given: String) -> URL {
+  if given.hasPrefix("file://"), let url = URL(string: given) { return url }
+  return URL(fileURLWithPath: given)
+}

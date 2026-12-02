@@ -53,6 +53,10 @@ export function describe(call: { name: string; arguments: string }): string {
     case 'ask_user': return 'Ask you a question'
     case 'notify_user': return a.kind === 'read' ? 'Mark this for you to read' : 'Say that it needs you'
     case 'list_files': return `Look in ${a.path || 'its folder'}`
+    case 'show_files': {
+      const files: unknown[] = Array.isArray(a.files) ? a.files : []
+      return files.length === 1 ? `Show you ${files[0]}` : `Show you ${files.length || 'some'} files`
+    }
     case 'read_file': return String(a.path ?? '').startsWith('superpowers/') ? `Read how to use ${title(String(a.path).split('/')[1])}` : `Read ${a.path ?? 'a file'}`
     case 'write_file':
     case 'edit_file':

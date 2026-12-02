@@ -104,8 +104,8 @@ export function prepare(all: Item[]): ItemData[] {
   const { notes } = reactionNotes(all)
   const out: ItemData[] = summary ? [asMessage(summary)] : []
   for (const { id, data } of items) {
-    // Shown to the owner only: a notice, a page, the record of a call (what was asked on it is there as messages), the record of a message sent to another bot (the call that sent it is there), and a reaction.
-    if (data.type === 'notice' || data.type === 'page' || data.type === 'sent' || data.type === 'call' || data.type === 'reaction' || data.type === 'function_call_output') continue
+    // Shown to the owner only: a notice, a page, the record of a call (what was asked on it is there as messages), the record of a message sent to another bot (the call that sent it is there), files the bot showed (the call that showed them is there), and a reaction.
+    if (data.type === 'notice' || data.type === 'page' || data.type === 'sent' || data.type === 'shown' || data.type === 'call' || data.type === 'reaction' || data.type === 'function_call_output') continue
     // A page the bot showed a while ago is not sent again in full: it is in the conversation, and can be read there.
     if (data.type === 'function_call' && data.name === 'show_page' && !recent.has(data.call_id) && data.arguments.length > 3000) {
       out.push({ ...data, arguments: JSON.stringify({ title: parse(data.arguments).title, html: '[shown earlier; left out here]' }) })

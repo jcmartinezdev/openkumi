@@ -345,8 +345,8 @@ function Items({ items, running, openFile, name, reactable }: { items: Item[]; r
   let marked = false
   for (const { id, threadId, data, createdAt } of items) {
     if (data.type === 'function_call_output' || data.type === 'summary' || data.type === 'reaction') continue
-    // A page stands for the call that showed it, a message to another bot for the call that sent it, and an emoji on the owner's message for the call that put it there; the call is only listed when it failed.
-    if (data.type === 'function_call' && (data.name === 'show_page' || data.name === 'message_bot' || data.name === 'react') && !outputs.get(data.call_id)?.startsWith('Error:')) continue
+    // A page stands for the call that showed it, files for the call that showed them, a message to another bot for the call that sent it, and an emoji on the owner's message for the call that put it there; the call is only listed when it failed.
+    if (data.type === 'function_call' && (data.name === 'show_page' || data.name === 'show_files' || data.name === 'message_bot' || data.name === 'react') && !outputs.get(data.call_id)?.startsWith('Error:')) continue
     if (summary && !marked && id > summary.upTo) {
       marked = true
       flush(-id)
@@ -425,6 +425,9 @@ function Items({ items, running, openFile, name, reactable }: { items: Item[]; r
       blocks.push(<div key={id} className={`notice ${data.level}`}>{data.text}</div>)
     } else if (data.type === 'page') {
       blocks.push(<div key={id} data-item={id}><PageFrame title={data.title} html={data.html} height={data.height} /></div>)
+    } else if (data.type === 'shown') {
+      // Files the bot showed: on its side, kept by this conversation.
+      blocks.push(<div key={id} data-item={id} className="shown"><SentFiles threadId={threadId} files={data.attachments} /></div>)
     } else if (data.type === 'sent') {
       blocks.push(<BotMessage key={id} id={id} to={data.to} text={data.text} replyWanted={data.replyWanted} messageKey={data.key} files={data.attachments} keptIn={data.threadId} />)
     } else if (data.type === 'call') {

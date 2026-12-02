@@ -1,0 +1,141 @@
+// Saving and sharing from the phone what is on the server: a picture into Photos, any file through
+// the share sheet (Save Image, Save to Files, AirDrop, Messages…), one or several at once. Each
+// file is fetched into the app's caches first, in a folder of its own so it keeps its name, and
+// thrown away once the system has it.
+import { ActionSheetIOS, Alert, Linking } from 'react-native'
+import * as Haptics from 'expo-haptics'
+import { Directory, File, Paths } from 'expo-file-system'
+import { serverFile } from '@openkumi/client/store'
+import { saving } from '../modules/save'
+import { clearToast, toast } from './Toast'
+
+/** A file of the server to save or share: where it is fetched from, and its name. */
+export interface Saveable {
+  path: string
+  name: string
+}
+
+/** Whether this build of the app can save and share; one built before it could shows no button for it. */
+export const canSave = !!saving
+
+/** Whether Photos takes a file, by its name: a photo or a picture, not a drawing (SVG) or a document. */
+export const isPhoto = (name: string) => /\.(jpe?g|png|gif|heic|heif|webp|tiff?|bmp)$/i.test(name)
+
+const few = (n: number, one: string, many: string) => (n === 1 ? one : `${n} ${many}`)
+
+/** Fetches the files into a folder of the caches of their own. Says so at the top while it takes a while. */
+async function fetchAll(files: Saveable[]): Promise<{ folder: Directory; uris: string[] }> {
+  const folder = new Directory(Paths.cache, 'outgoing', `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`)
+  let busy = 0
+  const slow = setTimeout(() => (busy = toast(files.length === 1 ? `Getting ${files[0].name}…` : `Getting ${files.length} files…`, true)), 400)
+  try {
+    folder.create({ intermediates: true })
+    const uris: string[] = []
+    for (const [n, file] of files.entries()) {
+      const own = new Directory(folder, String(n))
+      own.create()
+      const { uri, headers } = await serverFile(file.path)
+      const got = await File.downloadFileAsync(uri, new File(own, file.name.replace(/[/\\:]/g, '-') || 'file'), { headers })
+      uris.push(got.uri)
+    }
+    return { folder, uris }
+  } catch (e) {
+    forget(folder)
+    throw e
+  } finally {
+    clearTimeout(slow)
+    clearToast(busy)
+  }
+}
+
+function forget(folder: Directory) {
+  try {
+    if (folder.exists) folder.delete()
+  } catch {
+    // The caches are emptied by the system in time anyway.
+  }
+}
+
+/**
+ * Adds the pictures among the files to Photos, as they are. The first time, the phone asks whether
+ * OpenKumi may add to Photos (only add: it never sees what is there). Gives how many were saved.
+ */
+export async function saveToPhotos(files: Saveable[]): Promise<number> {
+  const photos = files.filter((f) => isPhoto(f.name))
+  if (!saving || !photos.length) return 0
+  let got: Awaited<ReturnType<typeof fetchAll>>
+  try {
+    got = await fetchAll(photos)
+  } catch (e) {
+    Alert.alert(photos.length === 1 ? `${photos[0].name} was not saved` : 'The photos were not saved', (e as Error).message)
+    return 0
+  }
+  try {
+    const refused = new Set(await saving.saveToPhotos(got.uris))
+    const saved = photos.length - refused.size
+    if (saved) {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+      toast(saved === 1 ? 'Saved to Photos' : `Saved ${saved} photos`)
+    }
+    if (refused.size) {
+      const names = photos.filter((_, n) => refused.has(got.uris[n])).map((f) => f.name)
+      Alert.alert(names.length === 1 ? `Photos did not take ${names[0]}` : `Photos did not take ${names.length} of them`, 'It may be a kind of picture Photos cannot keep. Share it instead, to save it to Files.')
+    }
+    return saved
+  } catch (e) {
+    if ((e as { code?: string }).code === 'ERR_DENIED') {
+      Alert.alert('OpenKumi can’t add to Photos', 'You can let it in Settings, under OpenKumi › Photos › Add Photos Only.', [
+        { text: 'Not now', style: 'cancel' },
+        { text: 'Open Settings', onPress: () => void Linking.openSettings() },
+      ])
+    } else Alert.alert('Not saved', (e as Error).message)
+    return 0
+  } finally {
+    forget(got.folder)
+  }
+}
+
+/** Opens the share sheet with the files: Save Image, Save to Files, AirDrop, Messages and the rest. Gives whether something was done with them. */
+export async function share(files: Saveable[]): Promise<boolean> {
+  if (!saving || !files.length) return false
+  let got: Awaited<ReturnType<typeof fetchAll>>
+  try {
+    got = await fetchAll(files)
+  } catch (e) {
+    Alert.alert(files.length === 1 ? `${files[0].name} could not be fetched` : 'The files could not be fetched', (e as Error).message)
+    return false
+  }
+  try {
+    return await saving.share(got.uris)
+  } catch (e) {
+    Alert.alert('Could not share', (e as Error).message)
+    return false
+  } finally {
+    forget(got.folder)
+  }
+}
+
+/**
+ * What can be done with a file pressed and held: save it to Photos when it is a picture, share it,
+ * and save all the pictures it came with (`along`, itself among them) when there are more.
+ */
+export function offerSave(file: Saveable, along: Saveable[] = [file]) {
+  if (!saving) return
+  const photos = along.filter((f) => isPhoto(f.name))
+  const actions: [string, () => void][] = [
+    ...(isPhoto(file.name) ? [['Save to Photos', () => void saveToPhotos([file])] as [string, () => void]] : []),
+    ['Share…', () => void share([file])],
+    ...(photos.length > 1 ? [[`Save all ${photos.length} to Photos`, () => void saveToPhotos(photos)] as [string, () => void]] : []),
+  ]
+  ActionSheetIOS.showActionSheetWithOptions({ title: file.name, options: [...actions.map(([label]) => label), 'Cancel'], cancelButtonIndex: actions.length }, (choice) => actions[choice]?.[1]())
+}
+
+/** How many of what is chosen, in words: "4 photos", "1 file", "2 photos and a file". */
+export function chosen(files: Saveable[]): string {
+  const photos = files.filter((f) => isPhoto(f.name)).length
+  const others = files.length - photos
+  if (!files.length) return 'None selected'
+  if (!others) return few(photos, '1 photo', 'photos')
+  if (!photos) return few(others, '1 file', 'files')
+  return `${few(photos, '1 photo', 'photos')} and ${few(others, 'a file', 'files')}`
+}

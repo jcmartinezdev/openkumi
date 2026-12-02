@@ -58,6 +58,8 @@ type Row =
   /** What the bot did between two messages, folded into one line. */
   | { key: string; kind: 'steps'; steps: string[] }
   | { key: string; kind: 'page'; title: string; html: string; height: number }
+  /** Files the bot showed its owner (show_files), kept by the conversation `threadId`. */
+  | { key: string; kind: 'shown'; attachments: Attachment[]; threadId: string }
   /** What a subagent or a run of an automation came to, and when it said so. */
   | { key: string; kind: 'report'; report: Report; at: number }
   /** A call that ended: how long it lasted, and what was said on it. */
@@ -112,10 +114,11 @@ function rows(items: Item[], running: boolean): Row[] {
     else if (d.type === 'function_call' && d.name === 'ask_user' && done.has(d.call_id) && !failed.has(d.call_id) && askedIn(d).length) out.push({ key, kind: 'asked', questions: askedIn(d) })
     // A bot asking for a secret is answered in a card; one that could not be asked is a step like any that failed.
     else if (d.type === 'function_call' && isSecretAsk(d.name) && !failed.has(d.call_id)) out.push({ key, kind: 'secret', ask: secretAsk(d, outputs.get(d.call_id), running) })
-    // A page stands for the call that showed it, a message to another bot for the call that sent it, and an emoji on the owner's message for the call that put it there; the call is only listed when it failed.
-    else if (d.type === 'function_call' && ((d.name !== 'show_page' && d.name !== 'message_bot' && d.name !== 'react') || failed.has(d.call_id))) step(key, describe(d))
+    // A page stands for the call that showed it, files for the call that showed them, a message to another bot for the call that sent it, and an emoji on the owner's message for the call that put it there; the call is only listed when it failed.
+    else if (d.type === 'function_call' && ((d.name !== 'show_page' && d.name !== 'show_files' && d.name !== 'message_bot' && d.name !== 'react') || failed.has(d.call_id))) step(key, describe(d))
     else if (d.type === 'web_search_call') step(key, 'Search the web')
     else if (d.type === 'page') out.push({ key, kind: 'page', title: d.title, html: d.html, height: d.height })
+    else if (d.type === 'shown') out.push({ key, kind: 'shown', attachments: d.attachments, threadId: item.threadId })
     else if (d.type === 'notice') out.push({ key, kind: 'notice', text: d.text, error: d.level === 'error' })
     else if (d.type === 'summary') out.push({ key, kind: 'notice', text: 'The conversation has grown long: the bot now works from a summary of its older part.' })
     // What was asked on a call is here as messages of its own; this is the call itself.
@@ -452,6 +455,12 @@ function Waiting({ thread, bot, theme, onError }: { thread: Thread; bot: Bot; th
   )
 }
 
+/** Files the bot showed its owner, on its side of the conversation. */
+function Shown({ row }: { row: Row & { kind: 'shown' } }) {
+  const show = useContext(ShowText)
+  return <View style={styles.shown}><SentFiles threadId={row.threadId} files={row.attachments} show={show} side="start" /></View>
+}
+
 const Line = memo(function Line({ row, theme, scale }: { row: Row; theme: Theme; scale: number }) {
   if (row.kind === 'user') return <Said row={row as Row & { kind: 'user' }} theme={theme} scale={scale} />
   if (row.kind === 'between') return <Between row={row} theme={theme} scale={scale} />
@@ -465,6 +474,7 @@ const Line = memo(function Line({ row, theme, scale }: { row: Row; theme: Theme;
   }
   if (row.kind === 'steps') return <Steps steps={row.steps} theme={theme} />
   if (row.kind === 'page') return <PageView title={row.title} html={row.html} height={row.height} />
+  if (row.kind === 'shown') return <Shown row={row} />
   if (row.kind === 'report') return <ReportCard row={row} theme={theme} scale={scale} />
   if (row.kind === 'call') return <CallCard row={row} theme={theme} scale={scale} />
   if (row.kind === 'asked') return <Asked questions={row.questions} theme={theme} scale={scale} />
@@ -836,6 +846,7 @@ const styles = StyleSheet.create({
   said: { alignSelf: 'flex-end', alignItems: 'flex-end', maxWidth: '86%', marginVertical: 6, gap: 6 },
   user: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 18 },
   bot: { marginVertical: 4 },
+  shown: { alignSelf: 'flex-start', maxWidth: '86%', marginVertical: 4 },
   copy: { paddingVertical: 2 },
   reacted: { marginBottom: 12 },
   step: { fontSize: 13.5, paddingVertical: 3 },
