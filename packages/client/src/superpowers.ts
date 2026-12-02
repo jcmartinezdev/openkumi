@@ -71,11 +71,10 @@ export const needsOwner = (status: SuperpowerStatus | undefined) => status?.stat
 
 /**
  * The ones the Active chip lists, in the catalog's order, but with those that need their owner
- * first. `statuses` is how each stands for the bot whose catalog it is; the catalog for every bot
- * has none, and keeps its order.
+ * first, as the list says they do (`needs`). The catalog for every bot says nothing of that, and
+ * keeps its order.
  */
-export function activeList(powers: Superpower[], active: (power: Superpower) => boolean, statuses?: Record<string, SuperpowerStatus>): Superpower[] {
+export function activeList(powers: Superpower[], active: (power: Superpower) => boolean, needs: (power: Superpower) => boolean = () => false): Superpower[] {
   const on = powers.filter(active)
-  const needs = (power: Superpower) => needsOwner(statuses?.[power.id])
   return [...on.filter(needs), ...on.filter((power) => !needs(power))]
 }

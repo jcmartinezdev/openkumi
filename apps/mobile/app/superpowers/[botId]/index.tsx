@@ -58,7 +58,8 @@ export default function Catalog() {
   const categories = listed.length ? listed : [...new Set(powers.flatMap((p) => p.categories))]
   const words = searchWords(query)
   const searching = words.length > 0
-  const active = activeList(powers, (p) => bot.superpowers.includes(p.id), statuses)
+  // Ordered by what each row says, which while it reconnects is the last word it settled on.
+  const active = activeList(powers, (p) => bot.superpowers.includes(p.id), (p) => standingOf(bot.id, p, statuses?.[p.id]).tone === 'bad')
   // Active, once the bot has none, shows them all again.
   const shown = category === ACTIVE ? (active.length ? ACTIVE : '') : category && categories.includes(category) ? category : ''
   const groups: [title: string, powers: Superpower[]][] = searching

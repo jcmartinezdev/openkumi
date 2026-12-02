@@ -56,11 +56,12 @@ export function SuperpowerCatalog({ bot }: { bot?: Bot }) {
 
   const categories = listed.length ? listed : [...new Set(powers.flatMap((p) => p.categories))]
   const on = (p: Superpower) => (bot ? bot.superpowers.includes(p.id) : p.onFor.length > 0)
-  const active = activeList(powers, on, statuses)
+  const needs = (p: Superpower) => needsOwner(statuses?.[p.id])
+  const active = activeList(powers, on, needs)
   // Active, once none is, shows them all again.
   const shown = category === ACTIVE ? (active.length ? ACTIVE : '') : category && categories.includes(category) ? category : ''
   // Said only when it changes the order: some need their owner and some do not.
-  const needing = active.filter((p) => needsOwner(statuses?.[p.id])).length
+  const needing = active.filter(needs).length
   const words = searchWords(query)
   const found = (shown === ACTIVE ? active : powers.filter((p) => !shown || p.categories.includes(shown))).filter((p) => matches(p, words))
   const groups: [title: string, powers: Superpower[], aside?: string][] = words.length

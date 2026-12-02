@@ -63,8 +63,9 @@ test('the Active chip lists the active ones in the catalog’s order, those that
     weather: { state: 'error', tools: 0, signedIn: false, error: '503' },
     gmail: { state: 'needs-login', tools: 0, signedIn: false },
   }
-  assert.deepEqual(activeList(powers, active, statuses).map((p) => p.id), ['todoist', 'weather', 'granola', 'notion'], 'not one it does not have, even signed out')
-  assert.deepEqual(activeList(powers, () => false, statuses), [])
+  const needs = (p) => needsOwner(statuses[p.id])
+  assert.deepEqual(activeList(powers, active, needs).map((p) => p.id), ['todoist', 'weather', 'granola', 'notion'], 'not one it does not have, even signed out')
+  assert.deepEqual(activeList(powers, () => false, needs), [])
   assert.equal(needsOwner(statuses.todoist), true)
   assert.equal(needsOwner(statuses.weather), true)
   assert.equal(needsOwner(statuses.granola), false)
