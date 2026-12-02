@@ -23,6 +23,8 @@ export function useSecrets(botId: string): { data: Secrets | null; error: string
   useEffect(() => {
     if (!connected) return
     let current = true
+    // Asked again: what the last request came to is not what this one will.
+    setError(null)
     setAsking(botId)
     api<Secrets>('GET', path(botId))
       .then(
