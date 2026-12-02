@@ -1909,6 +1909,79 @@ test('what a bot has for its owner: a mark beside each bot, gone once its conver
   await until(async () => !(await up(LOCAL_PORT)), 15_000)
 })
 
+test('reactions: an emoji picked under a reply goes on it and comes off again, the bot is told of it, and what the bot put on its owner’s message sits on its corner', async () => {
+  fs.mkdirSync(`${tmp}/app`, { recursive: true })
+  fs.writeFileSync(`${tmp}/app/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local' }))
+  const win = await launch()
+  await showsBot(win, 'Kumi')
+  const local = (method, url, body) => ask(LOCAL_PORT, 'local-home', method, url, body)
+  const reactor = await local('POST', '/api/bots', { name: 'Reactor', provider: 'mock' })
+  await showsBot(win, 'Reactor')
+  await win.locator('.sidebar .row.bot', { hasText: 'Reactor' }).click()
+  await win.locator('.empty h1', { hasText: 'Reactor' }).waitFor()
+  const send = async (text) => {
+    await win.locator('.composer textarea').fill(text)
+    await win.keyboard.press('Meta+Enter')
+  }
+  const shot = (name) => process.env.OPENKUMI_TEST_SHOTS && win.screenshot({ path: path.join(process.env.OPENKUMI_TEST_SHOTS, `${name}.png`) })
+  const owners = async () => {
+    const thread = (await local('GET', '/api/state')).threads.find((t) => t.botId === reactor.id && !t.parentId && !t.archivedAt)
+    return (await local('GET', `/api/threads/${thread.id}`)).items.filter((i) => i.data.type === 'reaction' && i.data.by === 'user').map((i) => i.data.emoji)
+  }
+
+  // The bot puts an emoji on what its owner said: it sits on the corner of their message, and the call is not listed as a step.
+  await send('!tool react {"emoji":"🎉"}')
+  const badge = win.locator('.msg.user .reaction-badge')
+  await badge.waitFor({ timeout: 30_000 })
+  assert.equal(await badge.innerText(), '🎉')
+  assert.equal(await badge.getAttribute('title'), 'Reactor reacted')
+  await win.locator('.msg.assistant', { hasText: 'Tool result: Done' }).waitFor()
+  assert.equal(await win.locator('.step-label', { hasText: /react/i }).count(), 0)
+
+  // Under a reply, React opens the emoji to pick from; one picked goes on it and stays in view.
+  await send('Find me flights to Lisbon')
+  const reply = win.locator('.msg.assistant', { hasText: 'Echo: Find me flights to Lisbon' })
+  await reply.waitFor({ timeout: 30_000 })
+  await reply.hover()
+  await reply.getByRole('button', { name: 'React', exact: true }).click()
+  const strip = reply.locator('.reaction-strip')
+  await strip.waitFor()
+  assert.deepEqual(await strip.locator('button').allInnerTexts(), ['👍', '👎', '❤️', '😂', '🎉', '🙏'])
+  await shot('reaction-strip')
+  // Escape closes it, with nothing picked.
+  await win.keyboard.press('Escape')
+  await strip.waitFor({ state: 'detached' })
+  assert.deepEqual(await owners(), [])
+  await reply.hover()
+  await reply.getByRole('button', { name: 'React', exact: true }).click()
+  await strip.getByRole('button', { name: '👍' }).click()
+  await strip.waitFor({ state: 'detached' })
+  assert.equal(await win.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'React', 'the keyboard stays on React once one is picked')
+  const chip = reply.locator('.reaction-chip')
+  await until(async () => (await chip.count()) === 1 && (await chip.innerText()) === '👍', 10_000)
+  await until(async () => (await owners()).join() === '👍', 10_000)
+  // Another takes its place; the one that stands is marked in the strip.
+  await reply.hover()
+  await reply.getByRole('button', { name: 'React', exact: true }).click()
+  assert.equal(await strip.getByRole('button', { name: '👍' }).getAttribute('aria-pressed'), 'true')
+  await strip.getByRole('button', { name: '❤️' }).click()
+  await until(async () => (await chip.innerText()) === '❤️' && (await owners()).join() === '👍,❤️', 10_000)
+  await win.mouse.move(0, 0)
+  await shot('reaction-chip')
+  assert.equal(await chip.evaluate((el) => getComputedStyle(el).opacity), '1', 'it stays in view when the pointer is elsewhere')
+
+  // The bot hears of it with the next message.
+  await send('!sent')
+  await win.locator('.msg.assistant', { hasText: '❤️ on your reply “Echo: Find me flights to Lisbon”' }).waitFor({ timeout: 30_000 })
+
+  // Pressed, the emoji comes off.
+  await chip.click()
+  await chip.waitFor({ state: 'detached' })
+  await until(async () => (await owners()).join() === '👍,❤️,', 10_000)
+
+  await local('DELETE', `/api/bots/${reactor.id}`)
+})
+
 test('automations: made on their page, listed under their bot, run, and each run opened from the automation’s page', async () => {
   fs.writeFileSync(`${tmp}/app/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local' }))
   const win = await launch()

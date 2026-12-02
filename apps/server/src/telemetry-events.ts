@@ -144,6 +144,10 @@ export const EVENTS = {
     when: 'When a bot wants to do something its owner set to “Ask me first”, and a card asks them.',
     carries: { superpower: { is: 'name', what: 'Which superpower of the catalog.' } },
   },
+  'reaction added': {
+    when: 'When an emoji is put on a message: by you on a bot’s reply, or by a bot on yours. Which emoji, and on which message, is not sent.',
+    carries: { by: { is: ['user', 'bot'], what: 'Whether you put it there, or the bot.' } },
+  },
   'approval answered': {
     when: 'When the owner answers such a card.',
     carries: {

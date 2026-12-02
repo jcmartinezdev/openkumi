@@ -35,6 +35,7 @@
     "./usage": "./src/usage.ts",
     "./bots": "./src/bots.ts",
     "./attention": "./src/attention.ts",
+    "./reactions": "./src/reactions.ts",
     "./questions": "./src/questions.ts",
     "./approvals": "./src/approvals.ts",
     "./car": "./src/car.ts",

@@ -49,7 +49,8 @@ const mock: Provider = {
       reply = `Tool result: ${last.output.slice(0, 600)}`
     } else {
       const ask = req.items.findLast((i) => i.type === 'message' && i.role === 'user')
-      const raw = ask?.type === 'message' ? ask.text : ''
+      // What the owner reacted to is told before what they say (history.ts reactionNotes): the command is after it.
+      const raw = (ask?.type === 'message' ? ask.text : '').replace(/^\[In the app, the user reacted[^\n]*(?:\n- [^\n]*)*\]\n\n/, '')
       // A message from another bot is read for the command in it, so that a test can have the bot that gets it do something.
       const inner = (/^<bot_message[^>]*>\n([\s\S]*)\n<\/bot_message>$/.exec(raw) ?? /^<call_request>\n[\s\S]*?The user asks, on the call:\n([\s\S]*)\n<\/call_request>$/.exec(raw))?.[1]
       const text = inner?.startsWith('!') ? inner : raw

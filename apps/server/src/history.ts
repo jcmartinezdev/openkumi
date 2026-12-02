@@ -38,6 +38,52 @@ export function heard(data: Said): string {
   return `<bot_message${from} reply_wanted="${data.replyWanted ? 'yes' : 'no'}">\n${data.text}\n</bot_message>`
 }
 
+/** A reply as a reaction names it: how it begins, in a line. */
+function quoted(text: string | undefined): string {
+  if (text === undefined) return 'an earlier reply'
+  const line = text.replace(/[#>*_`|]+/g, ' ').replace(/\s+/g, ' ').trim()
+  return `“${line.length > 80 ? `${line.slice(0, 79)}…` : line}”`
+}
+
+/**
+ * What the owner did with reactions (emoji they put on the bot's replies in the app), for the bot
+ * to be told with whatever is said to it next: by the id of that message, the lines to put in
+ * front of it. Only the reactions after item `after` count, which is how far an engine was already
+ * told; one that was put on and taken off again before the bot heard of it is not told at all.
+ * The messages up to item `had` the bot already has, without what came before them, so what came
+ * before them waits for the next one. `last` is what came after the last message, which nothing is
+ * said with yet.
+ */
+export function reactionNotes(all: Item[], after = 0, had = 0): { notes: Map<number, string>; last: string } {
+  const replies = new Map<number, string>()
+  /** The owner's reaction that stands on each reply. */
+  const standing = new Map<number, string>()
+  /** Since the bot last heard: what stood on each reply before, and what stands now. */
+  let changed = new Map<number, { before: string; now: string }>()
+  const notes = new Map<number, string>()
+  const told = () => {
+    const lines = [...changed].flatMap(([on, { before, now }]) =>
+      now === before ? [] : now ? [`- ${now} on your reply ${quoted(replies.get(on))}`] : [`- took back the ${before} they had put on your reply ${quoted(replies.get(on))}`],
+    )
+    changed = new Map()
+    return lines.length ? `[In the app, the user reacted to what you wrote, with an emoji:\n${lines.join('\n')}]\n\n` : ''
+  }
+  for (const { id, data } of all) {
+    if (data.type === 'message' && data.role === 'assistant') replies.set(id, data.text)
+    else if (data.type === 'reaction' && data.by === 'user') {
+      if (id > after) {
+        const one = changed.get(data.on) ?? { before: standing.get(data.on) ?? '', now: '' }
+        changed.set(data.on, { ...one, now: data.emoji })
+      }
+      standing.set(data.on, data.emoji)
+    } else if (data.type === 'message' && data.role === 'user' && changed.size && id > had) {
+      const note = told()
+      if (note) notes.set(id, note)
+    }
+  }
+  return { notes, last: told() }
+}
+
 const asMessage = (summary: Summary): ItemData => ({
   type: 'message',
   role: 'user',
@@ -54,14 +100,18 @@ export function prepare(all: Item[]): ItemData[] {
   for (const { data } of items) if (data.type === 'function_call_output') outputs.set(data.call_id, data)
   // Old tool results are trimmed so long sessions do not drown the context window.
   const recent = new Set([...outputs.keys()].slice(-12))
+  // The owner's reactions are told with what was said next; the bot's own are in the calls it made.
+  const { notes } = reactionNotes(all)
   const out: ItemData[] = summary ? [asMessage(summary)] : []
-  for (const { data } of items) {
-    // Shown to the owner only: a notice, a page, the record of a call (what was asked on it is there as messages), and the record of a message sent to another bot (the call that sent it is there).
-    if (data.type === 'notice' || data.type === 'page' || data.type === 'sent' || data.type === 'call' || data.type === 'function_call_output') continue
+  for (const { id, data } of items) {
+    // Shown to the owner only: a notice, a page, the record of a call (what was asked on it is there as messages), the record of a message sent to another bot (the call that sent it is there), and a reaction.
+    if (data.type === 'notice' || data.type === 'page' || data.type === 'sent' || data.type === 'call' || data.type === 'reaction' || data.type === 'function_call_output') continue
     // A page the bot showed a while ago is not sent again in full: it is in the conversation, and can be read there.
     if (data.type === 'function_call' && data.name === 'show_page' && !recent.has(data.call_id) && data.arguments.length > 3000) {
       out.push({ ...data, arguments: JSON.stringify({ title: parse(data.arguments).title, html: '[shown earlier; left out here]' }) })
-    } else out.push(data.type === 'message' && data.role === 'user' && (data.source === 'bot' || data.via === 'call') ? { ...data, text: heard(data) } : data)
+    } else if (data.type === 'message' && data.role === 'user' && (notes.has(id) || data.source === 'bot' || data.via === 'call')) {
+      out.push({ ...data, text: (notes.get(id) ?? '') + heard(data) })
+    } else out.push(data)
     if (data.type !== 'function_call') continue
     const result = outputs.get(data.call_id) as Extract<ItemData, { type: 'function_call_output' }> | undefined
     if (!result) out.push({ type: 'function_call_output', call_id: data.call_id, output: '[interrupted before it finished]' })
@@ -74,8 +124,9 @@ export function prepare(all: Item[]): ItemData[] {
 /** What was said earlier in a thread, for an engine that is joining it part-way (or lost its own record of it). */
 export function transcript(all: Item[]): string {
   const { summary, items } = live(all)
-  const turns = items.flatMap(({ data }) =>
-    data.type !== 'message' ? [] : data.role === 'assistant' ? [`You: ${data.text}`] : data.source === 'bot' ? [withFiles(heard(data), data)] : [`User: ${withFiles(data.text, data)}`],
+  const { notes } = reactionNotes(all)
+  const turns = items.flatMap(({ id, data }) =>
+    data.type !== 'message' ? [] : data.role === 'assistant' ? [`You: ${data.text}`] : [(notes.get(id) ?? '') + (data.source === 'bot' ? withFiles(heard(data), data) : `User: ${withFiles(data.text, data)}`)],
   )
   if (!turns.length && !summary) return ''
   const said = turns.join('\n\n')

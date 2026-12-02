@@ -14,9 +14,10 @@ import { browserFor, retireWindow } from './browser.ts'
 import { emit, sharedComputer, workspaceDir } from './config.ts'
 import * as approvals from './approvals.ts'
 import * as db from './db.ts'
-import { heard, isOverflow, prepare, shorten, tokens, transcript } from './history.ts'
+import { heard, isOverflow, prepare, reactionNotes, shorten, tokens, transcript } from './history.ts'
 import { masterPrompt } from './prompt.ts'
 import { QUESTION_LIMITS, readQuestions } from './questions.ts'
+import { botReacts } from './reactions.ts'
 import { getProvider, learnModels, modelName } from './providers/index.ts'
 import type { ModelEvent, Steering } from './providers/types.ts'
 import { index as secretIndex } from './secrets.ts'
@@ -37,6 +38,8 @@ interface EngineTurn {
   cut: AbortController
   /** The messages the engine was given as it worked: it has seen everything up to the last of them. */
   given: number[]
+  /** How far what the owner reacted to has been told to it: reactions after this item go with the next message it is given. */
+  reactedTo: number
 }
 
 interface Run {
@@ -159,8 +162,9 @@ const isUserMessage = (item: Item) => item.data.type === 'message' && item.data.
 const onCall = (item: Item) => item.data.type === 'message' && item.data.role === 'user' && item.data.via === 'call'
 /** The files that came with a message: the owner's, or another bot's. */
 const filesOf = (data: ItemData) => (data.type === 'message' && data.role === 'user' ? (data.attachments ?? []) : [])
-/** What was said to the bot, for an engine to read: each message with the files that came with it. */
-const told = (messages: ItemData[]) => messages.map((d) => (d.type === 'message' && d.role === 'user' ? withFiles(heard(d), d) : '')).join('\n\n')
+/** What was said to the bot, for an engine to read: each message with the files that came with it, after what `notes` has to say before it. */
+const told = (messages: ItemData[], notes: string[] = []) =>
+  messages.map((d, at) => (d.type === 'message' && d.role === 'user' ? (notes[at] ?? '') + withFiles(heard(d), d) : '')).join('\n\n')
 /** What an engine is told with a message its turn was cut short for. */
 const CUT_SHORT =
   '[You were at work on what came before when the user had this put in front of you, and what you were writing ' +
@@ -392,8 +396,12 @@ async function giveNow(state: Run, engine: EngineTurn, thread: Thread, id: numbe
   if (engine.steering.deliver) {
     const { message } = withCopies(waiting, thread)
     const files = toShow(bot.id, thread.id, message.attachments ?? [], getProvider(runsOn(thread, bot).provider).sees)
-    const taken = await engine.steering.deliver(told([message]), files).catch(() => false)
+    // What the owner reacted to since the engine was last told goes with it, also what came just before a message it was given.
+    const items = db.listItems(thread.id)
+    const reacted = reactionNotes(items, engine.reactedTo, Infinity).last
+    const taken = await engine.steering.deliver(told([message], [reacted]), files).catch(() => false)
     const still = db.getQueued(id)
+    if (taken) engine.reactedTo = Math.max(engine.reactedTo, items.at(-1)?.id ?? 0)
     if (taken && still) {
       const item = letIn(still, thread)
       state.asked.push(item)
@@ -543,6 +551,17 @@ export function raise(thread: Thread, kind: unknown, reason: unknown): { asked: 
   return { asked: false }
 }
 
+/**
+ * A bot puts an emoji on what its owner said: the latest of the messages from them that the turn
+ * under way answers. Only in its own conversation, and only on the owner's own words.
+ */
+export function react(thread: Thread, emoji: unknown): { changed: boolean } {
+  if (thread.kind !== 'chat') throw new Error('Only in your own conversation with the user can you react to what they said.')
+  const said = running.get(thread.id)?.asked.findLast(({ data }) => data.type === 'message' && data.role === 'user' && data.source === 'user' && !data.approval && !data.via)
+  if (!said) throw new Error('There is no message from the user in this turn to react to: what set you to work was not something they wrote.')
+  return { changed: botReacts(thread, said.id, emoji) }
+}
+
 /** As much of a text as is shown beside a bot's name. */
 const inALine = (text: string) => (text.length > 80 ? text.slice(0, 79) + '…' : text)
 
@@ -659,7 +678,12 @@ async function turn(threadId: string, state: Run) {
       // Something asked on a call that the engine never got to hear (the turn for it failed before the engine ran) is
       // told to it now, with whatever came next: this turn answers it too, so it is one in which the bot only passes work on.
       const passing = call || fresh.some(onCall)
-      const said = (resumed ? CUT_SHORT : '') + told(fresh.map((i) => i.data))
+      // What the owner reacted to since the engine was last told goes with what it is told now, also what came before a
+      // message it was given as it worked (made while that was being given); what came after the last message, with that.
+      // Starting from what was said, it reads those before earlier messages in the transcript, and the rest with the first new one.
+      const { notes, last } = session ? reactionNotes(items, Math.min(session.reactedTo ?? upTo, upTo), upTo) : reactionNotes(items)
+      const before = fresh.map((i, at) => (notes.get(i.id) ?? '') + (at === fresh.length - 1 ? last : ''))
+      const said = (resumed ? CUT_SHORT : '') + told(fresh.map((i) => i.data), before)
       const input = session ? said : transcript(items.filter((i) => i.id < fresh[0].id)) + said
       // The engine runs until it is done, the bot is stopped, or the turn is cut short for a message to be read now.
       const engine: EngineTurn = {
@@ -667,6 +691,7 @@ async function turn(threadId: string, state: Run) {
         endpoint: openToolEndpoint({ thread, bot, tools: passing && !call ? onACall(all) : tools, signal, hurry: () => state.hurry.signal }),
         cut: new AbortController(),
         given: [],
+        reactedTo: seen,
       }
       state.engine = engine
       let sessionId = session?.id ?? null
@@ -706,7 +731,7 @@ async function turn(threadId: string, state: Run) {
         engine.endpoint.close()
         state.engine = undefined
         // Whatever happened, the engine has now been told everything up to here, and what it was given as it worked.
-        if (sessionId) db.setSession(threadId, { provider: provider.id, id: sessionId, upTo: Math.max(seen, ...engine.given) })
+        if (sessionId) db.setSession(threadId, { provider: provider.id, id: sessionId, upTo: Math.max(seen, ...engine.given), reactedTo: engine.reactedTo })
       }
       signal.throwIfAborted()
       if (engine.cut.signal.aborted) {

@@ -505,6 +505,114 @@ test('what a bot has for its owner: a conversation knows what is new and how far
   assert.equal((await thread()).flag, null)
 })
 
+test('reactions: the owner puts an emoji on a reply, which the bot is told of with what is said next, and the bot reacts to what its owner said', async () => {
+  assert.equal((await api('GET', '/api/state')).about.reactions, true)
+  const one = await api('POST', '/api/bots', { name: 'Reactor', provider: 'mock' })
+  const id = (await api('POST', `/api/bots/${one.id}/messages`, { text: 'Find me flights to Lisbon' })).id
+  await settle(id)
+  const itemsOf = async () => (await api('GET', `/api/threads/${id}`)).items
+  const reactions = async () => (await itemsOf()).filter((i) => i.data.type === 'reaction').map((i) => [i.data.on, i.data.by, i.data.emoji])
+  const react = (on, emoji) => api('POST', `/api/threads/${id}/reactions`, { on, emoji })
+  let items = await itemsOf()
+  const asked = items.find((i) => i.data.type === 'message' && i.data.role === 'user')
+  const reply = items.findLast((i) => i.data.type === 'message' && i.data.role === 'assistant')
+
+  // One emoji, on a reply of the bot's in this conversation; anything else is refused, and nothing is kept.
+  for (const [on, emoji, error] of [
+    [reply.id, 'nice', /Give one emoji/],
+    [reply.id, '👍👍', /Give one emoji/],
+    [reply.id, undefined, /Give one emoji/],
+    [asked.id, '👍', /Only a reply of the bot’s/],
+    [999_999, '👍', /Only a reply of the bot’s/],
+    [String(reply.id), '👍', /Only a reply of the bot’s/],
+  ]) await assert.rejects(react(on, emoji), error)
+  assert.deepEqual(await reactions(), [])
+
+  // Put on twice, it is kept once; one that is tinted or joined is one emoji too.
+  await react(reply.id, '👍')
+  await react(reply.id, '👍')
+  assert.deepEqual(await reactions(), [[reply.id, 'user', '👍']])
+  // It starts nothing: the bot hears of it with the next message, before it, and the reaction itself is not sent to the model.
+  assert.equal((await api('GET', `/api/threads/${id}`)).thread.status, 'idle')
+  let sent = lastText(await say(id, '!sent')).split('\n')
+  assert.deepEqual(sent.slice(-1), ['user: [In the app, the user reacted to what you wrote, with an emoji: - 👍 on your reply “Echo: Find me flights to Lisbon”] !sent'])
+  assert.ok(!sent.includes('reaction'))
+  // Told once: the next message comes without it.
+  assert.equal(lastText(await say(id, '!sent')).split('\n').at(-1), 'user: !sent')
+
+  // One put on and taken off again before the bot heard of it is not told; one taken off after is.
+  items = await itemsOf()
+  const later = items.findLast((i) => i.data.type === 'message' && i.data.role === 'assistant')
+  await react(later.id, '👎🏽')
+  await react(later.id, '')
+  await react(reply.id, '')
+  sent = lastText(await say(id, '!sent')).split('\n')
+  assert.equal(sent.at(-1), 'user: [In the app, the user reacted to what you wrote, with an emoji: - took back the 👍 they had put on your reply “Echo: Find me flights to Lisbon”] !sent')
+  assert.deepEqual((await reactions()).slice(-3), [[later.id, 'user', '👎🏽'], [later.id, 'user', ''], [reply.id, 'user', '']])
+
+  // The bot puts one on what its owner said in the turn it answers; the call is all the conversation shows of it.
+  assert.match(lastText(await say(id, '!tools')), /\breact\b/)
+  assert.match(await toolIn(id, 'react', { emoji: '🎉' }), /^Done: it shows on their message\. If it says all there is to say, end your turn now without writing anything/)
+  items = await itemsOf()
+  const reactedTo = items.findLast((i) => i.data.type === 'message' && i.data.role === 'user' && i.data.text.startsWith('!tool react'))
+  assert.deepEqual((await reactions()).at(-1), [reactedTo.id, 'bot', '🎉'])
+  assert.match(await toolIn(id, 'react', { emoji: 'party' }), /^Error: Give one emoji/)
+  // Put on what was said by another bot, or by a subagent reporting back, it is refused: only the owner's own words take one.
+  await say(id, '!tool spawn_subagent {"name":"Reacting","task":"!tools"}')
+  const child = await until(async () => (await api('GET', '/api/state')).threads.find((t) => t.parentId === id && t.title === 'Reacting'))
+  assert.doesNotMatch(lastText(await settle(child.id)), /\breact\b/, 'a subagent has no owner’s words to react to')
+  await until(async () => (await settle(id)).some((d) => d.source === 'subagent' && d.text.includes('"Reacting"')))
+  await settle(id)
+
+  // On an engine, what it was not told yet goes with what it is told now: also a reaction made while the model before it was at work.
+  await api('POST', `/api/threads/${id}/messages`, { text: '!slow' })
+  await until(async () => (await api('GET', `/api/threads/${id}`)).thread.status === 'running')
+  await react(reply.id, '🙏')
+  await settle(id)
+  await api('PATCH', `/api/bots/${one.id}`, { provider: 'claude-code' })
+  const joined = lastText(await say(id, 'Hello engine'))
+  assert.match(joined, /^Echo \(turn 1\): This conversation was already under way\./)
+  assert.match(joined, /The newest message:\n\n\[In the app, the user reacted to what you wrote, with an emoji:\n- 🙏 on your reply “Echo: Find me flights to Lisbon”\]\n\nHello engine$/)
+  items = await itemsOf()
+  const engineReply = items.findLast((i) => i.data.type === 'message' && i.data.role === 'assistant')
+  await react(engineReply.id, '😂')
+  assert.equal(lastText(await say(id, 'And again')), `Echo (turn 2): [In the app, the user reacted to what you wrote, with an emoji:\n- 😂 on your reply “${engineReply.data.text.replace(/\s+/g, ' ').slice(0, 79)}…”]\n\nAnd again`)
+  assert.equal(lastText(await say(id, 'Once more')), 'Echo (turn 3): Once more')
+  // Reacted to while it works, and then a message is read now: it is told with that message, and not again after.
+  await api('POST', `/api/threads/${id}/messages`, { text: '!slow first' })
+  await api('POST', `/api/threads/${id}/messages`, { text: 'and this' })
+  await new Promise((r) => setTimeout(r, 700))
+  await react(engineReply.id, '🙏')
+  await api('POST', `/api/queue/${(await waitingIn(id))[0].id}/now`)
+  assert.equal(lastText(await settle(id, 7000)), `Echo (turn 4): !slow first [told as it worked: [In the app, the user reacted to what you wrote, with an emoji:\n- 🙏 on your reply “${engineReply.data.text.replace(/\s+/g, ' ').slice(0, 79)}…”]\n\nand this]`)
+  assert.equal(lastText(await say(id, 'Last')), 'Echo (turn 5): Last')
+  // One made while a message was being given to it as it worked lies before where its conversation is kept up to: it is told all the same.
+  await react(engineReply.id, '🎉')
+  const reaction = (await itemsOf()).at(-1).id
+  const data = new DatabaseSync(path.join(dataOf(home), 'openkumi.db'))
+  const kept = JSON.parse(data.prepare('SELECT session FROM threads WHERE id = ?').get(id).session)
+  data.prepare('UPDATE threads SET session = ? WHERE id = ?').run(JSON.stringify({ ...kept, upTo: reaction, reactedTo: reaction - 1 }), id)
+  data.close()
+  assert.match(lastText(await say(id, 'After')), /^Echo \(turn 6\): \[In the app, the user reacted to what you wrote, with an emoji:\n- 🎉 on your reply “Echo \(turn 1\)/)
+  // Changed then, and changed back before it heard of it, nothing is told: the message it was given then does not count as hearing it.
+  await react(engineReply.id, '😂')
+  const changedThen = (await itemsOf()).at(-1).id
+  const again = new DatabaseSync(path.join(dataOf(home), 'openkumi.db'))
+  const given = Number(again.prepare('INSERT INTO items (thread_id, data, created_at) VALUES (?, ?, ?)').run(id, JSON.stringify({ type: 'message', role: 'user', source: 'user', text: 'Given as it worked' }), Date.now()).lastInsertRowid)
+  const session = JSON.parse(again.prepare('SELECT session FROM threads WHERE id = ?').get(id).session)
+  again.prepare('UPDATE threads SET session = ? WHERE id = ?').run(JSON.stringify({ ...session, upTo: given, reactedTo: changedThen - 1 }), id)
+  again.close()
+  await react(engineReply.id, '🎉')
+  assert.equal(lastText(await say(id, 'Quiet')), 'Echo (turn 7): Quiet')
+  assert.match(lastText(await say(id, '!tool react {"emoji":"❤️"}')), /^Tool result: Done: it shows on their message\./)
+  assert.equal((await reactions()).at(-1)[2], '❤️')
+
+  // A conversation that was set aside only shows what stands on it.
+  await api('POST', `/api/bots/${one.id}/fresh`)
+  await assert.rejects(react(reply.id, '👍'), /set aside/)
+  await api('DELETE', `/api/bots/${one.id}`)
+})
+
 test('history: the owner and the bot find what was said earlier, also in conversations that were set aside', async () => {
   const one = await api('POST', '/api/bots', { name: 'Rememberer', provider: 'mock' })
   const other = await api('POST', '/api/bots', { name: 'Stranger', provider: 'mock' })
