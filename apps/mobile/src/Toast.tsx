@@ -43,7 +43,11 @@ export function clearToast(id: number) {
 
 const subscribe = (fn: () => void) => (listeners.add(fn), () => void listeners.delete(fn))
 
-export function ToastHost() {
+/**
+ * Draws the toasts `below` the top of the safe area: the screens' navigation bar is drawn over
+ * everything here, so the app's own host keeps clear of it; a screen without one can use less.
+ */
+export function ToastHost({ below = 58 }: { below?: number }) {
   const insets = useSafeAreaInsets()
   const [me] = useState(() => ++hostCount)
   // The latest host put up draws the toasts; when it goes, the one before it does again.
@@ -64,7 +68,7 @@ export function ToastHost() {
   }, [current])
   if (!last) return null
   return (
-    <Animated.View pointerEvents="none" style={[styles.wrap, { top: insets.top + 8, opacity: fade, transform: [{ translateY: fade.interpolate({ inputRange: [0, 1], outputRange: [-8, 0] }) }] }]}>
+    <Animated.View pointerEvents="none" style={[styles.wrap, { top: insets.top + below, opacity: fade, transform: [{ translateY: fade.interpolate({ inputRange: [0, 1], outputRange: [-8, 0] }) }] }]}>
       <View accessibilityLiveRegion="polite" accessible accessibilityLabel={last.text} style={styles.pill}>
         {last.busy ? <ActivityIndicator size="small" color="#fff" /> : <Glyph name="check" size={16} color="#4ade80" weight={2.6} />}
         <Text style={styles.text}>{last.text}</Text>

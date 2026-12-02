@@ -58,7 +58,7 @@ export default function Folder() {
             count={count}
             changes={data?.changes ?? []}
             choosing={choosing.of(entry.path)}
-            hold={canSave && !entry.dir && !choosing.on ? () => choosing.start(entry.path) : undefined}
+            hold={canSave && !entry.dir ? () => choosing.hold(entry.path) : undefined}
           />
         ))}
         {entries && !inside.length && <Row label="Nothing here yet" />}

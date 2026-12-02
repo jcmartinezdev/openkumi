@@ -39,7 +39,7 @@ export default function Picture() {
         </View>
       )}
       {/* Over the app's own: this screen covers everything, the app's toasts included. */}
-      <ToastHost />
+      <ToastHost below={8} />
     </View>
   )
 }

@@ -107,7 +107,13 @@ export function useChoosing(botId: string, files: string[]) {
   return {
     on: !!kept,
     chosen: kept ?? new Set<string>(),
-    start: (path?: string) => setChosen(new Set(path ? [path] : [])),
+    start: () => setChosen(new Set()),
+    /**
+     * A file pressed and held: choosing starts with it, or, while choosing, it is chosen or left
+     * out as with a tap. It stays a press and hold all along, or lifting the finger would count
+     * as a tap too and leave it out again.
+     */
+    hold: (path: string) => (kept ? toggle(path) : setChosen(new Set([path]))),
     stop: () => setChosen(null),
     all: () => setChosen(new Set(files)),
     none: () => setChosen(new Set()),
