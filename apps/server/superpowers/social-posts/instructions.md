@@ -84,6 +84,11 @@ week's posts from it, say every Monday, as drafts only.
 When the Typefully superpower is active, leave each draft in Typefully, as its instructions
 say. Without it, give each post as a block of its own, ready to copy.
 
+## With Canva
+
+When the Canva superpower is active and a post wants a picture, offer to make it in Canva, in the
+shape that platform shows best, as Canva's instructions say, and give its link with the post.
+
 ## Rules
 
 - Never publish or schedule a post; the user does, or approves it in Typefully.

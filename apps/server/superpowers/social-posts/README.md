@@ -10,6 +10,7 @@ There is nothing to set up and nothing to sign in to. Activate it for a bot and 
 The bot keeps to each platform's limits, writes in your voice, and keeps the drafts in its
 files, under `marketing/social/`. It keeps a short brief about your product, audience and voice
 in `marketing/brief.md`, which its other marketing superpowers use too. With **Typefully**
-active for the same bot, it leaves the drafts there for you.
+active for the same bot, it leaves the drafts there for you. With **Canva**, it can make a
+post's picture there too.
 
 It never publishes or schedules anything: you do, or you approve it in Typefully.

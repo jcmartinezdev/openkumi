@@ -1,0 +1,53 @@
+{
+  "name": "Canva",
+  "categories": ["Creative", "Marketing"],
+  "tagline": "Make designs from a description, and find, edit and export yours.",
+  "summary": "Make and work on designs in the user's Canva: generate a design from a description or one of their brand templates, edit its text and images, resize it, and export it as a PDF, an image, a PowerPoint or a video; find their designs and read what is in them and the comments on them. Comments, and brand templates for their team, as far as the user allows it.",
+  "can": [
+    "Find your designs and read what is in them, and the comments on them",
+    "Make designs from a description or your brand templates, and edit, resize and export them",
+    "Comment on a design, or publish a brand template for your team, as far as you allow it"
+  ],
+  "mcp": {
+    "url": "https://mcp.canva.com/mcp",
+    "botBrowserOnly": true,
+    "loopback": true,
+    "reads": [
+      "search-designs", "get-design", "get-design-pages", "get-design-content", "get-presenter-notes",
+      "get-export-formats", "get-design-thumbnail", "get-create-design-async-job", "resolve-shortlink",
+      "get-assets", "get-generate-image-job", "get-separate-image-layers-job",
+      "search-brand-templates", "list-brand-kits", "get-brand-template-dataset", "get-design-dataset",
+      "list-comments", "list-replies", "search-folders", "list-folder-items", "help"
+    ]
+  },
+  "site": "https://www.canva.com/",
+  "actions": [
+    {
+      "id": "design",
+      "name": "Make and edit designs",
+      "about": "New designs, copies, resizes and exports, images and uploads, folders, and changes to designs. Canva keeps each design's version history.",
+      "default": "own",
+      "tools": [
+        "generate-design", "create-design-from-candidate", "create-design", "copy-design", "merge-designs",
+        "import-design-from-url", "create-design-from-brand-template", "autofill-design", "resize-design",
+        "start-editing-transaction", "perform-editing-operations", "commit-editing-transaction", "cancel-editing-transaction",
+        "export-design", "generate-image", "remove-background", "separate-image-layers",
+        "upload-asset-from-url", "create-upload-url", "create-folder", "move-item-to-folder"
+      ]
+    },
+    {
+      "id": "comment",
+      "name": "Comment on designs",
+      "about": "Comments and replies, which everyone who can see the design reads.",
+      "default": "ask",
+      "tools": ["comment-on-design", "reply-to-comment"]
+    },
+    {
+      "id": "brand",
+      "name": "Publish brand templates",
+      "about": "Templates your whole team then makes designs from.",
+      "default": "ask",
+      "tools": ["create-brand-template-draft", "publish-brand-template"]
+    }
+  ]
+}

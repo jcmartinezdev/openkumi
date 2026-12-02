@@ -29,9 +29,11 @@ ones that need you, such as a sign-in to do again, come first.
 | Customers and documents | Attio, folk, PandaDoc, Jotform |
 | Meetings | Granola, Otter.ai, Fathom, tl;dv |
 | Sites and marketing | Webflow, Wix, Klaviyo, Typefully; Google Search Console ([below](#google-search-console)) |
+| Design | Canva ([below](#canva)) |
 | Money | PocketSmith |
 | Smart home | Homey ([below](#homey)); Home Assistant, your own, at the address you give ([below](#home-assistant)) |
 | Coding | T3 Code, open on the same computer as your bots ([below](#t3-code)) |
+| Thousands more | Zapier, which reaches Slack, Outlook, Google Sheets and the rest of what it connects to ([below](#zapier)) |
 
 **Know-how**, with nothing to sign in to: Weather, Exchange rates, Holidays, Watch a page, SEO &
 AI search, Social posts, Launch, Landing pages, Competitors, Game night. These use free services the bot
@@ -114,6 +116,12 @@ what you chose for it to see.
 An app that refuses the `openkumi://` way back accepts only the last of these, so for it the popup
 and the phone offer only the bot's browser. T3 Code is one. So is a service you run yourself,
 such as Home Assistant, which is first asked the address of ([below](#home-assistant)).
+
+Canva and Zapier refuse it too, but send your browser back to the computer it is on, at
+`http://127.0.0.1` and a port the desktop app picks. The app waits there for a while, as it does
+for Google, and takes only the sign-in it started; so the desktop app offers your own browser for
+them as well, wherever the bots run. Each such sign-in registers OpenKumi with the app anew, and
+what the bot had is kept until the new sign-in is done. The phone offers only the bot's browser.
 
 Either way the bot gets an account of its own (two bots can use two different accounts), and
 cancelling leaves the superpower as it was, with nothing kept.
@@ -273,6 +281,44 @@ wait for it and tell you what it did.
 A bot still cannot run code. The agents it starts in T3 Code can, as far as the mode you picked
 lets them, so pick the lowest mode that does the job.
 
+## Canva
+
+The Canva superpower lets a bot make and work on designs in your [Canva](https://www.canva.com/):
+generate one from a description or your brand templates, change its text and pictures, resize it,
+and export it as a PDF, an image, a PowerPoint or a video.
+
+- **Plans.** Making, editing and exporting work on every Canva plan. Resizing, brand templates,
+  brand kits and filling in a template from data need Canva Pro or higher, and the free plan
+  exports at standard quality.
+- **What it asks first.** It makes and changes designs on its own, and Canva keeps each design's
+  version history. It asks before it comments on a design or publishes a brand template for your
+  team. Both can be changed on its page.
+- **Signing in.** Use your own browser, from the desktop app. Canva checks that a person is there,
+  and may turn away a bot's browser that runs without a window on the screen; if you sign in
+  there, switch on **Show the browser window** in the bot's settings first.
+- **Exports.** An export comes back as a download link, which the bot gives you; it cannot keep
+  the file itself. To show you a design it puts its picture in a [page](/using/conversation/#what-a-reply-can-hold).
+
+## Zapier
+
+The Zapier superpower lets a bot reach the thousands of apps [Zapier](https://zapier.com/mcp)
+connects to, through the app accounts you connected there: Slack, Outlook, Google Sheets,
+Dropbox, HubSpot and many more that have no superpower of their own.
+
+- **Signing in.** On Zapier's own page, in your own browser from the desktop app or in the bot's
+  browser. Zapier connects the bot to your default Zapier MCP server, and makes one if you have
+  none.
+- **Choosing actions.** In Zapier's agentic mode, which a new server starts in, the bot finds and
+  switches on the Zapier actions it needs as you ask. When it needs an app you have not connected,
+  it gives you Zapier's link; you connect apps yourself.
+- **What it asks first.** It looks things up on its own. Every action that writes, such as
+  sending a message or adding a row, is **Ask me first** unless you change it, and so are changing
+  your Zapier skills and building Zaps. Zapier's code actions, which write and run code against an
+  app's API, are **Never** unless you allow them.
+- **Tasks.** Each call that reaches an app uses one task from your Zapier plan from 5 January
+  2027 (free until then), and so does each check of a [watch](/automations/#what-starts-one).
+  Zapier lists every call under History at mcp.zapier.com, where you can also end the connection.
+
 ## Home Assistant
 
 The Home Assistant superpower lets a bot see how things are at home and control your devices,
@@ -371,8 +417,10 @@ ones are both: instructions, and the app's own MCP server, whose tools the bot g
 (`hooks`, for [webhooks](/webhooks/)). For an app on the same computer it can say where that app
 writes down its address (`mcp.origin`, only an address on this computer is taken), that it is
 signed in to only in the bot's browser (`mcp.botBrowserOnly`), and what to say when it is not open
-(`mcp.unreachable`). For a service that offers far more than the superpower is for, `mcp.tools`
-names the only tools a bot gets.
+(`mcp.unreachable`). With `mcp.botBrowserOnly`, `mcp.loopback` says the service sends the owner's
+own browser back to a port of the computer it is on, which the desktop app waits at (Canva,
+Zapier). For a service that offers far more than the superpower is for, `mcp.tools` names the only
+tools a bot gets.
 
 A service each owner runs themselves has no address of its own in the folder. In place of
 `mcp.url` it has `mcp.address`: what to ask the owner (`ask`), an address like the one wanted
