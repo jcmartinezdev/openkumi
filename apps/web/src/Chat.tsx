@@ -700,7 +700,9 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
   }
 
   // Sets the conversation aside and begins an empty one. It is kept, and can be continued from the earlier conversations.
-  const startFresh = () => api('POST', `/api/bots/${bot.id}/fresh`).then(() => (setError(''), navigate(bot.id)), (e) => setError(e.message))
+  // The bot's own conversation is shown at once (not once the server answered, which would pull the window back to
+  // it from an earlier conversation opened meanwhile); the empty one takes its place when the server says it began.
+  const startFresh = () => (navigate(bot.id), api('POST', `/api/bots/${bot.id}/fresh`).then(() => setError(''), (e) => setError(e.message)))
   const resume = () => api('POST', `/api/threads/${thread!.id}/resume`).then(() => navigate(bot.id), (e) => setError(e.message))
   const earlier = threads.some((t) => t.botId === bot.id && !t.parentId && t.archivedAt)
   const [historyOpen, setHistoryOpen] = useState(false)

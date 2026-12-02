@@ -169,7 +169,9 @@ export function Palette({ close, current, browserOpen, openBrowser, openChat, ne
         detail: 'The conversation so far is kept among the earlier ones',
         lead: icon('compose'),
         verb: 'Start fresh',
-        run: () => void api('POST', `/api/bots/${b.id}/fresh`).then(() => openChat(b.id), failed),
+        // The chat opens at once, and shows the empty conversation when the server says it began. Opened only once
+        // the server answered, it would pull the window back to it if something else had been opened meanwhile.
+        run: () => (openChat(b.id), void api('POST', `/api/bots/${b.id}/fresh`).catch(failed)),
       })
     }
     if (threads.some((t) => t.botId === b.id && !t.parentId && t.archivedAt)) {
