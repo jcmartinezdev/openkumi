@@ -203,6 +203,31 @@ test('a subagent cut off by a crash, at work for over an hour, is sent to an app
     }
   }))
 
+test('a subagent that finished while an app was away for over an hour is sent to it, and not left at work there', () =>
+  withHome(async (home) => {
+    let server = await start(home)
+    const bot = await server.api('POST', '/api/bots', { name: 'Away', provider: 'mock' })
+    const thread = await server.api('POST', `/api/bots/${bot.id}/messages`, { text: `!tool spawn_subagent ${JSON.stringify({ name: 'While away', task: '!slow' })}` })
+    const child = await until(async () => (await server.api('GET', '/api/state')).threads.find((t) => t.parentId === thread.id && t.status === 'running'))
+    // What the app last saw: the subagent at work.
+    const { seq, database } = await server.api('GET', '/api/state')
+    await until(async () => (await server.api('GET', `/api/threads/${child.id}`)).thread.status === 'idle', 20_000)
+    await server.stop()
+    // It finished over an hour ago.
+    const data = new DatabaseSync(path.join(dataOf(home), 'openkumi.db'))
+    data.prepare('UPDATE threads SET updated_at = ? WHERE id = ?').run(Date.now() - 2 * 60 * 60_000, child.id)
+    data.close()
+
+    server = await start(home)
+    try {
+      const since = await server.api('GET', `/api/state?since=${seq}&db=${database}`)
+      assert.equal(since.threads.find((t) => t.id === child.id)?.status, 'idle')
+      assert.ok(since.removed, 'only what changed')
+    } finally {
+      await server.stop()
+    }
+  }))
+
 test('a thread is caught up from its last item, or sent its newest page when too much came', () =>
   withHome(async (home) => {
     const server = await start(home)

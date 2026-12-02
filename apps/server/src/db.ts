@@ -251,11 +251,21 @@ export function listedThreads(now = Date.now()): Thread[] {
 
 const LISTED = `(parent_id IS NULL OR status = 'running' OR updated_at > ?)`
 
-/** The threads of the list that changed after change `since`, and the ones removed since. */
-export function changesSince(since: number, now = Date.now()): { threads: Thread[]; removed: string[] } {
+/** More subagents and runs than this that changed while an app was away, and it is sent the whole list instead. */
+const CATCH_UP = 500
+
+/**
+ * The threads that changed after change `since`, and the ones removed since. That includes the
+ * subagents and runs that are no longer listed: an app may hold one from before, at work, and would
+ * show it at work for good (it lets go of it itself once it is over). Null when too many of those
+ * changed: the app is then sent the whole list.
+ */
+export function changesSince(since: number, now = Date.now()): { threads: Thread[]; removed: string[] } | null {
+  const unlisted = db.prepare(`SELECT COUNT(*) AS n FROM changes c JOIN threads t ON t.id = c.thread_id WHERE c.seq > ? AND c.removed = 0 AND NOT ${LISTED}`).get(since, now - RECENT) as { n: number }
+  if (unlisted.n > CATCH_UP) return null
   const threads = db
-    .prepare(`SELECT t.* FROM changes c JOIN threads t ON t.id = c.thread_id WHERE c.seq > ? AND c.removed = 0 AND ${LISTED}`)
-    .all(since, now - RECENT)
+    .prepare(`SELECT t.* FROM changes c JOIN threads t ON t.id = c.thread_id WHERE c.seq > ? AND c.removed = 0`)
+    .all(since)
     .map(toThread)
   const removed = db.prepare('SELECT thread_id FROM changes WHERE seq > ? AND removed = 1').all(since) as { thread_id: string }[]
   return { threads: withParents(threads), removed: removed.map((r) => r.thread_id) }
