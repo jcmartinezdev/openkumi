@@ -23,6 +23,21 @@ export const isPhoto = (name: string) => /\.(jpe?g|png|gif|heic|heif|webp|tiff?|
 
 const few = (n: number, one: string, many: string) => (n === 1 ? one : `${n} ${many}`)
 
+/**
+ * One save or share at a time: a second tap while a file is still coming would add the same
+ * picture to Photos twice, or open a second share sheet over the first.
+ */
+let working = false
+async function alone<T>(idle: T, job: () => Promise<T>): Promise<T> {
+  if (working) return idle
+  working = true
+  try {
+    return await job()
+  } finally {
+    working = false
+  }
+}
+
 /** Fetches the files into a folder of the caches of their own. Says so at the top while it takes a while. */
 async function fetchAll(files: Saveable[]): Promise<{ folder: Directory; uris: string[] }> {
   const folder = new Directory(Paths.cache, 'outgoing', `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`)
@@ -60,7 +75,11 @@ function forget(folder: Directory) {
  * Adds the pictures among the files to Photos, as they are. The first time, the phone asks whether
  * OpenKumi may add to Photos (only add: it never sees what is there). Gives how many were saved.
  */
-export async function saveToPhotos(files: Saveable[]): Promise<number> {
+export function saveToPhotos(files: Saveable[]): Promise<number> {
+  return alone(0, () => addToPhotos(files))
+}
+
+async function addToPhotos(files: Saveable[]): Promise<number> {
   const photos = files.filter((f) => isPhoto(f.name))
   if (!saving || !photos.length) return 0
   let got: Awaited<ReturnType<typeof fetchAll>>
@@ -96,7 +115,11 @@ export async function saveToPhotos(files: Saveable[]): Promise<number> {
 }
 
 /** Opens the share sheet with the files: Save Image, Save to Files, AirDrop, Messages and the rest. Gives whether something was done with them. */
-export async function share(files: Saveable[]): Promise<boolean> {
+export function share(files: Saveable[]): Promise<boolean> {
+  return alone(false, () => openShareSheet(files))
+}
+
+async function openShareSheet(files: Saveable[]): Promise<boolean> {
   if (!saving || !files.length) return false
   let got: Awaited<ReturnType<typeof fetchAll>>
   try {

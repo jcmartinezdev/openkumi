@@ -25,8 +25,8 @@ export default function Folder() {
   if (!bot) return null
   const all = choosing.chosen.size === files.length
   return (
-    <SettingsPage title={nameOf(path)} subtitle={`${bot.name}’s workspace`} buttons={canSave && files.length ? 1 : 0} bar={choosing.on && <ChoosingBar files={choosing.files} done={choosing.stop} />}>
-      {canSave && !!files.length && (
+    <SettingsPage title={nameOf(path)} subtitle={`${bot.name}’s workspace`} buttons={canSave && (files.length || choosing.on) ? 1 : 0} bar={choosing.on && <ChoosingBar files={choosing.files} done={choosing.stop} />}>
+      {canSave && (!!files.length || choosing.on) && (
         <Stack.Toolbar placement="right">
           {choosing.on ? (
             <Stack.Toolbar.Button variant="done" onPress={choosing.stop}>Done</Stack.Toolbar.Button>

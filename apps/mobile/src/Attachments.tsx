@@ -123,7 +123,8 @@ export function SentFiles({ threadId, files, show, side = 'end' }: { threadId: s
   }
   const pictures = files.filter((f) => isPicture(f.type))
   const others = files.filter((f) => !isPicture(f.type))
-  const hold = (f: Attachment) => (canSave ? () => offerSave(saveable(f), pictures.map(saveable)) : undefined)
+  // Save all counts every file Photos takes, a HEIC shown as a card among them.
+  const hold = (f: Attachment) => (canSave ? () => offerSave(saveable(f), files.map(saveable)) : undefined)
   const row = [styles.sentRow, { justifyContent: `flex-${side}` as const }]
   return (
     <View style={[styles.sent, { alignItems: `flex-${side}` }]}>
