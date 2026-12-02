@@ -397,6 +397,10 @@ a.row { text-decoration: none; }
 /* The files that went with it sit under its words, inside the card. */
 .msg.between .sent-files { align-items: flex-start; margin-top: 10px; }
 .msg.between .sent-row { justify-content: flex-start; }
+/* Files a bot showed its owner sit on its side, where its reply is. */
+.shown { align-self: flex-start; max-width: 85%; }
+.shown .sent-files { align-items: flex-start; }
+.shown .sent-row { justify-content: flex-start; }
 .msg.between button.sent-picture img { height: 120px; max-width: 220px; }
 .msg.between button.sent-picture:not(:has(img)) { width: 120px; height: 122px; }
 /* What a subagent or an automation's run reports: it arrives like a message, so it is set apart from the bot's steps. */

@@ -67,6 +67,8 @@ test('a device asks who is at an address without sending its key, and only its s
     // The server, in a version this app cannot work with until one of the two is updated.
     behind: mine(PROTOCOL - 1),
     ahead: mine(PROTOCOL + 1),
+    // The server too, at another of its addresses, answering at once.
+    quick: mine(PROTOCOL),
     pretender: () => ({ app: 'openkumi', id: 's_mine', device: { known: true, proof: 'ab'.repeat(32) } }),
     another: () => ({ app: 'openkumi', id: 's_theirs', device: { known: false } }),
     removed: () => ({ app: 'openkumi', id: 's_mine', device: { known: false } }),
@@ -74,6 +76,8 @@ test('a device asks who is at an address without sending its key, and only its s
     stranger: () => ({ hello: 'world' }),
     // Something that does not answer itself, but sends the question on to the real server.
     sender: () => null,
+    // Takes the question and never answers, as a home address does seen from away (until the device gives up on it).
+    silent: () => null,
   }
   const servers = {}
   for (const [name, says] of Object.entries(answer)) {
@@ -82,6 +86,7 @@ test('a device asks who is at an address without sending its key, and only its s
       const q = new URL(req.url, 'http://x').searchParams
       if (name === 'sender') return void res.writeHead(302, { Location: `${servers.server.url}${req.url}` }).end()
       // The server answers a beat late, so a faster one later in the list does not win.
+      if (name === 'silent') return
       setTimeout(() => res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(says(q))), name === 'server' ? 150 : 0)
     })
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
@@ -117,6 +122,24 @@ test('a device asks who is at an address without sending its key, and only its s
     assert.deepEqual(answers.map((a) => a.answer), ['other', 'ok'])
     assert.equal(verdict(answers), 'connected')
     assert.equal(verdict((await reach([at('removed'), at('stranger')], key, 's_mine')).answers), 'refused')
+    // An earlier address that answers within its head start still wins over a quicker one after it.
+    assert.equal((await reach([at('server'), at('quick')], key, 's_mine')).found.url, at('server'))
+    // One that does not answer at all holds the connection up only for its head start, not for all its patience.
+    let started = Date.now()
+    const away = await reach([at('silent'), at('quick')], key, 's_mine', 300)
+    assert.equal(away.found.url, at('quick'))
+    assert.deepEqual(away.answers.map((a) => a.answer), ['ok'], 'nothing was heard from the first')
+    assert.ok(Date.now() - started >= 290 && Date.now() - started < 1200, `took ${Date.now() - started} ms`)
+    // Checking now and then, while connected, nothing waits: a slow earlier address is waited for.
+    started = Date.now()
+    assert.equal((await reach([at('silent'), at('quick')], key, 's_mine', Infinity)).found.url, at('quick'))
+    assert.ok(Date.now() - started >= 1400, 'the silent one had all its patience')
+    // Nowhere to go: everything is waited for, and said.
+    started = Date.now()
+    const nowhere = await reach([at('silent'), at('stranger')], key, 's_mine', 100)
+    assert.equal(nowhere.found, null)
+    assert.deepEqual(nowhere.answers.map((a) => a.answer), ['unreachable', 'unreachable'])
+    assert.ok(Date.now() - started >= 1400, 'the silent one had all its patience')
 
     // Adding an address: kept when it is the server or nothing answers yet, refused, with the reason, otherwise.
     assert.deepEqual(await checkNew(at('server'), key, { name: 'Mac mini', serverId: 's_mine' }), { checked: true, serverId: 's_mine' })

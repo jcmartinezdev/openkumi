@@ -49,6 +49,13 @@ export interface Service {
    * For services that refuse the desktop app's address (openkumi://), and with it the sign-in.
    */
   botBrowserOnly?: boolean
+  /**
+   * With `botBrowserOnly`: the owner's own browser can sign in after all, by coming back to this
+   * address on the computer it is on (http://127.0.0.1:<port>/), where the desktop app waits for it.
+   * For a service that refuses openkumi:// but takes that, and whose page a bot's browser cannot
+   * always get through (Canva's checks turn away a browser without a window).
+   */
+  loopback?: boolean
   /** What the owner and the bot are told when nothing answers at its address, such as an app on this computer that is not open. */
   unreachable?: string
 }
@@ -98,6 +105,7 @@ interface Manifest {
         url: string
         scopes?: string[]
         botBrowserOnly?: boolean
+        loopback?: boolean
         /**
          * For an app on this computer that writes down where it listens: the JSON file it writes
          * ("~/" for the home folder) and the key that holds its address there. Only an address on
@@ -258,7 +266,7 @@ export function serviceOf(id: string): Service | null {
     }
   }
   if (!('url' in m.mcp)) return { name: m.name, command: m.mcp.command, args: m.mcp.args, reads, tools }
-  const { url, scopes, botBrowserOnly, origin, unreachable } = m.mcp
+  const { url, scopes, botBrowserOnly, loopback, origin, unreachable } = m.mcp
   return {
     name: m.name,
     url: currentAddress(url, origin),
@@ -266,6 +274,7 @@ export function serviceOf(id: string): Service | null {
     reads,
     tools,
     botBrowserOnly: botBrowserOnly === true,
+    loopback: botBrowserOnly === true && loopback === true,
     unreachable: typeof unreachable === 'string' ? unreachable : undefined,
   }
 }
@@ -435,6 +444,7 @@ export function listSuperpowers(): Superpower[] {
       files: filesOf(id),
       signIn: needsSignIn(id),
       botBrowserOnly: !!service?.botBrowserOnly,
+      loopback: !!service?.loopback,
       service: service
         ? service.address
           ? `your ${m.name}`

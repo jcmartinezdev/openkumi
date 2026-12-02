@@ -1,0 +1,13 @@
+// Saving pictures into Photos and sharing files from the iPhone (apple/SaveModule.swift). The app
+// downloads the files first (src/Save.tsx); this hands them to the system.
+import { requireOptionalNativeModule } from 'expo'
+
+interface Native {
+  /** Adds pictures on the phone to Photos. Gives back the paths Photos would not take; rejects with code ERR_DENIED when not allowed to add. */
+  saveToPhotos(paths: string[]): Promise<string[]>
+  /** Opens the share sheet with files on the phone. Resolves when it is closed: whether something was done with them. */
+  share(paths: string[]): Promise<boolean>
+}
+
+// Missing from an app built before saving was added: the buttons are then not shown.
+export const saving = requireOptionalNativeModule<Native>('OpenKumiSave')

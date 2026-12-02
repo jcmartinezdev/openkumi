@@ -112,6 +112,12 @@ export interface Superpower {
   signIn: boolean
   /** The bot signs in to it only inside its own browser: the app refuses any other way back. */
   botBrowserOnly: boolean
+  /**
+   * With `botBrowserOnly`: the owner's own browser can sign in after all, from the desktop app,
+   * which waits for it to come back to the computer it is on (`listenForSignIn`). Missing from older
+   * environments.
+   */
+  loopback?: boolean
   /** Where its tools come from, for display ("mcp.notion.com", "T3 Code on this computer", "your Home Assistant"), when it brings a service. */
   service: string | null
   /**
@@ -435,7 +441,7 @@ export interface HistoryEntry {
  * A file sent with a message, by the owner or by another bot: a photo, a PDF, anything. The
  * conversation keeps it, and the bot gets a copy of its own in files/inbox/, which it may file
  * away, rename or delete. Pictures and PDFs are also shown to its model with the message, when the
- * model can take them.
+ * model can take them. A file the bot showed its owner (show_files) is kept the same way.
  */
 export interface Attachment {
   /** The conversation's copy, at /api/threads/<thread>/attachments/<id>. */
@@ -639,6 +645,13 @@ export type ItemData =
    * files that went with it: that conversation's copies, each with the `path` it had in this bot's workspace.
    */
   | { type: 'sent'; to: BotRef; threadId: string; text: string; replyWanted: boolean; key: string; attachments?: Attachment[] }
+  /**
+   * Files from the bot's workspace that it showed its owner with show_files: photos, pictures it
+   * made, PDFs. The conversation keeps a copy of each, at /api/threads/<thread>/attachments/<id>,
+   * so they stay as they were shown; `path` is where the bot had it. Missing from older servers,
+   * and an app from before them shows nothing of them.
+   */
+  | { type: 'shown'; attachments: Attachment[] }
   /**
    * The record of a call that ended, for the owner to read: how long it lasted and what was said.
    * What the owner asked the bot to do on it is in the conversation as messages of its own.

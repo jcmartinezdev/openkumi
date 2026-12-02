@@ -1102,6 +1102,61 @@ test('pages: a bot shows a chart in its conversation, with pictures from its wor
   assert.match(await tool('show_page', { title: 'Big', path: 'files/board.html', data: { text: 'x'.repeat(120_000) } }), /^Error: The data is too large/)
 })
 
+test('files shown: a bot shows its owner photos and other files of its own, and the conversation keeps copies of them', async () => {
+  const trip = (...parts) => botPath('workspace', 'files', 'trip', ...parts)
+  const waiting = () => fs.readdirSync(botPath('private', 'attachments', 'waiting'))
+  fs.mkdirSync(trip(), { recursive: true })
+  fs.writeFileSync(trip('map.png'), PNG)
+  fs.writeFileSync(trip('plan.pdf'), '%PDF-1.4 plan')
+  try {
+    const id = await fresh()
+    const items = await say(id, `!tool show_files ${JSON.stringify({ files: ['files/trip/map.png', './files/trip/plan.pdf'] })}`)
+    // They are shown between the call and its result, each named by where the bot has it.
+    assert.deepEqual(items.map((d) => d.type).slice(1, 4), ['function_call', 'shown', 'function_call_output'])
+    const shown = items.find((d) => d.type === 'shown').attachments
+    assert.deepEqual(shown.map((f) => [f.name, f.path, f.type, f.size]), [['map.png', 'files/trip/map.png', 'image/png', PNG.length], ['plan.pdf', 'files/trip/plan.pdf', 'application/pdf', 13]])
+    assert.equal(items.findLast((d) => d.type === 'function_call_output').output, 'Shown files/trip/map.png, files/trip/plan.pdf to the user, above your reply. Do not describe in words what they can see.')
+    assert.deepEqual(waiting(), [], 'nothing is left waiting')
+
+    // The apps fetch them where they fetch the owner's files, and they stay as they were shown when the bot changes or deletes its own.
+    fs.writeFileSync(trip('plan.pdf'), '%PDF-1.4 changed')
+    fs.rmSync(trip('map.png'))
+    const fetched = async (file) => Buffer.from(await (await fetch(`${BASE}/api/threads/${id}/attachments/${file.id}`, { headers: auth() })).arrayBuffer())
+    assert.equal((await fetched(shown[1])).toString(), '%PDF-1.4 plan')
+    assert.deepEqual(await fetched(shown[0]), PNG)
+
+    // The model has the call that showed them, not the record of it.
+    assert.doesNotMatch(lastText(await say(id, '!sent')), /^shown$/m)
+    assert.match(await told(), /show_files/, 'the bot is told it can show files')
+    assert.match(await told('!tools'), /\bshow_files\b/)
+
+    // Only its own files, named one by one; what is refused says what to do instead.
+    fs.writeFileSync(trip('map.png'), PNG)
+    for (const [files, why] of [
+      [[], /^Error: Name at least one file to show\./],
+      ['files/trip/map.png', /^Error: files must be a list of paths in your workspace\./],
+      [['files/trip'], /^Error: files\/trip is a folder\. Name the files to show, one by one\./],
+      [['files/trip/gone.png'], /^Error: No file at files\/trip\/gone\.png/],
+      [['../bot.md'], /^Error: Paths cannot contain "\.\."/],
+      [Array.from({ length: 11 }, (_, n) => `files/${n}.md`), /^Error: At most 10 files can go at once\./],
+    ]) {
+      assert.match(await tool('show_files', { files }), why, JSON.stringify(files))
+    }
+
+    // A file that cannot be copied stops the others, and the copies made before it are not left behind.
+    fs.writeFileSync(trip('locked.md'), 'no')
+    fs.chmodSync(trip('locked.md'), 0o000)
+    const before = await fresh()
+    const refused = await say(before, `!tool show_files ${JSON.stringify({ files: ['files/trip/map.png', 'files/trip/locked.md'] })}`)
+    assert.equal(refused.findLast((d) => d.type === 'function_call_output').output, 'Error: files/trip/locked.md could not be copied.')
+    assert.ok(!refused.some((d) => d.type === 'shown'))
+    assert.deepEqual(waiting(), [])
+    assert.ok(!fs.existsSync(botPath('private', 'attachments', before)), 'the conversation keeps nothing')
+  } finally {
+    fs.rmSync(trip(), { recursive: true, force: true })
+  }
+})
+
 test('a bot rewrites its own instructions, and the owner can see and undo it', async () => {
   assert.doesNotMatch(await told(), /Always answer in French/)
   assert.equal(
@@ -1155,8 +1210,8 @@ test('superpowers: one is switched on for one bot, which is told of it and reads
   // What ships, each with a page of its own saying what it does and what it gives a bot; then the one the tests bring.
   const all = await list()
   const shipped = [
-    'apple-calendar', 'atlassian', 'attio', 'clickup', 'evernote', 'fathom', 'folk', 'gmail', 'google-calendar', 'google-search-console', 'granola', 'home-assistant', 'homey', 'icloud-mail', 'jotform', 'klaviyo', 'linear',
-    'miro', 'notion', 'otter', 'pandadoc', 'pocketsmith', 'posthog', 'readwise', 'sentry', 't3-code', 'tldv', 'todoist', 'typefully', 'webflow', 'wix',
+    'apple-calendar', 'atlassian', 'attio', 'canva', 'clickup', 'evernote', 'fathom', 'folk', 'gmail', 'google-calendar', 'google-search-console', 'granola', 'home-assistant', 'homey', 'icloud-mail', 'jotform', 'klaviyo', 'linear',
+    'miro', 'notion', 'otter', 'pandadoc', 'pocketsmith', 'posthog', 'readwise', 'sentry', 't3-code', 'tldv', 'todoist', 'typefully', 'webflow', 'wix', 'zapier',
   ]
   const knowHow = ['competitors', 'exchange-rates', 'game-night', 'holidays', 'landing-pages', 'launch', 'seo', 'social-posts', 'watch-a-page', 'weather']
   assert.deepEqual(Object.keys(all), [...shipped, ...knowHow, 'field-guide'].sort(), 'by name, apps and know-how together')
@@ -1180,6 +1235,11 @@ test('superpowers: one is switched on for one bot, which is told of it and reads
   // What the owner decides about comes with each: Todoist's deleting waits for their yes unless they say otherwise.
   assert.deepEqual(all.todoist.actions.map((a) => [a.id, a.default]), [['add', 'own'], ['complete', 'own'], ['change', 'own'], ['delete', 'ask']])
   assert.deepEqual(notion.actions, [])
+  // Canva and Zapier refuse openkumi://: the owner's own browser comes back to a port of this computer instead (tested below).
+  // Zapier writes in other apps only with the owner's yes, and never runs code unless they allow it.
+  assert.deepEqual([all.canva.service, all.canva.botBrowserOnly, all.zapier.service, all.zapier.botBrowserOnly], ['mcp.canva.com', true, 'mcp.zapier.com', true])
+  assert.deepEqual(all.canva.actions.map((a) => [a.id, a.default]), [['design', 'own'], ['comment', 'ask'], ['brand', 'ask']])
+  assert.deepEqual(all.zapier.actions.map((a) => [a.id, a.default]), [['setup', 'own'], ['write', 'ask'], ['skills', 'ask'], ['zaps', 'ask'], ['code', 'never']])
   for (const id of shipped) assert.ok(all[id].icon && all[id].tagline && all[id].about && all[id].can.length >= 3 && all[id].instructions && all[id].signIn, id)
   for (const id of knowHow) assert.ok(all[id].icon && all[id].tagline && all[id].about && all[id].can.length >= 3 && all[id].instructions && !all[id].signIn && !all[id].service, id)
 
@@ -1360,6 +1420,78 @@ test('superpowers: one with an app is activated by signing the bot in, in the ow
   } finally {
     removePower('vault')
     await vault.close()
+  }
+})
+
+test('superpowers: an app that refuses openkumi:// but sends a browser back to its own computer is signed in to in the owner\'s browser there', async () => {
+  // Like Canva and Zapier: a way back that is not https or http on this computer is refused.
+  const kiln = await startOAuthServer({ webReturnsOnly: true })
+  addPower('kiln', { name: 'Kiln', mcp: { url: kiln.url, botBrowserOnly: true, loopback: true } })
+  const other = await api('POST', '/api/bots', { name: 'Kiln keeper', provider: 'mock' })
+  const login = (body, id = other.id) => api('POST', `/api/bots/${id}/superpowers/kiln/login`, body)
+  const powersOf = async () => (await api('GET', '/api/state')).bots.find((b) => b.id === other.id).superpowers
+  const saved = () => JSON.parse(fs.readFileSync(path.join(dataOf(home), 'bots', other.id, 'private', 'superpowers', 'kiln.json'), 'utf8'))
+  try {
+    const listed = (await api('GET', '/api/superpowers')).find((p) => p.id === 'kiln')
+    assert.deepEqual([listed.botBrowserOnly, listed.loopback], [true, true])
+    assert.equal((await api('GET', '/api/superpowers')).find((p) => p.id === 'notion').loopback, false)
+
+    // The owner's browser comes back to where the desktop app waits on their computer, and nowhere else.
+    await assert.rejects(login({ via: 'app' }), /only from the OpenKumi app on the computer that browser is on/)
+    for (const redirect of ['https://example.com/', 'http://localhost:4000/', 'http://127.0.0.1:4000/elsewhere', 'openkumi://sign-in/callback']) {
+      await assert.rejects(login({ via: 'app', redirect }), /not a way back to this computer/, redirect)
+    }
+    assert.equal(kiln.seen.registered, 0)
+
+    // It registers for that way back and the bot's, and the page sends the browser there.
+    const waits = 'http://127.0.0.1:49731/'
+    const { url } = await login({ via: 'app', redirect: waits })
+    assert.equal(new URL(url).searchParams.get('redirect_uri'), waits)
+    assert.deepEqual(kiln.seen.redirectUris, [`http://localhost:${PORT}/api/superpowers/callback`, waits])
+    const back = (await fetch(url, { redirect: 'manual' })).headers.get('location')
+    assert.ok(back.startsWith(`${waits}?`), back)
+    assert.deepEqual(await powersOf(), [], 'not active until the sign-in has come back')
+    // Only to where it was sent: not to the app's own address, nor to another port.
+    const search = new URL(back).search
+    await assert.rejects(api('POST', '/api/superpowers/return', { url: `openkumi://sign-in/callback${search}` }), /expired/)
+    await assert.rejects(api('POST', '/api/superpowers/return', { url: `http://127.0.0.1:49732/${search}` }), /expired/)
+    assert.deepEqual(await api('POST', '/api/superpowers/return', { url: back }), { botId: other.id, id: 'kiln' })
+    assert.deepEqual(await powersOf(), ['kiln'])
+    assert.equal(await tool('mcp__kiln__whoami', {}, other.id), 'signed in with token-1')
+    await assert.rejects(api('POST', '/api/superpowers/return', { url: back }), /expired/, 'a way back is used once')
+    assert.deepEqual([saved().client.client_id, saved().tokens.access_token], ['client-1', 'token-1'])
+
+    // Signing in again registers anew, at the port the app waits at this time. Until that sign-in is
+    // done, the bot keeps the account it has; given up, nothing of it is kept.
+    const { url: again } = await login({ via: 'app', redirect: 'http://127.0.0.1:49800/' })
+    assert.equal(kiln.seen.registered, 2)
+    assert.deepEqual([saved().client.client_id, saved().tokens.access_token], ['client-1', 'token-1'])
+    const late = (await fetch(again, { redirect: 'manual' })).headers.get('location')
+    await api('DELETE', `/api/bots/${other.id}/superpowers/kiln/login`)
+    await assert.rejects(api('POST', '/api/superpowers/return', { url: late }), /expired/)
+    assert.equal(await tool('mcp__kiln__whoami', {}, other.id), 'signed in with token-1')
+    // Nor does anything else that signs the bot in afresh meanwhile, such as its own connection once its account stopped working,
+    // or its browser: the owner's sign-in keeps its own proof (PKCE), which the stand-in checks.
+    const { url: third } = await login({ via: 'app', redirect: 'http://127.0.0.1:49801/' })
+    const thirdBack = (await fetch(third, { redirect: 'manual' })).headers.get('location')
+    Object.assign(kiln.seen, { refuse: true, stall: true })
+    await login({ via: 'bot' })
+    Object.assign(kiln.seen, { refuse: false, stall: false })
+    await api('POST', '/api/superpowers/return', { url: thirdBack })
+    await api('DELETE', `/api/bots/${other.id}/superpowers/kiln/login`)
+    assert.deepEqual([saved().client.client_id, saved().tokens.access_token], ['client-3', 'token-2'], 'the new sign-in is the bot\'s once it is done')
+    assert.ok(saved().discovery, 'with what was found out about the service')
+    await until(async () => (await tool('mcp__kiln__whoami', {}, other.id)) === 'signed in with token-2', 10_000)
+
+    // The phone and older apps still sign in inside the bot's browser, which registers for its way back alone.
+    await api('PUT', `/api/bots/${other.id}/superpowers/kiln`, { on: false })
+    await login({ via: 'bot' })
+    await until(async () => (await powersOf()).includes('kiln'), 20_000)
+    assert.deepEqual(kiln.seen.redirectUris, [`http://localhost:${PORT}/api/superpowers/callback`])
+  } finally {
+    await api('DELETE', `/api/bots/${other.id}`)
+    removePower('kiln')
+    await kiln.close()
   }
 })
 

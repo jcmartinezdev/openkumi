@@ -12,6 +12,7 @@ import { serviceTools, superpowerOfTool } from './mcp.ts'
 import { track, whereOf } from './telemetry.ts'
 import * as db from './db.ts'
 import { PAGE_GUIDE, makePage } from './pages.ts'
+import { keepShown, outgoing } from './attachments.ts'
 import * as secrets from './secrets.ts'
 import { put, signIn } from './sign-in.ts'
 import * as automations from './automations.ts'
@@ -1003,6 +1004,38 @@ const pageTool: Tool = {
   },
 }
 
+/**
+ * Files from the bot's workspace shown to its owner where its reply is: photos, pictures it made,
+ * PDFs. The conversation keeps a copy of each (attachments.keepShown), which the apps show as they
+ * show the owner's own files, and save or share from.
+ */
+const showFilesTool: Tool = {
+  name: 'show_files',
+  description:
+    'Show the user files from your workspace in the conversation, above your reply: a photo, a picture you made or ' +
+    'downloaded, a PDF, any file. Pictures appear as pictures, which they can open full size, save to their photos or ' +
+    'share; other files as cards they can save or share. Use it whenever the user asks to see a picture or a file, or ' +
+    'should have one you made; do not draw a picture into a page with show_page for that. The conversation keeps a ' +
+    'copy of each as it is now, so you may change, move or delete yours afterwards.',
+  parameters: params(
+    {
+      files: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'The files to show, by path in your workspace, e.g. ["files/poster.png"]: at most 10, 100 MB together',
+      },
+    },
+    ['files'],
+  ),
+  run: (a, ctx) => {
+    const files = outgoing(ctx.bot.id, a.files, 'show')
+    if (!files.length) throw new Error('Name at least one file to show.')
+    const shown = keepShown(ctx.bot.id, ctx.thread.id, files)
+    db.addItem(ctx.thread.id, { type: 'shown', attachments: shown })
+    return `Shown ${shown.map((f) => f.path).join(', ')} to the user, above your reply. Do not describe in words what they can see.`
+  },
+}
+
 /** The ways web_fetch can ask. */
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
 /** Headers a request sets for itself, or that would have it go somewhere other than its address says. */
@@ -1322,7 +1355,7 @@ export async function toolsFor(thread: Thread): Promise<{ tools: Tool[]; problem
   // Only its own conversation is the owner's to read: a subagent and a run of an automation report to it.
   const reaching = thread.kind === 'chat' ? [notifyTool, askTool, reactTool] : []
   const secretTools = [...(thread.kind === 'chat' ? [askSecretTool, askLoginTool] : []), saveSecretTool]
-  const own = [...botTools, ...fileTools, ...historyTools, ...(canSpawn ? [spawnTool, ...subagentTools] : []), ...automationTools, ...browsing, ...webTools, ...secretTools, pageTool, ...reaching]
+  const own = [...botTools, ...fileTools, ...historyTools, ...(canSpawn ? [spawnTool, ...subagentTools] : []), ...automationTools, ...browsing, ...webTools, ...secretTools, pageTool, showFilesTool, ...reaching]
   return { tools: [...own, ...services.tools], problems: services.problems }
 }
 

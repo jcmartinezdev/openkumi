@@ -304,7 +304,8 @@ route('POST', '/api/bots/:id/superpowers/:power/login', ([id, power], body) => {
       fail(400, e.message)
     }
   }
-  return mcp.login(bot.id, power, bot.headless, body.via === 'app' ? 'app' : 'bot', typeof body.address === 'string' ? body.address : undefined).catch((e) => fail(400, e.message))
+  const said = (value: unknown) => (typeof value === 'string' ? value : undefined)
+  return mcp.login(bot.id, power, bot.headless, body.via === 'app' ? 'app' : 'bot', said(body.address), said(body.redirect)).catch((e) => fail(400, e.message))
 })
 // A superpower activated with an app-specific password: the owner gives the account and password,
 // which are tried and kept, and is shown what the account has to choose from before it is active.

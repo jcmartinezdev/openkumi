@@ -11,7 +11,15 @@ import type { Bot } from '@openkumi/shared'
 import { BotHead } from './Mascot'
 
 /** A pushed settings page: its title in the bar, and its sections in a scroll view. */
-export function SettingsPage({ title, subtitle, buttons, refresh, children }: { title: string; subtitle?: string; buttons?: number; refresh?: { busy: boolean; run: () => void }; children: ReactNode }) {
+export function SettingsPage({ title, subtitle, buttons, refresh, bar, children }: {
+  title: string
+  subtitle?: string
+  buttons?: number
+  refresh?: { busy: boolean; run: () => void }
+  /** Held at the foot of the screen, over the rows, such as what to do with the files chosen on the page. */
+  bar?: ReactNode
+  children: ReactNode
+}) {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
   return (
@@ -19,7 +27,7 @@ export function SettingsPage({ title, subtitle, buttons, refresh, children }: { 
       <ScreenTitle title={title} subtitle={subtitle} buttons={buttons} />
       <ScrollView
         style={{ flex: 1, backgroundColor: theme.group }}
-        contentContainerStyle={[styles.page, { paddingBottom: Math.max(insets.bottom, 16) + 24 }]}
+        contentContainerStyle={[styles.page, { paddingBottom: Math.max(insets.bottom, 16) + 24 + (bar ? 64 : 0) }]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
         automaticallyAdjustKeyboardInsets
@@ -27,6 +35,7 @@ export function SettingsPage({ title, subtitle, buttons, refresh, children }: { 
       >
         {children}
       </ScrollView>
+      {bar}
     </>
   )
 }
@@ -76,6 +85,8 @@ export interface RowProps {
   /** A mark at the end of the row, inside it, such as a Tag saying it is the one in use. */
   trailing?: ReactNode
   onPress?: () => void
+  /** Pressed and held: something more to do with it, such as choosing it among others. */
+  onLongPress?: () => void
   /** Opens a page, so it ends with a chevron. Rows that act at once (Run now, Unpair) do not. */
   opens?: boolean
   /** Picked among the rows of its section, so it ends with a check. */
@@ -87,7 +98,7 @@ export interface RowProps {
   children?: ReactNode
 }
 
-export function Row({ icon, leading, label, detail, value, trailing, onPress, opens, checked, tone = 'normal', disabled, accessibilityHint, children }: RowProps) {
+export function Row({ icon, leading, label, detail, value, trailing, onPress, onLongPress, opens, checked, tone = 'normal', disabled, accessibilityHint, children }: RowProps) {
   const theme = useTheme()
   const color = tone === 'destructive' ? theme.err : theme.text
   const body = (
@@ -114,6 +125,7 @@ export function Row({ icon, leading, label, detail, value, trailing, onPress, op
           disabled={disabled}
           style={({ pressed }) => [styles.main, pressed && { backgroundColor: theme.bubble }]}
           onPress={onPress}
+          onLongPress={onLongPress}
         >
           {body}
         </Pressable>

@@ -13,7 +13,7 @@ import { control, driverOf, signInThread, windowOf } from '@openkumi/client/brow
 import { hookAddress, hookStanding } from '@openkumi/client/webhooks'
 import { ACTIVE, activeList, matches, needsOwner, searchWords, shortAddress, unwrap } from '@openkumi/client/superpowers'
 import { PageView } from './BrowserPane'
-import { useDesktop } from './desktop'
+import { desktop, useDesktop } from './desktop'
 import { Markdown } from './Markdown'
 import { Icon } from './Icon'
 import { Dialog } from './Modals'
@@ -21,7 +21,7 @@ import { CopyButton, Field, Page, Row, Section } from './settingsUi'
 import { api, saveSettings, useStore, useSuperpowers } from './store'
 import { BotHead } from './Mascot'
 import { AccountActivate, PasswordActivate, PowerSettingsSections } from './PowerSettings'
-import { onSignInReturned } from './signIn'
+import { onSignInReturned, serverNow, startedHere, stateOf } from './signIn'
 
 /** A superpower's app icon, or its first letter when it has none. Drawn as a picture, so nothing in it can run. */
 export const Tile = ({ power, size = 'card' }: { power: Superpower; size?: 'row' | 'card' | 'big' }) => (
@@ -308,8 +308,11 @@ function Activate({ bot, power, mode, close }: { bot: Bot; power: Superpower; mo
   const [expected, setExpected] = useState('')
   // While a sign-in is being started, so that a second press does not start another.
   const [starting, setStarting] = useState(false)
-  const catchesSignIns = !!useDesktop().catchesSignIns
-  const ownBrowser = catchesSignIns && !power.botBrowserOnly
+  const here = useDesktop()
+  const catchesSignIns = !!here.catchesSignIns
+  // A service that sends the browser back only to the computer it is on: this app waits there for it.
+  const waitsHere = !!power.loopback && !!here.listensForSignIns && !!desktop?.listenForSignIn
+  const ownBrowser = power.loopback ? waitsHere : catchesSignIns && !power.botBrowserOnly
   const path = `/api/bots/${bot.id}/superpowers/${power.id}`
   const waiting = step === 'browser' || step === 'bot'
 
@@ -326,9 +329,18 @@ function Activate({ bot, power, mode, close }: { bot: Bot; power: Superpower; mo
     setStarting(true)
     try {
       if (power.address && !address.trim()) return setError(`Enter the address first, like ${power.address.example}.`)
-      const started = await api<{ url?: string; windowId?: string; done?: true; address?: string }>('POST', `${path}/login`, { via, ...(power.address && { address }) })
+      // Whose bots the window shows now, for a sign-in that comes back to this computer: it is theirs, whoever it shows by then.
+      const server = serverNow()
+      const redirect = via === 'app' && power.loopback ? await desktop.listenForSignIn!() : undefined
+      const started = await api<{ url?: string; windowId?: string; done?: true; address?: string }>('POST', `${path}/login`, { via, ...(power.address && { address }), ...(redirect && { redirect }) })
       if (started.done) return setStep('done')
       setExpected(started.address ?? '')
+      if (redirect && started.url) {
+        if (serverNow() !== server) throw new Error('You switched to other bots while signing in. Start the sign-in again.')
+        // The app takes only the way back of the sign-in that was just started.
+        startedHere(started.url, server)
+        await desktop.listenForSignIn!(stateOf(started.url))
+      }
       if (started.url) {
         setPage(started.url)
         // Opens in the computer's own browser.
@@ -405,11 +417,13 @@ function Activate({ bot, power, mode, close }: { bot: Bot; power: Superpower; mo
                 )}
                 <button className={ownBrowser ? '' : 'primary'} disabled={starting} onClick={() => begin('bot')}>
                   <strong>Sign in inside {bot.name}’s browser</strong>
-                  <span>{bot.name}’s own browser, on the computer that runs your bots.{power.botBrowserOnly ? '' : ' Good for using a different account for this bot.'}</span>
+                  <span>{bot.name}’s own browser, on the computer that runs your bots.{power.botBrowserOnly && !power.loopback ? '' : ' Good for using a different account for this bot.'}</span>
                 </button>
               </div>
-              {power.address ? null : power.botBrowserOnly ? (
+              {power.address ? null : power.botBrowserOnly && !power.loopback ? (
                 <p className="faint">{power.name} lets apps sign in only this way.</p>
+              ) : power.loopback ? (
+                !waitsHere && <p className="faint">To sign in with your own browser, use the latest OpenKumi app on this computer.</p>
               ) : (
                 !catchesSignIns && <p className="faint">To sign in with your own browser, use the latest OpenKumi app installed on this computer.</p>
               )}

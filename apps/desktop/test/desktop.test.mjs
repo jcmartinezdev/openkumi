@@ -777,7 +777,7 @@ test('people: someone else gets bots of their own on this computer, picked at th
   await until(async () => !(await up(LOCAL_PORT)), 15_000)
 })
 
-test('files go with a message: picked or taken out in the composer, pictures made smaller, kept by the conversation and copied to the bot\'s inbox', async () => {
+test('files go with a message: picked or taken out in the composer, pictures made smaller, kept by the conversation and copied to the bot\'s inbox; a bot shows its own on its side', async () => {
   const win = await launch()
   await showsBot(win, 'Kumi')
   const bot = await ask(LOCAL_PORT, 'local-home', 'POST', '/api/bots', { name: 'Looker', provider: 'mock' })
@@ -837,6 +837,28 @@ test('files go with a message: picked or taken out in the composer, pictures mad
   await win.locator('.said .sent-file', { hasText: 'doc.pdf' }).waitFor()
   await win.locator('.said .sent-picture').click()
   await win.locator('.picture-full img').waitFor()
+  await win.keyboard.press('Escape')
+  await win.locator('.picture-full').waitFor({ state: 'detached' })
+
+  // The bot shows its owner files of its own: on its side, where its reply is, without the call listed as a step; the picture opens full size, to download.
+  fs.mkdirSync(`${files}/made`, { recursive: true })
+  fs.writeFileSync(`${files}/made/poster.png`, wide(40, 60))
+  fs.writeFileSync(`${files}/made/plan.pdf`, '%PDF-1.4\n%%EOF\n')
+  await win.locator('.composer textarea').fill('!tool show_files {"files":["files/made/poster.png","files/made/plan.pdf"]}')
+  await win.getByRole('button', { name: 'Send' }).click()
+  const answer = win.locator('.msg.assistant', { hasText: 'Tool result: Shown files/made/poster.png, files/made/plan.pdf to the user' })
+  await answer.waitFor({ timeout: 30_000 })
+  const shown = win.locator('.shown')
+  await shown.locator('.sent-picture img').waitFor()
+  await shown.locator('.sent-file', { hasText: 'plan.pdf' }).waitFor()
+  assert.equal(await win.locator('.step-label', { hasText: /show you/i }).count(), 0)
+  assert.ok(Math.abs((await shown.boundingBox()).x - (await answer.boundingBox()).x) < 2, 'on the bot’s side')
+  if (process.env.OPENKUMI_TEST_SHOTS) await win.screenshot({ path: path.join(process.env.OPENKUMI_TEST_SHOTS, 'shown-files.png') })
+  // They are the conversation's copies: the bot deleting its own changes nothing in it.
+  fs.rmSync(`${files}/made`, { recursive: true })
+  await shown.locator('.sent-picture').click()
+  await win.locator('.picture-full img').waitFor()
+  await win.getByRole('button', { name: 'Download' }).waitFor()
   await win.keyboard.press('Escape')
   await win.locator('.picture-full').waitFor({ state: 'detached' })
   // The tests after this one know only the bots they made.
@@ -1049,7 +1071,7 @@ test('superpowers: browse them, open one, activate it for one bot here or in the
     const group = (name) => win.locator('.set-section', { has: win.locator('h2', { hasText: name }) }).locator('.power-card h3').allInnerTexts()
     assert.deepEqual(await group('Fun'), ['Game night'])
     assert.deepEqual(await group('Home'), ['Home Assistant', 'Homey'])
-    assert.deepEqual(await group('Work'), ['Atlassian', 'Attio', 'ClickUp', 'Competitors', 'Fathom', 'folk', 'Gmail', 'Google Search Console', 'Granola', 'iCloud Mail', 'Jotform', 'Linear', 'Miro', 'Notion', 'Otter.ai', 'PandaDoc', 'PostHog', 'Sentry', 'T3 Code', 'tl;dv'])
+    assert.deepEqual(await group('Work'), ['Atlassian', 'Attio', 'ClickUp', 'Competitors', 'Fathom', 'folk', 'Gmail', 'Google Search Console', 'Granola', 'iCloud Mail', 'Jotform', 'Linear', 'Miro', 'Notion', 'Otter.ai', 'PandaDoc', 'PostHog', 'Sentry', 'T3 Code', 'tl;dv', 'Zapier'])
     assert.deepEqual(await group('Travel'), ['Exchange rates', 'Holidays', 'Weather'])
     assert.equal((await cards()).filter((name) => name === 'Notion').length, 2, 'in Productivity and in Work')
     const nav = await win.locator('.set-nav').innerText()
@@ -1203,6 +1225,58 @@ test('superpowers: browse them, open one, activate it for one bot here or in the
     await home.close()
   }
   await until(async () => !(await up(LOCAL_PORT)), 15_000)
+})
+
+test('Canva: it refuses the app’s own way back, but signs in with this computer’s browser, which comes back to where the app waits', async () => {
+  fs.mkdirSync(`${tmp}/app`, { recursive: true })
+  fs.writeFileSync(`${tmp}/app/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local' }))
+  // Canva's own folder, at a stand-in that turns away a way back that is not https or http on this computer, as Canva does.
+  const canva = await startOAuthServer({ webReturnsOnly: true })
+  const file = `${tmp}/superpowers/canva/superpower.json`
+  const shipped = fs.readFileSync(file, 'utf8')
+  const manifest = JSON.parse(shipped)
+  fs.writeFileSync(file, JSON.stringify({ ...manifest, mcp: { ...manifest.mcp, url: canva.url } }))
+  try {
+    const win = await launch()
+    await showsBot(win, 'Kumi')
+    win.on('dialog', (dialog) => dialog.accept())
+    const state = () => ask(LOCAL_PORT, 'local-home', 'GET', '/api/state')
+    const bot = (await state()).bots.find((b) => b.name === 'Kumi')
+    await app.evaluate(({ shell }) => {
+      globalThis.opened = []
+      shell.openExternal = async (url) => void globalThis.opened.push(url)
+    })
+
+    // Both ways are offered, the owner's own browser first.
+    await win.evaluate((id) => (location.hash = `/settings/bots/${id}/superpowers/canva`), bot.id)
+    await win.locator('.power-head h1', { hasText: 'Canva' }).waitFor()
+    await win.locator('.power-head').getByRole('button', { name: 'Activate superpower: Canva for Kumi' }).click()
+    const popup = win.locator('.dialog', { hasText: 'Activate Canva for Kumi' })
+    assert.deepEqual(await popup.locator('.sign-in-choices button strong').allInnerTexts(), ['Sign in with your browser', 'Sign in inside Kumi’s browser'])
+    await popup.getByRole('button', { name: /Sign in with your browser/ }).click()
+    await popup.locator('p', { hasText: 'Finish signing in to Canva in your browser' }).waitFor()
+    await until(() => app.evaluate(() => globalThis.opened.length > 0))
+    const page = new URL((await app.evaluate(() => globalThis.opened))[0])
+    assert.equal(page.origin, new URL(canva.url).origin)
+
+    // The service sends the browser back to a port of this computer, where the app waits; it was registered for that and the bot's.
+    const waitsAt = page.searchParams.get('redirect_uri')
+    assert.match(waitsAt, /^http:\/\/127\.0\.0\.1:\d+\/$/)
+    assert.deepEqual(canva.seen.redirectUris, [`http://localhost:${LOCAL_PORT}/api/superpowers/callback`, waitsAt])
+    assert.deepEqual((await state()).bots.find((b) => b.id === bot.id).superpowers, [], 'not active before the browser is back')
+    const back = (await fetch(page, { redirect: 'manual' })).headers.get('location')
+    assert.ok(back.startsWith(`${waitsAt}?`), back)
+    assert.match(await (await fetch(back)).text(), /Back to OpenKumi/, 'the person is told, in their browser, where to carry on')
+    await finishes(popup, 'Canva is active for Kumi.')
+    assert.deepEqual((await state()).bots.find((b) => b.id === bot.id).superpowers, ['canva'])
+    await popup.getByRole('button', { name: 'Done' }).click()
+    await win.locator('.power-head .power-standing', { hasText: 'Signed in' }).waitFor({ timeout: 30_000 })
+    await ask(LOCAL_PORT, 'local-home', 'PUT', `/api/bots/${bot.id}/superpowers/canva`, { on: false })
+  } finally {
+    fs.writeFileSync(file, shipped)
+    await app?.close().catch(() => {})
+    await canva.close()
+  }
 })
 
 test('Gmail: one button signs a bot in with Google in this computer’s browser, which comes back to the app; Google’s own questions are answered here, and its choices are on the card', async () => {

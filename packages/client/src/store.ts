@@ -157,6 +157,16 @@ export async function request(method: string, path: string, body?: BodyInit, typ
   return res
 }
 
+/**
+ * Where a file of the environment is, with the header that lets it in, for a download the app makes
+ * outside fetch (the phone saving a picture into Photos). Waits for an address, as a request does.
+ */
+export async function serverFile(path: string): Promise<{ uri: string; headers: Record<string, string> }> {
+  if (!link) throw new Error('No environment is connected.')
+  const base = at ?? (await arrival())
+  return { uri: base + path, headers: { Authorization: `Bearer ${link!.token}` } }
+}
+
 export async function api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
   const res = body ? await request(method, path, JSON.stringify(body), 'application/json') : await request(method, path)
   return res.json().catch(() => ({}))
@@ -504,7 +514,8 @@ async function keep() {
   const was = at
   finding = true
   try {
-    const { found, answers } = await reach(link.addresses, link.token, link.serverId)
+    // Nothing waits on this: an earlier address that is slow to answer is waited for, rather than left for a later one.
+    const { found, answers } = await reach(link.addresses, link.token, link.serverId, Infinity)
     if (asked !== epoch || at !== was) return
     if (found && found.url !== was) return connectTo(found.url)
     const here = answers.find((probe) => probe.url === was)?.answer

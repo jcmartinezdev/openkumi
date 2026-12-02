@@ -21,17 +21,26 @@ public class CarModule: Module {
     }
 
     // What follows runs on the main queue, where everything of the car's screen is done.
-    AsyncFunction("connected") { () -> Bool in
-      MainActor.assumeIsolated { Car.shared.connected }
+
+    // The app listens from now on. { connected }: whether a car's screen is there. { tapped }: the
+    // bot tapped there before the app could hear it, or "".
+    AsyncFunction("start") { () -> [String: Any] in
+      let (connected, tapped) = MainActor.assumeIsolated { Car.shared.start() }
+      return ["connected": connected, "tapped": tapped]
     }.runOnQueue(.main)
 
     AsyncFunction("show") { (screen: CarScreen) in
       MainActor.assumeIsolated { Car.shared.show(screen) }
     }.runOnQueue(.main)
 
-    // A picture for rows and calls to name: a PNG, in base64.
-    AsyncFunction("keep") { (name: String, png: String) in
-      MainActor.assumeIsolated { Car.shared.keep(name, png: png) }
+    // Forgets the list kept for the next car, and the one shown: the phone has left the computer it was of.
+    AsyncFunction("forget") {
+      MainActor.assumeIsolated { Car.shared.leave() }
+    }.runOnQueue(.main)
+
+    // A picture for rows and calls to name: a PNG, in base64, and where the bot's emoji goes on it, if anywhere.
+    AsyncFunction("keep") { (name: String, png: String, emoji: CarEmoji?) in
+      MainActor.assumeIsolated { Car.shared.keep(name, png: png, emoji: emoji) }
     }.runOnQueue(.main)
   }
 }
