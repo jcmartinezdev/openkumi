@@ -157,6 +157,16 @@ export async function request(method: string, path: string, body?: BodyInit, typ
   return res
 }
 
+/**
+ * Where a file of the environment is, with the header that lets it in, for a download the app makes
+ * outside fetch (the phone saving a picture into Photos). Waits for an address, as a request does.
+ */
+export async function serverFile(path: string): Promise<{ uri: string; headers: Record<string, string> }> {
+  if (!link) throw new Error('No environment is connected.')
+  const base = at ?? (await arrival())
+  return { uri: base + path, headers: { Authorization: `Bearer ${link!.token}` } }
+}
+
 export async function api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
   const res = body ? await request(method, path, JSON.stringify(body), 'application/json') : await request(method, path)
   return res.json().catch(() => ({}))

@@ -777,7 +777,7 @@ test('people: someone else gets bots of their own on this computer, picked at th
   await until(async () => !(await up(LOCAL_PORT)), 15_000)
 })
 
-test('files go with a message: picked or taken out in the composer, pictures made smaller, kept by the conversation and copied to the bot\'s inbox', async () => {
+test('files go with a message: picked or taken out in the composer, pictures made smaller, kept by the conversation and copied to the bot\'s inbox; a bot shows its own on its side', async () => {
   const win = await launch()
   await showsBot(win, 'Kumi')
   const bot = await ask(LOCAL_PORT, 'local-home', 'POST', '/api/bots', { name: 'Looker', provider: 'mock' })
@@ -837,6 +837,28 @@ test('files go with a message: picked or taken out in the composer, pictures mad
   await win.locator('.said .sent-file', { hasText: 'doc.pdf' }).waitFor()
   await win.locator('.said .sent-picture').click()
   await win.locator('.picture-full img').waitFor()
+  await win.keyboard.press('Escape')
+  await win.locator('.picture-full').waitFor({ state: 'detached' })
+
+  // The bot shows its owner files of its own: on its side, where its reply is, without the call listed as a step; the picture opens full size, to download.
+  fs.mkdirSync(`${files}/made`, { recursive: true })
+  fs.writeFileSync(`${files}/made/poster.png`, wide(40, 60))
+  fs.writeFileSync(`${files}/made/plan.pdf`, '%PDF-1.4\n%%EOF\n')
+  await win.locator('.composer textarea').fill('!tool show_files {"files":["files/made/poster.png","files/made/plan.pdf"]}')
+  await win.getByRole('button', { name: 'Send' }).click()
+  const answer = win.locator('.msg.assistant', { hasText: 'Tool result: Shown files/made/poster.png, files/made/plan.pdf to the user' })
+  await answer.waitFor({ timeout: 30_000 })
+  const shown = win.locator('.shown')
+  await shown.locator('.sent-picture img').waitFor()
+  await shown.locator('.sent-file', { hasText: 'plan.pdf' }).waitFor()
+  assert.equal(await win.locator('.step-label', { hasText: /show you/i }).count(), 0)
+  assert.ok(Math.abs((await shown.boundingBox()).x - (await answer.boundingBox()).x) < 2, 'on the bot’s side')
+  if (process.env.OPENKUMI_TEST_SHOTS) await win.screenshot({ path: path.join(process.env.OPENKUMI_TEST_SHOTS, 'shown-files.png') })
+  // They are the conversation's copies: the bot deleting its own changes nothing in it.
+  fs.rmSync(`${files}/made`, { recursive: true })
+  await shown.locator('.sent-picture').click()
+  await win.locator('.picture-full img').waitFor()
+  await win.getByRole('button', { name: 'Download' }).waitFor()
   await win.keyboard.press('Escape')
   await win.locator('.picture-full').waitFor({ state: 'detached' })
   // The tests after this one know only the bots they made.

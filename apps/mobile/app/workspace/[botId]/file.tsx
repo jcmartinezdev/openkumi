@@ -1,7 +1,8 @@
 // One file of a bot's workspace, opened to read: Markdown drawn as in a conversation, other text as
 // it is, pictures as pictures. Edit in the bar turns it into a field; Save writes it back. Above it,
 // who changed it last (for the instructions and memory, which are recorded) or that it is a working
-// file, whose changes are not. "edit" opens it ready to write, as a new note does.
+// file, whose changes are not. "edit" opens it ready to write, as a new note does. Share hands it
+// to another app or to Files, and a picture can be saved to Photos.
 import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { Stack, useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router'
@@ -13,6 +14,7 @@ import { api, useChanges, useFiles, useServerFile, useStore } from '@openkumi/cl
 import { INSTRUCTIONS, authorOf, fileUrl, folderOf, isRecorded, kindOfFile, lastChange, nameOf, since } from '@openkumi/client/workspace'
 import { Glyph } from '../../../src/icons'
 import { FileLinks, Markdown } from '../../../src/Markdown'
+import { canSave, isPhoto, saveToPhotos, share } from '../../../src/Save'
 import { ScreenTitle } from '../../../src/ScreenTitle'
 import { useTheme } from '../../../src/theme'
 
@@ -98,11 +100,15 @@ export default function FileScreen() {
       },
     ])
   const openLinked = (linked: string) => router.push({ pathname: '/workspace/[botId]/file', params: { botId: bot.id, path: linked } })
+  // As it is on the computer, not as it is being edited here.
+  const saveable = { path: `${fileUrl(bot.id, path)}&download=1`, name: nameOf(path) }
+  const sharing = canSave && !!file && !editing
 
   return (
     <>
-      <ScreenTitle title={nameOf(path)} subtitle={`${folderOf(path) || 'workspace'} · ${bot.name}`} buttons={2} />
+      <ScreenTitle title={nameOf(path)} subtitle={`${folderOf(path) || 'workspace'} · ${bot.name}`} buttons={(text ? 1 : 0) + (sharing ? 1 : 0) + 1} />
       <Stack.Toolbar placement="right">
+        {sharing && <Stack.Toolbar.Button icon="square.and.arrow.up" accessibilityLabel="Share" onPress={() => void share([saveable])} />}
         {text &&
           (editing ? (
             <Stack.Toolbar.Button variant="done" disabled={busy} onPress={dirty ? save : () => setEditing(false)}>{dirty ? 'Save' : 'Done'}</Stack.Toolbar.Button>
@@ -110,6 +116,9 @@ export default function FileScreen() {
             <Stack.Toolbar.Button onPress={() => setEditing(true)}>Edit</Stack.Toolbar.Button>
           ))}
         <Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel="More">
+          {sharing && isPhoto(path) && (
+            <Stack.Toolbar.MenuAction icon="square.and.arrow.down" onPress={() => void saveToPhotos([saveable])}>Save to Photos</Stack.Toolbar.MenuAction>
+          )}
           {isRecorded(path) && (
             <Stack.Toolbar.MenuAction icon="clock.arrow.circlepath" onPress={() => router.push({ pathname: '/workspace/[botId]/changes', params: { botId: bot.id } })}>
               Changes
@@ -162,7 +171,9 @@ export default function FileScreen() {
               <Image source={picture} style={{ width: '100%', aspectRatio: shape, borderRadius: 12 }} resizeMode="contain" onLoad={(e) => e.nativeEvent.source.height && setShape(e.nativeEvent.source.width / e.nativeEvent.source.height)} />
             </Pressable>
           ) : (
-            <Text style={[styles.note, { color: theme.muted }]}>This file cannot be shown on the phone ({sizeOf(file.size)}). It opens on the computer, in {bot.name}’s workspace.</Text>
+            <Text style={[styles.note, { color: theme.muted }]}>
+              This file cannot be shown on the phone ({sizeOf(file.size)}). {canSave ? 'Share it to open it in another app or save it to Files, or open it' : 'It opens'} on the computer, in {bot.name}’s workspace.
+            </Text>
           )
         ) : editing ? (
           <TextInput

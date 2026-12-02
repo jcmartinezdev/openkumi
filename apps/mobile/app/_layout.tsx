@@ -11,6 +11,7 @@ import { CALL_BAR, CallBar, useCallBar } from '../src/CallBar'
 // Gives the app its way of making calls.
 import '../src/calls'
 import { restore, useSession } from '../src/session'
+import { ToastHost } from '../src/Toast'
 import { useTelemetryQuestion } from '../src/Telemetry'
 import { useAppearance, useTheme } from '../src/theme'
 
@@ -96,6 +97,8 @@ export default function Layout() {
       </Stack>
       {/* A call under way, small, over whatever screen is showing. */}
       {!!server && <CallBar />}
+      {/* A few words that go by themselves ("Saved to Photos"), over whatever screen is showing. */}
+      <ToastHost />
     </ThemeProvider>
   )
 }

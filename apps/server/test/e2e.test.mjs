@@ -1102,6 +1102,61 @@ test('pages: a bot shows a chart in its conversation, with pictures from its wor
   assert.match(await tool('show_page', { title: 'Big', path: 'files/board.html', data: { text: 'x'.repeat(120_000) } }), /^Error: The data is too large/)
 })
 
+test('files shown: a bot shows its owner photos and other files of its own, and the conversation keeps copies of them', async () => {
+  const trip = (...parts) => botPath('workspace', 'files', 'trip', ...parts)
+  const waiting = () => fs.readdirSync(botPath('private', 'attachments', 'waiting'))
+  fs.mkdirSync(trip(), { recursive: true })
+  fs.writeFileSync(trip('map.png'), PNG)
+  fs.writeFileSync(trip('plan.pdf'), '%PDF-1.4 plan')
+  try {
+    const id = await fresh()
+    const items = await say(id, `!tool show_files ${JSON.stringify({ files: ['files/trip/map.png', './files/trip/plan.pdf'] })}`)
+    // They are shown between the call and its result, each named by where the bot has it.
+    assert.deepEqual(items.map((d) => d.type).slice(1, 4), ['function_call', 'shown', 'function_call_output'])
+    const shown = items.find((d) => d.type === 'shown').attachments
+    assert.deepEqual(shown.map((f) => [f.name, f.path, f.type, f.size]), [['map.png', 'files/trip/map.png', 'image/png', PNG.length], ['plan.pdf', 'files/trip/plan.pdf', 'application/pdf', 13]])
+    assert.equal(items.findLast((d) => d.type === 'function_call_output').output, 'Shown files/trip/map.png, files/trip/plan.pdf to the user, above your reply. Do not describe in words what they can see.')
+    assert.deepEqual(waiting(), [], 'nothing is left waiting')
+
+    // The apps fetch them where they fetch the owner's files, and they stay as they were shown when the bot changes or deletes its own.
+    fs.writeFileSync(trip('plan.pdf'), '%PDF-1.4 changed')
+    fs.rmSync(trip('map.png'))
+    const fetched = async (file) => Buffer.from(await (await fetch(`${BASE}/api/threads/${id}/attachments/${file.id}`, { headers: auth() })).arrayBuffer())
+    assert.equal((await fetched(shown[1])).toString(), '%PDF-1.4 plan')
+    assert.deepEqual(await fetched(shown[0]), PNG)
+
+    // The model has the call that showed them, not the record of it.
+    assert.doesNotMatch(lastText(await say(id, '!sent')), /^shown$/m)
+    assert.match(await told(), /show_files/, 'the bot is told it can show files')
+    assert.match(await told('!tools'), /\bshow_files\b/)
+
+    // Only its own files, named one by one; what is refused says what to do instead.
+    fs.writeFileSync(trip('map.png'), PNG)
+    for (const [files, why] of [
+      [[], /^Error: Name at least one file to show\./],
+      ['files/trip/map.png', /^Error: files must be a list of paths in your workspace\./],
+      [['files/trip'], /^Error: files\/trip is a folder\. Name the files to show, one by one\./],
+      [['files/trip/gone.png'], /^Error: No file at files\/trip\/gone\.png/],
+      [['../bot.md'], /^Error: Paths cannot contain "\.\."/],
+      [Array.from({ length: 11 }, (_, n) => `files/${n}.md`), /^Error: At most 10 files can go at once\./],
+    ]) {
+      assert.match(await tool('show_files', { files }), why, JSON.stringify(files))
+    }
+
+    // A file that cannot be copied stops the others, and the copies made before it are not left behind.
+    fs.writeFileSync(trip('locked.md'), 'no')
+    fs.chmodSync(trip('locked.md'), 0o000)
+    const before = await fresh()
+    const refused = await say(before, `!tool show_files ${JSON.stringify({ files: ['files/trip/map.png', 'files/trip/locked.md'] })}`)
+    assert.equal(refused.findLast((d) => d.type === 'function_call_output').output, 'Error: files/trip/locked.md could not be copied.')
+    assert.ok(!refused.some((d) => d.type === 'shown'))
+    assert.deepEqual(waiting(), [])
+    assert.ok(!fs.existsSync(botPath('private', 'attachments', before)), 'the conversation keeps nothing')
+  } finally {
+    fs.rmSync(trip(), { recursive: true, force: true })
+  }
+})
+
 test('a bot rewrites its own instructions, and the owner can see and undo it', async () => {
   assert.doesNotMatch(await told(), /Always answer in French/)
   assert.equal(

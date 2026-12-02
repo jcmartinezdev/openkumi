@@ -8,6 +8,8 @@
 // A bot can send files of its own to another bot with message_bot. They travel the same way: a
 // copy is taken as the message is sent, the conversation it goes to keeps it, and the bot that
 // reads the message gets its copy in files/inbox/. Neither bot ever reaches the other's folder.
+// A bot shows its owner files of its own with show_files (a photo, a picture it made, a PDF): the
+// conversation keeps a copy of each in the same way, which the apps show, and save from.
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -97,22 +99,32 @@ export interface Outgoing {
   size: number
 }
 
-/** Checks the files a bot wants to send with a message to another bot: its own, by their paths in its workspace. */
-export function outgoing(botId: string, given: unknown): Outgoing[] {
+/** How what is wrong with the files is said: of a message to another bot, or of files shown to the owner. */
+const SAID = {
+  send: { verb: 'send', at: 'with one message', mine: 'only files in your own workspace can go with a message' },
+  show: { verb: 'show', at: 'at once', mine: 'only files in your own workspace can be shown' },
+}
+
+/**
+ * Checks the files a bot wants to send with a message to another bot, or to show its owner
+ * (`to`): its own, by their paths in its workspace.
+ */
+export function outgoing(botId: string, given: unknown, to: keyof typeof SAID = 'send'): Outgoing[] {
+  const said = SAID[to]
   if (given === undefined || given === null) return []
   if (!Array.isArray(given) || !given.every((file) => typeof file === 'string')) throw new Error('files must be a list of paths in your workspace.')
-  if (given.length > MAX_FILES) throw new Error(`At most ${MAX_FILES} files can go with one message.`)
+  if (given.length > MAX_FILES) throw new Error(`At most ${MAX_FILES} files can go ${said.at}.`)
   const files = (given as string[]).map((file) => {
     const target = resolve(botId, file)
-    if (target.readOnly) throw new Error(`${target.rel} is not yours to send: only files in your own workspace can go with a message.`)
+    if (target.readOnly) throw new Error(`${target.rel} is not yours to ${said.verb}: ${said.mine}.`)
     const info = fs.statSync(target.abs, { throwIfNoEntry: false })
     if (!info) throw new Error(`No file at ${target.rel || '(workspace)'}`)
-    if (info.isDirectory()) throw new Error(`${target.rel || 'Your workspace'} is a folder. Name the files to send, one by one.`)
-    if (!info.isFile()) throw new Error(`${target.rel} is not a file that can be sent.`)
+    if (info.isDirectory()) throw new Error(`${target.rel || 'Your workspace'} is a folder. Name the files to ${said.verb}, one by one.`)
+    if (!info.isFile()) throw new Error(`${target.rel} is not a file that can be ${to === 'send' ? 'sent' : 'shown'}.`)
     return { path: target.rel, abs: target.abs, size: info.size }
   })
   const weight = files.reduce((sum, file) => sum + file.size, 0)
-  if (weight > MAX_SENT) throw new Error(`These files are too large to send together (${bytes(weight)}; at most ${bytes(MAX_SENT)} with one message).`)
+  if (weight > MAX_SENT) throw new Error(`These files are too large to ${said.verb} together (${bytes(weight)}; at most ${bytes(MAX_SENT)} ${said.at}).`)
   return files
 }
 
@@ -175,6 +187,22 @@ export function attach(botId: string, threadId: string, ids: string[]): Attachme
     const name = path.basename(file)
     return { id, name, path: '', type: typeOf(name), size: fs.statSync(file).size }
   })
+}
+
+/**
+ * Keeps copies of files a bot shows its owner in the thread it shows them in, as a message's files
+ * are kept: from here on the bot's own files can change or go without changing what was shown.
+ * Each keeps the `path` the bot had it at. When one cannot be copied, none is kept.
+ */
+export function keepShown(botId: string, threadId: string, files: Outgoing[]): Attachment[] {
+  const copies: Staged[] = []
+  try {
+    for (const file of files) copies.push(stageCopy(botId, file))
+  } catch (e) {
+    for (const copy of copies) unstage(botId, copy.id)
+    throw e
+  }
+  return attach(botId, threadId, copies.map((copy) => copy.id)).map((a, n) => ({ ...a, path: files[n].path }))
 }
 
 /** Puts the bot's copies of a message's files in files/inbox/. A file that has its copy already is left as it is. */
