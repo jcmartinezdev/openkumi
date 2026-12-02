@@ -4,7 +4,7 @@ import { type ReactNode, useEffect, useMemo, useRef } from 'react'
 import { Animated, Easing, StyleSheet, Text, View } from 'react-native'
 import { Canvas, ImageSVG, Skia } from '@shopify/react-native-skia'
 import type { Bot, Look } from '@openkumi/shared'
-import { HEAD_SIGN, SIGN, UNDECIDED, VIEWS, mascotSvg, signColors } from '@openkumi/client/mascot'
+import { HEAD_SIGN, JELLY_TOP, SIGN, UNDECIDED, VIEWS, mascotSvg, signColors } from '@openkumi/client/mascot'
 
 interface MascotProps {
   look: Look | undefined
@@ -73,6 +73,25 @@ export function BotHead({ bot, size = 32, sign = true }: { bot: Pick<Bot, 'look'
         <View style={[pawStyle, { left: -pawSize / 2 }]} />
         <View style={[pawStyle, { right: -pawSize / 2 }]} />
         <Text allowFontScaling={false} style={{ fontSize: s.emoji * size }}>{emoji}</Text>
+      </View>
+    </View>
+  )
+}
+
+/**
+ * A bot's head beside a line of words, such as its name above its automations. A `BotHead`'s box is
+ * the square around ears and hat, with the sign hanging below it, so words centred on it sit above
+ * the bot. This box runs from the top of the jelly to the foot of the sign instead, the same for
+ * every look, so the words line up with the bot; ears and hats rise above it.
+ */
+export function FaceHead({ bot, size }: { bot: Pick<Bot, 'look' | 'emoji'> | undefined; size: number }) {
+  const s = HEAD_SIGN
+  const top = ((JELLY_TOP - VIEWS.head.y) / VIEWS.head.height - s.lift) * size
+  const foot = (1 - s.bottom - s.lift) * size
+  return (
+    <View style={{ width: size, height: foot - top }}>
+      <View style={{ transform: [{ translateY: -top }] }}>
+        <BotHead bot={bot} size={size} />
       </View>
     </View>
   )
