@@ -32,7 +32,7 @@
     {
       "id": "write",
       "name": "Do things in your apps",
-      "about": "Send a message, create or change a record: any action in an app that writes. In Zapier's managed mode each action is asked about instead.",
+      "about": "Send a message, create or change a record: any action in an app that writes. In Zapier's managed mode, each action Zapier does not mark as only reading is asked about instead.",
       "default": "ask",
       "tools": ["execute_zapier_write_action"]
     },

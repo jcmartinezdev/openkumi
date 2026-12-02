@@ -71,7 +71,7 @@ export async function startOAuthServer({ openList = false, webReturnsOnly = fals
         if (!client || !/^https?:$/.test(client.protocol) || client.protocol !== back.protocol || client.host !== back.host) return json(400, { error: 'invalid client id or redirect uri' })
       }
       const code = `code-${codes.size + 1}`
-      codes.set(code, { back: String(back), challenge: url.searchParams.get('code_challenge') })
+      codes.set(code, { back: String(back), challenge: url.searchParams.get('code_challenge'), client: url.searchParams.get('client_id') })
       back.searchParams.set('code', code)
       back.searchParams.set('state', url.searchParams.get('state'))
       res.writeHead(302, { Location: String(back) })
@@ -80,10 +80,10 @@ export async function startOAuthServer({ openList = false, webReturnsOnly = fals
     if (url.pathname === '/token') {
       const form = new URLSearchParams(raw)
       if (indieAuth && form.get('client_id') !== seen.authorize?.client_id) return json(400, { error: 'invalid_request' })
-      // The code goes only with the way back it was sent to, and the verifier its challenge was made from (PKCE, S256).
+      // The code goes only to the client it was given out for, with the way back it was sent to and the verifier its challenge was made from (PKCE, S256).
       const given = codes.get(form.get('code'))
       const proves = (verifier) => !!verifier && crypto.createHash('sha256').update(verifier).digest('base64url') === given?.challenge
-      if (form.get('grant_type') === 'authorization_code' && (given?.back !== form.get('redirect_uri') || !proves(form.get('code_verifier')))) {
+      if (form.get('grant_type') === 'authorization_code' && (given?.back !== form.get('redirect_uri') || given?.client !== form.get('client_id') || !proves(form.get('code_verifier')))) {
         return json(400, { error: 'invalid_grant' })
       }
       if (seen.refuse) return json(400, { error: 'invalid_grant' })
