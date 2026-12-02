@@ -83,10 +83,20 @@ export function usePowerSettings(botId: string, power: string, fresh = false): {
     let current = true
     const look = fresh && looked.current !== key
     if (look) looked.current = key
-    api<PowerSettingsView>('GET', `${settingsPath(botId, power)}${look ? '?fresh' : ''}`).then(
-      (view) => current && (setError(''), setFetched({ key, view })),
-      (e: Error) => current && setError(e.message),
-    )
+    const get = (looking: boolean) => api<PowerSettingsView>('GET', `${settingsPath(botId, power)}${looking ? '?fresh' : ''}`)
+    // A look the service refused (a password taken back, a sign-in run out) still shows the settings as
+    // saved, with why they may be out of date.
+    let missed = ''
+    get(look)
+      .catch((e: Error) => {
+        if (!look) throw e
+        missed = `Couldn’t look at the account again, so this is what it had when last seen. ${e.message}`
+        return get(false)
+      })
+      .then(
+        (view) => current && (setError(missed), setFetched({ key, view })),
+        (e: Error) => current && setError(e.message),
+      )
     return () => {
       current = false
     }

@@ -109,6 +109,10 @@ export default function SuperpowerScreen() {
       <ScrollView
         style={{ flex: 1, backgroundColor: theme.group }}
         contentContainerStyle={[styles.page, { paddingBottom: Math.max(insets.bottom, 16) + 24 }]}
+        // Its settings have fields (an address to add, a line a mail ends with): kept clear of the keyboard, as on every settings page.
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+        automaticallyAdjustKeyboardInsets
         scrollEventThrottle={32}
         onScroll={(e) => setPast(e.nativeEvent.contentOffset.y > heroY + buttonEnd)}
       >

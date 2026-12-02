@@ -4,7 +4,7 @@
 // and what happens to a mail it writes. Each change is saved as it is made, and shows at once; what
 // the computer answers is what stays. Activating one with a password or a Google sign-in is still
 // done on the computer, where the password is typed and the sign-in comes back.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ActionSheetIOS, Linking, StyleSheet, Switch, Text, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import type { Allowance, Bot, CalendarChoice, PowerSettingsView, Superpower } from '@openkumi/shared'
@@ -35,13 +35,23 @@ function choose<T>(title: string, options: readonly (readonly [T, string])[], ch
 }
 
 /**
- * What a control shows: what was picked, at once, until the computer's answer says how it is. A
- * change the computer refused goes back to what it was. For a plain value (a word, a yes or no).
+ * What a control shows: what was picked, at once, until the computer's answer says how it is. While
+ * the last pick is being saved it stays, whatever else comes in; once saved it stays, and refused it
+ * goes back to what the computer last said. For a plain value (a word, a yes or no).
  */
-function useShown<T>(value: T): [T, (next: T, saving: Promise<unknown>) => void] {
+export function useShown<T>(value: T): [T, (next: T, saving: Promise<unknown>) => void] {
   const [shown, setShown] = useState(value)
-  useEffect(() => setShown(value), [value])
-  return [shown, (next, saving) => (setShown(next), void saving.catch(() => setShown(value)))]
+  const saved = useRef(value)
+  saved.current = value
+  const pending = useRef<Promise<unknown> | null>(null)
+  useEffect(() => void (!pending.current && setShown(value)), [value])
+  const show = (next: T, saving: Promise<unknown>) => {
+    pending.current = saving
+    setShown(next)
+    const settled = (to: () => T) => () => void (pending.current === saving && ((pending.current = null), setShown(to())))
+    saving.then(settled(() => next), settled(() => saved.current))
+  }
+  return [shown, show]
 }
 
 /** A setting with a few choices: its name and what it means, with the choices side by side under them. */
@@ -145,6 +155,19 @@ function MailSettings({ bot, power, view, change }: { bot: Bot; power: Superpowe
   // The check moves at once, and what goes with sending on its own shows with it.
   const [sending, showSending] = useShown(settings.sending ?? 'ask')
   const list = settings.sendTo ?? []
+  // Each change to the list waits for the one before, and starts from what that one saved: two made
+  // quickly would otherwise each start from the list as it was, and the second would undo the first.
+  const latest = useRef(list)
+  latest.current = list
+  const queue = useRef<Promise<boolean>>(Promise.resolve(true))
+  /** Whether the edit was saved. */
+  const editList = (edit: (list: string[]) => string[]) =>
+    (queue.current = queue.current.then(() => {
+      const next = edit(latest.current)
+      return change({ sendTo: next }).then(() => ((latest.current = next), true), () => false)
+    }))
+  // The field to add an address is emptied once what was typed in it is saved, and not before.
+  const [added, setAdded] = useState(0)
   // The owner's own addresses: the account, and the one it sends as.
   const own = [...new Set([view.account ?? '', settings.sendAs ?? ''].filter(Boolean))]
   const first = power.signInWith?.name
@@ -156,7 +179,7 @@ function MailSettings({ bot, power, view, change }: { bot: Bot; power: Superpowe
   const remove = (address: string) =>
     ActionSheetIOS.showActionSheetWithOptions(
       { title: address, message: `${bot.name} asks again before it writes to this address on its own.`, options: ['Remove', 'Cancel'], destructiveButtonIndex: 0, cancelButtonIndex: 1 },
-      (i) => i === 0 && quiet({ sendTo: list.filter((a) => a !== address) }),
+      (i) => i === 0 && void editList((now) => now.filter((a) => a !== address)),
     )
   return (
     <>
@@ -180,15 +203,15 @@ function MailSettings({ bot, power, view, change }: { bot: Bot; power: Superpowe
           {list.map((address) => (
             <Row key={address} label={address} accessibilityHint="Removes it from the list" onPress={() => remove(address)} />
           ))}
-          {/* Emptied once an address is added: a new field takes its place. */}
+          {/* Emptied once the address typed in it is saved: a new field takes its place. */}
           <Field
-            key={list.length}
+            key={added}
             label="Add"
             value=""
             placeholder="name@example.com"
             autoCapitalize="none"
             keyboardType="email-address"
-            onCommit={(address) => address && quiet({ sendTo: [...list, address.toLowerCase()] })}
+            onCommit={(address) => address && void editList((now) => [...now, address.toLowerCase()]).then((saved) => saved && setAdded((n) => n + 1))}
           />
         </Section>
       )}

@@ -1,11 +1,11 @@
 // The folders of a bot's mailbox (Gmail's labels), and which it reads: one to tick each, saved as it
 // is ticked. Opened from the Reading section of the superpower's page.
-import { useEffect, useState } from 'react'
 import { useLocalSearchParams } from 'expo-router'
 import type { FolderChoice } from '@openkumi/shared'
 import { usePowerSettings } from '@openkumi/client/approvals'
 import { useBotId } from '@openkumi/client/bots'
 import { useStore, useSuperpowers } from '@openkumi/client/store'
+import { useShown } from '../../../../src/PowerSettings'
 import { Note, Row, Section, SettingsPage } from '../../../../src/SettingsUi'
 
 export default function Folders() {
@@ -41,12 +41,6 @@ export default function Folders() {
 
 /** One folder: ticked when the bot reads it. The tick moves at once; a change the computer refused goes back. */
 function Folder({ folder, toggle }: { folder: FolderChoice; toggle: (reads: boolean) => Promise<void> }) {
-  const [reads, setReads] = useState(folder.reads)
-  useEffect(() => setReads(folder.reads), [folder.reads])
-  const flip = () => {
-    const next = !reads
-    setReads(next)
-    toggle(next).catch(() => setReads(folder.reads))
-  }
-  return <Row label={folder.name} checked={reads} onPress={flip} />
+  const [reads, show] = useShown(folder.reads)
+  return <Row label={folder.name} checked={reads} onPress={() => show(!reads, toggle(!reads))} />
 }
