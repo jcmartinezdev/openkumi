@@ -130,6 +130,10 @@ test('a device asks who is at an address without sending its key, and only its s
     assert.equal(away.found.url, at('quick'))
     assert.deepEqual(away.answers.map((a) => a.answer), ['ok'], 'nothing was heard from the first')
     assert.ok(Date.now() - started >= 290 && Date.now() - started < 1200, `took ${Date.now() - started} ms`)
+    // Checking now and then, while connected, nothing waits: a slow earlier address is waited for.
+    started = Date.now()
+    assert.equal((await reach([at('silent'), at('quick')], key, 's_mine', Infinity)).found.url, at('quick'))
+    assert.ok(Date.now() - started >= 1400, 'the silent one had all its patience')
     // Nowhere to go: everything is waited for, and said.
     started = Date.now()
     const nowhere = await reach([at('silent'), at('stranger')], key, 's_mine', 100)

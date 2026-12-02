@@ -174,12 +174,16 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
     answered = true
     kept = nil
     wanted = screen
-    if screen.forget, keptKey != nil {
-      keptKey = nil
-      KeptList.forget()
-    }
+    if screen.forget, keptKey != nil { forgetList() }
     fill()
     settle()
+  }
+
+  /// The list kept for the next car is of a computer the phone has left, or that has no bots.
+  func forgetList() {
+    kept = nil
+    keptKey = nil
+    KeptList.forget()
   }
 
   /// The app hears what is tapped from now on. Says whether a car is there, and which bot was tapped before the app could hear it.

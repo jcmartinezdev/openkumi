@@ -514,7 +514,8 @@ async function keep() {
   const was = at
   finding = true
   try {
-    const { found, answers } = await reach(link.addresses, link.token, link.serverId)
+    // Nothing waits on this: an earlier address that is slow to answer is waited for, rather than left for a later one.
+    const { found, answers } = await reach(link.addresses, link.token, link.serverId, Infinity)
     if (asked !== epoch || at !== was) return
     if (found && found.url !== was) return connectTo(found.url)
     const here = answers.find((probe) => probe.url === was)?.answer

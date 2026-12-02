@@ -122,6 +122,8 @@ test('the list a car keeps from last time goes when there is nothing to call, an
   assert.equal(forgets({ server: null }), true)
   assert.equal(forgets({}, { refused: true }), true)
   assert.equal(forgets({}, { bots: [] }), true)
+  assert.equal(forgets({}, { bots: [], calls: { available: false, reason: 'Sign in to Codex.' } }), true, 'whatever else is said')
+  assert.equal(forgets({}, { calls: { available: false, reason: 'Sign in to Codex.' } }), false)
   // What the phone kept says there are none, but the computer has not said so.
   assert.equal(forgets({}, { bots: [], connected: false }), false)
   assert.equal(forgets({}, { connected: false, failures: 5 }), false)

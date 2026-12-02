@@ -295,7 +295,8 @@ export function mascotPicture(look: Look, kind: keyof typeof PICTURES): { svg: s
   if (kind === 'whole') return { svg: svg(drawMascot(look, '', { crop: 'full', id: 'whole', bare: true }).body), emoji: spot(SIGN.x, SIGN.y, SIGN.size, SIGN.angle) }
 
   // The head as lists show it (BotHead in either app): cut off below the cheeks, with the plate held
-  // in front of the cut. Lengths are shares of the head's square, as in HEAD_SIGN.
+  // in front of the cut. Lengths are shares of the head's square, as in HEAD_SIGN. Only the foot of
+  // that square cuts: headphones reach past its sides.
   const head = VIEWS.head
   const s = HEAD_SIGN
   const size = head.width
@@ -303,7 +304,7 @@ export function mascotPicture(look: Look, kind: keyof typeof PICTURES): { svg: s
   const middle = { x: plate.x + plate.width / 2, y: plate.y + plate.height / 2 }
   const { card, paw, pawEdge } = signColors(look)
   const body =
-    `<defs><clipPath id="cheeks"><rect x="${head.x}" y="${head.y}" width="${head.width}" height="${head.height}"/></clipPath></defs>` +
+    `<defs><clipPath id="cheeks"><rect x="${square.x}" y="${head.y}" width="${square.side}" height="${head.height}"/></clipPath></defs>` +
     `<g clip-path="url(#cheeks)">${drawMascot(look, '', { crop: 'head', id: 'head', bare: true }).body}</g>` +
     `<g transform="rotate(${s.angle} ${middle.x} ${middle.y})">` +
     `<rect x="${plate.x}" y="${plate.y + 2}" width="${plate.width}" height="${plate.height}" rx="${s.radius * size}" fill="#000000" opacity="0.14"/>` +

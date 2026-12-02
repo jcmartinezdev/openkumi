@@ -169,17 +169,17 @@ export async function probe(url: string, key: string, serverId?: string): Promis
 }
 
 /**
- * How long the addresses before one where the server answered are waited for. Away from home, the
- * home address does not answer at all, and waiting the whole of its patience held every connection
- * up by seconds (a phone in a car). At home it answers well within this. The connection moves to an
- * earlier address once it answers (`keep` in store.ts).
+ * How long, when connecting, the addresses before one where the server answered are waited for.
+ * Away from home, the home address does not answer at all, and waiting the whole of its patience
+ * held every connection up by seconds (a phone in a car). At home it answers well within this. The
+ * connection moves to an earlier address once it answers (`keep` in store.ts, which waits for all).
  */
 export const HEAD_START = 700
 
 /**
  * Asks every address at once, and gives the first, in their order, where the server answered, as
- * soon as the ones before it have answered too, or have had `HEAD_START` to. `answers` has what was
- * heard up to there.
+ * soon as the ones before it have answered too, or have had `headStart` to (Infinity: however long
+ * they take). `answers` has what was heard up to there.
  */
 export function reach(urls: string[], key: string, serverId?: string, headStart = HEAD_START): Promise<{ found: Probe | null; answers: Probe[] }> {
   const heard: (Probe | undefined)[] = urls.map(() => undefined)
@@ -196,10 +196,12 @@ export function reach(urls: string[], key: string, serverId?: string, headStart 
       const upTo = found ? heard.indexOf(found) + 1 : heard.length
       resolve({ found: found ?? null, answers: heard.slice(0, upTo).filter((probe): probe is Probe => !!probe) })
     }
-    const timer = setTimeout(() => {
-      late = true
-      look()
-    }, headStart)
+    const timer = Number.isFinite(headStart)
+      ? setTimeout(() => {
+          late = true
+          look()
+        }, headStart)
+      : undefined
     urls.forEach((url, i) =>
       void probe(url, key, serverId).then((answer) => {
         heard[i] = answer

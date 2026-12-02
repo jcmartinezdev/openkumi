@@ -99,9 +99,9 @@ async function pick(botId: string) {
   } catch {
     // Not known: the call finds out.
   }
-  // A bot tapped in the list from last time, while the app was starting: the call goes to the computer
-  // the phone is paired with, once it has been read. Locked away, it cannot be, and the car says so.
-  if (!(await pairingRead())) return
+  // A bot tapped in the list from last time, while the app was starting, is called once the app knows
+  // it (the call's screen shows its name and face from the start), and not if it turns out to be gone.
+  if (!(await known(botId))) return
   // Asking took a moment, in which the car may have gone or a call begun.
   if (!connected || callingNow().phase !== 'off') return
   said = microphoneAlert(microphone)
@@ -110,21 +110,33 @@ async function pick(botId: string) {
   void call(botId)
 }
 
-/** Waits, a few seconds at most, for the phone to have read which computer it is paired with. */
-function pairingRead(): Promise<boolean> {
-  const { ready, locked } = sessionNow()
-  if (ready || locked) return Promise.resolve(ready)
+/**
+ * Whether the bot can be called: once the phone has read which computer it is paired with, and what
+ * it holds of it (its copy, or the computer itself), the bot is among them. Waits ten seconds at most.
+ */
+function known(botId: string): Promise<boolean> {
+  /** True or false once it is known; undefined while it is not yet. */
+  const now = () => {
+    const { server, ready, locked } = sessionNow()
+    if (locked || (ready && !server)) return false
+    const state = stateNow()
+    return ready && state.loaded ? state.bots.some((bot) => bot.id === botId) : undefined
+  }
+  const first = now()
+  if (first !== undefined) return Promise.resolve(first)
   return new Promise((resolve) => {
-    const done = (read: boolean) => {
+    const look = () => {
+      const answer = now()
+      if (answer === undefined) return
       clearTimeout(late)
-      stop()
-      resolve(read)
+      stops.forEach((stop) => stop())
+      resolve(answer)
     }
-    const stop = onSession(() => {
-      const now = sessionNow()
-      if (now.ready || now.locked) done(now.ready)
-    })
-    const late = setTimeout(() => done(false), 5000)
+    const stops = [onSession(look), onState(look)]
+    const late = setTimeout(() => {
+      stops.forEach((stop) => stop())
+      resolve(false)
+    }, 10_000)
   })
 }
 

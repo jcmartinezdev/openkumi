@@ -33,6 +33,11 @@ public class CarModule: Module {
       MainActor.assumeIsolated { Car.shared.show(screen) }
     }.runOnQueue(.main)
 
+    // Forgets the list kept for the next car: the phone has left the computer it was of.
+    AsyncFunction("forget") {
+      MainActor.assumeIsolated { Car.shared.forgetList() }
+    }.runOnQueue(.main)
+
     // A picture for rows and calls to name: a PNG, in base64, and where the bot's emoji goes on it, if anywhere.
     AsyncFunction("keep") { (name: String, png: String, emoji: CarEmoji?) in
       MainActor.assumeIsolated { Car.shared.keep(name, png: png, emoji: emoji) }

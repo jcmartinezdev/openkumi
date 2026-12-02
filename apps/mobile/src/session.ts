@@ -12,6 +12,7 @@ import { type Picture, createConnection } from '@openkumi/client/connection'
 import { forgetCopy, keepCopies, saveCopyNow } from '@openkumi/client/copies'
 import { pair, parseAddress } from '@openkumi/client/pair'
 import { follow, onLearn, receive, recheck, send, useApp, useStore, useTransport } from '@openkumi/client/store'
+import { car } from '../modules/car'
 import { shelf } from './shelf'
 
 export interface Server {
@@ -187,7 +188,7 @@ export async function pairWith(address: string, code: string, phone: string) {
   const { key, serverId, called } = await pair(url, code, phone, () => Crypto.getRandomBytes(16))
   // Pairing again with the same server keeps its name and the addresses it had; another server's copy goes.
   const again = server && serverId && server.serverId === serverId ? server : null
-  if (!again) await forgetCopy(PAIRED)
+  if (!again) await Promise.all([forgetCopy(PAIRED), car?.forget().catch(() => {})])
   // Called what it was called before, or what the server says it is: the computer it is on, and whose it is there.
   await keep({ name: again?.name ?? called ?? new URL(url).host, addresses: [...(again?.addresses.filter((a) => a.url !== url) ?? []), { url }], key, serverId })
 }
@@ -224,5 +225,5 @@ export async function removeAddress(url: string) {
 export async function forget() {
   await SecureStore.deleteItemAsync(SAVED)
   set(null)
-  await forgetCopy(PAIRED)
+  await Promise.all([forgetCopy(PAIRED), car?.forget().catch(() => {})])
 }

@@ -119,7 +119,7 @@ export function carScreen({ server, ready, locked, state: s, calling, said }: Ca
   if (!s.connected && s.failures >= 2) return note(`${server.name} cannot be reached`, 'Still trying…', true)
   if (!s.loaded) return note('Connecting…', '', true, { wait })
   // Whether the computer can make calls is only known from it.
-  if (s.connected && !s.calls?.available) return note('Calls are not set up', s.calls?.reason || `Update OpenKumi on ${server.name} first.`)
+  if (s.connected && !s.calls?.available) return note('Calls are not set up', s.calls?.reason || `Update OpenKumi on ${server.name} first.`, false, { forget: !s.bots.length })
   const bots = sortBots(s.bots, s.threads, s.settings.botSort, s.settings.botOrder)
   if (!bots.length) return note('No bots yet', 'Create one in OpenKumi on your computer.', false, { forget: s.connected })
 
