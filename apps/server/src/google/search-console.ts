@@ -362,7 +362,7 @@ export function tools(setup: Setup): ServiceTool[] {
         // page shown is an impression), so their totals are counted that way too.
         const byPage = dims.includes('page')
         const [found, totals] = await Promise.all([
-          sc<{ rows?: Row[]; metadata?: { firstIncompleteDate?: string } }>('POST', path, { ...base, dimensions: dims.map((d) => DIMENSIONS[d]), rowLimit: wanted, startRow: skip }, signal),
+          sc<{ rows?: Row[]; metadata?: { firstIncompleteDate?: string } }>('POST', path, { ...base, dimensions: dims.map((d) => DIMENSIONS[d]), rowLimit: wanted, startRow: dims.length ? skip : 0 }, signal),
           dims.length ? sc<{ rows?: Row[] }>('POST', path, { ...base, ...(byPage ? { aggregationType: 'BY_PAGE' } : {}) }, signal) : null,
         ])
         const rows = Array.isArray(found?.rows) ? found.rows : []

@@ -820,6 +820,8 @@ test('Google Search Console: one sign-in for read-only access, the account’s s
   const asked = google.state.rest.slice(from).map((r) => r.body)
   assert.deepEqual(asked[0], { startDate: day(-10), endDate: today, dimensions: ['DATE'], type: 'WEB', dataState: 'ALL', rowLimit: 20 })
   assert.deepEqual(asked[1], { startDate: day(-30), endDate: day(-3), type: 'WEB', dataState: 'FINAL', dimensions: [], rowLimit: 50, startRow: 0 })
+  // Without grouping there is one row, the totals: no row is skipped of it.
+  assert.equal(await tool('mcp__google-search-console__search_performance', { site: 'openkumi.ai', startRow: 1 }), said)
   // The last full day is remembered for an hour.
   from = google.state.rest.length
   said = await tool('mcp__google-search-console__search_performance', { site: 'sc-domain:openkumi.ai', dimensions: ['query'], startDate: day(-9), endDate: day(-3) })
