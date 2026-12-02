@@ -568,7 +568,8 @@ const subagentTools: Tool[] = [
     run: (a, ctx) => {
       const child = agent.ownSubagent(ctx.thread, a.id)
       const { place } = agent.postMessage(child.id, { source: 'parent', text: String(a.message) })
-      db.updateThread(child.id, { reported: false })
+      // Not a change to its work: one at work goes on, its clock with it (Thread.updatedAt).
+      db.markThread(child.id, { reported: false })
       return place ? 'Sent. The subagent reads it once it is done with what it has.' : 'Sent. The subagent is working on it.'
     },
   },

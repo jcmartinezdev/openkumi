@@ -153,11 +153,21 @@ if (!hasColumn('only_news', 'automations')) db.exec('ALTER TABLE automations ADD
 if (!hasColumn('nothing_new')) db.exec('ALTER TABLE threads ADD COLUMN nothing_new INTEGER NOT NULL DEFAULT 0')
 // What a bot waits for its owner's yes to (Thread.approvals), on its conversation. Older versions do not look at it.
 if (!hasColumn('approvals')) db.exec('ALTER TABLE threads ADD COLUMN approvals TEXT')
+// Whether a thread's latest turn was stopped (Thread.stopped), and whether what a subagent or run came
+// to has been taken in (Thread.settled). What was done before is all taken in. Older versions ignore both.
+if (!hasColumn('stopped')) db.exec('ALTER TABLE threads ADD COLUMN stopped INTEGER NOT NULL DEFAULT 0')
+if (!hasColumn('settled')) {
+  db.exec(`ALTER TABLE threads ADD COLUMN settled INTEGER NOT NULL DEFAULT 0; UPDATE threads SET settled = 1 WHERE parent_id IS NOT NULL AND status != 'running'`)
+  // The ones an app may hold a copy of (the last hour's, as in RECENT below) are sent again, with the new fields.
+  for (const { id } of db.prepare('SELECT id FROM threads WHERE parent_id IS NOT NULL AND updated_at > ?').all(Date.now() - 60 * 60_000) as { id: string }[]) changed(id)
+}
 
-// Nothing survives a restart mid-run, so no thread can still be running. That is a change like any
-// other, or an app's copy would show those threads at work for good.
+// Nothing survives a restart mid-run, so no thread can still be running: what it was doing was
+// stopped. That is a change like any other, or an app's copy would show those threads at work for
+// good; a subagent or run that started over an hour ago is only sent to the apps when it changed
+// within the hour (listedThreads), so it changed now. A conversation is always sent, and keeps its time.
 for (const { id } of db.prepare(`SELECT id FROM threads WHERE status = 'running'`).all() as { id: string }[]) {
-  db.prepare(`UPDATE threads SET status = 'idle' WHERE id = ?`).run(id)
+  db.prepare(`UPDATE threads SET status = 'idle', stopped = 1, updated_at = CASE WHEN parent_id IS NULL THEN updated_at ELSE ? END WHERE id = ?`).run(Date.now(), id)
   changed(id)
 }
 db.exec(`UPDATE automations SET last_status = 'stopped' WHERE last_status = 'running'`)
@@ -190,6 +200,8 @@ function toThread(r: any): Thread {
     effort: r.effort ?? null,
     reported: !!r.reported,
     nothingNew: !!r.nothing_new,
+    stopped: !!r.stopped,
+    settled: !!r.settled,
     held: !!r.held,
     told: r.told ?? 0,
     readTo: r.read_to ?? 0,
@@ -239,11 +251,21 @@ export function listedThreads(now = Date.now()): Thread[] {
 
 const LISTED = `(parent_id IS NULL OR status = 'running' OR updated_at > ?)`
 
-/** The threads of the list that changed after change `since`, and the ones removed since. */
-export function changesSince(since: number, now = Date.now()): { threads: Thread[]; removed: string[] } {
+/** More subagents and runs than this that changed while an app was away, and it is sent the whole list instead. */
+const CATCH_UP = 500
+
+/**
+ * The threads that changed after change `since`, and the ones removed since. That includes the
+ * subagents and runs that are no longer listed: an app may hold one from before, at work, and would
+ * show it at work for good (it lets go of it itself once it is over). Null when too many of those
+ * changed: the app is then sent the whole list.
+ */
+export function changesSince(since: number, now = Date.now()): { threads: Thread[]; removed: string[] } | null {
+  const unlisted = db.prepare(`SELECT COUNT(*) AS n FROM changes c JOIN threads t ON t.id = c.thread_id WHERE c.seq > ? AND c.removed = 0 AND NOT ${LISTED}`).get(since, now - RECENT) as { n: number }
+  if (unlisted.n > CATCH_UP) return null
   const threads = db
-    .prepare(`SELECT t.* FROM changes c JOIN threads t ON t.id = c.thread_id WHERE c.seq > ? AND c.removed = 0 AND ${LISTED}`)
-    .all(since, now - RECENT)
+    .prepare(`SELECT t.* FROM changes c JOIN threads t ON t.id = c.thread_id WHERE c.seq > ? AND c.removed = 0`)
+    .all(since)
     .map(toThread)
   const removed = db.prepare('SELECT thread_id FROM changes WHERE seq > ? AND removed = 1').all(since) as { thread_id: string }[]
   return { threads: withParents(threads), removed: removed.map((r) => r.thread_id) }
@@ -271,6 +293,11 @@ export function childrenOf(id: string): Thread[] {
   return db.prepare('SELECT * FROM threads WHERE parent_id = ? ORDER BY created_at').all(id).map(toThread)
 }
 
+/** The subagents and runs beneath a thread whose work has not been taken in yet (Thread.settled). */
+export function unsettledChildren(id: string): Thread[] {
+  return db.prepare('SELECT * FROM threads WHERE parent_id = ? AND settled = 0 ORDER BY created_at').all(id).map(toThread)
+}
+
 /** The bot's conversation with its owner, if anything has been said in one yet. */
 export function mainThread(botId: string): Thread | undefined {
   const r = db.prepare(`SELECT * FROM threads WHERE bot_id = ? AND parent_id IS NULL AND archived_at IS NULL ORDER BY updated_at DESC LIMIT 1`).get(botId)
@@ -292,6 +319,8 @@ export function createThread(init: Pick<Thread, 'botId'> & Partial<Thread>): Thr
     effort: null,
     reported: false,
     nothingNew: false,
+    stopped: false,
+    settled: false,
     held: false,
     told: 0,
     readTo: 0,
@@ -309,24 +338,25 @@ export function createThread(init: Pick<Thread, 'botId'> & Partial<Thread>): Thr
   return t
 }
 
-export function updateThread(id: string, patch: Partial<Pick<Thread, 'title' | 'status' | 'reported' | 'nothingNew' | 'archivedAt' | 'held' | 'told' | 'readTo' | 'flag'>>): Thread | undefined {
+export function updateThread(id: string, patch: Partial<Pick<Thread, 'title' | 'status' | 'reported' | 'nothingNew' | 'stopped' | 'settled' | 'archivedAt' | 'held' | 'told' | 'readTo' | 'flag'>>): Thread | undefined {
   const t = getThread(id)
   return t && write({ ...t, ...patch, updatedAt: Date.now() })
 }
 
 /**
- * Notes how far a conversation's owner has read, or what its bot raised for them. Nothing happened
- * in the conversation, so when it last changed stays as it was: that is the time shown beside the
- * bot, and what the bots are ordered by.
+ * Notes how far a conversation's owner has read, or what its bot raised for them; or, of a subagent
+ * or run, whether what it came to is still to be passed on, or was taken in. Nothing happened in the
+ * thread, so when it last changed stays as it was: that is the time shown beside the bot, what the
+ * bots are ordered by, and, for a subagent, when it finished and how long it has been at work.
  */
-export function markThread(id: string, patch: Partial<Pick<Thread, 'readTo' | 'flag' | 'approvals'>>): Thread | undefined {
+export function markThread(id: string, patch: Partial<Pick<Thread, 'readTo' | 'flag' | 'approvals' | 'reported' | 'settled'>>): Thread | undefined {
   const t = getThread(id)
   return t && write({ ...t, ...patch })
 }
 
 function write(next: Thread): Thread {
-  db.prepare('UPDATE threads SET title = ?, status = ?, reported = ?, nothing_new = ?, archived_at = ?, held = ?, told = ?, read_to = ?, flag = ?, approvals = ?, updated_at = ? WHERE id = ?').run(
-    next.title, next.status, next.reported ? 1 : 0, next.nothingNew ? 1 : 0, next.archivedAt, next.held ? 1 : 0, next.told ?? 0, next.readTo ?? 0, next.flag ? JSON.stringify(next.flag) : null,
+  db.prepare('UPDATE threads SET title = ?, status = ?, reported = ?, nothing_new = ?, stopped = ?, settled = ?, archived_at = ?, held = ?, told = ?, read_to = ?, flag = ?, approvals = ?, updated_at = ? WHERE id = ?').run(
+    next.title, next.status, next.reported ? 1 : 0, next.nothingNew ? 1 : 0, next.stopped ? 1 : 0, next.settled ? 1 : 0, next.archivedAt, next.held ? 1 : 0, next.told ?? 0, next.readTo ?? 0, next.flag ? JSON.stringify(next.flag) : null,
     next.approvals?.length ? JSON.stringify(next.approvals) : null, next.updatedAt, next.id,
   )
   emit({ type: 'thread.upsert', thread: next, seq: changed(next.id) })

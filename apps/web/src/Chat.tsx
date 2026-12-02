@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Attachment, Bot, Item, ItemData, Thread } from '@openkumi/shared'
 import { note } from '@openkumi/client/telemetry'
 import { MAX, addFiles, ready, removeFile, sent, usePending } from '@openkumi/client/attachments'
@@ -6,7 +6,7 @@ import { clearFlag, markRead, unread } from '@openkumi/client/attention'
 import { askedIn, openQuestions } from '@openkumi/client/questions'
 import { type Reactions, canReact, reactionsOf, reactionsOn } from '@openkumi/client/reactions'
 import { openApprovals } from '@openkumi/client/approvals'
-import { runBrief } from '@openkumi/client/automations'
+import { moment, runBrief } from '@openkumi/client/automations'
 import { useDictation } from '@openkumi/client/dictation'
 import { SentFiles, Tray, picked } from './Attachments'
 import { CallButton, CallRecord } from './Call'
@@ -21,12 +21,12 @@ import { usePrefs } from './prefs'
 import { Asked, Questions } from './Questions'
 import { BotReaction, YourReaction } from './Reactions'
 import { Answered, Approvals } from './Approvals'
-import { StatusDot } from './Sidebar'
 import { bothEnds, canTakeBack, fromWhom, letGo, sendNow, takeBack, useWaiting, waitingText } from '@openkumi/client/queue'
 import { parseReport, reportWord } from '@openkumi/client/reports'
 import { type SecretAsk, answerSecret, declineSecret, isSecretAsk, secretAsk } from '@openkumi/client/secrets'
 import { describe, parse, site } from '@openkumi/client/steps'
-import { api, loadOlder, loadThread, mainThread, navigate, onEnvironmentChange, openAutomations, openSettings, openThread, recentSubagents, rootOf, useStore } from './store'
+import { type Part, type Spawned, type SubagentState, STATE_WORD, countWords, hideable, lineWords, outcomesIn, spawnedBy, stateOf, trayOf, waitingFor } from '@openkumi/client/subagents'
+import { api, loadOlder, loadThread, mainThread, navigate, onEnvironmentChange, openAutomations, openSettings, openThread, rootOf, useStore } from './store'
 import { BotHead, Mascot } from './Mascot'
 
 type Call = Extract<ItemData, { type: 'function_call' }>
@@ -323,6 +323,9 @@ function Items({ items, running, openFile, name, reactable }: { items: Item[]; r
     return map
   }, [items])
 
+  // How the subagents went, as the conversation says, for the ones older than the app was sent.
+  const outcomes = useMemo(() => outcomesIn(items), [items])
+
   // Where the bot's own view of a long conversation begins: before it, it has a summary.
   const summary = useMemo(() => items.findLast((i) => i.data.type === 'summary')?.data as Extract<ItemData, { type: 'summary' }> | undefined, [items])
 
@@ -336,11 +339,15 @@ function Items({ items, running, openFile, name, reactable }: { items: Item[]; r
   // Consecutive tool calls and thoughts collapse into one quiet activity log between messages.
   const blocks: ReactNode[] = []
   let steps: ReactNode[] = []
+  /** The subagents the steps so far started: a line of their own after the steps, once they are out of the tray. */
+  let spawned: Spawned[] = []
   let began = 0
   let last = 0
   const flush = (key: number, live = false) => {
     if (steps.length) blocks.push(<Activity key={`a${key}`} steps={steps} took={last - began} live={live} />)
+    if (spawned.length) blocks.push(<SubagentLine key={`s${key}`} spawned={spawned} />)
     steps = []
+    spawned = []
   }
   let marked = false
   for (const { id, threadId, data, createdAt } of items) {
@@ -375,7 +382,11 @@ function Items({ items, running, openFile, name, reactable }: { items: Item[]; r
     if (isStep(data)) {
       if (!steps.length) began = createdAt
       last = Math.max(createdAt, data.type === 'function_call' ? (ended.get(data.call_id) ?? createdAt) : createdAt)
-      if (data.type === 'function_call') steps.push(<ToolStep key={id} call={data} output={outputs.get(data.call_id)} running={running} openFile={openFile} />)
+      if (data.type === 'function_call') {
+        steps.push(<ToolStep key={id} call={data} output={outputs.get(data.call_id)} running={running} openFile={openFile} />)
+        const made = spawnedBy(data, outputs.get(data.call_id))
+        if (made) spawned.push({ ...made, outcome: outcomes.get(made.id) })
+      }
       else if (data.type === 'reasoning') steps.push(<Step key={id} icon="thought" label="Thought"><Markdown text={data.summary} /></Step>)
       else if (data.type === 'web_search_call') {
         const action = data.action as { query?: string; url?: string } | null
@@ -450,37 +461,105 @@ function Reply({ id, threadId, text, reactions, reactable }: { id: number; threa
   )
 }
 
+/** The ids of what is in the tray of the conversation shown: a turn's line waits until its own are all out of it. */
+const InTray = createContext<ReadonlySet<string>>(new Set())
+
+/** How one is doing, at a glance: a spinner at work, a tick when done, "!" when it failed, a square when stopped. Undefined: not known. */
+function SubagentMark({ state }: { state: SubagentState | undefined }) {
+  if (state === 'running') return <span className="spinner run" aria-label="At work" />
+  if (state === 'done') return <span className="sub-mark done" aria-label="Done"><Icon name="check" size={11} /></span>
+  if (state === 'failed') return <span className="sub-mark failed" aria-label="Failed">!</span>
+  if (state === 'stopped') return <span className="sub-mark stopped" aria-label="Stopped"><i /></span>
+  return <Icon name="agents" size={13} />
+}
+
+/** Words that say how they are doing, each in its colour: amber at work, red failed. */
+function Words({ parts }: { parts: Part[] }) {
+  return <>{parts.map((p, i) => <span key={i}>{i > 0 && ' · '}<span className={p.tone === 'run' ? 'run-word' : p.tone === 'bad' ? 'bad-word' : undefined}>{p.text}</span></span>)}</>
+}
+
 /**
- * The subagents under this conversation as a strip of chips above the composer: tap to open, × to
- * stop. A conversation goes on for good, so only the ones at work, or just done, are kept here;
- * older ones are opened from where they were started, further up.
+ * The subagents and runs beneath this conversation as a strip of chips above the composer
+ * (@openkumi/client/subagents): each says whether it is at work, done, failed or stopped. Click
+ * one to open it, × to stop one at work, Hide to put away what is over. They leave by themselves
+ * once the bot has finished a turn after them, and stay in the line their turn left further up.
  */
-function Subagents({ thread }: { thread: Thread }) {
-  const threads = useStore((s) => s.threads)
-  const all = recentSubagents(threads, rootOf(threads, thread))
-  if (!all.length) return null
-  const running = all.filter((t) => t.status === 'running')
+function Subagents({ list, current, setError }: { list: Thread[]; current: Thread; setError: (message: string) => void }) {
+  const [hiding, setHiding] = useState(false)
+  if (!list.length) return null
+  const hide = () => {
+    setHiding(true)
+    Promise.all(list.map((t) => api('POST', `/api/threads/${t.id}/settle`))).catch((e) => setError(e.message)).finally(() => setHiding(false))
+  }
   return (
     <div className="subagents">
       <span className="subagents-label">
         <Icon name="agents" size={14} />
-        {running.length ? `${running.length} running` : `${all.length} done`}
+        <Words parts={countWords(list)} />
       </span>
       <div className="chips">
-        {all.map((t) => (
-          <span key={t.id} className={`chip ${t.id === thread.id ? 'active' : ''}`}>
-            <button className="chip-main" onClick={() => navigate(t.botId, t.id)}>
-              <StatusDot thread={t} />
-              <span className="chip-title">{t.title}</span>
-            </button>
-            {t.status === 'running' && (
-              <button className="chip-x" title="Stop" aria-label={`Stop ${t.title}`} onClick={() => api('POST', `/api/threads/${t.id}/stop`).catch(() => {})}>
-                <Icon name="x" size={12} />
+        {list.map((t) => {
+          const state = stateOf(t)
+          return (
+            <span key={t.id} className={`chip sub ${state} ${t.id === current.id ? 'active' : ''}`} title={state === 'running' ? `${t.title}: at work` : `${t.title}: ${STATE_WORD[state].toLowerCase()}`}>
+              <button className="chip-main" onClick={() => navigate(t.botId, t.id)}>
+                <SubagentMark state={state} />
+                {t.kind === 'automation' && <Icon name="clock" size={12} />}
+                <span className="chip-title">{t.title}</span>
               </button>
-            )}
-          </span>
-        ))}
+              {state === 'running' && (
+                <button className="chip-x" title="Stop" aria-label={`Stop ${t.title}`} onClick={() => api('POST', `/api/threads/${t.id}/stop`).catch(() => {})}>
+                  <Icon name="x" size={12} />
+                </button>
+              )}
+            </span>
+          )
+        })}
       </div>
+      {hideable(list) && (
+        <button className="chip-hide" disabled={hiding} title="Put away the ones that are over" onClick={hide}>
+          Hide <Icon name="x" size={11} />
+        </button>
+      )}
+    </div>
+  )
+}
+
+/**
+ * The subagents a run of steps started, once none of them is in the tray: one line beside the
+ * steps, which unfolds into a row for each. How an older one went is not among the threads the app
+ * was sent (they are the last hour's): unfolding the line fetches it.
+ */
+function SubagentLine({ spawned }: { spawned: Spawned[] }) {
+  const threads = useStore((s) => s.threads)
+  const tray = useContext(InTray)
+  const open = usePrefs().expandSteps
+  if (spawned.some((s) => tray.has(s.id))) return null
+  const found = spawned.map((s) => threads.find((t) => t.id === s.id))
+  const words = lineWords(found.map((t, i) => (t ? stateOf(t) : spawned[i].outcome)))
+  return (
+    <div className="activity">
+      <details className="step" open={open || undefined} onToggle={(e) => e.currentTarget.open && spawned.forEach((s, i) => !found[i] && loadThread(s.id).catch(() => {}))}>
+        <summary className="step-head">
+          <Icon name="agents" size={14} />
+          <span className="step-label">{spawned.length} {spawned.length === 1 ? 'subagent' : 'subagents'}{words.length > 0 && ' — '}<Words parts={words} /></span>
+          <Icon name="chevron" size={12} />
+        </summary>
+        <div className="sub-rows">
+          {spawned.map((s, i) => {
+            const t = found[i]
+            const state = t ? stateOf(t) : s.outcome
+            return (
+              <div key={s.id} className="sub-row">
+                <SubagentMark state={state} />
+                <span className={`sub-title ${state === 'running' || state === 'failed' ? 'strong' : ''}`}>{s.title}</span>
+                {state && state !== 'running' && <span className={state === 'failed' ? 'bad-word' : 'faint'}>{t && state === 'done' ? moment(t.updatedAt).replace(/^today /, '') : STATE_WORD[state]}</span>}
+                <SubagentLink id={s.id} />
+              </div>
+            )
+          })}
+        </div>
+      </details>
     </div>
   )
 }
@@ -705,6 +784,10 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
   const startFresh = () => (navigate(bot.id), api('POST', `/api/bots/${bot.id}/fresh`).then(() => setError(''), (e) => setError(e.message)))
   const resume = () => api('POST', `/api/threads/${thread!.id}/resume`).then(() => navigate(bot.id), (e) => setError(e.message))
   const earlier = threads.some((t) => t.botId === bot.id && !t.parentId && t.archivedAt)
+  // The subagents and runs at work beneath the conversation, or done and not taken in yet; a turn's line waits until its own are out of here.
+  const tray = thread ? trayOf(threads, rootOf(threads, thread)) : []
+  const trayKey = tray.map((t) => t.id).join()
+  const inTray = useMemo(() => new Set(trayKey ? trayKey.split(',') : []), [trayKey])
   const [historyOpen, setHistoryOpen] = useState(false)
   // Asked for from the window's search (⌘K), while this conversation is in view and can be written in: bumped to open the model picker.
   const [modelAsked, setModelAsked] = useState(0)
@@ -814,7 +897,7 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
               )}
             </div>
           )}
-          {items && <Items items={items} running={running} openFile={openFile} name={bot.name} reactable={reactable} />}
+          {items && <InTray.Provider value={inTray}><Items items={items} running={running} openFile={openFile} name={bot.name} reactable={reactable} /></InTray.Provider>}
           {partial?.reasoning && (
             <div className="activity">
               <details className="step">
@@ -824,7 +907,7 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
             </div>
           )}
           {partial?.text && <div className="msg assistant"><Markdown text={partial.text} live /></div>}
-          {running && !partial?.text && !partial?.reasoning && <div className="working"><BotHead bot={bot} sign={false} className="bob" /> Working</div>}
+          {running && !partial?.text && !partial?.reasoning && <div className="working"><BotHead bot={bot} sign={false} className="bob" /> {(thread && items && waitingFor(items, threads, thread)) || 'Working'}</div>}
           {thread && <Waiting thread={thread} bot={bot} setError={setError} />}
           {error && <div className="notice error">{error}</div>}
         </div>
@@ -834,7 +917,7 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
 
       <footer>
         <div className="column">
-          {thread && <Subagents thread={thread} />}
+          {thread && <Subagents list={tray} current={thread} setError={setError} />}
           {archived ? (
             <div className="set-aside">
               <span className="grow">This is an earlier conversation with {bot.name}. It can be read, and continued in place of the current one.</span>

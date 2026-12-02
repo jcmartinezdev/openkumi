@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
 
 /** A server keeps its data in the folder of the person it runs for: here the first one, made when it first starts. */
@@ -169,7 +170,59 @@ test('a thread left running by a crash is idle when the server starts again, and
     try {
       const since = await server.api('GET', `/api/state?since=${seq}&db=${database}`)
       assert.equal(since.database, database, 'the same database, so the app keeps what it has')
-      assert.deepEqual(since.threads.map((t) => [t.id, t.status]), [[thread.id, 'idle']])
+      assert.deepEqual(since.threads.map((t) => [t.id, t.status, t.stopped]), [[thread.id, 'idle', true]], 'and says it was stopped, not done')
+    } finally {
+      await server.stop()
+    }
+  }))
+
+test('a subagent cut off by a crash, at work for over an hour, is sent to an app that held it as at work, and says it was stopped', () =>
+  withHome(async (home) => {
+    let server = await start(home)
+    const bot = await server.api('POST', '/api/bots', { name: 'Crasher', provider: 'mock' })
+    const thread = await server.api('POST', `/api/bots/${bot.id}/messages`, { text: `!tool spawn_subagent ${JSON.stringify({ name: 'Long one', task: `!drip ${'w '.repeat(200)}` })}` })
+    const child = await until(async () => (await server.api('GET', '/api/state')).threads.find((t) => t.parentId === thread.id && t.status === 'running'))
+    const { seq, database } = await server.api('GET', '/api/state')
+    await server.kill()
+    // It started over an hour ago.
+    const data = new DatabaseSync(path.join(dataOf(home), 'openkumi.db'))
+    data.prepare('UPDATE threads SET updated_at = ? WHERE id = ?').run(Date.now() - 2 * 60 * 60_000, child.id)
+    data.close()
+
+    server = await start(home)
+    try {
+      const since = await server.api('GET', `/api/state?since=${seq}&db=${database}`)
+      const back = since.threads.find((t) => t.id === child.id)
+      assert.deepEqual([back?.status, back?.stopped], ['idle', true])
+      // And the bot is told so, too.
+      await server.api('POST', `/api/threads/${thread.id}/messages`, { text: `!tool read_subagent ${JSON.stringify({ id: child.id })}` })
+      const read = await until(async () => (await server.api('GET', `/api/threads/${thread.id}`)).items.find((i) => i.data.type === 'function_call_output' && i.data.output.startsWith('Status:'))?.data.output)
+      assert.match(read, /^Status: stopped/)
+    } finally {
+      await server.stop()
+    }
+  }))
+
+test('a subagent that finished while an app was away for over an hour is sent to it, and not left at work there', () =>
+  withHome(async (home) => {
+    let server = await start(home)
+    const bot = await server.api('POST', '/api/bots', { name: 'Away', provider: 'mock' })
+    const thread = await server.api('POST', `/api/bots/${bot.id}/messages`, { text: `!tool spawn_subagent ${JSON.stringify({ name: 'While away', task: '!slow' })}` })
+    const child = await until(async () => (await server.api('GET', '/api/state')).threads.find((t) => t.parentId === thread.id && t.status === 'running'))
+    // What the app last saw: the subagent at work.
+    const { seq, database } = await server.api('GET', '/api/state')
+    await until(async () => (await server.api('GET', `/api/threads/${child.id}`)).thread.status === 'idle', 20_000)
+    await server.stop()
+    // It finished over an hour ago.
+    const data = new DatabaseSync(path.join(dataOf(home), 'openkumi.db'))
+    data.prepare('UPDATE threads SET updated_at = ? WHERE id = ?').run(Date.now() - 2 * 60 * 60_000, child.id)
+    data.close()
+
+    server = await start(home)
+    try {
+      const since = await server.api('GET', `/api/state?since=${seq}&db=${database}`)
+      assert.equal(since.threads.find((t) => t.id === child.id)?.status, 'idle')
+      assert.ok(since.removed, 'only what changed')
     } finally {
       await server.stop()
     }
