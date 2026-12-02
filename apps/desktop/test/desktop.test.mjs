@@ -1381,7 +1381,8 @@ test('Google Search Console: the same one button signs a bot in, it shows the si
     await popup.getByRole('button', { name: 'Done' }).click()
     assert.ok((await state()).bots.find((b) => b.id === bot.id).superpowers.includes('google-search-console'))
 
-    // Its page: the sites, that it only reads, and the sign-in.
+    // Its page: the sites, that it only reads, and the sign-in, once its settings are read.
+    await win.locator('.set-section h2', { hasText: 'Sites' }).waitFor()
     assert.deepEqual((await win.locator('.set-section h2').allInnerTexts()).slice(0, 2), ['Sites', 'Sign-in'])
     const row = (name) => win.locator('.set-row', { has: win.locator('h3', { hasText: name }) })
     await row('openkumi.ai').locator('.pill.good', { hasText: 'Owner' }).waitFor()
