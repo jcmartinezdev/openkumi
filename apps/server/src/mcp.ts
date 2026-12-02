@@ -92,11 +92,20 @@ const APP_RETURN = 'openkumi://sign-in/callback'
 type Via = 'app' | 'bot'
 
 /**
- * Sign-ins waiting for the browser to come back, by the `state` value sent with them. One in the
- * owner's own browser that comes back to a port of their computer has that way back (`back`), and
- * the client registered for it there (`client`), which the bot keeps only once it is signed in.
+ * A sign-in in the owner's own browser that comes back to a port of their computer: that way back,
+ * and what the sign-in keeps of its own until it is done (the client registered for it, its PKCE
+ * verifier, what was found out about the service). Only then does it become the bot's, so nothing
+ * the bot does meanwhile, such as its own connection trying to sign in again, gets in its way.
  */
-const pending = new Map<string, { botId: string; id: string; via: Via; url?: string; back?: string; client?: StoredOAuthClientInformation; at: number }>()
+interface Loop {
+  back: string
+  client?: StoredOAuthClientInformation
+  verifier?: string
+  discovery?: OAuthDiscoveryState
+}
+
+/** Sign-ins waiting for the browser to come back, by the `state` value sent with them. */
+const pending = new Map<string, { botId: string; id: string; via: Via; url?: string; loop?: Loop; at: number }>()
 
 /** A way back to a port of the owner's own computer, where the desktop app waits for the browser (apps/desktop/src/main.ts). */
 const LOOPBACK = /^http:\/\/127\.0\.0\.1:\d{2,5}\/$/
@@ -198,20 +207,15 @@ class Credentials implements OAuthClientProvider {
   private url?: string
   /** Where the user has to go to sign in, once the service has asked for that. */
   authUrl: URL | null = null
-  /**
-   * For a sign-in that comes back to a port of the owner's computer: that way back, and the client
-   * registered for it. Nothing the bot has is used or changed until the sign-in is done.
-   */
-  private back?: string
-  private fresh?: StoredOAuthClientInformation
+  /** For a sign-in that comes back to a port of the owner's computer: nothing the bot has is used or changed until it is done. */
+  private loop?: Loop
 
-  constructor(botId: string, id: string, via: Via = 'bot', url = urlOf(botId, id), back?: string, client?: StoredOAuthClientInformation) {
+  constructor(botId: string, id: string, via: Via = 'bot', url = urlOf(botId, id), loop?: Loop) {
     this.botId = botId
     this.id = id
     this.via = via
     this.url = url
-    this.back = back
-    this.fresh = client
+    this.loop = loop
     this.file = savedFile(botId, id)
   }
 
@@ -235,7 +239,7 @@ class Credentials implements OAuthClientProvider {
 
   // The owner's own browser comes back to the app, at its address or a port of their computer; the bot's browser catches its address on the way.
   get redirectUrl() {
-    return this.back ?? (this.via === 'app' ? APP_RETURN : SIGN_IN_RETURN)
+    return this.loop?.back ?? (this.via === 'app' ? APP_RETURN : SIGN_IN_RETURN)
   }
 
   get clientMetadata() {
@@ -243,7 +247,7 @@ class Credentials implements OAuthClientProvider {
       client_name: 'OpenKumi',
       // Both, so a bot can be signed in either way with the one registration; the bot's alone where the service refuses the app's.
       // A port of the owner's computer is a new one each time, so a sign-in that comes back there registers for it, and for the bot's.
-      redirect_uris: this.back ? [SIGN_IN_RETURN, this.back] : serviceOf(this.id)?.botBrowserOnly ? [SIGN_IN_RETURN] : [SIGN_IN_RETURN, APP_RETURN],
+      redirect_uris: this.loop ? [SIGN_IN_RETURN, this.loop.back] : serviceOf(this.id)?.botBrowserOnly ? [SIGN_IN_RETURN] : [SIGN_IN_RETURN, APP_RETURN],
       grant_types: ['authorization_code', 'refresh_token'],
       response_types: ['code'],
       token_endpoint_auth_method: 'none',
@@ -254,7 +258,7 @@ class Credentials implements OAuthClientProvider {
     const now = Date.now()
     for (const [key, p] of pending) if (now - p.at > SIGN_IN_TIME) pending.delete(key)
     const state = crypto.randomBytes(18).toString('base64url')
-    pending.set(state, { botId: this.botId, id: this.id, via: this.via, url: this.url, ...(this.back && { back: this.back, client: this.fresh }), at: now })
+    pending.set(state, { botId: this.botId, id: this.id, via: this.via, url: this.url, ...(this.loop && { loop: this.loop }), at: now })
     return state
   }
 
@@ -265,21 +269,21 @@ class Credentials implements OAuthClientProvider {
 
   // A service that goes by the way back's own address is never registered with: that address, as a page's, is who the bot says it is.
   // What is kept of it is only what the sign-in itself notes beside it, such as who gave the tokens out.
-  // A sign-in that comes back to a port of the owner's computer has a client and account of its own until it is done, which then become the bot's.
+  // A sign-in that comes back to a port of the owner's computer keeps all this of its own, and it becomes the bot's with the tokens.
   clientInformation = () =>
-    serviceOf(this.id)?.client === 'return-address' ? { ...this.load().client, client_id: `${new URL(SIGN_IN_RETURN).origin}/` } : this.back ? this.fresh : this.load().client
-  saveClientInformation = (client: StoredOAuthClientInformation) => (this.back ? void (this.fresh = client) : this.save({ client }))
-  tokens = () => (this.back ? undefined : this.load().tokens)
-  saveTokens = (tokens: StoredOAuthTokens) => this.save({ tokens, url: this.url, ...(this.back && { client: this.fresh }) })
-  saveCodeVerifier = (verifier: string) => this.save({ verifier })
-  discoveryState = () => this.load().discovery
-  saveDiscoveryState = (discovery: OAuthDiscoveryState) => this.save({ discovery, url: this.url })
+    serviceOf(this.id)?.client === 'return-address' ? { ...this.load().client, client_id: `${new URL(SIGN_IN_RETURN).origin}/` } : this.loop ? this.loop.client : this.load().client
+  saveClientInformation = (client: StoredOAuthClientInformation) => (this.loop ? void (this.loop.client = client) : this.save({ client }))
+  tokens = () => (this.loop ? undefined : this.load().tokens)
+  saveTokens = (tokens: StoredOAuthTokens) => this.save({ tokens, url: this.url, ...(this.loop && { client: this.loop.client, discovery: this.loop.discovery }) })
+  saveCodeVerifier = (verifier: string) => (this.loop ? void (this.loop.verifier = verifier) : this.save({ verifier }))
+  discoveryState = () => (this.loop ? this.loop.discovery : this.load().discovery)
+  saveDiscoveryState = (discovery: OAuthDiscoveryState) => (this.loop ? void (this.loop.discovery = discovery) : this.save({ discovery, url: this.url }))
 
   /** What was saved was for another address than `url`. */
   savedFor = (url: string) => (this.load().url ?? url) !== url
 
   codeVerifier() {
-    const { verifier } = this.load()
+    const verifier = this.loop ? this.loop.verifier : this.load().verifier
     if (!verifier) throw new Error('No sign-in is in progress')
     return verifier
   }
@@ -290,8 +294,10 @@ class Credentials implements OAuthClientProvider {
 
   invalidateCredentials(scope: 'all' | 'client' | 'tokens' | 'verifier' | 'discovery') {
     // What the bot has stays as it was while a sign-in of its own is under way.
-    if (this.back && ['all', 'client', 'tokens'].includes(scope)) this.fresh = scope === 'tokens' ? this.fresh : undefined
-    else if (scope === 'all') this.clear()
+    if (this.loop) {
+      if (scope === 'all') Object.assign(this.loop, { client: undefined, verifier: undefined, discovery: undefined })
+      else if (scope !== 'tokens') this.loop[scope] = undefined
+    } else if (scope === 'all') this.clear()
     else this.save({ [scope]: undefined })
   }
 }
@@ -316,8 +322,9 @@ async function signInTo(botId: string, id: string, given?: string) {
  * Starts signing a bot in to a superpower's service, which activates the superpower once it is
  * done. In the owner's own browser, the page to open there is given back; in the bot's browser, the
  * window it opened in, which the owner then uses from whichever device they are on. `done` when the
- * account the bot has still works. `address` is where the service is, for one the owner runs
- * themselves: given the first time and to change it, and otherwise the one the bot has.
+ * account the bot has still works, except in the owner's browser by way of a port of their computer
+ * (`redirect`), which always signs in anew. `address` is where the service is, for one the owner
+ * runs themselves: given the first time and to change it, and otherwise the one the bot has.
  */
 export async function login(botId: string, id: string, headless: boolean, via: Via, address?: string, redirect?: string): Promise<{ url?: string; windowId?: string; done?: true; address?: string }> {
   const service = needService(id)
@@ -348,7 +355,7 @@ export async function login(botId: string, id: string, headless: boolean, via: V
       if (active) await signedOut(botId, id)
     }
   }
-  const creds = new Credentials(botId, id, via, signIn.serverUrl, back)
+  const creds = new Credentials(botId, id, via, signIn.serverUrl, back ? { back } : undefined)
   const result = await auth(creds, signIn).catch((e) => {
     throw service.unreachable && refused(e) ? new Error(service.unreachable) : e
   })
@@ -372,7 +379,7 @@ async function finishLogin(params: URLSearchParams, via: Via, botId?: string, ba
   const state = params.get('state') ?? ''
   const waiting = pending.get(state)
   // Only a sign-in that was started here, the way it came back, for that bot, and only once.
-  const where = (waiting?.back ?? '') === (back ?? '')
+  const where = (waiting?.loop?.back ?? '') === (back ?? '')
   if (!waiting || waiting.via !== via || !where || (botId && waiting.botId !== botId) || Date.now() - waiting.at > SIGN_IN_TIME) throw new Error('This sign-in has expired. Start it again from the bot’s Superpowers.')
   pending.delete(state)
   const code = params.get('code')
@@ -381,7 +388,7 @@ async function finishLogin(params: URLSearchParams, via: Via, botId?: string, ba
   const signIn = { ...(await signInTo(waiting.botId, waiting.id)), ...(waiting.url && { serverUrl: waiting.url }) }
   finishing.add(waiting)
   try {
-    await auth(new Credentials(waiting.botId, waiting.id, via, signIn.serverUrl, waiting.back, waiting.client), { ...signIn, authorizationCode: code, iss: params.get('iss') ?? undefined })
+    await auth(new Credentials(waiting.botId, waiting.id, via, signIn.serverUrl, waiting.loop), { ...signIn, authorizationCode: code, iss: params.get('iss') ?? undefined })
     signedIn(waiting.botId, waiting.id)
     await reconnect(waiting.botId, waiting.id)
   } finally {
@@ -394,7 +401,7 @@ async function finishLogin(params: URLSearchParams, via: Via, botId?: string, ba
 export async function finishAppSignIn(address: string): Promise<{ botId: string; id: string }> {
   // To a port of the owner's computer, as a service's sign-in started here asked: the app waited there for it.
   const state = URL.canParse(address) ? (new URL(address).searchParams.get('state') ?? '') : ''
-  const back = pending.get(state)?.back
+  const back = pending.get(state)?.loop?.back
   if (back && address.startsWith(`${back}?`)) return finishLogin(new URL(address).searchParams, 'app', undefined, back)
   // From Google it comes back to the computer the browser is on, where the app waited for it.
   if (google.returned(address)) {

@@ -6,6 +6,7 @@
 // With `indieAuth`, it has nowhere to register, as Home Assistant has not: a client says who it is
 // with a web address, and is sent back only to an address on that same host and port. `paths` are
 // where the MCP server is, in place of /mcp.
+import crypto from 'node:crypto'
 import http from 'node:http'
 
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]'])
@@ -70,7 +71,7 @@ export async function startOAuthServer({ openList = false, webReturnsOnly = fals
         if (!client || !/^https?:$/.test(client.protocol) || client.protocol !== back.protocol || client.host !== back.host) return json(400, { error: 'invalid client id or redirect uri' })
       }
       const code = `code-${codes.size + 1}`
-      codes.set(code, String(back))
+      codes.set(code, { back: String(back), challenge: url.searchParams.get('code_challenge') })
       back.searchParams.set('code', code)
       back.searchParams.set('state', url.searchParams.get('state'))
       res.writeHead(302, { Location: String(back) })
@@ -79,7 +80,10 @@ export async function startOAuthServer({ openList = false, webReturnsOnly = fals
     if (url.pathname === '/token') {
       const form = new URLSearchParams(raw)
       if (indieAuth && form.get('client_id') !== seen.authorize?.client_id) return json(400, { error: 'invalid_request' })
-      if (form.get('grant_type') === 'authorization_code' && (codes.get(form.get('code')) !== form.get('redirect_uri') || !form.get('code_verifier'))) {
+      // The code goes only with the way back it was sent to, and the verifier its challenge was made from (PKCE, S256).
+      const given = codes.get(form.get('code'))
+      const proves = (verifier) => !!verifier && crypto.createHash('sha256').update(verifier).digest('base64url') === given?.challenge
+      if (form.get('grant_type') === 'authorization_code' && (given?.back !== form.get('redirect_uri') || !proves(form.get('code_verifier')))) {
         return json(400, { error: 'invalid_grant' })
       }
       if (seen.refuse) return json(400, { error: 'invalid_grant' })

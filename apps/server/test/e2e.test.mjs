@@ -1235,8 +1235,8 @@ test('superpowers: one is switched on for one bot, which is told of it and reads
   // What the owner decides about comes with each: Todoist's deleting waits for their yes unless they say otherwise.
   assert.deepEqual(all.todoist.actions.map((a) => [a.id, a.default]), [['add', 'own'], ['complete', 'own'], ['change', 'own'], ['delete', 'ask']])
   assert.deepEqual(notion.actions, [])
-  // Canva and Zapier send the way back only to this computer, so they are signed in to inside the bot's browser. Zapier writes
-  // in other apps only with the owner's yes, and never runs code unless they allow it.
+  // Canva and Zapier refuse openkumi://: the owner's own browser comes back to a port of this computer instead (tested below).
+  // Zapier writes in other apps only with the owner's yes, and never runs code unless they allow it.
   assert.deepEqual([all.canva.service, all.canva.botBrowserOnly, all.zapier.service, all.zapier.botBrowserOnly], ['mcp.canva.com', true, 'mcp.zapier.com', true])
   assert.deepEqual(all.canva.actions.map((a) => [a.id, a.default]), [['design', 'own'], ['comment', 'ask'], ['brand', 'ask']])
   assert.deepEqual(all.zapier.actions.map((a) => [a.id, a.default]), [['setup', 'own'], ['write', 'ask'], ['skills', 'ask'], ['zaps', 'ask'], ['code', 'never']])
@@ -1470,9 +1470,17 @@ test('superpowers: an app that refuses openkumi:// but sends a browser back to i
     await api('DELETE', `/api/bots/${other.id}/superpowers/kiln/login`)
     await assert.rejects(api('POST', '/api/superpowers/return', { url: late }), /expired/)
     assert.equal(await tool('mcp__kiln__whoami', {}, other.id), 'signed in with token-1')
+    // Nor does anything else that signs the bot in afresh meanwhile, such as its own connection once its account stopped working,
+    // or its browser: the owner's sign-in keeps its own proof (PKCE), which the stand-in checks.
     const { url: third } = await login({ via: 'app', redirect: 'http://127.0.0.1:49801/' })
-    await api('POST', '/api/superpowers/return', { url: (await fetch(third, { redirect: 'manual' })).headers.get('location') })
+    const thirdBack = (await fetch(third, { redirect: 'manual' })).headers.get('location')
+    Object.assign(kiln.seen, { refuse: true, stall: true })
+    await login({ via: 'bot' })
+    Object.assign(kiln.seen, { refuse: false, stall: false })
+    await api('POST', '/api/superpowers/return', { url: thirdBack })
+    await api('DELETE', `/api/bots/${other.id}/superpowers/kiln/login`)
     assert.deepEqual([saved().client.client_id, saved().tokens.access_token], ['client-3', 'token-2'], 'the new sign-in is the bot\'s once it is done')
+    assert.ok(saved().discovery, 'with what was found out about the service')
     await until(async () => (await tool('mcp__kiln__whoami', {}, other.id)) === 'signed in with token-2', 10_000)
 
     // The phone and older apps still sign in inside the bot's browser, which registers for its way back alone.
