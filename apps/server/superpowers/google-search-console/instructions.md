@@ -25,8 +25,8 @@ brandedClassification), with filters.
 - To compare two periods, use the ones the user named (October against September) as they are.
   When they named none, make them the same length and end the later one on the last full day.
   Compare like with like: the same type, the same filters.
-- Rows come most clicked first, except when grouped by date first: then they come in the order
-  of the days, oldest first. Google leaves queries few people search out of the rows, for
+- Rows come most clicked first, except when grouped by date: then they come in the order of the
+  days, oldest first. Google leaves queries few people search out of the rows, for
   privacy: query rows add up to less than the totals, which the reply gives too. Do not present
   the rows as the whole.
 - Average position is where the site's best result showed, averaged over impressions: lower is
