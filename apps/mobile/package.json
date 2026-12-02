@@ -1,6 +1,6 @@
 {
   "name": "@openkumi/mobile",
-  "version": "0.0.12",
+  "version": "0.0.13",
   "main": "index.js",
   "dependencies": {
     "@legendapp/list": "3.7.0",
