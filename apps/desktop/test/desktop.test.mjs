@@ -1701,7 +1701,15 @@ test('the window’s search: ⌘K from anywhere finds bots, settings and what wa
   await win.keyboard.press('Enter')
   await elsewhere
   await until(async () => (await here()) === `#/${heron.id}`, 10_000)
-  // Starting fresh sets the conversation aside; the earlier ones open from the bot, opened up.
+  // Starting fresh sets the conversation aside; the earlier ones open from the bot, opened up. The server's answer
+  // is held back until one is open, as a slow one would be: it must not pull the window back to the bot's conversation.
+  let answer
+  const answered = new Promise((resolve) => (answer = resolve))
+  await win.route('**/api/bots/*/fresh', async (route) => {
+    const response = await route.fetch()
+    await answered
+    await route.fulfill({ response })
+  })
   await win.keyboard.press('Meta+K')
   await win.keyboard.type('heron')
   await win.keyboard.press('Tab')
@@ -1720,6 +1728,13 @@ test('the window’s search: ⌘K from anywhere finds bots, settings and what wa
   await palette.waitFor({ state: 'detached' })
   await until(async () => new RegExp(`^#/${heron.id}/t_[\\w-]+$`).test(await here()), 10_000).catch(async (e) => assert.fail(`${e.message}: the window is at ${await here()}`))
   await win.locator('.heading', { hasText: 'Earlier conversation' }).waitFor()
+  const earlier = await here()
+  const fresh = win.waitForResponse((res) => res.url().endsWith(`/api/bots/${heron.id}/fresh`))
+  answer()
+  await fresh
+  await win.evaluate(() => new Promise((resolve) => setTimeout(resolve, 300)))
+  assert.equal(await here(), earlier, 'the window stays where it was when Start fresh is answered')
+  await win.unroute('**/api/bots/*/fresh')
   assert.match(await win.locator('.heading').innerText(), /^The nest is by the north shore\.\s+Earlier conversation · /)
 
   // ⌘1–9 open the bots, in the sidebar's order, from anywhere, the settings included.
