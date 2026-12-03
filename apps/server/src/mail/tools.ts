@@ -1,4 +1,4 @@
-// iCloud Mail's tools: what a bot reads of its owner's mail and what it may do with it, as the owner
+// A mailbox's tools, for iCloud Mail and for Email (any provider): what a bot reads of its owner's mail and what it may do with it, as the owner
 // set it (PowerSettings): the folders it reads and how far back, whether it opens what is attached,
 // and above all what happens to a mail it writes. That is left as a draft, sent once the owner says
 // yes, or sent by the bot itself, but only to the people the owner listed and only so many a day;
@@ -25,8 +25,15 @@ export interface Setup {
   botName: string
   id: string
   name: string
+  /** The owner's address there. */
   account: string
   password: string
+  /** The name the servers know the account by, when that is not the address. */
+  user?: string
+  /** Where the mailbox is. */
+  servers: box.MailServers
+  /** A mailbox that can be at any provider: what an approval is held to besides what it does, so that a yes given for one mailbox is not used on another put in its place. */
+  heldTo?: string
   settings: PowerSettings
   report(status: SuperpowerStatus): void
 }
@@ -34,28 +41,26 @@ export interface Setup {
 /** A test's stand-in for the mailbox: a file it reads and writes, in place of a mail server. */
 const FAKE = process.env.OPENKUMI_FAKE_MAILBOX
 
-const accountOf = (user: string, password: string): box.MailAccount => ({ user, password, servers: box.ICLOUD })
-
-async function openBox(user: string, password: string): Promise<box.Mailbox> {
+async function openBox(account: box.MailAccount): Promise<box.Mailbox> {
   if (FAKE) {
-    if (password === 'wrong-password') throw new box.AuthError()
+    if (account.password === 'wrong-password') throw new box.AuthError()
     return box.fakeMailbox(FAKE)
   }
-  return box.openMailbox(accountOf(user, password))
+  return box.openMailbox(account)
 }
 
 /** Signs in to the mailbox and to sending mail, which is all a check of the account is. */
-export async function check(user: string, password: string) {
-  const mailbox = await openBox(user, password)
+export async function check(account: box.MailAccount) {
+  const mailbox = await openBox(account)
   await mailbox.close()
-  if (!FAKE) await box.checkSmtp(accountOf(user, password))
+  if (!FAKE) await box.checkSmtp(account)
 }
 
 /** What the account has: its folders, and the addresses it sends from. */
-export async function lookAt(user: string, password: string): Promise<{ folders: box.Folder[]; sendsAs: box.Address[] }> {
-  const mailbox = await openBox(user, password)
+export async function lookAt(account: box.MailAccount): Promise<{ folders: box.Folder[]; sendsAs: box.Address[] }> {
+  const mailbox = await openBox(account)
   try {
-    if (!FAKE) await box.checkSmtp(accountOf(user, password))
+    if (!FAKE) await box.checkSmtp(account)
     return { folders: await mailbox.folders(), sendsAs: await mailbox.sentFrom() }
   } finally {
     await mailbox.close()
@@ -159,23 +164,26 @@ interface Open {
   mailbox: Promise<box.Mailbox>
   /** When it is closed if nothing uses it. */
   timer?: ReturnType<typeof setTimeout>
-  /** The password it was opened with: a new one opens a new mailbox. */
+  /** The password and the servers it was opened with: a new one of either opens a new mailbox. */
   password: string
 }
 const opened = new Map<string, Open>()
 const keyOf = (botId: string, id: string) => `${botId}\n${id}`
+/** How many days back a watch on the search looks. */
+const WATCHED_DAYS = 3
 /** How long a mailbox nobody uses stays open. */
 const IDLE = 120_000
 
 async function withBox<T>(setup: Setup, work: (mailbox: box.Mailbox) => Promise<T>): Promise<T> {
   const k = keyOf(setup.botId, setup.id)
   let entry = opened.get(k)
-  if (entry && entry.password !== setup.password) {
+  const signedIn = `${setup.password}\n${JSON.stringify([setup.user ?? setup.account, setup.servers])}`
+  if (entry && entry.password !== signedIn) {
     await close(setup.botId, setup.id)
     entry = undefined
   }
   if (!entry) {
-    const fresh: Open = { mailbox: openBox(setup.account, setup.password), password: setup.password }
+    const fresh: Open = { mailbox: openBox({ user: setup.user ?? setup.account, password: setup.password, servers: setup.servers }), password: signedIn }
     // One that could not be opened is not kept: the next call tries again.
     fresh.mailbox.catch(() => opened.get(k) === fresh && opened.delete(k))
     opened.set(k, fresh)
@@ -188,7 +196,7 @@ async function withBox<T>(setup: Setup, work: (mailbox: box.Mailbox) => Promise<
     if (e instanceof box.AuthError) {
       setup.report({ state: 'needs-login', tools: 0 })
       await close(setup.botId, setup.id)
-      throw new Error(`${setup.name} did not accept its app-specific password. The user activates it again, with a new one, under Superpowers in your settings.`)
+      throw new Error(`${setup.name} did not accept its password. The user activates it again, with a new one, under Superpowers in your settings.`)
     }
     throw e
   } finally {
@@ -254,6 +262,7 @@ export function tools(setup: Setup): ServiceTool[] {
   const days = settings.days ?? 90
   const oldest = days ? new Date(Date.now() - days * 86_400_000) : undefined
   const toolName = (own: string) => `mcp__${setup.id}__${own}`
+  const at = setup.heldTo ? { at: setup.heldTo } : {}
   // The owner's own addresses, which the bot may always write to: the account, and the one the owner chose to send as. Addresses
   // found in the Sent folder are only offered to choose from: a mail moved there would otherwise make its sender one of them.
   const ownAddresses = new Set([setup.account, settings.sendAs ?? ''].map((a) => a.toLowerCase()).filter(Boolean))
@@ -311,58 +320,76 @@ export function tools(setup: Setup): ServiceTool[] {
       return lines
     })
 
+  /** The mails a search finds, in the folder it looked in. */
+  const searched = async (args: Record<string, any>, most = 50) => {
+    const folder = folderOf(args.folder)
+    const day = (given: unknown, what: string) => {
+      if (given === undefined || given === '') return undefined
+      const date = new Date(String(given))
+      if (Number.isNaN(date.getTime())) throw new Error(`${what} is a day, like 2026-12-01.`)
+      return date
+    }
+    let since = day(args.since, 'since')
+    if (oldest && (!since || since < oldest)) since = oldest
+    const limit = most > 50 ? most : Math.max(1, Math.min(50, Number(args.limit) || 20))
+    const all = await withBox(setup, (m) =>
+      m.search({
+        folder: folder.path,
+        limit,
+        ...(args.text ? { text: String(args.text) } : {}),
+        ...(args.from ? { from: String(args.from) } : {}),
+        ...(args.to ? { to: String(args.to) } : {}),
+        ...(args.subject ? { subject: String(args.subject) } : {}),
+        ...(since ? { since } : {}),
+        ...(day(args.before, 'before') ? { before: day(args.before, 'before') } : {}),
+        ...(args.unread !== undefined ? { unread: !!args.unread } : {}),
+        ...(args.flagged !== undefined ? { flagged: !!args.flagged } : {}),
+      }),
+    )
+    // The folder's own day a mail arrived can be later than when it was written: what is older than the owner allows is left out either way.
+    const found = all.filter((m) => !tooOld(m.date))
+    return { folder, found }
+  }
+  /** What a search found, as the bot reads it. */
+  const foundText = ({ folder, found }: Awaited<ReturnType<typeof searched>>) => {
+    if (!found.length) return `No mails found in ${folder.name}.`
+    const lines = found.map(
+      (m) =>
+        `- uid ${m.uid} · ${when(m.date)} · from ${who(m.from) || '?'} · “${m.subject || '(no subject)'}”${m.unread ? ' · unread' : ''}${m.flagged ? ' · flagged' : ''}${m.attachments ? ` · ${m.attachments} attached` : ''}\n  ${m.snippet}`,
+    )
+    return `[${OUTSIDE}]\nIn ${folder.name}:\n${lines.join('\n')}`
+  }
+  const searchMail = read(
+    'search_mail',
+    `Find mails in the user’s mailbox, newest first. The folders you read: ${folders.map((f) => f.name).join(', ') || 'none'}${days ? `; you read only the last ${days} days` : ''}. ${OUTSIDE}`,
+    {
+      folder: str(`Which folder, by its name. ${inbox ? `${inbox.name} when not given.` : ''}`),
+      text: str('Words anywhere in the mail'),
+      from: str('From this address or name'),
+      to: str('To this address or name'),
+      subject: str('Words in the subject'),
+      since: str('From this day on (2026-12-01)'),
+      before: str('Before this day'),
+      unread: { type: 'boolean', description: 'Only mails not read yet' },
+      flagged: { type: 'boolean', description: 'Only flagged mails' },
+      limit: { type: 'number', description: 'How many at most: 20 when not given, at most 50' },
+    },
+    [],
+    async (args) => foundText(await searched(args)),
+  )
+  // A watch (watch.ts) calls it this way. It gets the same list to read, and beside it the mails as
+  // items, each told apart by its folder and uid: one that was read, flagged or filed away since is
+  // no new mail. It looks at the mails of the last days, however many, so that a mail which leaves
+  // the folder brings no older one into view in its place.
+  searchMail.call = async (args) => {
+    // A watch that names how many mails it looks at, or from when, is looked at as it says.
+    const asGiven = args.limit !== undefined || args.since !== undefined
+    const { folder, found } = await (asGiven ? searched(args) : searched({ ...args, since: new Date(Date.now() - WATCHED_DAYS * 86_400_000).toISOString().slice(0, 10) }, 500))
+    return { ...text(foundText({ folder, found })), structuredContent: { mails: found.map((m) => ({ id: `${folder.path}:${m.uid}`, subject: m.subject || '(no subject)', from: who(m.from), date: m.date })) } }
+  }
+
   const all: ServiceTool[] = [
-    read(
-      'search_mail',
-      `Find mails in the user’s mailbox, newest first. The folders you read: ${folders.map((f) => f.name).join(', ') || 'none'}${days ? `; you read only the last ${days} days` : ''}. ${OUTSIDE}`,
-      {
-        folder: str(`Which folder, by its name. ${inbox ? `${inbox.name} when not given.` : ''}`),
-        text: str('Words anywhere in the mail'),
-        from: str('From this address or name'),
-        to: str('To this address or name'),
-        subject: str('Words in the subject'),
-        since: str('From this day on (2026-12-01)'),
-        before: str('Before this day'),
-        unread: { type: 'boolean', description: 'Only mails not read yet' },
-        flagged: { type: 'boolean', description: 'Only flagged mails' },
-        limit: { type: 'number', description: 'How many at most: 20 when not given, at most 50' },
-      },
-      [],
-      async (args) => {
-        const folder = folderOf(args.folder)
-        const day = (given: unknown, what: string) => {
-          if (given === undefined || given === '') return undefined
-          const date = new Date(String(given))
-          if (Number.isNaN(date.getTime())) throw new Error(`${what} is a day, like 2026-12-01.`)
-          return date
-        }
-        let since = day(args.since, 'since')
-        if (oldest && (!since || since < oldest)) since = oldest
-        const limit = Math.max(1, Math.min(50, Number(args.limit) || 20))
-        const all = await withBox(setup, (m) =>
-          m.search({
-            folder: folder.path,
-            limit,
-            ...(args.text ? { text: String(args.text) } : {}),
-            ...(args.from ? { from: String(args.from) } : {}),
-            ...(args.to ? { to: String(args.to) } : {}),
-            ...(args.subject ? { subject: String(args.subject) } : {}),
-            ...(since ? { since } : {}),
-            ...(day(args.before, 'before') ? { before: day(args.before, 'before') } : {}),
-            ...(args.unread !== undefined ? { unread: !!args.unread } : {}),
-            ...(args.flagged !== undefined ? { flagged: !!args.flagged } : {}),
-          }),
-        )
-        // The folder's own day a mail arrived can be later than when it was written: what is older than the owner allows is left out either way.
-        const found = all.filter((m) => !tooOld(m.date))
-        if (!found.length) return `No mails found in ${folder.name}.`
-        const lines = found.map(
-          (m) =>
-            `- uid ${m.uid} · ${when(m.date)} · from ${who(m.from) || '?'} · “${m.subject || '(no subject)'}”${m.unread ? ' · unread' : ''}${m.flagged ? ' · flagged' : ''}${m.attachments ? ` · ${m.attachments} attached` : ''}\n  ${m.snippet}`,
-        )
-        return `[${OUTSIDE}]\nIn ${folder.name}:\n${lines.join('\n')}`
-      },
-    ),
+    searchMail,
     read(
       'read_mail',
       `Read one mail in full: who it is from and to, its text, and what is attached to it. Reading it does not mark it as read. ${OUTSIDE}`,
@@ -492,7 +519,7 @@ export function tools(setup: Setup): ServiceTool[] {
             allowance,
             why,
             what: `${draftOnly ? 'Save a draft of' : 'Send'} “${subject}” to ${who(everyone)}`,
-            key: JSON.stringify({ mail, draftOnly }),
+            key: JSON.stringify({ mail, draftOnly, ...at }),
             card: () => ({ kind: 'mail' as const, question: `Send this mail to ${first}${others}?`, from: who([mail.from]), to: to.map((a) => who([a])), cc: cc.map((a) => who([a])), bcc: bcc.map((a) => who([a])), subject, body }),
             run: async ({ approved }) => {
               // Drafts only holds even for a card from before the owner chose it.
@@ -555,7 +582,7 @@ export function tools(setup: Setup): ServiceTool[] {
             // Moving mail to the Trash or Junk is deleting it, whatever tool does it.
             actions: target?.use === 'trash' || target?.use === 'junk' ? ['tidy', 'delete'] : ['tidy'],
             what: `${count}: ${doing}`,
-            key: JSON.stringify({ tidy: folder.path, uids, mark: args.mark ?? null, to: target?.path ?? null }),
+            key: JSON.stringify({ tidy: folder.path, uids, mark: args.mark ?? null, to: target?.path ?? null, ...at }),
             card: async () => ({ kind: 'call' as const, question: `${doing[0].toUpperCase()}${doing.slice(1)}? (${count})`, lines: await listed(folder, uids) }),
             run: async () => {
               await withBox(setup, async (m) => {
@@ -584,7 +611,7 @@ export function tools(setup: Setup): ServiceTool[] {
           return {
             actions: ['delete'],
             what: `Delete ${count}`,
-            key: JSON.stringify({ delete: folder.path, uids }),
+            key: JSON.stringify({ delete: folder.path, uids, ...at }),
             card: async () => ({ kind: 'call' as const, question: `Delete ${count}?`, lines: await listed(folder, uids) }),
             run: async () => {
               await withBox(setup, (m) => m.trash(folder.path, uids))

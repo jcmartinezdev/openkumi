@@ -62,7 +62,7 @@ export default function SuperpowerScreen() {
   const onComputer = (again: boolean) =>
     Alert.alert(
       again ? `A new password for ${power.name}` : `Activate ${power.name} on your computer`,
-      `${power.name} takes an app-specific password from Apple. In the OpenKumi app on your computer, open ${bot.name}’s settings, then Superpowers, then ${power.name}${again ? ', and replace its password there.' : `. Once it is active, what ${bot.name} may do with it can be changed here too.`}`,
+      `${power.password?.find ? `${power.name} is activated with your email address and a password, which are given on your computer` : `${power.name} takes an app-specific password from Apple`}. In the OpenKumi app on your computer, open ${bot.name}’s settings, then Superpowers, then ${power.name}${again ? ', and replace its password there.' : `. Once it is active, what ${bot.name} may do with it can be changed here too.`}`,
     )
   // One signed in to with an account at the service's maker (Google) is too: the sign-in comes back to the app on the computer.
   const withAccount = (again: boolean) =>

@@ -328,7 +328,14 @@ export function PowerSettingsSections({ bot, power, replace }: { bot: Bot; power
           ))}
         </Section>
       )}
-      {power.password && view.account && (
+      {power.password && view.account && view.mail && (
+        <Section title="Sign-in" inset={ICON_INSET}>
+          <Row icon="key" label={power.password.account} detail={`${view.account}, with ${view.mail.signIn === 'app-password' ? `the app password “${name}”` : 'the password of the mailbox'}. Encrypted in ${bot.name}’s vault; ${bot.name} never sees it.`} />
+          <Row icon="globe" label="Mail servers" detail={`${view.mail.provider}${view.mail.servers ? ` · ${[...new Set([view.mail.servers.imap.host, view.mail.servers.smtp.host])].join(' and ')}, encrypted` : ''}. They are changed on your computer.`} />
+          <Row icon="retry" label="Replace password" tone="action" onPress={replace} />
+        </Section>
+      )}
+      {power.password && view.account && !view.mail && (
         <Section title="Sign-in" inset={ICON_INSET}>
           <Row icon="key" label={power.password.account} detail={`${view.account}, with the app-specific password “${name}”. Encrypted in ${bot.name}’s vault; ${bot.name} never sees it.`} />
           <Row icon="retry" label="Replace password" tone="action" onPress={replace} />

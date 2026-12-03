@@ -643,6 +643,7 @@ const startsOn = {
           'When what comes back is JSON that lists items: the field that tells items apart, then up to four fields whose change matters, ' +
           'e.g. ["id", "status"]. The run is then told which items are new, updated or gone. Without it, any change at all starts a run.',
       },
+      only_new: { type: 'boolean', description: 'With track: start a run only when an item is new, not when one changed or is gone (for new mail, new issues)' },
       every_minutes: { type: 'number', description: 'How many minutes apart to look (at least 5; 15 when left out)' },
     },
   },

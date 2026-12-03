@@ -2,20 +2,22 @@
 // superpower with actions has a choice for each: on its own, ask me first, or never. The calendars
 // and the mailboxes have more: the calendars or folders the bot sees, and what happens to a mail it
 // writes. Google Search Console shows the sites the account has there, which only Google decides. Apple's are activated with an app-specific password, which the owner makes at Apple and
-// gives here (PasswordActivate); it is tried before it is kept, and the bot never sees it. Google's
+// gives here (PasswordActivate); it is tried before it is kept, and the bot never sees it. Email can
+// be at any mail provider: its owner gives the address, sees the servers OpenKumi found for it, and
+// only then a password (MailActivate). Google's
 // are activated by signing in with a Google Account in the owner's own browser (AccountActivate),
 // and Google has questions of its own about what a bot reads, which the owner answers here too.
-import { type FormEvent, useEffect, useState } from 'react'
+import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { Allowance, Bot, CalendarChoice, PowerSettings, PowerSettingsView, SiteChoice, Superpower } from '@openkumi/shared'
-import { ALLOWANCES, type ReadingQuestion, SENDING, aboutReading, givePassword, giveUpPassword, passwordName, usePowerSettings } from '@openkumi/client/approvals'
+import type { Allowance, Bot, CalendarChoice, MailFound, MailServersAt, PowerSettings, PowerSettingsView, SiteChoice, Superpower } from '@openkumi/shared'
+import { ALLOWANCES, type ReadingQuestion, SENDING, aboutReading, findMail, givePassword, giveUpPassword, mailServerLabel, mailSource, passwordName, usePowerSettings } from '@openkumi/client/approvals'
 import { ServiceQuestionCard } from './Approvals'
 import { desktop, reason } from './desktop'
 import { Icon } from './Icon'
 import { Dialog } from './Modals'
 import { Field, Pick as Select, Row, Section, Switch } from './settingsUi'
 import { onSignInReturned, serverNow, startedHere, stateOf } from './signIn'
-import { api } from './store'
+import { api, useStore } from './store'
 
 /** On its own, ask me first, or never: one action's choice. `noOwn` when the service asks every time, so the bot can never do it alone. */
 function Choice({ value, set, label, noOwn }: { value: Allowance; set: (value: Allowance) => void; label: string; noOwn?: boolean }) {
@@ -288,6 +290,54 @@ function CalendarSettings({ bot, power, view, change }: { bot: Bot; power: Super
   )
 }
 
+/**
+ * New mail starting the bot by itself: an automation that watches the mailbox's search. OpenKumi
+ * looks every few minutes without a model, tells mails apart by their own ids, and only wakes the
+ * bot when one arrived. Made here in one press; what it says and how often it looks is changed
+ * under Automations like any other.
+ */
+function NewMailRow({ bot, power, folders }: { bot: Bot; power: Superpower; folders: NonNullable<PowerSettings['folders']> }) {
+  const tool = `mcp__${power.id}__search_mail`
+  const inbox = folders.find((f) => f.use === 'inbox' && f.reads)
+  // The one made here, or one like it: a watch for new mail in the inbox. Any other watch on the search is its own thing.
+  const made = useStore((s) => s.automations).find((a) => a.botId === bot.id && a.trigger.kind === 'watch' && a.trigger.watch.on === 'tool' && a.trigger.watch.tool === tool && a.trigger.watch.only === 'new' && Object.keys(a.trigger.watch.arguments).every((key) => key === 'folder') && (a.trigger.watch.arguments.folder ?? inbox?.path) === inbox?.path)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const make = () => {
+    setBusy(true)
+    setError('')
+    api('POST', '/api/automations', {
+      botId: bot.id,
+      title: `New mail (${power.name})`,
+      prompt: 'New mail arrived in my inbox. Read the new mails and tell me, in a line each, who wrote and what they want from me. Do nothing else with them.',
+      trigger: { kind: 'watch', watch: { on: 'tool', tool, arguments: { folder: inbox?.path }, track: ['id'], only: 'new', every: 5 } },
+      onlyNews: true,
+    })
+      .catch((e: Error) => setError(e.message))
+      .finally(() => setBusy(false))
+  }
+  return (
+    <Row
+      title="When mail arrives"
+      description={
+        made
+          ? `${bot.name} starts by itself when new mail comes into your inbox: “${made.title}”${made.enabled ? '' : ', which is paused'}. What it does then, and how often OpenKumi looks, is under Automations.`
+          : `${bot.name} can start by itself when new mail comes into your inbox. OpenKumi looks every 5 minutes, without a model, and only wakes ${bot.name} when a mail arrived: reading or filing mail away starts nothing.`
+      }
+      status={error || undefined}
+      control={
+        made ? (
+          <a className="button" href={`#/automations/${encodeURIComponent(made.id)}`}>Open the automation</a>
+        ) : (
+          <button disabled={busy || !inbox || !bot.superpowers.includes(power.id)} title={inbox ? undefined : `${bot.name} does not read your inbox`} onClick={make}>
+            <Icon name="bolt" size={13} /> Make an automation
+          </button>
+        )
+      }
+    />
+  )
+}
+
 /** A mailbox's own settings: what happens to a mail the bot writes, and what it reads. Gmail has labels where iCloud Mail has folders. */
 function MailSettings({ bot, power, view, change }: { bot: Bot; power: Superpower; view: PowerSettingsView; change: (patch: Record<string, unknown>) => Promise<void> }) {
   const { settings } = view
@@ -347,6 +397,7 @@ function MailSettings({ bot, power, view, change }: { bot: Bot; power: Superpowe
         )}
         <Row title="How far back" control={<Select label="How far back" value={settings.days ?? 90} options={DAYS} onChange={(days) => quiet({ days })} />} />
         {!labels && <Row title="Attachments" description={`Opens the ones a task needs; copies go to ${bot.name}’s files/inbox.`} control={<Switch label="Attachments" checked={settings.files !== false} onChange={(files) => quiet({ files })} />} />}
+        {!labels && <NewMailRow bot={bot} power={power} folders={settings.folders ?? []} />}
         {view.reading && <ReadingRow bot={bot} power={power} view={view} />}
       </Section>
     </>
@@ -376,7 +427,32 @@ export function PowerSettingsSections({ bot, power, replace }: { bot: Bot; power
           ))}
         </Section>
       )}
-      {power.password && view.account && (
+      {power.password && view.account && view.mail && (
+        <Section title="Sign-in">
+          <Row
+            title={<><Icon name="key" size={15} />{power.password.account}</>}
+            description={`${view.account}, with ${view.mail.signIn === 'app-password' ? `the app password “${name}”` : 'the password of the mailbox'}. Encrypted in ${bot.name}’s vault; ${bot.name} never sees it.`}
+            control={<button className="ghost" onClick={replace}>Replace password</button>}
+          />
+          <Row
+            title={<><Icon name="plug" size={15} />Mail servers</>}
+            description={`${view.mail.provider} · ${view.mail.servers ? [...new Set([view.mail.servers.imap.host, view.mail.servers.smtp.host])].join(' and ') : ''}, encrypted.${mailSource(view.mail, view.account) ? ` Learned ${mailSource(view.mail, view.account)}.` : ''} The password is tied to them: changing them asks for it again.`}
+            control={<button className="ghost" onClick={replace}>Change</button>}
+          />
+          {view.mail.signIn === 'app-password' && view.mail.link && (
+            <Row
+              title={<><Icon name="power" size={15} />Revoke it at {view.mail.provider} too</>}
+              description={`Deactivating forgets the password here. To be sure it works nowhere, also delete the app password at ${view.mail.provider}.`}
+              control={
+                <a className="button" href={view.mail.link.url} target="_blank" rel="noreferrer">
+                  {view.mail.link.label}
+                </a>
+              }
+            />
+          )}
+        </Section>
+      )}
+      {power.password && view.account && !view.mail && (
         <Section title="Sign-in">
           <Row
             title={<><Icon name="key" size={15} />{power.password.account}</>}
@@ -620,7 +696,7 @@ export function AccountActivate({ bot, power, again, close }: { bot: Bot; power:
  * account has (calendars, folders) is then chosen from before the superpower is active. Giving up
  * leaves nothing behind.
  */
-export function PasswordActivate({ bot, power, again, close }: { bot: Bot; power: Superpower; again: boolean; close: () => void }) {
+function AppPasswordActivate({ bot, power, again, close }: { bot: Bot; power: Superpower; again: boolean; close: () => void }) {
   const sign = power.password!
   const name = passwordName(sign.name, bot.name)
   const [step, setStep] = useState<'password' | 'pick' | 'done'>('password')
@@ -760,6 +836,327 @@ export function PasswordActivate({ bot, power, again, close }: { bot: Bot; power
               <Icon name="check" size={16} /> {again ? `${power.name} has its new password.` : `${power.name} is active for ${bot.name}.`}
             </p>
             <p className="faint">{again ? `Delete the old one at Apple, if it is still there.` : `Everything else ${bot.name} may do with it is on this page.`}</p>
+            <div className="actions">
+              <span className="grow" />
+              <button className="primary" onClick={close}>Done</button>
+            </div>
+          </>
+        )}
+      </div>
+    </Dialog>,
+    document.body,
+  )
+}
+
+/** Activating a superpower that takes a password, or giving it a new one: at the one service it names, or, for a mailbox that can be anywhere, wherever its address is. */
+export function PasswordActivate(props: { bot: Bot; power: Superpower; again: boolean; close: () => void }) {
+  return props.power.password?.find ? <MailActivate {...props} /> : <AppPasswordActivate {...props} />
+}
+
+/** The two servers of a mailbox, as they are shown before a password is typed. */
+function ServersBox({ servers }: { servers: MailServersAt }) {
+  return (
+    <div className="found-box">
+      <div>
+        <span>Incoming</span>
+        <code>{servers.imap.host}</code>
+        <span className="faint">{mailServerLabel(servers.imap)}</span>
+      </div>
+      <div>
+        <span>Outgoing</span>
+        <code>{servers.smtp.host}</code>
+        <span className="faint">{mailServerLabel(servers.smtp)}</span>
+      </div>
+    </div>
+  )
+}
+
+/** Who runs a mailbox, with the address it is for and where that was learned. */
+function FoundHead({ found, address, change }: { found: MailFound; address: string; change?: () => void }) {
+  const source = mailSource(found, address)
+  return (
+    <div className="found-head">
+      <span className="found-letter" aria-hidden>{found.provider.slice(0, 1).toUpperCase()}</span>
+      <span className="grow">
+        {found.source === 'list' ? `Found it: ${found.provider}` : found.source === 'hand' ? found.provider : `Found the mail servers of ${found.provider}`}
+        <small>{[address, source].filter(Boolean).join(' · ')}</small>
+      </span>
+      {change && <button type="button" className="ghost" onClick={change}>Change</button>}
+    </div>
+  )
+}
+
+const ENCRYPTIONS = [['tls', 'TLS'], ['starttls', 'STARTTLS']] as const
+
+/**
+ * Activating Email, whose mailbox can be at any provider, or giving it a new password. The owner
+ * gives only the address; OpenKumi finds the servers and shows them, with where it learned them,
+ * before any password is typed. A provider that takes no password, or has a superpower of its own,
+ * is said so and nothing is sent to it. The servers are typed in only when the owner asks for that,
+ * or nothing was found. The password is tried on both servers before it is kept.
+ */
+function MailActivate({ bot, power, again, close }: { bot: Bot; power: Superpower; again: boolean; close: () => void }) {
+  const sign = power.password!
+  const name = passwordName(sign.name, bot.name)
+  const [step, setStep] = useState<'address' | 'password' | 'hand' | 'stop' | 'pick' | 'done'>('address')
+  const [address, setAddress] = useState('')
+  const [found, setFound] = useState<MailFound | null>(null)
+  const [password, setPassword] = useState('')
+  const [user, setUser] = useState('')
+  const [hand, setHand] = useState({ imapHost: '', imapPort: '993', imapHow: 'tls', smtpHost: '', smtpPort: '587', smtpHow: 'starttls' })
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [view, setView] = useState<PowerSettingsView | null>(null)
+  const live = usePowerSettings(bot.id, power.id)
+  // The check of a password that is under way: giving up waits for it, so that what it keeps is given up too.
+  const checking = useRef<Promise<unknown> | null>(null)
+  const shown = live.view ?? view
+  const domain = address.trim().split('@').pop() ?? ''
+
+  /** The fields for setting it up by hand, filled with what is known, or the usual names when nothing is. */
+  const byHand = (from: MailFound | null, at: string) => {
+    const d = at.trim().split('@').pop() ?? ''
+    const s = from?.servers
+    setHand({
+      imapHost: s?.imap.host ?? (d ? `imap.${d}` : ''),
+      imapPort: String(s?.imap.port ?? 993),
+      imapHow: s && !s.imap.secure ? 'starttls' : 'tls',
+      smtpHost: s?.smtp.host ?? (d ? `smtp.${d}` : ''),
+      smtpPort: String(s?.smtp.port ?? 587),
+      smtpHow: s?.smtp.secure ? 'tls' : 'starttls',
+    })
+    setUser(from?.user || at.trim())
+    setError('')
+    setStep('hand')
+  }
+
+  // A new password for one that is active: the account and its servers are the ones it has.
+  const kept = again ? live.view : null
+  useEffect(() => {
+    if (!kept?.account || !kept.mail || found) return
+    setAddress(kept.account)
+    setFound(kept.mail)
+    setStep('password')
+  }, [kept, found])
+
+  const lookUp = (e?: FormEvent) => {
+    e?.preventDefault()
+    setBusy(true)
+    setError('')
+    findMail(bot.id, power.id, address.trim())
+      .then((next) => {
+        setFound(next)
+        setPassword('')
+        if (next.signIn === 'none' || next.signIn === 'no-imap' || next.signIn === 'superpower') setStep('stop')
+        else if (next.servers) setStep('password')
+        else byHand(next, address)
+      }, (e: Error) => setError(e.message))
+      .finally(() => setBusy(false))
+  }
+  const give = (servers: MailServersAt, as: string, source: MailFound['source']) => {
+    setBusy(true)
+    setError('')
+    checking.current = givePassword(bot.id, power.id, address.trim(), password, { servers, user: as, source })
+      .then((next) => {
+        setView(next)
+        setPassword('')
+        setStep(again ? 'done' : 'pick')
+      }, (e: Error) => setError(e.message))
+      .finally(() => (setBusy(false), (checking.current = null)))
+  }
+  const check = (e: FormEvent) => {
+    e.preventDefault()
+    if (found?.servers) give(found.servers, found.user, found.source)
+  }
+  const checkHand = (e: FormEvent) => {
+    e.preventDefault()
+    give({ imap: { host: hand.imapHost.trim(), port: Number(hand.imapPort), secure: hand.imapHow === 'tls' }, smtp: { host: hand.smtpHost.trim(), port: Number(hand.smtpPort), secure: hand.smtpHow === 'tls' } }, user.trim() || address.trim(), 'hand')
+  }
+  const activate = () => {
+    setBusy(true)
+    setError('')
+    api('PUT', `/api/bots/${bot.id}/superpowers/${power.id}`, { on: true }).then(
+      () => setStep('done'),
+      (e: Error) => (setError(e.message), setBusy(false)),
+    )
+  }
+  const cancel = () => {
+    if (!again && step !== 'done') void (checking.current ?? Promise.resolve()).then(() => giveUpPassword(bot.id, power.id)).catch(() => {})
+    close()
+  }
+  const change = (patch: Record<string, unknown>) => void live.change(patch).catch((e: Error) => setError(e.message))
+  const startOver = () => (setFound(null), setPassword(''), setError(''), setStep('address'))
+  const title = step === 'hand' ? `Set up ${power.name} by hand` : again ? `A new password for ${power.name}` : `Activate ${power.name} for ${bot.name}`
+  const app = found?.signIn === 'app-password'
+  const vault = (
+    <div className="callout">
+      <Icon name="key" size={15} />
+      <span>
+        Kept encrypted in <b>{bot.name}’s vault</b>. {bot.name} never sees it, and no other bot can use it.
+      </span>
+    </div>
+  )
+
+  return createPortal(
+    <Dialog title={title} close={cancel} wide>
+      <div className="form activate">
+        {step === 'address' && (again ? (
+          live.error || (live.view && !live.view.mail) ? <div className="notice error">{live.error || `${power.name} has no account for ${bot.name} any more. Deactivate it and activate it again.`}</div> : <p className="activate-wait"><span className="spinner" /> Looking at the account…</p>
+        ) : (
+          <form className="form nested password-form" onSubmit={lookUp}>
+            <div className="activate-head">
+              <span className="power-tile card" aria-hidden>
+                {power.icon ? <img src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(power.icon)}`} alt="" /> : power.name.slice(0, 1)}
+              </span>
+              <p>{power.tagline}</p>
+            </div>
+            <label>
+              {sign.account}
+              <input className="set-input mail-field" type="email" autoFocus autoComplete="off" autoCapitalize="off" spellCheck={false} placeholder={sign.placeholder} value={address} disabled={busy} onChange={(e) => setAddress(e.target.value)} />
+            </label>
+            <div className="callout">
+              <Icon name="info" size={15} />
+              <span>OpenKumi finds your mail servers from the part after the @. Your password is asked next, once you have seen where it goes.</span>
+            </div>
+            {error && <div className="notice error">{error}</div>}
+            <div className="actions">
+              <button type="button" className="ghost" disabled={busy || !address.includes('@')} onClick={() => (setFound(null), byHand(null, address))}>Set up by hand</button>
+              <span className="grow" />
+              <button type="button" className="ghost" onClick={cancel}>Cancel</button>
+              <button type="submit" className="primary" disabled={busy || !address.trim()}>{busy ? 'Looking…' : 'Continue'}</button>
+            </div>
+          </form>
+        ))}
+        {step === 'password' && found?.servers && (
+          <form className="form nested password-form" onSubmit={check}>
+            <FoundHead found={found} address={address.trim()} change={busy ? undefined : () => byHand(found, address)} />
+            <ServersBox servers={found.servers} />
+            {app && found.steps.length > 0 && (
+              <ol className="password-steps">
+                {found.steps.map((s, i) => (
+                  <li key={i}>
+                    {s.replace('{name}', name)}
+                    {i === 0 && found.link && (
+                      <a className="button" href={found.link.url} target="_blank" rel="noreferrer">
+                        {found.link.label} <Icon name="expand" size={12} />
+                      </a>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            )}
+            <label>
+              {found.password}
+              <input className="set-input mail-field" type="password" autoFocus autoComplete="off" spellCheck={false} placeholder={app ? 'Paste it here' : 'The password of this mailbox'} value={password} onChange={(e) => setPassword(e.target.value)} />
+            </label>
+            {!app && (
+              <div className="callout warn">
+                <Icon name="info" size={15} />
+                <span>This is most likely the mailbox’s own password, which opens everything in it. If your provider lets you make an app password, make one for OpenKumi and use that instead.</span>
+              </div>
+            )}
+            {vault}
+            {error && <div className="notice error">{error}</div>}
+            <div className="actions">
+              {!again && <button type="button" className="ghost" disabled={busy} onClick={startOver}><Icon name="back" size={14} /> Back</button>}
+              <span className="grow" />
+              <button type="button" className="ghost" onClick={cancel}>Cancel</button>
+              <button type="submit" className="primary" disabled={busy || !password.trim()}>{busy ? 'Checking…' : 'Check and continue'}</button>
+            </div>
+          </form>
+        )}
+        {step === 'hand' && (
+          <form className="form nested password-form" onSubmit={checkHand}>
+            {found?.source === 'none' && (
+              <div className="notice">OpenKumi found no mail servers for <b>{domain}</b>. Your provider’s help page lists them, often under “IMAP settings”.</div>
+            )}
+            <div className="password-fields">
+              <label>
+                {sign.account}
+                <input className="set-input" type="email" autoComplete="off" spellCheck={false} placeholder={sign.placeholder} value={address} disabled={again} onChange={(e) => (user.trim() === address.trim() && setUser(e.target.value), setAddress(e.target.value))} />
+              </label>
+              <label>
+                User name
+                <input className="set-input" autoComplete="off" autoCapitalize="off" spellCheck={false} placeholder="Usually the whole address" value={user} onChange={(e) => setUser(e.target.value)} />
+              </label>
+            </div>
+            {(['imap', 'smtp'] as const).map((kind) => (
+              <div key={kind} className="hand-server">
+                <div className="hand-title">{kind === 'imap' ? 'Incoming mail (IMAP)' : 'Outgoing mail (SMTP)'}</div>
+                <div className="hand-grid">
+                  <label>
+                    Server
+                    <input className="set-input" autoComplete="off" autoCapitalize="off" spellCheck={false} placeholder={kind === 'imap' ? 'imap.example.com' : 'smtp.example.com'} value={hand[`${kind}Host`]} onChange={(e) => setHand({ ...hand, [`${kind}Host`]: e.target.value })} />
+                  </label>
+                  <label>
+                    Port
+                    <input className="set-input" inputMode="numeric" value={hand[`${kind}Port`]} onChange={(e) => setHand({ ...hand, [`${kind}Port`]: e.target.value.replace(/\D/g, '') })} />
+                  </label>
+                  <label>
+                    Encryption
+                    <Select label={`Encryption of the ${kind === 'imap' ? 'incoming' : 'outgoing'} server`} value={hand[`${kind}How`] as 'tls' | 'starttls'} options={ENCRYPTIONS} onChange={(how) => setHand({ ...hand, [`${kind}How`]: how, [`${kind}Port`]: kind === 'imap' ? (how === 'tls' ? '993' : '143') : how === 'tls' ? '465' : '587' })} />
+                  </label>
+                </div>
+              </div>
+            ))}
+            <label>
+              Password
+              <input className="set-input mail-field" type="password" autoComplete="off" spellCheck={false} placeholder="The password of this mailbox, or an app password" value={password} onChange={(e) => setPassword(e.target.value)} />
+            </label>
+            <div className="callout">
+              <Icon name="info" size={15} />
+              <span>There is no choice without encryption: OpenKumi never sends a password over an open connection, and checks the server’s certificate.</span>
+            </div>
+            {vault}
+            {error && <div className="notice error">{error}</div>}
+            <div className="actions">
+              {!again && <button type="button" className="ghost" disabled={busy} onClick={startOver}>Look it up again</button>}
+              <span className="grow" />
+              <button type="button" className="ghost" onClick={cancel}>Cancel</button>
+              <button type="submit" className="primary" disabled={busy || !address.trim() || !password.trim() || !hand.imapHost.trim() || !hand.smtpHost.trim() || !hand.imapPort || !hand.smtpPort}>{busy ? 'Checking…' : 'Check and continue'}</button>
+            </div>
+          </form>
+        )}
+        {step === 'stop' && found && (
+          <>
+            <FoundHead found={found} address={address.trim()} />
+            <div className="callout warn">
+              <Icon name="info" size={15} />
+              <span>{found.note} Nothing was sent to {found.provider}.</span>
+            </div>
+            <div className="actions">
+              <button className="ghost" onClick={startOver}><Icon name="back" size={14} /> Try another address</button>
+              <span className="grow" />
+              {found.superpower ? (
+                <a className="button primary" href={`#/settings/bots/${encodeURIComponent(bot.id)}/superpowers/${encodeURIComponent(found.superpower.id)}`} onClick={cancel}>Open {found.superpower.name}</a>
+              ) : (
+                <button className="primary" onClick={cancel}>Close</button>
+              )}
+            </div>
+          </>
+        )}
+        {step === 'pick' && shown && (
+          <>
+            <p className="activate-done">
+              <Icon name="check" size={16} /> Signed in as {shown.account}. Reading and sending work; {(shown.settings.folders ?? []).length} folders found.
+            </p>
+            <p className="muted">Pick the folders {bot.name} reads, and what happens to a mail it writes. A folder it doesn’t read doesn’t exist for it.</p>
+            <FolderChips folders={shown.settings.folders ?? []} change={change} />
+            <SendingChoice bot={bot} value={shown.settings.sending} set={(sending) => change({ sending })} />
+            {error && <div className="notice error">{error}</div>}
+            <div className="actions">
+              <span className="grow" />
+              <button className="ghost" onClick={cancel}>Cancel</button>
+              <button className="primary" disabled={busy} onClick={activate}>Activate superpower</button>
+            </div>
+          </>
+        )}
+        {step === 'done' && (
+          <>
+            <p className="activate-done">
+              <Icon name="check" size={16} /> {again ? `${power.name} has its new password.` : `${power.name} is active for ${bot.name}.`}
+            </p>
+            <p className="faint">{again ? (found?.signIn === 'app-password' ? `Delete the old one at ${found.provider}, if it is still there.` : '') : `Everything else ${bot.name} may do with it is on this page.`}</p>
             <div className="actions">
               <span className="grow" />
               <button className="primary" onClick={close}>Done</button>

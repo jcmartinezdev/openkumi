@@ -72,7 +72,9 @@ export async function cleanWatch(botId: string, input: any): Promise<Watch> {
   const given: unknown[] = Array.isArray(input?.track) ? input.track : []
   const track = [...new Set(given.map((f) => String(f).trim()).filter((f) => f && f.length <= 100))]
   if (track.length > 5) throw new Error('A watch can track at most five fields: the one that tells items apart, and four more.')
-  const base = { every: Math.min(every, MAX_EVERY), track }
+  if (input?.only !== undefined && input.only !== null && input.only !== 'new') throw new Error('only is "new", or left out.')
+  if (input?.only === 'new' && !track.length) throw new Error('A watch that starts only on new items has to track the field that tells items apart.')
+  const base = { every: Math.min(every, MAX_EVERY), track, ...(input?.only === 'new' ? { only: 'new' as const } : {}) }
   if (input?.on === 'page') return { ...base, on: 'page', url: publicUrl(String(input.url ?? '')).href }
   if (input?.on !== 'tool') throw new Error('A watch is on a "tool" or on a "page".')
   const args = input.arguments ?? {}
@@ -174,16 +176,22 @@ function itemsOf(data: unknown, track: string[]): Reading {
 }
 
 /** Whether a look found news, and what the run is told about it. A first look only notes where things stand. */
-export function compare(seen: Reading | null, reading: Reading): { outcome: 'baseline' | 'unchanged' | 'changed'; detail: string | null } {
-  if (!seen) return { outcome: 'baseline', detail: standing(reading) }
+export function compare(seen: Reading | null, reading: Reading, only?: 'new'): { outcome: 'baseline' | 'unchanged' | 'changed'; detail: string | null } {
+  if (!seen) return { outcome: 'baseline', detail: standing(reading, only) }
   if (seen.fingerprint === reading.fingerprint) return { outcome: 'unchanged', detail: null }
+  // A watch for new items alone: one that changed or is gone is no news, and the run is told only of the new ones.
+  if (only === 'new' && seen.items && reading.items) {
+    const added = Object.fromEntries(Object.entries(reading.items).filter(([id]) => !(id in seen.items!)))
+    return Object.keys(added).length ? { outcome: 'changed', detail: changes({}, added) } : { outcome: 'unchanged', detail: null }
+  }
   if (seen.items && reading.items) return { outcome: 'changed', detail: changes(seen.items, reading.items) }
   return { outcome: 'changed', detail: reading.count !== undefined ? `${reading.count} items; something among them changed.` : (reading.text ?? null) }
 }
 
 /** Where things stand at a first look, for whoever set the watch up to check it against what they meant. */
-function standing(reading: Reading): string {
+function standing(reading: Reading, only?: 'new'): string {
   if (reading.count === undefined) return 'Watching it as a whole: any change in it starts a run.'
+  if (only === 'new') return `${reading.count} ${reading.count === 1 ? 'item' : 'items'} now. A run starts when there is a new one.`
   return `${reading.count} ${reading.count === 1 ? 'item' : 'items'} now. A run starts when one is new, updated or gone.`
 }
 
@@ -254,7 +262,7 @@ function publicUrl(address: string): URL {
 }
 
 /** Looks a name up, and refuses it when it leads anywhere but the internet; checked at the moment the connection is made. */
-const publicLookup: net.LookupFunction = (hostname, options, callback) =>
+export const publicLookup: net.LookupFunction = (hostname, options, callback) =>
   dns.lookup(hostname, options, (error, address, family) => {
     const found = Array.isArray(address) ? address.map((a) => a.address) : [address]
     if (!error && !found.every(isPublic)) error = new WatchError('Only public web addresses can be watched, not this computer or its network.') as NodeJS.ErrnoException
@@ -262,7 +270,7 @@ const publicLookup: net.LookupFunction = (hostname, options, callback) =>
   })
 
 /** Fetches a public page: no sign-in, a size limit, and every redirect held to the same rules. */
-const getPublic: Get = (address, signal) => {
+export const getPublic: Get = (address, signal) => {
   const hop = (url: URL, hops: number): Promise<Awaited<ReturnType<Get>>> =>
     new Promise((resolve, reject) => {
       const headers = { 'User-Agent': 'Mozilla/5.0 (compatible; OpenKumi/0.1)', Accept: 'text/html,application/json,text/plain,*/*', 'Accept-Encoding': 'identity' }

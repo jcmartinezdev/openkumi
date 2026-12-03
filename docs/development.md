@@ -295,6 +295,9 @@ apps/
       http.ts          the API and the stream of events. No pages
       history.ts       what a model is shown of a long conversation: trimming, and the summary of its older part
       db.ts            SQLite (conversations and messages)
+      mail/            a mailbox over IMAP and SMTP (iCloud Mail, Email) and its tools; finding the servers of an
+                       address (find.ts) in the list of providers (providers.json) and in the copy of
+                       Mozilla's database (ispdb.json, made by scripts/ispdb.mjs)
     superpowers/       the superpowers that ship with OpenKumi
   web/               the interface (React, Vite). Built into the desktop app; nothing serves it
     src/

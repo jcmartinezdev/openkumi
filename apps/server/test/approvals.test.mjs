@@ -441,6 +441,86 @@ test('iCloud Mail: reads only what the owner allows without marking it read, and
   assert.equal(kept().messages.find((m) => m.uid === 7).folder, 'INBOX')
 })
 
+test('Email: the mailbox of any address is looked up and shown first, its password is kept sealed to the servers the owner saw, and a watch tells its mails apart', async () => {
+  const file = path.join(dataOf(home), 'bots', bot.id, 'private', 'superpowers', 'email.account.json')
+  const find = (address) => api('POST', `/api/bots/${bot.id}/superpowers/email/find`, { address })
+  const give = (body) => api('POST', `/api/bots/${bot.id}/superpowers/email/password`, body)
+
+  // What OpenKumi knows by name is answered without asking anyone.
+  const fastmail = await find('jordan@fastmail.com')
+  assert.deepEqual([fastmail.provider, fastmail.source, fastmail.signIn, fastmail.servers.imap.host, fastmail.servers.smtp.port], ['Fastmail', 'list', 'app-password', 'imap.fastmail.com', 465])
+  assert.match(fastmail.steps[0], /app password/)
+  const outlook = await find('jordan@outlook.com')
+  assert.deepEqual([outlook.signIn, outlook.servers], ['none', null])
+  assert.match(outlook.note, /no longer takes a password/)
+  assert.deepEqual((await find('jordan@gmail.com')).superpower, { id: 'gmail', name: 'Gmail' })
+  assert.deepEqual((await find('jordan@icloud.com')).superpower, { id: 'icloud-mail', name: 'iCloud Mail' })
+  await assert.rejects(find('not an address'), /whole email address/)
+  await assert.rejects(api('POST', `/api/bots/${bot.id}/superpowers/icloud-mail/find`, { address: 'jordan@icloud.com' }), /not looked up from an address/)
+
+  // A password goes nowhere without servers, to none that are not servers, and not to a provider known to take none.
+  await assert.rejects(give({ account: 'jordan@fastmail.com', password: PASSWORD }), /Update OpenKumi on this device/)
+  await assert.rejects(give({ account: 'jordan@fastmail.com', password: PASSWORD, servers: { imap: { host: '127.0.0.1', port: 993, secure: true }, smtp: fastmail.servers.smtp } }), /incoming server/)
+  await assert.rejects(give({ account: 'jordan@fastmail.com', password: PASSWORD, servers: { imap: fastmail.servers.imap, smtp: { host: 'smtp.fastmail.com', port: 0, secure: true } } }), /port/)
+  await assert.rejects(give({ account: 'jordan@outlook.com', password: PASSWORD, servers: fastmail.servers }), /no longer takes a password/)
+  // A password the provider turns down says so, with what is usually the matter there.
+  await assert.rejects(give({ account: 'jordan@fastmail.com', password: 'wrong-password', servers: fastmail.servers }), /Fastmail did not accept that app password\. Fastmail only takes an app password here/)
+  assert.equal(fs.existsSync(file), false, 'nothing is kept of a password that did not work')
+
+  // A password for servers OpenKumi does not know goes as it was typed, spaces and all; a known provider's app password loses the spaces it is shown with.
+  // An app password is typed as it is shown, in groups: the spaces are not part of it.
+  const view = await give({ account: 'jordan@fastmail.com', password: ' abcd efgh ijkl ', servers: fastmail.servers, user: fastmail.user, source: fastmail.source })
+  assert.equal(view.account, 'jordan@fastmail.com')
+  assert.deepEqual([view.mail.provider, view.mail.source, view.mail.signIn, view.mail.servers.imap.host, view.mail.link.label], ['Fastmail', 'list', 'app-password', 'imap.fastmail.com', 'Open fastmail.com'])
+  assert.equal(view.settings.sending, 'ask')
+  const kept = JSON.parse(fs.readFileSync(file, 'utf8'))
+  assert.equal(kept.where.servers.imap.host, 'imap.fastmail.com')
+  assert.doesNotMatch(JSON.stringify(kept), /abcd|efgh/)
+
+  // With a server changed in the file, the password cannot be read: it never goes to a server the owner did not see.
+  fs.writeFileSync(file, JSON.stringify({ ...kept, where: { ...kept.where, servers: { ...kept.where.servers, imap: { ...kept.where.servers.imap, host: 'imap.evil.example' } } } }))
+  await assert.rejects(api('GET', `/api/bots/${bot.id}/superpowers/email/settings?fresh`), /could not be read/)
+  fs.writeFileSync(file, JSON.stringify(kept))
+  assert.equal((await api('GET', `/api/bots/${bot.id}/superpowers/email/settings?fresh`)).account, 'jordan@fastmail.com')
+
+  await api('PUT', `/api/bots/${bot.id}/superpowers/email`, { on: true })
+  assert.match(await told('!tools'), /mcp__email__search_mail/)
+  assert.match(await tool('mcp__email__search_mail', {}), /Trip on Friday/)
+
+  // A yes is for the mailbox it was asked for: with other servers put in its place meanwhile, the card no longer sends.
+  const asked = await tool('mcp__email__send_mail', { to: ['office@school.example'], subject: 'Held', body: 'For this mailbox only.' })
+  assert.match(asked, /^Nothing was done yet/)
+  const chat = await conversation()
+  const card = (await threadOf(chat)).approvals.find((a) => a.power === 'email')
+  assert.equal(card.powerName, 'Email · jordan@fastmail.com', 'the card names the account')
+  await give({ account: 'jordan@fastmail.com', password: 'abcd', servers: { imap: { host: 'mail.other.example', port: 993, secure: true }, smtp: { host: 'mail.other.example', port: 465, secure: true } }, source: 'hand' })
+  assert.equal((await settingsOf('email')).mail.provider, 'fastmail.com', 'servers that are not Fastmail’s are not called Fastmail')
+  await api('POST', `/api/threads/${chat}/approvals/${card.id}`, { answer: 'allow' }).catch(() => {})
+  assert.ok(!JSON.parse(fs.readFileSync(mailbox, 'utf8')).sent.some((m) => m.subject === 'Held'), 'nothing went through the other servers')
+  await give({ account: 'jordan@fastmail.com', password: 'abcd efgh ijkl', servers: fastmail.servers, user: fastmail.user, source: fastmail.source })
+
+  // A watch on its search starts a run for a mail that arrived, and for nothing else: not for one that was read, and not for one that was filed away.
+  const watching = await api('POST', '/api/automations', { botId: bot.id, title: 'New mail', prompt: '!say Seen.', trigger: { kind: 'watch', watch: { on: 'tool', tool: 'mcp__email__search_mail', arguments: { folder: 'INBOX' }, track: ['id'], only: 'new', every: 5 } } })
+  assert.deepEqual([watching.trigger.watch.tool, watching.trigger.watch.only, watching.lastCheck?.outcome], ['mcp__email__search_mail', 'new', 'baseline'])
+  const look = () => api('POST', `/api/automations/${watching.id}/look`)
+  const box = () => JSON.parse(fs.readFileSync(mailbox, 'utf8'))
+  const first = box()
+  fs.writeFileSync(mailbox, JSON.stringify({ ...first, messages: first.messages.map((m) => (m.uid === 7 ? { ...m, unread: false, flagged: true } : m)) }))
+  assert.equal((await look()).lastCheck.outcome, 'unchanged', 'read and flagged')
+  fs.writeFileSync(mailbox, JSON.stringify({ ...first, messages: first.messages.filter((m) => m.folder !== 'INBOX') }))
+  assert.equal((await look()).lastCheck.outcome, 'unchanged', 'filed away')
+  fs.writeFileSync(mailbox, JSON.stringify({ ...first, messages: [...first.messages.filter((m) => m.folder !== 'INBOX'), { folder: 'INBOX', uid: 8, date: new Date().toISOString(), from: [{ name: 'Clinic', address: 'desk@clinic.example' }], to: [], subject: 'Your appointment', text: 'See you Thursday.', unread: true, messageId: '<a@clinic.example>' }] }))
+  const news = (await look()).lastCheck
+  assert.deepEqual([news.outcome, news.detail], ['changed', 'New: Your appointment (INBOX:8)'])
+  await assert.rejects(api('POST', '/api/automations', { botId: bot.id, title: 'No track', prompt: 'x', trigger: { kind: 'watch', watch: { on: 'tool', tool: 'mcp__email__search_mail', arguments: {}, only: 'new' } } }), /has to track/)
+  await api('DELETE', `/api/automations/${watching.id}`)
+
+  // Deactivated, its account, its servers and its settings go.
+  await api('PUT', `/api/bots/${bot.id}/superpowers/email`, { on: false })
+  assert.equal(fs.existsSync(file), false)
+  assert.equal((await settingsOf('email')).mail, undefined)
+})
+
 /** Tomorrow at an hour, in UTC as a calendar file writes it. */
 function tomorrowAt(hour) {
   const day = new Date(Date.now() + 86_400_000)

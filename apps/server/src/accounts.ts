@@ -6,6 +6,7 @@
 // tool ever hands it to a bot.
 import fs from 'node:fs'
 import path from 'node:path'
+import type { MailServersAt } from '@openkumi/shared'
 import { privateDir } from './config.ts'
 import * as vault from './vault.ts'
 
@@ -16,11 +17,31 @@ interface Kept {
   active?: boolean
   /** Mails sent without asking, on which day (for the daily limit). */
   sent?: { day: string; count: number }
+  /** A mailbox at any provider: where it is and how it is known there (see Where). */
+  where?: Where
+}
+
+/**
+ * Where a mailbox is, for an account that can be at any provider: its two servers, the name they
+ * know it by, and who runs it. It is kept as it is, but the
+ * password is sealed to it: with a server or a user name changed in the file, the password cannot
+ * be read, so it never goes to a server its owner did not see.
+ */
+export interface Where {
+  servers: MailServersAt
+  user: string
+  /** Who runs the mailbox, as the owner reads it: a provider's name, or the address's domain. */
+  provider: string
+  /** The provider of OpenKumi's list it is at (mail/providers.json), by its id, or '' for any other. */
+  listed: string
+  /** Where the servers were learned (MailFound.source). */
+  source: string
 }
 
 const fileOf = (botId: string, id: string) => path.join(privateDir(botId), 'superpowers', `${id}.account.json`)
 /** What the password is sealed as: one bot's, for one superpower, so it cannot be put in another's place. */
-const about = (botId: string, id: string) => `superpower account:${botId}:${id}`
+const about = (botId: string, id: string, where?: Where) =>
+  `superpower account:${botId}:${id}` + (where ? `:${JSON.stringify([where.servers.imap.host, where.servers.imap.port, where.servers.imap.secure, where.servers.smtp.host, where.servers.smtp.port, where.servers.smtp.secure, where.user])}` : '')
 
 function load(botId: string, id: string): Kept | null {
   try {
@@ -39,14 +60,14 @@ function write(botId: string, id: string, kept: Kept) {
 }
 
 /** Keeps the account and password a bot uses for a superpower, in place of any it had. */
-export function keep(botId: string, id: string, account: string, password: string, active: boolean) {
-  write(botId, id, { account, password: vault.seal(password, about(botId, id)), active, sent: load(botId, id)?.sent })
+export function keep(botId: string, id: string, account: string, password: string, active: boolean, where?: Where) {
+  write(botId, id, { account, password: vault.seal(password, about(botId, id, where)), active, sent: load(botId, id)?.sent, ...(where ? { where } : {}) })
 }
 
 /** Keeps a new secret for the account a bot has (a sign-in that was renewed), everything else about it staying as it is. */
 export function resecret(botId: string, id: string, password: string) {
   const kept = load(botId, id)
-  if (kept) write(botId, id, { ...kept, password: vault.seal(password, about(botId, id)) })
+  if (kept) write(botId, id, { ...kept, password: vault.seal(password, about(botId, id, kept.where)) })
 }
 
 /** The superpower became active with the account that was kept for it. */
@@ -62,11 +83,14 @@ export const accountOf = (botId: string, id: string): string | null => load(botI
 export const pending = (botId: string, id: string) => load(botId, id)?.active === false
 
 /** The account and its password, for OpenKumi to sign in with. Throws when there is none, or it cannot be read. */
-export function credentials(botId: string, id: string): { account: string; password: string } {
+export function credentials(botId: string, id: string): { account: string; password: string; where?: Where } {
   const kept = load(botId, id)
   if (!kept) throw new Error('There is no account for this superpower. The user activates it again, under Superpowers in your settings.')
-  return { account: kept.account, password: vault.open(kept.password, about(botId, id)) }
+  return { account: kept.account, password: vault.open(kept.password, about(botId, id, kept.where)), ...(kept.where ? { where: kept.where } : {}) }
 }
+
+/** Where a bot's mailbox is, for an account that can be at any provider, without opening its password. */
+export const whereOf = (botId: string, id: string): Where | null => load(botId, id)?.where ?? null
 
 /** Forgets a bot's account for a superpower. */
 export function forget(botId: string, id: string) {
@@ -117,11 +141,11 @@ export function resealed(from: string, to: string): { write: () => void; undo: (
   const after = before.map(({ id, kept }) => {
     let password: string
     try {
-      password = vault.open(kept.password, about(from, id))
+      password = vault.open(kept.password, about(from, id, kept.where))
     } catch (e) {
       throw new Error(`The bot’s superpower accounts are sealed to its id, and each has to be opened to seal it to the new one. The one for ${id} could not be: ${(e as Error).message} Or deactivate that superpower first.`)
     }
-    return { id, kept: { ...kept, password: vault.seal(password, about(to, id)) } }
+    return { id, kept: { ...kept, password: vault.seal(password, about(to, id, kept.where)) } }
   })
   return {
     write: () => {

@@ -1,10 +1,12 @@
-// A mailbox over IMAP and SMTP, for iCloud Mail: how a bot reads, sorts and sends its owner's mail.
-// Apple has no other way in to mail, so it signs in with the owner's Apple Account address and an
-// app-specific password. A mailbox keeps one IMAP connection, opened with it and opened again on
-// the next call when it dropped; SMTP is only spoken for the moment a mail is sent. Mails are named
-// by folder and UID, and reading one never marks it as read. The password goes to the two servers
-// and nowhere else: not into an error, not into a log. fakeMailbox stands in for the servers in
-// tests: a JSON file that a test, or another process, can look into.
+// A mailbox over IMAP and SMTP: how a bot reads, sorts and sends its owner's mail, at iCloud Mail
+// and at any provider that lets a mail app in (find.ts finds where its servers are). It signs in
+// with the owner's address and a password, which is one made for this alone wherever the provider
+// has such. A mailbox keeps one IMAP connection, opened with it and opened again on the next call
+// when it dropped; SMTP is only spoken for the moment a mail is sent. Mails are named by folder and
+// UID, and reading one never marks it as read. The password goes to the two servers and nowhere
+// else: not into an error, not into a log, and never over a connection that is not encrypted with
+// the server's own certificate. fakeMailbox stands in for the servers in tests: a JSON file that a
+// test, or another process, can look into.
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import { domainToASCII } from 'node:url'
@@ -28,13 +30,7 @@ export interface MailServers {
   smtp: MailServer
 }
 
-/** iCloud Mail's servers: IMAP over TLS, SMTP with STARTTLS required. */
-export const ICLOUD: MailServers = {
-  imap: { host: 'imap.mail.me.com', port: 993, secure: true },
-  smtp: { host: 'smtp.mail.me.com', port: 587, secure: false },
-}
-
-/** Who signs in, where: the full email address, and for iCloud an app-specific password. */
+/** Who signs in, where: the name the servers know the account by (nearly always the full email address), and its password. */
 export interface MailAccount {
   user: string
   password: string
@@ -44,7 +40,7 @@ export interface MailAccount {
 /** The server turned the address or the password away. */
 export class AuthError extends Error {
   constructor() {
-    super('The Apple Account or app-specific password was not accepted.')
+    super('The mail server did not accept the account or its password.')
     this.name = 'AuthError'
   }
 }
@@ -284,6 +280,9 @@ function smtpTransport(account: MailAccount) {
     requireTLS: !s.secure && !plain,
     ignoreTLS: plain,
     auth: { user: account.user, pass: account.password },
+    // A server that offers no sign-in is not taken for one that took the password, and the certificate is checked whatever the process was started with.
+    forceAuth: true,
+    tls: { rejectUnauthorized: true },
     logger: false,
     debug: false,
     connectionTimeout: 30_000,
@@ -524,6 +523,7 @@ function imapClient(account: MailAccount): ImapFlow {
     // Never sign in over a connection that did not turn to TLS.
     doSTARTTLS: s.secure ? undefined : !plain,
     auth: { user: account.user, pass: account.password },
+    tls: { rejectUnauthorized: true },
     logger: false,
     connectionTimeout: 30_000,
   })
@@ -737,7 +737,18 @@ export async function openMailbox(account: MailAccount): Promise<Mailbox> {
       try {
         await run(async (c) => {
           const sent = await special(c, 'sent')
-          inSent = !!sent && !!(await c.append(sent, kept, ['\\Seen']))
+          if (!sent) return
+          // Some providers keep a copy of what goes out through them: a second one is not added.
+          const lock = await c.getMailboxLock(sent, { readOnly: true })
+          try {
+            const there = await c.search({ header: { 'message-id': messageId } }, { uid: true })
+            if (there && there.length) return void (inSent = true)
+          } catch {
+            // A server that cannot search by that line gets its copy as before.
+          } finally {
+            lock.release()
+          }
+          inSent = !!(await c.append(sent, kept, ['\\Seen']))
         }, false)
       } catch {
         // The mail went out: a copy that could not be kept is told in `inSent`, not thrown.

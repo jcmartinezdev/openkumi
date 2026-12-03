@@ -1,0 +1,45 @@
+{
+  "name": "Email",
+  "categories": [
+    "Productivity",
+    "Work"
+  ],
+  "tagline": "Read, sort and answer the mail of any email account, with your own address.",
+  "summary": "Read the user's mail at their own mail provider (Fastmail, Yahoo, a company's or web host's mail server, any mailbox that lets a mail app in) in the folders they let you read, write mails from their address (sent, asked about or left as drafts, as the user set it), and sort and delete mail as far as they allow it.",
+  "can": [
+    "Find and read your mail, in the folders you choose and as far back as you say",
+    "Write mails from your address: left as drafts, sent once you say yes, or sent to the people you list",
+    "Mark, flag, move and delete mail, as far as you allow it"
+  ],
+  "builtin": {
+    "kind": "mail",
+    "servers": "find"
+  },
+  "password": {
+    "account": "Email address",
+    "placeholder": "you@example.com",
+    "password": "Password",
+    "steps": [],
+    "name": "OpenKumi · {bot} · Mail",
+    "link": {
+      "label": "Read about Email",
+      "url": "https://docs.openkumi.ai/superpowers/#email"
+    },
+    "warning": "",
+    "find": true
+  },
+  "actions": [
+    {
+      "id": "tidy",
+      "name": "Mark read, flag, move to a folder",
+      "about": "",
+      "default": "own"
+    },
+    {
+      "id": "delete",
+      "name": "Delete mail",
+      "about": "Moves it to Trash.",
+      "default": "ask"
+    }
+  ]
+}

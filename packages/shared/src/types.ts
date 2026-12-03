@@ -183,6 +183,61 @@ export interface PasswordSignIn {
   link: { label: string; url: string }
   /** What the owner should know before giving it, such as that it opens more than this superpower uses. */
   warning: string
+  /**
+   * The account can be at any mail provider: the owner gives only its address, and OpenKumi finds
+   * where its servers are and how one signs in there (see MailFound), which replaces `steps`,
+   * `link` and what the password is called. Missing from older servers.
+   */
+  find?: boolean
+}
+
+/** One of a mailbox's two servers. `secure` is encrypted from the start (TLS); without it the connection turns encrypted before anyone signs in (STARTTLS). There is no third way. */
+export interface MailServerAt {
+  host: string
+  port: number
+  secure: boolean
+}
+
+/** Where a mailbox is: the server its mail is read from (IMAP), and the one mail is sent through (SMTP). */
+export interface MailServersAt {
+  imap: MailServerAt
+  smtp: MailServerAt
+}
+
+/**
+ * What OpenKumi found out about the mailbox of an address: who runs it, where its servers are, and
+ * how one signs in there. Shown to the owner before a password is asked for, and kept as how the
+ * account stands once it is signed in.
+ */
+export interface MailFound {
+  /** Who runs the mailbox: a provider's name, or the address's domain. */
+  provider: string
+  /**
+   * Where this was learned: OpenKumi's own list of providers, the name of the server the domain's
+   * mail goes to, the settings the domain itself publishes, Mozilla's database of providers, the
+   * domain's service records, server names that were guessed and answered, the owner's own typing,
+   * or nowhere.
+   */
+  source: 'list' | 'mx' | 'domain' | 'database' | 'dns' | 'guess' | 'hand' | 'none'
+  /** Its servers, when they are known. */
+  servers: MailServersAt | null
+  /** The name to sign in with, which is nearly always the address. */
+  user: string
+  /**
+   * How one signs in: with a password made at the provider for this alone, with the mailbox's own
+   * password, not at all with a password ('none', 'no-imap'), or in a superpower of its own.
+   */
+  signIn: 'app-password' | 'password' | 'none' | 'no-imap' | 'superpower'
+  /** What the password is called there ("App password"). */
+  password: string
+  /** What the owner does to make an app password, a step each, "{name}" standing for the name to give it. */
+  steps: string[]
+  /** Where the owner makes it, or takes it back. */
+  link: { label: string; url: string } | null
+  /** Why it cannot be signed in to here, or which superpower is for it. */
+  note: string
+  /** The superpower that is for this provider, by its id, and what it is called. */
+  superpower: { id: string; name: string } | null
 }
 
 /** One of an account's calendars, and what a bot may do with it. */
@@ -259,6 +314,8 @@ export interface PowerSettingsView {
   account: string | null
   /** Mail: the addresses the account sends from. */
   sendsAs?: { name: string; address: string }[]
+  /** Mail at any provider (PasswordSignIn.find): who runs the mailbox, and the servers it is signed in to. Missing from older servers. */
+  mail?: MailFound
   /**
    * For a service that itself asks its owner before a bot reads what other people sent or made
    * (Google): until when the owner's yes holds, or null when the service asks each time. Missing
@@ -748,7 +805,12 @@ export interface Between {
  * are the items, that field tells them apart, and the others are what counts as an item changing.
  * The run is then told which items are new, updated or gone. Without it, any change counts.
  */
-export type Watch = { every: number; track: string[] } & (
+export type Watch = {
+  every: number
+  track: string[]
+  /** With `track`: a run starts only when an item is new, not when one changed or is gone (new mail, not mail that was filed away). Missing from older servers. */
+  only?: 'new'
+} & (
   /** One of the bot's superpower tools that only reads, called with the same arguments each time. `app` is the service it belongs to, for display. */
   | { on: 'tool'; tool: string; arguments: Record<string, unknown>; app: string }
   /** A public web address, fetched without a sign-in. */

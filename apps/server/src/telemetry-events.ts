@@ -140,6 +140,13 @@ export const EVENTS = {
       on: { is: 'flag', what: 'On or off.' },
     },
   },
+  'mail servers looked up': {
+    when: 'When you give an email address to activate Email, and OpenKumi looks up where its mail servers are. The address, its domain and the servers are not sent.',
+    carries: {
+      how: { is: ['list', 'mx', 'domain', 'database', 'dns', 'guess', 'none'], what: 'Where the answer came from: OpenKumi’s own list of providers, the name of the server the domain’s mail goes to, the domain’s own settings file, Mozilla’s database of providers, the domain’s service records, a guess that answered, or nowhere.' },
+      provider: { is: 'name', what: 'For a provider of OpenKumi’s own list: which one. Left out for any other.' },
+    },
+  },
   'approval asked': {
     when: 'When a bot wants to do something its owner set to “Ask me first”, and a card asks them.',
     carries: { superpower: { is: 'name', what: 'Which superpower of the catalog.' } },

@@ -17,6 +17,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import crypto from 'node:crypto'
 import type { Allowance, Approval, ApprovalAnswer, ApprovalCard, Flag, ServiceQuestion, Thread } from '@openkumi/shared'
+import * as accounts from './accounts.ts'
 import * as agent from './agent.ts'
 import { getBot } from './bots.ts'
 import * as db from './db.ts'
@@ -110,6 +111,12 @@ const named = (power: string, ids: string[]) => {
 }
 
 /** Why the owner is asked: what they set, in their words. */
+/** What a card says it is from: the superpower, and for a mailbox that can be at any provider the account too, so two mailboxes are not mixed up. */
+function cardName(botId: string, power: string): string {
+  const account = accounts.whereOf(botId, power) ? accounts.accountOf(botId, power) : null
+  return account ? `${superpowerName(power)} · ${account}` : superpowerName(power)
+}
+
 const whyOf = (power: string, ids: string[], bot: string) => `${bot} asks because you set ${named(power, ids)} to “Ask me first” in ${superpowerName(power)}.`
 
 /**
@@ -138,7 +145,7 @@ async function carryOut(tool: PlannedTool, args: Record<string, any>, ctx: ToolC
   const card = await plan.card()
   const approval = request(ctx.thread, {
     power: tool.power,
-    powerName: superpowerName(tool.power),
+    powerName: cardName(ctx.bot.id, tool.power),
     tool: tool.name,
     args,
     what: plan.what,
@@ -174,7 +181,7 @@ export async function orAsk(tool: { name: string; power: string }, args: Record<
     const { question } = e
     request(ctx.thread, {
       power: tool.power,
-      powerName: superpowerName(tool.power),
+      powerName: cardName(ctx.bot.id, tool.power),
       tool: tool.name,
       args: e.again ?? args,
       what: e.what,
