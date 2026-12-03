@@ -13,6 +13,7 @@ import { track, whereOf } from './telemetry.ts'
 import * as db from './db.ts'
 import { PAGE_GUIDE, makePage } from './pages.ts'
 import { keepShown, outgoing } from './attachments.ts'
+import { fromBot, nameOf, plain } from './history.ts'
 import * as secrets from './secrets.ts'
 import { put, signIn } from './sign-in.ts'
 import * as automations from './automations.ts'
@@ -103,7 +104,7 @@ const listBotsTool: Tool = {
 }
 
 /** How a message to another bot stands, as the bot that sent it is told. */
-function delivered({ place, held, bot, sent }: ReturnType<typeof agent.messageBot>, replyWanted: boolean): string {
+function delivered({ place, held, bot, sent, userSaid }: ReturnType<typeof agent.messageBot>, replyWanted: boolean): string {
   const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')}`
   const where = held
     ? `Delivered, but ${bot.name} was stopped and what waits for it is held back until the user lets it go on. Tell the user.`
@@ -111,7 +112,8 @@ function delivered({ place, held, bot, sent }: ReturnType<typeof agent.messageBo
       ? `Delivered. ${bot.name} is busy: your message is ${ordinal(place)} in its queue, and it will read it in turn.`
       : `Delivered. ${bot.name} has started on it.`
   const files = sent.length ? ` When it reads the message, ${bot.name} gets its own copy of ${sent.map((file) => file.path).join(', ')} in its files/inbox/.` : ''
-  return `${where}${files} ${replyWanted ? 'Its reply will arrive here as a message from it, which wakes you: end your turn rather than wait.' : `It answers the user in its own conversation, not you.`}`
+  const words = userSaid.length ? ` What the user wrote to you went with it, marked as their own words.` : ''
+  return `${where}${files}${words} ${replyWanted ? 'Its reply will arrive here as a message from it, which wakes you: end your turn rather than wait.' : `It answers the user in its own conversation, not you.`}`
 }
 
 /** Messaging another bot: offered in a bot's own conversation, while the owner has it switched on. Who may be written to when is decided in agent.ts. */
@@ -137,12 +139,19 @@ const messageBotTool: Tool = {
           'Files from your workspace to send with the message, by path, e.g. ["files/report.pdf"]: at most 10, 100 MB together. ' +
           'The bot gets a copy of each in its files/inbox/; yours stay as they are.',
       },
+      user_words: {
+        type: 'boolean',
+        description:
+          'Set it to send along what the user wrote to you in this turn, word for word: OpenKumi adds it from its own record and marks it as theirs, ' +
+          'so the bot has their request as they made it and need not ask them again. For when you pass on something the user asked to be done or ' +
+          'decided. Leave it out when their message holds things that bot has no need to know. Refused in a turn the user wrote nothing in.',
+      },
     },
     ['bot_id', 'message'],
   ),
   run: (a, ctx) => {
     try {
-      return delivered(agent.messageBot(ctx.thread, ctx.bot, a.bot_id, a.message, a.reply_wanted === true, a.files), a.reply_wanted === true)
+      return delivered(agent.messageBot(ctx.thread, ctx.bot, a.bot_id, a.message, a.reply_wanted === true, a.files, a.user_words === true), a.reply_wanted === true)
     } catch (e) {
       if (e instanceof agent.Busy) throw new Error(`${e.message} Try again later, or tell the user.`)
       throw e
@@ -459,7 +468,7 @@ const fileTools: Tool[] = [
 
 const when = (time: number) => new Date(time).toISOString().slice(0, 16).replace('T', ' ')
 const speaker = (data: Extract<ItemData, { type: 'message' }>) =>
-  data.role === 'assistant' ? 'you' : data.source === 'user' ? 'user' : data.source === 'automation' ? 'automation report' : data.source === 'bot' ? `message from ${data.bot?.name ?? 'another bot'}` : 'subagent report'
+  data.role === 'assistant' ? 'you' : data.source === 'user' ? 'user' : data.source === 'automation' ? 'automation report' : data.source === 'bot' ? `message from ${nameOf(data.bot?.name ?? 'another bot')}` : 'subagent report'
 
 /** The bot's own conversation, as far back as it goes: what is no longer in front of the model can be looked up here. */
 const historyTools: Tool[] = [
@@ -474,7 +483,7 @@ const historyTools: Tool[] = [
       const matches = db.searchMessages(ctx.bot.id, String(a.query ?? ''), 20)
       if (!matches.length) return 'Nothing was found. Try fewer or different words.'
       const from = { bot: 'you', user: 'user', subagent: 'subagent report', automation: 'automation report', other: 'another bot' }
-      return matches.map((m) => `[${m.itemId}] ${when(m.createdAt)} UTC, ${m.name ? `message from ${m.name}` : from[m.from]}: ${m.snippet}`).join('\n')
+      return matches.map((m) => `[${m.itemId}] ${when(m.createdAt)} UTC, ${m.name ? `message from ${nameOf(m.name)}` : from[m.from]}: ${m.from === 'other' ? plain(m.snippet) : m.snippet}`).join('\n')
     },
   },
   {
@@ -495,7 +504,7 @@ const historyTools: Tool[] = [
       if (!item || !thread || thread.botId !== ctx.bot.id || thread.parentId) throw new Error(`There is no message with id ${a.id} in your conversation. Use search_history.`)
       const count = (v: unknown) => Math.min(Math.max(Number.isFinite(Number(v)) ? Math.round(Number(v)) : 6, 0), 30)
       return db.messagesAround(thread.id, item.id, count(a.before), count(a.after)).flatMap(({ id, data, createdAt }) =>
-        data.type === 'message' ? [`[${id}] ${when(createdAt)} UTC, ${speaker(data)}:\n${data.text.slice(0, 6000)}`] : [],
+        data.type === 'message' ? [`[${id}] ${when(createdAt)} UTC, ${speaker(data)}:\n${(data.role === 'user' && data.source === 'bot' ? fromBot(data, 6000) : data.text.slice(0, 6000))}`] : [],
       ).join('\n\n')
     },
   },

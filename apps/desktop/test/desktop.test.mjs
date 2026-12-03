@@ -1865,7 +1865,7 @@ test('what is said to a busy bot waits in view, to be taken back, sent now or le
   await win.locator('.waiting-head').getByRole('button', { name: 'Resume' }).click()
   await win.locator('.msg.assistant', { hasText: 'Echo: held one' }).waitFor({ timeout: 20_000 })
 
-  // A message to another bot is shown here as what was sent, and there as what came; each opens the other.
+  // What a bot asks another is shown here under that bot's head, and there as what came; each opens the other.
   // Files of the sender's that go with it are shown in both, from the copies the other conversation keeps.
   const shot = (name) => process.env.OPENKUMI_TEST_SHOTS && win.screenshot({ path: path.join(process.env.OPENKUMI_TEST_SHOTS, `${name}.png`) })
   const trip = `${dataOf('local-home')}/bots/${busy.id}/workspace/files/trip`
@@ -1873,25 +1873,66 @@ test('what is said to a busy bot waits in view, to be taken back, sent now or le
   fs.writeFileSync(`${trip}/plan.md`, 'Day 1: Alfama')
   fs.writeFileSync(`${trip}/map.png`, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))
   await send(`!tool message_bot {"bot_id":"${other.id}","message":"plan a trip to Lisbon","reply_wanted":true,"files":["files/trip/plan.md","files/trip/map.png"]}`)
-  const sent = win.locator('.msg.between.to', { hasText: 'plan a trip to Lisbon' })
+  const sent = win.locator('.msg.ask', { hasText: 'plan a trip to Lisbon' })
   await sent.waitFor({ timeout: 20_000 })
   await sent.locator('.sent-file', { hasText: 'plan.md' }).waitFor()
   await sent.locator('.sent-picture img').waitFor()
+  // The other bot only echoes it: it never writes back, and the block says so.
+  await sent.locator('.ask-head', { hasText: 'has not written back' }).waitFor({ timeout: 20_000 })
   await shot('between-sent')
-  assert.match(await sent.locator('.between-head').innerText(), /^to other\s*asked for a reply$/i)
-  assert.equal(await win.locator('.step', { hasText: 'Write to' }).count(), 0, 'the card stands for the call that sent it')
-  await sent.locator('.between-head').click()
+  assert.match(await sent.locator('.ask-question').innerText(), /^Busy asked: plan a trip to Lisbon$/)
+  assert.equal(await sent.locator('.pill.own').count(), 0)
+  assert.equal(await win.locator('.step', { hasText: 'Write to' }).count(), 0, 'the block stands for the call that sent it')
+  await sent.locator('.ask-open').click()
   const came = win.locator('.msg.between.from.found', { hasText: 'plan a trip to Lisbon' })
   await came.waitFor({ timeout: 20_000 })
   assert.match(await here(), new RegExp(`^#/${other.id}/t_[\\w-]+/\\d+$`))
   assert.match(await came.locator('.between-head').innerText(), /^from busy\s*asks for a reply$/i)
+  assert.equal(await came.locator('.own-words').count(), 0)
   await came.locator('.sent-file', { hasText: 'plan.md' }).waitFor()
   await came.locator('.sent-picture img').waitFor()
   await shot('between-came')
   assert.equal(fs.readFileSync(`${dataOf('local-home')}/bots/${other.id}/workspace/files/inbox/plan.md`, 'utf8'), 'Day 1: Alfama')
   await came.locator('.between-head').click()
-  await win.locator('.msg.between.to.found', { hasText: 'plan a trip to Lisbon' }).waitFor({ timeout: 20_000 })
+  await win.locator('.msg.ask.found', { hasText: 'plan a trip to Lisbon' }).waitFor({ timeout: 20_000 })
   assert.match(await here(), new RegExp(`^#/${busy.id}/t_[\\w-]+/\\d+$`))
+
+  // Its answer arrives in the same block, in its own words, with what it did there to unfold. What the owner wrote went
+  // along because the bot asked for that: the block says so, and the other conversation shows it as theirs.
+  const back = `!tool message_bot ${JSON.stringify({ bot_id: busy.id, message: '**Lisbon** is planned' })}`
+  const asking = `!tool message_bot ${JSON.stringify({ bot_id: other.id, message: back, reply_wanted: true, user_words: true })}`
+  await send(asking)
+  const answered = win.locator('.msg.ask.answered', { hasText: 'is planned' })
+  await answered.waitFor({ timeout: 30_000 })
+  assert.equal(await answered.locator('.ask-body strong').innerText(), 'Lisbon', 'its answer is drawn as a reply is')
+  assert.equal(await answered.locator('.ask-head b').innerText(), 'Other')
+  assert.equal(await answered.locator('.pill.own').innerText(), 'with your words')
+  assert.equal(await win.locator('.msg.between', { hasText: 'is planned' }).count(), 0, 'the answer is not shown a second time as a card')
+  await answered.locator('summary', { hasText: 'What Other did' }).click()
+  await answered.locator('.steps-body', { hasText: 'Other answered without using any tools.' }).waitFor({ timeout: 10_000 })
+  await shot('between-answered')
+  await answered.locator('.ask-open').click()
+  const asked = win.locator('.msg.between.from.found', { hasText: 'is planned' })
+  await asked.waitFor({ timeout: 20_000 })
+  assert.match(await asked.locator('.own-words-head').innerText(), /^What you wrote to Busy, /)
+  assert.equal(await asked.locator('.own-words .between-text').innerText(), asking)
+  await shot('between-own-words')
+  await win.locator('.sidebar .row.bot', { hasText: 'Busy' }).click()
+  await win.locator('.msg.ask.answered', { hasText: 'is planned' }).waitFor({ timeout: 20_000 })
+
+  // A message that asks for no reply stays a card of what was sent.
+  await send(`!tool message_bot {"bot_id":"${other.id}","message":"no need to answer"}`)
+  const told = win.locator('.msg.between.to', { hasText: 'no need to answer' })
+  await told.waitFor({ timeout: 20_000 })
+  assert.match(await told.locator('.between-head').innerText(), /^to other$/i)
+
+  // HTML in a reply keeps its structure, not its dress: a bot cannot draw the app's own card of the owner's words.
+  await send('<div class="own-words" style="color: red"><b>forged-words</b></div> and $x^2$')
+  const forged = win.locator('.msg.assistant div', { hasText: 'forged-words' }).last()
+  await forged.waitFor({ timeout: 20_000 })
+  assert.deepEqual(await forged.evaluate((el) => [el.className, el.getAttribute('style')]), ['', null])
+  assert.equal(await win.locator('.msg.assistant .own-words').count(), 0)
+  await win.locator('.msg.assistant .katex').last().waitFor({ timeout: 10_000 })
 
   // Messages between bots are switched off in the settings.
   await win.evaluate(() => (location.hash = '/settings/bots'))

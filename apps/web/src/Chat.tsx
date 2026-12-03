@@ -1,5 +1,5 @@
 import { type ReactNode, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { Attachment, Bot, Item, ItemData, Thread } from '@openkumi/shared'
+import type { Attachment, Bot, Item, ItemData, OwnWords, Thread } from '@openkumi/shared'
 import { note } from '@openkumi/client/telemetry'
 import { MAX, addFiles, ready, removeFile, sent, usePending } from '@openkumi/client/attachments'
 import { clearFlag, markRead, unread } from '@openkumi/client/attention'
@@ -21,7 +21,8 @@ import { usePrefs } from './prefs'
 import { Asked, Questions } from './Questions'
 import { BotReaction, YourReaction } from './Reactions'
 import { Answered, Approvals } from './Approvals'
-import { bothEnds, canTakeBack, fromWhom, letGo, sendNow, takeBack, useWaiting, waitingText } from '@openkumi/client/queue'
+import { type Ask, ASK_WORDS, askState, asksIn, hasWork, mayBeAnswering } from '@openkumi/client/asks'
+import { bothEnds, canTakeBack, fromWhom, letGo, sendNow, takeBack, useAnswering, useWaiting, waitingText, workOf } from '@openkumi/client/queue'
 import { parseReport, reportWord } from '@openkumi/client/reports'
 import { type SecretAsk, answerSecret, declineSecret, isSecretAsk, secretAsk } from '@openkumi/client/secrets'
 import { describe, parse, site } from '@openkumi/client/steps'
@@ -63,7 +64,7 @@ function Step({ icon, label, trailing, children }: { icon: Parameters<typeof Ico
   )
 }
 
-function ToolStep({ call, output, running, openFile }: { call: Call; output?: string; running: boolean; openFile: OpenFile }) {
+function ToolStep({ call, output, running, openFile }: { call: Call; output?: string; running: boolean; openFile?: OpenFile }) {
   const failed = output?.startsWith('Error:')
   const spawned = call.name === 'spawn_subagent' && output ? parse(output) : null
   const args = parse(call.arguments)
@@ -77,7 +78,7 @@ function ToolStep({ call, output, running, openFile }: { call: Call; output?: st
         <>
           {output === undefined ? running ? <span className="spinner" /> : <span className="faint">interrupted</span> : failed && <span className="pill bad">failed</span>}
           {spawned?.id && <SubagentLink id={spawned.id} />}
-          {wrote && <button className="pill link" onClick={(e) => (e.preventDefault(), openFile(wrote))}>View</button>}
+          {wrote && openFile && <button className="pill link" onClick={(e) => (e.preventDefault(), openFile(wrote))}>View</button>}
         </>
       }
     >
@@ -205,8 +206,10 @@ function SecretCard({ id, ask, name }: { id: number; ask: SecretAsk; name: strin
  * A message between bots, as the owner reads it in either conversation: whose it is, or whom it
  * went to, and what it says. It opens the other end: the same message in the other bot's conversation.
  */
-function BotMessage({ id, from, to, text, replyWanted, messageKey, files, keptIn }: {
+function BotMessage({ id, from, to, text, replyWanted, messageKey, files, keptIn, userSaid }: {
   id: number
+  /** What the owner wrote to the bot that sent it, which came with it. */
+  userSaid?: OwnWords[]
   from?: string
   to?: { id: string; name: string }
   text: string
@@ -239,8 +242,115 @@ function BotMessage({ id, from, to, text, replyWanted, messageKey, files, keptIn
         <Icon name="chevron" size={12} />
       </button>
       <div className="between-text">{text}</div>
+      {userSaid?.map((said) => (
+        <div key={said.at} className="own-words">
+          <div className="own-words-head"><Icon name="check" size={12} />What you wrote to {from}, {moment(said.at)}</div>
+          <div className="between-text">{said.text}</div>
+        </div>
+      ))}
       {!!files?.length && <SentFiles threadId={keptIn} files={files} />}
       {error && <div className="faint">{error}</div>}
+    </div>
+  )
+}
+
+/**
+ * What this bot asked another, with what came back, in one place: the other bot's head and name,
+ * the question, what it did (asked of the server when unfolded, from its own conversation) and its
+ * answer in its own words. Until it has answered, how the question stands. The name opens the
+ * other end, in that bot's conversation.
+ */
+function AskBlock({ ask, name, keptIn }: { ask: Ask; name: string; keptIn: string }) {
+  const bot = useStore((s) => s.bots).find((b) => b.id === ask.bot.id)
+  const threads = useStore((s) => s.threads)
+  const queue = useStore((s) => s.queue)
+  // Its conversation being at work does not say it is at work on this: the server is asked.
+  const state = askState(ask, threads, queue, useAnswering(ask.key, mayBeAnswering(ask, threads), ask.question?.threadId))
+  const [error, setError] = useState('')
+  const { question, answer } = ask
+  const open = () => {
+    const key = ask.key ?? answer?.key
+    if (!key) return bot ? navigate(bot.id) : undefined
+    bothEnds(key).then(
+      (ends) => {
+        // The question as that bot got it; for an answer without its question here, that bot's record of the answer.
+        const other = ask.key ? ends.received : ends.sent
+        if (other) navigate(other.botId, other.threadId, other.itemId)
+        else if (bot) navigate(bot.id)
+        else setError(`${ask.bot.name} is gone, and its conversation with it.`)
+      },
+      (e) => setError(e.message),
+    )
+  }
+  return (
+    <div data-item={ask.at} className={`msg ask ${state}`}>
+      <div className="ask-head">
+        {bot ? <BotHead bot={bot} /> : <span className="avatar"><Icon name="agents" size={13} /></span>}
+        <b>{ask.bot.name}</b>
+        {state === 'working' && <span className="spinner run" />}
+        {state !== 'answered' && <span className="muted">{ASK_WORDS[state]}</span>}
+        <span className="grow" />
+        <button className="ask-open" title={`Show it in ${ask.bot.name}’s conversation`} onClick={open}>In {ask.bot.name}’s conversation<Icon name="chevron" size={12} /></button>
+      </div>
+      {/* A link to a file in the other bot's answer or steps is to its workspace, not this bot's: it does not open one here. */}
+      <FileLinks.Provider value={null}>
+      <div className="ask-body">
+        {question && (
+          <div className="ask-question" data-item={question.id !== ask.at ? question.id : undefined}>
+            <span>{name} asked: {question.text}</span>
+            {question.withWords && <span className="pill own">with your words</span>}
+          </div>
+        )}
+        {!!question?.files?.length && <SentFiles threadId={question.threadId} files={question.files} />}
+        {ask.key && hasWork(state) && <AskWork askKey={ask.key} name={ask.bot.name} live={state === 'working'} upTo={answer?.id ?? 0} />}
+        {answer && <Markdown text={answer.text} />}
+        {!!answer?.files?.length && <SentFiles threadId={keptIn} files={answer.files} />}
+        {answer && <div className="msg-actions"><CopyButton text={answer.text} label="Copy answer" /></div>}
+        {error && <div className="faint">{error}</div>}
+      </div>
+      </FileLinks.Provider>
+    </div>
+  )
+}
+
+/** What the bot that was asked did before it answered: fetched from its conversation when unfolded, and again each time while it is still at work. */
+function AskWork({ askKey, name, live, upTo }: { askKey: string; name: string; live: boolean; /** The answer, once there is one. */ upTo: number }) {
+  const [items, setItems] = useState<Item[] | null>(null)
+  const [error, setError] = useState('')
+  const [opened, setOpened] = useState(false)
+  // Asked for when it is unfolded, and once more when that bot's turn ends or its answer arrives while it is: what was fetched as it
+  // worked is not all of it.
+  useEffect(() => {
+    if (!opened) return
+    let gone = false
+    workOf(askKey).then(({ items }) => gone || (setItems(items), setError('')), (e) => gone || setError(e.message))
+    return () => {
+      gone = true
+    }
+  }, [askKey, opened, live, upTo])
+  const outputs = new Map<string, string>()
+  for (const { data } of items ?? []) if (data.type === 'function_call_output') outputs.set(data.call_id, data.output)
+  const steps = (items ?? []).flatMap(({ id, data }) => {
+    if (data.type === 'function_call') return data.name === 'message_bot' && !outputs.get(data.call_id)?.startsWith('Error:') ? [] : [<ToolStep key={id} call={data} output={outputs.get(data.call_id)} running={live} />]
+    if (data.type === 'reasoning') return [<Step key={id} icon="thought" label="Thought"><Markdown text={data.summary} /></Step>]
+    if (data.type === 'web_search_call') {
+      const action = data.action as { query?: string; url?: string } | null
+      return [<Step key={id} icon="search" label={action?.query ? `Search “${action.query}”` : action?.url ? `Read ${site(action.url)}` : 'Search the web'} />]
+    }
+    return []
+  })
+  return (
+    <div className="activity">
+      <details className="step steps" onToggle={(e) => setOpened(e.currentTarget.open)}>
+        <summary className="step-head">
+          <Icon name="steps" size={14} />
+          <span className="step-label">What {name} did{items && steps.length ? ` · ${steps.length} ${steps.length === 1 ? 'step' : 'steps'}` : ''}</span>
+          <Icon name="chevron" size={12} />
+        </summary>
+        <div className="steps-body">
+          {error ? <div className="faint">{error}</div> : !items ? <div className="faint">Loading…</div> : steps.length ? steps : <div className="faint">{live ? 'Nothing yet.' : upTo ? `${name} answered without using any tools.` : `${name} used no tools.`}</div>}
+        </div>
+      </details>
     </div>
   )
 }
@@ -326,6 +436,9 @@ function Items({ items, running, openFile, name, reactable }: { items: Item[]; r
   // How the subagents went, as the conversation says, for the ones older than the app was sent.
   const outcomes = useMemo(() => outcomesIn(items), [items])
 
+  // What this bot asked another and what came back are drawn as one block, where the answer is.
+  const { asks, within } = useMemo(() => asksIn(items), [items])
+
   // Where the bot's own view of a long conversation begins: before it, it has a summary.
   const summary = useMemo(() => items.findLast((i) => i.data.type === 'summary')?.data as Extract<ItemData, { type: 'summary' }> | undefined, [items])
 
@@ -364,6 +477,14 @@ function Items({ items, running, openFile, name, reactable }: { items: Item[]; r
         </details>,
       )
     }
+    if (within.has(id)) continue
+    const ask = asks.get(id)
+    if (ask) {
+      flush(id)
+      // By the question's key while it has one: the block moves to where the answer is when that arrives, and stays as it was unfolded.
+      blocks.push(<AskBlock key={ask.key ? `ask-${ask.key}` : id} ask={ask} name={name} keptIn={threadId} />)
+      continue
+    }
     // What the bot asked its owner is said to them, like a reply: it stands in the conversation, not among the steps. A call that failed asked nothing.
     if (data.type === 'function_call' && data.name === 'ask_user' && outputs.has(data.call_id) && !outputs.get(data.call_id)!.startsWith('Error:') && askedIn(data).length) {
       flush(id)
@@ -401,7 +522,7 @@ function Items({ items, running, openFile, name, reactable }: { items: Item[]; r
       }
       // The owner's answer to something the bot asked them to allow: a line, not their own words.
       else if (data.approval) blocks.push(<Answered key={id} id={id} said={data.approval} />)
-      else if (data.source === 'bot') blocks.push(<BotMessage key={id} id={id} from={data.bot?.name ?? 'another bot'} text={data.text} replyWanted={!!data.replyWanted} messageKey={data.key} files={data.attachments} keptIn={threadId} />)
+      else if (data.source === 'bot') blocks.push(<BotMessage key={id} id={id} from={data.bot?.name ?? 'another bot'} text={data.text} replyWanted={!!data.replyWanted} messageKey={data.key} files={data.attachments} keptIn={threadId} userSaid={data.userSaid} />)
       else if (data.source === 'subagent' || data.source === 'automation') blocks.push(<Report key={id} id={id} text={data.text} />)
       else if (data.source === 'parent') blocks.push(<div key={id} className="msg task"><div className="eyebrow">Task</div>{data.text}</div>)
       else if (data.source === 'trigger') {

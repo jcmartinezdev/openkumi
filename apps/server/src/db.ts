@@ -678,6 +678,17 @@ export function itemsWithKey(key: string): Item[] {
   return db.prepare(`SELECT * FROM items WHERE json_extract(data, '$.key') = ? ORDER BY id`).all(key).map(toItem)
 }
 
+/** The message that answers the one with this key: what the bot that was asked wrote back, as the asker got it. */
+export function answerTo(key: string): Item | undefined {
+  const r = db.prepare(`SELECT * FROM items WHERE json_extract(data, '$.answers') = ? ORDER BY id LIMIT 1`).get(key)
+  return r && toItem(r)
+}
+
+/** The items of a thread after one of them, up to another (or to `limit` of them), oldest first. */
+export function itemsBetween(threadId: string, after: number, before: number | undefined, limit: number): Item[] {
+  return db.prepare('SELECT * FROM items WHERE thread_id = ? AND id > ? AND id < ? ORDER BY id LIMIT ?').all(threadId, after, before ?? Number.MAX_SAFE_INTEGER, limit).map(toItem)
+}
+
 // ---- messages waiting for a bot (when each goes in is decided in agent.ts)
 
 function toQueued(r: any): Queued {
