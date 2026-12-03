@@ -10,7 +10,7 @@ import { BotHead } from './Mascot'
 import { getPrefs, setPrefs, usePrefs } from './prefs'
 import { mac, withCommand } from './shortcuts'
 import { Switcher } from './Switcher'
-import { UpdateArrow } from './Updates'
+import { UpdateArrow, useLookingAtServers } from './Updates'
 
 export function StatusDot({ thread }: { thread: Thread }) {
   if (thread.status === 'running') return <span className="spinner" aria-label="Working" />
@@ -172,18 +172,14 @@ export function Sidebar({ bot, thread, automationsOpen, usageOpen, openModal, op
   const mainBotId = useStore((s) => s.bots[0]?.id)
   const { hiddenOpen } = usePrefs()
   const threads = useStore((s) => s.threads)
-  const providers = useStore((s) => s.providers)
   const browsers = useStore((s) => s.browsers)
   const queue = useStore((s) => s.queue)
-  const automationCount = useStore((s) => s.automations.filter((a) => a.enabled).length)
-  const runsGoing = threads.some((t) => t.kind === 'automation' && t.status === 'running')
   const root = thread && rootOf(threads, thread)
   // A subagent may run as another bot; the conversation it belongs to decides which bot is current.
   const currentBotId = root?.botId ?? bot?.id
-  const connected = providers.some((p) => p.connected)
-  // Said in full where the line of icons only shows a number, or a ring turning.
-  const automationsLabel = runsGoing ? 'Automations: one is running' : automationCount ? `Automations: ${automationCount} on` : 'Automations'
   const failed = (e: Error) => alert(e.message)
+  // Here, not in the arrow: the settings show an arrow of their own while this one stays put underneath.
+  useLookingAtServers()
 
   // A hidden bot opened from anywhere else (the search, a notification, another bot's answer), or
   // hidden while it is open, unfolds Hidden: its row stays in sight.
@@ -379,39 +375,44 @@ export function Sidebar({ bot, thread, automationsOpen, usageOpen, openModal, op
           close={closeMenu}
         />
       )}
-      {/* The places that are not a bot's, as icons on one line, and the arrow once something has a newer version. */}
-      <div className="side-foot">
-        <a
-          className={`side-link ${automationsOpen ? 'on' : ''}`}
-          href="#/automations"
-          aria-current={automationsOpen ? 'page' : undefined}
-          aria-label={automationsLabel}
-          title={automationsLabel}
-          onClick={close}
-        >
-          <span className="side-icon">
-            <Icon name="clock" />
-            {runsGoing && <span className="side-spin" aria-hidden />}
-          </span>
-          {automationCount > 0 && <span className="time">{automationCount}</span>}
-        </a>
-        <a className={`side-link ${usageOpen ? 'on' : ''}`} href={USAGE_ADDRESS} aria-current={usageOpen ? 'page' : undefined} aria-label="Usage" title="Usage" onClick={close}>
-          <Icon name="chart" />
-        </a>
-        <button
-          className="side-link"
-          aria-label={connected ? 'Settings' : 'Settings: connect a model'}
-          title={connected ? 'Settings' : 'Settings: connect a model'}
-          onClick={() => (close(), openSettings(connected ? 'general' : 'providers'))}
-        >
-          <span className="side-icon">
-            <Icon name="sliders" />
-            {!connected && <span className="side-dot warn" />}
-          </span>
-        </button>
-        <span className="grow" />
-        <UpdateArrow open={() => openModal({ kind: 'updates' })} />
-      </div>
+      <SidebarFoot place={automationsOpen ? 'automations' : usageOpen ? 'usage' : undefined} openUpdates={() => openModal({ kind: 'updates' })} close={close} />
     </nav>
+  )
+}
+
+/**
+ * The places that are not a bot's, as icons on one line, and the arrow once something has a newer
+ * version. At the foot of the sidebar, and of the settings' sections so it stays where it was.
+ */
+export function SidebarFoot({ place, openUpdates, close }: { place?: 'automations' | 'usage' | 'settings'; openUpdates: () => void; close?: () => void }) {
+  const automationCount = useStore((s) => s.automations.filter((a) => a.enabled).length)
+  const runsGoing = useStore((s) => s.threads.some((t) => t.kind === 'automation' && t.status === 'running'))
+  const connected = useStore((s) => s.providers.some((p) => p.connected))
+  // Said in full where the line of icons only shows a number, or a ring turning.
+  const automationsLabel = runsGoing ? 'Automations: one is running' : automationCount ? `Automations: ${automationCount} on` : 'Automations'
+  const settingsLabel = connected ? 'Settings' : 'Settings: connect a model'
+  const at = (here: typeof place) => (place === here ? { className: 'side-link on', 'aria-current': 'page' as const } : { className: 'side-link' })
+  return (
+    <div className="side-foot">
+      <a {...at('automations')} href="#/automations" aria-label={automationsLabel} title={automationsLabel} onClick={close}>
+        <span className="side-icon">
+          <Icon name="clock" />
+          {runsGoing && <span className="side-spin" aria-hidden />}
+        </span>
+        {automationCount > 0 && <span className="time">{automationCount}</span>}
+      </a>
+      <a {...at('usage')} href={USAGE_ADDRESS} aria-label="Usage" title="Usage" onClick={close}>
+        <Icon name="chart" />
+      </a>
+      {/* In the settings already, it stays on the page that is open, unless a model is still to be connected. */}
+      <button {...at('settings')} aria-label={settingsLabel} title={settingsLabel} onClick={() => (place !== 'settings' || !connected) && (close?.(), openSettings(connected ? 'general' : 'providers'))}>
+        <span className="side-icon">
+          <Icon name="sliders" />
+          {!connected && <span className="side-dot warn" />}
+        </span>
+      </button>
+      <span className="grow" />
+      <UpdateArrow open={openUpdates} />
+    </div>
   )
 }

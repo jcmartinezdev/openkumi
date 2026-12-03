@@ -1189,7 +1189,9 @@ button.link:hover:not(:disabled) { background: none; text-decoration-color: curr
 /* ---- settings: a full-window view, sections on the left, one page of settings on the right */
 
 .set-view { position: fixed; inset: 0; z-index: 15; display: flex; background: var(--bg); padding-top: env(safe-area-inset-top); animation: fade 0.12s; }
-.set-nav { width: 240px; flex: none; display: flex; flex-direction: column; gap: 16px; padding: 10px 8px; overflow-y: auto; background: var(--side); border-right: 1px solid var(--border); }
+.set-nav { width: 240px; flex: none; display: flex; flex-direction: column; background: var(--side); border-right: 1px solid var(--border); }
+/* The sections scroll; the sidebar's line of icons stays at the foot (SidebarFoot). */
+.set-nav-list { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 16px; padding: 10px 8px; overflow-y: auto; }
 .set-search { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border-radius: 7px; color: var(--muted); flex: none; }
 .set-search:hover, .set-search:focus-within { background: var(--hover); }
 .set-search input { height: 100%; padding: 0; border: none; font-size: 13px; }
@@ -1639,7 +1641,11 @@ label.updates-pick { cursor: pointer; }
   .heading .faint { display: none; }
 
   /* The settings keep their sections in view as a strip of icons. */
-  .set-nav { width: 56px; gap: 8px; }
+  .set-nav { width: 56px; }
+  .set-nav-list { gap: 8px; }
+  /* The sidebar's icons go one under the other, the number of automations left to their label. */
+  .set-nav .side-foot { flex-direction: column; }
+  .set-nav .side-foot .time { display: none; }
   .set-search, .set-nav-group h3, .set-nav-item span { display: none; }
   /* Just the person's mark; the list opens beside the strip. */
   .set-nav .switcher-current { justify-content: center; min-height: 40px; padding: 0; border-color: transparent; background: none; }
@@ -1728,7 +1734,7 @@ button.icon.calling, button.icon.calling:hover:not(:disabled) { background: colo
 html[data-platform='darwin'] :is(.side-head, .parts > header, .set-head, .gate-bar) { -webkit-app-region: drag; }
 html[data-platform='darwin'] :is(.side-head, .parts > header, .set-head) :is(button, a, input, select, [role='button']) { -webkit-app-region: no-drag; }
 html[data-inset] .side-head { padding-left: 86px; }
-html[data-inset] .set-nav { padding-top: 48px; }
+html[data-inset] .set-nav-list { padding-top: 48px; }
 html[data-inset] .set-nav::before { content: ''; position: fixed; top: 0; left: 0; width: 240px; height: 44px; -webkit-app-region: drag; }
 @media (max-width: 760px) {
   /* The sidebar is a drawer here, so the bar of the chat is what sits under the window's buttons. */

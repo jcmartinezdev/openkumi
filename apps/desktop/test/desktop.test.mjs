@@ -3721,6 +3721,16 @@ test('usage: what the bots’ models used by provider, model and bot, what it wo
   await win.locator('.usage-table th', { hasText: 'Hour' }).waitFor()
   await shot('usage-table')
 
+  // The settings keep the sidebar's line of icons where it was, Settings lit; Usage there goes back.
+  await win.locator('.sidebar .side-foot').getByRole('button', { name: 'Settings' }).click()
+  const foot = win.locator('.set-nav .side-foot')
+  await foot.waitFor()
+  assert.equal(await foot.locator('[aria-current="page"]').getAttribute('aria-label'), 'Settings')
+  assert.equal((await foot.boundingBox()).y, (await win.locator('.sidebar .side-foot').boundingBox()).y)
+  await foot.getByRole('link', { name: 'Usage' }).click()
+  await win.locator('.set-view').waitFor({ state: 'detached' })
+  assert.equal(await win.locator('.sidebar a[aria-current="page"]').getAttribute('aria-label'), 'Usage')
+
   await app.close()
   await until(async () => !(await up(LOCAL_PORT)), 15_000)
 })
