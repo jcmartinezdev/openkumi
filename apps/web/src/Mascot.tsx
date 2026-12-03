@@ -2,7 +2,7 @@
 // conversation and on the bot's page; its head, holding up the sign, stands for the bot in lists.
 import { type CSSProperties, useId, useMemo } from 'react'
 import type { Bot, Look } from '@openkumi/shared'
-import { HEAD_SIGN, UNDECIDED, drawMascot, signColors } from '@openkumi/client/mascot'
+import { HEAD_SIGN, JELLY_TOP, UNDECIDED, VIEWS, drawMascot, signColors } from '@openkumi/client/mascot'
 
 interface MascotProps {
   look: Look
@@ -34,6 +34,25 @@ export function BotHead({ bot, sign = true, className = '' }: { bot: Pick<Bot, '
     <span className={`avatar head ${className}`} style={sign ? lifted : undefined}>
       <Mascot look={bot.look} emoji={bot.emoji} crop="head" />
       {sign && <HeadSign look={bot.look ?? UNDECIDED} emoji={bot.emoji} />}
+    </span>
+  )
+}
+
+/**
+ * A bot's head beside a line of words, such as its name above its automations. A `BotHead`'s box is
+ * the square around ears and hat, with the sign hanging below it, so words centred on it sit above
+ * the bot. This box runs from the top of the jelly to the foot of the sign instead, the same for
+ * every look, so the words line up with the bot; ears and hats rise above it. As on the iPhone.
+ */
+export function FaceHead({ bot, size }: { bot: Pick<Bot, 'look' | 'emoji'>; size: number }) {
+  const { bottom, lift } = HEAD_SIGN
+  const top = ((JELLY_TOP - VIEWS.head.y) / VIEWS.head.height - lift) * size
+  const foot = (1 - bottom - lift) * size
+  return (
+    <span className="face-head" style={{ width: size, height: foot - top }}>
+      <span style={{ width: size, height: size, marginTop: -top }}>
+        <BotHead bot={bot} />
+      </span>
     </span>
   )
 }

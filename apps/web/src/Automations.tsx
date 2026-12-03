@@ -15,7 +15,7 @@ import { Icon } from './Icon'
 import { Page, Pick, Row, Section, Switch } from './settingsUi'
 import { api, openAutomations, useStore, useSuperpowers } from './store'
 import { setPrefs, usePrefs } from './prefs'
-import { BotHead } from './Mascot'
+import { BotHead, FaceHead } from './Mascot'
 import { ModelPicker } from './ModelPicker'
 
 export function Automations({ path, openNav }: { path: string[]; openNav: () => void }) {
@@ -76,7 +76,7 @@ function AutomationList() {
             <div className="automations-bot-head">
               <button className="automations-fold" aria-expanded={!folded} title={folded ? `Show ${name}’s automations` : `Fold ${name}’s automations away`} onClick={() => fold(botId)}>
                 <Icon name="chevron" size={12} />
-                {bot ? <BotHead bot={bot} /> : <span className="avatar">🤖</span>}
+                {bot ? <FaceHead bot={bot} size={30} /> : <span className="avatar">🤖</span>}
                 <h2>{name}</h2>
               </button>
               <span className="faint grow">{botCount(own)}{folded && next && ` · next ${moment(next.nextRunAt!)}`}</span>
