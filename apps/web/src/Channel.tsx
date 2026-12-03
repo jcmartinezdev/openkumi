@@ -308,9 +308,6 @@ function Composer({ channel, me, people, setError }: { channel: Channel; me: str
   }
 
   const uploading = sharing.some((s) => !s.file && !s.error)
-  // What is being shared now, for a send that failed to know whether anything new was added meanwhile.
-  const sharingNow = useRef(sharing)
-  sharingNow.current = sharing
   const ready = sharing.filter((s) => s.file).map((s) => s.file!)
   const send = async (value = text) => {
     const words = value.trim()
@@ -325,13 +322,11 @@ function Composer({ channel, me, people, setError }: { channel: Channel; me: str
       setError('')
     } catch (e: any) {
       setError(e.message)
-      // Put back whole, only if nothing new was written or added meanwhile.
-      const now = drafts.get(channel.id)
-      if (!now?.text && !now?.mentions.length && !sharingNow.current.length) {
-        setText(value)
-        setMentions(naming)
-        setSharing(wasSharing)
-      }
+      // Put back in front of whatever was written or added since, so neither is lost.
+      const now = drafts.get(channel.id)?.text ?? ''
+      setText(now ? `${value}\n\n${now}` : value)
+      setMentions((later) => [...naming, ...later.filter((m) => !naming.some((n) => JSON.stringify(n) === JSON.stringify(m)))])
+      setSharing((later) => [...wasSharing, ...later])
     }
   }
 

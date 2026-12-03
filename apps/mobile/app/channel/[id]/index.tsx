@@ -107,9 +107,6 @@ export default function ChannelScreen() {
   const [sheet, setSheet] = useState(false)
   const [shown, setShown] = useState<ChannelFile | null>(null)
   const [busy, setBusy] = useState(false)
-  // The composer as it is now, for a send that failed to know whether anything new was written meanwhile.
-  const composer = useRef({ text, mentions, going })
-  composer.current = { text, mentions, going }
 
   // Read while it is in front: the server is told how far, so the mark goes on every device.
   const inFront = useInFront()
@@ -241,7 +238,8 @@ export default function ChannelScreen() {
     if ((!message && !files.length) || uploading || !connected) return
     setSending(true)
     setError('')
-    // Taken out of the composer at once, so whatever is typed while it goes stays; put back whole only if it fails and nothing new was written.
+    // Taken out of the composer at once, so whatever is typed while it goes stays. If it fails, it is put back in front of
+    // whatever was written since, so neither is lost.
     const naming = keptMentions(channel, message, mentions, people)
     const wasGoing = going
     setText('')
@@ -252,12 +250,9 @@ export default function ChannelScreen() {
       void list.current?.scrollToEnd({ animated: true })
     } catch (e) {
       setError((e as Error).message)
-      const now = composer.current
-      if (!now.text && !now.mentions.length && !now.going.length) {
-        setText(text)
-        setMentions(naming)
-        setGoing(wasGoing)
-      }
+      setText((now) => (now ? `${text}\n\n${now}` : text))
+      setMentions((now) => [...naming, ...now.filter((m) => !naming.some((n) => JSON.stringify(n) === JSON.stringify(m)))])
+      setGoing((now) => [...wasGoing, ...now])
     }
     setSending(false)
   }
