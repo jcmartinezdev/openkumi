@@ -24,6 +24,8 @@ export interface Prefs {
   foldedBots: string[]
   /** The bots hidden from the sidebar are showing under Hidden, at its foot, rather than folded away. */
   hiddenOpen: boolean
+  /** Whether the archived channels are unfolded at the foot of the sidebar, on this device. */
+  archivedOpen: boolean
 }
 
 export const PREF_DEFAULTS: Prefs = {
@@ -39,6 +41,7 @@ export const PREF_DEFAULTS: Prefs = {
   favoriteModels: [],
   foldedBots: [],
   hiddenOpen: false,
+  archivedOpen: false,
 }
 
 const KEY = 'openkumi.prefs'

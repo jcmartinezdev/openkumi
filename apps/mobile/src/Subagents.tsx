@@ -66,6 +66,8 @@ function Row({ t, theme, now, end, open, stop }: { t: Thread; theme: Theme; now:
     >
       <Mark state={state} theme={theme} />
       {t.kind === 'automation' && <Glyph name="clock" size={13} color={theme.muted} />}
+      {/* Work asked of the bot in a channel. */}
+      {t.kind === 'channel' && <Text style={{ color: theme.muted, fontSize: 13, fontWeight: '700' }}>#</Text>}
       <Text style={[styles.rowTitle, { color: state === 'done' || state === 'stopped' ? theme.muted : theme.text }]} numberOfLines={1}>{t.title}</Text>
       <Text style={[styles.rowEnd, { color: at ? theme.runText : state === 'failed' ? theme.err : theme.muted }]}>{at ? elapsed(t, now) : (end ?? STATE_WORD[state])}</Text>
       <Glyph name="chevron" size={14} color={theme.faint} />

@@ -1,20 +1,22 @@
 // What the bots have for their owner, shown outside the window by the app behind it: how many of
 // them want the owner, as a count on the app's icon, and a notification for each bot that needs
-// them or has something to be read now (see @openkumi/client/attention). The app shows a
+// them or has something to be read now (see @openkumi/client/attention). A channel where someone
+// mentions its person counts and is notified the same way (@openkumi/client/channels). The app shows a
 // notification only while the window is not in front, and takes it back when the bot no longer waits.
 import { attentionOf, noticeOf, wantsOwner } from '@openkumi/client/attention'
 import { botById, hiddenIds } from '@openkumi/client/bots'
+import { channelNotices } from '@openkumi/client/channels'
 import type { Notice } from '@openkumi/shared/desktop'
 import { desktop } from './desktop'
 import { getPrefs, onPrefs } from './prefs'
-import { type State, navigate, onState, stateNow } from './store'
+import { type State, navigate, onState, openChannel, stateNow } from './store'
 
 /** What the marks were last read from, and what the app was last told: most changes to the state change neither. */
 let read: unknown[] = []
 let told = ''
 
 function tell(state: State) {
-  const from = [state.loaded, state.bots, state.threads, state.browsers, state.queue, state.settings.hiddenBots, getPrefs().notifications]
+  const from = [state.loaded, state.bots, state.threads, state.browsers, state.queue, state.settings.hiddenBots, getPrefs().notifications, state.channels, state.people]
   if (from.every((part, i) => part === read[i])) return
   read = from
   let count = 0
@@ -27,6 +29,10 @@ function tell(state: State) {
     const notice = getPrefs().notifications ? noticeOf(bot, attention) : null
     if (notice) notices.push({ id: bot.id, ...notice })
   }
+  // A channel whose unread messages name its person counts too, with a notification of its own: only for a mention.
+  const mentions = state.loaded ? channelNotices(state.channels, state.about?.person ?? '', state.people) : []
+  count += mentions.length
+  if (getPrefs().notifications) notices.push(...mentions)
   const next = JSON.stringify([count, notices])
   if (next === told) return
   told = next
@@ -52,6 +58,8 @@ export function watchAttention() {
   onPrefs(later)
   later()
   desktop.onNotice?.((id) => {
+    // A mention in a channel opens the channel.
+    if (id.startsWith('channel:')) return openChannel(id.slice('channel:'.length))
     // Its id may have changed since the notification was shown.
     const bot = botById(stateNow().bots, id)
     if (bot) navigate(bot.id)

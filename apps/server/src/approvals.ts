@@ -218,6 +218,7 @@ const inALine = (text: string) => (text.length > 80 ? text.slice(0, 79) + '…' 
 function fromWhere(thread: Thread): string | undefined {
   if (thread.kind === 'chat') return undefined
   if (thread.kind === 'automation') return `the automation “${thread.title}”`
+  if (thread.kind === 'channel') return `work asked of it in #${thread.channelId} (“${thread.title}”)`
   return `a subagent (“${thread.title}”)`
 }
 

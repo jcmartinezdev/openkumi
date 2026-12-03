@@ -3554,6 +3554,80 @@ test('hidden bots: pinned at the foot under Hidden, folded on this computer, wha
   await until(async () => !(await up(LOCAL_PORT)), 15_000)
 })
 
+test('channels: one is made from the sidebar, its owner’s bot is mentioned and posts what it came to, files show every version, and archiving makes it read-only', async () => {
+  fs.mkdirSync(`${tmp}/app`, { recursive: true })
+  fs.writeFileSync(`${tmp}/app/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local' }))
+  const win = await launch()
+  await showsBot(win, 'Kumi')
+  win.on('dialog', (dialog) => dialog.accept())
+  const local = (method, url, body) => ask(LOCAL_PORT, 'local-home', method, url, body)
+  // Named as no other test's bot is.
+  const stork = await local('POST', '/api/bots', { name: 'Stork', provider: 'mock', look: { creature: 'bunny' } })
+  await showsBot(win, 'Stork')
+
+  // Made from the + by Channels, with the bot in it from the start; it opens once it is made.
+  await win.locator('.side-channels button[aria-label="New channel"]').click()
+  const dialog = win.getByRole('dialog', { name: 'New channel' })
+  await dialog.locator('.ch-name-field input').fill('Nest Test')
+  await dialog.getByPlaceholder('The house and the week').fill('Trying channels')
+  await dialog.locator('label.ch-check', { hasText: 'Stork' }).locator('input').check()
+  await dialog.getByRole('button', { name: 'Make channel' }).click()
+  await win.locator('.sidebar .row.channel', { hasText: 'nest-test' }).waitFor()
+  await until(async () => (await win.evaluate(() => location.hash)) === '#/-channel/nest-test', 10_000)
+  assert.equal(await win.locator('.parts > header .title').innerText(), '# nest-test')
+
+  // The @ menu offers the bot, which is in it; picked, it is written in, and the message mentions it.
+  const box = win.locator('.ch-composer textarea')
+  await box.fill('@Sto')
+  const menu = win.getByRole('listbox', { name: 'Mention' })
+  await menu.waitFor()
+  assert.deepEqual(await menu.locator('.ch-menu-head').allInnerTexts(), ['Your bots in #nest-test'])
+  assert.match(await menu.getByRole('option').first().innerText(), /Stork\s+will start working/)
+  await menu.getByRole('option', { name: /Stork/ }).click()
+  assert.equal(await box.inputValue(), '@Stork ')
+  await box.pressSequentially('!say Closed on Friday.')
+  await box.press('Enter')
+  await win.locator('.ch-mine .msg.user', { hasText: '!say Closed on Friday.' }).waitFor()
+  // Only its owner's mention sets it to work: what it came to is posted as its card.
+  const card = win.locator('.ch-post', { hasText: 'Closed on Friday.' })
+  await card.waitFor({ timeout: 60_000 })
+  assert.equal(await card.locator('.bm-what').innerText(), 'Stork · yours')
+  assert.match(await card.locator('.bm-foot').innerText(), /Asked by you/)
+  // Its own chat keeps the record of what it posted, like a run of an automation.
+  await card.getByRole('button', { name: /In Stork’s chat/ }).click()
+  const record = win.locator('.ch-report', { hasText: 'In #nest-test' })
+  await record.waitFor()
+  assert.match(await record.locator('.bm-chip').innerText(), /Posted/)
+
+  // Files: shared twice at one path, two versions; an older one is shown when picked.
+  const share = (text) => fetch(`http://127.0.0.1:${LOCAL_PORT}/api/channels/nest-test/files?path=notes/plan.md`, { method: 'POST', headers: { Authorization: `Bearer ${tokenOf('local-home')}` }, body: text }).then((r) => r.json())
+  await share('First plan')
+  await share('Second plan')
+  await win.evaluate(() => (location.hash = '/-channel/nest-test/files/notes/plan.md'))
+  await win.locator('.ch-tree-row.on', { hasText: 'plan.md' }).waitFor()
+  assert.match(await win.locator('.ch-tree-row.on .pill').innerText(), /2 versions/)
+  await win.locator('.ch-file-preview', { hasText: 'Second plan' }).waitFor()
+  await win.locator('.ch-version').nth(1).click()
+  await win.locator('.ch-file-preview', { hasText: 'First plan' }).waitFor()
+  assert.equal(await win.locator('.ch-file-bar').getByText('An older version').count(), 1)
+
+  // Archived from Members: read-only, folded away under Archived, and brought back from its banner.
+  await win.evaluate(() => (location.hash = '/-channel/nest-test'))
+  await win.getByRole('button', { name: 'Members', exact: true }).click()
+  await win.getByRole('dialog').getByRole('button', { name: /Archive channel/ }).click()
+  await win.keyboard.press('Escape')
+  await win.locator('.ch-archived', { hasText: 'Archived by you' }).waitFor()
+  assert.equal(await win.locator('.ch-composer').count(), 0)
+  await win.locator('.sidebar .hidden-head', { hasText: 'Archived' }).waitFor()
+  await win.locator('.ch-archived').getByRole('button', { name: 'Unarchive' }).click()
+  await win.locator('.ch-composer').waitFor()
+
+  // Left again, and the bot deleted, so the tests after this one see neither.
+  await local('POST', '/api/channels/nest-test/leave')
+  await local('DELETE', `/api/bots/${stork.id}`)
+  await win.locator('.sidebar .row.channel', { hasText: 'nest-test' }).waitFor({ state: 'detached' })
+})
+
 test('master prompt: each bot’s line set from one page, and all a bot is told read there, with nothing to change it', async () => {
   fs.writeFileSync(`${tmp}/app/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local' }))
   const win = await launch()

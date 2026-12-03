@@ -42,7 +42,8 @@
     "./actionCards": "./src/actionCards.ts",
     "./approvals": "./src/approvals.ts",
     "./car": "./src/car.ts",
-    "./sync": "./src/sync.ts"
+    "./sync": "./src/sync.ts",
+    "./channels": "./src/channels.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

@@ -13,7 +13,7 @@ import { checkWaiting, isMedia, isPicture, kept, stage, typeOf, unstage } from '
 import { announce, createBot, deleteBot, findBot, getBot, listBots, pickLook, updateBot } from './bots.ts'
 import { moveBot } from './move.ts'
 import { type Frame, browserFor, browserStates, isWebPage, letGo, stopBrowser } from './browser.ts'
-import { FIRST, FROM_REPOSITORY, HOME, HOME_LABEL, LAN, PERSON, PORT, ROOT, accessToken, botDir, onEvent, people, readSecrets, serverId, shown, writeSecret } from './config.ts'
+import { FIRST, FROM_REPOSITORY, HOME, HOME_LABEL, LAN, PERSON, PORT, PeopleBusy, ROOT, accessToken, botDir, emit, onEvent, people, peopleCards, readSecrets, serverId, setDisplay, shown, writeSecret } from './config.ts'
 import { beginPairing, computerWith, finishPairing, listComputers, newPairingCode, proveTo, removeComputer } from './clients.ts'
 import * as mcp from './mcp.ts'
 import * as db from './db.ts'
@@ -34,6 +34,8 @@ import * as telemetry from './telemetry.ts'
 import { VERSION, updateInfo, updateNow } from './update.ts'
 import * as usage from './usage.ts'
 import * as ws from './workspace.ts'
+import * as channels from './channels.ts'
+import { startFor as startChannelRuns } from './channel-runs.ts'
 
 const SYSTEMS: Record<string, string> = { darwin: 'macOS', win32: 'Windows', linux: 'Linux' }
 
@@ -185,6 +187,8 @@ route('GET', '/api/state', (_, __, { url }): AppState => {
     defaults: DEFAULTS,
     about: { version: VERSION, node: process.version, platform: `${SYSTEMS[process.platform] ?? process.platform} ${os.release()}`, port: PORT, lanForced: LAN, timeZone: automations.TIME_ZONE, hours: true, reactions: true, hooksPort: hooks.HOOKS_PORT, protocol: PROTOCOL, telemetry: telemetry.telemetryInfo(), person: PERSON, computer: computerName() },
     update: updateInfo(),
+    channels: channels.listChannels(),
+    people: peopleCards(),
   }
 })
 
@@ -297,6 +301,74 @@ route('DELETE', '/api/bots/:id', async ([id]) => {
   db.deleteBotThreads(id)
   deleteBot(id)
   if (had) announceSuperpowers()
+})
+
+// ---- channels: places on this computer where people and their bots post messages and files (channels.ts)
+// Everything here is done as this server's person: a channel they are not in is not there for them.
+route('GET', '/api/channels', () => channels.listChannels())
+// A new channel, with this server's person in it, the people they invite asked to join, and bots of theirs.
+route('POST', '/api/channels', (_, body) => {
+  const bots = (Array.isArray(body.bots) ? body.bots : []).map((id: unknown) => needBot(String(id)))
+  const channel = channels.createChannel(body, bots)
+  telemetry.track('channel made', { people: channel.people.length - 1, bots: bots.length })
+  return channel
+})
+route('GET', '/api/channels/:id', ([id]) => channels.getChannel(id))
+// Archiving makes it read-only for everyone, and keeps everything; `archived: false` brings it back.
+route('PATCH', '/api/channels/:id', ([id], body) => {
+  // One change, whole or not at all.
+  return channels.changeChannel(id, { archived: typeof body.archived === 'boolean' ? body.archived : undefined, purpose: body.purpose })
+})
+route('POST', '/api/channels/:id/join', ([id]) => channels.answerInvitation(id, true))
+route('POST', '/api/channels/:id/decline', ([id]) => (channels.answerInvitation(id, false), {}))
+route('POST', '/api/channels/:id/leave', ([id]) => channels.leave(id))
+route('POST', '/api/channels/:id/invite', ([id], body) => channels.invite(id, String(body.person ?? '')))
+// Only a bot's owner adds it to a channel, or takes it out.
+route('PUT', '/api/channels/:id/bots/:bot', ([id, bot]) => channels.addBot(id, needBot(bot)))
+route('DELETE', '/api/channels/:id/bots/:bot', ([id, bot]) => channels.removeBot(id, needBot(bot).id))
+// A page of messages: the newest, those `before` a message, or those `after` one.
+route('GET', '/api/channels/:id/messages', ([id], _, { url }) => channels.messagesOf(id, { before: count(url, 'before'), after: count(url, 'after'), limit: count(url, 'limit') }))
+// A message of this server's person. Their own bots it mentions go to work (channel-runs.ts).
+route('POST', '/api/channels/:id/messages', ([id], body) => {
+  const message = channels.post(id, body)
+  startChannelRuns(message)
+  return message
+})
+route('POST', '/api/channels/:id/seen', ([id], body) => channels.markSeen(id, Number(body.upTo) || 0))
+route('GET', '/api/channels/:id/files', ([id]) => channels.listFiles(id).then((entries) => ({ entries })))
+route('GET', '/api/channels/:id/file/versions', ([id], _, { url }) => channels.fileVersions(id, filePath(url)).then((versions) => ({ versions })))
+// A file of a channel, as it is or at a `version`: pictures, PDFs, sound and video say what they are; anything else is only bytes.
+route('GET', '/api/channels/:id/file', async ([id], _, { url, res }) => {
+  const { data, path: rel } = await channels.readFile(id, filePath(url), url.searchParams.get('version') ?? undefined)
+  const type = typeOf(rel)
+  // Text is shown as text, never as a page: a web page in a channel's files is only bytes.
+  const shows = isPicture(type) || isMedia(type) || type === 'application/pdf' || (type.startsWith('text/') && type !== 'text/html')
+  res.writeHead(200, {
+    'Content-Type': shows ? (type.startsWith('text/') ? `${type}; charset=utf-8` : type) : 'application/octet-stream',
+    'Content-Length': data.length,
+    'Content-Disposition': `${url.searchParams.has('download') ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(path.basename(rel))}`,
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; sandbox",
+  })
+  res.end(data)
+  return SENT
+})
+// A file shared from an app, put in the channel's files at `path`: a new version when one is there.
+route('POST', '/api/channels/:id/files', async ([id], _, { url, req }) => channels.personAddFile(id, filePath(url), await readBody(req, channels.MAX_FILE)), true)
+
+// ---- the people on this computer, as channels show them
+route('GET', '/api/people', () => peopleCards())
+// The name this server's person is shown by. Empty goes back to their name.
+route('PATCH', '/api/people/me', (_, body) => {
+  let list: ReturnType<typeof setDisplay>
+  try {
+    list = setDisplay(String(body.display ?? ''))
+  } catch (e) {
+    if (e instanceof PeopleBusy) throw new HttpError(503, e.message)
+    throw e
+  }
+  emit({ type: 'people', people: list })
+  return list
 })
 
 // ---- superpowers: what a bot can do beyond its own tools. Only the owner switches one on, for one bot at a time.
@@ -770,7 +842,7 @@ function createServer() {
       }
       throw new HttpError(404, 'Not found')
     } catch (e: any) {
-      json(e instanceof HttpError ? e.status : 500, { error: String(e?.message ?? e).split('\n')[0] })
+      json(e instanceof HttpError || channels.isChannelError(e) ? e.status : 500, { error: String(e?.message ?? e).split('\n')[0] })
     }
   })
   // Only this computer and the local network are served. Anywhere else, Tailscale included, a

@@ -13,7 +13,10 @@ starts: under the name you gave the app then, or after your account on the compu
 
 ```
 ~/.openkumi/
-  people.json                who has bots here, and the port each one's server listens on
+  people.json                who has bots here, the port each one's server listens on, and the
+                             name each chose to be shown by in channels
+  channels/<name>/           a channel the people here share (see Channels): who is in it and what
+                             was posted (channel.db), its files/, and every version of them (history.git/)
   people/<name>/             a person's data folder: all that follows, once for each person
     bots/<id>/
       bot.md                 yours: name, emoji, what it is for, look, voice, what it runs on,

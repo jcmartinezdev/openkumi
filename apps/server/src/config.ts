@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { EventEmitter } from 'node:events'
 import { DatabaseSync } from 'node:sqlite'
-import type { ServerEvent } from '@openkumi/shared'
+import type { PersonCard, ServerEvent } from '@openkumi/shared'
 
 /**
  * The format the data is kept in: each person's database, and the settings and bots' folders
@@ -49,10 +49,15 @@ export const BASE = process.env.OPENKUMI_HOME ?? (FROM_REPOSITORY ? path.join(os
 /** The port the first person's server is given when it is made. */
 const USUAL_PORT = FROM_REPOSITORY ? 4417 : 4317
 
-/** Someone with bots on this computer: the name they go by here, and the port their server listens on. */
+/**
+ * Someone with bots on this computer: the name they go by here, and the port their server listens
+ * on. `display` is the name they chose to be shown by in channels ("Juan"); without one they are
+ * shown by their name ("jcmartinezdev" as Jcmartinezdev). Versions from before channels leave it out.
+ */
 export interface Person {
   name: string
   port: number
+  display?: string
 }
 /** A name is part of a folder's and of a service's name, and typed after `--for`. */
 export const NAME = /^[a-z0-9][a-z0-9-]{0,29}$/
@@ -80,7 +85,49 @@ export function people(): Person[] {
   if (!Array.isArray(said) || !said.length || !said.every((p) => NAME.test(p?.name) && Number.isInteger(p?.port))) {
     throw new Error(`${PEOPLE} is not a list of the people with bots on this computer, each with a name and a port. Nothing is started or changed until it is put right.`)
   }
-  return said.map(({ name, port }) => ({ name, port }))
+  return said.map(({ name, port, display }) => ({ name, port, ...(typeof display === 'string' && display.trim() ? { display: cleanDisplay(display) } : {}) }))
+}
+
+/** The list of people is being changed by another server or command: tried again in a moment, it goes. */
+export class PeopleBusy extends Error {}
+
+/**
+ * Runs a change to the list of people under a lock every server and command here takes, so two
+ * changes made at once (a name chosen to be shown by, someone renamed) never undo each other. A
+ * lock older than two minutes was left by one that stopped part-way, and is taken over. It waits
+ * for the lock at most `wait` ms: a server answering an app waits only briefly, since nothing else
+ * it does goes on meanwhile.
+ */
+export function changingPeople<T>(fn: () => T, { wait = 15_000 } = {}): T {
+  const lock = `${PEOPLE}.lock`
+  const token = `${process.pid} ${crypto.randomBytes(8).toString('hex')}\n`
+  const deadline = Date.now() + wait
+  fs.mkdirSync(BASE, { recursive: true })
+  for (;;) {
+    try {
+      fs.writeFileSync(lock, token, { flag: 'wx' })
+      break
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e
+      try {
+        if (Date.now() - fs.statSync(lock).mtimeMs > 120_000) fs.rmSync(lock, { force: true })
+      } catch {
+        // Gone already.
+      }
+      if (Date.now() > deadline) throw new PeopleBusy('The list of people here is being changed. Try again in a moment.')
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25)
+    }
+  }
+  try {
+    return fn()
+  } finally {
+    // Only its own: one that took it over after a long change is not taken away.
+    try {
+      if (fs.readFileSync(lock, 'utf8') === token) fs.rmSync(lock, { force: true })
+    } catch {
+      // Gone already.
+    }
+  }
 }
 
 /** Written beside it and put in its place in one step, so that nothing ever reads half a list. */
@@ -93,6 +140,12 @@ export function savePeople(list: Person[]) {
 
 /** Where a person's server keeps its data. */
 export const homeOf = (person: string) => path.join(BASE, 'people', person)
+
+/** Where the channels are kept: beside the people, since every person's server reads and writes them (channels.ts). */
+export const CHANNELS = path.join(BASE, 'channels')
+
+/** A name to be shown by, as it is kept: one line, without control characters, at most 40 characters. */
+export const cleanDisplay = (given: string) => given.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 40)
 
 /** A name made to fit: small letters, digits and dashes, a letter with an accent as the letter ("José" is jose). '' when nothing of it is left. */
 export const fitted = (text: string) => text.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30).replace(/-+$/, '')
@@ -263,6 +316,29 @@ function everyoneNow(): Person[] {
 }
 /** Whether other people have bots on this computer too. */
 export const sharedComputer = () => everyoneNow().length > 1
+
+/** The name someone here is shown by: the one they chose, or else their name, written as a name. */
+export const displayOf = (name: string, list = everyoneNow()) => list.find((p) => p.name === name)?.display || shown(name)
+
+/** Everyone here, as others are shown them. */
+export const peopleCards = (): PersonCard[] => {
+  const list = everyoneNow()
+  return list.map((p) => ({ name: p.name, display: displayOf(p.name, list) }))
+}
+
+/** Sets the name this server's person is shown by; an empty one goes back to their name. Written into the list like any change to it, all at once. */
+export function setDisplay(given: string): PersonCard[] {
+  const display = cleanDisplay(String(given ?? ''))
+  changingPeople(() => {
+    const list = people()
+    const me = list.find((p) => p.name === PERSON)
+    if (!me) throw new Error('This server’s person is not on the list of people here.')
+    if (display) me.display = display
+    else delete me.display
+    savePeople(list)
+  }, { wait: 200 })
+  return peopleCards()
+}
 /**
  * The ports every server here listens on, this one's among them: each is OpenKumi, which a bot is
  * never to reach. The first person's may have been moved with OPENKUMI_PORT, which every server

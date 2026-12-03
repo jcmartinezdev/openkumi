@@ -14,7 +14,7 @@ import { browserFor, retireWindow } from './browser.ts'
 import { emit, sharedComputer, workspaceDir } from './config.ts'
 import * as approvals from './approvals.ts'
 import * as db from './db.ts'
-import { heard, isOverflow, prepare, reactionNotes, shorten, tokens, transcript } from './history.ts'
+import { heard, isOverflow, postedNote, prepare, reactionNotes, shorten, tokens, transcript } from './history.ts'
 import { masterPrompt } from './prompt.ts'
 import { QUESTION_LIMITS, readQuestions } from './questions.ts'
 import { botReacts } from './reactions.ts'
@@ -26,6 +26,8 @@ import { superpowerIndex, superpowerNames } from './superpowers.ts'
 import { failed, modelSent, track, whereOf } from './telemetry.ts'
 import { count as countUsage } from './usage.ts'
 import { TIME_ZONE, finishRun, isMain } from './automations.ts'
+import { finishChannelRun, stoppedRun } from './channel-runs.ts'
+import { channelIndex, channelName } from './channel-tools.ts'
 import { type ToolEndpoint, openToolEndpoint } from './tool-endpoint.ts'
 import { asRecorded, onACall, runTool, toolsFor } from './tools.ts'
 import { agentsFile, memoryIndex } from './workspace.ts'
@@ -70,6 +72,8 @@ let closing = false
 const waiters = new Map<string, Set<() => void>>()
 
 export const isRunning = (threadId: string) => running.has(threadId)
+/** Whether the server is shutting down: nothing new starts. */
+export const isClosing = () => closing
 /** Whether the turn under way in a thread is the answer to this item: the message let in for it, or one read since. */
 export const isAnswering = (threadId: string, itemId: number) => !!running.get(threadId)?.asked.some((item) => item.id === itemId)
 /** Whether a bot is at work: in its conversation, a subagent or a run of an automation. */
@@ -133,12 +137,16 @@ function instructions(bot: Bot, thread: Thread, problems: Record<string, string>
     chat: thread.kind === 'chat',
     can_message: canMessage(thread),
     automation: thread.kind === 'automation',
+    unwatched: thread.kind === 'automation' || thread.kind === 'channel',
     watch: automation?.trigger.kind === 'watch',
     hook: automation?.trigger.kind === 'hook',
     only_news: !!automation?.onlyNews,
     subagent: thread.kind === 'subagent',
     call,
     shared: sharedComputer(),
+    channels: channelIndex(bot.id),
+    channel_run: thread.kind === 'channel',
+    channel_name: thread.kind === 'channel' ? channelName(thread.channelId) : '',
     codex: on.provider === 'codex',
     rules: bot.rules,
     time_zone: TIME_ZONE,
@@ -687,7 +695,11 @@ async function turn(threadId: string, state: Run) {
       // message it was given as it worked (made while that was being given); what came after the last message, with that.
       // Starting from what was said, it reads those before earlier messages in the transcript, and the rest with the first new one.
       const { notes, last } = session ? reactionNotes(items, Math.min(session.reactedTo ?? upTo, upTo), upTo) : reactionNotes(items)
-      const before = fresh.map((i, at) => (notes.get(i.id) ?? '') + (at === fresh.length - 1 ? last : ''))
+      // What it posted in a channel since (work its owner asked of it there, done in a run of its own) goes before the first new message: what it posted before that is in the transcript.
+      const postedFrom = session ? (session.postedTo ?? upTo) : fresh[0].id
+      const postedNow = items.filter((i) => i.data.type === 'posted' && i.id > postedFrom)
+      const postedSince = postedNow.map((i) => postedNote(i.data as Extract<ItemData, { type: 'posted' }>) + '\n\n')
+      const before = fresh.map((i, at) => (at === 0 ? postedSince.join('') : '') + (notes.get(i.id) ?? '') + (at === fresh.length - 1 ? last : ''))
       const said = (resumed ? CUT_SHORT : '') + told(fresh.map((i) => i.data), before)
       const input = session ? said : transcript(items.filter((i) => i.id < fresh[0].id)) + said
       // The engine runs until it is done, the bot is stopped, or the turn is cut short for a message to be read now.
@@ -736,7 +748,7 @@ async function turn(threadId: string, state: Run) {
         engine.endpoint.close()
         state.engine = undefined
         // Whatever happened, the engine has now been told everything up to here, and what it was given as it worked.
-        if (sessionId) db.setSession(threadId, { provider: provider.id, id: sessionId, upTo: Math.max(seen, ...engine.given), reactedTo: engine.reactedTo })
+        if (sessionId) db.setSession(threadId, { provider: provider.id, id: sessionId, upTo: Math.max(seen, ...engine.given), reactedTo: engine.reactedTo, postedTo: Math.max(postedFrom, ...postedNow.map((i) => i.id)) })
       }
       signal.throwIfAborted()
       if (engine.cut.signal.aborted) {
@@ -790,6 +802,7 @@ function finished(thread: Thread) {
   // A subagent's or an automation's run's browser window is closed a little after its work is done.
   if (thread.kind !== 'chat') retireWindow(thread.botId, thread.id)
   if (thread.kind === 'automation') return finishRun(thread)
+  if (thread.kind === 'channel') return finishChannelRun(thread)
   if (thread.kind !== 'subagent' || !thread.parentId) return
   const blocked = waiters.get(thread.id)
   if (blocked?.size) {
@@ -979,11 +992,15 @@ export function settle(threadId: string) {
 /** Stops a thread and every subagent (and run of an automation) beneath it. */
 export function stop(threadId: string) {
   for (const child of db.childrenOf(threadId)) {
-    // The parent is being stopped too, so there is nobody to report to.
-    if (!child.reported) db.updateThread(child.id, { reported: true })
-    if (busy(child)) stop(child.id)
+    // The parent is being stopped too, so there is nobody to report to. Work asked in a channel reports to its
+    // owner's record of it, not to the parent: it is stopped like any other, and finished as stopped (below).
+    if (!child.reported && child.kind !== 'channel') db.updateThread(child.id, { reported: true })
+    if (busy(child) || (child.kind === 'channel' && !child.reported)) stop(child.id)
   }
   running.get(threadId)?.abort.abort(new Error('Stopped'))
+  // Work asked in a channel that waited for its subagents is woken by nothing now: it is finished once they stop.
+  const thread = db.getThread(threadId)
+  if (thread?.kind === 'channel') stoppedRun(thread)
 }
 
 // ---- subagents

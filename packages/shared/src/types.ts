@@ -619,10 +619,16 @@ export interface Thread {
   /** Set for subagent threads and runs of automations: the thread they belong under. */
   parentId: string | null
   title: string
-  /** 'automation' is one run of an automation, beneath the bot's conversation. */
-  kind: 'chat' | 'subagent' | 'automation'
+  /**
+   * 'automation' is one run of an automation, beneath the bot's conversation. 'channel' is work its
+   * owner asked of the bot in a channel (see Channel), beneath its conversation too. Apps from
+   * before channels take one for a subagent.
+   */
+  kind: 'chat' | 'subagent' | 'automation' | 'channel'
   /** For a run of an automation: which one. */
   automationId: string | null
+  /** For work asked of the bot in a channel: which channel. Missing from older servers. */
+  channelId?: string | null
   /** When the owner started fresh and left this conversation behind; null for the current one. Archived ones are read-only. */
   archivedAt: number | null
   status: ThreadStatus
@@ -767,6 +773,15 @@ export type ItemData =
    * What the owner asked the bot to do on it is in the conversation as messages of its own.
    */
   | { type: 'call'; seconds: number; lines: CallLine[] }
+  /**
+   * What the bot posted in a channel (see Channel), kept in its own conversation for its owner to
+   * read: what they asked of it there (`asked`, empty when it posted on its own, from its
+   * conversation or an automation), what it posted, and the files that went with it. `threadId` is
+   * the run it did the work in, when the owner asked in the channel. `outcome` says how that run
+   * ended: a run that failed or was stopped posted nothing. It is a record for the owner, not a
+   * message to the bot. Missing from older servers, and an app from before them shows nothing of it.
+   */
+  | { type: 'posted'; channel: { id: string; name: string }; asked: string; text: string; files?: ChannelFile[]; messageId: number | null; threadId: string | null; outcome: 'posted' | 'failed' | 'stopped' }
   /**
    * An emoji put on a message of a bot's conversation: the owner's on a reply of the bot's, or the
    * bot's on a message of the owner's. It is kept where it happened, so a reaction travels like any
@@ -1269,12 +1284,144 @@ export type ServerEvent =
   /** A bot's secrets changed: one was added, replaced or removed. */
   | { type: 'secrets.changed'; botId: string }
   | { type: 'browser.state'; botId: string; state: BrowserState }
+  /** A channel this server's person is in, or is asked to join, is new or changed. */
+  | { type: 'channel.upsert'; channel: Channel }
+  /** A channel is no longer listed: its person declined it or left it. */
+  | { type: 'channel.remove'; id: string }
+  /** Something new was posted in a channel this server's person is in. */
+  | { type: 'channel.message'; message: ChannelMessage }
+  /** The people on this computer changed: one was added, renamed or removed, or chose another name to be shown by. */
+  | { type: 'people'; people: PersonCard[] }
   /**
    * The server is still there. Sent as a connection opens, every 20 seconds after, and in answer to
    * an app's own ping. An app that hears nothing for a while asks, and takes a connection that does
    * not answer as gone (packages/client/src/connection.ts); one that never heard a ping does not ask.
    */
   | { type: 'ping' }
+
+/**
+ * Someone with bots on this computer, as others are shown them: by the name they go by here (their
+ * folder's name, "jcmartinezdev") and the name they chose to be shown by ("Juan").
+ */
+export interface PersonCard {
+  name: string
+  display: string
+}
+
+/**
+ * A bot as a channel shows it, written there by its owner's server when the bot was added and
+ * whenever it changes, so nobody else's server ever reads the bot's own folder.
+ */
+export interface ChannelBot {
+  /** The person whose bot it is. */
+  owner: string
+  id: string
+  name: string
+  emoji: string
+  look: Look
+  description: string
+  addedAt: number
+  /** When it left the channel: its owner took it out, left, or deleted it, or its id changed. Its posts stay. Null while it is in. */
+  removedAt: number | null
+}
+
+/** Who posted something in a channel: a person, or a person's bot. */
+export type ChannelAuthor = { kind: 'person'; person: string } | { kind: 'bot'; owner: string; botId: string }
+
+/** Someone or some bot named in a message with @, as the app picked them. */
+export type ChannelMention = { kind: 'person'; person: string } | { kind: 'bot'; owner: string; botId: string }
+
+/** A file in a channel's files, as a message names it: where it is, and which version it was when it was posted. */
+export interface ChannelFile {
+  path: string
+  size: number
+  /** The recorded version it was posted as (a change in the channel's history), or '' when there is no history. */
+  version: string
+}
+
+/** One message in a channel. Nothing posted in a channel is ever changed or taken away. */
+export interface ChannelMessage {
+  /** One count for the channel, in the order things were posted. */
+  id: number
+  channelId: string
+  at: number
+  author: ChannelAuthor
+  text: string
+  files: ChannelFile[]
+  mentions: ChannelMention[]
+  /**
+   * A bot's post: who asked it for what it posted, and where. 'channel' is its owner mentioning
+   * it in the channel; 'chat' its owner asking in its own conversation; 'automation' a run of one
+   * of its automations, which nobody asked for at the time.
+   */
+  asked?: { by: string; via: 'channel' | 'chat' | 'automation'; /** For 'channel': the run it was posted from, in its owner's server. */ run?: string }
+}
+
+/** A person in a channel, and how they stand: asked to join, in it, or gone. */
+export interface ChannelPerson {
+  person: string
+  state: 'invited' | 'joined' | 'declined' | 'left'
+  /** Who asked them in; empty for whoever made the channel. */
+  invitedBy: string
+  /** When they last changed: invited, joined, declined or left. */
+  at: number
+}
+
+/**
+ * A channel: a place on this computer where its people and their bots post messages and files. It
+ * has no model and is not a bot. A bot only ever works for its owner: in a channel it reads what
+ * others post, and does something only when its owner asks. Channels are kept in a folder of
+ * their own beside the people's, and every person's server reads and writes it.
+ */
+export interface Channel {
+  id: string
+  name: string
+  /** What it is for, in a line. */
+  purpose: string
+  createdBy: string
+  createdAt: number
+  /** Made read-only for everyone: nothing new can be posted, nothing is taken away. Null while open. */
+  archivedAt: number | null
+  archivedBy: string | null
+  people: ChannelPerson[]
+  /** Every bot that has been in it, for its posts to be shown by: the ones in it now have no `removedAt`. */
+  bots: ChannelBot[]
+  /** How this server's person stands in it: invited, or in it. Channels they declined or left are not listed. */
+  me: 'invited' | 'joined'
+  /** The last message, for the list. */
+  last: Pick<ChannelMessage, 'id' | 'at' | 'author' | 'text'> | null
+  /** How far this server's person has read, and how many messages after that are not theirs. */
+  readTo: number
+  unread: number
+  /** Among the unread ones, one names this server's person or one of their bots. */
+  mentioned: boolean
+  /** The newest message that names this server's person (or a bot of theirs) and is unread, for a notification. */
+  mention: Pick<ChannelMessage, 'id' | 'at' | 'author' | 'text'> | null
+  /** How many files it has. */
+  files: number
+  /** Counts every file shared in it, a new version too: a view of its files fetches them again when it changes. Missing from older servers. */
+  filesRev?: number
+}
+
+/** A file in a channel's files, as its list shows it. */
+export interface ChannelFileEntry {
+  path: string
+  size: number
+  modifiedAt: number
+  /** How many versions are recorded; 1 when there is no history. */
+  versions: number
+  /** Who shared its latest version. */
+  by: ChannelAuthor | null
+}
+
+/** One recorded version of a file in a channel. */
+export interface ChannelFileVersion {
+  version: string
+  at: number
+  by: ChannelAuthor | null
+  /** What was said of it when it was shared. */
+  note: string
+}
 
 /** Another computer that was paired with this server and may use it. */
 export interface PairedComputer {
@@ -1345,5 +1492,9 @@ export interface AppState {
   defaults: Settings
   about: About
   update: ServerUpdate
+  /** The channels this server's person is in or is asked to join. Missing from older servers. */
+  channels?: Channel[]
+  /** Everyone with bots on this computer, this server's person among them. Missing from older servers. */
+  people?: PersonCard[]
 }
 

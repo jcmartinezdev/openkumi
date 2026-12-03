@@ -313,9 +313,9 @@ export function copyIn(botId: string, from: string, name: string): string {
   return rel
 }
 
-/** Puts a file that came from outside, such as what was attached to a mail, in files/inbox/, and gives where it went. */
-export function writeIn(botId: string, name: string, data: Buffer): string {
-  const rel = incoming(botId, name)
+/** Puts a file that came from outside, such as what was attached to a mail, in files/inbox/ (or `folder`), and gives where it went. */
+export function writeIn(botId: string, name: string, data: Buffer, folder?: string): string {
+  const rel = incoming(botId, name, folder)
   fs.writeFileSync(resolve(botId, rel).abs, data)
   changed(botId)
   return rel
@@ -372,7 +372,7 @@ const NOTHING = (() => {
   return { file: path.join(folder, 'config'), folder: path.join(folder, 'hooks') }
 })()
 
-const GIT_ENV = {
+export const GIT_ENV = {
   ...process.env,
   // The user's own git settings (signing, hooks, templates) must not apply to a bot's history.
   GIT_CONFIG_GLOBAL: NOTHING.file,
@@ -395,8 +395,7 @@ function git(botId: string, args: string[], author: Author = 'system'): Promise<
     GIT_COMMITTER_NAME: name,
     GIT_COMMITTER_EMAIL: 'openkumi@localhost',
   }
-  // Hooks are switched off so nothing in the repository can make git run a program.
-  const safe = ['-c', `core.hooksPath=${NOTHING.folder}`, '-c', 'core.fsmonitor=false', '-c', 'commit.gpgsign=false', '-c', 'core.quotepath=false']
+  const safe = GIT_SAFE
   return new Promise((done, fail) => {
     execFile('git', [...safe, ...args], { cwd: workspaceDir(botId), env, maxBuffer: 8_000_000 }, (error, stdout, stderr) => {
       if (error) fail(new Error((stderr || error.message).trim().split('\n')[0]))
@@ -405,8 +404,11 @@ function git(botId: string, args: string[], author: Author = 'system'): Promise<
   })
 }
 
+/** Hooks are switched off so nothing in a repository can make git run a program, and nothing of the user's own setup applies. */
+export const GIT_SAFE = ['-c', `core.hooksPath=${NOTHING.folder}`, '-c', 'core.fsmonitor=false', '-c', 'commit.gpgsign=false', '-c', 'core.quotepath=false']
+
 let gitFound: Promise<boolean> | undefined
-const hasGit = () => (gitFound ??= new Promise<boolean>((done) => execFile('git', ['--version'], (error) => done(!error))))
+export const hasGit = () => (gitFound ??= new Promise<boolean>((done) => execFile('git', ['--version'], (error) => done(!error))))
 
 // Git operations on one workspace must not overlap, so each bot has a queue.
 const queues = new Map<string, Promise<unknown>>()

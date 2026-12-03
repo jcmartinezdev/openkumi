@@ -20,7 +20,7 @@ import { withCommand } from './shortcuts'
 import { BotMark, ago } from './Sidebar'
 import { Tile } from './Superpowers'
 import { Avatar } from './Switcher'
-import { USAGE_ADDRESS, api, mainThread, openAutomations, openSettings, useStore, useSuperpowers } from './store'
+import { USAGE_ADDRESS, api, mainThread, openAutomations, openChannel, openSettings, useStore, useSuperpowers } from './store'
 
 /** A level opened from the first: all about one bot, a bot's earlier conversations, or whose bots to show. */
 type Level = { kind: 'bot'; botId: string } | { kind: 'earlier'; botId: string } | { kind: 'people' }
@@ -93,6 +93,7 @@ export function Palette({ close, current, browserOpen, openBrowser, openChat, ne
   const browsers = useStore((s) => s.browsers)
   const queue = useStore((s) => s.queue)
   const automations = useStore((s) => s.automations)
+  const channels = useStore((s) => s.channels)
   // Fetched as the palette opens: it is not sent with the rest.
   const { superpowers } = useSuperpowers()
   const calls = useStore((s) => s.calls)
@@ -210,10 +211,23 @@ export function Palette({ close, current, browserOpen, openBrowser, openChat, ne
 
   const places = (): Entry[] => {
     const on = automations.filter((a) => a.enabled).length
+    // The channels this person is in go with the places, by their names with a #.
+    const channelPlaces: Entry[] = channels.filter((c) => c.me === 'joined').map((c) => ({
+      key: `channel:${c.id}`,
+      group: 'places',
+      kind: 'place',
+      title: `#${c.name}`,
+      keywords: `channel ${c.purpose}${c.archivedAt ? ' archived' : ''}`,
+      detail: c.archivedAt ? 'Archived channel' : c.purpose || 'Channel',
+      lead: icon('hash' as IconName),
+      meta: c.unread ? <span className="palette-meta">{c.unread} unread</span> : undefined,
+      run: () => openChannel(c.id),
+    }))
     return [
       { key: 'place:automations', group: 'places', kind: 'place', title: 'Automations', keywords: 'scheduled tasks schedule watch webhooks triggers runs', lead: icon('clock'), meta: on ? <span className="palette-meta">{on} on</span> : undefined, run: () => openAutomations() },
       { key: 'place:usage', group: 'places', kind: 'place', title: 'Usage', keywords: 'tokens cost limits plan spend models', lead: icon('chart'), run: () => void (location.hash = USAGE_ADDRESS) },
       { key: 'place:settings', group: 'places', kind: 'place', title: 'Settings', keywords: 'preferences options', lead: icon('sliders'), meta: <kbd>{withCommand(',')}</kbd>, run: () => openSettings() },
+      ...channelPlaces,
     ]
   }
 
@@ -284,7 +298,7 @@ export function Palette({ close, current, browserOpen, openBrowser, openChat, ne
       .sort((a, b) => b.updatedAt - a.updatedAt)
       .map((t) => {
         const owner = botOf(t.botId)?.name
-        const what = t.kind === 'automation' ? 'Run of an automation' : t.parentId ? 'Subagent' : 'Earlier conversation'
+        const what = t.kind === 'automation' ? 'Run of an automation' : t.kind === 'channel' ? `In #${channels.find((c) => c.id === t.channelId)?.name ?? t.channelId}` : t.parentId ? 'Subagent' : 'Earlier conversation'
         return {
           key: `thread:${t.id}`,
           group: 'conversations',
@@ -292,7 +306,7 @@ export function Palette({ close, current, browserOpen, openBrowser, openChat, ne
           title: t.title,
           owner,
           detail: owner ? `${what} · ${owner}` : what,
-          lead: icon(t.kind === 'automation' ? 'clock' : t.parentId ? 'agents' : 'history'),
+          lead: icon(t.kind === 'automation' ? 'clock' : t.kind === 'channel' ? ('hash' as IconName) : t.parentId ? 'agents' : 'history'),
           meta: <span className="time">{ago(t.updatedAt)}</span>,
           run: () => openChat(t.botId, t.id),
         }

@@ -59,7 +59,8 @@ export function watch(key: string, canvas: HTMLCanvasElement, onSize: (size: Pag
 
 // ---- routing: #/<botId> for a bot's conversation, #/<botId>/<threadId>[/<itemId>] for a subagent's
 // thread or an earlier conversation (and a message in it), #/automations[/<id> or /new[/<botId>]]
-// for the automations, #/-usage for what the models used, #/settings/<page>/… for the settings
+// for the automations, #/-usage for what the models used, #/-channel/<id>[/files] for a channel,
+// #/settings/<page>/… for the settings
 
 export interface Route {
   botId: string
@@ -72,25 +73,39 @@ export interface Route {
   automations: string[] | null
   /** What the models used is showing. */
   usage: boolean
+  /** A channel is showing: its id, and whether its files are, rather than its messages, with the file picked there. Null otherwise. */
+  channel: { id: string; files: boolean; path: string } | null
 }
 
 /** Where the usage page is. */
 const USAGE = '-usage'
 export const USAGE_ADDRESS = `#/${USAGE}`
+/** Where channels are: like the usage page, an address no bot can have. */
+const CHANNEL = '-channel'
 
 function parseHash(): Route {
   const parts = location.hash.replace(/^#\/?/, '').split('/').map((p) => decodeURIComponent(p))
-  if (parts[0] === 'settings') return { botId: '', threadId: '', itemId: 0, settings: parts.slice(1).filter(Boolean), automations: null, usage: false }
-  if (parts[0] === 'automations') return { botId: '', threadId: '', itemId: 0, settings: null, automations: parts.slice(1, parts[1] === 'new' ? 3 : 2).filter(Boolean), usage: false }
+  const none = { botId: '', threadId: '', itemId: 0, settings: null, automations: null, usage: false, channel: null }
+  if (parts[0] === 'settings') return { ...none, settings: parts.slice(1).filter(Boolean) }
+  if (parts[0] === 'automations') return { ...none, automations: parts.slice(1, parts[1] === 'new' ? 3 : 2).filter(Boolean) }
   // An address no bot can have: a bot's is the name of its folder, which never begins with a dash, and bots there already may be called "usage".
-  if (parts[0] === USAGE) return { botId: '', threadId: '', itemId: 0, settings: null, automations: null, usage: true }
-  return { botId: parts[0] ?? '', threadId: parts[1] ?? '', itemId: Number(parts[2]) || 0, settings: null, automations: null, usage: false }
+  if (parts[0] === USAGE) return { ...none, usage: true }
+  if (parts[0] === CHANNEL && parts[1]) return { ...none, channel: { id: parts[1], files: parts[2] === 'files', path: parts[2] === 'files' ? parts.slice(3).join('/') : '' } }
+  return { ...none, botId: parts[0] ?? '', threadId: parts[1] ?? '', itemId: Number(parts[2]) || 0 }
 }
 
 /** The automations, or one of them ('new' for one being made, for `botId` when given). */
 export function openAutomations(id = '', botId = '') {
   location.hash = `/automations${id ? `/${encodeURIComponent(id)}` : ''}${id === 'new' && botId ? `/${encodeURIComponent(botId)}` : ''}`
 }
+
+/** Shows a channel: its messages, or its files, with one of them picked. */
+export function openChannel(id: string, files = false, path = '') {
+  location.hash = `/${CHANNEL}/${encodeURIComponent(id)}${files ? `/files${path ? `/${path.split('/').map(encodeURIComponent).join('/')}` : ''}` : ''}`
+}
+
+/** The address of a channel, for a link. */
+export const channelAddress = (id: string) => `#/${CHANNEL}/${encodeURIComponent(id)}`
 
 export function navigate(botId: string, threadId = '', itemId = 0) {
   location.hash = `/${botId}${threadId ? `/${threadId}${itemId ? `/${itemId}` : ''}` : ''}`
@@ -127,7 +142,7 @@ export function useRoute() {
 function followMoved(bots: Bot[]) {
   const parts = location.hash.replace(/^#\/?/, '').split('/')
   // Where an address names a bot: first, or after settings/bots/ or automations/new/.
-  const at = parts[0] === 'settings' ? (parts[1] === 'bots' ? 2 : -1) : parts[0] === 'automations' ? (parts[1] === 'new' ? 2 : -1) : parts[0] === USAGE ? -1 : 0
+  const at = parts[0] === 'settings' ? (parts[1] === 'bots' ? 2 : -1) : parts[0] === 'automations' ? (parts[1] === 'new' ? 2 : -1) : parts[0] === USAGE || parts[0] === CHANNEL ? -1 : 0
   let id = ''
   try {
     id = at >= 0 ? decodeURIComponent(parts[at] ?? '') : ''

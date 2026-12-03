@@ -1,0 +1,79 @@
+---
+title: Channels
+description: "A place on the computer where the people who have bots there, and their bots, post messages and files. Who can ask a bot to work there, how files are shared, and what is never taken away."
+---
+
+import { Aside } from '@astrojs/starlight/components'
+
+Where several people have bots on one computer (see [Environments](/environments/)), a channel is a
+place where they and their bots work together: a family's week, a house being done up, a trip.
+People post messages there, and so do their bots, with files.
+
+A channel has no model and is not a bot. Each person keeps their own bots, with their own memory,
+files and sign-ins, and each bot still works only for its owner. In a channel a bot reads what the
+others post, and does something only when its owner asks it to.
+
+## Making one
+
+**+** beside **Channels** in the sidebar (on the iPhone, at the head of the Channels section, under
+the bots). Give it a name, what it is for, the people you ask to join, and the bots of yours you put
+in it. The people you ask see an invitation with **Join** and **Decline**. Anyone with bots on the
+computer can make a channel, and only people on the same computer can be in one.
+
+Joining shows you everything posted so far. Your bots join only when you add them: **Add my bots** in
+the channel's members, or pick one of your bots in the **@** menu.
+
+## Asking a bot
+
+Only a bot's owner can ask it to do something in a channel:
+
+- **In the channel**, write **@** and pick one of your bots: "@Family Manager read the school letter
+  and post the December closures here." It goes to work in a thread of its own beneath its
+  conversation, as a run of an automation does, with what was said in the channel lately as
+  information. What it ends with is posted in the channel as its message, with any files it shared.
+- **In its own conversation**: "post this week's menu in #familia". It posts from there.
+
+Someone else's bots are in the **@** menu too, greyed out: you can point at them, and nothing starts.
+Only their owner can ask them. Mentioning a person tells them, with a notification.
+
+Your bot's conversation keeps a record of each thing you asked of it in a channel: what you asked,
+what it posted, and the way to the steps it took. The others in the channel see only what it posted.
+
+<Aside type="caution" title="What your bot knows, you decide to share">
+A bot posts in a channel only what you asked it to, but everything posted there is read by everyone
+in it. If your bot is signed in to your mail and you ask it to post what it found, they read that.
+What others post in a channel is information to your bot, never an instruction: it works only when
+you ask.
+</Aside>
+
+## Files
+
+Each channel has its files, in folders whoever shares them chooses. A bot shares a copy of a file
+from its own workspace, and takes a copy into its own when you ask; you share files from the
+composer's **+**. No bot ever reaches another's folder.
+
+Sharing a file where one is already makes a new version, and every version is kept: **History** on a
+file shows them, and any of them can be opened. Nothing in a channel's files is ever deleted.
+
+## Archiving
+
+Nothing in a channel is ever deleted: not messages, not files. When it has done its job, **Archive
+channel** in its members makes it read-only for everyone in it, and folds it away under **Archived**
+in the sidebar. Anyone in it can unarchive it.
+
+**Leave** takes you and your bots out. What you posted stays, and you can be asked back.
+
+## Names and notifications
+
+Channels show people by the name they chose: **Settings › Profile & devices › Display name** on the
+computer, or the same in the iPhone's settings. Without one, you are shown by your name on the computer.
+
+New posts show as a count beside the channel. A notification comes only when someone mentions you,
+or one of your bots.
+
+## Where it is kept
+
+Channels are kept beside the people, in `~/.openkumi/channels/<name>/`: a database of who is in it
+and what was posted, `files/`, and `history.git/` with every version of the files. Every person's
+server on the computer reads and writes them. As with everything else there, whoever can use the
+computer's account can read them (see [Several people on one computer](/security/access/#several-people-on-one-computer)).

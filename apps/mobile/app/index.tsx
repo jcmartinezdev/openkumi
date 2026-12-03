@@ -1,12 +1,16 @@
 // The bots on the paired server. Each has one conversation, so a bot is a row, like a contact.
-// Under them, as at the bottom of the computer's sidebar, the automations; Settings is the gear.
+// Under them the channels this server's person is in, with the ones they are asked to join to
+// answer there and the archived ones folded away; then, as at the bottom of the computer's sidebar,
+// the automations. Settings is the gear.
 // Their order is chosen from the arrows in the top bar; in the owner's own order, a bot that is
 // held can be dragged to its place. The bots their owner hid on the computer, ones they use through
 // their other bots, are pinned at the foot of the screen under Hidden, folded away unless opened.
+import { useState } from 'react'
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { Stack, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import type { Bot, BotSort } from '@openkumi/shared'
+import type { Bot, BotSort, Channel } from '@openkumi/shared'
+import { authorName, decline, join, personName, rowMark, useChannels, useHasChannels, useMe, usePeople } from '@openkumi/client/channels'
 import { mainThread, useStore } from '@openkumi/client/store'
 import { type Attention, MARK_WORDS, attentionOf } from '@openkumi/client/attention'
 import { moment } from '@openkumi/client/automations'
@@ -19,6 +23,7 @@ import { type RowHandle, SortableList } from '../src/SortableList'
 import { SyncNote } from '../src/SyncNote'
 import { type Theme, useTheme } from '../src/theme'
 import { BotHead } from '../src/Mascot'
+import { HashTile } from '../src/Channels'
 
 const ROW = 60
 /** What each order of the bots does, said under its name where it is chosen. */
@@ -80,6 +85,11 @@ export default function Home() {
   const newer = useStore((s) => s.newer)
   const failures = useStore((s) => s.failures)
   const automations = useStore((s) => s.automations)
+  const channels = useChannels()
+  const people = usePeople()
+  const me = useMe()
+  const hasChannels = useHasChannels()
+  const [archivedOpen, setArchivedOpen] = useState(false)
 
   const unpair = () => Alert.alert('Unpair this phone?', 'The phone forgets the server. To use it again, pair it again.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Unpair', style: 'destructive', onPress: () => void forget() }])
   const notSaved = (e: Error) => Alert.alert('Not saved', e.message)
@@ -109,6 +119,84 @@ export default function Home() {
       </View>
       {automations.some((t) => t.lastStatus === 'running') && <ActivityIndicator size="small" color={theme.run} />}
     </Pressable>
+  )
+
+  // ---- channels: shown where someone else has bots on this computer too, or once there is one
+  const showChannels = hasChannels && (people.length > 1 || channels.length > 0)
+  const invitations = channels.filter((c) => c.me === 'invited')
+  const open = channels.filter((c) => c.me === 'joined' && !c.archivedAt)
+  const archived = channels.filter((c) => c.me === 'joined' && !!c.archivedAt)
+  const channelRow = (c: Channel) => {
+    const mark = rowMark(c)
+    const preview = c.last ? `${authorName(c, c.last.author, me, people)}: ${c.last.text.replace(/\s+/g, ' ')}` : c.purpose
+    const unread = mark.kind === 'count' || mark.kind === 'mention'
+    return (
+      <Pressable
+        key={c.id}
+        accessibilityRole="button"
+        accessibilityLabel={`Channel ${c.name}${mark.kind === 'mention' ? ', mentions you' : mark.count ? `, ${mark.count} unread` : ''}`}
+        style={({ pressed }) => [styles.bot, pressed && { backgroundColor: theme.side }]}
+        onPress={() => router.push({ pathname: '/channel/[id]', params: { id: c.id } })}
+      >
+        <HashTile size={40} />
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.botName, { color: c.archivedAt ? theme.muted : theme.text }, !unread && styles.tuckedName]} numberOfLines={1}>{c.name}</Text>
+          {!!preview && <Text style={{ color: theme.muted, fontSize: 13, lineHeight: 17 }} numberOfLines={1}>{preview}</Text>}
+        </View>
+        {mark.kind === 'mention' ? (
+          <View style={[styles.badge, { backgroundColor: theme.fresh }]}><Text style={styles.badgeText}>@</Text></View>
+        ) : mark.kind === 'count' ? (
+          <View style={[styles.badge, { backgroundColor: theme.fresh }]}><Text style={styles.badgeText}>{mark.count > 99 ? '99+' : mark.count}</Text></View>
+        ) : (
+          !!c.last && <Text style={{ color: theme.faint, fontSize: 13 }}>{ago(c.last.at)}</Text>
+        )}
+      </Pressable>
+    )
+  }
+  const answer = (doing: Promise<unknown>) => void doing.catch((e) => Alert.alert('That did not work', (e as Error).message))
+  const channelSection = showChannels && (
+    <View style={styles.channels}>
+      <View style={styles.sectionHead}>
+        <Text accessibilityRole="header" style={[styles.sectionTitle, { color: theme.muted }]}>Channels</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="New channel" hitSlop={10} onPress={() => router.push('/channel/new')}>
+          <Glyph name="plus" size={18} color={theme.muted} weight={2} />
+        </Pressable>
+      </View>
+      {invitations.map((c) => {
+        const by = c.people.find((p) => p.person === me)?.invitedBy
+        return (
+          <View key={c.id} style={[styles.invite, { borderColor: theme.border }]}>
+            <Pressable accessibilityRole="button" accessibilityHint="Shows who is in it" style={styles.inviteHead} onPress={() => router.push({ pathname: '/channel/[id]', params: { id: c.id } })}>
+              <HashTile size={32} />
+              <Text style={{ color: theme.text, fontSize: 16.5, fontWeight: '600', flex: 1 }} numberOfLines={1}>{c.name}</Text>
+            </Pressable>
+            <Text style={{ color: theme.muted, fontSize: 13.5, lineHeight: 18 }} numberOfLines={2}>{[by ? `${personName(people, by)} invited you` : 'You are invited', c.purpose].filter(Boolean).join(' · ')}</Text>
+            <View style={styles.inviteButtons}>
+              <Pressable accessibilityRole="button" accessibilityLabel={`Join ${c.name}`} style={[styles.inviteButton, { backgroundColor: theme.primary }]} onPress={() => answer(join(c.id))}>
+                <Text style={{ color: theme.onPrimary, fontSize: 15, fontWeight: '600' }}>Join</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel={`Decline ${c.name}`} style={[styles.inviteButton, { borderColor: theme.border, borderWidth: StyleSheet.hairlineWidth }]} onPress={() => answer(decline(c.id))}>
+                <Text style={{ color: theme.text, fontSize: 15, fontWeight: '500' }}>Decline</Text>
+              </Pressable>
+            </View>
+          </View>
+        )
+      })}
+      {open.map(channelRow)}
+      {!open.length && !invitations.length && <Text style={[styles.none, { color: theme.faint }]}>None yet. A channel is a place to post with the others on this computer, and with your bots.</Text>}
+      {archived.length > 0 && (
+        <>
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: archivedOpen }} style={styles.hiddenHead} onPress={() => setArchivedOpen(!archivedOpen)}>
+            <View style={{ transform: [{ rotate: archivedOpen ? '90deg' : '0deg' }] }}>
+              <Glyph name="chevron" size={14} color={theme.muted} weight={2} />
+            </View>
+            <Text style={[styles.hiddenTitle, { color: theme.muted }]}>Archived</Text>
+            <Text style={[styles.hiddenCount, { color: theme.faint }]}>{archived.length}</Text>
+          </Pressable>
+          {archivedOpen && archived.map(channelRow)}
+        </>
+      )}
+    </View>
   )
 
   if (!loaded || outdated || newer) {
@@ -217,7 +305,7 @@ export default function Home() {
         contentContainerStyle={{ paddingVertical: 8, paddingBottom: foot ? 16 : 40 }}
         renderRow={(bot, row) => botRow(bot, row)}
         empty={<Text style={[styles.lead, { color: theme.muted, padding: 24 }]}>There are no bots on this server yet. Create one in the app on your computer.</Text>}
-        footer={bots.length ? scheduled : undefined}
+        footer={bots.length || channelSection ? <>{channelSection}{bots.length ? scheduled : null}</> : undefined}
       />
       {foot}
     </>
@@ -241,4 +329,14 @@ const styles = StyleSheet.create({
   hiddenHead: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 48, paddingHorizontal: 16 },
   hiddenTitle: { fontSize: 15, fontWeight: '600' },
   hiddenCount: { fontSize: 15, fontWeight: '500' },
+  channels: { marginTop: 10 },
+  sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 4 },
+  sectionTitle: { fontSize: 13, fontWeight: '600' },
+  badge: { minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
+  badgeText: { color: '#fff', fontSize: 12.5, fontWeight: '700' },
+  invite: { marginHorizontal: 12, marginVertical: 6, padding: 12, gap: 6, borderWidth: 1, borderStyle: 'dashed', borderRadius: 14 },
+  inviteHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  inviteButtons: { flexDirection: 'row', gap: 8, marginTop: 4 },
+  inviteButton: { flex: 1, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  none: { fontSize: 13.5, lineHeight: 19, paddingHorizontal: 16, paddingVertical: 6 },
 })

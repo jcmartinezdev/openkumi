@@ -19,6 +19,9 @@ import { Mascot } from './Mascot'
 import { Field, Page, Pick, Row, Section, Switch, onServer } from './settingsUi'
 import { api, download, openSettings, request, useChanges, useFiles, usePdfReading, useStore } from './store'
 import { useSecrets } from '@openkumi/client/secrets'
+import { addBot, channelsOfBot, personName, removeBot, useChannels, useHasChannels, useMe, usePeople } from '@openkumi/client/channels'
+import { ChannelTile } from './Channel'
+import { channelAddress } from './store'
 import { Secrets } from './Secrets'
 import { SuperpowerCatalog, SuperpowerPage } from './Superpowers'
 import { BotAutomations } from './Automations'
@@ -240,6 +243,8 @@ function General({ bot }: { bot: Bot }) {
         <LookRow bot={bot} />
       </Section>
 
+      <BotChannels bot={bot} />
+
       <Section title="Rules">
         <Row
           id="bot-rules"
@@ -309,6 +314,61 @@ function General({ bot }: { bot: Bot }) {
         <Row title="Delete this bot" description="Removes its conversations, files, memory and saved logins. This cannot be undone." control={<button className="danger" onClick={remove}>Delete bot</button>} />
       </Section>
     </Page>
+  )
+}
+
+/**
+ * The channels a bot is in: places on this computer where people and their bots post. It reads
+ * what others post there, and works only when its owner asks it, there or in its own chat.
+ */
+function BotChannels({ bot }: { bot: Bot }) {
+  const has = useHasChannels()
+  const channels = useChannels()
+  const me = useMe()
+  const people = usePeople()
+  const { run, note } = useAction()
+  const [adding, setAdding] = useState('')
+  if (!has) return null
+  const mine = channelsOfBot(channels, me, bot.id)
+  // Open channels this person is in, where the bot is not yet.
+  const others = channels.filter((c) => c.me === 'joined' && !c.archivedAt && !mine.some((m) => m.id === c.id))
+  const withWhom = (c: (typeof channels)[number]) => {
+    const names = [
+      ...c.people.filter((p) => p.state === 'joined' && p.person !== me).map((p) => personName(people, p.person)),
+      ...c.bots.filter((b) => !b.removedAt && !(b.owner === me && b.id === bot.id)).map((b) => b.name),
+    ]
+    return names.length ? `With ${names.join(', ')}` : 'Nobody else yet'
+  }
+  return (
+    <Section title="Channels">
+      {note}
+      {mine.map((c) => (
+        <Row
+          key={c.id}
+          title={<><ChannelTile size={18} /><a href={channelAddress(c.id)}>{c.name}</a></>}
+          description={`${withWhom(c)} · added ${new Date(c.bots.find((b) => b.owner === me && b.id === bot.id)!.addedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}${c.archivedAt ? ' · archived' : ''}`}
+          control={<button className="ghost" onClick={() => run(() => removeBot(c.id, bot.id))}>Remove</button>}
+        />
+      ))}
+      <Row
+        id="bot-channels"
+        title={mine.length ? 'Add to another channel' : 'Add to a channel'}
+        description={`${bot.name} reads what others post in its channels, and does something there only when you ask it: by mentioning it in the channel, or here in its chat.`}
+        control={
+          others.length ? (
+            <span className="ch-add-row">
+              <select aria-label="Channel" value={adding} onChange={(e) => setAdding(e.target.value)}>
+                <option value="">Pick a channel…</option>
+                {others.map((c) => <option key={c.id} value={c.id}>#{c.name}</option>)}
+              </select>
+              <button disabled={!adding} onClick={() => run(() => addBot(adding, bot.id).then(() => setAdding('')))}>Add</button>
+            </span>
+          ) : (
+            <span className="faint">{channels.some((c) => c.me === 'joined') ? 'It is in all your channels.' : 'You are in no channel yet.'}</span>
+          )
+        }
+      />
+    </Section>
   )
 }
 

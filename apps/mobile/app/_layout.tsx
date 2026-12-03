@@ -30,8 +30,8 @@ ErrorUtils.setGlobalHandler((error, fatal) => {
   handle(error, fatal)
 })
 
-/** Pages of settings rows, drawn on the grey of the phone's own Settings. */
-const grouped = (route: string) => route.startsWith('settings/') || route.startsWith('automations/')
+/** Pages of settings rows, drawn on the grey of the phone's own Settings: a channel's members, and making one, are such pages too. */
+const grouped = (route: string) => route.startsWith('settings/') || route.startsWith('automations/') || route === 'channel/new' || route === 'channel/[id]/members'
 
 export default function Layout() {
   const theme = useTheme()

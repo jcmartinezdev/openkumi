@@ -18,6 +18,7 @@ import * as secrets from './secrets.ts'
 import { put, signIn } from './sign-in.ts'
 import * as automations from './automations.ts'
 import { htmlText } from './watch.ts'
+import { channelTools } from './channel-tools.ts'
 import * as ws from './workspace.ts'
 
 export interface ToolContext {
@@ -858,7 +859,7 @@ const browserTools: Tool[] = withNews([
       secrets.tried(botId, login.name, went)
       // Signing in may have opened another page, which is where the work goes on.
       const now = await snapshot(await page(ctx, { reading: true }))
-      const more = ctx.thread.kind === 'automation' ? 'say in your final message what it asks for' : 'have the user do that step: call browser_ask_user'
+      const more = ctx.thread.kind === 'automation' || ctx.thread.kind === 'channel' ? 'say in your final message what it asks for' : 'have the user do that step: call browser_ask_user'
       if (went) {
         return `The sign-in form was sent with the login "${login.name}" (${login.user}), and the site moved on from it. This is the page now. If it asks for a code, a CAPTCHA or anything else only the user has, ${more}.\n\n${now}`
       }
@@ -1354,8 +1355,8 @@ export function onACall(tools: Tool[]): Tool[] {
 export async function toolsFor(thread: Thread): Promise<{ tools: Tool[]; problems: Record<string, string> }> {
   const canSpawn = agent.depthOf(thread) < settings().maxDepth
   const services = await serviceTools(thread.botId)
-  // Nobody watches a run of an automation, so there is nobody to ask to take over its browser.
-  const browsing = thread.kind === 'automation' ? browserTools.filter((t) => t.name !== 'browser_ask_user') : browserTools
+  // Nobody watches a run of an automation, or work asked in a channel, so there is nobody to ask to take over its browser.
+  const browsing = thread.kind === 'automation' || thread.kind === 'channel' ? browserTools.filter((t) => t.name !== 'browser_ask_user') : browserTools
   const bot = getBot(thread.botId)
   const botTools = [
     listBotsTool,
@@ -1366,7 +1367,7 @@ export async function toolsFor(thread: Thread): Promise<{ tools: Tool[]; problem
   // Only its own conversation is the owner's to read: a subagent and a run of an automation report to it.
   const reaching = thread.kind === 'chat' ? [notifyTool, askTool, reactTool] : []
   const secretTools = [...(thread.kind === 'chat' ? [askSecretTool, askLoginTool] : []), saveSecretTool]
-  const own = [...botTools, ...fileTools, ...historyTools, ...(canSpawn ? [spawnTool, ...subagentTools] : []), ...automationTools, ...browsing, ...webTools, ...secretTools, pageTool, showFilesTool, ...reaching]
+  const own = [...botTools, ...fileTools, ...historyTools, ...(canSpawn ? [spawnTool, ...subagentTools] : []), ...automationTools, ...browsing, ...webTools, ...secretTools, pageTool, showFilesTool, ...reaching, ...channelTools(thread)]
   return { tools: [...own, ...services.tools], problems: services.problems }
 }
 

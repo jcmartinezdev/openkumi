@@ -77,6 +77,8 @@ type Row =
   | { key: string; kind: 'between'; at: number; from?: BotRef; to?: BotRef; text: string; replyWanted: boolean; /** Sent: it answers a message of that bot's. Came: this bot has answered it. */ answers?: boolean; answered?: boolean; messageKey?: string; attachments?: Attachment[]; threadId?: string; /** What the owner wrote to the bot that sent it, which came with it. */ userSaid?: OwnWords[]; /** Sent: what the owner wrote in that turn went with it. */ withWords?: boolean }
   /** What this bot asked another, with what came back (asks.ts). `threadId` is this conversation, which keeps the files of the answer. */
   | { key: string; kind: 'ask'; ask: Ask; threadId: string }
+  /** What the bot posted in a channel when its owner asked it there, and how that work ended. */
+  | { key: string; kind: 'posted'; posted: Extract<Item['data'], { type: 'posted' }>; at: number }
 
 /** Who a message the user did not write is from. */
 /** A run's first message as a notice shows it: the prompt, then what its watch found changed. */
@@ -85,6 +87,13 @@ const brief = (text: string) => {
   return change ? `${prompt}\n\n${change}` : prompt
 }
 const FROM = { parent: 'From the chat above', subagent: 'From a subagent', trigger: 'Automation', automation: 'From an automation' }
+
+/** What work asked in a channel was given, as its first notice shows it: where, and what was asked, not what was said there before (channel-runs.ts on the server). */
+const channelBrief = (text: string): string | null => {
+  const channel = /^<channel_request channel="#([^"]+)">/.exec(text)?.[1]
+  const asked = /<request>\n\[[^\]]*\] [^\n]*?\(message \d+\): ([\s\S]*?)\n<\/request>/.exec(text)?.[1]
+  return channel && asked !== undefined ? `Asked in #${channel}: ${asked}` : null
+}
 
 function rows(items: Item[], running: boolean): Row[] {
   const failed = new Set(items.flatMap(({ data: d }) => (d.type === 'function_call_output' && d.output.startsWith('Error:') ? [d.call_id] : [])))
@@ -127,7 +136,7 @@ function rows(items: Item[], running: boolean): Row[] {
       out.push(
         d.role === 'assistant' ? { key, kind: 'bot', text: d.text, id: item.id, reaction: on.user }
         : d.source === 'user' ? { key, kind: 'user', text: d.text, attachments: d.attachments, threadId: item.threadId, onCall: d.via === 'call', id: item.id, reaction: on.bot }
-        : { key, kind: 'notice', text: `${FROM[d.source as keyof typeof FROM]}: ${d.source === 'trigger' ? brief(d.text) : d.text}` },
+        : { key, kind: 'notice', text: (d.source === 'trigger' && channelBrief(d.text)) || `${FROM[d.source as keyof typeof FROM]}: ${d.source === 'trigger' ? brief(d.text) : d.text}` },
       )
     }
     else if (d.type === 'sent') out.push({ key, kind: 'between', at: item.createdAt, to: d.to, text: d.text, replyWanted: d.replyWanted, answers: !!d.answers, messageKey: d.key, attachments: d.attachments, threadId: d.threadId, withWords: !!d.userSaid })
@@ -140,6 +149,7 @@ function rows(items: Item[], running: boolean): Row[] {
     else if (d.type === 'web_search_call') step(key, 'Search the web')
     else if (d.type === 'page') out.push({ key, kind: 'page', title: d.title, html: d.html, height: d.height })
     else if (d.type === 'shown') out.push({ key, kind: 'shown', attachments: d.attachments, threadId: item.threadId })
+    else if (d.type === 'posted') out.push({ key, kind: 'posted', posted: d, at: item.createdAt })
     else if (d.type === 'notice') out.push({ key, kind: 'notice', text: d.text, error: d.level === 'error' })
     else if (d.type === 'summary') out.push({ key, kind: 'notice', text: 'The conversation has grown long: the bot now works from a summary of its older part.' })
     // What was asked on a call is here as messages of its own; this is the call itself.
@@ -213,6 +223,60 @@ function ReportCard({ row, theme, scale }: { row: Row & { kind: 'report' }; them
         )}
       </View>
       {shown && folds && <View style={[styles.reportBody, { borderTopColor: theme.border }]}><Markdown text={body} /></View>}
+    </View>
+  )
+}
+
+/**
+ * What the bot posted in a channel when its owner asked it there, as automation runs report: where,
+ * how it ended, what was asked, and what was posted, with the files that went with it. A link opens
+ * the work it did, and one the channel. One that failed or was stopped starts unfolded.
+ */
+function PostedCard({ row, theme, scale }: { row: Row & { kind: 'posted' }; theme: Theme; scale: number }) {
+  const router = useRouter()
+  const open = useContext(OpenRun)
+  const name = useContext(BotName)
+  const { posted } = row
+  const trouble = posted.outcome !== 'posted'
+  const [shown, setShown] = useState(trouble)
+  const [color, backgroundColor] = posted.outcome === 'posted' ? [theme.okText, theme.okTint] : posted.outcome === 'stopped' ? [theme.muted, theme.bubble] : [theme.err, theme.errTint]
+  const word = posted.outcome === 'posted' ? 'Posted' : posted.outcome === 'stopped' ? 'Stopped' : 'Failed'
+  return (
+    <View style={[styles.report, { borderColor: theme.border }]}>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: shown }} style={styles.reportFold} onPress={() => setShown(!shown)}>
+        <View style={styles.reportKind}>
+          <Text style={[styles.eyebrow, { color: theme.faint, flexShrink: 1 }]} numberOfLines={1}>In #{posted.channel.name} · {moment(row.at).replace(/^today /, '')}</Text>
+          <View style={{ flex: 1 }} />
+          <View style={[styles.chip, { backgroundColor }]}>
+            {posted.outcome === 'posted' && <Glyph name="check" size={11} color={color} weight={2.2} />}
+            <Text style={{ color, fontSize: 12, fontWeight: '500' }}>{word}</Text>
+          </View>
+        </View>
+        <Text style={{ color: theme.text, fontSize: 15 * scale, lineHeight: 21 * scale, fontWeight: '600' }} numberOfLines={shown ? undefined : 2}>
+          {posted.asked}
+          <Text style={{ color: theme.faint, fontWeight: '400' }}>{`\u00a0${shown ? '⌃' : '⌄'}`}</Text>
+        </Text>
+      </Pressable>
+      {shown && (
+        <View style={[styles.reportBody, { borderTopColor: theme.border, gap: 6 }]}>
+          <Text style={{ color: theme.muted, fontSize: 12.5 }}>{posted.outcome === 'posted' ? `Posted in #${posted.channel.name}` : posted.outcome === 'stopped' ? 'Stopped before it posted' : 'Nothing was posted'}</Text>
+          {!!posted.text && <View style={styles.mdEnd}><FileLinks.Provider value={null}><Markdown text={posted.text} /></FileLinks.Provider></View>}
+          {!!posted.files?.length && <Text style={{ color: theme.muted, fontSize: 13 }}>{posted.files.map((f) => f.path).join(', ')}</Text>}
+          <View style={styles.postedLinks}>
+            {!!posted.threadId && (
+              <Pressable accessibilityRole="link" hitSlop={8} style={styles.reportOpen} onPress={() => open(posted.threadId!)}>
+                <Text style={{ color: theme.muted, fontSize: 13.5 }}>What {name} did</Text>
+                <Glyph name="chevron" size={13} color={theme.faint} weight={2.2} />
+              </Pressable>
+            )}
+            <View style={{ flex: 1 }} />
+            <Pressable accessibilityRole="link" hitSlop={8} style={styles.reportOpen} onPress={() => router.push({ pathname: '/channel/[id]', params: { id: posted.channel.id } })}>
+              <Text style={{ color: theme.muted, fontSize: 13.5 }}>Open #{posted.channel.name}</Text>
+              <Glyph name="chevron" size={13} color={theme.faint} weight={2.2} />
+            </Pressable>
+          </View>
+        </View>
+      )}
     </View>
   )
 }
@@ -697,6 +761,7 @@ const Line = memo(function Line({ row, theme, scale }: { row: Row; theme: Theme;
   if (row.kind === 'page') return <PageView title={row.title} html={row.html} height={row.height} />
   if (row.kind === 'shown') return <Shown row={row} />
   if (row.kind === 'report') return <ReportCard row={row} theme={theme} scale={scale} />
+  if (row.kind === 'posted') return <PostedCard row={row} theme={theme} scale={scale} />
   if (row.kind === 'call') return <CallCard row={row} theme={theme} scale={scale} />
   if (row.kind === 'asked') return <Asked questions={row.questions} theme={theme} scale={scale} />
   if (row.kind === 'secret') return <SecretCard row={row} theme={theme} scale={scale} />
@@ -731,6 +796,7 @@ export default function Chat() {
   /** This phone is on a call with this bot. */
   const onCall = calling.phase !== 'off' && calling.botId === bot?.id
   const automation = useStore((s) => (thread?.automationId ? s.automations.find((a) => a.id === thread.automationId) : undefined))
+  const channelName = useStore((s) => (thread?.channelId ? s.channels.find((c) => c.id === thread.channelId)?.name : undefined))
   const scale = useTextScale()
   // Lines take the theme and the text size as props, and the list draws them again only when its data or
   // this changes: without the theme, a switch to light or dark left them in the old colours.
@@ -892,7 +958,7 @@ export default function Chat() {
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={insets.top + 44 + callBarRoom}>
       {/* A subagent's thread says whose it is, as on the computer; a bot's conversation says when the bot is at work. */}
-      <ScreenTitle title={(forBot ? bot?.name : thread?.title) ?? ''} subtitle={forBot ? (running ? 'Working…' : undefined) : bot?.name} buttons={forBot ? 3 : 1} />
+      <ScreenTitle title={(forBot ? bot?.name : thread?.title) ?? ''} subtitle={forBot ? (running ? 'Working…' : undefined) : thread?.kind === 'channel' ? `${bot?.name ?? ''} · In #${channelName ?? thread.channelId ?? ''}` : bot?.name} buttons={forBot ? 3 : 1} />
       {bot && (
         <Stack.Toolbar placement="right">
           {forBot && <Stack.Toolbar.Button icon={onCall ? 'phone.fill' : 'phone'} accessibilityLabel={onCall ? `Show the call with ${bot.name}` : `Call ${bot.name}`} onPress={callBot} />}
@@ -948,6 +1014,11 @@ export default function Chat() {
             automation ? (
               <Pressable accessibilityRole="link" hitSlop={6} onPress={() => router.push({ pathname: '/automations/[id]', params: { id: automation.id } })}>
                 <Text style={[styles.notice, { color: theme.faint }]}>A run of the automation <Text style={{ color: theme.text, textDecorationLine: 'underline' }}>{automation.title}</Text></Text>
+              </Pressable>
+            ) : // Work its owner asked of it in a channel leads back to the channel.
+            thread?.kind === 'channel' && thread.channelId ? (
+              <Pressable accessibilityRole="link" hitSlop={6} onPress={() => router.push({ pathname: '/channel/[id]', params: { id: thread.channelId! } })}>
+                <Text style={[styles.notice, { color: theme.faint }]}>What you asked in <Text style={{ color: theme.text, textDecorationLine: 'underline' }}>#{channelName ?? thread.channelId}</Text>. Its last message is posted there.</Text>
               </Pressable>
             ) : parent ? <Text style={[styles.notice, { color: theme.faint }]}>{thread?.kind === 'automation' ? 'A run of an automation' : parent.parentId ? `A subagent of “${parent.title}”` : 'A subagent of this bot’s conversation'}</Text> : undefined
           }
@@ -1093,6 +1164,7 @@ const styles = StyleSheet.create({
   /** The last paragraph's own space under it: the card's edge gives enough. */
   mdEnd: { marginBottom: -10 },
   cutWords: { position: 'absolute', top: 0, left: 0, right: 0 },
+  postedLinks: { flexDirection: 'row', alignItems: 'center', marginTop: 4 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 22, paddingHorizontal: 8, borderRadius: 11 },
   chipSpin: { transform: [{ scale: 0.55 }], marginHorizontal: -6, marginVertical: -6 },
   eyebrow: { fontSize: 11, fontWeight: '600', letterSpacing: 0.5, textTransform: 'uppercase' },

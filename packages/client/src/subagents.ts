@@ -56,11 +56,13 @@ export function tally(states: (SubagentState | undefined)[]): Tally {
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
-/** What they are, counted: "2 subagents", "1 automation run", "3 subagents and runs". */
+/** What they are, counted: "2 subagents", "1 automation run", "1 request in a channel", "3 subagents and runs". */
 export function noun(list: Pick<Thread, 'kind'>[]): string {
   const runs = list.filter((t) => t.kind === 'automation').length
-  if (!runs) return plural(list.length, 'subagent')
+  const asked = list.filter((t) => t.kind === 'channel').length
+  if (!runs && !asked) return plural(list.length, 'subagent')
   if (runs === list.length) return plural(list.length, 'automation run')
+  if (asked === list.length) return plural(list.length, 'request in a channel', 'requests in channels')
   return `${list.length} subagents and runs`
 }
 

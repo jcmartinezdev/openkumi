@@ -2082,3 +2082,183 @@ p.model-reasoning { margin: 0; font-size: 12.5px; }
 .palette-foot kbd { min-width: 20px; height: 19px; font-size: 11px; }
 .palette-foot .spinner { width: 10px; height: 10px; margin-right: 3px; }
 @media (prefers-reduced-motion: reduce) { .palette, .palette-scrim, kbd.bot-number { animation: none; } }
+
+/* ---- channels (Channel.tsx): places on this computer where people and their bots post */
+.ch-tile { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; background: var(--active); color: var(--muted); }
+.ch-tile.big { width: 64px; height: 64px; border-radius: 18px; }
+.side-channels { margin-top: 10px; }
+.side-caption.in-scroll { margin: 0 0 2px; }
+.row.channel { color: var(--text); font-weight: 500; }
+.row.channel.unread .name { font-weight: 650; }
+.row.channel.tucked .name { color: var(--muted); font-weight: 500; }
+.row.channel.tucked:is(:hover, .active) .name { color: var(--text); }
+.row.side-empty { color: var(--faint); font-size: 12.5px; }
+/* Something unread names you: an @ in a blue disc; else how many are unread. */
+.ch-at, .ch-count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--new); color: #fff; font-size: 11px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.ch-count { background: color-mix(in srgb, var(--new) 17%, transparent); color: color-mix(in srgb, var(--new) 72%, var(--text)); }
+/* An invitation, answered from its row. */
+.side-invite { display: grid; gap: 2px; margin: 2px 0 4px; padding: 7px 8px 8px; border: 1px dashed var(--border-strong); border-radius: 9px; font-size: 13px; }
+.side-invite.active { background: var(--hover); }
+.side-invite-line { display: flex; align-items: center; gap: 8px; color: var(--text); font-weight: 600; text-decoration: none; }
+.side-invite > small { margin-left: 28px; color: var(--muted); font-size: 12px; }
+.side-invite-acts { display: flex; gap: 6px; margin: 5px 0 0 28px; }
+.side-invite-acts button { height: 26px; padding: 0 10px; font-size: 12.5px; }
+
+/* The header: Messages or Files, and who is in it. */
+.heading .title.archived { color: var(--muted); }
+.heading .pill .ic { flex: none; }
+.ch-purpose { overflow: hidden; text-overflow: ellipsis; }
+.ch-seg { flex: none; display: inline-flex; padding: 2px; border-radius: 8px; background: var(--hover); margin-right: 6px; }
+.ch-seg button { height: 26px; padding: 0 11px; border: none; border-radius: 6px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.ch-seg button.on { background: var(--raised); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1); }
+.ch-seg button:hover:not(:disabled):not(.on) { background: none; color: var(--text); }
+button.ch-faces { flex: none; height: 30px; padding: 0 4px 0 10px; border: none; gap: 0; }
+.ch-face { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-left: -6px; border-radius: 50%; background: var(--bg); box-shadow: 0 0 0 2px var(--bg); overflow: visible; }
+.ch-face .avatar { width: 20px; height: 20px; border-radius: 50%; }
+.ch-face .avatar.head { width: 22px; height: 22px; border-radius: 0; }
+.ch-more { margin-left: 4px; font-size: 11.5px; color: var(--faint); }
+
+/* Messages: people's on the left with their face, yours on the right, bots' as cards. */
+.ch-day { align-self: center; font-size: 12px; color: var(--faint); padding: 4px 0 0; }
+.ch-said { display: flex; align-items: flex-start; gap: 10px; max-width: 88%; }
+.ch-said > .avatar { border-radius: 50%; margin-top: 2px; }
+.ch-said-body { display: grid; gap: 3px; min-width: 0; }
+.ch-who { display: flex; align-items: baseline; gap: 6px; font-size: 12.5px; color: var(--faint); line-height: 1.3; }
+.ch-who b { font-size: 13.5px; font-weight: 600; color: var(--text); }
+.ch-bubble { justify-self: start; padding: 7px 13px; border-radius: 4px 16px 16px 16px; background: var(--user); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ch-mine { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; align-self: flex-end; max-width: 85%; }
+.ch-mine .msg.user { max-width: 100%; }
+.ch-mine-time { font-size: 11.5px; color: var(--faint); }
+.ch-mention { color: var(--new); font-weight: 600; }
+.ch-mention.me { padding: 0 4px; border-radius: 5px; background: color-mix(in srgb, var(--new) 14%, transparent); }
+.msg.bot-card.ch-post .bm-body { gap: 8px; }
+.ch-files { display: flex; flex-wrap: wrap; gap: 8px; }
+.ch-mine .ch-files { justify-content: flex-end; }
+button.ch-file { height: auto; padding: 6px 12px 6px 7px; gap: 10px; border-radius: 10px; background: var(--bg); text-align: left; justify-content: flex-start; max-width: 100%; }
+.ch-file-text { display: grid; min-width: 0; line-height: 1.3; }
+.ch-file-text b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+.ch-file-text small { font-size: 12px; font-weight: 400; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+/* A file's kind as a small coloured tag. */
+.ch-tag { flex: none; display: inline-grid; place-items: end center; width: 26px; height: 32px; padding-bottom: 4px; border-radius: 5px; background: #6e6e78; color: #fff; font: 700 8px/1 system-ui, sans-serif; letter-spacing: 0.02em; overflow: hidden; }
+.ch-tag.pdf { background: #e5484d; }
+.ch-tag.picture { background: #2f9e6e; }
+.ch-tag.table { background: #2f7d4f; }
+.ch-tag.sound, .ch-tag.video { background: #7c5cff; }
+.ch-tag.other { background: #8a6b3e; }
+button.ch-working { align-self: flex-start; height: auto; min-height: 28px; padding: 0 6px 0 0; gap: 8px; border: none; color: var(--muted); font-size: 13px; font-weight: 400; }
+button.ch-working:hover:not(:disabled) { background: none; color: var(--text); }
+.ch-working b { color: var(--text); font-weight: 600; }
+.ch-working .avatar.head { width: 20px; height: 20px; }
+.ch-empty .ch-tile { margin: 0 auto; }
+.ch-empty p { max-width: 420px; }
+
+/* Where people write: no model to pick, an @ that names people and bots. */
+.ch-composer { position: relative; }
+.ch-menu { position: absolute; left: 8px; bottom: calc(100% + 8px); z-index: 8; width: min(380px, calc(100% - 16px)); max-height: 340px; overflow-y: auto; padding: 5px; border: 1px solid var(--border-strong); border-radius: 12px; background: var(--raised); box-shadow: var(--shadow); font-size: 13.5px; }
+.ch-menu-head { padding: 6px 8px 2px; font-size: 11.5px; font-weight: 600; color: var(--faint); }
+button.ch-menu-item { width: 100%; height: auto; min-height: 34px; padding: 5px 8px; gap: 9px; border: none; border-radius: 8px; justify-content: flex-start; font-weight: 400; text-align: left; }
+button.ch-menu-item.on { background: var(--active); }
+button.ch-menu-item.off { opacity: 0.55; }
+.ch-menu-item .avatar { border-radius: 50%; }
+.ch-menu-item .avatar.head { width: 22px; height: 22px; border-radius: 0; }
+.ch-menu-item small { flex: none; font-size: 12px; color: var(--faint); }
+.ch-sharing { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px 0; }
+.ch-share { display: inline-flex; align-items: center; gap: 7px; max-width: 260px; height: 32px; padding: 0 2px 0 6px; border: 1px solid var(--border); border-radius: 9px; font-size: 12.5px; }
+.ch-share .ch-tag { width: 18px; height: 22px; font-size: 6px; padding-bottom: 2px; }
+.ch-share .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-share.bad { color: var(--err); }
+.ch-share .icon { width: 24px; height: 24px; }
+.ch-archived { color: var(--muted); }
+.ch-archived strong { color: var(--text); font-weight: 600; }
+.ch-archived > .ic { flex: none; }
+
+/* An invitation, in the window's place for a chat. */
+.ch-invite { margin: auto; padding: 40px 0; max-width: 460px; display: grid; gap: 10px; justify-items: center; text-align: center; }
+.scroller:has(> .ch-invite) { display: flex; }
+.ch-invite h1 { font-size: 24px; letter-spacing: -0.01em; }
+.ch-invite-purpose { color: var(--muted); }
+.ch-invite-who { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 8px 0; }
+.ch-tag-person { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px 0 4px; border: 1px solid var(--border); border-radius: 99px; font-size: 13px; }
+.ch-tag-person .avatar { border-radius: 50%; }
+.ch-tag-person .avatar.head { width: 20px; height: 20px; border-radius: 0; }
+.ch-invite .actions { justify-content: center; margin: 6px 0; }
+.ch-invite > .faint { max-width: 380px; line-height: 1.5; }
+
+/* Files: what was shared, and the one picked with every version beside it. */
+.ch-files-view { grid-row: 2 / 4; grid-column: 1; display: grid; grid-template-columns: minmax(220px, 320px) minmax(0, 1fr); min-height: 0; }
+.ch-tree { overflow-y: auto; padding: 12px 10px; border-right: 1px solid var(--border); }
+.ch-tree-note { padding: 8px; line-height: 1.5; }
+.ch-folder { margin-bottom: 6px; }
+.ch-folder-head { display: flex; align-items: center; gap: 7px; padding: 5px 8px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+button.ch-tree-row { width: 100%; height: auto; padding: 6px 8px; gap: 9px; border: none; border-radius: 8px; justify-content: flex-start; font-weight: 400; text-align: left; }
+button.ch-tree-row.in { padding-left: 24px; }
+button.ch-tree-row.on { background: var(--active); }
+.ch-tree-text { display: grid; min-width: 0; line-height: 1.3; }
+.ch-tree-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-tree-text small, .ch-version small { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); }
+.ch-tree-text small .avatar, .ch-version small .avatar { width: 14px; height: 14px; font-size: 8px !important; border-radius: 50%; }
+.avatar.head.tiny { width: 15px; height: 15px; border-radius: 0; }
+.ch-file-view { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.ch-file-bar { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 1px solid var(--border); min-width: 0; }
+.ch-file-bar .ch-tag { width: 22px; height: 27px; font-size: 7px; }
+.ch-file-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.ch-file-bar > .faint { white-space: nowrap; font-size: 12.5px; }
+.ch-file-bar > button { flex: none; height: 28px; font-size: 12.5px; }
+.ch-file-bar > button.on { background: var(--active); }
+.ch-file-body { flex: 1; min-height: 0; display: flex; }
+.ch-file-preview { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: auto; padding: 14px 14px 0; }
+.ch-file-preview > .pv { margin: 0 -14px; border-top: none; }
+.ch-doc { padding: 6px 12px 20px; }
+pre.ch-doc { border-top: none; }
+.ch-picture { align-items: center; }
+.ch-picture img { max-width: 100%; height: auto; border-radius: 8px; }
+.ch-file-none { display: grid; place-items: center; padding: 24px; }
+.ch-versions { width: 250px; flex: none; overflow-y: auto; padding: 12px; border-left: 1px solid var(--border); background: var(--side); }
+.ch-versions h4 { margin: 0 2px 8px; font-size: 12.5px; font-weight: 600; }
+button.ch-version { width: 100%; height: auto; display: grid; justify-items: start; justify-content: stretch; gap: 2px; padding: 8px 10px; margin-bottom: 6px; border: 1px solid transparent; border-radius: 9px; font-weight: 400; text-align: left; white-space: normal; min-width: 0; overflow: hidden; }
+button.ch-version > * { max-width: 100%; overflow-wrap: anywhere; }
+button.ch-version.on { background: var(--raised); border-color: var(--border); }
+.ch-version-note { color: var(--faint) !important; }
+.ch-versions-note { display: flex; gap: 7px; margin-top: 10px; padding: 9px 10px; border-radius: 9px; background: var(--hover); font-size: 12px; line-height: 1.45; color: var(--muted); }
+.ch-versions-note .ic { flex: none; margin-top: 2px; }
+
+/* Who is in it, making one, and a bot's channels in its settings. */
+.ch-members { gap: 8px; }
+.ch-members-head { margin-top: 4px; font-size: 12px; font-weight: 600; color: var(--faint); }
+.ch-member { display: flex; align-items: center; gap: 10px; padding: 4px 0; border-bottom: 1px solid var(--border); }
+.ch-member > .avatar { border-radius: 50%; }
+.ch-member > .avatar.head { width: 28px; height: 28px; border-radius: 0; }
+.ch-member-text { display: grid; min-width: 0; line-height: 1.35; }
+.ch-member-text b { font-weight: 500; }
+.ch-member-text small { font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.ch-member > small { flex: none; }
+.ch-member-add, .ch-add-row { display: flex; gap: 8px; align-items: center; }
+.ch-member-add select, .ch-add-row select { flex: 1; min-width: 0; height: 32px; }
+.ch-add-bots { display: grid; gap: 2px; padding: 4px 0 4px 10px; border-left: 2px solid var(--border); }
+.ch-name-field { display: flex; align-items: center; gap: 4px; padding-left: 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; color: var(--faint); }
+.ch-name-field:focus-within { border-color: var(--border-strong); }
+.ch-name-field input { flex: 1; border: none; padding-left: 0; font-size: 14px; font-weight: 400; color: var(--text); }
+.ch-pick h4 { margin-bottom: 4px; font-size: 12px; font-weight: 500; color: var(--muted); }
+.form label.ch-check { display: flex; align-items: center; gap: 9px; padding: 4px 0; font-size: 14px; font-weight: 400; color: var(--text); cursor: pointer; }
+.form label.ch-check input { width: auto; height: auto; flex: none; margin: 0; }
+.ch-check .avatar { border-radius: 50%; }
+.ch-check .avatar.head { width: 22px; height: 22px; border-radius: 0; }
+
+/* In a bot's chat: what it posted in a channel when its owner asked it there, like a run of an automation. */
+.ch-report .report-head .bm-chip { margin-left: auto; }
+.ch-report .report-head .ch-tile { width: 16px; height: 16px; border-radius: 5px; }
+.ch-report-body { display: grid; gap: 6px; }
+.ch-report-asked { white-space: pre-wrap; margin-bottom: 4px; }
+.ch-report-links { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.ch-report-links button.bm-open { margin-left: 0; text-align: left; }
+details.ch-before { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+details.ch-before summary { list-style: none; cursor: pointer; font-size: 12.5px; color: var(--faint); }
+details.ch-before summary::-webkit-details-marker { display: none; }
+details.ch-before[open] summary .ic { transform: rotate(90deg); }
+.ch-before-text { margin-top: 6px; font-size: 12.5px; white-space: pre-wrap; }
+@media (max-width: 720px) {
+  .ch-files-view { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .ch-tree { max-height: 40vh; border-right: none; border-bottom: 1px solid var(--border); }
+  .ch-versions { display: none; }
+  button.ch-faces, .ch-purpose { display: none; }
+}

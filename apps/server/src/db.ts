@@ -126,6 +126,8 @@ if (!hasColumn('archived_at')) {
 
 // A run of an automation works in a thread of its own, which knows which automation it is for.
 if (!hasColumn('automation_id')) db.exec('ALTER TABLE threads ADD COLUMN automation_id TEXT')
+// Work a bot's owner asked of it in a channel: which channel (channels.ts).
+if (!hasColumn('channel_id')) db.exec('ALTER TABLE threads ADD COLUMN channel_id TEXT')
 // Every run is kept, so an automation's are found by an index rather than by reading them all.
 db.exec('CREATE INDEX IF NOT EXISTS threads_automation ON threads (automation_id, created_at)')
 
@@ -193,6 +195,7 @@ function toThread(r: any): Thread {
     title: r.title,
     kind: r.kind,
     automationId: r.automation_id ?? null,
+    channelId: r.channel_id ?? null,
     archivedAt: r.archived_at ?? null,
     status: r.status,
     provider: r.provider ?? null,
@@ -245,6 +248,11 @@ export const RECENT = 60 * 60_000
  * changed in the last hour, with the threads above them. Everything else stays here until it is
  * opened: a bot can leave thousands of runs and subagents behind.
  */
+/** The threads of a kind whose result has not been passed on yet: few, however many there have been. */
+export function unreportedOfKind(kind: Thread['kind']): Thread[] {
+  return (db.prepare('SELECT * FROM threads WHERE kind = ? AND reported = 0').all(kind) as any[]).map(toThread)
+}
+
 export function listedThreads(now = Date.now()): Thread[] {
   return withParents(db.prepare(`SELECT * FROM threads WHERE ${LISTED}`).all(now - RECENT).map(toThread))
 }
@@ -312,6 +320,7 @@ export function createThread(init: Pick<Thread, 'botId'> & Partial<Thread>): Thr
     title: UNTITLED,
     kind: 'chat',
     automationId: null,
+    channelId: null,
     archivedAt: null,
     status: 'idle',
     provider: null,
@@ -331,9 +340,9 @@ export function createThread(init: Pick<Thread, 'botId'> & Partial<Thread>): Thr
     ...init,
   }
   db.prepare(
-    `INSERT INTO threads (id, bot_id, parent_id, title, kind, automation_id, status, provider, model, effort, reported, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(t.id, t.botId, t.parentId, t.title, t.kind, t.automationId, t.status, t.provider, t.model, t.effort, t.reported ? 1 : 0, t.createdAt, t.updatedAt)
+    `INSERT INTO threads (id, bot_id, parent_id, title, kind, automation_id, channel_id, status, provider, model, effort, reported, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(t.id, t.botId, t.parentId, t.title, t.kind, t.automationId, t.channelId ?? null, t.status, t.provider, t.model, t.effort, t.reported ? 1 : 0, t.createdAt, t.updatedAt)
   emit({ type: 'thread.upsert', thread: t, seq: changed(t.id) })
   return t
 }
@@ -374,6 +383,8 @@ export interface EngineSession {
    * while a message was being given to it as it worked. Missing from older servers, and means `upTo`.
    */
   reactedTo?: number
+  /** How far what it posted in channels (its 'posted' records) has been told to it. Missing before channels, and means `upTo`. */
+  postedTo?: number
 }
 
 export function getSession(threadId: string): EngineSession | null {

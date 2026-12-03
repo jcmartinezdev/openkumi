@@ -5,11 +5,12 @@ import { Alert, StyleSheet, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import type { Bot } from '@openkumi/shared'
 import { saveSettings, useStore } from '@openkumi/client/store'
+import { setDisplayName, useHasChannels, useMe, usePeople } from '@openkumi/client/channels'
 import { Glyph } from '../../src/icons'
 import { useBotModel } from '../../src/ModelChip'
 import { THEME_LABEL, usePrefs } from '../../src/prefs'
 import { useServerStatus, useSession } from '../../src/session'
-import { Avatar, ICON_INSET, Row, Section, SettingsPage, SwitchRow } from '../../src/SettingsUi'
+import { Avatar, Field, ICON_INSET, Row, Section, SettingsPage, SwitchRow } from '../../src/SettingsUi'
 import { useTheme } from '../../src/theme'
 
 export default function Settings() {
@@ -27,6 +28,10 @@ export default function Settings() {
   const telemetry = useStore((s) => s.settings.telemetry)
   const connected = providers.filter((p) => p.connected && p.enabled !== false).length
   const name = server?.name ?? 'the server'
+  const people = usePeople()
+  const me = useMe()
+  const hasChannels = useHasChannels()
+  const display = people.find((p) => p.name === me)?.display ?? ''
 
   return (
     <SettingsPage title="Settings">
@@ -44,6 +49,12 @@ export default function Settings() {
           onPress={() => router.push('/settings/server')}
         />
       </Section>
+
+      {loaded && hasChannels && !!me && (
+        <Section title="You" footer={`How the others on this computer see you in channels. Empty goes back to “${me}”.`}>
+          <Field label="Your name" value={display} placeholder={me} maxLength={40} autoCapitalize="words" onCommit={(given) => void setDisplayName(given).catch((e) => Alert.alert('Not saved', (e as Error).message))} />
+        </Section>
+      )}
 
       <Section title="This phone" inset={ICON_INSET}>
         <Row icon="sun" label="Appearance" value={THEME_LABEL[prefs.theme]} opens onPress={() => router.push('/settings/appearance')} />

@@ -6,6 +6,7 @@ import { SYNC_WORDS, useSync } from '@openkumi/client/sync'
 import { screen } from '@openkumi/client/telemetry'
 import { BrowserPane, BrowserPip } from './BrowserPane'
 import { CallPanel } from './Call'
+import { ChannelView, NewChannel } from './Channel'
 import { Chat } from './Chat'
 import { desktop, useDesktop } from './desktop'
 import { Gate } from './Gate'
@@ -22,7 +23,7 @@ import { Usage } from './Usage'
 import { UpdatesDialog } from './Updates'
 import { type Route, loadThread, mainThread, navigate, openSettings, useRoute, useStore } from './store'
 
-export type Modal = { kind: 'new-bot' } | { kind: 'updates' } | null
+export type Modal = { kind: 'new-bot' } | { kind: 'updates' } | { kind: 'new-channel' } | null
 
 /** How a bot's browser is showing: beside the chat or filling the window, and whose window (null: the chat's own). */
 interface PaneState {
@@ -44,8 +45,8 @@ export function App() {
   const lastChat = useRef<Route>(current)
   if (!current.settings) lastChat.current = current
   const route = current.settings ? lastChat.current : current
-  // A page that shows in the conversation's place: the automations, or what the models used.
-  const page = !!route.automations || route.usage
+  // A page that shows in the conversation's place: the automations, what the models used, or a channel.
+  const page = !!route.automations || route.usage || !!route.channel
   const autoPip = usePrefs().autoOpenBrowser
   const bots = useStore((s) => s.bots)
   const threads = useStore((s) => s.threads)
@@ -76,7 +77,7 @@ export function App() {
   const [autoStart, setAutoStart] = useState<string | null>(null)
   const [modal, setModal] = useState<Modal>(null)
   // Which screen is showing, by its name and never by what it shows, for the app's own telemetry.
-  const showing = current.settings ? `settings/${current.settings[0] ?? 'general'}` : current.automations ? 'automations' : current.usage ? 'usage' : 'chat'
+  const showing = current.settings ? `settings/${current.settings[0] ?? 'general'}` : current.automations ? 'automations' : current.usage ? 'usage' : current.channel ? 'channel' : 'chat'
   useEffect(() => {
     if (loaded) screen(showing)
   }, [loaded, showing])
@@ -106,7 +107,7 @@ export function App() {
   const numbers = useBotNumbers(order.map((b) => b.id), loaded && !refused && !unfit, (botId) => (setSearching(false), reveal(botId)))
   // The sidebar is a slide-out drawer on narrow screens.
   const [navOpen, setNavOpen] = useState(false)
-  useEffect(() => setNavOpen(false), [route.botId, route.threadId, route.usage])
+  useEffect(() => setNavOpen(false), [route.botId, route.threadId, route.usage, route.channel?.id])
 
   // A bot's address shows its conversation; a longer one shows a subagent's thread or an earlier conversation.
   // An address from before the bot's id changed names it by the one it had, until it is changed (useRoute).
@@ -195,6 +196,7 @@ export function App() {
         thread={page ? undefined : thread}
         automationsOpen={!!route.automations}
         usageOpen={route.usage}
+        channelId={route.channel?.id}
         openModal={(m) => (setNavOpen(false), setModal(m))}
         openSearch={() => setSearching(true)}
         numbers={numbers && !searching}
@@ -210,6 +212,8 @@ export function App() {
           <Automations path={route.automations} openNav={() => setNavOpen(true)} />
         ) : route.usage ? (
           <Usage openNav={() => setNavOpen(true)} />
+        ) : route.channel ? (
+          <ChannelView key={route.channel.id} id={route.channel.id} files={route.channel.files} path={route.channel.path} openNav={() => setNavOpen(true)} covered={!!current.settings} />
         ) : bot ? (
           <>
             <Chat
@@ -269,6 +273,7 @@ export function App() {
       {current.settings && <SettingsView path={current.settings} newBot={() => setModal({ kind: 'new-bot' })} openUpdates={() => setModal({ kind: 'updates' })} />}
       {/* A bot made from the settings is opened there, ready to be set up; otherwise its chat opens. */}
       {modal?.kind === 'new-bot' && <NewBot close={() => setModal(null)} created={(made) => ((current.settings ? openSettings('bots', made.id) : navigate(made.id)), setModal(null))} />}
+      {modal?.kind === 'new-channel' && <NewChannel close={() => setModal(null)} />}
       {/* Everything there is to update, opened from the arrow at the foot of the sidebar. */}
       {modal?.kind === 'updates' && <UpdatesDialog close={() => setModal(null)} />}
       {searching && (

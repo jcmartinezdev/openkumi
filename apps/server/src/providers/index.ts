@@ -20,7 +20,7 @@ import type { ModelEvent, ModelRequest, Provider } from './types.ts'
  * the model was sent, "!seen" how many pictures of the conversation it was shown, "!bounce a b" starts
  * two bots writing back and forth, anything else is
  * echoed, with the files that came with it and how many of them it was shown. A command in a
- * message from another bot, or in what the user asked on a call, is carried out like one from the user.
+ * message from another bot, in what the user asked on a call, or in what they asked in a channel, is carried out like one from the user.
  * Asked to go over a call that ended, it finds something to do when the user said "remember" on it. Asked for a summary, it gives the start of everything the user said in what it
  * was to summarise; asked for a look, always the same one.
  */
@@ -52,7 +52,8 @@ const mock: Provider = {
       // What the owner reacted to is told before what they say (history.ts reactionNotes): the command is after it.
       const raw = (ask?.type === 'message' ? ask.text : '').replace(/^\[In the app, the user reacted[^\n]*(?:\n- [^\n]*)*\]\n\n/, '')
       // A message from another bot is read for the command in it, so that a test can have the bot that gets it do something.
-      const inner = (/^<bot_message[^>]*>\n([\s\S]*)\n<\/bot_message>$/.exec(raw) ?? /^<call_request>\n[\s\S]*?The user asks, on the call:\n([\s\S]*)\n<\/call_request>$/.exec(raw))?.[1]
+      // Work asked in a channel is read for the command in the request, after whoever it mentions.
+      const inner = (/^<bot_message[^>]*>\n([\s\S]*)\n<\/bot_message>$/.exec(raw) ?? /^<call_request>\n[\s\S]*?The user asks, on the call:\n([\s\S]*)\n<\/call_request>$/.exec(raw) ?? /<request>\n[^\n]*?(![\s\S]*?)\n<\/request>/.exec(raw))?.[1]
       // What the owner wrote, sent along with it, stands under the command and is no part of it.
       const text = inner?.startsWith('!') ? inner.replace(/(?:\n<user_wrote at="[^"\n]*">\n[\s\S]*?\n<\/user_wrote>)+$/, '') : raw
       const files = ask?.type === 'message' && ask.role === 'user' ? (ask.attachments ?? []) : []
