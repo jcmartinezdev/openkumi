@@ -125,6 +125,11 @@ export function prepare(all: Item[]): ItemData[] {
   for (const { id, data } of items) {
     // Shown to the owner only: a notice, a page, the record of a call (what was asked on it is there as messages), the record of a message sent to another bot (the call that sent it is there), files the bot showed (the call that showed them is there), and a reaction.
     if (data.type === 'notice' || data.type === 'page' || data.type === 'sent' || data.type === 'shown' || data.type === 'call' || data.type === 'reaction' || data.type === 'function_call_output') continue
+    // What the bot posted in a channel when its owner asked it there: done in a run of its own, so it is told here what came of it.
+    if (data.type === 'posted') {
+      out.push({ type: 'message', role: 'user', source: 'automation', text: postedNote(data) })
+      continue
+    }
     // A page the bot showed a while ago is not sent again in full: it is in the conversation, and can be read there.
     if (data.type === 'function_call' && data.name === 'show_page' && !recent.has(data.call_id) && data.arguments.length > 3000) {
       out.push({ ...data, arguments: JSON.stringify({ title: parse(data.arguments).title, html: '[shown earlier; left out here]' }) })
@@ -206,6 +211,7 @@ function digest(items: Item[]): string {
       return [`${who}: ${withFiles(data.source === 'bot' ? fromBot(data, 6000) : data.text.slice(0, 6000), data)}`]
     }
     if (data.type === 'sent') return [`(the bot wrote to ${data.to.name}: ${data.text.slice(0, 2000)}${data.attachments?.length ? ` [with its files ${data.attachments.map((a) => a.path).join(', ')}]` : ''})`]
+    if (data.type === 'posted') return [postedNote(data)]
     if (data.type === 'function_call') return [`(the bot used ${data.name} ${data.arguments.slice(0, 160)})`]
     return []
   }).join('\n\n')
@@ -254,3 +260,10 @@ export async function shorten(threadId: string, limit: number, ask: { provider: 
 /** Whether a model's error says it was sent more than it can take. */
 export const isOverflow = (e: unknown) =>
   /context (length|window|size)|maximum context|too many tokens|token limit|prompt is too long|reduce the length|exceeds? the (model'?s? )?(max|limit|context)/i.test(String((e as Error)?.message ?? e))
+
+/** What the bot is told of something it posted in a channel when its owner asked it there (a 'posted' item). */
+export function postedNote(data: Extract<ItemData, { type: 'posted' }>): string {
+  const outcome = data.outcome === 'posted' ? 'You posted this' : data.outcome === 'stopped' ? 'You were stopped, and posted nothing' : 'It failed, and nothing was posted'
+  const files = data.files?.length ? `\n[files: ${data.files.map((f) => f.path).join(', ')}]` : ''
+  return `<channel_post channel="#${data.channel.name}">\nThe user asked you in #${data.channel.name}: ${data.asked.slice(0, 2000)}\n${outcome}:\n${data.text.slice(0, 6000)}${files}\n</channel_post>`
+}

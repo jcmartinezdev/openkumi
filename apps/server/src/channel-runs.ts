@@ -1,0 +1,126 @@
+// Work a bot's owner asks of it in a channel (channels.ts). Only the owner can: when they mention
+// a bot of theirs in a message, it goes to work in a thread of its own beneath its conversation, as
+// a run of an automation does, with what was said in the channel lately as information. What it
+// ends with is posted in the channel as its message, and its conversation keeps a record of it
+// for the owner ('posted'). Mentioning someone else's bot starts nothing.
+import type { Channel, ChannelFile, ChannelMessage, Thread } from '@openkumi/shared'
+import * as agent from './agent.ts'
+import { getBot } from './bots.ts'
+import * as channels from './channels.ts'
+import { PERSON, displayOf } from './config.ts'
+import * as db from './db.ts'
+import { scrub } from './secrets.ts'
+import { track } from './telemetry.ts'
+
+/** How many earlier messages go with a request, for the bot to know what it is about. */
+const CONTEXT = 15
+
+/** Files a run shared without words, with channel_post: they go with its final reply. */
+const heldFiles = new Map<string, ChannelFile[]>()
+/** What a run posted itself in its channel, with channel_post: then its final reply is not posted as well. */
+const postedBy = new Map<string, ChannelMessage>()
+/** What the owner asked, by run, for the record in the bot's conversation. Lost on a restart, when the run's title stands in. */
+const asks = new Map<string, string>()
+
+const inALine = (text: string) => {
+  const line = text.replace(/\s+/g, ' ').trim()
+  return line.length > 80 ? line.slice(0, 79) + '…' : line || 'Work in a channel'
+}
+
+/** Who wrote a message, as a bot of this server's person is told: its owner is "the user". */
+export function authorName(channel: Channel, author: ChannelMessage['author'], botId?: string): string {
+  if (author.kind === 'person') return author.person === PERSON ? `the user (${displayOf(PERSON)})` : displayOf(author.person)
+  if (author.owner === PERSON && author.botId === botId) return 'you'
+  const card = channel.bots.find((b) => b.owner === author.owner && b.id === author.botId)
+  const name = card?.name ?? author.botId
+  return author.owner === PERSON ? `${name} (another of the user's bots)` : `${name} (${displayOf(author.owner)}'s bot)`
+}
+
+const when = (at: number) => new Date(at).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+
+/** A channel's messages as a bot reads them: who, when, what, and the files that went with each. */
+export function asTranscript(channel: Channel, messages: ChannelMessage[], botId: string): string {
+  return messages
+    .map((m) => {
+      const files = m.files.length ? `\n[files: ${m.files.map((f) => f.path).join(', ')}]` : ''
+      return `[${when(m.at)}] ${authorName(channel, m.author, botId)} (message ${m.id}): ${m.text}${files}`
+    })
+    .join('\n')
+}
+
+/** Sets to work the bots of this server's person that a message of theirs mentions. */
+export function startFor(message: ChannelMessage) {
+  if (message.author.kind !== 'person' || message.author.person !== PERSON) return
+  const wanted = message.mentions.filter((m) => m.kind === 'bot' && m.owner === PERSON)
+  if (!wanted.length) return
+  const channel = channels.getChannel(message.channelId)
+  for (const m of wanted) if (m.kind === 'bot') start(channel, m.botId, message)
+}
+
+function start(channel: Channel, botId: string, message: ChannelMessage) {
+  const bot = getBot(botId)
+  if (!bot) return
+  const conversation = agent.conversation(bot.id)
+  const thread = db.createThread({ botId: bot.id, parentId: conversation.id, kind: 'channel', channelId: channel.id, title: inALine(message.text) })
+  asks.set(thread.id, message.text)
+  const before = channels.messagesOf(channel.id, { before: message.id, limit: CONTEXT }).messages
+  const files = message.files.length ? `\n[files: ${message.files.map((f) => f.path).join(', ')}]` : ''
+  const text =
+    `<channel_request channel="#${channel.name}">\n` +
+    (before.length ? `<recent_messages>\n${asTranscript(channel, before, bot.id)}\n</recent_messages>\n` : '') +
+    `<request>\n[${when(message.at)}] the user (${displayOf(PERSON)}) (message ${message.id}): ${message.text}${files}\n</request>\n` +
+    `</channel_request>`
+  agent.postMessage(thread.id, { source: 'trigger', text })
+}
+
+/** A run shared files without words: they go with its final reply. Returns false when the thread is not a run for that channel. */
+export function holdFiles(thread: Thread, channelId: string, files: ChannelFile[]): boolean {
+  if (thread.kind !== 'channel' || thread.channelId !== channelId) return false
+  heldFiles.set(thread.id, [...(heldFiles.get(thread.id) ?? []), ...files].slice(-10))
+  return true
+}
+
+/** A run posted in its own channel by itself: what it ends with is then not posted again. */
+export function notePost(thread: Thread, message: ChannelMessage) {
+  if (thread.kind === 'channel' && thread.channelId === message.channelId) postedBy.set(thread.id, message)
+}
+
+/**
+ * A run ended: what it came to is posted in the channel, unless it posted there itself already,
+ * and its owner gets the record of it in the bot's conversation.
+ */
+export function finishChannelRun(thread: Thread) {
+  if (thread.reported || !thread.channelId) return
+  db.updateThread(thread.id, { reported: true })
+  const { status, body } = agent.outcome(thread)
+  const files = heldFiles.get(thread.id) ?? []
+  heldFiles.delete(thread.id)
+  const asked = asks.get(thread.id) ?? thread.title
+  asks.delete(thread.id)
+  // What it posted itself stands for what it came to: its final reply is only what it told its owner.
+  const already = postedBy.get(thread.id) ?? null
+  postedBy.delete(thread.id)
+  let name = thread.channelId
+  let posted: ChannelMessage | null = already
+  let problem = ''
+  try {
+    name = channels.getChannel(thread.channelId).name
+    const said = !already && status === 'completed' && !/^\((finished without a final message|stopped before producing a result)\)$/.test(body) ? scrub(thread.botId, body) : ''
+    if (status === 'completed' && (said || files.length)) posted = channels.botPost(thread.channelId, thread.botId, { text: said, files, asked: { by: PERSON, via: 'channel' } })
+  } catch (e) {
+    problem = (e as Error).message
+  }
+  track('channel run', { outcome: posted ? 'posted' : status === 'stopped' ? 'stopped' : 'failed' })
+  const conversation = db.mainThread(thread.botId)
+  if (!conversation) return
+  db.addItem(conversation.id, {
+    type: 'posted',
+    channel: { id: thread.channelId, name },
+    asked,
+    text: posted ? posted.text : problem ? `${body}\n\nIt could not be posted: ${problem}` : body,
+    ...(posted?.files.length ? { files: posted.files } : {}),
+    messageId: posted?.id ?? null,
+    threadId: thread.id,
+    outcome: posted ? 'posted' : status === 'stopped' ? 'stopped' : 'failed',
+  })
+}

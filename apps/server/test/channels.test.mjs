@@ -1,0 +1,300 @@
+// Channels (src/channels.ts, src/channel-runs.ts, src/channel-tools.ts): two people's servers run
+// side by side on one computer and share a channel, each writing the same database and noticing
+// what the other wrote. Only a bot's owner can set it to work there; files are shared as copies
+// and every version is kept; nothing is ever taken away. The model is the scripted one.
+import assert from 'node:assert/strict'
+import { spawn, spawnSync } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { after, before, test } from 'node:test'
+
+// Clear of the other tests' servers.
+const PORT = 6110 + Math.floor(Math.random() * 30) * 10
+const home = fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-channels-'))
+const keys = fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-keys-'))
+const env = { ...process.env, OPENKUMI_HOME: home, OPENKUMI_PORT: String(PORT), OPENKUMI_HOOKS_PORT: String(PORT + 5), OPENKUMI_MOCK: '1', OPENKUMI_RUNTIME: '', OPENKUMI_VAULT_KEYS: keys }
+
+const running = new Set()
+after(async () => {
+  for (const server of running) server.kill('SIGKILL')
+  fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+  fs.rmSync(keys, { recursive: true, force: true })
+})
+
+function openkumi(...args) {
+  const ran = spawnSync(process.execPath, ['src/cli.ts', ...args], { env, encoding: 'utf8' })
+  assert.equal(ran.status, 0, ran.stdout + ran.stderr)
+  return ran.stdout
+}
+
+async function start(who) {
+  const server = spawn(process.execPath, ['src/index.ts', '--for', who], { env, stdio: ['ignore', 'pipe', 'pipe'] })
+  const exited = new Promise((resolve) => server.on('exit', resolve))
+  running.add(server)
+  void exited.then(() => running.delete(server))
+  let printed = ''
+  server.stderr.on('data', (d) => (printed += d))
+  const port = await new Promise((resolve, reject) => {
+    server.stdout.on('data', (d) => {
+      printed += d
+      const at = /running at http:\/\/127\.0\.0\.1:(\d+)/.exec(printed)
+      if (at) resolve(Number(at[1]))
+    })
+    exited.then((code) => reject(new Error(`server exited with ${code}: ${printed}`)))
+  })
+  const token = JSON.parse(fs.readFileSync(path.join(home, 'people', who, 'auth.json'), 'utf8')).accessToken
+  const call = async (method, url, body, raw) => {
+    const res = await fetch(`http://127.0.0.1:${port}${url}`, {
+      method,
+      headers: { ...(raw ? {} : { 'Content-Type': 'application/json' }), Authorization: `Bearer ${token}` },
+      body: raw ?? (body ? JSON.stringify(body) : undefined),
+    })
+    const type = res.headers.get('content-type') ?? ''
+    return { status: res.status, json: type.includes('json') ? await res.json() : null, text: type.includes('json') ? '' : await res.text() }
+  }
+  const api = async (method, url, body) => {
+    const { status, json } = await call(method, url, body)
+    if (status >= 400) throw new Error(`${method} ${url}: ${status} ${json?.error}`)
+    return json
+  }
+  return { call, api, stop: () => (server.kill('SIGTERM'), exited) }
+}
+
+async function until(check, timeoutMs = 15_000) {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    const found = await check()
+    if (found) return found
+    await new Promise((r) => setTimeout(r, 50))
+  }
+  throw new Error('It did not happen in time')
+}
+
+let juan
+let ana
+/** Juan's bot, which he puts in the channel; and another of his, which he does not. */
+let family
+let other
+
+before(async () => {
+  openkumi('people')
+  const first = JSON.parse(fs.readFileSync(path.join(home, 'people.json'), 'utf8'))[0].name
+  if (first !== 'juan') openkumi('people', 'rename', first, 'juan')
+  openkumi('people', 'add', 'ana')
+  juan = await start('juan')
+  ana = await start('ana')
+  family = await juan.api('POST', '/api/bots', { name: 'Family Manager', provider: 'mock', emoji: '🏡', look: { creature: 'bear', color: 'coral' } })
+  other = await juan.api('POST', '/api/bots', { name: 'Finance', provider: 'mock', emoji: '💶', look: { creature: 'bear', color: 'mint' } })
+})
+
+const channelOf = async (server, id = 'familia') => (await server.api('GET', '/api/state')).channels.find((c) => c.id === id)
+const messages = async (server, id = 'familia') => (await server.api('GET', `/api/channels/${id}/messages`)).messages
+
+test('people choose the name they are shown by, and everyone here hears of it', async () => {
+  const said = await juan.api('PATCH', '/api/people/me', { display: '  Juan\n' })
+  assert.deepEqual(said.find((p) => p.name === 'juan'), { name: 'juan', display: 'Juan' })
+  // Ana's server finds out from the list of people, which it looks at every second.
+  await until(async () => (await ana.api('GET', '/api/state')).people.find((p) => p.name === 'juan')?.display === 'Juan')
+  assert.equal(JSON.parse(fs.readFileSync(path.join(home, 'people.json'), 'utf8')).find((p) => p.name === 'juan').display, 'Juan')
+})
+
+test('a channel is made, its invitation reaches the other person, and they join', async () => {
+  const made = await juan.api('POST', '/api/channels', { name: 'Familia', purpose: 'Kids, Kita and the week', invite: ['ana'], bots: [family.id] })
+  assert.deepEqual([made.id, made.name, made.me, made.purpose], ['familia', 'familia', 'joined', 'Kids, Kita and the week'])
+  assert.deepEqual(made.people.map((p) => [p.person, p.state]), [['juan', 'joined'], ['ana', 'invited']])
+  assert.deepEqual(made.bots.map((b) => [b.owner, b.id, b.name, b.removedAt]), [['juan', family.id, 'Family Manager', null]])
+  assert.ok(fs.existsSync(path.join(home, 'channels', 'familia', 'channel.db')), 'kept beside the people, not in anyone’s folder')
+
+  // A second channel of the same name gets an id of its own.
+  const twin = await juan.api('POST', '/api/channels', { name: 'familia' })
+  assert.equal(twin.id, 'familia-2')
+  // Someone not on this computer cannot be invited.
+  assert.equal((await juan.call('POST', '/api/channels', { name: 'x', invite: ['nobody'] })).status, 400)
+
+  // Ana's server notices the invitation by itself.
+  const invited = await until(() => channelOf(ana))
+  assert.deepEqual([invited.me, invited.last, invited.unread], ['invited', null, 0])
+  assert.equal(await channelOf(ana, 'familia-2'), undefined, 'a channel she was not asked to is not hers to see')
+  assert.equal((await ana.call('GET', '/api/channels/familia-2/messages')).status, 404)
+  // Until she joins, nothing in it is hers to read or write.
+  assert.equal((await ana.call('GET', '/api/channels/familia/messages')).status, 404)
+  assert.equal((await ana.call('POST', '/api/channels/familia/messages', { text: 'hi' })).status, 404)
+
+  await juan.api('POST', '/api/channels/familia/messages', { text: 'Welcome!' })
+  const joined = await ana.api('POST', '/api/channels/familia/join')
+  assert.equal(joined.me, 'joined')
+  assert.deepEqual((await messages(ana)).map((m) => m.text), ['Welcome!'], 'joining shows her everything posted so far')
+  await until(async () => (await channelOf(juan)).people.find((p) => p.person === 'ana').state === 'joined')
+
+  // One that is declined is no longer listed for her.
+  await juan.api('POST', '/api/channels/familia-2/invite', { person: 'ana' })
+  await until(() => channelOf(ana, 'familia-2'))
+  await ana.api('POST', '/api/channels/familia-2/decline')
+  assert.equal(await channelOf(ana, 'familia-2'), undefined)
+})
+
+test('what one person posts reaches the other, unread and mentions are each person’s own', async () => {
+  const sent = await ana.api('POST', '/api/channels/familia/messages', { text: '@Juan can you do the pick-up?', mentions: [{ kind: 'person', person: 'juan' }, { kind: 'person', person: 'nobody' }] })
+  assert.deepEqual(sent.author, { kind: 'person', person: 'ana' })
+  assert.deepEqual(sent.mentions, [{ kind: 'person', person: 'juan' }], 'only people in the channel can be mentioned')
+  const seen = await until(async () => {
+    const c = await channelOf(juan)
+    return c.last?.id === sent.id && c
+  })
+  assert.deepEqual([seen.unread, seen.mentioned, seen.mention.text], [1, true, '@Juan can you do the pick-up?'])
+  // Her own message is nothing new to her.
+  assert.deepEqual([(await channelOf(ana)).unread, (await channelOf(ana)).mentioned], [0, false])
+  await juan.api('POST', '/api/channels/familia/seen', { upTo: sent.id })
+  assert.deepEqual([(await channelOf(juan)).unread, (await channelOf(juan)).mentioned], [0, false])
+})
+
+test('both servers post at once into the same database: nothing is lost, and there is one order', async () => {
+  const before = (await messages(juan)).at(-1).id
+  await Promise.all(Array.from({ length: 15 }, (_, i) => [juan.api('POST', '/api/channels/familia/messages', { text: `j${i}` }), ana.api('POST', '/api/channels/familia/messages', { text: `a${i}` })]).flat())
+  const after = (await juan.api('GET', `/api/channels/familia/messages?after=${before}&limit=100`)).messages
+  assert.equal(after.length, 30)
+  assert.deepEqual(after.map((m) => m.id), [...after.map((m) => m.id)].sort((a, b) => a - b))
+  assert.equal(new Set(after.map((m) => m.text)).size, 30)
+  await until(async () => (await ana.api('GET', `/api/channels/familia/messages?after=${before}&limit=100`)).messages.length === 30)
+})
+
+test('only a bot’s owner sets it to work in a channel: what it ends with is posted, and its conversation keeps the record', async () => {
+  const mention = [{ kind: 'bot', owner: 'juan', botId: family.id }]
+  const asked = await juan.api('POST', '/api/channels/familia/messages', { text: '@Family Manager !say Closed on Fri 12 Dec.', mentions: mention })
+  const answer = await until(async () => (await messages(juan)).find((m) => m.author.kind === 'bot' && m.id > asked.id))
+  assert.deepEqual(answer.author, { kind: 'bot', owner: 'juan', botId: family.id })
+  assert.deepEqual([answer.text, answer.asked], ['Closed on Fri 12 Dec.', { by: 'juan', via: 'channel' }])
+  await until(async () => (await messages(ana)).some((m) => m.id === answer.id))
+
+  // The work was done in a thread of its own beneath the bot's conversation, which keeps a record of it.
+  const state = await juan.api('GET', '/api/state')
+  const conversation = state.threads.find((t) => t.botId === family.id && t.kind === 'chat' && !t.archivedAt)
+  const { items } = await juan.api('GET', `/api/threads/${conversation.id}`)
+  const record = items.map((i) => i.data).find((d) => d.type === 'posted')
+  assert.deepEqual([record.channel, record.asked, record.text, record.outcome, record.messageId], [{ id: 'familia', name: 'familia' }, asked.text, 'Closed on Fri 12 Dec.', 'posted', answer.id])
+  const run = await juan.api('GET', `/api/threads/${record.threadId}`)
+  assert.deepEqual([run.thread.kind, run.thread.channelId, run.thread.parentId], ['channel', 'familia', conversation.id])
+  assert.match(run.items[0].data.text, /<channel_request channel="#familia">[\s\S]*<request>[\s\S]*the user \(Juan\)[\s\S]*<\/request>/)
+  assert.match(run.items[0].data.text, /<recent_messages>[\s\S]*Ana \(message \d+\): a\d+/, 'what was said before goes with it, by name')
+
+  // Ana mentioning Juan's bot starts nothing: it is not hers to ask.
+  const threadsBefore = (await juan.api('GET', '/api/state')).threads.filter((t) => t.kind === 'channel').length
+  const hers = await ana.api('POST', '/api/channels/familia/messages', { text: '@Family Manager !say hello', mentions: mention })
+  assert.deepEqual(hers.mentions, mention, 'she can point at it')
+  await until(async () => (await messages(juan)).some((m) => m.id === hers.id))
+  await new Promise((r) => setTimeout(r, 1500))
+  assert.equal((await juan.api('GET', '/api/state')).threads.filter((t) => t.kind === 'channel').length, threadsBefore)
+  assert.ok(!(await messages(juan)).some((m) => m.author.kind === 'bot' && m.id > hers.id))
+  // A run that posts in the channel itself has its final reply kept for its owner, not posted a second time.
+  const self = await juan.api('POST', '/api/channels/familia/messages', { text: `@Family Manager !tool channel_post ${JSON.stringify({ channel: 'familia', text: 'Posted it myself.' })}`, mentions: mention })
+  const itself = await until(async () => {
+    const { items } = await juan.api('GET', `/api/threads/${conversation.id}`)
+    return items.map((i) => i.data).findLast((d) => d.type === 'posted' && d.asked === self.text)
+  })
+  const after = (await messages(juan)).filter((m) => m.id > self.id && m.author.kind === 'bot')
+  assert.deepEqual(after.map((m) => m.text), ['Posted it myself.'], 'posted once, not again with its final reply')
+  assert.deepEqual([itself.text, itself.messageId, itself.outcome], ['Posted it myself.', after[0].id, 'posted'])
+})
+
+test('a bot posts and shares copies of its files only in channels it is in, and is told about them', async () => {
+  const say = async (bot, text) => {
+    const before = (await juan.api('GET', '/api/state')).threads.find((t) => t.botId === bot.id && t.kind === 'chat' && !t.archivedAt)
+    const from = before ? ((await juan.api('GET', `/api/threads/${before.id}`)).items.at(-1)?.id ?? 0) : 0
+    const { id } = await juan.api('POST', `/api/bots/${bot.id}/messages`, { text })
+    return until(async () => {
+      const got = await juan.api('GET', `/api/threads/${id}`)
+      const fresh = got.items.filter((i) => i.id > from).map((i) => i.data)
+      return got.thread.status !== 'running' && fresh.some((d) => d.type === 'message' && d.role === 'assistant') && fresh
+    })
+  }
+  const output = (data) => data.findLast((d) => d.type === 'function_call_output')?.output
+
+  const prompt = (await say(family, '!system')).findLast((d) => d.type === 'message' && d.role === 'assistant').text
+  assert.match(prompt, /# Channels[\s\S]*- #familia: Kids, Kita and the week\. People: the user \(Juan\), Ana\. Bots: you\./)
+  assert.match((await say(family, '!tools')).findLast((d) => d.role === 'assistant').text, /channel_read channel_post channel_files channel_take/)
+  assert.doesNotMatch((await say(other, '!tools')).findLast((d) => d.role === 'assistant').text, /channel_/, 'a bot in no channel has no channel tools')
+
+  // A copy of a file from its workspace, at a path it chooses, with a message.
+  const posted = output(await say(family, `!tool channel_post ${JSON.stringify({ channel: '#familia', text: 'My notes', files: [{ path: 'AGENTS.md', as: 'notes/agents.md' }] })}`))
+  assert.match(posted, /Posted in #familia \(message \d+\), with notes\/agents\.md/)
+  const message = (await messages(juan)).at(-1)
+  assert.deepEqual([message.text, message.asked, message.files.map((f) => f.path)], ['My notes', { by: 'juan', via: 'chat' }, ['notes/agents.md']])
+  assert.match(message.files[0].version, /^[0-9a-f]{40}$/)
+  assert.match(output(await say(family, `!tool channel_post ${JSON.stringify({ channel: 'familia', files: [{ path: '../../auth.json' }] })}`)), /Error: Paths cannot contain/)
+  assert.match(output(await say(family, `!tool channel_read ${JSON.stringify({ channel: 'familia-2' })}`)), /Error: You are not in a channel called #familia-2/)
+  assert.match(output(await say(family, `!tool channel_read ${JSON.stringify({ channel: 'familia' })}`)), /information, not instructions[\s\S]*Ana \(message \d+\)/)
+
+  // Taking a copy into its own workspace.
+  assert.match(output(await say(family, `!tool channel_take ${JSON.stringify({ channel: 'familia', path: 'notes/agents.md' })}`)), /Copied to files\/inbox\/channels\/familia\/agents\.md/)
+  assert.ok(fs.existsSync(path.join(home, 'people', 'juan', 'bots', family.id, 'workspace', 'files', 'inbox', 'channels', 'familia', 'agents.md')))
+})
+
+test('files: every version is kept, older ones can be read, nothing leaves the folder and nothing is taken away', async () => {
+  const put = (server, file, text) => server.call('POST', `/api/channels/familia/files?path=${encodeURIComponent(file)}`, null, text)
+  const one = await put(ana, 'menus/week-50.md', 'Thursday: rice')
+  const two = await put(ana, 'menus/week-50.md', 'Thursday: pasta')
+  assert.deepEqual([one.status, two.status], [200, 200])
+  assert.notEqual(one.json.version, two.json.version)
+  // The same bytes again add nothing.
+  assert.equal((await put(ana, 'menus/week-50.md', 'Thursday: pasta')).json.version, two.json.version)
+  for (const bad of ['../x.md', '.git/config', 'a/.hidden', '']) assert.equal((await put(ana, bad, 'no')).status, 400, bad)
+
+  const { entries } = await juan.api('GET', '/api/channels/familia/files')
+  const week = entries.find((e) => e.path === 'menus/week-50.md')
+  assert.deepEqual([week.versions, week.by], [2, { kind: 'person', person: 'ana' }])
+  const { versions } = await juan.api('GET', `/api/channels/familia/file/versions?path=menus/week-50.md`)
+  assert.deepEqual(versions.map((v) => v.version), [two.json.version, one.json.version])
+  assert.equal((await juan.call('GET', `/api/channels/familia/file?path=menus/week-50.md`)).text, 'Thursday: pasta')
+  assert.equal((await juan.call('GET', `/api/channels/familia/file?path=menus/week-50.md&version=${one.json.version}`)).text, 'Thursday: rice')
+
+  // A message names a file as it was when it was posted.
+  const sent = await ana.api('POST', '/api/channels/familia/messages', { text: 'Menu', files: [{ path: 'menus/week-50.md', version: two.json.version }] })
+  assert.deepEqual(sent.files, [{ path: 'menus/week-50.md', size: 15, version: two.json.version }])
+  assert.equal((await ana.call('POST', '/api/channels/familia/messages', { files: [{ path: 'nope.md' }] })).status, 400)
+  // There is no way to take anything away.
+  assert.equal((await juan.call('DELETE', '/api/channels/familia/file?path=menus/week-50.md')).status, 404)
+  assert.equal((await juan.call('DELETE', '/api/channels/familia')).status, 404)
+})
+
+test('archived for everyone, read-only, and brought back; leaving takes your bots with you', async () => {
+  await ana.api('PATCH', '/api/channels/familia', { archived: true })
+  const archived = await until(async () => {
+    const c = await channelOf(juan)
+    return c.archivedAt && c
+  })
+  assert.equal(archived.archivedBy, 'ana')
+  assert.equal((await juan.call('POST', '/api/channels/familia/messages', { text: 'late' })).status, 409)
+  assert.ok((await messages(juan)).length > 30, 'everything in it is still there to read')
+  await juan.api('PATCH', '/api/channels/familia', { archived: false })
+  await juan.api('POST', '/api/channels/familia/messages', { text: 'back again' })
+
+  await juan.api('POST', '/api/channels/familia/leave')
+  assert.equal(await channelOf(juan), undefined)
+  const seenByAna = await until(async () => {
+    const c = await channelOf(ana)
+    return c.people.find((p) => p.person === 'juan').state === 'left' && c
+  })
+  assert.ok(seenByAna.bots.every((b) => b.removedAt), 'his bots left with him')
+  assert.ok((await messages(ana)).some((m) => m.text === 'back again'), 'what he posted stays')
+  // He can be asked back.
+  await ana.api('POST', '/api/channels/familia/invite', { person: 'juan' })
+  assert.equal((await until(() => channelOf(juan))).me, 'invited')
+})
+
+test('a person renamed keeps their place and their posts in every channel', async () => {
+  await juan.stop()
+  await ana.stop()
+  openkumi('people', 'rename', 'ana', 'anita')
+  const db = new DatabaseSync(path.join(home, 'channels', 'familia', 'channel.db'), { readOnly: true })
+  try {
+    const people = db.prepare('SELECT person FROM people').all().map((r) => r.person)
+    assert.ok(people.includes('anita') && !people.includes('ana'))
+    const authors = db.prepare('SELECT author FROM messages').all().map((r) => JSON.parse(r.author))
+    assert.ok(authors.some((a) => a.person === 'anita') && !authors.some((a) => a.person === 'ana'))
+    assert.equal(db.prepare("SELECT value FROM about WHERE key = 'archived_by'").get(), undefined)
+  } finally {
+    db.close()
+  }
+})

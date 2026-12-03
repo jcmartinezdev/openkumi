@@ -2,7 +2,7 @@
 // the server's events. Shared by the desktop app's window and the phone app; each brings its own
 // connection (see connection.ts) and hands it over with `useTransport`.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import type { AppInfo, AppState, CallLine, ClientEvent, FileEntry, HistoryEntry, Item, Partial, ServerEvent, Settings, Superpower, Thread } from '@openkumi/shared'
+import type { AppInfo, AppState, CallLine, Channel, ChannelMessage, ClientEvent, FileEntry, HistoryEntry, Item, Partial, PersonCard, ServerEvent, Settings, Superpower, Thread } from '@openkumi/shared'
 import type { Link } from '@openkumi/shared/desktop'
 import { reach } from './addresses'
 import type { Command, Report } from './connection'
@@ -49,6 +49,14 @@ export interface State extends AppState {
   newer: boolean
   /** The address the connection uses, once one has shown it is the environment's server. */
   address: string | null
+  /** The channels this environment's person is in or is asked to join, the newest activity first. Empty from a server from before channels. */
+  channels: Channel[]
+  /** Everyone with bots on the environment's computer, as channels show them. */
+  people: PersonCard[]
+  /** Messages of channels that have been opened, by channel id: the newest pages of each, oldest first. */
+  channelMessages: Record<string, ChannelMessage[]>
+  /** Whether an opened channel has older messages than the ones held. */
+  channelOlder: Record<string, boolean>
 }
 
 /** What is known before an environment has answered. */
@@ -91,6 +99,10 @@ const EMPTY: State = {
   outdated: false,
   newer: false,
   address: null,
+  channels: [],
+  people: [],
+  channelMessages: {},
+  channelOlder: {},
 }
 let state = EMPTY
 const subscribers = new Set<() => void>()
@@ -237,6 +249,53 @@ function catchingUpNow(): Record<string, true> {
 }
 
 
+/** Channels in the order the lists show them: the newest activity first. */
+export const byActivity = (list: Channel[]) => [...list].sort((a, b) => (b.last?.at ?? b.createdAt) - (a.last?.at ?? a.createdAt))
+
+/** The channels and people of a snapshot, as an older server, which sends none, has them: none. Messages held of a channel no longer listed go. */
+function channelsFrom(fresh: AppState): Pick<State, 'channels' | 'people' | 'channelMessages' | 'channelOlder'> {
+  const channels = byActivity(fresh.channels ?? [])
+  const open = new Set(channels.filter((c) => c.me === 'joined').map((c) => c.id))
+  const keep = <T,>(record: Record<string, T>) => Object.fromEntries(Object.entries(record).filter(([id]) => open.has(id)))
+  return { channels, people: fresh.people ?? [], channelMessages: keep(state.channelMessages), channelOlder: keep(state.channelOlder) }
+}
+
+/** Fetches what was posted in a held channel after its last message held, laid over what is held. */
+async function catchUpChannel(id: string, after: number, asked: number) {
+  try {
+    const page = await api<{ messages: ChannelMessage[]; more: boolean }>('GET', `/api/channels/${encodeURIComponent(id)}/messages?after=${after}&limit=400`)
+    if (asked !== opens) return
+    const held = state.channelMessages[id]
+    if (!held) return
+    // Too much came while away: the newest page stands in for what is held, as a chat's gap does.
+    if (page.more) return void set({ channelMessages: omit(state.channelMessages, id), channelOlder: omit(state.channelOlder, id) })
+    const known = new Set(held.map((m) => m.id))
+    set({ channelMessages: { ...state.channelMessages, [id]: [...held, ...page.messages.filter((m) => !known.has(m.id))].sort((a, b) => a.id - b.id) } })
+  } catch {
+    // Not there any more, or the connection went again: opened next time, it fetches afresh.
+  }
+}
+
+/** Puts in place what is known of a channel's messages: the newest page, or that page with older ones in front. */
+export function setChannelMessages(id: string, messages: ChannelMessage[], older: boolean) {
+  set({ channelMessages: { ...state.channelMessages, [id]: messages }, channelOlder: { ...state.channelOlder, [id]: older } })
+}
+/** Lays a channel the server sent over the one held. */
+export function putChannel(channel: Channel) {
+  set({ channels: byActivity(upsert(state.channels, channel)) })
+}
+/** Takes a channel out of the list, as declining or leaving it does at once. */
+export function dropChannel(id: string) {
+  set({ channels: state.channels.filter((c) => c.id !== id), channelMessages: omit(state.channelMessages, id), channelOlder: omit(state.channelOlder, id) })
+}
+/** Lays a message over the ones held of its channel, when the channel is held. */
+export function putChannelMessage(message: ChannelMessage) {
+  const held = state.channelMessages[message.channelId]
+  if (held && !held.some((m) => m.id === message.id)) set({ channelMessages: { ...state.channelMessages, [message.channelId]: [...held, message].sort((a, b) => a.id - b.id) } })
+}
+/** The people the server sent, laid over the ones held. */
+export const putPeople = (people: PersonCard[]) => set({ people })
+
 function handle(ev: ServerEvent) {
   switch (ev.type) {
     case 'bot.upsert':
@@ -349,6 +408,23 @@ function handle(ev: ServerEvent) {
       const key = `${ev.botId}/${ev.id}`
       return set({ powerSettingsVersion: { ...state.powerSettingsVersion, [key]: (state.powerSettingsVersion[key] ?? 0) + 1 } })
     }
+    case 'channel.upsert': {
+      const listed = upsert(state.channels, ev.channel)
+      set({ channels: byActivity(listed) })
+      break
+    }
+    case 'channel.remove':
+      set({ channels: state.channels.filter((c) => c.id !== ev.id), channelMessages: omit(state.channelMessages, ev.id), channelOlder: omit(state.channelOlder, ev.id) })
+      break
+    case 'channel.message': {
+      // Kept only for a channel that has been opened: one that has not fetches its newest page when it is.
+      const held = state.channelMessages[ev.message.channelId]
+      if (held && !held.some((m) => m.id === ev.message.id)) set({ channelMessages: { ...state.channelMessages, [ev.message.channelId]: [...held, ev.message].sort((a, b) => a.id - b.id) } })
+      break
+    }
+    case 'people':
+      set({ people: ev.people })
+      break
     case 'browser.state':
       return set({ browsers: { ...state.browsers, [ev.botId]: ev.state } })
   }
@@ -618,14 +694,16 @@ async function opened() {
     const gone = new Set(removed)
     const threads = fresh.threads.reduce(upsert, state.threads.filter((t) => !gone.has(t.id)))
     const items = Object.fromEntries(Object.entries(state.items).filter(([id]) => !gone.has(id)))
-    set({ ...fresh, threads: trimmed(threads, items), items, partial: {}, ...live })
+    set({ ...fresh, ...channelsFrom(fresh), threads: trimmed(threads, items), items, partial: {}, ...live })
     apply(events)
     for (const id of interrupted) if (!state.items[id]) loadThread(id).catch(() => {})
   } else {
-    set({ ...fresh, items: {}, older: {}, partial: {}, ...live })
+    set({ ...fresh, ...channelsFrom(fresh), items: {}, older: {}, partial: {}, ...live, channelMessages: {}, channelOlder: {} })
     apply(events)
     for (const id of interrupted) loadThread(id).catch(() => {})
   }
+  // What was posted in the channels held while the connection was away was not told: each catches up from its last message.
+  for (const [id, held] of Object.entries(state.channelMessages)) void catchUpChannel(id, held.at(-1)?.id ?? 0, mine)
   // What changed of the catalog while the connection was away was not told: a view that shows it has it fetched again.
   if (catalogViews) void fetchCatalog()
   // The server says where else it can be reached; the app keeps that, for when this address stops answering.

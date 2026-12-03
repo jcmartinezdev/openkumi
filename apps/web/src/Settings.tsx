@@ -10,6 +10,7 @@ import { type Answer, KIND_NAMES, kindOf, ordered } from '@openkumi/client/addre
 import { BOT_SORTS, botById, useBotOrder } from '@openkumi/client/bots'
 import { windowCount } from '@openkumi/client/browser'
 import { pairingLink } from '@openkumi/client/pair'
+import { setDisplayName, useHasChannels, usePeople } from '@openkumi/client/channels'
 import { BotPage, TABS } from './BotPage'
 import { MasterPrompt } from './MasterPrompt'
 import { PAGES, type PageId, type SettingFound, findSettings, goToSetting } from './settingsSearch'
@@ -701,6 +702,9 @@ function ProfilePage() {
   const [renaming, setRenaming] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const hasChannels = useHasChannels()
+  const people = usePeople()
+  const displayName = people.find((p) => p.name === about.person)?.display ?? ''
   /** Asks the app to change something. True when it worked. */
   const change = async (work: () => Promise<unknown>) => {
     setError('')
@@ -738,6 +742,15 @@ function ProfilePage() {
           status={here && person && !local.startedHere ? 'OpenKumi was started outside this app on this computer, so people are added, renamed and removed there: “openkumi people” in a terminal.' : undefined}
           control={manage && !renaming && <button disabled={busy} onClick={() => setRenaming(true)}>Rename</button>}
         />
+        {/* The name channels show this person by; a server from before channels has none. */}
+        {hasChannels && (
+          <Row
+            id="display-name"
+            title="Display name"
+            description={<>Shown to the others here in channels{person && <>. Your folder keeps its name: <span className="mono">people/{person}</span></>}</>}
+            control={<Field label="Display name" value={displayName} placeholder={shownName(person ?? '')} onCommit={(name) => setDisplayName(name)} />}
+          />
+        )}
       </Section>
       {loaded && <Devices name={showing.name} />}
       {manage && !first && (

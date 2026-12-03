@@ -29,6 +29,7 @@ import { describe, parse, site } from '@openkumi/client/steps'
 import { type Part, type Spawned, type SubagentState, STATE_WORD, countWords, hideable, lineWords, outcomesIn, spawnedBy, stateOf, trayOf, waitingFor } from '@openkumi/client/subagents'
 import { api, loadOlder, loadThread, mainThread, navigate, onEnvironmentChange, openAutomations, openSettings, openThread, rootOf, useStore } from './store'
 import { BotHead, Mascot } from './Mascot'
+import { ChannelTile, PostedReport, channelOfThread, channelRequest } from './Channel'
 
 type Call = Extract<ItemData, { type: 'function_call' }>
 
@@ -638,6 +639,22 @@ function Items({ items, running, openFile, name, reactable }: { items: Item[]; r
       else if (data.source === 'bot') blocks.push(<BotMessage key={id} id={id} at={createdAt} from={data.bot ?? { id: '', name: 'Another bot' }} name={name} text={data.text} replyWanted={!!data.replyWanted} replied={replied} messageKey={data.key} files={data.attachments} keptIn={threadId} userSaid={data.userSaid} />)
       else if (data.source === 'subagent' || data.source === 'automation') blocks.push(<Report key={id} id={id} text={data.text} />)
       else if (data.source === 'parent') blocks.push(<div key={id} className="msg task"><div className="eyebrow">Task</div>{data.text}</div>)
+      else if (data.source === 'trigger' && channelRequest(data.text)) {
+        // What its owner asked of the bot in a channel, with what was said there before it.
+        const asked = channelRequest(data.text)!
+        blocks.push(
+          <div key={id} className="msg task">
+            <div className="eyebrow">Asked in #{asked.channel}</div>
+            {asked.request}
+            {asked.before && (
+              <details className="ch-before">
+                <summary>What was said there before<Icon name="chevron" size={12} /></summary>
+                <div className="ch-before-text">{asked.before}</div>
+              </details>
+            )}
+          </div>,
+        )
+      }
       else if (data.source === 'trigger') {
         const { prompt, change, heading } = runBrief(data.text)
         blocks.push(<div key={id} className="msg task"><div className="eyebrow">Automation</div>{prompt}{change && <div className="watch-change"><div className="eyebrow">{heading}</div>{change}</div>}</div>)
@@ -677,6 +694,8 @@ function Items({ items, running, openFile, name, reactable }: { items: Item[]; r
       blocks.push(<BotMessage key={id} id={id} at={createdAt} to={data.to} name={name} text={data.text} replyWanted={data.replyWanted} answers={!!data.answers} replied={replied} messageKey={data.key} files={data.attachments} keptIn={data.threadId} withWords={!!data.userSaid} />)
     } else if (data.type === 'call') {
       blocks.push(<CallRecord key={id} id={id} seconds={data.seconds} lines={data.lines} name={name} />)
+    } else if (data.type === 'posted') {
+      blocks.push(<PostedReport key={id} id={id} at={createdAt} data={data} botName={name} />)
     }
   }
   flush(-1, running)
@@ -739,6 +758,7 @@ function Subagents({ list, current, setError }: { list: Thread[]; current: Threa
               <button className="chip-main" onClick={() => navigate(t.botId, t.id)}>
                 <SubagentMark state={state} />
                 {t.kind === 'automation' && <Icon name="clock" size={12} />}
+                {t.kind === 'channel' && <ChannelTile size={14} />}
                 <span className="chip-title">{t.title}</span>
               </button>
               {state === 'running' && (
@@ -846,6 +866,7 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
   const older = useStore((s) => (thread ? !!s.older[thread.id] : false))
   const partial = useStore((s) => (thread ? s.partial[thread.id] : undefined))
   const threads = useStore((s) => s.threads)
+  const channels = useStore((s) => s.channels)
   const provider = useStore((s) => s.providers).find((p) => p.id === bot.provider)
   const archived = !!thread?.archivedAt
   /** The bot's own conversation, as opposed to a subagent's thread or an earlier conversation. */
@@ -1075,7 +1096,7 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
         )}
         <div className="heading">
           <span className="title">{main ? bot.name : thread.title}</span>
-          {!main && <span className="faint">{archived ? `Earlier conversation · ${day(thread.createdAt)}` : thread.kind === 'automation' ? `Run of an automation · ${day(thread.createdAt)} · ${bot.name}` : bot.name}</span>}
+          {!main && <span className="faint">{archived ? `Earlier conversation · ${day(thread.createdAt)}` : thread.kind === 'automation' ? `Run of an automation · ${day(thread.createdAt)} · ${bot.name}` : thread.kind === 'channel' ? `In ${channelOfThread(channels, thread.channelId)} · ${day(thread.createdAt)} · ${bot.name}` : bot.name}</span>}
         </div>
         {main && (
           <>
@@ -1178,7 +1199,7 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
               rows={1}
               // While it listens, the words are the microphone's to write.
               readOnly={speaking}
-              placeholder={speaking ? 'Listening…' : !connected ? 'Offline. You can send once the connection is back.' : thread?.kind === 'subagent' ? 'Message this subagent' : thread?.kind === 'automation' ? 'Message this run' : `Message ${bot.name}`}
+              placeholder={speaking ? 'Listening…' : !connected ? 'Offline. You can send once the connection is back.' : thread?.kind === 'subagent' ? 'Message this subagent' : thread?.kind === 'automation' || thread?.kind === 'channel' ? 'Message this run' : `Message ${bot.name}`}
               aria-label="Message"
               onChange={(e) => setDraft(e.target.value)}
               // Files pasted (a screenshot, a picture copied from a page, a file copied in Finder)

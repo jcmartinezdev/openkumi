@@ -76,7 +76,7 @@ export function TableView({ text, tabs }: { text: string; tabs: boolean }) {
 }
 
 /** A file's bytes, fetched with the access code, as an address the window can play from. */
-function useBlob(url: string, wanted: boolean): { src: string | null; blob: Blob | null; failed: boolean } {
+export function useBlob(url: string, wanted: boolean): { src: string | null; blob: Blob | null; failed: boolean } {
   const [got, setGot] = useState<{ url: string; src: string; blob: Blob } | null>(null)
   const [failed, setFailed] = useState(false)
   useEffect(() => {

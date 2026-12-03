@@ -12,6 +12,7 @@
 import fs from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
+import { personGone, renamedPerson } from './channel-people.ts'
 import { NAME, PORT, type Person, homeOf, openElsewhere, people, savePeople } from './config.ts'
 
 const WRONG = 'A name is up to 30 small letters, digits and dashes, such as “ana”: it becomes part of a folder’s name.'
@@ -74,6 +75,8 @@ function notInUse(name: string) {
 export function forgetPerson(name: string) {
   notInUse(name)
   savePeople(people().filter((p) => p.name !== name))
+  // They leave every channel they were in, with their bots; what they posted stays.
+  personGone(name)
 }
 
 /** Gives a person another name, and their folder with them. Their server must not be running. */
@@ -94,6 +97,8 @@ export function renamePerson(from: string, given: string): Person {
     fs.renameSync(homeOf(to), homeOf(from))
     throw e
   }
+  // They keep their place, their posts and their bots in every channel.
+  renamedPerson(from, to)
   return person
 }
 

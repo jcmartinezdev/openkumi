@@ -26,6 +26,8 @@ import { superpowerIndex, superpowerNames } from './superpowers.ts'
 import { failed, modelSent, track, whereOf } from './telemetry.ts'
 import { count as countUsage } from './usage.ts'
 import { TIME_ZONE, finishRun, isMain } from './automations.ts'
+import { finishChannelRun } from './channel-runs.ts'
+import { channelIndex, channelName } from './channel-tools.ts'
 import { type ToolEndpoint, openToolEndpoint } from './tool-endpoint.ts'
 import { asRecorded, onACall, runTool, toolsFor } from './tools.ts'
 import { agentsFile, memoryIndex } from './workspace.ts'
@@ -133,12 +135,16 @@ function instructions(bot: Bot, thread: Thread, problems: Record<string, string>
     chat: thread.kind === 'chat',
     can_message: canMessage(thread),
     automation: thread.kind === 'automation',
+    unwatched: thread.kind === 'automation' || thread.kind === 'channel',
     watch: automation?.trigger.kind === 'watch',
     hook: automation?.trigger.kind === 'hook',
     only_news: !!automation?.onlyNews,
     subagent: thread.kind === 'subagent',
     call,
     shared: sharedComputer(),
+    channels: channelIndex(bot.id),
+    channel_run: thread.kind === 'channel',
+    channel_name: thread.kind === 'channel' ? channelName(thread.channelId) : '',
     codex: on.provider === 'codex',
     rules: bot.rules,
     time_zone: TIME_ZONE,
@@ -790,6 +796,7 @@ function finished(thread: Thread) {
   // A subagent's or an automation's run's browser window is closed a little after its work is done.
   if (thread.kind !== 'chat') retireWindow(thread.botId, thread.id)
   if (thread.kind === 'automation') return finishRun(thread)
+  if (thread.kind === 'channel') return finishChannelRun(thread)
   if (thread.kind !== 'subagent' || !thread.parentId) return
   const blocked = waiters.get(thread.id)
   if (blocked?.size) {

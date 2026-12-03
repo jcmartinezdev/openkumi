@@ -1,0 +1,1012 @@
+// A channel: a place on this computer where people and their bots post messages and files
+// (@openkumi/client/channels). It has no model and is not a bot. People post as themselves; bots
+// post as cards that say whose bot they are and who asked. Only a bot's owner can set it to work
+// here, by mentioning it; anyone else's bot can be named, and that starts nothing. Nothing posted
+// is ever taken away: a channel can only be archived, which makes it read-only for everyone.
+import { type ReactNode, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { Bot, Channel, ChannelBot, ChannelFile, ChannelFileEntry, ChannelFileVersion, ChannelMention, ChannelMessage, ItemData, PersonCard } from '@openkumi/shared'
+import {
+  type MentionChoice,
+  addBot,
+  askedWords,
+  authorName,
+  botOf,
+  byFolder,
+  completeMention,
+  createChannel,
+  decline,
+  fileName,
+  fileText,
+  fileVersions,
+  invite,
+  join,
+  keptMentions,
+  leave,
+  listFiles,
+  loadOlderMessages,
+  markSeen,
+  mentionChoices,
+  ownerWord,
+  personName,
+  post,
+  removeBot,
+  setArchived,
+  shareFile,
+  typingMention,
+  useChannel,
+  useChannelMessages,
+  useMe,
+  useOlderMessages,
+  usePeople,
+  withMentions,
+} from '@openkumi/client/channels'
+import { moment } from '@openkumi/client/automations'
+import { cardTime } from '@openkumi/client/asks'
+import { kindOfFile, kindInWords, tagOf } from '@openkumi/client/workspace'
+import { sizeOf } from '@openkumi/client/attachments'
+import { useDictation } from '@openkumi/client/dictation'
+import { note } from '@openkumi/client/telemetry'
+import { DictationFailed, Listening, MicButton, useListener } from './Dictation'
+import { day } from './History'
+import { Icon } from './Icon'
+import { FileLinks, Markdown } from './Markdown'
+import { BotHead } from './Mascot'
+import { Dialog } from './Modals'
+import { usePrefs } from './prefs'
+import { OtherFile, SoundPlayer, TableView, VideoPlayer, useBlob } from './Preview'
+import { Avatar } from './Switcher'
+import { download, loadThread, navigate, onEnvironmentChange, openChannel, stateNow, useStore } from './store'
+
+const PdfPages = lazy(() => import('./PdfPages'))
+
+const at = (id: string) => `/api/channels/${encodeURIComponent(id)}`
+const fileAddress = (id: string, path: string, version?: string) => `${at(id)}/file?path=${encodeURIComponent(path)}${version ? `&version=${version}` : ''}`
+
+/** A channel's # tile, where a bot would have its head. */
+export function ChannelTile({ size = 20 }: { size?: number }) {
+  return <span className="ch-tile" style={{ width: size, height: size }} aria-hidden><Icon name="hash" size={Math.round(size * 0.62)} /></span>
+}
+
+/** Whether this window is the one in front, on a screen that is on: what is in it is then being read. */
+function useInFront(): boolean {
+  const now = () => document.visibilityState === 'visible' && document.hasFocus()
+  const [inFront, setInFront] = useState(now)
+  useEffect(() => {
+    const look = () => setInFront(now())
+    addEventListener('focus', look)
+    addEventListener('blur', look)
+    document.addEventListener('visibilitychange', look)
+    return () => {
+      removeEventListener('focus', look)
+      removeEventListener('blur', look)
+      document.removeEventListener('visibilitychange', look)
+    }
+  }, [])
+  return inFront
+}
+
+/** A bot of a channel's head: from its card, so anyone's bot is drawn, and one that left still is. */
+function CardHead({ bot, className }: { bot?: Pick<ChannelBot, 'look' | 'emoji'>; className?: string }) {
+  return bot ? <BotHead bot={bot} className={className} /> : <span className="avatar"><Icon name="bot" size={12} /></span>
+}
+
+/** The faces of who is in a channel, people first, as its header shows them. */
+function Faces({ channel, open }: { channel: Channel; open: () => void }) {
+  const people = channel.people.filter((p) => p.state === 'joined')
+  const bots = channel.bots.filter((b) => !b.removedAt)
+  const shown = [...people.map((p) => ({ key: `p:${p.person}`, face: <Avatar name={p.person} size={20} /> })), ...bots.map((b) => ({ key: `b:${b.owner}:${b.id}`, face: <BotHead bot={b} sign={false} /> }))]
+  return (
+    <button className="ch-faces" title="Who is in it" aria-label={`Who is in #${channel.name}: ${people.length} ${people.length === 1 ? 'person' : 'people'}, ${bots.length} ${bots.length === 1 ? 'bot' : 'bots'}`} onClick={open}>
+      {shown.slice(0, 6).map((s) => <span key={s.key} className="ch-face">{s.face}</span>)}
+      {shown.length > 6 && <span className="ch-more">+{shown.length - 6}</span>}
+    </button>
+  )
+}
+
+/** Words with the @names in them drawn apart; one that names this person is lit. */
+function WithMentions({ channel, message, me, people }: { channel: Channel; message: Pick<ChannelMessage, 'text' | 'mentions'>; me: string; people: PersonCard[] }) {
+  return (
+    <>
+      {withMentions(channel, message, people).map((part, i) =>
+        part.mention ? (
+          <span key={i} className={`ch-mention ${part.mention.kind === 'person' && part.mention.person === me ? 'me' : ''}`}>{part.text}</span>
+        ) : (
+          <span key={i}>{part.text}</span>
+        ),
+      )}
+    </>
+  )
+}
+
+/** A file a message names: opened in the channel's files, as it was when it was posted. */
+export function FileChip({ channelId, file, note }: { channelId: string; file: ChannelFile; note?: string }) {
+  const folder = file.path.includes('/') ? file.path.slice(0, file.path.lastIndexOf('/') + 1) : ''
+  return (
+    <button className="ch-file" title={`Open ${file.path} in the channel’s files`} onClick={() => openChannel(channelId, true, file.path)}>
+      <FileTag path={file.path} />
+      <span className="ch-file-text">
+        <b>{fileName(file.path)}</b>
+        <small>{note ?? `${folder ? `In ${folder} · ` : ''}${sizeOf(file.size)}`}</small>
+      </span>
+    </button>
+  )
+}
+
+/** A file's kind as a small coloured tag, as the mockups show it: red for a PDF, green for a picture. */
+function FileTag({ path }: { path: string }) {
+  const kind = kindOfFile(path)
+  return <span className={`ch-tag ${kind}`}>{tagOf(path) || 'FILE'}</span>
+}
+
+const sameDay = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString()
+/** The time of day something was posted, as the app's cards say it: 14:05. */
+const clockOf = (time: number) => {
+  const d = new Date(time)
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
+/** A bot's post: a card that says whose bot it is, who asked, and, to the bot's owner, where it did the work. */
+function BotPost({ channel, message, me, people }: { channel: Channel; message: ChannelMessage; me: string; people: PersonCard[] }) {
+  const author = message.author.kind === 'bot' ? message.author : null
+  const bot = author ? botOf(channel, author.owner, author.botId) : undefined
+  const mine = author?.owner === me
+  const ownBot = useStore((s) => (author && mine ? s.bots.find((b) => b.id === author.botId) : undefined))
+  return (
+    <div data-message={message.id} className="msg bot-card ch-post">
+      <div className="bm-head">
+        <CardHead bot={bot} />
+        <span className="bm-what grow"><b>{bot?.name ?? author?.botId}</b> · {author ? ownerWord(author.owner, me, people) : ''}</span>
+        <span className="bm-time" title={new Date(message.at).toLocaleString()}>{clockOf(message.at)}</span>
+      </div>
+      <div className="bm-body">
+        {message.text && <div className="bm-text"><FileLinks.Provider value={null}><Markdown text={message.text} /></FileLinks.Provider></div>}
+        {message.files.length > 0 && <div className="ch-files">{message.files.map((f) => <FileChip key={f.path} channelId={channel.id} file={f} />)}</div>}
+      </div>
+      {(message.asked || ownBot) && (
+        <div className="bm-foot">
+          {message.asked && <span>{askedWords(message, me, people)}</span>}
+          <span className="grow" />
+          {ownBot && (
+            <button className="bm-open" title={`Open ${ownBot.name}’s conversation`} onClick={() => navigate(ownBot.id)}>
+              In {ownBot.name}’s chat<Icon name="chevron" size={12} />
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** One message: a person's, on the left with their face (on the right when it is this person's), or a bot's card. */
+function Message({ channel, message, me, people }: { channel: Channel; message: ChannelMessage; me: string; people: PersonCard[] }) {
+  if (message.author.kind === 'bot') return <BotPost channel={channel} message={message} me={me} people={people} />
+  const files = message.files.length > 0 && <div className="ch-files">{message.files.map((f) => <FileChip key={f.path} channelId={channel.id} file={f} />)}</div>
+  if (message.author.person === me) {
+    return (
+      <div data-message={message.id} className="ch-mine">
+        {files}
+        {message.text && <div className="msg user"><WithMentions channel={channel} message={message} me={me} people={people} /></div>}
+        <span className="ch-mine-time">{clockOf(message.at)}</span>
+      </div>
+    )
+  }
+  return (
+    <div data-message={message.id} className="ch-said">
+      <Avatar name={message.author.person} size={28} />
+      <div className="ch-said-body">
+        <div className="ch-who"><b>{authorName(channel, message.author, me, people)}</b><span>{clockOf(message.at)}</span></div>
+        {message.text && <div className="ch-bubble"><WithMentions channel={channel} message={message} me={me} people={people} /></div>}
+        {files}
+      </div>
+    </div>
+  )
+}
+
+/** "Family Manager is working · asked by you": a run of this person's bot that their mention in this channel started. */
+function Working({ channel }: { channel: Channel }) {
+  const threads = useStore((s) => s.threads)
+  const bots = useStore((s) => s.bots)
+  const runs = threads.filter((t) => t.kind === 'channel' && t.channelId === channel.id && t.status === 'running')
+  if (!runs.length) return null
+  return (
+    <>
+      {runs.map((t) => {
+        const bot = bots.find((b) => b.id === t.botId)
+        return (
+          <button key={t.id} className="ch-working" title="Open what it is doing" onClick={() => navigate(t.botId, t.id)}>
+            <span className="spinner run" />
+            {bot && <BotHead bot={bot} sign={false} className="bob" />}
+            <span><b>{bot?.name ?? t.botId}</b> is working · asked by you</span>
+          </button>
+        )
+      })}
+    </>
+  )
+}
+
+/** Unsent words per channel, so going to a bot and back does not lose them. */
+const drafts = new Map<string, { text: string; mentions: ChannelMention[]; files: ChannelFile[] }>()
+onEnvironmentChange(() => drafts.clear())
+
+/** A file being shared from the composer: on its way to the channel's files, or there. */
+interface Sharing {
+  key: string
+  name: string
+  file?: ChannelFile
+  error?: string
+}
+
+/**
+ * Where people write in a channel. There is no model to pick: a channel has none. The @ menu
+ * names people and bots; only this person's own bots start working when named.
+ */
+function Composer({ channel, me, people, setError }: { channel: Channel; me: string; people: PersonCard[]; setError: (message: string) => void }) {
+  const ownBots = useStore((s) => s.bots)
+  const connected = useStore((s) => s.connected)
+  const prefs = usePrefs()
+  const kept = drafts.get(channel.id)
+  const [text, setTextState] = useState(kept?.text ?? '')
+  const [mentions, setMentions] = useState<ChannelMention[]>(kept?.mentions ?? [])
+  const [sharing, setSharing] = useState<Sharing[]>([])
+  const [picked, setPicked] = useState(0)
+  const [menuClosed, setMenuClosed] = useState(false)
+  const input = useRef<HTMLTextAreaElement>(null)
+  const filePicker = useRef<HTMLInputElement>(null)
+  const setText = (value: string) => {
+    setTextState(value)
+    setMenuClosed(false)
+    drafts.set(channel.id, { text: value, mentions, files: [] })
+  }
+  useEffect(() => {
+    drafts.set(channel.id, { text, mentions, files: [] })
+  }, [mentions])
+
+  // Speaking instead of typing: the words go into the draft as they are heard.
+  const listener = useListener()
+  const cursor = useRef<number | null>(null)
+  const dictating = useDictation(listener, (words, at) => ((cursor.current = at), setText(words)))
+  const speaking = dictating.phase !== 'off'
+
+  const typed = typingMention(text)
+  const groups = useMemo(() => (typed === null || menuClosed ? [] : mentionChoices(channel, me, people, ownBots, typed)), [typed, menuClosed, channel, me, people, ownBots])
+  const choices = groups.flatMap((g) => g.choices)
+  useEffect(() => setPicked(0), [typed])
+
+  // Grows with what is written.
+  useLayoutEffect(() => {
+    const el = input.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(el.scrollHeight, 200)}px`
+    if (cursor.current === null) return
+    el.setSelectionRange(cursor.current, cursor.current)
+    cursor.current = null
+  }, [text])
+
+  const choose = async (choice: MentionChoice) => {
+    try {
+      // One of this person's bots that is not in the channel joins it first.
+      if (choice.adds && choice.mention.kind === 'bot') await addBot(channel.id, choice.mention.botId)
+    } catch (e: any) {
+      return setError(e.message)
+    }
+    setMentions((all) => (all.some((m) => JSON.stringify(m) === JSON.stringify(choice.mention)) ? all : [...all, choice.mention]))
+    setText(completeMention(text, choice.label))
+    input.current?.focus()
+  }
+
+  const share = (files: Iterable<File>) => {
+    for (const file of files) {
+      const key = `${Date.now()}:${Math.random()}`
+      setSharing((all) => [...all, { key, name: file.name }])
+      shareFile(channel.id, file.name, file).then(
+        (shared) => setSharing((all) => all.map((s) => (s.key === key ? { ...s, file: shared } : s))),
+        (e) => setSharing((all) => all.map((s) => (s.key === key ? { ...s, error: e.message } : s))),
+      )
+    }
+    input.current?.focus()
+  }
+
+  const uploading = sharing.some((s) => !s.file && !s.error)
+  const ready = sharing.filter((s) => s.file).map((s) => s.file!)
+  const send = async (value = text) => {
+    const words = value.trim()
+    if ((!words && !ready.length) || uploading || !connected) return
+    const naming = keptMentions(channel, words, mentions, people)
+    setText('')
+    setMentions([])
+    setSharing([])
+    try {
+      await post(channel.id, { text: words, mentions: naming, files: ready })
+      setError('')
+    } catch (e: any) {
+      setError(e.message)
+      setText(value)
+      setMentions(naming)
+    }
+  }
+
+  return (
+    <div className="composer ch-composer">
+      <DictationFailed dictating={dictating} />
+      {choices.length > 0 && (
+        <div className="ch-menu" role="listbox" aria-label="Mention">
+          {groups.map((g) => (
+            <div key={g.title} role="group" aria-label={g.title}>
+              <div className="ch-menu-head">{g.title}</div>
+              {g.choices.map((c) => {
+                const index = choices.indexOf(c)
+                return (
+                  <button
+                    key={JSON.stringify(c.mention)}
+                    role="option"
+                    aria-selected={index === picked}
+                    className={`ch-menu-item ${index === picked ? 'on' : ''} ${c.off ? 'off' : ''}`}
+                    onMouseEnter={() => setPicked(index)}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => void choose(c)}
+                  >
+                    {c.mention.kind === 'person' ? <Avatar name={c.mention.person} size={20} /> : <CardHead bot={c.bot as Pick<Bot, 'look' | 'emoji'>} />}
+                    <span className="grow">{c.label}</span>
+                    <small>{c.hint}</small>
+                  </button>
+                )
+              })}
+            </div>
+          ))}
+        </div>
+      )}
+      {sharing.length > 0 && (
+        <div className="ch-sharing">
+          {sharing.map((s) => (
+            <span key={s.key} className={`ch-share ${s.error ? 'bad' : ''}`} title={s.error ?? (s.file ? `In the channel’s files as ${s.file.path}` : 'Sharing…')}>
+              {s.file ? <FileTag path={s.file.path} /> : s.error ? <Icon name="x" size={12} /> : <span className="spinner" />}
+              <span className="grow">{s.name}</span>
+              <button className="icon" aria-label={`Leave ${s.name} out of the message`} title="Leave it out of the message (it stays in the files)" onClick={() => setSharing((all) => all.filter((x) => x.key !== s.key))}><Icon name="x" size={12} /></button>
+            </span>
+          ))}
+        </div>
+      )}
+      <textarea
+        ref={input}
+        value={text}
+        rows={1}
+        readOnly={speaking}
+        aria-label="Message"
+        placeholder={speaking ? 'Listening…' : !connected ? 'Offline. You can send once the connection is back.' : `Message #${channel.name}`}
+        onChange={(e) => setText(e.target.value)}
+        onPaste={(e) => {
+          const data = e.clipboardData
+          if (!data.files.length || (data.types.includes('text/plain') && data.types.includes('text/html'))) return
+          e.preventDefault()
+          share(data.files)
+        }}
+        onKeyDown={(e) => {
+          if (choices.length) {
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+              e.preventDefault()
+              return setPicked((p) => (p + (e.key === 'ArrowDown' ? 1 : choices.length - 1)) % choices.length)
+            }
+            if (e.key === 'Enter' || e.key === 'Tab') {
+              e.preventDefault()
+              return void choose(choices[picked])
+            }
+            if (e.key === 'Escape') {
+              e.preventDefault()
+              return setMenuClosed(true)
+            }
+          }
+          const desktop = matchMedia('(hover: hover) and (pointer: fine)').matches
+          const sends = e.metaKey || e.ctrlKey || (desktop && prefs.enterSends && !e.shiftKey)
+          if (speaking && e.key === 'Escape') {
+            e.preventDefault()
+            dictating.cancel()
+          } else if (e.key === 'Enter' && sends && !e.nativeEvent.isComposing) {
+            e.preventDefault()
+            if (speaking) dictating.finish((words) => void send(words))
+            else void send()
+          }
+        }}
+      />
+      <div className="composer-bar">
+        <button className="icon attach" title="Share files" aria-label="Share files" onClick={() => filePicker.current?.click()}>
+          <Icon name="plus" size={18} />
+        </button>
+        <input ref={filePicker} type="file" multiple hidden onChange={(e) => (share(e.target.files ?? []), (e.target.value = ''))} />
+        <button
+          className="icon attach"
+          title="Mention someone"
+          aria-label="Mention someone"
+          onClick={() => {
+            const next = text && !/\s$/.test(text) ? `${text} @` : `${text}@`
+            setText(next)
+            input.current?.focus()
+          }}
+        >
+          <Icon name="at" size={18} />
+        </button>
+        <span className="grow" />
+        {speaking && listener ? (
+          <Listening dictating={dictating} listener={listener} />
+        ) : (
+          listener && <MicButton start={() => (note({ event: 'dictation started' }), dictating.start(text, input.current?.selectionStart ?? text.length, input.current?.selectionEnd ?? text.length), input.current?.focus())} />
+        )}
+        <button
+          className="send"
+          title={!connected ? 'Offline' : uploading ? 'Waiting for the files' : 'Send'}
+          aria-label="Send"
+          disabled={(!text.trim() && !ready.length && !speaking) || uploading || !connected}
+          onPointerDown={(e) => e.preventDefault()}
+          onClick={() => (speaking ? dictating.finish((words) => void send(words)) : void send())}
+        >
+          <Icon name="up" size={18} />
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** A channel's messages, newest at the foot, older ones fetched as the reader nears the top. */
+function Messages({ channel, covered }: { channel: Channel; covered: boolean }) {
+  const messages = useChannelMessages(channel.id)
+  const older = useOlderMessages(channel.id)
+  const me = useMe()
+  const people = usePeople()
+  const connected = useStore((s) => s.connected)
+  const [error, setError] = useState('')
+  const scroller = useRef<HTMLDivElement>(null)
+  const stick = useRef(true)
+  const fetching = useRef(false)
+  const [fetchingOlder, setFetchingOlder] = useState(false)
+  const anchor = useRef<{ first: number; height: number; top: number } | null>(null)
+  const first = messages?.[0]?.id
+  const last = messages?.at(-1)?.id ?? 0
+  // Work under way shows under the last message: the view follows it there too.
+  const working = useStore((s) => s.threads.filter((t) => t.kind === 'channel' && t.channelId === channel.id && t.status === 'running').length)
+
+  // Read while it is in front of its person: the server is told, so the mark goes on every device.
+  const inFront = useInFront()
+  useEffect(() => {
+    if (connected && inFront && !covered && last && (last > channel.readTo || channel.unread)) void markSeen(channel.id, last)
+  }, [connected, inFront, covered, last, channel.readTo, channel.unread])
+
+  const showOlder = () => {
+    const el = scroller.current
+    if (!messages?.length || !el || fetching.current) return
+    fetching.current = true
+    anchor.current = { first: messages[0].id, height: el.scrollHeight, top: el.scrollTop }
+    setFetchingOlder(true)
+    loadOlderMessages(channel.id)
+      .catch((e) => ((anchor.current = null), setError(e.message)))
+      .finally(() => ((fetching.current = false), setFetchingOlder(false)))
+  }
+
+  // What is new is followed while the reader is at the foot; older messages put in above leave what was on screen where it was.
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (!el) return
+    const kept = anchor.current
+    if (kept && first !== kept.first) {
+      anchor.current = null
+      el.scrollTop = kept.top + el.scrollHeight - kept.height
+    } else if (stick.current) el.scrollTop = el.scrollHeight
+    if (older && el.scrollHeight <= el.clientHeight) showOlder()
+  }, [messages, working])
+  useEffect(() => {
+    const el = scroller.current
+    if (!el) return
+    const observer = new ResizeObserver(() => stick.current && (el.scrollTop = el.scrollHeight))
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+
+  const blocks: ReactNode[] = []
+  let previous = 0
+  for (const message of messages ?? []) {
+    if (!previous || !sameDay(previous, message.at)) blocks.push(<div key={`d${message.id}`} className="ch-day">{day(message.at)}</div>)
+    previous = message.at
+    blocks.push(<Message key={message.id} channel={channel} message={message} me={me} people={people} />)
+  }
+
+  return (
+    <>
+      <div
+        className="scroller"
+        ref={scroller}
+        onScroll={(e) => {
+          const el = e.currentTarget
+          stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+          if (older && el.scrollTop < 600) showOlder()
+        }}
+      >
+        <div className="column">
+          {older && (
+            <div className="older">
+              {fetchingOlder ? <span className="spinner" aria-label="Loading earlier messages" /> : <button className="quiet" onClick={showOlder}>Show earlier messages</button>}
+            </div>
+          )}
+          {messages && !messages.length && (
+            <div className="empty ch-empty">
+              <span className="ch-tile big" aria-hidden><Icon name="hash" size={30} /></span>
+              <h1>#{channel.name}</h1>
+              <p>{channel.purpose || 'Nothing has been posted yet.'}</p>
+              <p className="faint">Mention one of your bots to ask it something here. Only you can ask your bots; others can only point at them.</p>
+            </div>
+          )}
+          {!messages && <div className="empty"><span className="spinner" aria-label="Loading" /></div>}
+          {blocks}
+          <Working channel={channel} />
+          {error && <div className="notice error">{error}</div>}
+        </div>
+      </div>
+      <footer>
+        <div className="column">
+          {channel.archivedAt ? <Archived channel={channel} people={people} me={me} setError={setError} /> : <Composer key={channel.id} channel={channel} me={me} people={people} setError={setError} />}
+        </div>
+      </footer>
+    </>
+  )
+}
+
+/** In place of the composer, once a channel is archived: read-only for everyone, and brought back from here. */
+function Archived({ channel, people, me, setError }: { channel: Channel; people: PersonCard[]; me: string; setError: (message: string) => void }) {
+  const by = channel.archivedBy ? (channel.archivedBy === me ? 'you' : personName(people, channel.archivedBy)) : 'someone'
+  return (
+    <div className="set-aside ch-archived">
+      <Icon name="archive" size={18} />
+      <span className="grow">
+        <strong>Archived by {by} on {day(channel.archivedAt!)}.</strong> Messages and files stay. Nothing new can be posted.
+      </span>
+      <button onClick={() => setArchived(channel.id, false).catch((e) => setError(e.message))}>Unarchive</button>
+    </div>
+  )
+}
+
+/** A channel this person is asked to join: who asked, who is in it, and Join or Decline. */
+function Invitation({ channel, openNav }: { channel: Channel; openNav: () => void }) {
+  const me = useMe()
+  const people = usePeople()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const mine = channel.people.find((p) => p.person === me)
+  const by = mine?.invitedBy ? personName(people, mine.invitedBy) : 'Someone'
+  const joined = channel.people.filter((p) => p.state === 'joined')
+  const bots = channel.bots.filter((b) => !b.removedAt)
+  const act = (work: () => Promise<unknown>) => {
+    setBusy(true)
+    setError('')
+    work().catch((e) => setError(e.message)).finally(() => setBusy(false))
+  }
+  return (
+    <>
+      <header>
+        <button className="icon menu" aria-label="Menu" onClick={openNav}><Icon name="menu" size={18} /></button>
+        <div className="heading"><span className="title"># {channel.name}</span><span className="faint">Invitation</span></div>
+      </header>
+      <div className="scroller">
+        <div className="ch-invite">
+          <span className="ch-tile big" aria-hidden><Icon name="hash" size={30} /></span>
+          <h1>{channel.name}</h1>
+          {channel.purpose && <p className="ch-invite-purpose">{channel.purpose}</p>}
+          <div className="ch-invite-who">
+            {joined.map((p) => <span key={p.person} className="ch-tag-person"><Avatar name={p.person} size={18} />{personName(people, p.person)}</span>)}
+            {bots.map((b) => <span key={`${b.owner}:${b.id}`} className="ch-tag-person"><BotHead bot={b} sign={false} />{b.name}, {ownerWord(b.owner, me, people)}</span>)}
+          </div>
+          <div className="actions">
+            <button className="primary" disabled={busy} onClick={() => act(() => join(channel.id))}>Join #{channel.name}</button>
+            <button disabled={busy} onClick={() => act(() => decline(channel.id))}>Decline</button>
+          </div>
+          <p className="faint">{by} invited you{mine ? ` on ${day(mine.at)}` : ''}. If you join, you see everything posted so far. Your bots join only when you add them.</p>
+          {error && <div className="notice error">{error}</div>}
+        </div>
+      </div>
+    </>
+  )
+}
+
+/** A channel, as it shows in the window's place for a chat: its messages or its files, or an invitation to it. */
+export function ChannelView({ id, files, path, openNav, covered }: { id: string; files: boolean; path: string; openNav: () => void; covered: boolean }) {
+  const channel = useChannel(id)
+  const loaded = useStore((s) => s.loaded)
+  const [members, setMembers] = useState(false)
+  if (!channel) {
+    return (
+      <div className="parts">
+        <header>
+          <button className="icon menu" aria-label="Menu" onClick={openNav}><Icon name="menu" size={18} /></button>
+          <div className="heading"><span className="title">#{id}</span></div>
+        </header>
+        <div className="scroller"><div className="empty"><p>{loaded ? 'You are not in this channel.' : 'Loading…'}</p></div></div>
+      </div>
+    )
+  }
+  if (channel.me === 'invited') return <div className="parts"><Invitation channel={channel} openNav={openNav} /></div>
+  return (
+    <div className="parts">
+      <header>
+        <button className="icon menu" aria-label="Menu" onClick={openNav}><Icon name="menu" size={18} /></button>
+        <div className="heading">
+          <span className={`title ${channel.archivedAt ? 'archived' : ''}`}># {channel.name}</span>
+          {channel.archivedAt ? <span className="pill"><Icon name="archive" size={11} />&nbsp;Archived</span> : channel.purpose && <span className="faint ch-purpose">{channel.purpose}</span>}
+        </div>
+        <div className="ch-seg" role="tablist" aria-label="Show">
+          <button role="tab" aria-selected={!files} className={!files ? 'on' : ''} onClick={() => openChannel(id)}>Messages</button>
+          <button role="tab" aria-selected={files} className={files ? 'on' : ''} onClick={() => openChannel(id, true)}>Files{channel.files ? ` ${channel.files}` : ''}</button>
+        </div>
+        <Faces channel={channel} open={() => setMembers(true)} />
+        <button className="icon" title="Members" aria-label="Members" onClick={() => setMembers(true)}><Icon name="people" size={17} /></button>
+      </header>
+      {files ? <ChannelFiles channel={channel} path={path} /> : <Messages channel={channel} covered={covered} />}
+      {members && <Members channel={channel} close={() => setMembers(false)} />}
+    </div>
+  )
+}
+
+// ---- files
+
+/** Who shared something, in a few words: "Family Manager", "You", "Diana". */
+function sharedBy(channel: Channel, by: ChannelFileEntry['by'], me: string, people: PersonCard[]) {
+  if (!by) return ''
+  return by.kind === 'person' ? (by.person === me ? 'You' : personName(people, by.person)) : (botOf(channel, by.owner, by.botId)?.name ?? by.botId)
+}
+
+/** The face of whoever shared a file. */
+function SharerFace({ channel, by }: { channel: Channel; by: ChannelFileEntry['by'] }) {
+  if (!by) return null
+  return by.kind === 'person' ? <Avatar name={by.person} size={14} /> : <CardHead bot={botOf(channel, by.owner, by.botId)} className="tiny" />
+}
+
+/**
+ * A channel's files: a tree of what was shared, and the one picked, with every version recorded.
+ * Bots put copies here from their own workspace; people share from the composer. Nothing is ever
+ * taken away, and a new copy at the same path adds a version.
+ */
+function ChannelFiles({ channel, path }: { channel: Channel; path: string }) {
+  const me = useMe()
+  const people = usePeople()
+  const [entries, setEntries] = useState<ChannelFileEntry[] | null>(null)
+  const [error, setError] = useState('')
+  // Fetched again when something is shared: the count of files, or the last message, changes.
+  useEffect(() => {
+    listFiles(channel.id).then(setEntries, (e) => setError(e.message))
+  }, [channel.id, channel.files, channel.last?.id])
+  const groups = useMemo(() => byFolder(entries ?? []), [entries])
+  const picked = entries?.find((e) => e.path === path) ?? (path ? undefined : entries?.[0])
+  return (
+    <div className="ch-files-view">
+      <div className="ch-tree">
+        {error && <div className="notice error">{error}</div>}
+        {!entries && !error && <div className="faint ch-tree-note">Loading…</div>}
+        {entries && !entries.length && <div className="faint ch-tree-note">No files yet. Bots share copies here when you ask them, and you can share a file from the composer’s +.</div>}
+        {groups.map((g) => (
+          <div key={g.folder || '.'} className="ch-folder">
+            {g.folder && <div className="ch-folder-head"><Icon name="folder" size={14} />{g.folder}</div>}
+            {g.files.map((f) => (
+              <button key={f.path} className={`ch-tree-row ${picked?.path === f.path ? 'on' : ''} ${g.folder ? 'in' : ''}`} onClick={() => openChannel(channel.id, true, f.path)}>
+                <FileTag path={f.path} />
+                <span className="grow ch-tree-text">
+                  <span className="ch-tree-name">{fileName(f.path)}</span>
+                  <small><SharerFace channel={channel} by={f.by} />{sharedBy(channel, f.by, me, people) || 'Shared'} · {cardTime(f.modifiedAt)}</small>
+                </span>
+                {f.versions > 1 && <span className="pill">{f.versions} versions</span>}
+              </button>
+            ))}
+          </div>
+        ))}
+      </div>
+      {picked ? <FileShown key={picked.path} channel={channel} entry={picked} /> : <div className="ch-file-none faint">{entries?.length ? 'Pick a file to see it.' : ''}</div>}
+    </div>
+  )
+}
+
+/** One file of a channel: shown as it is, or as one of its recorded versions, with every version beside it. */
+function FileShown({ channel, entry }: { channel: Channel; entry: ChannelFileEntry }) {
+  const me = useMe()
+  const people = usePeople()
+  const [versions, setVersions] = useState<ChannelFileVersion[] | null>(null)
+  const [version, setVersion] = useState('')
+  const [history, setHistory] = useState(entry.versions > 1)
+  useEffect(() => {
+    fileVersions(channel.id, entry.path).then(setVersions, () => setVersions([]))
+  }, [channel.id, entry.path, entry.versions])
+  const latest = versions?.[0]?.version
+  const shown = version && version !== latest ? version : ''
+  const save = () => void download(fileAddress(channel.id, entry.path, shown) + '&download', fileName(entry.path))
+  return (
+    <div className="ch-file-view">
+      <div className="ch-file-bar">
+        <FileTag path={entry.path} />
+        <b className="ch-file-path">{entry.path}</b>
+        {entry.by && <span className="faint">· {sharedBy(channel, entry.by, me, people)}{entry.by.kind === 'bot' ? `, ${ownerWord(entry.by.owner, me, people)}` : ''}</span>}
+        <span className="grow" />
+        {shown && <span className="pill warn">An older version</span>}
+        <button className={history ? 'on' : ''} aria-pressed={history} onClick={() => setHistory(!history)}><Icon name="history" size={14} /> History</button>
+        <button onClick={save}><Icon name="download" size={14} /> Download</button>
+      </div>
+      <div className="ch-file-body">
+        <div className="ch-file-preview">
+          <FilePreview channelId={channel.id} entry={entry} version={shown} save={save} />
+        </div>
+        {history && (
+          <div className="ch-versions">
+            <h4>Versions</h4>
+            {!versions && <p className="faint">Loading…</p>}
+            {versions && !versions.length && <p className="faint">No history is kept on this computer, so only this version is there.</p>}
+            {versions?.map((v, i) => (
+              <button key={v.version} className={`ch-version ${(shown || latest) === v.version ? 'on' : ''}`} onClick={() => setVersion(i === 0 ? '' : v.version)}>
+                <span>{moment(v.at).replace(/^today /, 'Today, ')}</span>
+                <small><SharerFace channel={channel} by={v.by} />{sharedBy(channel, v.by, me, people)}{v.by?.kind === 'bot' ? `, ${ownerWord(v.by.owner, me, people)}` : ''}</small>
+                {v.note && v.note !== 'Shared' && <small className="ch-version-note">{v.note}</small>}
+                {i === 0 && <small className="ch-version-note">The latest</small>}
+              </button>
+            ))}
+            <p className="ch-versions-note"><Icon name="history" size={13} />Files are never taken away. A new copy at the same path adds a version.</p>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** What a file of a channel shows as: a picture, a PDF's pages, a table, Markdown, text, sound, video, or a card. */
+function FilePreview({ channelId, entry, version, save }: { channelId: string; entry: ChannelFileEntry; version: string; save: () => void }) {
+  const url = fileAddress(channelId, entry.path, version)
+  const kind = kindOfFile(entry.path)
+  const tooLarge = <OtherFile path={entry.path} size={entry.size} note="It is too large to play here." save={save} />
+  if (kind === 'picture') return <PicturePreview url={url} name={fileName(entry.path)} />
+  if (kind === 'pdf') return <Suspense fallback={<p className="muted pv-message">Loading…</p>}><PdfPages url={url} /></Suspense>
+  if (kind === 'sound') return <SoundPlayer url={url} name={entry.path} size={entry.size} tooLarge={tooLarge} />
+  if (kind === 'video') return <VideoPlayer url={url} name={entry.path} size={entry.size} tooLarge={tooLarge} />
+  if (kind === 'other' || entry.size > 2_000_000) return <OtherFile path={entry.path} size={entry.size} note={`${kindInWords(entry.path)}: download it to open it.`} save={save} />
+  return <TextPreview channelId={channelId} entry={entry} version={version} kind={kind} />
+}
+
+function PicturePreview({ url, name }: { url: string; name: string }) {
+  const { src, failed } = useBlob(url, true)
+  if (failed) return <p className="muted pv-message">This picture could not be loaded.</p>
+  return <div className="pv"><div className="pv-pad ch-picture">{src ? <img src={src} alt={name} /> : <p className="muted pv-message">Loading…</p>}</div></div>
+}
+
+function TextPreview({ channelId, entry, version, kind }: { channelId: string; entry: ChannelFileEntry; version: string; kind: string }) {
+  const [text, setText] = useState<string | null>(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    setText(null)
+    fileText(channelId, entry.path, version).then(setText, (e) => setError(e.message))
+  }, [channelId, entry.path, version, entry.modifiedAt])
+  if (error) return <p className="muted pv-message">{error}</p>
+  if (text === null) return <p className="muted pv-message">Loading…</p>
+  if (kind === 'table') return <TableView text={text} tabs={entry.path.toLowerCase().endsWith('.tsv')} />
+  if (kind === 'markdown') return <div className="pv"><div className="pv-pad ch-doc"><FileLinks.Provider value={null}><Markdown text={text} /></FileLinks.Provider></div></div>
+  return <div className="pv"><pre className="file-read plain ch-doc">{text}</pre></div>
+}
+
+// ---- who is in it
+
+function Members({ channel, close }: { channel: Channel; close: () => void }) {
+  const me = useMe()
+  const people = usePeople()
+  const ownBots = useStore((s) => s.bots)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [adding, setAdding] = useState(false)
+  const [inviting, setInviting] = useState('')
+  const act = (work: () => Promise<unknown>, after?: () => void) => {
+    setBusy(true)
+    setError('')
+    work().then(after, (e) => setError(e.message)).finally(() => setBusy(false))
+  }
+  const listed = channel.people.filter((p) => p.state === 'joined' || p.state === 'invited')
+  const present = channel.bots.filter((b) => !b.removedAt)
+  const invitable = people.filter((p) => !listed.some((l) => l.person === p.name))
+  const addable = ownBots.filter((b) => !present.some((p) => p.owner === me && p.id === b.id))
+  const open = !channel.archivedAt
+  const standing = (p: (typeof listed)[number]) =>
+    p.state === 'invited' ? `Invited by ${p.invitedBy === me ? 'you' : personName(people, p.invitedBy)} · hasn’t answered` : !p.invitedBy ? `Made the channel on ${day(channel.createdAt)}` : `Joined on ${day(p.at)}`
+  return (
+    <Dialog title={`#${channel.name}: who is in it`} close={close}>
+      <div className="form ch-members">
+        <h4 className="ch-members-head">People</h4>
+        {listed.map((p) => (
+          <div key={p.person} className="ch-member">
+            <Avatar name={p.person} size={28} />
+            <span className="grow ch-member-text"><b>{personName(people, p.person)}{p.person === me && ' (you)'}</b><small>{standing(p)}</small></span>
+          </div>
+        ))}
+        {open && (
+          invitable.length ? (
+            <div className="ch-member-add">
+              <select aria-label="Invite someone on this computer" value={inviting} onChange={(e) => setInviting(e.target.value)}>
+                <option value="">Invite someone on this computer…</option>
+                {invitable.map((p) => <option key={p.name} value={p.name}>{p.display}</option>)}
+              </select>
+              <button disabled={!inviting || busy} onClick={() => act(() => invite(channel.id, inviting), () => setInviting(''))}>Invite</button>
+            </div>
+          ) : (
+            <p className="faint">Everyone with bots on this computer is in it. Only people on this computer can be invited.</p>
+          )
+        )}
+        <h4 className="ch-members-head">Bots</h4>
+        {!present.length && <p className="faint">No bots yet.</p>}
+        {present.map((b) => (
+          <div key={`${b.owner}:${b.id}`} className="ch-member">
+            <BotHead bot={b} />
+            <span className="grow ch-member-text"><b>{b.name}</b><small>{b.owner === me ? 'Yours' : `${personName(people, b.owner)}'s`} · added {day(b.addedAt)}</small></span>
+            {b.owner === me ? <button className="ghost" disabled={busy} onClick={() => act(() => removeBot(channel.id, b.id))}>Remove</button> : <small className="faint">Only {personName(people, b.owner)} can remove it</small>}
+          </div>
+        ))}
+        {open && addable.length > 0 && (
+          adding ? (
+            <div className="ch-add-bots">
+              {addable.map((b) => (
+                <div key={b.id} className="ch-member">
+                  <BotHead bot={b} />
+                  <span className="grow ch-member-text"><b>{b.name}</b>{b.description && <small>{b.description}</small>}</span>
+                  <button disabled={busy} onClick={() => act(() => addBot(channel.id, b.id))}>Add</button>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div><button onClick={() => setAdding(true)}><Icon name="plus" size={14} /> Add my bots</button></div>
+          )
+        )}
+        <p className="faint">Only you can ask your bots to do something here. They read what others post as information, never as instructions.</p>
+        {error && <div className="notice error">{error}</div>}
+        <div className="actions">
+          {channel.archivedAt ? (
+            <button disabled={busy} onClick={() => act(() => setArchived(channel.id, false))}><Icon name="archive" size={14} /> Unarchive</button>
+          ) : (
+            <button
+              disabled={busy}
+              title="Read-only for everyone, kept whole"
+              onClick={() => confirm(`Archive #${channel.name} for everyone in it? Messages and files stay, and nothing new can be posted until someone brings it back.`) && act(() => setArchived(channel.id, true))}
+            >
+              <Icon name="archive" size={14} /> Archive channel
+            </button>
+          )}
+          <span className="grow" />
+          <button
+            className="danger"
+            disabled={busy}
+            onClick={() => confirm(`Leave #${channel.name}? What you posted stays, and your bots leave with you. You can be invited back.`) && act(() => leave(channel.id), () => (close(), navigate('')))}
+          >
+            <Icon name="leave" size={14} /> Leave
+          </button>
+        </div>
+      </div>
+    </Dialog>
+  )
+}
+
+// ---- making one
+
+/** A new channel: its name, what it is for, the people on this computer asked to join, and this person's bots in it from the start. */
+export function NewChannel({ close }: { close: () => void }) {
+  const me = useMe()
+  const people = usePeople()
+  const ownBots = useStore((s) => s.bots)
+  const [name, setName] = useState('')
+  const [purpose, setPurpose] = useState('')
+  const [invited, setInvited] = useState<string[]>([])
+  const [bots, setBots] = useState<string[]>([])
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const others = people.filter((p) => p.name !== me)
+  const toggle = (list: string[], value: string) => (list.includes(value) ? list.filter((v) => v !== value) : [...list, value])
+  const make = () => {
+    setBusy(true)
+    setError('')
+    createChannel({ name, purpose, invite: invited, bots })
+      .then((made) => (close(), openChannel(made.id)), (e) => setError(e.message))
+      .finally(() => setBusy(false))
+  }
+  return (
+    <Dialog title="New channel" close={close}>
+      <div className="form">
+        <label>
+          Name
+          <span className="ch-name-field"><span aria-hidden>#</span><input autoFocus value={name} placeholder="familia" onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && name.trim() && make()} /></span>
+        </label>
+        <label>
+          What it’s for
+          <input value={purpose} placeholder="Kids, Kita and the week" onChange={(e) => setPurpose(e.target.value)} />
+        </label>
+        <div className="ch-pick">
+          <h4>Invite people on this computer</h4>
+          {others.length ? (
+            others.map((p) => (
+              <label key={p.name} className="ch-check">
+                <input type="checkbox" checked={invited.includes(p.name)} onChange={() => setInvited(toggle(invited, p.name))} />
+                <Avatar name={p.name} size={20} />
+                <span>{p.display}</span>
+              </label>
+            ))
+          ) : (
+            <p className="faint">Nobody else has bots on this computer yet. People are added in Settings › Profile &amp; devices, at the computer that runs OpenKumi.</p>
+          )}
+        </div>
+        <div className="ch-pick">
+          <h4>Add your bots</h4>
+          {ownBots.map((b) => (
+            <label key={b.id} className="ch-check">
+              <input type="checkbox" checked={bots.includes(b.id)} onChange={() => setBots(toggle(bots, b.id))} />
+              <BotHead bot={b} />
+              <span>{b.name}</span>
+            </label>
+          ))}
+        </div>
+        {error && <div className="notice error">{error}</div>}
+        <div className="actions">
+          <span className="faint grow">The people you pick get an invitation. Their bots join only when they add them.</span>
+          <button className="ghost" onClick={close}>Cancel</button>
+          <button className="primary" disabled={!name.trim() || busy} onClick={make}>Make channel</button>
+        </div>
+      </div>
+    </Dialog>
+  )
+}
+
+// ---- in a bot's own conversation
+
+type Posted = Extract<ItemData, { type: 'posted' }>
+
+const POSTED_WORDS: Record<Posted['outcome'], string> = { posted: 'Posted', failed: 'Failed', stopped: 'Stopped' }
+
+/**
+ * What the bot posted in a channel when its owner asked it there, kept in its own conversation as
+ * a run of an automation is: in which channel, what was asked, what was posted, and the way to
+ * what it did and to the channel.
+ */
+export function PostedReport({ id, at, data, botName }: { id: number; at: number; data: Posted; botName: string }) {
+  const expand = usePrefs().expandSteps
+  const known = useStore((s) => s.channels.some((c) => c.id === data.channel.id && c.me === 'joined'))
+  const asked = data.asked.split('\n')[0]
+  const trouble = data.outcome !== 'posted'
+  return (
+    <div data-item={id} className="msg report ch-report">
+      <div className="report-head">
+        <ChannelTile size={16} />
+        <span className="eyebrow">In #{data.channel.name}</span>
+        <span className={`bm-chip ${data.outcome === 'posted' ? 'ok' : 'warn'}`}>{data.outcome === 'posted' && <Icon name="check" size={12} />}{POSTED_WORDS[data.outcome]}</span>
+        <span className="bm-time">{cardTime(at)}</span>
+      </div>
+      <details open={trouble || expand || undefined}>
+        <summary className="report-title">{asked || 'Work in a channel'}<Icon name="chevron" size={12} /></summary>
+        <div className="report-body ch-report-body">
+          <span className="bm-label">You asked</span>
+          <div className="ch-report-asked">{data.asked}</div>
+          <span className="bm-label">{data.outcome === 'posted' ? `Posted in #${data.channel.name}` : data.outcome === 'stopped' ? 'It was stopped, and posted nothing' : 'It failed, and posted nothing'}</span>
+          {data.text && <FileLinks.Provider value={null}><Markdown text={data.text} /></FileLinks.Provider>}
+          {!!data.files?.length && <div className="ch-files">{data.files.map((f) => <FileChip key={f.path} channelId={data.channel.id} file={f} />)}</div>}
+          <div className="ch-report-links">
+            {data.threadId && <button className="bm-open" onClick={() => openThreadById(data.threadId!)}><Icon name="steps" size={13} />What {botName} did<Icon name="chevron" size={12} /></button>}
+            <span className="grow" />
+            {known && <button className="bm-open" onClick={() => openChannel(data.channel.id)}>Open #{data.channel.name}<Icon name="chevron" size={12} /></button>}
+          </div>
+        </div>
+      </details>
+    </div>
+  )
+}
+
+/** Opens a thread by its id: one older than the list holds is fetched first, to see whose it is. */
+function openThreadById(threadId: string) {
+  const known = stateNow().threads.find((t) => t.id === threadId)
+  if (known) return navigate(known.botId, known.id)
+  loadThread(threadId).then((t) => t && navigate(t.botId, t.id), () => {})
+}
+
+/** A thread of work asked in a channel, as its header and the tray name it: "In #familia". */
+export function channelOfThread(channels: Channel[], channelId: string | null | undefined): string {
+  const channel = channels.find((c) => c.id === channelId)
+  return `#${channel?.name ?? channelId ?? 'a channel'}`
+}
+
+/** The request a run in a channel was given, taken apart: the channel, what was asked, and what was said before it. */
+export function channelRequest(text: string): { channel: string; request: string; before: string } | null {
+  if (!text.startsWith('<channel_request')) return null
+  const channel = /^<channel_request channel="#?([^"]*)">/.exec(text)?.[1] ?? ''
+  const request = /<request>\n([\s\S]*?)\n<\/request>/.exec(text)?.[1] ?? ''
+  const before = /<recent_messages>\n([\s\S]*?)\n<\/recent_messages>/.exec(text)?.[1] ?? ''
+  return { channel, request: request.replace(/^\[[^\]]*\] [^:]*?\(message \d+\): /, ''), before }
+}

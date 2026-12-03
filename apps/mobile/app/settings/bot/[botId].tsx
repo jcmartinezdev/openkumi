@@ -2,7 +2,7 @@
 // What the bot knows (its AGENTS.md and memory) it writes itself, in its workspace, which opens
 // from here; the rest is what it can do.
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text } from 'react-native'
+import { ActionSheetIOS, ActivityIndicator, Alert, Pressable, StyleSheet, Text } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import type { Bot } from '@openkumi/shared'
 import { windowCount } from '@openkumi/client/browser'
@@ -20,6 +20,8 @@ import { StandingLine } from '../../../src/PowerUi'
 import { useTheme } from '../../../src/theme'
 import { describeLook } from '@openkumi/client/mascot'
 import { Mascot } from '../../../src/Mascot'
+import { addBot, channelsOfBot, personName, removeBot, useChannels, useMe, usePeople } from '@openkumi/client/channels'
+import { HashTile } from '../../../src/Channels'
 
 export default function BotSettings() {
   const theme = useTheme()
@@ -43,6 +45,9 @@ export default function BotSettings() {
   const allAutomations = useStore((s) => s.automations)
   const calls = useStore((s) => s.calls)
   const voices = useVoiceChoices(stored?.voice ?? '')
+  const channels = useChannels()
+  const people = usePeople()
+  const me = useMe()
   /** What was just changed, shown at once instead of when the server has said so. */
   const [changed, setChanged] = useState<Partial<Bot> | null>(null)
   /**
@@ -206,6 +211,49 @@ export default function BotSettings() {
         ))}
         <Row icon="plus" label="New automation" tone="action" onPress={() => router.push({ pathname: '/automations/[id]', params: { id: 'new', botId: bot.id } })} />
       </Section>
+
+      {channels.some((c) => c.me === 'joined') && (
+        <Section title="Channels" inset={56} footer={`Only you can ask ${bot.name} to work in a channel, by mentioning it there. It reads what others post, but acts only on your word.`}>
+          {channelsOfBot(channels, me, bot.id).map((c) => {
+            const others = [
+              ...c.people.filter((p) => p.state === 'joined' && p.person !== me).map((p) => personName(people, p.person)),
+              ...c.bots.filter((b) => !b.removedAt && !(b.owner === me && b.id === bot.id)).map((b) => b.name),
+            ]
+            const added = c.bots.find((b) => b.owner === me && b.id === bot.id)?.addedAt ?? c.createdAt
+            const when = new Date(added).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+            return (
+              <Row
+                key={c.id}
+                leading={<HashTile size={28} />}
+                label={`#${c.name}`}
+                detail={c.archivedAt ? `Archived · added ${when}` : `${others.length ? `With ${others.join(', ')}` : 'On its own'} · added ${when}`}
+                trailing={!c.archivedAt ? <Text style={{ color: theme.err, fontSize: 15 }}>Remove</Text> : undefined}
+                onPress={
+                  c.archivedAt
+                    ? () => router.push({ pathname: '/channel/[id]', params: { id: c.id } })
+                    : () =>
+                        Alert.alert(`Take ${bot.name} out of #${c.name}?`, 'What it posted there stays. You can add it again.', [
+                          { text: 'Cancel', style: 'cancel' },
+                          { text: 'Take out', style: 'destructive', onPress: () => void removeBot(c.id, bot.id).catch((e) => Alert.alert('Not taken out', (e as Error).message)) },
+                        ])
+                }
+              />
+            )
+          })}
+          <Row
+            icon="plus"
+            label="Add to a channel"
+            tone="action"
+            onPress={() => {
+              const open = channels.filter((c) => c.me === 'joined' && !c.archivedAt && !channelsOfBot([c], me, bot.id).length)
+              if (!open.length) return Alert.alert('Nowhere to add it', `${bot.name} is in every channel you are in.`)
+              ActionSheetIOS.showActionSheetWithOptions({ title: `Add ${bot.name} to a channel`, options: [...open.map((c) => `#${c.name}`), 'Cancel'], cancelButtonIndex: open.length }, (choice) => {
+                if (choice < open.length) void addBot(open[choice].id, bot.id).catch((e) => Alert.alert('Not added', (e as Error).message))
+              })
+            }}
+          />
+        </Section>
+      )}
 
       <Section
         title="Browser"

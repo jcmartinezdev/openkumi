@@ -32,9 +32,9 @@ const TRIGGERS = ['time', 'watch', 'hook'] as const
  * where "[botId]" stands for whichever bot: the bot itself is never named).
  */
 export const SCREENS = [
-  'welcome', 'chat', 'automations', 'usage', 'browser',
+  'welcome', 'chat', 'channel', 'automations', 'usage', 'browser',
   ...['profile', 'general', 'appearance', 'chat', 'providers', 'bots', 'superpowers', 'prompt', 'browser', 'environments', 'advanced', 'privacy', 'about'].map((page) => `settings/${page}`),
-  'home', 'pair', 'scan', 'telemetry', 'picture', 'call', 'chat/[id]', 'browser/[botId]', 'model/[botId]', 'automations/[id]', 'automations/prompt',
+  'home', 'pair', 'scan', 'telemetry', 'picture', 'call', 'chat/[id]', 'channel/[id]', 'channel/[id]/files', 'channel/[id]/members', 'channel/new', 'browser/[botId]', 'model/[botId]', 'automations/[id]', 'automations/prompt',
   'settings', 'settings/server', 'settings/new-bots', 'settings/usage','settings/bot/[botId]', 'settings/look/[botId]', 'settings/voice/[botId]', 'settings/secrets/[botId]/[name]',
   'superpowers/[botId]', 'superpowers/[botId]/[id]', 'superpowers/[botId]/[id]/file', 'superpowers/[botId]/[id]/files', 'superpowers/[botId]/[id]/problem', 'superpowers/[botId]/[id]/sign-in', 'superpowers/[botId]/[id]/folders', 'superpowers/[botId]/[id]/reading',
   'workspace/[botId]', 'workspace/[botId]/change', 'workspace/[botId]/changes', 'workspace/[botId]/file', 'workspace/[botId]/folder',
@@ -174,6 +174,19 @@ export const EVENTS = {
     carries: {
       trigger: { is: TRIGGERS, what: 'What started it: the clock (“time”), a change in something it watches, or a webhook (“hook”).' },
       outcome: { is: ['done', 'failed'], what: 'Whether it finished or failed.' },
+    },
+  },
+  'channel made': {
+    when: 'When someone makes a channel.',
+    carries: {
+      people: { is: 'count', what: 'How many other people they asked to join it.' },
+      bots: { is: 'count', what: 'How many of their bots they put in it.' },
+    },
+  },
+  'channel run': {
+    when: 'When work a person asked of their bot in a channel is over.',
+    carries: {
+      outcome: { is: ['posted', 'failed', 'stopped'], what: 'Whether the bot posted what it came to, failed, or was stopped.' },
     },
   },
   'call ended': {

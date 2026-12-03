@@ -239,6 +239,23 @@ When a run of an automation is over.
 | `trigger` | One of `time`, `watch`, `hook` | What started it: the clock (“time”), a change in something it watches, or a webhook (“hook”). |
 | `outcome` | One of `done`, `failed` | Whether it finished or failed. |
 
+### channel made
+
+When someone makes a channel.
+
+| Name | What it can be | What it says |
+| --- | --- | --- |
+| `people` | A whole number | How many other people they asked to join it. |
+| `bots` | A whole number | How many of their bots they put in it. |
+
+### channel run
+
+When work a person asked of their bot in a channel is over.
+
+| Name | What it can be | What it says |
+| --- | --- | --- |
+| `outcome` | One of `posted`, `failed`, `stopped` | Whether the bot posted what it came to, failed, or was stopped. |
+
 ### call ended
 
 When a call with a bot is over.
@@ -296,7 +313,7 @@ The first time a screen is opened each time the app runs.
 
 | Name | What it can be | What it says |
 | --- | --- | --- |
-| `screen` | One of `welcome`, `chat`, `automations`, `usage`, `browser`, `settings/profile`, `settings/general`, `settings/appearance`, `settings/chat`, `settings/providers`, `settings/bots`, `settings/superpowers`, `settings/prompt`, `settings/browser`, `settings/environments`, `settings/advanced`, `settings/privacy`, `settings/about`, `home`, `pair`, `scan`, `telemetry`, `picture`, `call`, `chat/[id]`, `browser/[botId]`, `model/[botId]`, `automations/[id]`, `automations/prompt`, `settings`, `settings/server`, `settings/new-bots`, `settings/usage`, `settings/bot/[botId]`, `settings/look/[botId]`, `settings/voice/[botId]`, `settings/secrets/[botId]/[name]`, `superpowers/[botId]`, `superpowers/[botId]/[id]`, `superpowers/[botId]/[id]/file`, `superpowers/[botId]/[id]/files`, `superpowers/[botId]/[id]/problem`, `superpowers/[botId]/[id]/sign-in`, `superpowers/[botId]/[id]/folders`, `superpowers/[botId]/[id]/reading`, `workspace/[botId]`, `workspace/[botId]/change`, `workspace/[botId]/changes`, `workspace/[botId]/file`, `workspace/[botId]/folder`, `other` | Which screen, by its name in the code. Never which bot or conversation it shows. |
+| `screen` | One of `welcome`, `chat`, `channel`, `automations`, `usage`, `browser`, `settings/profile`, `settings/general`, `settings/appearance`, `settings/chat`, `settings/providers`, `settings/bots`, `settings/superpowers`, `settings/prompt`, `settings/browser`, `settings/environments`, `settings/advanced`, `settings/privacy`, `settings/about`, `home`, `pair`, `scan`, `telemetry`, `picture`, `call`, `chat/[id]`, `channel/[id]`, `channel/[id]/files`, `channel/[id]/members`, `channel/new`, `browser/[botId]`, `model/[botId]`, `automations/[id]`, `automations/prompt`, `settings`, `settings/server`, `settings/new-bots`, `settings/usage`, `settings/bot/[botId]`, `settings/look/[botId]`, `settings/voice/[botId]`, `settings/secrets/[botId]/[name]`, `superpowers/[botId]`, `superpowers/[botId]/[id]`, `superpowers/[botId]/[id]/file`, `superpowers/[botId]/[id]/files`, `superpowers/[botId]/[id]/problem`, `superpowers/[botId]/[id]/sign-in`, `superpowers/[botId]/[id]/folders`, `superpowers/[botId]/[id]/reading`, `workspace/[botId]`, `workspace/[botId]/change`, `workspace/[botId]/changes`, `workspace/[botId]/file`, `workspace/[botId]/folder`, `other` | Which screen, by its name in the code. Never which bot or conversation it shows. |
 
 ### dictation started
 

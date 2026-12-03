@@ -3,9 +3,12 @@ import type { Bot, BotSort, Thread } from '@openkumi/shared'
 import { ALPHA_NOTE } from '@openkumi/shared/alpha'
 import { type Attention, MARK_WORDS, attentionOf } from '@openkumi/client/attention'
 import { BOT_SORTS, useBotOrder } from '@openkumi/client/bots'
+import { decline, join, personName, rowMark, useChannels, useHasChannels, usePeople, useMe } from '@openkumi/client/channels'
+import type { Channel } from '@openkumi/shared'
+import { ChannelTile } from './Channel'
 import type { Modal } from './App'
 import { Icon } from './Icon'
-import { USAGE_ADDRESS, mainThread, openSettings, recentSubagents, rootOf, useStore } from './store'
+import { USAGE_ADDRESS, channelAddress, mainThread, openChannel, openSettings, recentSubagents, rootOf, useStore } from './store'
 import { BotHead } from './Mascot'
 import { getPrefs, setPrefs, usePrefs } from './prefs'
 import { mac, withCommand } from './shortcuts'
@@ -58,6 +61,8 @@ interface Props {
   automationsOpen: boolean
   /** What the models used is showing. */
   usageOpen: boolean
+  /** The channel showing, if one is. */
+  channelId?: string
   openModal: (m: Modal) => void
   /** Opens the window's search (Palette.tsx). */
   openSearch: () => void
@@ -166,7 +171,7 @@ interface Dragging {
  * The bots their owner hid, ones they use through their other bots, are pinned at the foot under
  * Hidden, folded away unless it is opened (on this device).
  */
-export function Sidebar({ bot, thread, automationsOpen, usageOpen, openModal, openSearch, numbers, open, close }: Props) {
+export function Sidebar({ bot, thread, automationsOpen, usageOpen, channelId, openModal, openSearch, numbers, open, close }: Props) {
   const { listed: bots, hidden, sort, choosable, hidable, choose, move, hide } = useBotOrder()
   // The main assistant, the first bot as the server sends them, is always listed.
   const mainBotId = useStore((s) => s.bots[0]?.id)
@@ -300,7 +305,7 @@ export function Sidebar({ bot, thread, automationsOpen, usageOpen, openModal, op
             aria-current={t.id === thread?.id ? 'page' : undefined}
             onClick={close}
           >
-            <Icon name={t.kind === 'automation' ? 'clock' : 'agents'} size={13} />
+            <Icon name={t.kind === 'automation' ? 'clock' : t.kind === 'channel' ? 'hash' : 'agents'} size={13} />
             <span className="grow title">{t.title}</span>
             <span className="meta"><StatusDot thread={t} /></span>
           </a>
@@ -343,7 +348,9 @@ export function Sidebar({ bot, thread, automationsOpen, usageOpen, openModal, op
         onDrop={drop}
       >
         {bots.map((b, place) => row(b, place))}
+        <Channels current={channelId} openModal={openModal} close={close} />
       </div>
+      <ArchivedChannels current={channelId} close={close} />
       {hidden.length > 0 && (
         <div className="hidden-bots">
           <button
@@ -377,6 +384,109 @@ export function Sidebar({ bot, thread, automationsOpen, usageOpen, openModal, op
       )}
       <SidebarFoot place={automationsOpen ? 'automations' : usageOpen ? 'usage' : undefined} openUpdates={() => openModal({ kind: 'updates' })} close={close} />
     </nav>
+  )
+}
+
+/**
+ * The channels this person is in or is asked to join, under the bots: places on this computer
+ * where people and their bots post. An invitation is answered from its row. The archived ones fold
+ * away at the foot of the sidebar.
+ */
+function Channels({ current, openModal, close }: { current?: string; openModal: (m: Modal) => void; close: () => void }) {
+  const channels = useChannels()
+  const has = useHasChannels()
+  // A server from before channels has none to show, and nowhere to make one.
+  if (!has) return null
+  const shown = channels.filter((c) => !c.archivedAt)
+  return (
+    <div className="side-channels">
+      <div className="side-caption in-scroll">
+        <span className="grow">Channels</span>
+        <button className="icon small" title="New channel" aria-label="New channel" onClick={() => (close(), openModal({ kind: 'new-channel' }))}>
+          <Icon name="plus" size={14} />
+        </button>
+      </div>
+      {shown.map((c) => (c.me === 'invited' ? <InvitationRow key={c.id} channel={c} current={c.id === current} close={close} /> : <ChannelRow key={c.id} channel={c} current={c.id === current} close={close} />))}
+      {!shown.length && (
+        <button className="row side-empty" onClick={() => (close(), openModal({ kind: 'new-channel' }))}>
+          <span className="grow">Make a channel to share with others here</span>
+        </button>
+      )}
+    </div>
+  )
+}
+
+/** A channel's row: its name, and an @ when something unread names you, how many are unread, or when it was last posted in. */
+function ChannelRow({ channel, current, close, tucked }: { channel: Channel; current: boolean; close: () => void; tucked?: boolean }) {
+  const mark = rowMark(channel)
+  return (
+    <a
+      className={`row channel ${mark.kind && mark.kind !== 'invited' ? 'unread' : ''} ${tucked ? 'tucked' : ''} ${current ? 'active' : ''}`}
+      href={channelAddress(channel.id)}
+      aria-current={current ? 'page' : undefined}
+      title={channel.purpose || undefined}
+      onClick={close}
+    >
+      <ChannelTile />
+      <span className="grow name">{channel.name}</span>
+      <span className="meta">
+        {mark.kind === 'mention' ? (
+          <span className="ch-at" aria-label={`${mark.count} unread, one names you`}>@</span>
+        ) : mark.kind === 'count' ? (
+          <span className="ch-count" aria-label={`${mark.count} unread`}>{mark.count > 99 ? '99+' : mark.count}</span>
+        ) : (
+          <span className="time">{ago(channel.last?.at ?? channel.createdAt)}</span>
+        )}
+      </span>
+    </a>
+  )
+}
+
+/** A channel this person is asked to join: who asked, and Join or Decline, right there. */
+function InvitationRow({ channel, current, close }: { channel: Channel; current: boolean; close: () => void }) {
+  const me = useMe()
+  const people = usePeople()
+  const [busy, setBusy] = useState(false)
+  const mine = channel.people.find((p) => p.person === me)
+  const by = mine?.invitedBy ? personName(people, mine.invitedBy) : 'Someone'
+  const act = (work: () => Promise<unknown>, then?: () => void) => {
+    setBusy(true)
+    work().then(then, (e) => alert(e.message)).finally(() => setBusy(false))
+  }
+  return (
+    <div className={`side-invite ${current ? 'active' : ''}`}>
+      <a className="side-invite-line" href={channelAddress(channel.id)} onClick={close}>
+        <ChannelTile />
+        <span className="grow name">{channel.name}</span>
+      </a>
+      <small>{by} invited you</small>
+      <div className="side-invite-acts">
+        <button className="primary small" disabled={busy} onClick={() => act(() => join(channel.id), () => openChannel(channel.id))}>Join</button>
+        <button className="small" disabled={busy} onClick={() => act(() => decline(channel.id))}>Decline</button>
+      </div>
+    </div>
+  )
+}
+
+/** The archived channels, folded away at the foot of the sidebar like the hidden bots: read-only, kept whole. */
+function ArchivedChannels({ current, close }: { current?: string; close: () => void }) {
+  const archived = useChannels().filter((c) => c.archivedAt && c.me === 'joined')
+  const { archivedOpen } = usePrefs()
+  // One opened from anywhere else unfolds them, so its row stays in sight.
+  const opened = archived.some((c) => c.id === current)
+  useEffect(() => {
+    if (opened && !getPrefs().archivedOpen) setPrefs({ archivedOpen: true })
+  }, [opened])
+  if (!archived.length) return null
+  return (
+    <div className="hidden-bots">
+      <button className="hidden-head" aria-expanded={archivedOpen} title={archivedOpen ? 'Fold the archived channels' : 'Show the archived channels'} onClick={() => setPrefs({ archivedOpen: !archivedOpen })}>
+        <Icon name="chevron" size={12} />
+        <span>Archived</span>
+        <span className="hidden-count">{archived.length}</span>
+      </button>
+      {archivedOpen && <div className="hidden-list">{archived.map((c) => <ChannelRow key={c.id} channel={c} current={c.id === current} close={close} tucked />)}</div>}
+    </div>
   )
 }
 
