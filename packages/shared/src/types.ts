@@ -375,19 +375,52 @@ export interface Approval {
 /** What the owner is shown of what a bot wants to do, by what it is. */
 export type ApprovalCard = { question: string; why: string } & (
   | { kind: 'mail'; from: string; to: string[]; cc: string[]; bcc: string[]; subject: string; body: string }
-  | { kind: 'event'; calendar: string; before?: EventCard; after?: EventCard }
-  | { kind: 'call'; lines: { label: string; value: string }[] }
+  | { kind: 'event'; calendar: string; /** The calendar's colour, as its service gives it ('#ff9500'). Missing from older servers. */ color?: string; before?: EventCard; after?: EventCard }
+  | {
+      kind: 'call'
+      lines: { label: string; value: string }[]
+      /** When it is done to mails (tidied, deleted, marked as spam): the first of them, each as a mailbox lists it. `lines` says the same for an app that does not know these. */
+      mails?: MailRow[]
+      /** How many more mails there are than `mails` shows. */
+      moreMails?: number
+    }
 )
+
+/** A mail as a list of mails shows it, on a card about something done to it. */
+export interface MailRow {
+  from: string
+  subject: string
+  /** When it came, in words ("28 Nov", "07:12"). */
+  when: string
+}
 
 /** An event as an approval shows it. */
 export interface EventCard {
   title: string
   /** When, in words ("Thu 3 Dec · 13:20–14:00"). */
   when: string
+  /** The day it starts on, as its calendar reads it ("2026-12-03"), for the apps to draw. Missing from older servers. */
+  day?: string
   where?: string
   people?: string[]
   /** What else is set or changed, a line each ("Notes: …", "Alerts: 15 min before"). */
   details?: string[]
+}
+
+/** The owner's answer to an approval, as the conversation keeps it (Said.approval). */
+export interface AnswerSaid {
+  answer: ApprovalAnswer
+  /** What it was, in a line ("Move “Physio” to Fri 4 Dec, 09:00"). */
+  what: string
+  powerName: string
+  /** What came of it, when it was done or failed. */
+  outcome?: string
+  /** The superpower it was part of, for its icon. Missing from older servers. */
+  power?: string
+  /** What was asked, as it was answered: a mail with the owner's changes in it. Missing from older servers, whose answers are shown in a line. */
+  card?: ApprovalCard
+  /** The owner changed the mail before saying yes. */
+  edited?: true
 }
 
 /** How the owner answered an approval: did it, left a mail as a draft instead, said no, or said yes and it failed. */
@@ -683,9 +716,9 @@ export interface Said {
   before?: string
   /**
    * The owner's answer to something the bot asked them to allow (an Approval): the text tells the
-   * bot, and the apps show this instead, in a line.
+   * bot, and the apps show this instead: the card as it was answered, or, from older servers, a line.
    */
-  approval?: { answer: ApprovalAnswer; /** What it was, in a line ("Move “Physio” to Fri 4 Dec, 09:00"). */ what: string; powerName: string; /** What came of it, when it was done or failed. */ outcome?: string }
+  approval?: AnswerSaid
 }
 
 /** Something the owner wrote to a bot, as the server recorded it, and when. */

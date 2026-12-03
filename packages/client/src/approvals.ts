@@ -2,7 +2,7 @@
 // apps show them. An action the owner set to "Ask me first" stands on the bot's conversation
 // (Thread.approvals) with its "Needs you" mark, so every device shows the same card over its
 // composer, and answering on one closes it on the others. The answer reaches the bot as a message,
-// which the conversation shows in a line (Said.approval).
+// which the conversation shows as the card was answered (Said.approval).
 import { useEffect, useRef, useState } from 'react'
 import type { Allowance, Approval, ApprovalAnswer, MailFound, MailServerAt, MailServersAt, PowerSettings, PowerSettingsView, Said, ServiceQuestion, Thread } from '@openkumi/shared'
 import { api, useStore } from './store'
@@ -34,6 +34,37 @@ export interface ReadingQuestion {
  */
 export const aboutReading = (botId: string, power: string, answer?: { token: string; option: string }) =>
   api<ReadingQuestion>('POST', `/api/bots/${encodeURIComponent(botId)}/superpowers/${encodeURIComponent(power)}/reading`, answer ?? {})
+
+/** The icons of superpowers fetched for the cards, by id: each is asked for once while the app runs. */
+const icons = new Map<string, string>()
+const asking = new Map<string, Promise<void>>()
+
+/**
+ * A superpower's icon, for a card about what a bot did with it: from the catalog when that is
+ * here, otherwise fetched by itself. '' until it comes, and for a superpower with none.
+ */
+export function usePowerIcon(power: string | undefined): string {
+  const fromCatalog = useStore((s) => (power ? s.superpowers.find((p) => p.id === power)?.icon : undefined))
+  const connected = useStore((s) => s.connected)
+  const [, got] = useState(0)
+  useEffect(() => {
+    if (!power || fromCatalog !== undefined || icons.has(power) || !connected) return
+    let current = true
+    const on =
+      asking.get(power) ??
+      api<{ icon?: string }>('GET', `/api/superpowers/${encodeURIComponent(power)}/icon`)
+        // A server from before it gave icons alone, or a superpower no longer there: drawn with its first letter.
+        .then((answer) => void icons.set(power, typeof answer.icon === 'string' ? answer.icon : ''), () => void icons.set(power, ''))
+        .finally(() => asking.delete(power))
+    asking.set(power, on)
+    void on.then(() => current && got((n) => n + 1))
+    return () => {
+      current = false
+    }
+  }, [power, fromCatalog, connected])
+  if (!power) return ''
+  return fromCatalog ?? icons.get(power) ?? ''
+}
 
 /** How an answer reads in the conversation, after what it was: "you allowed it", "you said no". */
 export function answered(said: NonNullable<Said['approval']>): string {

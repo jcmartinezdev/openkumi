@@ -1,0 +1,111 @@
+// How both apps draw what a bot asked to do (an Approval's card) and how it went: the words for
+// its outcome, the day on an event's tile, a mail's people, and when it was answered. Nothing here
+// reaches the server; the cards themselves are drawn by each app.
+import type { ApprovalAnswer, ApprovalCard, EventCard } from '@openkumi/shared'
+
+/** What is done, by the first word of a card's question, and what it reads once done or once refused. */
+const VERBS: Record<string, readonly [done: string, not: string]> = {
+  Send: ['Sent', 'Not sent'],
+  Add: ['Added', 'Not added'],
+  Move: ['Moved', 'Not moved'],
+  Change: ['Changed', 'Not changed'],
+  Delete: ['Deleted', 'Kept'],
+  Answer: ['Answered', 'Not answered'],
+  Archive: ['Archived', 'Not archived'],
+  Mark: ['Marked', 'Not marked'],
+  Label: ['Labelled', 'Not labelled'],
+  Flag: ['Flagged', 'Not flagged'],
+  Complete: ['Completed', 'Not completed'],
+  Invite: ['Invited', 'Not invited'],
+}
+
+/** How it went, in a word or two, as the card's mark says it: "Sent", "Not sent", "Moved", "Kept", "Kept as draft", "Failed". */
+export function outcomeWord(answer: ApprovalAnswer, card?: Pick<ApprovalCard, 'kind' | 'question'>): string {
+  if (answer === 'drafted') return 'Kept as draft'
+  if (answer === 'failed') return 'Failed'
+  const verb = card?.kind === 'mail' ? 'Send' : /^\s*(\p{L}+)/u.exec(card?.question ?? '')?.[1]
+  const words = verb ? VERBS[verb] : undefined
+  return answer === 'allowed' ? (words?.[0] ?? 'Done') : (words?.[1] ?? 'Not done')
+}
+
+/** What the owner presses to say yes, by what the bot wants to do: "Send", "Move it", "Allow". */
+export function yesLabel(card: Pick<ApprovalCard, 'kind' | 'question'>): string {
+  if (card.kind === 'mail') return 'Send'
+  const verb = /^(Add|Move|Change|Delete|Mark|Flag|Answer|Archive)\b/.exec(card.question)?.[1]
+  return verb ? `${verb} it` : 'Allow'
+}
+
+/** An event's day as its tile shows it: "DEC", "5", "Fri". Nothing for a day that cannot be read. */
+export function dayTile(day: string | undefined): { month: string; date: string; weekday: string } | null {
+  if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return null
+  const at = new Date(`${day}T12:00:00Z`)
+  if (Number.isNaN(at.getTime())) return null
+  const part = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-GB', { ...options, timeZone: 'UTC' }).format(at)
+  return { month: part({ month: 'short' }).toUpperCase(), date: String(at.getUTCDate()), weekday: part({ weekday: 'short' }) }
+}
+
+/** The colour of an event's calendar on its tile: the one its service gives, or one of its own made from its name. */
+export function calendarColour(card: Pick<Extract<ApprovalCard, { kind: 'event' }>, 'calendar' | 'color'>): string {
+  return card.color && /^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(card.color) ? card.color : `hsl(${hueOf(card.calendar)}, 68%, 48%)`
+}
+
+/** An event as it is drawn: as it will be, and as it was when it moves; gone, when it is deleted. */
+export function eventShown(card: Extract<ApprovalCard, { kind: 'event' }>, answer?: ApprovalAnswer): { event: EventCard; was?: EventCard; gone: boolean } | null {
+  const event = card.after ?? card.before
+  if (!event) return null
+  // A delete is drawn struck out while it waits and once done; one said no to left the event as it was.
+  const gone = !card.after && answer !== 'declined' && answer !== 'failed'
+  // Moved or changed: what it was is shown only where it differs.
+  const was = card.before && card.after && card.before.when !== card.after.when ? card.before : undefined
+  return { event, was, gone }
+}
+
+/** One of an event's other lines, by what it says: its notes, a link, its alerts, or anything else. */
+export function detailKind(line: string): { kind: 'notes' | 'link' | 'alerts' | 'other'; text: string } {
+  const found = /^(Notes|Link|Alerts): ([\s\S]*)$/.exec(line)
+  if (!found) return { kind: 'other', text: line }
+  return { kind: found[1].toLowerCase() as 'notes' | 'link' | 'alerts', text: found[2] }
+}
+
+/** Someone a mail goes to, or comes from: "Lena Brandt <lena@example.com>" as its name and address. */
+export function person(given: string): { name: string; address: string } {
+  const found = /^\s*"?(.*?)"?\s*<([^>]+)>\s*$/.exec(given)
+  if (found && found[1].trim()) return { name: found[1].trim(), address: found[2].trim() }
+  const address = (found?.[2] ?? given).trim()
+  return { name: '', address }
+}
+
+/** Up to two letters for someone's round mark: of their name, or of their address. */
+export function initials(given: string): string {
+  const { name, address } = person(given)
+  const words = (name || address.split('@')[0])
+    .replace(/[^\p{L}\p{N}\s._-]/gu, '')
+    .split(/[\s._-]+/)
+    .filter(Boolean)
+  const letters = (name ? words.slice(0, 2) : words.slice(0, 1)).map((w) => [...w][0]?.toUpperCase() ?? '').join('')
+  return letters || '@'
+}
+
+/** A hue for someone's round mark, the same for them on every card and device. */
+export function hueOf(given: string): number {
+  const key = (person(given).address || given).toLowerCase()
+  let hue = 17
+  for (const char of key) hue = (hue * 31 + char.charCodeAt(0)) % 360
+  return hue
+}
+
+const pad = (n: number) => String(n).padStart(2, '0')
+
+/** When it was answered, in a few words: "10:06" today, "Tue 10:06" this week, "3 Dec" before that. */
+export function shortWhen(at: number, now = Date.now()): string {
+  const then = new Date(at)
+  const today = new Date(now)
+  const clock = `${pad(then.getHours())}:${pad(then.getMinutes())}`
+  if (then.toDateString() === today.toDateString()) return clock
+  const days = (new Date(today.toDateString()).getTime() - new Date(then.toDateString()).getTime()) / 86_400_000
+  if (days > 0 && days < 7) return `${then.toLocaleDateString('en-GB', { weekday: 'short' })} ${clock}`
+  return then.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(then.getFullYear() === today.getFullYear() ? {} : { year: 'numeric' }) })
+}
+
+/** How many lines of a mail an answered card shows before "Show the whole mail". */
+export const MAIL_LINES = 5

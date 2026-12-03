@@ -71,8 +71,8 @@ type Row =
   | { key: string; kind: 'asked'; questions: string[] }
   /** The bot asked for a secret: its owner types it here while the bot waits, and reads afterwards what became of it. */
   | { key: string; kind: 'secret'; ask: SecretAsk }
-  /** The owner's answer to something the bot asked them to allow, in a line. */
-  | { key: string; kind: 'answered'; said: NonNullable<Said['approval']> }
+  /** The owner's answer to something the bot asked them to allow: the card as answered, or a line. */
+  | { key: string; kind: 'answered'; said: NonNullable<Said['approval']>; at: number }
   /** A message between bots: one that came from another bot (`from`), or one this bot sent (`to`). */
   | { key: string; kind: 'between'; at: number; from?: BotRef; to?: BotRef; text: string; replyWanted: boolean; /** Sent: it answers a message of that bot's. Came: this bot has answered it. */ answers?: boolean; answered?: boolean; messageKey?: string; attachments?: Attachment[]; threadId?: string; /** What the owner wrote to the bot that sent it, which came with it. */ userSaid?: OwnWords[]; /** Sent: what the owner wrote in that turn went with it. */ withWords?: boolean }
   /** What this bot asked another, with what came back (asks.ts). `threadId` is this conversation, which keeps the files of the answer. */
@@ -120,7 +120,7 @@ function rows(items: Item[], running: boolean): Row[] {
     }
     const report = d.type === 'message' && d.role === 'user' && (d.source === 'subagent' || d.source === 'automation') ? parseReport(d.text) : null
     if (report) out.push({ key, kind: 'report', report, at: item.createdAt })
-    else if (d.type === 'message' && d.role === 'user' && d.approval) out.push({ key, kind: 'answered', said: d.approval })
+    else if (d.type === 'message' && d.role === 'user' && d.approval) out.push({ key, kind: 'answered', said: d.approval, at: item.createdAt })
     else if (d.type === 'message' && d.role === 'user' && d.source === 'bot') out.push({ key, kind: 'between', at: item.createdAt, from: d.bot ?? { id: '', name: 'Another bot' }, text: d.text, replyWanted: !!d.replyWanted, answered: !!d.key && replied.has(d.key), messageKey: d.key, attachments: d.attachments, threadId: item.threadId, userSaid: d.userSaid })
     else if (d.type === 'message') {
       const on = reactionsOn(reactions, item.id)
@@ -686,7 +686,7 @@ const Line = memo(function Line({ row, theme, scale }: { row: Row; theme: Theme;
   if (row.kind === 'call') return <CallCard row={row} theme={theme} scale={scale} />
   if (row.kind === 'asked') return <Asked questions={row.questions} theme={theme} scale={scale} />
   if (row.kind === 'secret') return <SecretCard row={row} theme={theme} scale={scale} />
-  if (row.kind === 'answered') return <Answered said={row.said} theme={theme} scale={scale} />
+  if (row.kind === 'answered') return <Answered said={row.said} at={row.at} theme={theme} scale={scale} />
   return <Text style={[styles.notice, { color: row.error ? theme.err : theme.faint }]}>{row.text}</Text>
 })
 

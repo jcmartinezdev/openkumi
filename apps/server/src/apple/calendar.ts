@@ -109,6 +109,17 @@ export function whenOf(e: { allDay: boolean; start: dav.EventTime; end: dav.Even
   return dayOf(start) === dayOf(end) ? `${dayOf(start)} · ${hourOf(start)}–${hourOf(end)}` : `${dayOf(start)} ${hourOf(start)} – ${dayOf(end)} ${hourOf(end)}`
 }
 
+/** A calendar's colour on a card about one of its events, when it is one an app can draw ("#ff9500"). */
+export const colourOf = (calendar: { color?: string }): { color?: string } => (calendar.color && /^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(calendar.color) ? { color: calendar.color } : {})
+
+/** The day an event starts on, as its calendar reads it ("2026-12-03"): in the owner's zone, or the day itself for an all-day event. */
+export function startDayOf(e: { allDay: boolean; start: dav.EventTime }): string | undefined {
+  if (e.allDay) return e.start.date && DATE.test(e.start.date) ? e.start.date : undefined
+  if (!e.start.at) return undefined
+  const start = new Date(e.start.at)
+  return Number.isNaN(start.getTime()) ? undefined : new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: zone() }).format(start)
+}
+
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 /** Why an event whose version the server does not give is not changed: what is changed has to be the version that was read (and shown). */
 const UNVERSIONED = 'The calendar server did not say which version of this event it gave, so it cannot be changed or deleted safely.'
@@ -210,6 +221,7 @@ export function tools(setup: Setup): ServiceTool[] {
   const cardOf = (e: Shown): EventCard => ({
     title: e.title || '(no title)',
     when: whenOf(e),
+    ...(startDayOf(e) ? { day: startDayOf(e) } : {}),
     ...(e.location ? { where: e.location } : {}),
     // Who would be invited, by address: where an invitation goes is what the owner checks.
     ...(e.attendees?.length ? { people: e.attendees.map((a) => (a.name ? `${a.name} <${a.email}>` : a.email)) } : {}),
@@ -357,7 +369,7 @@ export function tools(setup: Setup): ServiceTool[] {
             actions: attendees?.length ? ['add', 'invite'] : ['add'],
             what: `Add “${title}” on ${when} to ${calendar.name}${attendees?.length ? `, inviting ${attendees.map((a) => a.email).join(', ')}` : ''}`,
             key: JSON.stringify({ add: calendar.id, event }),
-            card: () => ({ kind: 'event' as const, question: `Add “${title}” on ${when}?`, calendar: calendar.name, after: cardOf({ ...shown, attendees }) }),
+            card: () => ({ kind: 'event' as const, question: `Add “${title}” on ${when}?`, calendar: calendar.name, ...colourOf(calendar), after: cardOf({ ...shown, attendees }) }),
             run: async () => {
               const made = await asking(() => dav.addEvent(account, calendar.id, event))
               return `Added “${title}” on ${whenOf(made)} to ${calendar.name}. Its id: ${new URL(made.href).pathname}`
@@ -424,6 +436,7 @@ export function tools(setup: Setup): ServiceTool[] {
               kind: 'event' as const,
               question: moved ? `Move “${title}”${where} to ${whenOf(after)}?` : `Change “${title}”${where}?`,
               calendar: calendar.name,
+              ...colourOf(calendar),
               before: cardOf(before),
               after: cardOf({ ...after, title: change.title ?? before.title }),
             }),
@@ -450,7 +463,7 @@ export function tools(setup: Setup): ServiceTool[] {
           actions: ['delete'],
           what: `Delete “${title}”${where} on ${whenOf(before)}`,
           key: JSON.stringify({ delete: href, occurrence, version: before.etag ?? null, was: [before.title, whenOf(before), before.repeating, before.attendees.map((a) => a.email)] }),
-          card: () => ({ kind: 'event' as const, question: `Delete “${title}”${where}?`, calendar: calendar.name, before: cardOf(before) }),
+          card: () => ({ kind: 'event' as const, question: `Delete “${title}”${where}?`, calendar: calendar.name, ...colourOf(calendar), before: cardOf(before) }),
           run: async () => {
             await asking(() => dav.deleteEvent(account, href, { occurrence, signal: ctx.signal, version: before.etag }))
             return `Deleted “${title}”${where} on ${whenOf(before)} from ${calendar.name}.`

@@ -772,27 +772,92 @@ button.question-option.on { border-color: color-mix(in srgb, var(--run) 70%, var
 input.question-own { height: 36px; padding: 0 12px; border-radius: 10px; background: var(--bg); font-size: 13.5px; }
 .questions-foot { display: flex; align-items: center; gap: 6px; min-height: 30px; }
 .questions-foot > button { flex: none; height: 30px; }
-/* What a bot waits for its owner's yes to (Approvals.tsx): the mail, the event as it is and would be, or what a tool was called with. */
-.approval .mailbox { border: 1px solid var(--border); border-radius: 10px; background: var(--bg); font-size: 13px; overflow: hidden; }
-.approval .mail-fields { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 3px 8px; padding: 9px 12px; color: var(--muted); }
-.approval .mailbox .mail-fields { border-bottom: 1px solid var(--border); }
-.approval .mail-fields > span:nth-child(even) { color: var(--text); overflow-wrap: anywhere; }
-.approval .mail-body { padding: 10px 12px 12px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow-y: auto; }
-.approval .mail-edit-subject { height: 26px; padding: 0 8px; border-radius: 6px; font-size: 13px; }
-.approval .mail-edit-body { display: block; width: 100%; border: none; border-radius: 0; padding: 10px 12px 12px; font-size: 13px; line-height: 1.55; background: transparent; resize: vertical; }
-.approval-lines { border: 1px solid var(--border); border-radius: 10px; background: var(--bg); font-size: 13px; }
-.approval-lines .approval-line { display: contents; }
-.approval-lines .approval-line > span:first-child { color: var(--muted); }
-.approval-lines .approval-line > span:last-child { color: var(--text); overflow-wrap: anywhere; }
-.approval-event { display: grid; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); font-size: 13px; }
-.approval-event.two { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
-.approval-event > span { display: grid; gap: 1px; min-width: 0; }
-.approval-event b { font-weight: 600; overflow-wrap: anywhere; }
-.approval-event small { margin: 0; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.approval-event > .ic { color: var(--faint); }
-.approval-event .approval-was { color: var(--muted); }
-.approval-event .approval-was b { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent); }
-.approval-why { font-size: 12px; color: var(--faint); text-wrap: pretty; }
+/* What a bot waits for its owner's yes to (Approvals.tsx): the app and who asks, the question, what it would do drawn as itself, why, and the buttons. */
+.questions.approval { gap: 10px; padding: 12px; border-color: color-mix(in srgb, var(--run) 34%, var(--border)); border-radius: 18px; background: color-mix(in srgb, var(--run) 6%, var(--raised)); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.06); }
+.approval .questions-head { font-size: 12.5px; color: var(--muted); min-height: 22px; }
+.approval-who { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.approval-who b { color: color-mix(in srgb, var(--run) 70%, var(--text)); font-weight: 600; }
+.approval-pager { display: flex; align-items: center; gap: 2px; flex: none; }
+.approval-pager button.icon { width: 22px; height: 22px; margin: 0; color: var(--faint); }
+.approval-pager .back .ic { rotate: 180deg; }
+.approval .question-text { font-size: 15px; line-height: 1.35; padding: 0 2px; }
+.action-sheet { border: 1px solid var(--border); border-radius: 12px; background: var(--card); overflow: hidden; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04); }
+.approval .action-sheet { max-height: min(420px, 46vh); overflow-y: auto; }
+.approval-foot { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; }
+.approval-why { flex: 1 1 220px; min-width: 0; font-size: 12px; color: var(--faint); text-wrap: pretty; }
+.approval-why a { color: var(--muted); text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
+.approval-why a:hover { color: var(--text); }
+.approval-foot > .questions-foot { margin-left: auto; }
+.approval-foot > .service-choices { margin-left: auto; justify-content: flex-end; }
+
+/* The pieces of a card (Approvals.tsx), waiting and answered: the app's icon, someone's round mark, and what it is about drawn as itself. */
+.action-app { width: 20px; height: 20px; flex: none; display: grid; place-items: center; border-radius: 5px; overflow: hidden; background: var(--side); box-shadow: 0 0 0 0.5px var(--border-strong); font-size: 11px; font-weight: 600; color: var(--muted); }
+.action-app img { display: block; width: 100%; height: 100%; }
+.action-avatar { --h: 210; width: 32px; height: 32px; border-radius: 50%; display: inline-grid; place-items: center; flex: none; font-size: 12px; font-weight: 600; line-height: 1; background: color-mix(in srgb, hsl(var(--h) 70% 55%) 22%, var(--card)); color: color-mix(in srgb, hsl(var(--h) 60% 42%) 75%, var(--text)); }
+.action-avatar.small { width: 20px; height: 20px; font-size: 9px; }
+.action-mail-head { display: flex; gap: 10px; align-items: center; padding: 12px 14px 0; }
+.action-mail-to { font-size: 13.5px; line-height: 1.35; overflow-wrap: anywhere; }
+.action-mail-to b { font-weight: 600; }
+.action-mail-to .faint { font-size: 12px; }
+.action-mail-from { color: var(--faint); font-size: 12px; line-height: 1.35; margin-top: 1px; overflow-wrap: anywhere; }
+.action-mail-subject { padding: 10px 14px 0; font-size: 14.5px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.action-mail-subject:last-child { padding-bottom: 12px; }
+.action-mail-text { padding: 6px 14px 12px; font-size: 13.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.action-mail-text.start { max-height: calc(1.55em * 5 + 18px); overflow: hidden; -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent); mask-image: linear-gradient(to bottom, #000 55%, transparent); }
+input.action-mail-subject.edit { display: block; width: calc(100% - 20px); height: 30px; margin: 8px 10px 0; padding: 0 8px; border-radius: 7px; font-size: 14px; }
+textarea.action-mail-text.edit { display: block; width: 100%; border: none; border-radius: 0; background: transparent; resize: vertical; }
+.action-event { display: flex; gap: 14px; padding: 14px; }
+.action-tile { width: 52px; flex: none; align-self: flex-start; border-radius: 10px; overflow: hidden; text-align: center; border: 1px solid var(--border); background: var(--bg); line-height: 1; }
+.action-tile .month { display: block; padding: 4px 0 3px; background: var(--cal); color: #fff; font-size: 10.5px; font-weight: 700; letter-spacing: 0.07em; }
+.action-tile .date { display: grid; place-items: center; padding: 6px 0 2px; font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
+.action-tile .weekday { display: block; padding-bottom: 7px; font-size: 11px; color: var(--muted); }
+.action-tile > .date:only-child { padding: 14px 0; color: var(--cal); }
+.action-event-main { flex: 1; min-width: 0; display: grid; gap: 5px; align-content: start; }
+.action-event-title { font-weight: 600; font-size: 14.5px; line-height: 1.3; overflow-wrap: anywhere; }
+.action-event-row { display: flex; gap: 8px; align-items: flex-start; min-width: 0; font-size: 13px; color: var(--muted); line-height: 1.45; overflow-wrap: anywhere; }
+.action-event-row > .ic { margin-top: 2px; color: var(--faint); }
+.action-event-row s { color: var(--faint); text-decoration-color: color-mix(in srgb, var(--muted) 70%, transparent); }
+.action-event-row s + .ic { display: inline; vertical-align: -2px; margin: 0 5px; color: var(--faint); }
+.action-event-row .now { color: var(--text); font-weight: 500; }
+.action-people { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.action-person { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 26px; padding: 0 10px 0 3px; border-radius: 999px; background: var(--hover); font-size: 12.5px; color: var(--text); white-space: nowrap; }
+.action-person small { margin: 0; overflow: hidden; text-overflow: ellipsis; color: var(--faint); font-size: 11.5px; }
+.action-notes { max-height: 160px; overflow-y: auto; padding: 8px 10px; border-radius: 8px; background: var(--hover); font-size: 12.5px; color: var(--muted); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.action-cal-dot { width: 8px; height: 8px; flex: none; margin: 6px 3px 0; border-radius: 50%; background: var(--cal); }
+.action-event.gone .action-tile { filter: grayscale(1); opacity: 0.55; }
+.action-event.gone .action-event-title { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--text) 45%, transparent); }
+.action-row { display: flex; gap: 10px; align-items: center; min-width: 0; padding: 9px 14px; border-top: 1px solid var(--border); font-size: 13px; }
+.action-row:first-child { border-top: none; }
+.action-row .grow { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.action-row b { font-weight: 600; }
+.action-row .faint-text { margin-left: 4px; color: var(--muted); }
+.action-row .faint { flex: none; }
+.action-row.more { background: var(--hover); color: var(--muted); font-size: 12.5px; }
+.action-fields { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px 16px; margin: 0; padding: 10px 14px 12px; font-size: 13px; }
+.action-fields > div { display: contents; }
+.action-fields dt { color: var(--muted); }
+.action-fields dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* In the conversation: what was asked, as it was answered, with the app and how it went in its header. */
+.action-card { border: 1px solid var(--border); border-radius: 14px; background: var(--card); overflow: hidden; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04); }
+.action-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 12px; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--hover) 55%, transparent); font-size: 12.5px; color: var(--muted); }
+.action-head b { color: var(--text); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.action-outcome { display: inline-flex; align-items: center; gap: 4px; flex: none; height: 22px; padding: 0 9px 0 7px; border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+.action-outcome.allowed { color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
+.action-outcome.declined { color: var(--muted); background: var(--hover); }
+.action-outcome.drafted { color: var(--new); background: color-mix(in srgb, var(--new) 11%, transparent); }
+.action-outcome.failed { color: var(--err); background: color-mix(in srgb, var(--err) 11%, transparent); }
+.action-time { flex: none; font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.action-what { padding: 10px 14px 0; font-size: 13.5px; font-weight: 600; overflow-wrap: anywhere; }
+.action-what + .action-body:empty { padding-bottom: 12px; }
+.action-card.declined .action-body { opacity: 0.62; }
+.action-card.declined .action-head .action-app { filter: grayscale(1); opacity: 0.6; }
+button.action-more { height: 24px; margin: 2px 14px 10px; padding: 0; border: none; font-size: 12.5px; font-weight: 500; color: var(--muted); gap: 4px; }
+button.action-more:hover:not(:disabled) { background: none; color: var(--text); }
+button.action-more .ic { rotate: 90deg; transition: rotate 0.15s; }
+button.action-more[aria-expanded='true'] .ic { rotate: -90deg; }
+.action-foot { display: flex; align-items: center; gap: 6px; padding: 8px 14px; border-top: 1px solid var(--border); font-size: 12px; color: var(--faint); }
+.action-foot.failed { color: var(--err); background: color-mix(in srgb, var(--err) 6%, transparent); }
+.action-foot .ic { flex: none; }
 /* A service's own question (Google's), in its words: what it says it is about, and its choices as buttons. */
 .service-says { padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); font-size: 13px; color: var(--muted); text-wrap: pretty; overflow-wrap: anywhere; }
 .service-says > :first-child { margin-top: 0; }
@@ -801,7 +866,7 @@ input.question-own { height: 36px; padding: 0 12px; border-radius: 10px; backgro
 .questions-foot.service-choices { flex-wrap: wrap; }
 .questions-foot[hidden] { display: none; }
 .questions.inline { margin: 0; }
-/* In the conversation: the owner's answer to one, in a line. */
+/* In the conversation: the owner's answer to one, in a line, from a server that kept no card. */
 .approval-done { display: flex; align-items: flex-start; gap: 8px; padding: 7px 12px; border-radius: 12px; border: 1px solid var(--border); font-size: 13px; color: var(--muted); }
 .approval-done > .ic { flex: none; margin-top: 2px; color: var(--ok); }
 .approval-done.declined > .ic { color: var(--faint); }

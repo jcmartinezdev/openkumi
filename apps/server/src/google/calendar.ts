@@ -8,7 +8,7 @@
 // event is deleted. A yes the owner gave on a card of OpenKumi's stands for Google's "once".
 import type { CallToolResult } from '@modelcontextprotocol/client'
 import type { CalendarChoice, EventCard, PowerSettings, SuperpowerStatus } from '@openkumi/shared'
-import { whenOf, withCalendars as withFound } from '../apple/calendar.ts'
+import { colourOf, startDayOf, whenOf, withCalendars as withFound } from '../apple/calendar.ts'
 import * as dav from '../apple/caldav.ts'
 import type { Plan } from '../approvals.ts'
 import type { ServiceTool } from '../mcp.ts'
@@ -180,7 +180,7 @@ export function tools(setup: Setup): ServiceTool[] {
   })
   const cardOf = (e: Shown): EventCard => {
     const details = [...(e.notes?.trim() ? [`Notes: ${e.notes.trim().slice(0, 4000)}`] : []), ...(e.alerts?.length ? [`Alerts: ${e.alerts.map((n) => `${n} min`).join(', ')} before`] : [])]
-    return { title: e.title || '(no title)', when: whenOf(e), ...(e.location ? { where: e.location } : {}), ...(e.people?.length ? { people: e.people } : {}), ...(details.length ? { details } : {}) }
+    return { title: e.title || '(no title)', when: whenOf(e), ...(startDayOf(e) ? { day: startDayOf(e) } : {}), ...(e.location ? { where: e.location } : {}), ...(e.people?.length ? { people: e.people } : {}), ...(details.length ? { details } : {}) }
   }
 
   /** A time the bot gave: a day ("2026-12-04") for an all-day event, otherwise a time, in the owner's zone unless it says its offset. */
@@ -369,7 +369,7 @@ export function tools(setup: Setup): ServiceTool[] {
             actions: attendees?.length ? ['add', 'invite'] : ['add'],
             what: `Add “${title}” on ${when} to ${calendar.name}${attendees?.length ? `, inviting ${attendees.map((a) => a.email).join(', ')}` : ''}`,
             key: JSON.stringify({ account: setup.account, add: event }),
-            card: () => ({ kind: 'event' as const, question: `Add “${title}” on ${when}?`, calendar: calendar.name, after: cardOf(shown) }),
+            card: () => ({ kind: 'event' as const, question: `Add “${title}” on ${when}?`, calendar: calendar.name, ...colourOf(calendar), after: cardOf(shown) }),
             run: async ({ approved }) => {
               const made = await google<GoogleEvent>('create_event', event, { approved, signal: ctx.signal })
               const is = made?.start?.date || made?.start?.dateTime ? timesOf(made) : shown
@@ -440,7 +440,7 @@ export function tools(setup: Setup): ServiceTool[] {
             what: reallyMoved ? `Move “${title}”${where} to ${whenOf(after)}` : `Change “${title}”${where} on ${whenOf(was)}`,
             // As it was read: changed anywhere since, it is something else, asked about anew.
             key: JSON.stringify({ account: setup.account, change, calendar: calendar.id, event, version: before.updated ?? null, was: cardOf(was) }),
-            card: () => ({ kind: 'event' as const, question: reallyMoved ? `Move “${title}”${where} to ${whenOf(after)}?` : `Change “${title}”${where}?`, calendar: calendar.name, before: cardOf(was), after: cardOf(after) }),
+            card: () => ({ kind: 'event' as const, question: reallyMoved ? `Move “${title}”${where} to ${whenOf(after)}?` : `Change “${title}”${where}?`, calendar: calendar.name, ...colourOf(calendar), before: cardOf(was), after: cardOf(after) }),
             run: async ({ approved }) => {
               const done = await google<GoogleEvent>('update_event', { calendarId: calendar.id, eventId: event, ...change }, { approved, signal: ctx.signal })
               const is = done?.start ? shownOf(done) : after
@@ -464,7 +464,7 @@ export function tools(setup: Setup): ServiceTool[] {
           actions: ['delete'],
           what: `Delete “${title}”${where} on ${whenOf(was)}`,
           key: JSON.stringify({ account: setup.account, delete: event, calendar: calendar.id, version: before.updated ?? null, was: cardOf(was) }),
-          card: () => ({ kind: 'event' as const, question: `Delete “${title}”${where}?`, calendar: calendar.name, before: cardOf(was) }),
+          card: () => ({ kind: 'event' as const, question: `Delete “${title}”${where}?`, calendar: calendar.name, ...colourOf(calendar), before: cardOf(was) }),
           run: async ({ approved }) => {
             await google('delete_event', { calendarId: calendar.id, eventId: event }, { approved, signal: ctx.signal })
             return `Deleted “${title}”${where} on ${whenOf(was)} from ${calendar.name}.`
@@ -496,7 +496,7 @@ export function tools(setup: Setup): ServiceTool[] {
             what: `Answer “${answer.said}” to “${title}” on ${whenOf(was)}`,
             // With the event as the card shows it: Google does not count every change (an alert, say) as a new version.
             key: JSON.stringify({ account: setup.account, respond: event, calendar: calendar.id, status: answer.status, note, version: before.updated ?? null, was: cardOf(was) }),
-            card: () => ({ kind: 'event' as const, question: `Answer “${answer.said}” to “${title}”?`, calendar: calendar.name, after: { ...cardOf(was), details: [`From ${host}`, ...(note ? [`With the note: ${note}`] : []), ...(cardOf(was).details ?? [])] } }),
+            card: () => ({ kind: 'event' as const, question: `Answer “${answer.said}” to “${title}”?`, calendar: calendar.name, ...colourOf(calendar), after: { ...cardOf(was), details: [`From ${host}`, ...(note ? [`With the note: ${note}`] : []), ...(cardOf(was).details ?? [])] } }),
             run: async ({ approved }) => {
               await google('respond_to_event', { calendarId: calendar.id, eventId: event, responseStatus: answer.status, ...(note ? { responseComment: note } : {}) }, { approved, signal: ctx.signal })
               return `Answered “${answer.said}” to “${title}” on ${whenOf(was)}.`
