@@ -3215,8 +3215,8 @@ test('hidden bots: pinned at the foot under Hidden, folded on this computer, wha
   assert.equal(await head.getAttribute('aria-expanded'), 'false')
   assert.equal(await head.locator('.hidden-count').innerText(), '1')
   assert.deepEqual(await tucked(), [])
-  const [list, fold, automations] = await Promise.all([win.locator('.sidebar .side-scroll').boundingBox(), head.boundingBox(), win.locator('.sidebar .automations-link').boundingBox()])
-  assert.ok(list.y + list.height <= fold.y && fold.y + fold.height <= automations.y, 'Hidden sits between the list and Automations')
+  const [list, fold, foot] = await Promise.all([win.locator('.sidebar .side-scroll').boundingBox(), head.boundingBox(), win.locator('.sidebar .side-foot').boundingBox()])
+  assert.ok(list.y + list.height <= fold.y && fold.y + fold.height <= foot.y, 'Hidden sits between the list and the line of Automations, Usage and Settings')
 
   // The main assistant is always listed.
   await row('Kumi').click({ button: 'right' })
@@ -3962,7 +3962,8 @@ test('telemetry: the server’s question is put once with its box ticked, nothin
     assert.match(connected.app_version, /^\d+\.\d+\.\d+/)
     // What the app records about itself goes the same way: handed to the server, which sends it.
     const fromApp = (event) => received.filter((e) => e.event === event && e.properties.app === 'desktop').map((e) => e.properties)
-    await until(() => fromApp('screen opened').some((p) => p.screen === 'chat'), 10_000)
+    // Handed over after the answer, it goes out with the server's next sending, at most half a minute later (apps/server/src/telemetry.ts).
+    await until(() => fromApp('screen opened').some((p) => p.screen === 'chat'), 35_000)
     assert.deepEqual(fromApp('screen opened').map((p) => p.screen), ['welcome', 'chat'])
     assert.deepEqual(fromApp('welcome answered').map((p) => p.choice), ['local'])
     // The app was opened before, when the question was closed without an answer.
