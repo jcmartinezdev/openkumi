@@ -885,6 +885,28 @@ test('the order of the bots: which order, and the owner\'s own, are kept for eve
   await api('PATCH', '/api/settings', { botSort: 'created', botOrder: [] })
 })
 
+test('hidden bots: kept for every device, only what can be a bot\'s id, and a bot that is deleted is no longer hidden', async () => {
+  const { settings: before, defaults } = await api('GET', '/api/state')
+  // An app learns from the defaults that this server can hide bots at all.
+  assert.deepEqual(defaults.hiddenBots, [])
+  assert.deepEqual(before.hiddenBots, [])
+  const helper = await api('POST', '/api/bots', { name: 'Helper', provider: 'mock', look: { creature: 'bug' } })
+  const other = await api('POST', '/api/bots', { name: 'Other helper', provider: 'mock', look: { creature: 'bear' } })
+
+  assert.deepEqual((await api('PATCH', '/api/settings', { hiddenBots: [helper.id, other.id, helper.id, '../etc', 7] })).hiddenBots, [helper.id, other.id])
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dataOf(home), 'settings.json'), 'utf8')).hiddenBots, [helper.id, other.id])
+  assert.deepEqual((await api('PATCH', '/api/settings', { hiddenBots: 'all' })).hiddenBots, [helper.id, other.id])
+  // Hidden or not, a bot is sent like any other: only the apps list it apart.
+  assert.ok((await api('GET', '/api/state')).bots.some((b) => b.id === helper.id))
+
+  // A bot made later under the same name would get the same id, and should not start hidden.
+  await api('DELETE', `/api/bots/${helper.id}`)
+  assert.deepEqual((await api('GET', '/api/state')).settings.hiddenBots, [other.id])
+  await api('DELETE', `/api/bots/${other.id}`)
+  assert.deepEqual((await api('GET', '/api/state')).settings.hiddenBots, [])
+  assert.ok(!('hiddenBots' in JSON.parse(fs.readFileSync(path.join(dataOf(home), 'settings.json'), 'utf8'))), 'none hidden is the default, and not written')
+})
+
 test('master prompt: every bot is told the one OpenKumi comes with, filled in, and nothing in the app changes it', async () => {
   const prompt = await told()
   assert.match(prompt, /^You are Tester, an AI bot running locally on the user's own computer inside OpenKumi\. Today is /)

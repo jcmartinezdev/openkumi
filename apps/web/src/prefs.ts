@@ -22,6 +22,8 @@ export interface Prefs {
   favoriteModels: string[]
   /** The bots whose automations are folded away on the Automations page. */
   foldedBots: string[]
+  /** The bots hidden from the sidebar are showing under Hidden, at its foot, rather than folded away. */
+  hiddenOpen: boolean
 }
 
 export const PREF_DEFAULTS: Prefs = {
@@ -36,6 +38,7 @@ export const PREF_DEFAULTS: Prefs = {
   notifications: true,
   favoriteModels: [],
   foldedBots: [],
+  hiddenOpen: false,
 }
 
 const KEY = 'openkumi.prefs'

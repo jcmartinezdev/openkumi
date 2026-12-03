@@ -112,6 +112,18 @@ test('the count on the app\'s icon: the bots that need their owner, or have some
   assert.deepEqual(wanted([]), [])
 })
 
+test('a hidden bot counts on the icon only when it needs its owner or has something to be read now', () => {
+  // What it says is mostly to the bots that use it: that is new, not for the count.
+  assert.equal(attention.wantsOwner('new', true), false)
+  assert.equal(attention.wantsOwner('new', false), true)
+  assert.equal(attention.wantsOwner('new'), true)
+  for (const hidden of [true, false]) {
+    assert.equal(attention.wantsOwner('needs', hidden), true)
+    assert.equal(attention.wantsOwner('read', hidden), true)
+    for (const mark of ['working', 'failed', null]) assert.equal(attention.wantsOwner(mark, hidden), false)
+  }
+})
+
 test('a notification is for a bot that needs its owner or has something to be read now, and for nothing else', () => {
   const kumi = { name: 'Kumi' }
   assert.deepEqual(attention.noticeOf(kumi, { mark: 'needs', reason: 'Which flight to book' }), { title: 'Kumi needs you', body: 'Which flight to book' })

@@ -54,8 +54,12 @@ export function attentionOf(botId: string, { threads, browsers, queue }: Standin
   return NOTHING
 }
 
-/** Whether a mark is one the owner is wanted for: what the count on the app's icon counts. */
-export const wantsOwner = (mark: AttentionMark | null) => mark === 'needs' || mark === 'read' || mark === 'new'
+/**
+ * Whether a mark is one the owner is wanted for: what the count on the app's icon counts. What a
+ * hidden bot says is mostly to the bots that use it, so it only counts when it needs its owner or
+ * has something for them to read now.
+ */
+export const wantsOwner = (mark: AttentionMark | null, hidden = false) => mark === 'needs' || mark === 'read' || (mark === 'new' && !hidden)
 
 /** What a notification says when a bot needs its owner, or has something for them to read now. None for any other mark. */
 export function noticeOf(bot: Pick<Bot, 'name'>, attention: Attention): { title: string; body: string } | null {

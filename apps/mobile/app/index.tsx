@@ -1,18 +1,21 @@
 // The bots on the paired server. Each has one conversation, so a bot is a row, like a contact.
 // Under them, as at the bottom of the computer's sidebar, the automations; Settings is the gear.
 // Their order is chosen from the arrows in the top bar; in the owner's own order, a bot that is
-// held can be dragged to its place.
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native'
+// held can be dragged to its place. The bots their owner hid on the computer, ones they use through
+// their other bots, are pinned at the foot of the screen under Hidden, folded away unless opened.
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { Stack, useRouter } from 'expo-router'
-import type { BotSort } from '@openkumi/shared'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import type { Bot, BotSort } from '@openkumi/shared'
 import { mainThread, useStore } from '@openkumi/client/store'
 import { type Attention, MARK_WORDS, attentionOf } from '@openkumi/client/attention'
 import { moment } from '@openkumi/client/automations'
 import { BOT_SORTS, useBotOrder } from '@openkumi/client/bots'
 import { useSync } from '@openkumi/client/sync'
 import { Glyph } from '../src/icons'
+import { setPref, usePrefs } from '../src/prefs'
 import { forget, useSession } from '../src/session'
-import { SortableList } from '../src/SortableList'
+import { type RowHandle, SortableList } from '../src/SortableList'
 import { SyncNote } from '../src/SyncNote'
 import { type Theme, useTheme } from '../src/theme'
 import { BotHead } from '../src/Mascot'
@@ -63,7 +66,9 @@ export default function Home() {
   const theme = useTheme()
   const router = useRouter()
   const { server } = useSession()
-  const { bots, sort, choosable, choose, move } = useBotOrder()
+  const { bots, listed, hidden, sort, choosable, choose, move } = useBotOrder()
+  const { hiddenOpen } = usePrefs()
+  const insets = useSafeAreaInsets()
   const threads = useStore((s) => s.threads)
   const browsers = useStore((s) => s.browsers)
   const queue = useStore((s) => s.queue)
@@ -133,49 +138,88 @@ export default function Home() {
     )
   }
 
+  /** A bot's row. One that is hidden is not moved: it keeps its place among the rest for when it is listed again. */
+  const botRow = (bot: Bot, row?: RowHandle) => {
+    const thread = mainThread(threads, bot.id)
+    const place = listed.indexOf(bot)
+    const tucked = !row
+    const sortable = manual && !tucked
+    const attention = attentionOf(bot.id, { threads, browsers, queue })
+    const said = attention.mark ? `, ${MARK_WORDS[attention.mark].toLowerCase()}${attention.reason ? `: ${attention.reason}` : ''}` : ''
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Conversation with ${bot.name}${tucked ? ', hidden' : ''}${said}`}
+        accessibilityHint={sortable ? 'Hold, then drag, to move it in the list' : undefined}
+        // For VoiceOver, which cannot drag: a place up or down.
+        accessibilityActions={sortable ? [...(place > 0 ? [{ name: 'up', label: 'Move up' }] : []), ...(place < listed.length - 1 ? [{ name: 'down', label: 'Move down' }] : [])] : undefined}
+        onAccessibilityAction={(e) => void move(bot.id, place + (e.nativeEvent.actionName === 'up' ? -1 : 1)).catch(notSaved)}
+        style={({ pressed }) => [styles.bot, pressed && { backgroundColor: theme.side }]}
+        onPress={() => router.push({ pathname: '/chat/[id]', params: { id: `bot:${bot.id}` } })}
+        delayLongPress={300}
+        onLongPress={sortable ? row?.lift : undefined}
+        onPressOut={row?.release}
+      >
+        <BotHead bot={bot} size={40} />
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.botName, { color: tucked ? theme.muted : theme.text }, tucked && styles.tuckedName]} numberOfLines={1}>{bot.name}</Text>
+          {/* Why it needs its owner, or what there is to read, in the bot's own few words. */}
+          {!!attention.reason && <Text style={{ color: theme.muted, fontSize: 13, lineHeight: 17 }} numberOfLines={1}>{attention.reason}</Text>}
+        </View>
+        <BotMark attention={attention} at={thread?.updatedAt} theme={theme} />
+      </Pressable>
+    )
+  }
+
+  // Folded, Hidden says when one of its bots needs its owner or has something for them to read now.
+  // What else a hidden bot says is mostly to the bots that use it.
+  const calling = hidden
+    .map((bot) => ({ bot, attention: attentionOf(bot.id, { threads, browsers, queue }) }))
+    .sort((a, b) => Number(b.attention.mark === 'needs') - Number(a.attention.mark === 'needs'))
+    .find((h) => h.attention.mark === 'needs' || h.attention.mark === 'read')
+  const foot = hidden.length > 0 && (
+    <View style={[styles.foot, { borderTopColor: theme.border, backgroundColor: theme.bg, paddingBottom: insets.bottom }]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: hiddenOpen }}
+        accessibilityLabel={`Hidden, ${hidden.length} ${hidden.length === 1 ? 'bot' : 'bots'}${calling ? `, ${calling.bot.name} ${MARK_WORDS[calling.attention.mark!].toLowerCase()}` : ''}`}
+        accessibilityHint="The bots you hid on your computer: ones you use through your other bots"
+        style={styles.hiddenHead}
+        onPress={() => setPref('hiddenOpen', !hiddenOpen)}
+      >
+        <View style={{ transform: [{ rotate: hiddenOpen ? '90deg' : '0deg' }] }}>
+          <Glyph name="chevron" size={14} color={theme.muted} weight={2} />
+        </View>
+        <Text style={[styles.hiddenTitle, { color: theme.muted }]}>Hidden</Text>
+        <Text style={[styles.hiddenCount, { color: theme.faint }]}>{hidden.length}</Text>
+        <View style={{ flex: 1 }} />
+        {!hiddenOpen && calling && <BotMark attention={calling.attention} theme={theme} />}
+      </Pressable>
+      {hiddenOpen && (
+        // However many there are, the bots listed above keep their room.
+        <ScrollView style={{ maxHeight: ROW * 3 }}>
+          {hidden.map((bot) => <View key={bot.id} style={{ height: ROW }}>{botRow(bot)}</View>)}
+        </ScrollView>
+      )}
+    </View>
+  )
+
   return (
     <>
       {header}
       <SyncNote sync={sync} />
       <SortableList
-        items={bots}
+        items={listed}
         rowHeight={ROW}
         sortable={manual}
         onMove={(id, to) => void move(id, to).catch(notSaved)}
         liftedStyle={{ backgroundColor: theme.raised, borderRadius: 14 }}
-        contentContainerStyle={{ paddingVertical: 8, paddingBottom: 40 }}
-        renderRow={(bot, row) => {
-          const thread = mainThread(threads, bot.id)
-          const place = bots.indexOf(bot)
-          const attention = attentionOf(bot.id, { threads, browsers, queue })
-          const said = attention.mark ? `, ${MARK_WORDS[attention.mark].toLowerCase()}${attention.reason ? `: ${attention.reason}` : ''}` : ''
-          return (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Conversation with ${bot.name}${said}`}
-              accessibilityHint={manual ? 'Hold, then drag, to move it in the list' : undefined}
-              // For VoiceOver, which cannot drag: a place up or down.
-              accessibilityActions={manual ? [...(place > 0 ? [{ name: 'up', label: 'Move up' }] : []), ...(place < bots.length - 1 ? [{ name: 'down', label: 'Move down' }] : [])] : undefined}
-              onAccessibilityAction={(e) => void move(bot.id, place + (e.nativeEvent.actionName === 'up' ? -1 : 1)).catch(notSaved)}
-              style={({ pressed }) => [styles.bot, pressed && { backgroundColor: theme.side }]}
-              onPress={() => router.push({ pathname: '/chat/[id]', params: { id: `bot:${bot.id}` } })}
-              delayLongPress={300}
-              onLongPress={manual ? row.lift : undefined}
-              onPressOut={row.release}
-            >
-              <BotHead bot={bot} size={40} />
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.botName, { color: theme.text }]} numberOfLines={1}>{bot.name}</Text>
-                {/* Why it needs its owner, or what there is to read, in the bot's own few words. */}
-                {!!attention.reason && <Text style={{ color: theme.muted, fontSize: 13, lineHeight: 17 }} numberOfLines={1}>{attention.reason}</Text>}
-              </View>
-              <BotMark attention={attention} at={thread?.updatedAt} theme={theme} />
-            </Pressable>
-          )
-        }}
+        contentContainerStyle={{ paddingVertical: 8, paddingBottom: foot ? 16 : 40 }}
+        renderRow={(bot, row) => botRow(bot, row)}
         empty={<Text style={[styles.lead, { color: theme.muted, padding: 24 }]}>There are no bots on this server yet. Create one in the app on your computer.</Text>}
         footer={bots.length ? scheduled : undefined}
       />
+      {foot}
     </>
   )
 }
@@ -186,10 +230,15 @@ const styles = StyleSheet.create({
   bot: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, height: ROW, borderRadius: 14 },
   avatar: { width: 40, height: 40, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   botName: { fontSize: 17, fontWeight: '600' },
+  tuckedName: { fontWeight: '500' },
   pill: { height: 24, paddingHorizontal: 10, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   pillText: { fontSize: 12.5, fontWeight: '600' },
   dot: { width: 9, height: 9, borderRadius: 5 },
   when: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   automations: { height: 64, marginTop: 10, borderTopWidth: StyleSheet.hairlineWidth },
   unpair: { height: 46, paddingHorizontal: 22, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center', marginTop: 6 },
+  foot: { borderTopWidth: StyleSheet.hairlineWidth },
+  hiddenHead: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 48, paddingHorizontal: 16 },
+  hiddenTitle: { fontSize: 15, fontWeight: '600' },
+  hiddenCount: { fontSize: 15, fontWeight: '500' },
 })

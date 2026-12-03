@@ -3,7 +3,7 @@
 // them or has something to be read now (see @openkumi/client/attention). The app shows a
 // notification only while the window is not in front, and takes it back when the bot no longer waits.
 import { attentionOf, noticeOf, wantsOwner } from '@openkumi/client/attention'
-import { botById } from '@openkumi/client/bots'
+import { botById, hiddenIds } from '@openkumi/client/bots'
 import type { Notice } from '@openkumi/shared/desktop'
 import { desktop } from './desktop'
 import { getPrefs, onPrefs } from './prefs'
@@ -14,15 +14,16 @@ let read: unknown[] = []
 let told = ''
 
 function tell(state: State) {
-  const from = [state.loaded, state.bots, state.threads, state.browsers, state.queue, getPrefs().notifications]
+  const from = [state.loaded, state.bots, state.threads, state.browsers, state.queue, state.settings.hiddenBots, getPrefs().notifications]
   if (from.every((part, i) => part === read[i])) return
   read = from
   let count = 0
   const notices: Notice[] = []
+  const hidden = hiddenIds(state.bots, state.settings.hiddenBots)
   // An environment that has not answered yet says nothing about its bots.
   for (const bot of state.loaded ? state.bots : []) {
     const attention = attentionOf(bot.id, state)
-    if (wantsOwner(attention.mark)) count++
+    if (wantsOwner(attention.mark, hidden.has(bot.id))) count++
     const notice = getPrefs().notifications ? noticeOf(bot, attention) : null
     if (notice) notices.push({ id: bot.id, ...notice })
   }

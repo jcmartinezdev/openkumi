@@ -100,8 +100,8 @@ export function App() {
     window.addEventListener('keydown', key, true)
     return () => (stop?.(), window.removeEventListener('keydown', key, true))
   }, [])
-  // ⌘1–9 open the first nine bots from anywhere; holding ⌘ shows their numbers in the sidebar.
-  const order = useBotOrder().bots
+  // ⌘1–9 open the first nine bots listed from anywhere (not the hidden ones); holding ⌘ shows their numbers in the sidebar.
+  const order = useBotOrder().listed
   const numbers = useBotNumbers(order.map((b) => b.id), loaded && !refused && !unfit, (botId) => (setSearching(false), reveal(botId)))
   // The sidebar is a slide-out drawer on narrow screens.
   const [navOpen, setNavOpen] = useState(false)

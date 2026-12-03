@@ -1,5 +1,6 @@
 // What this phone prefers, kept on it (Settings › Appearance): light or dark, and how big messages
-// are written. Everything else in Settings belongs to the bots and is kept by the server.
+// are written; and, on the first screen, whether the bots hidden from the list are showing.
+// Everything else in Settings belongs to the bots and is kept by the server.
 import { useSyncExternalStore } from 'react'
 import { Appearance } from 'react-native'
 import * as SecureStore from 'expo-secure-store'
@@ -7,9 +8,11 @@ import * as SecureStore from 'expo-secure-store'
 export interface Prefs {
   theme: 'system' | 'light' | 'dark'
   textSize: 'small' | 'default' | 'large'
+  /** The bots hidden from the list are showing under Hidden, at its foot, rather than folded away. */
+  hiddenOpen: boolean
 }
 
-export const PREF_DEFAULTS: Prefs = { theme: 'system', textSize: 'default' }
+export const PREF_DEFAULTS: Prefs = { theme: 'system', textSize: 'default', hiddenOpen: false }
 export const THEME_LABEL: Record<Prefs['theme'], string> = { system: 'System', light: 'Light', dark: 'Dark' }
 export const TEXT_SIZE_LABEL: Record<Prefs['textSize'], string> = { small: 'Small', default: 'Default', large: 'Large' }
 /** How much bigger than usual messages are written at each size. */
@@ -32,6 +35,7 @@ SecureStore.getItemAsync(SAVED)
     set({
       theme: stored.theme && stored.theme in THEME_LABEL ? stored.theme : PREF_DEFAULTS.theme,
       textSize: stored.textSize && stored.textSize in TEXT_SIZE_LABEL ? stored.textSize : PREF_DEFAULTS.textSize,
+      hiddenOpen: typeof stored.hiddenOpen === 'boolean' ? stored.hiddenOpen : PREF_DEFAULTS.hiddenOpen,
     })
   })
   .catch(() => {

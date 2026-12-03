@@ -6,7 +6,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import type { Bot, Effort, FileEntry, HistoryEntry, Look } from '@openkumi/shared'
 import { Icon } from './Icon'
-import { botById } from '@openkumi/client/bots'
+import { botById, useBotOrder } from '@openkumi/client/bots'
 import { sizeOf } from '@openkumi/client/attachments'
 import { windowCount } from '@openkumi/client/browser'
 import { describeLook } from '@openkumi/client/mascot'
@@ -171,6 +171,9 @@ function General({ bot }: { bot: Bot }) {
   const models = useModels(bot.provider, provider?.connected)
   const calls = useStore((s) => s.calls)
   const hearing = useHearing()
+  const order = useBotOrder()
+  // The main assistant, the first bot, is always listed.
+  const isMain = useStore((s) => s.bots[0]?.id === bot.id)
   // What the bot could run on: everything that is ready, plus what it runs on now.
   const choices = providers.filter((p) => (p.connected && p.enabled !== false) || p.id === bot.provider)
   // The first model is the provider's default, stored as "" so the bot follows it if it changes.
@@ -215,6 +218,22 @@ function General({ bot }: { bot: Bot }) {
           <Field label="What it is for" className="set-input set-line" value={bot.description} placeholder="For example: plans trips and books travel." onCommit={(description) => api('PATCH', `/api/bots/${bot.id}`, { description })} />
         </Row>
       </Section>
+
+      {/* A server from before bots could be hidden keeps every bot listed. */}
+      {order.hidable && (
+        <Section title="Sidebar">
+          <Row
+            id="bot-hidden"
+            title="Hide from the sidebar"
+            description={
+              isMain
+                ? `${bot.name} is your main assistant, so it is always listed.`
+                : `For a bot you use through your other bots. ${bot.name} moves to Hidden, at the foot of the sidebar and of the phone’s list. It keeps working: other bots still reach it, its automations still run, the search still finds it, and it still tells you when it needs you.`
+            }
+            control={<Switch label="Hide from the sidebar" checked={order.hidden.some((b) => b.id === bot.id)} disabled={isMain} onChange={(on) => run(() => order.hide(bot.id, on))} />}
+          />
+        </Section>
+      )}
 
       <Section title="Look">
         <LookRow bot={bot} />

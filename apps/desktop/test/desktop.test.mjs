@@ -3151,6 +3151,131 @@ test('the order of the bots: as they were made, the one last talked with first, 
   await until(async () => !(await up(LOCAL_PORT)), 15_000)
 })
 
+test('hidden bots: pinned at the foot under Hidden, folded on this computer, what they say not counted unless it is for the owner, hidden and listed again from a row or a bot’s settings', async () => {
+  fs.mkdirSync(`${tmp}/app`, { recursive: true })
+  fs.writeFileSync(`${tmp}/app/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local' }))
+  const win = await launch()
+  await showsBot(win, 'Kumi')
+  const shot = (name) => process.env.OPENKUMI_TEST_SHOTS && win.screenshot({ path: path.join(process.env.OPENKUMI_TEST_SHOTS, `${name}.png`) })
+  const local = (method, url, body) => ask(LOCAL_PORT, 'local-home', method, url, body)
+  const saved = async () => (await local('GET', '/api/state')).settings
+  // Made one after another, so they are listed in this order. Named as no other test's bots are, which some tests leave behind.
+  const scout = await local('POST', '/api/bots', { name: 'Lookout', provider: 'mock', look: { creature: 'cat' } })
+  const helper = await local('POST', '/api/bots', { name: 'Sleuth', provider: 'mock', look: { creature: 'bug' } })
+  const checker = await local('POST', '/api/bots', { name: 'Verifier', provider: 'mock', look: { creature: 'bear' } })
+  await showsBot(win, 'Verifier')
+  /** The bots the sidebar lists, and the ones under Hidden while it is unfolded. */
+  const listed = () => win.locator('.sidebar .side-scroll .row.bot .name').allInnerTexts()
+  const tucked = () => win.locator('.sidebar .hidden-list .row.bot .name').allInnerTexts()
+  const row = (name) => win.locator('.sidebar .row.bot', { hasText: name })
+  const head = win.locator('.sidebar .hidden-head')
+  // The count on the app's icon. With its window off the screen the app only notes it, for this to read.
+  const offScreen = !process.env.OPENKUMI_TEST_SHOW
+  const counted = () => app.evaluate(() => globalThis.attention.count)
+  assert.equal(await head.count(), 0, 'with nothing hidden there is no Hidden')
+
+  // A right-click on a row hides the bot: it leaves the list for Hidden, pinned under it above Automations, folded.
+  await row('Sleuth').click({ button: 'right' })
+  const menu = win.getByRole('menu', { name: 'Sleuth' })
+  await menu.waitFor()
+  await shot('hidden-bots-menu')
+  await menu.getByRole('menuitem', { name: /Hide from the sidebar/ }).click()
+  await menu.waitFor({ state: 'detached' })
+  await until(async () => (await saved()).hiddenBots.join() === helper.id, 10_000)
+  await until(async () => !(await listed()).includes('Sleuth'), 10_000)
+  assert.equal(await head.getAttribute('aria-expanded'), 'false')
+  assert.equal(await head.locator('.hidden-count').innerText(), '1')
+  assert.deepEqual(await tucked(), [])
+  const [list, fold, automations] = await Promise.all([win.locator('.sidebar .side-scroll').boundingBox(), head.boundingBox(), win.locator('.sidebar .automations-link').boundingBox()])
+  assert.ok(list.y + list.height <= fold.y && fold.y + fold.height <= automations.y, 'Hidden sits between the list and Automations')
+
+  // The main assistant is always listed.
+  await row('Kumi').click({ button: 'right' })
+  assert.ok(await win.getByRole('menuitem', { name: /Hide from the sidebar/ }).isDisabled())
+  await win.keyboard.press('Escape')
+  await win.getByRole('menu').waitFor({ state: 'detached' })
+
+  // A bot's settings hide it too, under Sidebar. The main assistant's switch is off, and cannot be turned on.
+  await row('Verifier').hover()
+  await win.getByRole('button', { name: 'Settings for Verifier' }).click()
+  const toggle = win.locator('#bot-hidden .switch')
+  assert.equal(await toggle.isChecked(), false)
+  await toggle.click()
+  await until(async () => (await saved()).hiddenBots.join() === `${helper.id},${checker.id}`, 10_000)
+  assert.equal(await toggle.isChecked(), true)
+  await shot('hidden-bots-setting')
+  const kumi = (await local('GET', '/api/state')).bots[0]
+  await win.evaluate((id) => (location.hash = `/settings/bots/${id}`), kumi.id)
+  await win.locator('.crumbs', { hasText: kumi.name }).waitFor()
+  assert.equal(await toggle.isChecked(), false)
+  assert.ok(await toggle.isDisabled())
+  await win.keyboard.press('Escape')
+  await head.locator('.hidden-count', { hasText: '2' }).waitFor()
+  await row('Kumi').click()
+  assert.equal(await head.getAttribute('aria-expanded'), 'false')
+
+  // ⌘1–9 number only the bots listed.
+  await row('Kumi').hover()
+  await win.keyboard.down('Meta')
+  await win.locator('.sidebar kbd.bot-number').first().waitFor()
+  assert.equal(await win.locator('.sidebar kbd.bot-number').count(), Math.min(9, (await listed()).length))
+  await win.keyboard.up('Meta')
+  await win.locator('.sidebar kbd.bot-number').first().waitFor({ state: 'detached' })
+
+  // What a hidden bot says is mostly for the bots that use it: folded, Hidden does not mark it, and the icon does not count it.
+  await new Promise((r) => setTimeout(r, 1000))
+  const before = offScreen ? await counted() : 0
+  await local('POST', `/api/bots/${checker.id}/messages`, { text: 'hello' })
+  await until(async () => {
+    const t = (await local('GET', '/api/state')).threads.find((t) => t.botId === checker.id && !t.parentId && !t.archivedAt)
+    return t?.status === 'idle' && (t.told ?? 0) > (t.readTo ?? 0)
+  }, 30_000)
+  await new Promise((r) => setTimeout(r, 1000))
+  assert.equal(await head.locator('.pill').count(), 0)
+  if (offScreen) assert.equal(await counted(), before)
+  // That it needs its owner is marked, and counted.
+  await local('POST', `/api/bots/${helper.id}/messages`, { text: '!tool notify_user {"kind":"answer","reason":"Sign in to X in its browser"}' })
+  await head.locator('.pill.mark.warn', { hasText: 'Needs you' }).waitFor({ timeout: 30_000 })
+  assert.equal(await head.locator('.pill').getAttribute('title'), 'Sleuth: Sign in to X in its browser')
+  if (offScreen) await until(async () => (await counted()) === before + 1, 10_000)
+  await shot('hidden-bots-folded')
+
+  // Unfolded, each hidden bot wears its own mark, and Hidden says nothing more. It stays unfolded on this computer.
+  await head.click()
+  await until(async () => (await tucked()).join() === 'Sleuth,Verifier', 10_000)
+  // Hidden grows upward from the foot, which can leave the pointer on a row: one under it shows its buttons in place of its mark.
+  await win.mouse.move(700, 300)
+  assert.equal(await head.getAttribute('aria-expanded'), 'true')
+  assert.equal(await head.locator('.pill').count(), 0)
+  await row('Sleuth').locator('.pill.mark.warn').waitFor()
+  await row('Verifier').locator('.dot.new').waitFor()
+  assert.equal(await win.evaluate(() => JSON.parse(localStorage.getItem('openkumi.prefs')).hiddenOpen), true)
+  await shot('hidden-bots-open')
+  await head.click()
+  await win.locator('.sidebar .hidden-list').waitFor({ state: 'detached' })
+
+  // A hidden bot opened from elsewhere (its address, as the search or a notification opens it) unfolds Hidden, its row lit.
+  await win.evaluate((id) => (location.hash = `/${id}`), checker.id)
+  await win.locator('.sidebar .hidden-list .row.bot.active', { hasText: 'Verifier' }).waitFor()
+  assert.equal(await head.getAttribute('aria-expanded'), 'true')
+
+  // The eye on a hidden row lists it again, where it was in the order.
+  await row('Sleuth').hover()
+  await win.getByRole('button', { name: 'Show Sleuth in the sidebar' }).click()
+  await until(async () => (await saved()).hiddenBots.join() === checker.id, 10_000)
+  await until(async () => (await listed()).slice(-2).join() === 'Lookout,Sleuth', 10_000)
+  // And so does a right-click on one; with none hidden, Hidden goes.
+  await row('Verifier').click({ button: 'right' })
+  await win.getByRole('menuitem', { name: /Show in the sidebar/ }).click()
+  await head.waitFor({ state: 'detached' })
+  assert.deepEqual((await listed()).slice(-3), ['Lookout', 'Sleuth', 'Verifier'])
+  assert.deepEqual((await saved()).hiddenBots, [])
+
+  for (const made of [scout, helper, checker]) await local('DELETE', `/api/bots/${made.id}`)
+  await app.close()
+  await until(async () => !(await up(LOCAL_PORT)), 15_000)
+})
+
 test('master prompt: each bot’s line set from one page, and all a bot is told read there, with nothing to change it', async () => {
   fs.writeFileSync(`${tmp}/app/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local' }))
   const win = await launch()
