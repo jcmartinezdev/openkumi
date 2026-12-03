@@ -59,7 +59,7 @@ async function start(who) {
     if (status >= 400) throw new Error(`${method} ${url}: ${status} ${json?.error}`)
     return json
   }
-  return { call, api, stop: () => (server.kill('SIGTERM'), exited) }
+  return { call, api, stop: () => (server.kill('SIGTERM'), exited), kill: () => (server.kill('SIGKILL'), exited) }
 }
 
 async function until(check, timeoutMs = 15_000) {
@@ -230,6 +230,25 @@ test('only a bot’s owner sets it to work in a channel: what it ends with is po
   const after = (await messages(juan)).filter((m) => m.id > self.id && m.author.kind === 'bot')
   assert.deepEqual(after.map((m) => m.text), ['Posted it myself.'], 'posted once, not again with its final reply')
   assert.deepEqual([itself.text, itself.messageId, itself.outcome], ['Posted it myself.', after[0].id, 'posted'])
+
+  // Cut off by a restart while its subagent worked: once the server is back it is finished, not left waiting for a result
+  // that will never come. (Its subagent, stopped by the shutdown, reports to it, so it finishes on that report.)
+  await juan.api('POST', '/api/channels/familia/messages', { text: `@Family Manager !tool spawn_subagent ${JSON.stringify({ name: 'cut off', task: '!slow' })}`, mentions: mention })
+  const cutRun = await until(async () => (await juan.api('GET', '/api/state')).threads.find((t) => t.kind === 'channel' && t.title.includes('cut off') && t.status !== 'running'))
+  await juan.stop()
+  juan = await start('juan')
+  const cutRecord = await until(async () => (await juan.api('GET', `/api/threads/${conversation.id}`)).items.map((i) => i.data).findLast((d) => d.type === 'posted' && d.threadId === cutRun.id))
+  assert.ok(['posted', 'stopped'].includes(cutRecord.outcome))
+  assert.equal((await juan.api('GET', `/api/threads/${cutRun.id}`)).thread.reported, true)
+  // Killed outright, nothing reports to it: it is finished as stopped when the server starts, and nothing is posted.
+  const killed = await juan.api('POST', '/api/channels/familia/messages', { text: `@Family Manager !tool spawn_subagent ${JSON.stringify({ name: 'killed', task: '!slow' })}`, mentions: mention })
+  const killedRun = await until(async () => (await juan.api('GET', '/api/state')).threads.find((t) => t.kind === 'channel' && t.title.includes('killed') && t.status !== 'running'))
+  await juan.kill()
+  juan = await start('juan')
+  const killedRecord = await until(async () => (await juan.api('GET', `/api/threads/${conversation.id}`)).items.map((i) => i.data).findLast((d) => d.type === 'posted' && d.threadId === killedRun.id))
+  assert.equal(killedRecord.outcome, 'stopped')
+  await new Promise((r) => setTimeout(r, 1500))
+  assert.ok(!(await messages(juan)).some((m) => m.author.kind === 'bot' && m.id > killed.id))
 })
 
 test('a bot posts and shares copies of its files only in channels it is in, and is told about them', async () => {
@@ -273,6 +292,8 @@ test('a bot posts and shares copies of its files only in channels it is in, and 
   // Text in UTF-16 with no marker is still text, where a short secret counts.
   fs.writeFileSync(path.join(workspace, 'door.txt'), Buffer.from('the door code is 482190', 'utf16le'))
   assert.match(output(await say(family, `!tool channel_post ${JSON.stringify({ channel: 'familia', files: [{ path: 'files/door.txt' }] })}`)), /Error: files\/door\.txt holds one of your secrets/)
+  fs.writeFileSync(path.join(workspace, 'door-be.txt'), Buffer.from('the door code is 482190', 'utf16le').swap16())
+  assert.match(output(await say(family, `!tool channel_post ${JSON.stringify({ channel: 'familia', files: [{ path: 'files/door-be.txt' }] })}`)), /Error: files\/door-be\.txt holds one of your secrets/)
   // Bytes of an odd length that start like UTF-16 written the other way round are only bytes.
   fs.writeFileSync(path.join(workspace, 'odd.bin'), Buffer.from([0xfe, 1, 2, 3, 4]))
   assert.match(output(await say(family, `!tool channel_post ${JSON.stringify({ channel: 'familia', text: 'odd', files: [{ path: 'files/odd.bin' }] })}`)), /Posted in #familia/)
@@ -313,6 +334,17 @@ test('files: every version is kept, older ones can be read, nothing leaves the f
   const all = (await juan.api('GET', '/api/channels/familia/file/versions?path=before.md')).versions
   assert.equal(all.length, 4)
   assert.equal((await juan.call('GET', `/api/channels/familia/file?path=before.md&version=${all[1].version}`)).text, 'changed by hand')
+  // Shared under another spelling the disk takes for the same file (as a Mac's does), it is a new version of the one there.
+  await put(ana, 'Report.md', 'first')
+  fs.writeFileSync(path.join(home, 'channels', 'familia', 'files', 'Report.md'), 'edited by hand')
+  const respelled = await put(juan, 'report.md', 'second')
+  const caseInsensitive = fs.existsSync(path.join(home, 'channels', 'familia', 'files', 'REPORT.MD'))
+  if (caseInsensitive) {
+    assert.equal(respelled.json.path, 'Report.md')
+    const report = (await juan.api('GET', '/api/channels/familia/file/versions?path=Report.md')).versions
+    assert.equal(report.length, 3, 'the first copy, the one edited by hand, and the new one')
+    assert.equal((await juan.call('GET', `/api/channels/familia/file?path=Report.md&version=${report[1].version}`)).text, 'edited by hand')
+  }
   // A name git would read as a pattern is just a name.
   assert.equal((await put(ana, '*.md', 'star')).status, 200)
   assert.equal((await juan.call('GET', `/api/channels/familia/file?path=${encodeURIComponent('*.md')}`)).text, 'star')

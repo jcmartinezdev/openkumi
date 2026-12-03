@@ -634,10 +634,12 @@ export function inFile(botId: string, name: string, data: Buffer): boolean {
   if (all(name) !== name) return true
   // Text in UTF-16 is told from other bytes with zeros in them by its marker, or by zeros in every other place.
   const head = data.subarray(0, 8000)
-  const big = data[0] === 0xfe && data[1] === 0xff
   let oddZeros = 0
-  for (let i = 1; i < head.length; i += 2) if (head[i] === 0) oddZeros++
-  const utf16 = big || (data[0] === 0xff && data[1] === 0xfe) || (head.length >= 8 && oddZeros >= (head.length / 2) * 0.9)
+  let evenZeros = 0
+  for (let i = 0; i < head.length; i++) if (head[i] === 0) i % 2 ? oddZeros++ : evenZeros++
+  const mostly = (zeros: number) => head.length >= 8 && zeros >= (head.length / 2) * 0.9
+  const big = (data[0] === 0xfe && data[1] === 0xff) || mostly(evenZeros)
+  const utf16 = big || (data[0] === 0xff && data[1] === 0xfe) || mostly(oddZeros)
   const binary = !utf16 && head.includes(0)
   const take = binary ? taker(values.filter((v) => v.value.length >= 8)) : all
   const even = data.subarray(0, data.length & ~1)

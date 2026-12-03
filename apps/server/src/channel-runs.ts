@@ -82,7 +82,9 @@ function start(channel: Channel, botId: string, message: ChannelMessage) {
 /** A run shared files without words: they go with its final reply. Returns false when the thread is not a run for that channel. */
 export function holdFiles(thread: Thread, channelId: string, files: ChannelFile[]): boolean {
   if (thread.kind !== 'channel' || thread.channelId !== channelId) return false
-  heldFiles.set(thread.id, [...(heldFiles.get(thread.id) ?? []), ...files].slice(-10))
+  // The latest version of each path, the newest last, ten at most.
+  const all = [...(heldFiles.get(thread.id) ?? []), ...files]
+  heldFiles.set(thread.id, all.filter((f, i) => all.findLastIndex((o) => o.path === f.path) === i).slice(-10))
   return true
 }
 
@@ -99,6 +101,8 @@ export function stoppedRun(thread: Thread) {
   if (thread.kind !== 'channel' || agent.isClosing()) return
   const now = db.getThread(thread.id)
   if (!now || now.reported) return
+  // Its owner stopped it: said at once, and kept, so that nothing else finishes it as if it had come to something.
+  if (!now.stopped) db.updateThread(now.id, { stopped: true })
   // Until it and everything beneath it have stopped: whatever its tools were at, they end first, and post nothing after this.
   if (agent.isRunning(now.id) || working(now)) return void setTimeout(() => stoppedRun(now), 200)
   finishChannelRun(now, { stopped: true })
@@ -109,16 +113,34 @@ export function stoppedRun(thread: Thread) {
  * subagent was still at work when it reported is not woken again by what that one comes to. So
  * the run is looked at again until nothing beneath it works, and finished then, if nothing woke it.
  */
+/** The runs a later look is set for, so that each has one however often it is woken. */
+const looking = new Set<string>()
+
 function finishLater(thread: Thread) {
-  setTimeout(() => {
-    if (agent.isClosing()) return
+  if (looking.has(thread.id)) return
+  looking.add(thread.id)
+  const look = () => {
     const now = db.getThread(thread.id)
-    if (!now || now.reported) return
-    // At work on something it was woken with: it finishes when that turn ends.
-    if (agent.isRunning(now.id)) return
-    if (working(now)) return finishLater(now)
+    // Gone, finished, being shut down, at work on something it was woken with (it finishes when that turn ends), or stopped (stoppedRun finishes it).
+    if (agent.isClosing() || !now || now.reported || now.stopped || agent.isRunning(now.id)) return void looking.delete(thread.id)
+    if (working(now)) return void setTimeout(look, 1000)
+    looking.delete(thread.id)
     finishChannelRun(now)
-  }, 1000)
+  }
+  setTimeout(look, 1000)
+}
+
+/**
+ * After a restart, work asked in a channel that was not over has nothing left to wake it: what it
+ * was doing, and its subagents, were cut off. Each is finished as stopped, and its owner gets the
+ * record. One that is at work again (a message waiting for it was let in) finishes as usual.
+ */
+export function settleAfterRestart() {
+  for (const thread of db.listThreads()) {
+    if (thread.kind !== 'channel' || thread.reported || agent.isRunning(thread.id)) continue
+    if (!thread.stopped) db.updateThread(thread.id, { stopped: true })
+    finishChannelRun(db.getThread(thread.id)!, { stopped: true })
+  }
 }
 
 /** The files a run shared alone and has not posted yet, taken out: they go with what it posts now. */
@@ -140,6 +162,8 @@ export function notePost(thread: Thread, message: ChannelMessage) {
  */
 export function finishChannelRun(thread: Thread, { stopped = false } = {}) {
   if (thread.reported || !thread.channelId) return
+  // Stopped by its owner while it waited: only stoppedRun finishes it, once all of it has stopped.
+  if (!stopped && thread.stopped && !agent.isRunning(thread.id) && working(thread)) return
   // Its subagents' results wake it again, and what it says then is what it came to: it is not over until they are, theirs too.
   if (!stopped && working(thread)) return finishLater(thread)
   db.updateThread(thread.id, { reported: true })

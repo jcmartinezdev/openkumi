@@ -857,15 +857,36 @@ async function historyReady(id: string): Promise<boolean> {
   return true
 }
 
+/**
+ * The path as it is spelled on the disk, where the disk takes two spellings for the same file
+ * ("Report.md" and "report.md" on a Mac): a copy shared under the other spelling is a new version
+ * of the file there, not one that takes its place unrecorded.
+ */
+function spelledAsThere(id: string, rel: string): string {
+  const same = (a: string, b: string) => a.normalize('NFC').toLowerCase() === b.normalize('NFC').toLowerCase()
+  let dir = filesDir(id)
+  const out: string[] = []
+  for (const part of rel.split('/')) {
+    // Only where the disk itself takes the other spelling for this one: elsewhere they are two files.
+    const entries = safeReaddir(dir)
+    const found = entries.find((entry) => entry.name === part) ?? (fs.existsSync(path.join(dir, part)) ? entries.find((entry) => same(entry.name, part)) : undefined)
+    const name = found?.name ?? part
+    out.push(name)
+    dir = path.join(dir, name)
+  }
+  return out.join('/')
+}
+
 /** A free path beside `rel` for a file that cannot be put over the one there: "week-50 (2).md". */
 function freePath(id: string, rel: string): string {
   const folder = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/') + 1) : ''
   const name = rel.slice(folder.length)
   const ext = path.extname(name).slice(0, 20)
-  // The number goes in front of the ending, the name cut short where it would make it too long: room is kept for " (99)".
-  const base = name.slice(0, name.length - path.extname(name).length).slice(0, 120 - ext.length - 6)
+  const stem = name.slice(0, name.length - path.extname(name).length)
   for (let n = 2; ; n++) {
-    const candidate = relPath(`${folder}${base} (${n})${ext}`)
+    // The number goes in front of the ending, the name cut short where it would make it too long.
+    const suffix = ` (${n})`
+    const candidate = relPath(`${folder}${stem.slice(0, 120 - ext.length - suffix.length)}${suffix}${ext}`)
     if (!fs.existsSync(path.join(filesDir(id), candidate))) return candidate
   }
 }
@@ -877,7 +898,7 @@ function freePath(id: string, rel: string): string {
  * `allowed` is asked again under the lock, since another server may have archived the channel, or
  * taken whoever shares out of it, since it was first asked.
  */
-export function addFile(id: string, rel: string, data: Buffer, by: ChannelAuthor, note = ''): Promise<ChannelFile> {
+export function addFile(id: string, rel: string, data: Buffer, by: ChannelAuthor, note = '', signal?: AbortSignal): Promise<ChannelFile> {
   if (data.length > MAX_FILE) refuse(413, `A file shared in a channel can be at most ${MAX_FILE / 1_000_000} MB.`)
   let safe = relPath(rel)
   return queued(id, () =>
@@ -885,6 +906,8 @@ export function addFile(id: string, rel: string, data: Buffer, by: ChannelAuthor
       const h = hold(id)
       if (!h) return refuse(404, 'No such channel')
       mayWrite(h.db, by)
+      if (signal?.aborted) throw new Error('Stopped by the user.')
+      safe = spelledAsThere(id, safe)
       const history = await historyReady(id).catch((e) => (console.error(`#${id}’s files have no history:`, (e as Error).message), false))
       let abs = inFiles(id, safe)
       if (fs.existsSync(abs) && !fs.lstatSync(abs).isFile()) refuse(409, `${safe} is a folder in the channel’s files.`)
@@ -911,6 +934,8 @@ export function addFile(id: string, rel: string, data: Buffer, by: ChannelAuthor
         // Asked again as it goes in, under the database's write lock, so no server archives it or takes the sharer out meanwhile.
         inOne(h.db, () => {
           mayWrite(h.db, by)
+          // Stopped while it waited for the lock or for git: nothing goes in.
+          if (signal?.aborted) throw new Error('Stopped by the user.')
           fs.renameSync(next, abs)
         })
       } catch (e) {
@@ -1019,10 +1044,10 @@ export function botReadFile(id: string, botId: string, given: unknown) {
   botIn(id, botId)
   return readFile(id, given)
 }
-export function botAddFile(id: string, botId: string, rel: string, data: Buffer, note = '') {
+export function botAddFile(id: string, botId: string, rel: string, data: Buffer, note = '', signal?: AbortSignal) {
   const { channel } = botIn(id, botId)
   if (channel.archivedAt) refuse(409, `#${channel.name} is archived, so nothing new can be shared there.`)
-  return addFile(id, rel, data, { kind: 'bot', owner: PERSON, botId }, note)
+  return addFile(id, rel, data, { kind: 'bot', owner: PERSON, botId }, note, signal)
 }
 /** A file this server's person shares from the app. */
 export function personAddFile(id: string, rel: string, data: Buffer) {

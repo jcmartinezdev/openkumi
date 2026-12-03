@@ -18,6 +18,7 @@ import { listComputers } from './clients.ts'
 import { settings } from './settings.ts'
 import { startAutomations } from './automations.ts'
 import { startChannels, stopChannels } from './channels.ts'
+import { settleAfterRestart } from './channel-runs.ts'
 import { RESTART, startUpdates } from './update.ts'
 import { commit, scaffold } from './workspace.ts'
 
@@ -58,6 +59,8 @@ openHooks()
 agent.resumeQueues()
 // And noticing what the other people's servers here post in the channels they share.
 startChannels()
+// Work asked in a channel that a stop of the server cut off is finished as stopped, for its owner's record.
+settleAfterRestart()
 
 // Whether Claude Code and Codex are installed and signed in; found out in the background.
 void refreshProviders()

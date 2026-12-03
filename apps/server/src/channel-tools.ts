@@ -127,7 +127,7 @@ async function share(id: string, botId: string, given: unknown, note: string, si
     if (secrets.inFile(botId, `${as} ${channels.relPath(as)}`, data)) throw new Error(`${target.rel} holds one of your secrets, so it is not shared. Share a copy with the secret taken out.`)
     // Stopped meanwhile: nothing more goes in.
     if (signal?.aborted) throw new Error('Stopped by the user.')
-    out.push(await channels.botAddFile(id, botId, as, data, note))
+    out.push(await channels.botAddFile(id, botId, as, data, note, signal))
   }
   return out
 }

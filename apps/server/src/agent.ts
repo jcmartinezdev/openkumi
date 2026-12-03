@@ -995,7 +995,7 @@ export function stop(threadId: string) {
     // The parent is being stopped too, so there is nobody to report to. Work asked in a channel reports to its
     // owner's record of it, not to the parent: it is stopped like any other, and finished as stopped (below).
     if (!child.reported && child.kind !== 'channel') db.updateThread(child.id, { reported: true })
-    if (busy(child) || child.kind === 'channel') stop(child.id)
+    if (busy(child) || (child.kind === 'channel' && !child.reported)) stop(child.id)
   }
   running.get(threadId)?.abort.abort(new Error('Stopped'))
   // Work asked in a channel that waited for its subagents is woken by nothing now: it is finished once they stop.
