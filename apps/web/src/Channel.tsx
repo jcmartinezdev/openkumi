@@ -909,7 +909,7 @@ export function NewChannel({ close }: { close: () => void }) {
         </label>
         <label>
           What it’s for
-          <input value={purpose} placeholder="Kids, Kita and the week" onChange={(e) => setPurpose(e.target.value)} />
+          <input value={purpose} placeholder="The house and the week" onChange={(e) => setPurpose(e.target.value)} />
         </label>
         <div className="ch-pick">
           <h4>Invite people on this computer</h4>

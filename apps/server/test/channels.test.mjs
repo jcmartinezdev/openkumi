@@ -101,8 +101,8 @@ test('people choose the name they are shown by, and everyone here hears of it', 
 })
 
 test('a channel is made, its invitation reaches the other person, and they join', async () => {
-  const made = await juan.api('POST', '/api/channels', { name: 'Familia', purpose: 'Kids, Kita and the week', invite: ['ana'], bots: [family.id] })
-  assert.deepEqual([made.id, made.name, made.me, made.purpose], ['familia', 'familia', 'joined', 'Kids, Kita and the week'])
+  const made = await juan.api('POST', '/api/channels', { name: 'Familia', purpose: 'The house and the week', invite: ['ana'], bots: [family.id] })
+  assert.deepEqual([made.id, made.name, made.me, made.purpose], ['familia', 'familia', 'joined', 'The house and the week'])
   assert.deepEqual(made.people.map((p) => [p.person, p.state]), [['juan', 'joined'], ['ana', 'invited']])
   assert.deepEqual(made.bots.map((b) => [b.owner, b.id, b.name, b.removedAt]), [['juan', family.id, 'Family Manager', null]])
   assert.ok(fs.existsSync(path.join(home, 'channels', 'familia', 'channel.db')), 'kept beside the people, not in anyone’s folder')
@@ -269,7 +269,7 @@ test('a bot posts and shares copies of its files only in channels it is in, and 
   const output = (data) => data.findLast((d) => d.type === 'function_call_output')?.output
 
   const prompt = (await say(family, '!system')).findLast((d) => d.type === 'message' && d.role === 'assistant').text
-  assert.match(prompt, /# Channels[\s\S]*- #familia \(what it is for, in its members' words: “Kids, Kita and the week”\)\. People: the user \(Juan\), Ana\. Bots: you\./)
+  assert.match(prompt, /# Channels[\s\S]*- #familia \(what it is for, in its members' words: “The house and the week”\)\. People: the user \(Juan\), Ana\. Bots: you\./)
   assert.match((await say(family, '!tools')).findLast((d) => d.role === 'assistant').text, /channel_read channel_post channel_files channel_take/)
   assert.doesNotMatch((await say(other, '!tools')).findLast((d) => d.role === 'assistant').text, /channel_/, 'a bot in no channel has no channel tools')
 

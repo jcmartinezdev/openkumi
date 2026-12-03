@@ -3569,7 +3569,7 @@ test('channels: one is made from the sidebar, its owner’s bot is mentioned and
   await win.locator('.side-channels button[aria-label="New channel"]').click()
   const dialog = win.getByRole('dialog', { name: 'New channel' })
   await dialog.locator('.ch-name-field input').fill('Nest Test')
-  await dialog.getByPlaceholder('Kids, Kita and the week').fill('Trying channels')
+  await dialog.getByPlaceholder('The house and the week').fill('Trying channels')
   await dialog.locator('label.ch-check', { hasText: 'Stork' }).locator('input').check()
   await dialog.getByRole('button', { name: 'Make channel' }).click()
   await win.locator('.sidebar .row.channel', { hasText: 'nest-test' }).waitFor()

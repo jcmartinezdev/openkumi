@@ -44,7 +44,7 @@ export default function NewChannel() {
       {!!error && <Note tone="error">{error}</Note>}
       <Section footer="Its name is written in small letters, with dashes for spaces: “Familia” becomes #familia.">
         <Field label="Name" value={name} onChange={setName} placeholder="familia" autoCapitalize="none" maxLength={40} autoFocus />
-        <Field label="What it’s for" value={purpose} onChange={setPurpose} placeholder="Kids, Kita and the week" maxLength={200} />
+        <Field label="What it’s for" value={purpose} onChange={setPurpose} placeholder="The house and the week" maxLength={200} />
       </Section>
 
       {others.length > 0 && (
