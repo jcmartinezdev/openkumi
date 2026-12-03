@@ -248,6 +248,11 @@ export const RECENT = 60 * 60_000
  * changed in the last hour, with the threads above them. Everything else stays here until it is
  * opened: a bot can leave thousands of runs and subagents behind.
  */
+/** The threads of a kind whose result has not been passed on yet: few, however many there have been. */
+export function unreportedOfKind(kind: Thread['kind']): Thread[] {
+  return (db.prepare('SELECT * FROM threads WHERE kind = ? AND reported = 0').all(kind) as any[]).map(toThread)
+}
+
 export function listedThreads(now = Date.now()): Thread[] {
   return withParents(db.prepare(`SELECT * FROM threads WHERE ${LISTED}`).all(now - RECENT).map(toThread))
 }

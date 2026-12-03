@@ -97,14 +97,16 @@ function working(thread: Thread): boolean {
  * A run was stopped while its subagents worked: they are stopped with it and report to nobody, so
  * nothing wakes it again. Once they have stopped, it is finished here, and its owner gets the record.
  */
-export function stoppedRun(thread: Thread) {
+export function stoppedRun(thread: Thread, first = true) {
   if (thread.kind !== 'channel' || agent.isClosing()) return
   const now = db.getThread(thread.id)
   if (!now || now.reported) return
   // Its owner stopped it: said at once, and kept, so that nothing else finishes it as if it had come to something.
-  if (!now.stopped) db.updateThread(now.id, { stopped: true })
+  if (first && !now.stopped) db.updateThread(now.id, { stopped: true })
+  // Its owner wrote in it again meanwhile, which takes the stop back: it finishes as any run does.
+  if (!first && !now.stopped) return
   // Until it and everything beneath it have stopped: whatever its tools were at, they end first, and post nothing after this.
-  if (agent.isRunning(now.id) || working(now)) return void setTimeout(() => stoppedRun(now), 200)
+  if (agent.isRunning(now.id) || working(now)) return void setTimeout(() => stoppedRun(now, false), 200)
   finishChannelRun(now, { stopped: true })
 }
 
@@ -136,8 +138,8 @@ function finishLater(thread: Thread) {
  * record. One that is at work again (a message waiting for it was let in) finishes as usual.
  */
 export function settleAfterRestart() {
-  for (const thread of db.listThreads()) {
-    if (thread.kind !== 'channel' || thread.reported || agent.isRunning(thread.id)) continue
+  for (const thread of db.unreportedOfKind('channel')) {
+    if (agent.isRunning(thread.id)) continue
     if (!thread.stopped) db.updateThread(thread.id, { stopped: true })
     finishChannelRun(db.getThread(thread.id)!, { stopped: true })
   }
@@ -170,33 +172,49 @@ export function finishChannelRun(thread: Thread, { stopped = false } = {}) {
   const outcome = agent.outcome(thread)
   // Stopped by its owner while it waited: what it said so far is not what it came to.
   const { status, body } = stopped ? { status: 'stopped' as const, body: '(stopped before producing a result)' } : outcome
-  const files = heldFiles.get(thread.id) ?? []
+  const held = heldFiles.get(thread.id) ?? []
   heldFiles.delete(thread.id)
   const asked = asks.get(thread.id) ?? thread.title
   asks.delete(thread.id)
-  // What it posted itself stands for what it came to: its final reply is only what it told its owner.
-  const already = postedBy.get(thread.id) ?? null
+  // What it posted itself stands for what it came to: its final reply is only what it told its owner. Found in the channel
+  // too, by the run it names, after a restart that lost what this server held of it.
+  const channelId = thread.channelId
+  let already = postedBy.get(thread.id) ?? null
   postedBy.delete(thread.id)
-  let name = thread.channelId
-  let posted: ChannelMessage | null = already
-  let problem = ''
   try {
-    name = channels.getChannel(thread.channelId).name
-    const said = !already && status === 'completed' && !/^\((finished without a final message|stopped before producing a result)\)$/.test(body) ? scrub(thread.botId, body) : ''
-    if (status === 'completed' && (said || files.length)) {
-      const sent = channels.botPost(thread.channelId, thread.botId, { text: said, files, asked: { by: PERSON, via: 'channel' } })
-      // Files it shared after what it posted itself go on their own; the record stays what it posted.
-      posted = already ?? sent
-    }
-  } catch (e) {
-    problem = (e as Error).message
+    already ??= channels.postOfRun(channelId, thread.id)
+  } catch {
+    // The channel cannot be read now: what it posted is not known here.
   }
+  void (async () => {
+    let name = channelId
+    let posted: ChannelMessage | null = already
+    let problem = ''
+    try {
+      name = channels.getChannel(channelId).name
+      const said = !already && status === 'completed' && !/^\((finished without a final message|stopped before producing a result)\)$/.test(body) ? scrub(thread.botId, body) : ''
+      if (status === 'completed' && (said || held.length)) {
+        // The files it shared, as they are now: shared again since, the newest is the one named.
+        const files = await channels.asTheyAreNow(channelId, held)
+        const sent = channels.botPost(channelId, thread.botId, { text: said, files, asked: { by: PERSON, via: 'channel', run: thread.id } })
+        // Files it shared after what it posted itself go on their own; the record stays what it posted.
+        posted = already ?? sent
+      }
+    } catch (e) {
+      problem = (e as Error).message
+    }
+    record(thread, { name, asked, posted, problem, status, body })
+  })()
+}
+
+/** What came of work asked in a channel, recorded in the bot's conversation for its owner, and counted. */
+function record(thread: Thread, { name, asked, posted, problem, status, body }: { name: string; asked: string; posted: ChannelMessage | null; problem: string; status: string; body: string }) {
   track('channel run', { outcome: posted ? 'posted' : status === 'stopped' ? 'stopped' : 'failed' })
   const conversation = db.mainThread(thread.botId)
   if (!conversation) return
   db.addItem(conversation.id, {
     type: 'posted',
-    channel: { id: thread.channelId, name },
+    channel: { id: thread.channelId!, name },
     asked,
     text: posted ? posted.text : problem ? `${body}\n\nIt could not be posted: ${problem}` : body,
     ...(posted?.files.length ? { files: posted.files } : {}),

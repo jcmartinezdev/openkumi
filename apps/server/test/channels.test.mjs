@@ -165,7 +165,8 @@ test('only a bot’s owner sets it to work in a channel: what it ends with is po
   const asked = await juan.api('POST', '/api/channels/familia/messages', { text: '@Family Manager !say Closed on Fri 12 Dec.', mentions: mention })
   const answer = await until(async () => (await messages(juan)).find((m) => m.author.kind === 'bot' && m.id > asked.id))
   assert.deepEqual(answer.author, { kind: 'bot', owner: 'juan', botId: family.id })
-  assert.deepEqual([answer.text, answer.asked], ['Closed on Fri 12 Dec.', { by: 'juan', via: 'channel' }])
+  assert.deepEqual([answer.text, answer.asked.by, answer.asked.via], ['Closed on Fri 12 Dec.', 'juan', 'channel'])
+  assert.match(answer.asked.run, /^t_/, 'it names the run it came from')
   await until(async () => (await messages(ana)).some((m) => m.id === answer.id))
 
   // The work was done in a thread of its own beneath the bot's conversation, which keeps a record of it.
@@ -229,6 +230,9 @@ test('only a bot’s owner sets it to work in a channel: what it ends with is po
   })
   const after = (await messages(juan)).filter((m) => m.id > self.id && m.author.kind === 'bot')
   assert.deepEqual(after.map((m) => m.text), ['Posted it myself.'], 'posted once, not again with its final reply')
+  // It names the run it came from, so a restart that loses what the server held still finds it.
+  const ownRecord = await until(async () => (await juan.api('GET', `/api/threads/${conversation.id}`)).items.map((i) => i.data).findLast((d) => d.type === 'posted' && d.messageId === after[0].id))
+  assert.equal(after[0].asked.run, ownRecord.threadId)
   assert.deepEqual([itself.text, itself.messageId, itself.outcome], ['Posted it myself.', after[0].id, 'posted'])
 
   // Cut off by a restart while its subagent worked: once the server is back it is finished, not left waiting for a result
@@ -294,6 +298,10 @@ test('a bot posts and shares copies of its files only in channels it is in, and 
   assert.match(output(await say(family, `!tool channel_post ${JSON.stringify({ channel: 'familia', files: [{ path: 'files/door.txt' }] })}`)), /Error: files\/door\.txt holds one of your secrets/)
   fs.writeFileSync(path.join(workspace, 'door-be.txt'), Buffer.from('the door code is 482190', 'utf16le').swap16())
   assert.match(output(await say(family, `!tool channel_post ${JSON.stringify({ channel: 'familia', files: [{ path: 'files/door-be.txt' }] })}`)), /Error: files\/door-be\.txt holds one of your secrets/)
+  // Whatever the text around it, in either byte order, with no marker.
+  fs.writeFileSync(path.join(workspace, 'door-zh.txt'), Buffer.from('门禁密码：482190', 'utf16le'))
+  fs.writeFileSync(path.join(workspace, 'door-zh-be.txt'), Buffer.from('门禁密码：482190', 'utf16le').swap16())
+  for (const file of ['door-zh.txt', 'door-zh-be.txt']) assert.match(output(await say(family, `!tool channel_post ${JSON.stringify({ channel: 'familia', files: [{ path: `files/${file}` }] })}`)), /holds one of your secrets/, file)
   // Bytes of an odd length that start like UTF-16 written the other way round are only bytes.
   fs.writeFileSync(path.join(workspace, 'odd.bin'), Buffer.from([0xfe, 1, 2, 3, 4]))
   assert.match(output(await say(family, `!tool channel_post ${JSON.stringify({ channel: 'familia', text: 'odd', files: [{ path: 'files/odd.bin' }] })}`)), /Posted in #familia/)
@@ -344,6 +352,15 @@ test('files: every version is kept, older ones can be read, nothing leaves the f
     const report = (await juan.api('GET', '/api/channels/familia/file/versions?path=Report.md')).versions
     assert.equal(report.length, 3, 'the first copy, the one edited by hand, and the new one')
     assert.equal((await juan.call('GET', `/api/channels/familia/file?path=Report.md&version=${report[1].version}`)).text, 'edited by hand')
+  }
+  // The disk's own rules decide what is the same file, whatever the alphabet: a final sigma where the disk folds it into a capital one.
+  await put(ana, 'Σ.md', 'sigma')
+  fs.writeFileSync(path.join(home, 'channels', 'familia', 'files', 'Σ.md'), 'sigma by hand')
+  if (fs.existsSync(path.join(home, 'channels', 'familia', 'files', 'ς.md'))) {
+    const folded = await put(juan, 'ς.md', 'final sigma')
+    assert.equal(folded.json.path, 'Σ.md')
+    const sigma = (await juan.api('GET', `/api/channels/familia/file/versions?path=${encodeURIComponent('Σ.md')}`)).versions
+    assert.equal((await juan.call('GET', `/api/channels/familia/file?path=${encodeURIComponent('Σ.md')}&version=${sigma[1].version}`)).text, 'sigma by hand')
   }
   // A name git would read as a pattern is just a name.
   assert.equal((await put(ana, '*.md', 'star')).status, 200)

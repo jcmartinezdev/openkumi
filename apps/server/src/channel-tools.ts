@@ -161,9 +161,10 @@ const postTool: Tool = {
     // Files alone, in work asked of it in this channel: they go with the final reply.
     if (!text && holdFiles(ctx.thread, id, files)) return `Shared ${files.map((f) => f.path).join(', ')} in #${channel.name}'s files. They will go with your final reply.`
     // Files it shared alone before, in this work, go with what it posts now: after its own, so a new version it shares now of one of them is the one named.
-    // Each path once, the version shared now before one held from earlier.
-    const all = [...files, ...takeHeld(ctx.thread, id)].filter((f, i, list) => list.findIndex((o) => o.path === f.path) === i)
-    const asked = { by: PERSON, via: viaOf(ctx.thread) }
+    // Each path once, as it is now: shared again since, by this or another call, the newest is the one named.
+    const all = await channels.asTheyAreNow(id, [...files, ...takeHeld(ctx.thread, id)].filter((f, i, list) => list.findIndex((o) => o.path === f.path) === i))
+    if (ctx.signal.aborted) throw new Error('Stopped by the user.')
+    const asked = { by: PERSON, via: viaOf(ctx.thread), ...(ctx.thread.kind === 'channel' && ctx.thread.channelId === id ? { run: ctx.thread.id } : {}) }
     const message = channels.botPost(id, ctx.bot.id, { text, files: all.slice(0, MAX_FILES), asked })
     notePost(ctx.thread, message)
     // More than a message names go in one of their own after it.

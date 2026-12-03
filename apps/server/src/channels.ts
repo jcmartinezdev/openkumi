@@ -700,6 +700,32 @@ export function post(id: string, given: { text?: unknown; files?: unknown; menti
   return insert(id, h, { kind: 'person', person: PERSON }, text, files, cleanMentions(channel, given.mentions))
 }
 
+/**
+ * Files as they are now in a channel's files, for a message: what was shared earlier in the same
+ * piece of work may have been shared again since, and the message names the newest.
+ */
+export async function asTheyAreNow(id: string, files: ChannelFile[]): Promise<ChannelFile[]> {
+  const out: ChannelFile[] = []
+  for (const file of files) {
+    try {
+      const stat = fs.statSync(inFiles(id, file.path))
+      const version = fs.existsSync(path.join(historyDir(id), 'HEAD')) ? String(await git(id, ['log', '-n', '1', '--format=%H', '--', file.path]).catch(() => '')).trim() : ''
+      out.push({ path: file.path, size: stat.size, version: version || file.version })
+    } catch {
+      out.push(file)
+    }
+  }
+  return out
+}
+
+/** What a run of a bot of this server's person posted in a channel itself, found by the run it was posted from: its newest. */
+export function postOfRun(id: string, runId: string): ChannelMessage | null {
+  const h = hold(id)
+  if (!h) return null
+  const row = h.db.prepare('SELECT * FROM messages WHERE asked LIKE ? ORDER BY id DESC LIMIT 1').get(`%"run":${JSON.stringify(runId)}%`)
+  return row ? toMessage(id, row) : null
+}
+
 /** Posts a message of a bot of this server's person, which has to be in the channel. */
 export function botPost(id: string, botId: string, given: { text: string; files?: ChannelFile[]; asked?: ChannelMessage['asked'] }): ChannelMessage {
   const { h, channel } = botIn(id, botId)
@@ -863,14 +889,31 @@ async function historyReady(id: string): Promise<boolean> {
  * of the file there, not one that takes its place unrecorded.
  */
 function spelledAsThere(id: string, rel: string): string {
-  const same = (a: string, b: string) => a.normalize('NFC').toLowerCase() === b.normalize('NFC').toLowerCase()
   let dir = filesDir(id)
   const out: string[] = []
   for (const part of rel.split('/')) {
-    // Only where the disk itself takes the other spelling for this one: elsewhere they are two files.
+    // Only where the disk itself takes this spelling for an entry there, by its own rules (case, accents, any alphabet's):
+    // the entry it leads to is the one, found by what the disk says it is, not by guessing at its rules.
     const entries = safeReaddir(dir)
-    const found = entries.find((entry) => entry.name === part) ?? (fs.existsSync(path.join(dir, part)) ? entries.find((entry) => same(entry.name, part)) : undefined)
-    const name = found?.name ?? part
+    let name = part
+    if (!entries.some((entry) => entry.name === part)) {
+      let same: fs.Stats | undefined
+      try {
+        same = fs.statSync(path.join(dir, part))
+      } catch {
+        // Nothing there under any spelling.
+      }
+      const matches = same ? entries.filter((entry) => {
+        try {
+          const there = fs.statSync(path.join(dir, entry.name))
+          return there.ino === same!.ino && there.dev === same!.dev
+        } catch {
+          return false
+        }
+      }) : []
+      if (matches.length > 1) refuse(409, `${rel} could be more than one file here. Share it under the name it has.`)
+      if (matches.length === 1) name = matches[0].name
+    }
     out.push(name)
     dir = path.join(dir, name)
   }

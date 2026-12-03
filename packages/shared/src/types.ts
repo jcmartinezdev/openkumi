@@ -1354,7 +1354,7 @@ export interface ChannelMessage {
    * it in the channel; 'chat' its owner asking in its own conversation; 'automation' a run of one
    * of its automations, which nobody asked for at the time.
    */
-  asked?: { by: string; via: 'channel' | 'chat' | 'automation' }
+  asked?: { by: string; via: 'channel' | 'chat' | 'automation'; /** For 'channel': the run it was posted from, in its owner's server. */ run?: string }
 }
 
 /** A person in a channel, and how they stand: asked to join, in it, or gone. */
