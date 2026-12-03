@@ -3243,6 +3243,8 @@ test('hidden bots: pinned at the foot under Hidden, folded on this computer, wha
   // Unfolded, each hidden bot wears its own mark, and Hidden says nothing more. It stays unfolded on this computer.
   await head.click()
   await until(async () => (await tucked()).join() === 'Sleuth,Verifier', 10_000)
+  // Hidden grows upward from the foot, which can leave the pointer on a row: one under it shows its buttons in place of its mark.
+  await win.mouse.move(700, 300)
   assert.equal(await head.getAttribute('aria-expanded'), 'true')
   assert.equal(await head.locator('.pill').count(), 0)
   await row('Sleuth').locator('.pill.mark.warn').waitFor()
