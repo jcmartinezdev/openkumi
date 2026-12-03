@@ -1,0 +1,17 @@
+{
+  "name": "Intercom",
+  "categories": ["Work"],
+  "tagline": "Look through your customer conversations, contacts and help articles in Intercom.",
+  "summary": "Search and read the user's Intercom workspace: conversations, tickets, contacts, companies and Help Center articles, and write new articles as drafts. It cannot reply to customers. Internal notes, and publishing or changing an article, only after the user approves.",
+  "can": [
+    "Search your conversations and tickets, and read your contacts and companies",
+    "Find and read your Help Center articles, and write new ones as drafts",
+    "Add an internal note, or publish or change an article, only after you approve it"
+  ],
+  "mcp": {
+    "url": "https://mcp.intercom.com/mcp",
+    "botBrowserOnly": true,
+    "loopback": true
+  },
+  "site": "https://www.intercom.com/"
+}

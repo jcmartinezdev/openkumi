@@ -52,7 +52,7 @@ only if you agree: [all of it is listed](https://docs.openkumi.ai/telemetry/).
   both reach you with a notification. When a bot needs you to choose, it asks with a card of
   answers to press.
 - **Superpowers.** Switch on, for one bot at a time, what it can do beyond chatting and browsing:
-  work in Notion, Linear, Jira, Todoist and some twenty other apps, or know-how such as the
+  work in Notion, Linear, Jira, Todoist and nearly sixty other apps, or know-how such as the
   weather, exchange rates, SEO and launch plans.
 - **A vault for keys and passwords.** When a bot needs an API key or a password it asks, and you
   type it once into a card. It is kept encrypted, the bot uses it by name without ever seeing it,

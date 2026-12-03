@@ -1,0 +1,15 @@
+{
+  "name": "TickTick",
+  "categories": ["Productivity", "Everyday"],
+  "tagline": "Keep your TickTick lists, habits and focus time.",
+  "summary": "Read and manage the user's TickTick: tasks, lists, folders, tags and comments, habits and their check-ins, and focus records; read the calendars connected to it and its countdowns. Tasks the user did not name are completed, moved or deleted only after the user approves.",
+  "can": [
+    "See what is due, what is overdue and what you finished, across your lists",
+    "Add tasks, check off habits and log focus time",
+    "Move or delete tasks, or complete ones you did not name, only after you approve it"
+  ],
+  "mcp": {
+    "url": "https://mcp.ticktick.com"
+  },
+  "site": "https://ticktick.com/"
+}

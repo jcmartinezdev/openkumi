@@ -1,0 +1,15 @@
+{
+  "name": "Sunsama",
+  "categories": ["Productivity", "Work"],
+  "tagline": "Plan your days in Sunsama: tasks, time blocks and weekly objectives.",
+  "summary": "Read and plan the user's Sunsama: tasks and subtasks, what is planned for each day, time estimates and timers, calendar events and time blocks, channels and weekly objectives. Tasks are deleted, and calendar events with other people made, moved or changed, only after the user approves.",
+  "can": [
+    "See your plan for any day, your backlog and your weekly objectives",
+    "Add, plan and time-box tasks, and start or stop timers",
+    "Delete tasks, or move a meeting with other people, only after you approve it"
+  ],
+  "mcp": {
+    "url": "https://api.sunsama.com/mcp"
+  },
+  "site": "https://www.sunsama.com/"
+}

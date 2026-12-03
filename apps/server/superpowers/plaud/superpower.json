@@ -1,0 +1,15 @@
+{
+  "name": "Plaud",
+  "categories": ["Work", "Productivity"],
+  "tagline": "Ask about your Plaud recordings: what was said, decided and promised.",
+  "summary": "Search the user's Plaud recordings and read their transcripts, with who spoke when, and Plaud's own summaries, action items and key topics, to answer what was said or decided. It only reads.",
+  "can": [
+    "Search your recordings by words and dates",
+    "Read a recording's summary, action items and transcript, with who spoke when",
+    "Only read: it cannot change or delete anything in Plaud"
+  ],
+  "mcp": {
+    "url": "https://mcp.plaud.ai/mcp"
+  },
+  "site": "https://www.plaud.ai/"
+}

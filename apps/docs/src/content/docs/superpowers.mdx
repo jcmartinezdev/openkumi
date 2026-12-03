@@ -23,14 +23,18 @@ ones that need you, such as a sign-in to do again, come first.
 
 | For | Superpowers |
 | --- | --- |
-| Calendar and mail | Apple Calendar, iCloud Mail ([below](#apple-calendar-and-icloud-mail)); Gmail, Google Calendar ([below](#gmail-and-google-calendar)) |
-| Tasks and notes | Notion, Todoist, ClickUp, Evernote, Readwise |
+| Calendar and mail | Apple Calendar, iCloud Mail ([below](#apple-calendar-and-icloud-mail)); Gmail, Google Calendar ([below](#gmail-and-google-calendar)); Fastmail, Superhuman Mail, Calendly |
+| Tasks and notes | Notion, Todoist, TickTick, Sunsama, ClickUp, Trello, Evernote, Craft, Readwise, Raindrop.io |
 | Work | Linear, Atlassian (Jira and Confluence), Miro, Sentry, PostHog |
-| Customers and documents | Attio, folk, PandaDoc, Jotform |
-| Meetings | Granola, Otter.ai, Fathom, tl;dv |
-| Sites and marketing | Webflow, Wix, Klaviyo, Typefully; Google Search Console ([below](#google-search-console)) |
-| Design | Canva ([below](#canva)) |
+| Deploys and databases | Netlify, Cloudflare, Supabase |
+| Customer support | Intercom, Help Scout |
+| Customers and documents | Attio, folk, Apollo.io, PandaDoc, Jotform, Typeform |
+| Meetings | Granola, Otter.ai, Fathom, tl;dv, Plaud |
+| Sites and marketing | Webflow, Wix, Klaviyo, Kit, MailerLite, Typefully, Buffer, Semrush, Ahrefs; Google Search Console ([below](#google-search-console)) |
+| Design, images and video | Canva ([below](#canva)), Runway, Higgsfield, Cloudinary |
+| Looking things up | You.com, Apify, TranscriptAPI (YouTube transcripts) |
 | Money | PocketSmith |
+| Health | Withings |
 | Smart home | Homey ([below](#homey)); Home Assistant, your own, at the address you give ([below](#home-assistant)) |
 | Coding | T3 Code, open on the same computer as your bots ([below](#t3-code)) |
 | Thousands more | Zapier, which reaches Slack, Outlook, Google Sheets and the rest of what it connects to ([below](#zapier)) |
@@ -114,10 +118,11 @@ what you chose for it to see.
   ways do not.
 
 An app that refuses the `openkumi://` way back accepts only the last of these, so for it the popup
-and the phone offer only the bot's browser. T3 Code is one. So is a service you run yourself,
+and the phone offer only the bot's browser. T3 Code and Typeform are two. So is a service you run yourself,
 such as Home Assistant, which is first asked the address of ([below](#home-assistant)).
 
-Canva and Zapier refuse it too, but send your browser back to the computer it is on, at
+Canva, Zapier, Fastmail, Withings, Raindrop.io, Buffer, Semrush, Ahrefs, Intercom, Help Scout
+and Cloudflare refuse it too, but send your browser back to the computer it is on, at
 `http://127.0.0.1` and a port the desktop app picks. The app waits there for a while, as it does
 for Google, and takes only the sign-in it started; so the desktop app offers your own browser for
 them as well, wherever the bots run. Each such sign-in registers OpenKumi with the app anew, and

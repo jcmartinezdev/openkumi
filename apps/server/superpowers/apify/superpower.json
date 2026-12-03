@@ -1,0 +1,15 @@
+{
+  "name": "Apify",
+  "categories": ["Work", "Marketing"],
+  "tagline": "Collect data from websites with Apify's ready-made scrapers.",
+  "summary": "Find Actors, Apify's ready-made scrapers, in Apify Store, run them in the user's Apify account and read their results. Each run spends the user's Apify usage: a run starts only after the user approves the Actor, what it collects and roughly what it costs.",
+  "can": [
+    "Find a scraper in Apify Store for the job, and read what it costs",
+    "Collect data from websites, maps and reviews, and go through the results with you",
+    "Start a run that spends your Apify usage, only after you approve it"
+  ],
+  "mcp": {
+    "url": "https://mcp.apify.com"
+  },
+  "site": "https://apify.com/"
+}

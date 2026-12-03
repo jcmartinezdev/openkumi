@@ -1,0 +1,17 @@
+{
+  "name": "Fastmail",
+  "categories": ["Productivity", "Everyday"],
+  "tagline": "Read and answer your Fastmail, check your calendar and find contacts.",
+  "summary": "Search and read the user's Fastmail mail, calendars and contacts, draft replies, sort mail into folders, and update contacts and events, as far as the access the user gave on Fastmail's page allows. Mail is sent, anything deleted, and events with other people or on shared calendars changed, only after the user approves.",
+  "can": [
+    "Search and read your mail, calendars and contacts",
+    "Draft replies, sort mail into folders, and update contacts and your own events",
+    "Send mail, delete anything, or change a shared calendar, only after you approve it"
+  ],
+  "mcp": {
+    "url": "https://api.fastmail.com/mcp",
+    "botBrowserOnly": true,
+    "loopback": true
+  },
+  "site": "https://www.fastmail.com/"
+}

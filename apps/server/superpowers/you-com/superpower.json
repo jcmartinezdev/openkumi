@@ -1,0 +1,15 @@
+{
+  "name": "You.com",
+  "categories": ["Work", "Everyday"],
+  "tagline": "Search the web with You.com, and read pages and PDFs as plain text.",
+  "summary": "Search the web through the user's You.com account, for current results narrowed by date, site, language or country, and read a web page or PDF as text. Each search or page read is paid from the user's You.com credit, and a job of more than 50 calls waits for the user's approval. It only reads.",
+  "can": [
+    "Search the web for current results, narrowed by date, site, language or country",
+    "Read a web page or PDF as text, when the bot cannot read it well by itself",
+    "Spend your You.com credit: about half a US cent a search"
+  ],
+  "mcp": {
+    "url": "https://api.you.com/mcp"
+  },
+  "site": "https://you.com/"
+}

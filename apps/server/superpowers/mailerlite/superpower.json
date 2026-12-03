@@ -1,0 +1,15 @@
+{
+  "name": "MailerLite",
+  "categories": ["Marketing"],
+  "tagline": "See how your email campaigns and automations do, and draft new ones.",
+  "summary": "Read the user's MailerLite: subscribers, groups, segments, forms, campaigns, automations and how they did, and draft campaigns and automations that stay off. A campaign is scheduled or sent, an automation switched on or a running one changed, subscribers added, removed or imported, and anything deleted, only after the user approves.",
+  "can": [
+    "See how your campaigns and automations do, and who is in each group",
+    "Draft campaigns and automations for you to check, left off",
+    "Schedule a campaign, change subscribers or delete anything, only after you approve it"
+  ],
+  "mcp": {
+    "url": "https://mcp.mailerlite.com/mcp"
+  },
+  "site": "https://www.mailerlite.com/"
+}

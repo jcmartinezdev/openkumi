@@ -1,0 +1,15 @@
+{
+  "name": "Craft",
+  "categories": ["Productivity", "Everyday"],
+  "tagline": "Search, read and write in your Craft documents, daily notes and tasks.",
+  "summary": "Search and read the documents, daily notes, tasks and collections in the Craft space the user chose, and add to them: notes, tasks and new documents. Text the user wrote is changed, and documents or tasks deleted, only after the user approves.",
+  "can": [
+    "Search and read your documents, daily notes and tasks",
+    "Write in your daily notes, add tasks and make new documents",
+    "Change what you wrote, or delete a document or task, only after you approve it"
+  ],
+  "mcp": {
+    "url": "https://mcp.craft.do/my/mcp"
+  },
+  "site": "https://www.craft.do/"
+}

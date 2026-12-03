@@ -1,0 +1,17 @@
+{
+  "name": "Semrush",
+  "categories": ["Marketing"],
+  "tagline": "Look up keywords, competitors, backlinks and traffic with Semrush data.",
+  "summary": "Look up Semrush data for the user: keyword volumes and difficulty, a site's organic and paid search results, its competitors and backlinks, their Semrush projects and, with a Trends plan, traffic and market figures. It only reads, but every report uses API units from the user's Semrush plan, so reports are kept few and small.",
+  "can": [
+    "Find keywords, with their volume, difficulty and who ranks for them",
+    "Compare a site with its competitors: rankings, ads and backlinks",
+    "Read your Semrush projects, such as position tracking and site audits"
+  ],
+  "mcp": {
+    "url": "https://mcp.semrush.com/v2/mcp",
+    "botBrowserOnly": true,
+    "loopback": true
+  },
+  "site": "https://www.semrush.com/"
+}

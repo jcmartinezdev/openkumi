@@ -1,0 +1,15 @@
+{
+  "name": "Trello",
+  "categories": ["Productivity", "Work"],
+  "tagline": "Find, add and move cards on your Trello boards.",
+  "summary": "Search and read the user's Trello boards, lists, cards, checklists and comments, their Inbox and their Planner, and add cards, checklists, comments and web links. Cards and lists are moved, changed or archived, boards made, and people added to cards, only after the user approves. Nothing can be deleted for good.",
+  "can": [
+    "Search your boards and read cards, checklists, comments and your Planner",
+    "Add cards, checklists, comments and web links, and add to your Inbox",
+    "Move, change or archive cards and lists, only after you approve it"
+  ],
+  "mcp": {
+    "url": "https://mcp.trello.com/v1"
+  },
+  "site": "https://trello.com/"
+}

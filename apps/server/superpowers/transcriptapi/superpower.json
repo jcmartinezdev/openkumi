@@ -1,0 +1,15 @@
+{
+  "name": "TranscriptAPI",
+  "categories": ["Everyday", "Work"],
+  "tagline": "Read what is said in YouTube videos, and search YouTube and its channels.",
+  "summary": "Get the transcripts of YouTube videos, with the time of each line, and search YouTube, channels and playlists, through the user's TranscriptAPI account. Most calls spend one of the user's TranscriptAPI credits, and a job of more than 20 credits waits for the user's approval. It only reads.",
+  "can": [
+    "Read what is said in a YouTube video, with the time of each line",
+    "Search YouTube, and list a channel's or a playlist's videos",
+    "Spend your TranscriptAPI credits: one for most calls, none for a video's basic details"
+  ],
+  "mcp": {
+    "url": "https://transcriptapi.com/mcp"
+  },
+  "site": "https://transcriptapi.com/"
+}

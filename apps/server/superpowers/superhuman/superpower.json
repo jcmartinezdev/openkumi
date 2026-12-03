@@ -1,0 +1,15 @@
+{
+  "name": "Superhuman Mail",
+  "categories": ["Productivity", "Work"],
+  "tagline": "Search, draft and sort your mail and calendar through Superhuman Mail.",
+  "summary": "Work in the user's Superhuman Mail, across the Gmail and Outlook accounts they added to it: search mail and calendar, read threads, write drafts in their voice, set reminders, label, star and mark threads done or read, and find meeting times. Mail is sent, threads trashed, shared or commented on, and events with other people made or changed, only after the user approves.",
+  "can": [
+    "Search and read your mail and calendar, across the accounts in your Superhuman Mail",
+    "Write drafts in your voice, set reminders, and mark mail done, read or starred",
+    "Send mail, share a thread or invite people to a meeting, only after you approve it"
+  ],
+  "mcp": {
+    "url": "https://mcp.mail.superhuman.com/mcp"
+  },
+  "site": "https://superhuman.com/products/mail/mcp"
+}

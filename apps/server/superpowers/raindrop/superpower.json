@@ -1,0 +1,17 @@
+{
+  "name": "Raindrop.io",
+  "categories": ["Productivity", "Everyday"],
+  "tagline": "Find, save and tidy your bookmarks and highlights in Raindrop.io.",
+  "summary": "Search and read the user's Raindrop.io bookmarks, collections, tags and highlights, including the text Raindrop.io kept of a saved page, and save new bookmarks and highlights. Bookmarks are moved, retagged or deleted, and collections or tags changed, only after the user approves.",
+  "can": [
+    "Search your bookmarks, collections, tags and highlights, and read what a saved page says",
+    "Save new bookmarks and highlights, and suggest where loose bookmarks belong",
+    "Move, retag or delete bookmarks, or change collections and tags, only after you approve it"
+  ],
+  "mcp": {
+    "url": "https://api.raindrop.io/rest/v2/ai/mcp",
+    "botBrowserOnly": true,
+    "loopback": true
+  },
+  "site": "https://raindrop.io/"
+}

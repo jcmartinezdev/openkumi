@@ -1,0 +1,15 @@
+{
+  "name": "Higgsfield",
+  "categories": ["Creative", "Marketing"],
+  "tagline": "Make images, videos and voiceovers with Higgsfield's models, on your credits.",
+  "summary": "Generate images, videos and audio in the user's Higgsfield account with its models and ready-made workflows, upscale pictures and clips or remove their backgrounds, use the user's Soul characters, check the credit balance and find past work. Every generation spends credits, also on unlimited plans: only what the user asked for is made, and anything costly only after the user approves its cost.",
+  "can": [
+    "Make images, videos and voiceovers, and upscale pictures and clips or remove backgrounds",
+    "Check your credits and find what you made before",
+    "Spend credits on anything costly, only after you approve the cost"
+  ],
+  "mcp": {
+    "url": "https://mcp.higgsfield.ai/mcp"
+  },
+  "site": "https://higgsfield.ai/"
+}

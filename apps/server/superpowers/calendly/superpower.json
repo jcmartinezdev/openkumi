@@ -1,0 +1,15 @@
+{
+  "name": "Calendly",
+  "categories": ["Work", "Productivity"],
+  "tagline": "Find free times, make booking links and keep track of your Calendly meetings.",
+  "summary": "Work in the user's Calendly: event types, availability and busy times, scheduled meetings and their invitees, one-time booking links, routing forms, and the recaps and transcripts Calendly's Notetaker made of recorded meetings. Meetings are booked or cancelled, and availability, event types or the organisation changed, only after the user approves.",
+  "can": [
+    "See your meetings, who booked them, and when you are free",
+    "Make one-time booking links, and read recaps of your recorded meetings",
+    "Book or cancel a meeting, or change your availability, only after you approve it"
+  ],
+  "mcp": {
+    "url": "https://mcp.calendly.com"
+  },
+  "site": "https://calendly.com/"
+}

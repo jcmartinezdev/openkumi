@@ -1,0 +1,17 @@
+{
+  "name": "Cloudflare",
+  "categories": ["Work"],
+  "tagline": "Ask about your Cloudflare account: Workers, DNS, storage, logs and traffic.",
+  "summary": "Look into the user's Cloudflare accounts through the whole Cloudflare API, by writing short pieces of code that Cloudflare runs: Workers and Pages, their logs, DNS records, R2, D1 and KV, security settings and traffic analytics; and search Cloudflare's docs. Deploying, changing DNS or settings, deleting anything and spending money only after the user approves.",
+  "can": [
+    "Look up your Workers, Pages, DNS records, storage and settings",
+    "Read Workers logs and traffic figures, and search Cloudflare's docs",
+    "Deploy, change DNS or settings, or delete anything, only after you approve it"
+  ],
+  "mcp": {
+    "url": "https://mcp.cloudflare.com/mcp",
+    "botBrowserOnly": true,
+    "loopback": true
+  },
+  "site": "https://www.cloudflare.com/"
+}
