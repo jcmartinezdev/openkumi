@@ -26,27 +26,36 @@ function Avatar({ who, size = 32, theme }: { who: string; size?: number; theme: 
   )
 }
 
-/** Whether a mail's text likely runs past the lines an answered card shows of it. */
-const runsLong = (body: string) => body.split('\n').reduce((lines, paragraph) => lines + Math.max(1, Math.ceil(paragraph.length / 40)), 0) > MAIL_LINES
+/** Whether a mail's text likely runs past the lines an answered card shows of it: a guess on the short side, so a mail cut off can always be opened. Larger text fits fewer letters on a line. */
+const runsLong = (body: string, scale: number) => body.split('\n').reduce((lines, paragraph) => lines + Math.max(1, Math.ceil((paragraph.length * scale) / 34)), 0) > MAIL_LINES
 
 /** A mail as it would go, or went: who it is to, the subject, and as much of the text as `text` says. */
 function MailView({ card, text = 'all', theme, scale }: { card: Extract<ApprovalCard, { kind: 'mail' }>; text?: 'all' | 'start' | 'none'; theme: Theme; scale: number }) {
-  const [first, ...others] = card.to
-  const to = person(first ?? '')
-  const copies = [...card.cc.map((c) => `Cc ${c}`), ...card.bcc.map((c) => `Bcc ${c}`)]
+  // Everyone it goes to is listed in full: where a mail goes is what the owner checks.
+  const people = (label: string, list: string[]) => (
+    <Text selectable style={{ color: theme.text, fontSize: 14 * scale, lineHeight: 19 * scale }}>
+      <Text style={{ color: theme.faint }}>{label} </Text>
+      {list.map((who, i) => {
+        const { name, address } = person(who)
+        return (
+          <Text key={i}>
+            {i > 0 && ', '}
+            <Text style={{ fontWeight: '600' }}>{name || address}</Text>
+            {!!name && <Text style={{ color: theme.faint, fontSize: 12.5 * scale }}> {address}</Text>}
+          </Text>
+        )
+      })}
+    </Text>
+  )
   return (
     <View>
       <View style={styles.mailHead}>
-        <Avatar who={first ?? '?'} theme={theme} />
+        <Avatar who={card.to[0] ?? '?'} theme={theme} />
         <View style={{ flex: 1, gap: 1 }}>
-          <Text style={{ color: theme.text, fontSize: 14 * scale, lineHeight: 19 * scale }} numberOfLines={2}>
-            <Text style={{ color: theme.faint }}>To </Text>
-            <Text style={{ fontWeight: '600' }}>{to.name || to.address}</Text>
-            {!!to.name && <Text style={{ color: theme.faint, fontSize: 12.5 * scale }}> {to.address}</Text>}
-            {others.length > 0 && <Text style={{ color: theme.faint, fontSize: 12.5 * scale }}> and {others.length} more</Text>}
-          </Text>
-          {copies.length > 0 && <Text style={{ color: theme.faint, fontSize: 12.5 * scale }} numberOfLines={2}>{copies.join(' · ')}</Text>}
-          <Text style={{ color: theme.faint, fontSize: 12.5 * scale }} numberOfLines={1}>From {card.from}</Text>
+          {people('To', card.to)}
+          {card.cc.length > 0 && people('Cc', card.cc)}
+          {card.bcc.length > 0 && people('Bcc', card.bcc)}
+          <Text style={{ color: theme.faint, fontSize: 12.5 * scale }}>From {card.from}</Text>
         </View>
       </View>
       <Text selectable style={[styles.subject, { color: theme.text, fontSize: 15 * scale, lineHeight: 20 * scale, paddingBottom: text === 'none' ? 12 : 0 }]}>{card.subject || '(no subject)'}</Text>
@@ -78,6 +87,8 @@ function EventView({ card, answer, theme, scale }: { card: Extract<ApprovalCard,
   const colour = calendarColour(card)
   const details = (event.details ?? []).map(detailKind)
   const plain = { color: theme.muted, fontSize: 13.5 * scale, lineHeight: 19 * scale }
+  // What it had before it changes: struck out, above what it will have.
+  const struck = { color: theme.faint, textDecorationLine: 'line-through' as const }
   return (
     <View style={styles.event}>
       <View style={[styles.tile, { borderColor: theme.border, backgroundColor: theme.bg, opacity: gone ? 0.55 : 1 }]}>
@@ -92,27 +103,39 @@ function EventView({ card, answer, theme, scale }: { card: Extract<ApprovalCard,
         )}
       </View>
       <View style={{ flex: 1, gap: 5 }}>
+        {was.title !== undefined && <Text style={[plain, struck]}>{was.title || '(no title)'}</Text>}
         <Text selectable style={{ color: theme.text, fontSize: 15 * scale, lineHeight: 20 * scale, fontWeight: '600', textDecorationLine: gone ? 'line-through' : 'none' }}>{event.title}</Text>
         <EventRow glyph="clock" theme={theme} scale={scale}>
-          {was && <Text style={[plain, { color: theme.faint, textDecorationLine: 'line-through' }]}>{was.when}</Text>}
+          {!!was.when && <Text style={[plain, struck]}>{was.when}</Text>}
           <Text style={[plain, { color: theme.text, fontWeight: '500' }]}>{event.when}</Text>
         </EventRow>
-        {!!event.where && <EventRow glyph="pin" theme={theme} scale={scale}>{event.where}</EventRow>}
-        {!!event.people?.length && (
+        {!!(event.where || was.where) && (
+          <EventRow glyph="pin" theme={theme} scale={scale}>
+            {!!was.where && <Text style={[plain, struck]}>{was.where}</Text>}
+            {!!event.where && <Text style={plain}>{event.where}</Text>}
+          </EventRow>
+        )}
+        {!!(event.people?.length || was.people.length) && (
           <EventRow glyph="people" theme={theme} scale={scale}>
             <View style={styles.people}>
-              {event.people.map((who) => {
+              {[...(event.people ?? []), ...was.people].map((who, i) => {
                 const { name, address } = person(who)
+                const off = i >= (event.people?.length ?? 0)
                 return (
-                  <View key={who} style={[styles.chip, { backgroundColor: theme.bubble }]}>
+                  <View key={i} accessibilityLabel={off ? `${name || address}, taken off` : undefined} style={[styles.chip, { backgroundColor: theme.bubble, opacity: off ? 0.6 : 1 }]}>
                     <Avatar who={who} size={20} theme={theme} />
-                    <Text style={{ color: theme.text, fontSize: 13 * scale, flexShrink: 1 }} numberOfLines={1}>{name || address}</Text>
+                    <Text style={{ color: off ? theme.faint : theme.text, fontSize: 13 * scale, flexShrink: 1, textDecorationLine: off ? 'line-through' : 'none' }} numberOfLines={1}>{name || address}</Text>
                   </View>
                 )
               })}
             </View>
           </EventRow>
         )}
+        {was.details.map((line, i) => (
+          <EventRow key={`was${i}`} glyph="x" theme={theme} scale={scale}>
+            <Text style={[plain, struck]}>{line}</Text>
+          </EventRow>
+        ))}
         {details.map(({ kind, text }, i) =>
           kind === 'notes' ? (
             <Text key={i} selectable style={[styles.notes, { backgroundColor: theme.bubble, color: theme.muted, fontSize: 13 * scale, lineHeight: 18 * scale }]}>{text}</Text>
@@ -326,11 +349,12 @@ export function Answered({ said, at, theme, scale }: { said: AnswerSaid; at: num
         </View>
         <Text style={{ color: theme.faint, fontSize: 12, fontVariant: ['tabular-nums'] }}>{shortWhen(at)}</Text>
       </View>
-      {card.kind === 'call' && <Text style={{ paddingHorizontal: 14, paddingTop: 10, paddingBottom: card.lines.length || card.mails?.length ? 0 : 12, color: theme.text, fontSize: 14 * scale, fontWeight: '600' }}>{said.what}</Text>}
+      {/* What it was, in a line, where the card does not say it all: an answer to an invitation, one time of a series. */}
+      {card.kind !== 'mail' && <Text style={{ paddingHorizontal: 14, paddingTop: 10, paddingBottom: card.kind === 'call' && !card.lines.length && !card.mails?.length ? 12 : 0, color: theme.text, fontSize: 14 * scale, fontWeight: '600' }}>{said.what}</Text>}
       <View style={{ opacity: said.answer === 'declined' ? 0.62 : 1 }}>
         {mail ? <MailView card={mail} text={folded ? 'none' : 'start'} theme={theme} scale={scale} /> : <ActionView card={card} answer={said.answer} theme={theme} scale={scale} />}
       </View>
-      {mail && (folded || runsLong(mail.body)) && (
+      {mail && (folded || runsLong(mail.body, scale)) && (
         <Pressable accessibilityRole="button" hitSlop={6} style={styles.more} onPress={() => setReading(true)}>
           <Text style={{ color: theme.muted, fontSize: 13.5 * scale, fontWeight: '500' }}>{folded ? 'Show the mail' : 'Show the whole mail'}</Text>
           <Glyph name="chevron" size={12} color={theme.muted} />

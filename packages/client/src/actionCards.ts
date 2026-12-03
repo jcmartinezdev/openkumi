@@ -49,14 +49,31 @@ export function calendarColour(card: Pick<Extract<ApprovalCard, { kind: 'event' 
   return card.color && /^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(card.color) ? card.color : `hsl(${hueOf(card.calendar)}, 68%, 48%)`
 }
 
-/** An event as it is drawn: as it will be, and as it was when it moves; gone, when it is deleted. */
-export function eventShown(card: Extract<ApprovalCard, { kind: 'event' }>, answer?: ApprovalAnswer): { event: EventCard; was?: EventCard; gone: boolean } | null {
+/** What an event, changed, no longer has: its old title, time and place where they differ, and the people and lines it loses. */
+export interface EventChanges {
+  title?: string
+  when?: string
+  where?: string
+  people: string[]
+  details: string[]
+}
+
+/** An event as it is drawn: as it will be, with what it changes from; gone, when it is deleted. */
+export function eventShown(card: Extract<ApprovalCard, { kind: 'event' }>, answer?: ApprovalAnswer): { event: EventCard; was: EventChanges; gone: boolean } | null {
   const event = card.after ?? card.before
   if (!event) return null
   // A delete is drawn struck out while it waits and once done; one said no to left the event as it was.
   const gone = !card.after && answer !== 'declined' && answer !== 'failed'
-  // Moved or changed: what it was is shown only where it differs.
-  const was = card.before && card.after && card.before.when !== card.after.when ? card.before : undefined
+  const before = card.before && card.after ? card.before : undefined
+  const kept = new Set((event.people ?? []).map((p) => person(p).address.toLowerCase()))
+  const lines = new Set(event.details ?? [])
+  const was: EventChanges = {
+    ...(before && before.title !== event.title ? { title: before.title } : {}),
+    ...(before && before.when !== event.when ? { when: before.when } : {}),
+    ...(before?.where && before.where !== event.where ? { where: before.where } : {}),
+    people: (before?.people ?? []).filter((p) => !kept.has(person(p).address.toLowerCase())),
+    details: (before?.details ?? []).filter((d) => !lines.has(d)),
+  }
   return { event, was, gone }
 }
 

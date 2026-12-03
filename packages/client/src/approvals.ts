@@ -5,7 +5,7 @@
 // which the conversation shows as the card was answered (Said.approval).
 import { useEffect, useRef, useState } from 'react'
 import type { Allowance, Approval, ApprovalAnswer, MailFound, MailServerAt, MailServersAt, PowerSettings, PowerSettingsView, Said, ServiceQuestion, Thread } from '@openkumi/shared'
-import { api, useStore } from './store'
+import { ApiError, api, useStore } from './store'
 
 const NONE: Approval[] = []
 
@@ -54,7 +54,11 @@ export function usePowerIcon(power: string | undefined): string {
       asking.get(power) ??
       api<{ icon?: string }>('GET', `/api/superpowers/${encodeURIComponent(power)}/icon`)
         // A server from before it gave icons alone, or a superpower no longer there: drawn with its first letter.
-        .then((answer) => void icons.set(power, typeof answer.icon === 'string' ? answer.icon : ''), () => void icons.set(power, ''))
+        // Anything else (the connection dropped) is asked again the next time a card shows it.
+        .then(
+          (answer) => void icons.set(power, typeof answer.icon === 'string' ? answer.icon : ''),
+          (e: unknown) => void (e instanceof ApiError && e.status === 404 && icons.set(power, '')),
+        )
         .finally(() => asking.delete(power))
     asking.set(power, on)
     void on.then(() => current && got((n) => n + 1))

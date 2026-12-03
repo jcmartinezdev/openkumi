@@ -1744,6 +1744,17 @@ test('what a bot asked to do stays in the conversation as it was answered: a mai
     await moved.waitFor()
     assert.equal(await moved.locator('.action-outcome').innerText(), 'Moved')
     assert.match(caldav.files.get('/1/calendars/personal/physio.ics').data, new RegExp(`DTSTART:${dayAfter(2).replace(/-/g, '')}`))
+    assert.match(await moved.locator('.action-what').innerText(), /^Move “Physio” to /, 'with what it was, in a line')
+
+    // Changed without moving: the title and place it had are struck out before the new ones.
+    await tool('mcp__apple-calendar__change_event', { event: '/1/calendars/personal/physio.ics', title: 'Physio (Raum 2)', location: 'Am Markt 2' })
+    await card.locator('.question-text', { hasText: 'Change “Physio”' }).waitFor()
+    assert.equal(await card.locator('.action-event-title s.was').innerText(), 'Physio')
+    assert.match(await card.locator('.action-event-title').innerText(), /Physio \(Raum 2\)$/)
+    assert.deepEqual(await card.locator('.action-event-row s.was').allInnerTexts(), ['Physiotherapie am Markt'], 'its time did not change, so only the place is struck out')
+    await shot(win, 'cards-3b-waiting-change')
+    await card.getByRole('button', { name: 'Change it' }).click()
+    await win.locator('.action-card.allowed', { hasText: 'Physio (Raum 2)' }).waitFor()
 
     // Mails deleted: listed as a mailbox lists them.
     await tool('mcp__icloud-mail__delete_mail', { uids: [11, 12, 13] })

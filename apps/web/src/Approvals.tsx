@@ -69,20 +69,30 @@ export interface MailEdit {
  * text shows: all of it, its first lines, or none (a mail that was not sent, folded).
  */
 function MailView({ card, edit, text = 'all', textRef }: { card: Extract<ApprovalCard, { kind: 'mail' }>; edit?: MailEdit; text?: 'all' | 'start' | 'none'; textRef?: Ref<HTMLDivElement> }) {
-  const [first, ...others] = card.to
-  const to = person(first ?? '')
-  const copies = [...card.cc.map((c) => ['Cc', c]), ...card.bcc.map((c) => ['Bcc', c])]
+  // Everyone it goes to is listed in full: where a mail goes is what the owner checks.
+  const people = (label: string, list: string[]) => (
+    <div className="action-mail-to">
+      <span className="faint">{label}</span>{' '}
+      {list.map((who, i) => {
+        const { name, address } = person(who)
+        return (
+          <span key={i}>
+            {i > 0 && ', '}
+            <b>{name || address}</b>
+            {name && <span className="faint"> {address}</span>}
+          </span>
+        )
+      })}
+    </div>
+  )
   return (
     <div className="action-mail">
       <div className="action-mail-head">
-        <Avatar who={first ?? '?'} />
+        <Avatar who={card.to[0] ?? '?'} />
         <div className="grow">
-          <div className="action-mail-to">
-            <span className="faint">To</span> <b>{to.name || to.address}</b>
-            {to.name && <span className="faint"> {to.address}</span>}
-            {others.length > 0 && <span className="faint" title={others.join(', ')}> and {others.length} more</span>}
-          </div>
-          {copies.length > 0 && <div className="action-mail-from">{copies.map(([label, who]) => `${label} ${who}`).join(' · ')}</div>}
+          {people('To', card.to)}
+          {card.cc.length > 0 && people('Cc', card.cc)}
+          {card.bcc.length > 0 && people('Bcc', card.bcc)}
           <div className="action-mail-from">From {card.from}</div>
         </div>
       </div>
@@ -127,33 +137,35 @@ function EventView({ card, answer }: { card: Extract<ApprovalCard, { kind: 'even
         )}
       </span>
       <div className="action-event-main">
-        <div className="action-event-title">{event.title}</div>
+        <div className="action-event-title">
+          {was.title !== undefined && <Was text={was.title || '(no title)'} />}
+          {event.title}
+        </div>
         <div className="action-event-row">
           <Icon name="clock" size={14} />
           <span>
-            {was && (
-              <>
-                <s>{was.when}</s>
-                <Icon name="arrow" size={13} />
-              </>
-            )}
+            {was.when && <Was text={was.when} />}
             <span className="now">{event.when}</span>
           </span>
         </div>
-        {event.where && (
+        {(event.where || was.where) && (
           <div className="action-event-row">
             <Icon name="pin" size={14} />
-            <span>{event.where}</span>
+            <span>
+              {was.where && <Was text={was.where} />}
+              {event.where}
+            </span>
           </div>
         )}
-        {event.people?.length ? (
+        {event.people?.length || was.people.length ? (
           <div className="action-event-row">
             <Icon name="people" size={14} />
             <span className="action-people">
-              {event.people.map((who) => {
+              {[...(event.people ?? []), ...was.people].map((who, i) => {
                 const { name, address } = person(who)
+                const off = i >= (event.people?.length ?? 0)
                 return (
-                  <span key={who} className="action-person">
+                  <span key={i} className={`action-person${off ? ' off' : ''}`} title={off ? 'Taken off' : undefined}>
                     <Avatar who={who} small />
                     {name || address}
                     {name && <small>{address}</small>}
@@ -163,6 +175,12 @@ function EventView({ card, answer }: { card: Extract<ApprovalCard, { kind: 'even
             </span>
           </div>
         ) : null}
+        {was.details.map((line, i) => (
+          <div key={`was${i}`} className="action-event-row off">
+            <Icon name="x" size={14} />
+            <s>{line}</s>
+          </div>
+        ))}
         {details.map(({ kind, text }, i) =>
           kind === 'notes' ? (
             <div key={i} className="action-notes">{text}</div>
@@ -181,6 +199,14 @@ function EventView({ card, answer }: { card: Extract<ApprovalCard, { kind: 'even
     </div>
   )
 }
+
+/** What an event had before it changes, struck out, before what it will have. */
+const Was = ({ text }: { text: string }) => (
+  <>
+    <s className="was">{text}</s>
+    <Icon name="arrow" size={13} />
+  </>
+)
 
 /** Mails something is done to, as a mailbox lists them; or, for anything else, what the tool was called with. */
 function CallView({ card }: { card: Extract<ApprovalCard, { kind: 'call' }> }) {
@@ -363,7 +389,8 @@ export function Answered({ id, at, said }: { id: number; at: number; said: Answe
         </span>
         <span className="action-time" title={new Date(at).toLocaleString()}>{shortWhen(at)}</span>
       </div>
-      {card.kind === 'call' && <div className="action-what">{said.what}</div>}
+      {/* What it was, in a line, where the card does not say it all: an answer to an invitation, one time of a series. */}
+      {card.kind !== 'mail' && <div className="action-what">{said.what}</div>}
       <div className="action-body">
         {mail ? <MailView card={mail} text={folded && !open ? 'none' : open ? 'all' : 'start'} textRef={text} /> : <ActionView card={card} answer={said.answer} />}
       </div>

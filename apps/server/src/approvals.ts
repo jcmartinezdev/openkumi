@@ -19,6 +19,7 @@ import crypto from 'node:crypto'
 import type { Allowance, AnswerSaid, Approval, ApprovalAnswer, ApprovalCard, Flag, ServiceQuestion, Thread } from '@openkumi/shared'
 import * as accounts from './accounts.ts'
 import * as agent from './agent.ts'
+import { fingerprint } from './cardKey.ts'
 import { getBot } from './bots.ts'
 import * as db from './db.ts'
 import { actionsOf, allowanceOf, enabledSuperpowers, powerSettings, superpowerName } from './superpowers.ts'
@@ -209,7 +210,6 @@ const newId = () => `ap_${crypto.randomBytes(6).toString('base64url')}`
  * they are shown of it (its card). Done later, both have to come out the same: they said yes to
  * what they saw.
  */
-const fingerprint = (key: string, card: unknown) => crypto.createHash('sha256').update(key).update('\n').update(JSON.stringify(card)).digest('base64url')
 
 /** As much of a text as is shown beside a bot's name. */
 const inALine = (text: string) => (text.length > 80 ? text.slice(0, 79) + '…' : text)

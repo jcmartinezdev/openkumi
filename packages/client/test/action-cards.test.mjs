@@ -41,8 +41,13 @@ test('an event shows its day on a tile, and what it was only when that changes',
   assert.equal(cards.dayTile(undefined), null)
   const before = { title: 'Physio', when: 'Thu 4 Dec · 17:30–18:15' }
   const after = { title: 'Physio', when: 'Fri 5 Dec · 09:00–09:45' }
-  assert.deepEqual(cards.eventShown({ kind: 'event', calendar: 'Home', before, after }), { event: after, was: before, gone: false })
-  assert.equal(cards.eventShown({ kind: 'event', calendar: 'Home', before, after: { ...before, title: 'Physio (new room)' } }).was, undefined, 'a change that keeps the time shows no time struck out')
+  const none = { people: [], details: [] }
+  assert.deepEqual(cards.eventShown({ kind: 'event', calendar: 'Home', before, after }), { event: after, was: { ...none, when: before.when }, gone: false })
+  assert.deepEqual(cards.eventShown({ kind: 'event', calendar: 'Home', before, after: { ...before, title: 'Physio (new room)' } }).was, { ...none, title: 'Physio' }, 'a change that keeps the time shows the old title, and no time struck out')
+  const invited = { ...before, where: 'Am Markt 1', people: ['Anna <anna@example.com>', 'Ben <ben@example.com>'], details: ['Notes: Bring the plan', 'Alerts: 15 min before'] }
+  const fewer = { ...invited, where: 'Am Markt 2', people: ['ANNA <Anna@example.com>'], details: ['Alerts: 15 min before'] }
+  assert.deepEqual(cards.eventShown({ kind: 'event', calendar: 'Home', before: invited, after: fewer }).was, { people: ['Ben <ben@example.com>'], details: ['Notes: Bring the plan'], where: 'Am Markt 1' }, 'who is taken off, and what goes, is shown')
+  assert.deepEqual(cards.eventShown({ kind: 'event', calendar: 'Home', after }).was, none, 'a new event changes nothing')
   assert.equal(cards.eventShown({ kind: 'event', calendar: 'Home', before }).gone, true, 'a delete, waiting')
   assert.equal(cards.eventShown({ kind: 'event', calendar: 'Home', before }, 'allowed').gone, true, 'a delete, done')
   assert.equal(cards.eventShown({ kind: 'event', calendar: 'Home', before }, 'declined').gone, false, 'a delete said no to left it as it was')

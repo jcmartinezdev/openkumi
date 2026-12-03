@@ -816,8 +816,10 @@ textarea.action-mail-text.edit { display: block; width: 100%; border: none; bord
 .action-event-title { font-weight: 600; font-size: 14.5px; line-height: 1.3; overflow-wrap: anywhere; }
 .action-event-row { display: flex; gap: 8px; align-items: flex-start; min-width: 0; font-size: 13px; color: var(--muted); line-height: 1.45; overflow-wrap: anywhere; }
 .action-event-row > .ic { margin-top: 2px; color: var(--faint); }
-.action-event-row s { color: var(--faint); text-decoration-color: color-mix(in srgb, var(--muted) 70%, transparent); }
-.action-event-row s + .ic { display: inline; vertical-align: -2px; margin: 0 5px; color: var(--faint); }
+.action-event s.was, .action-event-row.off s { color: var(--faint); font-weight: 400; text-decoration-color: color-mix(in srgb, var(--muted) 70%, transparent); }
+.action-event s.was + .ic { display: inline; vertical-align: -2px; margin: 0 5px; color: var(--faint); }
+.action-event-row.off > .ic { color: var(--faint); }
+.action-person.off { color: var(--faint); text-decoration: line-through; opacity: 0.75; }
 .action-event-row .now { color: var(--text); font-weight: 500; }
 .action-people { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
 .action-person { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 26px; padding: 0 10px 0 3px; border-radius: 999px; background: var(--hover); font-size: 12.5px; color: var(--text); white-space: nowrap; }
@@ -849,6 +851,7 @@ textarea.action-mail-text.edit { display: block; width: 100%; border: none; bord
 .action-time { flex: none; font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; }
 .action-what { padding: 10px 14px 0; font-size: 13.5px; font-weight: 600; overflow-wrap: anywhere; }
 .action-what + .action-body:empty { padding-bottom: 12px; }
+.action-what + .action-body > .action-event { padding-top: 10px; }
 .action-card.declined .action-body { opacity: 0.62; }
 .action-card.declined .action-head .action-app { filter: grayscale(1); opacity: 0.6; }
 button.action-more { height: 24px; margin: 2px 14px 10px; padding: 0; border: none; font-size: 12.5px; font-weight: 500; color: var(--muted); gap: 4px; }
