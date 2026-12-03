@@ -621,6 +621,25 @@ export function scrub(botId: string, text: string): string {
   return text ? taker(readable(botId))(text) : text
 }
 
+/**
+ * Whether a file of a bot's holds one of its secrets, in its name or in what is in it, for it not
+ * to be shared where others read it (a channel). Text is read as UTF-8 and as UTF-16 and taken
+ * apart as `scrub` would; in other bytes, where a few characters turn up by chance, only a secret
+ * of eight characters or more counts.
+ */
+export function inFile(botId: string, name: string, data: Buffer): boolean {
+  const values = readable(botId)
+  if (!values.length) return false
+  const all = taker(values)
+  if (all(name) !== name) return true
+  // Text in UTF-16 has nothing but its marker to tell it from other bytes with zeros in them.
+  const utf16 = (data[0] === 0xff && data[1] === 0xfe) || (data[0] === 0xfe && data[1] === 0xff)
+  const binary = !utf16 && data.subarray(0, 8000).includes(0)
+  const take = binary ? taker(values.filter((v) => v.value.length >= 8)) : all
+  for (const text of [data.toString('utf8'), data.toString('utf16le'), ...(data[0] === 0xfe ? [Buffer.from(data).swap16().toString('utf16le')] : [])]) if (take(text) !== text) return true
+  return false
+}
+
 /** Whether a bot has any secret at all. */
 export function any(botId: string): boolean {
   try {

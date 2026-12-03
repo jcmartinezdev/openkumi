@@ -80,13 +80,27 @@ const refuse = (status: number, message: string): never => {
   throw new ChannelError(status, message)
 }
 
+/** The format a channel's database says it is kept in, read before anything is written to it; 0 when it says none yet. */
+export function formatOf(db: DatabaseSync): number {
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'about'").get()) return 0
+  return Number((db.prepare("SELECT value FROM about WHERE key = 'format'").get() as { value: string } | undefined)?.value ?? 0)
+}
+
 function connect(id: string): DatabaseSync {
   const db = new DatabaseSync(dbFile(id))
-  // Set first: the other settings, and making the tables, may have to wait for another server.
-  db.exec('PRAGMA busy_timeout = 5000')
-  db.exec('PRAGMA journal_mode = WAL')
-  db.exec(SCHEMA)
-  return db
+  try {
+    // Set first: the other settings, and making the tables, may have to wait for another server.
+    db.exec('PRAGMA busy_timeout = 5000')
+    // A newer version keeps it in a way this one would misread: nothing is written to it.
+    const format = formatOf(db)
+    if (format > FORMAT) throw new Error(`it was written by a newer version of OpenKumi (format ${format})`)
+    db.exec('PRAGMA journal_mode = WAL')
+    db.exec(SCHEMA)
+    return db
+  } catch (e) {
+    db.close()
+    throw e
+  }
 }
 
 /** Runs `fn` as one change, taking the database's write lock first so that two servers never interleave. */
@@ -120,8 +134,6 @@ function hold(id: string): Held | null {
   let db: DatabaseSync | undefined
   try {
     db = connect(id)
-    const format = Number((db.prepare("SELECT value FROM about WHERE key = 'format'").get() as { value: string } | undefined)?.value ?? FORMAT)
-    if (format > FORMAT) throw new Error(`it was written by a newer version of OpenKumi (format ${format})`)
     const h: Held = { db, version: versionOf(db), seen: newest(db), listed: '' }
     held.set(id, h)
     unreadable.delete(id)
@@ -246,7 +258,7 @@ function summaryOf(id: string, h: Held): Channel | null {
     mentioned: naming.length > 0,
     mention: naming.length ? short(naming.at(-1)) : null,
     files: joined ? countFiles(id) : 0,
-    filesRev: Number(about.files_rev ?? 0),
+    filesRev: joined ? Number(about.files_rev ?? 0) : 0,
   }
 }
 
@@ -782,26 +794,47 @@ const STALE_LOCK = 2 * 60_000
  */
 async function withFilesLock<T>(id: string, fn: () => Promise<T>): Promise<T> {
   const lock = path.join(folderOf(id), 'files.lock')
+  // What this server wrote into it: only a lock that still says so is its own to keep alive and take away.
+  const token = `${process.pid} ${crypto.randomBytes(8).toString('hex')}\n`
+  const mine = () => {
+    try {
+      return fs.readFileSync(lock, 'utf8') === token
+    } catch {
+      return false
+    }
+  }
   const deadline = Date.now() + 60_000
   for (;;) {
     try {
-      fs.writeFileSync(lock, `${process.pid} ${Date.now()}\n`, { flag: 'wx' })
+      fs.writeFileSync(lock, token, { flag: 'wx' })
       break
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e
       try {
-        if (Date.now() - fs.statSync(lock).mtimeMs > STALE_LOCK) fs.rmSync(lock, { force: true })
+        // Left by a server that stopped: it is taken over by renaming it away first, so two that see it at once cannot both take it.
+        if (Date.now() - fs.statSync(lock).mtimeMs > STALE_LOCK) {
+          const away = `${lock}.${crypto.randomBytes(6).toString('hex')}`
+          fs.renameSync(lock, away)
+          fs.rmSync(away, { force: true })
+        }
       } catch {
-        // Gone already.
+        // Gone already, or another took it over.
       }
       if (Date.now() > deadline) refuse(503, 'The channel’s files are busy. Try again in a moment.')
       await new Promise((r) => setTimeout(r, 40 + Math.random() * 60))
     }
   }
+  // Kept fresh while the work goes on, however long, so it is never taken for one left behind.
+  const alive = setInterval(() => {
+    if (mine()) fs.utimesSync(lock, new Date(), new Date())
+  }, STALE_LOCK / 4)
   try {
+    // Holding it, this server is the only one using the history: a lock git left when a server stopped part-way is gone too.
+    fs.rmSync(path.join(historyDir(id), 'index.lock'), { force: true })
     return await fn()
   } finally {
-    fs.rmSync(lock, { force: true })
+    clearInterval(alive)
+    if (mine()) fs.rmSync(lock, { force: true })
   }
 }
 
@@ -818,10 +851,13 @@ async function historyReady(id: string): Promise<boolean> {
 
 /** A free path beside `rel` for a file that cannot be put over the one there: "week-50 (2).md". */
 function freePath(id: string, rel: string): string {
-  const ext = path.extname(rel)
-  const base = rel.slice(0, rel.length - ext.length)
+  const folder = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/') + 1) : ''
+  const name = rel.slice(folder.length)
+  const ext = path.extname(name).slice(0, 20)
+  // The number goes in front of the ending, the name cut short where it would make it too long.
+  const base = name.slice(0, name.length - path.extname(name).length).slice(0, 100)
   for (let n = 2; ; n++) {
-    const candidate = `${base} (${n})${ext}`
+    const candidate = relPath(`${folder}${base} (${n})${ext}`)
     if (!fs.existsSync(path.join(filesDir(id), candidate))) return candidate
   }
 }
@@ -845,8 +881,15 @@ export function addFile(id: string, rel: string, data: Buffer, by: ChannelAuthor
       let abs = inFiles(id, safe)
       if (fs.existsSync(abs) && !fs.lstatSync(abs).isFile()) refuse(409, `${safe} is a folder in the channel’s files.`)
       if (!history && fs.existsSync(abs)) abs = inFiles(id, (safe = freePath(id, safe)))
+      // A copy there from when there was no history is recorded first, so the new one does not take its place unrecorded.
+      if (history && fs.existsSync(abs) && !String(await git(id, ['log', '-n', '1', '--format=%H', '--', safe]).catch(() => '')).trim()) {
+        await git(id, ['add', '--', safe])
+        await git(id, ['commit', '-q', '-m', 'Kept as it was before the history began', '--only', '--', safe]).catch((e) => console.error(`Could not record #${id}’s earlier ${safe}:`, (e as Error).message))
+      }
       fs.mkdirSync(path.dirname(abs), { recursive: true })
       inFiles(id, safe)
+      // Asked again just before the bytes go in, after the waits above: the channel may have been archived, or the sharer taken out, meanwhile.
+      mayWrite(h.db, by)
       // Written beside the files, under a name nobody else has, and put in place at once.
       const staging = path.join(folderOf(id), 'staging')
       fs.mkdirSync(staging, { recursive: true })

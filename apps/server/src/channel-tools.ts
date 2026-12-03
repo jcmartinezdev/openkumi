@@ -49,7 +49,15 @@ export function channelIndex(botId: string): string {
 /** The bot's own channels, as their tools tell it when it names one it is not in. */
 function inChannel(botId: string, given: unknown) {
   const id = named(given)
-  if (!channels.channelsOf(botId).some((c) => c.id === id)) throw new Error(`You are not in a channel called #${id}. Your channels are listed in your instructions; only the user adds you to one.`)
+  let channel: ReturnType<typeof channels.getChannel> | undefined
+  try {
+    channel = channels.getChannel(id)
+  } catch {
+    // Not one of its owner's channels: said below like any other.
+  }
+  if (channel?.me !== 'joined' || !channel.bots.some((b) => b.owner === PERSON && b.id === botId && !b.removedAt)) {
+    throw new Error(`You are not in a channel called #${id}. Your channels are listed in your instructions; only the user adds you to one.`)
+  }
   return id
 }
 
@@ -115,9 +123,8 @@ async function share(id: string, botId: string, given: unknown, note: string): P
     if (stat.size > channels.MAX_FILE) throw new Error(`${target.rel} is too large to share: a file in a channel can be at most ${channels.MAX_FILE / 1_000_000} MB.`)
     const as = typeof f === 'object' && f?.as ? String(f.as) : path.basename(target.rel)
     const data = fs.readFileSync(target.abs)
-    // Everyone in the channel reads it, and its history keeps it for good: a file that holds one of the bot's secrets, or names one, is not shared.
-    const text = data.toString('utf8')
-    if (secrets.scrub(botId, as) !== as || secrets.scrub(botId, text) !== text) throw new Error(`${target.rel} holds one of your secrets, so it is not shared. Share a copy with the secret taken out.`)
+    // Everyone in the channel reads it, and its history keeps it for good: a file that holds one of the bot's secrets, or names one where it goes, is not shared.
+    if (secrets.inFile(botId, `${as} ${channels.relPath(as)}`, data)) throw new Error(`${target.rel} holds one of your secrets, so it is not shared. Share a copy with the secret taken out.`)
     out.push(await channels.botAddFile(id, botId, as, data, note))
   }
   return out
@@ -149,11 +156,16 @@ const postTool: Tool = {
     if (!text && !files.length) throw new Error('Give some text or a file to post.')
     // Files alone, in work asked of it in this channel: they go with the final reply.
     if (!text && holdFiles(ctx.thread, id, files)) return `Shared ${files.map((f) => f.path).join(', ')} in #${channel.name}'s files. They will go with your final reply.`
-    // Files it shared alone before, in this work, go with what it posts now.
-    const message = channels.botPost(id, ctx.bot.id, { text, files: [...takeHeld(ctx.thread, id), ...files].slice(-10), asked: { by: PERSON, via: viaOf(ctx.thread) } })
+    // Files it shared alone before, in this work, go with what it posts now: after its own, so a new version it shares now of one of them is the one named.
+    const all = [...files, ...takeHeld(ctx.thread, id)]
+    const asked = { by: PERSON, via: viaOf(ctx.thread) }
+    const message = channels.botPost(id, ctx.bot.id, { text, files: all.slice(0, MAX_FILES), asked })
+    // More than a message names go in one of their own after it.
+    if (all.length > MAX_FILES) channels.botPost(id, ctx.bot.id, { text: '', files: all.slice(MAX_FILES), asked })
     notePost(ctx.thread, message)
     const note = ctx.thread.kind === 'channel' && ctx.thread.channelId === id ? ' Your final reply will not be posted as well: end with a line for the user.' : ''
-    return `Posted in #${channel.name} (message ${message.id})${files.length ? `, with ${files.map((f) => f.path).join(', ')}` : ''}.${note}`
+    const named = [...new Set(all.map((f) => f.path))]
+    return `Posted in #${channel.name} (message ${message.id})${named.length ? `, with ${named.join(', ')}` : ''}.${note}`
   },
 }
 

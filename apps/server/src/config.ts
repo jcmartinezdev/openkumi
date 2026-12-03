@@ -88,6 +88,37 @@ export function people(): Person[] {
   return said.map(({ name, port, display }) => ({ name, port, ...(typeof display === 'string' && display.trim() ? { display: cleanDisplay(display) } : {}) }))
 }
 
+/**
+ * Runs a change to the list of people under a lock every server and command here takes, so two
+ * changes made at once (a name chosen to be shown by, someone renamed) never undo each other. A
+ * lock older than half a minute was left by one that stopped part-way, and is taken over.
+ */
+export function changingPeople<T>(fn: () => T): T {
+  const lock = `${PEOPLE}.lock`
+  const deadline = Date.now() + 15_000
+  fs.mkdirSync(BASE, { recursive: true })
+  for (;;) {
+    try {
+      fs.writeFileSync(lock, `${process.pid}\n`, { flag: 'wx' })
+      break
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e
+      try {
+        if (Date.now() - fs.statSync(lock).mtimeMs > 30_000) fs.rmSync(lock, { force: true })
+      } catch {
+        // Gone already.
+      }
+      if (Date.now() > deadline) throw new Error('The list of people here is being changed. Try again in a moment.')
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25)
+    }
+  }
+  try {
+    return fn()
+  } finally {
+    fs.rmSync(lock, { force: true })
+  }
+}
+
 /** Written beside it and put in its place in one step, so that nothing ever reads half a list. */
 export function savePeople(list: Person[]) {
   fs.mkdirSync(BASE, { recursive: true })
@@ -287,12 +318,14 @@ export const peopleCards = (): PersonCard[] => {
 /** Sets the name this server's person is shown by; an empty one goes back to their name. Written into the list like any change to it, all at once. */
 export function setDisplay(given: string): PersonCard[] {
   const display = cleanDisplay(String(given ?? ''))
-  const list = people()
-  const me = list.find((p) => p.name === PERSON)
-  if (!me) throw new Error('This server’s person is not on the list of people here.')
-  if (display) me.display = display
-  else delete me.display
-  savePeople(list)
+  changingPeople(() => {
+    const list = people()
+    const me = list.find((p) => p.name === PERSON)
+    if (!me) throw new Error('This server’s person is not on the list of people here.')
+    if (display) me.display = display
+    else delete me.display
+    savePeople(list)
+  })
   return peopleCards()
 }
 /**

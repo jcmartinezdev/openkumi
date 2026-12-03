@@ -86,6 +86,23 @@ export function holdFiles(thread: Thread, channelId: string, files: ChannelFile[
   return true
 }
 
+/** Whether any subagent beneath a thread, however deep, is still at work. */
+function working(thread: Thread): boolean {
+  return db.childrenOf(thread.id).some((child) => agent.isRunning(child.id) || working(child))
+}
+
+/**
+ * A run was stopped while its subagents worked: they are stopped with it and report to nobody, so
+ * nothing wakes it again. Once they have stopped, it is finished here, and its owner gets the record.
+ */
+export function stoppedRun(thread: Thread, tries = 50) {
+  if (thread.kind !== 'channel') return
+  const now = db.getThread(thread.id)
+  if (!now || now.reported) return
+  if ((agent.isRunning(now.id) || working(now)) && tries > 0) return void setTimeout(() => stoppedRun(now, tries - 1), 200)
+  finishChannelRun(now, { stopped: true })
+}
+
 /** The files a run shared alone and has not posted yet, taken out: they go with what it posts now. */
 export function takeHeld(thread: Thread, channelId: string): ChannelFile[] {
   if (thread.kind !== 'channel' || thread.channelId !== channelId) return []
@@ -103,12 +120,14 @@ export function notePost(thread: Thread, message: ChannelMessage) {
  * A run ended: what it came to is posted in the channel, unless it posted there itself already,
  * and its owner gets the record of it in the bot's conversation.
  */
-export function finishChannelRun(thread: Thread) {
+export function finishChannelRun(thread: Thread, { stopped = false } = {}) {
   if (thread.reported || !thread.channelId) return
-  // Its subagents' results wake it again, and what it says then is what it came to: it is not over until they are.
-  if (agent.subagentsOf(thread).some((child) => agent.isRunning(child.id))) return
+  // Its subagents' results wake it again, and what it says then is what it came to: it is not over until they are, theirs too.
+  if (!stopped && working(thread)) return
   db.updateThread(thread.id, { reported: true })
-  const { status, body } = agent.outcome(thread)
+  const outcome = agent.outcome(thread)
+  // Stopped by its owner while it waited: what it said so far is not what it came to.
+  const { status, body } = stopped ? { status: 'stopped' as const, body: '(stopped before producing a result)' } : outcome
   const files = heldFiles.get(thread.id) ?? []
   heldFiles.delete(thread.id)
   const asked = asks.get(thread.id) ?? thread.title

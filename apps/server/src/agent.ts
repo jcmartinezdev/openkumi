@@ -26,7 +26,7 @@ import { superpowerIndex, superpowerNames } from './superpowers.ts'
 import { failed, modelSent, track, whereOf } from './telemetry.ts'
 import { count as countUsage } from './usage.ts'
 import { TIME_ZONE, finishRun, isMain } from './automations.ts'
-import { finishChannelRun } from './channel-runs.ts'
+import { finishChannelRun, stoppedRun } from './channel-runs.ts'
 import { channelIndex, channelName } from './channel-tools.ts'
 import { type ToolEndpoint, openToolEndpoint } from './tool-endpoint.ts'
 import { asRecorded, onACall, runTool, toolsFor } from './tools.ts'
@@ -694,7 +694,9 @@ async function turn(threadId: string, state: Run) {
       // Starting from what was said, it reads those before earlier messages in the transcript, and the rest with the first new one.
       const { notes, last } = session ? reactionNotes(items, Math.min(session.reactedTo ?? upTo, upTo), upTo) : reactionNotes(items)
       // What it posted in a channel since (work its owner asked of it there, done in a run of its own) goes before the first new message: what it posted before that is in the transcript.
-      const postedSince = items.filter((i) => i.data.type === 'posted' && i.id > (session ? upTo : fresh[0].id)).map((i) => postedNote(i.data as Extract<ItemData, { type: 'posted' }>) + '\n\n')
+      const postedFrom = session ? (session.postedTo ?? upTo) : fresh[0].id
+      const postedNow = items.filter((i) => i.data.type === 'posted' && i.id > postedFrom)
+      const postedSince = postedNow.map((i) => postedNote(i.data as Extract<ItemData, { type: 'posted' }>) + '\n\n')
       const before = fresh.map((i, at) => (at === 0 ? postedSince.join('') : '') + (notes.get(i.id) ?? '') + (at === fresh.length - 1 ? last : ''))
       const said = (resumed ? CUT_SHORT : '') + told(fresh.map((i) => i.data), before)
       const input = session ? said : transcript(items.filter((i) => i.id < fresh[0].id)) + said
@@ -744,7 +746,7 @@ async function turn(threadId: string, state: Run) {
         engine.endpoint.close()
         state.engine = undefined
         // Whatever happened, the engine has now been told everything up to here, and what it was given as it worked.
-        if (sessionId) db.setSession(threadId, { provider: provider.id, id: sessionId, upTo: Math.max(seen, ...engine.given), reactedTo: engine.reactedTo })
+        if (sessionId) db.setSession(threadId, { provider: provider.id, id: sessionId, upTo: Math.max(seen, ...engine.given), reactedTo: engine.reactedTo, postedTo: Math.max(postedFrom, ...postedNow.map((i) => i.id)) })
       }
       signal.throwIfAborted()
       if (engine.cut.signal.aborted) {
@@ -993,6 +995,9 @@ export function stop(threadId: string) {
     if (busy(child)) stop(child.id)
   }
   running.get(threadId)?.abort.abort(new Error('Stopped'))
+  // Work asked in a channel that waited for its subagents is woken by nothing now: it is finished once they stop.
+  const thread = db.getThread(threadId)
+  if (thread?.kind === 'channel') stoppedRun(thread)
 }
 
 // ---- subagents

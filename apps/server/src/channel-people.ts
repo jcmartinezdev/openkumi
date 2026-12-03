@@ -7,6 +7,8 @@ import { DatabaseSync } from 'node:sqlite'
 import { CHANNELS } from './config.ts'
 
 const ID = /^[a-z0-9][a-z0-9-]{0,39}$/
+/** The format of a channel's database this version keeps (channels.ts). */
+const FORMAT = 1
 
 function channels(): string[] {
   try {
@@ -22,6 +24,10 @@ function each(fn: (db: DatabaseSync) => void, names = channels(), done: string[]
     const db = new DatabaseSync(path.join(CHANNELS, name, 'channel.db'))
     try {
       db.exec('PRAGMA busy_timeout = 5000')
+      // One kept by a newer version is not written to: it would be misread.
+      if (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'about'").get() && Number((db.prepare("SELECT value FROM about WHERE key = 'format'").get() as { value: string } | undefined)?.value ?? 0) > FORMAT) {
+        throw new Error('it was written by a newer version of OpenKumi')
+      }
       db.exec('BEGIN IMMEDIATE')
       try {
         fn(db)
@@ -91,7 +97,12 @@ export function renamedPerson(from: string, to: string) {
   try {
     each(swap(from, to), channels(), done)
   } catch (e) {
-    each(swap(to, from), done)
+    try {
+      each(swap(to, from), done)
+    } catch (undo) {
+      // What could not be put back is said, and the first error is the one passed on.
+      console.error(`Renaming ${from} to ${to} stopped part-way, and could not be undone in every channel: ${(undo as Error).message}`)
+    }
     throw e
   }
 }

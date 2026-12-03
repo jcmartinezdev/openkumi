@@ -378,6 +378,8 @@ export interface EngineSession {
    * while a message was being given to it as it worked. Missing from older servers, and means `upTo`.
    */
   reactedTo?: number
+  /** How far what it posted in channels (its 'posted' records) has been told to it. Missing before channels, and means `upTo`. */
+  postedTo?: number
 }
 
 export function getSession(threadId: string): EngineSession | null {

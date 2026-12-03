@@ -13,7 +13,7 @@ import fs from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
 import { knownIn, personGone, renamedPerson } from './channel-people.ts'
-import { NAME, PORT, type Person, homeOf, openElsewhere, people, savePeople } from './config.ts'
+import { NAME, PORT, type Person, changingPeople, homeOf, openElsewhere, people, savePeople } from './config.ts'
 
 const WRONG = 'A name is up to 30 small letters, digits and dashes, such as “ana”: it becomes part of a folder’s name.'
 
@@ -58,7 +58,13 @@ export async function addPerson(given: string): Promise<Person> {
   fs.mkdirSync(home, { recursive: true })
   const settings = path.join(home, 'settings.json')
   if (!fs.existsSync(settings)) fs.writeFileSync(settings, JSON.stringify({ lan: true }, null, 2) + '\n')
-  savePeople([...list, person])
+  // The list as it is now: someone may have changed it while the port was looked for.
+  changingPeople(() => {
+    const now = people()
+    if (now.some((p) => p.name === name)) throw new Error(`${name} has bots here already.`)
+    if (now.some((p) => p.port === person.port)) throw new Error('Someone else was given that port meanwhile. Try again.')
+    savePeople([...now, person])
+  })
   return person
 }
 
@@ -74,13 +80,19 @@ function notInUse(name: string) {
 /** Takes a person off the list, once their server has stopped. Their data folder is left where it is. */
 export function forgetPerson(name: string) {
   notInUse(name)
-  // They leave every channel they were in, with their bots, first: done again when this is tried again. What they posted stays.
-  personGone(name)
-  savePeople(people().filter((p) => p.name !== name))
+  changingPeople(() => {
+    // They leave every channel they were in, with their bots, first: done again when this is tried again. What they posted stays.
+    personGone(name)
+    savePeople(people().filter((p) => p.name !== name))
+  })
 }
 
 /** Gives a person another name, and their folder with them. Their server must not be running. */
 export function renamePerson(from: string, given: string): Person {
+  return changingPeople(() => renaming(from, given))
+}
+
+function renaming(from: string, given: string): Person {
   const to = given.trim().toLowerCase()
   if (!NAME.test(to)) throw new Error(WRONG)
   const list = people()

@@ -263,7 +263,9 @@ export const isOverflow = (e: unknown) =>
 
 /** What the bot is told of something it posted in a channel when its owner asked it there (a 'posted' item). */
 export function postedNote(data: Extract<ItemData, { type: 'posted' }>): string {
+  // What is quoted cannot close the part it is in.
+  const q = (text: string) => text.replace(/</g, '‹').replace(/>/g, '›')
   const outcome = data.outcome === 'posted' ? 'You posted this' : data.outcome === 'stopped' ? 'You were stopped, and posted nothing' : 'It failed, and nothing was posted'
-  const files = data.files?.length ? `\n[files: ${data.files.map((f) => f.path).join(', ')}]` : ''
-  return `<channel_post channel="#${data.channel.name}">\nThe user asked you in #${data.channel.name}: ${data.asked.slice(0, 2000)}\n${outcome}:\n${data.text.slice(0, 6000)}${files}\n</channel_post>`
+  const files = data.files?.length ? `\n[files: ${q(data.files.map((f) => f.path).join(', '))}]` : ''
+  return `<channel_post channel="#${q(data.channel.name)}">\nThe user asked you in #${q(data.channel.name)}: ${q(data.asked.slice(0, 2000))}\n${outcome}:\n${q(data.text.slice(0, 6000))}${files}\n</channel_post>`
 }
