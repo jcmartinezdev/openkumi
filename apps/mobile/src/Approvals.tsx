@@ -124,7 +124,11 @@ function EventView({ card, answer, theme, scale }: { card: Extract<ApprovalCard,
                 return (
                   <View key={i} accessibilityLabel={off ? `${name || address}, taken off` : undefined} style={[styles.chip, { backgroundColor: theme.bubble, opacity: off ? 0.6 : 1 }]}>
                     <Avatar who={who} size={20} theme={theme} />
-                    <Text style={{ color: off ? theme.faint : theme.text, fontSize: 13 * scale, flexShrink: 1, textDecorationLine: off ? 'line-through' : 'none' }} numberOfLines={1}>{name || address}</Text>
+                    {/* By address too: where an invitation goes is what the owner checks. */}
+                    <Text style={{ color: off ? theme.faint : theme.text, fontSize: 13 * scale, flexShrink: 1, textDecorationLine: off ? 'line-through' : 'none' }}>
+                      {name || address}
+                      {!!name && <Text style={{ color: theme.faint, fontSize: 12 * scale }}> {address}</Text>}
+                    </Text>
                   </View>
                 )
               })}
@@ -417,7 +421,7 @@ const styles = StyleSheet.create({
   tileMonth: { color: '#ffffff', fontSize: 10.5, fontWeight: '700', letterSpacing: 0.7, textAlign: 'center', paddingTop: 4, paddingBottom: 3, overflow: 'hidden' },
   eventRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   people: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 28, paddingLeft: 4, paddingRight: 10, borderRadius: 14, maxWidth: '100%' },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 28, paddingVertical: 4, paddingLeft: 4, paddingRight: 10, borderRadius: 14, maxWidth: '100%' },
   notes: { paddingHorizontal: 10, paddingVertical: 8, borderRadius: 8, overflow: 'hidden' },
   mailRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 10 },
   fields: { gap: 5, paddingHorizontal: 14, paddingVertical: 12 },

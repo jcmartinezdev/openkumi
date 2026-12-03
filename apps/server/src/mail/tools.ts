@@ -329,7 +329,8 @@ export function tools(setup: Setup): ServiceTool[] {
         mails.push({ from: who(mail.from) || 'Mail', subject: mail.subject || '(no subject)', when: listedWhen(mail.date) })
       }
       if (uids.length > 5) lines.push({ label: 'And', value: `${uids.length - 5} more` })
-      return { lines, mails, ...(uids.length > mails.length ? { moreMails: uids.length - mails.length } : {}) }
+      // Past the first five, like the lines: one of them that could not be read is not another mail.
+      return { lines, mails, ...(uids.length > 5 ? { moreMails: uids.length - 5 } : {}) }
     })
 
   /** The mails a search finds, in the folder it looked in. */
