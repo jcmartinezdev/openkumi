@@ -15,6 +15,7 @@
 // Who is in a channel and what they may do is checked here, by each server for its own person. As
 // with people (people.ts), it is OpenKumi's own check: everyone shares one account on the computer.
 import { execFile } from 'node:child_process'
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -104,15 +105,38 @@ function inOne<T>(db: DatabaseSync, fn: () => T): T {
 const versionOf = (db: DatabaseSync) => Number((db.prepare('PRAGMA data_version').get() as { data_version: number }).data_version)
 const newest = (db: DatabaseSync) => Number((db.prepare('SELECT COALESCE(MAX(id), 0) AS id FROM messages').get() as { id: number }).id)
 
-/** The channel, opened if it was not: null when there is no such channel. */
+/** Channels that could not be opened, and why, said once each: they are left alone, and looked at again next time. */
+const unreadable = new Map<string, string>()
+
+/**
+ * The channel, opened if it was not: null when there is no such channel, when it cannot be read
+ * (half copied, or another server holds it too long), or when a newer version of OpenKumi keeps it
+ * in a way this one would misread. One channel that cannot be read never stops the others.
+ */
 function hold(id: string): Held | null {
   const had = held.get(id)
   if (had) return had
   if (!ID.test(id) || !fs.existsSync(dbFile(id))) return null
-  const db = connect(id)
-  const h: Held = { db, version: versionOf(db), seen: newest(db), listed: '' }
-  held.set(id, h)
-  return h
+  let db: DatabaseSync | undefined
+  try {
+    db = connect(id)
+    const format = Number((db.prepare("SELECT value FROM about WHERE key = 'format'").get() as { value: string } | undefined)?.value ?? FORMAT)
+    if (format > FORMAT) throw new Error(`it was written by a newer version of OpenKumi (format ${format})`)
+    const h: Held = { db, version: versionOf(db), seen: newest(db), listed: '' }
+    held.set(id, h)
+    unreadable.delete(id)
+    return h
+  } catch (e) {
+    try {
+      db?.close()
+    } catch {
+      // Not open.
+    }
+    const why = (e as Error).message
+    if (unreadable.get(id) !== why) console.error(`Channel ${id} cannot be read, so it is left alone: ${why}`)
+    unreadable.set(id, why)
+    return null
+  }
 }
 
 /** Every channel folder there is. */
@@ -121,6 +145,16 @@ function folders(): string[] {
     return fs.readdirSync(CHANNELS).filter((name) => ID.test(name) && fs.existsSync(dbFile(name)))
   } catch {
     return []
+  }
+}
+
+/** Runs something on one channel, which, when it fails, is said and left out, and never stops the others. */
+function safely<T>(id: string, fn: () => T): T | null {
+  try {
+    return fn()
+  } catch (e) {
+    console.error(`Channel ${id} could not be read:`, (e as Error).message)
+    return null
   }
 }
 
@@ -136,8 +170,8 @@ function peopleOf(db: DatabaseSync): ChannelPerson[] {
 
 function botsOf(db: DatabaseSync): ChannelBot[] {
   return (db.prepare('SELECT owner, bot_id, card, added_at, removed_at FROM bots ORDER BY added_at, rowid').all() as any[]).map((r) => {
-    const card = JSON.parse(r.card)
-    return { owner: r.owner, id: r.bot_id, name: card.name, emoji: card.emoji, look: card.look, description: card.description ?? '', addedAt: r.added_at, removedAt: r.removed_at ?? null }
+    const card = parse<{ name?: string; emoji?: string; look?: ChannelBot['look']; description?: string }>(r.card, {})
+    return { owner: r.owner, id: r.bot_id, name: card.name ?? r.bot_id, emoji: card.emoji ?? '🤖', look: card.look as ChannelBot['look'], description: card.description ?? '', addedAt: r.added_at, removedAt: r.removed_at ?? null }
   })
 }
 
@@ -212,6 +246,7 @@ function summaryOf(id: string, h: Held): Channel | null {
     mentioned: naming.length > 0,
     mention: naming.length ? short(naming.at(-1)) : null,
     files: joined ? countFiles(id) : 0,
+    filesRev: Number(about.files_rev ?? 0),
   }
 }
 
@@ -219,8 +254,10 @@ function summaryOf(id: string, h: Held): Channel | null {
 export function listChannels(): Channel[] {
   const out: Channel[] = []
   for (const id of folders()) {
-    const h = hold(id)
-    const summary = h && summaryOf(id, h)
+    const summary = safely(id, () => {
+      const h = hold(id)
+      return h && summaryOf(id, h)
+    })
     if (summary) out.push(summary)
   }
   return out.sort((a, b) => (b.last?.at ?? b.createdAt) - (a.last?.at ?? a.createdAt))
@@ -259,13 +296,6 @@ export function messagesOf(id: string, { before, after, limit = PAGE }: { before
   return { messages: rows.slice(0, n).reverse().map((r) => toMessage(id, r)), more: rows.length > n }
 }
 
-/** One message of a channel. */
-export function messageOf(id: string, messageId: number): ChannelMessage | null {
-  const { h } = mine(id)
-  const r = h.db.prepare('SELECT * FROM messages WHERE id = ?').get(messageId)
-  return r ? toMessage(id, r) : null
-}
-
 // ---- telling the apps
 
 /**
@@ -276,9 +306,10 @@ function refresh(id: string, h: Held, { quiet = false } = {}) {
   h.version = versionOf(h.db)
   const summary = summaryOf(id, h)
   if (summary?.me === 'joined') {
-    const rows = h.db.prepare('SELECT * FROM messages WHERE id > ? ORDER BY id LIMIT 500').all(h.seen) as any[]
-    if (!quiet) for (const r of rows) emit({ type: 'channel.message', message: toMessage(id, r) })
-    h.seen = Math.max(h.seen, ...rows.map((r) => Number(r.id)))
+    for (let rows: any[]; (rows = h.db.prepare('SELECT * FROM messages WHERE id > ? ORDER BY id LIMIT 500').all(h.seen) as any[]).length; ) {
+      if (!quiet) for (const r of rows) emit({ type: 'channel.message', message: toMessage(id, r) })
+      h.seen = Number(rows.at(-1).id)
+    }
   } else {
     // Until they join, what is posted is not theirs to be sent; once they do, they read it from the start.
     h.seen = newest(h.db)
@@ -351,8 +382,10 @@ export function startChannels() {
     }
   })
   for (const id of folders()) {
-    const h = hold(id)
-    if (h) refresh(id, h, { quiet: true })
+    safely(id, () => {
+      const h = hold(id)
+      if (h) refresh(id, h, { quiet: true })
+    })
   }
   timer = setInterval(look, 1000)
   timer.unref()
@@ -544,20 +577,24 @@ function botIn(id: string, botId: string) {
 /** Keeps a bot's card up to date in every channel it is in, after its owner changed it. */
 export function botChanged(bot: Bot) {
   for (const id of folders()) {
-    const h = hold(id)
-    if (!h) continue
-    const result = h.db.prepare('UPDATE bots SET card = ? WHERE owner = ? AND bot_id = ? AND card != ?').run(cardOf(bot), PERSON, bot.id, cardOf(bot))
-    if (Number(result.changes)) changed(id, h)
+    safely(id, () => {
+      const h = hold(id)
+      if (!h) return
+      const result = h.db.prepare('UPDATE bots SET card = ? WHERE owner = ? AND bot_id = ? AND card != ?').run(cardOf(bot), PERSON, bot.id, cardOf(bot))
+      if (Number(result.changes)) changed(id, h)
+    })
   }
 }
 
 /** A bot was deleted: it leaves every channel, and its posts stay. */
 export function botGone(botId: string) {
   for (const id of folders()) {
-    const h = hold(id)
-    if (!h) continue
-    const result = h.db.prepare('UPDATE bots SET removed_at = ? WHERE owner = ? AND bot_id = ? AND removed_at IS NULL').run(Date.now(), PERSON, botId)
-    if (Number(result.changes)) changed(id, h)
+    safely(id, () => {
+      const h = hold(id)
+      if (!h) return
+      const result = h.db.prepare('UPDATE bots SET removed_at = ? WHERE owner = ? AND bot_id = ? AND removed_at IS NULL').run(Date.now(), PERSON, botId)
+      if (Number(result.changes)) changed(id, h)
+    })
   }
 }
 
@@ -567,16 +604,18 @@ export function botGone(botId: string) {
  */
 export function botMoved(from: string, bot: Bot) {
   for (const id of folders()) {
-    const h = hold(id)
-    if (!h) continue
-    const was = h.db.prepare('SELECT added_at FROM bots WHERE owner = ? AND bot_id = ? AND removed_at IS NULL').get(PERSON, from) as { added_at: number } | undefined
-    if (!was) continue
-    const now = Date.now()
-    inOne(h.db, () => {
-      h.db.prepare('UPDATE bots SET removed_at = ? WHERE owner = ? AND bot_id = ?').run(now, PERSON, from)
-      h.db.prepare('INSERT INTO bots (owner, bot_id, card, added_at, removed_at) VALUES (?, ?, ?, ?, NULL) ON CONFLICT (owner, bot_id) DO UPDATE SET card = excluded.card, removed_at = NULL').run(PERSON, bot.id, cardOf(bot), was.added_at)
+    safely(id, () => {
+      const h = hold(id)
+      if (!h) return
+      const was = h.db.prepare('SELECT added_at FROM bots WHERE owner = ? AND bot_id = ? AND removed_at IS NULL').get(PERSON, from) as { added_at: number } | undefined
+      if (!was) return
+      const now = Date.now()
+      inOne(h.db, () => {
+        h.db.prepare('UPDATE bots SET removed_at = ? WHERE owner = ? AND bot_id = ?').run(now, PERSON, from)
+        h.db.prepare('INSERT INTO bots (owner, bot_id, card, added_at, removed_at) VALUES (?, ?, ?, ?, NULL) ON CONFLICT (owner, bot_id) DO UPDATE SET card = excluded.card, removed_at = NULL').run(PERSON, bot.id, cardOf(bot), was.added_at)
+      })
+      changed(id, h)
     })
-    changed(id, h)
   }
 }
 
@@ -614,9 +653,23 @@ function cleanFiles(id: string, given: unknown): ChannelFile[] {
   return out
 }
 
+/**
+ * Refuses a change by `author` unless the channel is open to it, as read under the write lock: a
+ * person must be in it, a bot in it with its owner, and the channel not archived. What was checked
+ * before the lock was taken may have changed since, on another server.
+ */
+function mayWrite(db: DatabaseSync, author: ChannelAuthor) {
+  if (db.prepare("SELECT 1 FROM about WHERE key = 'archived_at'").get()) refuse(409, 'The channel was archived, so nothing new can be posted or shared there. Unarchive it first.')
+  const person = author.kind === 'person' ? author.person : author.owner
+  const state = (db.prepare('SELECT state FROM people WHERE person = ?').get(person) as { state: string } | undefined)?.state
+  if (state !== 'joined') refuse(404, 'No such channel')
+  if (author.kind === 'bot' && !db.prepare('SELECT 1 FROM bots WHERE owner = ? AND bot_id = ? AND removed_at IS NULL').get(author.owner, author.botId)) refuse(404, 'You are not in that channel. Your owner adds you to a channel.')
+}
+
 function insert(id: string, h: Held, author: ChannelAuthor, text: string, files: ChannelFile[], mentions: ChannelMention[], asked?: ChannelMessage['asked']): ChannelMessage {
   const at = Date.now()
   const row = inOne(h.db, () => {
+    mayWrite(h.db, author)
     const r = h.db.prepare('INSERT INTO messages (at, author, text, files, mentions, asked) VALUES (?, ?, ?, ?, ?, ?) RETURNING id').get(at, JSON.stringify(author), text, JSON.stringify(files), JSON.stringify(mentions), asked ? JSON.stringify(asked) : null) as { id: number }
     // Whoever posts has read everything up to what they posted.
     if (author.kind === 'person') h.db.prepare('INSERT INTO reads (person, read_to) VALUES (?, ?) ON CONFLICT (person) DO UPDATE SET read_to = MAX(read_to, excluded.read_to)').run(author.person, r.id)
@@ -668,17 +721,26 @@ export function relPath(given: unknown): string {
   return parts.join('/')
 }
 
-/** Where a path of a channel's files is, made sure to be inside them, whatever links are on the way. */
+/**
+ * Where a path of a channel's files is, made sure to be inside them, whatever links are on the way:
+ * the part of it that exists is followed to where it really leads, before anything is made there.
+ */
 function inFiles(id: string, rel: string): string {
   const root = fs.realpathSync(filesDir(id))
   const abs = path.join(root, rel)
-  let real = abs
-  try {
-    real = fs.realpathSync(abs)
-  } catch {
-    // Not there yet: its folder is checked as it is made.
+  const missing: string[] = []
+  let at = abs
+  for (;;) {
+    try {
+      at = path.join(fs.realpathSync(at), ...missing.reverse())
+      break
+    } catch {
+      if (path.dirname(at) === at) break
+      missing.push(path.basename(at))
+      at = path.dirname(at)
+    }
   }
-  if (real !== root && !real.startsWith(root + path.sep)) refuse(400, 'That path leads outside the channel’s files.')
+  if (at !== root && !at.startsWith(root + path.sep)) refuse(400, 'That path leads outside the channel’s files.')
   return abs
 }
 
@@ -692,7 +754,8 @@ const authorFrom = (line: string): ChannelAuthor | null => {
 
 function git(id: string, args: string[], who?: ChannelAuthor, binary = false): Promise<string | Buffer> {
   const name = who ? authorLine(who) : 'openkumi'
-  const env = { ...GIT_ENV, GIT_DIR: historyDir(id), GIT_WORK_TREE: filesDir(id), GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: 'openkumi@localhost', GIT_COMMITTER_NAME: name, GIT_COMMITTER_EMAIL: 'openkumi@localhost' }
+  // Paths are taken as they are written, never as patterns: a file may be called "*.md".
+  const env = { ...GIT_ENV, GIT_LITERAL_PATHSPECS: '1', GIT_DIR: historyDir(id), GIT_WORK_TREE: filesDir(id), GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: 'openkumi@localhost', GIT_COMMITTER_NAME: name, GIT_COMMITTER_EMAIL: 'openkumi@localhost' }
   return new Promise((done, fail) => {
     execFile('git', [...GIT_SAFE, ...args], { cwd: filesDir(id), env, maxBuffer: 2 * MAX_FILE, ...(binary ? { encoding: 'buffer' as const } : {}) }, (error, stdout, stderr) => {
       if (error) fail(new Error(String(stderr || error.message).trim().split('\n')[0]))
@@ -701,19 +764,7 @@ function git(id: string, args: string[], who?: ChannelAuthor, binary = false): P
   })
 }
 
-/** Runs git, waiting and trying again while another server holds the history's lock. */
-async function gitWaiting(id: string, args: string[], who?: ChannelAuthor): Promise<string> {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return String(await git(id, args, who))
-    } catch (e) {
-      if (attempt >= 40 || !/\.lock/.test((e as Error).message)) throw e
-      await new Promise((r) => setTimeout(r, 50 + Math.random() * 100))
-    }
-  }
-}
-
-// Within this server, one change to a channel's history at a time.
+// Within this server, one change to a channel's files at a time.
 const queues = new Map<string, Promise<unknown>>()
 function queued<T>(id: string, fn: () => Promise<T>): Promise<T> {
   const next = (queues.get(id) ?? Promise.resolve()).then(fn, fn)
@@ -721,55 +772,107 @@ function queued<T>(id: string, fn: () => Promise<T>): Promise<T> {
   return next
 }
 
+/** How long a lock on a channel's files may stand before it is taken for one a server left behind when it stopped. */
+const STALE_LOCK = 2 * 60_000
+
+/**
+ * Runs `fn` holding the lock on a channel's files that every server here takes, so that one file
+ * put in place and recorded in the history is never mixed with another server's. The lock is a
+ * file made only if it is not there; one left behind by a server that stopped is taken over.
+ */
+async function withFilesLock<T>(id: string, fn: () => Promise<T>): Promise<T> {
+  const lock = path.join(folderOf(id), 'files.lock')
+  const deadline = Date.now() + 60_000
+  for (;;) {
+    try {
+      fs.writeFileSync(lock, `${process.pid} ${Date.now()}\n`, { flag: 'wx' })
+      break
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e
+      try {
+        if (Date.now() - fs.statSync(lock).mtimeMs > STALE_LOCK) fs.rmSync(lock, { force: true })
+      } catch {
+        // Gone already.
+      }
+      if (Date.now() > deadline) refuse(503, 'The channel’s files are busy. Try again in a moment.')
+      await new Promise((r) => setTimeout(r, 40 + Math.random() * 60))
+    }
+  }
+  try {
+    return await fn()
+  } finally {
+    fs.rmSync(lock, { force: true })
+  }
+}
+
 async function historyReady(id: string): Promise<boolean> {
   if (!(await hasGit())) return false
   if (fs.existsSync(path.join(historyDir(id), 'HEAD'))) return true
   fs.mkdirSync(filesDir(id), { recursive: true })
-  try {
-    await gitWaiting(id, ['init', '-q', '-b', 'main'])
-  } catch (e) {
-    // Another server made it in the same moment.
-    if (!fs.existsSync(path.join(historyDir(id), 'HEAD'))) throw e
-  }
+  await git(id, ['init', '-q', '-b', 'main'])
   const info = path.join(historyDir(id), 'info')
   fs.mkdirSync(info, { recursive: true })
   fs.writeFileSync(path.join(info, 'exclude'), '.DS_Store\n')
   return true
 }
 
+/** A free path beside `rel` for a file that cannot be put over the one there: "week-50 (2).md". */
+function freePath(id: string, rel: string): string {
+  const ext = path.extname(rel)
+  const base = rel.slice(0, rel.length - ext.length)
+  for (let n = 2; ; n++) {
+    const candidate = `${base} (${n})${ext}`
+    if (!fs.existsSync(path.join(filesDir(id), candidate))) return candidate
+  }
+}
+
 /**
  * Puts a copy of a file into a channel's files, at `rel`, as a new version when one is there
- * already, and records it in the history. Nothing is ever taken out of the files.
+ * already, and records it in the history. Nothing is ever taken out of the files: where there is
+ * no history to keep the version before, the copy goes beside it under a name of its own instead.
+ * `allowed` is asked again under the lock, since another server may have archived the channel, or
+ * taken whoever shares out of it, since it was first asked.
  */
 export function addFile(id: string, rel: string, data: Buffer, by: ChannelAuthor, note = ''): Promise<ChannelFile> {
   if (data.length > MAX_FILE) refuse(413, `A file shared in a channel can be at most ${MAX_FILE / 1_000_000} MB.`)
-  const safe = relPath(rel)
-  return queued(id, async () => {
-    const abs = inFiles(id, safe)
-    if (fs.existsSync(abs) && !fs.lstatSync(abs).isFile()) refuse(409, `${safe} is a folder in the channel’s files.`)
-    fs.mkdirSync(path.dirname(abs), { recursive: true })
-    inFiles(id, safe)
-    const next = `${abs}.${process.pid}.next`
-    fs.writeFileSync(next, data)
-    fs.renameSync(next, abs)
-    let version = ''
-    try {
-      if (await historyReady(id)) {
-        await gitWaiting(id, ['add', '--', safe], by)
-        // The same bytes again: nothing to record, and the version stays the one there was.
-        const differs = (await gitWaiting(id, ['status', '--porcelain', '--', safe])).trim()
-        // Only this file: another server may be adding one of its own at the same moment.
-        const said = differs ? await gitWaiting(id, ['commit', '-m', cleanText(note, 160).replace(/\s+/g, ' ') || `Shared ${path.basename(safe)}`, '--only', '--', safe], by) : ''
-        const short = /\[[^\]]* ([0-9a-f]{7,40})\]/.exec(said)?.[1]
-        version = short ? String(await gitWaiting(id, ['rev-parse', short])).trim() : String(await gitWaiting(id, ['log', '-n', '1', '--format=%H', '--', safe])).trim()
+  let safe = relPath(rel)
+  return queued(id, () =>
+    withFilesLock(id, async () => {
+      const h = hold(id)
+      if (!h) return refuse(404, 'No such channel')
+      mayWrite(h.db, by)
+      const history = await historyReady(id).catch((e) => (console.error(`#${id}’s files have no history:`, (e as Error).message), false))
+      let abs = inFiles(id, safe)
+      if (fs.existsSync(abs) && !fs.lstatSync(abs).isFile()) refuse(409, `${safe} is a folder in the channel’s files.`)
+      if (!history && fs.existsSync(abs)) abs = inFiles(id, (safe = freePath(id, safe)))
+      fs.mkdirSync(path.dirname(abs), { recursive: true })
+      inFiles(id, safe)
+      // Written beside the files, under a name nobody else has, and put in place at once.
+      const staging = path.join(folderOf(id), 'staging')
+      fs.mkdirSync(staging, { recursive: true })
+      const next = path.join(staging, `${process.pid}-${crypto.randomBytes(8).toString('hex')}`)
+      fs.writeFileSync(next, data, { flag: 'wx' })
+      fs.renameSync(next, abs)
+      let version = ''
+      if (history) {
+        try {
+          await git(id, ['add', '--', safe], by)
+          // The same bytes again: nothing to record, and the version stays the one there was.
+          const differs = String(await git(id, ['status', '--porcelain', '--', safe])).trim()
+          const said = differs ? String(await git(id, ['commit', '-m', cleanText(note, 160).replace(/\s+/g, ' ') || `Shared ${path.basename(safe)}`, '--only', '--', safe], by)) : ''
+          const short = /\[[^\]]* ([0-9a-f]{7,40})\]/.exec(said)?.[1]
+          version = String(await git(id, short ? ['rev-parse', short] : ['log', '-n', '1', '--format=%H', '--', safe])).trim()
+        } catch (e) {
+          // The bytes before are in the history already: this copy is recorded with the next one.
+          console.error(`Could not record the history of #${id}’s files:`, (e as Error).message)
+        }
       }
-    } catch (e) {
-      console.error(`Could not record the history of #${id}’s files:`, (e as Error).message)
-    }
-    const h = hold(id)
-    if (h) changed(id, h)
-    return { path: safe, size: data.length, version }
-  })
+      // Every server's views of the files look again: the count may be the same, and the files are not.
+      h.db.prepare("INSERT INTO about (key, value) VALUES ('files_rev', '1') ON CONFLICT (key) DO UPDATE SET value = CAST(value AS INTEGER) + 1").run()
+      changed(id, h)
+      return { path: safe, size: data.length, version }
+    }),
+  )
 }
 
 /** Every file of a channel, with how many versions each has and who shared the latest. */
@@ -791,7 +894,7 @@ export async function listFiles(id: string): Promise<ChannelFileEntry[]> {
   }
   walk(filesDir(id), '', 0)
   if (entries.length && (await hasGit()) && fs.existsSync(path.join(historyDir(id), 'HEAD'))) {
-    const log = await queued(id, () => gitWaiting(id, ['log', '-n', '5000', '--format=%x1e%an', '--name-only'])).catch(() => '')
+    const log = await queued(id, () => git(id, ['log', '-n', '5000', '--format=%x1e%an', '--name-only']).then(String)).catch(() => '')
     const seen = new Map<string, { versions: number; by: ChannelAuthor | null }>()
     for (const record of log.split('\x1e').filter((r) => r.trim())) {
       const [who, ...names] = record.split('\n')
@@ -814,7 +917,7 @@ export async function fileVersions(id: string, given: unknown): Promise<ChannelF
   mine(id)
   const rel = relPath(given)
   if (!(await hasGit()) || !fs.existsSync(path.join(historyDir(id), 'HEAD'))) return []
-  const log = await queued(id, () => gitWaiting(id, ['log', '-n', '200', '--format=%x1e%H%x1f%at%x1f%an%x1f%s', '--', rel])).catch(() => '')
+  const log = await queued(id, () => git(id, ['log', '-n', '200', '--format=%x1e%H%x1f%at%x1f%an%x1f%s', '--', rel]).then(String)).catch(() => '')
   return log
     .split('\x1e')
     .filter((r) => r.trim())

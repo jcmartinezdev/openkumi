@@ -859,7 +859,7 @@ const browserTools: Tool[] = withNews([
       secrets.tried(botId, login.name, went)
       // Signing in may have opened another page, which is where the work goes on.
       const now = await snapshot(await page(ctx, { reading: true }))
-      const more = ctx.thread.kind === 'automation' ? 'say in your final message what it asks for' : 'have the user do that step: call browser_ask_user'
+      const more = ctx.thread.kind === 'automation' || ctx.thread.kind === 'channel' ? 'say in your final message what it asks for' : 'have the user do that step: call browser_ask_user'
       if (went) {
         return `The sign-in form was sent with the login "${login.name}" (${login.user}), and the site moved on from it. This is the page now. If it asks for a code, a CAPTCHA or anything else only the user has, ${more}.\n\n${now}`
       }

@@ -150,7 +150,7 @@ export function transcript(all: Item[]): string {
   const { summary, items } = live(all)
   const { notes } = reactionNotes(all)
   const turns = items.flatMap(({ id, data }) =>
-    data.type !== 'message' ? [] : data.role === 'assistant' ? [`You: ${data.text}`] : [(notes.get(id) ?? '') + (data.source === 'bot' ? withFiles(heard(data), data) : `User: ${withFiles(data.text, data)}`)],
+    data.type === 'posted' ? [postedNote(data)] : data.type !== 'message' ? [] : data.role === 'assistant' ? [`You: ${data.text}`] : [(notes.get(id) ?? '') + (data.source === 'bot' ? withFiles(heard(data), data) : `User: ${withFiles(data.text, data)}`)],
   )
   if (!turns.length && !summary) return ''
   const said = turns.join('\n\n')

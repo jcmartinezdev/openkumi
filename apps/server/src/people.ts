@@ -12,7 +12,7 @@
 import fs from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
-import { personGone, renamedPerson } from './channel-people.ts'
+import { knownIn, personGone, renamedPerson } from './channel-people.ts'
 import { NAME, PORT, type Person, homeOf, openElsewhere, people, savePeople } from './config.ts'
 
 const WRONG = 'A name is up to 30 small letters, digits and dashes, such as “ana”: it becomes part of a folder’s name.'
@@ -74,9 +74,9 @@ function notInUse(name: string) {
 /** Takes a person off the list, once their server has stopped. Their data folder is left where it is. */
 export function forgetPerson(name: string) {
   notInUse(name)
-  savePeople(people().filter((p) => p.name !== name))
-  // They leave every channel they were in, with their bots; what they posted stays.
+  // They leave every channel they were in, with their bots, first: done again when this is tried again. What they posted stays.
   personGone(name)
+  savePeople(people().filter((p) => p.name !== name))
 }
 
 /** Gives a person another name, and their folder with them. Their server must not be running. */
@@ -88,17 +88,25 @@ export function renamePerson(from: string, given: string): Person {
   if (fs.existsSync(homeOf(to))) throw new Error(`${path.join('people', to)} holds what someone called ${to} left here. Move it away first, or choose another name.`)
   const person = list.find((p) => p.name === from)!
   notInUse(from)
-  fs.renameSync(homeOf(from), homeOf(to))
+  const known = knownIn(to)
+  if (known) throw new Error(`Someone called ${to} was in the channel #${known} before. Choose another name, so the two are not taken for each other.`)
+  // They keep their place, their posts and their bots in every channel: changed first, all of them or none, and put back if the rest cannot be done.
+  renamedPerson(from, to)
+  try {
+    fs.renameSync(homeOf(from), homeOf(to))
+  } catch (e) {
+    renamedPerson(to, from)
+    throw e
+  }
   person.name = to
   try {
     savePeople(list)
   } catch (e) {
     // The list still has the old name: the folder goes back under it, or a start would find it empty.
     fs.renameSync(homeOf(to), homeOf(from))
+    renamedPerson(to, from)
     throw e
   }
-  // They keep their place, their posts and their bots in every channel.
-  renamedPerson(from, to)
   return person
 }
 

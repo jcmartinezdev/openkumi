@@ -8,13 +8,16 @@ import { CHANNELS } from './config.ts'
 
 const ID = /^[a-z0-9][a-z0-9-]{0,39}$/
 
-function each(fn: (db: DatabaseSync) => void) {
-  let names: string[] = []
+function channels(): string[] {
   try {
-    names = fs.readdirSync(CHANNELS).filter((name) => ID.test(name) && fs.existsSync(path.join(CHANNELS, name, 'channel.db')))
+    return fs.readdirSync(CHANNELS).filter((name) => ID.test(name) && fs.existsSync(path.join(CHANNELS, name, 'channel.db')))
   } catch {
-    return
+    return []
   }
+}
+
+/** Runs `fn` on every channel, each as one change. Returns the channels it was run on; one that fails stops it there, and says which. */
+function each(fn: (db: DatabaseSync) => void, names = channels(), done: string[] = []): string[] {
   for (const name of names) {
     const db = new DatabaseSync(path.join(CHANNELS, name, 'channel.db'))
     try {
@@ -23,14 +26,33 @@ function each(fn: (db: DatabaseSync) => void) {
       try {
         fn(db)
         db.exec('COMMIT')
+        done.push(name)
       } catch (e) {
         db.exec('ROLLBACK')
         throw e
       }
+    } catch (e) {
+      throw new Error(`The channel #${name} could not be changed: ${(e as Error).message}`)
     } finally {
       db.close()
     }
   }
+  return done
+}
+
+/** A channel in which someone of that name was once, under whose name a person cannot be renamed: they would be taken for each other. */
+export function knownIn(name: string): string | null {
+  for (const id of channels()) {
+    const db = new DatabaseSync(path.join(CHANNELS, id, 'channel.db'), { readOnly: true })
+    try {
+      if (db.prepare('SELECT 1 FROM people WHERE person = ? UNION SELECT 1 FROM bots WHERE owner = ?').get(name, name)) return id
+    } catch {
+      // Not readable now: renaming finds out.
+    } finally {
+      db.close()
+    }
+  }
+  return null
 }
 
 const parse = (text: string | null): any => {
@@ -43,13 +65,13 @@ const parse = (text: string | null): any => {
 
 /** Someone was renamed: they keep their place, their posts and their bots in every channel. */
 export function renamedPerson(from: string, to: string) {
-  const rename = (who: any) => {
+  const rename = (who: any, from: string, to: string) => {
     if (!who || typeof who !== 'object') return who
     if (who.kind === 'person' && who.person === from) return { ...who, person: to }
     if (who.kind === 'bot' && who.owner === from) return { ...who, owner: to }
     return who
   }
-  each((db) => {
+  const swap = (from: string, to: string) => (db: DatabaseSync) => {
     db.prepare('UPDATE people SET person = ? WHERE person = ?').run(to, from)
     db.prepare('UPDATE people SET invited_by = ? WHERE invited_by = ?').run(to, from)
     db.prepare('UPDATE bots SET owner = ? WHERE owner = ?').run(to, from)
@@ -60,10 +82,18 @@ export function renamedPerson(from: string, to: string) {
     const update = db.prepare('UPDATE messages SET author = ?, mentions = ?, asked = ? WHERE id = ?')
     for (const r of rows) {
       const asked = parse(r.asked)
-      const mentions = (parse(r.mentions) ?? []).map(rename)
-      update.run(JSON.stringify(rename(parse(r.author))), JSON.stringify(mentions), asked ? JSON.stringify(asked.by === from ? { ...asked, by: to } : asked) : null, r.id)
+      const mentions = (parse(r.mentions) ?? []).map((m: unknown) => rename(m, from, to))
+      update.run(JSON.stringify(rename(parse(r.author), from, to)), JSON.stringify(mentions), asked ? JSON.stringify(asked.by === from ? { ...asked, by: to } : asked) : null, r.id)
     }
-  })
+  }
+  // All of them, or none: the ones done are put back when one cannot be.
+  const done: string[] = []
+  try {
+    each(swap(from, to), channels(), done)
+  } catch (e) {
+    each(swap(to, from), done)
+    throw e
+  }
 }
 
 /** Someone was taken off this computer: they leave every channel, with their bots. What they posted stays. */

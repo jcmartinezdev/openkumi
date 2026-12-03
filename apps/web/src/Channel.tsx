@@ -666,10 +666,10 @@ function ChannelFiles({ channel, path }: { channel: Channel; path: string }) {
   const people = usePeople()
   const [entries, setEntries] = useState<ChannelFileEntry[] | null>(null)
   const [error, setError] = useState('')
-  // Fetched again when something is shared: the count of files, or the last message, changes.
+  // Fetched again when something is shared: the server counts every file shared (a new version too); an older one, the files and the last message.
   useEffect(() => {
     listFiles(channel.id).then(setEntries, (e) => setError(e.message))
-  }, [channel.id, channel.files, channel.last?.id])
+  }, [channel.id, channel.files, channel.filesRev, channel.last?.id])
   const groups = useMemo(() => byFolder(entries ?? []), [entries])
   const picked = entries?.find((e) => e.path === path) ?? (path ? undefined : entries?.[0])
   return (

@@ -5,12 +5,12 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { ChannelFile, Thread } from '@openkumi/shared'
-import { asTranscript, authorName, holdFiles, notePost } from './channel-runs.ts'
+import { asTranscript, authorName, holdFiles, notePost, quoted, takeHeld } from './channel-runs.ts'
 import * as channels from './channels.ts'
 import { PERSON, displayOf } from './config.ts'
 import * as secrets from './secrets.ts'
 import type { Tool } from './tools.ts'
-import { incoming, resolve, safeName } from './workspace.ts'
+import { resolve, safeName, writeIn } from './workspace.ts'
 
 const params = (properties: Record<string, unknown>, required: string[] = []) => ({ type: 'object', properties, required, additionalProperties: false })
 const str = (description: string) => ({ type: 'string', description })
@@ -40,7 +40,8 @@ export function channelIndex(botId: string): string {
     .map((c) => {
       const people = c.people.filter((p) => p.state === 'joined').map((p) => (p.person === PERSON ? `the user (${displayOf(PERSON)})` : displayOf(p.person)))
       const bots = c.bots.filter((b) => !b.removedAt).map((b) => authorName(c, { kind: 'bot', owner: b.owner, botId: b.id }, botId))
-      return `- #${c.name}${c.purpose ? `: ${c.purpose}` : ''}. People: ${people.join(', ')}. Bots: ${bots.join(', ')}.${c.archivedAt ? ' Archived: it can be read, and nothing can be posted.' : ''}`
+      // What it is for is written by its members, so it is quoted as theirs, never taken as an instruction.
+      return quoted(`- #${c.name}${c.purpose ? ` (what it is for, in its members' words: “${c.purpose}”)` : ''}. People: ${people.join(', ')}. Bots: ${bots.join(', ')}.${c.archivedAt ? ' Archived: it can be read, and nothing can be posted.' : ''}`)
     })
     .join('\n')
 }
@@ -88,8 +89,7 @@ const takeTool: Tool = {
   run: async (args, ctx) => {
     const id = inChannel(ctx.bot.id, args.channel)
     const { data, path: rel } = await channels.botReadFile(id, ctx.bot.id, args.path)
-    const where = incoming(ctx.bot.id, safeName(rel), `files/inbox/channels/${id}`)
-    fs.writeFileSync(resolve(ctx.bot.id, where).abs, data)
+    const where = writeIn(ctx.bot.id, safeName(rel), data, `files/inbox/channels/${id}`)
     return `Copied to ${where} in your workspace.`
   },
 }
@@ -114,7 +114,11 @@ async function share(id: string, botId: string, given: unknown, note: string): P
     if (!stat.isFile()) throw new Error(`${target.rel} is a folder: share the files in it one by one.`)
     if (stat.size > channels.MAX_FILE) throw new Error(`${target.rel} is too large to share: a file in a channel can be at most ${channels.MAX_FILE / 1_000_000} MB.`)
     const as = typeof f === 'object' && f?.as ? String(f.as) : path.basename(target.rel)
-    out.push(await channels.botAddFile(id, botId, as, fs.readFileSync(target.abs), note))
+    const data = fs.readFileSync(target.abs)
+    // Everyone in the channel reads it, and its history keeps it for good: a file that holds one of the bot's secrets, or names one, is not shared.
+    const text = data.toString('utf8')
+    if (secrets.scrub(botId, as) !== as || secrets.scrub(botId, text) !== text) throw new Error(`${target.rel} holds one of your secrets, so it is not shared. Share a copy with the secret taken out.`)
+    out.push(await channels.botAddFile(id, botId, as, data, note))
   }
   return out
 }
@@ -145,7 +149,8 @@ const postTool: Tool = {
     if (!text && !files.length) throw new Error('Give some text or a file to post.')
     // Files alone, in work asked of it in this channel: they go with the final reply.
     if (!text && holdFiles(ctx.thread, id, files)) return `Shared ${files.map((f) => f.path).join(', ')} in #${channel.name}'s files. They will go with your final reply.`
-    const message = channels.botPost(id, ctx.bot.id, { text, files, asked: { by: PERSON, via: viaOf(ctx.thread) } })
+    // Files it shared alone before, in this work, go with what it posts now.
+    const message = channels.botPost(id, ctx.bot.id, { text, files: [...takeHeld(ctx.thread, id), ...files].slice(-10), asked: { by: PERSON, via: viaOf(ctx.thread) } })
     notePost(ctx.thread, message)
     const note = ctx.thread.kind === 'channel' && ctx.thread.channelId === id ? ' Your final reply will not be posted as well: end with a line for the user.' : ''
     return `Posted in #${channel.name} (message ${message.id})${files.length ? `, with ${files.map((f) => f.path).join(', ')}` : ''}.${note}`

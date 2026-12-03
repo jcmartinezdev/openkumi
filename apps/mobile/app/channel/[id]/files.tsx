@@ -25,8 +25,9 @@ export default function ChannelFiles() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
-  // Fetched again when the channel says its files changed in number, or someone shares a new version (its last message changes).
+  // Fetched again when the server counts something shared (a new version too); an older server only says the number of files and the last message.
   const count = channel?.files ?? 0
+  const rev = channel?.filesRev ?? 0
   const lastId = channel?.last?.id ?? 0
   const fetch = useCallback(() => {
     setBusy(true)
@@ -36,7 +37,7 @@ export default function ChannelFiles() {
   }, [id])
   useEffect(() => {
     if (connected) fetch()
-  }, [connected, count, lastId, fetch])
+  }, [connected, count, rev, lastId, fetch])
 
   /** Who shared the latest version of a file, in a word or two. */
   const byWords = (entry: ChannelFileEntry) => {

@@ -313,9 +313,9 @@ export function copyIn(botId: string, from: string, name: string): string {
   return rel
 }
 
-/** Puts a file that came from outside, such as what was attached to a mail, in files/inbox/, and gives where it went. */
-export function writeIn(botId: string, name: string, data: Buffer): string {
-  const rel = incoming(botId, name)
+/** Puts a file that came from outside, such as what was attached to a mail, in files/inbox/ (or `folder`), and gives where it went. */
+export function writeIn(botId: string, name: string, data: Buffer, folder?: string): string {
+  const rel = incoming(botId, name, folder)
   fs.writeFileSync(resolve(botId, rel).abs, data)
   changed(botId)
   return rel

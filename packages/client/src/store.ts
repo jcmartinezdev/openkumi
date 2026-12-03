@@ -265,20 +265,50 @@ async function catchUpChannel(id: string, after: number, asked: number) {
   try {
     const page = await api<{ messages: ChannelMessage[]; more: boolean }>('GET', `/api/channels/${encodeURIComponent(id)}/messages?after=${after}&limit=400`)
     if (asked !== opens) return
-    const held = state.channelMessages[id]
-    if (!held) return
+    if (!state.channelMessages[id]) return
     // Too much came while away: the newest page stands in for what is held, as a chat's gap does.
-    if (page.more) return void set({ channelMessages: omit(state.channelMessages, id), channelOlder: omit(state.channelOlder, id) })
-    const known = new Set(held.map((m) => m.id))
-    set({ channelMessages: { ...state.channelMessages, [id]: [...held, ...page.messages.filter((m) => !known.has(m.id))].sort((a, b) => a.id - b.id) } })
+    if (page.more) {
+      const newest = await api<{ messages: ChannelMessage[]; more: boolean }>('GET', `/api/channels/${encodeURIComponent(id)}/messages`)
+      if (asked !== opens || !state.channelMessages[id]) return
+      return void set({ channelMessages: { ...state.channelMessages, [id]: mergeMessages(newest.messages, state.channelMessages[id].filter((m) => m.id > (newest.messages.at(-1)?.id ?? 0))) }, channelOlder: { ...state.channelOlder, [id]: true } })
+    }
+    set({ channelMessages: { ...state.channelMessages, [id]: mergeMessages(state.channelMessages[id], page.messages) } })
   } catch {
     // Not there any more, or the connection went again: opened next time, it fetches afresh.
   }
 }
 
-/** Puts in place what is known of a channel's messages: the newest page, or that page with older ones in front. */
-export function setChannelMessages(id: string, messages: ChannelMessage[], older: boolean) {
-  set({ channelMessages: { ...state.channelMessages, [id]: messages }, channelOlder: { ...state.channelOlder, [id]: older } })
+/** Messages put together, each once, in the order they were posted. */
+export function mergeMessages(a: ChannelMessage[], b: ChannelMessage[]): ChannelMessage[] {
+  const byId = new Map<number, ChannelMessage>()
+  for (const m of [...a, ...b]) byId.set(m.id, m)
+  return [...byId.values()].sort((x, y) => x.id - y.id)
+}
+
+/** Messages that arrived for a channel while its first page was being fetched, for the page to be laid under. */
+const loadingChannels = new Map<string, ChannelMessage[]>()
+
+/**
+ * Fetches a page of a channel's messages and lays it with what is held: messages that arrived
+ * meanwhile stay. An answer about an environment left meanwhile, or a channel no longer listed, is
+ * dropped. `older` says whether there are older ones still, when the page is the oldest held.
+ */
+export async function loadChannelPage(id: string, path: string, { first = false } = {}): Promise<boolean> {
+  const asked = epoch
+  if (first) loadingChannels.set(id, [])
+  try {
+    const page = await api<{ messages: ChannelMessage[]; more: boolean }>('GET', path)
+    if (asked !== epoch || !state.channels.some((c) => c.id === id && c.me === 'joined')) return false
+    const held = state.channelMessages[id] ?? []
+    const arrived = loadingChannels.get(id) ?? []
+    const oldest = page.messages[0]?.id ?? Infinity
+    // The page is older than what is held when its first message is: then it says whether older ones are left.
+    const older = !held.length || oldest <= held[0].id ? page.more : !!state.channelOlder[id]
+    set({ channelMessages: { ...state.channelMessages, [id]: mergeMessages(mergeMessages(page.messages, held), arrived) }, channelOlder: { ...state.channelOlder, [id]: older } })
+    return page.more
+  } finally {
+    if (first) loadingChannels.delete(id)
+  }
 }
 /** Lays a channel the server sent over the one held. */
 export function putChannel(channel: Channel) {
@@ -420,6 +450,7 @@ function handle(ev: ServerEvent) {
       // Kept only for a channel that has been opened: one that has not fetches its newest page when it is.
       const held = state.channelMessages[ev.message.channelId]
       if (held && !held.some((m) => m.id === ev.message.id)) set({ channelMessages: { ...state.channelMessages, [ev.message.channelId]: [...held, ev.message].sort((a, b) => a.id - b.id) } })
+      else if (!held) loadingChannels.get(ev.message.channelId)?.push(ev.message)
       break
     }
     case 'people':
@@ -655,6 +686,8 @@ let waiting: ServerEvent[] | null = null
 async function opened() {
   const mine = ++opens
   waiting = []
+  // Where each channel held stood when the connection came back: what arrives from now on is laid over it, and the catch-up starts from here.
+  const cursors = Object.entries(state.channelMessages).map(([id, held]) => [id, held.at(-1)?.id ?? 0] as const)
   current.clear()
   // Catching up on what is shown. The first time, with nothing to show yet, the screen says it is connecting.
   if (state.loaded) set({ syncing: true })
@@ -703,7 +736,7 @@ async function opened() {
     for (const id of interrupted) loadThread(id).catch(() => {})
   }
   // What was posted in the channels held while the connection was away was not told: each catches up from its last message.
-  for (const [id, held] of Object.entries(state.channelMessages)) void catchUpChannel(id, held.at(-1)?.id ?? 0, mine)
+  for (const [id, after] of cursors) if (state.channelMessages[id]) void catchUpChannel(id, after, mine)
   // What changed of the catalog while the connection was away was not told: a view that shows it has it fetched again.
   if (catalogViews) void fetchCatalog()
   // The server says where else it can be reached; the app keeps that, for when this address stops answering.

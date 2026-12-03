@@ -1399,6 +1399,8 @@ export interface Channel {
   mention: Pick<ChannelMessage, 'id' | 'at' | 'author' | 'text'> | null
   /** How many files it has. */
   files: number
+  /** Counts every file shared in it, a new version too: a view of its files fetches them again when it changes. Missing from older servers. */
+  filesRev?: number
 }
 
 /** A file in a channel's files, as its list shows it. */

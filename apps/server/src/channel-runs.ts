@@ -36,6 +36,12 @@ export function authorName(channel: Channel, author: ChannelMessage['author'], b
   return author.owner === PERSON ? `${name} (another of the user's bots)` : `${name} (${displayOf(author.owner)}'s bot)`
 }
 
+/**
+ * What others wrote, as a bot is given it: angle brackets are turned into look-alikes, so nothing
+ * written in a channel can close the part it is quoted in and pass for the owner's request.
+ */
+export const quoted = (text: string) => text.replace(/</g, '‹').replace(/>/g, '›')
+
 const when = (at: number) => new Date(at).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
 /** A channel's messages as a bot reads them: who, when, what, and the files that went with each. */
@@ -43,7 +49,7 @@ export function asTranscript(channel: Channel, messages: ChannelMessage[], botId
   return messages
     .map((m) => {
       const files = m.files.length ? `\n[files: ${m.files.map((f) => f.path).join(', ')}]` : ''
-      return `[${when(m.at)}] ${authorName(channel, m.author, botId)} (message ${m.id}): ${m.text}${files}`
+      return `[${when(m.at)}] ${quoted(authorName(channel, m.author, botId))} (message ${m.id}): ${quoted(m.text)}${quoted(files)}`
     })
     .join('\n')
 }
@@ -66,9 +72,9 @@ function start(channel: Channel, botId: string, message: ChannelMessage) {
   const before = channels.messagesOf(channel.id, { before: message.id, limit: CONTEXT }).messages
   const files = message.files.length ? `\n[files: ${message.files.map((f) => f.path).join(', ')}]` : ''
   const text =
-    `<channel_request channel="#${channel.name}">\n` +
+    `<channel_request channel="#${quoted(channel.name)}">\n` +
     (before.length ? `<recent_messages>\n${asTranscript(channel, before, bot.id)}\n</recent_messages>\n` : '') +
-    `<request>\n[${when(message.at)}] the user (${displayOf(PERSON)}) (message ${message.id}): ${message.text}${files}\n</request>\n` +
+    `<request>\n[${when(message.at)}] the user (${quoted(displayOf(PERSON))}) (message ${message.id}): ${quoted(message.text)}${quoted(files)}\n</request>\n` +
     `</channel_request>`
   agent.postMessage(thread.id, { source: 'trigger', text })
 }
@@ -78,6 +84,14 @@ export function holdFiles(thread: Thread, channelId: string, files: ChannelFile[
   if (thread.kind !== 'channel' || thread.channelId !== channelId) return false
   heldFiles.set(thread.id, [...(heldFiles.get(thread.id) ?? []), ...files].slice(-10))
   return true
+}
+
+/** The files a run shared alone and has not posted yet, taken out: they go with what it posts now. */
+export function takeHeld(thread: Thread, channelId: string): ChannelFile[] {
+  if (thread.kind !== 'channel' || thread.channelId !== channelId) return []
+  const files = heldFiles.get(thread.id) ?? []
+  heldFiles.delete(thread.id)
+  return files
 }
 
 /** A run posted in its own channel by itself: what it ends with is then not posted again. */
@@ -91,6 +105,8 @@ export function notePost(thread: Thread, message: ChannelMessage) {
  */
 export function finishChannelRun(thread: Thread) {
   if (thread.reported || !thread.channelId) return
+  // Its subagents' results wake it again, and what it says then is what it came to: it is not over until they are.
+  if (agent.subagentsOf(thread).some((child) => agent.isRunning(child.id))) return
   db.updateThread(thread.id, { reported: true })
   const { status, body } = agent.outcome(thread)
   const files = heldFiles.get(thread.id) ?? []
@@ -106,7 +122,11 @@ export function finishChannelRun(thread: Thread) {
   try {
     name = channels.getChannel(thread.channelId).name
     const said = !already && status === 'completed' && !/^\((finished without a final message|stopped before producing a result)\)$/.test(body) ? scrub(thread.botId, body) : ''
-    if (status === 'completed' && (said || files.length)) posted = channels.botPost(thread.channelId, thread.botId, { text: said, files, asked: { by: PERSON, via: 'channel' } })
+    if (status === 'completed' && (said || files.length)) {
+      const sent = channels.botPost(thread.channelId, thread.botId, { text: said, files, asked: { by: PERSON, via: 'channel' } })
+      // Files it shared after what it posted itself go on their own; the record stays what it posted.
+      posted = already ?? sent
+    }
   } catch (e) {
     problem = (e as Error).message
   }

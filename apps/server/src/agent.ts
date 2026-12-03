@@ -14,7 +14,7 @@ import { browserFor, retireWindow } from './browser.ts'
 import { emit, sharedComputer, workspaceDir } from './config.ts'
 import * as approvals from './approvals.ts'
 import * as db from './db.ts'
-import { heard, isOverflow, prepare, reactionNotes, shorten, tokens, transcript } from './history.ts'
+import { heard, isOverflow, postedNote, prepare, reactionNotes, shorten, tokens, transcript } from './history.ts'
 import { masterPrompt } from './prompt.ts'
 import { QUESTION_LIMITS, readQuestions } from './questions.ts'
 import { botReacts } from './reactions.ts'
@@ -693,7 +693,9 @@ async function turn(threadId: string, state: Run) {
       // message it was given as it worked (made while that was being given); what came after the last message, with that.
       // Starting from what was said, it reads those before earlier messages in the transcript, and the rest with the first new one.
       const { notes, last } = session ? reactionNotes(items, Math.min(session.reactedTo ?? upTo, upTo), upTo) : reactionNotes(items)
-      const before = fresh.map((i, at) => (notes.get(i.id) ?? '') + (at === fresh.length - 1 ? last : ''))
+      // What it posted in a channel since (work its owner asked of it there, done in a run of its own) goes before the first new message: what it posted before that is in the transcript.
+      const postedSince = items.filter((i) => i.data.type === 'posted' && i.id > (session ? upTo : fresh[0].id)).map((i) => postedNote(i.data as Extract<ItemData, { type: 'posted' }>) + '\n\n')
+      const before = fresh.map((i, at) => (at === 0 ? postedSince.join('') : '') + (notes.get(i.id) ?? '') + (at === fresh.length - 1 ? last : ''))
       const said = (resumed ? CUT_SHORT : '') + told(fresh.map((i) => i.data), before)
       const input = session ? said : transcript(items.filter((i) => i.id < fresh[0].id)) + said
       // The engine runs until it is done, the bot is stopped, or the turn is cut short for a message to be read now.

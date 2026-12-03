@@ -4,7 +4,7 @@
 // only points at it. Nothing posted is ever taken away: a channel can only be archived.
 import { useEffect } from 'react'
 import type { Bot, Channel, ChannelAuthor, ChannelBot, ChannelFile, ChannelFileEntry, ChannelFileVersion, ChannelMention, ChannelMessage, PersonCard } from '@openkumi/shared'
-import { api, dropChannel, putChannel, putChannelMessage, putPeople, request, serverFile, setChannelMessages, stateNow, useStore } from './store'
+import { api, dropChannel, loadChannelPage, putChannel, putChannelMessage, putPeople, request, serverFile, stateNow, useStore } from './store'
 
 const at = (id: string) => `/api/channels/${encodeURIComponent(id)}`
 
@@ -148,27 +148,25 @@ export function channelNotices(channels: Channel[], me: string, people: PersonCa
 /** Fetches a channel's newest page, unless it is held already: it is kept current by events from then on. */
 export async function openChannel(id: string): Promise<void> {
   if (stateNow().channelMessages[id]) return
-  const page = await api<{ messages: ChannelMessage[]; more: boolean }>('GET', `${at(id)}/messages`)
-  setChannelMessages(id, page.messages, page.more)
+  await loadChannelPage(id, `${at(id)}/messages`, { first: true })
 }
 
 /** Fetches the page before the oldest held. Returns whether there are older ones still. */
 export async function loadOlderMessages(id: string): Promise<boolean> {
   const held = stateNow().channelMessages[id] ?? []
   if (!held.length) return false
-  const page = await api<{ messages: ChannelMessage[]; more: boolean }>('GET', `${at(id)}/messages?before=${held[0].id}`)
-  const known = new Set(held.map((m) => m.id))
-  setChannelMessages(id, [...page.messages.filter((m) => !known.has(m.id)), ...held], page.more)
-  return page.more
+  return loadChannelPage(id, `${at(id)}/messages?before=${held[0].id}`)
 }
 
 /** The messages held of a channel, opened when a view shows it. Undefined until they come. */
 export function useChannelMessages(id: string | undefined): ChannelMessage[] | undefined {
   const messages = useStore((s) => (id ? s.channelMessages[id] : undefined))
   const joined = useStore((s) => !!id && s.channels.some((c) => c.id === id && c.me === 'joined'))
+  // Fetched again when what was held is let go: the connection came back to a server whose data started afresh.
+  const gone = !messages
   useEffect(() => {
-    if (id && joined) void openChannel(id).catch(() => {})
-  }, [id, joined])
+    if (id && joined && gone) void openChannel(id).catch(() => {})
+  }, [id, joined, gone])
   return messages
 }
 export const useOlderMessages = (id: string | undefined) => useStore((s) => (id ? !!s.channelOlder[id] : false))
@@ -254,12 +252,6 @@ export async function listFiles(id: string): Promise<ChannelFileEntry[]> {
 
 export async function fileVersions(id: string, path: string): Promise<ChannelFileVersion[]> {
   return (await api<{ versions: ChannelFileVersion[] }>('GET', `${at(id)}/file/versions?path=${encodeURIComponent(path)}`)).versions
-}
-
-/** A file of a channel, as it is or at a version, as bytes. */
-export async function fileBlob(id: string, path: string, version?: string): Promise<Blob> {
-  const res = await request('GET', `${at(id)}/file?path=${encodeURIComponent(path)}${version ? `&version=${version}` : ''}`)
-  return res.blob()
 }
 
 /** A file's text, for the views that show text. */
