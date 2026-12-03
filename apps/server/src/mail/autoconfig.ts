@@ -57,7 +57,7 @@ function parts(xml: string, tag: string): { head: string; body: string }[] {
 
 /** What each `<tag>` holds as text: one with another tag inside it holds none. */
 const inner = (xml: string, tag: string): string[] => parts(xml, tag).filter((p) => !p.body.includes('<')).map((p) => p.body.trim())
-const blocks = (xml: string, tag: string, type: string): string[] => parts(xml, tag).filter((p) => p.head.includes(`type="${type}"`)).map((p) => p.body)
+const blocks = (xml: string, tag: string, type: string): string[] => parts(xml, tag).filter((p) => new RegExp(`\\stype\\s*=\\s*["']${type}["']`).test(p.head)).map((p) => p.body)
 
 interface Read {
   server: ConfigServer

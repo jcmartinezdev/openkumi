@@ -364,6 +364,7 @@ test('an SMTP server that offers no sign-in is not taken for one that took the p
   const smtp = await smtpServer([])
   const e = await checkSmtp(account({}, { port: smtp.port, cleartext: true })).catch((e) => e)
   assert.ok(e instanceof Error, 'the check does not pass')
+  assert.ok(smtp.heard.some((l) => /^EHLO/i.test(l)), 'it got as far as asking what the server offers')
   assert.ok(!String(e.message).includes(PASSWORD))
 })
 

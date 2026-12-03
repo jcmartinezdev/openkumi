@@ -36,6 +36,7 @@ const name = (id) => ({ gmail: 'Gmail', 'icloud-mail': 'iCloud Mail' })[id] ?? i
 test('a settings file gives its first encrypted IMAP and SMTP servers, and nothing that is not a server', () => {
   const config = parseAutoconfig(FILE(), 'nordwind.example')
   assert.deepEqual(config, { name: 'Nordwind & Co', domains: ['nordwind.example'], imap: { host: 'mail.nordwind.example', port: 993, secure: true }, smtp: { host: 'mail.nordwind.example', port: 587, secure: false }, localUser: true, noPassword: false })
+  assert.deepEqual(parseAutoconfig(FILE().replaceAll('type="imap"', "type = 'imap'"), 'nordwind.example')?.imap.host, 'mail.nordwind.example', 'however the kind is quoted')
   assert.equal(parseAutoconfig(FILE('not a host'), 'nordwind.example'), null)
   assert.equal(parseAutoconfig(FILE('mail.nordwind.example\r\nA1 LOGOUT'), 'nordwind.example'), null)
   assert.equal(parseAutoconfig(FILE('127.0.0.1'), 'nordwind.example'), null, 'a number is no host name')

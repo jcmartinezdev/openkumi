@@ -7,7 +7,7 @@
 // only then a password (MailActivate). Google's
 // are activated by signing in with a Google Account in the owner's own browser (AccountActivate),
 // and Google has questions of its own about what a bot reads, which the owner answers here too.
-import { type FormEvent, useEffect, useState } from 'react'
+import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Allowance, Bot, CalendarChoice, MailFound, MailServersAt, PowerSettings, PowerSettingsView, SiteChoice, Superpower } from '@openkumi/shared'
 import { ALLOWANCES, type ReadingQuestion, SENDING, aboutReading, findMail, givePassword, giveUpPassword, mailServerLabel, mailSource, passwordName, usePowerSettings } from '@openkumi/client/approvals'
@@ -908,6 +908,8 @@ function MailActivate({ bot, power, again, close }: { bot: Bot; power: Superpowe
   const [error, setError] = useState('')
   const [view, setView] = useState<PowerSettingsView | null>(null)
   const live = usePowerSettings(bot.id, power.id)
+  // The check of a password that is under way: giving up waits for it, so that what it keeps is given up too.
+  const checking = useRef<Promise<unknown> | null>(null)
   const shown = live.view ?? view
   const domain = address.trim().split('@').pop() ?? ''
 
@@ -954,13 +956,13 @@ function MailActivate({ bot, power, again, close }: { bot: Bot; power: Superpowe
   const give = (servers: MailServersAt, as: string, source: MailFound['source']) => {
     setBusy(true)
     setError('')
-    givePassword(bot.id, power.id, address.trim(), password, { servers, user: as, source })
+    checking.current = givePassword(bot.id, power.id, address.trim(), password, { servers, user: as, source })
       .then((next) => {
         setView(next)
         setPassword('')
         setStep(again ? 'done' : 'pick')
       }, (e: Error) => setError(e.message))
-      .finally(() => setBusy(false))
+      .finally(() => (setBusy(false), (checking.current = null)))
   }
   const check = (e: FormEvent) => {
     e.preventDefault()
@@ -979,7 +981,7 @@ function MailActivate({ bot, power, again, close }: { bot: Bot; power: Superpowe
     )
   }
   const cancel = () => {
-    if (!again && step !== 'done') void giveUpPassword(bot.id, power.id).catch(() => {})
+    if (!again && step !== 'done') void (checking.current ?? Promise.resolve()).then(() => giveUpPassword(bot.id, power.id)).catch(() => {})
     close()
   }
   const change = (patch: Record<string, unknown>) => void live.change(patch).catch((e: Error) => setError(e.message))
@@ -999,7 +1001,7 @@ function MailActivate({ bot, power, again, close }: { bot: Bot; power: Superpowe
     <Dialog title={title} close={cancel} wide>
       <div className="form activate">
         {step === 'address' && (again ? (
-          <p className="activate-wait"><span className="spinner" /> Looking at the account…</p>
+          live.error ? <div className="notice error">{live.error}</div> : <p className="activate-wait"><span className="spinner" /> Looking at the account…</p>
         ) : (
           <form className="form nested password-form" onSubmit={lookUp}>
             <div className="activate-head">
@@ -1027,7 +1029,7 @@ function MailActivate({ bot, power, again, close }: { bot: Bot; power: Superpowe
         ))}
         {step === 'password' && found?.servers && (
           <form className="form nested password-form" onSubmit={check}>
-            <FoundHead found={found} address={address.trim()} change={() => byHand(found, address)} />
+            <FoundHead found={found} address={address.trim()} change={busy ? undefined : () => byHand(found, address)} />
             <ServersBox servers={found.servers} />
             {app && found.steps.length > 0 && (
               <ol className="password-steps">
@@ -1056,7 +1058,7 @@ function MailActivate({ bot, power, again, close }: { bot: Bot; power: Superpowe
             {vault}
             {error && <div className="notice error">{error}</div>}
             <div className="actions">
-              {!again && <button type="button" className="ghost" onClick={startOver}><Icon name="back" size={14} /> Back</button>}
+              {!again && <button type="button" className="ghost" disabled={busy} onClick={startOver}><Icon name="back" size={14} /> Back</button>}
               <span className="grow" />
               <button type="button" className="ghost" onClick={cancel}>Cancel</button>
               <button type="submit" className="primary" disabled={busy || !password.trim()}>{busy ? 'Checking…' : 'Check and continue'}</button>
@@ -1071,7 +1073,7 @@ function MailActivate({ bot, power, again, close }: { bot: Bot; power: Superpowe
             <div className="password-fields">
               <label>
                 {sign.account}
-                <input className="set-input" type="email" autoComplete="off" spellCheck={false} placeholder={sign.placeholder} value={address} disabled={again} onChange={(e) => setAddress(e.target.value)} />
+                <input className="set-input" type="email" autoComplete="off" spellCheck={false} placeholder={sign.placeholder} value={address} disabled={again} onChange={(e) => (user.trim() === address.trim() && setUser(e.target.value), setAddress(e.target.value))} />
               </label>
               <label>
                 User name
