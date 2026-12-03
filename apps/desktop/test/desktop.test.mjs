@@ -3159,11 +3159,11 @@ test('hidden bots: pinned at the foot under Hidden, folded on this computer, wha
   const shot = (name) => process.env.OPENKUMI_TEST_SHOTS && win.screenshot({ path: path.join(process.env.OPENKUMI_TEST_SHOTS, `${name}.png`) })
   const local = (method, url, body) => ask(LOCAL_PORT, 'local-home', method, url, body)
   const saved = async () => (await local('GET', '/api/state')).settings
-  // Made one after another, so they are listed in this order.
-  const scout = await local('POST', '/api/bots', { name: 'Scout', provider: 'mock', look: { creature: 'cat' } })
-  const helper = await local('POST', '/api/bots', { name: 'Helper', provider: 'mock', look: { creature: 'bug' } })
-  const checker = await local('POST', '/api/bots', { name: 'Checker', provider: 'mock', look: { creature: 'bear' } })
-  await showsBot(win, 'Checker')
+  // Made one after another, so they are listed in this order. Named as no other test's bots are, which some tests leave behind.
+  const scout = await local('POST', '/api/bots', { name: 'Lookout', provider: 'mock', look: { creature: 'cat' } })
+  const helper = await local('POST', '/api/bots', { name: 'Sleuth', provider: 'mock', look: { creature: 'bug' } })
+  const checker = await local('POST', '/api/bots', { name: 'Verifier', provider: 'mock', look: { creature: 'bear' } })
+  await showsBot(win, 'Verifier')
   /** The bots the sidebar lists, and the ones under Hidden while it is unfolded. */
   const listed = () => win.locator('.sidebar .side-scroll .row.bot .name').allInnerTexts()
   const tucked = () => win.locator('.sidebar .hidden-list .row.bot .name').allInnerTexts()
@@ -3175,14 +3175,14 @@ test('hidden bots: pinned at the foot under Hidden, folded on this computer, wha
   assert.equal(await head.count(), 0, 'with nothing hidden there is no Hidden')
 
   // A right-click on a row hides the bot: it leaves the list for Hidden, pinned under it above Automations, folded.
-  await row('Helper').click({ button: 'right' })
-  const menu = win.getByRole('menu', { name: 'Helper' })
+  await row('Sleuth').click({ button: 'right' })
+  const menu = win.getByRole('menu', { name: 'Sleuth' })
   await menu.waitFor()
   await shot('hidden-bots-menu')
   await menu.getByRole('menuitem', { name: /Hide from the sidebar/ }).click()
   await menu.waitFor({ state: 'detached' })
   await until(async () => (await saved()).hiddenBots.join() === helper.id, 10_000)
-  await until(async () => !(await listed()).includes('Helper'), 10_000)
+  await until(async () => !(await listed()).includes('Sleuth'), 10_000)
   assert.equal(await head.getAttribute('aria-expanded'), 'false')
   assert.equal(await head.locator('.hidden-count').innerText(), '1')
   assert.deepEqual(await tucked(), [])
@@ -3196,8 +3196,8 @@ test('hidden bots: pinned at the foot under Hidden, folded on this computer, wha
   await win.getByRole('menu').waitFor({ state: 'detached' })
 
   // A bot's settings hide it too, under Sidebar. The main assistant's switch is off, and cannot be turned on.
-  await row('Checker').hover()
-  await win.getByRole('button', { name: 'Settings for Checker' }).click()
+  await row('Verifier').hover()
+  await win.getByRole('button', { name: 'Settings for Verifier' }).click()
   const toggle = win.locator('#bot-hidden .switch')
   assert.equal(await toggle.isChecked(), false)
   await toggle.click()
@@ -3236,17 +3236,17 @@ test('hidden bots: pinned at the foot under Hidden, folded on this computer, wha
   // That it needs its owner is marked, and counted.
   await local('POST', `/api/bots/${helper.id}/messages`, { text: '!tool notify_user {"kind":"answer","reason":"Sign in to X in its browser"}' })
   await head.locator('.pill.mark.warn', { hasText: 'Needs you' }).waitFor({ timeout: 30_000 })
-  assert.equal(await head.locator('.pill').getAttribute('title'), 'Helper: Sign in to X in its browser')
+  assert.equal(await head.locator('.pill').getAttribute('title'), 'Sleuth: Sign in to X in its browser')
   if (offScreen) await until(async () => (await counted()) === before + 1, 10_000)
   await shot('hidden-bots-folded')
 
   // Unfolded, each hidden bot wears its own mark, and Hidden says nothing more. It stays unfolded on this computer.
   await head.click()
-  await until(async () => (await tucked()).join() === 'Helper,Checker', 10_000)
+  await until(async () => (await tucked()).join() === 'Sleuth,Verifier', 10_000)
   assert.equal(await head.getAttribute('aria-expanded'), 'true')
   assert.equal(await head.locator('.pill').count(), 0)
-  await row('Helper').locator('.pill.mark.warn').waitFor()
-  await row('Checker').locator('.dot.new').waitFor()
+  await row('Sleuth').locator('.pill.mark.warn').waitFor()
+  await row('Verifier').locator('.dot.new').waitFor()
   assert.equal(await win.evaluate(() => JSON.parse(localStorage.getItem('openkumi.prefs')).hiddenOpen), true)
   await shot('hidden-bots-open')
   await head.click()
@@ -3254,19 +3254,19 @@ test('hidden bots: pinned at the foot under Hidden, folded on this computer, wha
 
   // A hidden bot opened from elsewhere (its address, as the search or a notification opens it) unfolds Hidden, its row lit.
   await win.evaluate((id) => (location.hash = `/${id}`), checker.id)
-  await win.locator('.sidebar .hidden-list .row.bot.active', { hasText: 'Checker' }).waitFor()
+  await win.locator('.sidebar .hidden-list .row.bot.active', { hasText: 'Verifier' }).waitFor()
   assert.equal(await head.getAttribute('aria-expanded'), 'true')
 
   // The eye on a hidden row lists it again, where it was in the order.
-  await row('Helper').hover()
-  await win.getByRole('button', { name: 'Show Helper in the sidebar' }).click()
+  await row('Sleuth').hover()
+  await win.getByRole('button', { name: 'Show Sleuth in the sidebar' }).click()
   await until(async () => (await saved()).hiddenBots.join() === checker.id, 10_000)
-  await until(async () => (await listed()).slice(-2).join() === 'Scout,Helper', 10_000)
+  await until(async () => (await listed()).slice(-2).join() === 'Lookout,Sleuth', 10_000)
   // And so does a right-click on one; with none hidden, Hidden goes.
-  await row('Checker').click({ button: 'right' })
+  await row('Verifier').click({ button: 'right' })
   await win.getByRole('menuitem', { name: /Show in the sidebar/ }).click()
   await head.waitFor({ state: 'detached' })
-  assert.deepEqual((await listed()).slice(-3), ['Scout', 'Helper', 'Checker'])
+  assert.deepEqual((await listed()).slice(-3), ['Lookout', 'Sleuth', 'Verifier'])
   assert.deepEqual((await saved()).hiddenBots, [])
 
   for (const made of [scout, helper, checker]) await local('DELETE', `/api/bots/${made.id}`)
