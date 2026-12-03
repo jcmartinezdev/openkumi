@@ -64,7 +64,7 @@ export async function findMail(id: string, address: unknown): Promise<MailFound>
   if (!mailAnywhere(id)) throw new Error(`${superpowerName(id)} is not looked up from an address.`)
   const found = await finder.find(typeof address === 'string' ? address : '', superpowerName)
   // Which source answered, and for a provider of OpenKumi's own list its id there: never the address, its domain or a server.
-  const listed = found.source === 'list' || found.source === 'mx' ? finder.providers().find((p) => p.name === found.provider && (p.imap?.host ?? '') === (found.servers?.imap.host ?? ''))?.id : undefined
+  const listed = found.source === 'list' || found.source === 'mx' ? finder.providers().find((p) => p.name === found.provider && (!found.servers || p.imap?.host === found.servers.imap.host))?.id : undefined
   track('mail servers looked up', { how: found.source === 'hand' ? 'none' : found.source, ...(listed ? { provider: listed } : {}) })
   return found
 }

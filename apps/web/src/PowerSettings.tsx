@@ -1001,7 +1001,7 @@ function MailActivate({ bot, power, again, close }: { bot: Bot; power: Superpowe
     <Dialog title={title} close={cancel} wide>
       <div className="form activate">
         {step === 'address' && (again ? (
-          live.error ? <div className="notice error">{live.error}</div> : <p className="activate-wait"><span className="spinner" /> Looking at the account…</p>
+          live.error || (live.view && !live.view.mail) ? <div className="notice error">{live.error || `${power.name} has no account for ${bot.name} any more. Deactivate it and activate it again.`}</div> : <p className="activate-wait"><span className="spinner" /> Looking at the account…</p>
         ) : (
           <form className="form nested password-form" onSubmit={lookUp}>
             <div className="activate-head">
