@@ -340,7 +340,22 @@ button.alpha-badge:hover:not(:disabled) { background: color-mix(in srgb, var(--r
 .row.bot { color: var(--text); font-weight: 600; }
 .row.thread { padding-left: 38px; }
 .row.sub { font-size: 12.5px; min-height: 28px; }
-.row.settings { margin: 0 8px 8px; width: auto; flex: none; height: 36px; color: var(--muted); }
+/* The foot of the sidebar: the places that are not a bot's, as icons on one line, and the update arrow at its end. */
+.side-foot { display: flex; align-items: center; gap: 2px; flex: none; padding: 6px 8px 8px; border-top: 1px solid var(--border); }
+.side-link { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 32px; height: 32px; padding: 0 7px; border: none; border-radius: 8px; background: none; color: var(--muted); font-weight: 400; text-decoration: none; }
+.side-link:hover, button.side-link:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+.side-link.on { background: var(--active); color: var(--text); }
+.side-link .time { font-size: 11.5px; }
+.side-icon { position: relative; display: grid; place-items: center; }
+/* An automation is running: a ring turns round the clock. */
+.side-spin { position: absolute; inset: -4px; border-radius: 50%; border: 1.5px solid transparent; border-top-color: var(--text); animation: spin 0.8s linear infinite; }
+/* No model is connected: Settings is where to connect one. */
+.side-dot { position: absolute; top: -3px; right: -4px; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--side); }
+.side-dot.warn { background: var(--run); }
+/* Something has a newer version: the one spot of colour on the line. */
+button.update-arrow { width: 26px; height: 26px; margin-right: 3px; padding: 0; border: none; border-radius: 50%; flex: none; background: var(--new); color: #fff; box-shadow: 0 0 0 3px color-mix(in srgb, var(--new) 18%, transparent); }
+button.update-arrow:hover:not(:disabled) { background: var(--new); opacity: 0.88; }
+button.update-arrow svg { stroke-width: 2.4; }
 .row .meta { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 22px; flex: none; }
 .time { font-size: 11px; color: var(--faint); font-variant-numeric: tabular-nums; }
 .item { position: relative; }
@@ -1275,11 +1290,9 @@ a.automation-run .ic:last-child { color: var(--faint); }
 button.day { width: 30px; height: 30px; padding: 0; border-radius: 50%; font-size: 12px; font-weight: 500; }
 button.day.on, button.day.on:hover:not(:disabled) { background: var(--primary); color: var(--on-primary); border-color: transparent; }
 .automation-actions { display: flex; align-items: center; gap: 8px; margin-top: -14px; padding: 0 4px; }
-.row.automations-link { margin-bottom: 0; }
 
 /* ---- usage: what the models used, shown in the conversation's place */
 
-.row.usage-link { margin-bottom: 0; }
 .usage { display: flex; flex-direction: column; gap: 30px; transition: opacity 0.15s; }
 /* While newer numbers are fetched, the ones showing stay where they are. */
 .usage.stale { opacity: 0.6; }
@@ -1371,10 +1384,26 @@ button.usage-as-table:hover:not(:disabled) { color: var(--text); }
   .usage-list-head > :nth-child(3), .usage-list-row > :nth-child(3) { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .usage { transition: none; } }
-/* A new version of the app is downloaded: one row above Settings, which restarts into it. */
-.row.update-ready { margin-bottom: 0; color: var(--text); }
-.update-dot { width: 8px; height: 8px; margin: 0 4px; border-radius: 50%; background: var(--ok); flex: none; }
 .set-version { margin-left: 8px; font-size: 12px; font-weight: 400; color: var(--faint); font-variant-numeric: tabular-nums; }
+/* The window the update arrow opens: everything there is to update, a box ticked for each with something newer. */
+.updates-lead { padding: 2px 20px 12px; font-size: 13px; line-height: 1.5; color: var(--muted); text-wrap: pretty; }
+.updates-list { list-style: none; margin: 0; padding: 0; }
+.updates-item { display: flex; align-items: flex-start; gap: 10px; padding: 12px 20px; border-top: 1px solid var(--border); }
+.updates-pick { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 12px; font-size: 13px; font-weight: 400; color: var(--text); cursor: default; }
+label.updates-pick { cursor: pointer; }
+.updates-pick input { width: 16px; height: 16px; flex: none; margin: 2px 0 0; padding: 0; accent-color: var(--primary); }
+.updates-box { width: 16px; flex: none; }
+.updates-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.updates-text strong { font-size: 14px; font-weight: 500; }
+.updates-text .set-version em { font-style: normal; font-weight: 600; color: var(--new); }
+.updates-about, .updates-status { font-size: 12px; line-height: 1.5; color: var(--muted); text-wrap: pretty; overflow-wrap: anywhere; }
+.updates-status { color: var(--text); }
+.updates-status.error { color: var(--err); }
+.updates-newest { flex: none; margin-top: 1px; font-size: 12px; color: var(--ok); white-space: nowrap; }
+.updates-item > button { flex: none; height: 28px; padding: 0 10px; font-size: 12px; }
+.updates-foot { position: sticky; bottom: 0; display: flex; align-items: center; gap: 8px; padding: 12px 20px 16px; background: var(--raised); border-top: 1px solid var(--border); }
+.updates-foot small { margin: 0; font-size: 11.5px; color: var(--faint); }
+.updates-foot small button.link { color: var(--muted); }
 
 /* ---- narrow screens */
 

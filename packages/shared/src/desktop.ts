@@ -2,6 +2,7 @@
 // interface (apps/web); the app behind it (apps/desktop) keeps the list of environments, runs the
 // one on this computer, and tells the window which environment to connect to.
 import type { Listener } from './dictation'
+import type { ServerUpdate } from './types'
 
 /** An OpenKumi server on another computer, reached over the network. */
 export interface RemoteEnvironment {
@@ -149,6 +150,8 @@ export interface EnvironmentReport {
   version?: string
   /** It runs an older OpenKumi but showed it is the paired computer, so it can be asked to update itself (`updateEnvironment`). */
   canUpdate?: boolean
+  /** What it said of its updates (GET /api/update), when it was asked (`serverUpdates`) and is connected. */
+  update?: ServerUpdate
 }
 
 /** A notification about one bot: that it needs its owner, or has something for them to read now. */
@@ -204,11 +207,19 @@ export interface DesktopBridge {
   /** Keeps what the window learned about the environment it shows: its server's id, the addresses the server reports, and whose bots it holds. */
   learn(id: string, learned: { serverId?: string; addresses?: string[]; person?: string }): Promise<void>
   /**
-   * Asks a remote environment that runs an older OpenKumi to update itself. Its key only goes to
-   * an address that has shown it is that environment. Resolves with what it said it will do.
-   * Missing from older apps.
+   * Asks a server this app does not run to fetch its newest version and start it once its bots
+   * are done, or at once (`now`): a remote environment, by its id, or "local" for OpenKumi on this
+   * computer started outside this app. A remote one's key only goes to an address that has shown
+   * it is that environment. Resolves with what it said it will do. Missing from older apps.
    */
-  updateEnvironment?(id: string): Promise<string>
+  updateEnvironment?(id: string, now?: boolean): Promise<string>
+  /**
+   * How every server this app does not run stands with its updates: each remote environment that
+   * is turned on, by its id, and OpenKumi on this computer as "local" when it was started outside
+   * this app. Each is asked as `statuses` does, and then, with its key, what it says of its updates
+   * (`update`). Missing from older apps.
+   */
+  serverUpdates?(): Promise<Record<string, EnvironmentReport>>
   /** Looks for a newer version of this app now. Missing from older apps. */
   checkForUpdate?(): Promise<void>
   /** Quits, puts the downloaded version in place and opens it. The local environment is stopped first. Missing from older apps. */

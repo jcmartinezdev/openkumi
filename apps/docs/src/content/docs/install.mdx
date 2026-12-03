@@ -139,14 +139,15 @@ anything.
 <UpdatePaths caption="The desktop app and a server installed alone each look for new releases on GitHub and update themselves. The app waits for you to restart; a server waits until no bot is working." />
 
 - **The desktop app** looks for a newer version 8 seconds after it starts and every 4 hours,
-  downloads it in the background, and shows **Restart to update** in the sidebar and under
-  **Settings → About** when it is ready. It never restarts by itself: quitting stops the bots that
+  downloads it in the background, and shows a blue arrow at the foot of the sidebar, and **Restart to
+  update** under **Settings → About**, when it is ready. It never restarts by itself: quitting stops the bots that
   run on this computer, everyone's, so when any are working it asks first. Left alone, the new
   version takes over the next time you quit. The server inside the app is part of it and comes
   with it. (On Linux only the AppImage updates itself.)
 - **The desktop app on a computer you reach from another**, such as a Mac mini nobody sits at:
-  you do not have to go to it. **Settings → About**, in the app on the computer you are at, shows
-  that computer's OpenKumi with **Update**. The app there fetches the new version, if it does not
+  you do not have to go to it. The app on the computer you are at shows the blue arrow when that
+  computer has a newer version (see below), and **Settings → About**, while the window shows that
+  computer, has its OpenKumi with **Update**. The app there fetches the new version, if it does not
   have it yet, and restarts into it as soon as no bot is working on that computer, everyone's.
   **Start it now** does not wait for them; what they have done so far is kept. Nobody at that
   computer is asked, and it comes back by itself. This needs OpenKumi 0.0.7 or later on that
@@ -158,6 +159,14 @@ anything.
   done. **Settings → About**, in an app connected to it, shows where it stands, has **Update** to
   do it now, and a switch to stop it updating by itself. With that off it only updates when you
   ask, there or with `openkumi update`.
+
+**The arrow at the foot of the sidebar** shows whenever something has a newer version to ask for:
+this app, or OpenKumi on a computer this app is connected to. It opens **Updates**, which lists this
+app and every one of those computers with the version each runs, what is newer, and how it is
+updated. Everything with something newer is ticked; untick what should wait. **Update** asks each
+computer ticked to update, then restarts this app last, since that closes the window. A computer
+waits until its bots are done, and has **Start it now** while it waits. The app asks the other
+computers how they stand when it opens and every half hour, and again while **Updates** is open.
 
 <Aside title="Versions do not have to match">
   What has to match between an app and a server is not the version but one number that says how

@@ -10,7 +10,7 @@ import { BotHead } from './Mascot'
 import { getPrefs, setPrefs, usePrefs } from './prefs'
 import { mac, withCommand } from './shortcuts'
 import { Switcher } from './Switcher'
-import { UpdatePill } from './Updates'
+import { UpdateArrow } from './Updates'
 
 export function StatusDot({ thread }: { thread: Thread }) {
   if (thread.status === 'running') return <span className="spinner" aria-label="Working" />
@@ -181,6 +181,8 @@ export function Sidebar({ bot, thread, automationsOpen, usageOpen, openModal, op
   // A subagent may run as another bot; the conversation it belongs to decides which bot is current.
   const currentBotId = root?.botId ?? bot?.id
   const connected = providers.some((p) => p.connected)
+  // Said in full where the line of icons only shows a number, or a ring turning.
+  const automationsLabel = runsGoing ? 'Automations: one is running' : automationCount ? `Automations: ${automationCount} on` : 'Automations'
   const failed = (e: Error) => alert(e.message)
 
   // A hidden bot opened from anywhere else (the search, a notification, another bot's answer), or
@@ -377,21 +379,39 @@ export function Sidebar({ bot, thread, automationsOpen, usageOpen, openModal, op
           close={closeMenu}
         />
       )}
-      <a className={`row settings automations-link ${automationsOpen ? 'active' : ''}`} href="#/automations" aria-current={automationsOpen ? 'page' : undefined} onClick={close}>
-        <Icon name="clock" />
-        <span className="grow">Automations</span>
-        <span className="meta">{runsGoing ? <span className="spinner" aria-label="An automation is running" /> : automationCount > 0 && <span className="time">{automationCount}</span>}</span>
-      </a>
-      <a className={`row settings usage-link ${usageOpen ? 'active' : ''}`} href={USAGE_ADDRESS} aria-current={usageOpen ? 'page' : undefined} onClick={close}>
-        <Icon name="chart" />
-        <span className="grow">Usage</span>
-      </a>
-      <UpdatePill />
-      <button className="row settings" onClick={() => (close(), openSettings(connected ? 'general' : 'providers'))}>
-        <Icon name="sliders" />
-        <span className="grow">Settings</span>
-        {!connected && <span className="pill warn">Connect a model</span>}
-      </button>
+      {/* The places that are not a bot's, as icons on one line, and the arrow once something has a newer version. */}
+      <div className="side-foot">
+        <a
+          className={`side-link ${automationsOpen ? 'on' : ''}`}
+          href="#/automations"
+          aria-current={automationsOpen ? 'page' : undefined}
+          aria-label={automationsLabel}
+          title={automationsLabel}
+          onClick={close}
+        >
+          <span className="side-icon">
+            <Icon name="clock" />
+            {runsGoing && <span className="side-spin" aria-hidden />}
+          </span>
+          {automationCount > 0 && <span className="time">{automationCount}</span>}
+        </a>
+        <a className={`side-link ${usageOpen ? 'on' : ''}`} href={USAGE_ADDRESS} aria-current={usageOpen ? 'page' : undefined} aria-label="Usage" title="Usage" onClick={close}>
+          <Icon name="chart" />
+        </a>
+        <button
+          className="side-link"
+          aria-label={connected ? 'Settings' : 'Settings: connect a model'}
+          title={connected ? 'Settings' : 'Settings: connect a model'}
+          onClick={() => (close(), openSettings(connected ? 'general' : 'providers'))}
+        >
+          <span className="side-icon">
+            <Icon name="sliders" />
+            {!connected && <span className="side-dot warn" />}
+          </span>
+        </button>
+        <span className="grow" />
+        <UpdateArrow open={() => openModal({ kind: 'updates' })} />
+      </div>
     </nav>
   )
 }

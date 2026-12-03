@@ -5,7 +5,7 @@
 //   - the window (apps/web): the interface, loaded from the app itself, talking straight to the
 //     environment it shows; its connection and the drawing of a bot's browser run on a worker thread.
 import { BrowserWindow, Menu, type MenuItemConstructorOptions, Notification, app, dialog, ipcMain, nativeTheme, shell } from 'electron'
-import type { DesktopState, Link, Notice } from '@openkumi/shared/desktop'
+import type { DesktopState, EnvironmentReport, Link, Notice } from '@openkumi/shared/desktop'
 import { shownName } from '@openkumi/shared/people'
 import fs from 'node:fs'
 import http from 'node:http'
@@ -14,8 +14,8 @@ import path from 'node:path'
 import { checkNew, ordered, refusal, withFound } from '@openkumi/client/addresses'
 import { pair, parseAddress } from '@openkumi/client/pair'
 import { canDictate, cancelDictation, microphone, openMicrophoneSettings, startDictation, stopDictation } from './dictation.ts'
-import { askToUpdate, config, find, nameOf, save, showing, statuses, turnedOn } from './environments.ts'
-import { local, managing, me, onLocalChange, onServerMessage, peopleHere, retryLocal, runningHere, serverOf, startLocal, stopLocal, tell, workingIn, workingInApp } from './local.ts'
+import { askServer, askToUpdate, config, find, hello, nameOf, save, showing, statuses, turnedOn, updateOf } from './environments.ts'
+import { local, managing, me, onLocalChange, onServerMessage, peopleHere, retryLocal, runningHere, serverOf, shows, startLocal, stopLocal, tell, workingIn, workingInApp } from './local.ts'
 import { ASSUME_YES, CATCH_SIGN_INS, FAKE_MICROPHONE, HIDDEN, PRELOAD } from './paths.ts'
 import { addPerson, people, removePerson, renamePerson } from './people.ts'
 import { APP_URL, keepPage, serveInterface } from './protocol.ts'
@@ -438,11 +438,46 @@ async function remove(id: string) {
   changed()
 }
 
-/** Asks a remote environment that runs an older OpenKumi to update itself. */
-async function updateEnvironment(id: string) {
+/**
+ * OpenKumi on this computer when it was started outside this app, which updates itself apart from
+ * the app, once what answers at its port has shown it is that server: null otherwise.
+ */
+async function outsideServer() {
+  const { port, token } = local
+  if (!config.local.enabled || local.state !== 'running' || local.child || !port || !(await shows(port, token))) return null
+  return { url: `http://127.0.0.1:${port}`, token }
+}
+
+/**
+ * Asks a server this app does not run to update itself: a remote environment, or "local" for
+ * OpenKumi on this computer started outside this app. `now` starts the new version before its bots are done.
+ */
+async function updateEnvironment(id: string, now: boolean) {
+  if (id === 'local') {
+    const server = await outsideServer()
+    if (!server) throw new Error(local.child ? 'OpenKumi on this computer is part of this app, and is updated with it.' : 'OpenKumi on this computer cannot be reached right now.')
+    return askServer({ ...server, name: 'OpenKumi on this computer', version: (await hello(server.url, 3000))?.version }, now)
+  }
   const environment = find(id)
   if (!environment) throw new Error('That environment is not here any more.')
-  return askToUpdate(environment)
+  return askToUpdate(environment, now)
+}
+
+/** How every server this app does not run stands with its updates (DesktopBridge.serverUpdates). */
+async function serverUpdates(): Promise<Record<string, EnvironmentReport>> {
+  const outside = config.local.enabled && local.state === 'running' && !local.child
+  const [remote, here] = await Promise.all([
+    statuses(true),
+    outside &&
+      (async (): Promise<EnvironmentReport> => {
+        const server = await outsideServer()
+        const said = server && (await hello(server.url, 3000))
+        if (!server || !said) return { status: 'unreachable', addresses: {} }
+        return { status: 'connected', addresses: {}, version: said.version, update: await updateOf(server.url, server.token) }
+      })(),
+  ])
+  const found = Object.fromEntries(Object.entries(remote).filter(([, report]) => report.status !== 'off'))
+  return here ? { ...found, local: here } : found
 }
 
 /** The server this app started is stopped (see the end of this file). */
@@ -510,7 +545,8 @@ answer('desktop:remove', (id) => remove(String(id)))
 answer('desktop:add-address', (id, address) => addAddress(String(id), address))
 answer('desktop:remove-address', (id, url) => removeAddress(String(id), String(url)))
 answer('desktop:learn', (id, learned) => learn(String(id), learned))
-answer('desktop:update-environment', (id) => updateEnvironment(String(id)))
+answer('desktop:update-environment', (id, now) => updateEnvironment(String(id), now === true))
+answer('desktop:server-updates', () => serverUpdates())
 answer('desktop:check-for-update', () => checkForUpdate())
 answer('desktop:install-update', () => restartForUpdate())
 answer('desktop:can-dictate', () => canDictate())

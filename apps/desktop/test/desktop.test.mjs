@@ -2325,7 +2325,7 @@ test('automations: made on their page, listed under their bot, run, and each run
   const shot = (name) => process.env.OPENKUMI_TEST_SHOTS && win.screenshot({ path: path.join(process.env.OPENKUMI_TEST_SHOTS, `${name}.png`) })
 
   // They have a place of their own in the sidebar, which says who may do what.
-  await win.locator('.sidebar .automations-link').click()
+  await win.locator('.sidebar').getByRole('link', { name: /^Automations/ }).click()
   await win.locator('.heading', { hasText: 'Automations' }).waitFor()
   assert.match(await win.locator('.set-intro').first().innerText(), /🤖 Kumi, your first bot, is the main assistant/)
   await win.locator('.set-row', { hasText: 'No automations yet' }).waitFor()
@@ -3215,8 +3215,8 @@ test('hidden bots: pinned at the foot under Hidden, folded on this computer, wha
   assert.equal(await head.getAttribute('aria-expanded'), 'false')
   assert.equal(await head.locator('.hidden-count').innerText(), '1')
   assert.deepEqual(await tucked(), [])
-  const [list, fold, automations] = await Promise.all([win.locator('.sidebar .side-scroll').boundingBox(), head.boundingBox(), win.locator('.sidebar .automations-link').boundingBox()])
-  assert.ok(list.y + list.height <= fold.y && fold.y + fold.height <= automations.y, 'Hidden sits between the list and Automations')
+  const [list, fold, foot] = await Promise.all([win.locator('.sidebar .side-scroll').boundingBox(), head.boundingBox(), win.locator('.sidebar .side-foot').boundingBox()])
+  assert.ok(list.y + list.height <= fold.y && fold.y + fold.height <= foot.y, 'Hidden sits between the list and the line of Automations, Usage and Settings')
 
   // The main assistant is always listed.
   await row('Kumi').click({ button: 'right' })
@@ -3426,10 +3426,10 @@ test('usage: what the bots’ models used by provider, model and bot, what it wo
     await until(async () => (await api('GET', `/api/threads/${thread.id}`)).thread.status === 'idle')
   }
 
-  await win.locator('.sidebar a', { hasText: 'Usage' }).click()
+  await win.locator('.sidebar').getByRole('link', { name: 'Usage' }).click()
   const row = (name) => win.locator('.usage-list-row', { hasText: name })
   await row('Counter Codex').waitFor()
-  assert.equal(await win.locator('.sidebar a[aria-current="page"]').innerText(), 'Usage')
+  assert.equal(await win.locator('.sidebar a[aria-current="page"]').getAttribute('aria-label'), 'Usage')
   // By bot: its tokens, and what they would cost. Claude Code's cost is its own; Codex's is from the list of prices.
   assert.match(await row('Counter Claude').innerText(), /100 sent, 60% from cache · 10 written[\s\S]*110[\s\S]*\$0\.25/)
   assert.match(await row('Counter Codex').innerText(), /200 sent, 25% from cache · 20 written[\s\S]*220[\s\S]*<\$0\.01/)
@@ -3791,6 +3791,105 @@ test('updates from another computer: the server inside the app on that computer 
   }
 })
 
+test('updates window: the arrow at the foot of the sidebar shows once another computer has a newer version, and its window asks that computer to update', async () => {
+  const configure = (config) => (fs.mkdirSync(`${tmp}/app`, { recursive: true }), fs.writeFileSync(`${tmp}/app/desktop.json`, JSON.stringify(config)))
+  const { PROTOCOL } = await import('../../../packages/shared/src/protocol.ts')
+  // Taken once what shows has come in.
+  const shot = async (win, name) => process.env.OPENKUMI_TEST_SHOTS && (await win.waitForTimeout(400), await win.screenshot({ path: path.join(process.env.OPENKUMI_TEST_SHOTS, `${name}.png`) }))
+
+  // Another computer this one was paired with: OpenKumi installed on its own, set not to update by
+  // itself, so it knows of a newer version and waits to be asked. A bot is at work there.
+  const key = 'the-key-the-office-gave'
+  const hash = crypto.createHash('sha256').update(key).digest('hex')
+  const tag = crypto.createHash('sha256').update(`device:${hash}`).digest('hex')
+  let version = '0.0.9'
+  let update = { how: 'installed', updatable: true, latest: '9.9.9', staged: null, state: 'idle', error: '', checkedAt: Date.now(), working: 1 }
+  const heard = []
+  const office = http.createServer(async (req, res) => {
+    const url = new URL(req.url, 'http://x')
+    let body = ''
+    for await (const chunk of req) body += chunk
+    heard.push(`${req.method} ${url.pathname} ${req.headers.authorization ?? ''} ${body}`.trim())
+    res.setHeader('Content-Type', 'application/json')
+    if (url.pathname === '/api/hello') {
+      const known = url.searchParams.get('device') === tag
+      const proof = crypto.createHmac('sha256', hash).update(`server:s_office:${url.searchParams.get('challenge')}`).digest('hex')
+      return res.end(JSON.stringify({ app: 'openkumi', version, protocol: PROTOCOL, id: 's_office', device: known ? { known, proof } : { known } }))
+    }
+    if (url.pathname === '/api/update' && req.headers.authorization === `Bearer ${key}`) {
+      // Asked, it puts the new version in place, and starts it once its bot is done; or at once, when asked to.
+      if (req.method === 'POST') update = { ...update, state: 'ready', staged: '9.9.9', working: JSON.parse(body || '{}').now ? 0 : update.working }
+      return res.end(JSON.stringify(update))
+    }
+    res.writeHead(404).end('{}')
+  })
+  await new Promise((resolve) => office.listen(REMOTE_PORT, '127.0.0.1', resolve))
+  try {
+    configure({ local: { enabled: true }, environments: [{ id: 'remote-office', name: 'Office', addresses: [{ url: `http://127.0.0.1:${REMOTE_PORT}` }], token: key, enabled: true, serverId: 's_office' }], current: 'local' })
+    const win = await launch()
+    await showsBot(win, 'Kumi')
+    // The places that are not a bot's are icons on one line at the foot of the sidebar.
+    const foot = win.locator('.sidebar .side-foot')
+    await foot.getByRole('link', { name: 'Usage' }).waitFor()
+    await foot.getByRole('button', { name: /^Settings/ }).waitFor()
+
+    // Asked how it stands, the other computer says a newer version is out: the arrow shows, saying what for.
+    const arrow = foot.getByRole('button', { name: 'Update: Office (9.9.9)' })
+    await arrow.waitFor()
+    // Its key only went to it once it had shown it is that computer, and only to ask.
+    assert.ok(heard.includes(`GET /api/update Bearer ${key}`))
+    assert.ok(!heard.some((line) => line.startsWith('POST')))
+    await shot(win, 'updates-arrow')
+
+    await arrow.click()
+    const dialog = win.getByRole('dialog', { name: 'Updates' })
+    const row = dialog.locator('.updates-item', { hasText: 'Office' })
+    assert.match(await row.innerText(), /0\.0\.9 → 9\.9\.9/)
+    assert.equal(await row.getByRole('checkbox').isChecked(), true)
+    // This app is listed too. Run from the repository it does not update itself, so it has nothing to tick.
+    const mine = dialog.locator('.updates-item[data-id="app"]')
+    if (!packaged) {
+      await mine.locator('.updates-about', { hasText: 'does not update itself' }).waitFor()
+      assert.equal(await mine.getByRole('checkbox').count(), 0)
+    }
+    await shot(win, 'updates-window')
+
+    // Unticked, there is nothing to update; ticked again, it is asked.
+    await row.getByRole('checkbox').uncheck()
+    assert.equal(await dialog.getByRole('button', { name: 'Update', exact: true }).isDisabled(), true)
+    await row.getByRole('checkbox').check()
+    await dialog.getByRole('button', { name: 'Update 1' }).click()
+    await row.locator('.updates-status', { hasText: 'Office has OpenKumi 9.9.9 in place and starts it once its bots are done.' }).waitFor()
+    assert.ok(heard.includes(`POST /api/update Bearer ${key} {}`))
+    assert.equal(await row.getByRole('checkbox').count(), 0)
+    await shot(win, 'updates-asked')
+
+    // It waits on its bot: the arrow stays, so the window can be opened again to start it now.
+    await win.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'detached' })
+    await arrow.click()
+    await row.locator('.updates-status', { hasText: 'OpenKumi 9.9.9 is in place, and starts once 1 bot is done working.' }).waitFor()
+    win.once('dialog', (question) => question.accept())
+    await row.getByRole('button', { name: 'Start now' }).click()
+    await row.locator('.updates-status', { hasText: 'Office is starting OpenKumi 9.9.9. It connects by itself in a moment.' }).waitFor()
+    assert.ok(heard.includes(`POST /api/update Bearer ${key} {"now":true}`))
+
+    // Once it runs the new version, it says so, and the arrow is gone.
+    version = '9.9.9'
+    update = { ...update, state: 'idle', staged: null, checkedAt: Date.now() }
+    await row.locator('.updates-newest', { hasText: 'Up to date' }).waitFor({ timeout: 20_000 })
+    await win.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'detached' })
+    await arrow.waitFor({ state: 'detached' })
+    await app.close()
+    // The server this app ran here is gone before the next test starts one of its own.
+    await until(async () => !(await up(LOCAL_PORT)), 15_000)
+  } finally {
+    office.close()
+    office.closeAllConnections()
+  }
+})
+
 test('telemetry: the server’s question is put once with its box ticked, nothing is sent before the answer, and the Privacy page shows what went and switches it off', async () => {
   // A stand-in for PostHog, which keeps what it is sent.
   const received = []
@@ -3863,7 +3962,8 @@ test('telemetry: the server’s question is put once with its box ticked, nothin
     assert.match(connected.app_version, /^\d+\.\d+\.\d+/)
     // What the app records about itself goes the same way: handed to the server, which sends it.
     const fromApp = (event) => received.filter((e) => e.event === event && e.properties.app === 'desktop').map((e) => e.properties)
-    await until(() => fromApp('screen opened').some((p) => p.screen === 'chat'), 10_000)
+    // Handed over after the answer, it goes out with the server's next sending, at most half a minute later (apps/server/src/telemetry.ts).
+    await until(() => fromApp('screen opened').some((p) => p.screen === 'chat'), 35_000)
     assert.deepEqual(fromApp('screen opened').map((p) => p.screen), ['welcome', 'chat'])
     assert.deepEqual(fromApp('welcome answered').map((p) => p.choice), ['local'])
     // The app was opened before, when the question was closed without an answer.
