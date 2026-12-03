@@ -19,9 +19,10 @@ import { Sidebar } from './Sidebar'
 import { TelemetryQuestion } from './Telemetry'
 import { Automations } from './Automations'
 import { Usage } from './Usage'
+import { UpdatesDialog } from './Updates'
 import { type Route, loadThread, mainThread, navigate, openSettings, useRoute, useStore } from './store'
 
-export type Modal = { kind: 'new-bot' } | null
+export type Modal = { kind: 'new-bot' } | { kind: 'updates' } | null
 
 /** How a bot's browser is showing: beside the chat or filling the window, and whose window (null: the chat's own). */
 interface PaneState {
@@ -268,6 +269,8 @@ export function App() {
       {current.settings && <SettingsView path={current.settings} newBot={() => setModal({ kind: 'new-bot' })} />}
       {/* A bot made from the settings is opened there, ready to be set up; otherwise its chat opens. */}
       {modal?.kind === 'new-bot' && <NewBot close={() => setModal(null)} created={(made) => ((current.settings ? openSettings('bots', made.id) : navigate(made.id)), setModal(null))} />}
+      {/* Everything there is to update, opened from the arrow at the foot of the sidebar. */}
+      {modal?.kind === 'updates' && <UpdatesDialog close={() => setModal(null)} />}
       {searching && (
         <Palette
           close={() => setSearching(false)}

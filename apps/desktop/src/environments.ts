@@ -5,6 +5,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { type SavedAddress, isServer, ordered, probe, verdict } from '@openkumi/client/addresses'
+import type { ServerUpdate } from '@openkumi/shared'
 import type { EnvironmentReport } from '@openkumi/shared/desktop'
 import { USER_DATA } from './paths.ts'
 
@@ -92,45 +93,77 @@ export async function hello(url: string, timeoutMs = 6000, challenge = ''): Prom
 }
 
 /**
- * How each remote environment stands right now, and what each of its addresses said. Every address
- * is asked who it is, without being sent the key (see packages/client/src/addresses.ts).
+ * What a server says of its updates (GET /api/update), asked with its key: only ever at an address
+ * that has shown it is the server. Undefined when it does not say.
  */
-export async function statuses(): Promise<Record<string, EnvironmentReport>> {
+export async function updateOf(url: string, token: string): Promise<ServerUpdate | undefined> {
+  try {
+    const res = await fetch(`${url}/api/update`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(8000), redirect: 'error' })
+    const said = res.ok ? await res.json() : null
+    return typeof said?.how === 'string' && typeof said?.state === 'string' ? said : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * How each remote environment stands right now, and what each of its addresses said. Every address
+ * is asked who it is, without being sent the key (see packages/client/src/addresses.ts). With
+ * `updates`, one that is connected is then asked, with its key, what it says of its updates.
+ */
+export async function statuses(updates = false): Promise<Record<string, EnvironmentReport>> {
+  // The list as it is now: one may be added or removed while they are asked.
+  const asked = [...config.environments]
   const found = await Promise.all(
-    config.environments.map(async (environment): Promise<EnvironmentReport> => {
+    asked.map(async (environment): Promise<EnvironmentReport> => {
       if (!environment.enabled) return { status: 'off', addresses: {} }
       const answers = await Promise.all(ordered(environment.addresses).map((url) => probe(url, environment.token, environment.serverId)))
       const status = verdict(answers)
       const said = answers.find((answer) => answer.proven)
-      return { status, addresses: Object.fromEntries(answers.map((answer) => [answer.url, answer.answer])), version: said?.version, canUpdate: status === 'outdated' && !!said }
+      const report: EnvironmentReport = { status, addresses: Object.fromEntries(answers.map((answer) => [answer.url, answer.answer])), version: said?.version, canUpdate: status === 'outdated' && !!said }
+      // One too old for this app is asked too, once it has shown it is the server: how it updates decides whether it is offered.
+      const there = updates && answers.find((answer) => answer.answer === 'ok' || (answer.answer === 'outdated' && answer.proven))
+      if (there) report.update = await updateOf(there.url, environment.token)
+      return report
     }),
   )
-  return Object.fromEntries(config.environments.map((environment, i) => [environment.id, found[i]]))
+  return Object.fromEntries(asked.map((environment, i) => [environment.id, found[i]]))
 }
 
 /**
- * Asks a remote environment that runs an older OpenKumi to fetch the newest and start it. Each
- * address is asked who it is first, and the key only goes to one that showed it is the environment.
- * Gives back what it said it will do, for the person to read.
+ * Asks a remote environment to fetch the newest OpenKumi and start it once its bots are done, or
+ * at once (`now`). Each address is asked who it is first, and the key only goes to one that showed
+ * it is the environment. Gives back what it said it will do, for the person to read.
  */
-export async function askToUpdate(environment: Environment): Promise<string> {
+export async function askToUpdate(environment: Environment, now = false): Promise<string> {
   const answers = await Promise.all(ordered(environment.addresses).map((url) => probe(url, environment.token, environment.serverId)))
   const there = answers.find((answer) => answer.proven)
   if (!there) throw new Error(`${environment.name} cannot be reached right now, or is too old to be updated from here. Update OpenKumi on that computer.`)
-  const res = await fetch(`${there.url}/api/update`, {
+  return askServer({ url: there.url, token: environment.token, name: environment.name, version: there.version }, now)
+}
+
+/**
+ * Asks the server at `url`, which has shown it is the one `token` is for, to update itself, and
+ * says what it will do. `version` is what it runs now, when it said.
+ */
+export async function askServer(server: { url: string; token: string; name: string; version?: string }, now = false): Promise<string> {
+  const { name } = server
+  const res = await fetch(`${server.url}/api/update`, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${environment.token}`, 'Content-Type': 'application/json' },
-    body: '{}',
+    headers: { Authorization: `Bearer ${server.token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(now ? { now } : {}),
     signal: AbortSignal.timeout(120_000),
+    redirect: 'error',
   }).catch(() => null)
   const said = await res?.json().catch(() => null)
-  if (!res?.ok) throw new Error(res?.status === 404 ? `${environment.name} runs a version from before OpenKumi could update itself. Update it on that computer.` : (said?.error ?? `${environment.name} did not answer.`))
+  if (!res?.ok) throw new Error(res?.status === 404 ? `${name} runs a version from before OpenKumi could update itself. Update it on that computer.` : (said?.error ?? `${name} did not answer.`))
   if (said.state === 'failed') throw new Error(said.error)
   if (said.state !== 'ready') {
-    // It knows of a newer version than the one it runs and has not put it in place: that is not "up to date".
-    if (said.latest && there.version && said.latest !== there.version) return `${environment.name} found OpenKumi ${said.latest} but has not put it in place yet. Try again in a moment.`
-    return `${environment.name} already runs the newest OpenKumi (${said.latest ?? there.version}). This app may need the update: see Settings › About.`
+    // It knows of a newer version than the one it runs and has not put it in place: that is not
+    // "up to date", and not done either, so nothing that waits on it goes ahead (the Updates window restarts this app after).
+    if (said.latest && server.version && said.latest !== server.version) throw new Error(`${name} found OpenKumi ${said.latest} but has not put it in place yet. Try again in a moment.`)
+    return `${name} already runs the newest OpenKumi (${said.latest ?? server.version}). This app may need the update: see Settings › About.`
   }
   const staged = said.staged ?? said.latest
-  return said.working ? `${environment.name} has OpenKumi ${staged} in place and starts it once its bots are done.` : `${environment.name} is starting OpenKumi ${staged}. It connects by itself in a moment.`
+  return said.working && !now ? `${name} has OpenKumi ${staged} in place and starts it once its bots are done.` : `${name} is starting OpenKumi ${staged}. It connects by itself in a moment.`
 }
