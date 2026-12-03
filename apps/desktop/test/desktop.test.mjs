@@ -1521,6 +1521,7 @@ test('Gmail: one button signs a bot in with Google in this computer’s browser,
     assert.equal(await sent.locator('.action-outcome').innerText(), 'Sent')
     assert.match(await sent.locator('.action-head').innerText(), /^Gmail/)
     assert.match(await sent.locator('.action-mail-text').innerText(), /We will be there\./)
+    assert.equal(await sent.locator('.action-mail-text.clipped').count(), 0, 'a short mail shows whole, not faded')
     await shot('gmail-5b-sent-card')
     assert.deepEqual(google.state.calls.slice(calls).map((c) => `${c.tool}:${c.choice}:${c.ended}`), ['send_message:new:asked', 'send_message:ALLOW_ONCE:done'], 'their yes was passed on as Google’s “once”')
     assert.equal(google.state.sent.at(-1).includeSignature, true)
@@ -1729,14 +1730,16 @@ test('what a bot asked to do stays in the conversation as it was answered: a mai
     assert.match(await sent.locator('.action-foot').innerText(), /You changed it before it went\./)
     const more = sent.getByRole('button', { name: 'Show the whole mail' })
     await more.waitFor()
+    assert.equal(await sent.locator('.action-mail-text.clipped').count(), 1, 'a long one is faded where it is cut off')
     await more.click()
     assert.match(await sent.locator('.action-mail-text').innerText(), /Ruf mich gern an\./)
     await shot(win, 'cards-2-mail-answered')
 
     // An event moved: its new day on a tile, the time it had struck out.
-    await tool('mcp__apple-calendar__change_event', { event: '/1/calendars/personal/physio.ics', start: `${dayAfter(2)}T09:00` })
+    const target = dayAfter(2)
+    await tool('mcp__apple-calendar__change_event', { event: '/1/calendars/personal/physio.ics', start: `${target}T09:00` })
     await card.locator('.question-text', { hasText: 'Move “Physio”' }).waitFor()
-    assert.equal(await card.locator('.action-tile .date').innerText(), String(Number(dayAfter(2).slice(8))))
+    assert.equal(await card.locator('.action-tile .date').innerText(), String(Number(target.slice(8))))
     assert.match(await card.locator('.action-event-row s').innerText(), / · 17:00–18:00$/)
     assert.match(await card.locator('.action-event-row .now').innerText(), / · 09:00–10:00$/)
     assert.equal(await card.getByRole('button', { name: 'Move it' }).count(), 1)
@@ -1745,7 +1748,7 @@ test('what a bot asked to do stays in the conversation as it was answered: a mai
     const moved = win.locator('.action-card.allowed', { hasText: 'Physio' })
     await moved.waitFor()
     assert.equal(await moved.locator('.action-outcome').innerText(), 'Moved')
-    assert.match(caldav.files.get('/1/calendars/personal/physio.ics').data, new RegExp(`DTSTART:${dayAfter(2).replace(/-/g, '')}`))
+    assert.match(caldav.files.get('/1/calendars/personal/physio.ics').data, new RegExp(`DTSTART:${target.replace(/-/g, '')}`))
     assert.match(await moved.locator('.action-what').innerText(), /^Move “Physio” to /, 'with what it was, in a line')
 
     // Changed without moving: the title and place it had are struck out before the new ones.

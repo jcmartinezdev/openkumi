@@ -58,13 +58,16 @@ export interface EventChanges {
   details: string[]
 }
 
-/** An event as it is drawn: as it will be, with what it changes from; gone, when it is deleted. */
+/**
+ * An event as it is drawn: as it will be, with what it changes from; gone, when it is deleted. A
+ * change or a delete that was said no to, or failed, left the event as it was: it is drawn so.
+ */
 export function eventShown(card: Extract<ApprovalCard, { kind: 'event' }>, answer?: ApprovalAnswer): { event: EventCard; was: EventChanges; gone: boolean } | null {
-  const event = card.after ?? card.before
+  const undone = answer === 'declined' || answer === 'failed'
+  const event = undone ? (card.before ?? card.after) : (card.after ?? card.before)
   if (!event) return null
-  // A delete is drawn struck out while it waits and once done; one said no to left the event as it was.
-  const gone = !card.after && answer !== 'declined' && answer !== 'failed'
-  const before = card.before && card.after ? card.before : undefined
+  const gone = !card.after && !undone
+  const before = card.before && card.after && !undone ? card.before : undefined
   const kept = new Set((event.people ?? []).map((p) => person(p).address.toLowerCase()))
   const lines = new Set(event.details ?? [])
   const was: EventChanges = {

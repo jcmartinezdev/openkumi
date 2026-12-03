@@ -68,7 +68,7 @@ export interface MailEdit {
  * A mail as it would go, or went: who it is to, the subject, the text. `text` says how much of the
  * text shows: all of it, its first lines, or none (a mail that was not sent, folded).
  */
-function MailView({ card, edit, text = 'all', textRef }: { card: Extract<ApprovalCard, { kind: 'mail' }>; edit?: MailEdit; text?: 'all' | 'start' | 'none'; textRef?: Ref<HTMLDivElement> }) {
+function MailView({ card, edit, text = 'all', textRef, clipped }: { card: Extract<ApprovalCard, { kind: 'mail' }>; edit?: MailEdit; text?: 'all' | 'start' | 'none'; textRef?: Ref<HTMLDivElement>; clipped?: boolean }) {
   // Everyone it goes to is listed in full: where a mail goes is what the owner checks.
   const people = (label: string, list: string[]) => (
     <div className="action-mail-to">
@@ -105,7 +105,7 @@ function MailView({ card, edit, text = 'all', textRef }: { card: Extract<Approva
         <>
           <div className="action-mail-subject">{card.subject || '(no subject)'}</div>
           {text !== 'none' && (
-            <div ref={textRef} className={`action-mail-text${text === 'start' ? ' start' : ''}`}>
+            <div ref={textRef} className={`action-mail-text${text === 'start' ? ' start' : ''}${text === 'start' && clipped ? ' clipped' : ''}`}>
               {card.body}
             </div>
           )}
@@ -297,13 +297,14 @@ export function Approvals({ bot, thread, connected, setError }: { bot: Bot; thre
         </span>
         {waiting.length > 1 && (
           <span className="approval-pager">
-            <button className="icon back" title="The one before" disabled={index === 0} onClick={() => setAt(index - 1)}>
+            {/* Not while an answer is on its way, nor while a mail is being changed: both belong to the card in front. */}
+            <button className="icon back" title="The one before" disabled={index === 0 || busy || editing} onClick={() => setAt(index - 1)}>
               <Icon name="chevron" size={13} />
             </button>
             <span className="faint">
               {index + 1} of {waiting.length}
             </span>
-            <button className="icon" title="The next one" disabled={index === waiting.length - 1} onClick={() => setAt(index + 1)}>
+            <button className="icon" title="The next one" disabled={index === waiting.length - 1 || busy || editing} onClick={() => setAt(index + 1)}>
               <Icon name="chevron" size={13} />
             </button>
           </span>
@@ -392,7 +393,7 @@ export function Answered({ id, at, said }: { id: number; at: number; said: Answe
       {/* What it was, in a line, where the card does not say it all: an answer to an invitation, one time of a series. */}
       {card.kind !== 'mail' && <div className="action-what">{said.what}</div>}
       <div className="action-body">
-        {mail ? <MailView card={mail} text={folded && !open ? 'none' : open ? 'all' : 'start'} textRef={text} /> : <ActionView card={card} answer={said.answer} />}
+        {mail ? <MailView card={mail} text={folded && !open ? 'none' : open ? 'all' : 'start'} textRef={text} clipped={long} /> : <ActionView card={card} answer={said.answer} />}
       </div>
       {mail && (folded || open || long) && (
         <button className="action-more" aria-expanded={open} onClick={() => setOpen(!open)}>

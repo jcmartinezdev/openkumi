@@ -48,6 +48,8 @@ test('an event shows its day on a tile, and what it was only when that changes',
   const fewer = { ...invited, where: 'Am Markt 2', people: ['ANNA <Anna@example.com>'], details: ['Alerts: 15 min before'] }
   assert.deepEqual(cards.eventShown({ kind: 'event', calendar: 'Home', before: invited, after: fewer }).was, { people: ['Ben <ben@example.com>'], details: ['Notes: Bring the plan'], where: 'Am Markt 1' }, 'who is taken off, and what goes, is shown')
   assert.deepEqual(cards.eventShown({ kind: 'event', calendar: 'Home', after }).was, none, 'a new event changes nothing')
+  for (const answer of ['declined', 'failed']) assert.deepEqual(cards.eventShown({ kind: 'event', calendar: 'Home', before, after }, answer), { event: before, was: none, gone: false }, `a move ${answer}: the event as it stands`)
+  assert.deepEqual(cards.eventShown({ kind: 'event', calendar: 'Home', before, after }, 'allowed').was, { ...none, when: before.when }, 'a move done: what it was, struck out')
   assert.equal(cards.eventShown({ kind: 'event', calendar: 'Home', before }).gone, true, 'a delete, waiting')
   assert.equal(cards.eventShown({ kind: 'event', calendar: 'Home', before }, 'allowed').gone, true, 'a delete, done')
   assert.equal(cards.eventShown({ kind: 'event', calendar: 'Home', before }, 'declined').gone, false, 'a delete said no to left it as it was')

@@ -26,8 +26,12 @@ function Avatar({ who, size = 32, theme }: { who: string; size?: number; theme: 
   )
 }
 
-/** Whether a mail's text likely runs past the lines an answered card shows of it: a guess on the short side, so a mail cut off can always be opened. Larger text fits fewer letters on a line. */
-const runsLong = (body: string, scale: number) => body.split('\n').reduce((lines, paragraph) => lines + Math.max(1, Math.ceil((paragraph.length * scale) / 34)), 0) > MAIL_LINES
+/**
+ * Whether a mail's text may run past the lines an answered card shows of it. A guess, made for the
+ * widest letters on the narrowest iPhone, so a mail cut off can always be opened: a button too many
+ * only opens the same mail. Larger text fits fewer letters on a line.
+ */
+const runsLong = (body: string, scale: number) => body.split('\n').reduce((lines, paragraph) => lines + Math.max(1, Math.ceil((paragraph.length * scale) / 24)), 0) > MAIL_LINES
 
 /** A mail as it would go, or went: who it is to, the subject, and as much of the text as `text` says. */
 function MailView({ card, text = 'all', theme, scale }: { card: Extract<ApprovalCard, { kind: 'mail' }>; text?: 'all' | 'start' | 'none'; theme: Theme; scale: number }) {
@@ -254,11 +258,12 @@ export function Approvals({ bot, thread, connected, keyboard, onError }: { bot: 
         </Text>
         {waiting.length > 1 && (
           <View style={styles.pager}>
-            <Pressable accessibilityRole="button" accessibilityLabel="The one before" disabled={index === 0} hitSlop={8} onPress={() => setAt(index - 1)} style={{ opacity: index === 0 ? 0.3 : 1, transform: [{ rotate: '180deg' }] }}>
+            {/* Not while an answer is on its way: it belongs to the card in front. */}
+            <Pressable accessibilityRole="button" accessibilityLabel="The one before" disabled={index === 0 || busy} hitSlop={8} onPress={() => setAt(index - 1)} style={{ opacity: index === 0 || busy ? 0.3 : 1, transform: [{ rotate: '180deg' }] }}>
               <Glyph name="chevron" size={15} color={theme.muted} />
             </Pressable>
             <Text style={{ color: theme.muted, fontSize: 12.5, fontVariant: ['tabular-nums'] }}>{index + 1} of {waiting.length}</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel="The next one" disabled={index === waiting.length - 1} hitSlop={8} onPress={() => setAt(index + 1)} style={{ opacity: index === waiting.length - 1 ? 0.3 : 1 }}>
+            <Pressable accessibilityRole="button" accessibilityLabel="The next one" disabled={index === waiting.length - 1 || busy} hitSlop={8} onPress={() => setAt(index + 1)} style={{ opacity: index === waiting.length - 1 || busy ? 0.3 : 1 }}>
               <Glyph name="chevron" size={15} color={theme.muted} />
             </Pressable>
           </View>
