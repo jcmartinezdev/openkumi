@@ -2,7 +2,7 @@
 // account is needed. The browser test launches a real (headless) Chrome.
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
 import http from 'node:http'
 import os from 'node:os'
@@ -1282,9 +1282,9 @@ test('a bot rewrites its own instructions, and the owner can see and undo it', a
 
 test('the owner edits, uploads and downloads files', async () => {
   await api('PUT', `/api/bots/${bot.id}/file?path=${encodeURIComponent('memory/house rules.md')}`, { content: '# House rules\nBe kind.\n' })
-  assert.deepEqual(await api('GET', `/api/bots/${bot.id}/file?path=${encodeURIComponent('memory/house rules.md')}`), {
-    path: 'memory/house rules.md', content: '# House rules\nBe kind.\n', binary: false, size: 23,
-  })
+  const { modified, ...opened } = await api('GET', `/api/bots/${bot.id}/file?path=${encodeURIComponent('memory/house rules.md')}`)
+  assert.deepEqual(opened, { path: 'memory/house rules.md', content: '# House rules\nBe kind.\n', binary: false, size: 23, large: false })
+  assert.ok(Math.abs(modified - Date.now()) < 60_000, 'it says when the file changed')
   const { entries, more } = await api('GET', `/api/bots/${bot.id}/history`)
   assert.deepEqual({ author: entries[0].author, message: entries[0].message }, { author: 'you', message: 'Edit memory/house rules.md' })
   assert.equal(more, false)
@@ -1304,6 +1304,44 @@ test('the owner edits, uploads and downloads files', async () => {
   assert.ok(fs.existsSync(botPath('private', 'history.git', 'HEAD')) && !fs.existsSync(botPath('workspace', '.git')), 'the history is kept outside the workspace')
   await api('DELETE', `/api/bots/${bot.id}/file?path=${encodeURIComponent('memory/house rules.md')}`)
   await assert.rejects(api('GET', `/api/bots/${bot.id}/file?path=../bot.md`))
+})
+
+test('the owner sees what the bot reads of a PDF, and sound and video say what they are', async () => {
+  const put = (name, data) => fetch(`${BASE}/api/bots/${bot.id}/upload?name=${encodeURIComponent(name)}`, { method: 'POST', body: data, headers: auth() }).then((r) => r.json()).then((r) => r.path)
+  const lease = await put('lease.pdf', pdf('The deposit is 1600'))
+  const scan = await put('scan.pdf', pdf(''))
+  const reading = (path) => api('GET', `/api/bots/${bot.id}/file/text?path=${encodeURIComponent(path)}`)
+  assert.deepEqual(await reading(lease), { text: '--- Page 1 of 1 ---\nThe deposit is 1600', pages: 1, scanned: false })
+  assert.equal(await tool('read_file', { path: lease }), (await reading(lease)).text, 'the same words the bot gets')
+  assert.deepEqual(await reading(scan), { text: '(This PDF has 1 page but no text in it: its pages are probably scanned pictures.)', pages: 1, scanned: true })
+  await assert.rejects(reading('memory'), /not a PDF/)
+  await assert.rejects(reading('../bot.md'), /outside|\.\./)
+  await put('broken.pdf', Buffer.from('%PDF-1.4 nothing here'))
+  await assert.rejects(reading('files/broken.pdf'), /could not be read/)
+
+  const sound = await put('note.m4a', Buffer.from([0, 0, 0, 24]))
+  const video = await put('tour.mov', Buffer.from([0, 0, 0, 20]))
+  const typeOf = async (path) => (await fetch(`${BASE}/api/bots/${bot.id}/file?path=${encodeURIComponent(path)}&download=1`, { headers: auth() })).headers.get('content-type')
+  assert.deepEqual([await typeOf(sound), await typeOf(video), await typeOf(lease), await typeOf('AGENTS.md')], ['audio/mp4', 'video/quicktime', 'application/pdf', 'application/octet-stream'])
+
+  // Opening in another app takes only documents, pictures, sound and video that are in the workspace;
+  // a link named like a document is judged by what it leads to.
+  const reveal = (body) => api('POST', '/api/reveal', { botId: bot.id, ...body })
+  await put('run.command', Buffer.from('#!/bin/sh\necho hi\n'))
+  fs.symlinkSync('run.command', botPath('workspace', 'files', 'innocent.pdf'))
+  await assert.rejects(reveal({ path: 'files/run.command', open: true }), /not a kind of file/)
+  await assert.rejects(reveal({ path: 'files/innocent.pdf', open: true }), /not a kind of file/)
+  // ...and so is a Finder alias, which the Mac would follow to what it points at.
+  if (process.platform === 'darwin') {
+    await put('alias.pdf', pdf('An alias'))
+    execFileSync('xattr', ['-wx', 'com.apple.FinderInfo', `0000000000000000${'80'}${'0'.repeat(46)}`, botPath('workspace', 'files', 'alias.pdf')])
+    await assert.rejects(reveal({ path: 'files/alias.pdf', open: true }), /not a kind of file/)
+    await api('DELETE', `/api/bots/${bot.id}/file?path=files/alias.pdf`)
+  }
+  await assert.rejects(reveal({ path: 'files/missing.pdf', open: true }), /No such file/)
+  await assert.rejects(reveal({ path: '../bot.md', open: true }), /outside|\.\./)
+  await assert.rejects(reveal({ path: 'memory', open: true }), /No such file/)
+  for (const path of [lease, scan, sound, video, 'files/broken.pdf', 'files/innocent.pdf', 'files/run.command']) await api('DELETE', `/api/bots/${bot.id}/file?path=${encodeURIComponent(path)}`)
 })
 
 test('superpowers: one is switched on for one bot, which is told of it and reads its instructions but cannot change them', async () => {

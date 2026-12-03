@@ -13,13 +13,114 @@ export const fileUrl = (botId: string, path: string) => `/api/bots/${encodeURICo
 export const isRecorded = (path: string) => path !== 'files' && !path.startsWith('files/')
 
 /** What a file is, for its icon and for how it is shown. */
-export function kindOfFile(path: string): 'instructions' | 'markdown' | 'picture' | 'table' | 'text' {
+export type FileKind = 'instructions' | 'markdown' | 'picture' | 'table' | 'text' | 'pdf' | 'sound' | 'video' | 'other'
+
+const extOf = (path: string) => {
+  const name = path.split('/').pop() ?? ''
+  return name.includes('.') ? name.split('.').pop()!.toLowerCase() : ''
+}
+
+/** Kinds of file that are no text to read: shown with a card (what kind of file, how big) instead. */
+const OTHER: Record<string, string> = {
+  docx: 'Word document', doc: 'Word document', odt: 'Text document', pages: 'Pages document',
+  xlsx: 'Excel spreadsheet', xls: 'Excel spreadsheet', ods: 'Spreadsheet', numbers: 'Numbers spreadsheet',
+  pptx: 'PowerPoint presentation', ppt: 'PowerPoint presentation', odp: 'Presentation', key: 'Keynote presentation',
+  zip: 'ZIP archive', gz: 'Compressed file', tgz: 'Compressed file', '7z': 'Compressed file', rar: 'Compressed file',
+  heic: 'HEIC photo', heif: 'HEIF photo', tif: 'TIFF picture', tiff: 'TIFF picture', bmp: 'BMP picture', epub: 'EPUB book',
+  dmg: 'Disk image', exe: 'Windows program', app: 'Mac app', pkg: 'Installer', ttf: 'Font', otf: 'Font', woff: 'Font', woff2: 'Font',
+}
+
+export function kindOfFile(path: string): FileKind {
   if (path === INSTRUCTIONS) return 'instructions'
-  const ext = path.split('.').pop()?.toLowerCase() ?? ''
+  const ext = extOf(path)
   if (ext === 'md' || ext === 'markdown') return 'markdown'
   if (['png', 'jpg', 'jpeg', 'gif', 'webp'].includes(ext)) return 'picture'
   if (ext === 'csv' || ext === 'tsv') return 'table'
+  if (ext === 'pdf') return 'pdf'
+  if (['mp3', 'm4a', 'aac', 'wav', 'ogg'].includes(ext)) return 'sound'
+  if (['mp4', 'm4v', 'mov', 'webm'].includes(ext)) return 'video'
+  if (ext in OTHER) return 'other'
   return 'text'
+}
+
+/** A file's kind in words, for the card of one that cannot be shown: "Excel spreadsheet", "ZIP archive", "XYZ file". */
+export const kindInWords = (path: string) => OTHER[extOf(path)] ?? (extOf(path) ? `${extOf(path).toUpperCase()} file` : 'File')
+
+/** The short tag on a file's card: "XLSX", "PDF". */
+export const tagOf = (path: string) => extOf(path).toUpperCase().slice(0, 5)
+
+/**
+ * Whether "Open on this Mac" is offered for a file: documents, pictures, sound and video, which
+ * open in a viewer, never anything that runs. The server holds the same list (OPENS_IN_ITS_APP in
+ * apps/server/src/http.ts) and refuses the rest.
+ */
+export const opensInItsApp = (path: string) => /\.(pdf|png|jpe?g|gif|webp|heic|heif|tiff?|bmp|txt|md|csv|tsv|rtf|docx|xlsx|pptx|pages|numbers|key|odt|ods|odp|epub|mp3|m4a|aac|wav|mp4|m4v|mov)$/i.test(path)
+
+/** Where the server gives what the bot reads of a PDF: { text, pages, scanned }. */
+export const pdfTextUrl = (botId: string, path: string) => `/api/bots/${encodeURIComponent(botId)}/file/text?path=${encodeURIComponent(path)}`
+
+/** What the bot reads of a PDF, as the server gives it. */
+export interface PdfReading {
+  /** All of it, page by page, as read_file gives it. */
+  text: string
+  pages: number
+  /** No words on any page: its pages are pictures, so the bot gets nothing from it. */
+  scanned: boolean
+}
+
+/** The most rows of a table shown at once: the rest is there when the file is opened elsewhere. */
+export const TABLE_ROWS = 1000
+/** The most columns shown: a file with one very long line would otherwise make every row that wide. */
+export const TABLE_COLUMNS = 50
+
+/**
+ * A CSV or TSV file as rows of cells, for showing as a table: quoted cells may hold the separator,
+ * new lines and doubled quotes. Gives the first `limit` rows after the header, and how many there are.
+ */
+export function readTable(text: string, tabs: boolean, limit = TABLE_ROWS): { header: string[]; rows: string[][]; total: number; columns: number } {
+  const sep = tabs ? '\t' : ','
+  const body = text.replace(/^\uFEFF/, '')
+  const all: string[][] = []
+  let row: string[] = []
+  let cell = ''
+  let quoted = false
+  /** Whether the row has a quoted cell: then even one empty cell ("") is a row. */
+  let marked = false
+  const end = () => {
+    row.push(cell)
+    cell = ''
+  }
+  // A line with nothing on it is no row.
+  const close = () => (row.length > 1 || row[0] !== '' || marked ? all.push(row) : 0, (row = []), (marked = false))
+  for (let i = 0; i < body.length; i++) {
+    const c = body[i]
+    if (quoted) {
+      if (c === '"' && body[i + 1] === '"') (cell += '"'), i++
+      else if (c === '"') quoted = false
+      else cell += c
+    } else if (c === '"' && cell === '') quoted = marked = true
+    else if (c === sep) end()
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && body[i + 1] === '\n') i++
+      end()
+      close()
+    } else cell += c
+  }
+  if (cell !== '' || row.length || marked) {
+    end()
+    close()
+  }
+  const [header = [], ...rest] = all
+  const columns = rest.reduce((most, r) => Math.max(most, r.length), header.length)
+  const width = Math.min(columns, TABLE_COLUMNS)
+  const fit = (r: string[]) => (r.length < width ? [...r, ...Array(width - r.length).fill('')] : r.slice(0, width))
+  return { header: fit(header), rows: rest.slice(0, limit).map(fit), total: rest.length, columns }
+}
+
+/** Whether a column holds numbers (blank cells aside), to line them up on the right. */
+export const isNumberColumn = (rows: string[][], column: number) => {
+  const cells = rows.map((r) => r[column]?.trim() ?? '').filter(Boolean)
+  return cells.length > 0 && cells.every((c) => /^[-+(]?[$€£¥]?\s?[\d.,\s]+%?\)?$/.test(c) && /\d/.test(c))
 }
 
 export const nameOf = (path: string) => path.split('/').pop() || path

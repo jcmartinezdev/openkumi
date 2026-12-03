@@ -42,8 +42,13 @@ const TYPES: Record<string, string> = {
   '.zip': 'application/zip',
   '.mp3': 'audio/mpeg',
   '.m4a': 'audio/mp4',
+  '.aac': 'audio/aac',
+  '.wav': 'audio/wav',
+  '.ogg': 'audio/ogg',
   '.mp4': 'video/mp4',
+  '.m4v': 'video/mp4',
   '.mov': 'video/quicktime',
+  '.webm': 'video/webm',
 }
 
 /** A file's media type, by its name. */
@@ -52,6 +57,8 @@ export const typeOf = (file: string) => TYPES[path.extname(file).toLowerCase()] 
 /** The kinds of picture models take. Others (HEIC, SVG) are files like any other. */
 const PICTURES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
 export const isPicture = (type: string) => PICTURES.has(type)
+/** Sound and video: the apps play them, so their files say what they are. */
+export const isMedia = (type: string) => type.startsWith('audio/') || type.startsWith('video/')
 const isPdf = (type: string) => type === 'application/pdf'
 
 /** How many files may go with one message, the owner's or a bot's. */

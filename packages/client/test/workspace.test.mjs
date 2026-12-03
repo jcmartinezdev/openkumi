@@ -1,7 +1,7 @@
 // A bot's workspace in words: what is in it, what changed when, and what a change did.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { byDay, childrenOf, findFiles, hintOf, isRecorded, parseDiff, since, summarize } from '../src/workspace.ts'
+import { byDay, childrenOf, findFiles, hintOf, isNumberColumn, isRecorded, kindInWords, kindOfFile, opensInItsApp, parseDiff, readTable, since, summarize, tagOf } from '../src/workspace.ts'
 
 const entry = (path, dir = false, size = 10) => ({ path, dir, size, modified: 0 })
 const entries = [
@@ -71,4 +71,42 @@ test('a change from git is read into its files and their lines', () => {
     { file: 'memory/people.md', lines: [{ kind: 'same', text: '## Ana' }, { kind: 'del', text: '- Likes trains.' }, { kind: 'add', text: '- Prefers an aisle seat.' }] },
     { file: 'AGENTS.md', lines: [{ kind: 'add', text: '# Juno' }] },
   ])
+})
+
+test('each file is shown as what it is: PDFs, tables, sound and video have a view of their own, the rest a card', () => {
+  const kinds = Object.fromEntries(['AGENTS.md', 'memory/a.md', 'files/a.PNG', 'files/a.csv', 'files/a.tsv', 'files/lease.PDF', 'files/note.m4a', 'files/a.mp3', 'files/tour.mov', 'files/a.webm', 'files/budget.xlsx', 'files/a.zip', 'files/a.json', 'files/Makefile'].map((p) => [p, kindOfFile(p)]))
+  assert.deepEqual(kinds, {
+    'AGENTS.md': 'instructions', 'memory/a.md': 'markdown', 'files/a.PNG': 'picture', 'files/a.csv': 'table', 'files/a.tsv': 'table', 'files/lease.PDF': 'pdf',
+    'files/note.m4a': 'sound', 'files/a.mp3': 'sound', 'files/tour.mov': 'video', 'files/a.webm': 'video', 'files/budget.xlsx': 'other', 'files/a.zip': 'other', 'files/a.json': 'text', 'files/Makefile': 'text',
+  })
+  assert.deepEqual([kindInWords('files/budget.xlsx'), kindInWords('files/a.xyz'), kindInWords('files/README'), tagOf('files/budget.xlsx')], ['Excel spreadsheet', 'XYZ file', 'File', 'XLSX'])
+})
+
+test('only documents, pictures, sound and video are offered to open in their app, never what runs', () => {
+  for (const path of ['files/a.pdf', 'files/b.XLSX', 'files/c.docx', 'files/d.mov', 'files/e.m4a', 'files/f.heic', 'files/g.csv']) assert.ok(opensInItsApp(path), path)
+  for (const path of ['files/run.command', 'files/a.sh', 'files/page.html', 'files/a.app', 'files/a.docm', 'files/a.xls', 'files/a.pdf.command', 'files/a.svg', 'files/pdf']) assert.ok(!opensInItsApp(path), path)
+})
+
+test('a CSV or TSV file is read into rows, quoted cells and all', () => {
+  const csv = '\uFEFFMonth,kWh,Note\r\nJanuary,412,"Cold, snap"\r\n\r\nFebruary,386,"Said ""hi""\nthen left"\nMarch,341\n'
+  assert.deepEqual(readTable(csv, false), {
+    header: ['Month', 'kWh', 'Note'],
+    rows: [['January', '412', 'Cold, snap'], ['February', '386', 'Said "hi"\nthen left'], ['March', '341', '']],
+    total: 3,
+    columns: 3,
+  })
+  assert.deepEqual(readTable('a\tb\n1\t2', true), { header: ['a', 'b'], rows: [['1', '2']], total: 1, columns: 2 })
+  const wide = readTable(`a\n${','.repeat(4999)}\nb`, false)
+  assert.deepEqual([wide.columns, wide.header.length, wide.rows.map((r) => r.length)], [5000, 50, [50, 50]], 'one very wide row does not make every row that wide')
+  const long = readTable(['n', ...Array.from({ length: 30 }, (_, i) => String(i))].join('\n'), false, 10)
+  assert.deepEqual([long.rows.length, long.total, long.rows.at(-1)], [10, 30, ['9']])
+  assert.equal(readTable(`a\n${'1\n'.repeat(20)}1,2,3`, false, 10).columns, 3, 'the columns are counted in every row, shown or not')
+  assert.deepEqual(readTable('', false), { header: [], rows: [], total: 0, columns: 0 })
+  assert.deepEqual(readTable('""\nfirst\n""\nlast', false), { header: [''], rows: [['first'], [''], ['last']], total: 3, columns: 1 }, 'a quoted empty cell is a row of its own')
+})
+
+test('a column of numbers is lined up on the right; one with words in it is not', () => {
+  const rows = [['January', '1,412', '£118.40', '-3%', ''], ['February', '386', '£110.95', '(2)', 'Away']]
+  assert.deepEqual([0, 1, 2, 3, 4].map((c) => isNumberColumn(rows, c)), [false, true, true, true, false])
+  assert.equal(isNumberColumn([['']], 0), false, 'an empty column is not one of numbers')
 })

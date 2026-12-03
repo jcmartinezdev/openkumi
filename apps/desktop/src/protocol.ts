@@ -27,10 +27,14 @@ protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: 
 const POLICY = [
   "default-src 'self'",
   // Vite's live updates need an inline script while developing.
-  `script-src 'self'${DEV_URL ? " 'unsafe-inline'" : ''}`,
+  // PDFs are drawn with pdf.js, whose decoders for scanned pages are WebAssembly: compiling it is all
+  // 'wasm-unsafe-eval' allows, not running text as script.
+  `script-src 'self' 'wasm-unsafe-eval'${DEV_URL ? " 'unsafe-inline'" : ''}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: http: https:",
   "font-src 'self' data:",
+  // Sound and video from a bot's workspace play from the bytes fetched for them.
+  "media-src 'self' blob:",
   // Environments are at addresses the user gives, so any of them may be talked to.
   "connect-src 'self' http: https: ws: wss:",
   "worker-src 'self' blob:",
@@ -44,6 +48,8 @@ const POLICY = [
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript',
+  '.mjs': 'text/javascript',
+  '.wasm': 'application/wasm',
   '.css': 'text/css',
   '.json': 'application/json',
   '.svg': 'image/svg+xml',

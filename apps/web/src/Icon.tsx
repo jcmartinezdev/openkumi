@@ -38,6 +38,8 @@ const PATHS: Record<string, ReactNode> = {
     </>
   ),
   play: <path d="M8 5.500v13l10-6.500z" />,
+  pause: <path d="M8 5v14M16 5v14" />,
+  minus: <path d="M5 12h14" />,
   agents: (
     <>
       <circle cx="6" cy="6" r="2.500" />
@@ -78,6 +80,14 @@ const PATHS: Record<string, ReactNode> = {
   backspace: <path d="M21 5H9l-6 7 6 7h12zM17 9l-5 6M12 9l5 6" />,
   enter: <path d="M20 5v8H6M10 9l-4 4 4 4" />,
   file: <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5" />,
+  pdf: <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M8.500 13h7M8.500 16.500h4.500" />,
+  sound: <path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2" />,
+  video: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2.500" />
+      <path d="m10 9.200 5 2.800-5 2.800z" />
+    </>
+  ),
   folder: <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />,
   image: (
     <>
@@ -160,6 +170,13 @@ const PATHS: Record<string, ReactNode> = {
   eyeOff: <path d="M3 3l18 18M10.600 5.100A10.300 10.300 0 0 1 12 5c6.400 0 10 7 10 7a17.500 17.500 0 0 1-3.200 4.100M6.600 6.600C3.900 8.300 2 12 2 12s3.600 7 10 7c1.600 0 3-.400 4.300-1M9.900 9.900a3 3 0 0 0 4.200 4.200" />,
   expand: <path d="M15 4h5v5M9 20H4v-5M20 4l-6 6M4 20l6-6" />,
   shrink: <path d="M14 4v6h6M10 20v-6H4M14 10l6-6M10 14l-6 6" />,
+  sidebar: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2.500" />
+      <path d="M9 4v16" />
+    </>
+  ),
+  external: <path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" />,
   pip: (
     <>
       <rect x="3" y="5" width="18" height="14" rx="2" />
