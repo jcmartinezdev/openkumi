@@ -105,7 +105,7 @@ const takeTool: Tool = {
 const MAX_FILES = 10
 
 /** Copies of files from the bot's workspace, put into a channel's files where it says (`as`), or under their own names. */
-async function share(id: string, botId: string, given: unknown, note: string): Promise<ChannelFile[]> {
+async function share(id: string, botId: string, given: unknown, note: string, signal?: AbortSignal): Promise<ChannelFile[]> {
   const list = Array.isArray(given) ? given : []
   if (list.length > MAX_FILES) throw new Error(`At most ${MAX_FILES} files go with one message.`)
   const out: ChannelFile[] = []
@@ -125,6 +125,8 @@ async function share(id: string, botId: string, given: unknown, note: string): P
     const data = fs.readFileSync(target.abs)
     // Everyone in the channel reads it, and its history keeps it for good: a file that holds one of the bot's secrets, or names one where it goes, is not shared.
     if (secrets.inFile(botId, `${as} ${channels.relPath(as)}`, data)) throw new Error(`${target.rel} holds one of your secrets, so it is not shared. Share a copy with the secret taken out.`)
+    // Stopped meanwhile: nothing more goes in.
+    if (signal?.aborted) throw new Error('Stopped by the user.')
     out.push(await channels.botAddFile(id, botId, as, data, note))
   }
   return out
@@ -152,17 +154,20 @@ const postTool: Tool = {
     const channel = channels.getChannel(id)
     if (channel.archivedAt) throw new Error(`#${channel.name} is archived: nothing new can be posted there.`)
     const text = secrets.scrub(ctx.bot.id, String(args.text ?? '').trim())
-    const files = await share(id, ctx.bot.id, args.files, text ? text.slice(0, 120) : 'Shared')
+    const files = await share(id, ctx.bot.id, args.files, text ? text.slice(0, 120) : 'Shared', ctx.signal)
+    // Stopped while the files went in (it may have waited for another server): nothing is posted after that.
+    if (ctx.signal.aborted) throw new Error('Stopped by the user.')
     if (!text && !files.length) throw new Error('Give some text or a file to post.')
     // Files alone, in work asked of it in this channel: they go with the final reply.
     if (!text && holdFiles(ctx.thread, id, files)) return `Shared ${files.map((f) => f.path).join(', ')} in #${channel.name}'s files. They will go with your final reply.`
     // Files it shared alone before, in this work, go with what it posts now: after its own, so a new version it shares now of one of them is the one named.
-    const all = [...files, ...takeHeld(ctx.thread, id)]
+    // Each path once, the version shared now before one held from earlier.
+    const all = [...files, ...takeHeld(ctx.thread, id)].filter((f, i, list) => list.findIndex((o) => o.path === f.path) === i)
     const asked = { by: PERSON, via: viaOf(ctx.thread) }
     const message = channels.botPost(id, ctx.bot.id, { text, files: all.slice(0, MAX_FILES), asked })
+    notePost(ctx.thread, message)
     // More than a message names go in one of their own after it.
     if (all.length > MAX_FILES) channels.botPost(id, ctx.bot.id, { text: '', files: all.slice(MAX_FILES), asked })
-    notePost(ctx.thread, message)
     const note = ctx.thread.kind === 'channel' && ctx.thread.channelId === id ? ' Your final reply will not be posted as well: end with a line for the user.' : ''
     const named = [...new Set(all.map((f) => f.path))]
     return `Posted in #${channel.name} (message ${message.id})${named.length ? `, with ${named.join(', ')}` : ''}.${note}`

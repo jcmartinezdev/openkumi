@@ -97,11 +97,13 @@ export function renamedPerson(from: string, to: string) {
   try {
     each(swap(from, to), channels(), done)
   } catch (e) {
-    try {
-      each(swap(to, from), done)
-    } catch (undo) {
-      // What could not be put back is said, and the first error is the one passed on.
-      console.error(`Renaming ${from} to ${to} stopped part-way, and could not be undone in every channel: ${(undo as Error).message}`)
+    // Each is put back on its own, so one that cannot be does not keep the others under the new name. What could not be is said; the first error is the one passed on.
+    for (const name of done) {
+      try {
+        each(swap(to, from), [name])
+      } catch (undo) {
+        console.error(`Renaming ${from} to ${to} stopped part-way, and could not be undone in #${name}: ${(undo as Error).message}`)
+      }
     }
     throw e
   }

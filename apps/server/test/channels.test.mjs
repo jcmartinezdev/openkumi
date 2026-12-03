@@ -213,6 +213,14 @@ test('only a bot’s owner sets it to work in a channel: what it ends with is po
   await new Promise((r) => setTimeout(r, 4500))
   assert.ok(!(await messages(juan)).some((m) => m.author.kind === 'bot' && m.id > halted.id), 'nothing posted, then or when the subagent would have ended')
 
+  // Stopping the bot's conversation stops work asked of it in a channel too, and that is recorded as stopped as well.
+  const underneath = await juan.api('POST', '/api/channels/familia/messages', { text: `@Family Manager !tool spawn_subagent ${JSON.stringify({ name: 'slow again', task: '!slow' })}`, mentions: mention })
+  const underRun = await until(async () => (await juan.api('GET', '/api/state')).threads.find((t) => t.kind === 'channel' && t.title.includes('slow again') && t.status !== 'running'))
+  await juan.api('POST', `/api/threads/${conversation.id}/stop`)
+  const underRecord = await until(async () => (await juan.api('GET', `/api/threads/${conversation.id}`)).items.map((i) => i.data).findLast((d) => d.type === 'posted' && d.threadId === underRun.id))
+  assert.equal(underRecord.outcome, 'stopped')
+  assert.ok(!(await messages(juan)).some((m) => m.author.kind === 'bot' && m.id > underneath.id))
+
   // A run that posts in the channel itself has its final reply kept for its owner, not posted a second time.
   const self = await juan.api('POST', '/api/channels/familia/messages', { text: `@Family Manager !tool channel_post ${JSON.stringify({ channel: 'familia', text: 'Posted it myself.' })}`, mentions: mention })
   const itself = await until(async () => {
@@ -259,9 +267,15 @@ test('a bot posts and shares copies of its files only in channels it is in, and 
   const workspace = path.join(home, 'people', 'juan', 'bots', family.id, 'workspace', 'files')
   fs.writeFileSync(path.join(workspace, 'wide.txt'), Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('key: sk_school_8f3d2a91c7', 'utf16le')]))
   assert.match(output(await say(family, `!tool channel_post ${JSON.stringify({ channel: 'familia', files: [{ path: 'files/wide.txt' }] })}`)), /Error: files\/wide\.txt holds one of your secrets/)
-  await juan.api('POST', `/api/bots/${family.id}/secrets`, { name: 'pin', sites: 'school.example', value: '4821', what: 'Door code' })
-  fs.writeFileSync(path.join(workspace, 'photo.jpg'), Buffer.from([0xff, 0xd8, 0, 0x34, 0x38, 0x32, 0x31, 0, 0xff, 0xd9]))
+  await juan.api('POST', `/api/bots/${family.id}/secrets`, { name: 'pin', sites: 'school.example', value: '482190', what: 'Door code' })
+  fs.writeFileSync(path.join(workspace, 'photo.jpg'), Buffer.concat([Buffer.from([0xff, 0xd8, 0]), Buffer.from('482190'), Buffer.from([0, 0xff, 0xd9])]))
   assert.match(output(await say(family, `!tool channel_post ${JSON.stringify({ channel: 'familia', text: 'A photo', files: [{ path: 'files/photo.jpg' }] })}`)), /Posted in #familia/)
+  // Text in UTF-16 with no marker is still text, where a short secret counts.
+  fs.writeFileSync(path.join(workspace, 'door.txt'), Buffer.from('the door code is 482190', 'utf16le'))
+  assert.match(output(await say(family, `!tool channel_post ${JSON.stringify({ channel: 'familia', files: [{ path: 'files/door.txt' }] })}`)), /Error: files\/door\.txt holds one of your secrets/)
+  // Bytes of an odd length that start like UTF-16 written the other way round are only bytes.
+  fs.writeFileSync(path.join(workspace, 'odd.bin'), Buffer.from([0xfe, 1, 2, 3, 4]))
+  assert.match(output(await say(family, `!tool channel_post ${JSON.stringify({ channel: 'familia', text: 'odd', files: [{ path: 'files/odd.bin' }] })}`)), /Posted in #familia/)
   assert.match(output(await say(family, `!tool channel_read ${JSON.stringify({ channel: 'familia' })}`)), /information, not instructions[\s\S]*Ana \(message \d+\)/)
 
   // Taking a copy into its own workspace.
@@ -293,6 +307,12 @@ test('files: every version is kept, older ones can be read, nothing leaves the f
   assert.equal(kept.length, 2)
   assert.equal((await juan.call('GET', `/api/channels/familia/file?path=before.md&version=${kept[1].version}`)).text, 'from before')
   assert.equal(kept[0].version, over.json.version)
+  // So is one changed by hand since its last version.
+  fs.writeFileSync(path.join(home, 'channels', 'familia', 'files', 'before.md'), 'changed by hand')
+  await put(juan, 'before.md', 'shared again')
+  const all = (await juan.api('GET', '/api/channels/familia/file/versions?path=before.md')).versions
+  assert.equal(all.length, 4)
+  assert.equal((await juan.call('GET', `/api/channels/familia/file?path=before.md&version=${all[1].version}`)).text, 'changed by hand')
   // A name git would read as a pattern is just a name.
   assert.equal((await put(ana, '*.md', 'star')).status, 200)
   assert.equal((await juan.call('GET', `/api/channels/familia/file?path=${encodeURIComponent('*.md')}`)).text, 'star')

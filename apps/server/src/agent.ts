@@ -72,6 +72,8 @@ let closing = false
 const waiters = new Map<string, Set<() => void>>()
 
 export const isRunning = (threadId: string) => running.has(threadId)
+/** Whether the server is shutting down: nothing new starts. */
+export const isClosing = () => closing
 /** Whether the turn under way in a thread is the answer to this item: the message let in for it, or one read since. */
 export const isAnswering = (threadId: string, itemId: number) => !!running.get(threadId)?.asked.some((item) => item.id === itemId)
 /** Whether a bot is at work: in its conversation, a subagent or a run of an automation. */
@@ -990,9 +992,10 @@ export function settle(threadId: string) {
 /** Stops a thread and every subagent (and run of an automation) beneath it. */
 export function stop(threadId: string) {
   for (const child of db.childrenOf(threadId)) {
-    // The parent is being stopped too, so there is nobody to report to.
-    if (!child.reported) db.updateThread(child.id, { reported: true })
-    if (busy(child)) stop(child.id)
+    // The parent is being stopped too, so there is nobody to report to. Work asked in a channel reports to its
+    // owner's record of it, not to the parent: it is stopped like any other, and finished as stopped (below).
+    if (!child.reported && child.kind !== 'channel') db.updateThread(child.id, { reported: true })
+    if (busy(child) || child.kind === 'channel') stop(child.id)
   }
   running.get(threadId)?.abort.abort(new Error('Stopped'))
   // Work asked in a channel that waited for its subagents is woken by nothing now: it is finished once they stop.

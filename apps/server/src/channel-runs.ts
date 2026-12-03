@@ -95,12 +95,30 @@ function working(thread: Thread): boolean {
  * A run was stopped while its subagents worked: they are stopped with it and report to nobody, so
  * nothing wakes it again. Once they have stopped, it is finished here, and its owner gets the record.
  */
-export function stoppedRun(thread: Thread, tries = 50) {
-  if (thread.kind !== 'channel') return
+export function stoppedRun(thread: Thread) {
+  if (thread.kind !== 'channel' || agent.isClosing()) return
   const now = db.getThread(thread.id)
   if (!now || now.reported) return
-  if ((agent.isRunning(now.id) || working(now)) && tries > 0) return void setTimeout(() => stoppedRun(now, tries - 1), 200)
+  // Until it and everything beneath it have stopped: whatever its tools were at, they end first, and post nothing after this.
+  if (agent.isRunning(now.id) || working(now)) return void setTimeout(() => stoppedRun(now), 200)
   finishChannelRun(now, { stopped: true })
+}
+
+/**
+ * A run that waits for subagents beneath it. A subagent's report wakes it; but one whose own
+ * subagent was still at work when it reported is not woken again by what that one comes to. So
+ * the run is looked at again until nothing beneath it works, and finished then, if nothing woke it.
+ */
+function finishLater(thread: Thread) {
+  setTimeout(() => {
+    if (agent.isClosing()) return
+    const now = db.getThread(thread.id)
+    if (!now || now.reported) return
+    // At work on something it was woken with: it finishes when that turn ends.
+    if (agent.isRunning(now.id)) return
+    if (working(now)) return finishLater(now)
+    finishChannelRun(now)
+  }, 1000)
 }
 
 /** The files a run shared alone and has not posted yet, taken out: they go with what it posts now. */
@@ -123,7 +141,7 @@ export function notePost(thread: Thread, message: ChannelMessage) {
 export function finishChannelRun(thread: Thread, { stopped = false } = {}) {
   if (thread.reported || !thread.channelId) return
   // Its subagents' results wake it again, and what it says then is what it came to: it is not over until they are, theirs too.
-  if (!stopped && working(thread)) return
+  if (!stopped && working(thread)) return finishLater(thread)
   db.updateThread(thread.id, { reported: true })
   const outcome = agent.outcome(thread)
   // Stopped by its owner while it waited: what it said so far is not what it came to.

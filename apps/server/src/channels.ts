@@ -815,6 +815,14 @@ async function withFilesLock<T>(id: string, fn: () => Promise<T>): Promise<T> {
         if (Date.now() - fs.statSync(lock).mtimeMs > STALE_LOCK) {
           const away = `${lock}.${crypto.randomBytes(6).toString('hex')}`
           fs.renameSync(lock, away)
+          // Another server may have taken it over and made a fresh one in between: that one is put back, unless a newer one stands.
+          if (Date.now() - fs.statSync(away).mtimeMs <= STALE_LOCK) {
+            try {
+              fs.linkSync(away, lock)
+            } catch {
+              // A newer lock stands already.
+            }
+          }
           fs.rmSync(away, { force: true })
         }
       } catch {
@@ -854,8 +862,8 @@ function freePath(id: string, rel: string): string {
   const folder = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/') + 1) : ''
   const name = rel.slice(folder.length)
   const ext = path.extname(name).slice(0, 20)
-  // The number goes in front of the ending, the name cut short where it would make it too long.
-  const base = name.slice(0, name.length - path.extname(name).length).slice(0, 100)
+  // The number goes in front of the ending, the name cut short where it would make it too long: room is kept for " (99)".
+  const base = name.slice(0, name.length - path.extname(name).length).slice(0, 120 - ext.length - 6)
   for (let n = 2; ; n++) {
     const candidate = relPath(`${folder}${base} (${n})${ext}`)
     if (!fs.existsSync(path.join(filesDir(id), candidate))) return candidate
@@ -881,21 +889,34 @@ export function addFile(id: string, rel: string, data: Buffer, by: ChannelAuthor
       let abs = inFiles(id, safe)
       if (fs.existsSync(abs) && !fs.lstatSync(abs).isFile()) refuse(409, `${safe} is a folder in the channel’s files.`)
       if (!history && fs.existsSync(abs)) abs = inFiles(id, (safe = freePath(id, safe)))
-      // A copy there from when there was no history is recorded first, so the new one does not take its place unrecorded.
-      if (history && fs.existsSync(abs) && !String(await git(id, ['log', '-n', '1', '--format=%H', '--', safe]).catch(() => '')).trim()) {
-        await git(id, ['add', '--', safe])
-        await git(id, ['commit', '-q', '-m', 'Kept as it was before the history began', '--only', '--', safe]).catch((e) => console.error(`Could not record #${id}’s earlier ${safe}:`, (e as Error).message))
+      // Bytes there that the history does not have (a copy from before it began, one whose recording failed, one changed by
+      // hand) are recorded first, so the new copy never takes their place unrecorded. If they cannot be, nothing is replaced.
+      if (history && fs.existsSync(abs) && String(await git(id, ['status', '--porcelain', '--', safe])).trim()) {
+        try {
+          await git(id, ['add', '--', safe])
+          await git(id, ['commit', '-q', '-m', 'Kept as it was before this copy was shared', '--only', '--', safe])
+        } catch (e) {
+          console.error(`Could not record #${id}’s ${safe} as it was:`, (e as Error).message)
+          refuse(503, `${safe} could not be kept as it was before, so it was not replaced. Try again, or share under another name.`)
+        }
       }
       fs.mkdirSync(path.dirname(abs), { recursive: true })
       inFiles(id, safe)
-      // Asked again just before the bytes go in, after the waits above: the channel may have been archived, or the sharer taken out, meanwhile.
-      mayWrite(h.db, by)
       // Written beside the files, under a name nobody else has, and put in place at once.
       const staging = path.join(folderOf(id), 'staging')
       fs.mkdirSync(staging, { recursive: true })
       const next = path.join(staging, `${process.pid}-${crypto.randomBytes(8).toString('hex')}`)
       fs.writeFileSync(next, data, { flag: 'wx' })
-      fs.renameSync(next, abs)
+      try {
+        // Asked again as it goes in, under the database's write lock, so no server archives it or takes the sharer out meanwhile.
+        inOne(h.db, () => {
+          mayWrite(h.db, by)
+          fs.renameSync(next, abs)
+        })
+      } catch (e) {
+        fs.rmSync(next, { force: true })
+        throw e
+      }
       let version = ''
       if (history) {
         try {

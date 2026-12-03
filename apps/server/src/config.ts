@@ -91,20 +91,21 @@ export function people(): Person[] {
 /**
  * Runs a change to the list of people under a lock every server and command here takes, so two
  * changes made at once (a name chosen to be shown by, someone renamed) never undo each other. A
- * lock older than half a minute was left by one that stopped part-way, and is taken over.
+ * lock older than two minutes was left by one that stopped part-way, and is taken over.
  */
 export function changingPeople<T>(fn: () => T): T {
   const lock = `${PEOPLE}.lock`
+  const token = `${process.pid} ${crypto.randomBytes(8).toString('hex')}\n`
   const deadline = Date.now() + 15_000
   fs.mkdirSync(BASE, { recursive: true })
   for (;;) {
     try {
-      fs.writeFileSync(lock, `${process.pid}\n`, { flag: 'wx' })
+      fs.writeFileSync(lock, token, { flag: 'wx' })
       break
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e
       try {
-        if (Date.now() - fs.statSync(lock).mtimeMs > 30_000) fs.rmSync(lock, { force: true })
+        if (Date.now() - fs.statSync(lock).mtimeMs > 120_000) fs.rmSync(lock, { force: true })
       } catch {
         // Gone already.
       }
@@ -115,7 +116,12 @@ export function changingPeople<T>(fn: () => T): T {
   try {
     return fn()
   } finally {
-    fs.rmSync(lock, { force: true })
+    // Only its own: one that took it over after a long change is not taken away.
+    try {
+      if (fs.readFileSync(lock, 'utf8') === token) fs.rmSync(lock, { force: true })
+    } catch {
+      // Gone already.
+    }
   }
 }
 

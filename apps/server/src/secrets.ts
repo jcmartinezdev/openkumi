@@ -632,11 +632,16 @@ export function inFile(botId: string, name: string, data: Buffer): boolean {
   if (!values.length) return false
   const all = taker(values)
   if (all(name) !== name) return true
-  // Text in UTF-16 has nothing but its marker to tell it from other bytes with zeros in them.
-  const utf16 = (data[0] === 0xff && data[1] === 0xfe) || (data[0] === 0xfe && data[1] === 0xff)
-  const binary = !utf16 && data.subarray(0, 8000).includes(0)
+  // Text in UTF-16 is told from other bytes with zeros in them by its marker, or by zeros in every other place.
+  const head = data.subarray(0, 8000)
+  const big = data[0] === 0xfe && data[1] === 0xff
+  let oddZeros = 0
+  for (let i = 1; i < head.length; i += 2) if (head[i] === 0) oddZeros++
+  const utf16 = big || (data[0] === 0xff && data[1] === 0xfe) || (head.length >= 8 && oddZeros >= (head.length / 2) * 0.9)
+  const binary = !utf16 && head.includes(0)
   const take = binary ? taker(values.filter((v) => v.value.length >= 8)) : all
-  for (const text of [data.toString('utf8'), data.toString('utf16le'), ...(data[0] === 0xfe ? [Buffer.from(data).swap16().toString('utf16le')] : [])]) if (take(text) !== text) return true
+  const even = data.subarray(0, data.length & ~1)
+  for (const text of [data.toString('utf8'), even.toString('utf16le'), ...(big ? [Buffer.from(even).swap16().toString('utf16le')] : [])]) if (take(text) !== text) return true
   return false
 }
 
