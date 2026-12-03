@@ -141,11 +141,12 @@ interface Manifest {
   password?: PasswordSignIn
   /**
    * It works in a service OpenKumi speaks to itself, with settings of its own: a calendar (CalDAV) at
-   * `url`, a mailbox, or a calendar, mailbox or Search Console at Google, reached through Google's
+   * `url`, a mailbox (iCloud's, or with "find" one at any provider, whose servers are found from its
+   * address, mail/find.ts), or a calendar, mailbox or Search Console at Google, reached through Google's
    * server for it (`google`, an address) once the owner signed the bot in with their Google Account
    * for `scopes`.
    */
-  builtin?: { kind: 'calendar'; url: string } | { kind: 'mail'; servers: 'icloud' } | { kind: 'calendar' | 'mail' | 'search-console'; google: string; scopes: string[] }
+  builtin?: { kind: 'calendar'; url: string } | { kind: 'mail'; servers: 'icloud' | 'find' } | { kind: 'calendar' | 'mail' | 'search-console'; google: string; scopes: string[] }
 }
 
 /** The superpowers that ship with OpenKumi. Tests bring a set of their own. */
@@ -328,7 +329,7 @@ export function builtinOf(id: string): Manifest['builtin'] | null {
   if (!b) return null
   if ('google' in b) return (b.kind === 'calendar' || b.kind === 'mail' || b.kind === 'search-console') && typeof b.google === 'string' && URL.canParse(b.google) && Array.isArray(b.scopes) && b.scopes.every((s) => typeof s === 'string') ? b : null
   if (b.kind === 'calendar' && typeof (b as { url?: unknown }).url === 'string') return b
-  if (b.kind === 'mail' && (b as { servers?: unknown }).servers === 'icloud') return b
+  if (b.kind === 'mail' && ['icloud', 'find'].includes((b as { servers?: string }).servers ?? '')) return b
   return null
 }
 
@@ -354,7 +355,8 @@ function builtinHost(id: string): string {
   const b = builtinOf(id)
   if (b && 'google' in b) return new URL(b.google).host
   if (b?.kind === 'calendar') return new URL((b as { url: string }).url).host
-  return b?.kind === 'mail' ? 'imap.mail.me.com' : ''
+  if (b?.kind !== 'mail') return ''
+  return (b as { servers?: string }).servers === 'find' ? 'your mail provider' : 'imap.mail.me.com'
 }
 
 /**

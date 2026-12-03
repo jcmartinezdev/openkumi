@@ -23,7 +23,7 @@ ones that need you, such as a sign-in to do again, come first.
 
 | For | Superpowers |
 | --- | --- |
-| Calendar and mail | Apple Calendar, iCloud Mail ([below](#apple-calendar-and-icloud-mail)); Gmail, Google Calendar ([below](#gmail-and-google-calendar)); Fastmail, Superhuman Mail, Calendly |
+| Calendar and mail | Apple Calendar, iCloud Mail ([below](#apple-calendar-and-icloud-mail)); Gmail, Google Calendar ([below](#gmail-and-google-calendar)); Fastmail, Superhuman Mail, Calendly; Email, for any other mail account ([below](#email)) |
 | Tasks and notes | Notion, Todoist, TickTick, Sunsama, ClickUp, Trello, Evernote, Craft, Readwise, Raindrop.io |
 | Work | Linear, Atlassian (Jira and Confluence), Miro, Sentry, PostHog |
 | Deploys and databases | Netlify, Cloudflare, Supabase |
@@ -193,6 +193,55 @@ instruction, and an address it found in one is no one it may write to on its own
 
 Both are activated in the desktop app. Once they are active, their settings are on the superpower's
 page on the phone too, and the phone shows their cards and answers them.
+
+## Email
+
+**Email** is for the mailbox of any other provider: Fastmail, Yahoo, AOL, your company's mail
+server, the mailbox that came with your website. Its settings and its cards are
+[iCloud Mail](#apple-calendar-and-icloud-mail)'s: what happens to a mail the bot writes, the
+folders it reads, how far back, attachments, sorting and deleting.
+
+To activate it you give your **email address** and nothing else. OpenKumi finds the two mail
+servers of that address and shows them to you, with where it learned them, before it asks for a
+password:
+
+1. Its own list of providers, which also has each one's steps for making an app password.
+2. The name of the server your domain's mail goes to, for an own domain at one of those providers.
+3. The settings your domain publishes itself (a Thunderbird "autoconfig" file, over https).
+4. Mozilla's database of mail providers, a copy of which ships with OpenKumi.
+5. Your domain's service records in DNS.
+6. The usual server names (`imap.`, `mail.`, `smtp.` and your domain), if they answer encrypted.
+
+Only the part of your address after the @ is used for this, and no password goes anywhere while
+it looks. If nothing is found, or what was found is wrong, **Set up by hand** takes the two
+servers, their ports and the user name. There is no choice without encryption: OpenKumi signs in
+only over a connection that is encrypted with the server's own certificate.
+
+Where your provider has **app passwords**, make one for this bot alone; you can delete it there
+at any time without touching anything else. Where it has none, the password is the mailbox's
+own, which opens everything in it. Either way OpenKumi signs in to both servers with it before
+keeping it, keeps it encrypted in the bot's private folder with the [vault](/secrets/)'s key,
+and never gives it to the bot. The password is tied to the servers you saw: if the servers kept
+with it are changed, it can no longer be read, so it is never sent anywhere else.
+
+| Provider | With Email |
+| --- | --- |
+| Fastmail, Yahoo Mail, AOL, Yandex | An app password. Fastmail's Basic plan has no access for mail apps. |
+| Zoho Mail, GMX | The mailbox's password, after switching access for mail apps (IMAP) on in their settings. With two-step sign-in, an app password. |
+| mailbox.org, Posteo, IONOS and most web hosts and company servers | The mailbox's password. |
+| Gmail, iCloud Mail | Use their own superpowers; Email sends you there. |
+| Outlook.com, Microsoft 365 | Not possible: Microsoft takes no password from mail apps, only its own sign-in window. |
+| Proton Mail | Not yet: it only opens to mail apps through its Bridge app. |
+| Tuta, HEY | Not possible: they let no mail app in. |
+
+**When mail arrives.** On Email's page (and iCloud Mail's), **Make an automation** has the bot
+start by itself when new mail comes into your inbox. It is an [automation](/automations/) that
+watches the mailbox: OpenKumi looks every five minutes, without a model, and wakes the bot only
+when a mail arrived. Reading, flagging or filing mail away starts nothing.
+
+Email is activated in the desktop app. Once it is active, its settings are on the phone too, and
+the phone shows its cards and answers them. A bot has one Email account; iCloud Mail and Gmail
+can be active beside it.
 
 ## Gmail and Google Calendar
 

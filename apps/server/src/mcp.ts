@@ -784,7 +784,7 @@ export async function serviceTools(botId: string): Promise<{ tools: Tool[]; prob
   for (const id of builtins(botId)) {
     try {
       tools.push(...builtinFor(botId, id))
-      if (statuses.get(key(botId, id))?.state === 'needs-login') problems[id] = `${superpowerName(id)} did not accept its password last time; if it fails again, the user activates it again with a new app-specific password`
+      if (statuses.get(key(botId, id))?.state === 'needs-login') problems[id] = `${superpowerName(id)} did not accept its password last time; if it fails again, the user activates it again with a new ${builtin.mailAnywhere(id) ? 'password' : 'app-specific password'}`
     } catch (e: any) {
       problems[id] = String(e?.message ?? e)
     }

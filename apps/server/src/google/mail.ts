@@ -1,5 +1,5 @@
 // Gmail's tools: what a bot reads of its owner's mail and what it may do with it, as the owner set
-// it (PowerSettings), the same choices iCloud Mail has (apple/mail.ts): the labels it reads and how
+// it (PowerSettings), the same choices iCloud Mail has (mail/tools.ts): the labels it reads and how
 // far back, and above all what happens to a mail it writes. That is left as a draft, sent once the
 // owner says yes, or sent by the bot itself, but only to the people the owner listed and only so
 // many a day. Sorting, marking as spam and deleting are actions the owner decides about like any
@@ -16,7 +16,7 @@
 import type { CallToolResult } from '@modelcontextprotocol/client'
 import type { Allowance, FolderChoice, PowerSettings, SuperpowerStatus } from '@openkumi/shared'
 import * as accounts from '../accounts.ts'
-import * as apple from '../apple/mail.ts'
+import * as apple from '../mail/tools.ts'
 import { type Plan, editedByOwner } from '../approvals.ts'
 import type { ServiceTool } from '../mcp.ts'
 import { powerSettings, savePowerSettings } from '../superpowers.ts'

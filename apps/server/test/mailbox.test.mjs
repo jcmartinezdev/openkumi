@@ -1,4 +1,4 @@
-// The iCloud Mail mailbox (src/apple/mailbox.ts) without iCloud. The fake mailbox, which the app's
+// The iCloud Mail mailbox (src/mail/mailbox.ts) without iCloud. The fake mailbox, which the app's
 // end-to-end tests stand on, is tried through its file: what it finds, what it changes, what it
 // keeps. Mails written out are checked line by line: a name or a subject must never carry a line of
 // its own into the header, and a blind copy must not show on the mail that goes out. The real IMAP
@@ -10,7 +10,7 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { after, test } from 'node:test'
-import { AuthError, attachmentsIn, checkSmtp, composeMail, fakeMailbox, openMailbox, snippetOf } from '../src/apple/mailbox.ts'
+import { AuthError, attachmentsIn, checkSmtp, composeMail, fakeMailbox, openMailbox, snippetOf } from '../src/mail/mailbox.ts'
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-mailbox-'))
 after(() => fs.rmSync(tmp, { recursive: true, force: true }))
@@ -340,7 +340,7 @@ test('an IMAP server that turns the account away gives an AuthError, without the
   const imap = await imapServer('')
   const e = await openMailbox(account({ port: imap.port, cleartext: true })).catch((e) => e)
   assert.ok(e instanceof AuthError, String(e))
-  assert.equal(e.message, 'The Apple Account or app-specific password was not accepted.')
+  assert.equal(e.message, 'The mail server did not accept the account or its password.')
   assert.ok(!JSON.stringify({ ...e, message: e.message, stack: e.stack }).includes(PASSWORD))
   assert.ok(imap.heard.some((l) => /LOGIN/i.test(l)), 'it did try to sign in')
 })
@@ -358,6 +358,13 @@ test('an SMTP server that turns the account away gives an AuthError', async () =
   const e = await checkSmtp(account({}, { port: smtp.port, cleartext: true })).catch((e) => e)
   assert.ok(e instanceof AuthError, String(e))
   assert.ok(smtp.heard.some((l) => /^AUTH PLAIN/i.test(l)))
+})
+
+test('an SMTP server that offers no sign-in is not taken for one that took the password', async () => {
+  const smtp = await smtpServer([])
+  const e = await checkSmtp(account({}, { port: smtp.port, cleartext: true })).catch((e) => e)
+  assert.ok(e instanceof Error, 'the check does not pass')
+  assert.ok(!String(e.message).includes(PASSWORD))
 })
 
 test('the account is never sent to an SMTP server that will not turn to TLS', async () => {

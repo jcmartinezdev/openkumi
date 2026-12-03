@@ -4,7 +4,7 @@
 // composer, and answering on one closes it on the others. The answer reaches the bot as a message,
 // which the conversation shows in a line (Said.approval).
 import { useEffect, useRef, useState } from 'react'
-import type { Allowance, Approval, ApprovalAnswer, PowerSettings, PowerSettingsView, Said, ServiceQuestion, Thread } from '@openkumi/shared'
+import type { Allowance, Approval, ApprovalAnswer, MailFound, MailServerAt, MailServersAt, PowerSettings, PowerSettingsView, Said, ServiceQuestion, Thread } from '@openkumi/shared'
 import { api, useStore } from './store'
 
 const NONE: Approval[] = []
@@ -115,8 +115,29 @@ export function usePowerSettings(botId: string, power: string, fresh = false): {
 }
 
 /** Gives a bot's account and app-specific password for a superpower: tried, kept, and what the account has to choose from comes back. */
-export const givePassword = (botId: string, power: string, account: string, password: string) =>
-  api<PowerSettingsView>('POST', `/api/bots/${encodeURIComponent(botId)}/superpowers/${encodeURIComponent(power)}/password`, { account, password })
+export const givePassword = (botId: string, power: string, account: string, password: string, where?: { servers: MailServersAt; user: string; source: MailFound['source'] }) =>
+  api<PowerSettingsView>('POST', `/api/bots/${encodeURIComponent(botId)}/superpowers/${encodeURIComponent(power)}/password`, { account, password, ...where })
+
+/** What OpenKumi finds out about the mailbox of an address, for a superpower whose mailbox can be at any provider: asked before the password is. */
+export const findMail = (botId: string, power: string, address: string) => api<MailFound>('POST', `/api/bots/${encodeURIComponent(botId)}/superpowers/${encodeURIComponent(power)}/find`, { address })
+
+/** Where what was found about a mailbox came from, as the owner is told it, or '' for what OpenKumi knows itself. */
+export function mailSource(found: MailFound, address: string): string {
+  const domain = address.split('@').pop() ?? ''
+  return {
+    list: '',
+    mx: `${domain} has its mail at ${found.provider}`,
+    domain: `published by ${domain} itself`,
+    database: 'from Mozilla’s list of mail providers',
+    dns: `from the records of ${domain}`,
+    guess: 'server names that were guessed, and answered',
+    hand: 'set up by hand',
+    none: '',
+  }[found.source]
+}
+
+/** A mail server in a few words: its port, and that it is encrypted. */
+export const mailServerLabel = (server: MailServerAt) => `${server.port} · encrypted`
 
 /** Activating was given up: an account kept for it goes. */
 export const giveUpPassword = (botId: string, power: string) => api('DELETE', `/api/bots/${encodeURIComponent(botId)}/superpowers/${encodeURIComponent(power)}/password`)

@@ -1,15 +1,18 @@
 // The superpowers whose service OpenKumi speaks to itself, with settings of their own for what a
 // bot may do there: Apple Calendar (CalDAV) and iCloud Mail (IMAP and SMTP), activated with an Apple
-// app-specific password the owner makes for them, and Google Calendar, Gmail and Google Search
+// app-specific password the owner makes for them, Email (a mailbox at any provider, whose servers
+// are found from its address, mail/find.ts), and Google Calendar, Gmail and Google Search
 // Console, signed in to with the owner's Google Account and reached through Google's own servers
 // (google/). Here is what they have in common: checking an account before it is kept, how one
 // stands, the owner's settings for them, and their tools, which come from apple/ and google/ with
 // those settings applied.
-import type { Allowance, PowerSettings, PowerSettingsView, ServiceQuestion, SuperpowerStatus } from '@openkumi/shared'
+import type { Allowance, MailFound, PowerSettings, PowerSettingsView, ServiceQuestion, SuperpowerStatus } from '@openkumi/shared'
 import crypto from 'node:crypto'
 import * as accounts from './accounts.ts'
 import * as calendar from './apple/calendar.ts'
-import * as mail from './apple/mail.ts'
+import * as finder from './mail/find.ts'
+import { AuthError, type MailAccount } from './mail/mailbox.ts'
+import * as mail from './mail/tools.ts'
 import { ServiceAsks, answerServicesWith } from './approvals.ts'
 import { getBot } from './bots.ts'
 import { emit } from './config.ts'
@@ -19,12 +22,51 @@ import { type Answer, Asks, type At, type Earlier, call, withAnswer } from './go
 import * as gmail from './google/mail.ts'
 import * as gsc from './google/search-console.ts'
 import type { ServiceTool } from './mcp.ts'
+import { track } from './telemetry.ts'
 import { actionsOf, builtinOf, enabledSuperpowers, forgetSettings, powerSettings, savePowerSettings, superpowerName } from './superpowers.ts'
 
 function needBuiltin(id: string) {
   const b = builtinOf(id)
   if (!b) throw new Error('That superpower is not one OpenKumi speaks to itself.')
   return b
+}
+
+/** Whether a superpower's mailbox can be at any provider, found from its address (Email), and not at one the superpower names (iCloud Mail). */
+export const mailAnywhere = (id: string) => {
+  const b = builtinOf(id)
+  return !!b && !('google' in b) && b.kind === 'mail' && b.servers === 'find'
+}
+
+/** How OpenKumi signs in to a mail superpower's mailbox: at the servers kept with the account, or at iCloud's for the superpower that is iCloud's. */
+function mailAccount(id: string, creds: { account: string; password: string; where?: accounts.Where }): MailAccount {
+  if (mailAnywhere(id)) {
+    if (!creds.where) throw new Error('There is no account for this superpower. The user activates it again, under Superpowers in your settings.')
+    return { user: creds.where.user, password: creds.password, servers: creds.where.servers }
+  }
+  const icloud = finder.providerOf('icloud')!
+  return { user: creds.account, password: creds.password, servers: { imap: icloud.imap!, smtp: icloud.smtp! } }
+}
+
+/** How a mailbox at any provider stands, as its page shows it: who runs it, its servers, and how its password is made there. */
+function mailFound(where: accounts.Where): MailFound {
+  const p = where.listed ? finder.providerOf(where.listed) : undefined
+  const app = p?.signIn === 'app-password'
+  return { provider: where.provider, source: where.source as MailFound['source'], servers: where.servers, user: where.user, signIn: app ? 'app-password' : 'password', password: p?.password ?? (app ? 'App password' : 'Password'), steps: p?.steps ?? [], link: p?.link ?? null, note: '', superpower: null }
+}
+
+const SOURCES = new Set(['list', 'mx', 'domain', 'database', 'dns', 'guess', 'hand'])
+
+/**
+ * Looks up the mailbox of an address for a superpower that can be at any provider: who runs it,
+ * where its servers are and how one signs in there, for the owner to see before giving a password.
+ */
+export async function findMail(id: string, address: unknown): Promise<MailFound> {
+  if (!mailAnywhere(id)) throw new Error(`${superpowerName(id)} is not looked up from an address.`)
+  const found = await finder.find(typeof address === 'string' ? address : '', superpowerName)
+  // Which source answered, and for a provider of OpenKumi's own list its id there: never the address, its domain or a server.
+  const listed = found.source === 'list' || found.source === 'mx' ? finder.providers().find((p) => p.name === found.provider)?.id : undefined
+  track('mail servers looked up', { how: found.source === 'hand' ? 'none' : found.source, ...(listed ? { provider: listed } : {}) })
+  return found
 }
 
 /** Where a bot's use of a superpower that works in Google goes: Google's server for it. Null for any other. */
@@ -142,7 +184,7 @@ answerServicesWith(
 )
 
 /** What the bot is told when the service turned its password down. */
-export const refusedPassword = (id: string) => `${superpowerName(id)} did not accept its app-specific password. The user activates it again, with a new one, under Superpowers in your settings.`
+export const refusedPassword = (id: string) => `${superpowerName(id)} did not accept its ${mailAnywhere(id) ? 'password' : 'app-specific password'}. The user activates it again, with a new one, under Superpowers in your settings.`
 
 /**
  * The tools a bot gets for one of these superpowers, with its owner's settings applied. `report` is
@@ -160,15 +202,18 @@ export function toolsFor(botId: string, id: string, report: (status: SuperpowerS
     if (b.kind === 'search-console') return gsc.tools(setup)
     return (b.kind === 'calendar' ? gcal.tools(setup) : gmail.tools(setup)).map((tool) => asking(botId, id, account, tool))
   }
-  const { account, password } = accounts.credentials(botId, id)
+  const creds = accounts.credentials(botId, id)
+  const { account, password } = creds
   const setup = { botId, botName: bot?.name ?? 'The bot', id, name: superpowerName(id), account, password, settings: powerSettings(botId, id), report }
-  return b.kind === 'calendar' ? calendar.tools({ ...setup, url: (b as { url: string }).url }) : mail.tools(setup)
+  if (b.kind === 'calendar') return calendar.tools({ ...setup, url: (b as { url: string }).url })
+  const box = mailAccount(id, creds)
+  return mail.tools({ ...setup, user: box.user, servers: box.servers, ...(creds.where ? { heldTo: JSON.stringify([account, box.user, box.servers.imap.host, box.servers.imap.port, box.servers.imap.secure, box.servers.smtp.host, box.servers.smtp.port, box.servers.smtp.secure]) } : {}) })
 }
 
 /** How one of a bot's superpowers stands: its account is tried. */
 export async function status(botId: string, id: string): Promise<SuperpowerStatus> {
   const b = needBuiltin(id)
-  let creds: { account: string; password: string }
+  let creds: ReturnType<typeof accounts.credentials>
   try {
     creds = accounts.credentials(botId, id)
   } catch (e: any) {
@@ -178,7 +223,7 @@ export async function status(botId: string, id: string): Promise<SuperpowerStatu
     const at = googleAt(botId, id)
     if (at) await (b.kind === 'calendar' ? gcal.check(at) : b.kind === 'search-console' ? gsc.check(at) : gmail.check(at))
     else if (b.kind === 'calendar') await calendar.check((b as { url: string }).url, creds.account, creds.password)
-    else await mail.check(creds.account, creds.password)
+    else await mail.check(mailAccount(id, creds))
     return { state: 'connected', tools: toolsFor(botId, id, () => {}).length, signedIn: true }
   } catch (e: any) {
     if (e instanceof calendar.Refused || e instanceof mail.Refused || e instanceof google.Refused) return { state: 'needs-login', tools: 0 }
@@ -191,8 +236,8 @@ export async function view(botId: string, id: string, fresh = false): Promise<Po
   const b = builtinOf(id)
   const account = accounts.accountOf(botId, id)
   if (b && account && fresh) {
-    const { password } = accounts.credentials(botId, id)
-    const merge = await lookAgain(botId, id, account, password)
+    const { password, where } = accounts.credentials(botId, id)
+    const merge = await lookAgain(botId, id, account, password, where)
     // What was found goes into the settings as they are now, and only if the account is still the one looked at.
     if (accounts.accountOf(botId, id) === account) savePowerSettings(botId, id, merge(powerSettings(botId, id)))
   }
@@ -200,7 +245,8 @@ export async function view(botId: string, id: string, fresh = false): Promise<Po
   // Search Console has nothing of anyone else's in it, and Google asks nothing about reading it.
   if (b && 'google' in b && b.kind === 'search-console') return { settings, account }
   if (b && 'google' in b) return { settings, account, reading: { until: account ? google.allowedUntil(botId, id, b.kind === 'calendar' ? gcal.READS : gmail.READS) : null } }
-  return { settings, account, ...(b?.kind === 'mail' ? { sendsAs: mail.sendsAs(account ?? '', settings) } : {}) }
+  const where = account && mailAnywhere(id) ? accounts.whereOf(botId, id) : null
+  return { settings, account, ...(b?.kind === 'mail' ? { sendsAs: mail.sendsAs(account ?? '', settings) } : {}), ...(where ? { mail: mailFound(where) } : {}) }
 }
 
 /**
@@ -208,7 +254,7 @@ export async function view(botId: string, id: string, fresh = false): Promise<Po
  * put that into settings: new ones added with the safe choice, gone ones dropped. The looking is done
  * first, so what the owner changed meanwhile is what it goes into.
  */
-async function lookAgain(botId: string, id: string, account: string, password: string): Promise<(settings: PowerSettings) => PowerSettings> {
+async function lookAgain(botId: string, id: string, account: string, password: string, where?: accounts.Where): Promise<(settings: PowerSettings) => PowerSettings> {
   const b = needBuiltin(id)
   const botName = getBot(botId)?.name ?? 'The bot'
   const at = googleAt(botId, id)
@@ -228,7 +274,7 @@ async function lookAgain(botId: string, id: string, account: string, password: s
     const found = await calendar.calendarsOf((b as { url: string }).url, account, password)
     return (settings) => calendar.withCalendars(settings, found)
   }
-  const found = await mail.lookAt(account, password)
+  const found = await mail.lookAt(mailAccount(id, { account, password, where }))
   return (settings) => mail.withMailbox(settings, found, account, botName)
 }
 
@@ -237,16 +283,57 @@ async function lookAgain(botId: string, id: string, account: string, password: s
  * replace the password of one that is active. It is tried first, and kept only if it works; what
  * the account has (its calendars, its folders) is then there to choose from before it is active.
  */
-export async function givePassword(botId: string, id: string, given: { account?: unknown; password?: unknown }): Promise<PowerSettingsView> {
+export async function givePassword(botId: string, id: string, given: { account?: unknown; password?: unknown; servers?: unknown; user?: unknown; source?: unknown }): Promise<PowerSettingsView> {
   needBuiltin(id)
   if (worksInGoogle(id)) throw new Error(`${superpowerName(id)} is activated by signing in with Google, not with a password.`)
   const account = typeof given.account === 'string' ? given.account.trim() : ''
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(account)) throw new Error(`Give the account as a whole address, such as ${mailAnywhere(id) ? 'you@example.com' : 'you@icloud.com'}.`)
+  if (mailAnywhere(id)) return giveMailPassword(botId, id, account, given)
   const password = typeof given.password === 'string' ? given.password.replace(/\s+/g, '') : ''
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(account)) throw new Error('Give the account as a whole address, such as you@icloud.com.')
   if (!password) throw new Error('Give the app-specific password.')
   const merge = await lookAgain(botId, id, account, password)
   accounts.keep(botId, id, account, password, enabledSuperpowers(botId).includes(id))
   savePowerSettings(botId, id, merge(powerSettings(botId, id)))
+  await close(botId, id)
+  return view(botId, id)
+}
+
+/**
+ * The same for a mailbox that can be at any provider: with the address and the password come the
+ * servers the owner was shown (or typed) and the name to sign in with. They are checked for what
+ * they are, a provider that OpenKumi knows takes no password is turned away before anything is sent
+ * to it, and the password is kept sealed to those servers.
+ */
+async function giveMailPassword(botId: string, id: string, account: string, given: { password?: unknown; servers?: unknown; user?: unknown; source?: unknown }): Promise<PowerSettingsView> {
+  const domain = finder.domainOf(account)
+  if (!domain) throw new Error('Give the account as a whole address, such as you@example.com.')
+  if (given.servers === undefined) throw new Error(`Update OpenKumi on this device to activate ${superpowerName(id)}: it has to show you the mail servers first.`)
+  const servers = finder.checkedServers(given.servers)
+  const user = typeof given.user === 'string' && given.user.trim() ? given.user.trim() : account
+  if (user.length > 320 || /[\u0000-\u001f\u007f]/.test(user)) throw new Error('That user name cannot be one.')
+  // A provider OpenKumi knows takes no password is turned away by the address alone, whatever servers came with it.
+  const byDomain = finder.providers().find((p) => p.domains.includes(domain))
+  if (byDomain && byDomain.signIn !== 'app-password' && byDomain.signIn !== 'password') throw new Error(byDomain.note || `${byDomain.name} cannot be signed in to with a password.`)
+  // Whose servers these are, by OpenKumi's own list: only the provider they belong to, not the one the address would have.
+  const listed = finder.providers().find((p) => p.imap?.host === servers.imap.host && p.smtp?.host === servers.smtp.host)
+  const typed = typeof given.password === 'string' ? given.password : ''
+  if (!typed.trim()) throw new Error('Give the password.')
+  // A known provider's app password is shown in groups with spaces between them, which are not part of it. Any other password goes as it was typed.
+  const tries = [listed?.signIn === 'app-password' ? typed.replace(/\s+/g, '') : typed]
+  const where: accounts.Where = { servers, user, provider: listed?.name ?? domain, listed: listed?.id ?? '', source: typeof given.source === 'string' && SOURCES.has(given.source) ? given.source : 'hand' }
+  let merge: Awaited<ReturnType<typeof lookAgain>> | undefined
+  let password = ''
+  for (const one of tries) {
+    try {
+      merge = await lookAgain(botId, id, account, one, where)
+      password = one
+      break
+    } catch (e) {
+      if (!(e instanceof AuthError) || one === tries.at(-1)) throw e instanceof AuthError ? new Error(`${where.provider} did not accept that ${listed?.signIn === 'app-password' ? 'app password' : 'password'}.${listed?.refused ? ` ${listed.refused}` : ''}`) : e
+    }
+  }
+  accounts.keep(botId, id, account, password, enabledSuperpowers(botId).includes(id), where)
+  savePowerSettings(botId, id, merge!(powerSettings(botId, id)))
   await close(botId, id)
   return view(botId, id)
 }

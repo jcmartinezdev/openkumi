@@ -316,6 +316,8 @@ route('POST', '/api/bots/:id/superpowers/:power/password', async ([id, power], b
   if (getBot(bot.id)?.superpowers.includes(power)) mcp.recheck(bot.id, power)
   return view
 })
+// A mailbox that can be at any provider: what is found out about the one of an address, before its password is asked for.
+route('POST', '/api/bots/:id/superpowers/:power/find', ([id, power], body) => (needBot(id), builtin.findMail(power, body?.address).catch((e) => fail(400, e.message))))
 route('DELETE', '/api/bots/:id/superpowers/:power/password', ([id, power]) => builtin.giveUp(needBot(id).id, power))
 // How a bot may use one of its superpowers: each action on its own, only once the owner says yes,
 // or never, and what else the superpower has to set. `fresh` looks again at the account first.

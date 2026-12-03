@@ -37,6 +37,8 @@ const env = {
   OPENKUMI_SUPERPOWERS: `${tmp}/superpowers`,
   // The key the bots' secrets are encrypted with goes here, and not into the keychain of whoever runs the tests.
   OPENKUMI_VAULT_KEYS: `${tmp}/keys`,
+  // A mailbox in a file stands in for every mail server (apps/server/src/mail/mailbox.ts), so signing in to one reaches no real one.
+  OPENKUMI_FAKE_MAILBOX: `${tmp}/mailbox.json`,
   // The servers these tests start tell OpenKumi's makers nothing, and have no question to ask. The test of that says otherwise for itself.
   OPENKUMI_TELEMETRY: '0',
   // The app run from the source cannot be what the computer opens sign-ins with; the tests hand it them.
@@ -1072,7 +1074,7 @@ test('superpowers: browse them, open one, activate it for one bot here or in the
     assert.deepEqual(await group('Fun'), ['Game night'])
     assert.deepEqual(await group('Home'), ['Home Assistant', 'Homey'])
     assert.deepEqual(await group('Work'), [
-      'Apify', 'Apollo.io', 'Atlassian', 'Attio', 'Calendly', 'ClickUp', 'Cloudflare', 'Cloudinary', 'Competitors', 'Fathom', 'folk', 'Gmail', 'Google Search Console', 'Granola',
+      'Apify', 'Apollo.io', 'Atlassian', 'Attio', 'Calendly', 'ClickUp', 'Cloudflare', 'Cloudinary', 'Competitors', 'Email', 'Fathom', 'folk', 'Gmail', 'Google Search Console', 'Granola',
       'Help Scout', 'iCloud Mail', 'Intercom', 'Jotform', 'Linear', 'Miro', 'Netlify', 'Notion', 'Otter.ai', 'PandaDoc', 'Plaud', 'PostHog', 'Sentry', 'Sunsama', 'Supabase',
       'Superhuman Mail', 'T3 Code', 'tl;dv', 'TranscriptAPI', 'Trello', 'Typeform', 'You.com', 'Zapier',
     ])
@@ -1524,6 +1526,84 @@ test('Apple Calendar: once active, its page shows the settings, after one look a
     fs.writeFileSync(file, shipped)
     await app?.close().catch(() => {})
     await caldav.close()
+  }
+})
+
+test('Email: the address is asked alone, the servers found for it are shown before the password, and by hand is behind a button', async () => {
+  fs.mkdirSync(`${tmp}/app`, { recursive: true })
+  fs.writeFileSync(`${tmp}/app/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local' }))
+  const shot = async (win, name) => process.env.OPENKUMI_TEST_SHOTS && (await win.screenshot({ path: path.join(process.env.OPENKUMI_TEST_SHOTS, `${name}.png`) }))
+  try {
+    const win = await launch()
+    await showsBot(win, 'Kumi')
+    const bot = (await ask(LOCAL_PORT, 'local-home', 'GET', '/api/state')).bots.find((b) => b.name === 'Kumi')
+    await win.evaluate((id) => (location.hash = `/settings/bots/${id}/superpowers/email`), bot.id)
+    await win.locator('.power-head-action button', { hasText: 'Activate superpower' }).click()
+    const dialog = win.locator('.dialog')
+    const button = (name) => dialog.locator('button', { hasText: name })
+
+    // Only the address is asked for: no server, no port, no password yet.
+    await dialog.locator('input[type="email"]').waitFor()
+    assert.equal(await dialog.locator('input').count(), 1)
+    await shot(win, 'email-1-address')
+
+    // A provider that takes no password is said so, and one with a superpower of its own leads there.
+    await dialog.locator('input[type="email"]').fill('kumi@outlook.com')
+    await button('Continue').click()
+    await dialog.locator('.callout.warn', { hasText: 'no longer takes a password' }).waitFor()
+    assert.equal(await dialog.locator('input').count(), 0, 'no password is asked for')
+    await shot(win, 'email-4-no-password')
+    await button('Try another address').click()
+    await dialog.locator('input[type="email"]').fill('kumi@gmail.com')
+    await button('Continue').click()
+    assert.match(await dialog.locator('a.button.primary').getAttribute('href'), /\/superpowers\/gmail$/)
+    await button('Try another address').click()
+
+    // One OpenKumi knows: its servers and its own steps are shown, and then the password is asked.
+    await dialog.locator('input[type="email"]').fill('kumi@fastmail.com')
+    await button('Continue').click()
+    await dialog.locator('.found-head', { hasText: 'Found it: Fastmail' }).waitFor()
+    assert.deepEqual(await dialog.locator('.found-box code').allInnerTexts(), ['imap.fastmail.com', 'smtp.fastmail.com'])
+    assert.match(await dialog.locator('.password-steps').innerText(), /call it “OpenKumi · Kumi · Mail”/)
+    await shot(win, 'email-2-found')
+
+    // By hand is behind "Change", filled with what was found, and offers no way without encryption.
+    await button('Change').click()
+    assert.equal(await dialog.locator('.hand-grid input').first().inputValue(), 'imap.fastmail.com')
+    assert.deepEqual(await dialog.locator('.hand-grid select').first().locator('option').allInnerTexts(), ['TLS', 'STARTTLS'])
+    await shot(win, 'email-3-by-hand')
+    await button('Look it up again').click()
+    await button('Continue').click()
+    await dialog.locator('.found-head', { hasText: 'Found it: Fastmail' }).waitFor()
+
+    // A password the provider turns down is said plainly; one it takes shows what the account has to choose from.
+    await dialog.locator('input[type="password"]').fill('wrong-password')
+    await button('Check and continue').click()
+    await dialog.locator('.notice.error', { hasText: 'Fastmail did not accept that app password' }).waitFor()
+    await dialog.locator('input[type="password"]').fill('abcd efgh ijkl mnop')
+    await button('Check and continue').click()
+    await dialog.locator('.activate-done', { hasText: 'Signed in as kumi@fastmail.com' }).waitFor()
+    assert.equal(await dialog.locator('.power-choice.on strong').innerText().then((t) => t.split('\n')[0].trim()), 'Ask me each time')
+    await shot(win, 'email-5-pick')
+    await button('Activate superpower').click()
+    await button('Done').click()
+
+    // Its page: iCloud Mail's sections, with the servers it is signed in to and a press that has new mail start the bot.
+    await win.locator('.set-section h2', { hasText: 'Sign-in' }).waitFor({ timeout: 20_000 })
+    assert.deepEqual(await win.locator('.set-section h2').allInnerTexts(), ['Sending', 'Reading', 'Tidying', 'Sign-in', 'What a bot can do with it', 'What it gives a bot'])
+    const row = (name) => win.locator('.set-row', { has: win.locator('h3', { hasText: name }) })
+    assert.match(await row('Mail servers').locator('p').first().innerText(), /Fastmail · imap\.fastmail\.com and smtp\.fastmail\.com, encrypted/)
+    assert.equal(await row('Delete mail').locator('button[aria-pressed="true"]').innerText(), 'Ask me first')
+    await row('When mail arrives').locator('button', { hasText: 'Make an automation' }).click()
+    await row('When mail arrives').locator('a', { hasText: 'Open the automation' }).waitFor()
+    const made = (await ask(LOCAL_PORT, 'local-home', 'GET', '/api/automations')).find((a) => a.title === 'New mail (Email)')
+    assert.deepEqual([made.trigger.watch.tool, made.trigger.watch.arguments, made.trigger.watch.track, made.trigger.watch.only, made.onlyNews], ['mcp__email__search_mail', { folder: 'INBOX' }, ['id'], 'new', true])
+    await win.evaluate(() => window.scrollTo(0, 0))
+    if (process.env.OPENKUMI_TEST_SHOTS) await win.screenshot({ path: path.join(process.env.OPENKUMI_TEST_SHOTS, 'email-6-settings.png'), fullPage: true })
+    await ask(LOCAL_PORT, 'local-home', 'DELETE', `/api/automations/${made.id}`)
+    await ask(LOCAL_PORT, 'local-home', 'PUT', `/api/bots/${bot.id}/superpowers/email`, { on: false })
+  } finally {
+    await app?.close().catch(() => {})
   }
 })
 

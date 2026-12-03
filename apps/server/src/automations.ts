@@ -262,7 +262,7 @@ const ofNow = (automation: Automation): Automation => ({
 async function baseline(automation: Automation): Promise<{ automation: Automation; reading: watching.Reading | null }> {
   if (automation.trigger.kind !== 'watch') return { automation: { ...automation, lastCheck: null }, reading: null }
   const reading = await watching.read(automation.botId, automation.trigger.watch)
-  return { automation: { ...automation, lastCheck: { at: Date.now(), ...watching.compare(null, reading) } }, reading }
+  return { automation: { ...automation, lastCheck: { at: Date.now(), ...watching.compare(null, reading, automation.trigger.kind === 'watch' ? automation.trigger.watch.only : undefined) } }, reading }
 }
 
 /** Makes an automation. `by` is 'user' for the owner, or the id of the bot that is making it. */
@@ -455,7 +455,7 @@ export async function check(automation: Automation, byHand = false): Promise<Aut
     const current = db.getAutomation(automation.id)
     if (!current || !same(current.trigger, trigger) || current.botId !== automation.botId || (!current.enabled && !byHand)) return current ?? automation
     if (!reading) return failed(current, seen, failure)
-    const result = watching.compare(seen?.fingerprint ? seen : null, reading)
+    const result = watching.compare(seen?.fingerprint ? seen : null, reading, trigger.watch.only)
     db.setSeen(current.id, reading)
     const saved = db.saveAutomation({ ...current, lastCheck: { at: Date.now(), ...result } })
     return result.outcome === 'changed' ? start(saved, true, watching.note(trigger.watch, { detail: result.detail })) : saved
@@ -690,7 +690,7 @@ function triggerFrom(a: Record<string, any>): Record<string, unknown> | null {
   if (!watch || typeof watch !== 'object' || Array.isArray(watch)) throw new Error(example)
   if (given(watch.tool) === given(watch.url)) throw new Error(`A watch is on one of your tools (watch.tool) or on a web address (watch.url), one of the two. ${example}`)
   const on = given(watch.url) ? { on: 'page', url: watch.url } : { on: 'tool', tool: watch.tool, arguments: watch.arguments }
-  return { kind: 'watch', watch: { ...on, track: watch.track, every: watch.every_minutes } }
+  return { kind: 'watch', watch: { ...on, track: watch.track, every: watch.every_minutes, ...(watch.only_new === true ? { only: 'new' } : {}) } }
 }
 
 /**
@@ -750,6 +750,7 @@ function view(automation: Automation, bot: Bot) {
 const watched = (watch: Watch) => ({
   ...(watch.on === 'tool' ? { tool: watch.tool, arguments: watch.arguments } : { url: watch.url }),
   ...(watch.track.length ? { track: watch.track } : {}),
+  ...(watch.only === 'new' ? { only_new: true } : {}),
   every_minutes: watch.every,
 })
 

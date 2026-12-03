@@ -1288,7 +1288,7 @@ test('superpowers: one is switched on for one bot, which is told of it and reads
   // What ships, each with a page of its own saying what it does and what it gives a bot; then the one the tests bring.
   const all = await list()
   const shipped = [
-    'ahrefs', 'apify', 'apollo', 'apple-calendar', 'atlassian', 'attio', 'buffer', 'calendly', 'canva', 'clickup', 'cloudflare', 'cloudinary', 'craft', 'evernote', 'fastmail', 'fathom', 'folk',
+    'ahrefs', 'apify', 'apollo', 'apple-calendar', 'atlassian', 'attio', 'buffer', 'calendly', 'canva', 'clickup', 'cloudflare', 'cloudinary', 'craft', 'email', 'evernote', 'fastmail', 'fathom', 'folk',
     'gmail', 'google-calendar', 'google-search-console', 'granola', 'help-scout', 'higgsfield', 'home-assistant', 'homey', 'icloud-mail', 'intercom', 'jotform', 'kit', 'klaviyo', 'linear',
     'mailerlite', 'miro', 'netlify', 'notion', 'otter', 'pandadoc', 'plaud', 'pocketsmith', 'posthog', 'raindrop', 'readwise', 'runway', 'semrush', 'sentry', 'sunsama', 'supabase', 'superhuman',
     't3-code', 'ticktick', 'tldv', 'todoist', 'transcriptapi', 'trello', 'typefully', 'typeform', 'webflow', 'withings', 'wix', 'you-com', 'zapier',
@@ -1308,6 +1308,8 @@ test('superpowers: one is switched on for one bot, which is told of it and reads
   assert.deepEqual([house.service, house.botBrowserOnly, house.categories, house.address, notion.address], ['your Home Assistant', true, ['Home'], { ask: 'Where is your Home Assistant?', example: 'http://192.168.1.20:8123' }, null])
   // Apple's two speak to iCloud through OpenKumi itself, and are activated with an app-specific password, not a sign-in page.
   assert.deepEqual([all['apple-calendar'].service, all['apple-calendar'].builtin, !!all['apple-calendar'].password, all['icloud-mail'].service, all['icloud-mail'].builtin], ['caldav.icloud.com', 'calendar', true, 'imap.mail.me.com', 'mail'])
+  // Email can be at any mail provider: it is activated with a password too, once OpenKumi found where the address's mailbox is.
+  assert.deepEqual([all.email.service, all.email.builtin, all.email.password.find, all['icloud-mail'].password.find], ['your mail provider', 'mail', true, undefined])
   // Google's two speak to Google's own servers through OpenKumi itself, and are activated by signing in with a Google Account.
   // The tests are not given OpenKumi's client at Google, as a copy built without it is not: it says so, and does not sign in.
   assert.deepEqual([all.gmail.service, all.gmail.builtin, all.gmail.password, all.gmail.signInWith, all['google-calendar'].builtin], ['gmailmcp.googleapis.com', 'mail', null, { name: 'Google', ready: false, manage: 'https://myaccount.google.com/connections' }, 'calendar'])

@@ -621,7 +621,7 @@ export function SuperpowerPage({ id, bot }: { id: string; bot?: Bot }) {
             title={<><Icon name="plug" size={15} />Tools from {power.service}</>}
             description={
               power.password
-                ? `OpenKumi speaks to ${power.service} itself, with an app-specific password kept for each bot, encrypted, where the bot cannot read it. The tools are held to your settings: one set to Never is not given to the bot at all, and one set to Ask me first waits for you. Deactivating it forgets the password and the settings.`
+                ? `OpenKumi speaks to ${power.service} itself, with ${power.password.find ? 'a password' : 'an app-specific password'} kept for each bot, encrypted, where the bot cannot read it. The tools are held to your settings: one set to Never is not given to the bot at all, and one set to Ask me first waits for you. Deactivating it forgets the password and the settings.`
                 : 'Each bot signs in in its own browser, with an account of its own, kept in that bot’s folder where the bot itself cannot read it. Deactivating the superpower for a bot forgets its sign-in.'
             }
           />

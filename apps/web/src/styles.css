@@ -1636,6 +1636,23 @@ button.power-choice.on { border-color: color-mix(in srgb, var(--ok) 55%, var(--b
 .password-steps .button { height: 26px; margin-left: 6px; padding: 0 9px; font-size: 12px; vertical-align: 1px; }
 .password-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .password-fields .set-input { width: 100%; height: 34px; }
+/* A mailbox at any provider: who runs it and the servers that were found, shown before a password is typed, and the fields for giving them by hand. */
+.found-head { display: flex; align-items: center; gap: 10px; font-weight: 500; }
+.found-head small { margin: 0; font-weight: 400; overflow-wrap: anywhere; }
+.found-head .ghost { height: 28px; font-size: 12px; flex: none; }
+.found-letter { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border-radius: 8px; background: var(--hover); color: var(--muted); font-weight: 700; font-size: 14px; }
+.found-box { border: 1px solid var(--border); border-radius: 10px; background: var(--bg); font-size: 13px; }
+.found-box > div { display: grid; grid-template-columns: 78px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 12px; }
+.found-box > div + div { border-top: 1px solid var(--border); }
+.found-box > div > span:first-child { color: var(--muted); }
+.found-box code { font-family: var(--mono); font-size: 12.5px; overflow-wrap: anywhere; }
+.found-box .faint { font-size: 12px; white-space: nowrap; }
+.form .set-input.mail-field { width: 100%; height: 34px; }
+.hand-server { display: grid; gap: 6px; }
+.hand-title { font-size: 12px; font-weight: 600; }
+.hand-grid { display: grid; grid-template-columns: minmax(0, 1fr) 84px 132px; gap: 10px; align-items: end; }
+.hand-grid .set-input, .hand-grid .set-select { width: 100%; min-width: 0; height: 34px; }
+@media (max-width: 520px) { .hand-grid { grid-template-columns: 1fr 1fr; } .hand-grid > label:first-child { grid-column: 1 / -1; } }
 .callout { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 9px; padding: 10px 12px; border-radius: 9px; font-size: 12.5px; line-height: 1.5; color: var(--muted); background: var(--hover); }
 .callout .ic { margin-top: 2px; color: var(--faint); }
 .callout b { color: var(--text); font-weight: 500; }

@@ -1,0 +1,179 @@
+{
+  "about": "The mail providers OpenKumi knows by name: where their servers are, how one signs in to them, and what their owner is told. An address is matched by its domain, or by the name of the server its domain's mail goes to (mx). Adding a provider is adding it here. signIn is: app-password (made at the provider for this alone), password (the mailbox's own), none (the provider takes no password from a mail app), superpower (it has a superpower of its own), or no-imap.",
+  "providers": [
+    {
+      "id": "icloud",
+      "name": "iCloud Mail",
+      "domains": ["icloud.com", "me.com", "mac.com"],
+      "mx": ["mail.icloud.com"],
+      "imap": { "host": "imap.mail.me.com", "port": 993, "secure": true },
+      "smtp": { "host": "smtp.mail.me.com", "port": 587, "secure": false },
+      "signIn": "superpower",
+      "superpower": "icloud-mail",
+      "note": "iCloud Mail has a superpower of its own, with Apple’s steps for the app-specific password it needs."
+    },
+    {
+      "id": "gmail",
+      "name": "Gmail",
+      "domains": ["gmail.com", "googlemail.com"],
+      "mx": ["google.com", "googlemail.com"],
+      "signIn": "superpower",
+      "superpower": "gmail",
+      "note": "Gmail has a superpower of its own: you sign in with Google, and no password is typed."
+    },
+    {
+      "id": "outlook",
+      "name": "Outlook.com",
+      "domains": ["outlook.com", "hotmail.com", "live.com", "msn.com", "outlook.de", "outlook.es", "outlook.fr", "outlook.it", "outlook.jp", "outlook.com.br", "outlook.com.ar", "hotmail.co.uk", "hotmail.de", "hotmail.es", "hotmail.fr", "hotmail.it", "live.co.uk", "live.de", "live.fr", "live.it", "live.nl", "windowslive.com"],
+      "mx": ["olc.protection.outlook.com"],
+      "signIn": "none",
+      "note": "Outlook.com no longer takes a password from mail apps. Since September 2024 Microsoft only lets an app in through its own sign-in window, and OpenKumi has no Outlook superpower for that yet."
+    },
+    {
+      "id": "microsoft-365",
+      "name": "Microsoft 365",
+      "domains": [],
+      "mx": ["mail.protection.outlook.com", "protection.outlook.com"],
+      "signIn": "none",
+      "note": "This address is run by Microsoft 365, which takes no password from mail apps: Microsoft only lets an app in through its own sign-in window, and OpenKumi has no Outlook superpower for that yet."
+    },
+    {
+      "id": "fastmail",
+      "name": "Fastmail",
+      "domains": ["fastmail.com", "fastmail.fm", "fastmail.net", "fastmail.org", "fastmail.co.uk", "fastmail.com.au", "fastmail.de", "fastmail.es", "fastmail.fr", "fastmail.in", "fastmail.jp", "fastmail.mx", "fastmail.nl", "fastmail.se", "fastmail.to", "fastmail.us", "sent.com", "messagingengine.com"],
+      "mx": ["messagingengine.com"],
+      "imap": { "host": "imap.fastmail.com", "port": 993, "secure": true },
+      "smtp": { "host": "smtp.fastmail.com", "port": 465, "secure": true },
+      "signIn": "app-password",
+      "password": "App password",
+      "steps": [
+        "At Fastmail, make an app password just for this: Settings › Privacy & Security › App passwords. Give it access to Mail (IMAP/SMTP) and call it “{name}”.",
+        "Fastmail shows it once. Paste it here."
+      ],
+      "link": { "label": "Open fastmail.com", "url": "https://app.fastmail.com/settings/security/apps" },
+      "refused": "Fastmail only takes an app password here, never your normal one, and its Basic plan has no access for mail apps."
+    },
+    {
+      "id": "yahoo",
+      "name": "Yahoo Mail",
+      "domains": ["yahoo.com", "ymail.com", "rocketmail.com", "myyahoo.com", "yahoo.co.uk", "yahoo.ca", "yahoo.de", "yahoo.fr", "yahoo.es", "yahoo.it", "yahoo.se", "yahoo.co.in", "yahoo.co.nz", "yahoo.com.au", "yahoo.com.ar", "yahoo.com.br", "yahoo.com.mx"],
+      "mx": [],
+      "imap": { "host": "imap.mail.yahoo.com", "port": 993, "secure": true },
+      "smtp": { "host": "smtp.mail.yahoo.com", "port": 465, "secure": true },
+      "signIn": "app-password",
+      "password": "App password",
+      "steps": [
+        "At Yahoo, make an app password just for this: Account security › Generate app password. Call it “{name}”.",
+        "Yahoo shows it once. Paste it here."
+      ],
+      "link": { "label": "Open login.yahoo.com", "url": "https://login.yahoo.com/account/security" },
+      "refused": "Yahoo only takes an app password here, never your normal one. Not every Yahoo account is offered app passwords."
+    },
+    {
+      "id": "aol",
+      "name": "AOL Mail",
+      "domains": ["aol.com", "aol.co.uk", "aol.de", "aol.fr", "aim.com"],
+      "mx": [],
+      "imap": { "host": "imap.aol.com", "port": 993, "secure": true },
+      "smtp": { "host": "smtp.aol.com", "port": 465, "secure": true },
+      "signIn": "app-password",
+      "password": "App password",
+      "steps": [
+        "At AOL, make an app password just for this: Account security › Generate app password. Call it “{name}”.",
+        "AOL shows it once. Paste it here."
+      ],
+      "link": { "label": "Open login.aol.com", "url": "https://login.aol.com/account/security" },
+      "refused": "AOL only takes an app password here, never your normal one."
+    },
+    {
+      "id": "zoho",
+      "name": "Zoho Mail",
+      "domains": ["zoho.com", "zohomail.com"],
+      "mx": ["zoho.com"],
+      "imap": { "host": "imap.zoho.com", "port": 993, "secure": true },
+      "smtp": { "host": "smtp.zoho.com", "port": 465, "secure": true },
+      "signIn": "password",
+      "refused": "At Zoho, access for mail apps has to be switched on first (Settings › Mail Accounts › IMAP Access), and an account with two-step sign-in needs an app password made at accounts.zoho.com."
+    },
+    {
+      "id": "zoho-eu",
+      "name": "Zoho Mail",
+      "domains": ["zoho.eu", "zohomail.eu"],
+      "mx": ["zoho.eu"],
+      "imap": { "host": "imap.zoho.eu", "port": 993, "secure": true },
+      "smtp": { "host": "smtp.zoho.eu", "port": 465, "secure": true },
+      "signIn": "password",
+      "refused": "At Zoho, access for mail apps has to be switched on first (Settings › Mail Accounts › IMAP Access), and an account with two-step sign-in needs an app password made at accounts.zoho.eu."
+    },
+    {
+      "id": "gmx",
+      "name": "GMX",
+      "domains": ["gmx.com", "gmx.us", "gmx.co.uk"],
+      "mx": [],
+      "imap": { "host": "imap.gmx.com", "port": 993, "secure": true },
+      "smtp": { "host": "mail.gmx.com", "port": 587, "secure": false },
+      "signIn": "password",
+      "refused": "At GMX, access for mail apps has to be switched on first: Settings › POP3 & IMAP."
+    },
+    {
+      "id": "gmx-net",
+      "name": "GMX",
+      "domains": ["gmx.net", "gmx.de", "gmx.at", "gmx.ch"],
+      "mx": [],
+      "imap": { "host": "imap.gmx.net", "port": 993, "secure": true },
+      "smtp": { "host": "mail.gmx.net", "port": 587, "secure": false },
+      "signIn": "password",
+      "refused": "At GMX, access for mail apps has to be switched on first: Einstellungen › POP3/IMAP Abruf."
+    },
+    {
+      "id": "yandex",
+      "name": "Yandex Mail",
+      "domains": ["yandex.com", "yandex.ru", "ya.ru"],
+      "mx": ["yandex.net", "yandex.ru"],
+      "imap": { "host": "imap.yandex.com", "port": 993, "secure": true },
+      "smtp": { "host": "smtp.yandex.com", "port": 465, "secure": true },
+      "signIn": "app-password",
+      "password": "App password",
+      "steps": [
+        "At Yandex, allow mail apps (Mail settings › Email clients), then make an app password for mail under Yandex ID › Security. Call it “{name}”.",
+        "Paste it here."
+      ],
+      "link": { "label": "Open id.yandex.com", "url": "https://id.yandex.com/security/app-passwords" },
+      "refused": "Yandex only takes an app password here, and mail apps have to be allowed in its mail settings first."
+    },
+    {
+      "id": "mailbox-org",
+      "name": "mailbox.org",
+      "domains": ["mailbox.org"],
+      "mx": ["mailbox.org"],
+      "imap": { "host": "imap.mailbox.org", "port": 993, "secure": true },
+      "smtp": { "host": "smtp.mailbox.org", "port": 465, "secure": true },
+      "signIn": "password",
+      "refused": "With two-step sign-in on, mailbox.org needs an app password made in its settings."
+    },
+    {
+      "id": "proton",
+      "name": "Proton Mail",
+      "domains": ["proton.me", "protonmail.com", "protonmail.ch", "pm.me"],
+      "mx": ["protonmail.ch"],
+      "signIn": "none",
+      "note": "Proton Mail keeps its mail encrypted, and only opens it to mail apps through its own Bridge app. OpenKumi does not work with Proton Mail Bridge yet."
+    },
+    {
+      "id": "tuta",
+      "name": "Tuta",
+      "domains": ["tuta.com", "tutanota.com", "tutanota.de", "tutamail.com", "tuta.io", "keemail.me"],
+      "mx": ["tutanota.de"],
+      "signIn": "no-imap",
+      "note": "Tuta lets no mail app in at all, only its own."
+    },
+    {
+      "id": "hey",
+      "name": "HEY",
+      "domains": ["hey.com"],
+      "mx": ["app.hey.com"],
+      "signIn": "no-imap",
+      "note": "HEY lets no mail app in at all, only its own."
+    }
+  ]
+}
