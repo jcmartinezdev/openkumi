@@ -28,6 +28,7 @@ export const DEFAULTS: Settings = {
   telemetry: null,
   botSort: 'created',
   botOrder: [],
+  hiddenBots: [],
 }
 
 const FILE = path.join(HOME, 'settings.json')
@@ -37,6 +38,8 @@ const text = (max: number) => (v: unknown) => (typeof v === 'string' ? v.trim().
 const oneOf = (...allowed: string[]) => (v: unknown) => (allowed.includes(v as string) ? (v as string) : undefined)
 const whole = (min: number, max: number) => (v: unknown) =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : undefined
+/** Ids as bots have them (bots.ts), each once. */
+const ids = (v: unknown) => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(x)))].slice(0, 1000) : undefined)
 
 /** What each setting accepts. A value that does not fit is ignored rather than stored. */
 const ACCEPT: { [K in keyof Settings]: (v: unknown) => Settings[K] | undefined } = {
@@ -63,8 +66,8 @@ const ACCEPT: { [K in keyof Settings]: (v: unknown) => Settings[K] | undefined }
   // Answered once, it is yes or no from then on: there is no going back to not having been asked.
   telemetry: bool,
   botSort: oneOf('created', 'recent', 'manual') as (v: unknown) => Settings['botSort'] | undefined,
-  // Ids as bots have them (bots.ts), each once.
-  botOrder: (v) => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(x)))].slice(0, 1000) : undefined),
+  botOrder: ids,
+  hiddenBots: ids,
 }
 
 function clean(input: Record<string, unknown>): Partial<Settings> {

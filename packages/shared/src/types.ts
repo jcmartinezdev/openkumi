@@ -946,6 +946,12 @@ export interface Settings {
   botSort: BotSort
   /** The owner's own order, as bot ids. A bot that is not in it comes after the ones that are, as they were made. */
   botOrder: string[]
+  /**
+   * Bots their owner hid from the list, as bot ids: ones they use through their other bots. Both
+   * apps list them apart, folded away under Hidden; they work as any other bot does. Never the
+   * main assistant, which the apps list whatever this says.
+   */
+  hiddenBots: string[]
 }
 
 export type BotSort = 'created' | 'recent' | 'manual'

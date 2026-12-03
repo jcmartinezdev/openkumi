@@ -98,14 +98,14 @@ after(async () => {
 
 const KEY = 'plsbl_9e1d2c3b4a5f60718293a4b5c6d7e8f9'
 
-test('the owner gives a bot a new id: its folder, conversation, automations, vault and place in the order go with it', async () => {
+test('the owner gives a bot a new id: its folder, conversation, automations, vault, place in the order and being hidden go with it', async () => {
   assert.deepEqual([first.id, first.name, first.formerIds], ['assistant', 'Scheduler', undefined])
   // Things kept under its id: a secret (sealed to the id), a conversation, an automation, its place in the owner's order.
   await api('POST', '/api/bots/assistant/secrets', { name: 'plausible', sites: 'plausible.io', value: KEY, what: 'Plausible key' })
   const talk = await fresh('assistant')
   assert.equal(lastText(await say(talk, 'hello')), 'Echo: hello')
   const automation = await api('POST', '/api/automations', { botId: 'assistant', title: 'Daily', prompt: '!say Done.', trigger: { kind: 'time', schedule: { type: 'interval', minutes: 60 } } })
-  await api('PATCH', '/api/settings', { botSort: 'manual', botOrder: [other.id, 'assistant', main.id] })
+  await api('PATCH', '/api/settings', { botSort: 'manual', botOrder: [other.id, 'assistant', main.id], hiddenBots: ['assistant', other.id] })
 
   // What is typed is made into an id, as a new bot's name is.
   const moved = await api('POST', '/api/bots/assistant/move', { id: 'Scheduler' })
@@ -120,6 +120,7 @@ test('the owner gives a bot a new id: its folder, conversation, automations, vau
   assert.equal(now.threads.find((t) => t.id === talk).botId, 'scheduler')
   assert.equal(now.automations.find((a) => a.id === automation.id).botId, 'scheduler')
   assert.deepEqual(now.settings.botOrder, [other.id, 'scheduler', main.id])
+  assert.deepEqual(now.settings.hiddenBots, ['scheduler', other.id])
   // Each value in the vault was sealed to the old id, and was sealed again to the new one.
   assert.equal((await api('GET', '/api/bots/scheduler/secrets/plausible/value')).value, KEY)
   assert.ok(!fs.readFileSync(path.join(dataOf(home), 'bots', 'scheduler', 'private', 'secrets.json'), 'utf8').includes(KEY))

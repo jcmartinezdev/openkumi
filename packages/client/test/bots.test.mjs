@@ -82,3 +82,34 @@ test('moving a bot puts it at that place of the list as it then is', () => {
   assert.deepEqual(bots.moved(list, 'b', 99), ['a', 'c', 'd', 'b'])
   assert.deepEqual(bots.moved(list, 'c', -1), ['c', 'a', 'b', 'd'])
 })
+
+test('hidden bots: the ones there are, never the main assistant, from a server from before or after there were any', () => {
+  assert.deepEqual([...bots.hiddenIds(made, ['scout', 'cook'])], ['scout', 'cook'])
+  // The first bot as the server sends them is the main assistant: always listed, whatever the setting says.
+  assert.deepEqual([...bots.hiddenIds(made, ['kumi', 'coach'])], ['coach'])
+  // A bot that is gone is passed over.
+  assert.deepEqual([...bots.hiddenIds(made, ['gone', 'coach'])], ['coach'])
+  // A server from before bots could be hidden says nothing: none is.
+  assert.deepEqual([...bots.hiddenIds(made, undefined)], [])
+  assert.deepEqual([...bots.hiddenIds([], ['coach'])], [])
+})
+
+test('moving a bot among the ones listed puts it there, and the hidden ones keep their places among the rest', () => {
+  const all = ['kumi', 'cook', 'coach', 'scout', 'helper']
+  // coach and helper are hidden: the list shows kumi, cook, scout.
+  const shown = ['kumi', 'cook', 'scout']
+  // Just after the one shown before that place, as the list is once it moved; at the top, first of those shown.
+  assert.deepEqual(bots.movedAmong(all, shown, 'scout', 0), ['scout', 'kumi', 'cook', 'coach', 'helper'])
+  assert.deepEqual(bots.movedAmong(all, shown, 'kumi', 1), ['cook', 'kumi', 'coach', 'scout', 'helper'])
+  assert.deepEqual(bots.movedAmong(all, shown, 'scout', 1), ['kumi', 'scout', 'cook', 'coach', 'helper'])
+  // A hidden bot before the first one shown stays first.
+  assert.deepEqual(bots.movedAmong(['helper', 'kumi', 'cook'], ['kumi', 'cook'], 'cook', 0), ['helper', 'cook', 'kumi'])
+  // To the end of the list: after the last one shown, not after the hidden ones behind it.
+  assert.deepEqual(bots.movedAmong(all, shown, 'kumi', 2), ['cook', 'coach', 'scout', 'kumi', 'helper'])
+  assert.deepEqual(bots.movedAmong(all, shown, 'kumi', 99), ['cook', 'coach', 'scout', 'kumi', 'helper'])
+  assert.deepEqual(bots.movedAmong(all, shown, 'cook', -1), ['cook', 'kumi', 'coach', 'scout', 'helper'])
+  // Where it already is, nothing changes.
+  assert.deepEqual(bots.movedAmong(all, shown, 'cook', 1), all)
+  // With nothing hidden it is the same as moving in the whole list.
+  for (const [id, to] of [['kumi', 2], ['scout', 0], ['cook', 3], ['coach', 1]]) assert.deepEqual(bots.movedAmong(all, all, id, to), bots.moved(all, id, to))
+})

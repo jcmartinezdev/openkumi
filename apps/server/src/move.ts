@@ -71,8 +71,9 @@ export async function moveBot(from: string, given: unknown): Promise<Bot> {
     throw e
   }
   // Moved: nothing after this puts it back.
-  const order = settings().botOrder
-  if (order.includes(from)) updateSettings({ botOrder: order.map((id) => (id === from ? to : id)) })
+  const { botOrder, hiddenBots } = settings()
+  const renamed = (ids: string[]) => ids.map((id) => (id === from ? to : id))
+  if (botOrder.includes(from) || hiddenBots.includes(from)) updateSettings({ botOrder: renamed(botOrder), hiddenBots: renamed(hiddenBots) })
 
   const moved = getBot(to)!
   announce()

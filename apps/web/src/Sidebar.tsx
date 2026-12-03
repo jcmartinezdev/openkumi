@@ -1,4 +1,4 @@
-import { type DragEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react'
+import { type DragEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, useEffect, useRef, useState } from 'react'
 import type { Bot, BotSort, Thread } from '@openkumi/shared'
 import { ALPHA_NOTE } from '@openkumi/shared/alpha'
 import { type Attention, MARK_WORDS, attentionOf } from '@openkumi/client/attention'
@@ -7,6 +7,7 @@ import type { Modal } from './App'
 import { Icon } from './Icon'
 import { USAGE_ADDRESS, mainThread, openSettings, recentSubagents, rootOf, useStore } from './store'
 import { BotHead } from './Mascot'
+import { getPrefs, setPrefs, usePrefs } from './prefs'
 import { mac, withCommand } from './shortcuts'
 import { Switcher } from './Switcher'
 import { UpdatePill } from './Updates'
@@ -108,6 +109,51 @@ function SortMenu({ sort, choose }: { sort: BotSort; choose: (sort: BotSort) => 
   )
 }
 
+/** The menu a right-click on a bot's row opens, where it opens. */
+interface BotMenuAt {
+  bot: Bot
+  x: number
+  y: number
+}
+
+/**
+ * What a bot's row offers on a right-click: hiding it from the list, or listing it again, and its
+ * settings. The main assistant is always listed.
+ */
+function BotMenu({ at, main, hidden, hide, settings, close }: { at: BotMenuAt; main: boolean; hidden: boolean; hide: () => void; settings: () => void; close: () => void }) {
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const away = (e: MouseEvent) => !box.current?.contains(e.target as Node) && close()
+    const key = (e: globalThis.KeyboardEvent) => e.key === 'Escape' && (e.stopPropagation(), close())
+    document.addEventListener('mousedown', away)
+    window.addEventListener('keydown', key, true)
+    window.addEventListener('blur', close)
+    box.current?.querySelector<HTMLElement>('button:not(:disabled)')?.focus()
+    return () => {
+      document.removeEventListener('mousedown', away)
+      window.removeEventListener('keydown', key, true)
+      window.removeEventListener('blur', close)
+    }
+  }, [close])
+  // Kept inside the window.
+  const style = { left: Math.max(4, Math.min(at.x, window.innerWidth - 244)), top: Math.max(4, Math.min(at.y, window.innerHeight - 112)) }
+  return (
+    <div ref={box} className="sort-menu bot-menu" role="menu" aria-label={at.bot.name} style={style}>
+      <button role="menuitem" className="sort-item" disabled={main} onClick={() => (close(), hide())}>
+        <Icon name={hidden ? 'eye' : 'eyeOff'} size={15} />
+        <span className="grow">
+          {hidden ? 'Show in the sidebar' : 'Hide from the sidebar'}
+          <small>{main ? 'Your main assistant is always listed' : hidden ? 'Back among your bots, where it was' : 'For a bot you use through your other bots'}</small>
+        </span>
+      </button>
+      <button role="menuitem" className="sort-item" onClick={() => (close(), settings())}>
+        <Icon name="sliders" size={15} />
+        <span className="grow">Bot settings</span>
+      </button>
+    </div>
+  )
+}
+
 /** A bot being dragged to another place in the list, and the bot it would be put before or after. */
 interface Dragging {
   id: string
@@ -115,9 +161,16 @@ interface Dragging {
   after: boolean
 }
 
-/** The bots, one row each: a bot has a single conversation, so there is nothing to pick beneath it. */
+/**
+ * The bots, one row each: a bot has a single conversation, so there is nothing to pick beneath it.
+ * The bots their owner hid, ones they use through their other bots, are pinned at the foot under
+ * Hidden, folded away unless it is opened (on this device).
+ */
 export function Sidebar({ bot, thread, automationsOpen, usageOpen, openModal, openSearch, numbers, open, close }: Props) {
-  const { bots, sort, choosable, choose, move } = useBotOrder()
+  const { listed: bots, hidden, sort, choosable, hidable, choose, move, hide } = useBotOrder()
+  // The main assistant, the first bot as the server sends them, is always listed.
+  const mainBotId = useStore((s) => s.bots[0]?.id)
+  const { hiddenOpen } = usePrefs()
   const threads = useStore((s) => s.threads)
   const providers = useStore((s) => s.providers)
   const browsers = useStore((s) => s.browsers)
@@ -129,6 +182,30 @@ export function Sidebar({ bot, thread, automationsOpen, usageOpen, openModal, op
   const currentBotId = root?.botId ?? bot?.id
   const connected = providers.some((p) => p.connected)
   const failed = (e: Error) => alert(e.message)
+
+  // A hidden bot opened from anywhere else (the search, a notification, another bot's answer), or
+  // hidden while it is open, unfolds Hidden: its row stays in sight.
+  const currentHidden = hidden.some((b) => b.id === currentBotId)
+  useEffect(() => {
+    if (currentHidden && !getPrefs().hiddenOpen) setPrefs({ hiddenOpen: true })
+  }, [currentBotId, currentHidden])
+  // Folded, Hidden says when one of its bots needs its owner or has something for them to read now.
+  // What else a hidden bot says is mostly to the bots that use it.
+  const calling = hidden
+    .map((b) => ({ bot: b, attention: attentionOf(b.id, { threads, browsers, queue }) }))
+    .sort((a, b) => Number(b.attention.mark === 'needs') - Number(a.attention.mark === 'needs'))
+    .find((h) => h.attention.mark === 'needs' || h.attention.mark === 'read')
+
+  const [menu, setMenu] = useState<BotMenuAt | null>(null)
+  const closeMenu = useRef(() => setMenu(null)).current
+  const openMenu = (e: ReactMouseEvent<HTMLElement>, b: Bot) => {
+    // A server from before bots could be hidden has nothing to offer here.
+    if (!hidable) return
+    e.preventDefault()
+    // From the keyboard (the menu key, or Shift+F10) there is no pointer: it opens under the row.
+    const box = e.currentTarget.getBoundingClientRect()
+    setMenu(e.clientX || e.clientY ? { bot: b, x: e.clientX, y: e.clientY } : { bot: b, x: box.left + 24, y: box.bottom })
+  }
 
   // In the owner's own order a bot is dragged to its place, or moved a place with Alt and an arrow.
   const manual = sort === 'manual' && bots.length > 1
@@ -150,6 +227,88 @@ export function Sidebar({ bot, thread, automationsOpen, usageOpen, openModal, op
     void move(id, to).catch(failed)
     // The row is put elsewhere in the page, which can take the keyboard away from it.
     requestAnimationFrame(() => document.querySelector<HTMLElement>(`.sidebar a[data-bot="${CSS.escape(id)}"]`)?.focus())
+  }
+
+  /** A bot's row, with its subagents beneath it while it is the one open. A hidden one is not dragged or numbered. */
+  const row = (b: Bot, place: number, tucked = false) => {
+    const main = mainThread(threads, b.id)
+    const current = b.id === currentBotId
+    // What its subagents are doing shows under the bot being looked at, and in the mark of every bot.
+    const subagents = main ? recentSubagents(threads, main) : []
+    const attention = attentionOf(b.id, { threads, browsers, queue })
+    const dragged = manual && !tucked
+    return (
+      <section
+        key={b.id}
+        className={`group ${drag?.id === b.id ? 'dragging' : drag?.over === b.id ? (drag.after ? 'drop-after' : 'drop-before') : ''}`}
+        onDragOver={drag && !tucked ? (e) => {
+          e.preventDefault()
+          e.dataTransfer.dropEffect = 'move'
+          // Measured on the bot's own row: over the subagents listed beneath it is after it.
+          const box = e.currentTarget.firstElementChild!.getBoundingClientRect()
+          over(b.id, e.clientY > box.top + box.height / 2)
+        } : undefined}
+      >
+        <div
+          className="item"
+          draggable={dragged}
+          onContextMenu={(e) => openMenu(e, b)}
+          onDragStart={dragged ? (e) => {
+            e.dataTransfer.effectAllowed = 'move'
+            e.dataTransfer.setData('text/plain', b.name)
+            // A frame later, so that what is carried is drawn as the row was.
+            requestAnimationFrame(() => setDrag({ id: b.id, over: null, after: false }))
+          } : undefined}
+          onDragEnd={() => setDrag(null)}
+        >
+          <a
+            data-bot={b.id}
+            // The row is what is dragged, not its address.
+            draggable={dragged ? false : undefined}
+            aria-keyshortcuts={dragged ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
+            onKeyDown={(e) => !tucked && nudge(e, b.id, place)}
+            // Lit for its conversation and its earlier ones; a subagent listed beneath it is lit instead.
+            className={`row bot ${tucked ? 'tucked' : ''} ${current && !subagents.some((t) => t.id === thread?.id) ? 'active' : ''}`}
+            href={`#/${b.id}`}
+            aria-current={current ? 'page' : undefined}
+            // Why it needs its owner, or what there is to read, in the bot's own few words.
+            title={attention.reason ? `${MARK_WORDS[attention.mark!]}: ${attention.reason}` : undefined}
+            onClick={close}
+          >
+            <BotHead bot={b} />
+            <span className="grow name">{b.name}</span>
+            <span className="meta">{numbers && !tucked && place < 9 ? <kbd className="bot-number">{withCommand(String(place + 1))}</kbd> : <BotMark attention={attention} at={main?.updatedAt} />}</span>
+          </a>
+          {tucked ? (
+            <span className="reveals">
+              <button className="icon" title="Show in the sidebar" aria-label={`Show ${b.name} in the sidebar`} onClick={() => void hide(b.id, false).catch(failed)}>
+                <Icon name="eye" size={15} />
+              </button>
+              <button className="icon" title="Bot settings" aria-label={`Settings for ${b.name}`} onClick={() => (close(), openSettings('bots', b.id))}>
+                <Icon name="more" />
+              </button>
+            </span>
+          ) : (
+            <button className="icon reveal" title="Bot settings" aria-label={`Settings for ${b.name}`} onClick={() => (close(), openSettings('bots', b.id))}>
+              <Icon name="more" />
+            </button>
+          )}
+        </div>
+        {current && subagents.map((t) => (
+          <a
+            key={t.id}
+            className={`row thread sub ${t.id === thread?.id ? 'active' : ''}`}
+            href={`#/${t.botId}/${t.id}`}
+            aria-current={t.id === thread?.id ? 'page' : undefined}
+            onClick={close}
+          >
+            <Icon name={t.kind === 'automation' ? 'clock' : 'agents'} size={13} />
+            <span className="grow title">{t.title}</span>
+            <span className="meta"><StatusDot thread={t} /></span>
+          </a>
+        ))}
+      </section>
+    )
   }
 
   return (
@@ -184,74 +343,39 @@ export function Sidebar({ bot, thread, automationsOpen, usageOpen, openModal, op
         onDragOver={drag ? (e) => (e.preventDefault(), e.target === e.currentTarget && over(bots[bots.length - 1].id, true)) : undefined}
         onDrop={drop}
       >
-        {bots.map((b, place) => {
-          const main = mainThread(threads, b.id)
-          const current = b.id === currentBotId
-          // What its subagents are doing shows under the bot being looked at, and in the mark of every bot.
-          const subagents = main ? recentSubagents(threads, main) : []
-          const attention = attentionOf(b.id, { threads, browsers, queue })
-          return (
-            <section
-              key={b.id}
-              className={`group ${drag?.id === b.id ? 'dragging' : drag?.over === b.id ? (drag.after ? 'drop-after' : 'drop-before') : ''}`}
-              onDragOver={drag ? (e) => {
-                e.preventDefault()
-                e.dataTransfer.dropEffect = 'move'
-                // Measured on the bot's own row: over the subagents listed beneath it is after it.
-                const box = e.currentTarget.firstElementChild!.getBoundingClientRect()
-                over(b.id, e.clientY > box.top + box.height / 2)
-              } : undefined}
-            >
-              <div
-                className="item"
-                draggable={manual}
-                onDragStart={manual ? (e) => {
-                  e.dataTransfer.effectAllowed = 'move'
-                  e.dataTransfer.setData('text/plain', b.name)
-                  // A frame later, so that what is carried is drawn as the row was.
-                  requestAnimationFrame(() => setDrag({ id: b.id, over: null, after: false }))
-                } : undefined}
-                onDragEnd={() => setDrag(null)}
-              >
-                <a
-                  data-bot={b.id}
-                  // The row is what is dragged, not its address.
-                  draggable={manual ? false : undefined}
-                  aria-keyshortcuts={manual ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
-                  onKeyDown={(e) => nudge(e, b.id, place)}
-                  // Lit for its conversation and its earlier ones; a subagent listed beneath it is lit instead.
-                  className={`row bot ${current && !subagents.some((t) => t.id === thread?.id) ? 'active' : ''}`}
-                  href={`#/${b.id}`}
-                  aria-current={current ? 'page' : undefined}
-                  // Why it needs its owner, or what there is to read, in the bot's own few words.
-                  title={attention.reason ? `${MARK_WORDS[attention.mark!]}: ${attention.reason}` : undefined}
-                  onClick={close}
-                >
-                  <BotHead bot={b} />
-                  <span className="grow name">{b.name}</span>
-                  <span className="meta">{numbers && place < 9 ? <kbd className="bot-number">{withCommand(String(place + 1))}</kbd> : <BotMark attention={attention} at={main?.updatedAt} />}</span>
-                </a>
-                <button className="icon reveal" title="Bot settings" aria-label={`Settings for ${b.name}`} onClick={() => (close(), openSettings('bots', b.id))}>
-                  <Icon name="more" />
-                </button>
-              </div>
-              {current && subagents.map((t) => (
-                <a
-                  key={t.id}
-                  className={`row thread sub ${t.id === thread?.id ? 'active' : ''}`}
-                  href={`#/${t.botId}/${t.id}`}
-                  aria-current={t.id === thread?.id ? 'page' : undefined}
-                  onClick={close}
-                >
-                  <Icon name={t.kind === 'automation' ? 'clock' : 'agents'} size={13} />
-                  <span className="grow title">{t.title}</span>
-                  <span className="meta"><StatusDot thread={t} /></span>
-                </a>
-              ))}
-            </section>
-          )
-        })}
+        {bots.map((b, place) => row(b, place))}
       </div>
+      {hidden.length > 0 && (
+        <div className="hidden-bots">
+          <button
+            className="hidden-head"
+            aria-expanded={hiddenOpen}
+            title={hiddenOpen ? 'Fold the bots you hid' : 'Show the bots you hid: ones you use through your other bots'}
+            onClick={() => setPrefs({ hiddenOpen: !hiddenOpen })}
+          >
+            <Icon name="chevron" size={12} />
+            <span>Hidden</span>
+            <span className="hidden-count">{hidden.length}</span>
+            <span className="grow" />
+            {!hiddenOpen && calling && (
+              <span className={`pill mark ${calling.attention.mark === 'needs' ? 'warn' : 'new'}`} title={`${calling.bot.name}: ${calling.attention.reason}`}>
+                {MARK_WORDS[calling.attention.mark!]}
+              </span>
+            )}
+          </button>
+          {hiddenOpen && <div className="hidden-list">{hidden.map((b) => row(b, -1, true))}</div>}
+        </div>
+      )}
+      {menu && (
+        <BotMenu
+          at={menu}
+          main={menu.bot.id === mainBotId}
+          hidden={hidden.some((b) => b.id === menu.bot.id)}
+          hide={() => void hide(menu.bot.id, !hidden.some((b) => b.id === menu.bot.id)).catch(failed)}
+          settings={() => (close(), openSettings('bots', menu.bot.id))}
+          close={closeMenu}
+        />
+      )}
       <a className={`row settings automations-link ${automationsOpen ? 'active' : ''}`} href="#/automations" aria-current={automationsOpen ? 'page' : undefined} onClick={close}>
         <Icon name="clock" />
         <span className="grow">Automations</span>
