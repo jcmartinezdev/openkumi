@@ -459,21 +459,35 @@ function BotCard({ other, what, state, at, open, foot, theme, scale, children }:
   )
 }
 
+/**
+ * How tall each card's words came out in this conversation and whether they were opened, by its
+ * line: the list draws a card afresh each time it comes back into view, and it comes back as it
+ * was, not whole first and cut a moment later, which would change its height under the list.
+ */
+const WordsSeen = createContext(new Map<string, { height: number; whole: boolean }>())
+
 /** Words a bot wrote, cut to a few lines when they run long, with a way to read them all. Held down, they are offered to copy. */
-function CardWords({ text, theirs, theme, scale }: { text: string; /** Another bot's: a link to a file in it is to that bot's workspace, so it opens nothing here. */ theirs: boolean; theme: Theme; scale: number }) {
-  const [height, setHeight] = useState(0)
-  const [whole, setWhole] = useState(false)
+function CardWords({ line, text, theirs, theme, scale }: { /** The row's key. */ line: string; text: string; /** Another bot's: a link to a file in it is to that bot's workspace, so it opens nothing here. */ theirs: boolean; theme: Theme; scale: number }) {
+  const seen = useContext(WordsSeen)
+  const [height, setHeight] = useState(() => seen.get(line)?.height)
+  const [whole, setWhole] = useState(() => seen.get(line)?.whole ?? false)
   // About seven lines of the conversation's text; cut only when there is a good deal more.
   const limit = 161 * scale
-  const long = height > limit * 1.25
+  const long = height !== undefined && height > limit * 1.25
+  const cut = long && !whole
+  const measured = (next: number) => (seen.set(line, { height: next, whole }), setHeight(next))
+  const open = (next: boolean) => (seen.set(line, { height: height ?? 0, whole: next }), setWhole(next))
   const words = <Markdown text={text} />
   return (
     <>
-      <Pressable onLongPress={() => offerCopy(text)} style={long && !whole ? { maxHeight: limit, overflow: 'hidden' } : styles.mdEnd}>
-        <View onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>{theirs ? <FileLinks.Provider value={null}>{words}</FileLinks.Provider> : words}</View>
+      <Pressable onLongPress={() => offerCopy(text)} style={cut ? { height: limit, overflow: 'hidden' } : styles.mdEnd}>
+        {/* Cut, the words lie over the box, not in it: in it, the box's height squeezed how tall they measured (a
+            paragraph with line breaks came out shorter than the cut), so the card took them for short, drew them
+            whole, measured them long and cut them again, every frame. */}
+        <View style={cut && styles.cutWords} onLayout={(e) => measured(e.nativeEvent.layout.height)}>{theirs ? <FileLinks.Provider value={null}>{words}</FileLinks.Provider> : words}</View>
       </Pressable>
       {long && (
-        <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setWhole(!whole)}>
+        <Pressable accessibilityRole="button" hitSlop={8} onPress={() => open(!whole)}>
           <Text style={{ color: theme.muted, fontSize: 13.5, fontWeight: '500' }}>{whole ? 'Show less ⌃' : 'Show the whole message ⌄'}</Text>
         </Pressable>
       )}
@@ -498,7 +512,7 @@ function Between({ row, theme, scale }: { row: Row & { kind: 'between' }; theme:
   return (
     <BotCard other={other} what={what} state={state} at={row.at} open={() => open(row)} foot={row.withWords && <YourWords theme={theme} />} theme={theme} scale={scale}>
       <View style={styles.cardBody}>
-        <CardWords text={row.text} theirs={!!row.from} theme={theme} scale={scale} />
+        <CardWords line={row.key} text={row.text} theirs={!!row.from} theme={theme} scale={scale} />
         {row.userSaid?.map((said) => (
           <View key={said.at} style={[styles.ownWords, { backgroundColor: theme.okTint, borderColor: theme.okText }]}>
             <Text style={{ color: theme.okText, fontSize: 12.5, fontWeight: '600' }}>✓ What you wrote to {other.name}, {moment(said.at)}</Text>
@@ -764,6 +778,8 @@ export default function Chat() {
   // Where the owner's emoji on a reply goes, and whether they can put one there: in the bot's own conversation, on a server that keeps them.
   const reactable = useStore((s) => canReact(thread, s.about))
   const reacting = useMemo(() => ({ threadId: thread?.id ?? '', can: reactable }), [thread?.id, reactable])
+  // Another conversation starts with none of its cards seen.
+  const wordsSeen = useMemo(() => new Map<string, { height: number; whole: boolean }>(), [thread?.id])
 
   // Opened for one message (the other end of a message between bots): it is brought into view once it is there.
   const sought = useRef(item)
@@ -909,6 +925,7 @@ export default function Chat() {
         <InTray.Provider value={inTray}>
         <BotName.Provider value={bot?.name ?? 'the bot'}>
         <Reacting.Provider value={reacting}>
+        <WordsSeen.Provider value={wordsSeen}>
         <LegendList
           ref={list}
           data={shown}
@@ -938,6 +955,7 @@ export default function Chat() {
           contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12 }}
           keyboardDismissMode="interactive"
         />
+        </WordsSeen.Provider>
         </Reacting.Provider>
         </BotName.Provider>
         </InTray.Provider>
@@ -1074,6 +1092,7 @@ const styles = StyleSheet.create({
   cardFoot: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 38, paddingLeft: 14, paddingRight: 12, borderTopWidth: StyleSheet.hairlineWidth },
   /** The last paragraph's own space under it: the card's edge gives enough. */
   mdEnd: { marginBottom: -10 },
+  cutWords: { position: 'absolute', top: 0, left: 0, right: 0 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 22, paddingHorizontal: 8, borderRadius: 11 },
   chipSpin: { transform: [{ scale: 0.55 }], marginHorizontal: -6, marginVertical: -6 },
   eyebrow: { fontSize: 11, fontWeight: '600', letterSpacing: 0.5, textTransform: 'uppercase' },
