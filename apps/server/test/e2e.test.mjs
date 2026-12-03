@@ -1288,8 +1288,10 @@ test('superpowers: one is switched on for one bot, which is told of it and reads
   // What ships, each with a page of its own saying what it does and what it gives a bot; then the one the tests bring.
   const all = await list()
   const shipped = [
-    'apple-calendar', 'atlassian', 'attio', 'canva', 'clickup', 'evernote', 'fathom', 'folk', 'gmail', 'google-calendar', 'google-search-console', 'granola', 'home-assistant', 'homey', 'icloud-mail', 'jotform', 'klaviyo', 'linear',
-    'miro', 'notion', 'otter', 'pandadoc', 'pocketsmith', 'posthog', 'readwise', 'sentry', 't3-code', 'tldv', 'todoist', 'typefully', 'webflow', 'wix', 'zapier',
+    'ahrefs', 'apify', 'apollo', 'apple-calendar', 'atlassian', 'attio', 'buffer', 'calendly', 'canva', 'clickup', 'cloudflare', 'cloudinary', 'craft', 'evernote', 'fastmail', 'fathom', 'folk',
+    'gmail', 'google-calendar', 'google-search-console', 'granola', 'help-scout', 'higgsfield', 'home-assistant', 'homey', 'icloud-mail', 'intercom', 'jotform', 'kit', 'klaviyo', 'linear',
+    'mailerlite', 'miro', 'netlify', 'notion', 'otter', 'pandadoc', 'plaud', 'pocketsmith', 'posthog', 'raindrop', 'readwise', 'runway', 'semrush', 'sentry', 'sunsama', 'supabase', 'superhuman',
+    't3-code', 'ticktick', 'tldv', 'todoist', 'transcriptapi', 'trello', 'typefully', 'typeform', 'webflow', 'withings', 'wix', 'you-com', 'zapier',
   ]
   const knowHow = ['competitors', 'exchange-rates', 'game-night', 'holidays', 'landing-pages', 'launch', 'seo', 'social-posts', 'watch-a-page', 'weather']
   assert.deepEqual(Object.keys(all), [...shipped, ...knowHow, 'field-guide'].sort(), 'by name, apps and know-how together')

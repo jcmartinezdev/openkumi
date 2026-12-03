@@ -1,0 +1,15 @@
+{
+  "name": "Netlify",
+  "categories": ["Work"],
+  "tagline": "Check your Netlify deploys, request logs and form submissions.",
+  "summary": "Look into the user's Netlify teams and projects: deploys and why one failed, request logs and traffic, forms and their submissions, environment variables and extensions. Deploying, changing environment variables, visitor access, forms or extensions, and deleting anything only after the user approves.",
+  "can": [
+    "See your projects and their deploys, and why a deploy failed",
+    "Read request logs and traffic, and what came in through your forms",
+    "Deploy, change settings or delete anything, only after you approve it"
+  ],
+  "mcp": {
+    "url": "https://mcp.netlify.com/mcp"
+  },
+  "site": "https://www.netlify.com/"
+}

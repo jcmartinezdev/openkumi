@@ -1,0 +1,17 @@
+{
+  "name": "Buffer",
+  "categories": ["Marketing"],
+  "tagline": "Draft and plan your social posts, and see how they did.",
+  "summary": "Work in the user's Buffer: read their channels, queue, drafts, ideas and how their posts did, and write posts as drafts and ideas. A post is added to the queue, scheduled or published, a queued post changed, or any post deleted, only after the user approves.",
+  "can": [
+    "See your channels, your queue and drafts, and how your posts did",
+    "Write posts as drafts, and save ideas for later",
+    "Queue, schedule, publish or delete a post, only after you approve it"
+  ],
+  "mcp": {
+    "url": "https://mcp.buffer.com/mcp",
+    "botBrowserOnly": true,
+    "loopback": true
+  },
+  "site": "https://buffer.com/"
+}

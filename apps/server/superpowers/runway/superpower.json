@@ -1,0 +1,15 @@
+{
+  "name": "Runway",
+  "categories": ["Creative", "Marketing"],
+  "tagline": "Make images and short videos from a description, with your Runway credits.",
+  "summary": "Generate images and short videos in the user's Runway account, from a description, a picture or a product page, with the models their plan includes. Every generation spends the user's credits: only what the user asked for is made, and a video or other costly run only after the user approves it.",
+  "can": [
+    "Make images from a description, or from a picture or product page you give it",
+    "Make short videos from a description or a picture",
+    "Start a video or another costly run, only after you approve it"
+  ],
+  "mcp": {
+    "url": "https://mcp.runwayml.com/mcp"
+  },
+  "site": "https://runway.com/"
+}

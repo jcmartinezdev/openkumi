@@ -1,0 +1,15 @@
+{
+  "name": "Cloudinary",
+  "categories": ["Creative", "Work"],
+  "tagline": "Find, upload, resize and organise the images and videos in your Cloudinary.",
+  "summary": "Search and manage the user's Cloudinary media library: find, upload, tag and organise images, videos and files, make resized or converted versions, collections and ZIP archives, and generate images with AI where the add-on is on. Assets are deleted, renamed, moved or replaced, and collections shared on a public page, only after the user approves.",
+  "can": [
+    "Search your media library by folder, tag, type or date",
+    "Upload from a link, tag and organise assets, and make resized or converted versions",
+    "Delete, rename or move assets, or share a collection, only after you approve it"
+  ],
+  "mcp": {
+    "url": "https://asset-management.mcp.cloudinary.com/mcp"
+  },
+  "site": "https://cloudinary.com/"
+}

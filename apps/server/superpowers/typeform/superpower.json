@@ -1,0 +1,16 @@
+{
+  "name": "Typeform",
+  "categories": ["Work", "Marketing"],
+  "tagline": "Read and sum up what people answered, and build forms in Typeform.",
+  "summary": "Read the user's Typeform: forms, responses and what they add up to (counts, averages, NPS, trends), contacts and automations, and build forms as drafts nobody sees yet. A form or page is published, a theme changed, contacts changed, an automation published, or anything deleted, only after the user approves.",
+  "can": [
+    "Find your forms, and read and sum up their responses",
+    "Build new forms and change drafts, left unpublished for you to check",
+    "Publish a form, change contacts or delete anything, only after you approve it"
+  ],
+  "mcp": {
+    "url": "https://api.typeform.com/mcp",
+    "botBrowserOnly": true
+  },
+  "site": "https://www.typeform.com/"
+}

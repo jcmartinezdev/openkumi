@@ -1,0 +1,17 @@
+{
+  "name": "Withings",
+  "categories": ["Everyday"],
+  "tagline": "Ask about your weight, sleep, activity and heart readings from Withings.",
+  "summary": "Read the user's Withings health data when they ask about it: weight and body composition, blood pressure, heart rate, sleep, activity and workouts, and the other measures their devices take. Measurements and symptoms are logged, and their Withings Health Memory changed, only after the user approves. Health data goes to no one but the user, and the bot gives no medical advice.",
+  "can": [
+    "Answer questions about your weight, sleep, activity, blood pressure and heart readings",
+    "Show how a measure changed over weeks or months, in plain words",
+    "Log a measurement or symptom, only after you approve it"
+  ],
+  "mcp": {
+    "url": "https://mcp.withings.com/mcp",
+    "botBrowserOnly": true,
+    "loopback": true
+  },
+  "site": "https://www.withings.com/"
+}

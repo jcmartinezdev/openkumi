@@ -1,0 +1,17 @@
+{
+  "name": "Help Scout",
+  "categories": ["Work"],
+  "tagline": "Search your customer conversations, reports and Docs articles in Help Scout.",
+  "summary": "Search and read the user's Help Scout: conversations and their threads, customers, inboxes, saved replies, reports and Docs articles. It only reads: it cannot reply to customers, add notes, change tags or edit anything.",
+  "can": [
+    "Search your conversations and read their threads, tags and customers",
+    "Pull reports on your team's work and customers' happiness, on the Plus and Pro plans",
+    "Search your Docs articles, if you add a Docs API key when you sign it in"
+  ],
+  "mcp": {
+    "url": "https://mcp.helpscout.net/mcp",
+    "botBrowserOnly": true,
+    "loopback": true
+  },
+  "site": "https://www.helpscout.com/"
+}

@@ -1071,14 +1071,19 @@ test('superpowers: browse them, open one, activate it for one bot here or in the
     const group = (name) => win.locator('.set-section', { has: win.locator('h2', { hasText: name }) }).locator('.power-card h3').allInnerTexts()
     assert.deepEqual(await group('Fun'), ['Game night'])
     assert.deepEqual(await group('Home'), ['Home Assistant', 'Homey'])
-    assert.deepEqual(await group('Work'), ['Atlassian', 'Attio', 'ClickUp', 'Competitors', 'Fathom', 'folk', 'Gmail', 'Google Search Console', 'Granola', 'iCloud Mail', 'Jotform', 'Linear', 'Miro', 'Notion', 'Otter.ai', 'PandaDoc', 'PostHog', 'Sentry', 'T3 Code', 'tl;dv', 'Zapier'])
+    assert.deepEqual(await group('Work'), [
+      'Apify', 'Apollo.io', 'Atlassian', 'Attio', 'Calendly', 'ClickUp', 'Cloudflare', 'Cloudinary', 'Competitors', 'Fathom', 'folk', 'Gmail', 'Google Search Console', 'Granola',
+      'Help Scout', 'iCloud Mail', 'Intercom', 'Jotform', 'Linear', 'Miro', 'Netlify', 'Notion', 'Otter.ai', 'PandaDoc', 'Plaud', 'PostHog', 'Sentry', 'Sunsama', 'Supabase',
+      'Superhuman Mail', 'T3 Code', 'tl;dv', 'TranscriptAPI', 'Trello', 'Typeform', 'You.com', 'Zapier',
+    ])
     assert.deepEqual(await group('Travel'), ['Exchange rates', 'Holidays', 'Weather'])
     assert.equal((await cards()).filter((name) => name === 'Notion').length, 2, 'in Productivity and in Work')
     const nav = await win.locator('.set-nav').innerText()
     assert.match(nav, /Superpowers/)
     assert.doesNotMatch(nav, /Skills|Connections|Plugins/)
     const search = win.getByRole('textbox', { name: 'Search superpowers' })
-    await search.fill('rain')
+    // A word found only in what one of them can do.
+    await search.fill('frost')
     await until(async () => (await cards()).join() === 'Weather')
     await search.fill('notion')
     await until(async () => (await cards()).join() === 'Notion')

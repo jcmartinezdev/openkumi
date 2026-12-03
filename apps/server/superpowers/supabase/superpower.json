@@ -1,0 +1,15 @@
+{
+  "name": "Supabase",
+  "categories": ["Work"],
+  "tagline": "Look into your Supabase projects: tables, data, logs, advisors and edge functions.",
+  "summary": "Look into the user's Supabase projects, treated as read-only: list tables and migrations, run SQL that only reads, read logs, security and performance advisors and edge functions, and search Supabase's docs. SQL that writes, migrations, deploying functions, and creating, pausing or restoring projects or branches only after the user approves.",
+  "can": [
+    "Answer questions about your tables, data and migrations with SQL that only reads",
+    "Read your projects' logs, security and performance advisors, and edge functions",
+    "Change data, apply a migration or deploy a function, only after you approve it"
+  ],
+  "mcp": {
+    "url": "https://mcp.supabase.com/mcp"
+  },
+  "site": "https://supabase.com/"
+}

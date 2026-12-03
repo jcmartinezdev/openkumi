@@ -1,0 +1,15 @@
+{
+  "name": "Apollo.io",
+  "categories": ["Work"],
+  "tagline": "Find business contacts and companies, and work on your outreach in Apollo.",
+  "summary": "Search the user's Apollo.io for people and companies, read their contacts, lists, sequences, tasks and reports, and draft sequence steps and emails. Anything that spends credits, and changes to records the user did not ask for, only after the user approves; no email is sent and no one is added to a sequence without the user's approval.",
+  "can": [
+    "Find people and companies, and read your contacts, sequences and reports",
+    "Draft sequence steps and emails for you to check",
+    "Enrich contacts, send an email or add people to a sequence, only after you approve it"
+  ],
+  "mcp": {
+    "url": "https://mcp.apollo.io/mcp"
+  },
+  "site": "https://www.apollo.io/"
+}

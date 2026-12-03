@@ -1,0 +1,17 @@
+{
+  "name": "Ahrefs",
+  "categories": ["Marketing"],
+  "tagline": "Research keywords, backlinks and competitors with Ahrefs data.",
+  "summary": "Look up Ahrefs data for the user: keywords, backlinks, organic traffic, top pages and competitors for any site, and their own Ahrefs projects, such as rank tracking, site audits and web analytics. It reads; every call uses API units from the user's Ahrefs plan, so calls are kept few and small, and anything in their Ahrefs is changed only after the user approves.",
+  "can": [
+    "Find keywords, with their volume, difficulty and who ranks for them",
+    "See any site's backlinks, top pages and organic competitors",
+    "Read your own Ahrefs projects: rank tracking, site audits and web analytics"
+  ],
+  "mcp": {
+    "url": "https://api.ahrefs.com/mcp/mcp",
+    "botBrowserOnly": true,
+    "loopback": true
+  },
+  "site": "https://ahrefs.com/"
+}
