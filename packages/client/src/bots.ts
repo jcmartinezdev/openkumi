@@ -59,16 +59,22 @@ export function moved(ids: string[], id: string, to: number): string[] {
 
 /**
  * The ids with one of them moved to the place `to` among the ones `shown` (the bots listed, not
- * hidden), counted as that list is afterwards: just after the one shown before that place, or
- * first. The hidden ones keep their places among the rest, for when they are shown again.
+ * hidden), counted as that list is afterwards. Each hidden one stays just after the bot listed
+ * before it (or first, if none was), so it comes back next to the same bots when it is shown again.
  */
 export function movedAmong(ids: string[], shown: string[], id: string, to: number): string[] {
-  const rest = ids.filter((other) => other !== id)
-  const others = shown.filter((other) => other !== id)
-  const place = Math.max(0, Math.min(others.length, to))
-  const at = place > 0 ? rest.indexOf(others[place - 1]) + 1 : others.length ? rest.indexOf(others[0]) : 0
-  rest.splice(at, 0, id)
-  return rest
+  const order = moved(shown, id, to)
+  // Put back where it was: nothing changes, whatever is hidden around it.
+  if (order.every((other, i) => other === shown[i])) return ids
+  const listed = new Set(shown)
+  const after = new Map<string | null, string[]>()
+  let last: string | null = null
+  for (const other of ids) {
+    // The one moved is no landmark: what was hidden after it stays where it was.
+    if (listed.has(other)) last = other === id ? last : other
+    else after.set(last, [...(after.get(last) ?? []), other])
+  }
+  return [...(after.get(null) ?? []), ...order.flatMap((other) => [other, ...(after.get(other) ?? [])])]
 }
 
 /**

@@ -331,7 +331,8 @@ export function Sidebar({ bot, thread, automationsOpen, usageOpen, openModal, op
         <kbd>{withCommand('K')}</kbd>
       </button>
       {/* With more than one bot, their order is chosen over the list. */}
-      {choosable && bots.length > 1 && (
+      {/* The order is of the hidden bots too: offered while there is more than one bot of any kind. */}
+      {choosable && bots.length + hidden.length > 1 && (
         <div className="side-caption">
           <span className="grow">Bots</span>
           <SortMenu sort={sort} choose={(next) => void choose(next).catch(failed)} />
