@@ -30,12 +30,15 @@ const NOTHING = /^nothing to report\.?$/i
 /**
  * Whether a run that completed found nothing to pass on. For an automation that tells only when
  * there's news, the words may come dressed up a little, as models write them: in bold or in quotes,
- * with other closing punctuation, or none. Anything said besides them is passed on: it may be news.
+ * with other closing punctuation, or none. They may also come last, on a line of their own, after
+ * the run said what it looked at ("The inbox is empty.\n\nNothing to report."): that is the run's
+ * verdict. Anything said after them is passed on: it may be news.
  */
 function nothingToReport(body: string, onlyNews: boolean): boolean {
   const said = body.trim()
   if (NOTHING.test(said)) return true
-  return onlyNews && /^nothing to report[.!]?$/i.test(said.replace(/^[#*_`"'“‘\s]+|[*_`"'”’\s]+$/g, '').replace(/\s+/g, ' '))
+  const last = said.split('\n').pop()!
+  return onlyNews && /^nothing to report[.!]?$/i.test(last.replace(/^[#*_`"'“‘\s]+|[*_`"'”’\s]+$/g, '').replace(/\s+/g, ' '))
 }
 
 export const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone
