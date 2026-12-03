@@ -10,8 +10,8 @@ import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { after, before, test } from 'node:test'
 
-// Clear of the other tests' servers.
-const PORT = 6110 + Math.floor(Math.random() * 30) * 10
+// Clear of the other tests' servers (approvals and Google take 6100–6290): 6400–6690, Ana's server ten above, webhooks five above.
+const PORT = 6400 + Math.floor(Math.random() * 30) * 10
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-channels-'))
 const keys = fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-keys-'))
 const env = { ...process.env, OPENKUMI_HOME: home, OPENKUMI_PORT: String(PORT), OPENKUMI_HOOKS_PORT: String(PORT + 5), OPENKUMI_MOCK: '1', OPENKUMI_RUNTIME: '', OPENKUMI_VAULT_KEYS: keys }
