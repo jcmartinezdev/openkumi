@@ -1686,6 +1686,8 @@ test('what a bot asked to do stays in the conversation as it was answered: a mai
     await showsBot(win, 'Kumi')
     const bot = (await ask(LOCAL_PORT, 'local-home', 'GET', '/api/state')).bots.find((b) => b.name === 'Kumi')
     for (const power of ['icloud-mail', 'apple-calendar']) {
+      // Switched off first: a test before this one may have left it on, with the calendars of another account in its settings.
+      await ask(LOCAL_PORT, 'local-home', 'PUT', `/api/bots/${bot.id}/superpowers/${power}`, { on: false })
       assert.equal((await ask(LOCAL_PORT, 'local-home', 'POST', `/api/bots/${bot.id}/superpowers/${power}/password`, { account, password })).account, account)
       await ask(LOCAL_PORT, 'local-home', 'PUT', `/api/bots/${bot.id}/superpowers/${power}`, { on: true })
     }
