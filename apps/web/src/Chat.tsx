@@ -633,8 +633,8 @@ function Items({ items, running, openFile, name, reactable }: { items: Item[]; r
       if (data.role === 'assistant') {
         blocks.push(<Reply key={id} id={id} threadId={threadId} text={data.text} reactions={reactionsOn(reactions, id)} reactable={reactable} />)
       }
-      // The owner's answer to something the bot asked them to allow: a line, not their own words.
-      else if (data.approval) blocks.push(<Answered key={id} id={id} said={data.approval} />)
+      // The owner's answer to something the bot asked them to allow: the card as they answered it, not their own words.
+      else if (data.approval) blocks.push(<Answered key={id} id={id} at={createdAt} said={data.approval} />)
       else if (data.source === 'bot') blocks.push(<BotMessage key={id} id={id} at={createdAt} from={data.bot ?? { id: '', name: 'Another bot' }} name={name} text={data.text} replyWanted={!!data.replyWanted} replied={replied} messageKey={data.key} files={data.attachments} keptIn={threadId} userSaid={data.userSaid} />)
       else if (data.source === 'subagent' || data.source === 'automation') blocks.push(<Report key={id} id={id} text={data.text} />)
       else if (data.source === 'parent') blocks.push(<div key={id} className="msg task"><div className="eyebrow">Task</div>{data.text}</div>)

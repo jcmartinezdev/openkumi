@@ -1509,12 +1509,20 @@ test('Gmail: one button signs a bot in with Google in this computer’s browser,
     await composer.press('Enter')
     const card = win.locator('.questions.approval')
     await card.locator('.question-text', { hasText: 'Send this mail to office@school.example?' }).waitFor()
-    assert.match(await card.locator('.eyebrow').innerText(), /Kumi needs you · Gmail/i)
+    assert.match(await card.locator('.approval-who').innerText(), /Kumi needs you · Gmail/)
+    assert.equal(await card.locator('.action-mail-subject').innerText(), 'About Friday', 'the mail is drawn as a mail')
     assert.deepEqual(await card.locator('.questions-foot:not([hidden]) button').allInnerTexts(), ['Don’t send', 'Save as draft', 'Edit', 'Send'])
     await shot('gmail-5-own-card')
     const calls = google.state.calls.length
     await card.getByRole('button', { name: 'Send', exact: true }).click()
-    await win.locator('.approval-done', { hasText: 'About Friday' }).waitFor()
+    // Answered, the mail stays in the conversation as it went, with how it went.
+    const sent = win.locator('.action-card', { hasText: 'About Friday' })
+    await sent.waitFor()
+    assert.equal(await sent.locator('.action-outcome').innerText(), 'Sent')
+    assert.match(await sent.locator('.action-head').innerText(), /^Gmail/)
+    assert.match(await sent.locator('.action-mail-text').innerText(), /We will be there\./)
+    assert.equal(await sent.locator('.action-mail-text.clipped').count(), 0, 'a short mail shows whole, not faded')
+    await shot('gmail-5b-sent-card')
     assert.deepEqual(google.state.calls.slice(calls).map((c) => `${c.tool}:${c.choice}:${c.ended}`), ['send_message:new:asked', 'send_message:ALLOW_ONCE:done'], 'their yes was passed on as Google’s “once”')
     assert.equal(google.state.sent.at(-1).includeSignature, true)
 
@@ -1523,13 +1531,13 @@ test('Gmail: one button signs a bot in with Google in this computer’s browser,
     await composer.fill('!tool mcp__gmail__send_mail {"to":["office@school.example"],"subject":"On its own","body":"Hello again."}')
     await composer.press('Enter')
     await card.locator('.question-text', { hasText: 'Allow this app to use send_message for this recipient?' }).waitFor()
-    assert.match(await card.locator('.eyebrow').innerText(), /Google asks · Gmail/i)
+    assert.match(await card.locator('.approval-who').innerText(), /Google asks · Gmail/)
     assert.deepEqual(await card.locator('.service-choices button').allInnerTexts(), ["Don't allow", 'Allow once', 'Always allow for this recipient', 'Always allow this tool'])
-    assert.equal(await card.locator('.mailbox').count(), 1, 'with the mail it is about')
+    assert.equal(await card.locator('.action-mail').count(), 1, 'with the mail it is about')
     assert.equal(await card.locator('.service-says').count(), 0, 'and not Google’s account of the same mail as well')
     await shot('gmail-6-google-card')
     await card.getByRole('button', { name: 'Always allow for this recipient' }).click()
-    await win.locator('.approval-done', { hasText: 'On its own' }).waitFor()
+    await win.locator('.action-card', { hasText: 'On its own' }).waitFor()
     assert.equal(google.state.sent.at(-1).subject, 'On its own')
     assert.ok(google.state.allowed.people.has('office@school.example'))
   } finally {
@@ -1644,6 +1652,125 @@ test('Apple Calendar: once active, its page shows the settings, after one look a
     // And it does not look again: what it heard of was its own look.
     await new Promise((r) => setTimeout(r, 2_000))
     assert.equal(looked, 1, 'the page looked at the account once')
+  } finally {
+    fs.writeFileSync(file, shipped)
+    await app?.close().catch(() => {})
+    await caldav.close()
+  }
+})
+
+test('what a bot asked to do stays in the conversation as it was answered: a mail as it went, one not sent folded, an event moved, mails deleted', async () => {
+  fs.mkdirSync(`${tmp}/app`, { recursive: true })
+  fs.writeFileSync(`${tmp}/app/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local' }))
+  const shot = async (win, name) => process.env.OPENKUMI_TEST_SHOTS && (await win.screenshot({ path: path.join(process.env.OPENKUMI_TEST_SHOTS, `${name}.png`) }))
+  const account = 'owner@icloud.com'
+  const password = 'abcd-efgh-ijkl-mnop'
+  const caldav = await startCalDav({ user: account, password })
+  const at = (days, hour) => {
+    const day = new Date(Date.now() + days * 86_400_000)
+    return new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
+  }
+  const dayAfter = (days) => {
+    const day = new Date(Date.now() + days * 86_400_000)
+    return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`
+  }
+  caldav.put('physio', `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:physio\r\nDTSTAMP:20261101T090000Z\r\nDTSTART:${at(1, 17)}\r\nDTEND:${at(1, 18)}\r\nSUMMARY:Physio\r\nLOCATION:Physiotherapie am Markt\r\nSEQUENCE:0\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`)
+  const file = `${tmp}/superpowers/apple-calendar/superpower.json`
+  const shipped = fs.readFileSync(file, 'utf8')
+  fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(shipped), builtin: { kind: 'calendar', url: caldav.url } }))
+  const news = (uid, subject, days) => ({ folder: 'INBOX', uid, date: new Date(Date.now() - days * 86_400_000).toISOString(), from: [{ name: 'Bauhaus', address: 'news@bauhaus.example' }], to: [{ name: '', address: account }], subject, text: 'Angebote der Woche.', messageId: `<news-${uid}@bauhaus.example>` })
+  const sentBefore = { folder: 'Sent Messages', uid: 1, date: new Date(Date.now() - 86_400_000).toISOString(), from: [{ name: 'Owner', address: account }], to: [{ name: '', address: 'friend@example.com' }], subject: 'Hello', text: 'Hi', messageId: '<hello@icloud.example>' }
+  fs.writeFileSync(env.OPENKUMI_FAKE_MAILBOX, JSON.stringify({ messages: [news(11, 'Adventsangebote: 20 % auf Gartenmöbel', 5), news(12, 'Ihr Wochenprospekt ist da', 12), news(13, 'Nur bis Sonntag: Werkzeugwochen', 19), sentBefore], sent: [] }))
+  const letter = ['Hallo Marco,', '', 'danke für das Gespräch gestern. Wie besprochen die Termine für Dezember:', '', '• Garage: Fundament ab Montag', '• Elektro: Donnerstag, 8–12 Uhr', '• Pflaster: Abnahme am Freitag', '', 'Passt das so bei euch?', '', 'Viele Grüße'].join('\n')
+  try {
+    const win = await launch()
+    await showsBot(win, 'Kumi')
+    const bot = (await ask(LOCAL_PORT, 'local-home', 'GET', '/api/state')).bots.find((b) => b.name === 'Kumi')
+    for (const power of ['icloud-mail', 'apple-calendar']) {
+      // Switched off first: a test before this one may have left it on, with the calendars of another account in its settings.
+      await ask(LOCAL_PORT, 'local-home', 'PUT', `/api/bots/${bot.id}/superpowers/${power}`, { on: false })
+      assert.equal((await ask(LOCAL_PORT, 'local-home', 'POST', `/api/bots/${bot.id}/superpowers/${power}/password`, { account, password })).account, account)
+      await ask(LOCAL_PORT, 'local-home', 'PUT', `/api/bots/${bot.id}/superpowers/${power}`, { on: true })
+    }
+    await win.evaluate(() => (location.hash = '/'))
+    const composer = win.locator('.composer textarea')
+    await composer.waitFor()
+    const card = win.locator('.questions.approval')
+    const tool = async (name, args) => {
+      await composer.fill(`!tool ${name} ${JSON.stringify(args)}`)
+      await composer.press('Enter')
+    }
+
+    // A mail waits on its card, drawn as a mail, under the app's own icon; said no to, it stays folded to its subject.
+    await tool('mcp__icloud-mail__send_mail', { to: ['Marco Gärten <info@marco.example>'], subject: 'Termine Garage und Elektro im Dezember', body: letter })
+    await card.locator('.question-text', { hasText: 'Send this mail to Marco Gärten' }).waitFor()
+    assert.match(await card.locator('.approval-who').innerText(), /^Kumi needs you · iCloud Mail$/)
+    await card.locator('.action-app img').waitFor()
+    assert.match(await card.locator('.action-mail-to').innerText(), /To Marco Gärten info@marco\.example/)
+    assert.match(await card.locator('.action-mail-text').innerText(), /Pflaster: Abnahme am Freitag/, 'the whole mail, before it goes')
+    await shot(win, 'cards-1-waiting-mail')
+    await card.getByRole('button', { name: 'Don’t send' }).click()
+    const notSent = win.locator('.action-card.declined', { hasText: 'Termine Garage und Elektro im Dezember' })
+    await notSent.waitFor()
+    assert.equal(await notSent.locator('.action-outcome').innerText(), 'Not sent')
+    assert.equal(await notSent.locator('.action-mail-text').count(), 0, 'folded to its subject')
+    await notSent.getByRole('button', { name: 'Show the mail' }).click()
+    assert.match(await notSent.locator('.action-mail-text').innerText(), /Viele Grüße/)
+    await notSent.getByRole('button', { name: 'Show less' }).click()
+
+    // Changed before it went: the conversation keeps the mail as it went, its first lines, and says so.
+    await tool('mcp__icloud-mail__send_mail', { to: ['Marco Gärten <info@marco.example>'], subject: 'Termine Garage und Elektro im Dezember', body: letter })
+    await card.locator('.question-text', { hasText: 'Send this mail to Marco Gärten' }).waitFor()
+    await card.getByRole('button', { name: 'Edit' }).click()
+    await card.locator('textarea.action-mail-text').fill(letter.replace('Passt das so bei euch?', 'Passt das so bei euch? Ruf mich gern an.'))
+    await card.getByRole('button', { name: 'Send', exact: true }).click()
+    const sent = win.locator('.action-card.allowed', { hasText: 'Termine Garage und Elektro im Dezember' })
+    await sent.waitFor()
+    assert.equal(await sent.locator('.action-outcome').innerText(), 'Sent')
+    assert.match(await sent.locator('.action-foot').innerText(), /You changed it before it went\./)
+    const more = sent.getByRole('button', { name: 'Show the whole mail' })
+    await more.waitFor()
+    assert.equal(await sent.locator('.action-mail-text.clipped').count(), 1, 'a long one is faded where it is cut off')
+    await more.click()
+    assert.match(await sent.locator('.action-mail-text').innerText(), /Ruf mich gern an\./)
+    await shot(win, 'cards-2-mail-answered')
+
+    // An event moved: its new day on a tile, the time it had struck out.
+    const target = dayAfter(2)
+    await tool('mcp__apple-calendar__change_event', { event: '/1/calendars/personal/physio.ics', start: `${target}T09:00` })
+    await card.locator('.question-text', { hasText: 'Move “Physio”' }).waitFor()
+    assert.equal(await card.locator('.action-tile .date').innerText(), String(Number(target.slice(8))))
+    assert.match(await card.locator('.action-event-row s').innerText(), / · 17:00–18:00$/)
+    assert.match(await card.locator('.action-event-row .now').innerText(), / · 09:00–10:00$/)
+    assert.equal(await card.getByRole('button', { name: 'Move it' }).count(), 1)
+    await shot(win, 'cards-3-waiting-event')
+    await card.getByRole('button', { name: 'Move it' }).click()
+    const moved = win.locator('.action-card.allowed', { hasText: 'Physio' })
+    await moved.waitFor()
+    assert.equal(await moved.locator('.action-outcome').innerText(), 'Moved')
+    assert.match(caldav.files.get('/1/calendars/personal/physio.ics').data, new RegExp(`DTSTART:${target.replace(/-/g, '')}`))
+    assert.match(await moved.locator('.action-what').innerText(), /^Move “Physio” to /, 'with what it was, in a line')
+
+    // Changed without moving: the title and place it had are struck out before the new ones.
+    await tool('mcp__apple-calendar__change_event', { event: '/1/calendars/personal/physio.ics', title: 'Physio (Raum 2)', location: 'Am Markt 2' })
+    await card.locator('.question-text', { hasText: 'Change “Physio”' }).waitFor()
+    assert.equal(await card.locator('.action-event-title s.was').innerText(), 'Physio')
+    assert.match(await card.locator('.action-event-title').innerText(), /Physio \(Raum 2\)$/)
+    assert.deepEqual(await card.locator('.action-event-row s.was').allInnerTexts(), ['Physiotherapie am Markt'], 'its time did not change, so only the place is struck out')
+    await shot(win, 'cards-3b-waiting-change')
+    await card.getByRole('button', { name: 'Change it' }).click()
+    await win.locator('.action-card.allowed', { hasText: 'Physio (Raum 2)' }).waitFor()
+
+    // Mails deleted: listed as a mailbox lists them.
+    await tool('mcp__icloud-mail__delete_mail', { uids: [11, 12, 13] })
+    await card.locator('.question-text', { hasText: 'Delete 3 mails in Inbox?' }).waitFor()
+    assert.equal(await card.locator('.action-row').count(), 3)
+    await card.getByRole('button', { name: 'Delete it' }).click()
+    const deleted = win.locator('.action-card.allowed', { hasText: 'Delete 3 mails in Inbox' })
+    await deleted.waitFor()
+    assert.equal(await deleted.locator('.action-outcome').innerText(), 'Deleted')
+    assert.deepEqual(await deleted.locator('.action-row b').allInnerTexts(), ['Bauhaus', 'Bauhaus', 'Bauhaus'])
+    await shot(win, 'cards-4-answered')
   } finally {
     fs.writeFileSync(file, shipped)
     await app?.close().catch(() => {})

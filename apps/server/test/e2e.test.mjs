@@ -1444,6 +1444,10 @@ test('superpowers: an app that fetches the catalog itself is not sent it as it c
   assert.ok(whole.superpowers.length > 0, 'an app from before is sent it as before')
   const catalog = await api('GET', '/api/superpowers/catalog')
   assert.deepEqual([catalog.superpowers, catalog.categories], [whole.superpowers, whole.superpowerCategories])
+  // A card in a conversation fetches the icon of its superpower alone, the same as the catalog has it.
+  const drawn = whole.superpowers.find((p) => p.icon)
+  assert.deepEqual(await api('GET', `/api/superpowers/${drawn.id}/icon`), { icon: drawn.icon })
+  assert.equal((await fetch(`${BASE}/api/superpowers/no-such-power/icon`, { headers: auth() })).status, 404)
 
   // Switched on, then off: an app that fetches the catalog itself hears that it changed, one from before is sent it whole.
   const listen = async (query) => {

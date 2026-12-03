@@ -193,6 +193,12 @@ function iconOf(id: string): string {
   }
 }
 
+/** A superpower's app icon alone, for an app that shows it beside what a bot did with it, without the whole catalog. */
+export function superpowerIcon(id: string): string {
+  if (!manifest(id)) throw new Error('No such superpower')
+  return iconOf(id)
+}
+
 /** The files that make up its page in the app. Everything else in its folder is for the bot to read. */
 const PAGE_FILES = new Set(['superpower.json', 'icon.svg', 'README.md'])
 

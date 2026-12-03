@@ -172,6 +172,14 @@ const when = (iso: string) => {
   const date = new Date(iso)
   return Number.isNaN(date.getTime()) ? iso : new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(date)
 }
+/** When a mail came, as a mailbox lists it: its time today, otherwise its day ("28 Nov"), with the year when it is not this one. */
+const listedWhen = (iso: string) => {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return iso
+  const now = new Date()
+  if (date.toDateString() === now.toDateString()) return new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false }).format(date)
+  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', ...(date.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) }).format(date)
+}
 /** Gmail gives a mail's first words with a page's escapes in them. */
 const plain = (html: string) =>
   html
@@ -259,6 +267,11 @@ export function tools(setup: Setup): ServiceTool[] {
     ...threads.slice(0, 5).map(({ was }) => ({ label: was.from || 'Mail', value: `${was.subject || '(no subject)'} · ${when(was.date)}` })),
     ...(threads.length > 5 ? [{ label: 'And', value: `${threads.length - 5} more` }] : []),
   ]
+  /** The same mails, for an app to list them as a mailbox does. */
+  const rows = (threads: { id: string; was: Seen }[]) => ({
+    mails: threads.slice(0, 5).map(({ was }) => ({ from: was.from || 'Mail', subject: was.subject || '(no subject)', when: listedWhen(was.date) })),
+    ...(threads.length > 5 ? { moreMails: threads.length - 5 } : {}),
+  })
 
   const read = (own: string, description: string, parameters: Record<string, unknown>, required: string[], work: (args: Record<string, any>, signal?: AbortSignal) => Promise<string>): ServiceTool => ({
     name: toolName(own),
@@ -549,7 +562,7 @@ export function tools(setup: Setup): ServiceTool[] {
             actions: ['tidy', ...(add.has('TRASH') ? ['delete'] : []), ...(add.has('SPAM') ? ['spam'] : [])],
             what: `${count(threads.length)}: ${doing}`,
             key: JSON.stringify({ account: sender, tidy: threads.map((t) => t.id), add: [...add].sort(), remove: [...remove].sort() }),
-            card: () => ({ kind: 'call' as const, question: `${doing[0].toUpperCase()}${doing.slice(1)}? (${count(threads.length)})`, lines: lines(threads) }),
+            card: () => ({ kind: 'call' as const, question: `${doing[0].toUpperCase()}${doing.slice(1)}? (${count(threads.length)})`, lines: lines(threads), ...rows(threads) }),
             run: async ({ approved }) => {
               for (const { id } of threads) {
                 if (add.size) await gmail('label_thread', { threadId: id, labelIds: [...add] }, { approved, signal: ctx.signal })
@@ -571,7 +584,7 @@ export function tools(setup: Setup): ServiceTool[] {
           actions: ['spam'],
           what: `Mark ${count(threads.length)} as spam`,
           key: JSON.stringify({ account: sender, spam: threads.map((t) => t.id) }),
-          card: () => ({ kind: 'call' as const, question: `Mark ${count(threads.length)} as spam?`, lines: lines(threads) }),
+          card: () => ({ kind: 'call' as const, question: `Mark ${count(threads.length)} as spam?`, lines: lines(threads), ...rows(threads) }),
           run: async ({ approved }) => {
             for (const { id } of threads) await gmail('mark_thread_spam', { threadId: id }, { approved, signal: ctx.signal })
             return `Marked ${count(threads.length)} as spam.`
@@ -589,7 +602,7 @@ export function tools(setup: Setup): ServiceTool[] {
           actions: ['delete'],
           what: `Delete ${count(threads.length)}`,
           key: JSON.stringify({ account: sender, delete: threads.map((t) => t.id) }),
-          card: () => ({ kind: 'call' as const, question: `Delete ${count(threads.length)}?`, lines: lines(threads) }),
+          card: () => ({ kind: 'call' as const, question: `Delete ${count(threads.length)}?`, lines: lines(threads), ...rows(threads) }),
           run: async ({ approved }) => {
             for (const { id } of threads) await gmail('trash_thread', { threadId: id }, { approved, signal: ctx.signal })
             return `Moved ${count(threads.length)} to the Trash.`

@@ -39,6 +39,7 @@
     "./attention": "./src/attention.ts",
     "./reactions": "./src/reactions.ts",
     "./questions": "./src/questions.ts",
+    "./actionCards": "./src/actionCards.ts",
     "./approvals": "./src/approvals.ts",
     "./car": "./src/car.ts",
     "./sync": "./src/sync.ts"

@@ -21,7 +21,7 @@ import { homeAddresses, served, tailscaleAddresses } from './network.ts'
 import { announceProviders, callsInfo, getProvider, providerInfos, refreshProviders } from './providers/index.ts'
 import * as secrets from './secrets.ts'
 import { DEFAULTS, onSettingsChange, settings, updateSettings } from './settings.ts'
-import { announceSuperpowers, enabledSuperpowers, listSuperpowers, passwordOf, setSuperpower, superpowerCategories, superpowerFile, superpowerName } from './superpowers.ts'
+import { announceSuperpowers, enabledSuperpowers, listSuperpowers, passwordOf, setSuperpower, superpowerCategories, superpowerFile, superpowerIcon, superpowerName } from './superpowers.ts'
 import * as approvals from './approvals.ts'
 import * as reactions from './reactions.ts'
 import * as builtin from './builtin.ts'
@@ -303,6 +303,14 @@ route('DELETE', '/api/bots/:id', async ([id]) => {
 route('GET', '/api/superpowers', () => listSuperpowers())
 // The catalog as an app's pages show it: every superpower, and the groups in their order.
 route('GET', '/api/superpowers/catalog', () => ({ superpowers: listSuperpowers(), categories: superpowerCategories() }))
+// Its icon alone, for the cards in a conversation: the catalog is much more than they need.
+route('GET', '/api/superpowers/:id/icon', ([id]) => {
+  try {
+    return { icon: superpowerIcon(id) }
+  } catch (e: any) {
+    fail(404, e.message)
+  }
+})
 // What a superpower gives a bot to read, which its owner can read too (and never change).
 route('GET', '/api/superpowers/:id/file', ([id], _, { url }) => {
   try {

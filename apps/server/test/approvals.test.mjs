@@ -201,6 +201,10 @@ test('an action of a service the owner set to “Ask me first” waits on a card
   const items = await settle(chat)
   const told1 = items.findLast((d) => d.type === 'message' && d.approval)
   assert.equal(told1.approval.answer, 'allowed')
+  // The conversation keeps what was asked, as it was answered, for the apps to draw; the bot reads only the text.
+  assert.equal(told1.approval.power, 'echo-acts')
+  assert.deepEqual(told1.approval.card, approval.card)
+  assert.equal(told1.approval.edited, undefined)
   assert.match(told1.text, /^\[The user said yes to what you asked to do: Say things in Echo acts\. It was done: said: hello/)
   thread = await threadOf(chat)
   assert.deepEqual([thread.approvals, thread.flag], [[], null])
@@ -310,6 +314,7 @@ test('Apple Calendar: activated with an app-specific password that is tried, kep
   assert.equal(approval.card.before.title, 'Dentist')
   assert.match(approval.card.before.when, / · 09:00–10:00$/)
   assert.match(approval.card.after.when, / · 11:00–12:00$/)
+  assert.equal(approval.card.after.day, dayAfter(1), 'with the day it starts on, for its tile')
   assert.match(approval.card.question, /^Move “Dentist” to .* · 11:00–12:00\?$/)
   assert.match(caldav.files.get('/1/calendars/personal/dentist.ics').data, /DTSTART:\d{8}T\d{6}Z\r?\n/)
   const before = caldav.files.get('/1/calendars/personal/dentist.ics').data
@@ -388,7 +393,12 @@ test('iCloud Mail: reads only what the owner allows without marking it read, and
   assert.equal(sent[0].text, 'Sam will come, with a packed lunch.\n\nSent by Planner, Jordan’s assistant', 'as the owner changed it, the line at the end once')
   assert.equal(sent[0].inReplyTo, '<trip@school.example>')
   assert.deepEqual((await settingsOf('icloud-mail')).settings.sendTo, ['office@school.example'])
-  await settle(chat)
+  // The conversation keeps the mail as it went, with the owner's change in it, and says they changed it.
+  const kept1 = (await settle(chat)).findLast((d) => d.type === 'message' && d.approval)
+  assert.deepEqual([kept1.approval.answer, kept1.approval.power, kept1.approval.edited], ['allowed', 'icloud-mail', true])
+  assert.equal(kept1.approval.card.body, 'Sam will come, with a packed lunch.\n\nSent by Planner, Jordan’s assistant')
+  assert.equal(kept1.approval.card.subject, 'Re: Trip on Friday')
+  assert.equal(kept1.approval.card.why, approval.card.why)
 
   // Drafts only: it is saved for the owner to send, and nothing goes out.
   await setSettings('icloud-mail', { sending: 'drafts' })
