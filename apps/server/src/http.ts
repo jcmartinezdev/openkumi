@@ -316,13 +316,8 @@ route('POST', '/api/channels', (_, body) => {
 route('GET', '/api/channels/:id', ([id]) => channels.getChannel(id))
 // Archiving makes it read-only for everyone, and keeps everything; `archived: false` brings it back.
 route('PATCH', '/api/channels/:id', ([id], body) => {
-  // Looked at before anything changes, so a request that cannot go through changes nothing.
-  if (body.purpose != null && typeof body.purpose !== 'string') throw new HttpError(400, 'What a channel is for is text.')
-  // Brought back first, so that what it is for can be changed with it; archived last, after what it is for is changed.
-  if (body.archived === false) channels.setArchived(id, false)
-  if (body.purpose !== undefined) channels.setPurpose(id, body.purpose)
-  if (body.archived === true) channels.setArchived(id, true)
-  return channels.getChannel(id)
+  // One change, whole or not at all.
+  return channels.changeChannel(id, { archived: typeof body.archived === 'boolean' ? body.archived : undefined, purpose: body.purpose })
 })
 route('POST', '/api/channels/:id/join', ([id]) => channels.answerInvitation(id, true))
 route('POST', '/api/channels/:id/decline', ([id]) => (channels.answerInvitation(id, false), {}))

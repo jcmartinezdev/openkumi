@@ -107,6 +107,9 @@ export default function ChannelScreen() {
   const [sheet, setSheet] = useState(false)
   const [shown, setShown] = useState<ChannelFile | null>(null)
   const [busy, setBusy] = useState(false)
+  // The composer as it is now, for a send that failed to know whether anything new was written meanwhile.
+  const composer = useRef({ text, mentions, going })
+  composer.current = { text, mentions, going }
 
   // Read while it is in front: the server is told how far, so the mark goes on every device.
   const inFront = useInFront()
@@ -232,9 +235,6 @@ export default function ChannelScreen() {
   }
   const uploading = going.some((g) => !g.file && !g.error)
   const files = going.flatMap((g) => (g.file ? [g.file] : []))
-  // The composer as it is now, for a send that failed to know whether anything new was written meanwhile.
-  const composer = useRef({ text, mentions, going })
-  composer.current = { text, mentions, going }
 
   const send = async () => {
     const message = text.trim()

@@ -537,27 +537,27 @@ export function leave(id: string) {
   changed(id, h)
 }
 
-/** Archives a channel, for everyone: read-only, kept whole. Or brings it back. */
-export function setArchived(id: string, archived: boolean): Channel {
-  const { h, channel } = mine(id)
-  if (!!channel.archivedAt === archived) return channel
+/**
+ * Archives a channel for everyone (read-only, kept whole) or brings it back, and says what it is
+ * for, all in one change: checked and made under the write lock, so it goes through whole or not
+ * at all. What it is for changes only while it is not archived, or as it is brought back.
+ */
+export function changeChannel(id: string, { archived, purpose }: { archived?: boolean; purpose?: unknown }): Channel {
+  if (purpose != null && typeof purpose !== 'string') refuse(400, 'What a channel is for is text.')
+  const { h } = mine(id)
+  const said = purpose === undefined ? undefined : cleanText(purpose, MAX_PURPOSE).replace(/\n/g, ' ')
+  const set = h.db.prepare('INSERT INTO about (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value')
   inOne(h.db, () => {
-    if (archived) {
-      h.db.prepare('INSERT INTO about (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run('archived_at', String(Date.now()))
-      h.db.prepare('INSERT INTO about (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run('archived_by', PERSON)
-    } else h.db.prepare("DELETE FROM about WHERE key IN ('archived_at', 'archived_by')").run()
-  })
-  changed(id, h)
-  return getChannel(id)
-}
-
-/** Says what a channel is for. */
-export function setPurpose(id: string, given: unknown): Channel {
-  const { h } = open(id)
-  const purpose = cleanText(given, MAX_PURPOSE).replace(/\n/g, ' ')
-  inOne(h.db, () => {
-    mayWrite(h.db, { kind: 'person', person: PERSON })
-    h.db.prepare('INSERT INTO about (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run('purpose', purpose)
+    const state = (h.db.prepare('SELECT state FROM people WHERE person = ?').get(PERSON) as { state: string } | undefined)?.state
+    if (state !== 'joined') refuse(404, 'No such channel')
+    const was = !!h.db.prepare("SELECT 1 FROM about WHERE key = 'archived_at'").get()
+    if (said !== undefined && was && archived !== false) refuse(409, 'The channel was archived, so nothing new can be posted, shared or changed there. Unarchive it first.')
+    if (archived === false && was) h.db.prepare("DELETE FROM about WHERE key IN ('archived_at', 'archived_by')").run()
+    if (said !== undefined) set.run('purpose', said)
+    if (archived === true && !was) {
+      set.run('archived_at', String(Date.now()))
+      set.run('archived_by', PERSON)
+    }
   })
   changed(id, h)
   return getChannel(id)

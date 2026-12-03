@@ -400,12 +400,13 @@ test('files: every version is kept, older ones can be read, nothing leaves the f
 })
 
 test('archived for everyone, read-only, and brought back; leaving takes your bots with you', async () => {
-  await ana.api('PATCH', '/api/channels/familia', { archived: true })
+  // What it is for, said as it is archived, in the same change.
+  await ana.api('PATCH', '/api/channels/familia', { purpose: 'The house and the week, done', archived: true })
   const archived = await until(async () => {
     const c = await channelOf(juan)
     return c.archivedAt && c
   })
-  assert.equal(archived.archivedBy, 'ana')
+  assert.deepEqual([archived.archivedBy, archived.purpose], ['ana', 'The house and the week, done'])
   assert.equal((await juan.call('POST', '/api/channels/familia/messages', { text: 'late' })).status, 409)
   assert.ok((await messages(juan)).length > 30, 'everything in it is still there to read')
   // Nothing about it changes while it is archived; brought back, what it is for can be changed in the same go.
