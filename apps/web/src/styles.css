@@ -184,6 +184,10 @@ button.pill.link:hover { background: var(--active); }
 /* Its head stands in for an avatar, with no tile behind it. */
 .avatar.head { background: none; border-radius: 0; position: relative; container-type: size; }
 .avatar.head .mascot { width: 100%; height: 100%; }
+/* A head beside words (FaceHead): its box runs from the jelly's top to the sign's foot; ears and hats rise out of it. */
+.face-head { display: block; flex: none; }
+.face-head > span { display: block; }
+.face-head .avatar.head { width: 100%; height: 100%; }
 /* Its sign, held under the chin with both paws; Mascot.tsx sizes it from the head. The edge keeps it apart from a pale head or page. */
 .head-sign {
   position: absolute; display: grid; place-items: center; line-height: 1;
@@ -1174,9 +1178,11 @@ kbd.bot-number { min-width: 26px; background: var(--active); color: var(--text);
 .automations-bot { gap: 8px; }
 .automations-bot-head { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 4px 0 2px; }
 button.automations-fold { height: 32px; gap: 8px; padding: 0 8px 0 4px; border: none; color: var(--text); min-width: 0; flex: 0 1 auto; }
-.automations-fold > .ic { color: var(--faint); rotate: 90deg; transition: rotate 0.15s; }
+/* No fill on hover: hats and ears rise out of any box drawn round the head. The chevron darkens instead. */
+button.automations-fold:hover:not(:disabled) { background: none; }
+.automations-fold > .ic { color: var(--faint); rotate: 90deg; transition: rotate 0.15s, color 0.12s; }
+.automations-fold:hover > .ic { color: var(--text); }
 .automations-bot.folded .automations-fold > .ic { rotate: 0deg; }
-.automations-fold .avatar.head { width: 26px; height: 26px; }
 .automations-fold h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .automations-bot-head .faint { font-size: 12.5px; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 button.automations-new { height: 28px; padding: 0 9px; font-size: 12px; gap: 4px; }
