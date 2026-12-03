@@ -38,17 +38,31 @@ const inlineMath: TokenizerAndRendererExtension = {
     const match = /^\$(?=[^\s$])((?:\\.|[^$\\\n])+?)(?<=[^\s\\])\$(?!\d)/.exec(src) ?? /^\\\(((?:\\.|[^\\\n])+?)\\\)/.exec(src)
     if (match) return { type: 'inlineMath', raw: match[0], text: match[1] }
   },
-  renderer: (token) => tex(token.text, false),
+  // Its place is kept by an empty element until the rest has been cleaned: see toHtml.
+  renderer: (token) => `<i data-formula="${formulas.push(tex(token.text, false)) - 1}"></i>`,
 }
+/** The formulas of the text being drawn, in the order they stand in it. */
+let formulas: string[] = []
 
 const MARKDOWN = { gfm: true, breaks: true }
 const md = new Marked(MARKDOWN, { extensions: [inlineMath] })
 
-const toHtml = (text: string) =>
-  DOMPurify.sanitize(md.parse(text) as string)
+/**
+ * HTML a bot wrote into its reply keeps its structure but not its dress: without `class` and
+ * `style` it cannot be made to look like something the app itself says (the card of the owner's
+ * own words that went with a message between bots, say). Formulas, which are drawn here and need
+ * both, are put in afterwards.
+ */
+function toHtml(text: string): string {
+  formulas = []
+  const clean = DOMPurify.sanitize(md.parse(text) as string, { FORBID_ATTR: ['class', 'style'] })
+  const drawn = formulas
+  return clean
+    .replace(/<i data-formula="(\d+)"><\/i>/g, (kept, n) => drawn[Number(n)] ?? kept)
     // Wide tables scroll on their own instead of squeezing their columns.
     .replace(/<table>/g, '<div class="table-wrap"><table>')
     .replace(/<\/table>/g, '</table></div>')
+}
 
 /**
  * Opens a file of the bot's workspace that a reply links to ("files/report.html"). Given by the

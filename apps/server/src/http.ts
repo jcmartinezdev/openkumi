@@ -7,7 +7,7 @@ import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { WebSocketServer, type WebSocket } from 'ws'
-import type { AppState, ClientEvent, ServerEvent } from '@openkumi/shared'
+import type { AppState, ClientEvent, Item, ServerEvent } from '@openkumi/shared'
 import * as agent from './agent.ts'
 import { checkWaiting, isPicture, kept, stage, typeOf, unstage } from './attachments.ts'
 import { announce, createBot, deleteBot, findBot, getBot, listBots, pickLook, updateBot } from './bots.ts'
@@ -514,11 +514,33 @@ route('DELETE', '/api/queue/:id', ([id]) => unless(() => agent.takeBack(needQueu
 route('POST', '/api/queue/:id/now', ([id]) => unless(() => agent.sendNow(needQueued(id).id)))
 // Lets a bot that was stopped, or failed, go on with what was held back for it.
 route('POST', '/api/threads/:id/queue/go', ([id]) => agent.letGo(needThread(id).id))
-// Where a message between bots is: the sender's record of it, and the message as the other bot got it (not there while it still waits).
+// Where a message between bots is: the sender's record of it, and the message as the other bot got it (not there while it still waits),
+// and whether that bot is answering it now.
 route('GET', '/api/messages/:key', ([key]) => {
   const found = db.itemsWithKey(key)
   const place = (item?: { threadId: string; id: number }) => (item ? { botId: db.getThread(item.threadId)?.botId, threadId: item.threadId, itemId: item.id } : null)
-  return { sent: place(found.find((i) => i.data.type === 'sent')), received: place(found.find((i) => i.data.type === 'message')) }
+  const received = found.find((i) => i.data.type === 'message')
+  // Whether the other bot is at work on this very message now, which its conversation being at work does not say.
+  return { sent: place(found.find((i) => i.data.type === 'sent')), received: place(received), answering: !!received && agent.isAnswering(received.threadId, received.id) }
+})
+/** How many items of the asked bot's turn are looked through for its steps. */
+const WORK_SHOWN = 400
+// What the bot that was asked did before it wrote back: the steps of its turn, from its own conversation, for the asker's
+// conversation to show under its answer. Up to its reply; while it has not written back, up to the next thing said to it.
+route('GET', '/api/messages/:key/work', ([key]) => {
+  const received = db.itemsWithKey(key).find((i) => i.data.type === 'message')
+  if (!received) return { items: [] }
+  const answer = db.answerTo(key)
+  const reply = answer?.data.type === 'message' && answer.data.role === 'user' && answer.data.key ? db.itemsWithKey(answer.data.key).find((i) => i.data.type === 'sent' && i.threadId === received.threadId) : undefined
+  const items: Item[] = []
+  for (const item of db.itemsBetween(received.threadId, received.id, reply?.id, WORK_SHOWN)) {
+    const { data } = item
+    if (!reply && data.type === 'message' && data.role === 'user') break
+    // What it did, not what it said in its own conversation, and nothing a model keeps for itself.
+    if (data.type === 'function_call' || data.type === 'function_call_output' || data.type === 'web_search_call') items.push(item)
+    else if (data.type === 'reasoning' && data.summary) items.push({ ...item, data: { type: 'reasoning', summary: data.summary } })
+  }
+  return { items }
 })
 // A file the owner sent in a thread, as the conversation keeps it.
 route('GET', '/api/threads/:id/attachments/:file', ([id, file], _, { res }) => {

@@ -614,6 +614,12 @@ export interface Said {
   chain?: number
   /** From another bot: the `key` of the message it answers, when that message asked this bot for a reply. */
   answers?: string
+  /**
+   * From another bot: what the owner wrote to that bot in the turn it sent this from, word for
+   * word and oldest first. The server put it there from its own record, at the sender's asking, so
+   * the bot that gets it has the owner's request as they made it, not as it was retold.
+   */
+  userSaid?: OwnWords[]
   /** The owner said it on a call (see Call), and the bot's answer is read out to them. */
   via?: 'call'
   /** Said on a call: what was said on the call just before, for the bot to understand the request. Not shown as part of the message. */
@@ -623,6 +629,12 @@ export interface Said {
    * bot, and the apps show this instead, in a line.
    */
   approval?: { answer: ApprovalAnswer; /** What it was, in a line ("Move “Physio” to Fri 4 Dec, 09:00"). */ what: string; powerName: string; /** What came of it, when it was done or failed. */ outcome?: string }
+}
+
+/** Something the owner wrote to a bot, as the server recorded it, and when. */
+export interface OwnWords {
+  text: string
+  at: number
 }
 
 /** One thing said on a call, by the owner or by the bot's voice. */
@@ -652,7 +664,7 @@ export type ItemData =
    * the conversation `threadId`, where the message with the same `key` is. `attachments` are the
    * files that went with it: that conversation's copies, each with the `path` it had in this bot's workspace.
    */
-  | { type: 'sent'; to: BotRef; threadId: string; text: string; replyWanted: boolean; key: string; attachments?: Attachment[] }
+  | { type: 'sent'; to: BotRef; threadId: string; text: string; replyWanted: boolean; key: string; attachments?: Attachment[]; /** What the owner wrote in this turn went with it (see Said.userSaid). */ userSaid?: boolean }
   /**
    * Files from the bot's workspace that it showed its owner with show_files: photos, pictures it
    * made, PDFs. The conversation keeps a copy of each, at /api/threads/<thread>/attachments/<id>,

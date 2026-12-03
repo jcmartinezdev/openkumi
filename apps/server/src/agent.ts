@@ -7,7 +7,7 @@
 // reporting back) waits in the thread's queue and is let in one message at a time: the bot answers each in a
 // turn of its own. The owner can have a waiting message read at once, by the bot as it works.
 import crypto from 'node:crypto'
-import type { Attachment, Bot, Flag, Item, ItemData, Partial, Queued, Question, RunsOn, Said, Thread } from '@openkumi/shared'
+import type { Attachment, Bot, Flag, Item, ItemData, OwnWords, Partial, Queued, Question, RunsOn, Said, Thread } from '@openkumi/shared'
 import { attach, discard, handOver, outgoing, stageCopy, toShow, unstage, withFiles } from './attachments.ts'
 import { findBot, getBot, listBots } from './bots.ts'
 import { browserFor, retireWindow } from './browser.ts'
@@ -70,6 +70,8 @@ let closing = false
 const waiters = new Map<string, Set<() => void>>()
 
 export const isRunning = (threadId: string) => running.has(threadId)
+/** Whether the turn under way in a thread is the answer to this item: the message let in for it, or one read since. */
+export const isAnswering = (threadId: string, itemId: number) => !!running.get(threadId)?.asked.some((item) => item.id === itemId)
 /** Whether a bot is at work: in its conversation, a subagent or a run of an automation. */
 export const atWork = (botId: string) => [...running.keys()].some((id) => db.getThread(id)?.botId === botId)
 /** How many conversations, subagents and runs are at work: what stopping the server now would cut off. */
@@ -816,23 +818,36 @@ export interface Basis {
   mayMessage: Map<string, string> | null
   /** How many messages between bots in a row led to it. */
   chain: number
+  /** What the owner wrote in it, oldest first: what a message to another bot can carry as their own words. */
+  said: OwnWords[]
 }
+
+/** How much of what the owner wrote goes with a message to another bot: their latest messages of the turn, each up to this length. */
+const OWN_WORDS = { messages: 5, characters: 4000 }
 
 export function basisOf(thread: Thread): Basis {
   const asked = (running.get(thread.id)?.asked ?? []).map((i) => i.data as Said)
   // Their own words only: an answer on a card (a yes to one thing, with what a tool then gave) is not them asking for anything more.
   const owner = asked.some((m) => m.source === 'user' && !m.approval)
+  const said = (running.get(thread.id)?.asked ?? [])
+    .filter(({ data }) => data.type === 'message' && data.role === 'user' && data.source === 'user' && !data.approval && !!data.text.trim())
+    .slice(-OWN_WORDS.messages)
+    .map((item) => {
+      const text = (item.data as Said).text.trim()
+      return { text: text.length > OWN_WORDS.characters ? `${text.slice(0, OWN_WORDS.characters)}…` : text, at: item.createdAt }
+    })
   // Woken by its own subagents, a bot goes on with what it was doing: that is still the answer to what came before them.
   let causes = asked.filter((m) => m.source !== 'subagent')
   if (!causes.length) causes = db.listItems(thread.id).map((i) => i.data).filter((d): d is Said => d.type === 'message' && d.role === 'user' && d.source !== 'subagent').slice(-1)
   const bots = causes.filter((m) => m.source === 'bot')
   // The owner's word, an automation of its own, or nothing at all: it may message whom it likes.
-  if (!bots.length || causes.some((m) => m.source === 'user')) return { owner, mayMessage: null, chain: 0 }
+  if (!bots.length || causes.some((m) => m.source === 'user')) return { owner, mayMessage: null, chain: 0, said }
   return {
     owner,
     // Under the id the bot has now: it may have changed since it wrote (move.ts).
     mayMessage: new Map(bots.filter((m) => m.replyWanted && m.bot).map((m) => [findBot(m.bot!.id)?.id ?? m.bot!.id, m.key ?? ''])),
     chain: Math.max(...bots.map((m) => m.chain ?? 1)),
+    said,
   }
 }
 
@@ -840,10 +855,12 @@ export function basisOf(thread: Thread): Basis {
  * Sends a message from a bot to another bot's own conversation with the owner, where that bot
  * answers it as it would the owner, in its turn. The sender's conversation keeps a record of it
  * for the owner to read. Files of the sender's can go with it: the other bot gets a copy of each,
- * as it does of a file the owner sends it, and never reaches the sender's folder.
+ * as it does of a file the owner sends it, and never reaches the sender's folder. With `withWords`,
+ * what the owner wrote to the sender in this turn goes with it, taken from the server's own record
+ * of the turn: the sender cannot word it, and a turn the owner wrote nothing in has none to send.
  * Gives how the message stands, the bot it went to, and the files that went with it.
  */
-export function messageBot(from: Thread, sender: Bot, to: unknown, text: unknown, replyWanted: boolean, files?: unknown): Delivery & { bot: Bot; sent: Attachment[] } {
+export function messageBot(from: Thread, sender: Bot, to: unknown, text: unknown, replyWanted: boolean, files?: unknown, withWords = false): Delivery & { bot: Bot; sent: Attachment[]; userSaid: OwnWords[] } {
   if (!canMessage(from)) throw new Error('Bots cannot message each other from here.')
   // An id the bot had before reaches it too: the sender's notes may be from then.
   const target = typeof to === 'string' ? findBot(to) : undefined
@@ -863,6 +880,10 @@ export function messageBot(from: Thread, sender: Bot, to: unknown, text: unknown
     db.addItem(from.id, { type: 'notice', level: 'info', text: `${MAX_CHAIN} messages have gone between bots without you saying anything, so ${sender.name} was not let send another. Write to it to carry on.` })
     throw new Error(`${MAX_CHAIN} messages have gone between bots, one leading to the next, without the user saying anything. Send no more: tell the user where things stand, in your reply.`)
   }
+  if (withWords && !basis.said.length) {
+    throw new Error('The user wrote nothing to you in this turn, so there are no words of theirs to send along. Send the message without user_words, and say in it what they asked for.')
+  }
+  const userSaid = withWords ? basis.said : []
   const sending = outgoing(sender.id, files)
   const key = `m_${crypto.randomBytes(9).toString('base64url')}`
   const conversationId = conversation(target.id).id
@@ -875,7 +896,7 @@ export function messageBot(from: Thread, sender: Bot, to: unknown, text: unknown
     delivery = postMessage(
       conversationId,
       // A reply says which message it answers, so that whoever asked can tell it from anything else the bot writes.
-      { source: 'bot', text: words, bot: { id: sender.id, name: sender.name }, replyWanted, key, chain: basis.chain + 1, ...(basis.mayMessage?.get(target.id) ? { answers: basis.mayMessage.get(target.id) } : {}) },
+      { source: 'bot', text: words, bot: { id: sender.id, name: sender.name }, replyWanted, key, chain: basis.chain + 1, ...(basis.mayMessage?.get(target.id) ? { answers: basis.mayMessage.get(target.id) } : {}), ...(userSaid.length ? { userSaid } : {}) },
       { always: !!basis.mayMessage, files: sent.map((file) => file.id) },
     )
   } catch (e) {
@@ -884,8 +905,8 @@ export function messageBot(from: Thread, sender: Bot, to: unknown, text: unknown
     discard(target.id, conversationId, sent)
     throw e
   }
-  db.addItem(from.id, { type: 'sent', to: { id: target.id, name: target.name }, threadId: conversationId, text: words, replyWanted, key, ...(sent.length ? { attachments: sent } : {}) })
-  return { ...delivery, bot: target, sent }
+  db.addItem(from.id, { type: 'sent', to: { id: target.id, name: target.name }, threadId: conversationId, text: words, replyWanted, key, ...(sent.length ? { attachments: sent } : {}), ...(userSaid.length ? { userSaid: true } : {}) })
+  return { ...delivery, bot: target, sent, userSaid }
 }
 
 // ---- a bot's one conversation

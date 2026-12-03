@@ -34,9 +34,28 @@ export function heard(data: Said): string {
     return `<call_request>${before || '\n'}The user asks, on the call:\n${data.text}\n</call_request>`
   }
   if (data.source !== 'bot') return data.text
-  const from = data.bot ? ` from="${data.bot.name.replace(/"/g, "'")}" bot_id="${data.bot.id}"` : ''
-  return `<bot_message${from} reply_wanted="${data.replyWanted ? 'yes' : 'no'}">\n${data.text}\n</bot_message>`
+  const from = data.bot ? ` from="${nameOf(data.bot.name)}" bot_id="${data.bot.id}"` : ''
+  return `<bot_message${from} reply_wanted="${data.replyWanted ? 'yes' : 'no'}">\n${fromBot(data)}\n</bot_message>`
 }
+
+/** Text with nothing in it that reads as the start or end of a block the server writes around a message between bots. */
+export const plain = (text: string) => text.replace(/<(\/?)(user_wrote|bot_message)/gi, '&lt;$1$2')
+
+/** A bot's name as a model is told it beside a message: on one line, with nothing that could close what it stands in or open a block. */
+export const nameOf = (name: string) => plain(name.replace(/[\r\n<>]+/g, ' ').replace(/"/g, "'"))
+
+/**
+ * What another bot wrote, as any model is told it, now or when it looks the message up later. The
+ * owner's words that went with it stand under the bot's, in a block only the server writes: what
+ * looks like one in the bot's text is not one, whether or not any went with it. `limit` is how much
+ * of the bot's text is told.
+ */
+export function fromBot(data: Said, limit = Infinity): string {
+  const own = (data.userSaid ?? []).map((said) => `\n<user_wrote at="${new Date(said.at).toISOString()}">\n${plain(said.text)}\n</user_wrote>`).join('')
+  // A long message is cut in the bot's own text, never inside a block: what is told always closes what it opens.
+  return `${plain(data.text.slice(0, limit))}${own}`
+}
+
 
 /** A reply as a reaction names it: how it begins, in a line. */
 function quoted(text: string | undefined): string {
@@ -183,8 +202,8 @@ function digest(items: Item[]): string {
   return items.flatMap(({ data }) => {
     if (data.type === 'message' && data.role === 'assistant') return [`Bot: ${data.text.slice(0, 6000)}`]
     if (data.type === 'message') {
-      const who = data.source === 'user' ? 'User' : data.source === 'automation' ? 'Automation report' : data.source === 'bot' ? `Message from ${data.bot?.name ?? 'another bot'}` : 'Subagent report'
-      return [`${who}: ${withFiles(data.text.slice(0, 6000), data)}`]
+      const who = data.source === 'user' ? 'User' : data.source === 'automation' ? 'Automation report' : data.source === 'bot' ? `Message from ${nameOf(data.bot?.name ?? 'another bot')}` : 'Subagent report'
+      return [`${who}: ${withFiles(data.source === 'bot' ? fromBot(data, 6000) : data.text.slice(0, 6000), data)}`]
     }
     if (data.type === 'sent') return [`(the bot wrote to ${data.to.name}: ${data.text.slice(0, 2000)}${data.attachments?.length ? ` [with its files ${data.attachments.map((a) => a.path).join(', ')}]` : ''})`]
     if (data.type === 'function_call') return [`(the bot used ${data.name} ${data.arguments.slice(0, 160)})`]

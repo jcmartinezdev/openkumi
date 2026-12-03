@@ -53,7 +53,8 @@ const mock: Provider = {
       const raw = (ask?.type === 'message' ? ask.text : '').replace(/^\[In the app, the user reacted[^\n]*(?:\n- [^\n]*)*\]\n\n/, '')
       // A message from another bot is read for the command in it, so that a test can have the bot that gets it do something.
       const inner = (/^<bot_message[^>]*>\n([\s\S]*)\n<\/bot_message>$/.exec(raw) ?? /^<call_request>\n[\s\S]*?The user asks, on the call:\n([\s\S]*)\n<\/call_request>$/.exec(raw))?.[1]
-      const text = inner?.startsWith('!') ? inner : raw
+      // What the owner wrote, sent along with it, stands under the command and is no part of it.
+      const text = inner?.startsWith('!') ? inner.replace(/(?:\n<user_wrote at="[^"\n]*">\n[\s\S]*?\n<\/user_wrote>)+$/, '') : raw
       const files = ask?.type === 'message' && ask.role === 'user' ? (ask.attachments ?? []) : []
       const attached = files.length ? ` [${files.map((a) => a.path).join(', ')}; ${req.show?.(files).length ?? 0} shown]` : ''
       const call = text.match(/^!tool ([\w-]+)\s*([\s\S]*)$/)

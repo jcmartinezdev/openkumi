@@ -1,8 +1,8 @@
 // What waits for a bot, and the messages bots send each other: what both apps say and do about them.
 // Everything said to a bot waits in a queue on the server and is read one message at a time; the
 // owner can take a waiting message back, have it read now, or let a bot that was stopped go on.
-import { useMemo } from 'react'
-import type { Queued, Said, Thread } from '@openkumi/shared'
+import { useEffect, useMemo, useState } from 'react'
+import type { Item, Queued, Said, Thread } from '@openkumi/shared'
 import { parseReport, reportWord } from './reports'
 import { api, useStore } from './store'
 
@@ -56,4 +56,29 @@ export interface Place {
  * The two ends of a message between bots, by the key they share: the sender's record of it, and
  * the message as the other bot got it, which is missing while it still waits to be read.
  */
-export const bothEnds = (key: string) => api<{ sent: Place | null; received: Place | null }>('GET', `/api/messages/${encodeURIComponent(key)}`)
+export const bothEnds = (key: string) => api<{ sent: Place | null; received: Place | null; /** The other bot's turn under way is the answer to it. Missing from older servers. */ answering?: boolean }>('GET', `/api/messages/${encodeURIComponent(key)}`)
+
+/**
+ * Whether the bot that was asked is answering this question now, asked of the server while
+ * `maybe` holds (its conversation is at work, see asks.ts): when that begins, and each time what
+ * waits in that conversation changes, since a bot at work takes the next message without stopping.
+ */
+export function useAnswering(key: string | undefined, maybe: boolean, threadId: string | undefined): boolean {
+  const waiting = useStore((s) => s.queue).filter((w) => w.threadId === threadId).length
+  const [answering, setAnswering] = useState(false)
+  useEffect(() => {
+    if (!key || !maybe) return setAnswering(false)
+    let gone = false
+    bothEnds(key).then((ends) => gone || setAnswering(!!ends.answering), () => undefined)
+    return () => {
+      gone = true
+    }
+  }, [key, maybe, waiting])
+  return answering && maybe
+}
+
+/**
+ * What the bot that was asked did before it wrote back, by the key of the question: the steps of
+ * its turn, from its own conversation. Empty while the question still waits to be read.
+ */
+export const workOf = (key: string) => api<{ items: Item[] }>('GET', `/api/messages/${encodeURIComponent(key)}/work`)

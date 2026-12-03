@@ -408,7 +408,7 @@ const SCENES = [
   [['between-bots'], async () => {
     await open(bots.kumi)
     await scroll('end')
-    await shoot('between-bots', { settle: () => scroll('end'), el: '.msg.between.to', also: ['.msg.between.from', win.locator('.msg.assistant').last()], pad: 14 })
+    await shoot('between-bots', { settle: () => scroll('end'), el: '.msg.ask', also: [win.locator('.msg.assistant').last()], pad: 14 })
   }],
   [['history'], async () => {
     await open(bots.kumi)

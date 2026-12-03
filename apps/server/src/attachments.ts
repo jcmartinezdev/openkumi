@@ -237,7 +237,7 @@ export function withFiles(text: string, said: Pick<Said, 'attachments' | 'source
   const one = attachments.length === 1
   const came =
     said.source === 'bot'
-      ? `${said.bot?.name ?? 'The bot'} sent ${one ? 'a file' : `${attachments.length} files`} with this message`
+      ? `${(said.bot?.name ?? 'The bot').replace(/[\r\n<>]+/g, ' ')} sent ${one ? 'a file' : `${attachments.length} files`} with this message`
       : `The user attached ${one ? 'a file' : `${attachments.length} files`}`
   return `${text}${text ? '\n\n' : ''}[${came}. Your ${one ? 'copy' : 'copies'}: ${named}. read_file gives the text of a PDF or a text file.]`
 }

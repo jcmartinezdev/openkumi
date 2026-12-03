@@ -10,12 +10,18 @@ import Screenshot from '../../../components/Screenshot.astro'
 A bot reaches another with `message_bot`: the message goes into that bot's **own conversation with
 you**, through its queue, and the bot answers it there as itself, with its own instructions, files,
 sign-ins and superpowers. So the work is where you would look for it, the bot remembers it, and you
-can carry on with it. Both conversations show the message ("To Travel", "From Kumi"), and
-either one opens the other end.
+can carry on with it. Both conversations show the message, and either one opens the other end.
+
+When a bot asks another for a reply, the asker's conversation shows the two together: the other
+bot's head and name, what it was asked, and its answer in its own words when it comes. Until then
+it says how the question stands (the bot is working on it, has not read it yet, was stopped, or has
+not written back). **What Travel did** unfolds the steps the other bot took, read from its own
+conversation. A message that asks for no reply stays a small card ("To Travel"), and in the other
+bot's conversation every message from a bot is a card ("From Kumi").
 
 <BotThreads caption="Kumi passes a job to Travel. Travel works on it in its own conversation, as itself, and writes back only if Kumi asked for a reply." />
 
-<Screenshot name="between-bots" alt="In Kumi's conversation: a card To Travel, asked for a reply, asking for two hotels in Lisbon; then a card From Travel with two hotels; and Kumi passing them on to you." caption="What it looks like in Kumi's conversation. Travel's has the same two messages, the other way round." />
+<Screenshot name="between-bots" alt="In Kumi's conversation: under Travel's head, Kumi asked for two hotels in Lisbon; a line that unfolds what Travel did; Travel's answer with two hotels; and below it Kumi passing them on to you." caption="What it looks like in Kumi's conversation. Travel's has the same two messages as cards: From Kumi, and To Kumi." />
 
 ## The rules
 
@@ -31,6 +37,22 @@ either one opens the other end.
 - **A busy bot can refuse.** At most ten messages wait for a bot; one more is refused, and the
   sender is told to try later or tell you. A reply a bot asked for always gets in.
 - **Settings → Bots → Bots can message each other** switches it all off.
+
+## Your own words can go along
+
+A bot that passes on something you asked for can have OpenKumi send **what you wrote** with its
+message. The server takes your message from its own record of the turn, word for word, and marks it
+as yours; the bot cannot word it, and a turn you wrote nothing in (one that another bot, a subagent
+or an automation started) has none to send. The other bot then has your request as you made it, and
+need not ask you again whether you said so.
+
+- The asker's conversation marks such a question **with your words**.
+- The other bot's conversation shows them under the message: "What you wrote to Kumi", with the
+  time.
+- It is the sending bot's choice, message by message. It is told to leave your words out when your
+  message holds things the other bot has no need to know.
+- Your words do not unlock anything by themselves. A superpower that asks for your yes still asks,
+  and only the main assistant's own conversation with you can make or change a bot.
 
 ## Files go along as copies
 
