@@ -12,16 +12,22 @@ you**, through its queue, and the bot answers it there as itself, with its own i
 sign-ins and superpowers. So the work is where you would look for it, the bot remembers it, and you
 can carry on with it. Both conversations show the message, and either one opens the other end.
 
-When a bot asks another for a reply, the asker's conversation shows the two together: the other
-bot's head and name, what it was asked, and its answer in its own words when it comes. Until then
-it says how the question stands (the bot is working on it, has not read it yet, was stopped, or has
-not written back). **What Travel did** unfolds the steps the other bot took, read from its own
-conversation. A message that asks for no reply stays a small card ("To Travel"), and in the other
-bot's conversation every message from a bot is a card ("From Kumi").
+Every message between bots is a card. Its header has the **other** bot's head and name, what the
+card is ("Message from Kumi" where it was sent, "Message to Travel" where it came, "Question",
+"Reply"), a chip for how it stands, and the time. Its footer opens the other end, in that bot's
+conversation.
+
+When a bot asks another for a reply, the asker's conversation shows the two together in one card:
+what it asked, and the other bot's answer in its own words when it comes. Until then the chip says
+how the question stands: **Working on it**, **Not read yet**, **Held back** (that bot was stopped)
+or **No answer**. **What Travel did** unfolds the steps the other bot took, read from its own
+conversation. A message sent with no reply asked says **Read** once the other bot has taken it in.
+In the conversation it came to, a question says **Asks for a reply**, then **Answered** once the
+bot has written back. A long message is cut to a few lines, with **Show the whole message**.
 
 <BotThreads caption="Kumi passes a job to Travel. Travel works on it in its own conversation, as itself, and writes back only if Kumi asked for a reply." />
 
-<Screenshot name="between-bots" alt="In Kumi's conversation: under Travel's head, Kumi asked for two hotels in Lisbon; a line that unfolds what Travel did; Travel's answer with two hotels; and below it Kumi passing them on to you." caption="What it looks like in Kumi's conversation. Travel's has the same two messages as cards: From Kumi, and To Kumi." />
+<Screenshot name="between-bots" alt="In Kumi's conversation: a card headed by Travel's head and name, Question from Kumi, Answered; Kumi asked for two hotels in Lisbon; a line that unfolds what Travel did; Travel's answer with two hotels; and below it Kumi passing them on to you." caption="What it looks like in Kumi's conversation. Travel's has the same two messages as cards of their own: Question for Travel, and Reply from Travel." />
 
 ## The rules
 
@@ -46,7 +52,7 @@ as yours; the bot cannot word it, and a turn you wrote nothing in (one that anot
 or an automation started) has none to send. The other bot then has your request as you made it, and
 need not ask you again whether you said so.
 
-- The asker's conversation marks such a question **with your words**.
+- The asker's card for such a question says **Your words went with it**.
 - The other bot's conversation shows them under the message: "What you wrote to Kumi", with the
   time.
 - It is the sending bot's choice, message by message. It is told to leave your words out when your

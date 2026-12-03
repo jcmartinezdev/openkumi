@@ -721,7 +721,7 @@ export type ItemData =
    * the conversation `threadId`, where the message with the same `key` is. `attachments` are the
    * files that went with it: that conversation's copies, each with the `path` it had in this bot's workspace.
    */
-  | { type: 'sent'; to: BotRef; threadId: string; text: string; replyWanted: boolean; key: string; attachments?: Attachment[]; /** What the owner wrote in this turn went with it (see Said.userSaid). */ userSaid?: boolean }
+  | { type: 'sent'; to: BotRef; threadId: string; text: string; replyWanted: boolean; key: string; attachments?: Attachment[]; /** What the owner wrote in this turn went with it (see Said.userSaid). */ userSaid?: boolean; /** It answers a message of that bot's that asked for a reply: that message's `key` (see Said.answers). Missing from older servers. */ answers?: string }
   /**
    * Files from the bot's workspace that it showed its owner with show_files: photos, pictures it
    * made, PDFs. The conversation keeps a copy of each, at /api/threads/<thread>/attachments/<id>,

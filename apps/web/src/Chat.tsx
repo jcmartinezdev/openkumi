@@ -1,5 +1,5 @@
 import { type ReactNode, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { Attachment, Bot, Item, ItemData, OwnWords, Thread } from '@openkumi/shared'
+import type { Attachment, Bot, BotRef, Item, ItemData, OwnWords, Thread } from '@openkumi/shared'
 import { note } from '@openkumi/client/telemetry'
 import { MAX, addFiles, ready, removeFile, sent, usePending } from '@openkumi/client/attachments'
 import { clearFlag, markRead, unread } from '@openkumi/client/attention'
@@ -21,7 +21,7 @@ import { usePrefs } from './prefs'
 import { Asked, Questions } from './Questions'
 import { BotReaction, YourReaction } from './Reactions'
 import { Answered, Approvals } from './Approvals'
-import { type Ask, ASK_WORDS, askState, asksIn, hasWork, mayBeAnswering } from '@openkumi/client/asks'
+import { type Ask, type CardState, ASK_CARD, CARD_WORDS, askState, asksIn, cardTime, cardWhat, hasWork, mayBeAnswering, receivedState, sentState } from '@openkumi/client/asks'
 import { bothEnds, canTakeBack, fromWhom, letGo, sendNow, takeBack, useAnswering, useWaiting, waitingText, workOf } from '@openkumi/client/queue'
 import { parseReport, reportWord } from '@openkumi/client/reports'
 import { type SecretAsk, answerSecret, declineSecret, isSecretAsk, secretAsk } from '@openkumi/client/secrets'
@@ -202,114 +202,227 @@ function SecretCard({ id, ask, name }: { id: number; ask: SecretAsk; name: strin
   )
 }
 
+/** The chip on a card between bots: how it stands, in a word, with a mark for the ones that ask to be noticed. */
+function CardChip({ state }: { state: CardState }) {
+  const tone = state === 'read' || state === 'answered' ? 'ok' : state === 'held' || state === 'working' ? 'warn' : state === 'asks' ? 'asks' : 'quiet'
+  return (
+    <span className={`bm-chip ${tone}`}>
+      {state === 'working' ? <span className="spinner run" /> : tone === 'ok' ? <Icon name="check" size={12} /> : state === 'unread' ? <Icon name="clock" size={12} /> : null}
+      {CARD_WORDS[state]}
+    </span>
+  )
+}
+
 /**
- * A message between bots, as the owner reads it in either conversation: whose it is, or whom it
- * went to, and what it says. It opens the other end: the same message in the other bot's conversation.
+ * The card a message between bots is drawn in, in either conversation: the other bot's head, its
+ * name and what the card is (what this bot sent it, or what came from it), how it stands and when;
+ * then what it holds; then a footer that opens the other end, in that bot's conversation.
  */
-function BotMessage({ id, from, to, text, replyWanted, messageKey, files, keptIn, userSaid }: {
+function BotCard({ id, className, other, what, state, at, open, foot, error, children }: {
   id: number
+  className: string
+  /** The other bot: the one written to, or the one that wrote. */
+  other: BotRef
+  what: string
+  state: CardState
+  at: number
+  open: () => void
+  foot?: ReactNode
+  error: string
+  children: ReactNode
+}) {
+  const bot = useStore((s) => s.bots).find((b) => b.id === other.id)
+  return (
+    <div data-item={id} className={`msg bot-card ${className}`}>
+      <div className="bm-head">
+        {bot ? <BotHead bot={bot} /> : <span className="avatar"><Icon name="agents" size={12} /></span>}
+        <span className="bm-what grow"><b>{other.name}</b> · {what}</span>
+        <CardChip state={state} />
+        {at > 0 && <span className="bm-time" title={new Date(at).toLocaleString()}>{cardTime(at)}</span>}
+      </div>
+      {children}
+      {error && <div className="bm-error">{error}</div>}
+      <div className="bm-foot">
+        {foot}
+        <span className="grow" />
+        <button className="bm-open" title={`Show it in ${other.name}’s conversation`} onClick={open}>In {other.name}’s conversation<Icon name="chevron" size={12} /></button>
+      </div>
+    </div>
+  )
+}
+
+/** Opens the other end of a message between bots: its record in the other bot's conversation, or that bot's conversation when only that is left. */
+function useOtherEnd(key: string | undefined, other: BotRef, received: boolean): { open: () => void; error: string } {
+  const known = useStore((s) => s.bots).some((b) => b.id === other.id)
+  const [error, setError] = useState('')
+  const open = () => {
+    if (!key) return known ? navigate(other.id) : undefined
+    bothEnds(key).then(
+      (ends) => {
+        const end = received ? ends.received : ends.sent
+        // Not read yet: it waits at the foot of the other bot's conversation.
+        if (end) navigate(end.botId, end.threadId, end.itemId)
+        else if (known) navigate(other.id)
+        else setError(`${other.name} is gone, and its conversation with it.`)
+      },
+      (e) => setError(e.message),
+    )
+  }
+  return { open, error }
+}
+
+/** How much of a long message is shown before it is asked for whole, in ems: .bm-text.cut in styles.css. */
+const CUT_EM = 10
+
+/** Words a bot wrote, cut to a few lines when they run long, with a way to read them all. */
+function CardWords({ text, theirs }: { text: string; /** Another bot's: a link to a file in it is to that bot's workspace, so it opens nothing here. */ theirs: boolean }) {
+  const box = useRef<HTMLDivElement>(null)
+  const [long, setLong] = useState(false)
+  const [whole, setWhole] = useState(false)
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el) return
+    // Cut only when there is a good deal more: a line or two over is shown as it is.
+    const measure = () => setLong(el.scrollHeight > parseFloat(getComputedStyle(el).fontSize) * CUT_EM * 1.25)
+    measure()
+    const watch = new ResizeObserver(measure)
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [text])
+  const words = <Markdown text={text} />
+  return (
+    <>
+      {/* A link in the part that is cut away, reached with the keyboard, shows the whole message. */}
+      <div ref={box} className={`bm-text${long && !whole ? ' cut' : ''}`} onFocus={() => long && !whole && setWhole(true)}>{theirs ? <FileLinks.Provider value={null}>{words}</FileLinks.Provider> : words}</div>
+      {long && (
+        <button className={`bm-more${whole ? ' whole' : ''}`} onClick={() => setWhole(!whole)}>
+          {whole ? 'Show less' : 'Show the whole message'}
+          <Icon name="chevron" size={12} />
+        </button>
+      )}
+    </>
+  )
+}
+
+/** In a card's footer: what the owner wrote in that turn went with the message, as their own words. */
+const YourWords = () => <span className="bm-words"><Icon name="check" size={12} />Your words went with it</span>
+
+/** Copies the other bot's answer, in the card's footer. */
+function CopyAnswer({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    if (!copied) return
+    const done = setTimeout(() => setCopied(false), 1600)
+    return () => clearTimeout(done)
+  }, [copied])
+  return (
+    <button className="bm-copy" onClick={() => navigator.clipboard.writeText(text).then(() => setCopied(true), () => {})}>
+      <Icon name={copied ? 'check' : 'copy'} size={12} />
+      {copied ? 'Copied' : 'Copy answer'}
+    </button>
+  )
+}
+
+/**
+ * A message between bots that is not a question shown with its answer: one this bot sent (`to`),
+ * read there or still waiting its turn, or one that came to it (`from`), which may ask for a reply
+ * that this bot has given (`replied`).
+ */
+function BotMessage({ id, at, from, to, name, text, replyWanted, answers, replied, messageKey, files, keptIn, userSaid, withWords }: {
+  id: number
+  at: number
   /** What the owner wrote to the bot that sent it, which came with it. */
   userSaid?: OwnWords[]
-  from?: string
-  to?: { id: string; name: string }
+  /** Sent: what the owner wrote in that turn went with it. */
+  withWords?: boolean
+  from?: BotRef
+  to?: BotRef
+  /** The bot whose conversation this is. */
+  name: string
   text: string
   replyWanted: boolean
+  /** Sent: it answers a message of that bot's. */
+  answers?: boolean
+  /** The keys of the messages this bot has answered, from asksIn. */
+  replied: Set<string>
   messageKey?: string
   /** The files that went with it, and the conversation that keeps them: the one it was sent to. */
   files?: Attachment[]
   keptIn: string
 }) {
-  const [error, setError] = useState('')
-  const open = () => {
-    if (!messageKey) return
-    bothEnds(messageKey).then(
-      (ends) => {
-        const other = to ? ends.received : ends.sent
-        // Not read yet: it waits at the foot of the other bot's conversation.
-        if (other) navigate(other.botId, other.threadId, other.itemId)
-        else if (to) navigate(to.id)
-        else setError('The bot that sent this is gone, and its conversation with it.')
-      },
-      (e) => setError(e.message),
-    )
-  }
+  const other = (to ?? from)!
+  const threads = useStore((s) => s.threads)
+  const queue = useStore((s) => s.queue)
+  const { open, error } = useOtherEnd(messageKey, other, !!to)
+  const state = to ? sentState(messageKey, keptIn, threads, queue) : receivedState(replyWanted, messageKey, replied)
+  const what = cardWhat({ sent: !!to, me: name, question: replyWanted, reply: !!answers })
   return (
-    <div data-item={id} className={`msg between ${to ? 'to' : 'from'}`}>
-      <button className="between-head" title={to ? `Show it in ${to.name}’s conversation` : `Show it in ${from}’s conversation`} onClick={open}>
-        <Icon name="agents" size={13} />
-        <span className="eyebrow">{to ? `To ${to.name}` : `From ${from}`}</span>
-        {replyWanted && <span className="faint">{to ? 'asked for a reply' : 'asks for a reply'}</span>}
-        <Icon name="chevron" size={12} />
-      </button>
-      <div className="between-text">{text}</div>
-      {userSaid?.map((said) => (
-        <div key={said.at} className="own-words">
-          <div className="own-words-head"><Icon name="check" size={12} />What you wrote to {from}, {moment(said.at)}</div>
-          <div className="between-text">{said.text}</div>
-        </div>
-      ))}
-      {!!files?.length && <SentFiles threadId={keptIn} files={files} />}
-      {error && <div className="faint">{error}</div>}
-    </div>
+    <BotCard id={id} className={`between ${to ? 'to' : 'from'}`} other={other} what={what} state={state} at={at} open={open} error={error} foot={withWords && <YourWords />}>
+      <div className="bm-body">
+        <CardWords text={text} theirs={!!from} />
+        {userSaid?.map((said) => (
+          <div key={said.at} className="own-words">
+            <div className="own-words-head"><Icon name="check" size={12} />What you wrote to {other.name}, {moment(said.at)}</div>
+            <div className="between-text">{said.text}</div>
+          </div>
+        ))}
+        {!!files?.length && <SentFiles threadId={keptIn} files={files} />}
+      </div>
+    </BotCard>
   )
 }
 
 /**
- * What this bot asked another, with what came back, in one place: the other bot's head and name,
- * the question, what it did (asked of the server when unfolded, from its own conversation) and its
- * answer in its own words. Until it has answered, how the question stands. The name opens the
- * other end, in that bot's conversation.
+ * What this bot asked another, with what came back, in one card: the question, what the other bot
+ * did (asked of the server when unfolded, from its own conversation) and its answer in its own
+ * words. Until it has answered, the chip says how the question stands.
  */
 function AskBlock({ ask, name, keptIn }: { ask: Ask; name: string; keptIn: string }) {
-  const bot = useStore((s) => s.bots).find((b) => b.id === ask.bot.id)
   const threads = useStore((s) => s.threads)
   const queue = useStore((s) => s.queue)
   // Its conversation being at work does not say it is at work on this: the server is asked.
   const state = askState(ask, threads, queue, useAnswering(ask.key, mayBeAnswering(ask, threads), ask.question?.threadId))
-  const [error, setError] = useState('')
   const { question, answer } = ask
-  const open = () => {
-    const key = ask.key ?? answer?.key
-    if (!key) return bot ? navigate(bot.id) : undefined
-    bothEnds(key).then(
-      (ends) => {
-        // The question as that bot got it; for an answer without its question here, that bot's record of the answer.
-        const other = ask.key ? ends.received : ends.sent
-        if (other) navigate(other.botId, other.threadId, other.itemId)
-        else if (bot) navigate(bot.id)
-        else setError(`${ask.bot.name} is gone, and its conversation with it.`)
-      },
-      (e) => setError(e.message),
-    )
-  }
+  // The question as that bot got it; for an answer without its question here, that bot's record of the answer.
+  const { open, error } = useOtherEnd(ask.key ?? answer?.key, ask.bot, !!ask.key)
+  // A long question is cut to a few lines; a click shows all of it, and cuts it again.
+  const [whole, setWhole] = useState(false)
+  const what = question ? cardWhat({ sent: true, me: name, question: true }) : cardWhat({ sent: false, me: name, reply: true })
+  const foot = (
+    <>
+      {question?.withWords && <YourWords />}
+      {answer && <CopyAnswer text={answer.text} />}
+    </>
+  )
   return (
-    <div data-item={ask.at} className={`msg ask ${state}`}>
-      <div className="ask-head">
-        {bot ? <BotHead bot={bot} /> : <span className="avatar"><Icon name="agents" size={13} /></span>}
-        <b>{ask.bot.name}</b>
-        {state === 'working' && <span className="spinner run" />}
-        {state !== 'answered' && <span className="muted">{ASK_WORDS[state]}</span>}
-        <span className="grow" />
-        <button className="ask-open" title={`Show it in ${ask.bot.name}’s conversation`} onClick={open}>In {ask.bot.name}’s conversation<Icon name="chevron" size={12} /></button>
-      </div>
+    <BotCard id={ask.at} className={`ask is-${state}`} other={ask.bot} what={what} state={ASK_CARD[state]} at={answer?.at ?? question?.at ?? 0} open={open} error={error} foot={foot}>
+      {question && (
+        <div className="bm-q" data-item={question.id !== ask.at ? question.id : undefined}>
+          <span className="bm-label">{name} asked</span>
+          <div
+            className={`bm-q-text${whole ? ' whole' : ''}`}
+            role="button"
+            tabIndex={0}
+            aria-expanded={whole}
+            onClick={() => setWhole(!whole)}
+            onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setWhole(!whole))}
+          >
+            {question.text}
+          </div>
+          {!!question.files?.length && <SentFiles threadId={question.threadId} files={question.files} />}
+        </div>
+      )}
       {/* A link to a file in the other bot's answer or steps is to its workspace, not this bot's: it does not open one here. */}
       <FileLinks.Provider value={null}>
-      <div className="ask-body">
-        {question && (
-          <div className="ask-question" data-item={question.id !== ask.at ? question.id : undefined}>
-            <span>{name} asked: {question.text}</span>
-            {question.withWords && <span className="pill own">with your words</span>}
+        {ask.key && hasWork(state) && <div className="bm-work"><AskWork askKey={ask.key} name={ask.bot.name} live={state === 'working'} upTo={answer?.id ?? 0} /></div>}
+        {answer && (
+          <div className="bm-body">
+            <Markdown text={answer.text} />
+            {!!answer.files?.length && <SentFiles threadId={keptIn} files={answer.files} />}
           </div>
         )}
-        {!!question?.files?.length && <SentFiles threadId={question.threadId} files={question.files} />}
-        {ask.key && hasWork(state) && <AskWork askKey={ask.key} name={ask.bot.name} live={state === 'working'} upTo={answer?.id ?? 0} />}
-        {answer && <Markdown text={answer.text} />}
-        {!!answer?.files?.length && <SentFiles threadId={keptIn} files={answer.files} />}
-        {answer && <div className="msg-actions"><CopyButton text={answer.text} label="Copy answer" /></div>}
-        {error && <div className="faint">{error}</div>}
-      </div>
       </FileLinks.Provider>
-    </div>
+    </BotCard>
   )
 }
 
@@ -437,7 +550,7 @@ function Items({ items, running, openFile, name, reactable }: { items: Item[]; r
   const outcomes = useMemo(() => outcomesIn(items), [items])
 
   // What this bot asked another and what came back are drawn as one block, where the answer is.
-  const { asks, within } = useMemo(() => asksIn(items), [items])
+  const { asks, within, replied } = useMemo(() => asksIn(items), [items])
 
   // Where the bot's own view of a long conversation begins: before it, it has a summary.
   const summary = useMemo(() => items.findLast((i) => i.data.type === 'summary')?.data as Extract<ItemData, { type: 'summary' }> | undefined, [items])
@@ -522,7 +635,7 @@ function Items({ items, running, openFile, name, reactable }: { items: Item[]; r
       }
       // The owner's answer to something the bot asked them to allow: a line, not their own words.
       else if (data.approval) blocks.push(<Answered key={id} id={id} said={data.approval} />)
-      else if (data.source === 'bot') blocks.push(<BotMessage key={id} id={id} from={data.bot?.name ?? 'another bot'} text={data.text} replyWanted={!!data.replyWanted} messageKey={data.key} files={data.attachments} keptIn={threadId} userSaid={data.userSaid} />)
+      else if (data.source === 'bot') blocks.push(<BotMessage key={id} id={id} at={createdAt} from={data.bot ?? { id: '', name: 'Another bot' }} name={name} text={data.text} replyWanted={!!data.replyWanted} replied={replied} messageKey={data.key} files={data.attachments} keptIn={threadId} userSaid={data.userSaid} />)
       else if (data.source === 'subagent' || data.source === 'automation') blocks.push(<Report key={id} id={id} text={data.text} />)
       else if (data.source === 'parent') blocks.push(<div key={id} className="msg task"><div className="eyebrow">Task</div>{data.text}</div>)
       else if (data.source === 'trigger') {
@@ -561,7 +674,7 @@ function Items({ items, running, openFile, name, reactable }: { items: Item[]; r
       // Files the bot showed: on its side, kept by this conversation.
       blocks.push(<div key={id} data-item={id} className="shown"><SentFiles threadId={threadId} files={data.attachments} /></div>)
     } else if (data.type === 'sent') {
-      blocks.push(<BotMessage key={id} id={id} to={data.to} text={data.text} replyWanted={data.replyWanted} messageKey={data.key} files={data.attachments} keptIn={data.threadId} />)
+      blocks.push(<BotMessage key={id} id={id} at={createdAt} to={data.to} name={name} text={data.text} replyWanted={data.replyWanted} answers={!!data.answers} replied={replied} messageKey={data.key} files={data.attachments} keptIn={data.threadId} withWords={!!data.userSaid} />)
     } else if (data.type === 'call') {
       blocks.push(<CallRecord key={id} id={id} seconds={data.seconds} lines={data.lines} name={name} />)
     }

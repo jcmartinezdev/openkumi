@@ -678,9 +678,9 @@ export function itemsWithKey(key: string): Item[] {
   return db.prepare(`SELECT * FROM items WHERE json_extract(data, '$.key') = ? ORDER BY id`).all(key).map(toItem)
 }
 
-/** The message that answers the one with this key: what the bot that was asked wrote back, as the asker got it. */
+/** The message that answers the one with this key: what the bot that was asked wrote back, as the asker got it (not that bot's record of it, which says what it answers too). */
 export function answerTo(key: string): Item | undefined {
-  const r = db.prepare(`SELECT * FROM items WHERE json_extract(data, '$.answers') = ? ORDER BY id LIMIT 1`).get(key)
+  const r = db.prepare(`SELECT * FROM items WHERE json_extract(data, '$.answers') = ? AND json_extract(data, '$.type') = 'message' ORDER BY id LIMIT 1`).get(key)
   return r && toItem(r)
 }
 

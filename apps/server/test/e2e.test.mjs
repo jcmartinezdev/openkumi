@@ -1003,6 +1003,10 @@ test('messages between bots: one bot writes into another’s conversation, which
     const mine = await until(() => conversationOf(bot.id))
     const back = (await until(async () => (await settle(mine.id)).find((d) => d.source === 'bot')))
     assert.deepEqual([back.bot.name, back.text, back.chain], ['Travel', 'Lisbon is planned', 2])
+    // Its own record of the reply says which message it answers, as the reply does.
+    const replied = (await settle((await conversationOf(travel.id)).id)).findLast((d) => d.type === 'sent')
+    assert.deepEqual([replied.text, replied.replyWanted, replied.answers], ['Lisbon is planned', false, back.answers])
+    assert.ok(back.answers)
     await settle(mine.id)
     assert.match(await send({ bot_id: 'tester', message: 'me' }), /^Error: That is you\./)
     assert.match(await send({ bot_id: 'nobody', message: 'hi' }), /^Error: No bot with id nobody\./)
