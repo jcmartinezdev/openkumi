@@ -620,6 +620,128 @@ test('files go up and come down, and another computer is paired and removed from
   await until(async () => !(await up(LOCAL_PORT)), 15_000)
 })
 
+/** A PDF whose pages say these lines (none for a page that is only a picture, as a scan is). */
+function pdfOf(pages) {
+  const objects = ['<< /Type /Catalog /Pages 2 0 R >>', `<< /Type /Pages /Kids [${pages.map((_, i) => `${3 + i * 2} 0 R`).join(' ')}] /Count ${pages.length} >>`]
+  for (const [i, lines] of pages.entries()) {
+    const stream = lines.map((line, n) => `BT /F1 20 Tf 72 ${700 - n * 30} Td (${line}) Tj ET`).join('\n')
+    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents ${4 + i * 2} 0 R /Resources << /Font << /F1 ${3 + pages.length * 2} 0 R >> >> >>`)
+    objects.push(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`)
+  }
+  objects.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>')
+  let out = '%PDF-1.4\n'
+  const offsets = objects.map((object, i) => {
+    const at = out.length
+    out += `${i + 1} 0 obj\n${object}\nendobj\n`
+    return at
+  })
+  const xref = out.length
+  out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}`
+  out += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`
+  return Buffer.from(out, 'latin1')
+}
+
+/** Half a second of a tone, as a WAV file. */
+function tone() {
+  const rate = 8000
+  const samples = Buffer.alloc(rate)
+  for (let i = 0; i < rate / 2; i++) samples.writeInt16LE(Math.round(Math.sin((i / rate) * 2 * Math.PI * 440) * 12000 * (i / (rate / 2))), i * 2)
+  const head = Buffer.alloc(44)
+  head.write('RIFF', 0)
+  head.writeUInt32LE(36 + samples.length, 4)
+  head.write('WAVEfmt ', 8)
+  head.writeUInt32LE(16, 16)
+  head.writeUInt16LE(1, 20)
+  head.writeUInt16LE(1, 22)
+  head.writeUInt32LE(rate, 24)
+  head.writeUInt32LE(rate * 2, 28)
+  head.writeUInt16LE(2, 32)
+  head.writeUInt16LE(16, 34)
+  head.write('data', 36)
+  head.writeUInt32LE(samples.length, 40)
+  return Buffer.concat([head, samples])
+}
+
+test('a bot’s files are shown as what they are: a PDF as its pages to find in and as the words the bot reads, a scan said to be one, a table, a recording to play, a card for the rest', async () => {
+  const win = await launch()
+  await showsBot(win, 'Kumi')
+  const bot = (await ask(LOCAL_PORT, 'local-home', 'GET', '/api/state')).bots[0]
+  const files = `${dataOf('local-home')}/bots/${bot.id}/workspace/files`
+  fs.mkdirSync(`${files}/inbox`, { recursive: true })
+  fs.writeFileSync(`${files}/inbox/lease.pdf`, pdfOf([['Tenancy renewal offer', 'The deposit stays as it is.'], ['Conditions', 'Your deposit is protected.']]))
+  fs.writeFileSync(`${files}/inbox/scan.pdf`, pdfOf([[]]))
+  fs.writeFileSync(`${files}/energy.csv`, 'Month,kWh,Note\nJanuary,412,"Cold, snap"\nFebruary,386,\n')
+  fs.writeFileSync(`${files}/note.wav`, tone())
+  fs.writeFileSync(`${files}/budget.xlsx`, Buffer.from([0x50, 0x4b, 0x03, 0x04, 0, 0, 0, 0]))
+  const open = (path) => win.evaluate(([id, path]) => (location.hash = `/settings/bots/${id}/workspace/${path}`), [bot.id, path])
+
+  // A PDF opens as its pages, drawn with words in them, each also small on the side, the bar saying how many there are.
+  await open('files/inbox/lease.pdf')
+  await win.locator('.pdf-view .page .textLayer', { hasText: 'Tenancy renewal offer' }).waitFor()
+  assert.equal(await win.locator('.pdf-thumb').count(), 2)
+  assert.match(await win.locator('.pdf-pageno').innerText(), /of 2/)
+  await win.locator('.file-meta', { hasText: '2 pages' }).waitFor()
+  assert.equal(await win.locator('.pdf-zoom').innerText(), 'Fit width')
+  // Found in: every match counted, Enter goes to the next.
+  await win.getByRole('textbox', { name: 'Find in the PDF' }).fill('deposit')
+  await win.locator('.pdf-find .count', { hasText: '1 of 2' }).waitFor()
+  await win.getByRole('textbox', { name: 'Find in the PDF' }).press('Enter')
+  await win.locator('.pdf-find .count', { hasText: '2 of 2' }).waitFor()
+  await win.locator('.pdf-view .textLayer .highlight').first().waitFor()
+  // Zoomed in and back to the width there is.
+  await win.getByRole('button', { name: 'Zoom in' }).click()
+  await until(async () => /^\d+%$/.test(await win.locator('.pdf-zoom').innerText()), 5_000)
+  await win.locator('.pdf-zoom').click()
+  await win.locator('.pdf-zoom', { hasText: 'Fit width' }).waitFor()
+  // Text is what the bot gets when it opens the PDF.
+  await win.getByRole('button', { name: 'Text', exact: true }).click()
+  await win.locator('.pdf-text pre', { hasText: '--- Page 2 of 2 ---' }).waitFor()
+  assert.match(await win.locator('.pdf-text pre').innerText(), /^--- Page 1 of 2 ---\nTenancy renewal offer/)
+  // The file list folds away for the whole width, and Escape brings it back without closing the settings.
+  await win.getByRole('button', { name: 'Use the whole width' }).click()
+  await win.locator('.files.wide').waitFor()
+  await win.locator('.file-crumbs').click()
+  await win.keyboard.press('Escape')
+  await win.locator('.files.wide').waitFor({ state: 'detached' })
+  await win.locator('.file-list').waitFor()
+  assert.match(await win.evaluate(() => location.hash), /\/workspace\//)
+
+  // A scan has no words: the bot reads nothing of it, and that is said above its page.
+  await open('files/inbox/scan.pdf')
+  await win.locator('.pv-note', { hasText: 'No words in this PDF' }).waitFor()
+  assert.ok(await win.getByRole('button', { name: 'Text', exact: true }).isDisabled())
+
+  // A CSV file is a table, its numbers lined up on the right; Edit is still its text.
+  await open('files/energy.csv')
+  await win.locator('.pv-table').waitFor()
+  assert.deepEqual(await win.locator('.pv-table th:not(.rn)').allInnerTexts(), ['Month', 'kWh', 'Note'])
+  assert.deepEqual(await win.locator('.pv-table tbody tr').first().locator('td:not(.rn)').allInnerTexts(), ['January', '412', 'Cold, snap'])
+  assert.equal(await win.locator('.pv-table th.num').innerText(), 'kWh')
+  await win.getByRole('button', { name: 'Edit', exact: true }).click()
+  assert.match(await win.locator('textarea.editor').inputValue(), /^Month,kWh,Note/)
+
+  // A recording plays here, its waveform drawn from the sound (which grows louder), not a flat line.
+  await open('files/note.wav')
+  await win.locator('.pv-audio .wave i').first().waitFor()
+  assert.equal(await win.locator('.pv-audio .wave i').count(), 96)
+  await until(async () => {
+    const bars = await win.locator('.pv-audio .wave i').evaluateAll((all) => all.map((bar) => parseFloat(bar.style.height)))
+    return bars[90] > bars[5] * 3
+  }, 10_000)
+  await win.getByRole('button', { name: 'Play' }).click()
+  await until(() => win.evaluate(() => { const audio = document.querySelector('.pv audio'); return audio.currentTime > 0 || audio.ended }), 10_000)
+
+  // Anything else is a card saying what it is, to download or open in the app the Mac has for it.
+  await open('files/budget.xlsx')
+  await win.locator('.pv-other', { hasText: 'Excel spreadsheet' }).waitFor()
+  assert.ok(await win.getByRole('button', { name: 'Open on this Mac' }).isVisible())
+  await win.locator('.file-head summary').click()
+  assert.deepEqual(await win.locator('.set-menu-items button').allInnerTexts(), ['Open on this Mac', 'Show in Finder', 'Delete file'])
+
+  await app.close()
+  await until(async () => !(await up(LOCAL_PORT)), 15_000)
+})
+
 test('people: someone else gets bots of their own on this computer, picked at the top to show them, with a code for their own devices on their profile, and a server nobody else’s bots are on', async () => {
   let win = await launch()
   await showsBot(win, 'Kumi')

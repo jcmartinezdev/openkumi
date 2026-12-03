@@ -1,5 +1,6 @@
 // One file of a bot's workspace, opened to read: Markdown drawn as in a conversation, other text as
-// it is, pictures as pictures. Edit in the bar turns it into a field; Save writes it back. Above it,
+// it is, pictures as pictures, tables as tables, a PDF as its pages (or the words the bot reads of
+// it), sound and video in the phone's player, and a card for what the phone cannot show. Edit in the bar turns it into a field; Save writes it back. Above it,
 // who changed it last (for the instructions and memory, which are recorded) or that it is a working
 // file, whose changes are not. "edit" opens it ready to write, as a new note does. Share hands it
 // to another app or to Files, and a picture can be saved to Photos.
@@ -10,12 +11,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import * as Haptics from 'expo-haptics'
 import { useBotId } from '@openkumi/client/bots'
 import { sizeOf } from '@openkumi/client/attachments'
-import { api, useChanges, useFiles, useServerFile, useStore } from '@openkumi/client/store'
+import { api, useChanges, useFiles, usePdfReading, useServerFile, useStore } from '@openkumi/client/store'
 import { INSTRUCTIONS, authorOf, fileUrl, folderOf, isRecorded, kindOfFile, lastChange, nameOf, since } from '@openkumi/client/workspace'
 import { Glyph } from '../../../src/icons'
 import { FileLinks, Markdown } from '../../../src/Markdown'
 import { canSave, isPhoto, saveToPhotos, share } from '../../../src/Save'
+import { LocalView, MAX_ON_PHONE, PdfWords, PhoneCard, PhoneTable, ScanNote, useLocalCopy } from '../../../src/FilePreview'
 import { ScreenTitle } from '../../../src/ScreenTitle'
+import { Segments } from '../../../src/SettingsUi'
 import { useTheme } from '../../../src/theme'
 
 interface OpenFile {
@@ -23,6 +26,10 @@ interface OpenFile {
   content: string
   binary: boolean
   size: number
+  /** When it last changed (a server before 0.0.15 does not say). */
+  modified?: number
+  /** Too large to be loaded as text (a server before 0.0.15 does not say). */
+  large?: boolean
 }
 
 export default function FileScreen() {
@@ -47,6 +54,19 @@ export default function FileScreen() {
   const [shape, setShape] = useState(1)
   /** Set once leaving is meant: after Discard, or once the file is deleted. */
   const [leaving, setLeaving] = useState(false)
+  /** A PDF's pages, or the words the bot reads of it. */
+  const [pdfShows, setPdfShows] = useState<'pages' | 'text'>('pages')
+  const kind = kindOfFile(path)
+  /** Shown as what it is (pages, a player), never as text to read or edit, whatever its bytes look like. */
+  const previewed = kind === 'pdf' || kind === 'sound' || kind === 'video'
+  const entry = entries?.find((e) => e.path === path)
+  const tooLarge = !!file && file.size > MAX_ON_PHONE
+  const pdf = usePdfReading(botId, path, kind === 'pdf')
+  // Each PDF opens on its pages, and a scanned one has no words to show.
+  useEffect(() => setPdfShows('pages'), [path])
+  const showsText = kind === 'pdf' && pdfShows === 'text' && !pdf.reading?.scanned
+  const inView = previewed && !showsText
+  const copy = useLocalCopy(botId, path, `${file?.modified ?? ''}:${file?.size ?? ''}`, kind, inView && !!file && !tooLarge)
   const dirty = editing && !!file && draft !== file.content
   const unsaved = useRef(false)
   unsaved.current = dirty
@@ -55,6 +75,8 @@ export default function FileScreen() {
   useEffect(() => {
     if (unsaved.current) return
     let current = true
+    // The screen can be given another file (a link opened while it shows): what it showed of the last one goes.
+    setFile((f) => (f && f.path !== path ? null : f))
     api<OpenFile>('GET', fileUrl(botId, path)).then(
       (f) => current && (setFile(f), setDraft(f.content), setError('')),
       (e) => current && setError((e as Error).message),
@@ -73,9 +95,7 @@ export default function FileScreen() {
   useEffect(() => void (leaving && !dirty && router.back()), [leaving])
 
   if (!bot) return null
-  const kind = kindOfFile(path)
-  const text = !!file && !file.binary
-  const entry = entries?.find((e) => e.path === path)
+  const text = !!file && !file.binary && !previewed
   const last = isRecorded(path) ? lastChange(data?.changes ?? [], path) : undefined
 
   const save = async () => {
@@ -104,6 +124,46 @@ export default function FileScreen() {
   const saveable = { path: `${fileUrl(bot.id, path)}&download=1`, name: nameOf(path) }
   const sharing = canSave && !!file && !editing
 
+  const elsewhere = canSave ? 'Share it to open it in another app or save it to Files, or open it' : 'It opens'
+  const pdfSwitch = kind === 'pdf' && (
+    <View style={styles.switch}>
+      <Segments
+        label="Pages or text"
+        value={showsText ? 'text' : 'pages'}
+        options={[['pages', 'Pages'], ['text', 'Text']]}
+        onChange={setPdfShows}
+        off={pdf.reading?.scanned ? ['text'] : []}
+        offHint="This PDF has no words in it."
+      />
+    </View>
+  )
+
+  const meta = (
+    <>
+      {isRecorded(path) ? (
+        <Pressable
+          accessibilityRole={last ? 'button' : undefined}
+          disabled={!last}
+          onPress={() => last && router.push({ pathname: '/workspace/[botId]/change', params: { botId: bot.id, id: last.id, message: last.message, author: last.author, time: String(last.time) } })}
+          style={[styles.meta, { backgroundColor: theme.bubble }]}
+        >
+          <Glyph name="history" size={16} color={theme.muted} weight={1.9} />
+          <Text style={[styles.metaText, { color: theme.muted }]} numberOfLines={2}>
+            {last ? <><Text style={{ color: theme.text, fontWeight: '500' }}>{authorOf(last, bot.name)}</Text> changed this {since(last.time)}</> : entry ? `Changed ${since(entry.modified)}` : ' '}
+          </Text>
+          {last && <Text style={[styles.metaAction, { color: theme.text }]}>See change</Text>}
+        </Pressable>
+      ) : (
+        <View style={[styles.meta, { backgroundColor: theme.bubble }]}>
+          <Glyph name="file" size={16} color={theme.muted} weight={1.9} />
+          <Text style={[styles.metaText, { color: theme.muted }]}>
+            Working file{entry ? ` · changed ${since(entry.modified)}` : ''}{file ? ` · ${sizeOf(file.size)}` : ''}{pdf.reading ? ` · ${pdf.reading.pages} ${pdf.reading.pages === 1 ? 'page' : 'pages'}` : ''}. Changes to working files are not recorded.
+          </Text>
+        </View>
+      )}
+    </>
+  )
+
   return (
     <>
       <ScreenTitle title={nameOf(path)} subtitle={`${folderOf(path) || 'workspace'} · ${bot.name}`} buttons={(text ? 1 : 0) + (sharing ? 1 : 0) + 1} />
@@ -128,77 +188,79 @@ export default function FileScreen() {
         </Stack.Toolbar.Menu>
       </Stack.Toolbar>
 
-      <ScrollView
-        style={{ flex: 1, backgroundColor: theme.bg }}
-        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 24 }}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="interactive"
-        automaticallyAdjustKeyboardInsets
-      >
-        {isRecorded(path) ? (
-          <Pressable
-            accessibilityRole={last ? 'button' : undefined}
-            disabled={!last}
-            onPress={() => last && router.push({ pathname: '/workspace/[botId]/change', params: { botId: bot.id, id: last.id, message: last.message, author: last.author, time: String(last.time) } })}
-            style={[styles.meta, { backgroundColor: theme.bubble }]}
-          >
-            <Glyph name="history" size={16} color={theme.muted} weight={1.9} />
-            <Text style={[styles.metaText, { color: theme.muted }]} numberOfLines={2}>
-              {last ? <><Text style={{ color: theme.text, fontWeight: '500' }}>{authorOf(last, bot.name)}</Text> changed this {since(last.time)}</> : entry ? `Changed ${since(entry.modified)}` : ' '}
-            </Text>
-            {last && <Text style={[styles.metaAction, { color: theme.text }]}>See change</Text>}
-          </Pressable>
-        ) : (
-          <View style={[styles.meta, { backgroundColor: theme.bubble }]}>
-            <Glyph name="file" size={16} color={theme.muted} weight={1.9} />
-            <Text style={[styles.metaText, { color: theme.muted }]}>
-              Working file{entry ? ` · changed ${since(entry.modified)}` : ''}{file ? ` · ${sizeOf(file.size)}` : ''}. Changes to working files are not recorded.
-            </Text>
-          </View>
-        )}
-        {path === INSTRUCTIONS && (
-          <Text style={[styles.note, { color: theme.faint }]}>
-            {bot.name}’s own instructions, read at the start of every conversation. It keeps this file up to date itself; you can edit it too.
-            {draft.length > limit && <Text style={{ color: theme.err }}> It is {draft.length.toLocaleString()} characters long; only the first {limit.toLocaleString()} are read.</Text>}
-          </Text>
-        )}
-
-        {!file ? (
-          error ? <Text style={[styles.note, { color: theme.err }]}>{error}</Text> : <ActivityIndicator style={{ marginTop: 40 }} color={theme.muted} />
-        ) : file.binary ? (
-          kind === 'picture' && picture ? (
-            <Pressable accessibilityRole="imagebutton" accessibilityLabel={`Open ${nameOf(path)}`} onPress={() => router.push({ pathname: '/picture', params: { path: `${fileUrl(bot.id, path)}&download=1`, name: nameOf(path) } })} style={styles.picture}>
-              <Image source={picture} style={{ width: '100%', aspectRatio: shape, borderRadius: 12 }} resizeMode="contain" onLoad={(e) => e.nativeEvent.source.height && setShape(e.nativeEvent.source.width / e.nativeEvent.source.height)} />
-            </Pressable>
+      {inView ? (
+        <View style={{ flex: 1, backgroundColor: theme.bg }}>
+          {meta}
+          {kind === 'pdf' && pdf.reading?.scanned && <ScanNote pages={pdf.reading.pages} botName={bot.name} />}
+          {pdfSwitch}
+          {!file ? (
+            error ? <Text style={[styles.note, { color: theme.err }]}>{error}</Text> : <ActivityIndicator style={{ marginTop: 40 }} color={theme.muted} />
+          ) : tooLarge ? (
+            <PhoneCard path={path} size={file.size} note={`This file is too large to show on the phone. ${elsewhere} on the computer, in ${bot.name}’s workspace.`} />
           ) : (
-            <Text style={[styles.note, { color: theme.muted }]}>
-              This file cannot be shown on the phone ({sizeOf(file.size)}). {canSave ? 'Share it to open it in another app or save it to Files, or open it' : 'It opens'} on the computer, in {bot.name}’s workspace.
+            <View style={styles.view}>
+              <LocalView copy={copy} label={nameOf(path)} media={kind !== 'pdf'} />
+            </View>
+          )}
+          <View style={{ height: Math.max(insets.bottom, 8) }} />
+        </View>
+      ) : (
+        <ScrollView
+          style={{ flex: 1, backgroundColor: theme.bg }}
+          contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 24 }}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
+          automaticallyAdjustKeyboardInsets
+        >
+          {meta}
+          {path === INSTRUCTIONS && (
+            <Text style={[styles.note, { color: theme.faint }]}>
+              {bot.name}’s own instructions, read at the start of every conversation. It keeps this file up to date itself; you can edit it too.
+              {draft.length > limit && <Text style={{ color: theme.err }}> It is {draft.length.toLocaleString()} characters long; only the first {limit.toLocaleString()} are read.</Text>}
             </Text>
-          )
-        ) : editing ? (
-          <TextInput
-            accessibilityLabel={`Contents of ${nameOf(path)}`}
-            style={[styles.editor, { color: theme.text }, kind === 'text' || kind === 'table' ? styles.mono : null]}
-            value={draft}
-            onChangeText={setDraft}
-            multiline
-            autoFocus
-            scrollEnabled={false}
-            autoCapitalize="sentences"
-            placeholder="Write here"
-            placeholderTextColor={theme.faint}
-          />
-        ) : kind === 'markdown' || kind === 'instructions' ? (
-          <View style={styles.read}>
-            <FileLinks.Provider value={openLinked}>
-              <Markdown text={draft} />
-            </FileLinks.Provider>
-            {!draft.trim() && <Text style={{ color: theme.faint, fontSize: 15 }}>This file is empty. Tap Edit to write something.</Text>}
-          </View>
-        ) : (
-          <Text selectable style={[styles.read, styles.mono, { color: theme.text }]}>{draft}</Text>
-        )}
-      </ScrollView>
+          )}
+
+          {kind === 'pdf' && pdf.reading?.scanned && <ScanNote pages={pdf.reading.pages} botName={bot.name} />}
+          {pdfSwitch}
+          {kind === 'pdf' ? (
+            <PdfWords reading={pdf.reading} error={pdf.error} botName={bot.name} />
+          ) : !file ? (
+            error ? <Text style={[styles.note, { color: theme.err }]}>{error}</Text> : <ActivityIndicator style={{ marginTop: 40 }} color={theme.muted} />
+          ) : file.binary ? (
+            kind === 'picture' && picture ? (
+              <Pressable accessibilityRole="imagebutton" accessibilityLabel={`Open ${nameOf(path)}`} onPress={() => router.push({ pathname: '/picture', params: { path: `${fileUrl(bot.id, path)}&download=1`, name: nameOf(path) } })} style={styles.picture}>
+                <Image source={picture} style={{ width: '100%', aspectRatio: shape, borderRadius: 12 }} resizeMode="contain" onLoad={(e) => e.nativeEvent.source.height && setShape(e.nativeEvent.source.width / e.nativeEvent.source.height)} />
+              </Pressable>
+            ) : (
+              <PhoneCard path={path} size={file.size} note={`${(file.large ?? !(kind === 'other' || kind === 'text')) ? 'This file is too large to show on the phone.' : 'OpenKumi can’t show this kind of file on the phone yet.'} ${elsewhere} on the computer, in ${bot.name}’s workspace.`} />
+            )
+          ) : editing ? (
+            <TextInput
+              accessibilityLabel={`Contents of ${nameOf(path)}`}
+              style={[styles.editor, { color: theme.text }, kind === 'text' || kind === 'table' ? styles.mono : null]}
+              value={draft}
+              onChangeText={setDraft}
+              multiline
+              autoFocus
+              scrollEnabled={false}
+              autoCapitalize="sentences"
+              placeholder="Write here"
+              placeholderTextColor={theme.faint}
+            />
+          ) : kind === 'markdown' || kind === 'instructions' ? (
+            <View style={styles.read}>
+              <FileLinks.Provider value={openLinked}>
+                <Markdown text={draft} />
+              </FileLinks.Provider>
+              {!draft.trim() && <Text style={{ color: theme.faint, fontSize: 15 }}>This file is empty. Tap Edit to write something.</Text>}
+            </View>
+          ) : kind === 'table' ? (
+            <PhoneTable text={draft} tabs={/\.tsv$/i.test(path)} />
+          ) : (
+            <Text selectable style={[styles.read, styles.mono, { color: theme.text }]}>{draft}</Text>
+          )}
+        </ScrollView>
+      )}
     </>
   )
 }
@@ -212,4 +274,6 @@ const styles = StyleSheet.create({
   editor: { minHeight: 320, paddingHorizontal: 20, paddingTop: 14, fontSize: 16.5, lineHeight: 23, textAlignVertical: 'top' },
   mono: { fontFamily: 'Menlo', fontSize: 13.5, lineHeight: 20 },
   picture: { margin: 16 },
+  switch: { marginHorizontal: 16, marginTop: 10 },
+  view: { flex: 1, marginTop: 10 },
 })

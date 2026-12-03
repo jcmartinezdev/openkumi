@@ -1004,6 +1004,93 @@ button.link:hover:not(:disabled) { background: none; text-decoration-color: curr
 .editor { flex: 1; min-height: 160px; resize: none; font: 13px/1.6 var(--mono); }
 .file-empty { margin: auto; }
 
+/* ---- Previews of a file that is no text: a PDF, a table, sound, video, a card (Preview.tsx, PdfPages.tsx) ---- */
+/* The file list folded away, for the open file to have the whole width. */
+.files.wide { grid-template-columns: minmax(0, 1fr); }
+.files.wide .file-list { display: none; }
+.file-head .divider, .pdf-bar .divider { width: 1px; height: 18px; margin: 0 4px; background: var(--border); flex: none; }
+.set-menu-items.wide { min-width: 190px; }
+.set-menu-items.wide button { gap: 8px; }
+.set-menu-items.wide button:not(.danger) .ic { color: var(--muted); }
+.set-menu-items hr { margin: 4px 6px; border: none; border-top: 1px solid var(--border); }
+/* A preview reaches the edges of the file view, like a canvas. */
+.pv { flex: 1; min-height: 0; display: flex; flex-direction: column; margin: 0 -14px -14px; border-top: 1px solid var(--border); --desk: color-mix(in srgb, var(--text) 6%, var(--bg)); }
+.pv-pad { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 14px; overflow: auto; }
+.pv-message { margin: 24px auto; text-align: center; max-width: 420px; }
+.pv-note { display: flex; align-items: flex-start; gap: 9px; padding: 9px 12px; border-radius: 9px; font-size: 12.5px; line-height: 1.5; color: var(--text); background: color-mix(in srgb, var(--run) 12%, transparent); flex: none; }
+.pv-note > .ic { flex: none; color: var(--run); margin-top: 2px; }
+.pv-note span { color: var(--muted); }
+.pv-caption { margin: 12px 2px 0; font-size: 12px; color: var(--faint); }
+
+/* A PDF: a bar (pages on the side, page, find, zoom) over its pages. */
+.pdf-bar { display: flex; align-items: center; gap: 2px; height: 40px; padding: 0 8px; flex: none; border-bottom: 1px solid var(--border); font-size: 12.5px; color: var(--muted); }
+.pdf-bar button.icon { width: 28px; height: 28px; }
+.pdf-pageno { display: inline-flex; align-items: center; gap: 6px; padding: 0 4px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pdf-pageno input { width: 38px; height: 24px; padding: 0; text-align: center; font-size: 12.5px; border-radius: 6px; font-variant-numeric: tabular-nums; }
+.pdf-zoom { height: 28px; min-width: 72px; padding: 0 8px; border: none; font-size: 12.5px; font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
+.pdf-find { display: flex; align-items: center; gap: 6px; width: 210px; height: 28px; padding: 0 4px 0 9px; border: 1px solid var(--border); border-radius: 7px; color: var(--faint); }
+.pdf-find:focus-within { border-color: var(--border-strong); }
+.pdf-find input { flex: 1; min-width: 0; height: 100%; padding: 0; border: none; font-size: 12.5px; }
+.pdf-find .count { font-size: 11.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pdf-find button.icon { width: 20px; height: 20px; }
+.pdf-find button.icon:first-of-type .ic { rotate: -90deg; }
+.pdf-find button.icon:last-of-type .ic { rotate: 90deg; }
+.pdf-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 108px minmax(0, 1fr); }
+.pdf-body.no-thumbs { grid-template-columns: minmax(0, 1fr); }
+.pdf-thumbs { overflow-y: auto; padding: 14px 0 20px; display: flex; flex-direction: column; align-items: center; gap: 14px; border-right: 1px solid var(--border); background: var(--side); scrollbar-width: thin; }
+.pdf-thumb { flex: none; display: flex; flex-direction: column; align-items: center; gap: 5px; height: auto; padding: 0; border: none; background: none; font-size: 11px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.pdf-thumb:hover:not(:disabled) { background: none; color: var(--text); }
+.pdf-thumb .mini { display: block; width: 72px; overflow: hidden; border-radius: 3px; background: #fff; box-shadow: 0 0 0 1px var(--border-strong); }
+.pdf-thumb .mini canvas { display: block; width: 100%; height: 100%; }
+.pdf-thumb.current { color: var(--text); font-weight: 600; }
+.pdf-thumb.current .mini { box-shadow: 0 0 0 2px var(--text); }
+.pdf-stage { position: relative; min-width: 0; min-height: 0; background: var(--desk); }
+.pdf-stage > .pv-message { position: absolute; inset: 0; margin: auto; height: fit-content; }
+.pdf-scroll { position: absolute; inset: 0; overflow: auto; scrollbar-width: thin; }
+.pdf-scroll:focus { outline: none; }
+.pdf-scroll .pdfViewer { padding: 20px 0 8px; }
+.pdf-scroll .pdfViewer.removePageBorders .page { margin: 0 auto 18px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25), 0 6px 22px rgba(0, 0, 0, 0.18); }
+/* What the bot reads: the PDF's words, page by page. */
+.pdf-text { flex: 1; min-height: 0; overflow: auto; padding: 12px 18px 20px; }
+.pdf-text-note { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 12px; font-size: 12px; line-height: 1.5; color: var(--faint); }
+.pdf-text-note .ic { flex: none; margin-top: 2px; }
+.pdf-text pre { margin: 0; font: 12.5px/1.65 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }
+.pdf-text .pageline { color: var(--faint); }
+
+/* A table (CSV, TSV). */
+.pv-sub { margin: 0 0 8px; font-size: 12px; color: var(--faint); }
+.pv-table-wrap { flex: 1; min-height: 0; overflow: auto; border: 1px solid var(--border); border-radius: 10px; }
+.pv-table { border-collapse: separate; border-spacing: 0; min-width: 100%; font-size: 12.5px; }
+.pv-table th { position: sticky; top: 0; z-index: 1; padding: 8px 12px; background: var(--raised); text-align: left; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--border-strong); white-space: nowrap; }
+.pv-table td { padding: 7px 12px; border-bottom: 1px solid var(--border); white-space: pre; max-width: 420px; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+.pv-table tr:last-child td { border-bottom: none; }
+.pv-table tbody tr:hover td { background: var(--hover); }
+.pv-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.pv-table .rn { width: 1%; padding-right: 4px; text-align: right; color: var(--faint); font-variant-numeric: tabular-nums; }
+
+/* Sound: play, a waveform to see where it is and click to jump, speed. */
+.pv-audio { display: grid; grid-template-columns: 54px minmax(0, 1fr); gap: 16px; align-items: center; padding: 18px 20px; border: 1px solid var(--border); border-radius: 14px; background: var(--card); flex: none; }
+.pv-play { width: 54px; height: 54px; padding: 0; border: none; border-radius: 50%; background: var(--primary); color: var(--on-primary); }
+.pv-play:hover:not(:disabled) { background: var(--primary); opacity: 0.9; }
+.pv-play .ic { fill: currentColor; }
+.wave { display: flex; align-items: center; gap: 2px; height: 52px; cursor: pointer; border-radius: 4px; }
+.wave i { flex: 1; min-width: 2px; border-radius: 2px; background: var(--border-strong); }
+.wave i.played { background: var(--text); }
+.pv-audio-meta { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.pv-speed { height: 22px; padding: 0 8px; border-radius: 11px; font-size: 11.5px; font-weight: 600; }
+/* Video, in the window's own player. */
+.pv-video { display: block; width: 100%; max-height: calc(100% - 30px); min-height: 0; border-radius: 10px; background: #000; flex: 0 1 auto; }
+
+/* A file that cannot be shown here. */
+.pv-other { margin: auto; display: flex; flex-direction: column; align-items: center; gap: 6px; max-width: 400px; padding: 20px; text-align: center; }
+.pv-badge { position: relative; width: 76px; height: 92px; margin-bottom: 10px; display: grid; place-items: center; border-radius: 10px; background: var(--card); border: 1px solid var(--border-strong); color: var(--muted); }
+.pv-badge b { position: absolute; bottom: 10px; left: 50%; translate: -50% 0; padding: 1px 6px; border-radius: 4px; font-size: 10px; letter-spacing: 0.05em; color: var(--on-primary); background: var(--primary); }
+.pv-other h3 { margin: 0; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.pv-other .kind { font-size: 12.5px; color: var(--faint); }
+.pv-other .actions { justify-content: center; margin-top: 14px; }
+.pv-other .actions button { gap: 6px; }
+.pv-other p { margin: 14px 0 0; font-size: 12px; line-height: 1.5; color: var(--faint); }
+
 .history { flex: 1; min-height: 0; overflow-y: auto; border-top: 1px solid var(--border); padding: 6px 8px; }
 .history > .notice { margin: 6px 8px; }
 .change-day { padding: 10px 8px 4px; font-size: 12px; font-weight: 500; color: var(--faint); }

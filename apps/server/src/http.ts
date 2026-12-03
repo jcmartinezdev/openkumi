@@ -1,6 +1,6 @@
 // The server's HTTP API and its WebSocket stream of events. There are no pages here: the interface
 // is part of the desktop app, which talks to this API directly.
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import http from 'node:http'
@@ -9,7 +9,7 @@ import path from 'node:path'
 import { WebSocketServer, type WebSocket } from 'ws'
 import type { AppState, ClientEvent, Item, ServerEvent } from '@openkumi/shared'
 import * as agent from './agent.ts'
-import { checkWaiting, isPicture, kept, stage, typeOf, unstage } from './attachments.ts'
+import { checkWaiting, isMedia, isPicture, kept, stage, typeOf, unstage } from './attachments.ts'
 import { announce, createBot, deleteBot, findBot, getBot, listBots, pickLook, updateBot } from './bots.ts'
 import { moveBot } from './move.ts'
 import { type Frame, browserFor, browserStates, isWebPage, letGo, stopBrowser } from './browser.ts'
@@ -232,12 +232,41 @@ route('DELETE', '/api/computers/:id', ([id], _, call) => {
   if (!removeComputer(id)) fail(404, 'No such computer')
   hangUp(id)
 })
+/**
+ * The kinds of file "Open on this Mac" hands to the app the computer uses for them: documents,
+ * pictures, sound and video, which open in a viewer. Never anything that runs (a script, a
+ * .command, an app) or a web page, as a bot can write any file into its workspace.
+ * The apps offer it for the same kinds: opensInItsApp in packages/client/src/workspace.ts.
+ */
+const OPENS_IN_ITS_APP = /\.(pdf|png|jpe?g|gif|webp|heic|heif|tiff?|bmp|txt|md|csv|tsv|rtf|docx|xlsx|pptx|pages|numbers|key|odt|ods|odp|epub|mp3|m4a|aac|wav|mp4|m4v|mov)$/i
+/** Whether a file is a Finder alias, which `open` would follow to whatever it points at: its Finder information says so. */
+function isFinderAlias(file: string): boolean {
+  if (process.platform !== 'darwin') return false
+  try {
+    const info = execFileSync('xattr', ['-px', 'com.apple.FinderInfo', file], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).replace(/\s+/g, '')
+    return (parseInt(info.slice(16, 18), 16) & 0x80) !== 0
+  } catch {
+    // No Finder information: not an alias.
+    return false
+  }
+}
+const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer' : 'xdg-open'
+const launch = (args: string[]) => spawn(opener, args, { detached: true, stdio: 'ignore' }).on('error', () => {}).unref()
 // Opens a folder in the file manager of the computer running OpenKumi, so only that computer may ask.
+// With a file of a bot's workspace (`path`), shows that file in its folder, or with `open`, opens it in its app.
 route('POST', '/api/reveal', (_, body, { req }) => {
   if (!fromHere(req)) fail(403, 'Folders can only be opened from the computer running OpenKumi.')
-  const dir = body.botId ? botDir(needBot(String(body.botId)).id) : HOME
-  const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer' : 'xdg-open'
-  spawn(opener, [dir], { detached: true, stdio: 'ignore' }).on('error', () => {}).unref()
+  if (body.path === undefined) return void launch([body.botId ? botDir(needBot(String(body.botId)).id) : HOME])
+  const { abs: given, rel } = ws.resolve(needBot(String(body.botId)).id, body.path)
+  if (!rel || !fs.existsSync(given) || !fs.statSync(given).isFile()) fail(404, 'No such file')
+  // The file itself, not a link to it: a link named like a document could lead to a script.
+  const abs = fs.realpathSync(given)
+  if (body.open) {
+    if (!OPENS_IN_ITS_APP.test(abs) || isFinderAlias(abs)) fail(400, `${path.basename(given)} is not a kind of file OpenKumi opens in another app.`)
+    return void launch([abs])
+  }
+  // Selected in its folder where the file manager can do that; elsewhere, only the folder.
+  launch(process.platform === 'darwin' ? ['-R', abs] : process.platform === 'win32' ? [`/select,${abs}`] : [path.dirname(abs)])
 })
 // Every conversation of every bot, the archived ones too.
 route('DELETE', '/api/threads', () => {
@@ -349,10 +378,10 @@ route('GET', '/api/bots/:id/file', ([id], _, { url, res }) => {
   if (!url.searchParams.has('download')) return ws.open(id, filePath(url))
   const { abs } = ws.resolve(id, filePath(url))
   if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) fail(404, 'No such file')
-  // Pictures and PDFs say what they are, so the apps can show them; anything else is only bytes.
+  // Pictures, PDFs, sound and video say what they are, so the apps can show and play them; anything else is only bytes.
   const type = typeOf(abs)
   res.writeHead(200, {
-    'Content-Type': isPicture(type) || type === 'application/pdf' ? type : 'application/octet-stream',
+    'Content-Type': isPicture(type) || isMedia(type) || type === 'application/pdf' ? type : 'application/octet-stream',
     'Content-Length': fs.statSync(abs).size,
     'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(path.basename(abs))}`,
     'X-Content-Type-Options': 'nosniff',
@@ -360,6 +389,8 @@ route('GET', '/api/bots/:id/file', ([id], _, { url, res }) => {
   fs.createReadStream(abs).pipe(res)
   return SENT
 })
+// What the bot reads of a PDF, for its owner to see beside the pages.
+route('GET', '/api/bots/:id/file/text', ([id], _, { url }) => ws.pdfReading(needBot(id).id, filePath(url)).catch((e) => fail(400, e.message)))
 route('PUT', '/api/bots/:id/file', async ([id], body, { url }) => {
   needBot(id)
   if (typeof body.content !== 'string') fail(400, 'File content is required')

@@ -14,7 +14,7 @@ import { type Saveable, chosen, isPhoto, saveToPhotos, share } from './Save'
 import { Row } from './SettingsUi'
 import { useTheme } from './theme'
 
-const ICONS: Record<ReturnType<typeof kindOfFile>, GlyphName> = { instructions: 'book', markdown: 'file', picture: 'image', table: 'table', text: 'file' }
+const ICONS: Record<ReturnType<typeof kindOfFile>, GlyphName> = { instructions: 'book', markdown: 'file', picture: 'image', table: 'table', text: 'file', pdf: 'pdf', sound: 'sound', video: 'video', other: 'file' }
 
 /** How far in the lines between rows start when the rows have a circle to choose them by before their icon. */
 export const CHOOSING_INSET = 52 + 34

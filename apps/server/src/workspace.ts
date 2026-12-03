@@ -165,13 +165,33 @@ export async function read(botId: string, given: unknown, offset = 1, limit = 15
 }
 
 /** The text of the PDFs read lately, so that reading one a window at a time does not take it apart again each time. */
-const pdfs = new Map<string, { stamp: string; text: string }>()
+const pdfs = new Map<string, { stamp: string; pages: string[] }>()
+
+/** A PDF's text as the bot reads it: page by page, or a word on why there is none (its pages are pictures). */
+async function pdfText(abs: string, info: fs.Stats): Promise<string> {
+  const pages = await pdfPages(abs, info)
+  return pages.some((page) => page.trim())
+    ? pages.map((page, i) => `--- Page ${i + 1} of ${pages.length} ---\n${page.trim()}`).join('\n\n')
+    : `(This PDF has ${pages.length} page${pages.length === 1 ? '' : 's'} but no text in it: its pages are probably scanned pictures.)`
+}
+
+/**
+ * What the bot reads of a PDF in its workspace, for its owner to see: all of it at once, as read_file
+ * gives it, with how many pages there are and whether it is scanned (pages with no words in them).
+ */
+export async function pdfReading(botId: string, given: unknown): Promise<{ text: string; pages: number; scanned: boolean }> {
+  const target = resolve(botId, given)
+  const info = stat(target)
+  if (info.isDirectory() || !/\.pdf$/i.test(target.rel)) throw new Error(`${target.rel || 'That'} is not a PDF.`)
+  const pages = await pdfPages(target.abs, info)
+  return { text: await pdfText(target.abs, info), pages: pages.length, scanned: !pages.some((page) => page.trim()) }
+}
 
 /** A PDF's text, page by page. A scanned PDF has none: its pages are pictures. */
-async function pdfText(abs: string, info: fs.Stats): Promise<string> {
+async function pdfPages(abs: string, info: fs.Stats): Promise<string[]> {
   const stamp = `${info.size}:${info.mtimeMs}`
   const kept = pdfs.get(abs)
-  if (kept?.stamp === stamp) return kept.text
+  if (kept?.stamp === stamp) return kept.pages
   if (info.size > 100_000_000) throw new Error(`That PDF is too large to read (${bytes(info.size)}).`)
   // Loaded the first time a PDF is read: it is large, and most turns read none.
   const { extractText, getDocumentProxy } = await import('unpdf')
@@ -183,22 +203,19 @@ async function pdfText(abs: string, info: fs.Stats): Promise<string> {
   } catch (e: any) {
     throw new Error(/password/i.test(String(e?.message)) ? 'That PDF is locked with a password.' : `That PDF could not be read: ${String(e?.message ?? e).split('\n')[0]}`)
   }
-  const text = pages.some((page) => page.trim())
-    ? pages.map((page, i) => `--- Page ${i + 1} of ${pages.length} ---\n${page.trim()}`).join('\n\n')
-    : `(This PDF has ${pages.length} page${pages.length === 1 ? '' : 's'} but no text in it: its pages are probably scanned pictures.)`
-  pdfs.set(abs, { stamp, text })
+  pdfs.set(abs, { stamp, pages })
   if (pdfs.size > 8) pdfs.delete(pdfs.keys().next().value!)
-  return text
+  return pages
 }
 
-/** File contents for the Files tab. */
-export function open(botId: string, given: unknown): { path: string; content: string; binary: boolean; size: number } {
+/** File contents for the Files tab, with when the file changed and whether it was too large to load as text. */
+export function open(botId: string, given: unknown): { path: string; content: string; binary: boolean; size: number; modified: number; large: boolean } {
   const target = resolve(botId, given)
   const info = stat(target)
   if (info.isDirectory()) throw new Error(`${target.rel} is a folder`)
   const buf = info.size > MAX_FILE ? null : fs.readFileSync(target.abs)
   const binary = !buf || isBinary(buf)
-  return { path: target.rel, content: binary ? '' : buf!.toString('utf8'), binary, size: info.size }
+  return { path: target.rel, content: binary ? '' : buf!.toString('utf8'), binary, size: info.size, modified: info.mtimeMs, large: !buf }
 }
 
 export function search(botId: string, query: unknown, given: unknown): string {

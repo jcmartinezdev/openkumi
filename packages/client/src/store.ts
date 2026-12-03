@@ -6,6 +6,7 @@ import type { AppInfo, AppState, CallLine, ClientEvent, FileEntry, HistoryEntry,
 import type { Link } from '@openkumi/shared/desktop'
 import { reach } from './addresses'
 import type { Command, Report } from './connection'
+import { type PdfReading, pdfTextUrl } from './workspace'
 
 export interface State extends AppState {
   /**
@@ -156,6 +157,9 @@ export async function request(method: string, path: string, body?: BodyInit, typ
   if (!res.ok) throw new ApiError(res.status, (await res.json().catch(() => ({}))).error ?? `Request failed (${res.status})`)
   return res
 }
+
+/** The server requests go to, by its own id ('' until it is known): the same whatever address it is reached at. */
+export const serverOf = () => link?.serverId ?? ''
 
 /**
  * Where a file of the environment is, with the header that lets it in, for a download the app makes
@@ -951,6 +955,25 @@ export function useFiles(botId: string): { entries: FileEntry[] | null; error: s
     }
   }, [botId, version, connected])
   return { entries: fetched?.botId === botId ? fetched.entries : null, error }
+}
+
+/** What the bot reads of a PDF in its workspace (null until it has come), fetched again whenever the workspace changes. */
+export function usePdfReading(botId: string, path: string, wanted: boolean): { reading: PdfReading | null; error: string } {
+  const version = useStore((s) => s.filesVersion[botId] ?? 0)
+  const [got, setGot] = useState<{ key: string; reading: PdfReading | null; error: string } | null>(null)
+  const key = `${botId}\n${path}\n${version}`
+  useEffect(() => {
+    if (!wanted) return
+    let current = true
+    api<PdfReading>('GET', pdfTextUrl(botId, path)).then(
+      (reading) => current && setGot({ key, reading, error: '' }),
+      (e: Error) => current && setGot({ key, reading: null, error: e.message }),
+    )
+    return () => {
+      current = false
+    }
+  }, [key, wanted])
+  return got?.key === key ? got : { reading: null, error: '' }
 }
 
 export interface Changes {

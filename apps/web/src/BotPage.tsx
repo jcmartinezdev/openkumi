@@ -3,7 +3,7 @@
 // without being asked (Automations, which open on the Automations page), the keys and passwords it
 // works with (Secrets) and what the bot itself keeps (Workspace: its instructions,
 // its memory and its working files).
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
 import type { Bot, Effort, FileEntry, HistoryEntry, Look } from '@openkumi/shared'
 import { Icon } from './Icon'
 import { botById, useBotOrder } from '@openkumi/client/bots'
@@ -12,17 +12,18 @@ import { windowCount } from '@openkumi/client/browser'
 import { describeLook } from '@openkumi/client/mascot'
 import { useHearing } from '@openkumi/client/calls'
 import { EFFORT_LABEL, effortsOf, useModels } from '@openkumi/client/models'
-import { INSTRUCTIONS, authorOf, byDay, childrenOf, clockOf, fileUrl, findFiles, folderOf, hintOf, isRecorded, kindOfFile, lastChange, nameOf, notesAndFiles, parseDiff, since, summarize } from '@openkumi/client/workspace'
+import { INSTRUCTIONS, authorOf, byDay, childrenOf, clockOf, fileUrl, findFiles, folderOf, hintOf, isRecorded, kindOfFile, lastChange, nameOf, notesAndFiles, opensInItsApp, parseDiff, since, summarize } from '@openkumi/client/workspace'
 import { type Dress, LookEditor } from './LookEditor'
 import { FileLinks, Markdown } from './Markdown'
 import { Mascot } from './Mascot'
 import { Field, Page, Pick, Row, Section, Switch, onServer } from './settingsUi'
-import { api, download, openSettings, request, useChanges, useFiles, useStore } from './store'
+import { api, download, openSettings, request, useChanges, useFiles, usePdfReading, useStore } from './store'
 import { useSecrets } from '@openkumi/client/secrets'
 import { Secrets } from './Secrets'
 import { SuperpowerCatalog, SuperpowerPage } from './Superpowers'
 import { BotAutomations } from './Automations'
 import { VoiceControl, VoicePage } from './Voices'
+import { OtherFile, PdfPages, PdfText, SoundPlayer, TableView, VideoPlayer } from './Preview'
 
 export type BotTab = 'bot' | 'superpowers' | 'automations' | 'secrets' | 'workspace'
 export const TABS: [BotTab, string][] = [['bot', 'Bot'], ['superpowers', 'Superpowers'], ['automations', 'Automations'], ['secrets', 'Secrets'], ['workspace', 'Workspace']]
@@ -347,9 +348,13 @@ interface OpenFile {
   content: string
   binary: boolean
   size: number
+  /** When it last changed (a server before 0.0.15 does not say). */
+  modified?: number
+  /** Too large to be loaded as text (a server before 0.0.15 does not say). */
+  large?: boolean
 }
 
-const ICONS = { instructions: 'book', markdown: 'file', picture: 'image', table: 'table', text: 'file' } as const
+const ICONS = { instructions: 'book', markdown: 'file', picture: 'image', table: 'table', text: 'file', pdf: 'pdf', sound: 'sound', video: 'video', other: 'file' } as const
 
 /** The order of the top of the workspace, last first, as the tree shows it: what is not named comes after. */
 const TOP = ['files', 'memory', INSTRUCTIONS]
@@ -372,7 +377,10 @@ function Files({ bot, entries, changes, initial, wanted, switcher, seeChange }: 
   const [open, setOpen] = useState<string | null>(initial ?? INSTRUCTIONS)
   const [file, setFile] = useState<OpenFile | null>(null)
   const [draft, setDraft] = useState('')
-  const [mode, setMode] = useState<'read' | 'edit'>('read')
+  /** Read or edit a text; a PDF's pages (read) or the words the bot reads of it (text). */
+  const [mode, setMode] = useState<'read' | 'edit' | 'text'>('read')
+  /** The file list folded away, for the open file to have the whole width. */
+  const [wide, setWide] = useState(false)
   const [adding, setAdding] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   // The top folders start open, and so does every folder the open file is in.
@@ -380,10 +388,17 @@ function Files({ bot, entries, changes, initial, wanted, switcher, seeChange }: 
   const { run, note } = useAction()
   const picker = useRef<HTMLInputElement>(null)
   const find = useRef<HTMLInputElement>(null)
-  const dirty = !!file && !file.binary && draft !== file.content
+  const kind = file ? kindOfFile(file.path) : null
+  /** Shown as what it is (pages, a player), never as text to read or edit, whatever its bytes look like. */
+  const previewed = kind === 'pdf' || kind === 'sound' || kind === 'video'
+  const textual = !!file && !file.binary && !previewed
+  const dirty = textual && draft !== file!.content
   const unsaved = useRef(false)
   unsaved.current = dirty
   const summary = summarize(entries ?? [])
+  const pdf = usePdfReading(bot.id, file?.path ?? '', kind === 'pdf')
+  /** The open file as it is now: a PDF or a recording is loaded again when it changes. */
+  const shown = file ? `${file.path}:${file.modified ?? file.size}` : ''
 
   // The open file follows the bot's own edits, unless the owner is in the middle of changing it.
   useEffect(() => {
@@ -404,7 +419,23 @@ function Files({ bot, entries, changes, initial, wanted, switcher, seeChange }: 
 
   useEffect(() => void (wanted && select(wanted.path)), [wanted])
 
-  // ⌘F finds a file by name, while the files show.
+  // With the file list folded away, Escape gives it back, before it would close the settings. A
+  // field with something in it has Escape first (a search is cleared); the next press gives the list back.
+  const folded = wide && !!file
+  useEffect(() => {
+    if (!folded) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || document.querySelector('.backdrop') || (e.target instanceof HTMLInputElement && e.target.value)) return
+      e.stopPropagation()
+      setWide(false)
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [folded])
+  // With no file open there is nothing to give the width to.
+  useEffect(() => void (!open && setWide(false)), [open])
+
+  // ⌘F finds a file by name, while the files show (inside a PDF, PdfPages finds in the PDF instead).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'f' || !find.current?.offsetParent) return
@@ -454,6 +485,11 @@ function Files({ bot, entries, changes, initial, wanted, switcher, seeChange }: 
         await request('POST', `/api/bots/${bot.id}/upload?name=${encodeURIComponent(f.name)}`, f)
       }
     })
+
+  const openHere = () => file && run(() => api('POST', '/api/reveal', { botId: bot.id, path: file.path, open: true }))
+  /** The card of a file that is not shown here, with where it can be opened instead. */
+  const elsewhere = (note: string) =>
+    file && <OtherFile path={file.path} size={file.size} note={note} openHere={onServer() && opensInItsApp(file.path) ? openHere : undefined} save={() => run(() => download(`${fileUrl(bot.id, file.path)}&download=1`, nameOf(file.path)))} />
 
   const row = (entry: FileEntry, depth: number, count = 0) => {
     const name = nameOf(entry.path)
@@ -505,7 +541,7 @@ function Files({ bot, entries, changes, initial, wanted, switcher, seeChange }: 
         <input ref={picker} type="file" multiple hidden onChange={(e) => (upload(e.target.files), (e.target.value = ''))} />
       </div>
       {note}
-      <div className={`files ${open ? 'has-open' : ''}`}>
+      <div className={`files ${open ? 'has-open' : ''} ${folded ? 'wide' : ''}`}>
         <div className="file-list">
           <div className="file-tree">
             {adding !== null && (
@@ -542,33 +578,66 @@ function Files({ bot, entries, changes, initial, wanted, switcher, seeChange }: 
                   ))}
                   <b>{nameOf(file.path)}</b>
                 </nav>
-                {!file.binary && (
+                {textual && (
                   <div className="segmented" role="group" aria-label="Read or edit">
                     <button className={mode === 'read' ? 'active' : ''} aria-pressed={mode === 'read'} onClick={() => setMode('read')}><Icon name="eye" size={13} /> Read</button>
                     <button className={mode === 'edit' ? 'active' : ''} aria-pressed={mode === 'edit'} onClick={() => setMode('edit')}><Icon name="compose" size={13} /> Edit</button>
                   </div>
                 )}
+                {kind === 'pdf' && (
+                  <div className="segmented" role="group" aria-label="Pages or text">
+                    <button className={mode !== 'text' ? 'active' : ''} aria-pressed={mode !== 'text'} onClick={() => setMode('read')}><Icon name="file" size={13} /> Pages</button>
+                    <button className={mode === 'text' ? 'active' : ''} aria-pressed={mode === 'text'} disabled={pdf.reading?.scanned} title={pdf.reading?.scanned ? 'No words in this PDF' : `The words ${bot.name} reads of this PDF`} onClick={() => setMode('text')}><Icon name="bot" size={13} /> Text</button>
+                  </div>
+                )}
+                {(textual || kind === 'pdf') && <span className="divider" />}
+                <button className={`icon ${wide ? 'on' : ''}`} title={wide ? 'Show the file list (Esc)' : 'Use the whole width'} aria-label={wide ? 'Show the file list' : 'Use the whole width'} aria-pressed={wide} onClick={() => setWide(!wide)}><Icon name={wide ? 'shrink' : 'expand'} size={15} /></button>
                 <button className="icon" title="Download" aria-label="Download" onClick={() => run(() => download(`${fileUrl(bot.id, file.path)}&download=1`, nameOf(file.path)))}><Icon name="download" size={15} /></button>
                 <details className="set-menu">
                   <summary className="icon" title="More" aria-label={`More for ${nameOf(file.path)}`}><Icon name="more" /></summary>
-                  <div className="set-menu-items">
-                    <button className="danger" onClick={(e) => (e.currentTarget.closest('details')!.removeAttribute('open'), remove())}>Delete file</button>
+                  <div className="set-menu-items wide" onClick={(e) => (e.target as HTMLElement).closest('button') && e.currentTarget.closest('details')!.removeAttribute('open')}>
+                    {onServer() && opensInItsApp(file.path) && <button onClick={openHere}><Icon name="external" size={14} /> Open on this Mac</button>}
+                    {onServer() && <button onClick={() => run(() => api('POST', '/api/reveal', { botId: bot.id, path: file.path }))}><Icon name="folder" size={14} /> Show in Finder</button>}
+                    {onServer() && <hr />}
+                    <button className="danger" onClick={remove}><Icon name="trash" size={14} /> Delete file</button>
                   </div>
                 </details>
-                {(mode === 'edit' || dirty) && !file.binary && <button className="primary" disabled={!dirty} onClick={save}>{dirty ? 'Save' : 'Saved'}</button>}
+                {(mode === 'edit' || dirty) && textual && <button className="primary" disabled={!dirty} onClick={save}>{dirty ? 'Save' : 'Saved'}</button>}
               </div>
-              <FileMeta bot={bot} path={file.path} size={file.size} entries={entries} changes={changes} seeChange={seeChange} />
+              <FileMeta bot={bot} path={file.path} size={file.size} pages={pdf.reading?.pages} entries={entries} changes={changes} seeChange={seeChange} />
               {file.path === INSTRUCTIONS && (
                 <p className="faint">
                   The bot’s own instructions, loaded into every conversation. It keeps this file up to date itself; you can edit it too.
                   {draft.length > limit && <span className="err"> It is {draft.length.toLocaleString()} characters long; only the first {limit.toLocaleString()} are loaded.</span>}
                 </p>
               )}
-              {file.binary ? (
-                kindOfFile(file.path) === 'picture' ? (
+              {kind === 'pdf' && pdf.reading?.scanned && (
+                <div className="pv-note">
+                  <Icon name="info" size={15} />
+                  <div>
+                    No words in this PDF: its {pdf.reading.pages === 1 ? 'page is a scanned picture' : 'pages are scanned pictures'}.
+                    <span> When {bot.name} opens it, it gets no text from it, and nothing on {pdf.reading.pages === 1 ? 'the page' : 'its pages'} can be found or selected.</span>
+                  </div>
+                </div>
+              )}
+              {kind === 'pdf' ? (
+                mode === 'text' ? (
+                  <PdfText reading={pdf.reading} error={pdf.error} botName={bot.name} />
+                ) : (
+                  <Suspense fallback={<p className="muted pv-message">Loading…</p>}>
+                    <PdfPages key={shown} url={`${fileUrl(bot.id, file.path)}&download=1`} />
+                  </Suspense>
+                )
+              ) : kind === 'sound' ? (
+                <SoundPlayer key={shown} url={`${fileUrl(bot.id, file.path)}&download=1`} name={file.path} size={file.size} tooLarge={elsewhere('This recording is too large to play here.')} />
+              ) : kind === 'video' ? (
+                <VideoPlayer key={shown} url={`${fileUrl(bot.id, file.path)}&download=1`} name={file.path} size={file.size} tooLarge={elsewhere('This video is too large to play here.')} />
+              ) : file.binary ? (
+                kind === 'picture' ? (
                   <Picture url={`${fileUrl(bot.id, file.path)}&download=1`} name={nameOf(file.path)} />
                 ) : (
-                  <p className="muted">This file cannot be shown here ({sizeOf(file.size)}). Download it to open it.</p>
+                  // Text that is too long to load comes as no text at all.
+                  elsewhere((file.large ?? !(kind === 'other' || kind === 'text')) ? 'This file is too large to show here.' : 'OpenKumi can’t show this kind of file yet.')
                 )
               ) : mode === 'edit' ? (
                 <textarea className="editor" aria-label={`Contents of ${file.path}`} value={draft} spellCheck={false} autoFocus={!draft} onChange={(e) => setDraft(e.target.value)} />
@@ -579,6 +648,8 @@ function Files({ bot, entries, changes, initial, wanted, switcher, seeChange }: 
                   </FileLinks.Provider>
                   {!draft.trim() && <p className="muted">This file is empty. Edit it to write something.</p>}
                 </div>
+              ) : kind === 'table' ? (
+                <TableView text={draft} tabs={/\.tsv$/i.test(file.path)} />
               ) : (
                 <pre className="file-read plain">{draft}</pre>
               )}
@@ -596,12 +667,13 @@ function Files({ bot, entries, changes, initial, wanted, switcher, seeChange }: 
  * What is known of a file: for the instructions and memory, who changed it last and when, from
  * the recorded changes; for a working file, only when it changed, since those are not recorded.
  */
-function FileMeta({ bot, path, size, entries, changes, seeChange }: { bot: Bot; path: string; size: number; entries: FileEntry[] | null; changes: HistoryEntry[]; seeChange: (id: string) => void }) {
+function FileMeta({ bot, path, size, pages, entries, changes, seeChange }: { bot: Bot; path: string; size: number; pages?: number; entries: FileEntry[] | null; changes: HistoryEntry[]; seeChange: (id: string) => void }) {
   const modified = entries?.find((e) => e.path === path)?.modified
+  const counted = pages ? ` · ${pages} ${pages === 1 ? 'page' : 'pages'}` : ''
   if (!isRecorded(path)) {
     return (
       <p className="file-meta">
-        Working file{modified ? ` · changed ${since(modified)}` : ''} · {sizeOf(size)} · Changes to working files are not recorded.
+        Working file{modified ? ` · changed ${since(modified)}` : ''} · {sizeOf(size)}{counted} · Changes to working files are not recorded.
       </p>
     )
   }
@@ -609,7 +681,7 @@ function FileMeta({ bot, path, size, entries, changes, seeChange }: { bot: Bot; 
   return (
     <p className="file-meta">
       {last ? <>{authorOf(last, bot.name)} changed this {since(last.time)} · </> : modified ? <>Changed {since(modified)} · </> : null}
-      {sizeOf(size)}
+      {sizeOf(size)}{counted}
       {last && <> · <button className="link" onClick={() => seeChange(last.id)}>See change</button></>}
     </p>
   )
