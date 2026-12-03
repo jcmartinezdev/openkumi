@@ -16,6 +16,8 @@ export interface Ask {
   key?: string
   question?: {
     id: number
+    /** When it was asked. */
+    at: number
     text: string
     /** The other bot's conversation, which keeps the files that went with it. */
     threadId: string
@@ -27,6 +29,8 @@ export interface Ask {
   }
   answer?: {
     id: number
+    /** When it came. */
+    at: number
     text: string
     /** The key of the reply itself, by which its other end is found. */
     key?: string
@@ -34,26 +38,31 @@ export interface Ask {
   }
 }
 
-/** The questions and answers among the items of a conversation, by the item each is drawn at, and the items that are drawn as part of one. */
-export function asksIn(items: Item[]): { asks: Map<number, Ask>; within: Set<number> } {
+/**
+ * The questions and answers among the items of a conversation, by the item each is drawn at; the
+ * items that are drawn as part of one; and the keys of the messages this bot answered from here.
+ */
+export function asksIn(items: Item[]): { asks: Map<number, Ask>; within: Set<number>; replied: Set<string> } {
   const asks = new Map<number, Ask>()
   const within = new Set<number>()
+  const replied = new Set<string>()
   const open = new Map<string, Ask>()
   const latest = new Map<string, Ask>()
-  for (const { id, data } of items) {
+  for (const { id, data, createdAt } of items) {
     if (data.type === 'sent') {
+      if (data.answers) replied.add(data.answers)
       const before = latest.get(data.to.id)
       if (before?.question) before.question.latest = false
       if (!data.replyWanted) {
         latest.delete(data.to.id)
         continue
       }
-      const ask: Ask = { at: id, bot: data.to, key: data.key, question: questionOf(id, data) }
+      const ask: Ask = { at: id, bot: data.to, key: data.key, question: questionOf(id, createdAt, data) }
       asks.set(id, ask)
       open.set(data.key, ask)
       latest.set(data.to.id, ask)
     } else if (data.type === 'message' && data.role === 'user' && data.source === 'bot' && data.answers) {
-      const answer = { id, text: data.text, key: data.key, ...(data.attachments?.length ? { files: data.attachments } : {}) }
+      const answer = { id, at: createdAt, text: data.text, key: data.key, ...(data.attachments?.length ? { files: data.attachments } : {}) }
       const ask = open.get(data.answers)
       if (!ask) {
         // Its question is further back than what is held, or it wrote back a second time: the answer stands by itself.
@@ -66,10 +75,10 @@ export function asksIn(items: Item[]): { asks: Map<number, Ask>; within: Set<num
       asks.set(id, { ...ask, at: id, answer })
     }
   }
-  return { asks, within }
+  return { asks, within, replied }
 }
 
-const questionOf = (id: number, data: Sent) => ({ id, text: data.text, threadId: data.threadId, withWords: !!data.userSaid, latest: true, ...(data.attachments?.length ? { files: data.attachments } : {}) })
+const questionOf = (id: number, at: number, data: Sent) => ({ id, at, text: data.text, threadId: data.threadId, withWords: !!data.userSaid, latest: true, ...(data.attachments?.length ? { files: data.attachments } : {}) })
 
 /**
  * How a question stands: answered; the other bot is at work on it; it waits its turn there, or is
@@ -96,14 +105,60 @@ export function askState(ask: Ask, threads: Pick<Thread, 'id' | 'status' | 'held
   return answering && mayBeAnswering(ask, threads) ? 'working' : 'silent'
 }
 
-/** What is said beside the name of the bot that was asked, while there is no answer. Nothing once there is one. */
-export const ASK_WORDS: Record<AskState, string> = {
-  answered: '',
-  working: 'is working on it',
-  waiting: 'has not read it yet',
-  held: 'was stopped before it read it',
-  silent: 'has not written back',
-}
-
 /** Whether the steps of the bot that was asked are worth asking the server for: it has read the question. */
 export const hasWork = (state: AskState) => state === 'answered' || state === 'working' || state === 'silent'
+
+/**
+ * How a card of a message between bots stands, in the word on its chip: a message this bot sent was
+ * read, waits its turn, or was held back there; a question is being worked on, went unanswered or
+ * was answered; a message that came asks for a reply, or for none.
+ */
+export type CardState = 'read' | 'unread' | 'held' | 'working' | 'silent' | 'answered' | 'asks' | 'oneway'
+
+export const CARD_WORDS: Record<CardState, string> = {
+  read: 'Read',
+  unread: 'Not read yet',
+  held: 'Held back',
+  working: 'Working on it',
+  silent: 'No answer',
+  answered: 'Answered',
+  asks: 'Asks for a reply',
+  oneway: 'No reply asked',
+}
+
+/** A question's chip, from how it stands. */
+export const ASK_CARD: Record<AskState, CardState> = { answered: 'answered', working: 'working', waiting: 'unread', held: 'held', silent: 'silent' }
+
+/**
+ * What a card is, said after the other bot's name: what `me` (the bot whose conversation this is)
+ * sent that bot, or what came to `me` from it.
+ */
+export function cardWhat({ sent, me, question = false, reply = false }: { sent: boolean; me: string; question?: boolean; reply?: boolean }): string {
+  const kind = reply ? 'Reply' : question ? 'Question' : 'Message'
+  if (sent) return `${kind} from ${me}`
+  return `${kind} ${question && !reply ? 'for' : 'to'} ${me}`
+}
+
+/** How a message this bot sent stands: waiting its turn in the other bot's conversation, held back there because that bot was stopped, or read. */
+export function sentState(key: string | undefined, threadId: string, threads: Pick<Thread, 'id' | 'held'>[], queue: Pick<Queued, 'threadId' | 'message'>[]): CardState {
+  if (key && queue.some((w) => w.threadId === threadId && (w.message as Said).key === key)) return threads.find((t) => t.id === threadId)?.held ? 'held' : 'unread'
+  return 'read'
+}
+
+/** How a message that came stands: it asks for no reply; or it does, and this bot has answered it (`replied`, from asksIn) or not yet. */
+export function receivedState(replyWanted: boolean, key: string | undefined, replied: Set<string>): CardState {
+  if (!replyWanted) return 'oneway'
+  return key && replied.has(key) ? 'answered' : 'asks'
+}
+
+const pad = (n: number) => String(n).padStart(2, '0')
+
+/** When, as a card's header says it: the time on the day itself, "Yesterday", or the date. */
+export function cardTime(at: number, now = Date.now()): string {
+  const d = new Date(at)
+  const days = Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 86_400_000)
+  if (days === 0) return `${pad(d.getHours())}:${pad(d.getMinutes())}`
+  if (days === 1) return 'Yesterday'
+  const month = d.toLocaleString('en-GB', { month: 'short' })
+  return d.getFullYear() === new Date(now).getFullYear() ? `${d.getDate()} ${month}` : `${d.getDate()} ${month} ${d.getFullYear()}`
+}

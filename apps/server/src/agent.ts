@@ -887,6 +887,8 @@ export function messageBot(from: Thread, sender: Bot, to: unknown, text: unknown
   const sending = outgoing(sender.id, files)
   const key = `m_${crypto.randomBytes(9).toString('base64url')}`
   const conversationId = conversation(target.id).id
+  // A reply says which message it answers, so that whoever asked can tell it from anything else the bot writes, and the owner can tell it here.
+  const answers = basis.mayMessage?.get(target.id)
   // The copies wait on the other bot's side, as files the owner picked for it do. The record here says where each came from.
   const sent: Attachment[] = []
   let delivery: Delivery
@@ -895,8 +897,7 @@ export function messageBot(from: Thread, sender: Bot, to: unknown, text: unknown
     // A reply that was asked for always gets in: the bot that asked is waiting for it.
     delivery = postMessage(
       conversationId,
-      // A reply says which message it answers, so that whoever asked can tell it from anything else the bot writes.
-      { source: 'bot', text: words, bot: { id: sender.id, name: sender.name }, replyWanted, key, chain: basis.chain + 1, ...(basis.mayMessage?.get(target.id) ? { answers: basis.mayMessage.get(target.id) } : {}), ...(userSaid.length ? { userSaid } : {}) },
+      { source: 'bot', text: words, bot: { id: sender.id, name: sender.name }, replyWanted, key, chain: basis.chain + 1, ...(answers ? { answers } : {}), ...(userSaid.length ? { userSaid } : {}) },
       { always: !!basis.mayMessage, files: sent.map((file) => file.id) },
     )
   } catch (e) {
@@ -905,7 +906,7 @@ export function messageBot(from: Thread, sender: Bot, to: unknown, text: unknown
     discard(target.id, conversationId, sent)
     throw e
   }
-  db.addItem(from.id, { type: 'sent', to: { id: target.id, name: target.name }, threadId: conversationId, text: words, replyWanted, key, ...(sent.length ? { attachments: sent } : {}), ...(userSaid.length ? { userSaid: true } : {}) })
+  db.addItem(from.id, { type: 'sent', to: { id: target.id, name: target.name }, threadId: conversationId, text: words, replyWanted, key, ...(sent.length ? { attachments: sent } : {}), ...(userSaid.length ? { userSaid: true } : {}), ...(answers ? { answers } : {}) })
   return { ...delivery, bot: target, sent, userSaid }
 }
 

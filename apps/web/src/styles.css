@@ -412,42 +412,64 @@ a.row { text-decoration: none; }
 .msg.user { align-self: flex-end; max-width: 85%; padding: 8px 14px; border-radius: 16px; background: var(--user); white-space: pre-wrap; }
 .msg.task { padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border); white-space: pre-wrap; color: var(--muted); }
 .msg.task .watch-change { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
-/* A message between bots: one that came from another bot sits on the left, one this bot sent on the right, like the owner's own. */
-.msg.between { max-width: 85%; padding: 8px 14px 10px; border-radius: 14px; border: 1px solid var(--border); }
-.msg.between.from { align-self: flex-start; }
-.msg.between.to { align-self: flex-end; }
-.between-head { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0; margin: 0 0 2px; border: none; color: var(--faint); font-weight: 400; max-width: 100%; }
-.between-head:hover:not(:disabled) { background: none; color: var(--text); }
-.between-head .eyebrow { margin: 0; color: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.between-head .faint { white-space: nowrap; }
+/* The owner's own words in what one bot wrote to another. */
 .between-text { white-space: pre-wrap; }
-/* The files that went with it sit under its words, inside the card. */
-.msg.between .sent-files { align-items: flex-start; margin-top: 10px; }
-.msg.between .sent-row { justify-content: flex-start; }
 /* What the owner wrote to the bot that sent it, which came with it: set apart, as theirs. */
-.own-words { margin-top: 10px; padding: 8px 12px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--ok) 30%, transparent); background: color-mix(in srgb, var(--ok) 8%, transparent); }
+.own-words { padding: 8px 12px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--ok) 30%, transparent); background: color-mix(in srgb, var(--ok) 8%, transparent); }
 .own-words-head { display: flex; align-items: center; gap: 5px; margin-bottom: 2px; font-size: 12px; font-weight: 600; color: color-mix(in srgb, var(--ok) 70%, var(--text)); }
-/* What this bot asked another, and what came back: under the other bot's head, set in from the conversation by a line. */
-.msg.ask { display: grid; gap: 2px; padding: 2px 0 2px 14px; border-left: 2px solid var(--border-strong); }
-.ask-head { display: flex; align-items: center; gap: 8px; min-height: 26px; min-width: 0; }
-.ask-head b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ask-head .muted { white-space: nowrap; }
-button.ask-open { flex: none; height: 24px; padding: 0 2px 0 6px; gap: 3px; border: none; font-size: 12px; font-weight: 400; color: var(--faint); }
-button.ask-open:hover:not(:disabled) { background: none; color: var(--text); }
-.ask-body { display: grid; gap: 8px; min-width: 0; padding-left: 30px; }
-.ask-question { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; font-size: 13px; color: var(--muted); }
-.ask-question > span:first-child { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; white-space: pre-wrap; }
-.pill.own { height: 18px; font-size: 11px; font-weight: 600; white-space: nowrap; color: color-mix(in srgb, var(--ok) 70%, var(--text)); background: color-mix(in srgb, var(--ok) 13%, transparent); }
-.msg.ask .sent-files { align-items: flex-start; }
-.msg.ask .sent-row { justify-content: flex-start; }
-.msg.ask:hover .msg-actions > * { opacity: 1; }
-.msg.ask .msg-actions { margin: -4px 0 -6px -6px; }
+/* A message between bots, in either conversation, and what this bot asked another with what came back: a card, as what a
+   bot asks its owner to allow is. Its header says whose it is (the other bot's head and name), what it is, how it stands and
+   when; its footer opens the other end. */
+.msg.bot-card { border: 1px solid var(--border); border-radius: 14px; background: var(--card); overflow: hidden; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04); }
+.msg.bot-card.found { border-radius: 14px; }
+.bm-head { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 8px 10px 8px 12px; font-size: 12.5px; color: var(--muted); border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--hover) 55%, transparent); }
+.bm-head .avatar { width: 20px; height: 20px; }
+.bm-what { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bm-what b { color: var(--text); font-weight: 600; }
+.bm-time { flex: none; font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.msg.ask.is-working .bm-head { background: color-mix(in srgb, var(--run) 5%, transparent); }
+/* How it stands, in a word: as the chips on what a bot asks its owner to allow. */
+.bm-chip { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 9px; border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap; line-height: 1; }
+.bm-chip:has(> .ic, > .spinner) { padding-left: 7px; }
+.bm-chip.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
+.bm-chip.quiet { color: var(--muted); background: var(--hover); }
+.bm-chip.warn { color: color-mix(in srgb, var(--run) 80%, var(--text)); background: color-mix(in srgb, var(--run) 13%, transparent); }
+.bm-chip.asks { color: var(--new); background: color-mix(in srgb, var(--new) 11%, transparent); }
+.bm-chip .spinner { width: 10px; height: 10px; }
+/* The question this bot asked, quieter than the answer under it. */
+.bm-q { display: grid; gap: 1px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+.bm-q:last-of-type { border-bottom: none; }
+.bm-label { font-size: 12px; color: var(--faint); }
+.bm-q-text { font-size: 13.5px; color: var(--muted); white-space: pre-wrap; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; cursor: pointer; }
+.bm-q-text.whole { display: block; }
+.bm-q .sent-files { margin-top: 8px; }
+.bm-work { padding: 6px 14px 0; }
+.bm-work:last-of-type { padding-bottom: 6px; }
+.bm-body { display: grid; gap: 10px; min-width: 0; padding: 10px 14px 12px; }
+.bm-work + .bm-body { padding-top: 4px; }
+/* A long message is cut to a few lines, fading out, until it is asked for whole. */
+.bm-text.cut { max-height: 10em; overflow: hidden; -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent); mask-image: linear-gradient(to bottom, #000 55%, transparent); }
+button.bm-more { justify-self: start; height: 22px; margin-top: -6px; padding: 0; gap: 4px; border: none; font-size: 12.5px; font-weight: 500; color: var(--muted); }
+button.bm-more:hover:not(:disabled) { background: none; color: var(--text); }
+button.bm-more .ic { rotate: 90deg; }
+button.bm-more.whole .ic { rotate: -90deg; }
+.bm-error { padding: 0 14px 10px; font-size: 12px; color: var(--faint); }
+.bm-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; min-height: 34px; padding: 4px 8px 4px 14px; border-top: 1px solid var(--border); font-size: 12px; color: var(--faint); }
+.bm-words { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; color: color-mix(in srgb, var(--ok) 70%, var(--text)); }
+/* In a narrow pane the footer wraps, and the way to the other conversation keeps to the right, wrapping a long name in itself. */
+button.bm-open { margin-left: auto; }
+button.bm-open, button.bm-copy { flex: none; height: 24px; padding: 0 4px; gap: 4px; border: none; font-size: 12px; font-weight: 400; color: var(--faint); }
+button.bm-open:hover:not(:disabled), button.bm-copy:hover:not(:disabled) { background: none; color: var(--text); }
+button.bm-open { flex: 0 1 auto; min-width: 0; height: auto; min-height: 24px; white-space: normal; text-align: right; }
+button.bm-open .ic { flex: none; }
+.msg.bot-card .sent-files { align-items: flex-start; }
+.msg.bot-card .sent-row { justify-content: flex-start; }
 /* Files a bot showed its owner sit on its side, where its reply is. */
 .shown { align-self: flex-start; max-width: 85%; }
 .shown .sent-files { align-items: flex-start; }
 .shown .sent-row { justify-content: flex-start; }
-.msg.between button.sent-picture img { height: 120px; max-width: 220px; }
-.msg.between button.sent-picture:not(:has(img)) { width: 120px; height: 122px; }
+.msg.bot-card button.sent-picture img { height: 120px; max-width: 220px; }
+.msg.bot-card button.sent-picture:not(:has(img)) { width: 120px; height: 122px; }
 /* What a subagent or an automation's run reports: it arrives like a message, so it is set apart from the bot's steps. */
 .msg.report { padding: 8px 14px 10px; border-radius: 14px; border: 1px solid var(--border); }
 .report-head { display: flex; align-items: center; gap: 6px; height: 24px; margin-bottom: 2px; color: var(--faint); }
