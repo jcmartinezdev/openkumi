@@ -24,6 +24,7 @@ import { Avatar, Switcher, useShowing } from './Switcher'
 import { PrivacyPage } from './Telemetry'
 import { UpdatesSection } from './Updates'
 import { BotHead } from './Mascot'
+import { SidebarFoot } from './Sidebar'
 
 /**
  * First the pages of the person picked at the top, which their own server keeps: they change with
@@ -66,7 +67,7 @@ function RestoreDefaults({ page }: { page: PageId }) {
   )
 }
 
-function Nav({ page }: { page: PageId }) {
+function Nav({ page, openUpdates }: { page: PageId; openUpdates: () => void }) {
   const showing = useShowing()
   const [query, setQuery] = useState('')
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
@@ -77,51 +78,55 @@ function Nav({ page }: { page: PageId }) {
   }
   return (
     <nav className="set-nav" aria-label="Settings sections">
-      {/* Whose settings these are: most pages change with whoever is picked here. */}
-      <Switcher />
-      <label className="set-search">
-        <Icon name="search" size={15} />
-        <input
-          type="text"
-          value={query}
-          placeholder="Search"
-          aria-label="Search settings"
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && results?.[0]) go(results[0])
-            // Escape clears the search first; a second press closes the settings.
-            if (e.key === 'Escape' && query) (e.stopPropagation(), setQuery(''))
-          }}
-        />
-      </label>
-      {results ? (
-        <div className="set-results">
-          {results.map((r) => (
-            <button key={r.id} className="set-nav-item" onClick={() => go(r)}>
-              <span className="grow">{r.title}</span>
-              <span className="faint">{PAGES[r.page].label}</span>
-            </button>
-          ))}
-          {!results.length && <p className="faint">No settings match.</p>}
-        </div>
-      ) : (
-        NAV.map((group) => (
-          <div key={group.heading} className="set-nav-group" role="group" aria-label={group.heading === 'person' ? showing.name : THIS_APP}>
-            <h3 aria-hidden>{group.heading === 'person' ? showing.name : THIS_APP}</h3>
-            {group.pages.map((id) => (
-              <a key={id} className={`set-nav-item ${id === page ? 'active' : ''}`} href={`#/settings/${id}`} aria-current={id === page ? 'page' : undefined} title={PAGES[id].label}>
-                <Icon name={PAGES[id].icon} size={16} />
-                <span>{PAGES[id].label}</span>
-              </a>
+      <div className="set-nav-list">
+        {/* Whose settings these are: most pages change with whoever is picked here. */}
+        <Switcher />
+        <label className="set-search">
+          <Icon name="search" size={15} />
+          <input
+            type="text"
+            value={query}
+            placeholder="Search"
+            aria-label="Search settings"
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && results?.[0]) go(results[0])
+              // Escape clears the search first; a second press closes the settings.
+              if (e.key === 'Escape' && query) (e.stopPropagation(), setQuery(''))
+            }}
+          />
+        </label>
+        {results ? (
+          <div className="set-results">
+            {results.map((r) => (
+              <button key={r.id} className="set-nav-item" onClick={() => go(r)}>
+                <span className="grow">{r.title}</span>
+                <span className="faint">{PAGES[r.page].label}</span>
+              </button>
             ))}
+            {!results.length && <p className="faint">No settings match.</p>}
           </div>
-        ))
-      )}
+        ) : (
+          NAV.map((group) => (
+            <div key={group.heading} className="set-nav-group" role="group" aria-label={group.heading === 'person' ? showing.name : THIS_APP}>
+              <h3 aria-hidden>{group.heading === 'person' ? showing.name : THIS_APP}</h3>
+              {group.pages.map((id) => (
+                <a key={id} className={`set-nav-item ${id === page ? 'active' : ''}`} href={`#/settings/${id}`} aria-current={id === page ? 'page' : undefined} title={PAGES[id].label}>
+                  <Icon name={PAGES[id].icon} size={16} />
+                  <span>{PAGES[id].label}</span>
+                </a>
+              ))}
+            </div>
+          ))
+        )}
+      </div>
+      {/* The sidebar's line of icons, where it was before the settings opened. */}
+      <SidebarFoot place="settings" openUpdates={openUpdates} />
     </nav>
   )
 }
 
-export function SettingsView({ path, newBot }: { path: string[]; newBot: () => void }) {
+export function SettingsView({ path, newBot, openUpdates }: { path: string[]; newBot: () => void; openUpdates: () => void }) {
   const page: PageId = path[0] in PAGES ? (path[0] as PageId) : 'general'
   const showing = useShowing()
   const bots = useStore((s) => s.bots)
@@ -145,7 +150,7 @@ export function SettingsView({ path, newBot }: { path: string[]; newBot: () => v
 
   return (
     <div className="set-view" role="dialog" aria-modal="true" aria-label="Settings">
-      <Nav page={page} />
+      <Nav page={page} openUpdates={openUpdates} />
       <div className="set-main">
         <header className="set-head">
           <nav className="crumbs" aria-label="Breadcrumb">

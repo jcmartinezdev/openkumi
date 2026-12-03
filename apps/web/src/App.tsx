@@ -266,7 +266,7 @@ export function App() {
           </div>
         )}
       </main>
-      {current.settings && <SettingsView path={current.settings} newBot={() => setModal({ kind: 'new-bot' })} />}
+      {current.settings && <SettingsView path={current.settings} newBot={() => setModal({ kind: 'new-bot' })} openUpdates={() => setModal({ kind: 'updates' })} />}
       {/* A bot made from the settings is opened there, ready to be set up; otherwise its chat opens. */}
       {modal?.kind === 'new-bot' && <NewBot close={() => setModal(null)} created={(made) => ((current.settings ? openSettings('bots', made.id) : navigate(made.id)), setModal(null))} />}
       {/* Everything there is to update, opened from the arrow at the foot of the sidebar. */}

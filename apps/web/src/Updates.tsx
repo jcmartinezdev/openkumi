@@ -304,19 +304,25 @@ export function useUpdates(): { items: UpdateItem[]; offered: UpdateItem[]; due:
 }
 
 /**
- * The arrow at the foot of the sidebar, there only while something has a newer version to ask for,
- * or one waiting on its bots that can be started now. The servers this app does not run are asked
- * as the window opens, every half hour after, and whenever the list of them changes.
+ * Asks the servers this app does not run as the window opens, every half hour after, and whenever
+ * the list of them changes. Used once, by the sidebar, which is there as long as the window is.
  */
-export function UpdateArrow({ open }: { open: () => void }) {
+export function useLookingAtServers() {
   const app = useDesktop()
-  const { due } = useUpdates()
   const known = `${outsideHere(app)}:${app.environments.filter((e) => e.enabled).map((e) => e.id).join()}`
   useEffect(() => {
     void lookAtServers(true)
     const timer = setInterval(() => void lookAtServers(), 30 * 60_000)
     return () => clearInterval(timer)
   }, [known])
+}
+
+/**
+ * The arrow at the foot of the sidebar (and of the settings' sections), there only while something
+ * has a newer version to ask for, or one waiting on its bots that can be started now.
+ */
+export function UpdateArrow({ open }: { open: () => void }) {
+  const { due } = useUpdates()
   if (!due.length) return null
   const what = due.map((item) => (item.next ? `${item.name} (${item.next})` : item.name)).join(', ')
   return (
