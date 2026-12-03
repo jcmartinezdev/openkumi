@@ -5,7 +5,7 @@ import { ActionSheetIOS, ActivityIndicator, Alert, AppState, Keyboard, KeyboardA
 import { LegendList, type LegendListRef } from '@legendapp/list/react-native'
 import { Stack, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import type { Attachment, Bot, BotRef, CallLine, Item, Said, Thread } from '@openkumi/shared'
+import type { Attachment, Bot, BotRef, CallLine, Item, OwnWords, Said, Thread } from '@openkumi/shared'
 import { useBotId } from '@openkumi/client/bots'
 import { note } from '@openkumi/client/telemetry'
 import { MAX, addFiles, ready, removeFile, sent, usePending } from '@openkumi/client/attachments'
@@ -15,7 +15,8 @@ import { canReact, reactionsOf, reactionsOn } from '@openkumi/client/reactions'
 import { openApprovals } from '@openkumi/client/approvals'
 import { moment, runBrief } from '@openkumi/client/automations'
 import { useDictation } from '@openkumi/client/dictation'
-import { bothEnds, canTakeBack, fromWhom, letGo, sendNow, takeBack, useWaiting, waitingText } from '@openkumi/client/queue'
+import { type Ask, ASK_WORDS, askState, asksIn, hasWork, mayBeAnswering } from '@openkumi/client/asks'
+import { bothEnds, canTakeBack, fromWhom, letGo, sendNow, takeBack, useAnswering, useWaiting, waitingText, workOf } from '@openkumi/client/queue'
 import { callLength, useCalling } from '@openkumi/client/calls'
 import { type Report, parseReport, reportWord } from '@openkumi/client/reports'
 import { type SecretAsk, answerSecret, declineSecret, isSecretAsk, secretAsk } from '@openkumi/client/secrets'
@@ -73,7 +74,9 @@ type Row =
   /** The owner's answer to something the bot asked them to allow, in a line. */
   | { key: string; kind: 'answered'; said: NonNullable<Said['approval']> }
   /** A message between bots: one that came from another bot (`from`), or one this bot sent (`to`). */
-  | { key: string; kind: 'between'; from?: string; to?: BotRef; text: string; replyWanted: boolean; messageKey?: string; attachments?: Attachment[]; threadId?: string }
+  | { key: string; kind: 'between'; from?: string; to?: BotRef; text: string; replyWanted: boolean; messageKey?: string; attachments?: Attachment[]; threadId?: string; /** What the owner wrote to the bot that sent it, which came with it. */ userSaid?: OwnWords[] }
+  /** What this bot asked another, with what came back (asks.ts). `threadId` is this conversation, which keeps the files of the answer. */
+  | { key: string; kind: 'ask'; ask: Ask; threadId: string }
 
 /** Who a message the user did not write is from. */
 /** A run's first message as a notice shows it: the prompt, then what its watch found changed. */
@@ -103,13 +106,22 @@ function rows(items: Item[], running: boolean): Row[] {
     else out.push({ key, kind: 'steps', steps: [text], spawned: [] })
     if (spawned) (out.at(-1) as Row & { kind: 'steps' }).spawned.push(spawned)
   }
+  // What this bot asked another and what came back are one row, where the answer is.
+  const { asks, within } = asksIn(items)
   for (const item of items) {
     const d = item.data
     const key = String(item.id)
+    if (within.has(item.id)) continue
+    const ask = asks.get(item.id)
+    if (ask) {
+      // By the question's key while it has one: the row moves to where the answer is when that arrives, and stays as it was unfolded.
+      out.push({ key: ask.key ? `ask-${ask.key}` : key, kind: 'ask', ask, threadId: item.threadId })
+      continue
+    }
     const report = d.type === 'message' && d.role === 'user' && (d.source === 'subagent' || d.source === 'automation') ? parseReport(d.text) : null
     if (report) out.push({ key, kind: 'report', report, at: item.createdAt })
     else if (d.type === 'message' && d.role === 'user' && d.approval) out.push({ key, kind: 'answered', said: d.approval })
-    else if (d.type === 'message' && d.role === 'user' && d.source === 'bot') out.push({ key, kind: 'between', from: d.bot?.name ?? 'another bot', text: d.text, replyWanted: !!d.replyWanted, messageKey: d.key, attachments: d.attachments, threadId: item.threadId })
+    else if (d.type === 'message' && d.role === 'user' && d.source === 'bot') out.push({ key, kind: 'between', from: d.bot?.name ?? 'another bot', text: d.text, replyWanted: !!d.replyWanted, messageKey: d.key, attachments: d.attachments, threadId: item.threadId, userSaid: d.userSaid })
     else if (d.type === 'message') {
       const on = reactionsOn(reactions, item.id)
       out.push(
@@ -417,9 +429,103 @@ function Between({ row, theme, scale }: { row: Row & { kind: 'between' }; theme:
         <Text style={[styles.eyebrow, { color: theme.faint }]} numberOfLines={1}>{who}{row.replyWanted ? (row.to ? ' · asked for a reply' : ' · asks for a reply') : ''}  ›</Text>
         <Text style={{ color: theme.text, fontSize: 16 * scale, lineHeight: 22 * scale }}>{row.text}</Text>
       </Pressable>
+      {row.userSaid?.map((said) => (
+        <View key={said.at} style={[styles.ownWords, { backgroundColor: theme.okTint, borderColor: theme.okText }]}>
+          <Text style={{ color: theme.okText, fontSize: 12.5, fontWeight: '600' }}>✓ What you wrote to {row.from}, {moment(said.at)}</Text>
+          <Text style={{ color: theme.text, fontSize: 15 * scale, lineHeight: 21 * scale }}>{said.text}</Text>
+        </View>
+      ))}
       {/* The files that went with it are kept by the conversation it was sent to. */}
       {!!row.attachments?.length && <SentFiles threadId={row.threadId!} files={row.attachments} show={show} side="start" />}
     </View>
+  )
+}
+
+/**
+ * What this bot asked another, with what came back, in one place: the other bot's head and name,
+ * the question, what it did (asked of the server when unfolded, from its own conversation) and its
+ * answer in its own words. Until it has answered, how the question stands. The head line opens the
+ * other end, in that bot's conversation.
+ */
+function AskCard({ row, theme, scale }: { row: Row & { kind: 'ask' }; theme: Theme; scale: number }) {
+  const { ask } = row
+  const { question, answer } = ask
+  const open = useContext(OpenOtherEnd)
+  const show = useContext(ShowText)
+  const asker = useContext(BotName)
+  const bot = useStore((s) => s.bots).find((b) => b.id === ask.bot.id)
+  const threads = useStore((s) => s.threads)
+  const queue = useStore((s) => s.queue)
+  // Its conversation being at work does not say it is at work on this: the server is asked.
+  const state = askState(ask, threads, queue, useAnswering(ask.key, mayBeAnswering(ask, threads), question?.threadId))
+  const [whole, setWhole] = useState(false)
+  // The question as that bot got it; for an answer without its question here, that bot's record of the answer.
+  const other = (): Row & { kind: 'between' } => ({ key: row.key, kind: 'between', text: '', replyWanted: false, ...(ask.key ? { to: ask.bot, messageKey: ask.key } : { from: ask.bot.name, messageKey: answer?.key }) })
+  return (
+    <View style={[styles.ask, { borderLeftColor: theme.border }]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${ask.bot.name}${state === 'answered' ? '' : `, ${ASK_WORDS[state]}`}`}
+        accessibilityHint={`Opens it in ${ask.bot.name}’s conversation`}
+        onPress={() => open(other())}
+        style={styles.askHead}
+      >
+        <BotHead bot={bot} size={24} />
+        <Text style={{ color: theme.text, fontSize: 15 * scale, fontWeight: '600', flexShrink: 1 }} numberOfLines={1}>{ask.bot.name}</Text>
+        {state === 'working' && <ActivityIndicator size="small" color={theme.run} style={styles.askSpin} />}
+        {state !== 'answered' && <Text style={{ color: theme.muted, fontSize: 13.5, flexShrink: 1 }} numberOfLines={1}>{ASK_WORDS[state]}</Text>}
+        <View style={{ flex: 1 }} />
+        <Text style={{ color: theme.faint, fontSize: 16 }}>›</Text>
+      </Pressable>
+      {question && (
+        // A long question is cut to a few lines; a tap shows all of it, and cuts it again.
+        <Text style={{ color: theme.muted, fontSize: 13.5 * scale, lineHeight: 19 * scale }} numberOfLines={whole ? undefined : 4} onPress={() => setWhole(!whole)} onLongPress={() => offerCopy(question.text)}>
+          {asker} asked: {question.text}
+        </Text>
+      )}
+      {question?.withWords && (
+        <View style={[styles.withWords, { backgroundColor: theme.okTint }]}><Text style={{ color: theme.okText, fontSize: 11.5, fontWeight: '600' }}>with your words</Text></View>
+      )}
+      {!!question?.files?.length && <SentFiles threadId={question.threadId} files={question.files} show={show} side="start" />}
+      {ask.key && hasWork(state) && <AskWork askKey={ask.key} name={ask.bot.name} live={state === 'working'} upTo={answer?.id ?? 0} theme={theme} />}
+      {/* A link to a file in the other bot's answer is to its workspace, not this bot's: it does not open one here. */}
+      {answer && <FileLinks.Provider value={null}><Markdown text={answer.text} /></FileLinks.Provider>}
+      {!!answer?.files?.length && <SentFiles threadId={row.threadId} files={answer.files} show={show} side="start" />}
+      {answer && <View style={styles.askFoot}><CopyReply text={answer.text} theme={theme} /></View>}
+    </View>
+  )
+}
+
+/** What the bot that was asked did before it answered, a line each: fetched when unfolded, and again when its turn ends or its answer arrives while it is. */
+function AskWork({ askKey, name, live, upTo, theme }: { askKey: string; name: string; live: boolean; upTo: number; theme: Theme }) {
+  const [opened, setOpened] = useState(false)
+  const [steps, setSteps] = useState<string[] | null>(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    if (!opened) return
+    let gone = false
+    workOf(askKey).then(
+      ({ items }) => {
+        if (gone) return
+        const failed = new Set(items.flatMap(({ data: d }) => (d.type === 'function_call_output' && d.output.startsWith('Error:') ? [d.call_id] : [])))
+        setSteps(items.flatMap(({ data: d }) => (d.type === 'function_call' ? (d.name === 'message_bot' && !failed.has(d.call_id) ? [] : [describe(d)]) : d.type === 'web_search_call' ? ['Search the web'] : [])))
+        setError('')
+      },
+      (e) => gone || setError((e as Error).message),
+    )
+    return () => {
+      gone = true
+    }
+  }, [askKey, opened, live, upTo])
+  const none = live ? 'Nothing yet.' : upTo ? `${name} answered without using any tools.` : `${name} used no tools.`
+  return (
+    <Pressable accessibilityRole="button" accessibilityState={{ expanded: opened }} onPress={() => setOpened(!opened)}>
+      <Text style={[styles.step, { color: theme.muted }]} numberOfLines={1}>
+        · What {name} did{steps?.length ? ` · ${steps.length} ${steps.length === 1 ? 'step' : 'steps'}` : ''} <Text style={{ color: theme.faint }}>{opened ? '⌃' : '⌄'}</Text>
+      </Text>
+      {opened && (error || !steps?.length) && <Text style={[styles.step, styles.inner, { color: theme.faint, borderLeftColor: theme.border }]}>{error || (steps ? none : 'Loading…')}</Text>}
+      {opened && !error && steps?.map((text, i) => <Text key={i} style={[styles.step, styles.inner, { color: theme.muted, borderLeftColor: theme.border }]} numberOfLines={2}>{text}</Text>)}
+    </Pressable>
   )
 }
 
@@ -478,6 +584,7 @@ function Shown({ row }: { row: Row & { kind: 'shown' } }) {
 const Line = memo(function Line({ row, theme, scale }: { row: Row; theme: Theme; scale: number }) {
   if (row.kind === 'user') return <Said row={row as Row & { kind: 'user' }} theme={theme} scale={scale} />
   if (row.kind === 'between') return <Between row={row} theme={theme} scale={scale} />
+  if (row.kind === 'ask') return <AskCard row={row} theme={theme} scale={scale} />
   if (row.kind === 'bot') {
     return (
       <View style={styles.bot}>
@@ -583,7 +690,8 @@ export default function Chat() {
   // Opened for one message (the other end of a message between bots): it is brought into view once it is there.
   const sought = useRef(item)
   useEffect(() => {
-    const at = sought.current ? shown.findIndex((row) => row.key === sought.current) : -1
+    // A question drawn with its answer is found by either of them.
+    const at = sought.current ? shown.findIndex((row) => row.key === sought.current || (row.kind === 'ask' && [row.ask.at, row.ask.question?.id].some((id) => String(id) === sought.current))) : -1
     if (at < 0) return
     sought.current = undefined
     // After the list has laid itself out at its end.
@@ -882,6 +990,12 @@ const styles = StyleSheet.create({
   working: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8 },
   between: { maxWidth: '86%', marginVertical: 6, paddingHorizontal: 14, paddingTop: 8, paddingBottom: 10, borderWidth: StyleSheet.hairlineWidth, borderRadius: 16 },
   betweenWords: { gap: 3 },
+  ownWords: { marginTop: 10, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, gap: 2 },
+  ask: { marginVertical: 6, paddingLeft: 12, borderLeftWidth: 2, gap: 6 },
+  askHead: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 30 },
+  askSpin: { transform: [{ scale: 0.7 }], marginHorizontal: -4 },
+  withWords: { alignSelf: 'flex-start', height: 20, paddingHorizontal: 8, borderRadius: 10, justifyContent: 'center' },
+  askFoot: { flexDirection: 'row', marginTop: -4 },
   eyebrow: { fontSize: 11, fontWeight: '600', letterSpacing: 0.5, textTransform: 'uppercase' },
   waiting: { marginTop: 8, padding: 10, gap: 6, borderWidth: StyleSheet.hairlineWidth, borderStyle: 'dashed', borderRadius: 16 },
   waitingHead: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 2, paddingBottom: 2 },
