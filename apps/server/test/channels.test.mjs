@@ -314,9 +314,9 @@ test('a bot posts and shares copies of its files only in channels it is in, and 
   fs.writeFileSync(path.join(workspace, 'door-zh.txt'), Buffer.from('门禁密码：482190', 'utf16le'))
   fs.writeFileSync(path.join(workspace, 'door-zh-be.txt'), Buffer.from('门禁密码：482190', 'utf16le').swap16())
   for (const file of ['door-zh.txt', 'door-zh-be.txt']) assert.match(output(await say(family, `!tool channel_post ${JSON.stringify({ channel: 'familia', files: [{ path: `files/${file}` }] })}`)), /holds one of your secrets/, file)
-  // And after a byte that puts the text at an odd place, in either byte order.
-  fs.writeFileSync(path.join(workspace, 'door-odd.txt'), Buffer.concat([Buffer.from([0x41]), Buffer.from('the door code is 482190', 'utf16le')]))
-  fs.writeFileSync(path.join(workspace, 'door-odd-be.txt'), Buffer.concat([Buffer.from([0x41]), Buffer.from('the door code is 482190', 'utf16le').swap16()]))
+  // And right after a byte that puts it at an odd place, with nothing after it, in either byte order.
+  fs.writeFileSync(path.join(workspace, 'door-odd.txt'), Buffer.concat([Buffer.from([0x41]), Buffer.from('482190', 'utf16le')]))
+  fs.writeFileSync(path.join(workspace, 'door-odd-be.txt'), Buffer.concat([Buffer.from([0x41]), Buffer.from('482190', 'utf16le').swap16()]))
   for (const file of ['door-odd.txt', 'door-odd-be.txt']) assert.match(output(await say(family, `!tool channel_post ${JSON.stringify({ channel: 'familia', files: [{ path: `files/${file}` }] })}`)), /holds one of your secrets/, file)
   // Bytes of an odd length that start like UTF-16 written the other way round are only bytes.
   fs.writeFileSync(path.join(workspace, 'odd.bin'), Buffer.from([0xfe, 1, 2, 3, 4]))
@@ -410,6 +410,9 @@ test('archived for everyone, read-only, and brought back; leaving takes your bot
   assert.ok((await messages(juan)).length > 30, 'everything in it is still there to read')
   // Nothing about it changes while it is archived; brought back, what it is for can be changed in the same go.
   assert.equal((await juan.call('PATCH', '/api/channels/familia', { purpose: 'Done' })).status, 409)
+  // A request that cannot go through changes nothing: it is not brought back either.
+  assert.equal((await juan.call('PATCH', '/api/channels/familia', { archived: false, purpose: { toString: null } })).status, 400)
+  assert.ok((await channelOf(juan)).archivedAt, 'still archived')
   const back = await juan.api('PATCH', '/api/channels/familia', { archived: false, purpose: 'The house, the week and the trip' })
   assert.deepEqual([back.archivedAt ?? null, back.purpose], [null, 'The house, the week and the trip'])
   await juan.api('POST', '/api/channels/familia/messages', { text: 'back again' })

@@ -232,13 +232,16 @@ export default function ChannelScreen() {
   }
   const uploading = going.some((g) => !g.file && !g.error)
   const files = going.flatMap((g) => (g.file ? [g.file] : []))
+  // The composer as it is now, for a send that failed to know whether anything new was written meanwhile.
+  const composer = useRef({ text, mentions, going })
+  composer.current = { text, mentions, going }
 
   const send = async () => {
     const message = text.trim()
     if ((!message && !files.length) || uploading || !connected) return
     setSending(true)
     setError('')
-    // Taken out of the composer at once, so whatever is typed while it goes stays; put back only if it fails and nothing new was written.
+    // Taken out of the composer at once, so whatever is typed while it goes stays; put back whole only if it fails and nothing new was written.
     const naming = keptMentions(channel, message, mentions, people)
     const wasGoing = going
     setText('')
@@ -249,9 +252,12 @@ export default function ChannelScreen() {
       void list.current?.scrollToEnd({ animated: true })
     } catch (e) {
       setError((e as Error).message)
-      setText((now) => (now ? now : text))
-      setMentions((now) => (now.length ? now : naming))
-      setGoing((now) => (now.length ? now : wasGoing))
+      const now = composer.current
+      if (!now.text && !now.mentions.length && !now.going.length) {
+        setText(text)
+        setMentions(naming)
+        setGoing(wasGoing)
+      }
     }
     setSending(false)
   }
