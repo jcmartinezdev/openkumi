@@ -632,10 +632,13 @@ export function inFile(botId: string, name: string, data: Buffer): boolean {
   if (!values.length) return false
   const all = taker(values)
   if (all(name) !== name) return true
-  // Read as UTF-16 both ways round, always: a value only turns up there written as text, so the whole check holds. Read as
-  // UTF-8, bytes that are not text (zeros in them) count only a value of eight characters or more, which they hold by chance less.
-  const even = data.subarray(0, data.length & ~1)
-  for (const text of [even.toString('utf16le'), Buffer.from(even).swap16().toString('utf16le')]) if (all(text) !== text) return true
+  // Read as UTF-16 both ways round, always, and from the second byte as well as the first (text after an odd number of bytes):
+  // a value only turns up there written as text, so the whole check holds. Read as UTF-8, bytes that are not text (zeros in
+  // them) count only a value of eight characters or more, which they hold by chance less.
+  for (const from of [data, data.subarray(1)]) {
+    const even = from.subarray(0, from.length & ~1)
+    for (const text of [even.toString('utf16le'), Buffer.from(even).swap16().toString('utf16le')]) if (all(text) !== text) return true
+  }
   const binary = data.subarray(0, 8000).includes(0)
   const utf8 = data.toString('utf8')
   if ((binary ? taker(values.filter((v) => v.value.length >= 8)) : all)(utf8) !== utf8) return true

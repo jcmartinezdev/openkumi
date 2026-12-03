@@ -88,15 +88,20 @@ export function people(): Person[] {
   return said.map(({ name, port, display }) => ({ name, port, ...(typeof display === 'string' && display.trim() ? { display: cleanDisplay(display) } : {}) }))
 }
 
+/** The list of people is being changed by another server or command: tried again in a moment, it goes. */
+export class PeopleBusy extends Error {}
+
 /**
  * Runs a change to the list of people under a lock every server and command here takes, so two
  * changes made at once (a name chosen to be shown by, someone renamed) never undo each other. A
- * lock older than two minutes was left by one that stopped part-way, and is taken over.
+ * lock older than two minutes was left by one that stopped part-way, and is taken over. It waits
+ * for the lock at most `wait` ms: a server answering an app waits only briefly, since nothing else
+ * it does goes on meanwhile.
  */
-export function changingPeople<T>(fn: () => T): T {
+export function changingPeople<T>(fn: () => T, { wait = 15_000 } = {}): T {
   const lock = `${PEOPLE}.lock`
   const token = `${process.pid} ${crypto.randomBytes(8).toString('hex')}\n`
-  const deadline = Date.now() + 15_000
+  const deadline = Date.now() + wait
   fs.mkdirSync(BASE, { recursive: true })
   for (;;) {
     try {
@@ -109,7 +114,7 @@ export function changingPeople<T>(fn: () => T): T {
       } catch {
         // Gone already.
       }
-      if (Date.now() > deadline) throw new Error('The list of people here is being changed. Try again in a moment.')
+      if (Date.now() > deadline) throw new PeopleBusy('The list of people here is being changed. Try again in a moment.')
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25)
     }
   }
@@ -331,7 +336,7 @@ export function setDisplay(given: string): PersonCard[] {
     if (display) me.display = display
     else delete me.display
     savePeople(list)
-  })
+  }, { wait: 200 })
   return peopleCards()
 }
 /**

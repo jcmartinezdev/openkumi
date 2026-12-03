@@ -58,12 +58,17 @@ const SCHEMA = `
   CREATE TABLE IF NOT EXISTS reads (person TEXT PRIMARY KEY, read_to INTEGER NOT NULL);
 `
 
-/** What this server holds of a channel: its connection, the database's change counter when it last looked, the last message it passed on, and what it last told the apps. */
+/**
+ * What this server holds of a channel: its connection, the database's change counter when it last
+ * looked, the last message it passed on, what it last told the apps, and whether it has looked at it
+ * for them at all (one opened to answer a request is looked at with the next look, so that every app is told).
+ */
 interface Held {
   db: DatabaseSync
   version: number
   seen: number
   listed: string
+  looked: boolean
 }
 const held = new Map<string, Held>()
 
@@ -134,7 +139,7 @@ function hold(id: string): Held | null {
   let db: DatabaseSync | undefined
   try {
     db = connect(id)
-    const h: Held = { db, version: versionOf(db), seen: newest(db), listed: '' }
+    const h: Held = { db, version: versionOf(db), seen: newest(db), listed: '', looked: false }
     held.set(id, h)
     unreadable.delete(id)
     return h
@@ -316,6 +321,7 @@ export function messagesOf(id: string, { before, after, limit = PAGE }: { before
  */
 function refresh(id: string, h: Held, { quiet = false } = {}) {
   h.version = versionOf(h.db)
+  h.looked = true
   const summary = summaryOf(id, h)
   if (summary?.me === 'joined') {
     for (let rows: any[]; (rows = h.db.prepare('SELECT * FROM messages WHERE id > ? ORDER BY id LIMIT 500').all(h.seen) as any[]).length; ) {
@@ -353,11 +359,10 @@ function look() {
   }
   const now = new Set(folders())
   for (const id of now) {
-    const known = held.has(id)
     const h = hold(id)
     if (!h) continue
     try {
-      if (!known || versionOf(h.db) !== h.version) refresh(id, h)
+      if (!h.looked || versionOf(h.db) !== h.version) refresh(id, h)
     } catch (e) {
       console.error(`Could not read channel ${id}:`, (e as Error).message)
     }
@@ -483,7 +488,7 @@ export function createChannel(given: { name?: unknown; purpose?: unknown; invite
       for (const bot of ownBots) db.prepare('INSERT INTO bots (owner, bot_id, card, added_at) VALUES (?, ?, ?, ?)').run(PERSON, bot.id, cardOf(bot), now)
     })
     fs.mkdirSync(filesDir(id), { recursive: true })
-    h = { db, version: versionOf(db), seen: 0, listed: '' }
+    h = { db, version: versionOf(db), seen: 0, listed: '', looked: false }
     held.set(id, h)
   } catch (e) {
     fs.rmSync(folderOf(id), { recursive: true, force: true })
@@ -499,7 +504,13 @@ export function invite(id: string, person: string): Channel {
   if (!onComputer(person)) refuse(400, `${person} has no bots on this computer, so they cannot be invited.`)
   const there = channel.people.find((p) => p.person === person)
   if (there?.state === 'joined' || there?.state === 'invited') return channel
-  h.db.prepare('INSERT INTO people (person, state, invited_by, at) VALUES (?, ?, ?, ?) ON CONFLICT (person) DO UPDATE SET state = excluded.state, invited_by = excluded.invited_by, at = excluded.at').run(person, 'invited', PERSON, Date.now())
+  // Checked again under the write lock: archived, left, or joined or asked by someone else meanwhile, it changes nothing.
+  inOne(h.db, () => {
+    mayWrite(h.db, { kind: 'person', person: PERSON })
+    h.db
+      .prepare("INSERT INTO people (person, state, invited_by, at) VALUES (?, ?, ?, ?) ON CONFLICT (person) DO UPDATE SET state = excluded.state, invited_by = excluded.invited_by, at = excluded.at WHERE people.state IN ('left', 'declined')")
+      .run(person, 'invited', PERSON, Date.now())
+  })
   changed(id, h)
   return getChannel(id)
 }
@@ -543,7 +554,11 @@ export function setArchived(id: string, archived: boolean): Channel {
 /** Says what a channel is for. */
 export function setPurpose(id: string, given: unknown): Channel {
   const { h } = open(id)
-  h.db.prepare('INSERT INTO about (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run('purpose', cleanText(given, MAX_PURPOSE).replace(/\n/g, ' '))
+  const purpose = cleanText(given, MAX_PURPOSE).replace(/\n/g, ' ')
+  inOne(h.db, () => {
+    mayWrite(h.db, { kind: 'person', person: PERSON })
+    h.db.prepare('INSERT INTO about (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run('purpose', purpose)
+  })
   changed(id, h)
   return getChannel(id)
 }
@@ -561,7 +576,10 @@ export function markSeen(id: string, upTo: number) {
 /** Adds a bot of this server's person to a channel. Only its owner can; a bot that left can come back. */
 export function addBot(id: string, bot: Bot): Channel {
   const { h } = open(id)
-  h.db.prepare('INSERT INTO bots (owner, bot_id, card, added_at, removed_at) VALUES (?, ?, ?, ?, NULL) ON CONFLICT (owner, bot_id) DO UPDATE SET card = excluded.card, added_at = CASE WHEN removed_at IS NULL THEN added_at ELSE excluded.added_at END, removed_at = NULL').run(PERSON, bot.id, cardOf(bot), Date.now())
+  inOne(h.db, () => {
+    mayWrite(h.db, { kind: 'person', person: PERSON })
+    h.db.prepare('INSERT INTO bots (owner, bot_id, card, added_at, removed_at) VALUES (?, ?, ?, ?, NULL) ON CONFLICT (owner, bot_id) DO UPDATE SET card = excluded.card, added_at = CASE WHEN removed_at IS NULL THEN added_at ELSE excluded.added_at END, removed_at = NULL').run(PERSON, bot.id, cardOf(bot), Date.now())
+  })
   changed(id, h)
   return getChannel(id)
 }
@@ -671,7 +689,7 @@ function cleanFiles(id: string, given: unknown): ChannelFile[] {
  * before the lock was taken may have changed since, on another server.
  */
 function mayWrite(db: DatabaseSync, author: ChannelAuthor) {
-  if (db.prepare("SELECT 1 FROM about WHERE key = 'archived_at'").get()) refuse(409, 'The channel was archived, so nothing new can be posted or shared there. Unarchive it first.')
+  if (db.prepare("SELECT 1 FROM about WHERE key = 'archived_at'").get()) refuse(409, 'The channel was archived, so nothing new can be posted, shared or changed there. Unarchive it first.')
   const person = author.kind === 'person' ? author.person : author.owner
   const state = (db.prepare('SELECT state FROM people WHERE person = ?').get(person) as { state: string } | undefined)?.state
   if (state !== 'joined') refuse(404, 'No such channel')

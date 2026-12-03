@@ -98,6 +98,15 @@ test('people choose the name they are shown by, and everyone here hears of it', 
   // Ana's server finds out from the list of people, which it looks at every second.
   await until(async () => (await ana.api('GET', '/api/state')).people.find((p) => p.name === 'juan')?.display === 'Juan')
   assert.equal(JSON.parse(fs.readFileSync(path.join(home, 'people.json'), 'utf8')).find((p) => p.name === 'juan').display, 'Juan')
+  // While another server or command changes the list, the app is told to try again, at once: the server does not stand still waiting.
+  const lock = path.join(home, 'people.json.lock')
+  fs.writeFileSync(lock, 'someone else\n')
+  const started = Date.now()
+  const busy = await juan.call('PATCH', '/api/people/me', { display: 'Juanito' })
+  fs.rmSync(lock)
+  assert.equal(busy.status, 503)
+  assert.ok(Date.now() - started < 3000, 'answered without waiting long')
+  assert.equal(JSON.parse(fs.readFileSync(path.join(home, 'people.json'), 'utf8')).find((p) => p.name === 'juan').display, 'Juan')
 })
 
 test('a channel is made, its invitation reaches the other person, and they join', async () => {
@@ -127,6 +136,9 @@ test('a channel is made, its invitation reaches the other person, and they join'
   assert.equal(joined.me, 'joined')
   assert.deepEqual((await messages(ana)).map((m) => m.text), ['Welcome!'], 'joining shows her everything posted so far')
   await until(async () => (await channelOf(juan)).people.find((p) => p.person === 'ana').state === 'joined')
+  // Asked again once she is in, nothing changes: she stays in.
+  await juan.api('POST', '/api/channels/familia/invite', { person: 'ana' })
+  assert.equal((await channelOf(ana)).me, 'joined')
 
   // One that is declined is no longer listed for her.
   await juan.api('POST', '/api/channels/familia-2/invite', { person: 'ana' })
@@ -302,6 +314,10 @@ test('a bot posts and shares copies of its files only in channels it is in, and 
   fs.writeFileSync(path.join(workspace, 'door-zh.txt'), Buffer.from('门禁密码：482190', 'utf16le'))
   fs.writeFileSync(path.join(workspace, 'door-zh-be.txt'), Buffer.from('门禁密码：482190', 'utf16le').swap16())
   for (const file of ['door-zh.txt', 'door-zh-be.txt']) assert.match(output(await say(family, `!tool channel_post ${JSON.stringify({ channel: 'familia', files: [{ path: `files/${file}` }] })}`)), /holds one of your secrets/, file)
+  // And after a byte that puts the text at an odd place, in either byte order.
+  fs.writeFileSync(path.join(workspace, 'door-odd.txt'), Buffer.concat([Buffer.from([0x41]), Buffer.from('the door code is 482190', 'utf16le')]))
+  fs.writeFileSync(path.join(workspace, 'door-odd-be.txt'), Buffer.concat([Buffer.from([0x41]), Buffer.from('the door code is 482190', 'utf16le').swap16()]))
+  for (const file of ['door-odd.txt', 'door-odd-be.txt']) assert.match(output(await say(family, `!tool channel_post ${JSON.stringify({ channel: 'familia', files: [{ path: `files/${file}` }] })}`)), /holds one of your secrets/, file)
   // Bytes of an odd length that start like UTF-16 written the other way round are only bytes.
   fs.writeFileSync(path.join(workspace, 'odd.bin'), Buffer.from([0xfe, 1, 2, 3, 4]))
   assert.match(output(await say(family, `!tool channel_post ${JSON.stringify({ channel: 'familia', text: 'odd', files: [{ path: 'files/odd.bin' }] })}`)), /Posted in #familia/)
@@ -392,7 +408,10 @@ test('archived for everyone, read-only, and brought back; leaving takes your bot
   assert.equal(archived.archivedBy, 'ana')
   assert.equal((await juan.call('POST', '/api/channels/familia/messages', { text: 'late' })).status, 409)
   assert.ok((await messages(juan)).length > 30, 'everything in it is still there to read')
-  await juan.api('PATCH', '/api/channels/familia', { archived: false })
+  // Nothing about it changes while it is archived; brought back, what it is for can be changed in the same go.
+  assert.equal((await juan.call('PATCH', '/api/channels/familia', { purpose: 'Done' })).status, 409)
+  const back = await juan.api('PATCH', '/api/channels/familia', { archived: false, purpose: 'The house, the week and the trip' })
+  assert.deepEqual([back.archivedAt ?? null, back.purpose], [null, 'The house, the week and the trip'])
   await juan.api('POST', '/api/channels/familia/messages', { text: 'back again' })
 
   await juan.api('POST', '/api/channels/familia/leave')

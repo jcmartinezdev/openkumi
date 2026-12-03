@@ -238,14 +238,20 @@ export default function ChannelScreen() {
     if ((!message && !files.length) || uploading || !connected) return
     setSending(true)
     setError('')
+    // Taken out of the composer at once, so whatever is typed while it goes stays; put back only if it fails and nothing new was written.
+    const naming = keptMentions(channel, message, mentions, people)
+    const wasGoing = going
+    setText('')
+    setMentions([])
+    setGoing([])
     try {
-      await post(channel.id, { text: message, mentions: keptMentions(channel, message, mentions, people), files })
-      setText('')
-      setMentions([])
-      setGoing([])
+      await post(channel.id, { text: message, mentions: naming, files })
       void list.current?.scrollToEnd({ animated: true })
     } catch (e) {
       setError((e as Error).message)
+      setText((now) => (now ? now : text))
+      setMentions((now) => (now.length ? now : naming))
+      setGoing((now) => (now.length ? now : wasGoing))
     }
     setSending(false)
   }

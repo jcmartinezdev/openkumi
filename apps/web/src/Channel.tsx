@@ -313,6 +313,7 @@ function Composer({ channel, me, people, setError }: { channel: Channel; me: str
     const words = value.trim()
     if ((!words && !ready.length) || uploading || !connected) return
     const naming = keptMentions(channel, words, mentions, people)
+    const wasSharing = sharing
     setText('')
     setMentions([])
     setSharing([])
@@ -321,8 +322,10 @@ function Composer({ channel, me, people, setError }: { channel: Channel; me: str
       setError('')
     } catch (e: any) {
       setError(e.message)
-      setText(value)
-      setMentions(naming)
+      // Put back only if nothing new was written meanwhile.
+      if (!drafts.get(channel.id)?.text) setText(value)
+      setMentions((now) => (now.length ? now : naming))
+      setSharing((now) => (now.length ? now : wasSharing))
     }
   }
 

@@ -13,7 +13,7 @@ import { checkWaiting, isMedia, isPicture, kept, stage, typeOf, unstage } from '
 import { announce, createBot, deleteBot, findBot, getBot, listBots, pickLook, updateBot } from './bots.ts'
 import { moveBot } from './move.ts'
 import { type Frame, browserFor, browserStates, isWebPage, letGo, stopBrowser } from './browser.ts'
-import { FIRST, FROM_REPOSITORY, HOME, HOME_LABEL, LAN, PERSON, PORT, ROOT, accessToken, botDir, emit, onEvent, people, peopleCards, readSecrets, serverId, setDisplay, shown, writeSecret } from './config.ts'
+import { FIRST, FROM_REPOSITORY, HOME, HOME_LABEL, LAN, PERSON, PORT, PeopleBusy, ROOT, accessToken, botDir, emit, onEvent, people, peopleCards, readSecrets, serverId, setDisplay, shown, writeSecret } from './config.ts'
 import { beginPairing, computerWith, finishPairing, listComputers, newPairingCode, proveTo, removeComputer } from './clients.ts'
 import * as mcp from './mcp.ts'
 import * as db from './db.ts'
@@ -316,8 +316,10 @@ route('POST', '/api/channels', (_, body) => {
 route('GET', '/api/channels/:id', ([id]) => channels.getChannel(id))
 // Archiving makes it read-only for everyone, and keeps everything; `archived: false` brings it back.
 route('PATCH', '/api/channels/:id', ([id], body) => {
-  if (typeof body.archived === 'boolean') channels.setArchived(id, body.archived)
+  // Brought back first, so that what it is for can be changed with it; archived last, after what it is for is changed.
+  if (body.archived === false) channels.setArchived(id, false)
   if (body.purpose !== undefined) channels.setPurpose(id, body.purpose)
+  if (body.archived === true) channels.setArchived(id, true)
   return channels.getChannel(id)
 })
 route('POST', '/api/channels/:id/join', ([id]) => channels.answerInvitation(id, true))
@@ -361,7 +363,13 @@ route('POST', '/api/channels/:id/files', async ([id], _, { url, req }) => channe
 route('GET', '/api/people', () => peopleCards())
 // The name this server's person is shown by. Empty goes back to their name.
 route('PATCH', '/api/people/me', (_, body) => {
-  const list = setDisplay(String(body.display ?? ''))
+  let list: ReturnType<typeof setDisplay>
+  try {
+    list = setDisplay(String(body.display ?? ''))
+  } catch (e) {
+    if (e instanceof PeopleBusy) throw new HttpError(503, e.message)
+    throw e
+  }
   emit({ type: 'people', people: list })
   return list
 })
