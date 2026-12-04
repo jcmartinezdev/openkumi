@@ -15,6 +15,12 @@ export const isoDay = (date: Date) => date.toISOString().slice(0, 10)
 
 /** Whether a section has an article yet. Asking for the articles of one that has none is answered with a warning on every page. */
 const any = (section: string) => fs.existsSync(`content/${section}`) && fs.readdirSync(`content/${section}`, { withFileTypes: true }).some((entry) => entry.isDirectory())
+/** A folder's name is its article's address, so it is small letters, digits and dashes, and nothing an address or a sitemap would have to escape. */
+function named<T extends { id: string }>(section: string, all: T[]): T[] {
+  const odd = all.filter((entry) => !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(entry.id)).map((entry) => entry.id)
+  if (odd.length) throw new Error(`content/${section}: a folder's name is its address, in small letters, digits and dashes. Not so: ${odd.join(', ')}.`)
+  return all
+}
 /** Reads a section once for the whole build, however many pages ask. */
 function once<T>(read: () => Promise<T>): () => Promise<T> {
   let reading: Promise<T> | undefined
@@ -24,11 +30,13 @@ function once<T>(read: () => Promise<T>): () => Promise<T> {
 /** Every release, newest first. A file that does not agree with itself stops the build here. */
 export const releases = once(async (): Promise<Release[]> => {
   if (!any('changelog')) return []
-  const all = await getCollection('changelog')
+  const all = named('changelog', await getCollection('changelog'))
   for (const release of all) {
     const { version, features } = release.data
     if (release.id !== releaseSlug(version)) throw new Error(`content/changelog/${release.id} says it is version ${version}: its folder should be called ${releaseSlug(version)}.`)
     const [written, listed] = [featureIds(release.body ?? ''), features.map((feature) => feature.id)]
+    const twice = listed.filter((id, index) => listed.indexOf(id) !== index)
+    if (twice.length) throw new Error(`content/changelog/${release.id}: "features" lists ${[...new Set(twice)].join(', ')} more than once. Each feature has an id of its own.`)
     if (written.join() !== listed.join()) {
       throw new Error(`content/changelog/${release.id}: "features" at the top lists [${listed.join(', ')}], and the text has ::::feature blocks for [${written.join(', ')}]. They have to be the same, in the same order.`)
     }
@@ -47,7 +55,7 @@ export const GUIDE_TYPES = { start: 'Getting started', setup: 'Setting up', auto
 /** Every guide, newest first. One that names a superpower the app does not have stops the build. */
 export const guides = once(async (): Promise<Guide[]> => {
   if (!any('guides')) return []
-  const all = await getCollection('guides')
+  const all = named('guides', await getCollection('guides'))
   for (const guide of all) {
     const unknown = guide.data.superpowers.filter((id) => !superpowers.some((power) => power.id === id))
     if (unknown.length) throw new Error(`content/guides/${guide.id}: the app has no superpower called ${unknown.join(', ')}.`)
@@ -61,7 +69,7 @@ const CHECK_EVERY_DAYS = 90
 /** Every comparison, the ones with one other app first. */
 export const comparisons = once(async (): Promise<Comparison[]> => {
   if (!any('compare')) return []
-  const all = await getCollection('compare')
+  const all = named('compare', await getCollection('compare'))
   const topics = new Set((await getCollection('facts')).map((fact) => fact.id))
   for (const page of all) {
     if (page.data.kind === 'vs' && !page.data.rival) throw new Error(`content/compare/${page.id} is a "vs" page and names no rival.`)

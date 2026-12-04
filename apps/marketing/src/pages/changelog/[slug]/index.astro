@@ -21,6 +21,8 @@ export async function getStaticPaths() {
   return all.map((release, index) => ({ params: { slug: release.id }, props: { release, newer: all[index - 1], older: all[index + 1] } }))
 }
 
+/** The release with nothing before it. The oldest one written up is not always that one. */
+const FIRST_RELEASE = '0.0.1'
 const { release, newer, older } = Astro.props as { release: Release; newer?: Release; older?: Release }
 const { data } = release
 const { Content, headings } = await render(release)
@@ -107,8 +109,10 @@ const publisher = { '@type': 'Organization', name: SITE_NAME, url: Astro.site, l
             {
               older ? (
                 <a href={`/changelog/${older.id}`}><small>← Before this · {older.data.version}</small><b>{older.data.title}</b></a>
-              ) : (
+              ) : data.version === FIRST_RELEASE ? (
                 <span class="none"><small>Before this</small><b>This was the first release</b></span>
+              ) : (
+                <a href={`${GITHUB_URL}/releases`}><small>← Before this</small><b>Earlier releases, on GitHub ↗</b></a>
               )
             }
             {

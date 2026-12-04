@@ -10,6 +10,7 @@ import Byline from '../../../components/Byline.astro'
 import Icon from '../../../components/Icon.astro'
 import Mascot from '../../../components/Mascot.astro'
 import ReadOn from '../../../components/ReadOn.astro'
+import Zoom from '../../../components/Zoom.astro'
 import { changed, comparisons, inline, plain, type Comparison } from '../../../lib/articles'
 import { host, rows } from '../../../lib/compare-text'
 import { longDate } from '../../../lib/release-text'
@@ -151,6 +152,7 @@ const publisher = { '@type': 'Organization', name: SITE_NAME, url: Astro.site, l
     </div>
   </article>
   <ReadOn />
+  <Zoom />
 </Layout>
 
 <style>

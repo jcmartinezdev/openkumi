@@ -253,7 +253,12 @@ const mac = DOWNLOADS[0].files[0].href
           list.open = true
         })
         list.addEventListener('pointerleave', () => {
-          if (hovers.matches) leaving = setTimeout(() => (list.open = false), 180)
+          // Not while the keyboard is on one of its links: whoever tabs through it keeps it.
+          if (hovers.matches) leaving = setTimeout(() => list.matches(':focus-within') || (list.open = false), 180)
+        })
+        list.addEventListener('focusout', (event) => {
+          // Left with the keyboard, for something outside it: it closes then.
+          if (hovers.matches && event.relatedTarget && !list.contains(event.relatedTarget) && !list.matches(':hover')) list.open = false
         })
         list.querySelector('summary').addEventListener('click', (event) => {
           // `detail` is 0 for the keyboard, which opens and closes it as ever.

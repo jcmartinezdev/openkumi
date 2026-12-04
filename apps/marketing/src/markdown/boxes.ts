@@ -137,7 +137,9 @@ export const boxes: MdastPluginDefinition = {
 
   // "(#121)" is the pull request that made it.
   text(node, ctx) {
-    if (!/#\d+\b/.test(node.value) || ctx.parent(node)?.type === 'link') return
+    if (!/#\d+\b/.test(node.value)) return
+    // Not in what is a link already, however far up: `[see #122](…)`, `[**#122**][pr]`.
+    for (let above: { type: string } | undefined = ctx.parent(node); above; above = ctx.parent(above as Parameters<typeof ctx.parent>[0])) if (above.type === 'link' || above.type === 'linkReference') return
     const parts = node.value.split(/(#\d+\b)/)
     ctx.replaceNode(
       node,

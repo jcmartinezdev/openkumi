@@ -62,8 +62,13 @@ for (const file of pages) {
       wrong.push(`/${file}: its schema.org data is not valid JSON`)
     }
   }
-  for (const [, href] of html.matchAll(/<a\b[^>]*\shref="(\/[^"#?]*)[^"]*"/g)) {
-    const to = href.replace(/\/$/, '') || '/'
+  // A link to this site, however it is written: from the root, with the site's name, or from the page it is on.
+  const from = new URL(`/${file}`.replace(/\/index\.html$/, '').replace(/\.html$/, '') || '/', SITE)
+  for (const [, href] of html.matchAll(/<a\b[^>]*\shref="([^"]*)"/g)) {
+    if (/^(#|mailto:|tel:|data:)/.test(href) || !URL.canParse(href.replace(/&amp;/g, '&'), from)) continue
+    const url = new URL(href.replace(/&amp;/g, '&'), from)
+    if (url.origin !== SITE) continue
+    const to = decodeURIComponent(url.pathname).replace(/\/$/, '') || '/'
     if (!addresses.has(to) && !exists(to)) wrong.push(`/${file} links to ${href}, which is not there`)
   }
 }

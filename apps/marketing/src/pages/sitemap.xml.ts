@@ -17,7 +17,8 @@ export const GET: APIRoute = async ({ site }) => {
     const days = articles.map((article) => isoDay(changed(article)))
     pages.push({ at, day: days.toSorted().at(-1) }, ...articles.map((article, index) => ({ at: `${at}/${article.id}`, day: days[index] })))
   }
-  const urls = pages.map(({ at, day }) => `<url><loc>${new URL(at, site)}</loc>${day ? `<lastmod>${day}</lastmod>` : ''}</url>`)
+  const xml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;')
+  const urls = pages.map(({ at, day }) => `<url><loc>${xml(new URL(at, site).href)}</loc>${day ? `<lastmod>${day}</lastmod>` : ''}</url>`)
   return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join('')}</urlset>\n`, {
     headers: { 'Content-Type': 'application/xml' },
   })
