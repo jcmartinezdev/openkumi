@@ -965,7 +965,8 @@ export default function Chat() {
   // brought into view once it is there. One further back than what is held is fetched first, everything back to it.
   const sought = useRef(item)
   const fetchedBack = useRef(false)
-  /** How many times fetching back to it brought nothing in: tried again a few times, then let be. */
+  /** Tries at fetching back to it, counted afresh whenever the oldest message held changes (a page came in). */
+  const tried = useRef({ first: 0, n: 0 })
   const [tries, setTries] = useState(0)
   const latest = useRef(shown)
   latest.current = shown
@@ -975,11 +976,14 @@ export default function Chat() {
     // A question drawn with its answer is found by either of them.
     const isIt = (row: Row) => row.key === key || (row.kind === 'ask' && [row.ask.at, row.ask.question?.id].some((id) => String(id) === key))
     if (!shown.some(isIt)) {
-      if (thread && older && items?.length && !fetchedBack.current && tries < 3 && /^\d+$/.test(key)) {
+      const first = items?.[0]?.id ?? 0
+      if (tried.current.first !== first) tried.current = { first, n: 0 }
+      if (thread && older && items?.length && !fetchedBack.current && tried.current.n < 3 && /^\d+$/.test(key)) {
         fetchedBack.current = true
+        tried.current.n++
         // Nothing put in front (dropped because what was held was replaced meanwhile, or another page was on its
-        // way): tried again in a moment, against what is held then.
-        const again = () => ((fetchedBack.current = false), setTimeout(() => setTries((n) => n + 1), 300))
+        // way): tried again in a moment, against what is held then; a few times, and afresh once a page comes in.
+        const again = () => ((fetchedBack.current = false), setTimeout(() => setTries((n) => n + 1), 500))
         loadOlder(thread.id, Number(key)).then(
           (got) => void (got || again()),
           (e) => (setError(e.message), again()),
