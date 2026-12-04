@@ -10,7 +10,7 @@ import { useVoiceChoices } from '@openkumi/client/calls'
 import { useBotId } from '@openkumi/client/bots'
 import { api, useFiles, useStore, useSuperpowers } from '@openkumi/client/store'
 import { moment, triggerLabel } from '@openkumi/client/automations'
-import { ABOUT_AUTOMATIC, PROACTIVE, aboutProactive, hasProactive, lookNow, lookWords, paceOptions, reviewed, standing, stopFollowing, thingWords, useProactive } from '@openkumi/client/proactive'
+import { ABOUT_AUTOMATIC, PROACTIVE, aboutProactive, hasProactive, lookNow, lookWords, paceOptions, reviewed, standing, stopFollowing, thingWords, useProactive, verdictWords } from '@openkumi/client/proactive'
 import { inShort, summarize } from '@openkumi/client/workspace'
 import { NEW_LOGIN, NEW_SECRET, howLogins, loginsOf, plainSecretsOf, siteName, useSecrets } from '@openkumi/client/secrets'
 import { ProviderIcon, SuperpowerIcon } from '../../../src/icons'
@@ -186,6 +186,14 @@ export default function BotSettings() {
                 )
               })}
               {!proactive.things.length && <Row label="Nothing yet" />}
+            </Section>
+          )}
+          {/* Why the pace is where it is: the updates the last weekly review read, each with how it was taken. */}
+          {bot.proactive.on && !!proactive?.review?.updates.length && (
+            <Section title="Last review" footer={ABOUT_AUTOMATIC(bot.name)}>
+              {proactive.review.updates.map((update) => (
+                <Row key={update.itemId} label={`“${update.text}”`} detail={`${moment(update.at)} · ${verdictWords(update.verdict)}`} />
+              ))}
             </Section>
           )}
           {bot.proactive.on && !!proactive?.looks.length && (

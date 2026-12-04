@@ -516,14 +516,14 @@ function StopFollowing({ mark, theme }: { mark: ProactiveMark; theme: Theme }) {
   const bot = useContext(Whose)
   const [busy, setBusy] = useState(false)
   if (!mark.thing || !bot) return null
-  if (mark.stopped) return <Text style={{ color: theme.faint, fontSize: 13 }}>No longer following</Text>
+  if (mark.stopped) return <Text style={{ color: theme.faint, fontSize: 13 }}>No longer following this</Text>
   const stop = () => {
     setBusy(true)
     stopFollowing(bot.id, mark.thing!).catch((e) => Alert.alert('Not stopped', (e as Error).message)).finally(() => setBusy(false))
   }
   return (
     <Pressable accessibilityRole="button" accessibilityHint="It will not raise this again" disabled={busy} hitSlop={10} style={styles.copy} onPress={stop}>
-      <Text style={{ color: theme.faint, fontSize: 13 }}>Stop following</Text>
+      <Text style={{ color: theme.faint, fontSize: 13 }}>Stop following this</Text>
     </Pressable>
   )
 }

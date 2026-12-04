@@ -358,9 +358,13 @@ function lookAtFrom(written: unknown, now: number): number | null {
  * what a title or id names in the list as it then stands (`find`), and what is about the same
  * messages (`about`): either may be something the owner had it stop following.
  */
-function keep(bot: Bot, said: unknown, shown: Shown, dueNow: Set<string>, now: number): { find: (name: unknown) => db.ThingRow | undefined; about: (ids: number[]) => db.ThingRow | undefined } {
+function keep(bot: Bot, said: unknown, shown: Shown, dueNow: Set<string>, now: number): { find: (name: unknown) => db.ThingRow | undefined; about: (ids: number[]) => db.ThingRow | undefined; stopped: (ids: number[]) => boolean } {
   const open = new Map(db.thingsOf(bot.id).map((row) => [row.id, row]))
   const removed = db.thingsOf(bot.id, 'removed')
+  // Whether messages are all ones that something the owner had it stop following came from: what goes back to
+  // nothing else is that matter again, whatever it is called now.
+  const stoppedIds = new Set(removed.flatMap((row) => keptOf(row).because))
+  const stopped = (ids: number[]) => ids.length > 0 && ids.every((id) => stoppedIds.has(id))
   const called = (rows: Iterable<db.ThingRow>, title: string) => [...rows].find((row) => keptOf(row).title.toLowerCase() === title.toLowerCase())
   const byTitle = (title: string) => called(open.values(), title)
   const touched = new Set<string>()
@@ -388,8 +392,8 @@ function keep(bot: Bot, said: unknown, shown: Shown, dueNow: Set<string>, now: n
       else open.delete(row.id)
       continue
     }
-    // A new one: it needs a name, and something of the owner's to go back to.
-    if (!title || entry.done === true) continue
+    // A new one: it needs a name, and something of the owner's to go back to that is not only what a stopped one came from.
+    if (!title || entry.done === true || stopped(because)) continue
     // One that names no message has to be in the bot's notes: a word of what it is called, at least, stands there.
     const fromNotes = !because.length && (title.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []).some((word) => shown.notes.includes(word))
     if (!because.length && !fromNotes) continue
@@ -422,7 +426,7 @@ function keep(bot: Bot, said: unknown, shown: Shown, dueNow: Set<string>, now: n
     const shares = (row: db.ThingRow) => keptOf(row).because.some((id) => ids.includes(id))
     return [...open.values()].filter(shares).sort((a, b) => (keptOf(b).raisedAt ?? 0) - (keptOf(a).raisedAt ?? 0))[0] ?? removed.find(shares)
   }
-  return { find, about }
+  return { find, about, stopped }
 }
 
 // ---- a look
@@ -534,7 +538,7 @@ async function look(bot: Bot, kind: ProactiveLook['kind'], now = Date.now()): Pr
     return null
   }
 
-  const { find, about } = keep(bot, answer.things, shown, dueNow, now)
+  const { find, about, stopped } = keep(bot, answer.things, shown, dueNow, now)
   const read: Partial<Standing> = { threadId: thread?.id ?? '', upTo: shown.last }
   const say = answer.say && typeof answer.say === 'object' ? answer.say : null
   const text = typeof say?.text === 'string' ? say.text.trim().replace(/\n{3,}/g, '\n\n').slice(0, 800) : ''
@@ -548,10 +552,20 @@ async function look(bot: Bot, kind: ProactiveLook['kind'], now = Date.now()): Pr
   // one, so that the same matter in other words is known as the same matter.
   const thing = find(say.thing) ?? about(cited)
   const kept = thing && keptOf(thing)
-  if (thing?.status === 'removed') return dropped('You had it stop following this.')
+  /** A thing this very look began to keep an eye on: under a new name it may be an old matter. */
+  const fresh = !thing || thing.createdAt === now
+  // Not passed on, and what this look only began to follow for it is let go again.
+  const refused = (why: string) => {
+    if (thing && fresh && thing.status === 'open') db.saveThing({ ...thing, status: 'done', data: { ...thing.data, sameMatter: true }, updatedAt: now })
+    return dropped(why)
+  }
+  if (thing?.status === 'removed' || (fresh && stopped(cited))) return refused('You had it stop following this.')
   if (!cited.length && !(kept && (kept.because.length || kept.fromNotes))) return dropped('It named nothing you said to go by.')
-  if (kept?.raisedAt && now - kept.raisedAt < AGAIN) return dropped('It wrote to you about this less than a day ago.')
   const conversations = db.conversationsOf(bot.id).map((t) => t.id)
+  // The same matter is not raised twice in a day: not the same thing, and nothing that goes back only to messages an
+  // update of the last day already went back to, whatever it is called this time.
+  const lately = new Set(db.proactiveSince(conversations, now - AGAIN).flatMap((item) => (item.data as { proactive?: ProactiveMark }).proactive?.because ?? []))
+  if ((kept?.raisedAt && now - kept.raisedAt < AGAIN) || (cited.length > 0 && cited.every((id) => lately.has(id)))) return refused('It wrote to you about this less than a day ago.')
   if (db.proactiveSince(conversations, dayStart(now)).length >= DAILY) return dropped(`${DAILY} updates were already written today.`)
 
   const conversation = thread ?? agent.conversation(bot.id)
@@ -702,17 +716,19 @@ function tick() {
     void alone(bot.id, async () => {
       if (!db.getProactive(bot.id)) db.setProactive(bot.id, planned(bot, now))
       if (now - standing(bot, now).reviewedAt >= WEEK) await review(bot, now)
-      // Read after the review, which may have moved the pace.
-      const state = planned(bot, now)
-      if (now < state.notBefore || !withinHours(now)) return
-      const timed = db.thingsOf(bot.id).some((row) => (keptOf(row).lookAt ?? Infinity) <= now)
-      const routine = state.routineAt <= now
+      // Read again after the review, which takes a while and may have moved the pace: the bot (deleted, or
+      // switched off, or set to another pace meanwhile), where its looks stand, and the time.
+      const still = getBot(bot.id)
+      if (!still?.proactive?.on) return
+      const at = Date.now()
+      const state = planned(still, at)
+      if (at < state.notBefore || !withinHours(at)) return
+      const timed = db.thingsOf(bot.id).some((row) => (keptOf(row).lookAt ?? Infinity) <= at)
+      const routine = state.routineAt <= at
       if (!timed && !routine) return
       // A routine look that fell due long ago, while the computer was asleep or off, is let go.
-      if (routine && !timed && now - state.routineAt > TOO_LATE) return void db.setProactive(bot.id, { ...state, routineAt: nextRoutine(bot.id, state.plannedFor, now) })
-      // Deleted, or switched off, while its review ran: there is nothing to look for.
-      const still = getBot(bot.id)
-      if (still?.proactive?.on) await look(still, routine ? 'routine' : 'timed', now)
+      if (routine && !timed && at - state.routineAt > TOO_LATE) return void db.setProactive(bot.id, { ...state, routineAt: nextRoutine(bot.id, state.plannedFor, at) })
+      await look(still, routine ? 'routine' : 'timed', at)
     }).catch((e) => failed(e, 'background'))
   }
   timer = setTimeout(tick, MINUTE / 2)

@@ -188,6 +188,12 @@ test('a look that finds something writes it into the conversation as the bot’s
     assert.equal(reworded.lastLook.outcome, 'dropped')
     assert.match(reworded.lastLook.why, /less than a day ago/)
     assert.equal(reworded.things.length, 1)
+    // Nor under another name: what the look began to follow for it is let go again.
+    await say(`!proactive ${JSON.stringify({ things: [{ title: 'Billing Acme', because: [promise.id] }], say: { text: 'Billing Acme: is it done?', because: [promise.id], thing: 'Billing Acme' } })}`)
+    const renamed = await look()
+    assert.equal(renamed.lastLook.outcome, 'dropped')
+    assert.match(renamed.lastLook.why, /less than a day ago/)
+    assert.deepEqual(renamed.things.map((t) => t.title), ['Acme invoice'])
 
     // The owner has it stop following the invoice: the list lets go of it, and the update says so.
     await api('DELETE', `/api/bots/${bot.id}/proactive/things/${state.things[0].id}`)
@@ -199,6 +205,7 @@ test('a look that finds something writes it into the conversation as the bot’s
     for (const again of [
       { things: [{ title: 'Acme invoice', because: [promise.id] }], say: { text: 'About that invoice once more.', because: [promise.id], thing: 'Acme invoice' } },
       { things: [], say: { text: 'About that invoice, unnamed.', because: [promise.id] } },
+      { things: [{ title: 'Money owed by Acme', because: [promise.id] }], say: { text: 'About that invoice, renamed.', because: [promise.id], thing: 'Money owed by Acme' } },
     ]) {
       await say(`!proactive ${JSON.stringify(again)}`)
       const stopped = await look()
@@ -261,8 +268,11 @@ test('a look may search the web when the bot may, and then names the pages; a da
   await withHome(async (home) => {
     const { api, stop } = await start(home)
     const { bot, say, conversation, look } = await main(api)
-    const asked = await say('Tell me how the Bayern game ends tonight')
-    const script = (n) => ({ search: 'Bayern Dortmund result', things: [{ title: `Game ${n}`, because: [asked.id] }], say: { text: `Update ${n}: Bayern won 2–1.`, because: [asked.id], thing: `Game ${n}`, sources: [{ title: 'kicker.de', url: 'https://kicker.de/x' }, { title: 'bad', url: 'javascript:alert(1)' }] } })
+    // Each update goes back to a message of its own: one message is not gone back to twice in a day.
+    const games = []
+    for (const n of [1, 2, 3, 4, 5]) games.push(await say(`Tell me how game ${n} ends tonight`))
+    const asked = games[0]
+    const script = (n) => ({ search: 'Bayern Dortmund result', things: [{ title: `Game ${n}`, because: [games[n - 1].id] }], say: { text: `Update ${n}: Bayern won 2–1.`, because: [games[n - 1].id], thing: `Game ${n}`, sources: [{ title: 'kicker.de', url: 'https://kicker.de/x' }, { title: 'bad', url: 'javascript:alert(1)' }, { title: 'broken', url: 'https://[' }] } })
     await say(`!proactive ${JSON.stringify(script(1))}`)
     let state = await look()
     assert.equal(state.lastLook.searches, 1)
@@ -378,9 +388,9 @@ test('once a week the updates are read for how they were taken, and an automatic
   await withHome(async (home) => {
     let { api, stop } = await start(home)
     const { bot, say, conversation, look } = await main(api)
-    const asked = await say('Two things to keep in mind: the invoice and the car')
     const updates = []
     for (const [title, text] of [['Invoice', 'Did the invoice go out?'], ['Car', 'Shall I compare the two cars?']]) {
+      const asked = await say(`Keep in mind: the ${title.toLowerCase()}`)
       await say(`!proactive ${JSON.stringify({ things: [{ title, because: [asked.id] }], say: { text, because: [asked.id], thing: title } })}`)
       const state = await look()
       assert.equal(state.lastLook.outcome, 'said')
