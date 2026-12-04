@@ -321,12 +321,15 @@ export function Approvals({ bot, thread, connected, keyboard, onError }: { bot: 
   const whole = !!open?.subject.trim() && !!open.body.trim()
   /**
    * Done, or a swipe down: the change is kept on the card, as the server will read it (a subject on
-   * one line without spaces around it, no space at the end of the text). A mail left without a
-   * subject or text stays open, to be finished or cancelled.
+   * one line without spaces around it, no space at the end of the text); what reads the same as the
+   * card stays exactly as the card has it. A mail left without a subject or text stays open, to be
+   * finished or cancelled.
    */
   const keep = () => {
-    if (!open || !whole) return
-    setChanges((all) => ({ ...all, [open.id]: { subject: open.subject.trim(), body: open.body.trimEnd() } }))
+    if (!open || !whole || card.kind !== 'mail') return
+    const subject = open.subject.trim() === card.subject.trim() ? card.subject : open.subject.trim()
+    const body = open.body.trimEnd() === card.body.trimEnd() ? card.body : open.body.trimEnd()
+    setChanges((all) => ({ ...all, [open.id]: { subject, body } }))
     setEditing(null)
   }
   const undo = () =>
