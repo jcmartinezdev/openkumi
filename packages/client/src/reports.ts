@@ -126,7 +126,7 @@ export function reportPreview(body: string): string {
     if (/^(\|?[\s:|-]+\|?|```.*|[-*_]{3,})$/.test(trimmed)) continue
     const code: string[] = []
     let line = trimmed
-      .replace(/`([^`]*)`/g, (_, words: string) => `\u0000${code.push(words) - 1}\u0000`)
+      .replace(/(`+)(.+?)\1(?!`)/g, (_, marks: string, words: string) => `\u0000${code.push(words) - 1}\u0000`)
       .replace(/^#{1,6}\s+/, '')
       .replace(/^>\s?/, '')
       .replace(/^([-*+]|\d+[.)])\s+/, '')
@@ -136,7 +136,7 @@ export function reportPreview(body: string): string {
       .replace(/(^|[^\w*])[*_]([^*_\n]+)[*_](?=[^\w*]|$)/g, '$1$2')
     // A row of a table: its cells, one after another.
     if (trimmed.startsWith('|')) line = line.replace(/^\|\s*|\s*\|$/g, '').replace(/\s*\|\s*/g, ' · ')
-    line = line.replace(/\u0000(\d+)\u0000/g, (_, i: string) => code[Number(i)]).replace(/\s+/g, ' ').trim()
+    line = line.replace(/\s+/g, ' ').trim().replace(/\u0000(\d+)\u0000/g, (_, i: string) => code[Number(i)])
     if (line) return line
   }
   return ''
