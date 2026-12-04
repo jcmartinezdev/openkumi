@@ -1,5 +1,14 @@
 # Checks every change: the types, then the tests of the server, of what the apps share, and of
 # the desktop app (which is driven for real, with its window kept off the screen).
+#
+# They are split over two computers that run at the same time. Linux, which is quick to get and
+# has four cores, takes the types and the server and shared tests. A Mac, which can take a long
+# while to get, takes only what needs one: building the app (dictation is only built there) and
+# driving it. A pull request that changes nothing the desktop app is made of does not wait for a
+# Mac at all.
+#
+# "Run the tests" is the check the rules on main ask for. It is the last job, and passes only
+# when the others did.
 name: Tests
 
 on:
@@ -15,9 +24,55 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    name: Run the tests
-    # A Mac, as the tests drive the desktop app, and dictation is only built there.
+  changes:
+    name: Does it need the Mac?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      desktop: ${{ steps.files.outputs.desktop }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # The pull request as it would be merged, and what it would be merged into.
+          fetch-depth: 2
+      - id: files
+        name: Does it touch anything the desktop app is made of?
+        run: |
+          # What lands on main is always tested in full.
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            echo "desktop=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # The docs, the website, the iPhone app, the notes in docs/ and the README-like files
+          # at the top: the desktop app is built from none of them. (A file moved out of the app
+          # counts, as --no-renames lists where it was too.)
+          others="$(git diff --name-only --no-renames HEAD^1 HEAD | grep -vE '^(apps/docs/|apps/marketing/|apps/mobile/|docs/)|^[^/]+\.md$' || true)"
+          if [ -n "$others" ]; then
+            echo "desktop=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "desktop=false" >> "$GITHUB_OUTPUT"
+            echo "Only the docs, the website, the iPhone app or notes changed, so the desktop app's tests were not run." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  linux:
+    name: Types, server and shared tests (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run test -w @openkumi/server
+      - run: npm run test -w @openkumi/client
+
+  mac:
+    name: Desktop app tests (Mac)
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
@@ -27,9 +82,32 @@ jobs:
           node-version: 26
           cache: npm
       - run: npm ci
-      - run: npm run typecheck
       - run: npm run build
-      - run: npm test
+      - run: npm run test -w @openkumi/desktop
         env:
           # The Mac the checks run on has no speech models, so nothing it "hears" is written down.
           OPENKUMI_TEST_NO_DICTATION: '1'
+
+  # A job that is skipped counts as passed for the rules on main, and a job whose earlier ones
+  # failed is skipped unless it says otherwise. So this one runs whatever they did, and looks.
+  # Only a run that was called off (by a newer push) skips it.
+  tests:
+    name: Run the tests
+    needs: [changes, linux, mac]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          CHANGES: ${{ needs.changes.result }}
+          DESKTOP: ${{ needs.changes.outputs.desktop }}
+          LINUX: ${{ needs.linux.result }}
+          MAC: ${{ needs.mac.result }}
+        run: |
+          echo "Does it need the Mac: $CHANGES (desktop: ${DESKTOP:-unknown}). Linux: $LINUX. Mac: $MAC."
+          [ "$CHANGES" = success ] || { echo "::error::Could not tell what the change touches."; exit 1; }
+          [ "$LINUX" = success ] || { echo "::error::The types or the server and shared tests did not pass ($LINUX)."; exit 1; }
+          if [ "$DESKTOP" = false ] && [ "$MAC" = skipped ]; then
+            exit 0
+          fi
+          [ "$MAC" = success ] || { echo "::error::The desktop app's tests did not pass ($MAC)."; exit 1; }

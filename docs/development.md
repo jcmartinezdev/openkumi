@@ -242,8 +242,12 @@ Two rulesets guard the repository, under **Settings → Rules → Rulesets**.
 the admin's sign-in included:
 
 - a change reaches it only through a pull request; none is pushed to it directly;
-- **Tests** ("Run the tests") has to pass on the pull request first. When it fails for a reason
-  that is not the change, run the failed job again from the pull request's page;
+- **Tests** ("Run the tests") has to pass on the pull request first. It is the last job of the
+  Tests workflow and passes once the two before it have: the types with the server and shared
+  tests on Linux, and the desktop app's tests on a Mac (left out when a pull request changes
+  only the docs, the website, the iPhone app or notes). When one fails for a reason that is not
+  the change, choose **Re-run failed jobs** on the pull request's page, which runs "Run the
+  tests" again too;
 - every commit is signed, and GitHub shows it as Verified. Merges made on GitHub are signed by
   GitHub. To sign your own, with an SSH key you already have:
 
