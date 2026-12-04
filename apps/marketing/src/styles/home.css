@@ -2200,6 +2200,29 @@
   white-space: nowrap;
 }
 
+/* Reached by the keyboard before it was scrolled to: there at once. */
+.home.js .rv.in.now {
+  animation: none;
+}
+.home .rib.paused .track {
+  animation-play-state: paused;
+}
+.home .rib-pause {
+  margin-left: 8px;
+  padding: 6px 12px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 2px 2px 0 var(--ink);
+  font: 700 13px/1 var(--body);
+  letter-spacing: 0;
+  vertical-align: middle;
+  cursor: pointer;
+}
+.home .ap-done:focus {
+  outline: none;
+}
+
 /* ======== fluid: nothing is wider than the screen it is on ======== */
 .home .hero h1 {
   font-size: clamp(50px, 10.8vw, 138px);

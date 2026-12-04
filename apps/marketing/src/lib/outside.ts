@@ -20,7 +20,7 @@ export const CHOSEN: Leaves[] = [
   { to: 'A local model', what: 'The same again, but the model runs on your computer, so it goes nowhere.', account: 'Never leaves', color: 'var(--mint)' },
   { to: 'A superpower’s app', what: 'What the bot reads and does there: the mail it reads in Gmail, the page it adds in Notion.', account: 'The bot’s own sign-in', color: 'var(--berry)' },
   { to: 'Websites', what: 'Whatever the bot browses, fetches and watches, from your computer’s internet address.', account: 'The bot’s browser', color: 'var(--lemon)' },
-  { to: 'OpenAI, on a call', what: 'Your voice, the bot’s name and what it is for, the date, the last eight messages cut short, and the bot’s answers. Whatever the bot itself runs on.', account: 'Your ChatGPT plan', color: 'var(--peri)' },
+  { to: 'OpenAI, on a call', what: 'Your voice, the bot’s name and what it is for, the date, the last eight messages cut short, the bot’s answers, and what it wrote down for a call. Whatever the bot itself runs on.', account: 'Your ChatGPT plan', color: 'var(--peri)' },
 ]
 
 /** So that OpenKumi itself keeps working. None of it is what you or your bots write. */
@@ -32,7 +32,7 @@ export const UPKEEP = [
 ]
 
 /** What stays on the computer whatever a bot does. */
-export const STAYS = ['Your keys and the bots’ sign-ins', 'Each bot’s browser profile', 'The files in a bot’s workspace, unless the bot itself sends one somewhere', 'What you say when you dictate: only the words go to the bot']
+export const STAYS = ['Your keys and the bots’ sign-ins are kept only here, and used only with the service each belongs to', 'Each bot’s browser profile', 'The files in a bot’s workspace, unless the bot itself sends one somewhere', 'What you say when you dictate: only the words go to the bot']
 
 /** What can still go wrong: the short form of the docs' "Limits" (security/limits.mdx). */
 export const LIMITS = [
