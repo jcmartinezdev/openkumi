@@ -60,6 +60,9 @@ const GLYPHS = {
   people: 'M5.8 8a3.2 3.2 0 1 0 6.4 0 3.2 3.2 0 1 0-6.4 0M3 19c.6-3.2 3-5 6-5s5.4 1.8 6 5M16 4.8a3.2 3.2 0 0 1 0 6.4M17.5 14c2 .6 3.2 2.3 3.5 5',
   calendar: 'M6.5 5h11A2.5 2.5 0 0 1 20 7.5v10a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5v-10A2.5 2.5 0 0 1 6.5 5zM4 10h16M9 3v4M15 3v4',
   arrow: 'M5 12h14M13 6l6 6-6 6',
+  pause: 'M8 5v14M16 5v14',
+  // Round and back to the start: what repeats, as the computer draws it.
+  reload: 'M21 12a9 9 0 1 1-9-9c2.5 0 4.9 1 6.7 2.7L21 8M21 3v5h-5',
   trash: 'M4 7h16M9 7V4h6v3M18 7l-1 13H7L6 7',
   compose: 'M12 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-6M17.5 3.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4z',
 }
@@ -80,6 +83,11 @@ function Drawn({ d, size, color, fill, stroke }: { d: string; size: number; colo
 
 export function Glyph({ name, size = 16, color, weight = 1.8, filled = false }: { name: keyof typeof GLYPHS; size?: number; color: string; weight?: number; filled?: boolean }) {
   return <Drawn d={GLYPHS[name]} size={size} color={color} fill={filled} stroke={weight} />
+}
+
+/** A line icon from path data of its own, on the same 24-unit square: a clock face set to a time. */
+export function PathGlyph({ d, size = 16, color, weight = 1.8 }: { d: string; size?: number; color: string; weight?: number }) {
+  return <Drawn d={d} size={size} color={color} stroke={weight} />
 }
 
 /** A provider's mark. Claude's keeps its own colour; the others take `color`, which is the text's. */

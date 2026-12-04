@@ -5,7 +5,7 @@ import { MAX, addFiles, ready, removeFile, sent, usePending } from '@openkumi/cl
 import { clearFlag, markRead, unread } from '@openkumi/client/attention'
 import { askedIn, openQuestions } from '@openkumi/client/questions'
 import { type Reactions, canReact, reactionsOf, reactionsOn } from '@openkumi/client/reactions'
-import { openApprovals } from '@openkumi/client/approvals'
+import { openApprovals, usePowerIcon } from '@openkumi/client/approvals'
 import { moment, runBrief } from '@openkumi/client/automations'
 import { useDictation } from '@openkumi/client/dictation'
 import { SentFiles, Tray, picked } from './Attachments'
@@ -23,7 +23,7 @@ import { BotReaction, YourReaction } from './Reactions'
 import { Answered, Approvals } from './Approvals'
 import { type Ask, type CardState, ASK_CARD, CARD_WORDS, askState, asksIn, cardTime, cardWhat, hasWork, mayBeAnswering, receivedState, sentState } from '@openkumi/client/asks'
 import { bothEnds, canTakeBack, fromWhom, letGo, sendNow, takeBack, useAnswering, useWaiting, waitingText, workOf } from '@openkumi/client/queue'
-import { parseReport, reportWord } from '@openkumi/client/reports'
+import { type ReportTile, clockFace, parseReport, reportLine, reportPreview, reportState, reportTile, reportTrouble } from '@openkumi/client/reports'
 import { type SecretAsk, answerSecret, declineSecret, isSecretAsk, secretAsk } from '@openkumi/client/secrets'
 import { describe, parse, site } from '@openkumi/client/steps'
 import { type Part, type Spawned, type SubagentState, STATE_WORD, countWords, hideable, lineWords, outcomesIn, spawnedBy, stateOf, trayOf, waitingFor } from '@openkumi/client/subagents'
@@ -89,16 +89,21 @@ function ToolStep({ call, output, running, openFile }: { call: Call; output?: st
   )
 }
 
+/** Opens a subagent's or a run's thread. Older ones are not in the list: the thread is fetched to see whose it is. */
+function openChild(id: string, threads: Thread[]) {
+  const child = threads.find((t) => t.id === id)
+  if (child) return navigate(child.botId, child.id)
+  loadThread(id).then((t) => t && navigate(t.botId, t.id), () => {})
+}
+
 function SubagentLink({ id }: { id: string }) {
-  const child = useStore((s) => s.threads).find((t) => t.id === id)
+  const threads = useStore((s) => s.threads)
   return (
     <button
       className="pill link"
       onClick={(e) => {
         e.preventDefault()
-        if (child) return navigate(child.botId, child.id)
-        // Older subagents and runs are not in the list: the thread is fetched to see whose it is.
-        loadThread(id).then((t) => t && navigate(t.botId, t.id), () => {})
+        openChild(id, threads)
       }}
     >
       Open
@@ -106,37 +111,88 @@ function SubagentLink({ id }: { id: string }) {
   )
 }
 
-/**
- * What a subagent or a run of an automation came to. It arrives from outside the bot's turn, so it
- * sits in a card like a message, not among the bot's steps; its report unfolds in the card. One
- * that failed, or a watch that was paused, starts unfolded. A paused watch ran nothing, so it has
- * nothing to open.
- */
-function Report({ id, text }: { id: number; text: string }) {
-  const expand = usePrefs().expandSteps
-  const report = parseReport(text)
-  if (!report) return <div data-item={id} className="notice">{text}</div>
-  const { kind, name, run, status, body } = report
-  const trouble = status === 'failed' || status === 'paused'
-  const title = (
-    <>
-      “{name}” <span className={trouble ? 'report-word bad' : 'report-word'}>{kind === 'subagent' ? status : reportWord(status)}</span>
-    </>
+/** What a report's card shows on its left: the app that started it, a page, the clock as it goes by, or a subagent's mark. */
+function ReportTileMark({ tile, trouble, paused }: { tile: ReportTile; trouble: boolean; paused: boolean }) {
+  const icon = usePowerIcon(tile.kind === 'app' ? tile.power || undefined : undefined)
+  const drawn = (d: string) => (
+    <svg className="ic" width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d={d} />
+    </svg>
   )
   return (
-    <div data-item={id} className="msg report">
-      <div className="report-head">
-        <Icon name={kind === 'subagent' ? 'agents' : 'clock'} size={13} />
-        <span className="eyebrow">{kind === 'subagent' ? 'Subagent' : 'Automation'}</span>
-        {run && <SubagentLink id={run} />}
-      </div>
-      {body.trim() ? (
-        <details open={trouble || expand || undefined}>
-          <summary className="report-title">{title}<Icon name="chevron" size={12} /></summary>
-          <div className="report-body"><Markdown text={body} /></div>
-        </details>
+    <span className={`rc-tile ${tile.kind}${tile.kind === 'app' && icon ? ' has-icon' : ''}`} aria-hidden>
+      {tile.kind === 'app' ? (
+        icon ? <img src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(icon)}`} alt="" draggable={false} /> : tile.name.slice(0, 1)
+      ) : tile.kind === 'day' ? (
+        <>
+          <span className="rc-month">{tile.month}</span>
+          <span className="rc-date">{tile.day}</span>
+        </>
+      ) : tile.kind === 'face' ? (
+        drawn(clockFace(tile.time))
       ) : (
-        <div className="report-title">{title}</div>
+        <Icon name={tile.kind === 'page' ? 'globe' : tile.kind === 'loop' ? 'reload' : tile.kind === 'subagent' ? 'agents' : 'clock'} size={17} />
+      )}
+      {trouble && <span className="rc-badge">{paused ? <Icon name="pause" size={9} /> : <Icon name="x" size={9} />}</span>}
+    </span>
+  )
+}
+
+/**
+ * What a subagent or a run of an automation came to. It arrives from outside the bot's turn, so it
+ * sits in a card like a notification: what started it (the app it watches or that calls it, a web
+ * page, the clock), its name, and the report's first line; the arrow opens the run, and anywhere
+ * else unfolds the report. One that failed, or a watch that was paused, starts unfolded. A paused
+ * watch ran nothing, so it has no run to open, only its settings.
+ */
+function Report({ id, at, text }: { id: number; at: number; text: string }) {
+  const expand = usePrefs().expandSteps
+  const report = parseReport(text)
+  const automation = useStore((s) => (report?.automation ? s.automations.find((a) => a.id === report.automation) : undefined))
+  const zone = useStore((s) => s.about.timeZone)
+  const threads = useStore((s) => s.threads)
+  const trouble = !!report && reportTrouble(report.status)
+  const [open, setOpen] = useState<boolean | null>(null)
+  if (!report) return <div data-item={id} className="notice">{text}</div>
+  const { kind, name, run, status, body } = report
+  const folds = !!body.trim()
+  const shown = folds && (open ?? (trouble || expand))
+  const state = reportState(status)
+  const preview = reportPreview(body)
+  const what = kind === 'subagent' ? 'subagent' : 'run'
+  const line = reportLine(report, automation, at, zone)
+  return (
+    <div data-item={id} className={`msg report-card${shown ? ' open' : ''}${trouble ? ' trouble' : ''}`}>
+      <div className="rc-row">
+        <button className="rc-fold" aria-expanded={folds ? shown : undefined} disabled={!folds} onClick={() => setOpen(!shown)}>
+          <ReportTileMark tile={reportTile(report, automation)} trouble={trouble} paused={status === 'paused'} />
+          <span className="rc-main">
+            <span className="rc-top">
+              <b className="rc-name">{name}</b>
+              {state && <span className={`rc-state${trouble ? ' bad' : ''}`}>{state}</span>}
+              <span className="rc-line">
+                <span className="rc-what">{line.what}</span>
+                {line.when && <span className="rc-when"> · {line.when}</span>}
+              </span>
+            </span>
+            {preview && !shown && <span className="rc-preview">{preview}</span>}
+          </span>
+        </button>
+        {run && (
+          <button className="rc-go" title={`Open the ${what}`} aria-label={`Open the ${what}`} onClick={() => openChild(run, threads)}>
+            <Icon name="arrow" size={15} />
+          </button>
+        )}
+      </div>
+      {shown && (
+        <div className="rc-body">
+          <Markdown text={body} />
+          {!run && report.automation && (
+            <div className="rc-foot">
+              <button className="rc-settings" onClick={() => openAutomations(report.automation)}>Automation settings<Icon name="chevron" size={11} /></button>
+            </div>
+          )}
+        </div>
       )}
     </div>
   )
@@ -637,7 +693,7 @@ function Items({ items, running, openFile, name, reactable }: { items: Item[]; r
       // The owner's answer to something the bot asked them to allow: the card as they answered it, not their own words.
       else if (data.approval) blocks.push(<Answered key={id} id={id} at={createdAt} said={data.approval} />)
       else if (data.source === 'bot') blocks.push(<BotMessage key={id} id={id} at={createdAt} from={data.bot ?? { id: '', name: 'Another bot' }} name={name} text={data.text} replyWanted={!!data.replyWanted} replied={replied} messageKey={data.key} files={data.attachments} keptIn={threadId} userSaid={data.userSaid} />)
-      else if (data.source === 'subagent' || data.source === 'automation') blocks.push(<Report key={id} id={id} text={data.text} />)
+      else if (data.source === 'subagent' || data.source === 'automation') blocks.push(<Report key={id} id={id} at={createdAt} text={data.text} />)
       else if (data.source === 'parent') blocks.push(<div key={id} className="msg task"><div className="eyebrow">Task</div>{data.text}</div>)
       else if (data.source === 'trigger' && channelRequest(data.text)) {
         // What its owner asked of the bot in a channel, with what was said there before it.

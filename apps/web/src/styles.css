@@ -499,6 +499,39 @@ summary.report-title { cursor: pointer; }
 summary.report-title:hover > .ic, details[open] > summary.report-title > .ic { opacity: 0.7; }
 details[open] > summary.report-title > .ic { transform: rotate(90deg); }
 .report-body { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+/* What a subagent or a run of an automation reports (Report in Chat.tsx): a card like a notification. Its tile says what
+   started it, its grey line when; folded, it shows the report's first line, and the arrow opens the run. */
+.msg.report-card { border: 1px solid var(--border); border-radius: 14px; background: var(--card); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04); }
+.rc-row { display: flex; align-items: center; gap: 4px; padding-right: 8px; }
+button.rc-fold { flex: 1; min-width: 0; height: auto; justify-content: flex-start; gap: 12px; padding: 10px 0 10px 12px; border: none; border-radius: 13px; text-align: left; white-space: normal; font-size: inherit; font-weight: 400; }
+button.rc-fold:hover:not(:disabled) { background: none; }
+button.rc-fold:disabled { opacity: 1; cursor: default; }
+.rc-tile { position: relative; flex: none; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--hover); box-shadow: inset 0 0 0 1px var(--border); color: var(--muted); font-size: 16px; font-weight: 600; line-height: 1; }
+.rc-tile.has-icon { background: none; box-shadow: none; }
+.rc-tile img { display: block; width: 36px; height: 36px; border-radius: 10px; box-shadow: 0 0 0 1px var(--border); }
+.rc-tile.day { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding-top: 4px; background: var(--card); color: var(--text); }
+.rc-month { font-size: 8.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--err); line-height: 1.2; }
+.rc-date { font-size: 15px; font-weight: 600; line-height: 1.15; }
+.rc-badge { position: absolute; right: -4px; bottom: -4px; width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; background: var(--err); color: #fff; box-shadow: 0 0 0 2px var(--card); }
+.rc-badge .ic { stroke-width: 3; }
+.rc-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.rc-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; font-size: 13.5px; line-height: 1.35; color: var(--text); }
+.rc-name { flex: 0 1 auto; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rc-state { flex: none; font-size: 12px; font-weight: 500; color: var(--muted); white-space: nowrap; }
+.rc-state.bad { color: var(--err); }
+/* In a narrow pane what started it goes under the name, rather than cut the name short. */
+.rc-line { flex: 0 1 auto; min-width: 0; display: flex; font-size: 12px; color: var(--faint); white-space: nowrap; }
+/* A long one is cut short before the time is. */
+.rc-what { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.rc-when { flex: none; white-space: pre; }
+.rc-preview { font-size: 13px; line-height: 1.4; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.report-card.open .rc-top { min-height: 36px; align-items: center; }
+button.rc-go { flex: none; width: 30px; height: 30px; padding: 0; border: none; border-radius: 8px; color: var(--faint); }
+button.rc-go:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+.rc-body { min-width: 0; margin-top: -6px; padding: 0 16px 12px 60px; }
+.rc-foot { display: flex; margin-top: 8px; }
+button.rc-settings { height: 24px; padding: 0; gap: 3px; border: none; font-size: 12px; font-weight: 400; color: var(--muted); }
+button.rc-settings:hover:not(:disabled) { background: none; color: var(--text); }
 /* A bot asking for a secret: a card like a report, with a field in it while the bot waits. */
 .msg.secret-card { padding: 8px 14px 10px; border-radius: 14px; border: 1px solid var(--border); }
 .msg.secret-card.waiting { padding-bottom: 14px; border-color: var(--border-strong); }
