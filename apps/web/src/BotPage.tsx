@@ -4,7 +4,7 @@
 // works with (Secrets) and what the bot itself keeps (Workspace: its instructions,
 // its memory and its working files).
 import { type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
-import type { Bot, Effort, FileEntry, HistoryEntry, Look } from '@openkumi/shared'
+import type { Bot, Effort, FileEntry, HistoryEntry, Look, ProactiveLook, ProactivePace } from '@openkumi/shared'
 import { Icon } from './Icon'
 import { botById, useBotOrder } from '@openkumi/client/bots'
 import { sizeOf } from '@openkumi/client/attachments'
@@ -19,6 +19,8 @@ import { Mascot } from './Mascot'
 import { Field, Page, Pick, Row, Section, Switch, onServer } from './settingsUi'
 import { api, download, openSettings, request, useChanges, useFiles, usePdfReading, useStore } from './store'
 import { useSecrets } from '@openkumi/client/secrets'
+import { moment } from '@openkumi/client/automations'
+import { ABOUT_AUTOMATIC, PROACTIVE, aboutProactive, hasProactive, lookNow, lookWords, olderLooks, paceOptions, reviewed, setProactive, standing, stopFollowing, thingWords, useProactive, verdictWords } from '@openkumi/client/proactive'
 import { addBot, channelsOfBot, personName, removeBot, useChannels, useHasChannels, useMe, usePeople } from '@openkumi/client/channels'
 import { ChannelTile } from './Channel'
 import { channelAddress } from './store'
@@ -255,6 +257,8 @@ function General({ bot }: { bot: Bot }) {
         </Row>
       </Section>
 
+      <ProactiveSection bot={bot} />
+
       <Section title="Workspace">
         <Row
           id="bot-workspace"
@@ -316,6 +320,111 @@ function General({ bot }: { bot: Bot }) {
     </Page>
   )
 }
+
+/**
+ * Proactive updates: whether the bot writes to its owner unasked, how often it looks for something
+ * to say, what it keeps an eye on meanwhile, and the looks it took, each with what came of it.
+ * Nothing is shown on a server from before them.
+ */
+function ProactiveSection({ bot }: { bot: Bot }) {
+  const { data, error } = useProactive(bot.id)
+  const { run, note } = useAction()
+  const [looking, setLooking] = useState(false)
+  const [why, setWhy] = useState(false)
+  // Looks from further back, fetched a page at a time, and whether there are more still.
+  const [older, setOlder] = useState<{ looks: ProactiveLook[]; more: boolean } | null>(null)
+  useEffect(() => setOlder(null), [bot.id, data?.looks[0]?.id])
+  if (!hasProactive(bot)) return null
+  const { on, pace } = bot.proactive
+  const look = () => {
+    setLooking(true)
+    void run(() => lookNow(bot.id)).finally(() => setLooking(false))
+  }
+  const looks = [...(data?.looks ?? []), ...(older?.looks ?? [])]
+  const more = older ? older.more : !!data?.more
+  const showMore = () => run(async () => {
+    const next = await olderLooks(bot.id, looks.at(-1)!.id)
+    setOlder({ looks: [...(older?.looks ?? []), ...next.looks], more: next.more })
+  })
+  const review = data?.review
+  return (
+    <Section title={PROACTIVE} action={on && <button disabled={looking || !!data?.trouble} onClick={look}>{looking ? 'Looking…' : 'Look now'}</button>}>
+      <Row
+        id="bot-proactive"
+        title="Send proactive updates"
+        description={aboutProactive(bot.name)}
+        status={error || (data ? standing(data, bot.name) : undefined) || undefined}
+        control={<Switch label="Send proactive updates" checked={on} onChange={(next) => run(() => setProactive(bot.id, { on: next }))} />}
+      >
+        {note}
+      </Row>
+      {on && (
+        <Row
+          id="bot-proactive-pace"
+          title="How often"
+          description={ABOUT_AUTOMATIC(bot.name)}
+          status={data && reviewed(data) ? <>{reviewed(data)}{!!review?.updates.length && <> · <button className="link" aria-expanded={why} onClick={() => setWhy(!why)}>{why ? 'Hide' : 'Why?'}</button></>}</> : undefined}
+          control={<Pick<ProactivePace> label="How often" value={pace} options={paceOptions(pace === 'auto' ? data?.current : undefined)} onChange={(next) => run(() => setProactive(bot.id, { pace: next }))} />}
+        >
+          {why && !!review?.updates.length && (
+            <ul className="pu-list pu-why">
+              {review.updates.map((update) => (
+                <li key={update.itemId}>
+                  <span className="pu-when">{upper(moment(update.at))}</span>
+                  <span className="pu-main">“{update.text}”<small className={update.verdict === 'taken_up' ? 'good' : update.verdict === 'pushed_back' ? 'bad' : undefined}>{verdictWords(update.verdict)}</small></span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Row>
+      )}
+      {on && (
+        <Row id="bot-proactive-things" title="Keeping an eye on" description={`What ${bot.name} has noted to come back to. Remove anything you do not want raised.`}>
+          {data?.things.length ? (
+            <ul className="pu-list">
+              {data.things.map((thing) => {
+                const words = thingWords(thing)
+                return (
+                  <li key={thing.id}>
+                    <span className="pu-tile"><Icon name={thing.due ? 'calendar' : thing.lookAt ? 'clock' : 'eye'} size={14} /></span>
+                    <span className="pu-main">{thing.title}<small>{words.due && <span className={words.soon ? 'soon' : undefined}>{words.due}</span>}{words.due && words.rest && ' · '}{words.rest}</small></span>
+                    <button className="icon" title="Stop following this" aria-label={`Stop following ${thing.title}`} onClick={() => run(() => stopFollowing(bot.id, thing.id))}><Icon name="x" size={14} /></button>
+                  </li>
+                )
+              })}
+            </ul>
+          ) : (
+            <p className="pu-none">{data ? 'Nothing yet.' : 'Loading…'}</p>
+          )}
+        </Row>
+      )}
+      {on && (
+        <Row id="bot-proactive-looks" title="Recent looks" description={`Each time ${bot.name} looked, and what came of it. Most looks end with nothing to say.`}>
+          {looks.length ? (
+            <>
+              <ul className="pu-list pu-looks">
+                {looks.map((one) => {
+                  const words = lookWords(one)
+                  return (
+                    <li key={one.id}>
+                      <span className="pu-when">{upper(moment(one.at))}</span>
+                      <span className={`pu-main${words.quiet ? ' quiet' : ''}`}>{words.line}{words.sub && <small>{words.sub}</small>}</span>
+                    </li>
+                  )
+                })}
+              </ul>
+              {more && <button className="link pu-more" onClick={showMore}>Show more</button>}
+            </>
+          ) : (
+            <p className="pu-none">{data ? 'None yet.' : 'Loading…'}</p>
+          )}
+        </Row>
+      )}
+    </Section>
+  )
+}
+
+const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 /**
  * The channels a bot is in: places on this computer where people and their bots post. It reads

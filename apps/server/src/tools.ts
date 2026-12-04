@@ -317,7 +317,27 @@ function createBotTool(firstMessage: boolean): Tool {
 }
 
 /** A bot as it stands after a change: all that update_bot can change. */
-const changedSummary = (b: Bot) => ({ ...botSummary(b), effort: b.effort || '(model default)', web_search: b.webSearch, show_browser: !b.headless })
+const changedSummary = (b: Bot) => ({
+  ...botSummary(b),
+  effort: b.effort || '(model default)',
+  web_search: b.webSearch,
+  show_browser: !b.headless,
+  proactive_updates: !!b.proactive?.on,
+  proactive_pace: PACE_WORDS[String(b.proactive?.pace ?? 'auto')],
+})
+
+/** How often a bot looks for something to tell its owner unasked, in the words update_bot takes and gives. */
+const PACE_WORDS: Record<string, string> = { auto: 'automatic', '0.5': 'every other day', '1': 'once a day', '2': 'twice a day', '3': '3 times a day', '4': '4 times a day' }
+
+/** A pace as a model names it ("automatic", "every other day", "twice a day", "3"), as the server keeps it. */
+function paceNamed(given: unknown): string | number {
+  const said = String(given).trim().toLowerCase()
+  if (/^auto/.test(said)) return 'auto'
+  if (/other|second|0\.5|half/.test(said)) return 0.5
+  const times = /once|\b1\b|one/.test(said) ? 1 : /twice|\b2\b|two/.test(said) ? 2 : /\b3\b|three/.test(said) ? 3 : /\b4\b|four/.test(said) ? 4 : 0
+  if (!times) throw new Error('proactive_pace is "automatic", "every other day", "once a day", "twice a day", "3 times a day" or "4 times a day".')
+  return times
+}
 
 /**
  * Changing a bot, itself among them: the main assistant's, in its conversation, and only on the
@@ -328,7 +348,7 @@ const updateBotTool: Tool = {
   name: 'update_bot',
   description:
     "Change one of the user's bots, yourself among them: its name, its id, its description, its emoji, the model it runs on and how hard " +
-    'that model thinks, its web search, whether its browser window shows. Give only what changes. Use this only when the user has ' +
+    'that model thinks, its web search, whether its browser window shows, whether it sends proactive updates and how often it looks for one. Give only what changes. Use this only when the user has ' +
     'just asked you for the change: it is refused at any other time. How a bot works is in its own instructions, which it keeps ' +
     'itself: to change those, message the bot and ask it to.',
   parameters: params(
@@ -345,6 +365,11 @@ const updateBotTool: Tool = {
       effort: str('How hard its model thinks: minimal, low, medium, high, xhigh or max (not every model takes each), or "default" for the model\'s own'),
       web_search: { type: 'boolean', description: "Whether it may use its engine's own web search" },
       show_browser: { type: 'boolean', description: 'Whether its browser window is also shown on the desktop of the computer, from the next time its browser starts' },
+      proactive_updates: { type: 'boolean', description: 'Whether it writes to the user unasked when something from their conversation is worth their attention (a proactive update)' },
+      proactive_pace: str(
+        'How often it looks for something to tell the user unasked: "automatic" (starts at twice a day and follows how often its updates are taken up), ' +
+          '"every other day", "once a day", "twice a day", "3 times a day" or "4 times a day". Anything but automatic stays until the user asks for another',
+      ),
     },
     ['bot_id'],
   ),
@@ -363,6 +388,9 @@ const updateBotTool: Tool = {
       ...(text(a.emoji) ? { emoji: text(a.emoji) } : {}),
       ...(typeof a.web_search === 'boolean' ? { webSearch: a.web_search } : {}),
       ...(typeof a.show_browser === 'boolean' ? { headless: !a.show_browser } : {}),
+      ...(typeof a.proactive_updates === 'boolean' || text(a.proactive_pace)
+        ? { proactive: { ...(typeof a.proactive_updates === 'boolean' ? { on: a.proactive_updates } : {}), ...(text(a.proactive_pace) ? { pace: paceNamed(a.proactive_pace) } : {}) } }
+        : {}),
       ...(await engineFor(bot, a.model, a.effort)),
     }
     // Stopped while the models were being looked up: nothing is changed.

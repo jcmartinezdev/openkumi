@@ -24,7 +24,7 @@ export function BotReaction({ emoji, name, theme }: { emoji: string; name: strin
  * The line under a reply: the owner's emoji on it, which takes it off when pressed, then
  * `children` (Copy) and React, which opens the emoji to pick from under the line.
  */
-export function ReplyFoot({ id, reaction, theme, children }: { id: number; reaction: string | undefined; theme: Theme; children: ReactNode }) {
+export function ReplyFoot({ id, reaction, theme, children, after }: { id: number; reaction: string | undefined; theme: Theme; children: ReactNode; /** What else can be done with the reply, after React. */ after?: ReactNode }) {
   const { threadId, can } = useContext(Reacting)
   const { emoji, react } = useReaction(threadId, id, reaction)
   const [picking, setPicking] = useState(false)
@@ -56,6 +56,7 @@ export function ReplyFoot({ id, reaction, theme, children }: { id: number; react
             <Text style={{ color: picking ? theme.text : theme.faint, fontSize: 13 }}>React</Text>
           </Pressable>
         )}
+        {after}
       </View>
       {picking && (
         <View accessibilityRole="menu" style={[styles.strip, { backgroundColor: theme.raised, borderColor: theme.border }]}>

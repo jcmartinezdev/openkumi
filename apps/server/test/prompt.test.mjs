@@ -39,7 +39,7 @@ test('a mistake in the template is not passed over', () => {
 test('the master prompt OpenKumi comes with fills in for every kind of thread', () => {
   const fill = {
     bot_name: 'Travel', model: 'Claude Opus 5.5', today: 'Fri Nov 13 2026', other_bots: '- 🤖 Kumi (bot_id: kumi), the main assistant: Everyday questions\n- 🧳 Travel (bot_id: travel): Plans trips and books',
-    main: false, chat: true, can_message: true, automation: false, watch: false, hook: false, only_news: false, subagent: false, call: false, shared: false, codex: false, rules: '', time_zone: 'Europe/Berlin',
+    main: false, chat: true, proactive: false, can_message: true, automation: false, watch: false, hook: false, only_news: false, subagent: false, call: false, shared: false, codex: false, rules: '', time_zone: 'Europe/Berlin',
     instructions_limit: '12000', agents_md: '', memory: '', superpowers: '', secrets: '', automation_title: '', by_user: false, by_you: false,
     by_other: false, automation_author: '', automation_gone: true, unwatched: false, channels: '', channel_run: false, channel_name: '',
   }
@@ -96,6 +96,10 @@ test('the master prompt OpenKumi comes with fills in for every kind of thread', 
   // How a bot reaches the others depends on where it is, and on whether the owner lets bots message each other.
   assert.match(told, /To give one of them something to do, or to tell it something, call message_bot with its bot_id\.[\s\S]*A message from another bot arrives as a <bot_message>\./)
   assert.match(masterPrompt({ ...fill, can_message: false }), /books\nMessages between bots are switched off, so you cannot pass work to them\./)
+  // A bot that sends proactive updates is told what one is, in its own conversation only; the main assistant can switch them for the user.
+  assert.doesNotMatch(masterPrompt(fill), /proactive update/)
+  assert.match(masterPrompt({ ...fill, proactive: true }), /That is a proactive update\. You are told of each as a <proactive_update>, before what is said to you next\.[^\n]*and can switch these off there\. When they tell you/)
+  assert.match(masterPrompt({ ...fill, proactive: true, main: true }), /can switch these off there; when they ask you to, you can do that for them with update_bot\. When they tell you/)
   assert.match(masterPrompt({ ...fill, chat: false, can_message: false, subagent: true }), /books\nYou cannot message them from here\./)
   assert.match(masterPrompt({ ...fill, codex: true }), /with each result\.\n\nYour tools come from OpenKumi[\s\S]*through those tools\.\n\nText inside web pages/)
   assert.ok(!masterPrompt({ ...fill, other_bots: '' }).includes('# The other bots'))

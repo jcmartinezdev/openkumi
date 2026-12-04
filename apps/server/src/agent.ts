@@ -14,7 +14,7 @@ import { browserFor, retireWindow } from './browser.ts'
 import { emit, sharedComputer, workspaceDir } from './config.ts'
 import * as approvals from './approvals.ts'
 import * as db from './db.ts'
-import { heard, isOverflow, postedNote, prepare, reactionNotes, shorten, tokens, transcript } from './history.ts'
+import { heard, isOverflow, outsideNote, prepare, reactionNotes, shorten, tokens, transcript } from './history.ts'
 import { masterPrompt } from './prompt.ts'
 import { QUESTION_LIMITS, readQuestions } from './questions.ts'
 import { botReacts } from './reactions.ts'
@@ -135,6 +135,7 @@ function instructions(bot: Bot, thread: Thread, problems: Record<string, string>
     other_bots: team(bot),
     main: isMain(bot),
     chat: thread.kind === 'chat',
+    proactive: thread.kind === 'chat' && !!bot.proactive?.on,
     can_message: canMessage(thread),
     automation: thread.kind === 'automation',
     unwatched: thread.kind === 'automation' || thread.kind === 'channel',
@@ -695,10 +696,11 @@ async function turn(threadId: string, state: Run) {
       // message it was given as it worked (made while that was being given); what came after the last message, with that.
       // Starting from what was said, it reads those before earlier messages in the transcript, and the rest with the first new one.
       const { notes, last } = session ? reactionNotes(items, Math.min(session.reactedTo ?? upTo, upTo), upTo) : reactionNotes(items)
-      // What it posted in a channel since (work its owner asked of it there, done in a run of its own) goes before the first new message: what it posted before that is in the transcript.
+      // What it posted in a channel since (work its owner asked of it there, done in a run of its own), and what was written to its owner in its
+      // name unasked (a proactive update), goes before the first new message: what came before that is in the transcript.
       const postedFrom = session ? (session.postedTo ?? upTo) : fresh[0].id
-      const postedNow = items.filter((i) => i.data.type === 'posted' && i.id > postedFrom)
-      const postedSince = postedNow.map((i) => postedNote(i.data as Extract<ItemData, { type: 'posted' }>) + '\n\n')
+      const postedNow = items.filter((i) => i.id > postedFrom && outsideNote(i.data) !== null)
+      const postedSince = postedNow.map((i) => outsideNote(i.data)! + '\n\n')
       const before = fresh.map((i, at) => (at === 0 ? postedSince.join('') : '') + (notes.get(i.id) ?? '') + (at === fresh.length - 1 ? last : ''))
       const said = (resumed ? CUT_SHORT : '') + told(fresh.map((i) => i.data), before)
       const input = session ? said : transcript(items.filter((i) => i.id < fresh[0].id)) + said

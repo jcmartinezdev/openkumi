@@ -83,6 +83,17 @@ db.exec(`
   -- Where an engine's own count for one of its conversations stood when it was last heard of: such
   -- a count runs over the whole conversation, so what a turn used is what it added (providers/types.ts).
   CREATE TABLE IF NOT EXISTS engine_counts (session TEXT PRIMARY KEY, counts TEXT NOT NULL, at INTEGER NOT NULL);
+  -- Proactive updates (proactive.ts): where each bot's looks stand, every look it took (and each
+  -- weekly review, kind 'review'), and what it keeps an eye on. Older versions do not look at these.
+  CREATE TABLE IF NOT EXISTS proactive_bots (bot_id TEXT PRIMARY KEY, state TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS proactive_looks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id TEXT NOT NULL, at INTEGER NOT NULL, kind TEXT NOT NULL, outcome TEXT NOT NULL, detail TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS proactive_looks_bot ON proactive_looks (bot_id, id);
+  CREATE TABLE IF NOT EXISTS proactive_things (
+    id TEXT PRIMARY KEY, bot_id TEXT NOT NULL, status TEXT NOT NULL, data TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS proactive_things_bot ON proactive_things (bot_id, status);
 `)
 
 /**
@@ -421,6 +432,11 @@ export function moveBotRecords(from: string, to: string): () => void {
     // "user" is what the owner's own are marked with, which a bot from before it was kept for may have as its id.
     if (from !== 'user') db.prepare('UPDATE automations SET created_by = ? WHERE created_by = ?').run(to, from)
     db.prepare('UPDATE hooks SET bot_id = ? WHERE bot_id = ?').run(to, from)
+    // A bot deleted long ago may have had the new id: what is left of its proactive updates gives way.
+    for (const table of ['proactive_bots', 'proactive_looks', 'proactive_things']) {
+      db.prepare(`DELETE FROM ${table} WHERE bot_id = ?`).run(to)
+      db.prepare(`UPDATE ${table} SET bot_id = ? WHERE bot_id = ?`).run(to, from)
+    }
     // A bot deleted long ago may have had the new id, and what it used is kept: the two are added up.
     db.prepare(
       `INSERT INTO usage (hour, bot_id, provider, model, costed, input, cached, output, cost)
@@ -612,6 +628,23 @@ export function addItem(threadId: string, data: ItemData): Item {
   )
   const item: Item = { id: Number(r.lastInsertRowid), threadId, data, createdAt }
   emit({ type: 'item.add', item })
+  return item
+}
+
+/**
+ * Changes what is kept of one item, where only something beside what it says changed (a proactive
+ * update whose owner had the bot stop following what it is about). The apps are told, and the
+ * thread counts it as a rewrite, so that an app which was away fetches the thread afresh.
+ */
+export function changeItem(id: number, data: ItemData): Item | undefined {
+  const before = getItem(id)
+  if (!before) return
+  db.prepare('UPDATE items SET data = ? WHERE id = ?').run(JSON.stringify(data), id)
+  const item = { ...before, data }
+  emit({ type: 'item.change', item })
+  db.prepare('UPDATE threads SET rewrites = rewrites + 1 WHERE id = ?').run(before.threadId)
+  const thread = getThread(before.threadId)
+  if (thread) write(thread)
   return item
 }
 
@@ -965,6 +998,130 @@ export function getCounted<T>(session: string): T | null {
 
 export function setCounted(session: string, counts: unknown) {
   db.prepare('INSERT INTO engine_counts (session, counts, at) VALUES (?, ?, ?) ON CONFLICT (session) DO UPDATE SET counts = excluded.counts, at = excluded.at').run(session, JSON.stringify(counts), Date.now())
+}
+
+// ---- proactive updates (proactive.ts)
+
+/** Where a bot's looks stand, as proactive.ts keeps it, or null when it never looked. */
+export function getProactive<T>(botId: string): T | null {
+  const r = db.prepare('SELECT state FROM proactive_bots WHERE bot_id = ?').get(botId) as { state: string } | undefined
+  try {
+    return r ? JSON.parse(r.state) : null
+  } catch {
+    return null
+  }
+}
+
+export function setProactive(botId: string, state: unknown) {
+  db.prepare('INSERT INTO proactive_bots (bot_id, state) VALUES (?, ?) ON CONFLICT (bot_id) DO UPDATE SET state = excluded.state').run(botId, JSON.stringify(state))
+}
+
+/** One look, or one weekly review (kind 'review'), as it is kept: `detail` is proactive.ts's to read. */
+export interface LookRow {
+  id: number
+  botId: string
+  at: number
+  kind: string
+  outcome: string
+  detail: Record<string, any>
+}
+
+const toLook = (r: any): LookRow => ({ id: r.id, botId: r.bot_id, at: r.at, kind: r.kind, outcome: r.outcome, detail: JSON.parse(r.detail) })
+
+export function addLook(look: Omit<LookRow, 'id'>): LookRow {
+  const r = db.prepare('INSERT INTO proactive_looks (bot_id, at, kind, outcome, detail) VALUES (?, ?, ?, ?, ?)').run(look.botId, look.at, look.kind, look.outcome, JSON.stringify(look.detail))
+  return { ...look, id: Number(r.lastInsertRowid) }
+}
+
+export function setLookDetail(id: number, detail: Record<string, any>) {
+  db.prepare('UPDATE proactive_looks SET detail = ? WHERE id = ?').run(JSON.stringify(detail), id)
+}
+
+/** A bot's looks, newest first: with `review` its weekly reviews instead. `since` keeps to the ones at that time or later. */
+export function looksOf(botId: string, { before, limit = 20, review = false, since = 0 }: { before?: number; limit?: number; review?: boolean; since?: number } = {}): LookRow[] {
+  return db
+    .prepare(`SELECT * FROM proactive_looks WHERE bot_id = ? AND kind ${review ? '=' : '!='} 'review' AND id < ? AND at >= ? ORDER BY id DESC LIMIT ?`)
+    .all(botId, before ?? Number.MAX_SAFE_INTEGER, since, limit)
+    .map(toLook)
+}
+
+/** Something a bot keeps an eye on, as it is kept: `data` is proactive.ts's to read. */
+export interface ThingRow {
+  id: string
+  botId: string
+  /** 'open', 'done' (the bot closed it) or 'removed' (its owner did). */
+  status: string
+  data: Record<string, any>
+  createdAt: number
+  updatedAt: number
+}
+
+const toThing = (r: any): ThingRow => ({ id: r.id, botId: r.bot_id, status: r.status, data: JSON.parse(r.data), createdAt: r.created_at, updatedAt: r.updated_at })
+
+export const newThingId = () => newId('pt')
+
+export function thingsOf(botId: string, status = 'open'): ThingRow[] {
+  return db.prepare('SELECT * FROM proactive_things WHERE bot_id = ? AND status = ? ORDER BY created_at, id').all(botId, status).map(toThing)
+}
+
+export function getThing(id: string): ThingRow | undefined {
+  const r = db.prepare('SELECT * FROM proactive_things WHERE id = ?').get(id)
+  return r && toThing(r)
+}
+
+export function saveThing(thing: ThingRow): ThingRow {
+  db.prepare(
+    `INSERT INTO proactive_things (id, bot_id, status, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT (id) DO UPDATE SET status = excluded.status, data = excluded.data, updated_at = excluded.updated_at`,
+  ).run(thing.id, thing.botId, thing.status, JSON.stringify(thing.data), thing.createdAt, thing.updatedAt)
+  return thing
+}
+
+/** Everything kept of a bot's proactive updates goes with the bot. */
+export function forgetProactive(botId: string) {
+  for (const table of ['proactive_bots', 'proactive_looks', 'proactive_things']) db.prepare(`DELETE FROM ${table} WHERE bot_id = ?`).run(botId)
+}
+
+/** The proactive updates a bot wrote in a thread at or after a time, oldest first. */
+export function proactiveSince(threadIds: string[], since: number): Item[] {
+  if (!threadIds.length) return []
+  return db
+    .prepare(`SELECT * FROM items WHERE thread_id IN (${threadIds.map(() => '?').join(', ')}) AND created_at >= ? AND json_extract(data, '$.proactive') IS NOT NULL ORDER BY id`)
+    .all(...threadIds, since)
+    .map(toItem)
+}
+
+/** The messages of a thread after one item and before another, oldest first: the newest `limit` of them when there are more. */
+export function messagesOf(threadId: string, { after = 0, before = Number.MAX_SAFE_INTEGER, limit }: { after?: number; before?: number; limit: number }): Item[] {
+  return db
+    .prepare(`SELECT * FROM items i WHERE thread_id = ? AND id > ? AND id < ? AND ${MESSAGE} ORDER BY id DESC LIMIT ?`)
+    .all(threadId, after, before, limit)
+    .reverse()
+    .map(toItem)
+}
+
+/** What the owner wrote themselves in a thread after one item and before a time (not an answer to a card): the first `limit` of it, oldest first. */
+export function ownerWroteAfter(threadId: string, after: number, until: number, limit: number): Item[] {
+  return db
+    .prepare(
+      `SELECT * FROM items i WHERE thread_id = ? AND id > ? AND created_at < ? AND ${MESSAGE} AND json_extract(data, '$.role') = 'user'
+         AND json_extract(data, '$.source') = 'user' AND json_extract(data, '$.approval') IS NULL ORDER BY id LIMIT ?`,
+    )
+    .all(threadId, after, until, limit)
+    .map(toItem)
+}
+
+/** When the owner last wrote in a thread themselves (not an answer to a card), or 0 when they never did. */
+export function lastFromOwner(threadId: string): number {
+  const r = db
+    .prepare(`SELECT created_at FROM items i WHERE thread_id = ? AND ${MESSAGE} AND json_extract(data, '$.role') = 'user' AND json_extract(data, '$.source') = 'user' ORDER BY id DESC LIMIT 1`)
+    .get(threadId) as { created_at: number } | undefined
+  return r?.created_at ?? 0
+}
+
+/** A bot's conversations, the one going on and the ones set aside, oldest first. */
+export function conversationsOf(botId: string): Thread[] {
+  return db.prepare('SELECT * FROM threads WHERE bot_id = ? AND parent_id IS NULL ORDER BY created_at').all(botId).map(toThread)
 }
 
 export function closeDb() {

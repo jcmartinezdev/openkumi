@@ -5,6 +5,7 @@ import type { Bot, CallsInfo, ModelInfo, ProviderInfo } from '@openkumi/shared'
 import { HOME, emit } from '../config.ts'
 import { SUMMARISE } from '../history.ts'
 import { CHOOSE_LOOK } from '../look.ts'
+import { LOOK, REVIEW } from '../proactive-prompts.ts'
 import { onSettingsChange, settings } from '../settings.ts'
 import { claudeCode } from './claude-code.ts'
 import { codex } from './codex.ts'
@@ -22,7 +23,9 @@ import type { ModelEvent, ModelRequest, Provider } from './types.ts'
  * echoed, with the files that came with it and how many of them it was shown. A command in a
  * message from another bot, in what the user asked on a call, or in what they asked in a channel, is carried out like one from the user.
  * Asked to go over a call that ended, it finds something to do when the user said "remember" on it. Asked for a summary, it gives the start of everything the user said in what it
- * was to summarise; asked for a look, always the same one.
+ * was to summarise; asked for a look, always the same one. Asked to look over a conversation for a proactive update
+ * (proactive.ts), it answers with what the last "!proactive <json>" in what it is shown says, and with nothing to say when there is none;
+ * a "search" in that JSON is a web search it makes first, when it may. Asked to read a week of them, with the last "!review <json>".
  */
 const mock: Provider = {
   id: 'mock',
@@ -36,6 +39,21 @@ const mock: Provider = {
         req.signal.addEventListener('abort', () => (clearTimeout(t), reject(req.signal.reason)), { once: true })
       })
     const last = req.items.at(-1)
+    if (req.instructions === LOOK || req.instructions === REVIEW) {
+      const shown = last?.type === 'message' ? last.text : ''
+      const scripted = [...shown.matchAll(req.instructions === LOOK ? /!proactive (\{.*\})\s*$/gm : /!review (\{.*\})\s*$/gm)].at(-1)?.[1]
+      let answer = scripted ?? (req.instructions === LOOK ? '{"things":[],"say":null}' : '{"updates":[],"worth_raising":""}')
+      try {
+        const { search, ...rest } = JSON.parse(answer)
+        if (search && req.webSearch) yield { type: 'item', item: { type: 'web_search_call', action: { query: String(search) } } }
+        if (search) answer = JSON.stringify(rest)
+      } catch {
+        // Not JSON: it is said as it stands, for a test of an answer that cannot be read.
+      }
+      yield { type: 'item', item: { type: 'message', role: 'assistant', text: answer } }
+      yield { type: 'usage', model: '', input: 40, cached: 0, output: 9 }
+      return
+    }
     const asked = req.items.findLastIndex((i) => i.type === 'message' && i.role === 'user')
     const steps = /^!steps (\d+)$/.exec((req.items[asked] as { text?: string } | undefined)?.text ?? '')
     let reply: string
@@ -124,20 +142,52 @@ export function getProvider(id: string): Provider {
  * for small jobs such as choosing a bot's look. Engines run in an empty folder kept for this, out
  * of every bot's way. An empty `model` is the provider's default.
  */
-export async function askOnce(provider: Provider, ask: { model: string; instructions: string; text: string; signal: AbortSignal }): Promise<string> {
+export async function askOnce(
+  provider: Provider,
+  ask: {
+    model: string
+    instructions: string
+    text: string
+    signal: AbortSignal
+    /** The model may search the web, with its provider's own search. It still has no tools of any bot's. */
+    webSearch?: boolean
+    /** Told what the model says it used, for whoever counts it. */
+    used?: (ev: Extract<ModelEvent, { type: 'usage' }>) => void
+    /** Told of each web search it made: what it looked for, or the page it read. */
+    searched?: (action: { query?: string; url?: string }) => void
+  },
+): Promise<string> {
   const model = ask.model || (await provider.models())[0]?.id || 'default'
   const cwd = path.join(HOME, 'asks', 'workspace')
   fs.mkdirSync(cwd, { recursive: true })
+  const webSearch = ask.webSearch === true
   const events = provider.stream
-    ? provider.stream({ model, instructions: ask.instructions, items: [{ type: 'message', role: 'user', source: 'user', text: ask.text }], tools: [], effort: '', webSearch: false, sessionId: `ask:${crypto.randomUUID()}`, signal: ask.signal })
-    : provider.turn!({ model, instructions: ask.instructions, input: ask.text, files: [], session: null, cwd, toolsUrl: '', effort: '', webSearch: false, signal: ask.signal })
+    ? provider.stream({ model, instructions: ask.instructions, items: [{ type: 'message', role: 'user', source: 'user', text: ask.text }], tools: [], effort: '', webSearch, sessionId: `ask:${crypto.randomUUID()}`, signal: ask.signal })
+    : provider.turn!({ model, instructions: ask.instructions, input: ask.text, files: [], session: null, cwd, toolsUrl: '', effort: '', webSearch, signal: ask.signal })
   let said = ''
   let streamed = ''
   for await (const ev of events) {
     if (ev.type === 'text_delta') streamed += ev.delta
-    else if (ev.type === 'item' && ev.item.type === 'message' && ev.item.role === 'assistant') said += ev.item.text
+    else if (ev.type === 'usage') ask.used?.(ev)
+    else if (ev.type === 'item' && ev.item.type === 'web_search_call') ask.searched?.((ev.item.action ?? {}) as { query?: string; url?: string })
+    // What it said last is its answer: with a search between, what it said before that led up to it.
+    else if (ev.type === 'item' && ev.item.type === 'message' && ev.item.role === 'assistant') said = webSearch ? ev.item.text : said + ev.item.text
   }
   return (said || streamed).trim()
+}
+
+/** The models of an engine that are its light ones, by what they are called. An engine not named here has none to tell apart. */
+const LIGHT: Record<string, RegExp> = { 'claude-code': /haiku/i, codex: /mini|nano/i, grok: /fast|mini/i }
+
+/**
+ * The model of a provider for small jobs done in the background (a look for a proactive update): its
+ * light one, where it has one that is told apart by name, else `own`, what the bot itself runs on.
+ */
+export async function lightModel(provider: Provider, own: string): Promise<string> {
+  const pattern = LIGHT[provider.id]
+  if (!pattern) return own
+  const models = await provider.models().catch(() => [] as ModelInfo[])
+  return models.find((m) => !m.older && (pattern.test(m.id) || pattern.test(m.name)))?.id ?? own
 }
 
 /** What each provider's models are called, as last heard: what a bot is told is put together without waiting for a list. */

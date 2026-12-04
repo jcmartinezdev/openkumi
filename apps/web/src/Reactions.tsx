@@ -18,7 +18,7 @@ export function BotReaction({ emoji, name }: { emoji: string; name: string }) {
  * pressed, then `children` (copying it) and the button that opens the emoji to pick from, which
  * show on hover. Read-only where the owner cannot react (an earlier conversation, an older server).
  */
-export function YourReaction({ id, threadId, standing, reactable, children }: { id: number; threadId: string; standing: string | undefined; reactable: boolean; children: ReactNode }) {
+export function YourReaction({ id, threadId, standing, reactable, children, after }: { id: number; threadId: string; standing: string | undefined; reactable: boolean; children: ReactNode; /** What else can be done with the reply, after the emoji. */ after?: ReactNode }) {
   const { emoji, react } = useReaction(threadId, id, standing)
   return (
     <div className={`msg-actions${emoji ? ' has-reaction' : ''}`}>
@@ -29,6 +29,7 @@ export function YourReaction({ id, threadId, standing, reactable, children }: { 
       )}
       {children}
       {reactable && <Picker chosen={emoji} react={react} />}
+      {after}
     </div>
   )
 }

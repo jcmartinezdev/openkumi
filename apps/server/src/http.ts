@@ -28,6 +28,7 @@ import * as builtin from './builtin.ts'
 import * as automations from './automations.ts'
 import * as calls from './calls.ts'
 import * as hooks from './hooks.ts'
+import * as proactive from './proactive.ts'
 import { handleToolEndpoint } from './tool-endpoint.ts'
 import { PROTOCOL } from './protocol.ts'
 import * as telemetry from './telemetry.ts'
@@ -298,10 +299,19 @@ route('DELETE', '/api/bots/:id', async ([id]) => {
   await mcp.closeBot(id)
   automations.forgetBot(id)
   hooks.forgetBot(id)
+  proactive.forgetBot(id)
   db.deleteBotThreads(id)
   deleteBot(id)
   if (had) announceSuperpowers()
 })
+
+// ---- proactive updates: what a bot writes to its owner unasked (proactive.ts)
+
+route('GET', '/api/bots/:id/proactive', ([id], _, { url }) => proactive.stateOf(needBot(id), count(url, 'before')))
+// The owner asks for a look now.
+route('POST', '/api/bots/:id/proactive/look', ([id]) => proactive.lookNow(needBot(id)).catch((e) => fail(409, e.message)))
+// The owner has the bot stop following something it keeps an eye on.
+route('DELETE', '/api/bots/:id/proactive/things/:thing', ([id, thing]) => unless(() => proactive.stopFollowing(needBot(id), thing)))
 
 // ---- channels: places on this computer where people and their bots post messages and files (channels.ts)
 // Everything here is done as this server's person: a channel they are not in is not there for them.
