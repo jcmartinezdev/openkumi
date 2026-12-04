@@ -965,6 +965,8 @@ export default function Chat() {
   // brought into view once it is there. One further back than what is held is fetched first, everything back to it.
   const sought = useRef(item)
   const fetchedBack = useRef(false)
+  /** How many times fetching back to it brought nothing in: tried again a few times, then let be. */
+  const [tries, setTries] = useState(0)
   const latest = useRef(shown)
   latest.current = shown
   useEffect(() => {
@@ -973,13 +975,14 @@ export default function Chat() {
     // A question drawn with its answer is found by either of them.
     const isIt = (row: Row) => row.key === key || (row.kind === 'ask' && [row.ask.at, row.ask.question?.id].some((id) => String(id) === key))
     if (!shown.some(isIt)) {
-      if (thread && older && items?.length && !fetchedBack.current && /^\d+$/.test(key)) {
+      if (thread && older && items?.length && !fetchedBack.current && tries < 3 && /^\d+$/.test(key)) {
         fetchedBack.current = true
         // Nothing put in front (dropped because what was held was replaced meanwhile, or another page was on its
-        // way): tried again when the rows change next.
+        // way): tried again in a moment, against what is held then.
+        const again = () => ((fetchedBack.current = false), setTimeout(() => setTries((n) => n + 1), 300))
         loadOlder(thread.id, Number(key)).then(
-          (got) => void (fetchedBack.current = got),
-          (e) => ((fetchedBack.current = false), setError(e.message)),
+          (got) => void (got || again()),
+          (e) => (setError(e.message), again()),
         )
       }
       return
@@ -991,7 +994,7 @@ export default function Chat() {
       const at = latest.current.findIndex(isIt)
       if (at >= 0) void list.current?.scrollToIndex({ index: at, animated: false, viewPosition: 0.3 })
     }, 350)
-  }, [shown, older, thread?.id])
+  }, [shown, older, thread?.id, tries])
 
   // A proactive update names the message it goes back to: that one is brought into view, fetched first when it is further back than what is held.
   const held = useRef({ shown, older })
