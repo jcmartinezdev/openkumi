@@ -20,18 +20,20 @@ interface Props {
   /** Where in its breath it starts, so mascots side by side are not in step. */
   delay?: number
   class?: string
+  /** More of the element's own style, such as where in a loop of its own it starts. */
+  style?: string
 }
 
 /** The box `fit` shows, in the units the parts are drawn in. */
 const FIT = '21 46 158 160'
 
-const { look, emoji = '🤖', id, crop = 'full', live = false, delay = 0, class: className } = Astro.props
+const { look, emoji = '🤖', id, crop = 'full', live = false, delay = 0, class: className, style } = Astro.props
 const drawn = crop === 'fit' ? 'full' : crop
 const { viewBox, body } = look ? drawMascot(look, emoji, { id, crop: drawn }) : drawKumi(id, drawn)
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${crop === 'fit' ? FIT : viewBox}">${body}</svg>`
 ---
 
-<span class:list={['mascot', { live }, className]} style={`--delay: ${-delay}s`} aria-hidden="true" set:html={svg} />
+<span class:list={['mascot', { live }, className]} style={`--delay: ${-delay}s;${style ?? ''}`} aria-hidden="true" set:html={svg} />
 
 <style>
   .mascot {

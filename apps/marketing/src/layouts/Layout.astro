@@ -1,6 +1,7 @@
 ---
 import '@fontsource-variable/inter'
-import '@fontsource-variable/bricolage-grotesque'
+// With its optical-size axis: the headlines are set in the cut made for large sizes.
+import '@fontsource-variable/bricolage-grotesque/opsz.css'
 import '../styles/global.css'
 import Mascot from '../components/Mascot.astro'
 import { DESCRIPTION, DOCS_URL, GITHUB_URL, ISSUES_URL, LICENSE_URL, NAV, SITE_NAME, TAGLINE } from '../lib/site'
@@ -27,8 +28,7 @@ const socialCard = new URL('/social-card.png', Astro.site)
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="/favicon.png" type="image/png" sizes="64x64" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <meta name="theme-color" content="#faf8f4" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#0f0f12" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#faf8f4" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content={SITE_NAME} />
     <meta property="og:title" content={title} />
@@ -93,6 +93,7 @@ const socialCard = new URL('/social-card.png', Astro.site)
           <a href={GITHUB_URL}>GitHub</a>
           <a href={ISSUES_URL}>Report a problem</a>
           <a href="/#faq">FAQ</a>
+          <a href="/your-data">Where your data goes</a>
           <a href="/privacy">Privacy policy</a>
           <a href="/imprint">Imprint</a>
         </nav>
@@ -128,8 +129,8 @@ const socialCard = new URL('/social-card.png', Astro.site)
     z-index: 100;
     padding: 10px 14px;
     border-radius: 10px;
-    background: var(--button);
-    color: var(--button-text);
+    background: var(--ink);
+    color: #fff;
   }
   .skip:focus {
     top: 12px;
@@ -137,84 +138,93 @@ const socialCard = new URL('/social-card.png', Astro.site)
   .top {
     position: sticky;
     top: 0;
-    z-index: 50;
-    background: color-mix(in srgb, var(--bg) 82%, transparent);
-    backdrop-filter: saturate(1.6) blur(14px);
-    -webkit-backdrop-filter: saturate(1.6) blur(14px);
-    border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+    z-index: 60;
+    border-bottom: 2.5px solid var(--ink);
+    background: var(--cream);
   }
   .bar {
     display: flex;
     align-items: center;
-    gap: 32px;
-    height: 64px;
+    gap: 14px;
+    height: 68px;
   }
   .brand {
     display: inline-flex;
     align-items: center;
     gap: 10px;
-    font: 700 20px/1 var(--display);
-    letter-spacing: -0.02em;
+    font: 800 22px/1 var(--display);
+    letter-spacing: -0.03em;
     text-decoration: none;
   }
   .brand :global(.logo) {
-    width: 34px;
+    width: 38px;
+    transition: transform 0.3s var(--spring);
+  }
+  .brand:hover :global(.logo) {
+    transform: rotate(-8deg) scale(1.12);
   }
   nav {
     display: flex;
-    gap: 28px;
+    gap: 6px;
   }
   .bar .links {
-    margin-right: auto;
+    margin: 0 auto 0 22px;
   }
-  nav a {
-    color: var(--muted);
-    font-size: 15px;
-    font-weight: 500;
+  .bar .links a {
+    padding: 8px 12px;
+    border-radius: 999px;
+    font-size: 15.5px;
+    font-weight: 600;
     text-decoration: none;
+    transition: background-color 0.15s ease;
   }
-  nav a:hover {
-    color: var(--text);
+  .bar .links a:hover {
+    background: var(--lemon);
   }
   .github {
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    height: 36px;
-    padding: 0 14px;
-    border: 1px solid var(--border-strong);
+    padding: 8px 12px;
     border-radius: 999px;
-    font-size: 14px;
+    font-size: 15.5px;
     font-weight: 600;
     text-decoration: none;
+  }
+  .github:hover {
+    background: var(--lemon);
+  }
+  /* The download is the last thing in the bar, whatever the order they are written in. */
+  .get,
+  .menu {
+    order: 1;
+  }
+  .github svg {
+    width: 18px;
+    height: 18px;
   }
   .get {
     display: inline-flex;
     align-items: center;
-    height: 36px;
-    padding: 0 16px;
+    height: 42px;
+    padding: 0 18px;
+    border: 2.5px solid var(--ink);
     border-radius: 999px;
-    background: var(--button);
-    color: var(--button-text);
-    font-size: 14px;
-    font-weight: 600;
+    background: var(--ink);
+    box-shadow: 3px 3px 0 var(--orange);
+    color: #fff;
+    font-size: 15px;
+    font-weight: 700;
     text-decoration: none;
+    transition: transform 0.2s var(--spring), box-shadow 0.2s ease;
   }
   .get:hover {
-    background: color-mix(in srgb, var(--button) 86%, var(--sky));
+    transform: translate(-1px, -2px);
+    box-shadow: 5px 6px 0 var(--orange);
   }
-  .bar {
-    gap: 12px;
-  }
-  .bar .links {
-    margin-left: 20px;
-  }
-  .github svg {
-    width: 17px;
-    height: 17px;
-  }
-  .github:hover {
-    border-color: var(--faint);
+  .get:active {
+    transform: translate(2px, 2px);
+    box-shadow: 1px 1px 0 var(--orange);
   }
   .menu {
     display: none;
@@ -222,11 +232,11 @@ const socialCard = new URL('/social-card.png', Astro.site)
   .menu summary {
     display: grid;
     place-items: center;
-    width: 40px;
-    height: 36px;
-    border: 1px solid var(--border-strong);
+    width: 44px;
+    height: 42px;
+    border: 2.5px solid var(--ink);
     border-radius: 999px;
-    color: var(--text);
+    background: #fff;
     cursor: pointer;
     list-style: none;
   }
@@ -252,12 +262,12 @@ const socialCard = new URL('/social-card.png', Astro.site)
     right: 0;
     display: grid;
     gap: 2px;
-    padding: 8px 16px 20px;
-    border-bottom: 1px solid var(--border);
-    background: var(--bg);
-    box-shadow: var(--shadow-lg);
+    padding: 8px 16px 22px;
+    border-top: 2.5px solid var(--ink);
+    border-bottom: 2.5px solid var(--ink);
+    background: var(--cream);
     /* A phone on its side has less height than the menu: it scrolls instead of running off the screen. */
-    max-height: calc(100dvh - 64px);
+    max-height: calc(100dvh - 68px);
     overflow-y: auto;
     overscroll-behavior: contain;
   }
@@ -265,19 +275,18 @@ const socialCard = new URL('/social-card.png', Astro.site)
     display: flex;
     align-items: center;
     min-height: 48px;
-    padding: 0 8px;
-    border-radius: 12px;
-    color: var(--text);
-    font-size: 17px;
-    font-weight: 600;
+    padding: 0 10px;
+    border-radius: 14px;
+    font-size: 18px;
+    font-weight: 700;
     text-decoration: none;
   }
   .menu-panel a:not(.button):hover {
-    background: var(--bg-sunk);
+    background: var(--lemon);
   }
   .menu-panel .button {
-    margin-top: 10px;
-    color: var(--button-text);
+    margin-top: 12px;
+    color: #fff;
   }
   /* Below this the name, its alpha badge, five links and two buttons no longer fit on one line:
      the links go into the menu, GitHub with them. */
@@ -307,17 +316,23 @@ const socialCard = new URL('/social-card.png', Astro.site)
   }
   @media (max-width: 340px) {
     .top .brand {
-      font-size: 18px;
+      font-size: 19px;
     }
     .top .brand :global(.logo) {
-      width: 28px;
+      width: 30px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .brand :global(.logo),
+    .get {
+      transition: none;
     }
   }
   .foot {
-    border-top: 1px solid var(--border);
-    padding: 40px 0 48px;
-    font-size: 14px;
-    color: var(--muted);
+    padding: 34px 0 40px;
+    background: var(--ink);
+    color: #cfccd6;
+    font-size: 14.5px;
   }
   .foot-row {
     display: flex;
@@ -326,25 +341,32 @@ const socialCard = new URL('/social-card.png', Astro.site)
     gap: 16px 32px;
   }
   .foot .brand {
-    color: var(--text);
-    font-size: 17px;
+    color: #fff;
+    font-size: 19px;
   }
   .foot .brand :global(.logo) {
-    width: 28px;
+    width: 30px;
   }
   .foot p {
     flex: 1;
     min-width: 260px;
   }
   .foot p a {
-    color: var(--text);
+    color: #fff;
   }
-  /* Six links do not fit in one line on a phone: they go on to the next. */
+  /* The links do not fit in one line on a phone: they go on to the next. */
   .foot nav {
     flex-wrap: wrap;
-    gap: 8px 24px;
+    gap: 8px 22px;
   }
   .foot nav a {
+    color: #fff;
+    font-weight: 500;
+    text-decoration: none;
     white-space: nowrap;
+  }
+  .foot nav a:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
 </style>

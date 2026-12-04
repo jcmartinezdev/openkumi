@@ -1,0 +1,20 @@
+---
+// One of the crew (lib/crew.ts), whole or just its head.
+import Mascot from './Mascot.astro'
+import { CREW, type CrewBot, type CrewName, nextMascot } from '../lib/crew'
+
+interface Props {
+  name: CrewName
+  head?: boolean
+  /** Breathes and blinks. */
+  live?: boolean
+  class?: string
+  style?: string
+}
+
+const { name, head = false, live = false, class: className, style } = Astro.props
+const bot: CrewBot = CREW[name]
+const n = nextMascot()
+---
+
+<Mascot id={`crew-${n}`} look={bot.look} emoji={bot.emoji} crop={head ? 'head' : 'full'} live={live} delay={(n * 0.83) % 5} class={['m', className].filter(Boolean).join(' ')} style={style} />

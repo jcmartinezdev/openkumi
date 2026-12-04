@@ -6,9 +6,10 @@
 import Layout from '../../layouts/Layout.astro'
 import { COMPANY, DOCS_URL, GITHUB_URL, ISSUES_URL } from '../../lib/site'
 
-const UPDATED = '25 November 2026'
+const UPDATED = '4 December 2026'
 const TELEMETRY = `${DOCS_URL}/telemetry/`
 const OUTSIDE = `${DOCS_URL}/security/outside/`
+const GOOGLE_POLICY = 'https://developers.google.com/terms/api-services-user-data-policy'
 ---
 
 <Layout title="Privacy policy · OpenKumi" description="What OpenKumi and openkumi.ai do with data: what stays on your devices, what goes to the services you use, and the one thing its makers receive if you agree.">
@@ -52,7 +53,9 @@ const OUTSIDE = `${DOCS_URL}/security/outside/`
         <li><strong>The computer that runs your bots</strong> keeps everything in one folder, <code>~/.openkumi</code>: the bots, their memory and files, the conversations, the settings, and the keys of the computers and phones paired with it. The key that each bot’s vault of passwords and API keys is encrypted with is kept on the same computer but apart from that folder: in the Mac’s keychain, in Windows’ protection for your account, or in a Linux keyring or a file only your account can read.</li>
         <li><strong>The iPhone app</strong> keeps the key it was given when you paired it (in the iPhone’s keychain), a copy of recent conversations so it opens without a connection, and its own settings, such as the theme. Deleting the app deletes them.</li>
         <li><strong>Dictation</strong> is written down on the device itself, by Apple’s speech recognition. No sound leaves it; only the words go to the bot, when you send them.</li>
+        <li><strong>Where several people have bots on one computer</strong>, each person’s bots, conversations and settings are kept apart in that folder. What is posted in a channel, messages and files, is kept there too, and everyone in the channel can read it.</li>
       </ul>
+      <p><a href="/your-data">Where your data goes</a> shows the same as a picture.</p>
     </section>
 
     <section>
@@ -63,17 +66,37 @@ const OUTSIDE = `${DOCS_URL}/security/outside/`
       </p>
       <ul>
         <li><strong>Your AI plan or API</strong> (Anthropic, OpenAI, xAI, or one you set up): what a bot is told, the conversation, and the files you send it, on your account.</li>
-        <li><strong>OpenAI, on a call</strong>: your voice and the last few messages, through your ChatGPT plan.</li>
+        <li><strong>OpenAI, on a call</strong>: your voice, the bot’s name and what it is for, the last few messages and the bot’s answers, through your ChatGPT plan, whatever the bot itself runs on.</li>
         <li><strong>The apps of superpowers</strong> and <strong>websites</strong>: what a bot reads and does there, with its own sign-in.</li>
         <li><strong>Tailscale</strong>, if you use it to reach your computer from away.</li>
       </ul>
       <p>And these, to keep OpenKumi working:</p>
       <ul>
-        <li><strong>GitHub</strong>, where the desktop app and the server look for a newer version and download it.</li>
+        <li><strong>GitHub</strong>, where the desktop app and the server look for a newer version and download it, and from where the Usage page fetches a public list of model prices when you open it.</li>
         <li><strong>Expo</strong>, where the iPhone app looks for a newer version of itself when it starts. Expo sees the request, the app’s version and a random id for the installed app, which it uses to count installs.</li>
         <li><strong>Apple</strong>, which delivers the iPhone app through TestFlight or the App Store, and the speech model for dictation.</li>
         <li><strong>jsDelivr</strong>, from which the iPhone app loads the code that draws diagrams and formulas, when a conversation has one.</li>
       </ul>
+    </section>
+
+    <section id="google">
+      <h2>Data from your Google Account</h2>
+      <p>
+        If you switch on Gmail, Google Calendar or Search Console for a bot, you sign in with your
+        Google Account, and OpenKumi on your computer talks to Google for that bot. This is what
+        happens to what it gets from Google.
+      </p>
+      <ul>
+        <li><strong>What it reads and changes:</strong> only what that superpower is for and what you allowed in its settings: your mail (the labels you chose, as far back as you chose) and the drafts and replies the bot writes; your calendars and their events; the search figures of your sites. It does so when a bot needs it for something you asked, or for an automation you set up.</li>
+        <li><strong>Where it is kept:</strong> on your computer. What a bot read becomes part of its conversation, in <code>~/.openkumi</code>, and stays until you delete it. The sign-in itself is kept encrypted in that bot’s vault, and each bot has its own.</li>
+        <li><strong>Who else gets it:</strong> the AI model you chose for that bot, as part of the conversation, so that the bot can do what you asked. That provider handles it under its own terms with you, which also say whether it may use conversations to improve its models; choose a provider, or a local model, accordingly. Nobody else: OpenKumi’s makers never receive it, and have no server that could.</li>
+        <li><strong>What never happens:</strong> it is not sold, not used for advertising, and not given to data brokers or anyone else. OpenKumi’s makers do not use it to develop or train AI models, and no person at OpenKumi can read it.</li>
+        <li><strong>Taking it back:</strong> switch the superpower off in the bot’s settings, which removes its sign-in, or remove OpenKumi under your Google Account’s connections. Deleting the bot, or all conversations under <strong>Settings → Advanced</strong>, deletes what was kept.</li>
+      </ul>
+      <p>
+        OpenKumi’s use of information received from Google APIs adheres to the
+        <a href={GOOGLE_POLICY}>Google API Services User Data Policy</a>, including the Limited Use requirements.
+      </p>
     </section>
 
     <section>
@@ -210,7 +233,7 @@ const OUTSIDE = `${DOCS_URL}/security/outside/`
     margin-top: 8px;
   }
   a {
-    color: var(--sky);
+    color: var(--link);
     text-underline-offset: 2px;
   }
   code {
