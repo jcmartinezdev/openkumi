@@ -2597,7 +2597,8 @@ test('proactive updates: switched on in a bot’s settings, a look writes into i
   await win.locator('.msg.assistant', { hasText: 'Echo: !proactive' }).waitFor({ timeout: 30_000 })
 
   // Any bot but the main assistant starts with them off: its settings show the switch, and nothing else of them.
-  await win.evaluate((id) => (location.hash = `/settings/bots/${id}/bot`), minder.id)
+  const settingsOf = () => win.evaluate((id) => (location.hash = `/settings/bots/${id}/bot`), minder.id)
+  await settingsOf()
   const section = win.locator('.set-section', { hasText: 'Proactive updates' })
   const toggle = section.getByRole('switch', { name: 'Send proactive updates' })
   await toggle.waitFor()
@@ -2607,21 +2608,46 @@ test('proactive updates: switched on in a bot’s settings, a look writes into i
   await toggle.click()
   await section.locator('#bot-proactive-looks').waitFor()
   await until(async () => (await bot()).proactive.on === true, 10_000)
-  assert.match(await section.locator('#bot-proactive').innerText(), /Minder has not looked yet · next look about (tomorrow )?\d\d:\d\d/)
-  assert.match(await section.locator('#bot-proactive-pace').innerText(), /Automatic starts at twice a day\.[\s\S]*The first weekly review is /)
-  assert.match(await section.locator('#bot-proactive-things').innerText(), /Nothing yet\./)
+  // How things stand is the note at the foot of the section; what the bot keeps an eye on and its looks are a page each, behind a row.
+  await until(async () => /Minder has not looked yet · next look about (tomorrow )?\d\d:\d\d\. It only reads; it changes nothing\.$/.test(await section.locator('.set-note p').innerText()), 10_000)
+  assert.match(await section.locator('#bot-proactive-pace').innerText(), /Automatic starts at twice a day and adjusts once a week/)
+  assert.equal((await section.locator('#bot-proactive-things').innerText()).replace(/\s+/g, ' ').trim(), 'Keeping an eye on 0')
+  assert.equal((await section.locator('#bot-proactive-looks').innerText()).replace(/\s+/g, ' ').trim(), 'Recent looks None yet')
   assert.deepEqual(await section.getByLabel('How often').locator('option').allInnerTexts(), ['Automatic · twice a day', 'Every other day', 'Once a day', 'Twice a day', '3 times a day', '4 times a day'])
 
-  // Look now: what it found is in the list of what it keeps an eye on, and among its looks.
+  // Look now: what it found is among what it keeps an eye on, and among its looks.
   await section.getByRole('button', { name: 'Look now' }).click()
-  const thing = section.locator('#bot-proactive-things .pu-list li')
-  await thing.waitFor({ timeout: 30_000 })
-  assert.match(await thing.innerText(), /^Acme invoice\s+Due 5 Jan 2099 · November retainer · looks again .* · from earlier today$/)
-  assert.match(await section.locator('#bot-proactive-looks .pu-list li').first().innerText(), /^Today \d\d:\d\d\s+Wrote: “The Acme invoice is due soon\. Did it go out, or shall I draft it\?”\s+Looked up 1 thing$/)
-  assert.match(await section.locator('#bot-proactive').innerText(), /Last looked today \d\d:\d\d · wrote to you · next look about /)
+  await until(async () => (await section.locator('#bot-proactive-things .set-value').innerText()) === '1', 30_000)
+  assert.match(await section.locator('.set-note p').innerText(), /^Last looked today \d\d:\d\d · wrote to you · next look about .*\. It only reads; it changes nothing\.$/)
+  assert.match(await section.locator('#bot-proactive-looks').innerText(), /Recent looks\s+Today \d\d:\d\d/)
   // Written while its conversation was not in front: the bot has something new.
   await win.locator('.sidebar .row.bot', { hasText: 'Minder' }).locator('.dot.new').waitFor({ timeout: 10_000 })
   await shot('proactive-settings')
+
+  // Its looks, by day, and where the first weekly review stands.
+  await section.locator('#bot-proactive-looks').click()
+  await win.locator('.set-head .crumbs', { hasText: 'Recent looks' }).waitFor()
+  // The page fetches its looks as it opens.
+  await until(async () => (await win.locator('.set-section h2').allInnerTexts()).join() === 'Today,Last weekly review', 10_000)
+  assert.match(await win.locator('.look-line').first().innerText(), /^\d\d:\d\d\s+Wrote: “The Acme invoice is due soon\. Did it go out, or shall I draft it\?”\s+Looked up 1 thing$/)
+  assert.match(await win.locator('.set-section', { hasText: 'Last weekly review' }).innerText(), /None yet\s+The first weekly review is /)
+  await shot('proactive-looks')
+
+  // What it keeps an eye on: a row for the invoice, and ⓘ for all there is to know about it.
+  await win.locator('.set-back').click()
+  await section.locator('#bot-proactive-things').click()
+  await win.locator('.set-head .crumbs', { hasText: 'Keeping an eye on' }).waitFor()
+  const thing = win.locator('.thing-row', { hasText: 'Acme invoice' })
+  assert.match(await thing.innerText(), /^Acme invoice\s+Due 5 Jan 2099 · from earlier today$/)
+  assert.deepEqual(await win.locator('.set-section h2').allInnerTexts(), ['Later'])
+  await thing.getByRole('button', { name: 'About Acme invoice' }).click()
+  const sheet = win.getByRole('dialog', { name: 'Acme invoice' })
+  assert.match(await sheet.locator('.thing-facts').innerText(), /^Due\s+\w+day 5 Jan 2099\s+Looks again\s+.+\s+Noted\s+Earlier today$/)
+  assert.equal(await sheet.locator('.thing-note').innerText(), 'November retainer')
+  await shot('proactive-thing')
+  // Go to the message shows the message it comes from, in its conversation.
+  await sheet.getByRole('button', { name: 'Go to the message' }).click()
+  await win.locator(`.msg.user.found[data-item="${promise.id}"]`).waitFor({ timeout: 10_000 })
 
   // In the conversation it is the bot's message, under a line that says nobody asked, with the page it looked at.
   await win.evaluate((id) => (location.hash = `/${id}`), minder.id)
@@ -2642,8 +2668,9 @@ test('proactive updates: switched on in a bot’s settings, a look writes into i
   await update.locator('.pu-stopped', { hasText: 'No longer following this' }).waitFor({ timeout: 10_000 })
   assert.equal((await items()).find((i) => i.data.proactive).data.proactive.stopped, true)
   await shot('proactive-stopped')
-  await win.evaluate((id) => (location.hash = `/settings/bots/${id}/bot`), minder.id)
-  await section.locator('#bot-proactive-things .pu-none', { hasText: 'Nothing yet.' }).waitFor({ timeout: 10_000 })
+  await win.evaluate((id) => (location.hash = `/settings/bots/${id}/bot/things`), minder.id)
+  await win.locator('#bot-things-none', { hasText: 'Nothing yet' }).waitFor({ timeout: 10_000 })
+  await settingsOf()
 
   // A pace of the owner's own is kept as chosen, and switching them off leaves only the switch.
   await section.getByLabel('How often').selectOption({ label: 'Once a day' })

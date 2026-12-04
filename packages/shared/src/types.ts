@@ -112,6 +112,8 @@ export interface ProactiveThing {
   because: number[]
   /** When the message it comes from was written, or null when it comes from the bot's notes. */
   since: number | null
+  /** The conversation that message is in, to show it from there. Missing when it comes from the bot's notes, and from servers before 0.0.18. */
+  threadId?: string
   /** When the bot last wrote to its owner about it, or null. */
   raisedAt: number | null
   createdAt: number

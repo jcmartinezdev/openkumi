@@ -761,7 +761,7 @@ export function stopProactive() {
 const toThing = (row: db.ThingRow): ProactiveThing => {
   const t = keptOf(row)
   const first = t.because.length ? db.getItem(t.because[0]) : undefined
-  return { id: row.id, title: t.title, note: t.note, due: t.due, lookAt: t.lookAt, because: t.because, since: first?.createdAt ?? null, raisedAt: t.raisedAt, createdAt: row.createdAt }
+  return { id: row.id, title: t.title, note: t.note, due: t.due, lookAt: t.lookAt, because: t.because, since: first?.createdAt ?? null, ...(first ? { threadId: first.threadId } : {}), raisedAt: t.raisedAt, createdAt: row.createdAt }
 }
 
 const toReview = (row: db.LookRow): ProactiveReview => ({ at: row.at, total: row.detail.total ?? 0, taken: row.detail.taken ?? 0, before: row.detail.before, after: row.detail.after, updates: row.detail.updates ?? [] })

@@ -25,6 +25,9 @@
   /* The picked part of a segmented control on a raised surface, lighter than its track. */
   --segment: #36363c;
   --card: #121214;
+  /* Settings: the page behind the cards, and the cards, a step lighter than the page in the dark. */
+  --set-page: #0c0c0d;
+  --set-card: #19191c;
   --mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
   --pane-width: 46%;
   color-scheme: dark;
@@ -56,6 +59,8 @@
     --scrim: rgba(0, 0, 0, 0.16);
     --segment: #ffffff;
     --card: #ffffff;
+    --set-page: #f5f5f7;
+    --set-card: #ffffff;
     color-scheme: light;
   }
 }
@@ -83,6 +88,8 @@
   --scrim: rgba(0, 0, 0, 0.16);
   --segment: #ffffff;
   --card: #ffffff;
+  --set-page: #f5f5f7;
+  --set-card: #ffffff;
   color-scheme: light;
   }
 
@@ -219,11 +226,16 @@ button.pill.link:hover { background: var(--active); }
 /* It stays in sight while the look is chosen beside it. */
 .new-bot-mascot { position: sticky; top: 8px; display: grid; gap: 8px; padding: 18px 6px 0; text-align: center; color: var(--muted); font-size: 12.5px; }
 @media (max-width: 520px) { .new-bot { grid-template-columns: 1fr; } .new-bot-mascot { position: static; width: 140px; margin: 0 auto; padding: 0; } }
-.set-row.look-row { display: grid; grid-template-columns: 180px 1fr; gap: 24px; align-items: start; }
+/* The card at the top of a bot's page: its head and name, and under them, once opened, everything to change about its look. */
+.bot-card .set-row-main { flex-direction: row; align-items: center; gap: 14px; }
+.bot-card .set-control { flex: none; }
+.avatar.head.bot-card-face { width: 56px; height: 56px; }
+.bot-card h3 { font-size: 15px; font-weight: 600; }
+.bot-card .look-row { display: grid; grid-template-columns: 180px 1fr; gap: 24px; align-items: start; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
 .look-stage { position: sticky; top: 12px; display: grid; gap: 8px; justify-items: center; text-align: center; color: var(--muted); font-size: 12.5px; }
 .look-stage .mascot { width: 150px; }
 .look-side { display: grid; gap: 10px; min-width: 0; }
-@media (max-width: 720px) { .set-row.look-row { grid-template-columns: 1fr; } .look-stage { position: static; } }
+@media (max-width: 720px) { .bot-card .look-row { grid-template-columns: 1fr; } .look-stage { position: static; } }
 
 /* ---- before an environment is showing */
 .gate { height: 100%; display: flex; flex-direction: column; background: var(--bg); }
@@ -513,21 +525,29 @@ a.pu-source { display: inline-flex; align-items: center; gap: 5px; height: 24px;
 a.pu-source:hover { color: var(--text); border-color: var(--border-strong); }
 button.pu-stop, .pu-stopped { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; border: none; border-radius: 7px; font-size: 12px; font-weight: 400; color: var(--faint); white-space: nowrap; }
 button.pu-stop:hover:not(:disabled) { color: var(--text); }
-/* In a bot's settings: what it keeps an eye on, the looks it took, and how a week's updates were taken, each a list of lines. */
-.pu-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; }
-.pu-list li { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 0; font-size: 13px; }
-.pu-list li + li { border-top: 1px solid var(--border); }
-.pu-tile { flex: none; width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; background: var(--hover); color: var(--muted); }
-.pu-main { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.pu-main small { margin: 0; color: var(--faint); line-height: 1.4; }
-.pu-main small .soon { color: var(--run); }
-.pu-main small.good { color: var(--ok); }
-.pu-main small.bad { color: var(--err); }
-.pu-main.quiet { color: var(--faint); }
-.pu-when { flex: none; width: 124px; font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; }
-.pu-looks li, .pu-why li { align-items: baseline; min-height: 0; }
-.set-row p.pu-none { margin-top: 8px; color: var(--faint); }
-button.link.pu-more { margin-top: 8px; font-size: 12px; color: var(--muted); }
+/* The pages behind a bot's Proactive updates: what it keeps an eye on (a row each, ⓘ for the rest), and its looks by day. */
+.pu-tile { flex: none; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: var(--hover); color: var(--muted); }
+.thing-row .set-row-main, .look-line { flex-direction: row; align-items: center; gap: 12px; }
+.thing-row .set-row-main > button.icon { color: var(--faint); }
+.thing-row .set-row-main > button.icon:hover:not(:disabled) { color: var(--text); }
+.set-row .soon { color: var(--run); font-weight: 600; }
+.set-group > .look-line { display: flex; align-items: baseline; }
+.pu-when { flex: none; width: 76px; font-size: 12.5px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.look-line h3.quiet { color: var(--faint); font-weight: 400; }
+.look-line h3.said { font-weight: 400; }
+.look-line p.good { color: var(--ok); }
+.look-line p.bad { color: var(--err); }
+.thing-sheet { display: grid; gap: 14px; padding: 6px 20px 18px; }
+.thing-facts { display: grid; grid-template-columns: auto 1fr; margin: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
+.thing-facts dt, .thing-facts dd { margin: 0; padding: 8px 12px; font-size: 13px; }
+.thing-facts dt { color: var(--muted); }
+.thing-facts dd { text-align: right; }
+.thing-facts dd.soon { color: var(--run); font-weight: 600; }
+.thing-facts dt:not(:first-of-type), .thing-facts dt:not(:first-of-type) + dd { border-top: 1px solid var(--border); }
+.thing-note { margin: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.thing-sheet .actions { display: flex; align-items: center; gap: 8px; padding-top: 4px; }
+.thing-sheet .actions .grow { flex: 1; }
+button.danger-text { border-color: transparent; color: var(--err); padding: 0 8px; }
 /* What a subagent or a run of an automation reports (Report in Chat.tsx): a card like a notification. Its tile says what
    started it, its grey line when; folded, it shows the report's first line, and the arrow opens the run. */
 .msg.report-card { border: 1px solid var(--border); border-radius: 14px; background: var(--card); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04); }
@@ -1276,6 +1296,10 @@ button.set-nav-item:hover:not(:disabled) { background: none; }
 
 .set-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .set-head { display: flex; align-items: center; gap: 6px; height: 48px; padding: 0 8px 0 20px; border-bottom: 1px solid var(--border); flex: none; }
+/* A page under another one goes back to it with ‹ before the path, as System Settings does. */
+.set-head.has-back { padding-left: 10px; }
+a.button.icon.set-back { width: 30px; height: 30px; padding: 0; border: none; color: var(--muted); }
+a.button.icon.set-back:hover { color: var(--text); }
 .crumbs { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; color: var(--muted); white-space: nowrap; }
 .crumbs [aria-current] { color: var(--text); font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
 .crumbs a { text-decoration: none; }
@@ -1283,20 +1307,32 @@ button.set-nav-item:hover:not(:disabled) { background: none; }
 .crumbs .ic { opacity: 0.5; flex: none; }
 .set-restore { height: 28px; font-size: 12px; }
 .set-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.set-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable both-edges; }
+.set-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable both-edges; background: var(--set-page); }
 .set-column { max-width: 720px; margin: 0 auto; padding: 28px 20px 72px; display: flex; flex-direction: column; gap: 30px; }
+/* A long page lists its sections down its right side, when there is room beside the column. */
+.set-scroll.has-rail { display: flex; justify-content: center; align-items: flex-start; gap: 12px; }
+.set-scroll.has-rail > .set-column { flex: 0 1 720px; min-width: 0; margin: 0; }
+.set-rail { position: sticky; top: 0; flex: none; width: 168px; display: none; flex-direction: column; padding: 30px 0 0; }
+/* Beside the settings' own sidebar (240px) there must be room for the column and the list. */
+@media (min-width: 1240px) { .set-rail { display: flex; } }
+.set-rail h3 { margin: 0 0 8px; padding-left: 12px; font-size: 12px; font-weight: 500; color: var(--faint); }
+.set-rail button { justify-content: flex-start; height: auto; min-height: 24px; padding: 3px 10px; border: none; border-left: 2px solid var(--border); border-radius: 0; font-size: 12.5px; font-weight: 400; line-height: 1.4; color: var(--muted); text-align: left; white-space: normal; }
+.set-rail button:hover:not(:disabled) { background: none; color: var(--text); }
+.set-rail button.on { border-left-color: var(--text); color: var(--text); font-weight: 500; }
 .set-column > .notice { margin: 0; }
 .set-intro { margin: -6px 16px -10px; font-size: 13px; color: var(--muted); }
 .set-intro a, .set-row p a { text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
 .set-intro a:hover, .set-row p a:hover { color: var(--text); text-decoration-color: currentColor; }
 
-/* A section is a title over a card; the card is a list of rows. */
-.set-section { display: flex; flex-direction: column; gap: 10px; }
+/* A section is a bold title over a card; the card is a list of rows, with a note at its foot. The
+   lines between rows stop short of both edges of the card, as macOS draws them. */
+.set-section { display: flex; flex-direction: column; gap: 9px; }
 .set-section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 28px; padding: 0 16px; }
-.set-section-head h2 { font-size: 15px; font-weight: 600; }
+.set-section-head h2 { font-size: 14.5px; font-weight: 700; letter-spacing: -0.005em; }
 .set-section-head button { height: 28px; font-size: 12px; }
-.set-group { border: 1px solid var(--border); border-radius: 12px; background: var(--card); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04); }
-.set-group > * + * { border-top: 1px solid var(--border); }
+.set-group { border: 1px solid var(--border); border-radius: 12px; background: var(--set-card); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04); }
+.set-group > * { position: relative; }
+.set-group > * + *::before { content: ''; position: absolute; top: 0; left: 16px; right: 16px; height: 1px; background: var(--border); pointer-events: none; }
 .set-group > :first-child { border-radius: 11px 11px 0 0; }
 .set-group > :last-child { border-radius: 0 0 11px 11px; }
 .set-group > :only-child { border-radius: 11px; }
@@ -1308,6 +1344,14 @@ button.set-nav-item:hover:not(:disabled) { background: none; }
 .set-row .set-status { color: var(--faint); }
 .set-control { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .set-control:empty { display: none; }
+/* What a whole section is about, at the foot of its card, with a button beside it when there is one. */
+.set-note { display: flex; align-items: center; gap: 16px; padding: 10px 16px 11px; }
+.set-note p { flex: 1; min-width: 0; margin: 0; font-size: 12px; line-height: 1.5; color: var(--muted); text-wrap: pretty; }
+.set-note p a { text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
+.set-note p a:hover { color: var(--text); text-decoration-color: currentColor; }
+.set-note > button { flex: none; height: 28px; font-size: 12px; }
+.set-value { flex: none; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.set-value.count { min-width: 22px; padding: 0 7px; border-radius: 99px; background: var(--hover); font-size: 12px; font-weight: 500; line-height: 20px; text-align: center; }
 /* Wide enough for the control to sit beside the text; narrower, it goes underneath. */
 @container (min-width: 30rem) {
   .set-row-main { flex-direction: row; align-items: center; gap: 28px; }

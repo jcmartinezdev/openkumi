@@ -2,8 +2,9 @@
 // reached from the bottom of the list of bots (as from the bottom of the computer's sidebar) and
 // from Settings. They are listed under the bot that does each, in the order of the list of bots,
 // with what needs a look above them. Each opens to its runs and a form to change it; + makes a new one.
+// Opened from a bot's settings (`bot`), it lists that bot's alone, and + makes one for it.
 import { Alert, StyleSheet, Switch, Text, View } from 'react-native'
-import { Stack, useRouter } from 'expo-router'
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import type { Automation } from '@openkumi/shared'
 import { api, useStore } from '@openkumi/client/store'
 import { bySoonest, groupByBot, localZone, needsLook, overview, problem, standing, triggerLabel, trouble } from '@openkumi/client/automations'
@@ -18,19 +19,22 @@ export default function Automations() {
   const router = useRouter()
   const theme = useTheme()
   const { server } = useSession()
-  const automations = useStore((s) => s.automations)
+  const { bot: only } = useLocalSearchParams<{ bot?: string }>()
+  const every = useStore((s) => s.automations)
+  const automations = only ? every.filter((a) => a.botId === only) : every
   const all = useStore((s) => s.bots)
   const zone = useStore((s) => s.about.timeZone)
   const main = all.length > 1 ? all[0] : undefined
+  const ofBot = only ? all.find((b) => b.id === only) : undefined
   // In the order of the list of bots, so each bot is where the owner looks for it.
   const { bots } = useBotOrder()
   const groups = groupByBot(automations, bots)
   const attention = automations.filter(needsLook).sort(bySoonest)
 
   return (
-    <SettingsPage title="Automations" subtitle={server?.name} buttons={1}>
+    <SettingsPage title="Automations" subtitle={ofBot?.name ?? server?.name} buttons={1}>
       <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button icon="plus" accessibilityLabel="New automation" disabled={!all.length} onPress={() => router.push({ pathname: '/automations/[id]', params: { id: 'new' } })} />
+        <Stack.Toolbar.Button icon="plus" accessibilityLabel="New automation" disabled={!all.length} onPress={() => router.push({ pathname: '/automations/[id]', params: { id: 'new', ...(only ? { botId: only } : {}) } })} />
       </Stack.Toolbar>
 
       {automations.length > 0 && <Note>{overview(automations).join(' · ')}</Note>}

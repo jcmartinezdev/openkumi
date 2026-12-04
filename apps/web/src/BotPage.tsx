@@ -4,7 +4,7 @@
 // works with (Secrets) and what the bot itself keeps (Workspace: its instructions,
 // its memory and its working files).
 import { type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
-import type { Bot, Effort, FileEntry, HistoryEntry, Look, ProactiveLook, ProactivePace } from '@openkumi/shared'
+import type { Bot, Effort, FileEntry, HistoryEntry, Look, ProactiveLook, ProactivePace, ProactiveThing } from '@openkumi/shared'
 import { Icon } from './Icon'
 import { botById, useBotOrder } from '@openkumi/client/bots'
 import { sizeOf } from '@openkumi/client/attachments'
@@ -15,12 +15,13 @@ import { EFFORT_LABEL, effortsOf, useModels } from '@openkumi/client/models'
 import { INSTRUCTIONS, authorOf, byDay, childrenOf, clockOf, fileUrl, findFiles, folderOf, hintOf, isRecorded, kindOfFile, lastChange, nameOf, notesAndFiles, opensInItsApp, parseDiff, since, summarize } from '@openkumi/client/workspace'
 import { type Dress, LookEditor } from './LookEditor'
 import { FileLinks, Markdown } from './Markdown'
-import { Mascot } from './Mascot'
-import { Field, Page, Pick, Row, Section, Switch, onServer } from './settingsUi'
-import { api, download, openSettings, request, useChanges, useFiles, usePdfReading, useStore } from './store'
+import { BotHead, Mascot } from './Mascot'
+import { Dialog } from './Modals'
+import { Field, LinkRow, Page, Pick, Row, Section, Switch, onServer } from './settingsUi'
+import { api, download, navigate, openSettings, request, useChanges, useFiles, usePdfReading, useStore } from './store'
 import { useSecrets } from '@openkumi/client/secrets'
 import { moment } from '@openkumi/client/automations'
-import { ABOUT_AUTOMATIC, PROACTIVE, aboutProactive, hasProactive, lookNow, lookWords, olderLooks, paceOptions, reviewed, setProactive, standing, stopFollowing, thingWords, useProactive, verdictWords } from '@openkumi/client/proactive'
+import { ABOUT_AUTOMATIC, ABOUT_PACE, LOOKS, ONLY_READS, PROACTIVE, THINGS, aboutProactive, aboutThings, dayAgo, hasProactive, lookNow, lookWords, looksByDay, olderLooks, paceOptions, reviewHeading, reviewed, setProactive, standing, stopFollowing, thingFacts, thingGroups, thingLine, useProactive, verdictWords } from '@openkumi/client/proactive'
 import { addBot, channelsOfBot, personName, removeBot, useChannels, useHasChannels, useMe, usePeople } from '@openkumi/client/channels'
 import { ChannelTile } from './Channel'
 import { channelAddress } from './store'
@@ -33,7 +34,12 @@ import { OtherFile, PdfPages, PdfText, SoundPlayer, TableView, VideoPlayer } fro
 export type BotTab = 'bot' | 'superpowers' | 'automations' | 'secrets' | 'workspace'
 export const TABS: [BotTab, string][] = [['bot', 'Bot'], ['superpowers', 'Superpowers'], ['automations', 'Automations'], ['secrets', 'Secrets'], ['workspace', 'Workspace']]
 
+/** The pages under the Bot tab, opened from a row of it, by the last part of their address. */
+export type BotSub = 'voice' | 'things' | 'looks'
+export const SUBS: Record<BotSub, string> = { voice: 'Voice', things: THINGS, looks: LOOKS }
+
 const workspaceLink = (botId: string, path = '') => `#/settings/bots/${encodeURIComponent(botId)}/workspace${path ? `/${path.split('/').map(encodeURIComponent).join('/')}` : ''}`
+const subLink = (botId: string, sub: BotSub) => `#/settings/bots/${encodeURIComponent(botId)}/bot/${sub}`
 
 /** Runs something that talks to the server and shows what went wrong, if anything did. */
 function useAction() {
@@ -49,9 +55,14 @@ function useAction() {
   return { error, run, note: error && <div className="notice error">{error}</div> }
 }
 
-/** The bot's mascot and everything to change about it. Each change is saved at once, and shown before the server says so. */
-function LookRow({ bot }: { bot: Bot }) {
+/**
+ * The card at the top of a bot's page: its head, its name, what it looks like, and Change look…,
+ * which opens everything to change about the look under it. Each change is saved at once, and shown
+ * before the server says so.
+ */
+function LookCard({ bot, isMain }: { bot: Bot; isMain: boolean }) {
   const [shown, setShown] = useState<Dress | null>(null)
+  const [open, setOpen] = useState(false)
   const { run, note } = useAction()
   useEffect(() => setShown(null), [bot.look, bot.emoji])
   const dress = shown ?? { look: bot.look, emoji: bot.emoji }
@@ -60,16 +71,31 @@ function LookRow({ bot }: { bot: Bot }) {
     run(() => api('PATCH', `/api/bots/${bot.id}`, patch))
   }
   return (
-    <div className="set-row look-row" id="bot-look">
-      <div className="look-stage">
-        <Mascot look={dress.look} emoji={dress.emoji} live />
-        <p>{bot.choosingLook ? `${bot.name} is choosing its look…` : describeLook(dress.look)}</p>
+    <Section>
+      <div className="set-row bot-card" id="bot-look">
+        <div className="set-row-main">
+          <BotHead bot={dress} className="bot-card-face" />
+          <div className="set-row-text">
+            <h3>{bot.name}{isMain && <span className="pill">Main assistant</span>}</h3>
+            <p>{bot.choosingLook ? `${bot.name} is choosing its look…` : `${describeLook(dress.look)}, holding a ${dress.emoji} sign.`}</p>
+          </div>
+          <div className="set-control">
+            <button aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Done' : 'Change look…'}</button>
+          </div>
+        </div>
+        {open && (
+          <div className="look-row">
+            <div className="look-stage">
+              <Mascot look={dress.look} emoji={dress.emoji} live />
+            </div>
+            <div className="look-side">
+              {note}
+              <LookEditor look={dress.look} emoji={dress.emoji} change={change} pick={async () => change(await api<Dress>('POST', '/api/looks/pick', { botId: bot.id }))} />
+            </div>
+          </div>
+        )}
       </div>
-      <div className="look-side">
-        {note}
-        <LookEditor look={dress.look} emoji={dress.emoji} change={change} pick={async () => change(await api<Dress>('POST', '/api/looks/pick', { botId: bot.id }))} />
-      </div>
-    </div>
+    </Section>
   )
 }
 
@@ -133,8 +159,8 @@ function IdControl({ bot }: { bot: Bot }) {
   )
 }
 
-/** `file` is the file open in Workspace; `power`, the superpower whose page is open in Superpowers; `voice`, the page for choosing the bot's voice, under Bot. */
-export function BotPage({ botId, tab, file, power, voice }: { botId: string; tab: BotTab; file?: string; power?: string; voice?: boolean }) {
+/** `file` is the file open in Workspace; `power`, the superpower whose page is open in Superpowers; `sub`, a page under Bot: the bot's voice, what it keeps an eye on, or its looks. */
+export function BotPage({ botId, tab, file, power, sub }: { botId: string; tab: BotTab; file?: string; power?: string; sub?: BotSub }) {
   // Found by an id it had before too: the page stays while its address follows a change of id.
   const bot = botById(useStore((s) => s.bots), botId)
   // The bot can be deleted from here or from another window.
@@ -155,7 +181,7 @@ export function BotPage({ botId, tab, file, power, voice }: { botId: string; tab
           </a>
         ))}
       </div>
-      {tab === 'bot' && (voice ? <VoicePage bot={bot} /> : <General bot={bot} />)}
+      {tab === 'bot' && (sub === 'voice' ? <VoicePage bot={bot} /> : sub === 'things' ? <ThingsPage bot={bot} /> : sub === 'looks' ? <LooksPage bot={bot} /> : <General bot={bot} />)}
       {tab === 'superpowers' && (power ? <SuperpowerPage id={power} bot={bot} /> : <SuperpowerCatalog bot={bot} />)}
       {tab === 'automations' && <BotAutomations bot={bot} />}
       {tab === 'secrets' && <Secrets bot={bot} />}
@@ -178,6 +204,7 @@ function General({ bot }: { bot: Bot }) {
   const calls = useStore((s) => s.calls)
   const hearing = useHearing()
   const order = useBotOrder()
+  const channels = useHasChannels()
   // The main assistant, the first bot, is always listed.
   const isMain = useStore((s) => s.bots[0]?.id === bot.id)
   // What the bot could run on: everything that is ready, plus what it runs on now.
@@ -200,10 +227,24 @@ function General({ bot }: { bot: Bot }) {
     await run(() => api('DELETE', `/api/bots/${bot.id}`))
   }
 
+  // Its sections, for the list down the right side of the page.
+  const rail: [string, string][] = [
+    ['bot-section-identity', 'Identity'],
+    ...(channels ? [['bot-section-channels', 'Channels'] as [string, string]] : []),
+    ['bot-section-rules', 'Rules from you'],
+    ...(hasProactive(bot) ? [['bot-section-proactive', PROACTIVE] as [string, string]] : []),
+    ['bot-section-model', 'Model'],
+    ['bot-section-calls', 'Calls'],
+    ['bot-section-browser', 'Browser'],
+    ['bot-section-workspace', 'Workspace'],
+  ]
+
   return (
-    <Page>
+    <Page rail={rail}>
       {note}
-      <Section title="Identity">
+      <LookCard bot={bot} isMain={isMain} />
+
+      <Section id="bot-section-identity" title="Identity">
         <Row id="bot-name" title="Name" control={<Field label="Name" value={bot.name} onCommit={(name) => api('PATCH', `/api/bots/${bot.id}`, { name })} />} />
         <Row
           id="bot-id"
@@ -223,11 +264,8 @@ function General({ bot }: { bot: Bot }) {
         >
           <Field label="What it is for" className="set-input set-line" value={bot.description} placeholder="For example: plans trips and books travel." onCommit={(description) => api('PATCH', `/api/bots/${bot.id}`, { description })} />
         </Row>
-      </Section>
-
-      {/* A server from before bots could be hidden keeps every bot listed. */}
-      {order.hidable && (
-        <Section title="Sidebar">
+        {/* A server from before bots could be hidden keeps every bot listed. */}
+        {order.hidable && (
           <Row
             id="bot-hidden"
             title="Hide from the sidebar"
@@ -238,42 +276,24 @@ function General({ bot }: { bot: Bot }) {
             }
             control={<Switch label="Hide from the sidebar" checked={order.hidden.some((b) => b.id === bot.id)} disabled={isMain} onChange={(on) => run(() => order.hide(bot.id, on))} />}
           />
-        </Section>
-      )}
-
-      <Section title="Look">
-        <LookRow bot={bot} />
+        )}
       </Section>
 
       <BotChannels bot={bot} />
 
-      <Section title="Rules">
-        <Row
-          id="bot-rules"
-          title="Rules from you"
-          description={<>The bot follows these and cannot change them. Its own instructions, which it writes and updates itself, are in <a href={workspaceLink(bot.id, INSTRUCTIONS)}>its workspace</a>, in AGENTS.md.</>}
-        >
-          <Field label="Rules" rows={4} className="set-input set-area" value={bot.rules} placeholder="For example: never send an email without asking me first." onCommit={(rules) => api('PATCH', `/api/bots/${bot.id}`, { rules })} />
-        </Row>
+      <Section
+        id="bot-section-rules"
+        title="Rules from you"
+        note={<>{bot.name} follows these and cannot change them. Its own instructions, which it writes and updates itself, are in <a href={workspaceLink(bot.id, INSTRUCTIONS)}>its workspace</a>, in AGENTS.md.</>}
+      >
+        <div className="set-row" id="bot-rules">
+          <Field label="Rules from you" rows={4} className="set-input set-area" value={bot.rules} placeholder="For example: never send an email without asking me first." onCommit={(rules) => api('PATCH', `/api/bots/${bot.id}`, { rules })} />
+        </div>
       </Section>
 
       <ProactiveSection bot={bot} />
 
-      <Section title="Workspace">
-        <Row
-          id="bot-workspace"
-          title="Its workspace"
-          description={<>{entries ? `AGENTS.md · ${notesAndFiles(summarize(entries))}` : 'AGENTS.md, its memory and its working files'}<br />{bot.name} keeps these itself. Its changes to instructions and memory can be undone.</>}
-          control={<a className="button" href={workspaceLink(bot.id)}>Explore <Icon name="chevron" size={13} /></a>}
-        />
-        <Row
-          title="Where it lives"
-          description={<code>{home}/bots/{bot.id}</code>}
-          control={onServer() && <button onClick={() => run(() => api('POST', '/api/reveal', { botId: bot.id }))}><Icon name="folder" size={14} /> Open folder</button>}
-        />
-      </Section>
-
-      <Section title="Model">
+      <Section id="bot-section-model" title="Model">
         <Row
           id="bot-runs-on"
           title="Runs on"
@@ -291,17 +311,17 @@ function General({ bot }: { bot: Bot }) {
         <Row title="Web search" description="Use the model’s built-in search." control={<Switch label="Web search" checked={bot.webSearch} onChange={(webSearch) => save({ webSearch })} />} />
       </Section>
 
-      <Section title="Calls">
+      <Section id="bot-section-calls" title="Calls" note={`The voice on a call comes with your ChatGPT plan, through Codex, whatever ${bot.name} itself runs on.`}>
         <Row
           id="bot-voice"
           title="Voice"
-          description={`How ${bot.name} sounds when you call it. The voice on a call comes with your ChatGPT plan, through Codex, whatever the bot itself runs on.`}
+          description={`How ${bot.name} sounds when you call it.`}
           status={calls?.available === false ? calls.reason : hearing.error || undefined}
           control={<VoiceControl bot={bot} />}
         />
       </Section>
 
-      <Section title="Browser">
+      <Section id="bot-section-browser" title="Browser">
         <Row
           title="Show the browser window"
           description="Also open this bot’s browser on the desktop of the computer running OpenKumi. Some sites only allow sign-in this way. Takes effect the next time its browser starts."
@@ -314,46 +334,50 @@ function General({ bot }: { bot: Bot }) {
         />
       </Section>
 
-      <Section title="Danger zone">
-        <Row title="Delete this bot" description="Removes its conversations, files, memory and saved logins. This cannot be undone." control={<button className="danger" onClick={remove}>Delete bot</button>} />
+      <Section id="bot-section-workspace" title="Workspace" note={`${bot.name} keeps these itself. Its changes to its instructions and memory can be undone.`}>
+        <LinkRow id="bot-workspace" href={workspaceLink(bot.id)} title="Its workspace" description={entries ? `AGENTS.md · ${notesAndFiles(summarize(entries))}` : 'AGENTS.md, its memory and its working files'} />
+        <Row
+          title="Where it lives"
+          description={<code>{home}/bots/{bot.id}</code>}
+          control={onServer() && <button onClick={() => run(() => api('POST', '/api/reveal', { botId: bot.id }))}><Icon name="folder" size={14} /> Open folder</button>}
+        />
+      </Section>
+
+      <Section>
+        <Row title="Delete this bot" description="Removes its conversations, files, memory and saved logins. This cannot be undone." control={<button className="danger" onClick={remove}>Delete bot…</button>} />
       </Section>
     </Page>
   )
 }
 
 /**
- * Proactive updates: whether the bot writes to its owner unasked, how often it looks for something
- * to say, what it keeps an eye on meanwhile, and the looks it took, each with what came of it.
- * Nothing is shown on a server from before them.
+ * Proactive updates: whether the bot writes to its owner unasked and how often it looks, with what
+ * it keeps an eye on and the looks it took each a page of its own, opened from a row. At the foot,
+ * when it last looked and when it looks next, beside Look now. Nothing is shown on a server from
+ * before them.
  */
 function ProactiveSection({ bot }: { bot: Bot }) {
   const { data, error } = useProactive(bot.id)
   const { run, note } = useAction()
   const [looking, setLooking] = useState(false)
-  const [why, setWhy] = useState(false)
-  // Looks from further back, fetched a page at a time, and whether there are more still.
-  const [older, setOlder] = useState<{ looks: ProactiveLook[]; more: boolean } | null>(null)
-  useEffect(() => setOlder(null), [bot.id, data?.looks[0]?.id])
   if (!hasProactive(bot)) return null
   const { on, pace } = bot.proactive
   const look = () => {
     setLooking(true)
     void run(() => lookNow(bot.id)).finally(() => setLooking(false))
   }
-  const looks = [...(data?.looks ?? []), ...(older?.looks ?? [])]
-  const more = older ? older.more : !!data?.more
-  const showMore = () => run(async () => {
-    const next = await olderLooks(bot.id, looks.at(-1)!.id)
-    setOlder({ looks: [...(older?.looks ?? []), ...next.looks], more: next.more })
-  })
-  const review = data?.review
+  const stands = error || (data ? standing(data, bot.name) : '')
   return (
-    <Section title={PROACTIVE} action={on && <button disabled={looking || !!data?.trouble} onClick={look}>{looking ? 'Looking…' : 'Look now'}</button>}>
+    <Section
+      id="bot-section-proactive"
+      title={PROACTIVE}
+      note={on ? <>{stands && <>{stands}. </>}{ONLY_READS}</> : undefined}
+      noteAction={on && <button disabled={looking || !!data?.trouble} onClick={look}>{looking ? 'Looking…' : 'Look now'}</button>}
+    >
       <Row
         id="bot-proactive"
         title="Send proactive updates"
         description={aboutProactive(bot.name)}
-        status={error || (data ? standing(data, bot.name) : undefined) || undefined}
         control={<Switch label="Send proactive updates" checked={on} onChange={(next) => run(() => setProactive(bot.id, { on: next }))} />}
       >
         {note}
@@ -362,65 +386,159 @@ function ProactiveSection({ bot }: { bot: Bot }) {
         <Row
           id="bot-proactive-pace"
           title="How often"
-          description={ABOUT_AUTOMATIC(bot.name)}
-          status={data && reviewed(data) ? <>{reviewed(data)}{!!review?.updates.length && <> · <button className="link" aria-expanded={why} onClick={() => setWhy(!why)}>{why ? 'Hide' : 'Why?'}</button></>}</> : undefined}
+          description={ABOUT_PACE}
           control={<Pick<ProactivePace> label="How often" value={pace} options={paceOptions(pace === 'auto' ? data?.current : undefined)} onChange={(next) => run(() => setProactive(bot.id, { pace: next }))} />}
-        >
-          {why && !!review?.updates.length && (
-            <ul className="pu-list pu-why">
-              {review.updates.map((update) => (
-                <li key={update.itemId}>
-                  <span className="pu-when">{upper(moment(update.at))}</span>
-                  <span className="pu-main">“{update.text}”<small className={update.verdict === 'taken_up' ? 'good' : update.verdict === 'pushed_back' ? 'bad' : undefined}>{verdictWords(update.verdict)}</small></span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Row>
+        />
       )}
-      {on && (
-        <Row id="bot-proactive-things" title="Keeping an eye on" description={`What ${bot.name} has noted to come back to. Remove anything you do not want raised.`}>
-          {data?.things.length ? (
-            <ul className="pu-list">
-              {data.things.map((thing) => {
-                const words = thingWords(thing)
-                return (
-                  <li key={thing.id}>
-                    <span className="pu-tile"><Icon name={thing.due ? 'calendar' : thing.lookAt ? 'clock' : 'eye'} size={14} /></span>
-                    <span className="pu-main">{thing.title}<small>{words.due && <span className={words.soon ? 'soon' : undefined}>{words.due}</span>}{words.due && words.rest && ' · '}{words.rest}</small></span>
-                    <button className="icon" title="Stop following this" aria-label={`Stop following ${thing.title}`} onClick={() => run(() => stopFollowing(bot.id, thing.id))}><Icon name="x" size={14} /></button>
-                  </li>
-                )
-              })}
-            </ul>
-          ) : (
-            <p className="pu-none">{data ? 'Nothing yet.' : 'Loading…'}</p>
-          )}
-        </Row>
+      {on && <LinkRow id="bot-proactive-things" href={subLink(bot.id, 'things')} title={THINGS} value={data?.things.length} count />}
+      {on && <LinkRow id="bot-proactive-looks" href={subLink(bot.id, 'looks')} title={LOOKS} value={data?.lastLook ? upper(moment(data.lastLook.at)) : data ? 'None yet' : undefined} />}
+    </Section>
+  )
+}
+
+/** What a bot keeps an eye on, as a page: what comes up within a week, then the rest, each with ⓘ for all there is to know about it. */
+function ThingsPage({ bot }: { bot: Bot }) {
+  const { data, error } = useProactive(bot.id)
+  const [shown, setShown] = useState<string | null>(null)
+  const groups = thingGroups(data?.things ?? [])
+  const thing = data?.things.find((t) => t.id === shown)
+  return (
+    <Page>
+      {error && <div className="notice error">{error}</div>}
+      {!data || !data.things.length ? (
+        <Section note={aboutThings(bot.name)}>
+          <Row id="bot-things-none" title={data ? 'Nothing yet' : 'Loading…'} />
+        </Section>
+      ) : (
+        groups.map((group, i) => (
+          <Section key={group.title} title={group.title} note={i === groups.length - 1 ? aboutThings(bot.name) : undefined}>
+            {group.things.map((one) => <ThingRow key={one.id} thing={one} open={() => setShown(one.id)} />)}
+          </Section>
+        ))
       )}
-      {on && (
-        <Row id="bot-proactive-looks" title="Recent looks" description={`Each time ${bot.name} looked, and what came of it. Most looks end with nothing to say.`}>
-          {looks.length ? (
+      {/* Stopped from here or elsewhere, it is gone, and so is its sheet. */}
+      {thing && <ThingSheet bot={bot} thing={thing} close={() => setShown(null)} />}
+    </Page>
+  )
+}
+
+const thingIcon = (thing: ProactiveThing) => (thing.due ? 'calendar' : thing.lookAt ? 'clock' : 'eye')
+
+function ThingRow({ thing, open }: { thing: ProactiveThing; open: () => void }) {
+  const line = thingLine(thing)
+  return (
+    <div className="set-row thing-row">
+      <div className="set-row-main">
+        <span className="pu-tile"><Icon name={thingIcon(thing)} size={14} /></span>
+        <div className="set-row-text">
+          <h3>{thing.title}</h3>
+          <p>{line.when && <><span className={line.soon ? 'soon' : undefined}>{line.when}</span> · </>}{line.from}</p>
+        </div>
+        <button className="icon" title="Details" aria-label={`About ${thing.title}`} onClick={open}><Icon name="info" size={17} /></button>
+      </div>
+    </div>
+  )
+}
+
+/** All there is to know about something a bot keeps an eye on, over its page, with a way to the message it comes from and to stop following it. */
+function ThingSheet({ bot, thing, close }: { bot: Bot; thing: ProactiveThing; close: () => void }) {
+  const facts = thingFacts(thing)
+  const { run, note } = useAction()
+  const stop = () => {
+    if (!confirm(`Stop following “${thing.title}”? ${bot.name} will not raise it again.`)) return
+    void run(() => stopFollowing(bot.id, thing.id).then(close))
+  }
+  const [itemId] = thing.because
+  // The message it comes from, shown in the conversation it is in (a server before 0.0.18 does not say which).
+  const go = thing.threadId && itemId ? () => navigate(bot.id, thing.threadId, itemId) : undefined
+  return (
+    <Dialog title={thing.title} close={close}>
+      <div className="thing-sheet">
+        {note}
+        <dl className="thing-facts">
+          {facts.due && <><dt>Due</dt><dd className={facts.soon ? 'soon' : undefined}>{facts.due}</dd></>}
+          {facts.again && <><dt>Looks again</dt><dd>{facts.again}</dd></>}
+          <dt>Noted</dt><dd>{facts.noted}</dd>
+        </dl>
+        {thing.note && <p className="thing-note">{thing.note}</p>}
+        <div className="actions">
+          <button className="danger-text" onClick={stop}>Stop following…</button>
+          <span className="grow" />
+          {go && <button onClick={go}>Go to the message</button>}
+          <button className="primary" onClick={close}>Done</button>
+        </div>
+      </div>
+    </Dialog>
+  )
+}
+
+/** The looks a bot took, by day, each with what came of it; then the last weekly review, and what it did to how often the bot looks. */
+function LooksPage({ bot }: { bot: Bot }) {
+  const { data, error } = useProactive(bot.id)
+  const { run, note } = useAction()
+  // Looks from further back, fetched a page at a time, and whether there are more still.
+  const [older, setOlder] = useState<{ looks: ProactiveLook[]; more: boolean } | null>(null)
+  useEffect(() => setOlder(null), [bot.id, data?.looks[0]?.id])
+  const looks = [...(data?.looks ?? []), ...(older?.looks ?? [])]
+  const more = older ? older.more : !!data?.more
+  const showMore = () => run(async () => {
+    const next = await olderLooks(bot.id, looks.at(-1)!.id)
+    setOlder({ looks: [...(older?.looks ?? []), ...next.looks], more: next.more })
+  })
+  const heading = data && reviewHeading(data)
+  const days = looksByDay(looks)
+  return (
+    <Page>
+      {error && <div className="notice error">{error}</div>}
+      {note}
+      {days.length ? (
+        days.map(({ day, looks: those }, i) => (
+          <Section
+            key={day}
+            title={day}
+            note={i === days.length - 1 ? 'Most looks end with nothing to say.' : undefined}
+            noteAction={i === days.length - 1 && more && <button onClick={showMore}>Show more</button>}
+          >
+            {those.map((one) => {
+              const words = lookWords(one)
+              return (
+                <div key={one.id} className="set-row look-line">
+                  <span className="pu-when">{clockOf(one.at)}</span>
+                  <div className="set-row-text">
+                    <h3 className={words.quiet ? 'quiet' : undefined}>{words.line}</h3>
+                    {words.sub && <p>{words.sub}</p>}
+                  </div>
+                </div>
+              )
+            })}
+          </Section>
+        ))
+      ) : (
+        <Section>
+          <Row title={data ? 'None yet' : 'Loading…'} description={data ? `${bot.name} has not looked yet.` : undefined} />
+        </Section>
+      )}
+      {data && (
+        <Section title="Last weekly review" note={ABOUT_AUTOMATIC(bot.name)}>
+          {heading ? (
             <>
-              <ul className="pu-list pu-looks">
-                {looks.map((one) => {
-                  const words = lookWords(one)
-                  return (
-                    <li key={one.id}>
-                      <span className="pu-when">{upper(moment(one.at))}</span>
-                      <span className={`pu-main${words.quiet ? ' quiet' : ''}`}>{words.line}{words.sub && <small>{words.sub}</small>}</span>
-                    </li>
-                  )
-                })}
-              </ul>
-              {more && <button className="link pu-more" onClick={showMore}>Show more</button>}
+              <Row title={heading.title} description={heading.sub} />
+              {data.review!.updates.map((update) => (
+                <div key={update.itemId} className="set-row look-line">
+                  <span className="pu-when">{upper(dayAgo(update.at))}</span>
+                  <div className="set-row-text">
+                    <h3 className="said">“{update.text}”</h3>
+                    <p className={update.verdict === 'taken_up' ? 'good' : update.verdict === 'pushed_back' ? 'bad' : undefined}>{verdictWords(update.verdict)}</p>
+                  </div>
+                </div>
+              ))}
             </>
           ) : (
-            <p className="pu-none">{data ? 'None yet.' : 'Loading…'}</p>
+            <Row title="None yet" description={reviewed(data) || undefined} />
           )}
-        </Row>
+        </Section>
       )}
-    </Section>
+    </Page>
   )
 }
 
@@ -449,7 +567,7 @@ function BotChannels({ bot }: { bot: Bot }) {
     return names.length ? `With ${names.join(', ')}` : 'Nobody else yet'
   }
   return (
-    <Section title="Channels">
+    <Section id="bot-section-channels" title="Channels">
       {note}
       {mine.map((c) => (
         <Row
