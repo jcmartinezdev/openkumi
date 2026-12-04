@@ -71,8 +71,9 @@ interface Standing {
   upTo: number
   /** Looks a day while the pace is automatic. */
   pace: number
-  /** When the next routine look is due. */
+  /** When the next routine look is due, and the pace (looks a day) that time was worked out for. */
   routineAt: number
+  plannedFor: number
   /** No look before this: the bot was busy, or its owner was writing. */
   notBefore: number
   /** When the last weekly review was, or when the looks began. The next is a week on. */
@@ -167,11 +168,24 @@ function standing(bot: Bot, now = Date.now()): Standing {
   const kept = db.getProactive<Standing>(bot.id)
   if (kept) return kept
   // A bot that begins to look takes its first routine look at the next time its pace has one.
-  return { threadId: '', upTo: 0, pace: START, routineAt: nextRoutine(bot.id, START, now), notBefore: 0, reviewedAt: now, judgedTo: now, taste: '' }
+  return { threadId: '', upTo: 0, pace: START, routineAt: nextRoutine(bot.id, START, now), plannedFor: START, notBefore: 0, reviewedAt: now, judgedTo: now, taste: '' }
 }
 
 /** Looks a day right now: what the owner set, or where the automatic pace stands. */
 const paceOf = (bot: Bot, state: Standing) => (bot.proactive?.pace === 'auto' || bot.proactive?.pace === undefined ? state.pace : bot.proactive.pace)
+
+/**
+ * Where a bot's looks stand, with its next routine look at the pace it has now. A pace that changed
+ * (its owner chose another, or a review moved it) moves the look that was planned at the old one.
+ */
+function planned(bot: Bot, now = Date.now()): Standing {
+  const state = standing(bot, now)
+  const pace = paceOf(bot, state)
+  if (state.plannedFor === pace) return state
+  const next = { ...state, routineAt: nextRoutine(bot.id, pace, now), plannedFor: pace }
+  if (db.getProactive(bot.id)) db.setProactive(bot.id, next)
+  return next
+}
 
 const keptOf = (row: db.ThingRow): Kept => ({ title: '', note: '', due: '', lookAt: null, because: [], fromNotes: false, raisedAt: null, raised: [], ...row.data })
 
@@ -288,10 +302,12 @@ function gather(bot: Bot, thread: Thread | undefined, state: Standing, things: d
   const conversations = db.conversationsOf(bot.id).map((t) => t.id)
   const lately = db.proactiveSince(conversations, now - 14 * DAY).slice(-8).map((item) => `- [${item.id}] ${when(item.createdAt)} (${taken(bot, item)}): ${oneLine((item.data as { text: string }).text, 300)}`)
   const own = notes(bot.id)
+  const stopped = db.thingsOf(bot.id, 'removed').slice(-20).map((row) => `- ${keptOf(row).title}`)
   const waiting = thread?.flag?.kind === 'answer' ? `The bot asked the user something that is still unanswered: ${thread.flag.reason}` : ''
   const text = [
     `Now: ${when(now)} (${TIME_ZONE})`,
     `# What is kept an eye on\n${kept.length ? kept.join('\n') : '(nothing yet)'}`,
+    stopped.length && `# What the user asked not to hear about again\n${stopped.join('\n')}`,
     state.taste && `# What this user finds worth hearing unasked\n${state.taste}`,
     `# The bot's latest unasked messages\n${lately.length ? lately.join('\n') : '(none yet)'}`,
     `# The bot's notes\n${own || '(none)'}`,
@@ -338,15 +354,21 @@ function lookAtFrom(written: unknown, now: number): number | null {
 /**
  * Takes what a look's model said of the things to keep an eye on into the list: new ones, changes
  * to the ones there, and the ones it closed. What it names must go back to the owner's own words,
- * or to the bot's notes. Gives the list as it then stands, and what a title or id names in it.
+ * or to the bot's notes, and what the owner had the bot stop following is not taken up again. Gives
+ * what a title or id names in the list as it then stands (`find`), and what is about the same
+ * messages (`about`): either may be something the owner had it stop following.
  */
-function keep(bot: Bot, said: unknown, shown: Shown, dueNow: Set<string>, now: number): { open: db.ThingRow[]; find: (name: unknown) => db.ThingRow | undefined } {
+function keep(bot: Bot, said: unknown, shown: Shown, dueNow: Set<string>, now: number): { find: (name: unknown) => db.ThingRow | undefined; about: (ids: number[]) => db.ThingRow | undefined } {
   const open = new Map(db.thingsOf(bot.id).map((row) => [row.id, row]))
-  const byTitle = (title: string) => [...open.values()].find((row) => keptOf(row).title.toLowerCase() === title.toLowerCase())
+  const removed = db.thingsOf(bot.id, 'removed')
+  const called = (rows: Iterable<db.ThingRow>, title: string) => [...rows].find((row) => keptOf(row).title.toLowerCase() === title.toLowerCase())
+  const byTitle = (title: string) => called(open.values(), title)
   const touched = new Set<string>()
   for (const entry of (Array.isArray(said) ? said : []).slice(0, 12)) {
     if (!entry || typeof entry !== 'object') continue
     const title = oneLine(entry.title, 80)
+    // What the owner had it stop following stays stopped, under the id or the name it had.
+    if (removed.some((row) => row.id === entry.id) || (title && called(removed, title))) continue
     const row = (typeof entry.id === 'string' && open.get(entry.id)) || (title && byTitle(title)) || undefined
     const because = [...new Set((Array.isArray(entry.because) ? entry.because : []).filter((id: unknown) => citable(bot, id)).map(Number))].slice(0, 6) as number[]
     if (row) {
@@ -390,8 +412,17 @@ function keep(bot: Bot, said: unknown, shown: Shown, dueNow: Set<string>, now: n
     db.saveThing({ ...row, status: 'done', data: { ...row.data, crowdedOut: true }, updatedAt: now })
     open.delete(row.id)
   }
-  const find = (name: unknown) => (typeof name === 'string' && name.trim() ? (open.get(name.trim()) ?? byTitle(oneLine(name, 80))) : undefined)
-  return { open: [...open.values()], find }
+  const find = (name: unknown) => {
+    if (typeof name !== 'string' || !name.trim()) return undefined
+    const title = oneLine(name, 80)
+    return open.get(name.trim()) ?? byTitle(title) ?? removed.find((row) => row.id === name.trim()) ?? called(removed, title)
+  }
+  // The one written about last comes first: that is the one a reworded update would be about.
+  const about = (ids: number[]) => {
+    const shares = (row: db.ThingRow) => keptOf(row).because.some((id) => ids.includes(id))
+    return [...open.values()].filter(shares).sort((a, b) => (keptOf(b).raisedAt ?? 0) - (keptOf(a).raisedAt ?? 0))[0] ?? removed.find(shares)
+  }
+  return { find, about }
 }
 
 // ---- a look
@@ -446,7 +477,7 @@ async function look(bot: Bot, kind: ProactiveLook['kind'], now = Date.now()): Pr
   const thread = db.mainThread(bot.id)
   const end = (outcome: ProactiveLook['outcome'], detail: Record<string, unknown>, next: Partial<Standing> = {}) => {
     // A routine look is over, whatever it came to: the next one is at the pace's next time.
-    const routine = kind === 'routine' ? { routineAt: nextRoutine(bot.id, paceOf(bot, state), now) } : {}
+    const routine = kind === 'routine' ? { routineAt: nextRoutine(bot.id, paceOf(bot, state), now), plannedFor: paceOf(bot, state) } : {}
     // One that could not be taken is not tried again at once: what set it off may still be due. With no model to ask, not for hours.
     const later = outcome === 'failed' && !asked ? { notBefore: now + (detail.unreachable ? 6 * HOUR : HOUR) } : {}
     db.setProactive(bot.id, { ...standing(bot, now), ...routine, ...later, ...next })
@@ -493,41 +524,58 @@ async function look(bot: Bot, kind: ProactiveLook['kind'], now = Date.now()): Pr
   }
   if (!answer) return end('failed', { why: 'What its model answered could not be read.', model, searches })
 
-  const { find } = keep(bot, answer.things, shown, dueNow, now)
+  // While the model was asked, the owner may have switched these off, or the conversation moved on: what it
+  // read is then no longer how things stand, and nothing is taken from it. It looks again soon.
+  if (!getBot(bot.id)?.proactive?.on) return null
+  const moved = (db.mainThread(bot.id)?.id ?? '') !== (thread?.id ?? '') || (thread && db.lastItem(thread.id) !== shown.last) || (await busy(bot, thread, now, 0))
+  if (moved) {
+    if (asked) throw new Error('The conversation moved on while it looked. Try again in a moment.')
+    db.setProactive(bot.id, { ...standing(bot, now), notBefore: now + RETRY })
+    return null
+  }
+
+  const { find, about } = keep(bot, answer.things, shown, dueNow, now)
   const read: Partial<Standing> = { threadId: thread?.id ?? '', upTo: shown.last }
   const say = answer.say && typeof answer.say === 'object' ? answer.say : null
   const text = typeof say?.text === 'string' ? say.text.trim().replace(/\n{3,}/g, '\n\n').slice(0, 800) : ''
   if (!text) return end('nothing', { model, searches }, read)
 
   // Something to say: it is checked before it is said.
-  const dropped = (why: string, next = read) => end('dropped', { why, text, model, searches }, next)
-  const because = (Array.isArray(say.because) ? say.because : []).map((id: unknown) => citable(bot, id)).filter((item: Item | undefined): item is Item => !!item)
-  const thing = find(say.thing)
-  const about = thing && keptOf(thing)
-  if (!because.length && !(about && (about.because.length || about.fromNotes))) return dropped('It named nothing you said to go by.')
-  if (about?.raisedAt && now - about.raisedAt < AGAIN) return dropped('It wrote to you about this less than a day ago.')
+  const dropped = (why: string) => end('dropped', { why, text, model, searches }, read)
+  const because: Item[] = (Array.isArray(say.because) ? say.because : []).map((id: unknown) => citable(bot, id)).filter((item: Item | undefined): item is Item => !!item)
+  const cited = [...new Set(because.map((item) => item.id))].slice(0, 6)
+  // What it is about: the thing it names, else the one that goes back to the same messages. Every update is about
+  // one, so that the same matter in other words is known as the same matter.
+  const thing = find(say.thing) ?? about(cited)
+  const kept = thing && keptOf(thing)
+  if (thing?.status === 'removed') return dropped('You had it stop following this.')
+  if (!cited.length && !(kept && (kept.because.length || kept.fromNotes))) return dropped('It named nothing you said to go by.')
+  if (kept?.raisedAt && now - kept.raisedAt < AGAIN) return dropped('It wrote to you about this less than a day ago.')
   const conversations = db.conversationsOf(bot.id).map((t) => t.id)
   if (db.proactiveSince(conversations, dayStart(now)).length >= DAILY) return dropped(`${DAILY} updates were already written today.`)
-  if (!withinHours(now) && !asked) return dropped('It was too late in the day to write.')
-  // The conversation may have moved on while the model was asked: what it read is then no longer how things stand. It looks again soon.
-  const conversation = agent.conversation(bot.id)
-  const moved = (thread && db.lastItem(thread.id) !== shown.last) || conversation.id !== (thread?.id ?? conversation.id) || (await busy(bot, conversation, now, 0))
-  if (moved) return dropped('The conversation moved on while it looked.', { routineAt: Math.min(state.routineAt, now + 2 * RETRY), notBefore: now + RETRY })
 
+  const conversation = thread ?? agent.conversation(bot.id)
   const sources = (Array.isArray(say.sources) && searches ? say.sources : [])
-    .flatMap((s: any) => (typeof s?.url === 'string' && /^https?:\/\/\S+$/.test(s.url.trim()) ? [{ title: oneLine(s.title, 60) || new URL(s.url.trim()).hostname.replace(/^www\./, ''), url: s.url.trim() }] : []))
+    .flatMap((s: any) => {
+      const url = typeof s?.url === 'string' ? s.url.trim() : ''
+      return /^https?:\/\/\S+$/.test(url) && URL.canParse(url) ? [{ title: oneLine(s.title, 60) || new URL(url).hostname.replace(/^www\./, ''), url }] : []
+    })
     .slice(0, 3)
+  // One it named no thing for is kept an eye on from here, under what it called it or how it begins.
+  const row = thing ?? db.saveThing({ id: db.newThingId(), botId: bot.id, status: 'open', data: { title: oneLine(say.thing, 80) || oneLine(text, 60), note: '', due: '', lookAt: null, because: cited, fromNotes: false, raisedAt: null, raised: [] } satisfies Kept, createdAt: now, updatedAt: now })
+  // Only what is in the conversation going on can be gone back to from it: what it names, else what the thing it is about comes from.
+  const here = (ids: number[]) => ids.filter((id) => db.getItem(id)?.threadId === conversation.id)
   const mark: ProactiveMark = {
-    // Only what is in the conversation going on can be gone back to from it.
-    because: [...new Set<number>(because.filter((item: Item) => item.threadId === conversation.id).map((item: Item) => item.id))].slice(0, 6),
-    ...(thing ? { thing: thing.id } : {}),
+    because: here(cited).length ? here(cited) : here(kept?.because ?? []),
+    thing: row.id,
     ...(searches ? { searched: true } : {}),
     ...(sources.length ? { sources } : {}),
   }
   const item = db.addItem(conversation.id, { type: 'message', role: 'assistant', text, proactive: mark })
   // It is the bot's word to its owner, like a reply: new beside its name until they have read it.
   db.updateThread(conversation.id, { told: item.id, ...(conversation.title === db.UNTITLED ? { title: db.titleFrom(text) || db.UNTITLED } : {}) })
-  if (thing && about) db.saveThing({ ...thing, data: { ...about, raisedAt: now, raised: [...about.raised, item.id] }, updatedAt: now })
+  const data = keptOf(row)
+  db.saveThing({ ...row, data: { ...data, raisedAt: now, raised: [...data.raised, item.id] }, updatedAt: now })
   return end('said', { text, itemId: item.id, model, searches }, { threadId: conversation.id, upTo: item.id })
 }
 
@@ -652,15 +700,16 @@ function tick() {
   for (const bot of bots) {
     if (!bot.proactive?.on || looking.has(bot.id) || agent.isClosing()) continue
     void alone(bot.id, async () => {
-      const state = standing(bot, now)
-      if (!db.getProactive(bot.id)) db.setProactive(bot.id, state)
-      if (now - state.reviewedAt >= WEEK) await review(bot, now)
+      if (!db.getProactive(bot.id)) db.setProactive(bot.id, planned(bot, now))
+      if (now - standing(bot, now).reviewedAt >= WEEK) await review(bot, now)
+      // Read after the review, which may have moved the pace.
+      const state = planned(bot, now)
       if (now < state.notBefore || !withinHours(now)) return
       const timed = db.thingsOf(bot.id).some((row) => (keptOf(row).lookAt ?? Infinity) <= now)
       const routine = state.routineAt <= now
       if (!timed && !routine) return
       // A routine look that fell due long ago, while the computer was asleep or off, is let go.
-      if (routine && !timed && now - state.routineAt > TOO_LATE) return void db.setProactive(bot.id, { ...state, routineAt: nextRoutine(bot.id, paceOf(bot, state), now) })
+      if (routine && !timed && now - state.routineAt > TOO_LATE) return void db.setProactive(bot.id, { ...state, routineAt: nextRoutine(bot.id, state.plannedFor, now) })
       // Deleted, or switched off, while its review ran: there is nothing to look for.
       const still = getBot(bot.id)
       if (still?.proactive?.on) await look(still, routine ? 'routine' : 'timed', now)
@@ -693,7 +742,7 @@ const toReview = (row: db.LookRow): ProactiveReview => ({ at: row.at, total: row
 export function stateOf(bot: Bot, before?: number): ProactiveState {
   const now = Date.now()
   const on = !!bot.proactive?.on
-  const state = standing(bot, now)
+  const state = planned(bot, now)
   // Its looks are planned from when it is first asked about, or first comes round on the clock, whichever is sooner.
   if (on && !db.getProactive(bot.id)) db.setProactive(bot.id, state)
   const things = db.thingsOf(bot.id)

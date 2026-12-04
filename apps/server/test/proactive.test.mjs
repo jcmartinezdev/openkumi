@@ -182,12 +182,31 @@ test('a look that finds something writes it into the conversation as the bot’s
     assert.equal(again.lastLook.outcome, 'dropped')
     assert.match(again.lastLook.why, /less than a day ago/)
     assert.equal((await conversation()).items.filter((i) => i.data.proactive).length, 1)
+    // Nor in other words, with the thing left unnamed: it goes back to the same message, so it is the same matter.
+    await say(`!proactive ${JSON.stringify({ things: [], say: { text: 'A word on Acme: has the invoice left yet?', because: [promise.id] } })}`)
+    const reworded = await look()
+    assert.equal(reworded.lastLook.outcome, 'dropped')
+    assert.match(reworded.lastLook.why, /less than a day ago/)
+    assert.equal(reworded.things.length, 1)
 
     // The owner has it stop following the invoice: the list lets go of it, and the update says so.
     await api('DELETE', `/api/bots/${bot.id}/proactive/things/${state.things[0].id}`)
     assert.deepEqual((await api('GET', `/api/bots/${bot.id}/proactive`)).things, [])
     assert.equal((await conversation()).items.find((i) => i.id === update.id).data.proactive.stopped, true)
     await assert.rejects(api('DELETE', `/api/bots/${bot.id}/proactive/things/nothing`), /no longer keeps an eye on that/)
+
+    // What it was told to stop following stays stopped: the model naming it again, or writing of the same message, brings nothing back.
+    for (const again of [
+      { things: [{ title: 'Acme invoice', because: [promise.id] }], say: { text: 'About that invoice once more.', because: [promise.id], thing: 'Acme invoice' } },
+      { things: [], say: { text: 'About that invoice, unnamed.', because: [promise.id] } },
+    ]) {
+      await say(`!proactive ${JSON.stringify(again)}`)
+      const stopped = await look()
+      assert.equal(stopped.lastLook.outcome, 'dropped')
+      assert.match(stopped.lastLook.why, /You had it stop following this/)
+      assert.deepEqual(stopped.things, [])
+    }
+    assert.equal((await conversation()).items.filter((i) => i.data.proactive).length, 1)
     await stop()
   })
 })
@@ -343,6 +362,14 @@ test('looks come by the clock: at the pace, when something kept an eye on comes 
     ;({ api, stop } = await start(home))
     await until(() => standing().routineAt > Date.now())
     assert.equal((await api('GET', `/api/bots/${bot.id}/proactive`)).looks.length, 3)
+
+    // Another pace plans the next routine look anew: every other day, it is not at the next of today's two times.
+    assert.equal(standing().plannedFor, 2)
+    await api('PATCH', `/api/bots/${bot.id}`, { proactive: { pace: 0.5 } })
+    const slower = await api('GET', `/api/bots/${bot.id}/proactive`)
+    assert.equal(standing().plannedFor, 0.5)
+    assert.equal(new Date(standing().routineAt).getHours() >= 8 && new Date(standing().routineAt).getHours() <= 9, true)
+    assert.equal(slower.nextLookAt, standing().routineAt)
     await stop()
   })
 })
