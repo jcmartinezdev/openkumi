@@ -43,7 +43,8 @@
     "./approvals": "./src/approvals.ts",
     "./car": "./src/car.ts",
     "./sync": "./src/sync.ts",
-    "./channels": "./src/channels.ts"
+    "./channels": "./src/channels.ts",
+    "./proactive": "./src/proactive.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

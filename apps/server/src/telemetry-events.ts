@@ -155,6 +155,24 @@ export const EVENTS = {
     when: 'When an emoji is put on a message: by you on a bot’s reply, or by a bot on yours. Which emoji, and on which message, is not sent.',
     carries: { by: { is: ['user', 'bot'], what: 'Whether you put it there, or the bot.' } },
   },
+  'proactive look': {
+    when: 'When a bot has looked over its conversation for something to tell you unasked (a proactive update). What it read, kept an eye on or wrote is not sent.',
+    carries: {
+      kind: { is: ['routine', 'timed', 'asked'], what: 'What set it off: its pace, something it kept an eye on coming due, or you pressing “Look now”.' },
+      outcome: { is: ['said', 'nothing', 'dropped', 'failed'], what: 'Whether it wrote to you, had nothing to say, wrote something that was not passed on, or could not look.' },
+      engine: { is: ENGINES, what: 'The engine the bot runs on.' },
+      searches: { is: 'count', what: 'How many times it searched the web.' },
+    },
+  },
+  'proactive review': {
+    when: 'When a week of a bot’s proactive updates has been read for how you took them.',
+    carries: {
+      updates: { is: 'count', what: 'How many updates it wrote that week.' },
+      taken_up: { is: 'count', what: 'How many of them you took up.' },
+      moved: { is: ['up', 'same', 'down'], what: 'Whether the bot looks more often, as often, or less often from then on.' },
+    },
+  },
+  'proactive thing removed': { when: 'When you have a bot stop following something it kept an eye on.', carries: {} },
   'approval answered': {
     when: 'When the owner answers such a card.',
     carries: {

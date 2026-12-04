@@ -2,7 +2,8 @@
 // Stands in for the `claude` program in tests: same command line and output format, scripted replies.
 // "!tool <name> <json>" calls a tool at the address it was given, "!system" (also as the last line of
 // what it is told) and "!args" report what it was started with, "!slow" takes a while, anything else is echoed with the turn number and the
-// kinds of the files it was shown. Asked to choose a bot's look, it gives one. Its input stays open
+// kinds of the files it was shown. Asked to choose a bot's look, it gives one; asked to look over a conversation for a proactive
+// update, what the last "!proactive <json>" in it says. Its input stays open
 // while it works: a message marked to be read next is taken into the turn that is running, or
 // answered in a turn of its own when none is.
 import crypto from 'node:crypto'
@@ -96,6 +97,10 @@ async function run({ message, uuid }) {
     // Asked to choose a bot's look, which it is given no tools for.
     const tools = Object.keys(JSON.parse(flag('--mcp-config')).mcpServers)
     reply = JSON.stringify({ creature: 'bunny', color: 'mint', hat: tools.length ? 'crown' : 'headband', extra: 'none', clothes: 'red', emoji: '🧬' })
+  } else if (system().startsWith('You look over a conversation between a user and their AI bot')) {
+    // Asked to look over a conversation for a proactive update: it says what the last "!proactive <json>" in it says, and notes what it was started with.
+    if (process.env.OPENKUMI_FAKE_LOOK_ARGS) fs.writeFileSync(process.env.OPENKUMI_FAKE_LOOK_ARGS, JSON.stringify({ tools: flag('--tools'), model: flag('--model') ?? null, servers: Object.keys(JSON.parse(flag('--mcp-config')).mcpServers) }))
+    reply = [...prompt.matchAll(/!proactive (\{.*\})\s*$/gm)].at(-1)?.[1] ?? '{"things":[],"say":null}'
   } else if (prompt === '!system' || prompt.endsWith('\n!system')) {
     reply = system()
   } else if (prompt === '!args') {

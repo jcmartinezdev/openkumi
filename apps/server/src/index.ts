@@ -17,6 +17,7 @@ import { crashed, engineName, failed, startTelemetry, stopTelemetry } from './te
 import { listComputers } from './clients.ts'
 import { settings } from './settings.ts'
 import { startAutomations } from './automations.ts'
+import { startProactive, stopProactive } from './proactive.ts'
 import { startChannels, stopChannels } from './channels.ts'
 import { settleAfterRestart } from './channel-runs.ts'
 import { RESTART, startUpdates } from './update.ts'
@@ -53,6 +54,8 @@ const server = startServer()
 
 // Automations start once the server is up, since a bot on an engine reaches its tools through it.
 startAutomations()
+// So do the looks bots take for something to tell their owner unasked.
+startProactive()
 // And the door for webhooks, when any is set up.
 openHooks()
 // So do the bots that had messages waiting for them when the server last stopped.
@@ -93,6 +96,7 @@ async function shutdown(code = 0) {
   closing = true
   server.close()
   closeHooks()
+  stopProactive()
   // A call is hung up, and what was said on it kept, while the database is still open.
   endCalls()
   // Replies being written are stopped first, so that what they had is saved before the database closes.

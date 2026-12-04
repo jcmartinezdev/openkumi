@@ -12,6 +12,7 @@ import { stopBrowser } from './browser.ts'
 import { emit } from './config.ts'
 import * as db from './db.ts'
 import * as mcp from './mcp.ts'
+import * as proactive from './proactive.ts'
 import * as secrets from './secrets.ts'
 import { settings, updateSettings } from './settings.ts'
 
@@ -29,6 +30,7 @@ function busy(bot: Bot, call: Call | null): string | undefined {
   if (bot.choosingLook) return `${bot.name} is still choosing its look. ${later}`
   if (mcp.signingIn(bot.id)) return `${bot.name} is being signed in to an app. ${later}`
   if (lookingFor(bot.id)) return `One of ${bot.name}’s watches is being looked at right now. Try again in a moment.`
+  if (proactive.lookingFor(bot.id)) return `${bot.name} is looking for something to tell you right now. Try again in a moment.`
 }
 
 /** Gives the bot `from` the id the owner asked for (`given`, which is made into one: "Trip Planner" is "trip-planner"). */

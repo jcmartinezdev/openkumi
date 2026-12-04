@@ -212,6 +212,31 @@ When an emoji is put on a message: by you on a bot’s reply, or by a bot on you
 | --- | --- | --- |
 | `by` | One of `user`, `bot` | Whether you put it there, or the bot. |
 
+### proactive look
+
+When a bot has looked over its conversation for something to tell you unasked (a proactive update). What it read, kept an eye on or wrote is not sent.
+
+| Name | What it can be | What it says |
+| --- | --- | --- |
+| `kind` | One of `routine`, `timed`, `asked` | What set it off: its pace, something it kept an eye on coming due, or you pressing “Look now”. |
+| `outcome` | One of `said`, `nothing`, `dropped`, `failed` | Whether it wrote to you, had nothing to say, wrote something that was not passed on, or could not look. |
+| `engine` | One of `codex`, `claude-code`, `grok`, `local`, `openai-compatible`, `other` | The engine the bot runs on. |
+| `searches` | A whole number | How many times it searched the web. |
+
+### proactive review
+
+When a week of a bot’s proactive updates has been read for how you took them.
+
+| Name | What it can be | What it says |
+| --- | --- | --- |
+| `updates` | A whole number | How many updates it wrote that week. |
+| `taken_up` | A whole number | How many of them you took up. |
+| `moved` | One of `up`, `same`, `down` | Whether the bot looks more often, as often, or less often from then on. |
+
+### proactive thing removed
+
+When you have a bot stop following something it kept an eye on. It carries nothing of its own.
+
 ### approval answered
 
 When the owner answers such a card.

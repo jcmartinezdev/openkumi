@@ -761,7 +761,7 @@ test('the main assistant changes a bot on the owner’s word: its name, descript
   // Only what is given changes; what a model fills with nothing is left as it was. The bot keeps its id.
   assert.match(
     await change({ bot_id: other.id, name: 'Scheduler', description: 'Keeps the calendar and to-dos.', emoji: '📅', web_search: false, show_browser: true, model: '', effort: '' }),
-    /^Changed bot \{"id":"assistant","name":"Scheduler","emoji":"📅","description":"Keeps the calendar and to-dos\.","provider":"mock","model":"\(provider default\)","effort":"\(model default\)","web_search":false,"show_browser":true\}$/,
+    /^Changed bot \{"id":"assistant","name":"Scheduler","emoji":"📅","description":"Keeps the calendar and to-dos\.","provider":"mock","model":"\(provider default\)","effort":"\(model default\)","web_search":false,"show_browser":true,"proactive_updates":false,"proactive_pace":"automatic"\}$/,
   )
   const changed = await now()
   assert.deepEqual([changed.name, changed.description, changed.emoji, changed.webSearch, changed.headless, changed.provider], ['Scheduler', 'Keeps the calendar and to-dos.', '📅', false, false, 'mock'])

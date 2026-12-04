@@ -4,7 +4,7 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import type { Bot, Effort, Look } from '@openkumi/shared'
+import type { Bot, Effort, Look, ProactivePace } from '@openkumi/shared'
 import { HOME, botDir, emit, privateDir, readSecrets, workspaceDir, writeSecret } from './config.ts'
 import { formatFrontMatter, parseFrontMatter } from './frontmatter.ts'
 import { CHOOSE_LOOK, cleanLook, lookFrom, lookQuestion, readChoice, readLook, writeLook } from './look.ts'
@@ -21,10 +21,19 @@ export const EFFORTS = ['', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
 const FALLBACK = 'codex'
 const file = (id: string) => path.join(botDir(id), 'bot.md')
 
-/** Settings as stored in bot.md; the list of superpowers is read from its own file. */
-type Settings = Omit<Bot, 'superpowers' | 'choosingLook'>
+/**
+ * Settings as stored in bot.md; the list of superpowers is read from its own file. Whether the
+ * bot sends proactive updates is written only once its owner chose (`proactiveOn`): until then the
+ * main assistant does and the others do not, whichever bot that is at the time.
+ */
+type Settings = Omit<Bot, 'superpowers' | 'choosingLook' | 'proactive'> & { proactiveOn?: boolean; proactivePace: ProactivePace }
 /** A look can be changed a part at a time. The id changes only by moving the bot (moveFolder). */
 export type BotPatch = Partial<Omit<Settings, 'id' | 'formerIds' | 'createdAt' | 'look'>> & { look?: Partial<Look> }
+
+/** How often a bot may be set to look for something to tell its owner: 'auto', or so many times a day. */
+export const PACES: ProactivePace[] = ['auto', 0.5, 1, 2, 3, 4]
+/** A pace as it was written or sent, or undefined when it is none. */
+const paceFrom = (value: unknown): ProactivePace | undefined => PACES.find((pace) => String(pace) === String(value).trim().toLowerCase())
 
 function readSettings(id: string): Settings | undefined {
   if (!ID.test(id)) return
@@ -52,6 +61,8 @@ function readSettings(id: string): Settings | undefined {
     effort: (EFFORTS.includes(data.effort) ? data.effort : '') as Effort,
     webSearch: flag(data.web_search, true),
     headless: !flag(data.show_browser, false),
+    ...(data.proactive === undefined ? {} : { proactiveOn: flag(data.proactive, false) }),
+    proactivePace: paceFrom(data.proactive_pace) ?? 'auto',
     createdAt: Date.parse(data.created) || fs.statSync(file(id)).birthtimeMs,
   }
 }
@@ -75,6 +86,9 @@ function writeSettings(s: Settings) {
     effort: s.effort,
     web_search: s.webSearch,
     show_browser: !s.headless,
+    // Only written once its owner chose.
+    ...(s.proactiveOn === undefined ? {} : { proactive: s.proactiveOn }),
+    ...(s.proactivePace === 'auto' ? {} : { proactive_pace: s.proactivePace }),
     created: new Date(s.createdAt).toISOString(),
     ...(s.formerIds?.length ? { former_ids: s.formerIds.join(', ') } : {}),
   }
@@ -87,11 +101,23 @@ const voiceName = (value: unknown) => (typeof value === 'string' && /^[a-z]{1,30
 /** Bots whose model is choosing their look right now. */
 const choosing = new Set<string>()
 
-const full = (s: Settings): Bot => ({
-  ...s,
-  superpowers: enabledSuperpowers(s.id),
-  ...(choosing.has(s.id) ? { choosingLook: true } : {}),
-})
+/** Every bot's settings, the oldest bot first: that one is the main assistant. */
+const allSettings = (): Settings[] =>
+  fs
+    .readdirSync(path.join(HOME, 'bots'))
+    .map(readSettings)
+    .filter((s): s is Settings => !!s)
+    .sort((a, b) => a.createdAt - b.createdAt)
+
+/** A bot from its settings. `main` is the main assistant's id, looked up when it is not given and is needed. */
+function full({ proactiveOn, proactivePace, ...s }: Settings, main?: string): Bot {
+  return {
+    ...s,
+    superpowers: enabledSuperpowers(s.id),
+    ...(choosing.has(s.id) ? { choosingLook: true } : {}),
+    proactive: { on: proactiveOn ?? s.id === (main ?? allSettings()[0]?.id), pace: proactivePace },
+  }
+}
 
 export function getBot(id: string): Bot | undefined {
   const settings = readSettings(id)
@@ -99,11 +125,8 @@ export function getBot(id: string): Bot | undefined {
 }
 
 export function listBots(): Bot[] {
-  return fs
-    .readdirSync(path.join(HOME, 'bots'))
-    .map(getBot)
-    .filter((b): b is Bot => !!b)
-    .sort((a, b) => a.createdAt - b.createdAt)
+  const all = allSettings()
+  return all.map((settings) => full(settings, all[0].id))
 }
 
 /** The main assistant: the first bot. It alone makes bots, and new bots run on what it runs on unless Settings says otherwise. */
@@ -143,6 +166,13 @@ function clean(patch: Record<string, unknown>): BotPatch {
   if (typeof patch.voice === 'string') out.voice = voiceName(patch.voice)
   const look = cleanLook(patch.look)
   if (Object.keys(look).length) out.look = look
+  // As the apps send it (Bot.proactive): either part, or both.
+  const proactive = patch.proactive as { on?: unknown; pace?: unknown } | null | undefined
+  if (proactive && typeof proactive === 'object') {
+    if (typeof proactive.on === 'boolean') out.proactiveOn = proactive.on
+    const pace = paceFrom(proactive.pace)
+    if (pace !== undefined) out.proactivePace = pace
+  }
   return out
 }
 
@@ -253,6 +283,7 @@ export async function createBot(input: Record<string, unknown>, by: 'user' | 'bo
     ...(provider ? { provider, model: '', effort: '' as const } : newBotEngine()),
     webSearch: app.defaultWebSearch,
     headless: !app.defaultShowBrowser,
+    proactivePace: 'auto',
     createdAt: Date.now(),
     ...patch,
     name,
@@ -273,6 +304,8 @@ export function updateBot(id: string, patch: Record<string, unknown>): Bot {
   const next = { ...settings, ...rest, look: { ...settings.look, ...look } }
   if (!next.name.trim()) throw new Error('A bot needs a name')
   writeSettings(next)
+  // An app showing its proactive updates fetches them again, and its looks go by the new pace from the next one.
+  if (next.proactiveOn !== settings.proactiveOn || next.proactivePace !== settings.proactivePace) emit({ type: 'proactive.changed', botId: id })
   return announce(id)!
 }
 
@@ -387,6 +420,7 @@ export async function importLegacyBots(rows: Record<string, any>[]) {
       effort: (EFFORTS.includes(r.effort) ? r.effort : '') as Effort,
       webSearch: !!r.web_search,
       headless: !!r.headless,
+      proactivePace: 'auto',
       createdAt: Number(r.created_at) || Date.now(),
     })
   }

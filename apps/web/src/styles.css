@@ -499,6 +499,35 @@ summary.report-title { cursor: pointer; }
 summary.report-title:hover > .ic, details[open] > summary.report-title > .ic { opacity: 0.7; }
 details[open] > summary.report-title > .ic { transform: rotate(90deg); }
 .report-body { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+/* A proactive update: a reply the bot wrote unasked (Reply in Chat.tsx). One grey line over it says so, with the day of the
+   message it goes back to; under it, the pages it looked at, and with its other actions, stopping what it is about. */
+.pu-line { display: flex; align-items: center; flex-wrap: wrap; gap: 0 6px; min-height: 24px; margin-bottom: 2px; font-size: 12px; color: var(--faint); }
+.pu-line .face-head { margin-right: 1px; }
+.pu-what { font-weight: 600; color: var(--muted); }
+button.pu-back { display: inline; height: auto; padding: 0; border: none; border-radius: 3px; font: inherit; font-weight: 400; color: inherit; text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
+button.pu-back:hover:not(:disabled) { background: none; color: var(--text); text-decoration-color: currentColor; }
+.pu-time { margin-left: auto; font-variant-numeric: tabular-nums; }
+.pu-sources { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 0; }
+.msg.proactive .md > :last-child { margin-bottom: 8px; }
+a.pu-source { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border: 1px solid var(--border); border-radius: 99px; font-size: 12px; color: var(--muted); text-decoration: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+a.pu-source:hover { color: var(--text); border-color: var(--border-strong); }
+button.pu-stop, .pu-stopped { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; border: none; border-radius: 7px; font-size: 12px; font-weight: 400; color: var(--faint); white-space: nowrap; }
+button.pu-stop:hover:not(:disabled) { color: var(--text); }
+/* In a bot's settings: what it keeps an eye on, the looks it took, and how a week's updates were taken, each a list of lines. */
+.pu-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; }
+.pu-list li { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 0; font-size: 13px; }
+.pu-list li + li { border-top: 1px solid var(--border); }
+.pu-tile { flex: none; width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; background: var(--hover); color: var(--muted); }
+.pu-main { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pu-main small { margin: 0; color: var(--faint); line-height: 1.4; }
+.pu-main small .soon { color: var(--run); }
+.pu-main small.good { color: var(--ok); }
+.pu-main small.bad { color: var(--err); }
+.pu-main.quiet { color: var(--faint); }
+.pu-when { flex: none; width: 124px; font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.pu-looks li, .pu-why li { align-items: baseline; min-height: 0; }
+.set-row p.pu-none { margin-top: 8px; color: var(--faint); }
+button.link.pu-more { margin-top: 8px; font-size: 12px; color: var(--muted); }
 /* What a subagent or a run of an automation reports (Report in Chat.tsx): a card like a notification. Its tile says what
    started it, its grey line when; folded, it shows the report's first line, and the arrow opens the run. */
 .msg.report-card { border: 1px solid var(--border); border-radius: 14px; background: var(--card); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04); }

@@ -125,9 +125,11 @@ export function prepare(all: Item[]): ItemData[] {
   for (const { id, data } of items) {
     // Shown to the owner only: a notice, a page, the record of a call (what was asked on it is there as messages), the record of a message sent to another bot (the call that sent it is there), files the bot showed (the call that showed them is there), and a reaction.
     if (data.type === 'notice' || data.type === 'page' || data.type === 'sent' || data.type === 'shown' || data.type === 'call' || data.type === 'reaction' || data.type === 'function_call_output') continue
-    // What the bot posted in a channel when its owner asked it there: done in a run of its own, so it is told here what came of it.
-    if (data.type === 'posted') {
-      out.push({ type: 'message', role: 'user', source: 'automation', text: postedNote(data) })
+    // What the bot posted in a channel when its owner asked it there (done in a run of its own), and what was written
+    // to its owner in its name without it being asked (a proactive update): it is told here what was said.
+    const outside = outsideNote(data)
+    if (outside !== null) {
+      out.push({ type: 'message', role: 'user', source: 'automation', text: outside })
       continue
     }
     // A page the bot showed a while ago is not sent again in full: it is in the conversation, and can be read there.
@@ -150,7 +152,7 @@ export function transcript(all: Item[]): string {
   const { summary, items } = live(all)
   const { notes } = reactionNotes(all)
   const turns = items.flatMap(({ id, data }) =>
-    data.type === 'posted' ? [postedNote(data)] : data.type !== 'message' ? [] : data.role === 'assistant' ? [`You: ${data.text}`] : [(notes.get(id) ?? '') + (data.source === 'bot' ? withFiles(heard(data), data) : `User: ${withFiles(data.text, data)}`)],
+    outsideNote(data) !== null ? [outsideNote(data)!] : data.type !== 'message' ? [] : data.role === 'assistant' ? [`You: ${data.text}`] : [(notes.get(id) ?? '') + (data.source === 'bot' ? withFiles(heard(data), data) : `User: ${withFiles(data.text, data)}`)],
   )
   if (!turns.length && !summary) return ''
   const said = turns.join('\n\n')
@@ -205,7 +207,7 @@ export const SUMMARISE =
 /** The conversation as plain text for the summary. Tool results are left out: the replies already say what they led to. */
 function digest(items: Item[]): string {
   return items.flatMap(({ data }) => {
-    if (data.type === 'message' && data.role === 'assistant') return [`Bot: ${data.text.slice(0, 6000)}`]
+    if (data.type === 'message' && data.role === 'assistant') return [`Bot${data.proactive ? ' (unasked, as a proactive update)' : ''}: ${data.text.slice(0, 6000)}`]
     if (data.type === 'message') {
       const who = data.source === 'user' ? 'User' : data.source === 'automation' ? 'Automation report' : data.source === 'bot' ? `Message from ${nameOf(data.bot?.name ?? 'another bot')}` : 'Subagent report'
       return [`${who}: ${withFiles(data.source === 'bot' ? fromBot(data, 6000) : data.text.slice(0, 6000), data)}`]
@@ -260,6 +262,31 @@ export async function shorten(threadId: string, limit: number, ask: { provider: 
 /** Whether a model's error says it was sent more than it can take. */
 export const isOverflow = (e: unknown) =>
   /context (length|window|size)|maximum context|too many tokens|token limit|prompt is too long|reduce the length|exceeds? the (model'?s? )?(max|limit|context)/i.test(String((e as Error)?.message ?? e))
+
+/**
+ * What the bot is told of a proactive update: a message written to its owner in its name while
+ * nobody was asking it anything (proactive.ts). The bot did not write it in a turn of its own, so
+ * its engine has no record of it, and it was written without the bot's tools.
+ */
+export function proactiveNote(data: Extract<ItemData, { type: 'message'; role: 'assistant' }>): string {
+  const q = (text: string) => text.replace(/</g, '‹').replace(/>/g, '›')
+  const looked = data.proactive?.searched ? ' It searched the web for it.' : ''
+  return (
+    '<proactive_update>\nWhile nobody was writing, OpenKumi looked over this conversation and your notes for you, and wrote this to the user in your name, unasked. ' +
+    `It is your message, and the user has it in front of them. It was written by a lighter model without your tools, so nothing in it was checked.${looked}\n` +
+    `You wrote:\n${q(data.text.slice(0, 6000))}\n</proactive_update>`
+  )
+}
+
+/**
+ * What the bot is told of something that was put in its conversation without a turn of its own:
+ * what it posted in a channel, or a proactive update. Null for anything else.
+ */
+export function outsideNote(data: ItemData): string | null {
+  if (data.type === 'posted') return postedNote(data)
+  if (data.type === 'message' && data.role === 'assistant' && data.proactive) return proactiveNote(data)
+  return null
+}
 
 /** What the bot is told of something it posted in a channel when its owner asked it there (a 'posted' item). */
 export function postedNote(data: Extract<ItemData, { type: 'posted' }>): string {

@@ -1,10 +1,11 @@
 import { type ReactNode, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { Attachment, Bot, BotRef, Item, ItemData, OwnWords, Thread } from '@openkumi/shared'
+import type { Attachment, Bot, BotRef, Item, ItemData, OwnWords, ProactiveMark, Thread } from '@openkumi/shared'
 import { note } from '@openkumi/client/telemetry'
 import { MAX, addFiles, ready, removeFile, sent, usePending } from '@openkumi/client/attachments'
 import { clearFlag, markRead, unread } from '@openkumi/client/attention'
 import { askedIn, openQuestions } from '@openkumi/client/questions'
 import { type Reactions, canReact, reactionsOf, reactionsOn } from '@openkumi/client/reactions'
+import { PROACTIVE_UPDATE, goesBackTo, stopFollowing, writtenAt } from '@openkumi/client/proactive'
 import { openApprovals, usePowerIcon } from '@openkumi/client/approvals'
 import { moment, runBrief } from '@openkumi/client/automations'
 import { useDictation } from '@openkumi/client/dictation'
@@ -28,7 +29,7 @@ import { type SecretAsk, answerSecret, declineSecret, isSecretAsk, secretAsk } f
 import { describe, parse, site } from '@openkumi/client/steps'
 import { type Part, type Spawned, type SubagentState, STATE_WORD, countWords, hideable, lineWords, outcomesIn, spawnedBy, stateOf, trayOf, waitingFor } from '@openkumi/client/subagents'
 import { api, loadOlder, loadThread, mainThread, navigate, onEnvironmentChange, openAutomations, openSettings, openThread, rootOf, useStore } from './store'
-import { BotHead, Mascot } from './Mascot'
+import { BotHead, FaceHead, Mascot } from './Mascot'
 import { ChannelTile, PostedReport, channelOfThread, channelRequest } from './Channel'
 
 type Call = Extract<ItemData, { type: 'function_call' }>
@@ -594,7 +595,10 @@ function Activity({ steps, took, live }: { steps: ReactNode[]; took: number; liv
   )
 }
 
-function Items({ items, running, openFile, name, reactable }: { items: Item[]; running: boolean; openFile: OpenFile; name: string; reactable: boolean }) {
+function Items({ items, running, openFile, bot, reactable }: { items: Item[]; running: boolean; openFile: OpenFile; bot: Bot; reactable: boolean }) {
+  const { name } = bot
+  // When each message was written: a proactive update says which day it goes back to.
+  const written = useMemo(() => writtenAt(items), [items])
   // What stands on each message: the owner's emoji on the bot's replies, the bot's on what the owner said.
   const reactions = useMemo(() => reactionsOf(items), [items])
   const outputs = useMemo(() => {
@@ -688,7 +692,7 @@ function Items({ items, running, openFile, name, reactable }: { items: Item[]; r
     flush(id)
     if (data.type === 'message') {
       if (data.role === 'assistant') {
-        blocks.push(<Reply key={id} id={id} threadId={threadId} text={data.text} reactions={reactionsOn(reactions, id)} reactable={reactable} />)
+        blocks.push(<Reply key={id} id={id} threadId={threadId} text={data.text} reactions={reactionsOn(reactions, id)} reactable={reactable} proactive={data.proactive} bot={bot} at={createdAt} written={written} />)
       }
       // The owner's answer to something the bot asked them to allow: the card as they answered it, not their own words.
       else if (data.approval) blocks.push(<Answered key={id} id={id} at={createdAt} said={data.approval} />)
@@ -758,15 +762,56 @@ function Items({ items, running, openFile, name, reactable }: { items: Item[]; r
   return <>{blocks}</>
 }
 
-/** A reply of the bot's: under it, the owner's emoji on it, and, on hover, copying it and reacting to it. */
-function Reply({ id, threadId, text, reactions, reactable }: { id: number; threadId: string; text: string; reactions: Reactions; reactable: boolean }) {
+/**
+ * A reply of the bot's: under it, the owner's emoji on it, and, on hover, copying it and reacting to it.
+ * One the bot wrote unasked (a proactive update) has a line over it that says so, and what it goes back to.
+ */
+function Reply({ id, threadId, text, reactions, reactable, proactive, bot, at, written }: { id: number; threadId: string; text: string; reactions: Reactions; reactable: boolean; proactive?: ProactiveMark; bot: Bot; at: number; written: (itemId: number) => number | undefined }) {
   return (
-    <div data-item={id} className="msg assistant">
+    <div data-item={id} className={`msg assistant${proactive ? ' proactive' : ''}`}>
+      {proactive && <ProactiveLine mark={proactive} bot={bot} threadId={threadId} at={at} written={written} />}
       <Markdown text={text} />
-      <YourReaction id={id} threadId={threadId} standing={reactions.user} reactable={reactable}>
+      {!!proactive?.sources?.length && (
+        <div className="pu-sources">
+          {proactive.sources.map((source) => (
+            <a key={source.url} className="pu-source" href={source.url} target="_blank" rel="noreferrer" title={source.url}><Icon name="globe" size={12} />{source.title}</a>
+          ))}
+        </div>
+      )}
+      <YourReaction id={id} threadId={threadId} standing={reactions.user} reactable={reactable} after={proactive?.thing && reactable && <StopFollowing botId={bot.id} thing={proactive.thing} stopped={!!proactive.stopped} />}>
         <CopyButton text={text} label="Copy reply" />
       </YourReaction>
     </div>
+  )
+}
+
+/** The line over a proactive update: whose it is, that nobody asked for it, the day of the message it goes back to (pressed, that message is shown), and when it was written. */
+function ProactiveLine({ mark, bot, threadId, at, written }: { mark: ProactiveMark; bot: Bot; threadId: string; at: number; written: (itemId: number) => number | undefined }) {
+  const back = goesBackTo(mark, written)
+  const time = new Date(at)
+  return (
+    <div className="pu-line">
+      <FaceHead bot={bot} size={20} />
+      <span className="pu-what">{PROACTIVE_UPDATE}</span>
+      {back && <><span aria-hidden>·</span><button className="pu-back" title="Show the message it goes back to" onClick={() => navigate(bot.id, threadId, back.itemId)}>{back.text}</button></>}
+      {mark.searched && <><span aria-hidden>·</span><span>looked it up</span></>}
+      <time className="pu-time" dateTime={time.toISOString()} title={moment(at)}>{String(time.getHours()).padStart(2, '0')}:{String(time.getMinutes()).padStart(2, '0')}</time>
+    </div>
+  )
+}
+
+/** Under a proactive update: has the bot stop following what it is about, so it is not raised again. */
+function StopFollowing({ botId, thing, stopped }: { botId: string; thing: string; stopped: boolean }) {
+  const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
+  if (stopped) return <span className="pu-stopped"><Icon name="eyeOff" size={13} />No longer following this</span>
+  const stop = () => {
+    setState('busy')
+    stopFollowing(botId, thing).then(() => setState('idle'), () => setState('failed'))
+  }
+  return (
+    <button className="pu-stop" disabled={state === 'busy'} title="It will not raise this again" onClick={stop}>
+      <Icon name="eyeOff" size={13} />{state === 'failed' ? 'Could not stop. Try again' : 'Stop following this'}
+    </button>
   )
 }
 
@@ -1208,7 +1253,7 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
               )}
             </div>
           )}
-          {items && <InTray.Provider value={inTray}><Items items={items} running={running} openFile={openFile} name={bot.name} reactable={reactable} /></InTray.Provider>}
+          {items && <InTray.Provider value={inTray}><Items items={items} running={running} openFile={openFile} bot={bot} reactable={reactable} /></InTray.Provider>}
           {partial?.reasoning && (
             <div className="activity">
               <details className="step">

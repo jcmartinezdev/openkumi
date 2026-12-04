@@ -31,6 +31,8 @@ export interface State extends AppState {
   filesVersion: Record<string, number>
   /** Counts changes to each bot's secrets, the same way. */
   secretsVersion: Record<string, number>
+  /** Counts up, per bot, each time something about its proactive updates changed: what shows them fetches them again. */
+  proactiveVersion: Record<string, number>
   /** How often the owner's settings for a bot's superpower changed, by "<bot>/<superpower>": a page showing them fetches them again. */
   powerSettingsVersion: Record<string, number>
   connected: boolean
@@ -89,6 +91,7 @@ const EMPTY: State = {
   partial: {},
   filesVersion: {},
   secretsVersion: {},
+  proactiveVersion: {},
   powerSettingsVersion: {},
   connected: false,
   loaded: false,
@@ -442,6 +445,8 @@ function handle(ev: ServerEvent) {
       return set({ filesVersion: { ...state.filesVersion, [ev.botId]: (state.filesVersion[ev.botId] ?? 0) + 1 } })
     case 'secrets.changed':
       return set({ secretsVersion: { ...state.secretsVersion, [ev.botId]: (state.secretsVersion[ev.botId] ?? 0) + 1 } })
+    case 'proactive.changed':
+      return set({ proactiveVersion: { ...state.proactiveVersion, [ev.botId]: (state.proactiveVersion[ev.botId] ?? 0) + 1 } })
     case 'superpower.settings': {
       const key = `${ev.botId}/${ev.id}`
       return set({ powerSettingsVersion: { ...state.powerSettingsVersion, [key]: (state.powerSettingsVersion[key] ?? 0) + 1 } })

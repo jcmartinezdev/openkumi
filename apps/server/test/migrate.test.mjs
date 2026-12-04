@@ -80,6 +80,8 @@ test('bots stored in the database become folders, keeping their id, logins and c
       assert.deepEqual(bot, {
         id: 'b_Old-1_x', name: 'Helper: v2', emoji: '🦊', description: '', voice: '', rules: '', provider: 'mock', model: 'mock-1', effort: 'low',
         webSearch: false, headless: false, createdAt: 1700000000000,
+        // The oldest bot is the main assistant, which sends proactive updates until its owner says otherwise.
+        proactive: { on: true, pace: 'auto' },
       })
       assert.deepEqual(state.threads.map((t) => [t.id, t.botId, t.title]), [['t_1', 'b_Old-1_x', 'An old chat']])
     }

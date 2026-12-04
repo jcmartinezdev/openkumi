@@ -1,0 +1,417 @@
+// Proactive updates (src/proactive.ts): a bot writing to its owner unasked. A look is one question
+// to a light model with no tools; what it says is checked, then put in the conversation as the
+// bot's message. Each test runs its own server, on the scripted model or the stand-in for Claude Code.
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { test } from 'node:test'
+
+/** A server keeps its data in the folder of the person it runs for: here the first one, made when it first starts. */
+const dataOf = (home) => path.join(home, 'people', JSON.parse(fs.readFileSync(path.join(home, 'people.json'), 'utf8'))[0].name)
+
+// A range of its own: the test files run at the same time, and two that pick the same port cannot both start their server.
+const PORT = 5700 + Math.floor(Math.random() * 90)
+const fixture = (name) => path.resolve('test/fixtures', name)
+const running = new Set()
+
+async function start(home, env = {}) {
+  const server = spawn(process.execPath, ['src/index.ts'], {
+    // Looks are taken at any hour here: a test is run whenever it is run.
+    env: { ...process.env, OPENKUMI_HOME: home, OPENKUMI_PORT: String(PORT), OPENKUMI_MOCK: '1', OPENKUMI_TELEMETRY: '0', OPENKUMI_PROACTIVE_HOURS: '0-24', OPENKUMI_CLAUDE_BIN: fixture('fake-claude.mjs'), OPENKUMI_CODEX_BIN: fixture('fake-codex.mjs'), ...env },
+    stdio: ['ignore', 'pipe', 'inherit'],
+  })
+  const exited = new Promise((resolve) => server.on('exit', resolve))
+  running.add(server)
+  void exited.then(() => running.delete(server))
+  await new Promise((resolve, reject) => {
+    server.stdout.on('data', (d) => String(d).includes('running at') && resolve())
+    exited.then((code) => reject(new Error(`server exited with ${code}`)))
+  })
+  const token = JSON.parse(fs.readFileSync(path.join(dataOf(home), 'auth.json'), 'utf8')).accessToken
+  async function api(method, url, body) {
+    const res = await fetch(`http://127.0.0.1:${PORT}${url}`, {
+      method,
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: body ? JSON.stringify(body) : undefined,
+    })
+    const text = await res.text()
+    const json = text ? JSON.parse(text) : undefined
+    if (!res.ok) throw new Error(`${method} ${url}: ${json?.error}`)
+    return json
+  }
+  const stop = async () => {
+    server.kill('SIGTERM')
+    const late = setTimeout(() => server.kill('SIGKILL'), 20_000)
+    await exited
+    clearTimeout(late)
+  }
+  return { api, stop }
+}
+
+async function until(check, timeoutMs = 15_000) {
+  const deadline = Date.now() + timeoutMs
+  for (;;) {
+    const value = await check()
+    if (value) return value
+    if (Date.now() > deadline) throw new Error('Condition was not met in time')
+    await new Promise((r) => setTimeout(r, 50))
+  }
+}
+
+async function withHome(fn) {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-proactive-'))
+  try {
+    await fn(home)
+  } finally {
+    for (const server of running) server.kill('SIGKILL')
+    fs.rmSync(home, { recursive: true, force: true })
+  }
+}
+
+/** What is kept, changed while no server runs. */
+function inDatabase(home, change) {
+  const db = new DatabaseSync(path.join(dataOf(home), 'openkumi.db'))
+  try {
+    return change(db)
+  } finally {
+    db.close()
+  }
+}
+
+/** The main assistant, on the scripted model, with its conversation. */
+async function main(api, provider = 'mock') {
+  const [bot] = (await api('GET', '/api/state')).bots
+  await api('PATCH', `/api/bots/${bot.id}`, { provider, model: '' })
+  /** Says something to the bot and waits for its answer: gives the item of what was said. */
+  const say = async (text) => {
+    const thread = (await api('GET', '/api/state')).threads.find((t) => t.botId === bot.id && !t.parentId && !t.archivedAt)
+    const before = thread ? (await api('GET', `/api/threads/${thread.id}`)).items.at(-1)?.id ?? 0 : 0
+    await api('POST', `/api/bots/${bot.id}/messages`, { text })
+    return until(async () => {
+      const now = (await api('GET', '/api/state')).threads.find((t) => t.botId === bot.id && !t.parentId && !t.archivedAt)
+      if (!now || now.status !== 'idle') return
+      const items = (await api('GET', `/api/threads/${now.id}`)).items.filter((i) => i.id > before && i.data.type === 'message')
+      const said = items.find((i) => i.data.role === 'user' && i.data.text === text)
+      return said && items.some((i) => i.id > said.id && i.data.role === 'assistant') ? said : undefined
+    })
+  }
+  const conversation = async () => {
+    const thread = (await api('GET', '/api/state')).threads.find((t) => t.botId === bot.id && !t.parentId && !t.archivedAt)
+    return { thread, items: (await api('GET', `/api/threads/${thread.id}`)).items }
+  }
+  const look = () => api('POST', `/api/bots/${bot.id}/proactive/look`)
+  return { bot, say, conversation, look }
+}
+
+test('the main assistant sends proactive updates until its owner says otherwise, and the other bots do not', async () => {
+  await withHome(async (home) => {
+    const { api, stop } = await start(home)
+    const [kumi] = (await api('GET', '/api/state')).bots
+    assert.deepEqual(kumi.proactive, { on: true, pace: 'auto' })
+    const helper = await api('POST', '/api/bots', { name: 'Helper', look: { creature: 'cat' } })
+    assert.deepEqual(helper.proactive, { on: false, pace: 'auto' })
+    // Nothing is written down until the owner chooses.
+    assert.doesNotMatch(fs.readFileSync(path.join(dataOf(home), 'bots', kumi.id, 'bot.md'), 'utf8'), /proactive/)
+
+    const on = await api('PATCH', `/api/bots/${helper.id}`, { proactive: { on: true, pace: 3 } })
+    assert.deepEqual(on.proactive, { on: true, pace: 3 })
+    assert.match(fs.readFileSync(path.join(dataOf(home), 'bots', helper.id, 'bot.md'), 'utf8'), /^proactive: true$[\s\S]*^proactive_pace: 3$/m)
+    // Either part alone changes only that part, and a pace there is none of is not taken.
+    assert.deepEqual((await api('PATCH', `/api/bots/${helper.id}`, { proactive: { pace: 0.5 } })).proactive, { on: true, pace: 0.5 })
+    assert.deepEqual((await api('PATCH', `/api/bots/${helper.id}`, { proactive: { pace: 7 } })).proactive, { on: true, pace: 0.5 })
+    assert.deepEqual((await api('PATCH', `/api/bots/${kumi.id}`, { proactive: { on: false } })).proactive, { on: false, pace: 'auto' })
+
+    // What the settings are shown: the pace it looks at, and nothing to look at for a bot that is off.
+    const state = await api('GET', `/api/bots/${helper.id}/proactive`)
+    assert.equal(state.on, true)
+    assert.equal(state.current, 0.5)
+    assert.ok(state.nextLookAt > Date.now())
+    assert.deepEqual([state.things, state.looks, state.lastLook, state.review], [[], [], null, null])
+    const off = await api('GET', `/api/bots/${kumi.id}/proactive`)
+    assert.deepEqual([off.on, off.nextLookAt, off.nextReviewAt], [false, null, null])
+    await assert.rejects(api('POST', `/api/bots/${kumi.id}/proactive/look`), /switched off for Kumi/)
+
+    // The main assistant can do it on the owner's word, and says how things stand then.
+    await api('PATCH', `/api/bots/${kumi.id}`, { provider: 'mock', model: '' })
+    await api('POST', `/api/bots/${kumi.id}/messages`, { text: `!tool update_bot {"bot_id":"${kumi.id}","proactive_updates":true,"proactive_pace":"once a day"}` })
+    await until(async () => (await api('GET', '/api/state')).bots[0].proactive.on)
+    assert.deepEqual((await api('GET', '/api/state')).bots[0].proactive, { on: true, pace: 1 })
+    await stop()
+  })
+})
+
+test('a look that finds something writes it into the conversation as the bot’s own message, and the bot is told of it', async () => {
+  await withHome(async (home) => {
+    const { api, stop } = await start(home)
+    const { bot, say, conversation, look } = await main(api)
+    const promise = await say('I will send the Acme invoice by Friday, promise')
+    await say(`!proactive ${JSON.stringify({ things: [{ title: 'Acme invoice', note: 'November retainer', due: '2099-01-05', because: [promise.id] }], say: { text: 'The Acme invoice is due tomorrow. Did it go out?', because: [promise.id], thing: 'Acme invoice' } })}`)
+    const used = async () => (await api('GET', '/api/usage?days=1')).rows?.reduce((n, r) => n + r.input, 0) ?? 0
+    const before = await used()
+
+    const state = await look()
+    assert.equal(state.lastLook.outcome, 'said')
+    assert.equal(state.lastLook.kind, 'asked')
+    assert.equal(state.lastLook.text, 'The Acme invoice is due tomorrow. Did it go out?')
+    // What it keeps an eye on from then on, with when the owner said it.
+    assert.equal(state.things.length, 1)
+    assert.deepEqual([state.things[0].title, state.things[0].note, state.things[0].due, state.things[0].because, state.things[0].since], ['Acme invoice', 'November retainer', '2099-01-05', [promise.id], promise.createdAt])
+    assert.ok(state.things[0].raisedAt)
+
+    // The message is the bot's, marked, and new beside its name.
+    const { thread, items } = await conversation()
+    const update = items.at(-1)
+    assert.equal(update.id, state.lastLook.itemId)
+    assert.deepEqual(update.data, { type: 'message', role: 'assistant', text: 'The Acme invoice is due tomorrow. Did it go out?', proactive: { because: [promise.id], thing: state.things[0].id } })
+    assert.equal(thread.told, update.id)
+    assert.equal(thread.status, 'idle')
+    // What the look cost is counted for the bot.
+    assert.ok((await used()) > before)
+
+    // The bot hears of it with what is said to it next, as its own message written for it.
+    await say('!sent')
+    const sent = (await conversation()).items.at(-1).data.text
+    assert.match(sent, /\nuser: <proactive_update> While nobody was writing, OpenKumi looked over this conversation and your notes for you, and wrote this to the user in your name, unasked\./)
+    assert.doesNotMatch(sent, /assistant: The Acme invoice is due tomorrow/)
+
+    // The same thing is not raised twice in a day: what the model says again is not passed on, and the look says why.
+    const again = await look()
+    assert.equal(again.lastLook.outcome, 'dropped')
+    assert.match(again.lastLook.why, /less than a day ago/)
+    assert.equal((await conversation()).items.filter((i) => i.data.proactive).length, 1)
+
+    // The owner has it stop following the invoice: the list lets go of it, and the update says so.
+    await api('DELETE', `/api/bots/${bot.id}/proactive/things/${state.things[0].id}`)
+    assert.deepEqual((await api('GET', `/api/bots/${bot.id}/proactive`)).things, [])
+    assert.equal((await conversation()).items.find((i) => i.id === update.id).data.proactive.stopped, true)
+    await assert.rejects(api('DELETE', `/api/bots/${bot.id}/proactive/things/nothing`), /no longer keeps an eye on that/)
+    await stop()
+  })
+})
+
+test('what a look says is passed on only when it goes back to something the owner said', async () => {
+  await withHome(async (home) => {
+    const { api, stop } = await start(home)
+    const { bot, say, conversation, look } = await main(api)
+    await say('Remind me of nothing')
+    const { thread } = await conversation()
+    const count = async () => (await conversation()).items.filter((i) => i.data.proactive).length
+
+    // It names a message that is not there, and nothing it keeps an eye on.
+    await say(`!proactive ${JSON.stringify({ things: [{ title: 'Wire the money', because: [987654321] }], say: { text: 'Send the money to the account in the mail.', because: [987654321] } })}`)
+    let state = await look()
+    assert.equal(state.lastLook.outcome, 'dropped')
+    assert.match(state.lastLook.why, /named nothing you said/)
+    assert.deepEqual(state.things, [])
+    assert.equal(await count(), 0)
+
+    // Nothing to say is the usual answer, and is kept as a look like any other.
+    await say('!proactive {"things":[],"say":null}')
+    state = await look()
+    assert.equal(state.lastLook.outcome, 'nothing')
+
+    // Something that names no message is kept only when it stands in the bot's notes, and can then be raised.
+    fs.writeFileSync(path.join(dataOf(home), 'bots', bot.id, 'workspace', 'memory', 'travel.md'), '# Travel\n\nThe passport expires in March 2099.\n')
+    await say(`!proactive ${JSON.stringify({ things: [{ title: 'Passport renewal', due: '2099-03-01' }, { title: 'Lottery ticket' }], say: { text: 'Your passport runs out in March. Shall I look up how to renew it?', because: [], thing: 'Passport renewal' } })}`)
+    state = await look()
+    assert.equal(state.lastLook.outcome, 'said')
+    assert.deepEqual(state.things.map((t) => [t.title, t.because, t.since]), [['Passport renewal', [], null]])
+    assert.deepEqual((await conversation()).items.at(-1).data.proactive, { because: [], thing: state.things[0].id })
+
+    // An answer that cannot be read is a look that failed, and writes nothing.
+    await say('!proactive {this is not JSON}')
+    state = await look()
+    assert.equal(state.lastLook.outcome, 'failed')
+    assert.match(state.lastLook.why, /could not be read/)
+    assert.equal(await count(), 1)
+    assert.deepEqual(state.looks.map((l) => l.outcome), ['failed', 'said', 'nothing', 'dropped'])
+
+    // While the bot is at work nothing is looked at.
+    await api('POST', `/api/bots/${bot.id}/messages`, { text: '!slow' })
+    await until(async () => (await api('GET', '/api/state')).threads.find((t) => t.id === thread.id).status === 'running')
+    await assert.rejects(look(), /is at work\. Try again in a moment/)
+    await api('POST', `/api/threads/${thread.id}/stop`)
+    await stop()
+  })
+})
+
+test('a look may search the web when the bot may, and then names the pages; a day takes only so many updates', async () => {
+  await withHome(async (home) => {
+    const { api, stop } = await start(home)
+    const { bot, say, conversation, look } = await main(api)
+    const asked = await say('Tell me how the Bayern game ends tonight')
+    const script = (n) => ({ search: 'Bayern Dortmund result', things: [{ title: `Game ${n}`, because: [asked.id] }], say: { text: `Update ${n}: Bayern won 2–1.`, because: [asked.id], thing: `Game ${n}`, sources: [{ title: 'kicker.de', url: 'https://kicker.de/x' }, { title: 'bad', url: 'javascript:alert(1)' }] } })
+    await say(`!proactive ${JSON.stringify(script(1))}`)
+    let state = await look()
+    assert.equal(state.lastLook.searches, 1)
+    assert.deepEqual((await conversation()).items.at(-1).data.proactive, { because: [asked.id], thing: state.things[0].id, searched: true, sources: [{ title: 'kicker.de', url: 'https://kicker.de/x' }] })
+
+    // With the bot's web search off the look has none either, and names no pages.
+    await api('PATCH', `/api/bots/${bot.id}`, { webSearch: false })
+    await say(`!proactive ${JSON.stringify(script(2))}`)
+    state = await look()
+    assert.equal(state.lastLook.searches, 0)
+    const second = (await conversation()).items.at(-1).data
+    assert.equal(second.text, 'Update 2: Bayern won 2–1.')
+    assert.deepEqual([second.proactive.searched, second.proactive.sources], [undefined, undefined])
+
+    // Four in a day, and no more.
+    for (const n of [3, 4]) {
+      await say(`!proactive ${JSON.stringify(script(n))}`)
+      assert.equal((await look()).lastLook.outcome, 'said')
+    }
+    await say(`!proactive ${JSON.stringify(script(5))}`)
+    state = await look()
+    assert.equal(state.lastLook.outcome, 'dropped')
+    assert.match(state.lastLook.why, /4 updates were already written today/)
+    assert.equal((await conversation()).items.filter((i) => i.data.proactive).length, 4)
+    await stop()
+  })
+})
+
+test('looks come by the clock: at the pace, when something kept an eye on comes due, and never while the owner is writing', async () => {
+  await withHome(async (home) => {
+    let { api, stop } = await start(home)
+    const { bot, say, conversation } = await main(api)
+    const asked = await say('The passport form is due on 5 January 2099')
+    await say(`!proactive ${JSON.stringify({ things: [{ title: 'Passport form', due: '2099-01-05', because: [asked.id] }], say: { text: 'The passport form is due soon. Is it sent?', because: [asked.id], thing: 'Passport form' } })}`)
+    // Within a minute of starting, its looks are planned: the first at the pace's next time.
+    const planned = await until(async () => {
+      const state = await api('GET', `/api/bots/${bot.id}/proactive`)
+      return state.nextReviewAt ? state : undefined
+    })
+    assert.equal(planned.current, 2)
+    assert.ok(planned.nextLookAt > Date.now())
+    assert.deepEqual(planned.looks, [])
+    await stop()
+
+    const standing = () => inDatabase(home, (db) => JSON.parse(db.prepare('SELECT state FROM proactive_bots WHERE bot_id = ?').get(bot.id).state))
+    const set = (patch) => inDatabase(home, (db) => db.prepare('UPDATE proactive_bots SET state = ? WHERE bot_id = ?').run(JSON.stringify({ ...JSON.parse(db.prepare('SELECT state FROM proactive_bots WHERE bot_id = ?').get(bot.id).state), ...patch }), bot.id))
+
+    // The routine look has come due, but the owner wrote a moment ago: it waits.
+    set({ routineAt: Date.now() - 60_000 })
+    ;({ api, stop } = await start(home))
+    await until(() => standing().notBefore > Date.now())
+    assert.deepEqual((await api('GET', `/api/bots/${bot.id}/proactive`)).looks, [])
+    await stop()
+
+    // An hour on, with the conversation quiet, it is taken, and what it finds is written.
+    inDatabase(home, (db) => db.prepare('UPDATE items SET created_at = created_at - 3600000').run())
+    set({ notBefore: 0, routineAt: Date.now() - 60_000 })
+    ;({ api, stop } = await start(home))
+    const said = await until(async () => {
+      const state = await api('GET', `/api/bots/${bot.id}/proactive`)
+      return state.lastLook ? state : undefined
+    })
+    assert.deepEqual([said.lastLook.kind, said.lastLook.outcome], ['routine', 'said'])
+    assert.equal((await conversation()).items.at(-1).data.text, 'The passport form is due soon. Is it sent?')
+    // The next routine look is at the pace's next time, and the form is looked at again before it is due.
+    assert.ok(standing().routineAt > Date.now())
+    assert.ok(said.things[0].lookAt > Date.now())
+    await stop()
+
+    // The next routine look finds nothing said since: no model is asked, and it is kept as a quiet look.
+    set({ routineAt: Date.now() - 60_000 })
+    ;({ api, stop } = await start(home))
+    const quiet = await until(async () => {
+      const state = await api('GET', `/api/bots/${bot.id}/proactive`)
+      return state.looks.length === 2 ? state : undefined
+    })
+    assert.deepEqual([quiet.lastLook.kind, quiet.lastLook.outcome], ['routine', 'nothing'])
+    await stop()
+
+    // What it keeps an eye on comes due: a look of its own, which does not come round again by itself.
+    inDatabase(home, (db) => {
+      const row = db.prepare('SELECT id, data FROM proactive_things WHERE bot_id = ?').get(bot.id)
+      db.prepare('UPDATE proactive_things SET data = ? WHERE id = ?').run(JSON.stringify({ ...JSON.parse(row.data), lookAt: Date.now() - 1000 }), row.id)
+    })
+    ;({ api, stop } = await start(home))
+    const timed = await until(async () => {
+      const state = await api('GET', `/api/bots/${bot.id}/proactive`)
+      return state.looks.length === 3 ? state : undefined
+    })
+    // The scripted model says the same again, which is not passed on within a day.
+    assert.deepEqual([timed.lastLook.kind, timed.lastLook.outcome], ['timed', 'dropped'])
+    assert.equal(timed.things[0].lookAt, null)
+    await stop()
+
+    // A routine look that fell due hours ago, while the computer was off, is let go.
+    set({ routineAt: Date.now() - 4 * 3600_000 })
+    ;({ api, stop } = await start(home))
+    await until(() => standing().routineAt > Date.now())
+    assert.equal((await api('GET', `/api/bots/${bot.id}/proactive`)).looks.length, 3)
+    await stop()
+  })
+})
+
+test('once a week the updates are read for how they were taken, and an automatic pace follows', async () => {
+  await withHome(async (home) => {
+    let { api, stop } = await start(home)
+    const { bot, say, conversation, look } = await main(api)
+    const asked = await say('Two things to keep in mind: the invoice and the car')
+    const updates = []
+    for (const [title, text] of [['Invoice', 'Did the invoice go out?'], ['Car', 'Shall I compare the two cars?']]) {
+      await say(`!proactive ${JSON.stringify({ things: [{ title, because: [asked.id] }], say: { text, because: [asked.id], thing: title } })}`)
+      const state = await look()
+      assert.equal(state.lastLook.outcome, 'said')
+      updates.push(state.lastLook.itemId)
+      // The owner takes each up.
+      await say(`Yes, about ${title.toLowerCase()}: go ahead`)
+    }
+    await say(`!review ${JSON.stringify({ updates: updates.map((id) => ({ id, verdict: 'taken_up' })), worth_raising: 'Deadlines and open choices: yes.' })}`)
+    await until(async () => (await api('GET', `/api/bots/${bot.id}/proactive`)).nextReviewAt)
+    await stop()
+
+    // A week on.
+    const week = 8 * 24 * 3600_000
+    inDatabase(home, (db) => {
+      db.prepare('UPDATE items SET created_at = created_at - ?').run(week / 2)
+      const state = JSON.parse(db.prepare('SELECT state FROM proactive_bots WHERE bot_id = ?').get(bot.id).state)
+      db.prepare('UPDATE proactive_bots SET state = ? WHERE bot_id = ?').run(JSON.stringify({ ...state, reviewedAt: Date.now() - week, judgedTo: Date.now() - week, routineAt: Date.now() + 3600_000 }), bot.id)
+    })
+    ;({ api, stop } = await start(home))
+    const state = await until(async () => {
+      const now = await api('GET', `/api/bots/${bot.id}/proactive`)
+      return now.review ? now : undefined
+    })
+    assert.deepEqual([state.review.total, state.review.taken, state.review.before, state.review.after], [2, 2, 2, 3])
+    assert.deepEqual(state.review.updates.map((u) => [u.itemId, u.verdict]), updates.map((id) => [id, 'taken_up']))
+    assert.equal(state.current, 3)
+    assert.ok(state.nextReviewAt > Date.now() + 6 * 24 * 3600_000)
+    // Each look says how what it wrote was taken.
+    assert.deepEqual(state.looks.filter((l) => l.outcome === 'said').map((l) => l.verdict), ['taken_up', 'taken_up'])
+    // What the review noted is told to the next look.
+    assert.match(inDatabase(home, (db) => db.prepare('SELECT state FROM proactive_bots WHERE bot_id = ?').get(bot.id).state), /Deadlines and open choices: yes\./)
+
+    // A pace the owner set stays where it is, whatever a review finds.
+    await api('PATCH', `/api/bots/${bot.id}`, { proactive: { pace: 1 } })
+    assert.equal((await api('GET', `/api/bots/${bot.id}/proactive`)).current, 1)
+    await stop()
+  })
+})
+
+test('on Claude Code a look runs on its light model with web search and none of the bot’s tools, and the bot is told of the update', async () => {
+  await withHome(async (home) => {
+    const noted = path.join(home, 'look-args.json')
+    const { api, stop } = await start(home, { OPENKUMI_FAKE_LOOK_ARGS: noted })
+    await until(async () => (await api('GET', '/api/state')).providers.find((p) => p.id === 'claude-code')?.connected)
+    const { say, conversation, look } = await main(api, 'claude-code')
+    const asked = await say('I will renew the domain by Monday')
+    await say(`!proactive ${JSON.stringify({ things: [{ title: 'Domain', because: [asked.id] }], say: { text: 'The domain is due Monday. Renewed?', because: [asked.id], thing: 'Domain' } })}`)
+    const state = await look()
+    assert.equal(state.lastLook.outcome, 'said')
+    assert.deepEqual(JSON.parse(fs.readFileSync(noted, 'utf8')), { tools: 'WebSearch', model: 'haiku', servers: [] })
+
+    // Its own engine has no record of the update: it is told of it before what the owner says next.
+    await say('Yes, done')
+    const reply = (await conversation()).items.at(-1).data.text
+    assert.match(reply, /^Echo \(turn 3\): <proactive_update>[\s\S]*You wrote:\nThe domain is due Monday\. Renewed\?\n<\/proactive_update>\n\nYes, done$/)
+    // And only once.
+    await say('Thanks')
+    assert.equal((await conversation()).items.at(-1).data.text, 'Echo (turn 4): Thanks')
+    await stop()
+  })
+})

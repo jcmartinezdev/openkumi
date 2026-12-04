@@ -69,7 +69,106 @@ export interface Bot {
   voice: string
   /** Set while the bot's model is choosing its look, just after the bot was made. */
   choosingLook?: boolean
+  /**
+   * Whether it sends proactive updates (see ProactiveState), and how often it looks. Until its owner
+   * chooses, the main assistant does and the other bots do not. Missing from older servers.
+   */
+  proactive?: { on: boolean; pace: ProactivePace }
   createdAt: number
+}
+
+/**
+ * How often a bot looks for something to tell its owner unasked: so many times a day (0.5 is every
+ * other day), or 'auto', which starts at twice a day and follows how often its updates are taken up.
+ */
+export type ProactivePace = 'auto' | 0.5 | 1 | 2 | 3 | 4
+
+/**
+ * What stands over a proactive update: a message a bot wrote to its owner without being asked,
+ * after looking over their conversation and its notes (server/proactive.ts). `because` are the
+ * messages of the conversation it goes back to, by item id; `thing` is the open thing it is about,
+ * which the owner can have the bot stop following (`stopped` once they did); `searched` says that
+ * the web was looked at for it, and `sources` are the pages it names.
+ */
+export interface ProactiveMark {
+  because: number[]
+  thing?: string
+  stopped?: boolean
+  searched?: boolean
+  sources?: { title: string; url: string }[]
+}
+
+/** Something a bot keeps an eye on for its owner, to come back to unasked: a deadline, something left unfinished, news they asked about. */
+export interface ProactiveThing {
+  id: string
+  title: string
+  /** What there is to know about it, in a line. */
+  note: string
+  /** When it is due, as the bot noted it ("2026-12-05", or with a time "2026-12-05T18:30"), or empty. */
+  due: string
+  /** When the bot looks at it again, or null. */
+  lookAt: number | null
+  /** The messages of the conversation it comes from, by item id; none when it comes from the bot's notes. */
+  because: number[]
+  /** When the message it comes from was written, or null when it comes from the bot's notes. */
+  since: number | null
+  /** When the bot last wrote to its owner about it, or null. */
+  raisedAt: number | null
+  createdAt: number
+}
+
+/** How the owner took a proactive update, as the weekly review read it. */
+export type ProactiveVerdict = 'taken_up' | 'passed_over' | 'pushed_back' | 'unread'
+
+/** One look a bot took over its conversation and notes, for its owner to see what it did. */
+export interface ProactiveLook {
+  id: number
+  at: number
+  /** What set it off: the pace, a thing that came due, or the owner pressing Look now. */
+  kind: 'routine' | 'timed' | 'asked'
+  /** It wrote to the owner, had nothing to say, wrote something that was not passed on (`why`), or could not look (`why`). */
+  outcome: 'said' | 'nothing' | 'dropped' | 'failed'
+  /** What it wrote, when it did, and the message it is in the conversation. */
+  text?: string
+  itemId?: number
+  why?: string
+  /** How many times it searched the web. */
+  searches: number
+  /** How the owner took what it wrote, once a weekly review has read it. */
+  verdict?: ProactiveVerdict
+}
+
+/** What a weekly review came to: how the week's updates were taken, and what that did to the pace. */
+export interface ProactiveReview {
+  at: number
+  /** The updates it read, and how many of them were taken up. */
+  total: number
+  taken: number
+  /** Looks a day before and after. The same when it stayed, or when the owner set the pace. */
+  before: number
+  after: number
+  /** The updates of that week, each with how it was taken. */
+  updates: { itemId: number; at: number; text: string; verdict: ProactiveVerdict }[]
+}
+
+/** Everything about one bot's proactive updates, for its settings (GET /api/bots/:id/proactive). */
+export interface ProactiveState {
+  on: boolean
+  pace: ProactivePace
+  /** Looks a day right now: what 'auto' stands at, or the pace its owner set. */
+  current: number
+  /** Why it cannot look at the moment, in a sentence, or empty. */
+  trouble: string
+  lastLook: ProactiveLook | null
+  /** When it looks next, or null when it does not (switched off, or nothing to look at). */
+  nextLookAt: number | null
+  review: ProactiveReview | null
+  /** When the next weekly review is, or null. */
+  nextReviewAt: number | null
+  things: ProactiveThing[]
+  /** The latest looks, newest first, and whether there are older ones. */
+  looks: ProactiveLook[]
+  more: boolean
 }
 
 /** The parts a bot's mascot is put together from. Every app draws them the same way (@openkumi/client/mascot). */
@@ -742,7 +841,8 @@ export interface CallLine {
 export type ItemData =
   | Said
   /** `stopped`: cut off before it was finished (stopped, failed, or the server shut down); `text` is what had been written. */
-  | { type: 'message'; role: 'assistant'; text: string; stopped?: true }
+  /** `proactive`: the bot wrote it unasked (see ProactiveMark). Missing from older servers, and an app from before them shows it as any reply. */
+  | { type: 'message'; role: 'assistant'; text: string; stopped?: true; proactive?: ProactiveMark }
   | { type: 'reasoning'; summary: string; encrypted?: string | null; model?: string }
   | { type: 'function_call'; name: string; arguments: string; call_id: string }
   | { type: 'function_call_output'; call_id: string; output: string }
@@ -1283,6 +1383,8 @@ export type ServerEvent =
   | { type: 'files.changed'; botId: string }
   /** A bot's secrets changed: one was added, replaced or removed. */
   | { type: 'secrets.changed'; botId: string }
+  /** Something about a bot's proactive updates changed (a look, what it keeps an eye on, its pace): an app showing them fetches them again. */
+  | { type: 'proactive.changed'; botId: string }
   | { type: 'browser.state'; botId: string; state: BrowserState }
   /** A channel this server's person is in, or is asked to join, is new or changed. */
   | { type: 'channel.upsert'; channel: Channel }
