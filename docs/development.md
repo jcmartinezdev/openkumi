@@ -369,7 +369,9 @@ npm run screenshots -w @openkumi/docs -- --explore       # set up, then take ord
 
 It makes a home of its own in a temporary folder, with a crew of five bots (Kumi, Researcher,
 Inbox, Chef, Travel), their conversations, files, secrets, superpowers and automations, made
-through the server's API, then opens the app on it and takes each scene in light and in dark, as
+through the server's API. It also adds a second person there, Sam, with a server and a bot of
+their own, for the channel the two share. Then it opens the app on that home and takes each scene
+in light and in dark, as
 WebP at twice the size in `apps/docs/src/assets/screenshots/<name>-light.webp` and `-dark.webp`.
 The bots run on `apps/marketing/scripts/stage-engine.mjs`, which stands in for the `claude`
 program with replies written for these scenes (and the website's), and calls OpenKumi's tools as a

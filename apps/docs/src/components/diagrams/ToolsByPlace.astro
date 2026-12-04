@@ -28,8 +28,9 @@ const rows: { tools: string; cells: Cell[] }[] = [
   { tools: 'superpower tools', cells: ['y', 'y', 'y', 'y', 'n'] },
   { tools: 'save_secret', cells: ['y', 'y', 'y', 'y', 'n'] },
   { tools: 'ask_secret, ask_login', cells: ['y', 'y', 'n', 'n', 'n'] },
-  { tools: 'show_page', cells: ['y', 'y', 'y', 'y', 'n'] },
-  { tools: 'notify_user, ask_user', cells: ['y', 'y', 'n', 'n', 'n'] },
+  { tools: 'show_page, show_files', cells: ['y', 'y', 'y', 'y', 'n'] },
+  { tools: 'notify_user, ask_user, react', cells: ['y', 'y', 'n', 'n', 'n'] },
+  { tools: 'channel tools', cells: [6, 6, 7, 6, 'n'] },
 ]
 const notes = [
   'only to the bot that wrote, and only if it asked for a reply',
@@ -37,6 +38,8 @@ const notes = [
   'not at the last level of subagents',
   'all but wait_subagents',
   'only automations that start at a time',
+  'only a bot that is in a channel',
+  'such a bot, to read and to take copies, not to post',
 ]
 const LEFT = 196
 const col = (i: number) => LEFT + 18 + i * 94 + 47

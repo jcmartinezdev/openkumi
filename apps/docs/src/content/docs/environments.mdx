@@ -28,7 +28,7 @@ top of Settings, says whose they are and on which computer, and picks another: a
 this computer, or one of the other computers. The **People** menu does the same. The window stays as
 it is and only what it is connected to changes. See [Servers and addresses](/connections/#several-servers).
 
-<Screenshot name="switcher" width={300} alt="The switcher at the top of the sidebar, open: Alex on this computer, ticked; Add a person; and Connect to another computer." caption="The switcher: whose bots, and on which computer." />
+<Screenshot name="switcher" width={300} alt="The switcher at the top of the sidebar, open: Alex, ticked, and Sam, both on this computer; Add a person; and Connect to another computer." caption="The switcher: whose bots, and on which computer." />
 
 ## Pairing another computer
 
@@ -145,6 +145,9 @@ folder. You, the first person, cannot be removed from the app.
   devices are in a folder of their own, `~/.openkumi/people/<name>/`. A computer or phone paired
   with one person is never shown another person's bots, and the bots of one cannot message the
   bots of another.
+- **Together only in a channel.** The one place the people on a computer and their bots meet is a
+  [channel](/channels/) they are both in: messages and files that everyone in it reads. A bot
+  still works only for its owner there.
 - **Open to whoever sits at that computer.** The app there shows anyone's bots once they are
   picked: there is no lock between people. Whoever can use that computer's account can read
   every person's folder in any case (see below).
@@ -196,8 +199,9 @@ source it is `npm run openkumi -- people add ana`, and `npm run server` runs eve
 
 The iPhone app talks to your bots from anywhere: chat with them (with dictation),
 [call them](/calls/#on-the-iphone), answer the questions they ask you and type in the keys they
-ask for, watch and steer their browsers, read and undo the changes they made to their files, and
-look after them. Its Settings (the gear above the list of bots) change each bot's name, rules,
+ask for, watch and steer their browsers, open their files (PDFs, tables, recordings and videos
+included) and undo the changes they made to them, read and write in your [channels](/channels/),
+and look after them. Its Settings (the gear above the list of bots) change each bot's name, rules,
 model, browser, voice, look, superpowers and [secrets](/secrets/), switch providers on and off,
 set what new bots start with, show [Usage](/using/usage/), and choose light or dark and the size
 of messages. **Automations** are at the bottom of the list of bots, as on the

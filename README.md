@@ -61,6 +61,9 @@ only if you agree: [all of it is listed](https://docs.openkumi.ai/telemetry/).
   Every change is recorded, shown in the app, and can be undone.
 - **Bots that work together.** A bot can pass work to another, or ask it for something. You read
   every such message.
+- **For everyone in the house.** One computer runs bots for several people, each with bots of
+  their own, apart from the others'. In [channels](https://docs.openkumi.ai/channels/) they and
+  their bots share messages and files; a bot still works only for its owner.
 - **Talk instead of typing.** Dictation is written down on the device itself (macOS 26 or later),
   so no sound leaves it.
 - **Call your bot.** Talk with a bot out loud, from the computer or the iPhone, and it talks back
@@ -243,7 +246,7 @@ Markdown files in `apps/docs/src/content/docs`.
 | [Installing and updating](https://docs.openkumi.ai/install/) | the app, the server on a computer with no screen, and how both update |
 | [Your first bot](https://docs.openkumi.ai/getting-started/) | from the first launch to a bot that works for you every morning |
 | [What OpenKumi does](https://docs.openkumi.ai/features/) | every feature, at more length |
-| [Setting up](https://docs.openkumi.ai/setup/providers/) | what bots run on, making a bot, other computers and the phone, superpowers, automations, webhooks, calls |
+| [Setting up](https://docs.openkumi.ai/setup/providers/) | what bots run on, making a bot, other computers and the phone, channels, superpowers, automations, webhooks, calls |
 | [How it works](https://docs.openkumi.ai/how-it-works/) | the parts and how they talk, how a bot works, engines, tools, calls, with diagrams |
 | [Security](https://docs.openkumi.ai/security/) | what is trusted and what is not, keys and pairing, what a bot can reach, what leaves your computer, known limits |
 | [Reference](https://docs.openkumi.ai/settings/) | settings and environment variables, the `openkumi` command, troubleshooting |

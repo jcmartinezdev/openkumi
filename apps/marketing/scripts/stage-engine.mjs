@@ -189,6 +189,11 @@ async function answer(prompt) {
     return 'Got it: no mushrooms, from now on. I wrote it into my instructions.'
   }
   if (prompt.includes('Go through what came in overnight')) return 'Three things need you today: the landlord asks when the engineer can fix the boiler, the gym contract waits for a signature, and Ana asks about Saturday. The rest is newsletters.'
+  // Asked in a channel by its owner: it shares a file of its own there, and its last words are posted with it.
+  if (prompt.includes('<channel_request') && prompt.includes('next week’s dinners')) {
+    await tool('channel_post', { channel: 'home', files: [{ path: 'files/shopping-list.md', as: 'shopping/week-49.md' }] })
+    return 'Next week’s dinners: minestrone on Monday, shakshuka on Tuesday, dal with spinach on Wednesday, fish tacos on Thursday and a tray bake on Friday. No mushrooms anywhere. The shopping list is in the channel’s files.'
+  }
   if (prompt.includes('<automation_result>') && prompt.includes('Morning briefing')) return 'Your morning briefing is in: **three things need you today**. The landlord wants a time for the boiler engineer, the gym contract waits for your signature, and Ana asks about Saturday. Shall I draft the replies?'
   if (prompt.includes('<automation_result>') && prompt.includes('Plan next week')) return 'Next week’s dinners are planned, without mushrooms, and the shopping list is in `files/shopping-list.md`.'
   if (prompt.includes('<automation_result>')) return null

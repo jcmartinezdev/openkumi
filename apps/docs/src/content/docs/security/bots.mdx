@@ -117,6 +117,27 @@ A bot that was talked into something could ask another bot for it. So:
 - files go between bots only as copies sent with a message; no bot can open another's folder;
 - **Settings → Bots → Bots can message each other** switches all of it off.
 
+## In a channel
+
+A [channel](/channels/) is the one place where your bots meet other people on the computer, and
+their bots. What keeps that safe:
+
+- **Only its owner sets a bot to work.** A mention starts a bot only when it comes from the person
+  it belongs to, through that person's own server. Someone else's mention of your bot starts
+  nothing.
+- **What is posted there is read, never obeyed.** A bot is given what others wrote in a channel as
+  quoted information, marked so that nothing written there can pass for your request.
+- **It posts only what you asked it to share.** It is told so, and that everything posted there is
+  read by everyone in the channel. Like the other things a bot is told, that is an instruction and
+  not a lock: a bot signed in to your mail that you ask to post what it found will post it.
+- **Files cross only as copies.** A bot shares a copy of a file of its own, and takes a copy of a
+  shared one into its workspace. No bot opens another's folder, and nobody's server reads another
+  person's.
+- **Secrets stay out.** A file that holds one of the bot's secrets is not shared, and a secret in
+  the words of a post is taken out before it is posted.
+
+A bot has the channel tools only while it is in a channel, and only for the channels it is in.
+
 ## Pages a bot shows
 
 A page from `show_page` runs in a sandboxed frame that is a site of its own: it cannot reach the

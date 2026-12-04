@@ -104,13 +104,13 @@ rules, which is why anything that must hold belongs there.
   - AGENTS.md its instructions to itself, loaded on every turn
   - memory/ notes; only the list is loaded, a note is read when needed
   - files/ its working files
-    - inbox/ files you or another bot sent it, and browser downloads
+    - inbox/ files you or another bot sent it, browser downloads, and copies it took from a channel
 </FileTree>
 
 <BotWorkspace caption="On every turn the bot is told all of AGENTS.md and the list of its notes. Every change to those two is recorded in its history, which you can undo; files/ is working material." />
 
-The **Workspace** section shows the folder as a tree. Open a file to read or edit it; add one, or
-download one.
+The **Workspace** section shows the folder as a tree. Open a file to see it; add one, or download
+one.
 
 <Screenshot name="bot-workspace" alt="Chef's Workspace tab: a tree with AGENTS.md, memory with two notes, files and its folders; AGENTS.md is open, read as a page, with Chef changed this a few minutes ago and See change." caption="Chef's folder. The line under AGENTS.md says who changed it last, and links to the change." />
  **Changes** lists every change to `AGENTS.md` and `memory/`, newest first, with who
@@ -122,6 +122,40 @@ instead. `files/` is for working material and is not kept in that history.
 
 The history needs git on the computer that runs the bots. Edits you make to the folder by hand
 while OpenKumi is not running are recorded as yours the next time it starts.
+
+### What a file opens as
+
+A bot's files are not only notes: it keeps the receipts you send it, tables it made, recordings and
+pictures. Each opens as what it is, on the computer and on the phone.
+
+| File | How it is shown |
+| --- | --- |
+| Markdown and plain text | as a page to read, with **Edit** to change it |
+| A picture (PNG, JPEG, GIF, WebP) | as the picture |
+| A PDF | **Pages**: the pages themselves, with small ones down the side, a search and zoom. **Text**: the words the bot gets when it reads the file, page by page |
+| A table (CSV or TSV) | as a table, numbers lined up, for the first 1,000 rows and 50 columns |
+| Sound and video (MP3, M4A, WAV, MP4, MOV and the like) | played in place, up to 300 MB |
+| Anything else, such as a Word document, a spreadsheet or a ZIP | a card that says what it is and how big, with **Download** |
+
+<Screenshot name="workspace-pdf" alt="Chef's Workspace with a receipt open, market-14-november.pdf: Pages and Text over it, the two pages small down the side, a search box and zoom, and the first page, a market's receipt with twelve things bought and the total." caption="A PDF opens as its pages. Text shows the words Chef gets from it." />
+
+**Text** is there because a bot reads a PDF as words, not as pages: pictures, signatures and the
+layout of a table are not in what it gets. A PDF that is only scanned pictures has no words at
+all, so the bot gets nothing from it, and the file says so above its pages.
+
+<Screenshot name="workspace-table" alt="Chef's Workspace with food-november.csv open as a table: a row for each week of November with groceries, eating out and the total." caption="A CSV file opens as a table." />
+
+Over an open file, on the computer:
+
+- **Use the whole width** folds the list of files away, for a wide table or a page of small print.
+  **Esc** brings the list back.
+- **Download** saves a copy.
+- **⋯** has **Delete file** and, in the app on the computer that runs the bots, **Open on this Mac**
+  (in the program that file opens in there: documents, pictures, sound and video only, never
+  anything that runs) and **Show in Finder**.
+
+On the iPhone a file has **Share** at the top instead (see [Saving and sharing
+files](/using/conversation/#saving-and-sharing-files)).
 
 <Aside>
   A bot's folder is plain files you can read, edit and back up. [Where everything
@@ -158,10 +192,12 @@ Some bots you never talk to yourself: a researcher or a fact checker that your o
 work to. To keep them out of the way, hide them: right-click the bot in the sidebar and choose
 **Hide from the sidebar**, or switch on **Hide from the sidebar** in its settings.
 
-A hidden bot moves to **Hidden**, pinned at the bottom of the sidebar above **Automations**, and
+A hidden bot moves to **Hidden**, pinned at the bottom of the sidebar above the line of icons, and
 at the bottom of the phone's list. Hidden is folded until you open it; each computer and phone
 remembers whether you did. Hiding changes only where the bot is listed: your other bots still
 reach it, its automations still run, and the search (**⌘K**) still finds it.
+
+<Screenshot name="hidden-bots" width={264} alt="The sidebar with Kumi, Inbox, Chef and Travel listed, the channel home under them, and at the bottom Hidden, opened, with Researcher in it; under it the icons for Automations, Usage and Settings." caption="Researcher is hidden: out of the list, and one click away under Hidden." />
 
 - Folded, Hidden shows **Needs you** or **Read this** when one of its bots has that for you, and
   those count on the app's icon. What a hidden bot says to the bots that use it does not.
