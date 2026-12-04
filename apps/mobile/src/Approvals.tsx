@@ -319,9 +319,14 @@ export function Approvals({ bot, thread, connected, keyboard, onError }: { bot: 
   const open = editing?.id === approval.id ? editing : null
   // A mail needs a subject and some text: without either, the server keeps the bot's.
   const whole = !!open?.subject.trim() && !!open.body.trim()
-  /** Done, or swiped away: the change is kept on the card, unless it left the mail without a subject or text. */
+  /**
+   * Done, or a swipe down: the change is kept on the card, as the server will read it (a subject on
+   * one line without spaces around it, no space at the end of the text). A mail left without a
+   * subject or text stays open, to be finished or cancelled.
+   */
   const keep = () => {
-    if (open && whole) setChanges((all) => ({ ...all, [open.id]: { subject: open.subject, body: open.body } }))
+    if (!open || !whole) return
+    setChanges((all) => ({ ...all, [open.id]: { subject: open.subject.trim(), body: open.body.trimEnd() } }))
     setEditing(null)
   }
   const undo = () =>
