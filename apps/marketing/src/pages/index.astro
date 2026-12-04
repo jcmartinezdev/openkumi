@@ -62,14 +62,14 @@ const featured = ['notion', 'gmail', 'linear', 'todoist', 'google-calendar', 'ca
       </div>
       <div class="bubble"></div>
       <div class="crew-row eyes">
-        <button class="bot" type="button" data-bot="researcher" data-name={CREW.researcher.name} data-says={CREW.researcher.says} data-emoji={CREW.researcher.emoji}><Bot name="researcher" live /><b class="name">Researcher</b></button>
-        <button class="bot" type="button" data-bot="inbox" data-name={CREW.inbox.name} data-says={CREW.inbox.says} data-emoji={CREW.inbox.emoji}><Bot name="inbox" live /><b class="name">Inbox</b></button>
-        <button class="bot" type="button" data-bot="chef" data-name={CREW.chef.name} data-says={CREW.chef.says} data-emoji={CREW.chef.emoji}><Bot name="chef" live /><b class="name">Chef</b></button>
-        <button class="bot big" type="button" data-bot="kumi" data-name={CREW.kumi.name} data-says={CREW.kumi.says} data-emoji={CREW.kumi.emoji}><Bot name="kumi" live /><b class="name">Kumi</b></button>
-        <button class="bot" type="button" data-bot="travel" data-name={CREW.travel.name} data-says={CREW.travel.says} data-emoji={CREW.travel.emoji}><Bot name="travel" live /><b class="name">Travel</b></button>
-        <button class="bot" type="button" data-bot="money" data-name={CREW.money.name} data-says={CREW.money.says} data-emoji={CREW.money.emoji}><Bot name="money" live /><b class="name">Money</b></button>
-        <button class="bot" type="button" data-bot="coach" data-name={CREW.coach.name} data-says={CREW.coach.says} data-emoji={CREW.coach.emoji}><Bot name="coach" live /><b class="name">Coach</b></button>
-        <button class="bot" type="button" data-bot="ideas" data-name={CREW.ideas.name} data-says={CREW.ideas.says} data-emoji={CREW.ideas.emoji}><Bot name="ideas" live /><b class="name">Ideas</b></button>
+        <button class="bot" type="button" disabled data-bot="researcher" data-name={CREW.researcher.name} data-says={CREW.researcher.says} data-emoji={CREW.researcher.emoji}><Bot name="researcher" live /><b class="name">Researcher</b></button>
+        <button class="bot" type="button" disabled data-bot="inbox" data-name={CREW.inbox.name} data-says={CREW.inbox.says} data-emoji={CREW.inbox.emoji}><Bot name="inbox" live /><b class="name">Inbox</b></button>
+        <button class="bot" type="button" disabled data-bot="chef" data-name={CREW.chef.name} data-says={CREW.chef.says} data-emoji={CREW.chef.emoji}><Bot name="chef" live /><b class="name">Chef</b></button>
+        <button class="bot big" type="button" disabled data-bot="kumi" data-name={CREW.kumi.name} data-says={CREW.kumi.says} data-emoji={CREW.kumi.emoji}><Bot name="kumi" live /><b class="name">Kumi</b></button>
+        <button class="bot" type="button" disabled data-bot="travel" data-name={CREW.travel.name} data-says={CREW.travel.says} data-emoji={CREW.travel.emoji}><Bot name="travel" live /><b class="name">Travel</b></button>
+        <button class="bot" type="button" disabled data-bot="money" data-name={CREW.money.name} data-says={CREW.money.says} data-emoji={CREW.money.emoji}><Bot name="money" live /><b class="name">Money</b></button>
+        <button class="bot" type="button" disabled data-bot="coach" data-name={CREW.coach.name} data-says={CREW.coach.says} data-emoji={CREW.coach.emoji}><Bot name="coach" live /><b class="name">Coach</b></button>
+        <button class="bot" type="button" disabled data-bot="ideas" data-name={CREW.ideas.name} data-says={CREW.ideas.says} data-emoji={CREW.ideas.emoji}><Bot name="ideas" live /><b class="name">Ideas</b></button>
       </div>
       <div class="shelf"></div>
       <div class="hero-shot stk"><Image src={conversation} widths={[800, 1200, 1600, 2200]} sizes="(max-width: 1240px) 94vw, 1100px" alt="The OpenKumi window: a sidebar of bots, each shown by its mascot’s head, and Researcher comparing three cities with the help of three subagents." loading="eager" fetchpriority="high" /></div>
@@ -102,7 +102,7 @@ const featured = ['notion', 'gmail', 'linear', 'todoist', 'google-calendar', 'ca
         <div class="approve">
           <div class="ap-top"><Bot name="inbox" head /><span><b>Inbox</b> wants to send a mail</span><em>Needs you</em></div>
           <div class="ap-mail"><small>To</small>Dana Whitfield<br><small>Subject</small>Re: Thursday’s workshop</div>
-          <div class="ap-btns"><button type="button" class="yes" data-say="Sent. One yes was all it took.">Send</button><button type="button" data-say="Not sent. Nothing went out.">Don’t send</button><span class="ap-done" role="status" tabindex="-1"></span></div>
+          <div class="ap-btns"><button type="button" class="yes" disabled data-say="Sent. One yes was all it took.">Send</button><button type="button" disabled data-say="Not sent. Nothing went out.">Don’t send</button><span class="ap-done" role="status" tabindex="-1"></span></div>
         </div>
         <Bot name="inbox" live class="eyes" />
       </div>
@@ -120,7 +120,7 @@ const featured = ['notion', 'gmail', 'linear', 'todoist', 'google-calendar', 'ca
         </article>
         <article class="card stk c4 rv" style="--bg:var(--lemon);--tilt:0.5deg;--rd:.08s">
           <h3>A memory of its own</h3>
-          <p>It writes down how you like things done, in files you can read and undo.</p>
+          <p>It writes down how you like things done, in files you can read. With git, every change can be undone.</p>
             <div class="paper">
               <div class="paper-top"><Bot name="chef" head />Chef’s memory<span class="undo">↺ Undo</span></div>
               <ul>
@@ -315,7 +315,7 @@ const featured = ['notion', 'gmail', 'linear', 'todoist', 'google-calendar', 'ca
           <h3>Pick the brain, bot by bot</h3>
           <p>The plan you already have, a free model on your own computer, or an OpenAI-compatible API. Change it whenever you like.</p>
           <div class="engines" id="jelly-engines">
-            {providers.map((provider, i) => <button type="button" class="chip" aria-pressed={i === 0 ? 'true' : 'false'} data-name={provider.name} data-line={provider.line} data-tag={provider.tag}>{provider.name}</button>)}
+            {providers.map((provider, i) => <button type="button" class="chip" disabled aria-pressed={i === 0 ? 'true' : 'false'} data-name={provider.name} data-line={provider.line} data-tag={provider.tag}>{provider.name}</button>)}
           </div>
           <div class="plug">
             <Bot name="chef" live />
@@ -327,7 +327,7 @@ const featured = ['notion', 'gmail', 'linear', 'todoist', 'google-calendar', 'ca
           <div class="split yours">
             <div class="txt">
               <h3>It lives on your computer</h3>
-              <p>Plain files and a database in <code>~/.openkumi</code>. OpenKumi has no server to keep a copy on.</p>
+              <p>Plain files and a database in <code>~/.openkumi</code>. No OpenKumi server keeps a copy.</p>
             </div>
             <div class="folder" aria-hidden="true">
               <span class="stamp">No account</span>
@@ -392,7 +392,7 @@ const featured = ['notion', 'gmail', 'linear', 'todoist', 'google-calendar', 'ca
         <p><b>A computer with no screen?</b> A Mac mini in a cupboard or a Linux machine needs no app. This line in its terminal installs OpenKumi there, keeps it running and keeps it up to date.</p>
         <div class="command">
           <pre><code>{INSTALL_COMMAND}</code></pre>
-          <button type="button" class="button" data-copy={INSTALL_COMMAND}>Copy</button>
+          <button type="button" class="button" disabled data-copy={INSTALL_COMMAND}>Copy</button>
         </div>
       </div>
       <p class="needs rv"><b>What you need:</b> a Mac with Apple silicon, a Windows 10 or later PC, or Linux, and Google Chrome, which the bots browse with.</p>
@@ -472,6 +472,7 @@ const featured = ['notion', 'gmail', 'linear', 'todoist', 'google-calendar', 'ca
   if (/iPhone|iPod/.test(agent)) document.querySelector('.others [data-system="iphone"]')?.classList.add('yours')
 
   for (const button of document.querySelectorAll('[data-copy]')) {
+    button.disabled = false
     button.addEventListener('click', async () => {
       const copied = await navigator.clipboard.writeText(button.dataset.copy).then(() => true, () => false)
       // Where the page may not write to the clipboard, the line is selected, ready to be copied by hand.
@@ -510,6 +511,9 @@ const featured = ['notion', 'gmail', 'linear', 'todoist', 'google-calendar', 'ca
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
   const one = <T extends Element = HTMLElement>(q: string, el: ParentNode = home) => el.querySelector<T>(q)
   const all = <T extends Element = HTMLElement>(q: string, el: ParentNode = home) => [...el.querySelectorAll<T>(q)]
+  // The things to press are switched off in the page as it is written, and on from here.
+  home.classList.add('ready')
+  for (const button of all<HTMLButtonElement>('.bot, .approve button, .chip')) button.disabled = false
   const again = (el: Element, name: string) => {
     el.classList.remove(name)
     void (el as HTMLElement).offsetWidth
@@ -682,10 +686,12 @@ const featured = ['notion', 'gmail', 'linear', 'todoist', 'google-calendar', 'ca
   const seen = (el: Element) => {
     el.classList.add('in')
     for (const scene of el.matches('.seq') ? [el] : []) for (const part of all('[data-at]', scene)) setTimeout(() => part.classList.add('on'), Number(part.dataset.at))
-    if (el.contains(typed)) setTimeout(type, 900)
+    if (el.contains(typed)) {
+      typed.textContent = ''
+      setTimeout(type, 900)
+    }
   }
   if (!calm) {
-    typed.textContent = ''
     home.classList.add('js')
     const io = new IntersectionObserver(
       (entries) => {
@@ -700,10 +706,12 @@ const featured = ['notion', 'gmail', 'linear', 'todoist', 'google-calendar', 'ca
     for (const el of all('.rv, .seq')) io.observe(el)
     // What the keyboard reaches is shown at once, without waiting to be scrolled to or to spring in.
     home.addEventListener('focusin', (event) => {
-      for (const el of all('.rv:not(.in)')) {
+      for (const el of all('.rv')) {
         if (!el.contains(event.target as Node)) continue
-        io.unobserve(el)
+        // Also one that is still springing in: it stops where it belongs.
         el.classList.add('now')
+        if (el.classList.contains('in')) continue
+        io.unobserve(el)
         seen(el)
       }
     })

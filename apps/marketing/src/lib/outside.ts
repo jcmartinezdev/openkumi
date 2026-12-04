@@ -20,7 +20,7 @@ export const CHOSEN: Leaves[] = [
   { to: 'A local model', what: 'The same again, but the model runs on your computer, so it goes nowhere.', account: 'Never leaves', color: 'var(--mint)' },
   { to: 'A superpower’s app', what: 'What the bot reads and does there: the mail it reads in Gmail, the page it adds in Notion.', account: 'The bot’s own sign-in', color: 'var(--berry)' },
   { to: 'Websites', what: 'Whatever the bot browses, fetches and watches, from your computer’s internet address.', account: 'The bot’s browser', color: 'var(--lemon)' },
-  { to: 'OpenAI, on a call', what: 'Your voice, the bot’s name and what it is for, the date, the last eight messages cut short, the bot’s answers, and what it wrote down for a call. Whatever the bot itself runs on.', account: 'Your ChatGPT plan', color: 'var(--peri)' },
+  { to: 'OpenAI, on a call', what: 'Your voice, the bot’s name and what it is for, the date, the last eight messages cut short, the bot’s answers, and, where a superpower works on a call, how to go about it and what the bot wrote down for it. Whatever the bot itself runs on.', account: 'Your ChatGPT plan', color: 'var(--peri)' },
 ]
 
 /** So that OpenKumi itself keeps working. None of it is what you or your bots write. */
