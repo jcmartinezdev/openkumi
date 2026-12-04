@@ -961,17 +961,32 @@ export default function Chat() {
   // Another conversation starts with none of its cards seen.
   const wordsSeen = useMemo(() => new Map<string, { height: number; whole: boolean }>(), [thread?.id])
 
-  // Opened for one message (the other end of a message between bots): it is brought into view once it is there.
+  // Opened for one message (the other end of a message between bots, or what a bot keeps an eye on comes from): it is
+  // brought into view once it is there. One further back than what is held is fetched first, everything back to it.
   const sought = useRef(item)
+  const fetchedBack = useRef(false)
+  const latest = useRef(shown)
+  latest.current = shown
   useEffect(() => {
+    const key = sought.current
+    if (!key) return
     // A question drawn with its answer is found by either of them.
-    const at = sought.current ? shown.findIndex((row) => row.key === sought.current || (row.kind === 'ask' && [row.ask.at, row.ask.question?.id].some((id) => String(id) === sought.current))) : -1
-    if (at < 0) return
+    const isIt = (row: Row) => row.key === key || (row.kind === 'ask' && [row.ask.at, row.ask.question?.id].some((id) => String(id) === key))
+    if (!shown.some(isIt)) {
+      if (thread && older && items?.length && !fetchedBack.current && /^\d+$/.test(key)) {
+        fetchedBack.current = true
+        loadOlder(thread.id, Number(key)).catch((e) => setError(e.message))
+      }
+      return
+    }
     sought.current = undefined
-    // After the list has laid itself out at its end.
-    const wait = setTimeout(() => void list.current?.scrollToIndex({ index: at, animated: false, viewPosition: 0.3 }), 350)
-    return () => clearTimeout(wait)
-  }, [shown])
+    // After the list has laid itself out at its end. Not called off when the rows change meanwhile (what
+    // was said while away arriving): the row is found again where it then is.
+    setTimeout(() => {
+      const at = latest.current.findIndex(isIt)
+      if (at >= 0) void list.current?.scrollToIndex({ index: at, animated: false, viewPosition: 0.3 })
+    }, 350)
+  }, [shown, older, thread?.id])
 
   // A proactive update names the message it goes back to: that one is brought into view, fetched first when it is further back than what is held.
   const held = useRef({ shown, older })

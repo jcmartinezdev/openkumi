@@ -7,7 +7,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useBotId } from '@openkumi/client/bots'
 import { mainThread, useStore } from '@openkumi/client/store'
 import { THINGS, thingFacts, useProactive } from '@openkumi/client/proactive'
-import { Row, Section, SettingsPage } from '../../../../src/SettingsUi'
+import { Note, Row, Section, SettingsPage } from '../../../../src/SettingsUi'
 import { useTheme } from '../../../../src/theme'
 import { askToStop } from '../../../../src/things'
 
@@ -18,14 +18,22 @@ export default function Thing() {
   const botId = useBotId(params.botId)
   const bot = useStore((s) => s.bots.find((b) => b.id === botId))
   const threads = useStore((s) => s.threads)
-  const { data } = useProactive(botId)
+  const { data, error } = useProactive(botId)
   const thing = data?.things.find((t) => t.id === params.id)
   // Stopped, here or elsewhere: there is nothing left to show.
   const gone = !!data && !thing
   useEffect(() => {
     if (gone && router.canGoBack()) router.back()
   }, [gone])
-  if (!bot || !thing) return null
+  if (!bot) return null
+  // Fetched as the page opens, or could not be.
+  if (!thing) {
+    return (
+      <SettingsPage title={THINGS} subtitle={bot.name}>
+        {error ? <Note tone="error">{error}</Note> : <Section><Row label="Loading…" /></Section>}
+      </SettingsPage>
+    )
+  }
   const facts = thingFacts(thing)
   const [itemId] = thing.because
   // The message it comes from, shown in the conversation it is in: the bot's own is opened as that (a server before 0.0.18 does not say which).
