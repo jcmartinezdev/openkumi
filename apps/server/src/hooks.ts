@@ -35,8 +35,11 @@ type HookOf = Extract<Trigger, { kind: 'hook' }>['hook']
 /** The webhooks that are set up, as the apps are sent them. */
 export const listHooks = (): Hook[] => db.listHooks().map(db.shown)
 
-/** Sets a webhook up for one of a bot's apps, which gives it its address, or gives it the secret its calls are signed with. */
-export function setUp(botId: string, power: string, input: { secret?: unknown }): Hook {
+/**
+ * Sets a webhook up for one of a bot's apps, which gives it its address, or gives it the secret its calls are signed with.
+ * It is answered once the door for calls is open, so an address is never given that does not answer yet.
+ */
+export async function setUp(botId: string, power: string, input: { secret?: unknown }): Promise<Hook> {
   if (!getBot(botId)) throw new Error(`No bot with id ${botId}.`)
   if (!hookRecipe(power)) throw new Error('That superpower’s app has no webhooks.')
   if (!enabledSuperpowers(botId).includes(power)) throw new Error(`${superpowerName(power)} is not active for this bot.`)
@@ -44,7 +47,7 @@ export function setUp(botId: string, power: string, input: { secret?: unknown })
   if (secret !== undefined && (secret.length < 8 || secret.length > 500)) throw new Error('That does not look like a signing secret.')
   const hook = db.hookOf(botId, power) ?? { id: `hook_${crypto.randomBytes(18).toString('base64url')}`, botId, power, secret: false, key: null, createdAt: Date.now(), lastCallAt: null, calls: 0, refusedAt: null }
   const saved = db.saveHook(secret === undefined ? hook : { ...hook, key: secret, secret: true, refusedAt: null })
-  listen()
+  await listen()
   return db.shown(saved)
 }
 
@@ -136,10 +139,15 @@ function receive(id: string, headers: http.IncomingHttpHeaders, body: Buffer): n
 }
 
 let server: http.Server | undefined
+/** Settles once the door last opened takes calls, or could not be opened (which is said where it fails). */
+let opening: Promise<void> = Promise.resolve()
 
-/** Opens the door for calls, once there is a webhook to call. It is open on this computer only: the owner's tunnel is what reaches it. */
-export function listen() {
-  if (server || !db.listHooks().length) return
+/**
+ * Opens the door for calls, once there is a webhook to call. It is open on this computer only: the owner's tunnel is what reaches it.
+ * Settles once it takes calls: a port given with an address is only taken a moment after it is asked for.
+ */
+export function listen(): Promise<void> {
+  if (server || !db.listHooks().length) return opening
   const opened = http.createServer((req, res) => {
     const answer = (status: number) => void res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: status === 200 }))
     const id = req.method === 'POST' ? req.url?.match(/^\/hooks\/([\w-]{20,60})(?:\?.*)?$/)?.[1] : undefined
@@ -166,8 +174,13 @@ export function listen() {
     console.error(`Webhooks cannot be taken on port ${HOOKS_PORT}: ${e.message}`)
     if (server === opened) server = undefined
   })
+  opening = new Promise((resolve) => {
+    opened.once('listening', resolve)
+    opened.once('error', () => resolve())
+  })
   opened.listen(HOOKS_PORT, '127.0.0.1')
   server = opened
+  return opening
 }
 
 export function closeHooks() {
