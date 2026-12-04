@@ -660,9 +660,13 @@ const SCENES = [
   [['bot-identity', 'bot-look', 'bot-rules', 'bot-engine'], async () => {
     await botPage(bots.chef)
     await shoot('bot-identity', { el: section('Identity') })
+    // The look is changed from the card at the top of the page, opened with Change look….
+    const card = win.locator('section.set-section').filter({ has: win.locator('#bot-look') }).first()
     await sized(SIZE.width, 1100, async () => {
-      await section('Look').scrollIntoViewIfNeeded()
-      await shoot('bot-look', { el: section('Look') })
+      await click(card.getByRole('button', { name: 'Change look…' }))
+      await card.scrollIntoViewIfNeeded()
+      await shoot('bot-look', { el: card })
+      await click(card.getByRole('button', { name: 'Done' }))
     })
     for (const [name, heading] of [['bot-rules', 'Rules'], ['bot-engine', 'Model']]) {
       if (!(await section(heading).count())) {

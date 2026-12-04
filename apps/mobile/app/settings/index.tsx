@@ -50,25 +50,22 @@ export default function Settings() {
         />
       </Section>
 
-      {loaded && hasChannels && !!me && (
-        <Section title="You" footer={`How the others on this computer see you in channels. Empty goes back to “${me}”.`}>
-          <Field label="Your name" value={display} placeholder={me} maxLength={40} autoCapitalize="words" onCommit={(given) => void setDisplayName(given).catch((e) => Alert.alert('Not saved', (e as Error).message))} />
-        </Section>
-      )}
-
-      <Section title="This phone" inset={ICON_INSET}>
+      {/* You on this phone: how it looks, and the name the others on the computer see you by in channels. */}
+      <Section title="This phone" inset={ICON_INSET} footer={loaded && hasChannels && !!me ? `Your name is how the others on this computer see you in channels. Empty goes back to “${me}”.` : undefined}>
         <Row icon="sun" label="Appearance" value={THEME_LABEL[prefs.theme]} opens onPress={() => router.push('/settings/appearance')} />
+        {loaded && hasChannels && !!me && (
+          <Field label="Your name" lineInset={16} value={display} placeholder={me} maxLength={40} autoCapitalize="words" onCommit={(given) => void setDisplayName(given).catch((e) => Alert.alert('Not saved', (e as Error).message))} />
+        )}
       </Section>
 
       {loaded && (
-        <Section title="Bots" inset={60} footer={bots.length ? 'Name, what it is for, rules, workspace, model, superpowers, automations and browser of each bot.' : 'There are no bots on this server yet. Create one in the app on your computer, or ask a bot to make one.'}>
+        <Section
+          title="Bots"
+          inset={60}
+          footer={bots.length ? 'A bot can write into another bot’s conversation, to pass it work or ask it for something. You see the message in both.' : 'There are no bots on this server yet. Create one in the app on your computer, or ask a bot to make one.'}
+        >
           {bots.map((bot, i) => <BotRow key={bot.id} bot={bot} main={i === 0 && bots.length > 1} />)}
-        </Section>
-      )}
-
-      {loaded && (
-        <Section footer="A bot can write into another bot’s conversation, to pass it work or ask it for something. You see the message in both.">
-          <SwitchRow label="Bots can message each other" value={botMessages} onChange={(on) => void saveSettings({ botMessages: on }).catch((e) => Alert.alert('Not saved', (e as Error).message))} />
+          {bots.length > 0 && <SwitchRow label="Bots can message each other" lineInset={16} value={botMessages} onChange={(on) => void saveSettings({ botMessages: on }).catch((e) => Alert.alert('Not saved', (e as Error).message))} />}
         </Section>
       )}
 

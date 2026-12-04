@@ -11,7 +11,7 @@ import { BOT_SORTS, botById, useBotOrder } from '@openkumi/client/bots'
 import { windowCount } from '@openkumi/client/browser'
 import { pairingLink } from '@openkumi/client/pair'
 import { setDisplayName, useHasChannels, usePeople } from '@openkumi/client/channels'
-import { BotPage, TABS } from './BotPage'
+import { type BotSub, BotPage, SUBS, TABS } from './BotPage'
 import { MasterPrompt } from './MasterPrompt'
 import { PAGES, type PageId, type SettingFound, findSettings, goToSetting } from './settingsSearch'
 import { Providers } from './Providers'
@@ -137,8 +137,10 @@ export function SettingsView({ path, newBot, openUpdates }: { path: string[]; ne
   const power = page === 'superpowers' ? path[1] : undefined
   const botPower = bot && path[2] === 'superpowers' ? path[3] : undefined
   const powerName = useStore((s) => s.superpowers.find((p) => p.id === (power ?? botPower))?.name) ?? power ?? botPower
-  // The page for choosing a bot's voice, under its Bot tab.
-  const botVoice = !!bot && path[2] === 'bot' && path[3] === 'voice'
+  // A page under a bot's Bot tab: its voice, what it keeps an eye on, or its looks.
+  const botSub = bot && path[2] === 'bot' && path[3] && path[3] in SUBS ? (path[3] as BotSub) : undefined
+  // Where the back button of a page under another one goes.
+  const up = bot && (botPower || botSub) ? `#/settings/bots/${encodeURIComponent(bot.id)}/${botSub ? 'bot' : 'superpowers'}` : undefined
 
   // Escape closes the settings, unless a dialog on top of them is open (it closes itself).
   useEffect(() => {
@@ -153,7 +155,8 @@ export function SettingsView({ path, newBot, openUpdates }: { path: string[]; ne
     <div className="set-view" role="dialog" aria-modal="true" aria-label="Settings">
       <Nav page={page} openUpdates={openUpdates} />
       <div className="set-main">
-        <header className="set-head">
+        <header className={`set-head ${up ? 'has-back' : ''}`}>
+          {up && <a className="button icon set-back" href={up} title="Back" aria-label="Back"><Icon name="back" size={16} /></a>}
           <nav className="crumbs" aria-label="Breadcrumb">
             <span className="crumb-root">{theirs(page) ? showing.name : THIS_APP}</span>
             <Icon name="chevron" size={12} />
@@ -161,17 +164,17 @@ export function SettingsView({ path, newBot, openUpdates }: { path: string[]; ne
             {(bot || power) && (
               <>
                 <Icon name="chevron" size={12} />
-                {botPower || botVoice ? (
-                  <a href={`#/settings/bots/${encodeURIComponent(bot!.id)}/${botVoice ? 'bot' : 'superpowers'}`}>{bot!.emoji} {bot!.name}</a>
+                {botPower || botSub ? (
+                  <a href={up}>{bot!.emoji} {bot!.name}</a>
                 ) : (
                   <span aria-current="page">{bot ? `${bot.emoji} ${bot.name}` : powerName}</span>
                 )}
               </>
             )}
-            {(botPower || botVoice) && (
+            {(botPower || botSub) && (
               <>
                 <Icon name="chevron" size={12} />
-                <span aria-current="page">{botPower ? powerName : 'Voice'}</span>
+                <span aria-current="page">{botPower ? powerName : SUBS[botSub!]}</span>
               </>
             )}
           </nav>
@@ -181,14 +184,14 @@ export function SettingsView({ path, newBot, openUpdates }: { path: string[]; ne
           <button className="icon" title="Close" aria-label="Close settings" onClick={closeSettings}><Icon name="x" /></button>
         </header>
         {/* Keyed by page so each one starts scrolled to the top. */}
-        <div className="set-body" key={bot ? `bot:${bot.id}${botPower ? `:${botPower}` : botVoice ? ':voice' : ''}` : power ? `superpower:${power}` : `${page}:${page === 'environments' ? (path[1] ?? '') : ''}`}>
+        <div className="set-body" key={bot ? `bot:${bot.id}${botPower ? `:${botPower}` : botSub ? `:${botSub}` : ''}` : power ? `superpower:${power}` : `${page}:${page === 'environments' ? (path[1] ?? '') : ''}`}>
           {page === 'profile' && <ProfilePage />}
           {page === 'general' && <General />}
           {page === 'appearance' && <Appearance />}
           {page === 'chat' && <ChatPage />}
           {page === 'providers' && <Providers selected={path[1]} />}
           {page === 'prompt' && <MasterPrompt />}
-          {page === 'bots' && (path[1] ? <BotPage botId={bot?.id ?? path[1]} tab={TABS.find(([tab]) => tab === path[2])?.[0] ?? 'bot'} file={path.slice(3).join('/') || undefined} power={path[2] === 'superpowers' ? path[3] : undefined} voice={botVoice} /> : <Bots newBot={newBot} />)}
+          {page === 'bots' && (path[1] ? <BotPage botId={bot?.id ?? path[1]} tab={TABS.find(([tab]) => tab === path[2])?.[0] ?? 'bot'} file={path.slice(3).join('/') || undefined} power={path[2] === 'superpowers' ? path[3] : undefined} sub={botSub} /> : <Bots newBot={newBot} />)}
           {page === 'superpowers' && (path[1] ? <SuperpowerPage id={path[1]} /> : <SuperpowerCatalog />)}
           {page === 'browser' && <BrowserPage />}
           {page === 'environments' && <Environments adding={path[1] === 'add'} />}
@@ -202,6 +205,9 @@ export function SettingsView({ path, newBot, openUpdates }: { path: string[]; ne
 }
 
 const DeviceNote = () => <p className="set-intro">These apply to this device only.</p>
+
+/** What this computer is called in a title: "On this Mac", or "On this computer" elsewhere. */
+const onThis = () => (/Mac/.test(navigator.platform) ? 'On this Mac' : 'On this computer')
 
 // ---- General
 
@@ -229,11 +235,11 @@ function General() {
           />
         </Section>
       )}
-      <Section title="New bots">
+      <Section title="New bots" note="What a new bot starts with. Each bot can be changed afterwards.">
         <Row
           id="default-provider"
           title="Run on"
-          description={`What a new bot runs on. Same as ${main} gives it ${main}’s model and reasoning effort too. You can change it for each bot afterwards.`}
+          description={`Same as ${main} gives it ${main}’s model and reasoning effort too.`}
           reset={runsOn.reset}
           control={<Pick label="New bots run on" value={runsOn.value} options={[['', `Same as ${main}`], ...usable.map((p) => [p.id, p.name] as const)]} onChange={runsOn.set} />}
         />
@@ -246,17 +252,15 @@ function General() {
           control={<Switch label="Show the browser window for new bots" checked={showBrowser.value} onChange={showBrowser.set} />}
         />
       </Section>
-      <Section title="Notifications">
+      <Section title={onThis()} note="Kept on this computer only. Your phone and your other computers have their own.">
         <Row
           id="notifications"
           title="Notify me when a bot needs me"
-          description="A notification when a bot waits for you, or has something you should read now, while OpenKumi is not in front. The app’s icon counts the bots with something for you either way. This device only."
+          description="A notification when a bot waits for you, or has something you should read now, while OpenKumi is not in front. The app’s icon counts the bots with something for you either way."
           reset={notifications.reset}
           control={<Switch label="Notify me when a bot needs me" checked={notifications.value} onChange={notifications.set} />}
         />
-      </Section>
-      <Section title="Confirmations">
-        <Row id="confirm-delete" title="Confirm before deleting a conversation" description="Asked when you delete one of a bot’s earlier conversations. This device only." reset={confirmDelete.reset} control={<Switch label="Confirm before deleting a conversation" checked={confirmDelete.value} onChange={confirmDelete.set} />} />
+        <Row id="confirm-delete" title="Confirm before deleting a conversation" description="Asked when you delete one of a bot’s earlier conversations." reset={confirmDelete.reset} control={<Switch label="Confirm before deleting a conversation" checked={confirmDelete.value} onChange={confirmDelete.set} />} />
       </Section>
     </Page>
   )

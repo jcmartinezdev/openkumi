@@ -1,5 +1,6 @@
 // What settings pages are made of, in the way of the phone's own Settings: sections of rows on
-// rounded cards, a row being a page to open, a switch, a choice with a check, a field or a fact.
+// rounded cards under a bold title, with a short note at the foot of the card, a row being a page
+// to open, a switch, a choice with a check, a field or a fact.
 // Each change is saved as it is made, as on the computer; nothing waits for a Save button.
 import { Children, Fragment, type ReactNode, isValidElement, useEffect, useState } from 'react'
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native'
@@ -41,33 +42,41 @@ export function SettingsPage({ title, subtitle, buttons, refresh, bar, children 
 }
 
 /**
- * A card of rows, with a heading above it and a note below. The lines between rows start where
- * the rows' text does: `inset` is how far in that is (more when the rows have icons). A `bare`
- * section has no card, for what draws its own. `heading` takes the title's place when it is more
- * than words, such as a bot's head and name.
+ * A card of rows under a bold title, with a note at the foot of the card: inside it, under a line,
+ * so a section's words never sit between two cards. The lines between rows start where the rows'
+ * text does: `inset` is how far in that is (more when the rows have icons). A `bare` section has no
+ * card, for what draws its own, and its note goes under it. `heading` takes the title's place when
+ * it is more than words, such as a bot's head and name.
  */
 export function Section({ title, heading, footer, inset = 16, bare, children }: { title?: string; heading?: ReactNode; footer?: ReactNode; inset?: number; bare?: boolean; children: ReactNode }) {
   const theme = useTheme()
   // Fragments are looked into, so a page can hand over rows it builds in a list or behind a condition.
   const flat = (nodes: ReactNode): ReactNode[] => Children.toArray(nodes).flatMap((node) => (isValidElement<{ children?: ReactNode }>(node) && node.type === Fragment ? flat(node.props.children) : [node]))
   const rows = flat(children)
+  const carded = !bare && rows.length > 0
+  const note = !footer ? null : typeof footer === 'string' ? <Text style={[styles.footer, { color: theme.faint }, carded && styles.footerIn]}>{footer}</Text> : <View style={carded && styles.footerBox}>{footer}</View>
   return (
     <View style={styles.section}>
-      {heading ?? (!!title && <Text accessibilityRole="header" style={[styles.heading, { color: theme.muted }]}>{title}</Text>)}
-      {bare ? children : rows.length > 0 && (
+      {heading ?? (!!title && <Text accessibilityRole="header" style={[styles.heading, { color: theme.text }]}>{title}</Text>)}
+      {bare ? children : carded && (
         <View style={[styles.card, { backgroundColor: theme.groupCard }]}>
           {rows.map((row, i) => (
             <Fragment key={i}>
-              {i > 0 && <View style={[styles.line, { marginLeft: inset, backgroundColor: theme.border }]} />}
+              {i > 0 && <View style={[styles.line, { marginLeft: lineAbove(row, inset), backgroundColor: theme.border }]} />}
               {row}
             </Fragment>
           ))}
+          {note && <View style={[styles.line, { marginLeft: 16, backgroundColor: theme.border }]} />}
+          {note}
         </View>
       )}
-      {typeof footer === 'string' ? <Text style={[styles.footer, { color: theme.faint }]}>{footer}</Text> : footer}
+      {!carded && note}
     </View>
   )
 }
+
+/** Where the line above a row starts: its own `lineInset`, for a row unlike the others of its section (a switch under rows with avatars), or else the section's. */
+const lineAbove = (row: ReactNode, inset: number) => (isValidElement<{ lineInset?: number }>(row) && row.props.lineInset !== undefined ? row.props.lineInset : inset)
 
 /** The inset of a section whose rows start with an icon. */
 export const ICON_INSET = 52
@@ -91,7 +100,10 @@ export interface RowProps {
   opens?: boolean
   /** Picked among the rows of its section, so it ends with a check. */
   checked?: boolean
-  tone?: 'normal' | 'action' | 'destructive'
+  /** Where the line above this row starts, when not where its section's lines do. */
+  lineInset?: number
+  /** `quiet` is for a row that says nothing happened, in fainter type. */
+  tone?: 'normal' | 'action' | 'destructive' | 'quiet'
   disabled?: boolean
   accessibilityHint?: string
   /** A control at the end of the row: beside its button, not in it, so each can be pressed on its own. */
@@ -100,7 +112,7 @@ export interface RowProps {
 
 export function Row({ icon, leading, label, detail, value, trailing, onPress, onLongPress, opens, checked, tone = 'normal', disabled, accessibilityHint, children }: RowProps) {
   const theme = useTheme()
-  const color = tone === 'destructive' ? theme.err : theme.text
+  const color = tone === 'destructive' ? theme.err : tone === 'quiet' ? theme.faint : theme.text
   const body = (
     <>
       {icon && <View style={styles.icon}><Glyph name={icon} size={20} color={tone === 'destructive' ? theme.err : theme.text} weight={1.7} /></View>}
@@ -168,6 +180,8 @@ export function Field({ label, value, placeholder, onCommit, onChange, multiline
   secure?: boolean
   /** Typed in as soon as it shows: it was asked for. */
   autoFocus?: boolean
+  /** Where the line above it starts, in a section of rows with icons (read by Section). */
+  lineInset?: number
 }) {
   const theme = useTheme()
   const [typed, setTyped] = useState(value)
@@ -263,6 +277,17 @@ export function Tag({ children }: { children: string }) {
   )
 }
 
+/** How many there are, in a grey capsule at the end of a row that opens a list of them. Nothing while the number is not known. */
+export function Count({ n }: { n: number | undefined }) {
+  const theme = useTheme()
+  if (n === undefined) return null
+  return (
+    <View style={[styles.count, { backgroundColor: theme.bubble }]}>
+      <Text style={[styles.countText, { color: theme.muted }]}>{n}</Text>
+    </View>
+  )
+}
+
 /** Where a row's icon goes, for a mark that is not one of the line icons, so the two line up. */
 export const Slot = ({ children }: { children: ReactNode }) => <View style={styles.icon}>{children}</View>
 
@@ -278,12 +303,14 @@ export function Note({ children, tone }: { children: ReactNode; tone?: 'error' }
 }
 
 const styles = StyleSheet.create({
-  page: { paddingHorizontal: 16, paddingTop: 12, gap: 26 },
-  section: { gap: 7 },
-  heading: { fontSize: 13, fontWeight: '500', paddingHorizontal: 16 },
+  page: { paddingHorizontal: 16, paddingTop: 12, gap: 28 },
+  section: { gap: 8 },
+  heading: { fontSize: 18, fontWeight: '700', lineHeight: 23, letterSpacing: -0.3, paddingHorizontal: 16 },
   card: { borderRadius: 16, overflow: 'hidden' },
   line: { height: StyleSheet.hairlineWidth },
   footer: { fontSize: 13, lineHeight: 18, paddingHorizontal: 16 },
+  footerIn: { fontSize: 13.5, paddingTop: 11, paddingBottom: 13 },
+  footerBox: { paddingTop: 11, paddingBottom: 13 },
   row: { flexDirection: 'row', alignItems: 'center' },
   main: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, paddingHorizontal: 16, paddingVertical: 11 },
   icon: { width: 24, alignItems: 'center' },
@@ -292,6 +319,8 @@ const styles = StyleSheet.create({
   detail: { fontSize: 13.5, lineHeight: 18 },
   value: { flexShrink: 1, maxWidth: '50%', fontSize: 16, textAlign: 'right' },
   control: { paddingRight: 16 },
+  count: { minWidth: 24, height: 24, paddingHorizontal: 8, borderRadius: 12, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  countText: { fontSize: 14, fontWeight: '600', fontVariant: ['tabular-nums'] },
   tag: { minHeight: 22, paddingHorizontal: 9, paddingVertical: 2, borderRadius: 11, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   tagText: { fontSize: 12.5, fontWeight: '600' },
   fieldRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, paddingLeft: 16, paddingRight: 12 },

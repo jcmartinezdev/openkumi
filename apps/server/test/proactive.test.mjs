@@ -158,7 +158,7 @@ test('a look that finds something writes it into the conversation as the bot’s
     assert.equal(state.lastLook.text, 'The Acme invoice is due tomorrow. Did it go out?')
     // What it keeps an eye on from then on, with when the owner said it.
     assert.equal(state.things.length, 1)
-    assert.deepEqual([state.things[0].title, state.things[0].note, state.things[0].due, state.things[0].because, state.things[0].since], ['Acme invoice', 'November retainer', '2099-01-05', [promise.id], promise.createdAt])
+    assert.deepEqual([state.things[0].title, state.things[0].note, state.things[0].due, state.things[0].because, state.things[0].since, state.things[0].threadId], ['Acme invoice', 'November retainer', '2099-01-05', [promise.id], promise.createdAt, promise.threadId])
     assert.ok(state.things[0].raisedAt)
 
     // The message is the bot's, marked, and new beside its name.

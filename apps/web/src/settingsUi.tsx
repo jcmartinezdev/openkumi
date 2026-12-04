@@ -1,30 +1,102 @@
-// The building blocks of the settings pages: a page is a column of sections, a section is a titled
-// card, and a card is a list of rows with a name and description on the left and a control on the
-// right. A setting is saved the moment it is changed; there are no Save buttons.
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+// The building blocks of the settings pages: a page is a column of sections, a section is a bold
+// title over a card, and a card is a list of rows with a name and description on the left and a
+// control on the right, with a short note at its foot (as macOS System Settings lays them out). A
+// setting is saved the moment it is changed; there are no Save buttons.
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 import type { Settings } from '@openkumi/shared'
 import { desktopState } from './desktop'
 import { Icon } from './Icon'
 import { PREF_DEFAULTS, type Prefs, setPrefs, usePrefs } from './prefs'
 import { saveSettings, useStore } from './store'
 
-export function Page({ children, wide }: { children: ReactNode; wide?: boolean }) {
+/** A page of settings. `rail` lists its sections, by id and title, down its right side when the window is wide enough: for a long page. */
+export function Page({ children, wide, rail }: { children: ReactNode; wide?: boolean; rail?: [string, string][] }) {
+  const scroller = useRef<HTMLDivElement>(null)
   return (
-    <div className="set-scroll">
+    <div className={`set-scroll ${rail ? 'has-rail' : ''}`} ref={scroller}>
       <div className={`set-column ${wide ? 'wide' : ''}`}>{children}</div>
+      {rail && <OnThisPage sections={rail} scroller={scroller} />}
     </div>
   )
 }
 
-export function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+/** The sections of a long page, the one in view marked; a click scrolls to one. */
+function OnThisPage({ sections, scroller }: { sections: [string, string][]; scroller: RefObject<HTMLDivElement | null> }) {
+  const [current, setCurrent] = useState<string | undefined>(sections[0]?.[0])
+  const ids = sections.map(([id]) => id).join()
+  useEffect(() => {
+    const el = scroller.current
+    if (!el) return
+    const mark = () => {
+      const top = el.getBoundingClientRect().top
+      let found: string | undefined = sections[0]?.[0]
+      for (const [id] of sections) {
+        const section = document.getElementById(id)
+        if (section && section.getBoundingClientRect().top - top <= 80) found = id
+      }
+      // At the foot of the page the last section is the one being read, however short it is.
+      if (el.scrollTop + el.clientHeight >= el.scrollHeight - 4) found = sections.at(-1)?.[0]
+      setCurrent(found)
+    }
+    mark()
+    el.addEventListener('scroll', mark, { passive: true })
+    return () => el.removeEventListener('scroll', mark)
+  }, [ids])
+  const go = (id: string) => {
+    const el = scroller.current
+    const section = document.getElementById(id)
+    if (el && section) el.scrollTo({ top: el.scrollTop + section.getBoundingClientRect().top - el.getBoundingClientRect().top - 20, behavior: 'smooth' })
+  }
   return (
-    <section className="set-section">
-      <div className="set-section-head">
-        <h2>{title}</h2>
-        {action}
+    <nav className="set-rail" aria-label="On this page">
+      <h3>On this page</h3>
+      {sections.map(([id, title]) => (
+        <button key={id} className={id === current ? 'on' : ''} aria-current={id === current ? 'location' : undefined} onClick={() => go(id)}>{title}</button>
+      ))}
+    </nav>
+  )
+}
+
+/**
+ * A titled card of rows. `note` is a line or two at the foot of the card, about the whole section,
+ * with `noteAction` beside it (a button). A section without a title is a card on its own, such as
+ * one with a single button to delete something.
+ */
+export function Section({ id, title, action, note, noteAction, children }: { id?: string; title?: string; action?: ReactNode; note?: ReactNode; noteAction?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="set-section" id={id}>
+      {(title || action) && (
+        <div className="set-section-head">
+          {title && <h2>{title}</h2>}
+          {action}
+        </div>
+      )}
+      <div className="set-group">
+        {children}
+        {(note || noteAction) && (
+          <div className="set-note">
+            <p>{note}</p>
+            {noteAction}
+          </div>
+        )}
       </div>
-      <div className="set-group">{children}</div>
     </section>
+  )
+}
+
+/** A row that opens a page of its own: its name, what it holds (`value`, in a capsule when it is a `count`), and a chevron. */
+export function LinkRow({ id, href, title, description, value, count }: { id?: string; href: string; title: ReactNode; description?: ReactNode; value?: ReactNode; count?: boolean }) {
+  return (
+    <a className="set-row set-link" id={id} href={href}>
+      <div className="set-row-main">
+        <div className="set-row-text">
+          <h3>{title}</h3>
+          {description && <p>{description}</p>}
+        </div>
+        {value !== undefined && value !== null && <span className={`set-value ${count ? 'count' : ''}`}>{value}</span>}
+        <Icon name="chevron" size={14} />
+      </div>
+    </a>
   )
 }
 
