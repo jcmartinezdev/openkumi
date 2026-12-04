@@ -975,7 +975,12 @@ export default function Chat() {
     if (!shown.some(isIt)) {
       if (thread && older && items?.length && !fetchedBack.current && /^\d+$/.test(key)) {
         fetchedBack.current = true
-        loadOlder(thread.id, Number(key)).catch((e) => setError(e.message))
+        // Nothing put in front (dropped because what was held was replaced meanwhile, or another page was on its
+        // way): tried again when the rows change next.
+        loadOlder(thread.id, Number(key)).then(
+          (got) => void (fetchedBack.current = got),
+          (e) => ((fetchedBack.current = false), setError(e.message)),
+        )
       }
       return
     }

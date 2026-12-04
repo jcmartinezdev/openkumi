@@ -189,7 +189,7 @@ function dueWords(due: string, now: number): string {
 
 const WEEK = 7 * 86_400_000
 
-/** When a thing comes up next: when it is due, or else when the bot looks at it again. */
+/** When a thing comes up next: the sooner of when it is due and when the bot looks at it again (it may raise it then). */
 const nextOf = (thing: ProactiveThing) => Math.min(dueOf(thing.due)?.at ?? Infinity, thing.lookAt ?? Infinity)
 
 /**
