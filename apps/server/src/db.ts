@@ -1091,13 +1091,12 @@ export function proactiveSince(threadIds: string[], since: number): Item[] {
     .map(toItem)
 }
 
-/** The messages of a thread after one item and before another, oldest first: the newest `limit` of them when there are more. */
-export function messagesOf(threadId: string, { after = 0, before = Number.MAX_SAFE_INTEGER, limit }: { after?: number; before?: number; limit: number }): Item[] {
-  return db
-    .prepare(`SELECT * FROM items i WHERE thread_id = ? AND id > ? AND id < ? AND ${MESSAGE} ORDER BY id DESC LIMIT ?`)
+/** The messages of a thread after one item and before another, oldest first: the newest `limit` of them when there are more, or with `first` the oldest. */
+export function messagesOf(threadId: string, { after = 0, before = Number.MAX_SAFE_INTEGER, limit, first = false }: { after?: number; before?: number; limit: number; first?: boolean }): Item[] {
+  const rows = db
+    .prepare(`SELECT * FROM items i WHERE thread_id = ? AND id > ? AND id < ? AND ${MESSAGE} ORDER BY id ${first ? 'ASC' : 'DESC'} LIMIT ?`)
     .all(threadId, after, before, limit)
-    .reverse()
-    .map(toItem)
+  return (first ? rows : rows.reverse()).map(toItem)
 }
 
 /** When the owner last wrote in a thread themselves (not an answer to a card), or 0 when they never did. */

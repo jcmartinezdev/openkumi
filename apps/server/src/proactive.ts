@@ -135,7 +135,9 @@ export function nextRoutine(botId: string, pace: number, after: number): number 
   for (let days = 0; days < 4; days++) {
     const start = onDay(after, days, 0)
     // Every other day: the days that are an even number of days from a fixed one.
-    if (pace === 0.5 && Math.round(start / DAY) % 2) continue
+    // Counted on the calendar, so a change of the clocks makes no two days in a row the same.
+    const day = new Date(start)
+    if (pace === 0.5 && (Date.UTC(day.getFullYear(), day.getMonth(), day.getDate()) / DAY) % 2) continue
     for (const hour of hours) {
       const at = onDay(after, days, hour, 0) + shift(botId, dayOf(start), hour) * MINUTE
       if (at > after) return at
@@ -522,6 +524,8 @@ async function look(bot: Bot, kind: ProactiveLook['kind'], now = Date.now()): Pr
       used: (ev) => countUsage(bot.id, provider.id, { ...ev, model: ev.model || model }),
       searched: () => searches++,
     })
+    // A model cut off by the server stopping may have answered with what it had: nothing is taken from that.
+    if (closing.signal.aborted) return null
     answer = readAnswer(text)
   } catch (e) {
     if (closing.signal.aborted) return null
@@ -618,8 +622,8 @@ export async function lookNow(bot: Bot): Promise<ProactiveState> {
 // ---- the weekly review
 
 const WEEK = 7 * DAY
-/** An update is read by a review once its owner has had this long to take it up. */
-const SETTLED = 12 * HOUR
+/** An update is read by a review once its owner has had this long to take it up: the day in which what they wrote counts. */
+const SETTLED = DAY
 
 /** How an update was taken, going only by what the server knows: for when the model could not be asked, or left one out. */
 function guess(item: Item, replies: Item[], read: boolean): ProactiveVerdict {
@@ -643,7 +647,7 @@ async function review(bot: Bot, now = Date.now()): Promise<void> {
   const before = paceOf(bot, state)
   const seen = updates.map((item) => {
     const thread = conversations.find((t) => t.id === item.threadId)
-    const replies = db.messagesOf(item.threadId, { after: item.id, limit: 400 }).filter((m) => m.data.type === 'message' && m.data.role === 'user' && m.data.source === 'user' && !m.data.approval && m.createdAt - item.createdAt < DAY).slice(0, 3)
+    const replies = db.messagesOf(item.threadId, { after: item.id, limit: 400, first: true }).filter((m) => m.data.type === 'message' && m.data.role === 'user' && m.data.source === 'user' && !m.data.approval && m.createdAt - item.createdAt < DAY).slice(0, 3)
     return { item, replies, read: (thread?.readTo ?? 0) >= item.id || replies.length > 0 }
   })
   const verdicts = new Map<number, ProactiveVerdict>()
@@ -666,6 +670,8 @@ async function review(bot: Bot, now = Date.now()): Promise<void> {
         signal: AbortSignal.any([closing.signal, AbortSignal.timeout(PATIENCE)]),
         used: (ev) => countUsage(bot.id, provider.id, { ...ev, model: ev.model || model }),
       })
+      // Cut off by the server stopping: the week is read again when it next starts.
+      if (closing.signal.aborted) return
       const answer = readAnswer(text)
       for (const one of Array.isArray(answer?.updates) ? answer.updates : []) {
         if (typeof one?.id === 'number' && ['taken_up', 'passed_over', 'pushed_back', 'unread'].includes(one.verdict)) verdicts.set(one.id, one.verdict)
@@ -677,6 +683,8 @@ async function review(bot: Bot, now = Date.now()): Promise<void> {
       failed(e, 'background')
     }
   }
+  // Deleted while its week was read: nothing is kept of it.
+  if (!getBot(bot.id)) return
   // What the owner has not read was not judged by them, whatever the model made of it.
   const judged = seen.map(({ item, replies, read }) => ({ item, verdict: read ? (verdicts.get(item.id) === 'unread' ? guess(item, replies, read) : (verdicts.get(item.id) ?? guess(item, replies, read))) : ('unread' as ProactiveVerdict) }))
   const counted = judged.filter((j) => j.verdict !== 'unread')
@@ -768,7 +776,7 @@ export function stateOf(bot: Bot, before?: number): ProactiveState {
   const things = db.thingsOf(bot.id)
   const rows = db.looksOf(bot.id, { before, limit: 21 })
   const timed = Math.min(...things.map((row) => keptOf(row).lookAt ?? Infinity))
-  const next = Math.max(inHours(Math.min(state.routineAt, timed)), state.notBefore)
+  const next = inHours(Math.max(Math.min(state.routineAt, timed), state.notBefore))
   const [last] = before === undefined ? rows : db.looksOf(bot.id, { limit: 1 })
   const [reviewed] = db.looksOf(bot.id, { review: true, limit: 1 })
   return {
