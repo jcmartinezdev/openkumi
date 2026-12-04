@@ -1920,7 +1920,7 @@ test('a bot has one conversation: starting fresh sets it aside, and earlier ones
   // Its report arrives in the conversation when it is done.
   const scout = win.locator('.msg.report-card', { hasText: 'Scout' })
   await scout.waitFor({ timeout: 20_000 })
-  assert.match(await scout.locator('.rc-line').innerText(), /^Subagent · \d\d:\d\d$/)
+  assert.match(await scout.locator('.rc-line').textContent(), /^Subagent · \d\d:\d\d$/)
   assert.equal(await scout.locator('.rc-tile.subagent').count(), 1)
 
   await app.close()
@@ -2652,7 +2652,7 @@ test('automations: made on their page, listed under their bot, run, and each run
   await report.waitFor({ timeout: 20_000 })
   // A card like a notification: a clock face for one that runs at a time of day, what starts it, and the report's first line until it is unfolded.
   assert.equal(await report.locator('.rc-tile.face').count(), 1)
-  assert.match(await report.locator('.rc-line').innerText(), /^Mon, Wed, Fri at 07:30( · \d\d:\d\d)?$/)
+  assert.match(await report.locator('.rc-line').textContent(), /^Mon, Wed, Fri at 07:30( · \d\d:\d\d)?$/)
   assert.match(await report.locator('.rc-preview').innerText(), /Say good morning/)
   await report.locator('.rc-fold').click()
   await report.locator('.rc-body', { hasText: 'Say good morning' }).waitFor()

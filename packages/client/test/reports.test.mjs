@@ -92,23 +92,32 @@ test('its tile follows what starts it: the app it watches or that calls it, a pa
 })
 
 test('its grey line says what started it and when, unless the schedule says when already', () => {
+  const line = (...args) => {
+    const { what, when } = reportLine(...args)
+    return when ? `${what} · ${when}` : what
+  }
   const now = new Date(2026, 11, 4, 18, 0).getTime()
   const at = new Date(2026, 11, 4, 11, 42).getTime()
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
-  assert.equal(reportLine(report, automation(watchTool), at, zone, now), 'When Gmail changes · 11:42')
-  assert.equal(reportLine(report, automation(watchPage), at, zone, now), 'When python.org changes · 11:42')
-  assert.equal(reportLine(report, automation(hook), at, zone, now), 'When Linear calls · 11:42')
-  assert.equal(reportLine(report, automation(interval), at, zone, now), 'Every 2 hours, 08:00–20:00 · 11:42')
+  assert.equal(line(report, automation(watchTool), at, zone, now), 'When Gmail changes · 11:42')
+  assert.equal(line(report, automation(watchPage), at, zone, now), 'When python.org changes · 11:42')
+  assert.equal(line(report, automation(hook), at, zone, now), 'When Linear calls · 11:42')
+  assert.equal(line(report, automation(interval), at, zone, now), 'Every 2 hours, 08:00–20:00 · 11:42')
   // Soon after its time the schedule says when; run by hand, late, or on another day, it says when it reported.
   const seven = new Date(2026, 11, 4, 7, 4).getTime()
-  assert.equal(reportLine(report, automation(daily), seven, zone, now), 'Weekdays at 07:00')
-  assert.equal(reportLine(report, automation(daily), at, zone, now), 'Weekdays at 07:00 · 11:42')
-  assert.equal(reportLine(report, automation(daily), seven - 86_400_000, zone, now), 'Weekdays at 07:00 · Yesterday')
+  assert.equal(line(report, automation(daily), seven, zone, now), 'Weekdays at 07:00')
+  assert.equal(line(report, automation(daily), at, zone, now), 'Weekdays at 07:00 · 11:42')
+  assert.equal(line(report, automation(daily), seven - 86_400_000, zone, now), 'Weekdays at 07:00 · Yesterday')
+  // Run by hand on a day it does not run on: when it did, though it is soon after its time.
+  const saturday = new Date(2026, 11, 5, 7, 4).getTime()
+  assert.equal(line(report, automation(daily), saturday, zone, saturday), 'Weekdays at 07:00 · 07:04')
+  // The time is apart from what started it, so a long line is cut short before the time is.
+  assert.deepEqual(reportLine(report, automation(watchTool), at, zone, now), { what: 'When Gmail changes', when: '11:42' })
   const other = zone === 'Asia/Tokyo' ? 'Europe/Berlin' : 'Asia/Tokyo'
-  assert.equal(reportLine(report, automation(daily), seven, other, now), `Weekdays at 07:00 (${other}) · 07:04`, 'a time of day elsewhere is not the time here')
-  assert.match(reportLine(report, automation(once), at, zone, now), /^Once, /)
-  assert.equal(reportLine(report, undefined, at, zone, now), 'Automation · 11:42')
-  assert.equal(reportLine({ ...report, kind: 'subagent' }, undefined, at, zone, now), 'Subagent · 11:42')
+  assert.equal(line(report, automation(daily), seven, other, now), `Weekdays at 07:00 (${other}) · 07:04`, 'a time of day elsewhere is not the time here')
+  assert.match(line(report, automation(once), at, zone, now), /^Once, /)
+  assert.equal(line(report, undefined, at, zone, now), 'Automation · 11:42')
+  assert.equal(line({ ...report, kind: 'subagent' }, undefined, at, zone, now), 'Subagent · 11:42')
 })
 
 test('a clock face points at the time it runs, and a time it cannot read is a plain clock', () => {
@@ -125,4 +134,8 @@ test('folded, a card shows the report’s first line in plain words', () => {
   assert.equal(reportPreview('---\n\n_quiet_ day, keep file_name as is'), 'quiet day, keep file_name as is')
   assert.equal(reportPreview('| Time | Platforms |\n|---|---|'), 'Time · Platforms')
   assert.equal(reportPreview('   \n\n'), '')
+  // A link whose address has brackets, code as it is written, and marks around code.
+  assert.equal(reportPreview('Wrote [the report](files/Report_(draft).md) for you'), 'Wrote the report for you')
+  assert.equal(reportPreview('Use `left || right` and `**not bold**`'), 'Use left || right and **not bold**')
+  assert.equal(reportPreview('**see `x_y`**'), 'see x_y')
 })

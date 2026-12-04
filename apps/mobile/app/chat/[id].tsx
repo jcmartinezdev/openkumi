@@ -239,6 +239,7 @@ function ReportCard({ row, theme, scale }: { row: Row & { kind: 'report' }; them
   const state = reportState(status)
   const preview = reportPreview(body)
   const what = kind === 'subagent' ? 'subagent' : 'run'
+  const line = reportLine(report, automation, at, zone)
   return (
     <View style={[styles.reportCard, { borderColor: theme.border, backgroundColor: theme.card }]}>
       <View style={styles.rcRow}>
@@ -249,7 +250,11 @@ function ReportCard({ row, theme, scale }: { row: Row & { kind: 'report' }; them
               <Text style={{ flexShrink: 1, color: theme.text, fontSize: 15 * scale, lineHeight: 20 * scale, fontWeight: '600' }} numberOfLines={1}>{name}</Text>
               {!!state && <Text style={{ color: trouble ? theme.err : theme.muted, fontSize: 13 * scale, fontWeight: '500' }}>{state}</Text>}
             </View>
-            <Text style={{ color: theme.faint, fontSize: 12.5 * scale, lineHeight: 17 * scale }} numberOfLines={1}>{reportLine(report, automation, at, zone)}</Text>
+            {/* A long line is cut short before the time is. */}
+            <View style={styles.rcLine}>
+              <Text style={{ flexShrink: 1, color: theme.faint, fontSize: 12.5 * scale, lineHeight: 17 * scale }} numberOfLines={1}>{line.what}</Text>
+              {!!line.when && <Text style={{ color: theme.faint, fontSize: 12.5 * scale, lineHeight: 17 * scale }}>{` · ${line.when}`}</Text>}
+            </View>
             {!!preview && !shown && <Text style={{ marginTop: 2, color: theme.muted, fontSize: 14 * scale, lineHeight: 19 * scale }} numberOfLines={2}>{preview}</Text>}
           </View>
         </Pressable>
@@ -1202,6 +1207,7 @@ const styles = StyleSheet.create({
   rcFold: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 12, paddingVertical: 11 },
   rcMain: { flex: 1, minWidth: 0 },
   rcTop: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
+  rcLine: { flexDirection: 'row' },
   rcGo: { paddingLeft: 8, paddingVertical: 6 },
   rcTile: { width: RC_TILE, height: RC_TILE, borderRadius: RC_TILE * 0.26, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   rcDay: { justifyContent: 'flex-start', paddingTop: 4 },

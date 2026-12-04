@@ -520,7 +520,10 @@ button.rc-fold:disabled { opacity: 1; cursor: default; }
 .rc-state { flex: none; font-size: 12px; font-weight: 500; color: var(--muted); white-space: nowrap; }
 .rc-state.bad { color: var(--err); }
 /* In a narrow pane what started it goes under the name, rather than cut the name short. */
-.rc-line { flex: 0 1 auto; min-width: 0; font-size: 12px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rc-line { flex: 0 1 auto; min-width: 0; display: flex; font-size: 12px; color: var(--faint); white-space: nowrap; }
+/* A long one is cut short before the time is. */
+.rc-what { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.rc-when { flex: none; white-space: pre; }
 .rc-preview { font-size: 13px; line-height: 1.4; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .report-card.open .rc-top { min-height: 36px; align-items: center; }
 button.rc-go { flex: none; width: 30px; height: 30px; padding: 0; border: none; border-radius: 8px; color: var(--faint); }

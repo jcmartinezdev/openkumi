@@ -86,56 +86,57 @@ export function clockFace(time: string): string {
 const ON_TIME_MINUTES = 60
 
 /**
- * The card's grey line: what started it, in the words the Automations page uses, and when it
- * reported: "When Gmail changes · 11:42", "Every 2 hours, 08:00–20:00 · 14:00". A schedule that
- * names its time says when already, for a run that reported soon after it, on its day; one run by
- * hand, or late, says when it reported.
+ * The card's grey line: what started it, in the words the Automations page uses ("When Gmail
+ * changes", "Every 2 hours, 08:00–20:00"), and when it reported ("11:42"), apart so that a long
+ * line is cut short before the time is. A schedule that names its time says when already, for a
+ * run that reported soon after it on one of its days; one run by hand, or late, says when it did.
  */
-export function reportLine(report: Report, automation: Automation | undefined, at: number, zone?: string, now = Date.now()): string {
+export function reportLine(report: Report, automation: Automation | undefined, at: number, zone?: string, now = Date.now()): { what: string; when: string } {
   const when = at > 0 ? cardTime(at, now) : ''
-  const join = (what: string) => (when ? `${what} · ${when}` : what)
-  if (report.kind === 'subagent') return join('Subagent')
-  if (!automation) return join('Automation')
+  if (report.kind === 'subagent') return { what: 'Subagent', when }
+  if (!automation) return { what: 'Automation', when }
   const { trigger } = automation
-  const label = triggerLabel(trigger, zone)
-  if (trigger.kind === 'time' && trigger.schedule.type === 'once') return label
-  if (trigger.kind === 'time' && trigger.schedule.type === 'daily' && onTime(trigger.schedule.time, when, zone)) return label
-  return join(label)
+  const what = triggerLabel(trigger, zone)
+  if (trigger.kind === 'time' && trigger.schedule.type === 'once') return { what, when: '' }
+  if (trigger.kind === 'time' && trigger.schedule.type === 'daily' && onTime(trigger.schedule, at, when, zone)) return { what, when: '' }
+  return { what, when }
 }
 
-/** Whether a report at `when` ("11:42", on the day itself) came soon after `time`, in this device's time zone. */
-function onTime(time: string, when: string, zone?: string): boolean {
+/** Whether a report at `at` (`when`: "11:42", on the day itself) came soon after its schedule's time, on one of its days, in this device's time zone. */
+function onTime(schedule: { time: string; days: number[] }, at: number, when: string, zone?: string): boolean {
   if (zone && zone !== localZone()) return false
+  if (schedule.days.length && !schedule.days.includes(new Date(at).getDay())) return false
   const minute = (t: string) => {
     const m = /^(\d{1,2}):(\d{2})$/.exec(t)
     return m ? Number(m[1]) * 60 + Number(m[2]) : NaN
   }
-  const after = minute(when) - minute(time)
+  const after = minute(when) - minute(schedule.time)
   return after >= 0 && after <= ON_TIME_MINUTES
 }
 
 /**
  * The report's first line in plain words, without its Markdown: what its card shows of it while
- * folded. Reports open with what came of the run, so it is the line worth seeing.
+ * folded. Reports open with what came of the run, so it is the line worth seeing. Code keeps its
+ * words as they are written.
  */
 export function reportPreview(body: string): string {
   for (const raw of body.split('\n')) {
-    const line = raw
-      .trim()
-      // A table's rule, a fence or a horizontal line says nothing.
-      .replace(/^(\|?[\s:|-]+\|?|```.*|[-*_]{3,})$/, '')
+    const trimmed = raw.trim()
+    // A table's rule, a fence or a horizontal line says nothing.
+    if (/^(\|?[\s:|-]+\|?|```.*|[-*_]{3,})$/.test(trimmed)) continue
+    const code: string[] = []
+    let line = trimmed
+      .replace(/`([^`]*)`/g, (_, words: string) => `\u0000${code.push(words) - 1}\u0000`)
       .replace(/^#{1,6}\s+/, '')
       .replace(/^>\s?/, '')
       .replace(/^([-*+]|\d+[.)])\s+/, '')
-      .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
-      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      // A link's words, also when its address has brackets of its own.
+      .replace(/!?\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, '$1')
       .replace(/(\*\*|__)(.+?)\1/g, '$2')
       .replace(/(^|[^\w*])[*_]([^*_\n]+)[*_](?=[^\w*]|$)/g, '$1$2')
-      .replace(/`([^`]*)`/g, '$1')
-      .replace(/^\|\s*|\s*\|$/g, '')
-      .replace(/\s*\|\s*/g, ' · ')
-      .replace(/\s+/g, ' ')
-      .trim()
+    // A row of a table: its cells, one after another.
+    if (trimmed.startsWith('|')) line = line.replace(/^\|\s*|\s*\|$/g, '').replace(/\s*\|\s*/g, ' · ')
+    line = line.replace(/\u0000(\d+)\u0000/g, (_, i: string) => code[Number(i)]).replace(/\s+/g, ' ').trim()
     if (line) return line
   }
   return ''

@@ -89,16 +89,21 @@ function ToolStep({ call, output, running, openFile }: { call: Call; output?: st
   )
 }
 
+/** Opens a subagent's or a run's thread. Older ones are not in the list: the thread is fetched to see whose it is. */
+function openChild(id: string, threads: Thread[]) {
+  const child = threads.find((t) => t.id === id)
+  if (child) return navigate(child.botId, child.id)
+  loadThread(id).then((t) => t && navigate(t.botId, t.id), () => {})
+}
+
 function SubagentLink({ id }: { id: string }) {
-  const child = useStore((s) => s.threads).find((t) => t.id === id)
+  const threads = useStore((s) => s.threads)
   return (
     <button
       className="pill link"
       onClick={(e) => {
         e.preventDefault()
-        if (child) return navigate(child.botId, child.id)
-        // Older subagents and runs are not in the list: the thread is fetched to see whose it is.
-        loadThread(id).then((t) => t && navigate(t.botId, t.id), () => {})
+        openChild(id, threads)
       }}
     >
       Open
@@ -155,12 +160,7 @@ function Report({ id, at, text }: { id: number; at: number; text: string }) {
   const state = reportState(status)
   const preview = reportPreview(body)
   const what = kind === 'subagent' ? 'subagent' : 'run'
-  const goTo = (thread: string) => {
-    const child = threads.find((t) => t.id === thread)
-    if (child) return navigate(child.botId, child.id)
-    // Older subagents and runs are not in the list: the thread is fetched to see whose it is.
-    loadThread(thread).then((t) => t && navigate(t.botId, t.id), () => {})
-  }
+  const line = reportLine(report, automation, at, zone)
   return (
     <div data-item={id} className={`msg report-card${shown ? ' open' : ''}${trouble ? ' trouble' : ''}`}>
       <div className="rc-row">
@@ -170,13 +170,16 @@ function Report({ id, at, text }: { id: number; at: number; text: string }) {
             <span className="rc-top">
               <b className="rc-name">{name}</b>
               {state && <span className={`rc-state${trouble ? ' bad' : ''}`}>{state}</span>}
-              <span className="rc-line">{reportLine(report, automation, at, zone)}</span>
+              <span className="rc-line">
+                <span className="rc-what">{line.what}</span>
+                {line.when && <span className="rc-when"> · {line.when}</span>}
+              </span>
             </span>
             {preview && !shown && <span className="rc-preview">{preview}</span>}
           </span>
         </button>
         {run && (
-          <button className="rc-go" title={`Open the ${what}`} aria-label={`Open the ${what}`} onClick={() => goTo(run)}>
+          <button className="rc-go" title={`Open the ${what}`} aria-label={`Open the ${what}`} onClick={() => openChild(run, threads)}>
             <Icon name="arrow" size={15} />
           </button>
         )}
