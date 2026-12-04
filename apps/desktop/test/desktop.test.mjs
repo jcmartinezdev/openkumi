@@ -2627,7 +2627,8 @@ test('proactive updates: switched on in a bot’s settings, a look writes into i
   // Its looks, by day, and where the first weekly review stands.
   await section.locator('#bot-proactive-looks').click()
   await win.locator('.set-head .crumbs', { hasText: 'Recent looks' }).waitFor()
-  assert.deepEqual(await win.locator('.set-section h2').allInnerTexts(), ['Today', 'Last weekly review'])
+  // The page fetches its looks as it opens.
+  await until(async () => (await win.locator('.set-section h2').allInnerTexts()).join() === 'Today,Last weekly review', 10_000)
   assert.match(await win.locator('.look-line').first().innerText(), /^\d\d:\d\d\s+Wrote: “The Acme invoice is due soon\. Did it go out, or shall I draft it\?”\s+Looked up 1 thing$/)
   assert.match(await win.locator('.set-section', { hasText: 'Last weekly review' }).innerText(), /None yet\s+The first weekly review is /)
   await shot('proactive-looks')
