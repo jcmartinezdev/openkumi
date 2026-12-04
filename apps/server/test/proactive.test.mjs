@@ -194,6 +194,12 @@ test('a look that finds something writes it into the conversation as the bot’s
     assert.equal(renamed.lastLook.outcome, 'dropped')
     assert.match(renamed.lastLook.why, /less than a day ago/)
     assert.deepEqual(renamed.things.map((t) => t.title), ['Acme invoice'])
+    // Nor under another name with the message named only on the thing, not on what is said.
+    await say(`!proactive ${JSON.stringify({ things: [{ title: 'Acme money', because: [promise.id] }], say: { text: 'Acme money: any news?', because: [], thing: 'Acme money' } })}`)
+    const unnamed = await look()
+    assert.equal(unnamed.lastLook.outcome, 'dropped')
+    assert.match(unnamed.lastLook.why, /less than a day ago/)
+    assert.deepEqual(unnamed.things.map((t) => t.title), ['Acme invoice'])
 
     // The owner has it stop following the invoice: the list lets go of it, and the update says so.
     await api('DELETE', `/api/bots/${bot.id}/proactive/things/${state.things[0].id}`)
