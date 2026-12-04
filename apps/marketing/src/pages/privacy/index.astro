@@ -6,7 +6,7 @@
 import Layout from '../../layouts/Layout.astro'
 import { COMPANY, DOCS_URL, GITHUB_URL, ISSUES_URL } from '../../lib/site'
 
-const UPDATED = '25 November 2026'
+const UPDATED = '4 December 2026'
 const TELEMETRY = `${DOCS_URL}/telemetry/`
 const OUTSIDE = `${DOCS_URL}/security/outside/`
 ---
@@ -52,7 +52,9 @@ const OUTSIDE = `${DOCS_URL}/security/outside/`
         <li><strong>The computer that runs your bots</strong> keeps everything in one folder, <code>~/.openkumi</code>: the bots, their memory and files, the conversations, the settings, and the keys of the computers and phones paired with it. The key that each bot’s vault of passwords and API keys is encrypted with is kept on the same computer but apart from that folder: in the Mac’s keychain, in Windows’ protection for your account, or in a Linux keyring or a file only your account can read.</li>
         <li><strong>The iPhone app</strong> keeps the key it was given when you paired it (in the iPhone’s keychain), a copy of recent conversations so it opens without a connection, and its own settings, such as the theme. Deleting the app deletes them.</li>
         <li><strong>Dictation</strong> is written down on the device itself, by Apple’s speech recognition. No sound leaves it; only the words go to the bot, when you send them.</li>
+        <li><strong>Where several people have bots on one computer</strong>, each person’s bots, conversations and settings are kept apart in that folder. What is posted in a channel, messages and files, is kept there too, and everyone in the channel can read it.</li>
       </ul>
+      <p><a href="/your-data">Where your data goes</a> shows the same as a picture.</p>
     </section>
 
     <section>
@@ -63,16 +65,34 @@ const OUTSIDE = `${DOCS_URL}/security/outside/`
       </p>
       <ul>
         <li><strong>Your AI plan or API</strong> (Anthropic, OpenAI, xAI, or one you set up): what a bot is told, the conversation, and the files you send it, on your account.</li>
-        <li><strong>OpenAI, on a call</strong>: your voice and the last few messages, through your ChatGPT plan.</li>
+        <li><strong>OpenAI, on a call</strong>: your voice, the bot’s name and what it is for, the last few messages and the bot’s answers, through your ChatGPT plan, whatever the bot itself runs on. Where a superpower works on a call, such as hosting a game, also how to go about it and what the bot wrote down for the call.</li>
         <li><strong>The apps of superpowers</strong> and <strong>websites</strong>: what a bot reads and does there, with its own sign-in.</li>
         <li><strong>Tailscale</strong>, if you use it to reach your computer from away.</li>
       </ul>
       <p>And these, to keep OpenKumi working:</p>
       <ul>
-        <li><strong>GitHub</strong>, where the desktop app and the server look for a newer version and download it.</li>
+        <li><strong>GitHub</strong>, where the desktop app and the server look for a newer version and download it, and from where the Usage page fetches a public list of model prices when you open it.</li>
         <li><strong>Expo</strong>, where the iPhone app looks for a newer version of itself when it starts. Expo sees the request, the app’s version and a random id for the installed app, which it uses to count installs.</li>
         <li><strong>Apple</strong>, which delivers the iPhone app through TestFlight or the App Store, and the speech model for dictation.</li>
         <li><strong>jsDelivr</strong>, from which the iPhone app loads the code that draws diagrams and formulas, when a conversation has one.</li>
+      </ul>
+    </section>
+
+    <section id="google">
+      <h2>Data from your Google Account</h2>
+      <p>
+        If you switch on Gmail, Google Calendar or Search Console for a bot, you sign in with your
+        Google Account, and OpenKumi on your computer talks to Google for that bot. This is what
+        happens to what it gets from Google.
+      </p>
+      <ul>
+        <li><strong>Gmail:</strong> the bot reads your mail under the labels you chose, as far back as you chose. Depending on what you allowed, it writes drafts and sends mail from your address, labels, archives and stars mail, marks it read or as spam, and moves it to the Trash. Whoever a mail is sent to receives it.</li>
+        <li><strong>Google Calendar:</strong> the bot reads your calendars and their events. Depending on what you allowed, it adds, changes and deletes events, invites people and answers invitations. Invitations go out from your Google Account, to the people invited.</li>
+        <li><strong>Search Console:</strong> the bot reads the figures Google keeps on your sites: searches, pages, indexing and sitemaps. It changes nothing there. A long report is saved as a file in the bot’s workspace.</li>
+        <li><strong>Where it is kept:</strong> on your computer. What a bot read becomes part of its conversation, in <code>~/.openkumi</code>, and the bot may write some of it into its notes and files. The sign-in itself is kept encrypted in that bot’s vault, and each bot has its own.</li>
+        <li><strong>Who else gets it:</strong> the AI model you chose for that bot, as part of the conversation, so that the bot can do what you asked. That provider handles it under its own terms with you, including whether it may use conversations to improve its models: check them before you give a bot your mail, or run that bot on a local model, which sends it nowhere. If you ask a bot to post something in a channel, the people in that channel read it. OpenKumi does not send any of it to its makers, and the usage and error reports below contain none of it.</li>
+        <li><strong>What OpenKumi’s makers do with it:</strong> nothing, since they never have it. It is not sold, not used for advertising, and not used by them to develop or train AI models.</li>
+        <li><strong>Taking it back:</strong> switching the superpower off for a bot removes that bot’s sign-in, and removing OpenKumi under your Google Account’s connections ends its access at Google. Neither deletes what a bot already read. <strong>Delete all conversations</strong> (Settings → Advanced) removes the conversations but leaves the bots’ notes and files. Deleting a bot removes its conversations, notes and files. Copies it shared in a channel stay there, and mail already sent and what your AI provider keeps are beyond OpenKumi’s reach.</li>
       </ul>
     </section>
 
@@ -210,7 +230,7 @@ const OUTSIDE = `${DOCS_URL}/security/outside/`
     margin-top: 8px;
   }
   a {
-    color: var(--sky);
+    color: var(--link);
     text-underline-offset: 2px;
   }
   code {

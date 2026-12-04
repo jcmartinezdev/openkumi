@@ -1,0 +1,374 @@
+---
+// Where your data goes, in plain words and one picture: what stays on the computer that runs
+// your bots, what leaves it and to whom, and what can still go wrong. The privacy policy
+// (pages/privacy) is the legal form of the same, and the docs' security pages have every detail.
+import '../../styles/home.css'
+import Layout from '../../layouts/Layout.astro'
+import Bot from '../../components/Bot.astro'
+import { CHOSEN, LIMITS, STAYS, UPKEEP } from '../../lib/outside'
+import { DOCS_URL, GITHUB_URL } from '../../lib/site'
+
+const OUTSIDE = `${DOCS_URL}/security/outside/`
+const LIMITS_URL = `${DOCS_URL}/security/limits/`
+const TELEMETRY = `${DOCS_URL}/telemetry/`
+---
+
+<Layout title="Where your data goes · OpenKumi" description="OpenKumi has no account and no cloud of its own. What stays on the computer that runs your bots, what leaves it and to whom, and what can still go wrong.">
+  <div class="home data">
+    <section class="top">
+      <span class="eyebrow">Privacy</span>
+      <h1>Where your data <span class="under">goes.<svg viewBox="0 0 400 26" preserveAspectRatio="none" aria-hidden="true"><path d="M6 15 Q40 0 80 14 T160 14 T240 14 T320 14 T394 10"></path></svg></span></h1>
+      <p class="lede">OpenKumi has no account and no cloud of its own. Your bots live on your computer, and what leaves it goes to services you chose. This page shows where, and what can still go wrong.</p>
+      <p class="fine">The legal form of this is the <a href="/privacy">privacy policy</a>. Every detail is in <a href={OUTSIDE}>the docs</a>.</p>
+    </section>
+
+    <section class="band" style="--bg:var(--peri)">
+      <div class="wrap">
+        <div class="computer stk">
+          <div>
+            <span class="eyebrow">Stays here</span>
+            <h2>Your computer</h2>
+            <p>Everything your bots are and know is in one folder, <code>~/.openkumi</code>, on the computer that runs them. No OpenKumi server keeps a copy.</p>
+            <ul class="ticks">
+              <li>Your bots, their memory and their files</li>
+              <li>Every conversation</li>
+              <li>Your settings, and the keys of the phones and computers you paired. Those show your bots and conversations, over your home network or the https address you set up, Tailscale’s if you use it</li>
+              <li>Each bot’s vault of keys and logins, encrypted</li>
+            </ul>
+          </div>
+          <div class="folder" aria-hidden="true">
+            <span class="stamp">No account</span>
+            <div class="back"></div>
+            <div class="sheet" style="--x:14px;--r:-7deg">bot.md<br />···<br />···</div>
+            <div class="sheet" style="--x:106px;--r:6deg;--d:-2.1s">notes<br />···<br />···</div>
+            <div class="front">~/.openkumi</div>
+          </div>
+        </div>
+
+        <div class="arrow" aria-hidden="true"><span></span>What leaves it, because you set a bot up to use it<span></span></div>
+
+        <ul class="leaves">
+          {
+            CHOSEN.map((item) => (
+              <li class="stk" style={`--c:${item.color}`}>
+                <h3>{item.to}</h3>
+                <p>{item.what}</p>
+                <em>{item.account}</em>
+              </li>
+            ))
+          }
+        </ul>
+
+        <div class="also">
+          {STAYS.map((item, i) => <span style={`--tilt:${[-1.5, 1, -1, 1.5][i % 4]}deg`}>🏠 {item}</span>)}
+        </div>
+      </div>
+    </section>
+
+    <section class="plain">
+      <div class="wrap pair">
+        <article class="card stk" style="--bg:var(--mint)">
+          <span class="eyebrow">To OpenKumi’s makers</span>
+          <h3>Nothing, unless you say yes</h3>
+          <p>The first time you use OpenKumi it asks whether it may send usage and error reports. Nothing is sent before you answer, and nothing ever if you say no.</p>
+          <p>If you agree: which features are used and how often, how many tokens each model used, and where OpenKumi’s own code went wrong. Never a message, a file, or the name of a bot.</p>
+          <p class="more"><a href={TELEMETRY}>Every report, listed →</a></p>
+          <Bot name="kumi" live class="peeker" />
+        </article>
+        <article class="card stk" style="--bg:#fff">
+          <span class="eyebrow">To keep OpenKumi working</span>
+          <h3>Four small errands</h3>
+          <dl>
+            {
+              UPKEEP.map((item) => (
+                <>
+                  <dt>{item.to}</dt>
+                  <dd>{item.what}</dd>
+                </>
+              ))
+            }
+          </dl>
+        </article>
+      </div>
+    </section>
+
+    <section class="band" style="--bg:var(--lemon)">
+      <div class="wrap">
+        <div class="sec-head">
+          <span class="eyebrow">Said plainly</span>
+          <h2>What can still go wrong</h2>
+          <p class="sub">Keeping everything on your computer does not make it safe by itself. These are the limits worth knowing before you hand a bot your mail.</p>
+        </div>
+        <ul class="limits">
+          {
+            LIMITS.map((item) => (
+              <li class="stk" style={`--c:${item.color}`}>
+                <h3>{item.title}</h3>
+                <p>{item.text}</p>
+                <p class="todo"><b>What to do:</b> {item.todo}</p>
+              </li>
+            ))
+          }
+        </ul>
+        <p class="smallprint"><a href={LIMITS_URL}>All the limits, in the docs →</a></p>
+      </div>
+    </section>
+
+    <section class="end">
+      <h2>Read it for yourself.</h2>
+      <p>OpenKumi is open source: everything on this page can be checked in the code.</p>
+      <div class="ctas">
+        <a class="button primary" href={GITHUB_URL}>Read the code on GitHub</a>
+        <a class="button" href="/privacy">Privacy policy</a>
+        <a class="button" href="/#download">Download</a>
+      </div>
+    </section>
+  </div>
+</Layout>
+
+<style>
+  .top {
+    padding: 64px 0 70px;
+    text-align: center;
+  }
+  .top h1 {
+    margin-top: 26px;
+    padding: 0 16px;
+    font-size: clamp(46px, 8.4vw, 104px);
+    letter-spacing: -0.045em;
+    line-height: 1;
+  }
+  .top .lede {
+    margin-top: 46px;
+  }
+  .computer {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 220px;
+    align-items: center;
+    gap: 40px;
+    padding: 40px 44px;
+    background: #fff;
+  }
+  .computer h2 {
+    margin-top: 20px;
+    font-size: clamp(38px, 5vw, 60px);
+    letter-spacing: -0.04em;
+  }
+  .computer p {
+    margin-top: 16px;
+    max-width: 640px;
+    font-size: 19px;
+  }
+  .computer .ticks {
+    margin: 24px 0 0;
+  }
+  .computer code,
+  dd code {
+    padding: 1px 6px;
+    border-radius: 7px;
+    background: var(--bg-sunk);
+  }
+  /* Between the computer and what leaves it: a line of dots running downwards, and what it means. */
+  .arrow {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 18px;
+    margin: 34px 0;
+    font: 800 clamp(19px, 2.2vw, 26px) / 1.2 var(--display);
+    letter-spacing: -0.02em;
+    text-align: center;
+  }
+  .arrow span {
+    height: 8px;
+    background: radial-gradient(circle, var(--ink) 3px, transparent 3.4px) 0 50% / 16px 8px repeat-x;
+    animation: jelly-flow 0.8s linear infinite;
+  }
+  .leaves,
+  .limits {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 28px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .leaves li,
+  .limits li {
+    display: flex;
+    flex-direction: column;
+    padding: 26px 28px 28px;
+    background: var(--c);
+  }
+  .leaves h3,
+  .limits h3 {
+    font-size: 29px;
+    letter-spacing: -0.035em;
+  }
+  .leaves p,
+  .limits p {
+    margin-top: 12px;
+    font-size: 17px;
+    line-height: 1.45;
+  }
+  .leaves em {
+    align-self: flex-start;
+    margin-top: auto;
+    padding: 6px 12px;
+    border: 2px solid var(--ink);
+    border-radius: 999px;
+    background: #fff;
+    font: 700 13px/1 var(--body);
+    font-style: normal;
+    translate: 0 14px;
+    margin-bottom: 14px;
+  }
+  .limits .todo {
+    margin-top: auto;
+    padding: 12px 14px;
+    border: 2px solid var(--ink);
+    border-radius: 14px;
+    background: rgb(255 255 255 / 0.7);
+    font-size: 15.5px;
+    translate: 0 14px;
+    margin-bottom: 14px;
+  }
+  .pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 30px;
+  }
+  .pair .card {
+    min-height: 0;
+    padding: 34px 36px 38px;
+    overflow: visible;
+  }
+  .pair h3 {
+    margin-top: 20px;
+  }
+  .pair .card p {
+    margin-top: 14px;
+    font-size: 17.5px;
+    line-height: 1.5;
+  }
+  .pair .card p:first-of-type,
+  .pair .card p + p {
+    max-width: calc(100% - 96px);
+  }
+  .more a,
+  .smallprint a,
+  .top .fine a {
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .pair :global(.peeker) {
+    position: absolute;
+    right: 18px;
+    bottom: 14px;
+    width: 104px;
+  }
+  dl {
+    margin: 22px 0 0;
+  }
+  dt {
+    display: inline-block;
+    margin-bottom: 7px;
+    padding: 5px 11px;
+    border: 2px solid var(--ink);
+    border-radius: 999px;
+    background: var(--lemon);
+    font: 700 13.5px/1.2 var(--body);
+  }
+  dd {
+    margin: 0 0 16px;
+    font-size: 17px;
+    line-height: 1.5;
+  }
+  .end {
+    padding: 84px 24px 96px;
+    text-align: center;
+  }
+  .end h2 {
+    font-size: clamp(40px, 6vw, 72px);
+    letter-spacing: -0.04em;
+  }
+  .end p {
+    margin-top: 18px;
+    font-size: 20px;
+    color: #3d3b45;
+  }
+  /* Five limits: three in a row, then two that fill the row beneath. */
+  .limits {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .limits li {
+    grid-column: span 2;
+  }
+  .limits li:nth-child(n + 4) {
+    grid-column: span 3;
+  }
+  @media (max-width: 980px) {
+    .leaves,
+    .limits {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .limits li,
+    .limits li:nth-child(n + 4) {
+      grid-column: auto;
+    }
+    .limits li:last-child {
+      grid-column: 1 / -1;
+    }
+    .pair {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 700px) {
+    .top {
+      padding: 44px 0 50px;
+    }
+    .computer {
+      grid-template-columns: minmax(0, 1fr);
+      justify-items: center;
+      gap: 26px;
+      padding: 28px 22px 30px;
+    }
+    .computer p {
+      font-size: 17.5px;
+    }
+    .leaves,
+    .limits {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 22px;
+    }
+    .leaves li,
+    .limits li {
+      padding: 22px 22px 24px;
+    }
+    .limits li:last-child {
+      grid-column: auto;
+    }
+    .arrow {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .arrow span {
+      display: none;
+    }
+    .pair .card {
+      padding: 26px 22px 30px;
+    }
+    .pair .card p:first-of-type,
+    .pair .card p + p {
+      max-width: none;
+    }
+    .pair :global(.peeker) {
+      display: none;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .arrow span {
+      animation: none;
+    }
+  }
+</style>

@@ -15,8 +15,7 @@ const site = path.resolve(here, '..')
 const root = path.resolve(site, '../..')
 
 /**
- * The bots in the film, dressed as the website's crew (the `crew` list at the top of
- * src/pages/index.astro) and as the bots in the screenshots (scripts/screenshots.mjs).
+ * The bots in the film, dressed as the website's crew (`CREW` in src/lib/crew.ts) and as the bots in the screenshots (scripts/screenshots.mjs).
  */
 const CREW = [
   { id: 'kumi', name: 'Kumi', emoji: '🤖', look: KUMI },

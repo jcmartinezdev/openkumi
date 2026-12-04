@@ -1,55 +1,44 @@
-/* The website's colours follow the app's icon: near-black, the mascot's sky blue, its orange
-   headphones and the old robot's green eyes. Light and dark follow the visitor's system. */
+/* The website is a playground in the mascots' colours: a cream page, blocks of their jelly colours,
+   ink outlines and hard shadows. It has one look, in the light: the colours are the design. */
 :root {
-  color-scheme: light dark;
-  --bg: #faf8f4;
+  color-scheme: light;
+  --cream: #faf8f4;
+  --ink: #17171c;
+  --sky: #5ab8ff;
+  --lemon: #ffd65c;
+  --tang: #ffa552;
+  --mint: #4fd6ad;
+  --berry: #ff7eb6;
+  --peri: #8c9bff;
+  --cloud: #e9e6f2;
+  --orange: #f07a2c;
+  --green: #22a55b;
+  /* The names the pages beside the front page are written in. */
+  --bg: var(--cream);
   --bg-raised: #ffffff;
   --bg-sunk: #f2efe8;
-  --text: #17171c;
-  --muted: #5d5b66;
-  --faint: #8d8a95;
+  --text: var(--ink);
+  --muted: #55535e;
+  --faint: #7d7a86;
   --border: #e6e2d9;
-  --border-strong: #d6d1c5;
-  --sky: #2f9cf4;
+  --border-strong: var(--ink);
+  /* Links and marks in running text: the sky, dark enough to read on cream. */
+  --link: #1670c9;
   --sky-soft: #dceeff;
-  --orange: #f07a2c;
   --orange-soft: #ffe8d6;
-  --green: #22a55b;
-  /* The alpha badge's word: the headphones' orange, dark enough to read on its soft tint. */
+  /* The alpha badge's word: the headphones' orange, dark enough to read on its tint. */
   --alpha: #a8461a;
-  --button: #17171c;
+  --button: var(--ink);
   --button-text: #ffffff;
-  --frame: #17171c;
-  --shadow: 0 1px 2px rgb(23 23 28 / 0.04), 0 12px 32px -12px rgb(23 23 28 / 0.14);
-  --shadow-lg: 0 2px 4px rgb(23 23 28 / 0.04), 0 30px 80px -24px rgb(23 23 28 / 0.28);
+  --frame: var(--ink);
+  --shadow: 4px 4px 0 var(--ink);
+  --shadow-lg: 7px 7px 0 var(--ink);
   --display: 'Bricolage Grotesque Variable', 'Inter Variable', system-ui, sans-serif;
   --body: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --mono: ui-monospace, 'SF Mono', Menlo, monospace;
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --radius: 20px;
   --width: 1160px;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0f0f12;
-    --bg-raised: #18181d;
-    --bg-sunk: #141418;
-    --text: #f3f2f6;
-    --muted: #a7a5b0;
-    --faint: #75737e;
-    --border: #26252c;
-    --border-strong: #34333b;
-    --sky: #5ab8ff;
-    --sky-soft: #15283b;
-    --orange: #ff9a57;
-    --orange-soft: #33200f;
-    --green: #4ade80;
-    --alpha: #ff9a57;
-    --button: #f3f2f6;
-    --button-text: #111114;
-    --frame: #34333b;
-    --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px -12px rgb(0 0 0 / 0.6);
-    --shadow-lg: 0 2px 4px rgb(0 0 0 / 0.3), 0 30px 80px -24px rgb(0 0 0 / 0.8);
-  }
 }
 
 *,
@@ -93,9 +82,9 @@ h1,
 h2,
 h3 {
   font-family: var(--display);
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  line-height: 1.08;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
   margin: 0;
   text-wrap: balance;
 }
@@ -108,7 +97,7 @@ code {
   font-size: 0.88em;
 }
 ::selection {
-  background: var(--sky-soft);
+  background: var(--lemon);
 }
 
 .container {
@@ -123,54 +112,71 @@ code {
   }
 }
 
+/* A button is a sticker: an ink outline and a hard shadow, and it squashes when pressed. */
 .button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  height: 46px;
-  padding: 0 20px;
+  gap: 9px;
+  height: 50px;
+  padding: 0 22px;
+  border: 2.5px solid var(--ink);
   border-radius: 999px;
-  border: 1px solid transparent;
-  font: 600 15px/1 var(--body);
+  background: #fff;
+  box-shadow: 4px 4px 0 var(--ink);
+  color: var(--ink);
+  font: 700 16px/1 var(--body);
   text-decoration: none;
   white-space: nowrap;
-  transition: transform 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+  cursor: pointer;
+  transition: transform 0.2s var(--spring), box-shadow 0.2s ease;
+}
+.button:hover {
+  transform: translate(-2px, -3px) rotate(-1deg);
+  box-shadow: 7px 8px 0 var(--ink);
 }
 .button:active {
-  transform: translateY(1px);
+  transform: translate(3px, 3px) scale(1.04, 0.9);
+  box-shadow: 1px 1px 0 var(--ink);
+  transition-duration: 0.06s;
 }
 .button.primary {
-  background: var(--button);
-  color: var(--button-text);
+  background: var(--ink);
+  box-shadow: 4px 4px 0 var(--orange);
+  color: #fff;
 }
 .button.primary:hover {
-  background: color-mix(in srgb, var(--button) 86%, var(--sky));
+  box-shadow: 7px 8px 0 var(--orange);
 }
-.button.secondary {
-  background: var(--bg-raised);
-  border-color: var(--border-strong);
-}
-.button.secondary:hover {
-  border-color: var(--faint);
+.button.primary:active {
+  box-shadow: 1px 1px 0 var(--orange);
 }
 .button svg {
-  width: 18px;
-  height: 18px;
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .button {
+    transition: none;
+  }
 }
 :focus-visible {
-  outline: 2px solid var(--sky);
+  outline: 3px solid var(--link);
   outline-offset: 3px;
 }
 
 .eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font: 600 13px/1 var(--body);
-  letter-spacing: 0.06em;
+  display: inline-block;
+  padding: 8px 16px;
+  border: 2.5px solid var(--ink);
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 3px 3px 0 var(--ink);
+  font: 700 13.5px/1 var(--body);
+  letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: var(--orange);
+  transform: rotate(-2.5deg);
 }
 .section {
   padding: 120px 0;
@@ -203,8 +209,9 @@ code {
   height: 20px;
   padding: 0 8px;
   border-radius: 999px;
-  background: var(--orange-soft);
-  color: var(--alpha);
+  border: 1.5px solid var(--ink);
+  background: var(--tang);
+  color: var(--ink);
   font: 700 11px/1 var(--body);
   letter-spacing: 0.06em;
   text-transform: uppercase;

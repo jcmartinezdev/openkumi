@@ -71,7 +71,7 @@ export const ISSUES_URL = `${GITHUB_URL}/issues`
 export const NAV = [
   { href: '/#features', label: 'Features' },
   { href: '/integrations', label: 'Integrations' },
-  { href: '/#privacy', label: 'Privacy' },
+  { href: '/your-data', label: 'Privacy' },
   { href: '/#faq', label: 'FAQ' },
   { href: DOCS_URL, label: 'Docs' },
 ]
