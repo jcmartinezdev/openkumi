@@ -65,16 +65,24 @@ export function PageView({ title, html, height }: { title: string; html: string;
   )
 }
 
-/** Something shown over the conversation, with its title and Done. */
-export function Sheet({ title, visible, close, children }: { title: string; visible: boolean; close: () => void; children: ReactNode }) {
+/**
+ * Something shown over the conversation, with its title and Done. One where something is changed
+ * has Cancel too (`cancel`), which leaves without the change, and its Done can wait (`ready`).
+ */
+export function Sheet({ title, visible, close, cancel, ready = true, children }: { title: string; visible: boolean; close: () => void; cancel?: () => void; ready?: boolean; children: ReactNode }) {
   const theme = useTheme()
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={close}>
       <View style={[styles.sheet, { backgroundColor: theme.bg }]}>
         <View style={[styles.sheetHead, { borderBottomColor: theme.border }]}>
-          <Text style={[styles.sheetTitle, { color: theme.text }]} numberOfLines={1}>{title}</Text>
-          <Pressable accessibilityRole="button" hitSlop={12} onPress={close}>
-            <Text style={{ color: theme.text, fontSize: 16, fontWeight: '600' }}>Done</Text>
+          {cancel && (
+            <Pressable accessibilityRole="button" hitSlop={12} onPress={cancel}>
+              <Text style={{ color: theme.text, fontSize: 16 }}>Cancel</Text>
+            </Pressable>
+          )}
+          <Text style={[styles.sheetTitle, { color: theme.text }, cancel ? { textAlign: 'center' } : null]} numberOfLines={1}>{title}</Text>
+          <Pressable accessibilityRole="button" accessibilityState={{ disabled: !ready }} disabled={!ready} hitSlop={12} onPress={close}>
+            <Text style={{ color: theme.text, fontSize: 16, fontWeight: '600', opacity: ready ? 1 : 0.35 }}>Done</Text>
           </Pressable>
         </View>
         {children}

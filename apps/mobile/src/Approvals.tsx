@@ -1,5 +1,5 @@
-import { type ReactNode, useEffect, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, type TextInputInstance, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import type { AnswerSaid, ApprovalAnswer, ApprovalCard, Bot, Thread } from '@openkumi/shared'
 import { MAIL_LINES, calendarColour, dayTile, detailKind, eventShown, hueOf, initials, outcomeWord, person, shortWhen, yesLabel } from '@openkumi/client/actionCards'
@@ -33,11 +33,12 @@ function Avatar({ who, size = 32, theme }: { who: string; size?: number; theme: 
  */
 const runsLong = (body: string, scale: number) => body.split('\n').reduce((lines, paragraph) => lines + Math.max(1, Math.ceil((paragraph.length * scale) / 24)), 0) > MAIL_LINES
 
-/** A mail as it would go, or went: who it is to, the subject, and as much of the text as `text` says. */
-function MailView({ card, text = 'all', theme, scale }: { card: Extract<ApprovalCard, { kind: 'mail' }>; text?: 'all' | 'start' | 'none'; theme: Theme; scale: number }) {
-  // Everyone it goes to is listed in full: where a mail goes is what the owner checks.
-  const people = (label: string, list: string[]) => (
-    <Text selectable style={{ color: theme.text, fontSize: 14 * scale, lineHeight: 19 * scale }}>
+type MailCard = Extract<ApprovalCard, { kind: 'mail' }>
+
+/** Everyone a mail goes to on one line of its head, in full: where a mail goes is what the owner checks. */
+function People({ label, list, theme, scale, size = 14 }: { label: string; list: string[]; theme: Theme; scale: number; size?: number }) {
+  return (
+    <Text selectable style={{ flexShrink: 1, color: theme.text, fontSize: size * scale, lineHeight: (size + 5) * scale }}>
       <Text style={{ color: theme.faint }}>{label} </Text>
       {list.map((who, i) => {
         const { name, address } = person(who)
@@ -45,22 +46,27 @@ function MailView({ card, text = 'all', theme, scale }: { card: Extract<Approval
           <Text key={i}>
             {i > 0 && ', '}
             <Text style={{ fontWeight: '600' }}>{name || address}</Text>
-            {!!name && <Text style={{ color: theme.faint, fontSize: 12.5 * scale }}> {address}</Text>}
+            {!!name && <Text style={{ color: theme.faint, fontSize: (size - 1.5) * scale }}> {address}</Text>}
           </Text>
         )
       })}
     </Text>
   )
+}
+
+/** A mail as it would go, or went: who it is to, the subject, and as much of the text as `text` says. `action` stands at the end of its head. */
+function MailView({ card, text = 'all', action, theme, scale }: { card: MailCard; text?: 'all' | 'start' | 'none'; action?: ReactNode; theme: Theme; scale: number }) {
   return (
     <View>
       <View style={styles.mailHead}>
         <Avatar who={card.to[0] ?? '?'} theme={theme} />
         <View style={{ flex: 1, gap: 1 }}>
-          {people('To', card.to)}
-          {card.cc.length > 0 && people('Cc', card.cc)}
-          {card.bcc.length > 0 && people('Bcc', card.bcc)}
+          <People label="To" list={card.to} theme={theme} scale={scale} />
+          {card.cc.length > 0 && <People label="Cc" list={card.cc} theme={theme} scale={scale} />}
+          {card.bcc.length > 0 && <People label="Bcc" list={card.bcc} theme={theme} scale={scale} />}
           <Text style={{ color: theme.faint, fontSize: 12.5 * scale }}>From {card.from}</Text>
         </View>
+        {action}
       </View>
       <Text selectable style={[styles.subject, { color: theme.text, fontSize: 15 * scale, lineHeight: 20 * scale, paddingBottom: text === 'none' ? 12 : 0 }]}>{card.subject || '(no subject)'}</Text>
       {text !== 'none' && (
@@ -69,6 +75,54 @@ function MailView({ card, text = 'all', theme, scale }: { card: Extract<Approval
         </Text>
       )}
     </View>
+  )
+}
+
+/**
+ * A mail as its owner changes it before it goes, full screen: who it goes to and who it is from, as
+ * the bot wrote them, then its subject and its text, to change.
+ */
+function MailEditor({ card, subject, body, setSubject, setBody, theme, scale }: { card: MailCard; subject: string; body: string; setSubject: (subject: string) => void; setBody: (body: string) => void; theme: Theme; scale: number }) {
+  const text = useRef<TextInputInstance>(null)
+  const row = [styles.editRow, { borderBottomColor: theme.border }]
+  return (
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 48 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets>
+      <View style={row}><People label="To" list={card.to} theme={theme} scale={scale} size={15} /></View>
+      {card.cc.length > 0 && <View style={row}><People label="Cc" list={card.cc} theme={theme} scale={scale} size={15} /></View>}
+      {card.bcc.length > 0 && <View style={row}><People label="Bcc" list={card.bcc} theme={theme} scale={scale} size={15} /></View>}
+      <View style={row}>
+        <Text style={{ flexShrink: 1, color: theme.muted, fontSize: 15 * scale, lineHeight: 20 * scale }}>
+          <Text style={{ color: theme.faint }}>From </Text>
+          {card.from}
+        </Text>
+      </View>
+      <View style={[row, { alignItems: 'center' }]}>
+        <Text style={{ color: theme.faint, fontSize: 15 * scale }}>Subject</Text>
+        <TextInput
+          accessibilityLabel="Subject"
+          value={subject}
+          onChangeText={setSubject}
+          placeholder="Subject"
+          placeholderTextColor={theme.faint}
+          returnKeyType="next"
+          submitBehavior="submit"
+          onSubmitEditing={() => text.current?.focus()}
+          style={{ flex: 1, padding: 0, color: theme.text, fontSize: 15 * scale, fontWeight: '600' }}
+        />
+      </View>
+      <TextInput
+        ref={text}
+        accessibilityLabel="The mail"
+        value={body}
+        onChangeText={setBody}
+        multiline
+        scrollEnabled={false}
+        placeholder="The mail"
+        placeholderTextColor={theme.faint}
+        autoCapitalize="sentences"
+        style={[styles.editText, { color: theme.text, fontSize: 16 * scale, lineHeight: 22 * scale }]}
+      />
+    </ScrollView>
   )
 }
 
@@ -217,10 +271,22 @@ function CardButton({ label, kind, ready, theme, onPress }: { label: string; kin
   )
 }
 
+/** A mail's subject and text as the owner changed them on its card. */
+interface MailChange {
+  subject: string
+  body: string
+}
+
+/** What of a mail the owner changed, for the server: only what differs from the card, so a mail opened and left as it was goes as the bot wrote it. */
+const changesOf = (card: MailCard, change: MailChange | undefined) =>
+  change && (change.subject !== card.subject || change.body !== card.body)
+    ? { ...(change.subject !== card.subject ? { subject: change.subject } : {}), ...(change.body !== card.body ? { body: change.body } : {}) }
+    : undefined
+
 /**
  * What a bot waits for its owner's yes to, over the composer, one at a time: the app and who asks,
  * the question, what it would do drawn as itself, why it asks, and the buttons that answer. A mail
- * can be kept as a draft instead of sent; changing it before it goes is done in the desktop app.
+ * can be changed before it goes (its subject and text, full screen), or kept as a draft instead.
  */
 export function Approvals({ bot, thread, connected, keyboard, onError }: { bot: Bot; thread: Thread; connected: boolean; keyboard: boolean; onError: (message: string) => void }) {
   const theme = useTheme()
@@ -231,17 +297,46 @@ export function Approvals({ bot, thread, connected, keyboard, onError }: { bot: 
   const index = Math.min(at, Math.max(0, waiting.length - 1))
   const approval = waiting[index]
   const [busy, setBusy] = useState(false)
+  // The mails the owner changed, by approval, so a change is kept while they look at the next card; and the one being changed.
+  const [changes, setChanges] = useState<Record<string, MailChange>>({})
+  const [editing, setEditing] = useState<(MailChange & { id: string }) | null>(null)
   useEffect(() => setBusy(false), [approval?.id])
   if (!approval) return null
   const { card } = approval
   const ready = !busy && connected
+  const changed = card.kind === 'mail' ? changesOf(card, changes[approval.id]) : undefined
+  // The card shows the mail as it would go now: with the owner's changes in it.
+  const shown: ApprovalCard = card.kind === 'mail' && changed ? { ...card, ...changes[approval.id] } : card
 
   const answer = (choice: 'allow' | 'draft' | 'decline', option?: string) => {
     if (!ready) return
     setBusy(true)
     onError('')
-    answerApproval(thread, approval, choice, undefined, option).catch((e) => (onError((e as Error).message), setBusy(false)))
+    answerApproval(thread, approval, choice, choice === 'decline' ? undefined : changed, option).catch((e) => (onError((e as Error).message), setBusy(false)))
   }
+  const edit = () => card.kind === 'mail' && setEditing({ ...(changes[approval.id] ?? { subject: card.subject, body: card.body }), id: approval.id })
+  // The mail being changed is the one in front: one answered meanwhile on another device takes its editor with it.
+  const open = editing?.id === approval.id ? editing : null
+  // A mail needs a subject and some text: without either, the server keeps the bot's.
+  const whole = !!open?.subject.trim() && !!open.body.trim()
+  /**
+   * Done, or a swipe down: the change is kept on the card, as the server will read it (a subject on
+   * one line without spaces around it, no space at the end of the text); what reads the same as the
+   * card stays exactly as the card has it. A mail left without a subject or text stays open, to be
+   * finished or cancelled.
+   */
+  const keep = () => {
+    if (!open || !whole || card.kind !== 'mail') return
+    const subject = open.subject.trim() === card.subject.trim() ? card.subject : open.subject.trim()
+    const body = open.body.trimEnd() === card.body.trimEnd() ? card.body : open.body.trimEnd()
+    setChanges((all) => ({ ...all, [open.id]: { subject, body } }))
+    setEditing(null)
+  }
+  const undo = () =>
+    setChanges((all) => {
+      const { [approval.id]: _gone, ...rest } = all
+      return rest
+    })
   // A question of the service's own (Google's): its words and its choices, in place of yes and no.
   const asks = approval.asks
   const plain = card.kind === 'call' && !card.lines.length && !card.mails?.length
@@ -278,10 +373,35 @@ export function Approvals({ bot, thread, connected, keyboard, onError }: { bot: 
         )}
         {!plain && (
           <View style={[styles.sheet, { backgroundColor: theme.card, borderColor: theme.border }]}>
-            <ActionView card={card} theme={theme} scale={scale} />
+            {shown.kind === 'mail' ? (
+              <MailView
+                card={shown}
+                theme={theme}
+                scale={scale}
+                action={
+                  !asks && (
+                    <Pressable accessibilityRole="button" accessibilityLabel="Edit the mail" accessibilityState={{ disabled: !ready }} disabled={!ready} hitSlop={8} onPress={edit} style={[styles.editButton, { borderColor: theme.border, backgroundColor: theme.raised, opacity: ready ? 1 : 0.35 }]}>
+                      <Glyph name="compose" size={13} color={theme.text} />
+                      <Text style={{ color: theme.text, fontSize: 13.5, fontWeight: '500' }}>Edit</Text>
+                    </Pressable>
+                  )
+                }
+              />
+            ) : (
+              <ActionView card={card} theme={theme} scale={scale} />
+            )}
           </View>
         )}
       </ScrollView>
+      {!!changed && (
+        <View style={styles.changed}>
+          <Glyph name="compose" size={13} color={theme.muted} />
+          <Text style={{ flex: 1, color: theme.muted, fontSize: 12.5 * scale }}>You changed this mail.</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Undo your changes" disabled={busy} hitSlop={8} onPress={undo}>
+            <Text style={{ color: theme.muted, fontSize: 12.5 * scale, fontWeight: '600', textDecorationLine: 'underline', opacity: busy ? 0.35 : 1 }}>Undo</Text>
+          </Pressable>
+        </View>
+      )}
       <Text style={{ color: theme.faint, fontSize: 12 * scale, lineHeight: 16 * scale }}>
         {card.why}
         {approval.from ? ` Asked from ${approval.from}.` : ''}
@@ -317,6 +437,21 @@ export function Approvals({ bot, thread, connected, keyboard, onError }: { bot: 
         {card.kind === 'mail' && <CardButton label="Save as draft" kind="plain" ready={ready} theme={theme} onPress={() => answer('draft')} />}
         <CardButton label={yesLabel(card)} kind="main" ready={ready} theme={theme} onPress={() => answer('allow')} />
       </View>
+      {card.kind === 'mail' && (
+        <Sheet title="Edit mail" visible={!!open} close={keep} cancel={() => setEditing(null)} ready={whole}>
+          {open && (
+            <MailEditor
+              card={card}
+              subject={open.subject}
+              body={open.body}
+              setSubject={(subject) => setEditing((e) => e && { ...e, subject })}
+              setBody={(body) => setEditing((e) => e && { ...e, body })}
+              theme={theme}
+              scale={scale}
+            />
+          )}
+        </Sheet>
+      )}
     </View>
   )
 }
@@ -430,6 +565,10 @@ const styles = StyleSheet.create({
   notes: { paddingHorizontal: 10, paddingVertical: 8, borderRadius: 8, overflow: 'hidden' },
   mailRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 10 },
   fields: { gap: 5, paddingHorizontal: 14, paddingVertical: 12 },
+  editButton: { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', height: 30, paddingHorizontal: 11, borderRadius: 15, borderWidth: StyleSheet.hairlineWidth },
+  changed: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 4 },
+  editRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 18, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth },
+  editText: { minHeight: 320, paddingHorizontal: 18, paddingTop: 14, textAlignVertical: 'top' },
   field: { flexDirection: 'row', gap: 12 },
   answer: { marginVertical: 4, borderWidth: StyleSheet.hairlineWidth, borderRadius: 16, overflow: 'hidden' },
   answerHead: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 12, paddingRight: 10, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },

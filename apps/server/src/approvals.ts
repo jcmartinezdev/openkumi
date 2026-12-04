@@ -277,12 +277,23 @@ const said = (approval: Approval, answer: ApprovalAnswer, what: string, outcome:
   card,
 })
 
-/** What the bot is told of the owner's answer. */
-function told(answer: ApprovalAnswer, what: string, outcome: string): string {
+/** As much of a mail the owner changed as the bot is told of. */
+const CHANGED_TEXT = 8000
+
+/**
+ * What the bot is told of the owner's answer. `changed` is the mail as the owner left it on its
+ * card, when they changed it: what went, or was kept, is then theirs, and the bot is told it word
+ * for word, so it knows what was said and sees how they wanted it put.
+ */
+function told(answer: ApprovalAnswer, what: string, outcome: string, changed?: ApprovalCard): string {
+  const theirs =
+    changed?.kind === 'mail'
+      ? `\n[The user changed the mail on its card before answering. This is the mail as they left it, not as you wrote it:\nSubject: ${changed.subject}\n\n${changed.body.length > CHANGED_TEXT ? `${changed.body.slice(0, CHANGED_TEXT)}…` : changed.body}]`
+      : ''
   if (answer === 'declined') return `[The user said no to what you asked to do: ${what}. Nothing was done. Do not do it another way.]`
-  if (answer === 'drafted') return `[The user did not have the mail sent: ${what}. ${outcome}]`
-  if (answer === 'failed') return `[The user said yes to what you asked to do: ${what}. But it could not be done: ${outcome}]`
-  return `[The user said yes to what you asked to do: ${what}. It was done: ${outcome}]`
+  if (answer === 'drafted') return `[The user did not have the mail sent: ${what}. ${outcome}]${theirs}`
+  if (answer === 'failed') return `[The user said yes to what you asked to do: ${what}. But it could not be done: ${outcome}]${theirs}`
+  return `[The user said yes to what you asked to do: ${what}. It was done: ${outcome}]${theirs}`
 }
 
 /** The tools of a bot's superpowers as the bot has them now, to find the one an approval was for: one whose calls are actions, or any. */
@@ -352,13 +363,20 @@ export async function answer(threadId: string, id: string, given: { answer?: unk
         if (strictest(plan.actions.map((action) => allowanceOf(bot.id, approval.power, action))) === 'never') throw new Error(`You no longer let ${bot.name} do this, in ${approval.powerName}.`)
         if (given.edit && typeof given.edit === 'object' && plan.edited) {
           const edit = given.edit as { subject?: unknown; body?: unknown }
-          if (typeof edit.body === 'string' && !edit.body.trim()) throw new Error('The mail you changed has no text.')
-          const args = plan.edited({ ...(typeof edit.subject === 'string' ? { subject: edit.subject } : {}), ...(typeof edit.body === 'string' ? { body: edit.body } : {}) })
-          // Only a text the owner wrote is theirs: changing the subject alone leaves the bot's text, with its line at the end.
-          if (typeof edit.body === 'string') editedByOwner.add(args)
-          plan = await tool.plan(args, ctx)
-          card = { ...(await plan.card()), why: approval.card.why } as ApprovalCard
-          edited = true
+          // What comes back as the card showed it is left as the bot gave it (an app sends both once its editor is open).
+          const shown = approval.card.kind === 'mail' ? approval.card : undefined
+          const subject = typeof edit.subject === 'string' && edit.subject !== shown?.subject ? edit.subject : undefined
+          const body = typeof edit.body === 'string' && edit.body !== shown?.body ? edit.body : undefined
+          if (body !== undefined && !body.trim()) throw new Error('The mail you changed has no text.')
+          if (subject !== undefined || body !== undefined) {
+            const args = plan.edited({ ...(subject !== undefined ? { subject } : {}), ...(body !== undefined ? { body } : {}) })
+            // Only a text the owner wrote is theirs: changing the subject alone leaves the bot's text, with its line at the end.
+            if (body !== undefined) editedByOwner.add(args)
+            plan = await tool.plan(args, ctx)
+            const changed = await plan.card()
+            // Changed only in spaces the mail loses anyway, it is still the bot's mail, not one the owner changed.
+            if (fingerprint(plan.key, changed) !== approval.key) (card = { ...changed, why: approval.card.why } as ApprovalCard), (edited = true)
+          }
         }
         what = plan.what
         if (JSON.stringify(powerSettings(bot.id, approval.power)) !== settings) throw new Error(`You changed ${approval.powerName}’s settings while this was being done. ${bot.name} can ask again.`)
@@ -381,7 +399,7 @@ export async function answer(threadId: string, id: string, given: { answer?: unk
   track('approval answered', { superpower: approval.power, answer })
   agent.postMessage(
     agent.conversation(bot.id).id,
-    { source: 'user', text: told(answer, what, outcome), approval: { ...said(approval, answer, what, outcome, card), ...(edited ? { edited: true as const } : {}) } },
+    { source: 'user', text: told(answer, what, outcome, edited ? card : undefined), approval:{ ...said(approval, answer, what, outcome, card), ...(edited ? { edited: true as const } : {}) } },
     { always: true },
   )
   return { answer, outcome }
