@@ -12,20 +12,20 @@ import { MAX, addFiles, ready, removeFile, sent, usePending } from '@openkumi/cl
 import { clearFlag, markRead, unread } from '@openkumi/client/attention'
 import { askedIn, openQuestions } from '@openkumi/client/questions'
 import { canReact, reactionsOf, reactionsOn } from '@openkumi/client/reactions'
-import { openApprovals } from '@openkumi/client/approvals'
+import { openApprovals, usePowerIcon } from '@openkumi/client/approvals'
 import { moment, runBrief } from '@openkumi/client/automations'
 import { useDictation } from '@openkumi/client/dictation'
 import { type Ask, type CardState, ASK_CARD, CARD_WORDS, askState, asksIn, cardTime, cardWhat, hasWork, mayBeAnswering, receivedState, sentState } from '@openkumi/client/asks'
 import { bothEnds, canTakeBack, fromWhom, letGo, sendNow, takeBack, useAnswering, useWaiting, waitingText, workOf } from '@openkumi/client/queue'
 import { callLength, useCalling } from '@openkumi/client/calls'
-import { type Report, parseReport, reportWord } from '@openkumi/client/reports'
+import { type Report, type ReportTile, clockFace, parseReport, reportLine, reportPreview, reportState, reportTile, reportTrouble } from '@openkumi/client/reports'
 import { type SecretAsk, answerSecret, declineSecret, isSecretAsk, secretAsk } from '@openkumi/client/secrets'
 import { describe } from '@openkumi/client/steps'
 import { useSync } from '@openkumi/client/sync'
 import { api, loadOlder, loadThread, mainThread, openThread, useStore } from '@openkumi/client/store'
 import { type Spawned, outcomesIn, spawnedBy, trayOf, waitingFor } from '@openkumi/client/subagents'
 import { SentFiles, Tray, chooseFiles } from '../../src/Attachments'
-import { Glyph } from '../../src/icons'
+import { Glyph, PathGlyph, SuperpowerIcon } from '../../src/icons'
 import { FileLinks, Markdown, copy } from '../../src/Markdown'
 import { BrowserPip } from '../../src/BrowserPip'
 import { useCallBarRoom } from '../../src/CallBar'
@@ -188,41 +188,88 @@ const BotName = createContext('the bot')
 /** Opens a subagent's or a run's thread from its report. */
 const OpenRun = createContext<(id: string) => void>(() => {})
 
+/** What a report's card shows on its left: the app that started it, a page, the clock as it goes by, or a subagent's mark. */
+function ReportTileMark({ tile, trouble, paused, theme }: { tile: ReportTile; trouble: boolean; paused: boolean; theme: Theme }) {
+  const icon = usePowerIcon(tile.kind === 'app' ? tile.power || undefined : undefined)
+  const plain = (child: React.ReactNode) => <View style={[styles.rcTile, { borderColor: theme.border, backgroundColor: theme.bubble }]}>{child}</View>
+  return (
+    <View>
+      {tile.kind === 'app' ? (
+        <SuperpowerIcon power={{ icon, name: tile.name }} size={RC_TILE} />
+      ) : tile.kind === 'day' ? (
+        <View style={[styles.rcTile, styles.rcDay, { borderColor: theme.border, backgroundColor: theme.card }]}>
+          <Text style={[styles.rcMonth, { color: theme.err }]}>{tile.month}</Text>
+          <Text style={[styles.rcDate, { color: theme.text }]}>{tile.day}</Text>
+        </View>
+      ) : tile.kind === 'face' ? (
+        plain(<PathGlyph d={clockFace(tile.time)} size={19} color={theme.muted} />)
+      ) : (
+        plain(<Glyph name={tile.kind === 'page' ? 'globe' : tile.kind === 'loop' ? 'reload' : tile.kind === 'subagent' ? 'agents' : 'clock'} size={18} color={theme.muted} />)
+      )}
+      {trouble && (
+        <View style={[styles.rcBadge, { backgroundColor: theme.err, borderColor: theme.card }]}>
+          <Glyph name={paused ? 'pause' : 'x'} size={10} color="#ffffff" weight={3} />
+        </View>
+      )}
+    </View>
+  )
+}
+
+/** How big a report's tile is. */
+const RC_TILE = 38
+
 /**
  * What a subagent or a run of an automation came to. It arrives from outside the bot's turn, so it
- * sits in a card like a message, not in a line like the bot's steps; its report unfolds in the card,
- * and the bot's reply after it is what the owner reads. One that failed, or a watch that was paused,
- * starts unfolded. A paused watch ran nothing, so it has nothing to open.
+ * sits in a card like a notification: what started it (the app it watches or that calls it, a web
+ * page, the clock), its name, when, and the report's first lines; the arrow opens the run, and a
+ * tap anywhere else unfolds the report. The bot's reply after it is what the owner reads. One that
+ * failed, or a watch that was paused, starts unfolded. A paused watch ran nothing, so it has no
+ * run to open, only its settings.
  */
 function ReportCard({ row, theme, scale }: { row: Row & { kind: 'report' }; theme: Theme; scale: number }) {
   const open = useContext(OpenRun)
-  const { kind, name, run, status, body } = row.report
-  const trouble = status === 'failed' || status === 'paused'
+  const router = useRouter()
+  const { report, at } = row
+  const { kind, name, run, status, body } = report
+  const automation = useStore((s) => (report.automation ? s.automations.find((a) => a.id === report.automation) : undefined))
+  const zone = useStore((s) => s.about.timeZone)
+  const trouble = reportTrouble(status)
   const [shown, setShown] = useState(trouble)
   const folds = !!body.trim()
-  // What became of it and the fold, joined by spaces that do not break, so they wrap as one when the name is long.
-  const nb = (text: string) => text.replace(/ /g, '\u00a0')
+  const state = reportState(status)
+  const preview = reportPreview(body)
+  const what = kind === 'subagent' ? 'subagent' : 'run'
   return (
-    <View style={[styles.report, { borderColor: theme.border }]}>
-      <View style={styles.reportHead}>
-        <Pressable accessibilityRole="button" accessibilityState={folds ? { expanded: shown } : undefined} disabled={!folds} style={styles.reportFold} onPress={() => setShown(!shown)}>
-          <View style={styles.reportKind}>
-            <Glyph name={kind === 'subagent' ? 'agents' : 'clock'} size={12} color={theme.faint} />
-            <Text style={[styles.eyebrow, { color: theme.faint }]} numberOfLines={1}>{kind === 'subagent' ? 'Subagent' : 'Automation'} · {moment(row.at).replace(/^today /, '')}</Text>
+    <View style={[styles.reportCard, { borderColor: theme.border, backgroundColor: theme.card }]}>
+      <View style={styles.rcRow}>
+        <Pressable accessibilityRole="button" accessibilityState={folds ? { expanded: shown } : undefined} disabled={!folds} style={styles.rcFold} onPress={() => setShown(!shown)}>
+          <ReportTileMark tile={reportTile(report, automation)} trouble={trouble} paused={status === 'paused'} theme={theme} />
+          <View style={styles.rcMain}>
+            <View style={styles.rcTop}>
+              <Text style={{ flexShrink: 1, color: theme.text, fontSize: 15 * scale, lineHeight: 20 * scale, fontWeight: '600' }} numberOfLines={1}>{name}</Text>
+              {!!state && <Text style={{ color: trouble ? theme.err : theme.muted, fontSize: 13 * scale, fontWeight: '500' }}>{state}</Text>}
+            </View>
+            <Text style={{ color: theme.faint, fontSize: 12.5 * scale, lineHeight: 17 * scale }} numberOfLines={1}>{reportLine(report, automation, at, zone)}</Text>
+            {!!preview && !shown && <Text style={{ marginTop: 2, color: theme.muted, fontSize: 14 * scale, lineHeight: 19 * scale }} numberOfLines={2}>{preview}</Text>}
           </View>
-          <Text style={{ color: theme.text, fontSize: 15 * scale, lineHeight: 21 * scale }}>
-            “{name}” <Text style={{ color: trouble ? theme.err : theme.muted }}>{nb(reportWord(status))}</Text>
-            {folds && <Text style={{ color: theme.faint }}>{nb(` ${shown ? '⌃' : '⌄'}`)}</Text>}
-          </Text>
         </Pressable>
         {!!run && (
-          <Pressable accessibilityRole="link" accessibilityLabel={kind === 'subagent' ? 'Open the subagent' : 'Open the run'} hitSlop={8} style={styles.reportOpen} onPress={() => open(run)}>
-            <Text style={{ color: theme.muted, fontSize: 13.5 }}>Open</Text>
-            <Glyph name="chevron" size={13} color={theme.text} weight={2.2} />
+          <Pressable accessibilityRole="link" accessibilityLabel={`Open the ${what}`} hitSlop={8} style={styles.rcGo} onPress={() => open(run)}>
+            <Glyph name="arrow" size={17} color={theme.faint} />
           </Pressable>
         )}
       </View>
-      {shown && folds && <View style={[styles.reportBody, { borderTopColor: theme.border }]}><Markdown text={body} /></View>}
+      {shown && folds && (
+        <View style={styles.rcBody}>
+          <Markdown text={body} />
+          {!run && !!report.automation && (
+            <Pressable accessibilityRole="link" hitSlop={8} style={styles.rcSettings} onPress={() => router.push({ pathname: '/automations/[id]', params: { id: report.automation! } })}>
+              <Text style={{ color: theme.muted, fontSize: 13.5 * scale }}>Automation settings</Text>
+              <Glyph name="chevron" size={12} color={theme.muted} weight={2.2} />
+            </Pressable>
+          )}
+        </View>
+      )}
     </View>
   )
 }
@@ -1149,6 +1196,20 @@ const styles = StyleSheet.create({
   reportKind: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   reportOpen: { flexDirection: 'row', alignItems: 'center', gap: 1 },
   reportBody: { marginTop: 10, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth },
+  // What a subagent or a run of an automation reports: a card like a notification (ReportCard).
+  reportCard: { marginTop: 12, marginBottom: 6, borderWidth: StyleSheet.hairlineWidth, borderRadius: 16 },
+  rcRow: { flexDirection: 'row', alignItems: 'center', paddingRight: 10 },
+  rcFold: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 12, paddingVertical: 11 },
+  rcMain: { flex: 1, minWidth: 0 },
+  rcTop: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
+  rcGo: { paddingLeft: 8, paddingVertical: 6 },
+  rcTile: { width: RC_TILE, height: RC_TILE, borderRadius: RC_TILE * 0.26, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
+  rcDay: { justifyContent: 'flex-start', paddingTop: 4 },
+  rcMonth: { fontSize: 9, lineHeight: 11, fontWeight: '700', letterSpacing: 0.5, textTransform: 'uppercase' },
+  rcDate: { fontSize: 16, lineHeight: 19, fontWeight: '600' },
+  rcBadge: { position: 'absolute', right: -5, bottom: -5, width: 19, height: 19, borderRadius: 10, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+  rcBody: { paddingHorizontal: 14, paddingBottom: 12 },
+  rcSettings: { flexDirection: 'row', alignItems: 'center', gap: 2, alignSelf: 'flex-start', marginTop: 8 },
   callLines: { gap: 10 },
   secret: { gap: 6 },
   secretInput: { height: 44, marginTop: 4, paddingHorizontal: 12, borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, fontSize: 16 },

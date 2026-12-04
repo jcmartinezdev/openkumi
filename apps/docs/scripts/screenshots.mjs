@@ -608,7 +608,7 @@ const SCENES = [
     // One answer picked already, as someone part way through.
     await click(win.locator('.questions button', { hasText: 'Tuesday morning' }).first())
     await shoot('question', { el: '.questions', also: ['.composer'], pad: 16 })
-    const report = win.locator('.report-title', { hasText: 'Morning briefing' }).last().locator('xpath=ancestor::div[contains(concat(" ", @class, " "), " msg ")][1]')
+    const report = win.locator('.msg.report-card', { hasText: 'Morning briefing' }).last()
     // Framed close under the bot's message, as the question card over the message box comes right after it.
     const told = win.locator('.msg.assistant', { hasText: 'Your morning briefing' }).last()
     await sized(SIZE.width, 1000, async () => {

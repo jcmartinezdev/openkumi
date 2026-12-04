@@ -1918,7 +1918,10 @@ test('a bot has one conversation: starting fresh sets it aside, and earlier ones
   await win.getByRole('button', { name: 'Back to the conversation' }).click()
   await until(async () => (await here()) === `#/${solo.id}`, 10_000)
   // Its report arrives in the conversation when it is done.
-  await win.locator('.msg.report', { hasText: '“Scout” completed' }).waitFor({ timeout: 20_000 })
+  const scout = win.locator('.msg.report-card', { hasText: 'Scout' })
+  await scout.waitFor({ timeout: 20_000 })
+  assert.match(await scout.locator('.rc-line').innerText(), /^Subagent · \d\d:\d\d$/)
+  assert.equal(await scout.locator('.rc-tile.subagent').count(), 1)
 
   await app.close()
   await until(async () => !(await up(LOCAL_PORT)), 15_000)
@@ -2645,10 +2648,17 @@ test('automations: made on their page, listed under their bot, run, and each run
 
   // What came of it reached Helper's conversation, where it opens the run.
   await win.locator('.sidebar .row.bot', { hasText: 'Helper' }).click()
-  const report = win.locator('.msg.report', { hasText: '“Morning brief” ran' })
+  const report = win.locator('.msg.report-card', { hasText: 'Morning brief' })
   await report.waitFor({ timeout: 20_000 })
+  // A card like a notification: a clock face for one that runs at a time of day, what starts it, and the report's first line until it is unfolded.
+  assert.equal(await report.locator('.rc-tile.face').count(), 1)
+  assert.match(await report.locator('.rc-line').innerText(), /^Mon, Wed, Fri at 07:30( · \d\d:\d\d)?$/)
+  assert.match(await report.locator('.rc-preview').innerText(), /Say good morning/)
+  await report.locator('.rc-fold').click()
+  await report.locator('.rc-body', { hasText: 'Say good morning' }).waitFor()
+  assert.equal(await report.locator('.rc-preview').count(), 0)
   await shot('automation-report')
-  await report.getByRole('button', { name: 'Open' }).click()
+  await report.getByRole('button', { name: 'Open the run' }).click()
   await win.locator('.msg.task', { hasText: 'Say good morning' }).waitFor()
 
   // Renaming it keeps its next run; switching it off from the list pauses it.
