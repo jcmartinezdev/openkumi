@@ -4,12 +4,13 @@
 import { useEffect, useState } from 'react'
 import { ActionSheetIOS, ActivityIndicator, Alert, Pressable, StyleSheet, Text } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import type { Bot } from '@openkumi/shared'
+import type { Bot, ProactivePace } from '@openkumi/shared'
 import { windowCount } from '@openkumi/client/browser'
 import { useVoiceChoices } from '@openkumi/client/calls'
 import { useBotId } from '@openkumi/client/bots'
 import { api, useFiles, useStore, useSuperpowers } from '@openkumi/client/store'
-import { triggerLabel } from '@openkumi/client/automations'
+import { moment, triggerLabel } from '@openkumi/client/automations'
+import { ABOUT_AUTOMATIC, PROACTIVE, aboutProactive, hasProactive, lookNow, lookWords, paceOptions, reviewed, standing, stopFollowing, thingWords, useProactive } from '@openkumi/client/proactive'
 import { inShort, summarize } from '@openkumi/client/workspace'
 import { NEW_LOGIN, NEW_SECRET, howLogins, loginsOf, plainSecretsOf, siteName, useSecrets } from '@openkumi/client/secrets'
 import { ProviderIcon, SuperpowerIcon } from '../../../src/icons'
@@ -46,6 +47,8 @@ export default function BotSettings() {
   const calls = useStore((s) => s.calls)
   const voices = useVoiceChoices(stored?.voice ?? '')
   const channels = useChannels()
+  const proactive = useProactive(botId).data
+  const [looking, setLooking] = useState(false)
   const people = usePeople()
   const me = useMe()
   /** What was just changed, shown at once instead of when the server has said so. */
@@ -132,6 +135,69 @@ export default function BotSettings() {
       <Section title="Rules from you" footer={`${bot.name} follows these and cannot change them. Its own instructions, which it writes and updates itself, are in its workspace.`}>
         <Field label="Rules" multiline value={bot.rules} placeholder="For example: never send an email without asking me first." onCommit={(rules) => save({ rules })} />
       </Section>
+
+      {/* A server from before proactive updates says nothing of them. */}
+      {hasProactive(bot) && (
+        <>
+          <Section title={PROACTIVE} footer={[aboutProactive(bot.name), proactive && standing({ ...proactive, on: bot.proactive.on }, bot.name)].filter(Boolean).join('\n\n')}>
+            <SwitchRow label="Send proactive updates" value={bot.proactive.on} onChange={(on) => save({ proactive: { ...bot.proactive, on } })} />
+            {bot.proactive.on && (
+              <Row
+                label="How often"
+                value={paceOptions(bot.proactive.pace === 'auto' ? proactive?.current : undefined).find(([pace]) => pace === bot.proactive.pace)?.[1]}
+                opens
+                onPress={() => {
+                  const options = paceOptions(proactive?.current)
+                  ActionSheetIOS.showActionSheetWithOptions({ title: 'How often it looks', message: ABOUT_AUTOMATIC(bot.name), options: [...options.map(([, label]) => label), 'Cancel'], cancelButtonIndex: options.length }, (choice) => {
+                    if (choice < options.length) save({ proactive: { ...bot.proactive, pace: options[choice][0] as ProactivePace } })
+                  })
+                }}
+              />
+            )}
+            {bot.proactive.on && (
+              <Row
+                label={looking ? 'Looking…' : 'Look now'}
+                tone="action"
+                disabled={looking || !!proactive?.trouble}
+                onPress={() => {
+                  setLooking(true)
+                  lookNow(bot.id).catch((e) => Alert.alert('Not looked', (e as Error).message)).finally(() => setLooking(false))
+                }}
+              />
+            )}
+          </Section>
+          {bot.proactive.on && proactive && (
+            <Section title="Keeping an eye on" footer={[`What ${bot.name} has noted to come back to. Remove anything you do not want raised.`, reviewed(proactive)].filter(Boolean).join('\n\n')}>
+              {proactive.things.map((thing) => {
+                const words = thingWords(thing)
+                return (
+                  <Row
+                    key={thing.id}
+                    label={thing.title}
+                    detail={[words.due, words.rest].filter(Boolean).join(' · ')}
+                    trailing={<Text style={{ color: theme.err, fontSize: 15 }}>Remove</Text>}
+                    onPress={() =>
+                      Alert.alert(`Stop following “${thing.title}”?`, `${bot.name} will not raise it again.`, [
+                        { text: 'Cancel', style: 'cancel' },
+                        { text: 'Stop following', style: 'destructive', onPress: () => void stopFollowing(bot.id, thing.id).catch((e) => Alert.alert('Not stopped', (e as Error).message)) },
+                      ])
+                    }
+                  />
+                )
+              })}
+              {!proactive.things.length && <Row label="Nothing yet" />}
+            </Section>
+          )}
+          {bot.proactive.on && !!proactive?.looks.length && (
+            <Section title="Recent looks">
+              {proactive.looks.slice(0, 5).map((look) => {
+                const words = lookWords(look)
+                return <Row key={look.id} label={words.line} detail={[moment(look.at), words.sub].filter(Boolean).join(' · ')} />
+              })}
+            </Section>
+          )}
+        </>
+      )}
 
       <Section title="Workspace" inset={ICON_INSET} footer={`${bot.name} keeps these itself.`}>
         <Row icon="folder" label="Explore workspace" detail={entries ? inShort(summarize(entries)) : undefined} opens onPress={() => router.push({ pathname: '/workspace/[botId]', params: { botId: bot.id } })} />

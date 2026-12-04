@@ -5,13 +5,14 @@ import { ActionSheetIOS, ActivityIndicator, Alert, AppState, Keyboard, KeyboardA
 import { LegendList, type LegendListRef } from '@legendapp/list/react-native'
 import { Stack, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import type { Attachment, Bot, BotRef, CallLine, Item, OwnWords, Said, Thread } from '@openkumi/shared'
+import type { Attachment, Bot, BotRef, CallLine, Item, OwnWords, ProactiveMark, Said, Thread } from '@openkumi/shared'
 import { useBotId } from '@openkumi/client/bots'
 import { note } from '@openkumi/client/telemetry'
 import { MAX, addFiles, ready, removeFile, sent, usePending } from '@openkumi/client/attachments'
 import { clearFlag, markRead, unread } from '@openkumi/client/attention'
 import { askedIn, openQuestions } from '@openkumi/client/questions'
 import { canReact, reactionsOf, reactionsOn } from '@openkumi/client/reactions'
+import { PROACTIVE_UPDATE, goesBackTo, stopFollowing, writtenAt } from '@openkumi/client/proactive'
 import { openApprovals, usePowerIcon } from '@openkumi/client/approvals'
 import { moment, runBrief } from '@openkumi/client/automations'
 import { useDictation } from '@openkumi/client/dictation'
@@ -40,7 +41,7 @@ import { useTextScale } from '../../src/prefs'
 import { ScreenTitle } from '../../src/ScreenTitle'
 import { PILL_ROOM, SyncNote } from '../../src/SyncNote'
 import { type Theme, useTheme } from '../../src/theme'
-import { Bobbing, BotHead, Mascot } from '../../src/Mascot'
+import { Bobbing, BotHead, FaceHead, Mascot } from '../../src/Mascot'
 import { InTray, SubagentLine, SubagentTray } from '../../src/Subagents'
 
 /** Whether this screen is the one in front, in an app that is open: what is on it is then being looked at. */
@@ -57,7 +58,7 @@ function useInFront(): boolean {
 /** What one line of the chat shows. Tool results and the bot's private reasoning are left out on a phone. */
 type Row =
   /** `id` is the message's, and `reaction` the emoji on it: the owner's on a reply of the bot's, the bot's on what the owner said. */
-  | { key: string; kind: 'user' | 'bot' | 'notice'; text: string; error?: boolean; attachments?: Attachment[]; threadId?: string; onCall?: boolean; id?: number; reaction?: string }
+  | { key: string; kind: 'user' | 'bot' | 'notice'; text: string; error?: boolean; attachments?: Attachment[]; threadId?: string; onCall?: boolean; id?: number; reaction?: string; /** A reply the bot wrote unasked: what stands over it, and the message it goes back to. */ proactive?: ProactiveMark; back?: { text: string; itemId: number } | null }
   /** What the bot did between two messages, folded into one line, and the subagents it started then. */
   | { key: string; kind: 'steps'; steps: string[]; spawned: Spawned[] }
   | { key: string; kind: 'page'; title: string; html: string; height: number }
@@ -108,6 +109,8 @@ function rows(items: Item[], running: boolean): Row[] {
   }
   // What stands on each message: the owner's emoji on the bot's replies, the bot's on what the owner said.
   const reactions = reactionsOf(items)
+  // When each message was written: a proactive update says which day it goes back to.
+  const written = writtenAt(items)
   const out: Row[] = []
   const step = (key: string, text: string, spawned?: Spawned | null) => {
     const last = out.at(-1)
@@ -134,7 +137,7 @@ function rows(items: Item[], running: boolean): Row[] {
     else if (d.type === 'message') {
       const on = reactionsOn(reactions, item.id)
       out.push(
-        d.role === 'assistant' ? { key, kind: 'bot', text: d.text, id: item.id, reaction: on.user }
+        d.role === 'assistant' ? { key, kind: 'bot', text: d.text, id: item.id, reaction: on.user, ...(d.proactive ? { proactive: d.proactive, back: goesBackTo(d.proactive, written) } : {}) }
         : d.source === 'user' ? { key, kind: 'user', text: d.text, attachments: d.attachments, threadId: item.threadId, onCall: d.via === 'call', id: item.id, reaction: on.bot }
         : { key, kind: 'notice', text: (d.source === 'trigger' && channelBrief(d.text)) || `${FROM[d.source as keyof typeof FROM]}: ${d.source === 'trigger' ? brief(d.text) : d.text}` },
       )
@@ -184,6 +187,10 @@ function TurnSubagents({ spawned, theme }: { spawned: Spawned[]; theme: Theme })
 
 /** What the bot of the conversation is called, for the lines that name it. */
 const BotName = createContext('the bot')
+/** The bot whose conversation this is, for what shows its face. */
+const Whose = createContext<Bot | undefined>(undefined)
+/** Brings a message of this conversation into view, by its id: what a proactive update goes back to. */
+const GoTo = createContext<(itemId: number) => void>(() => {})
 
 /** Opens a subagent's or a run's thread from its report. */
 const OpenRun = createContext<(id: string) => void>(() => {})
@@ -465,6 +472,59 @@ function SecretCard({ row, theme, scale }: { row: Row & { kind: 'secret' }; them
       </View>
       {!!error && <Text style={{ color: theme.err, fontSize: 13 }}>{error}</Text>}
     </View>
+  )
+}
+
+/** The line over a proactive update: whose it is, that nobody asked for it, and the day of the message it goes back to, which pressing it shows. */
+function ProactiveLine({ row, theme }: { row: Row & { kind: 'bot' }; theme: Theme }) {
+  const bot = useContext(Whose)
+  const goTo = useContext(GoTo)
+  const dot = <Text style={{ color: theme.faint, fontSize: 12 }}>·</Text>
+  return (
+    <View style={styles.proactiveLine}>
+      <FaceHead bot={bot} size={20} />
+      <Text style={{ color: theme.muted, fontSize: 12, fontWeight: '600' }}>{PROACTIVE_UPDATE}</Text>
+      {row.back && (
+        <>
+          {dot}
+          <Pressable accessibilityRole="link" accessibilityHint="Shows the message it goes back to" hitSlop={8} onPress={() => goTo(row.back!.itemId)}>
+            <Text style={{ color: theme.faint, fontSize: 12, textDecorationLine: 'underline' }}>{row.back.text}</Text>
+          </Pressable>
+        </>
+      )}
+      {row.proactive?.searched && <>{dot}<Text style={{ color: theme.faint, fontSize: 12 }}>looked it up</Text></>}
+    </View>
+  )
+}
+
+/** Under a proactive update that looked something up: the pages it names, each opened in the browser. */
+function Sources({ sources, theme }: { sources: NonNullable<ProactiveMark['sources']>; theme: Theme }) {
+  return (
+    <View style={styles.sources}>
+      {sources.map((source) => (
+        <Pressable key={source.url} accessibilityRole="link" style={[styles.source, { borderColor: theme.border }]} onPress={() => void Linking.openURL(source.url).catch(() => {})}>
+          <Glyph name="globe" size={12} color={theme.muted} weight={1.8} />
+          <Text style={{ color: theme.muted, fontSize: 12 }} numberOfLines={1}>{source.title}</Text>
+        </Pressable>
+      ))}
+    </View>
+  )
+}
+
+/** Under a proactive update: has the bot stop following what it is about, so it is not raised again. */
+function StopFollowing({ mark, theme }: { mark: ProactiveMark; theme: Theme }) {
+  const bot = useContext(Whose)
+  const [busy, setBusy] = useState(false)
+  if (!mark.thing || !bot) return null
+  if (mark.stopped) return <Text style={{ color: theme.faint, fontSize: 13 }}>No longer following</Text>
+  const stop = () => {
+    setBusy(true)
+    stopFollowing(bot.id, mark.thing!).catch((e) => Alert.alert('Not stopped', (e as Error).message)).finally(() => setBusy(false))
+  }
+  return (
+    <Pressable accessibilityRole="button" accessibilityHint="It will not raise this again" disabled={busy} hitSlop={10} style={styles.copy} onPress={stop}>
+      <Text style={{ color: theme.faint, fontSize: 13 }}>Stop following</Text>
+    </Pressable>
   )
 }
 
@@ -796,8 +856,10 @@ const Line = memo(function Line({ row, theme, scale }: { row: Row; theme: Theme;
   if (row.kind === 'bot') {
     return (
       <View style={styles.bot}>
+        {row.proactive && <ProactiveLine row={row as Row & { kind: 'bot' }} theme={theme} />}
         <Markdown text={row.text} />
-        <ReplyFoot id={row.id!} reaction={row.reaction} theme={theme}><CopyReply text={row.text} theme={theme} /></ReplyFoot>
+        {!!row.proactive?.sources?.length && <Sources sources={row.proactive.sources} theme={theme} />}
+        <ReplyFoot id={row.id!} reaction={row.reaction} theme={theme} after={row.proactive?.thing ? <StopFollowing mark={row.proactive} theme={theme} /> : undefined}><CopyReply text={row.text} theme={theme} /></ReplyFoot>
       </View>
     )
   }
@@ -910,6 +972,20 @@ export default function Chat() {
     const wait = setTimeout(() => void list.current?.scrollToIndex({ index: at, animated: false, viewPosition: 0.3 }), 350)
     return () => clearTimeout(wait)
   }, [shown])
+
+  // A proactive update names the message it goes back to: that one is brought into view, fetched first when it is further back than what is held.
+  const held = useRef({ shown, older })
+  held.current = { shown, older }
+  const goTo = useMemo(
+    () => (itemId: number) => {
+      const at = held.current.shown.findIndex((row) => row.key === String(itemId))
+      if (at >= 0) return void list.current?.scrollToIndex({ index: at, animated: true, viewPosition: 0.3 })
+      if (!thread || !held.current.older) return
+      sought.current = String(itemId)
+      loadOlder(thread.id, itemId).catch((e) => setError(e.message))
+    },
+    [thread?.id],
+  )
 
   const otherEnd = useMemo(
     () => (row: Row & { kind: 'between' }) => {
@@ -1042,6 +1118,8 @@ export default function Chat() {
         <OpenRun.Provider value={openRun}>
         <InTray.Provider value={inTray}>
         <BotName.Provider value={bot?.name ?? 'the bot'}>
+        <Whose.Provider value={bot}>
+        <GoTo.Provider value={goTo}>
         <Reacting.Provider value={reacting}>
         <WordsSeen.Provider value={wordsSeen}>
         <LegendList
@@ -1080,6 +1158,8 @@ export default function Chat() {
         />
         </WordsSeen.Provider>
         </Reacting.Provider>
+        </GoTo.Provider>
+        </Whose.Provider>
         </BotName.Provider>
         </InTray.Provider>
         </OpenRun.Provider>
@@ -1191,6 +1271,9 @@ const styles = StyleSheet.create({
   bot: { marginVertical: 4 },
   shown: { alignSelf: 'flex-start', maxWidth: '86%', marginVertical: 4 },
   copy: { paddingVertical: 2 },
+  proactiveLine: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 6, marginBottom: 2 },
+  sources: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: -2, marginBottom: 8 },
+  source: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 26, paddingHorizontal: 9, borderRadius: 13, borderWidth: StyleSheet.hairlineWidth, maxWidth: '100%' },
   reacted: { marginBottom: 12 },
   step: { fontSize: 13.5, paddingVertical: 3 },
   inner: { marginLeft: 4, paddingLeft: 10, borderLeftWidth: StyleSheet.hairlineWidth },

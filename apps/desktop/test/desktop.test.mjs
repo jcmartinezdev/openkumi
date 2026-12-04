@@ -2567,6 +2567,95 @@ test('reactions: an emoji picked under a reply goes on it and comes off again, t
   await local('DELETE', `/api/bots/${reactor.id}`)
 })
 
+test('proactive updates: switched on in a bot’s settings, a look writes into its conversation under a line that says so, and what it follows is stopped from there', async () => {
+  fs.mkdirSync(`${tmp}/app`, { recursive: true })
+  fs.writeFileSync(`${tmp}/app/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local' }))
+  const win = await launch()
+  await showsBot(win, 'Kumi')
+  const local = (method, url, body) => ask(LOCAL_PORT, 'local-home', method, url, body)
+  const minder = await local('POST', '/api/bots', { name: 'Minder', provider: 'mock', webSearch: true })
+  await showsBot(win, 'Minder')
+  const shot = (name) => process.env.OPENKUMI_TEST_SHOTS && win.screenshot({ path: path.join(process.env.OPENKUMI_TEST_SHOTS, `${name}.png`), fullPage: true })
+  const send = async (text) => {
+    await win.locator('.composer textarea').fill(text)
+    await win.keyboard.press('Meta+Enter')
+  }
+  const items = async () => {
+    const thread = (await local('GET', '/api/state')).threads.find((t) => t.botId === minder.id && !t.parentId && !t.archivedAt)
+    return (await local('GET', `/api/threads/${thread.id}`)).items
+  }
+  const bot = async () => (await local('GET', '/api/state')).bots.find((b) => b.id === minder.id)
+
+  // The owner says something with a date in it; the scripted model is told what its next look finds.
+  await win.locator('.sidebar .row.bot', { hasText: 'Minder' }).click()
+  await win.locator('.empty h1', { hasText: 'Minder' }).waitFor()
+  await send('I will send the Acme invoice by Friday, promise')
+  await win.locator('.msg.assistant', { hasText: 'Echo: I will send the Acme invoice' }).waitFor({ timeout: 30_000 })
+  const promise = (await items()).find((i) => i.data.type === 'message' && i.data.role === 'user')
+  const found = { search: 'acme invoice', things: [{ title: 'Acme invoice', note: 'November retainer', due: '2099-01-05', because: [promise.id] }], say: { text: 'The Acme invoice is due soon. Did it go out, or shall I draft it?', because: [promise.id], thing: 'Acme invoice', sources: [{ title: 'acme.example', url: 'https://acme.example/invoices' }] } }
+  await send(`!proactive ${JSON.stringify(found)}`)
+  await win.locator('.msg.assistant', { hasText: 'Echo: !proactive' }).waitFor({ timeout: 30_000 })
+
+  // Any bot but the main assistant starts with them off: its settings show the switch, and nothing else of them.
+  await win.evaluate((id) => (location.hash = `/settings/bots/${id}/bot`), minder.id)
+  const section = win.locator('.set-section', { hasText: 'Proactive updates' })
+  const toggle = section.getByRole('switch', { name: 'Send proactive updates' })
+  await toggle.waitFor()
+  assert.equal(await toggle.isChecked(), false)
+  assert.equal(await section.locator('.set-row').count(), 1)
+  assert.equal(await section.getByRole('button', { name: 'Look now' }).count(), 0)
+  await toggle.click()
+  await section.locator('#bot-proactive-looks').waitFor()
+  await until(async () => (await bot()).proactive.on === true, 10_000)
+  assert.match(await section.locator('#bot-proactive').innerText(), /Minder has not looked yet · next look about (tomorrow )?\d\d:\d\d/)
+  assert.match(await section.locator('#bot-proactive-pace').innerText(), /Automatic starts at twice a day\.[\s\S]*The first weekly review is /)
+  assert.match(await section.locator('#bot-proactive-things').innerText(), /Nothing yet\./)
+  assert.deepEqual(await section.getByLabel('How often').locator('option').allInnerTexts(), ['Automatic · twice a day', 'Every other day', 'Once a day', 'Twice a day', '3 times a day', '4 times a day'])
+
+  // Look now: what it found is in the list of what it keeps an eye on, and among its looks.
+  await section.getByRole('button', { name: 'Look now' }).click()
+  const thing = section.locator('#bot-proactive-things .pu-list li')
+  await thing.waitFor({ timeout: 30_000 })
+  assert.match(await thing.innerText(), /^Acme invoice\s+Due 5 Jan 2099 · November retainer · looks again .* · from earlier today$/)
+  assert.match(await section.locator('#bot-proactive-looks .pu-list li').first().innerText(), /^Today \d\d:\d\d\s+Wrote: “The Acme invoice is due soon\. Did it go out, or shall I draft it\?”\s+Looked up 1 thing$/)
+  assert.match(await section.locator('#bot-proactive').innerText(), /Last looked today \d\d:\d\d · wrote to you · next look about /)
+  // Written while its conversation was not in front: the bot has something new.
+  await win.locator('.sidebar .row.bot', { hasText: 'Minder' }).locator('.dot.new').waitFor({ timeout: 10_000 })
+  await shot('proactive-settings')
+
+  // In the conversation it is the bot's message, under a line that says nobody asked, with the page it looked at.
+  await win.evaluate((id) => (location.hash = `/${id}`), minder.id)
+  const update = win.locator('.msg.assistant.proactive')
+  await update.waitFor({ timeout: 30_000 })
+  assert.match(await update.locator('.pu-line').innerText(), /Proactive update\s*·\s*from earlier today\s*·\s*looked it up\s*\d\d:\d\d$/)
+  assert.match(await update.locator('.md').innerText(), /^The Acme invoice is due soon\. Did it go out, or shall I draft it\?$/)
+  assert.equal(await update.locator('a.pu-source').getAttribute('href'), 'https://acme.example/invoices')
+  assert.equal((await update.locator('a.pu-source').innerText()).trim(), 'acme.example')
+  await shot('proactive-update')
+  // The day it goes back to shows the message it goes back to.
+  await update.getByRole('button', { name: 'from earlier today' }).click()
+  await win.locator(`.msg.user.found[data-item="${promise.id}"]`).waitFor({ timeout: 10_000 })
+
+  // Stop following this: the update says so from then on, and the list in the settings lets go of it.
+  await update.hover()
+  await update.getByRole('button', { name: 'Stop following this' }).click()
+  await update.locator('.pu-stopped', { hasText: 'No longer following this' }).waitFor({ timeout: 10_000 })
+  assert.equal((await items()).find((i) => i.data.proactive).data.proactive.stopped, true)
+  await shot('proactive-stopped')
+  await win.evaluate((id) => (location.hash = `/settings/bots/${id}/bot`), minder.id)
+  await section.locator('#bot-proactive-things .pu-none', { hasText: 'Nothing yet.' }).waitFor({ timeout: 10_000 })
+
+  // A pace of the owner's own is kept as chosen, and switching them off leaves only the switch.
+  await section.getByLabel('How often').selectOption({ label: 'Once a day' })
+  await until(async () => (await bot()).proactive.pace === 1, 10_000)
+  assert.equal(await section.getByLabel('How often').locator('option').first().innerText(), 'Automatic')
+  await toggle.click()
+  await until(async () => (await bot()).proactive.on === false, 10_000)
+  await section.locator('#bot-proactive-looks').waitFor({ state: 'detached' })
+
+  await local('DELETE', `/api/bots/${minder.id}`)
+})
+
 test('automations: made on their page, listed under their bot, run, and each run opened from the automation’s page', async () => {
   fs.writeFileSync(`${tmp}/app/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local' }))
   const win = await launch()

@@ -30,7 +30,7 @@ export default defineConfig({
         },
         {
           label: 'Setting up',
-          items: ['setup/providers', 'setup/bots', 'environments', 'channels', 'connections', 'superpowers', 'secrets', 'automations', 'webhooks', 'calls'],
+          items: ['setup/providers', 'setup/bots', 'environments', 'channels', 'connections', 'superpowers', 'secrets', 'automations', 'proactive-updates', 'webhooks', 'calls'],
         },
         {
           label: 'Everyday use',

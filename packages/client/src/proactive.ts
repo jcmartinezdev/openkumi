@@ -130,7 +130,8 @@ export function standing(state: ProactiveState, botName: string, now = Date.now(
   if (!state.on) return ''
   if (state.trouble) return state.trouble
   const last = state.lastLook ? `Last looked ${moment(state.lastLook.at, now)} · ${outcomeWords(state.lastLook)}` : `${botName} has not looked yet`
-  const next = state.nextLookAt ? ` · next look ${state.nextLookAt <= now ? 'in a moment' : `about ${moment(state.nextLookAt, now)}`}` : ''
+  // Later today is said by its time alone: "next look about 17:00".
+  const next = state.nextLookAt ? ` · next look ${state.nextLookAt <= now ? 'in a moment' : `about ${moment(state.nextLookAt, now).replace(/^today /, '')}`}` : ''
   return `${last}${next}`
 }
 

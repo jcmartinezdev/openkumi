@@ -690,12 +690,12 @@ const toReview = (row: db.LookRow): ProactiveReview => ({ at: row.at, total: row
 export function stateOf(bot: Bot, before?: number): ProactiveState {
   const now = Date.now()
   const on = !!bot.proactive?.on
-  const kept = db.getProactive<Standing>(bot.id)
   const state = standing(bot, now)
+  // Its looks are planned from when it is first asked about, or first comes round on the clock, whichever is sooner.
+  if (on && !db.getProactive(bot.id)) db.setProactive(bot.id, state)
   const things = db.thingsOf(bot.id)
   const rows = db.looksOf(bot.id, { before, limit: 21 })
   const timed = Math.min(...things.map((row) => keptOf(row).lookAt ?? Infinity))
-  // Until its first look is planned (within a minute of being switched on), the pace's next time stands in.
   const next = Math.max(inHours(Math.min(state.routineAt, timed)), state.notBefore)
   const [last] = before === undefined ? rows : db.looksOf(bot.id, { limit: 1 })
   const [reviewed] = db.looksOf(bot.id, { review: true, limit: 1 })
@@ -707,7 +707,7 @@ export function stateOf(bot: Bot, before?: number): ProactiveState {
     lastLook: last ? toLook(last) : null,
     nextLookAt: on ? next : null,
     review: reviewed ? toReview(reviewed) : null,
-    nextReviewAt: on && kept ? state.reviewedAt + WEEK : null,
+    nextReviewAt: on ? state.reviewedAt + WEEK : null,
     things: things.map(toThing).sort((a, b) => (a.lookAt ?? Infinity) - (b.lookAt ?? Infinity) || a.createdAt - b.createdAt),
     looks: rows.slice(0, 20).map(toLook),
     more: rows.length > 20,

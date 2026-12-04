@@ -507,7 +507,7 @@ details[open] > summary.report-title > .ic { transform: rotate(90deg); }
 button.pu-back { display: inline; height: auto; padding: 0; border: none; border-radius: 3px; font: inherit; font-weight: 400; color: inherit; text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
 button.pu-back:hover:not(:disabled) { background: none; color: var(--text); text-decoration-color: currentColor; }
 .pu-time { margin-left: auto; font-variant-numeric: tabular-nums; }
-.pu-sources { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 0; }
+.pu-sources { display: flex; flex-wrap: wrap; gap: 6px; }
 .msg.proactive .md > :last-child { margin-bottom: 8px; }
 a.pu-source { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border: 1px solid var(--border); border-radius: 99px; font-size: 12px; color: var(--muted); text-decoration: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 a.pu-source:hover { color: var(--text); border-color: var(--border-strong); }
