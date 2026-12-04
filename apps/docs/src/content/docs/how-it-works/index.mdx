@@ -16,7 +16,7 @@ There is no OpenKumi service in the cloud.
 
 | Part | What it does | Where it runs | In the code |
 | --- | --- | --- | --- |
-| **The server** | runs the bots: their queues, turns, tools, browsers, automations, webhooks and calls. Serves an API and a stream of events; has no pages. One for each person with bots on the computer. | the computer that runs your bots: inside the desktop app as a process of its own, or installed alone | `apps/server` (Node, run straight from TypeScript) |
+| **The server** | runs the bots: their queues, turns, tools, browsers, automations, webhooks and calls. Serves an API and a stream of events; has no pages. One for each person with bots on the computer; the [channels](/channels/) those people share are kept beside their folders, and each one's server reads and writes them. | the computer that runs your bots: inside the desktop app as a process of its own, or installed alone | `apps/server` (Node, run straight from TypeScript) |
 | **The desktop app** | the window you use. Starts the local server when the local environment is on; holds the list of environments and their keys. | Mac, Windows, Linux | `apps/desktop` (Electron) and `apps/web` (the interface, React) |
 | **The iPhone app** | chat, browsers, settings and automations, from anywhere | your phone | `apps/mobile` (Expo, React Native) |
 | **Engines** | Codex, Claude Code and Grok: run the model on your plan, one process for each turn of a bot | the computer that runs your bots, signed in as you | your own installed programs |

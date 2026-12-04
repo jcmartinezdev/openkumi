@@ -29,6 +29,8 @@ conversation what came of it.
 
 <Screenshot name="automations" alt="The Automations page: five automations from four bots, about 62 runs a week. Under Kumi, What's new in OpenKumi (when github.com changes, on Claude Haiku 5.5) and Sort new issues (when Linear calls); under Inbox, Morning briefing on weekdays at 07:30, done today; under Chef, Plan next week's dinners on Sundays at 17:00; under Travel, Check my flight every 2 hours between 08:00 and 22:00, only when there's news. Each has a switch." caption="Automations, the clock at the foot of the sidebar: one line each, under the bot that does it, with when it runs next and how the last run went." />
 
+<Screenshot name="bot-automations" alt="The Automations tab of Kumi's settings: its two automations, What's new in OpenKumi, when github.com changes, on Claude Haiku 5.5, and Sort new issues, when Linear calls, each with a switch, and New automation." caption="One bot's automations, on the Automations tab of its settings." />
+
 An automation has a name, the bot that runs it, what starts it, and a **prompt**: what the bot
 should do each time. A run sees nothing of the conversation, so the prompt has to stand on its own.
 
@@ -135,7 +137,9 @@ there. Runs never overlap: while one is at work, the next is skipped.
 Some automations only matter when something happened: a check every few hours, a "tell me
 when…". Turn on **Only when there's news** on the automation's page, on the computer or the
 iPhone, or ask the bot to. A run that finds nothing then ends quietly: it stays in the automation's
-list of runs, marked **Nothing new**, and nothing comes to the conversation. The bot does not
+list of runs, marked **Nothing new**, and nothing comes to the conversation. That holds when the run
+first says what it looked at ("The inbox is empty.") and then, on a last line of its own, that it
+has nothing to report. Anything it says after that line is passed on, as it may be news. The bot does not
 answer it either, so a quiet run costs only the run. A run with something to tell is passed on as
 usual, and so is a run that failed, and a watch that was paused.
 

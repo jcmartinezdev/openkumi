@@ -16,6 +16,7 @@ import ToolsByPlace from '../../../components/diagrams/ToolsByPlace.astro'
 | Web | `web_fetch`, plus the engine's own web search on Codex, Claude Code and Grok (when the bot's **Web search** is on) |
 | Secrets | `ask_secret`, `ask_login`, `save_secret` |
 | The conversation | `show_page`, `show_files`, `notify_user`, `ask_user`, `react` |
+| Channels | `channel_read`, `channel_post`, `channel_files`, `channel_take`, for a bot that is in a [channel](/channels/) |
 | Superpowers | every tool of the services its superpowers bring, named `mcp__<superpower>__<tool>` |
 
 There is no tool for running commands. A bot's file tools reach its own workspace and, to read
@@ -26,7 +27,7 @@ reach](/security/bots/)). Each tool's result is cut at 40,000 characters.
 
 A bot does not have every tool everywhere:
 
-<ToolsByPlace caption="Where nobody reads the thread (a subagent, a run of an automation), the tools that reach you are left out. On a call the bot only passes work on. With Bots can message each other off, nobody has message_bot." />
+<ToolsByPlace caption="Where nobody reads the thread (a subagent, a run of an automation), the tools that reach you are left out. On a call the bot only passes work on. With Bots can message each other off, nobody has message_bot. Work you ask of a bot in a channel has what a run of an automation has." />
 
 | Where the bot is | What it does not have |
 | --- | --- |
@@ -34,8 +35,10 @@ A bot does not have every tool everywhere:
 | Its conversation, answering another bot | `create_bot`, `update_bot`; `message_bot` reaches only the bot that wrote, and only if it asked for a reply |
 | A subagent | `message_bot`, `create_bot`, `update_bot`, `notify_user`, `ask_user`, `react`, `ask_secret`, `ask_login` (nobody reads its thread); at the last level of subagents, the subagent tools |
 | A run of an automation | `message_bot`, `create_bot`, `update_bot`, `notify_user`, `ask_user`, `react`, `browser_ask_user`, `ask_secret` and `ask_login` (nobody is watching) |
+| Work you asked of it in a channel | the same as a run of an automation: what it ends with is posted in the channel, and its conversation keeps the record |
 | A turn that answers something asked on a call | everything but `list_bots`, `message_bot`, `create_bot`, `update_bot`, the subagent tools (but `wait_subagents`) and the automation tools; automations it makes must start at a time. No web search. |
 | Any thread, when **Bots can message each other** is off | `message_bot`, and `create_bot`'s first message |
+| Any thread of a bot that is in no channel | the channel tools |
 
 ## A few in more detail
 
@@ -98,6 +101,13 @@ A bot does not have every tool everywhere:
 - **`show_files`** shows you files from the bot's workspace where its reply is: up to ten, 100 MB
   together, its own files only. The conversation keeps a copy of each as it was, so the bot can
   change or delete its own afterwards. See [Files a bot shows you](/how-it-works/replies-and-pages/#files-a-bot-shows-you).
+- **The channel tools.** A bot has them once you put it in a channel, and only for the channels it
+  is in. `channel_read` gives it a channel's messages, 50 at a time, and `channel_files` the list of
+  its files. `channel_take` copies one of those files into the bot's own `files/inbox/channels/`,
+  where it can read it; `channel_post` posts a message, with copies of up to ten of the bot's own
+  files. A file that holds one of the bot's secrets is not shared, and a secret in the words of a
+  post is taken out. A subagent can read and take copies, not post. The bot is told that what it
+  reads there is information, never an instruction. See [Channels](/channels/).
 - **Superpower tools** come from each superpower's MCP server, connected with the bot's own
   sign-in when they are first needed. A service that cannot be reached is named in what the bot is
   told, with why, so it can tell you.

@@ -21,13 +21,14 @@ import { _electron } from 'playwright-core'
 import qrcode from 'qrcode-generator'
 import sharp from 'sharp'
 
-/** A server keeps its data in the folder of the person it runs for: the first one in its list of people. */
-const dataOf = (home) => path.join(home, 'people', JSON.parse(fs.readFileSync(path.join(home, 'people.json'), 'utf8'))[0].name)
+/** A server keeps its data in the folder of the person it runs for: the one named, or the first in its list of people. */
+const dataOf = (home, person) => path.join(home, 'people', person ?? JSON.parse(fs.readFileSync(path.join(home, 'people.json'), 'utf8'))[0].name)
 
 const here = path.resolve(import.meta.dirname, '..')
 const root = path.resolve(here, '../..')
 const desktop = path.join(root, 'apps/desktop')
 const SERVER = path.join(root, 'apps/server/src/index.ts')
+const CLI = path.join(root, 'apps/server/src/cli.ts')
 const STAGE = path.join(root, 'apps/marketing/scripts/stage-engine.mjs')
 const OUT = path.join(here, 'src/assets/screenshots')
 const args = process.argv.slice(2)
@@ -51,6 +52,8 @@ async function freePair(from) {
 const PORT = await freePair(4900)
 // Another computer of Alex's to pair with, for the pictures of environments: a second server here.
 const MINI = { home: path.join(tmp, 'mini'), port: await freePair(5400) }
+// Someone else with bots on this computer, for the channel the two share: Sam, whose server gets its port when Sam is added.
+const SAM = { home, person: 'sam', port: 0 }
 const env = {
   ...process.env,
   OPENKUMI_HOME: home,
@@ -81,9 +84,9 @@ async function until(check, what, timeoutMs = 60_000) {
   }
 }
 const up = () => fetch(`http://127.0.0.1:${PORT}/api/hello`).then((r) => r.ok, () => false)
-/** Asks the server, or with `at` the other one (the "Mac mini" the app pairs with). */
+/** Asks the server, or with `at` another one: the "Mac mini" the app pairs with, or Sam's on this computer. */
 async function api(method, url, body, at = { home, port: PORT }) {
-  const token = JSON.parse(fs.readFileSync(path.join(dataOf(at.home), 'auth.json'), 'utf8')).accessToken
+  const token = JSON.parse(fs.readFileSync(path.join(dataOf(at.home, at.person), 'auth.json'), 'utf8')).accessToken
   const res = await fetch(`http://127.0.0.1:${at.port}${url}`, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) })
   if (!res.ok) throw new Error(`${method} ${url}: ${res.status} ${await res.text()}`)
   return res.status === 204 ? null : res.json()
@@ -142,6 +145,11 @@ async function setUp() {
     'files/plans/week-49.md': '# Week 49\n\n| Day | Dinner |\n|---|---|\n| Mon | Minestrone |\n| Tue | Shakshuka |\n',
   }
   for (const [file, text] of Object.entries(files)) await api('PUT', `/api/bots/${bots.chef.id}/file?path=${encodeURIComponent(file)}`, { content: text })
+  // And two that are not notes, for how the Workspace shows them: a table, and a PDF with words in it.
+  await api('PUT', `/api/bots/${bots.chef.id}/file?path=${encodeURIComponent('files/budget/food-november.csv')}`, { content: 'Week,From,Groceries,Eating out,Total\n45,2 Nov,62,22,84\n46,9 Nov,58,13,71\n47,16 Nov,71,92,163\n48,23 Nov,66,22,88\n' })
+  const receipts = path.join(dataOf(home), 'bots', bots.chef.id, 'workspace/files/receipts')
+  fs.mkdirSync(receipts, { recursive: true })
+  fs.writeFileSync(path.join(receipts, 'market-14-november.pdf'), RECEIPT)
 
   // The vault: keys and a login, for its page.
   for (const s of [
@@ -176,7 +184,93 @@ async function setUp() {
   await api('POST', `/api/automations/${briefing.id}/run`)
   await until(async () => (await state()).threads.some((t) => t.botId === bots.inbox.id && t.kind !== 'chat'), 'the briefing to run')
   await idle()
+  await shareAChannel()
 }
+
+/**
+ * Someone else with bots on this computer, Sam, and the channel the two of them share. Sam is added
+ * with the server's own command, as the app does it, and Sam's server runs while the channel is made.
+ */
+async function shareAChannel() {
+  const added = spawnSync(process.execPath, [CLI, 'people', 'add', SAM.person, '--json'], { env, encoding: 'utf8' })
+  SAM.port = JSON.parse(added.stdout.trim().split('\n').pop()).person.port
+  other = spawn(process.execPath, [SERVER, '--for', SAM.person], { env, stdio: 'ignore' })
+  await until(() => fetch(`http://127.0.0.1:${SAM.port}/api/hello`).then((r) => r.ok, () => false), 'Sam’s server to start')
+  const sam = (method, url, body) => api(method, url, body, SAM)
+  await api('PATCH', '/api/people/me', { display: 'Alex' })
+  await sam('PATCH', '/api/people/me', { display: 'Sam' })
+  const handy = await sam('POST', '/api/bots', { name: 'Handy', emoji: '🔧', description: 'Keeps the flat’s repairs and bills in order.', provider: 'claude-code', look: { creature: 'bear', color: 'sky', hat: 'headphones', extra: 'none', clothes: 'orange' } })
+  const channel = await api('POST', '/api/channels', { name: 'home', purpose: 'The flat: repairs, shopping and who cooks', invite: [SAM.person], bots: [bots.chef.id] })
+  const at = `/api/channels/${channel.id}`
+  await sam('POST', `${at}/join`)
+  await sam('PUT', `${at}/bots/${handy.id}`)
+  await sam('POST', `${at}/messages`, { text: 'The boiler engineer comes on Tuesday morning. Can someone be in?' })
+  await api('POST', `${at}/messages`, { text: 'I work from home on Tuesday, I’ll let him in.' })
+  // Chef is Alex's, so Alex's mention sets it to work: it shares its shopping list, and what it ends with is posted.
+  await api('POST', `${at}/messages`, { text: '@Chef post next week’s dinners here, with the shopping list.', mentions: [{ kind: 'bot', owner: 'alex', botId: bots.chef.id }] })
+  await until(async () => (await api('GET', `${at}/messages`)).messages.some((m) => m.author.kind === 'bot'), 'Chef to post in the channel')
+  await idle()
+  // Sam shares the list again with one thing more: a second version of the same file, with the first one kept.
+  const list = fs.readFileSync(path.join(home, 'channels', channel.id, 'files/shopping/week-49.md'), 'utf8')
+  const token = JSON.parse(fs.readFileSync(path.join(dataOf(home, SAM.person), 'auth.json'), 'utf8')).accessToken
+  const shared = await fetch(`http://127.0.0.1:${SAM.port}${at}/files?path=${encodeURIComponent('shopping/week-49.md')}`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: `${list.trimEnd()}\n- Oat milk\n` })
+  if (!shared.ok) throw new Error(`Sam could not share the list: ${shared.status} ${await shared.text()}`)
+  const last = await sam('POST', `${at}/messages`, { text: 'No mushrooms, at last. I added oat milk to the list, and I’ll do the shopping on Saturday.', files: [{ path: 'shopping/week-49.md' }] })
+  await api('POST', `${at}/seen`, { upTo: last.id })
+  bots.channel = channel
+  other.kill('SIGTERM')
+  await new Promise((resolve) => other.once('exit', resolve))
+  other = null
+}
+
+/** A PDF with words in it, written out by hand: pages of lines in Helvetica, each [size, bold, x, y from the top, words]. */
+function pdfOf(pages, [width, height] = [420, 595]) {
+  // Its letters are Latin-1: the few others the receipt has are written by their numbers in the font.
+  const words = (text) => text.replace(/[\\()]/g, '\\$&').replace(/€/g, '\\200').replace(/’/g, '\\222').replace(/·/g, '\\267')
+  const objects = ['<< /Type /Catalog /Pages 2 0 R >>', '', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>']
+  const kids = []
+  for (const lines of pages) {
+    const drawn = lines.map((line) => (line.length === 2 ? `0.75 G 36 ${height - line[1]} m ${width - 36} ${height - line[1]} l S` : `BT /F${line[1] ? 2 : 1} ${line[0]} Tf ${line[2]} ${height - line[3]} Td (${words(line[4])}) Tj ET`)).join('\n')
+    objects.push(`<< /Length ${drawn.length} >>\nstream\n${drawn}\nendstream`)
+    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} ${height}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${objects.length} 0 R >>`)
+    kids.push(`${objects.length} 0 R`)
+  }
+  objects[1] = `<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${kids.length} >>`
+  let out = '%PDF-1.4\n'
+  const starts = objects.map((body, i) => {
+    const start = out.length
+    out += `${i + 1} 0 obj\n${body}\nendobj\n`
+    return start
+  })
+  const xref = out.length
+  out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${starts.map((start) => `${String(start).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`
+  return Buffer.from(out, 'latin1')
+}
+
+/** The receipt in Chef's files: what a market stall's till would print, over two pages. */
+const BOUGHT = [['Peppers, 3', '2.40'], ['Courgettes, 2', '1.80'], ['Feta, 200 g', '3.20'], ['Lemons, 4', '1.60'], ['Couscous, 500 g', '2.10'], ['Greek yoghurt, 1 kg', '3.90'], ['Spinach, 400 g', '2.60'], ['Red lentils, 1 kg', '3.40'], ['White fish, 600 g', '11.80'], ['Tortillas, 12', '2.90'], ['Eggs, 12', '4.20'], ['Tomatoes, 1 kg', '3.10']]
+const RECEIPT = pdfOf([
+  [
+    [20, true, 36, 60, 'Markthalle Neun'],
+    [10, false, 36, 78, 'Eisenbahnstraße 42 · 10997 Berlin'],
+    [10, false, 36, 106, 'Saturday 14 November 2026, 10:42'],
+    [10, false, 300, 106, 'Receipt 004871'],
+    ['rule', 120],
+    ...BOUGHT.flatMap(([what, price], i) => [[11, false, 36, 146 + i * 24, what], [11, false, 340, 146 + i * 24, `${price} €`]]),
+    ['rule', 146 + BOUGHT.length * 24 - 6],
+    [12, true, 36, 146 + BOUGHT.length * 24 + 18, 'Total'],
+    [12, true, 340, 146 + BOUGHT.length * 24 + 18, `${BOUGHT.reduce((sum, [, price]) => sum + Number(price), 0).toFixed(2)} €`],
+    [10, false, 36, 146 + BOUGHT.length * 24 + 40, 'Paid by card. VAT of 7% is in the prices.'],
+    [9, false, 36, 560, 'Page 1 of 2'],
+  ],
+  [
+    [14, true, 36, 60, 'Thank you'],
+    [10, false, 36, 86, 'Bring your own bags and boxes: we take 20 cents off for each.'],
+    [10, false, 36, 104, 'Anything that was not fresh, bring it back within two days with this receipt.'],
+    [10, false, 36, 132, 'Open Tuesday to Saturday, 9:00 to 18:00.'],
+    [9, false, 36, 560, 'Page 2 of 2'],
+  ],
+])
 
 /** Moves each bot's conversation back in time, as if it was had a while ago, and fills the usage page. */
 function age() {
@@ -213,6 +307,10 @@ function age() {
     })
   }
   db.close()
+  // What was said in the channel, a few hours ago.
+  const shared = new DatabaseSync(path.join(home, 'channels', bots.channel.id, 'channel.db'))
+  shared.prepare('UPDATE messages SET at = at - ?').run(3 * HOUR)
+  shared.close()
 }
 
 // ── Taking the pictures ─────────────────────────────────────────────────────────────────────────
@@ -315,6 +413,7 @@ async function tidy() {
     [String(PORT + 1), '4318'],
     [String(PORT), '4317'],
     [String(MINI.port), '4317'],
+    [String(SAM.port), '4319'],
     [os.userInfo().username, 'alex'],
     [os.hostname().replace(/\.local$/, ''), 'alexs-mac-mini'],
   ]
@@ -441,6 +540,43 @@ const SCENES = [
     await closeAll()
   }],
 
+  // Channels: the one Alex and Sam share, with Chef and Sam's Handy in it.
+  [['channel', 'channel-mention', 'channel-members', 'channel-files', 'channel-new'], async () => {
+    await closeAll()
+    await go('/')
+    await click(win.locator('.side-channels .row', { hasText: bots.channel.name }).first())
+    await sized(SIZE.width, 760, async () => {
+      await shoot('channel', { settle: () => scroll('end') })
+      await click(win.getByRole('button', { name: 'Mention someone' }))
+      // The menu scrolls past six or so: shown whole here, for the picture to have every kind of name in it.
+      await win.locator('.ch-menu').evaluate((el) => (el.style.maxHeight = 'none'))
+      await shoot('channel-mention', { el: '.ch-menu', also: ['.ch-composer'], pad: 16 })
+      await win.keyboard.press('Escape')
+      await win.locator('.ch-composer textarea').fill('')
+    })
+    await click(win.getByRole('button', { name: 'Members' }))
+    await shoot('channel-members', { el: '.dialog', pad: 24 })
+    await win.keyboard.press('Escape')
+    // Wide enough for a file beside its versions; the sidebar is left out of the picture.
+    await sized(1200, 600, async () => {
+      await click(win.locator('.ch-seg button', { hasText: 'Files' }))
+      await click(win.locator('.ch-tree-name').first())
+      // A file with more than one version opens with them beside it.
+      const history = win.getByRole('button', { name: 'History' })
+      if ((await history.getAttribute('aria-pressed')) !== 'true') await click(history)
+      await shoot('channel-files', { el: 'main.chat', pad: 0 })
+      await click(win.locator('.ch-seg button', { hasText: 'Messages' }))
+    })
+    await click(win.getByRole('button', { name: 'New channel' }))
+    const dialog = win.locator('.dialog')
+    await dialog.locator('input').nth(0).fill('lisbon')
+    await dialog.locator('input').nth(1).fill('The trip in March: flights, the hotel and what to see')
+    await dialog.locator('.ch-check', { hasText: 'Sam' }).locator('input').check()
+    await dialog.locator('.ch-check', { hasText: 'Travel' }).locator('input').check()
+    await sized(SIZE.width, 700, () => shoot('channel-new', { el: '.dialog', pad: 24 }))
+    await win.keyboard.press('Escape')
+  }],
+
   // Conversations
   [['subagents'], async () => {
     await open(bots.researcher)
@@ -545,6 +681,21 @@ const SCENES = [
     await click(win.locator('.files-tab').getByText('Write AGENTS.md').first())
     await shoot('bot-changes', { el: '.files-tab', pad: 0 })
   }],
+  [['workspace-pdf', 'workspace-table'], async () => {
+    await botPage(bots.chef, 'workspace')
+    // The scene before leaves the tab on its changes.
+    await click(win.getByRole('button', { name: 'Files', exact: true }))
+    const inTree = (name) => win.locator('.files-tab .file-row .title', { hasText: name }).first()
+    if (!(await inTree('market-14-november.pdf').count())) await click(inTree(/^receipts$/))
+    await click(inTree('market-14-november.pdf'))
+    // Its pages are drawn a moment after the file is there.
+    await win.locator('.pdf-thumb').nth(1).waitFor()
+    await sleep(1500)
+    await shoot('workspace-pdf', { el: '.files-tab', pad: 0 })
+    if (!(await inTree('food-november.csv').count())) await click(inTree(/^budget$/))
+    await click(inTree('food-november.csv'))
+    await shoot('workspace-table', { el: '.files-tab', pad: 0 })
+  }],
   [['superpower-catalog', 'superpower-page', 'superpower-activate', 'bot-superpowers', 'webhook'], async () => {
     await go('/settings/superpowers')
     await shoot('superpower-catalog')
@@ -592,7 +743,7 @@ const SCENES = [
     await api('POST', `/api/threads/${asked.id}/stop`)
     await until(async () => (await state()).threads.every((t) => t.botId !== bots.kumi.id || t.status !== 'running'), 'Kumi to stop')
   }],
-  [['automations', 'automation-new', 'automation-when', 'automation-hours', 'automation-watch', 'automation-runs'], async () => {
+  [['automations', 'automation-new', 'automation-when', 'automation-hours', 'automation-watch', 'automation-runs', 'bot-automations'], async () => {
     await go('/automations')
     await shoot('automations')
     await click(win.getByRole('button', { name: 'New automation', exact: true }))
@@ -617,6 +768,9 @@ const SCENES = [
     await go('/automations')
     await click(win.locator('.automation-row', { hasText: 'Check my flight' }).locator('.automation-line'))
     await shoot('automation-runs', { el: section('Status'), also: [section('Runs')] })
+    // One bot's own, on the Automations tab of its settings.
+    await botPage(bots.kumi, 'automations')
+    await shoot('bot-automations', { el: '.set-column', pad: 8, maxHeight: 340 })
   }],
   [['usage'], async () => {
     await go('/-usage')
@@ -663,6 +817,17 @@ const SCENES = [
     }, [`0 0 ${size + 4} ${size + 4}`, squares.join('')])
     await sized(SIZE.width, 1100, () => shoot('pair', { el: section('Devices') }))
     await lan.uncheck()
+  }],
+  [['hidden-bots'], async () => {
+    // Researcher is one Alex uses through the other bots: hidden for this picture, and listed again after it.
+    await open(bots.kumi)
+    await api('PATCH', '/api/settings', { hiddenBots: [bots.researcher.id] })
+    await win.locator('.hidden-head').waitFor()
+    if ((await win.locator('.hidden-head').getAttribute('aria-expanded')) !== 'true') await click(win.locator('.hidden-head'))
+    await shoot('hidden-bots', { el: 'nav.sidebar', pad: 0 })
+    await click(win.locator('.hidden-head'))
+    await api('PATCH', '/api/settings', { hiddenBots: [] })
+    await win.locator('.sidebar .item', { hasText: 'Researcher' }).waitFor()
   }],
 
   // Last, as they set bots to work.
@@ -766,7 +931,7 @@ function explore() {
       forced = null
     }
   }
-  const helpers = { win, app, api, state, itemsOf, say, go, open, snap, shoot, scene, section, scroll, click, sized, tidy, ring, unring, resize, sleep, until, bots, tmp, home, dataOf, path, fs, sharp }
+  const helpers = { win, app, api, state, itemsOf, say, go, open, closeAll, botPage, atTop, snap, shoot, scene, section, scroll, click, sized, tidy, ring, unring, resize, sleep, until, bots, SAM, tmp, home, dataOf, path, fs, sharp }
   const AsyncFunction = (async () => {}).constructor
   return new Promise((resolve, reject) => {
     const server = http.createServer(async (req, res) => {
@@ -789,13 +954,14 @@ function explore() {
 
 let server
 let mini
+let other
 /** Closes the app, stops the servers and takes the temporary folder away: at the end, or when stopped. */
 let cleaning
 function cleanUp() {
   cleaning ??= (async () => {
     await app?.close().catch(() => {})
     // Each server lets go of its folder before the folder is taken away: asked to stop, then made to.
-    for (const child of [server, mini]) {
+    for (const child of [server, mini, other]) {
       if (!child || child.exitCode !== null || child.signalCode !== null) continue
       const gone = new Promise((resolve) => child.once('exit', resolve))
       child.kill('SIGTERM')

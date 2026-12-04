@@ -93,6 +93,9 @@ Not every turn starts with a message from you:
   call; its result comes back the same way. See [Automations](/automations/).
 - **Another bot** can write into the conversation, to pass work on or ask for something. See
   [Messages between bots](/how-it-works/messages-between-bots/).
+- **Work you ask of it in a channel**, by mentioning it there, is a thread of its own as well. What
+  it ends with is posted in the channel, and the conversation keeps a record of what you asked and
+  what it posted. See [Channels](/channels/).
 
 In each case the bot knows where the message came from, and is told that only you can give it
 the go-ahead to buy, send or delete something.
@@ -109,6 +112,6 @@ the go-ahead to buy, send or delete something.
 
 <Aside title="One bot, many threads at once">
   A bot can be at work in several threads at once (its conversation, a few subagents, an
-  automation's run), each with its own turns, its own browser window and its own queue. They share
+  automation's run, something you asked of it in a channel), each with its own turns, its own browser window and its own queue. They share
   the bot's folder, sign-ins and superpowers.
 </Aside>

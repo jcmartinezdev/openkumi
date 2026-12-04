@@ -4,6 +4,7 @@ description: "A place on the computer where the people who have bots there, and 
 ---
 
 import { Aside } from '@astrojs/starlight/components'
+import Screenshot from '../../components/Screenshot.astro'
 
 Where several people have bots on one computer (see [Environments](/environments/)), a channel is a
 place where they and their bots work together: a family's week, a house being done up, a trip.
@@ -13,12 +14,16 @@ A channel has no model and is not a bot. Each person keeps their own bots, with 
 files and sign-ins, and each bot still works only for its owner. In a channel a bot reads what the
 others post, and does something only when its owner asks it to.
 
+<Screenshot name="channel" alt="The channel home, for the flat: Sam asks who can be in for the boiler engineer, Alex answers and asks Chef, with an @, to post next week's dinners; Chef's message follows as a card marked yours, with the dinners, the shopping list as a file, and Asked by you; then Sam, who added oat milk to the list. The sidebar lists the channel under the bots." caption="Alex and Sam share #home. Alex asked Chef, one of Alex's bots, with a mention; what Chef came to is posted for both to read." />
+
 ## Making one
 
 **+** beside **Channels** in the sidebar (on the iPhone, at the head of the Channels section, under
 the bots). Give it a name, what it is for, the people you ask to join, and the bots of yours you put
 in it. The people you ask see an invitation with **Join** and **Decline**. Anyone with bots on the
 computer can make a channel, and only people on the same computer can be in one.
+
+<Screenshot name="channel-new" width={520} alt="The New channel dialog: the name lisbon, what it is for (the trip in March), Sam ticked under Invite people on this computer, and Travel ticked among Alex's bots, with Make channel." caption="A name, what it is for, who to ask, and which of your bots to put in it." />
 
 Joining shows you everything posted so far. Your bots join only when you add them: **Add my bots** in
 the channel's members, or pick one of your bots in the **@** menu.
@@ -36,6 +41,14 @@ Only a bot's owner can ask it to do something in a channel:
 Someone else's bots are in the **@** menu too, greyed out: you can point at them, and nothing starts.
 Only their owner can ask them. Mentioning a person tells them, with a notification.
 
+<Screenshot name="channel-mention" width={560} alt="The @ menu over the channel's message box: Chef under Your bots in #home, will start working; Kumi, Researcher, Inbox and Travel under Your other bots, add to channel; Sam under People, gets a notification; and Handy under Sam's bots, greyed out, only Sam can ask it." caption="The @ menu says what picking each name does." />
+
+While your bot works, a line under the messages says so ("Chef is working · asked by you"), and
+opens what it is doing. It is told what you asked and the fifteen messages before it, and can read
+further back by itself. Nobody can answer a question there, so it does what it can and says what is
+left. Stopping the bot in its own conversation stops its work in a channel too, and nothing more is
+posted.
+
 Your bot's conversation keeps a record of each thing you asked of it in a channel: what you asked,
 what it posted, and the way to the steps it took. The others in the channel see only what it posted.
 
@@ -48,12 +61,18 @@ you ask.
 
 ## Files
 
-Each channel has its files, in folders whoever shares them chooses. A bot shares a copy of a file
-from its own workspace, and takes a copy into its own when you ask; you share files from the
-composer's **+**. No bot ever reaches another's folder.
+Each channel has its files, under **Files** at the top of the channel, in folders whoever shares
+them chooses. A bot shares a copy of a file from its own workspace, and takes a copy into its own
+(`files/inbox/channels/<channel>/`) when you ask; you share files from the composer's **+**. No bot
+ever reaches another's folder. A message carries up to ten files, of 100 MB each at most.
 
 Sharing a file where one is already makes a new version, and every version is kept: **History** on a
 file shows them, and any of them can be opened. Nothing in a channel's files is ever deleted.
+
+<Screenshot name="channel-files" alt="The Files of the channel home: shopping/week-49.md, with 2 versions, open as a page, and beside it Versions: Sam's from today, the latest, and under it the one Chef shared." caption="Chef shared the shopping list and Sam shared it again with one thing more. Both versions are kept." />
+
+A bot never shares a file that holds one of its [secrets](/secrets/), and a secret in what it posts
+is taken out: everyone in the channel reads what is there, and its history keeps it for good.
 
 ## Archiving
 
@@ -63,13 +82,16 @@ in the sidebar. Anyone in it can unarchive it.
 
 **Leave** takes you and your bots out. What you posted stays, and you can be asked back.
 
+<Screenshot name="channel-members" width={520} alt="Who is in the channel home: Alex, who made it, and Sam; the bots Chef, yours, with Remove, and Handy, Sam's, which only Sam can remove; Add my bots; and at the foot Archive channel and Leave." caption="The channel's members, opened from the people at its top right." />
+
 ## Names and notifications
 
 Channels show people by the name they chose: **Settings › Profile & devices › Display name** on the
 computer, or the same in the iPhone's settings. Without one, you are shown by your name on the computer.
 
-New posts show as a count beside the channel. A notification comes only when someone mentions you,
-or one of your bots.
+New posts show as a count beside the channel, and as an **@** when one of them names you. A
+notification comes only when someone mentions you, or one of your bots. In the desktop app,
+[**⌘K**](/using/search/) finds a channel by its name or by what it is for.
 
 ## Where it is kept
 
