@@ -447,8 +447,8 @@ async function look(bot: Bot, kind: ProactiveLook['kind'], now = Date.now()): Pr
   const end = (outcome: ProactiveLook['outcome'], detail: Record<string, unknown>, next: Partial<Standing> = {}) => {
     // A routine look is over, whatever it came to: the next one is at the pace's next time.
     const routine = kind === 'routine' ? { routineAt: nextRoutine(bot.id, paceOf(bot, state), now) } : {}
-    // One that could not be taken is not tried again at once: what set it off may still be due.
-    const later = outcome === 'failed' && !asked ? { notBefore: now + HOUR } : {}
+    // One that could not be taken is not tried again at once: what set it off may still be due. With no model to ask, not for hours.
+    const later = outcome === 'failed' && !asked ? { notBefore: now + (detail.unreachable ? 6 * HOUR : HOUR) } : {}
     db.setProactive(bot.id, { ...standing(bot, now), ...routine, ...later, ...next })
     const row = db.addLook({ botId: bot.id, at: now, kind, outcome, detail })
     track('proactive look', { kind, outcome, engine: bot.provider, searches: Number(detail.searches) || 0 })
@@ -456,7 +456,7 @@ async function look(bot: Bot, kind: ProactiveLook['kind'], now = Date.now()): Pr
     return row
   }
   const wrong = trouble(bot)
-  if (wrong) return end('failed', { why: wrong })
+  if (wrong) return end('failed', { why: wrong, unreachable: true })
   const waits = await busy(bot, thread, now, asked ? 0 : QUIET)
   if (waits) {
     if (asked) throw new Error(`${waits} Try again in a moment.`)
@@ -467,7 +467,8 @@ async function look(bot: Bot, kind: ProactiveLook['kind'], now = Date.now()): Pr
   const dueNow = new Set(things.filter((row) => (keptOf(row).lookAt ?? Infinity) <= now).map((row) => row.id))
   const shown = gather(bot, thread, state, things, now)
   // Nothing was said since the last look, and nothing it keeps an eye on has come due: there is nothing to ask a model.
-  if (!asked && !shown.fresh && !dueNow.size && state.threadId === (thread?.id ?? '')) return end('nothing', { quiet: true })
+  // So also in a conversation just started fresh, with nothing in it yet.
+  if (!asked && !shown.fresh && !dueNow.size && (state.threadId === (thread?.id ?? '') || !shown.last)) return end('nothing', { quiet: true })
 
   const provider = getProvider(bot.provider)
   let searches = 0
@@ -660,7 +661,9 @@ function tick() {
       if (!timed && !routine) return
       // A routine look that fell due long ago, while the computer was asleep or off, is let go.
       if (routine && !timed && now - state.routineAt > TOO_LATE) return void db.setProactive(bot.id, { ...state, routineAt: nextRoutine(bot.id, paceOf(bot, state), now) })
-      await look(getBot(bot.id) ?? bot, routine ? 'routine' : 'timed', now)
+      // Deleted, or switched off, while its review ran: there is nothing to look for.
+      const still = getBot(bot.id)
+      if (still?.proactive?.on) await look(still, routine ? 'routine' : 'timed', now)
     }).catch((e) => failed(e, 'background'))
   }
   timer = setTimeout(tick, MINUTE / 2)
