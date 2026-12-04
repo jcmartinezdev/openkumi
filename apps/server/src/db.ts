@@ -1091,12 +1091,24 @@ export function proactiveSince(threadIds: string[], since: number): Item[] {
     .map(toItem)
 }
 
-/** The messages of a thread after one item and before another, oldest first: the newest `limit` of them when there are more, or with `first` the oldest. */
-export function messagesOf(threadId: string, { after = 0, before = Number.MAX_SAFE_INTEGER, limit, first = false }: { after?: number; before?: number; limit: number; first?: boolean }): Item[] {
-  const rows = db
-    .prepare(`SELECT * FROM items i WHERE thread_id = ? AND id > ? AND id < ? AND ${MESSAGE} ORDER BY id ${first ? 'ASC' : 'DESC'} LIMIT ?`)
+/** The messages of a thread after one item and before another, oldest first: the newest `limit` of them when there are more. */
+export function messagesOf(threadId: string, { after = 0, before = Number.MAX_SAFE_INTEGER, limit }: { after?: number; before?: number; limit: number }): Item[] {
+  return db
+    .prepare(`SELECT * FROM items i WHERE thread_id = ? AND id > ? AND id < ? AND ${MESSAGE} ORDER BY id DESC LIMIT ?`)
     .all(threadId, after, before, limit)
-  return (first ? rows : rows.reverse()).map(toItem)
+    .reverse()
+    .map(toItem)
+}
+
+/** What the owner wrote themselves in a thread after one item and before a time (not an answer to a card): the first `limit` of it, oldest first. */
+export function ownerWroteAfter(threadId: string, after: number, until: number, limit: number): Item[] {
+  return db
+    .prepare(
+      `SELECT * FROM items i WHERE thread_id = ? AND id > ? AND created_at < ? AND ${MESSAGE} AND json_extract(data, '$.role') = 'user'
+         AND json_extract(data, '$.source') = 'user' AND json_extract(data, '$.approval') IS NULL ORDER BY id LIMIT ?`,
+    )
+    .all(threadId, after, until, limit)
+    .map(toItem)
 }
 
 /** When the owner last wrote in a thread themselves (not an answer to a card), or 0 when they never did. */

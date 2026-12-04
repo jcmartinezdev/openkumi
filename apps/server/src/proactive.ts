@@ -647,7 +647,7 @@ async function review(bot: Bot, now = Date.now()): Promise<void> {
   const before = paceOf(bot, state)
   const seen = updates.map((item) => {
     const thread = conversations.find((t) => t.id === item.threadId)
-    const replies = db.messagesOf(item.threadId, { after: item.id, limit: 400, first: true }).filter((m) => m.data.type === 'message' && m.data.role === 'user' && m.data.source === 'user' && !m.data.approval && m.createdAt - item.createdAt < DAY).slice(0, 3)
+    const replies = db.ownerWroteAfter(item.threadId, item.id, item.createdAt + DAY, 3)
     return { item, replies, read: (thread?.readTo ?? 0) >= item.id || replies.length > 0 }
   })
   const verdicts = new Map<number, ProactiveVerdict>()
