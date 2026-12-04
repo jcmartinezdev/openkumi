@@ -139,4 +139,5 @@ test('folded, a card shows the report’s first line in plain words', () => {
   assert.equal(reportPreview('Use `left || right` and `**not bold**`'), 'Use left || right and **not bold**')
   assert.equal(reportPreview('**see `x_y`**'), 'see x_y')
   assert.equal(reportPreview('Run ``a `tick` b`` and `x  y`'), 'Run a `tick` b and x  y')
+  assert.equal(reportPreview('Run `a``b` now'), 'Run a``b now')
 })

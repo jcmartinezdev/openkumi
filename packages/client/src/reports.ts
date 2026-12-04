@@ -126,7 +126,8 @@ export function reportPreview(body: string): string {
     if (/^(\|?[\s:|-]+\|?|```.*|[-*_]{3,})$/.test(trimmed)) continue
     const code: string[] = []
     let line = trimmed
-      .replace(/(`+)(.+?)\1(?!`)/g, (_, marks: string, words: string) => `\u0000${code.push(words) - 1}\u0000`)
+      // Code opens and closes on whole runs of backticks of the same length.
+      .replace(/(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)/g, (_, marks: string, words: string) => `\u0000${code.push(words) - 1}\u0000`)
       .replace(/^#{1,6}\s+/, '')
       .replace(/^>\s?/, '')
       .replace(/^([-*+]|\d+[.)])\s+/, '')
