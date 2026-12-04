@@ -62,14 +62,14 @@ const featured = ['notion', 'gmail', 'linear', 'todoist', 'google-calendar', 'ca
       </div>
       <div class="bubble"></div>
       <div class="crew-row eyes">
-        <button class="bot" type="button" disabled data-bot="researcher" data-name={CREW.researcher.name} data-says={CREW.researcher.says} data-emoji={CREW.researcher.emoji}><Bot name="researcher" live /><b class="name">Researcher</b></button>
-        <button class="bot" type="button" disabled data-bot="inbox" data-name={CREW.inbox.name} data-says={CREW.inbox.says} data-emoji={CREW.inbox.emoji}><Bot name="inbox" live /><b class="name">Inbox</b></button>
-        <button class="bot" type="button" disabled data-bot="chef" data-name={CREW.chef.name} data-says={CREW.chef.says} data-emoji={CREW.chef.emoji}><Bot name="chef" live /><b class="name">Chef</b></button>
-        <button class="bot big" type="button" disabled data-bot="kumi" data-name={CREW.kumi.name} data-says={CREW.kumi.says} data-emoji={CREW.kumi.emoji}><Bot name="kumi" live /><b class="name">Kumi</b></button>
-        <button class="bot" type="button" disabled data-bot="travel" data-name={CREW.travel.name} data-says={CREW.travel.says} data-emoji={CREW.travel.emoji}><Bot name="travel" live /><b class="name">Travel</b></button>
-        <button class="bot" type="button" disabled data-bot="money" data-name={CREW.money.name} data-says={CREW.money.says} data-emoji={CREW.money.emoji}><Bot name="money" live /><b class="name">Money</b></button>
-        <button class="bot" type="button" disabled data-bot="coach" data-name={CREW.coach.name} data-says={CREW.coach.says} data-emoji={CREW.coach.emoji}><Bot name="coach" live /><b class="name">Coach</b></button>
-        <button class="bot" type="button" disabled data-bot="ideas" data-name={CREW.ideas.name} data-says={CREW.ideas.says} data-emoji={CREW.ideas.emoji}><Bot name="ideas" live /><b class="name">Ideas</b></button>
+        <button class="bot" type="button" disabled data-bot="researcher" aria-label={`${CREW.researcher.name}. ${CREW.researcher.says}`} data-name={CREW.researcher.name} data-says={CREW.researcher.says} data-emoji={CREW.researcher.emoji}><Bot name="researcher" live /><b class="name">Researcher</b></button>
+        <button class="bot" type="button" disabled data-bot="inbox" aria-label={`${CREW.inbox.name}. ${CREW.inbox.says}`} data-name={CREW.inbox.name} data-says={CREW.inbox.says} data-emoji={CREW.inbox.emoji}><Bot name="inbox" live /><b class="name">Inbox</b></button>
+        <button class="bot" type="button" disabled data-bot="chef" aria-label={`${CREW.chef.name}. ${CREW.chef.says}`} data-name={CREW.chef.name} data-says={CREW.chef.says} data-emoji={CREW.chef.emoji}><Bot name="chef" live /><b class="name">Chef</b></button>
+        <button class="bot big" type="button" disabled data-bot="kumi" aria-label={`${CREW.kumi.name}. ${CREW.kumi.says}`} data-name={CREW.kumi.name} data-says={CREW.kumi.says} data-emoji={CREW.kumi.emoji}><Bot name="kumi" live /><b class="name">Kumi</b></button>
+        <button class="bot" type="button" disabled data-bot="travel" aria-label={`${CREW.travel.name}. ${CREW.travel.says}`} data-name={CREW.travel.name} data-says={CREW.travel.says} data-emoji={CREW.travel.emoji}><Bot name="travel" live /><b class="name">Travel</b></button>
+        <button class="bot" type="button" disabled data-bot="money" aria-label={`${CREW.money.name}. ${CREW.money.says}`} data-name={CREW.money.name} data-says={CREW.money.says} data-emoji={CREW.money.emoji}><Bot name="money" live /><b class="name">Money</b></button>
+        <button class="bot" type="button" disabled data-bot="coach" aria-label={`${CREW.coach.name}. ${CREW.coach.says}`} data-name={CREW.coach.name} data-says={CREW.coach.says} data-emoji={CREW.coach.emoji}><Bot name="coach" live /><b class="name">Coach</b></button>
+        <button class="bot" type="button" disabled data-bot="ideas" aria-label={`${CREW.ideas.name}. ${CREW.ideas.says}`} data-name={CREW.ideas.name} data-says={CREW.ideas.says} data-emoji={CREW.ideas.emoji}><Bot name="ideas" live /><b class="name">Ideas</b></button>
       </div>
       <div class="shelf"></div>
       <div class="hero-shot stk"><Image src={conversation} widths={[800, 1200, 1600, 2200]} sizes="(max-width: 1240px) 94vw, 1100px" alt="The OpenKumi window: a sidebar of bots, each shown by its mascot’s head, and Researcher comparing three cities with the help of three subagents." loading="eager" fetchpriority="high" /></div>
@@ -180,7 +180,7 @@ const featured = ['notion', 'gmail', 'linear', 'todoist', 'google-calendar', 'ca
         <span class="link" aria-hidden="true"></span>
         <figure class="dev">
           <div class="dash"><div class="dash-in">
-            <div class="dash-top"><span>On a call</span><span id="jelly-time">0:42</span></div>
+            <div class="dash-top"><span>On a call</span><span>0:42</span></div>
             <div class="who"><Bot name="researcher" head /></div>
             <b>Researcher</b>
             <div class="wave" id="jelly-wave"></div>
@@ -292,7 +292,7 @@ const featured = ['notion', 'gmail', 'linear', 'todoist', 'google-calendar', 'ca
 
   <!-- ---- runs on -->
   <section class="ribbons">
-    <p class="rib-title rv">Runs on the plan you already pay for, or free on your own computer <button type="button" class="rib-pause" aria-pressed="false" hidden>Pause</button></p>
+    <p class="rib-title rv">Runs on the plan you already pay for, or free on your own computer <button type="button" class="rib-pause" hidden>Pause</button></p>
     <div class="rib r1"><div class="track">
       {[0, 1].map((again) => providers.map((provider) => (
         <>
@@ -360,7 +360,7 @@ const featured = ['notion', 'gmail', 'linear', 'todoist', 'google-calendar', 'ca
           <p class="plainline">No key, and nothing to pay.</p>
         </article>
       </div>
-      <p class="smallprint rv">A call uses OpenAI’s voice, so on a call your voice, the last few messages and the bot’s answers go to OpenAI. OpenKumi asks before it tells its makers anything, and then only how it is used and where it breaks, never what you write. <a href="/your-data">Where your data goes →</a></p>
+      <p class="smallprint rv">A call uses OpenAI’s voice, so on a call your voice, the last few messages, the bot’s answers and anything the bot wrote down for the call go to OpenAI. OpenKumi asks before it tells its makers anything, and then only how it is used and where it breaks, never what you write. <a href="/your-data">Where your data goes →</a></p>
     </div>
   </section>
 
@@ -406,7 +406,7 @@ const featured = ['notion', 'gmail', 'linear', 'todoist', 'google-calendar', 'ca
       <details class="rv" open><summary>Is OpenKumi ready?</summary><p>Not yet: OpenKumi is an alpha. It is early, it changes from one version to the next, and some things will not work yet. When something goes wrong, tell us in an issue on GitHub.</p></details>
       <details class="rv"><summary>Is it free?</summary><p>Yes. OpenKumi is open source under the MIT License. Your bots run on a subscription you already have (Claude, ChatGPT or Grok), on free local models, or on an OpenAI-compatible API you pay for yourself. The limits of your plan still apply.</p></details>
       <details class="rv"><summary>Do I need an API key?</summary><p>No. If Claude Code, Codex or Grok is installed and signed in on the computer, OpenKumi uses it. Local models through Ollama or LM Studio are found on their own. A key only comes in if you choose an OpenAI-compatible API.</p></details>
-      <details class="rv"><summary>Where does my data live?</summary><p>On the computer that runs your bots, in plain files and a database in ~/.openkumi. There is no OpenKumi account, and no OpenKumi server keeps a copy. What you write to a bot goes to the model that bot runs on, and what a bot does with a superpower or in its browser goes to that app or site. Those services keep their own records, as Claude Code, Codex and Grok do of the conversations they ran. On a call, your voice, the last few messages and the bot’s answers also go to OpenAI, whose voice the call uses.</p></details>
+      <details class="rv"><summary>Where does my data live?</summary><p>On the computer that runs your bots, in plain files and a database in ~/.openkumi. There is no OpenKumi account, and no OpenKumi server keeps a copy. What you write to a bot goes to the model that bot runs on, and what a bot does with a superpower or in its browser goes to that app or site. Those services keep their own records, as Claude Code, Codex and Grok do of the conversations they ran. On a call, your voice, the last few messages, the bot’s answers and anything the bot wrote down for the call also go to OpenAI, whose voice the call uses.</p></details>
       <details class="rv"><summary>Could a bot do something I did not want?</summary><p>Yes, within what you gave it: a bot can be misled by what it reads, and then do what its superpowers and sign-ins allow. So a bot has only the superpowers you switch on, and cannot give itself more. For the actions that change things, you choose whether it acts on its own, asks first, or never does. When a bot edits its own instructions, you see the change and, with git installed, can undo it.</p></details>
     </div>
   </section>
@@ -506,7 +506,7 @@ const featured = ['notion', 'gmail', 'linear', 'todoist', 'google-calendar', 'ca
 </script>
 
 <script>
-  // The playground: everything here is extra. Without it the page is whole and still.
+  // The playground: everything here is extra. Without it the page is whole, with nothing to press.
   const home = document.querySelector<HTMLElement>('.home')!
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
   const one = <T extends Element = HTMLElement>(q: string, el: ParentNode = home) => el.querySelector<T>(q)
@@ -606,7 +606,10 @@ const featured = ['notion', 'gmail', 'linear', 'todoist', 'google-calendar', 'ca
       touched = Date.now()
       say(bot)
     })
-    bot.addEventListener('focus', () => say(bot))
+    bot.addEventListener('focus', () => {
+      touched = Date.now()
+      say(bot)
+    })
     bot.addEventListener('click', () => {
       touched = Date.now()
       say(bot)
@@ -627,25 +630,15 @@ const featured = ['notion', 'gmail', 'linear', 'todoist', 'google-calendar', 'ca
     }, 3600)
   }
 
-  // ---- the call: a waveform and a clock that runs
+  // ---- the call's waveform
   one('#jelly-wave')!.innerHTML = Array.from({ length: 22 }, (_, i) => `<i style="--h:${(0.35 + Math.abs(Math.sin(i * 1.7)) * 0.65).toFixed(2)};--t:${(0.45 + ((i * 37) % 50) / 100).toFixed(2)}s;--d:${(-i * 0.13).toFixed(2)}s"></i>`).join('')
-  if (!calm) {
-    let seconds = 42
-    const clock = one('#jelly-time')!
-    setInterval(() => {
-      seconds = seconds >= 599 ? 0 : seconds + 1
-      clock.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
-    }, 1000)
-  }
 
   // ---- the ribbon runs on for ever, so it can be stopped
   const pause = one<HTMLButtonElement>('.rib-pause')!
   if (!calm) {
     pause.hidden = false
     pause.addEventListener('click', () => {
-      const paused = one('.rib')!.classList.toggle('paused')
-      pause.setAttribute('aria-pressed', String(paused))
-      pause.textContent = paused ? 'Play' : 'Pause'
+      pause.textContent = one('.rib')!.classList.toggle('paused') ? 'Play' : 'Pause'
     })
   }
 
