@@ -363,14 +363,20 @@ export async function answer(threadId: string, id: string, given: { answer?: unk
         if (strictest(plan.actions.map((action) => allowanceOf(bot.id, approval.power, action))) === 'never') throw new Error(`You no longer let ${bot.name} do this, in ${approval.powerName}.`)
         if (given.edit && typeof given.edit === 'object' && plan.edited) {
           const edit = given.edit as { subject?: unknown; body?: unknown }
-          if (typeof edit.body === 'string' && !edit.body.trim()) throw new Error('The mail you changed has no text.')
-          const args = plan.edited({ ...(typeof edit.subject === 'string' ? { subject: edit.subject } : {}), ...(typeof edit.body === 'string' ? { body: edit.body } : {}) })
-          // Only a text the owner wrote is theirs: changing the subject alone leaves the bot's text, with its line at the end.
-          if (typeof edit.body === 'string') editedByOwner.add(args)
-          plan = await tool.plan(args, ctx)
-          const changed = await plan.card()
-          // Opened to change and left as it was, it is still the bot's mail, not one the owner changed.
-          if (fingerprint(plan.key, changed) !== approval.key) (card = { ...changed, why: approval.card.why } as ApprovalCard), (edited = true)
+          // What comes back as the card showed it is left as the bot gave it (an app sends both once its editor is open).
+          const shown = approval.card.kind === 'mail' ? approval.card : undefined
+          const subject = typeof edit.subject === 'string' && edit.subject !== shown?.subject ? edit.subject : undefined
+          const body = typeof edit.body === 'string' && edit.body !== shown?.body ? edit.body : undefined
+          if (body !== undefined && !body.trim()) throw new Error('The mail you changed has no text.')
+          if (subject !== undefined || body !== undefined) {
+            const args = plan.edited({ ...(subject !== undefined ? { subject } : {}), ...(body !== undefined ? { body } : {}) })
+            // Only a text the owner wrote is theirs: changing the subject alone leaves the bot's text, with its line at the end.
+            if (body !== undefined) editedByOwner.add(args)
+            plan = await tool.plan(args, ctx)
+            const changed = await plan.card()
+            // Changed only in spaces the mail loses anyway, it is still the bot's mail, not one the owner changed.
+            if (fingerprint(plan.key, changed) !== approval.key) (card = { ...changed, why: approval.card.why } as ApprovalCard), (edited = true)
+          }
         }
         what = plan.what
         if (JSON.stringify(powerSettings(bot.id, approval.power)) !== settings) throw new Error(`You changed ${approval.powerName}’s settings while this was being done. ${bot.name} can ask again.`)

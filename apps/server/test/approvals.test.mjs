@@ -455,6 +455,18 @@ test('iCloud Mail: reads only what the owner allows without marking it read, and
   assert.match(await tool('mcp__icloud-mail__tidy_mail', { uids: [7], move_to: 'Deleted Messages' }), /does not let you mark read, flag, move to a folder and delete mail/)
   assert.doesNotMatch(await told('!tools'), /mcp__icloud-mail__delete_mail/)
   assert.equal(kept().messages.find((m) => m.uid === 7).folder, 'INBOX')
+
+  // A reply takes its subject from the mail it answers, as that mail has it. Sent back untouched from an open editor, it stays exactly so, and is not the owner's change.
+  const lunch = { folder: 'INBOX', uid: 8, date: new Date(Date.now() - 1_800_000).toISOString(), from: [{ name: 'School office', address: 'office@school.example' }], to: [{ name: 'Owner', address: ACCOUNT }], subject: 'Lunch? ', text: 'Is lunch provided?', messageId: '<lunch@school.example>' }
+  fs.writeFileSync(mailbox, JSON.stringify({ ...kept(), messages: [...kept().messages, lunch] }))
+  assert.match(await tool('mcp__icloud-mail__send_mail', { to: ['office@school.example'], body: 'Yes, it is.', reply_to: { uid: 8 } }), /^Nothing was done yet/)
+  const current = await conversation()
+  const reply = (await threadOf(current)).approvals.at(-1)
+  assert.equal(reply.card.subject, 'Re: Lunch? ')
+  await api('POST', `/api/threads/${current}/approvals/${reply.id}`, { answer: 'allow', edit: { subject: reply.card.subject, body: reply.card.body } })
+  assert.equal(kept().sent.at(-1).subject, 'Re: Lunch? ')
+  const replied = (await settle(current)).findLast((d) => d.type === 'message' && d.approval)
+  assert.deepEqual([replied.approval.answer, replied.approval.edited], ['allowed', undefined])
 })
 
 test('Email: the mailbox of any address is looked up and shown first, its password is kept sealed to the servers the owner saw, and a watch tells its mails apart', async () => {
