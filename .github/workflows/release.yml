@@ -1,7 +1,7 @@
 # Releases OpenKumi. One tag releases everything, in this order:
 #
 #   git tag v0.0.2 && git push origin v0.0.2
-#     1. Check the version and run the tests
+#     1. Check the version and run the tests, and make the release's notes from its article
 #     2. Server: build the archives, then install and start one on each kind of computer
 #        Desktop app: build for Mac, Windows and Linux, then install each, open it and use it
 #     3. Publish the release: desktop app and server      (the GitHub release people download from)
@@ -80,6 +80,28 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run test -w @openkumi/server -w @openkumi/client
+      # The notes of the GitHub release are made from the release's article on the website
+      # (apps/marketing/content/changelog), which is written with the release: docs/release-notes.md.
+      # A tag for a version that has no article stops here, before anything is built.
+      - name: The notes, from the release's article
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if npm run --silent release-notes -w @openkumi/marketing -- "$VERSION" > notes.md; then
+            cat notes.md >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$GITHUB_REF_TYPE" = tag ]; then
+            echo "::error::Release $VERSION has no article on the website yet. Write apps/marketing/content/changelog (docs/release-notes.md), merge it, and tag that commit."
+            exit 1
+          else
+            echo "No article for $VERSION yet: a release would stop here." >> "$GITHUB_STEP_SUMMARY"
+            echo "A rehearsal: release $VERSION has no article yet." > notes.md
+          fi
+      - uses: actions/upload-artifact@v5
+        with:
+          name: notes
+          path: notes.md
+          if-no-files-found: error
+          retention-days: 7
 
   # ---- 2. the server as it is installed on its own: one archive for each kind of computer
   server-archives:
@@ -319,6 +341,9 @@ jobs:
           pattern: '{server,desktop-*}'
           path: files
           merge-multiple: true
+      - uses: actions/download-artifact@v5
+        with:
+          name: notes
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -333,7 +358,7 @@ jobs:
           sha256sum -- * > ../SHA256SUMS
           mv ../SHA256SUMS .
           ls -la
-          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --verify-tag --title "OpenKumi $VERSION" --generate-notes -- *
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --verify-tag --title "OpenKumi $VERSION" --notes-file ../notes.md -- *
 
   # ---- 4. the iPhone app, from the same code, once the release is out (docs/mobile-releases.md)
   # It is either sent to the phones over the air, in minutes, or, when the release changes the

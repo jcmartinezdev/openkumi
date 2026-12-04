@@ -4,6 +4,7 @@ description: "A bot writing to you without being asked: what it looks at, when, 
 ---
 
 import { Aside } from '@astrojs/starlight/components'
+import Screenshot from '../../components/Screenshot.astro'
 
 A bot can write to you without being asked, when something from your conversation is worth your
 attention now: a deadline you set is close, something was left unfinished, something you wanted
@@ -29,6 +30,8 @@ asking for your yes where it has to.
 
 Under the message, beside Copy and React, **Stop following this** tells the bot not to raise that
 matter again.
+
+<Screenshot name="proactive-update" alt="A message from Kumi under the grey line Proactive update, from Wednesday: Your passport still has to be renewed before Lisbon, and that trip is at the end of March. Did you get an appointment? Under it: Copy, React and Stop following this." caption="Two days after the passport came up in passing, Kumi asks about it, unasked." />
 
 <Aside>
   An update asks more often than it states: "The invoice is due tomorrow. Did it go out?" The look
@@ -129,6 +132,8 @@ A pace you choose yourself stays where you put it. The weekly review still runs,
 - **On the iPhone**: the bot's settings, under **Proactive updates**, with the same rows.
 - **Ask your main assistant**: "stop sending me proactive updates", "have the Scheduler look once a
   day". It changes this only when you ask.
+
+<Screenshot name="proactive-settings" width={640} alt="The Proactive updates section of Kumi's settings: Send proactive updates, switched on; How often, Automatic, twice a day; Keeping an eye on, 1; Recent looks; and at the foot when it last looked and wrote, the next look, and Look now." caption="A bot's Proactive updates, in its settings on the computer." />
 
 Switched off, the bot takes no looks. What it kept an eye on, and the looks it took, are kept.
 

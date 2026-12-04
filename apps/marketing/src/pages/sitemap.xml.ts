@@ -1,9 +1,24 @@
+// The one list of the site's pages for search engines. An article says when it last changed
+// (the date in its file, never the day the site was built), and a list of articles says when its
+// newest did.
 import type { APIRoute } from 'astro'
+import { changed, comparisons, guides, isoDay, releases } from '../lib/articles'
 import { superpowers } from '../lib/superpowers'
 
-const pages = ['/', '/integrations', ...superpowers.map((power) => `/integrations/${power.id}`), '/your-data', '/privacy', '/imprint']
-
-export const GET: APIRoute = ({ site }) =>
-  new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${pages.map((page) => `<url><loc>${new URL(page, site)}</loc></url>`).join('')}</urlset>\n`, {
+export const GET: APIRoute = async ({ site }) => {
+  const sections = [
+    { at: '/changelog', articles: await releases() },
+    { at: '/guides', articles: await guides() },
+    { at: '/compare', articles: await comparisons() },
+  ]
+  const pages: { at: string; day?: string }[] = ['/', '/integrations', ...superpowers.map((power) => `/integrations/${power.id}`), '/your-data', '/privacy', '/imprint'].map((at) => ({ at }))
+  // A section with nothing in it yet has no page.
+  for (const { at, articles } of sections.filter((section) => section.articles.length)) {
+    const days = articles.map((article) => isoDay(changed(article)))
+    pages.push({ at, day: days.toSorted().at(-1) }, ...articles.map((article, index) => ({ at: `${at}/${article.id}`, day: days[index] })))
+  }
+  const urls = pages.map(({ at, day }) => `<url><loc>${new URL(at, site)}</loc>${day ? `<lastmod>${day}</lastmod>` : ''}</url>`)
+  return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join('')}</urlset>\n`, {
     headers: { 'Content-Type': 'application/xml' },
   })
+}

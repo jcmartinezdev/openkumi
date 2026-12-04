@@ -108,6 +108,31 @@ const SPENDING = `<style>
 /** What it says to a message, by what is in it; null when it has nothing more to say than its tool calls. */
 async function answer(prompt) {
   if (system().startsWith('You dress up the mascot')) return '{"creature":"bear","color":"sky","hat":"headphones","extra":"none","clothes":"orange","emoji":"🤖"}'
+  // A look for a proactive update (apps/server/src/proactive.ts): the passport the owner spoke of
+  // is worth a word, once. The answer names the message it goes back to by its number, as asked.
+  if (system().startsWith('You look over a conversation')) {
+    const about = /\[(\d+)\][^\n]*User: [^\n]*passport/.exec(prompt)
+    if (!about || /Bot \(unasked\): [^\n]*passport/.test(prompt)) return '{"things":[],"say":null}'
+    const because = [Number(about[1])]
+    return JSON.stringify({
+      things: [{ title: 'Passport renewal', note: 'Runs out in February. To be renewed before the Lisbon trip.', due: '', look_at: '', because, done: false }],
+      say: { text: 'Your passport still has to be renewed before Lisbon, and that trip is at the end of March. Did you get an appointment?', because, thing: 'Passport renewal' },
+    })
+  }
+  // Travel writes to the hotel. With iCloud Mail set to ask, the mail waits on a card for the owner's
+  // yes, and what they decided comes back as a message of its own.
+  if (prompt.includes('check in late')) {
+    await tool('mcp__icloud-mail__send_mail', {
+      to: ['Hotel Bairro Alto <reservations@bairroalto.example>'],
+      subject: 'Late check-in on 27 March',
+      body: 'Hello,\n\nwe would like to stay with you from 27 to 29 March. Our flight lands at 22:40, so we would reach the hotel at about 23:30.\n\nIs a check-in at that time possible?\n\nKind regards\nAlex',
+    })
+    return 'I’ve written to the hotel. The mail waits for your yes.'
+  }
+  if (prompt.includes('[The user said yes to what you asked to do') && prompt.includes('Hotel Bairro Alto')) {
+    return prompt.includes('The user changed the mail') ? 'Sent, the way you put it. I’ll tell you when the hotel answers.' : 'Sent. I’ll tell you when the hotel answers.'
+  }
+  if (prompt.includes('My passport runs out')) return 'Then it has to be done before the end of March. The appointment is the slow part, so book that first.'
   // The last of the three to finish brings the answer.
   if (prompt.includes('<subagent_notification>')) return prompt.includes('Subagent "Seville"') ? COMPARISON : null
   if (prompt.includes('Lisbon, Porto or Seville')) {

@@ -1,0 +1,34 @@
+# OpenKumi's side of every comparison's table (src/pages/compare). A comparison names a topic
+# here and says only what the other app does, so every table says the same of OpenKumi.
+# Change a line when the app changes, and never give the number of superpowers: it grows with
+# every release.
+price:
+  label: Price
+  text: Free and open source, under the MIT License.
+runs:
+  label: Where it runs
+  text: An app on your own Mac, Windows or Linux computer, with an iPhone app in public beta.
+models:
+  label: AI it uses
+  text: The Claude, ChatGPT or Grok plan you already have, an API key, or a model on your computer.
+account:
+  label: Account
+  text: None. There is no OpenKumi account and no OpenKumi cloud.
+bots:
+  label: Bots
+  text: As many as you like, each with its own job, memory, files and settings.
+browser:
+  label: Browser
+  text: Each bot has a Chrome profile of its own and stays signed in to the sites it uses.
+secrets:
+  label: Passwords and keys
+  text: A vault for each bot, encrypted on your computer. The AI never sees what is in it.
+automations:
+  label: Working on its own
+  text: Automations at set times, when a page changes or when an app calls, and updates a bot writes unasked.
+people:
+  label: Several people
+  text: Everyone on a computer has bots of their own, and channels to work in together.
+voice:
+  label: Voice
+  text: Call a bot from the computer, the iPhone or the car (CarPlay), on a ChatGPT plan.

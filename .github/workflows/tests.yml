@@ -1,8 +1,8 @@
 # Checks every change: the types, then the tests of the server, of what the apps share, and of
 # the desktop app (which is driven for real, with its window kept off the screen).
 #
-# They are split over two computers that run at the same time. Linux, which is quick to get and
-# has four cores, takes the types and the server and shared tests. A Mac, which can take a long
+# They are split over computers that run at the same time. Linux, which is quick to get and
+# has four cores, takes the types and the server and shared tests, and builds the website. A Mac, which can take a long
 # while to get, takes only what needs one: building the app (dictation is only built there) and
 # driving it. A pull request that changes nothing the desktop app is made of does not wait for a
 # Mac at all.
@@ -69,6 +69,23 @@ jobs:
       - run: npm run test -w @openkumi/server
       - run: npm run test -w @openkumi/client
 
+  # The website is built on Vercel when a change lands. Building it here first means an article
+  # with a wrong field, or a page that links nowhere, is found before that.
+  website:
+    name: Build the website (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npm run check -w @openkumi/marketing
+      - name: What the writing rules have to say (warnings only)
+        run: npm run lint:content -w @openkumi/marketing
+
   mac:
     name: Desktop app tests (Mac)
     needs: changes
@@ -93,7 +110,7 @@ jobs:
   # Only a run that was called off (by a newer push) skips it.
   tests:
     name: Run the tests
-    needs: [changes, linux, mac]
+    needs: [changes, linux, website, mac]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -102,11 +119,13 @@ jobs:
           CHANGES: ${{ needs.changes.result }}
           DESKTOP: ${{ needs.changes.outputs.desktop }}
           LINUX: ${{ needs.linux.result }}
+          WEBSITE: ${{ needs.website.result }}
           MAC: ${{ needs.mac.result }}
         run: |
-          echo "Does it need the Mac: $CHANGES (desktop: ${DESKTOP:-unknown}). Linux: $LINUX. Mac: $MAC."
+          echo "Does it need the Mac: $CHANGES (desktop: ${DESKTOP:-unknown}). Linux: $LINUX. Website: $WEBSITE. Mac: $MAC."
           [ "$CHANGES" = success ] || { echo "::error::Could not tell what the change touches."; exit 1; }
           [ "$LINUX" = success ] || { echo "::error::The types or the server and shared tests did not pass ($LINUX)."; exit 1; }
+          [ "$WEBSITE" = success ] || { echo "::error::The website did not build, or what was built is not in order ($WEBSITE)."; exit 1; }
           if [ "$DESKTOP" = false ] && [ "$MAC" = skipped ]; then
             exit 0
           fi

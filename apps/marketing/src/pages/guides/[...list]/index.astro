@@ -1,0 +1,126 @@
+---
+// Every guide, by kind. The page is only made once there is a guide to list: until then /guides
+// does not exist, and nothing links to it (layouts/Layout.astro, pages/sitemap.xml.ts).
+import '../../../styles/article.css'
+import { Image } from 'astro:assets'
+import Layout from '../../../layouts/Layout.astro'
+import Byline from '../../../components/Byline.astro'
+import Icon from '../../../components/Icon.astro'
+import ReadOn from '../../../components/ReadOn.astro'
+import { GUIDE_TYPES, guides } from '../../../lib/articles'
+import { TILE_COLORS } from '../../../markdown/boxes'
+import { SITE_NAME } from '../../../lib/site'
+
+export async function getStaticPaths() {
+  return (await guides()).length ? [{ params: { list: undefined } }] : []
+}
+
+const all = await guides()
+const kinds = (Object.keys(GUIDE_TYPES) as (keyof typeof GUIDE_TYPES)[]).map((key) => ({ key, name: GUIDE_TYPES[key], list: all.filter((guide) => guide.data.guideType === key) })).filter((kind) => kind.list.length)
+const description = `Step-by-step guides to setting an ${SITE_NAME} bot up for a job: what you need, what to switch on and what to say, with pictures from the app.`
+---
+
+<Layout title={`Guides: set your ${SITE_NAME} bots up for a job`} description={description} card="/social-guides.png">
+  <div class="article guides">
+    <div class="container">
+      <header class="hero">
+        <span class="eyebrow" style="background:var(--mint)"><Icon name="book" />Guides</span>
+        <h1>Set a bot up for a <span class="sticker">job.</span></h1>
+        <p class="lede">What you need, what to switch on and what to say, one job at a time, with pictures from the app.</p>
+        <Byline />
+      </header>
+      {
+        kinds.map((kind, k) => (
+          <section class="kind" id={kind.key}>
+            <h2>{kind.name}</h2>
+            <ul>
+              {kind.list.map((guide) => (
+                <li>
+                  <a class="card" href={`/guides/${guide.id}`} style={`--c:${TILE_COLORS[k % TILE_COLORS.length]}`}>
+                    {guide.data.cover && <Image src={guide.data.cover} alt="" width={520} loading="lazy" />}
+                    <h3>{guide.data.title}</h3>
+                    <p>{guide.data.seoDescription}</p>
+                    {guide.data.minutes && <span class="chip">{guide.data.minutes} min</span>}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))
+      }
+    </div>
+  </div>
+  <ReadOn />
+</Layout>
+
+<style>
+  .hero {
+    display: grid;
+    justify-items: start;
+    gap: 18px;
+    padding: 56px 0 24px;
+  }
+  .hero h1 {
+    font-size: clamp(44px, 7.5vw, 80px);
+    line-height: 0.98;
+    letter-spacing: -0.05em;
+  }
+  .lede {
+    max-width: 640px;
+    color: var(--muted);
+    font-size: clamp(17px, 2.2vw, 20px);
+    line-height: 1.5;
+  }
+  .kind {
+    margin-top: 56px;
+    scroll-margin-top: 92px;
+  }
+  .kind > h2 {
+    margin-bottom: 18px;
+    font-size: 30px;
+  }
+  .kind ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 20px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .card {
+    display: grid;
+    align-content: start;
+    justify-items: start;
+    gap: 10px;
+    height: 100%;
+    padding: 18px;
+    border: 2.5px solid var(--ink);
+    border-radius: 22px;
+    background: #fff;
+    box-shadow: var(--shadow);
+    text-decoration: none;
+    transition: transform 0.2s var(--spring), box-shadow 0.2s ease;
+  }
+  .card:hover {
+    transform: translate(-2px, -3px);
+    box-shadow: 7px 8px 0 var(--ink);
+  }
+  .card :global(img) {
+    width: 100%;
+    height: 150px;
+    border: 2px solid var(--ink);
+    border-radius: 12px;
+    background: var(--c);
+    object-fit: cover;
+    object-position: left top;
+  }
+  .card h3 {
+    font-size: 22px;
+    line-height: 1.12;
+  }
+  .card p {
+    color: var(--muted);
+    font-size: 15px;
+    line-height: 1.5;
+  }
+</style>

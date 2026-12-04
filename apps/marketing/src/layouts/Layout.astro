@@ -3,18 +3,41 @@ import '@fontsource-variable/inter'
 // With its optical-size axis: the headlines are set in the cut made for large sizes.
 import '@fontsource-variable/bricolage-grotesque/opsz.css'
 import '../styles/global.css'
+import { Image } from 'astro:assets'
+import Icon from '../components/Icon.astro'
 import Mascot from '../components/Mascot.astro'
-import { DESCRIPTION, DOCS_URL, GITHUB_URL, ISSUES_URL, LICENSE_URL, NAV, SITE_NAME, TAGLINE } from '../lib/site'
+import { comparisons, guides, isoDay, releases } from '../lib/articles'
+import { longDate, releaseSlug } from '../lib/release-text'
+import { DESCRIPTION, DOCS_URL, DOWNLOADS, GITHUB_URL, GUIDES_ITEM, IPHONE_BETA_URL, ISSUES_URL, LICENSE_URL, NEW_FOR_DAYS, PRODUCT_MENU, RESOURCES_MENU, SITE_NAME, TAGLINE, type MenuItem } from '../lib/site'
 
 interface Props {
   title?: string
   description?: string
   noindex?: boolean
+  /** The picture a shared link shows, from the site's root: left out, the site's own card. */
+  card?: string
+  /** For an article: when it was published and last changed, told to search engines. */
+  article?: { published: Date; modified: Date }
+  /** The address of the page's Markdown version, from the site's root. */
+  markdown?: string
+  /** What the page is, said to search engines as schema.org data. */
+  schema?: Record<string, unknown>[]
 }
 
-const { title = `${SITE_NAME}: ${TAGLINE}`, description = DESCRIPTION, noindex = false } = Astro.props
+const { title = `${SITE_NAME}: ${TAGLINE}`, description = DESCRIPTION, noindex = false, card = '/social-card.png', article, markdown, schema = [] } = Astro.props
 const canonical = new URL(Astro.url.pathname, Astro.site)
-const socialCard = new URL('/social-card.png', Astro.site)
+const socialCard = new URL(card, Astro.site)
+
+// The menu shows the newest release, and the guides and comparisons once there are any.
+const [latest] = await releases()
+const guideList = await guides()
+const compareList = await comparisons()
+const resources: MenuItem[] = [...(guideList.length ? [GUIDES_ITEM] : []), ...RESOURCES_MENU]
+const compared = compareList.slice(0, 4)
+/** Until when the changelog is marked as having something new: the page's script compares it with today. */
+const newUntil = latest && isoDay(new Date(latest.data.publishedAt.getTime() + NEW_FOR_DAYS * 86_400_000))
+const outside = (href: string) => /^https?:/.test(href)
+const mac = DOWNLOADS[0].files[0].href
 ---
 
 <!doctype html>
@@ -25,11 +48,12 @@ const socialCard = new URL('/social-card.png', Astro.site)
     <title>{title}</title>
     <meta name="description" content={description} />
     {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonical} />}
+    {markdown && <link rel="alternate" type="text/markdown" href={new URL(markdown, Astro.site)} />}
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="/favicon.png" type="image/png" sizes="64x64" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="theme-color" content="#faf8f4" />
-    <meta property="og:type" content="website" />
+    <meta property="og:type" content={article ? 'article' : 'website'} />
     <meta property="og:site_name" content={SITE_NAME} />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
@@ -37,11 +61,14 @@ const socialCard = new URL('/social-card.png', Astro.site)
     <meta property="og:image" content={socialCard} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="OpenKumi's mascot, a blue jelly bear in headphones, beside the words: Your own crew of AI bots." />
+    {card === '/social-card.png' && <meta property="og:image:alt" content="OpenKumi's mascot, a blue jelly bear in headphones, beside the words: Your own crew of AI bots." />}
+    {article && <meta property="article:published_time" content={article.published.toISOString()} />}
+    {article && <meta property="article:modified_time" content={article.modified.toISOString()} />}
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={socialCard} />
+    {schema.map((thing) => <script type="application/ld+json" set:html={JSON.stringify({ '@context': 'https://schema.org', ...thing }).replace(/</g, '\\u003c')} />)}
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
@@ -52,24 +79,95 @@ const socialCard = new URL('/social-card.png', Astro.site)
           <span>{SITE_NAME}</span>
           <span class="alpha">Alpha</span>
         </a>
+        <!-- Each list is a <details>, so it opens without the script too. With it, a list opens under
+             the pointer, and closes on Escape, on a click elsewhere and when a link is followed. -->
         <nav class="links" aria-label="Main">
-          {NAV.map((item) => <a href={item.href}>{item.label}</a>)}
+          <details class="dd" name="menu" data-dd>
+            <summary>Product<Icon name="chev" /></summary>
+            <div class="panel wide">
+              {
+                PRODUCT_MENU.map((group) => (
+                  <div class="col">
+                    <h2>{group.title}</h2>
+                    {group.items.map((item) => (
+                      <a class="item" href={item.href}>
+                        <span class="tile" style={`--c:${item.color}`}><Icon name={item.icon} /></span>
+                        <span><b>{item.label}</b><small>{item.line}</small></span>
+                      </a>
+                    ))}
+                  </div>
+                ))
+              }
+              <div class="feature" style="--c:var(--sky-soft)">
+                <h2>Get OpenKumi</h2>
+                <p>Free and open source. For Mac, Windows and Linux, with the iPhone app in public beta.</p>
+                <a class="go" href={mac}><Icon name="down" />Download for Mac</a>
+                <p class="others"><a href="/#download">Windows</a><a href="/#download">Linux</a><a href={IPHONE_BETA_URL}>iPhone beta</a></p>
+              </div>
+            </div>
+          </details>
+          <a href="/integrations">Integrations</a>
+          <details class="dd" name="menu" data-dd>
+            <summary>Resources<Icon name="chev" /></summary>
+            <div class:list={['panel', 'wide', { two: !compared.length }]}>
+              <div class="col">
+                <h2>Learn</h2>
+                {resources.map((item) => (
+                  <a class="item" href={item.href}>
+                    <span class="tile" style={`--c:${item.color}`}><Icon name={item.icon} /></span>
+                    <span><b>{item.label}{outside(item.href) && <i aria-hidden="true"> ↗</i>}</b><small>{item.line}</small></span>
+                  </a>
+                ))}
+              </div>
+              {
+                compared.length > 0 && (
+                  <div class="col">
+                    <h2>Compare</h2>
+                    {compared.map((page) => <a class="item plain" href={`/compare/${page.id}`}><b>{page.data.rival ? `OpenKumi vs ${page.data.rival.name}` : page.data.title}</b></a>)}
+                    <a class="all" href="/compare">All comparisons →</a>
+                  </div>
+                )
+              }
+              {
+                latest && (
+                  <a class="feature release" style="--c:var(--lemon-soft)" href={`/changelog/${releaseSlug(latest.data.version)}`}>
+                    <p class="when"><span class="version">{latest.data.version}</span>{longDate(latest.data.publishedAt)}</p>
+                    <h2>{latest.data.title}</h2>
+                    <Image class="shot" src={latest.data.cover} alt="" width={460} loading="lazy" />
+                    <span class="all">Read the release →</span>
+                  </a>
+                )
+              }
+            </div>
+          </details>
+          <a href="/changelog">Changelog{newUntil && <span class="new" data-new-until={newUntil} hidden><span class="sr">, new release</span></span>}</a>
         </nav>
         <a class="get" href="/#download">Download</a>
-        <a class="github" href={GITHUB_URL} aria-label="OpenKumi on GitHub">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2 0 1.9 1.2 1.9 1.2 1 1.8 2.8 1.3 3.5 1 0-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.2.5-2.3 1.3-3.1-.2-.4-.6-1.6 0-3.2 0 0 1-.3 3.4 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.6 1.6.2 2.8 0 3.2.9.8 1.3 1.9 1.3 3.2 0 4.6-2.8 5.6-5.5 5.9.5.4.9 1.1.9 2.2v3.3c0 .3.1.7.8.6A12 12 0 0 0 12 .3"></path></svg>
-          <span>GitHub</span>
-        </a>
-        <!-- On a narrow screen, where the links above do not fit: a menu. It opens without the script too. -->
+        <a class="github" href={GITHUB_URL} aria-label="OpenKumi on GitHub"><Icon name="github" /><span>GitHub</span></a>
+        <!-- On a narrow screen, where the links above do not fit: one menu, with the same lists folded in it. -->
         <details class="menu" data-menu>
-          <summary aria-label="Menu">
-            <svg class="open" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg>
-            <svg class="close" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg>
-          </summary>
+          <summary aria-label="Menu"><Icon name="menu" class="open" /><Icon name="close" class="close" /></summary>
           <nav class="menu-panel" aria-label="Menu">
-            {NAV.map((item) => <a href={item.href}>{item.label}</a>)}
-            <a href={GITHUB_URL}>GitHub</a>
+            <details name="menu-part" open>
+              <summary>Product<Icon name="chev" /></summary>
+              {
+                PRODUCT_MENU.map((group) => (
+                  <>
+                    <h2>{group.title}</h2>
+                    {group.items.map((item) => <a class="item" href={item.href}><span class="tile" style={`--c:${item.color}`}><Icon name={item.icon} /></span><b>{item.label}</b></a>)}
+                  </>
+                ))
+              }
+            </details>
+            <a class="row" href="/integrations">Integrations</a>
+            <details name="menu-part">
+              <summary>Resources<Icon name="chev" /></summary>
+              {resources.map((item) => <a class="item" href={item.href}><span class="tile" style={`--c:${item.color}`}><Icon name={item.icon} /></span><b>{item.label}</b></a>)}
+              {compared.length > 0 && <a class="item" href="/compare"><span class="tile" style="--c:var(--lemon)"><Icon name="scale" /></span><b>Compare</b></a>}
+            </details>
+            <a class="row" href="/changelog">Changelog{latest && <span class="version">{latest.data.version}</span>}</a>
             <a class="button primary" href="/#download">Download</a>
+            <a class="button" href={GITHUB_URL}><Icon name="github" />GitHub</a>
           </nav>
         </details>
       </div>
@@ -80,42 +178,94 @@ const socialCard = new URL('/social-card.png', Astro.site)
     </main>
 
     <footer class="foot">
-      <div class="container foot-row">
-        <a class="brand" href="/">
-          <Mascot id="logo-foot" crop="fit" class="logo" />
-          <span>{SITE_NAME}</span>
-          <span class="alpha">Alpha</span>
-        </a>
-        <p>Free and open source under the <a href={LICENSE_URL}>MIT License</a>. © 2026 Juan Cruz Martinez.</p>
-        <nav aria-label="Footer">
+      <div class="container foot-grid">
+        <div class="about">
+          <a class="brand" href="/">
+            <Mascot id="logo-foot" crop="fit" class="logo" />
+            <span>{SITE_NAME}</span>
+            <span class="alpha">Alpha</span>
+          </a>
+          <p>Free and open source under the <a href={LICENSE_URL}>MIT License</a>. © 2026 Juan Cruz Martinez.</p>
+        </div>
+        <nav aria-label="Product">
+          <h2>Product</h2>
+          <a href="/#features">Features</a>
           <a href="/integrations">Integrations</a>
+          <a href="/your-data">Where your data goes</a>
+          <a href="/#download">Download</a>
+        </nav>
+        <nav aria-label="Resources">
+          <h2>Resources</h2>
+          {guideList.length > 0 && <a href="/guides">Guides</a>}
+          <a href="/changelog">Changelog</a>
           <a href={DOCS_URL}>Docs</a>
+          <a href="/#faq">FAQ</a>
+        </nav>
+        {
+          compareList.length > 0 && (
+            <nav aria-label="Compare">
+              <h2>Compare</h2>
+              {compareList.slice(0, 5).map((page) => <a href={`/compare/${page.id}`}>{page.data.rival ? `vs ${page.data.rival.name}` : page.data.title}</a>)}
+              <a href="/compare">All comparisons</a>
+            </nav>
+          )
+        }
+        <nav aria-label="About">
+          <h2>About</h2>
           <a href={GITHUB_URL}>GitHub</a>
           <a href={ISSUES_URL}>Report a problem</a>
-          <a href="/#faq">FAQ</a>
-          <a href="/your-data">Where your data goes</a>
           <a href="/privacy">Privacy policy</a>
           <a href="/imprint">Imprint</a>
         </nav>
       </div>
     </footer>
     <script is:inline>
-      // The menu closes when one of its links is followed (to a part of this page, it would stay
-      // open over it), on Escape, and on a tap anywhere else.
+      // The menu for narrow screens closes when one of its links is followed (to a part of this
+      // page, it would stay open over it), on Escape, and on a tap anywhere else.
       const menu = document.querySelector('[data-menu]')
+      const lists = [...document.querySelectorAll('[data-dd]')]
+      const shut = (but) => lists.forEach((list) => list !== but && (list.open = false))
       if (menu) {
         menu.addEventListener('click', (event) => {
           if (event.target.closest('.menu-panel a')) menu.open = false
         })
-        document.addEventListener('keydown', (event) => {
-          if (event.key === 'Escape' && menu.open) {
-            menu.open = false
-            menu.querySelector('summary').focus()
-          }
+      }
+      document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape') return
+        const open = lists.find((list) => list.open) ?? (menu?.open ? menu : null)
+        if (!open) return
+        open.open = false
+        open.querySelector('summary').focus()
+      })
+      document.addEventListener('click', (event) => {
+        if (menu?.open && !menu.contains(event.target)) menu.open = false
+        shut(lists.find((list) => list.contains(event.target)))
+      })
+      // A list of the bar opens under the pointer, where there is one, and closes a moment after
+      // the pointer leaves it. A click on its name then keeps it open instead of closing it again.
+      const hovers = matchMedia('(hover: hover) and (pointer: fine)')
+      for (const list of lists) {
+        let leaving
+        list.addEventListener('pointerenter', () => {
+          if (!hovers.matches) return
+          clearTimeout(leaving)
+          shut(list)
+          list.open = true
         })
-        document.addEventListener('click', (event) => {
-          if (menu.open && !menu.contains(event.target)) menu.open = false
+        list.addEventListener('pointerleave', () => {
+          if (hovers.matches) leaving = setTimeout(() => (list.open = false), 180)
         })
+        list.querySelector('summary').addEventListener('click', (event) => {
+          // `detail` is 0 for the keyboard, which opens and closes it as ever.
+          if (hovers.matches && event.detail > 0 && list.open) event.preventDefault()
+        })
+        list.addEventListener('click', (event) => {
+          if (event.target.closest('.panel a')) list.open = false
+        })
+      }
+      // The dot beside Changelog, for a week after a release.
+      for (const dot of document.querySelectorAll('[data-new-until]')) {
+        if (new Date().toISOString().slice(0, 10) <= dot.dataset.newUntil) dot.hidden = false
       }
     </script>
   </body>
@@ -135,6 +285,14 @@ const socialCard = new URL('/social-card.png', Astro.site)
   .skip:focus {
     top: 12px;
   }
+  .sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
   .top {
     position: sticky;
     top: 0;
@@ -143,6 +301,7 @@ const socialCard = new URL('/social-card.png', Astro.site)
     background: var(--cream);
   }
   .bar {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 14px;
@@ -163,24 +322,242 @@ const socialCard = new URL('/social-card.png', Astro.site)
   .brand:hover :global(.logo) {
     transform: rotate(-8deg) scale(1.12);
   }
-  nav {
+  .links {
     display: flex;
-    gap: 6px;
-  }
-  .bar .links {
+    align-items: center;
+    gap: 4px;
     margin: 0 auto 0 22px;
   }
-  .bar .links a {
-    padding: 8px 12px;
+  .links > a,
+  .dd > summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 40px;
+    padding: 0 12px;
     border-radius: 999px;
     font-size: 15.5px;
     font-weight: 600;
     text-decoration: none;
+    cursor: pointer;
+    list-style: none;
     transition: background-color 0.15s ease;
   }
-  .bar .links a:hover {
+  .dd > summary::-webkit-details-marker {
+    display: none;
+  }
+  .links > a:hover,
+  .dd > summary:hover,
+  .dd[open] > summary {
     background: var(--lemon);
   }
+  .dd > summary :global(.icon) {
+    width: 13px;
+    height: 13px;
+    stroke-width: 2.6;
+    transition: transform 0.2s ease;
+  }
+  .dd[open] > summary :global(.icon) {
+    transform: rotate(180deg);
+  }
+  /* The dot beside Changelog while a release is new. */
+  .new {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--orange);
+  }
+  .new[hidden] {
+    display: none;
+  }
+
+  /* A list of the bar: a sticker under the bar, as wide as what is in it. It hangs from the bar
+     and not from its own name, so it never runs off either side of the page. */
+  .panel {
+    position: absolute;
+    top: calc(100% - 4px);
+    left: 150px;
+    z-index: 70;
+    display: grid;
+    grid-template-columns: 1fr 1fr 270px;
+    gap: 6px 10px;
+    width: min(860px, 100% - 174px);
+    padding: 18px;
+    border: 2.5px solid var(--ink);
+    border-radius: 22px;
+    background: #fff;
+    box-shadow: var(--shadow-lg);
+  }
+  .panel.two {
+    grid-template-columns: 1fr 270px;
+    width: min(620px, 100% - 174px);
+    left: 300px;
+  }
+  .dd[open] > .panel {
+    animation: drop 0.18s ease-out;
+  }
+  @keyframes drop {
+    from {
+      opacity: 0;
+      transform: translateY(-6px);
+    }
+  }
+  .col {
+    display: grid;
+    align-content: start;
+    gap: 2px;
+  }
+  .panel h2 {
+    margin: 4px 10px 6px;
+    color: var(--faint);
+    font: 800 11.5px/1 var(--body);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .item {
+    display: grid;
+    grid-template-columns: 40px 1fr;
+    gap: 12px;
+    align-items: center;
+    padding: 9px 10px;
+    border-radius: 14px;
+    text-decoration: none;
+  }
+  .item:hover {
+    background: var(--bg-sunk);
+  }
+  .item b {
+    display: block;
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.25;
+  }
+  .item b i {
+    color: var(--faint);
+    font-size: 12px;
+    font-style: normal;
+  }
+  .item small {
+    display: block;
+    margin-top: 2px;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.35;
+  }
+  .item.plain {
+    grid-template-columns: 1fr;
+    padding: 8px 12px;
+  }
+  .item.plain b {
+    font-weight: 600;
+  }
+  .tile {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border: 2px solid var(--ink);
+    border-radius: 12px;
+    background: var(--c, var(--sky));
+  }
+  .tile :global(.icon) {
+    width: 21px;
+    height: 21px;
+  }
+  .all {
+    display: inline-block;
+    margin: 6px 10px 0;
+    color: var(--link);
+    font-size: 14px;
+    font-weight: 700;
+    text-decoration: none;
+  }
+  .feature {
+    display: grid;
+    align-content: start;
+    gap: 10px;
+    padding: 16px;
+    border: 2px solid var(--ink);
+    border-radius: 18px;
+    background: var(--c);
+    text-decoration: none;
+  }
+  .feature h2 {
+    margin: 0;
+    color: var(--ink);
+    font: 800 19px/1.15 var(--display);
+    letter-spacing: -0.02em;
+    text-transform: none;
+  }
+  .feature p {
+    color: var(--muted);
+    font-size: 13.5px;
+    line-height: 1.45;
+  }
+  .feature .go {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 40px;
+    border: 2.5px solid var(--ink);
+    border-radius: 999px;
+    background: var(--ink);
+    box-shadow: 3px 3px 0 var(--orange);
+    color: #fff;
+    font-size: 14.5px;
+    font-weight: 700;
+    text-decoration: none;
+  }
+  .feature .go :global(.icon) {
+    width: 16px;
+    height: 16px;
+  }
+  .feature .others {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    font-size: 13px;
+  }
+  .feature .others a {
+    text-underline-offset: 3px;
+  }
+  .feature .when {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+  }
+  .version {
+    display: inline-flex;
+    align-items: center;
+    height: 24px;
+    padding: 0 9px;
+    border: 2px solid var(--ink);
+    border-radius: 8px;
+    background: var(--lemon);
+    color: var(--ink);
+    font: 800 13px/1 var(--display);
+    letter-spacing: -0.01em;
+  }
+  .feature :global(.shot) {
+    width: 100%;
+    height: 112px;
+    border: 2px solid var(--ink);
+    border-radius: 12px;
+    background: #fff;
+    object-fit: cover;
+    object-position: left top;
+  }
+  .feature .all {
+    margin: 0;
+  }
+  .feature.release:hover h2 {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 3px;
+  }
+
   .github {
     display: inline-flex;
     align-items: center;
@@ -199,7 +576,7 @@ const socialCard = new URL('/social-card.png', Astro.site)
   .menu {
     order: 1;
   }
-  .github svg {
+  .github :global(.icon) {
     width: 18px;
     height: 18px;
   }
@@ -226,10 +603,12 @@ const socialCard = new URL('/social-card.png', Astro.site)
     transform: translate(2px, 2px);
     box-shadow: 1px 1px 0 var(--orange);
   }
+
+  /* The menu for narrow screens. */
   .menu {
     display: none;
   }
-  .menu summary {
+  .menu > summary {
     display: grid;
     place-items: center;
     width: 44px;
@@ -243,15 +622,15 @@ const socialCard = new URL('/social-card.png', Astro.site)
   .menu summary::-webkit-details-marker {
     display: none;
   }
-  .menu summary svg {
+  .menu > summary :global(.icon) {
     width: 20px;
     height: 20px;
   }
-  .menu .close,
-  .menu[open] .open {
+  .menu :global(.close),
+  .menu[open] > summary :global(.open) {
     display: none;
   }
-  .menu[open] .close {
+  .menu[open] > summary :global(.close) {
     display: block;
   }
   /* Under the header, across the whole width. */
@@ -261,8 +640,7 @@ const socialCard = new URL('/social-card.png', Astro.site)
     left: 0;
     right: 0;
     display: grid;
-    gap: 2px;
-    padding: 8px 16px 22px;
+    padding: 4px 16px 22px;
     border-top: 2.5px solid var(--ink);
     border-bottom: 2.5px solid var(--ink);
     background: var(--cream);
@@ -271,27 +649,74 @@ const socialCard = new URL('/social-card.png', Astro.site)
     overflow-y: auto;
     overscroll-behavior: contain;
   }
-  .menu-panel a:not(.button) {
+  .menu-panel details {
+    padding-bottom: 6px;
+    border-bottom: 1.5px solid var(--border);
+  }
+  .menu-panel details:not([open]) {
+    padding-bottom: 0;
+  }
+  .menu-panel summary,
+  .menu-panel .row {
     display: flex;
     align-items: center;
-    min-height: 48px;
-    padding: 0 10px;
-    border-radius: 14px;
-    font-size: 18px;
-    font-weight: 700;
+    justify-content: space-between;
+    min-height: 54px;
+    padding: 0 6px;
+    font: 800 20px/1 var(--display);
+    letter-spacing: -0.02em;
     text-decoration: none;
+    cursor: pointer;
+    list-style: none;
   }
-  .menu-panel a:not(.button):hover {
-    background: var(--lemon);
+  .menu-panel .row {
+    border-bottom: 1.5px solid var(--border);
+  }
+  .menu-panel summary :global(.icon) {
+    width: 18px;
+    height: 18px;
+    stroke-width: 2.4;
+  }
+  .menu-panel details[open] summary :global(.icon) {
+    transform: rotate(180deg);
+  }
+  .menu-panel h2 {
+    margin: 8px 6px 4px;
+    color: var(--faint);
+    font: 800 11px/1 var(--body);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .menu-panel .item {
+    grid-template-columns: 34px 1fr;
+    min-height: 46px;
+    padding: 5px 6px;
+  }
+  .menu-panel .item b {
+    font-size: 15.5px;
+  }
+  .menu-panel .tile {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+  }
+  .menu-panel .tile :global(.icon) {
+    width: 18px;
+    height: 18px;
   }
   .menu-panel .button {
-    margin-top: 12px;
+    margin-top: 14px;
+  }
+  .menu-panel .button + .button {
+    margin-top: 10px;
+  }
+  .menu-panel .button.primary {
     color: #fff;
   }
-  /* Below this the name, its alpha badge, five links and two buttons no longer fit on one line:
+  /* Below this the name, its alpha badge, four links and two buttons no longer fit on one line:
      the links go into the menu, GitHub with them. */
   @media (max-width: 940px) {
-    .bar .links,
+    .links,
     .github {
       display: none;
     }
@@ -302,16 +727,9 @@ const socialCard = new URL('/social-card.png', Astro.site)
       margin-right: auto;
     }
   }
-  /* The menu has the download too, for the phones where the header has no room for it. */
-  .menu-panel .button {
-    display: none;
-  }
   @media (max-width: 480px) {
     .get {
       display: none;
-    }
-    .menu-panel .button {
-      display: inline-flex;
     }
   }
   @media (max-width: 340px) {
@@ -327,18 +745,21 @@ const socialCard = new URL('/social-card.png', Astro.site)
     .get {
       transition: none;
     }
+    .dd[open] > .panel {
+      animation: none;
+    }
   }
+
   .foot {
-    padding: 34px 0 40px;
+    padding: 44px 0 48px;
     background: var(--ink);
     color: #cfccd6;
     font-size: 14.5px;
   }
-  .foot-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 16px 32px;
+  .foot-grid {
+    display: grid;
+    grid-template-columns: minmax(220px, 1.5fr) repeat(auto-fit, minmax(130px, 1fr));
+    gap: 32px 28px;
   }
   .foot .brand {
     color: #fff;
@@ -348,25 +769,39 @@ const socialCard = new URL('/social-card.png', Astro.site)
     width: 30px;
   }
   .foot p {
-    flex: 1;
-    min-width: 260px;
+    max-width: 300px;
+    margin-top: 12px;
   }
   .foot p a {
     color: #fff;
   }
-  /* The links do not fit in one line on a phone: they go on to the next. */
   .foot nav {
-    flex-wrap: wrap;
-    gap: 8px 22px;
+    display: grid;
+    align-content: start;
+    gap: 7px;
+  }
+  .foot h2 {
+    margin-bottom: 4px;
+    color: #fff;
+    font: 700 12.5px/1 var(--body);
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
   }
   .foot nav a {
     color: #fff;
     font-weight: 500;
     text-decoration: none;
-    white-space: nowrap;
   }
   .foot nav a:hover {
     text-decoration: underline;
     text-underline-offset: 3px;
+  }
+  @media (max-width: 760px) {
+    .foot-grid {
+      grid-template-columns: 1fr 1fr;
+    }
+    .foot .about {
+      grid-column: 1 / -1;
+    }
   }
 </style>

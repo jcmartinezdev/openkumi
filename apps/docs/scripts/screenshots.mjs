@@ -64,6 +64,8 @@ const env = {
   OPENKUMI_TELEMETRY: '0',
   // The vault's key in a folder that goes with the rest, and not in this Mac's keychain.
   OPENKUMI_VAULT_KEYS: path.join(tmp, 'keys'),
+  // A mailbox in a file stands in for every mail server (apps/server/src/mail/tools.ts), for the mail a bot asks to send.
+  OPENKUMI_FAKE_MAILBOX: path.join(tmp, 'mailbox.json'),
   // Whose bots they are: someone, and not whoever runs this.
   OPENKUMI_NAME: 'alex',
   OPENKUMI_CLAUDE_BIN: STAGE,
@@ -123,6 +125,10 @@ async function setUp() {
   await say(kumi.id, 'Can you move my dentist appointment to Thursday afternoon?', 'Thursday at 16:30')
   // That one is an earlier conversation, set aside with Start fresh, for the list of them.
   await api('POST', `/api/bots/${kumi.id}/fresh`)
+  // Said in passing two days ago (age() moves it there): what a proactive update goes back to. Updates are
+  // off until their scene, so that none arrives in the middle of another one.
+  await api('PATCH', `/api/bots/${kumi.id}`, { proactive: { on: false } })
+  await say(kumi.id, 'My passport runs out in February. I have to renew it before the Lisbon trip.', 'book that first')
   await say(kumi.id, 'What is on the front page of Hacker News? Show me the five most discussed as a table.', 'most discussed')
   await say(bots.inbox.id, 'Anything in my inbox that needs me today?', 'drafted replies')
   await say(bots.inbox.id, 'Answer the landlord for me.', 'once you’ve picked')
@@ -282,6 +288,8 @@ function age() {
     db.prepare('UPDATE items SET created_at = created_at + ? WHERE thread_id IN (SELECT id FROM threads WHERE bot_id = ?)').run(shift, botId)
     db.prepare('UPDATE threads SET created_at = created_at + ?, updated_at = updated_at + ? WHERE bot_id = ?').run(shift, shift, botId)
   }
+  // The passport came up two days before the rest of what was said to Kumi.
+  db.prepare("UPDATE items SET created_at = created_at - ? WHERE thread_id IN (SELECT id FROM threads WHERE bot_id = ?) AND data LIKE '%passport%'").run(46 * HOUR, bots.kumi.id)
   // The flight was checked every two hours, not three times in a minute.
   const runs = db.prepare('SELECT id FROM threads WHERE automation_id = ? ORDER BY created_at DESC').all(bots.flight?.id ?? '')
   runs.forEach(({ id }, i) => {
@@ -502,7 +510,8 @@ const SCENES = [
   // Start here
   [['kumi-hello'], async () => {
     await open(bots.kumi)
-    await shoot('kumi-hello', { settle: () => scroll('top') })
+    // From its second question on: the first is from two days before, for the proactive update.
+    await shoot('kumi-hello', { settle: () => atTop(win.locator('.msg.user', { hasText: 'Hacker News' }).first()) })
   }],
   [['between-bots'], async () => {
     await open(bots.kumi)
@@ -737,6 +746,40 @@ const SCENES = [
       await shoot('add-secret', { el: section('Secrets'), settle: top, pad: 8 })
     })
     await win.keyboard.press('Escape')
+  }],
+  // A proactive update: Kumi writes, unasked, about the passport spoken of two days before (setUp
+  // and age() put it there). Updates are switched on only now, and the look is asked for, so the
+  // update arrives here and in no other scene.
+  [['proactive-update', 'proactive-settings'], async () => {
+    await api('PATCH', `/api/bots/${bots.kumi.id}`, { proactive: { on: true } })
+    await open(bots.kumi)
+    const update = win.locator('.msg.proactive').last()
+    if (!(await update.count())) await api('POST', `/api/bots/${bots.kumi.id}/proactive/look`)
+    await update.waitFor({ timeout: 30_000 })
+    // With the pointer on it, for what is under it: Copy, React and Stop following this.
+    const settle = async () => {
+      await scroll('end')
+      await update.hover()
+      await sleep(400)
+    }
+    await shoot('proactive-update', { settle, el: update, also: [win.getByRole('button', { name: 'Stop following this' }).last()], pad: 16 })
+    await sized(SIZE.width, 900, async () => {
+      await botPage(bots.kumi)
+      const part = section('Proactive updates')
+      await shoot('proactive-settings', { settle: () => part.evaluate((el) => el.scrollIntoView({ block: 'start' })), el: part, pad: 12 })
+    })
+  }],
+  // A mail a bot asks to send, on its card: Travel gets iCloud Mail (signed in to the mailbox in a
+  // file, above) and is asked to write to the hotel. The card is left waiting for the iPhone's pictures.
+  [['mail-card'], async () => {
+    fs.writeFileSync(env.OPENKUMI_FAKE_MAILBOX, JSON.stringify({ messages: [], sent: [] }))
+    await api('POST', `/api/bots/${bots.travel.id}/superpowers/icloud-mail/password`, { account: 'alex@icloud.example', password: 'abcd-efgh-ijkl-mnop' })
+    await api('PUT', `/api/bots/${bots.travel.id}/superpowers/icloud-mail`, { on: true })
+    await api('POST', `/api/bots/${bots.travel.id}/messages`, { text: 'Ask Hotel Bairro Alto whether we can check in late on the 27th. We land at 22:40.' })
+    await open(bots.travel)
+    const card = win.locator('.questions.approval')
+    await card.waitFor({ timeout: 30_000 })
+    await sized(SIZE.width, 760, () => shoot('mail-card', { settle: () => scroll('end'), el: card, also: [win.locator('.msg.user', { hasText: 'check in late' }).last()], pad: 16 }))
   }],
   [['ask-secret'], async () => {
     const asked = await api('POST', `/api/bots/${bots.kumi.id}/messages`, { text: 'How many people visited my blog this week?' })

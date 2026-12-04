@@ -1,0 +1,23 @@
+---
+// Who wrote an article, and what else there is of it. The articles are written in the voice of
+// Kumi, the first bot in every OpenKumi (content/WRITING.md).
+import Icon from './Icon.astro'
+import Mascot from './Mascot.astro'
+
+interface Props {
+  /** Unique on the page: the mascot's gradient is named after it. */
+  id?: string
+  /** "Updated 4 December 2026", "Checked …": said after the name. */
+  note?: string
+  /** The address of the Markdown version. */
+  markdown?: string
+}
+const { id = 'byline', note, markdown } = Astro.props
+---
+
+<p class="byline">
+  <span class="who"><Mascot id={id} crop="fit" />Written by Kumi</span>
+  {note && <span>{note}</span>}
+  {markdown && <span><a href={markdown}><Icon name="md" />Markdown</a></span>}
+  <slot />
+</p>

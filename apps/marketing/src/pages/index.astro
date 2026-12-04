@@ -8,6 +8,7 @@ import Layout from '../layouts/Layout.astro'
 import Bot from '../components/Bot.astro'
 import ProviderMark from '../components/ProviderMark.astro'
 import conversation from '../assets/screenshots/conversation-light.png'
+import { releases } from '../lib/articles'
 import { CREW } from '../lib/crew'
 import { DOWNLOADS, DOWNLOAD_URL, FILM, GITHUB_URL, INSTALL_COMMAND, IPHONE_BETA_URL, ISSUES_URL, RELEASES_URL } from '../lib/site'
 import { superpowers } from '../lib/superpowers'
@@ -21,6 +22,9 @@ const providers = [
   { id: 'local', name: 'LM Studio', plan: 'free, on your computer', line: 'Free. The model runs on your computer.', tag: 'Local' },
   { id: 'openai-compatible', name: 'An OpenAI-compatible API', plan: 'OpenRouter and more', line: 'OpenRouter and the rest, with a key of your own.', tag: 'Your key' },
 ]
+
+// The newest release, said under the download.
+const [latest] = await releases()
 
 // The superpowers shown by name. The page never says how many there are: new ones keep arriving.
 const featured = ['notion', 'gmail', 'linear', 'todoist', 'google-calendar', 'canva', 'zapier', 'home-assistant', 'trello', 'apple-calendar', 'icloud-mail']
@@ -55,6 +59,7 @@ const featured = ['notion', 'gmail', 'linear', 'todoist', 'google-calendar', 'ca
       </a>
     </div>
     <p class="fine">Free and open source (MIT). No account to make. Also for <a href="#download">Windows, Linux and iPhone</a>.</p>
+    {latest && <p class="fine news"><span class="v">New in {latest.data.version}</span><a href={`/changelog/${latest.id}`}>{latest.data.title}</a></p>}
 
     <div class="shelf-wrap">
       <div class="hint" aria-hidden="true">Poke them
@@ -109,7 +114,7 @@ const featured = ['notion', 'gmail', 'linear', 'todoist', 'google-calendar', 'ca
     </div>
     <div class="wrap">
       <div class="bento trio">
-        <article class="card stk c4 rv" style="--bg:var(--tang);--tilt:-0.6deg">
+        <article class="card stk c4 rv" id="automations" style="--bg:var(--tang);--tilt:-0.6deg">
           <h3>Works while you’re away</h3>
           <p>At set times, when a page changes, or when Linear calls. Then it tells you what came of it.</p>
           <div class="report seq">
@@ -150,7 +155,7 @@ const featured = ['notion', 'gmail', 'linear', 'todoist', 'google-calendar', 'ca
   </section>
 
   <!-- ---- laptop, phone, car -->
-  <section class="band any" style="--bg:var(--peri)">
+  <section class="band any" id="anywhere" style="--bg:var(--peri)">
     <div class="wrap">
       <div class="sec-head rv">
         <span class="eyebrow">Wherever you are</span>
@@ -199,7 +204,7 @@ const featured = ['notion', 'gmail', 'linear', 'todoist', 'google-calendar', 'ca
   </section>
 
   <!-- ---- people and channels -->
-  <section class="plain">
+  <section class="plain" id="household">
     <div class="wrap">
       <div class="sec-head rv">
         <span class="eyebrow">For the whole house</span>
@@ -236,7 +241,7 @@ const featured = ['notion', 'gmail', 'linear', 'todoist', 'google-calendar', 'ca
   </section>
 
   <!-- ---- browser, logins, vault -->
-  <section class="band keys" style="--bg:var(--lemon)">
+  <section class="band keys" id="browser" style="--bg:var(--lemon)">
     <div class="wrap">
       <div class="sec-head rv">
         <span class="eyebrow">Browser and keys</span>
@@ -258,7 +263,7 @@ const featured = ['notion', 'gmail', 'linear', 'todoist', 'google-calendar', 'ca
             <div class="mini-foot"><Bot name="travel" head />Working…<em>Take control</em></div>
           </div>
         </article>
-        <article class="card stk c4 rv" style="--bg:var(--berry);--tilt:0.5deg;--rd:.08s">
+        <article class="card stk c4 rv" id="logins" style="--bg:var(--berry);--tilt:0.5deg;--rd:.08s">
           <h3>Saved logins</h3>
           <p>Save a login once. When a site signs the bot out, OpenKumi fills the form in again, and the model never gets the password. For a code, a CAPTCHA or a passkey, the bot still needs you.</p>
           <div class="mini seq" aria-hidden="true">
@@ -303,7 +308,7 @@ const featured = ['notion', 'gmail', 'linear', 'todoist', 'google-calendar', 'ca
   </section>
 
   <!-- ---- your computer, your models -->
-  <section class="band" style="--bg:var(--mint)">
+  <section class="band" id="models" style="--bg:var(--mint)">
     <div class="wrap">
       <div class="sec-head rv">
         <span class="eyebrow">Private by design</span>

@@ -1,0 +1,120 @@
+---
+// Every comparison. The page is only made once there is one to list: until then /compare does
+// not exist, and nothing links to it (layouts/Layout.astro, pages/sitemap.xml.ts).
+import '../../../styles/article.css'
+import Layout from '../../../layouts/Layout.astro'
+import Byline from '../../../components/Byline.astro'
+import Icon from '../../../components/Icon.astro'
+import ReadOn from '../../../components/ReadOn.astro'
+import { comparisons } from '../../../lib/articles'
+import { longDate } from '../../../lib/release-text'
+import { TILE_COLORS } from '../../../markdown/boxes'
+import { SITE_NAME } from '../../../lib/site'
+
+export async function getStaticPaths() {
+  return (await comparisons()).length ? [{ params: { list: undefined } }] : []
+}
+
+const all = await comparisons()
+const description = `${SITE_NAME} beside other AI assistants and agent apps: what each is, where each is the better pick, and where every claim comes from.`
+---
+
+<Layout
+  title={`Compare ${SITE_NAME} with other AI assistants`}
+  description={description}
+  card="/social-compare.png"
+  schema={[{ '@type': 'ItemList', name: `${SITE_NAME} comparisons`, itemListElement: all.map((page, index) => ({ '@type': 'ListItem', position: index + 1, name: page.data.title, url: new URL(`/compare/${page.id}`, Astro.site) })) }]}
+>
+  <div class="article compare">
+    <div class="container">
+      <header class="hero">
+        <span class="eyebrow" style="background:var(--lemon)"><Icon name="scale" />Compare</span>
+        <h1>{SITE_NAME}, <span class="sticker">beside</span> the others.</h1>
+        <p class="lede">What each app is and who it suits, with the places it is the better pick. Every claim about another app links to where it comes from.</p>
+        <Byline />
+      </header>
+      <ul class="cards">
+        {
+          all.map((page, index) => (
+            <li>
+              <a href={`/compare/${page.id}`} style={`--c:${TILE_COLORS[index % TILE_COLORS.length]}`}>
+                <span class="vs">{page.data.kind === 'vs' ? 'vs' : 'list'}</span>
+                <h2>{page.data.title}</h2>
+                <p>{page.data.seoDescription}</p>
+                <small>Checked {longDate(page.data.checkedAt)}</small>
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </div>
+  <ReadOn />
+</Layout>
+
+<style>
+  .hero {
+    display: grid;
+    justify-items: start;
+    gap: 18px;
+    padding: 56px 0 40px;
+  }
+  .hero h1 {
+    font-size: clamp(44px, 7.5vw, 80px);
+    line-height: 0.98;
+    letter-spacing: -0.05em;
+  }
+  .lede {
+    max-width: 660px;
+    color: var(--muted);
+    font-size: clamp(17px, 2.2vw, 20px);
+    line-height: 1.5;
+  }
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 20px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .cards a {
+    display: grid;
+    align-content: start;
+    justify-items: start;
+    gap: 10px;
+    height: 100%;
+    padding: 20px;
+    border: 2.5px solid var(--ink);
+    border-radius: 22px;
+    background: #fff;
+    box-shadow: var(--shadow);
+    text-decoration: none;
+    transition: transform 0.2s var(--spring), box-shadow 0.2s ease;
+  }
+  .cards a:hover {
+    transform: translate(-2px, -3px);
+    box-shadow: 7px 8px 0 var(--ink);
+  }
+  .vs {
+    padding: 5px 10px;
+    border: 2.5px solid var(--ink);
+    border-radius: 10px;
+    background: var(--c);
+    font: 800 16px/1 var(--display);
+    transform: rotate(-6deg);
+  }
+  .cards h2 {
+    font-size: 23px;
+    line-height: 1.12;
+  }
+  .cards p {
+    color: var(--muted);
+    font-size: 15px;
+    line-height: 1.5;
+  }
+  .cards small {
+    color: var(--faint);
+    font-size: 13px;
+  }
+</style>
