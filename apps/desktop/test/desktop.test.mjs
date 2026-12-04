@@ -2648,7 +2648,8 @@ test('proactive updates: switched on in a bot’s settings, a look writes into i
   // A pace of the owner's own is kept as chosen, and switching them off leaves only the switch.
   await section.getByLabel('How often').selectOption({ label: 'Once a day' })
   await until(async () => (await bot()).proactive.pace === 1, 10_000)
-  assert.equal(await section.getByLabel('How often').locator('option').first().innerText(), 'Automatic')
+  // Automatic no longer says where it stands, once the window has heard of the change.
+  await until(async () => (await section.getByLabel('How often').locator('option').first().innerText()) === 'Automatic', 10_000)
   await toggle.click()
   await until(async () => (await bot()).proactive.on === false, 10_000)
   await section.locator('#bot-proactive-looks').waitFor({ state: 'detached' })
