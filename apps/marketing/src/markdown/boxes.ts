@@ -1,6 +1,7 @@
 // What an article's Markdown can hold beyond plain Markdown (content/WRITING.md has the list):
 // boxes written as `:::name … :::`, a release's features as `::::feature{id="…"} … ::::`, pictures
-// as figures with their caption, and a superpower's card as `::superpower{id="…"}`.
+// as figures with their caption, a superpower's card as `::superpower{id="…"}`, and a video as
+// `::video[Its caption]{src="/videos/…"}`.
 // A name this file does not know stops the build, so a typing mistake cannot go out as text.
 import fs from 'node:fs'
 import path from 'node:path'
@@ -13,6 +14,8 @@ import { whereList } from './words.ts'
 const DOCS = 'https://docs.openkumi.ai'
 const PULLS = 'https://github.com/jcmartinezdev/openkumi/pull'
 const SUPERPOWERS = path.resolve(import.meta.dirname, '../../../server/superpowers')
+/** Where videos are: too large to go through the build like pictures, they are served as they are. */
+const PUBLIC = path.resolve(import.meta.dirname, '../../public')
 
 /** The colours the numbered tiles go through. */
 export const TILE_COLORS = ['var(--sky)', 'var(--berry)', 'var(--mint)', 'var(--lemon)', 'var(--peri)', 'var(--tang)']
@@ -120,7 +123,23 @@ export const boxes: MdastPluginDefinition = {
   },
 
   leafDirective(node, ctx) {
-    if (node.name !== 'superpower') throw new Error(`There is no "::${node.name}". The one there is: ::superpower{id="…"}.`)
+    if (node.name === 'video') {
+      // `::video[Its caption]{src="/videos/name"}`: name.webm, name.mp4 and name.jpg (its poster) in public/.
+      const src = node.attributes?.src ?? ''
+      const missing = ['webm', 'mp4', 'jpg'].filter((ending) => !fs.existsSync(path.join(PUBLIC, `${src}.${ending}`)))
+      if (!/^\/videos\/[a-z0-9-]+$/.test(src) || missing.length) throw new Error(`::video{src="${src}"}: it needs public${src}.webm, .mp4 and .jpg${missing.length ? `, and has no .${missing.join(', .')}` : ''}.`)
+      const caption = ctx.textContent(node)
+      ctx.replaceNode(
+        node,
+        html(
+          `<figure class="video"><video controls playsinline preload="none" poster="${src}.jpg" width="1920" height="1080"${caption ? ` aria-label="${escapeHtml(caption)}"` : ''}>` +
+            `<source src="${src}.webm" type="video/webm" /><source src="${src}.mp4" type="video/mp4" /></video>` +
+            `${caption ? `<figcaption>${escapeHtml(caption)}</figcaption>` : ''}</figure>`,
+        ),
+      )
+      return
+    }
+    if (node.name !== 'superpower') throw new Error(`There is no "::${node.name}". The ones there are: ::superpower{id="…"} and ::video[…]{src="…"}.`)
     const id = node.attributes?.id ?? ''
     const folder = path.join(SUPERPOWERS, id)
     if (!/^[a-z0-9-]+$/.test(id) || !fs.existsSync(path.join(folder, 'superpower.json'))) throw new Error(`::superpower{id="${id}"}: the app has no superpower with that folder name.`)

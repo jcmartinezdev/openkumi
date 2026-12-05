@@ -19,6 +19,12 @@ cover: ./laptop-answer.webp
 coverAlt: OpenKumi on a laptop, showing the bots of the Mac mini. Kumi has answered the question about Hacker News with a table of five stories.
 ---
 
+Rather watch it first? Here is the whole setup in under two minutes, on the computer that runs the
+bots and on the iPhone beside it, from a fresh install to Kumi's first answer. It leaves the laptop
+out: step 5 has that.
+
+::video[From a fresh install to Kumi's first answer, on the computer and the iPhone. It has no sound.]{src="/videos/set-up-your-first-bot"}
+
 ## Choose the computer that runs your bots
 
 Your bots live on one computer. They think, browse, keep their memory and do their work there.
