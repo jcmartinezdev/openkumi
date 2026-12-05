@@ -83,11 +83,14 @@ export function fixCount(body: string): number {
 
 const PICTURE = /^!\[([^\]]*)\]\([^)]*\)\s*$/
 const POWER = /^::superpower\{id="([^"]+)"\}\s*$/
+const VIDEO = /^::video(?:\[([^\]]*)\])?\{src="([^"]+)"\}\s*$/
 
 function plainLines(lines: string[], pictures: boolean): string[] {
   return lines.flatMap((line) => {
     const picture = PICTURE.exec(line)
     if (picture) return pictures ? [`*Picture: ${picture[1]}*`] : []
+    const video = VIDEO.exec(line)
+    if (video) return [`[Video${video[1] ? `: ${video[1]}` : ''}](${SITE}${video[2]}.mp4)`]
     const power = POWER.exec(line)
     if (power) return [`[The ${power[1]} superpower](${SITE}/integrations/${power[1]})`]
     return [line]

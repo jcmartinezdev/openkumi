@@ -64,6 +64,7 @@ Plain Markdown, and:
 | `:::before[What people will notice]` … `:::` | "Before you update", in a release. |
 | `::::feature{id="…"}` … `::::` | One new thing of a release (below). |
 | `::superpower{id="gmail"}` | That superpower's card, linked to its page. |
+| `::video[Its caption]{src="/videos/name"}` | A video with its caption. `public/videos/` holds `name.webm` (AV1), `name.mp4` (H.264, for the rest) and `name.jpg`, the picture shown before it plays. |
 | `(#122)` | A link to that pull request. |
 
 A box needs an empty line before and after it. A name not in this table stops the build.

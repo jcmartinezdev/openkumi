@@ -475,6 +475,15 @@
   background: #fff;
   box-shadow: var(--shadow-lg);
 }
+.prose .video video {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 2.5px solid var(--ink);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: var(--shadow-lg);
+}
 .prose figcaption {
   margin-top: 14px;
   color: var(--faint);
