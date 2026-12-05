@@ -115,7 +115,8 @@ One tag releases everything. Nothing else does: not a merge, not a pull request.
 ```sh
 git switch -c release-0.2.0 main
 npm run bump 0.2.0                     # gives every part the version, the iPhone app included
-git commit -am "Release 0.2.0"
+# write the release's article, with its pictures: apps/marketing/content/changelog/0-2-0/
+git add -A && git commit -m "Release 0.2.0"
 git push -u origin release-0.2.0
 gh pr create --fill                    # merge it once the tests pass
 git switch main && git pull
@@ -131,7 +132,7 @@ each only when the ones before it passed:
 
 | | Job | What it does |
 | --- | --- | --- |
-| 1 | Check the version and run the tests | refuses a tag that is not the code's version, or a release without the Mac signing secrets or OpenKumi's client at Google |
+| 1 | Check the version and run the tests | refuses a tag that is not the code's version, a release without the Mac signing secrets or OpenKumi's client at Google, or one whose version has no article on the website; makes the release's notes from that article |
 | 2 | Server: build the archives | the server as it is installed on its own, for macOS and Linux |
 | 2 | Server: install and start on … | installs each archive with `install.sh` on a computer of its kind, and starts it |
 | 2 | Desktop app: build for Mac, Windows, Linux | the installers, signed and notarized on a Mac; each is then installed the way people install it, opened and used |
@@ -143,9 +144,11 @@ If a job fails, nothing after it runs: a failed build publishes nothing, and the
 only released once the release is out. Fix it, then either run the failed jobs again from the
 run's page, or delete the tag and push it again on the fixed commit.
 
-The release is published with GitHub's list of its pull requests as the notes. Once the run has
-finished, replace them with notes written by hand, features in the bots and the apps first, as
-[Release notes](release-notes.md) describes.
+The pull request that raises the version also carries the release's article for
+openkumi.ai/changelog, with its pictures: what is new, explained, as
+[Release notes](release-notes.md) describes. The notes of the GitHub release are made from that
+article by the release's first job, which stops when the version has none. Merging the pull
+request puts the article on the website; the tag then puts the release on GitHub.
 
 The other two workflows release nothing: **Tests** runs the tests on every pull request and on
 `main`, and **iPhone app: native change check** labels pull requests that change the native
@@ -322,8 +325,11 @@ apps/
                      browser, settings and automations. Its own native modules (Swift) are
                      `modules/call-audio`, where a call's sound comes out, and `modules/car`, the app
                      on a car's screen (see [In a car](mobile-releases.md#in-a-car))
-  marketing/         the website at openkumi.ai (Astro, built to static pages), and the scripts
-                     that make what it shows: every app's icon, drawn from the mascot (`npm run icons`),
+  marketing/         the website at openkumi.ai (Astro, built to static pages). Its articles (the
+                     changelog, the guides, the comparisons) are the Markdown folders in `content/`,
+                     and `content/WRITING.md` says how one is written; `npm run check` builds the
+                     site and looks the result over. Also the scripts that make what the site
+                     shows: every app's icon, drawn from the mascot (`npm run icons`),
                      the app's screenshots, taken from the real app with scripted bots (`npm run
                      screenshots`), and the film on the front page (`npm run video`, which needs
                      ffmpeg), each with `-w @openkumi/marketing`

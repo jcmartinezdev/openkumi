@@ -1,0 +1,310 @@
+---
+// One release, explained: what is new and why it matters, how to try it, what it does not do yet,
+// with pictures from the app. Its text is content/changelog/<slug>/index.md, in Kumi's voice, and
+// the notes of the GitHub release are made from the same file (scripts/release-notes.mjs).
+import '../../../styles/article.css'
+import { Image } from 'astro:assets'
+import { render } from 'astro:content'
+import Layout from '../../../layouts/Layout.astro'
+import Byline from '../../../components/Byline.astro'
+import Mascot from '../../../components/Mascot.astro'
+import ReadOn from '../../../components/ReadOn.astro'
+import Zoom from '../../../components/Zoom.astro'
+import { changed, counts, inline, releases, type Release } from '../../../lib/articles'
+import { longDate, plainBody } from '../../../lib/release-text'
+import { TILE_COLORS } from '../../../markdown/boxes'
+import { DOCS_URL, GITHUB_URL, ISSUES_URL, SITE_NAME } from '../../../lib/site'
+
+export async function getStaticPaths() {
+  const all = await releases()
+  // Newest first: the one before a release in time is the one after it in the list.
+  return all.map((release, index) => ({ params: { slug: release.id }, props: { release, newer: all[index - 1], older: all[index + 1] } }))
+}
+
+/** The release with nothing before it. The oldest one written up is not always that one. */
+const FIRST_RELEASE = '0.0.1'
+const { release, newer, older } = Astro.props as { release: Release; newer?: Release; older?: Release }
+const { data } = release
+const { Content, headings } = await render(release)
+/** The parts after what is new: their headings in the text, and the box about updating. */
+const rest = headings.filter((heading) => heading.depth === 2)
+const before = /^:::before/m.test(release.body ?? '')
+const weekday = data.publishedAt.toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' })
+/** About 220 words a minute, and never less than one. */
+const minutes = Math.max(1, Math.round(plainBody(release.body ?? '', data.features, 'article').split(/\s+/).length / 220))
+const address = new URL(`/changelog/${release.id}`, Astro.site)
+const headline = `${SITE_NAME} ${data.version}: ${data.title}`
+const publisher = { '@type': 'Organization', name: SITE_NAME, url: Astro.site, logo: new URL('/icon-512.png', Astro.site) }
+---
+
+<Layout
+  title={data.seoTitle ?? `${headline} · Changelog`}
+  description={data.seoDescription}
+  card="/social-changelog.png"
+  article={{ published: data.publishedAt, modified: changed(release) }}
+  markdown={`/changelog/${release.id}.md`}
+  schema={[
+    {
+      '@type': 'TechArticle',
+      headline,
+      description: data.description,
+      url: address,
+      mainEntityOfPage: address,
+      datePublished: data.publishedAt.toISOString(),
+      dateModified: changed(release).toISOString(),
+      author: publisher,
+      publisher,
+      about: { '@type': 'SoftwareApplication', name: SITE_NAME, softwareVersion: data.version, applicationCategory: 'ProductivityApplication', operatingSystem: 'macOS, Windows, Linux, iOS', offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' } },
+    },
+    {
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: SITE_NAME, item: Astro.site },
+        { '@type': 'ListItem', position: 2, name: 'Changelog', item: new URL('/changelog', Astro.site) },
+        { '@type': 'ListItem', position: 3, name: data.version, item: address },
+      ],
+    },
+  ]}
+>
+  <article class="article release">
+    <div class="container">
+      <nav class="crumbs" aria-label="Breadcrumb"><a href="/changelog">Changelog</a><span aria-hidden="true">/</span><span aria-current="page">{data.version}</span></nav>
+
+      <header class="head">
+        <p class="meta"><span class="version">{data.version}</span><span>{weekday}, <time datetime={data.publishedAt.toISOString().slice(0, 10)}>{longDate(data.publishedAt)}</time></span><span>{counts(release)}</span><span>{minutes} min read</span></p>
+        <h1>{data.title}.</h1>
+        <p class="intro">{data.intro}</p>
+        <Byline markdown={`/changelog/${release.id}.md`}>
+          <span><a href={`${GITHUB_URL}/releases/tag/v${data.version}`}>Release on GitHub ↗</a></span>
+        </Byline>
+      </header>
+
+      <div class="cover">
+        {/* Taken at twice its size on the screen, and shown no larger than it was there, whole. */}
+        <Image src={data.cover} alt={data.coverAlt} widths={[720, 1080, 1440, 1920]} sizes="(max-width: 1160px) 92vw, 1040px" loading="eager" style={`max-width:min(100%, ${Math.round(data.cover.width / 2)}px)`} />
+      </div>
+
+      {data.pictures && data.pictures !== data.version && <p class="later">The pictures show {SITE_NAME} {data.pictures}, as it looked when this release was written up.</p>}
+
+      <div class="layout">
+        <div class="main">
+          <section class="tldr">
+            <h2>In 30 seconds</h2>
+            <ul>{data.summary.map((line) => <li set:html={inline(line)} />)}</ul>
+          </section>
+
+          <div class="prose"><Content /></div>
+
+          <section class="getit">
+            <div>
+              <h2>Getting {data.version}</h2>
+              <p>On the computer, {SITE_NAME} shows an arrow when an update is ready. The iPhone app updates by itself, or through TestFlight when it says so above. {data.data}</p>
+            </div>
+            <a class="button primary" href="/#download">Download</a>
+          </section>
+
+          <div class="signoff">
+            <Mascot id="signoff" crop="fit" live />
+            <p>That’s it for {data.version}. If something doesn’t work the way I said it would, <a href={ISSUES_URL}>tell us on GitHub</a>.</p>
+          </div>
+
+          <nav class="pager" aria-label="Other releases">
+            {
+              older ? (
+                <a href={`/changelog/${older.id}`}><small>← Before this · {older.data.version}</small><b>{older.data.title}</b></a>
+              ) : data.version === FIRST_RELEASE ? (
+                <span class="none"><small>Before this</small><b>This was the first release</b></span>
+              ) : (
+                <a href={`${GITHUB_URL}/releases`}><small>← Before this</small><b>Earlier releases, on GitHub ↗</b></a>
+              )
+            }
+            {
+              newer ? (
+                <a class="next" href={`/changelog/${newer.id}`}><small>After this · {newer.data.version} →</small><b>{newer.data.title}</b></a>
+              ) : (
+                <span class="none next"><small>After this</small><b>This is the newest release</b></span>
+              )
+            }
+          </nav>
+        </div>
+
+        <aside class="toc" aria-label="In this release">
+          <h2>In this release</h2>
+          {data.features.map((feature, index) => <a href={`#${feature.id}`}><span class="n" style={`--c:${TILE_COLORS[index % TILE_COLORS.length]}`}>{index + 1}</span>{feature.short}</a>)}
+          {(rest.length > 0 || before) && <hr />}
+          {rest.filter((heading) => /fix/i.test(heading.text)).map((heading) => <a href={`#${heading.slug}`}><span class="n">✓</span>{heading.text}</a>)}
+          {before && <a href="#before-you-update"><span class="n" style="--c:var(--orange-soft)">!</span>Before you update</a>}
+          {rest.filter((heading) => !/fix/i.test(heading.text)).map((heading) => <a href={`#${heading.slug}`}><span class="n">+</span>{heading.text}</a>)}
+          <hr />
+          <p class="small"><a href={`/changelog/${release.id}.md`}>Markdown</a><a href={`${GITHUB_URL}/releases/tag/v${data.version}`}>GitHub release</a><a href={DOCS_URL}>Docs</a></p>
+        </aside>
+      </div>
+    </div>
+  </article>
+  <ReadOn />
+  <Zoom />
+</Layout>
+
+<style>
+  .head {
+    max-width: 900px;
+    padding: 26px 0 40px;
+  }
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    color: var(--muted);
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .meta .version {
+    height: 34px;
+    padding: 0 12px;
+    border-width: 2.5px;
+    border-radius: 10px;
+    box-shadow: 3px 3px 0 var(--ink);
+    font-size: 18px;
+    transform: rotate(-3deg);
+  }
+  .meta > span:not(:last-child):not(.version)::after {
+    content: '·';
+    margin-left: 14px;
+  }
+  .head h1 {
+    margin: 22px 0 18px;
+    font-size: clamp(40px, 7vw, 76px);
+    line-height: 0.98;
+    letter-spacing: -0.05em;
+  }
+  .intro {
+    margin-bottom: 22px;
+    color: var(--muted);
+    font-size: clamp(18px, 2.3vw, 21px);
+    line-height: 1.5;
+  }
+  /* The picture under the title, standing in a block of colour as the front page's do. */
+  .cover {
+    padding: clamp(18px, 4vw, 44px) clamp(14px, 5vw, 56px) 0;
+    overflow: hidden;
+    border: 2.5px solid var(--ink);
+    border-radius: 28px;
+    background: var(--sky);
+  }
+  .cover :global(img) {
+    display: block;
+    width: auto;
+    height: auto;
+    max-height: 620px;
+    margin-inline: auto;
+    border: 2.5px solid var(--ink);
+    border-bottom: 0;
+    border-radius: 18px 18px 0 0;
+    background: #fff;
+  }
+  .later {
+    margin-top: 14px;
+    color: var(--faint);
+    font-size: 14px;
+    text-align: center;
+  }
+  .getit {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 20px;
+    margin-top: 64px;
+    padding: 26px;
+    border: 2.5px solid var(--ink);
+    border-radius: 22px;
+    background: var(--peri-soft);
+  }
+  .getit div {
+    flex: 1;
+    min-width: 240px;
+  }
+  .getit h2 {
+    margin-bottom: 6px;
+    font-size: 24px;
+  }
+  .getit p {
+    color: var(--muted);
+    font-size: 15.5px;
+  }
+  .signoff {
+    display: flex;
+    align-items: flex-end;
+    gap: 14px;
+    margin-top: 48px;
+  }
+  .signoff :global(.mascot) {
+    flex: none;
+    width: 76px;
+    transform: rotate(-6deg);
+  }
+  .signoff p {
+    max-width: 520px;
+    padding: 16px 20px;
+    border: 2.5px solid var(--ink);
+    border-radius: 20px 20px 20px 6px;
+    background: #fff;
+    box-shadow: var(--shadow);
+    font-size: 16px;
+    line-height: 1.5;
+  }
+  .signoff a {
+    color: var(--link);
+    text-underline-offset: 3px;
+  }
+  .pager {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    margin-top: 56px;
+  }
+  .pager > * {
+    display: grid;
+    align-content: start;
+    gap: 6px;
+    padding: 18px 20px;
+    border: 2px solid var(--ink);
+    border-radius: 18px;
+    background: #fff;
+    text-decoration: none;
+  }
+  .pager a:hover {
+    background: var(--lemon-soft);
+  }
+  .pager .next {
+    text-align: right;
+  }
+  .pager .none {
+    border-style: dashed;
+    background: none;
+    opacity: 0.55;
+  }
+  .pager small {
+    color: var(--faint);
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .pager b {
+    font: 800 19px/1.2 var(--display);
+    letter-spacing: -0.02em;
+  }
+  @media (max-width: 640px) {
+    .cover {
+      border-radius: 18px;
+    }
+    .cover :global(img) {
+      border-radius: 10px 10px 0 0;
+    }
+    .pager {
+      grid-template-columns: 1fr;
+    }
+    .pager .next {
+      text-align: left;
+    }
+  }
+</style>

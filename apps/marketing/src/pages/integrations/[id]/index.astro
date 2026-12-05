@@ -2,6 +2,7 @@
 // One superpower: its page in the app (README.md), what it can do, how it connects, and others like it.
 // In a folder of its own, so it is built as integrations/<id>/index.html and served at /integrations/<id>.
 import Layout from '../../../layouts/Layout.astro'
+import { guides } from '../../../lib/articles'
 import { DOCS_URL } from '../../../lib/site'
 import { superpowers, type Superpower } from '../../../lib/superpowers'
 
@@ -14,6 +15,8 @@ const { Content } = power
 // Others in its first group, so the visitor can go on looking.
 const group = power.categories[0]
 const related = superpowers.filter((other) => other !== power && group && other.categories.includes(group)).slice(0, 4)
+// The guides that use it (their `superpowers` field).
+const using = (await guides()).filter((guide) => guide.data.superpowers.includes(power.id))
 const siteName = power.site && new URL(power.site).host.replace(/^www\./, '')
 ---
 
@@ -38,6 +41,14 @@ const siteName = power.site && new URL(power.site).host.replace(/^www\./, '')
         {Content && <div class="prose"><Content /></div>}
         <h2>What it can do</h2>
         <ul class="checks">{power.can.map((line) => <li>{line}</li>)}</ul>
+        {
+          using.length > 0 && (
+            <>
+              <h2>Guides that use {power.name}</h2>
+              <ul class="guides">{using.map((guide) => <li><a href={`/guides/${guide.id}`}>{guide.data.title}</a></li>)}</ul>
+            </>
+          )
+        }
       </div>
 
       <aside class="side" aria-label="At a glance">
@@ -242,6 +253,17 @@ const siteName = power.site && new URL(power.site).host.replace(/^www\./, '')
   }
   .prose :global(a) {
     color: var(--text);
+  }
+  .guides {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding-left: 22px;
+  }
+  .guides a {
+    color: var(--link);
+    font-weight: 600;
+    text-underline-offset: 3px;
   }
   .checks {
     list-style: none;

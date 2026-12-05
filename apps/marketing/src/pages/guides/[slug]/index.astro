@@ -1,0 +1,259 @@
+---
+// One guide: a job, what it takes, and its steps. Its text is content/guides/<slug>/index.md, and
+// each `##` in it is a step, numbered here.
+import '../../../styles/article.css'
+import { Image } from 'astro:assets'
+import { render } from 'astro:content'
+import Layout from '../../../layouts/Layout.astro'
+import Byline from '../../../components/Byline.astro'
+import Icon from '../../../components/Icon.astro'
+import ReadOn from '../../../components/ReadOn.astro'
+import Zoom from '../../../components/Zoom.astro'
+import { GUIDE_TYPES, changed, guides, type Guide } from '../../../lib/articles'
+import { longDate } from '../../../lib/release-text'
+import { SITE_NAME } from '../../../lib/site'
+
+export async function getStaticPaths() {
+  const all = await guides()
+  return all.map((guide) => ({ params: { slug: guide.id }, props: { guide, others: all.filter((other) => other !== guide && other.data.guideType === guide.data.guideType).slice(0, 3) } }))
+}
+
+const { guide, others } = Astro.props as { guide: Guide; others: Guide[] }
+const { data } = guide
+const { Content, headings } = await render(guide)
+const steps = headings.filter((heading) => heading.depth === 2)
+const kind = GUIDE_TYPES[data.guideType]
+const address = new URL(`/guides/${guide.id}`, Astro.site)
+const publisher = { '@type': 'Organization', name: SITE_NAME, url: Astro.site, logo: new URL('/icon-512.png', Astro.site) }
+---
+
+<Layout
+  title={data.seoTitle ?? `${data.title} · ${SITE_NAME}`}
+  description={data.seoDescription}
+  card="/social-guides.png"
+  article={{ published: data.publishedAt, modified: changed(guide) }}
+  markdown={`/guides/${guide.id}.md`}
+  schema={[
+    { '@type': 'TechArticle', headline: data.title, description: data.description, url: address, mainEntityOfPage: address, datePublished: data.publishedAt.toISOString(), dateModified: changed(guide).toISOString(), author: publisher, publisher },
+    {
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: SITE_NAME, item: Astro.site },
+        { '@type': 'ListItem', position: 2, name: 'Guides', item: new URL('/guides', Astro.site) },
+        { '@type': 'ListItem', position: 3, name: data.title, item: address },
+      ],
+    },
+  ]}
+>
+  <article class="article guide">
+    <div class="container">
+      <nav class="crumbs" aria-label="Breadcrumb"><a href="/guides">Guides</a><span aria-hidden="true">/</span><a href={`/guides#${data.guideType}`}>{kind}</a></nav>
+
+      <header class="head">
+        <div>
+          <span class="eyebrow" style="background:var(--mint)"><Icon name="book" />Guide · {kind}</span>
+          <h1>{data.title}</h1>
+          <p class="intro">{data.description}</p>
+          <Byline note={`${data.updatedAt ? 'Updated' : 'Written'} ${longDate(changed(guide))}`} markdown={`/guides/${guide.id}.md`} />
+        </div>
+        {
+          (data.needs.length > 0 || data.minutes) && (
+            <aside class="needs">
+              {data.needs.length > 0 && <h2>You’ll need</h2>}
+              <ul>{data.needs.map((need) => <li><span><Icon name="check" /></span>{need}</li>)}</ul>
+              <p><span><b>{steps.length}</b>steps</span>{data.minutes && <span><b>{data.minutes} min</b>to set up</span>}</p>
+            </aside>
+          )
+        }
+      </header>
+
+      <div class="layout">
+        <div class="main">
+          {
+            data.cover && (
+              <section class="result">
+                <h2>What you’ll end up with</h2>
+                <Image src={data.cover} alt={data.coverAlt ?? ''} widths={[640, 960, 1440]} sizes="(max-width: 980px) 90vw, 760px" />
+              </section>
+            )
+          }
+          <div class="prose steps"><Content /></div>
+          {
+            others.length > 0 && (
+              <nav class="others" aria-label="More guides">
+                <h2>More in {kind}</h2>
+                {others.map((other) => <a href={`/guides/${other.id}`}><b>{other.data.title}</b><small>{other.data.seoDescription}</small></a>)}
+              </nav>
+            )
+          }
+        </div>
+        <aside class="toc" aria-label="Steps">
+          <h2>Steps</h2>
+          {steps.map((step, index) => <a href={`#${step.slug}`}><span class="n">{index + 1}</span>{step.text}</a>)}
+        </aside>
+      </div>
+    </div>
+  </article>
+  <ReadOn />
+  <Zoom />
+</Layout>
+
+<style>
+  .head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 48px;
+    align-items: start;
+    padding: 26px 0 0;
+  }
+  .head h1 {
+    margin: 18px 0 16px;
+    font-size: clamp(38px, 6vw, 64px);
+    line-height: 1;
+    letter-spacing: -0.045em;
+  }
+  .intro {
+    margin-bottom: 20px;
+    color: var(--muted);
+    font-size: clamp(18px, 2.2vw, 20px);
+    line-height: 1.5;
+  }
+  .needs {
+    padding: 20px;
+    border: 2.5px solid var(--ink);
+    border-radius: 22px;
+    background: #fff;
+    box-shadow: var(--shadow-lg);
+  }
+  .needs h2 {
+    margin-bottom: 12px;
+    color: var(--faint);
+    font: 800 11.5px/1 var(--body);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .needs ul {
+    display: grid;
+    gap: 10px;
+    margin: 0 0 16px;
+    padding: 0;
+    list-style: none;
+  }
+  .needs li {
+    display: grid;
+    grid-template-columns: 28px 1fr;
+    gap: 10px;
+    align-items: center;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+  .needs li span {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border: 2px solid var(--ink);
+    border-radius: 9px;
+    background: var(--mint);
+  }
+  .needs li :global(.icon) {
+    width: 15px;
+    height: 15px;
+    stroke-width: 2.8;
+  }
+  .needs p {
+    display: flex;
+    gap: 20px;
+    padding-top: 14px;
+    border-top: 1.5px solid var(--border);
+    color: var(--muted);
+    font-size: 13.5px;
+  }
+  .needs p b {
+    display: block;
+    color: var(--ink);
+    font: 800 20px/1.1 var(--display);
+  }
+  .result {
+    margin-bottom: 48px;
+    padding: 22px;
+    border: 2.5px solid var(--ink);
+    border-radius: 22px;
+    background: var(--mint-soft);
+  }
+  .result h2 {
+    margin-bottom: 14px;
+    font-size: 22px;
+  }
+  .result :global(img) {
+    width: 100%;
+    height: auto;
+    border: 2.5px solid var(--ink);
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: var(--shadow);
+  }
+  /* Each `##` of a guide is a step, and is numbered. */
+  .steps {
+    counter-reset: step;
+  }
+  .steps :global(h2) {
+    display: grid;
+    grid-template-columns: 52px 1fr;
+    gap: 16px;
+    align-items: center;
+    counter-increment: step;
+    font-size: clamp(26px, 3.6vw, 32px);
+    line-height: 1.1;
+  }
+  .steps :global(h2:first-child) {
+    margin-top: 0;
+  }
+  .steps :global(h2)::before {
+    content: counter(step);
+    display: grid;
+    place-items: center;
+    width: 52px;
+    height: 52px;
+    border: 2.5px solid var(--ink);
+    border-radius: 50%;
+    background: var(--lemon);
+    box-shadow: 3px 3px 0 var(--ink);
+    font: 800 24px/1 var(--display);
+    letter-spacing: 0;
+  }
+  .others {
+    display: grid;
+    gap: 12px;
+    margin-top: 72px;
+  }
+  .others h2 {
+    font-size: 26px;
+  }
+  .others a {
+    display: grid;
+    gap: 4px;
+    padding: 16px 18px;
+    border: 2px solid var(--ink);
+    border-radius: 16px;
+    background: #fff;
+    text-decoration: none;
+  }
+  .others a:hover {
+    background: var(--lemon-soft);
+  }
+  .others b {
+    font: 800 18px/1.2 var(--display);
+  }
+  .others small {
+    color: var(--muted);
+    font-size: 14.5px;
+  }
+  @media (max-width: 900px) {
+    .head {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 28px;
+    }
+  }
+</style>

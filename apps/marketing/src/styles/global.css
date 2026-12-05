@@ -26,6 +26,10 @@
   --link: #1670c9;
   --sky-soft: #dceeff;
   --orange-soft: #ffe8d6;
+  --mint-soft: #d9f6ec;
+  --lemon-soft: #fff3c9;
+  --berry-soft: #ffe1ee;
+  --peri-soft: #e4e8ff;
   /* The alpha badge's word: the headphones' orange, dark enough to read on its tint. */
   --alpha: #a8461a;
   --button: var(--ink);

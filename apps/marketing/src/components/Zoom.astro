@@ -1,0 +1,57 @@
+---
+// A picture in an article opens large when it is pressed: an iPhone's screen, three to a row, is
+// too small to read otherwise. Without the script the pictures are simply pictures.
+---
+
+<dialog class="zoom" data-zoom aria-label="The picture, large"><img alt="" /></dialog>
+
+<script is:inline>
+  const zoom = document.querySelector('[data-zoom]')
+  if (zoom && zoom.showModal) {
+    const large = zoom.querySelector('img')
+    for (const picture of document.querySelectorAll('.prose figure img')) {
+      const open = () => {
+        large.src = picture.currentSrc || picture.src
+        large.alt = picture.alt
+        zoom.showModal()
+      }
+      picture.tabIndex = 0
+      picture.setAttribute('role', 'button')
+      picture.setAttribute('aria-label', `Enlarge the picture: ${picture.alt}`)
+      picture.addEventListener('click', open)
+      picture.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter' && event.key !== ' ') return
+        event.preventDefault()
+        open()
+      })
+    }
+    // A click anywhere puts it away, as Escape does.
+    zoom.addEventListener('click', () => zoom.close())
+  }
+</script>
+
+<style is:global>
+  .prose figure img {
+    cursor: zoom-in;
+  }
+  .zoom {
+    max-width: 96vw;
+    max-height: 94dvh;
+    padding: 0;
+    overflow: auto;
+    border: 2.5px solid var(--ink);
+    border-radius: 18px;
+    background: #fff;
+    cursor: zoom-out;
+  }
+  .zoom::backdrop {
+    background: rgb(23 23 28 / 0.72);
+  }
+  .zoom img {
+    display: block;
+    width: auto;
+    max-width: 100%;
+    height: auto;
+    max-height: 94dvh;
+  }
+</style>

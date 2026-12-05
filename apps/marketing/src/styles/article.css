@@ -1,0 +1,595 @@
+/* The changelog, the guides and the comparisons: pages made to be read. What an article's
+   Markdown becomes (src/markdown/boxes.ts) is styled here, under .prose, since no page's own
+   styles reach it. The look is the front page's: ink outlines, hard shadows, the mascots' colours. */
+.article {
+  padding-bottom: 96px;
+}
+.crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 36px;
+  color: var(--faint);
+  font-size: 14px;
+}
+.crumbs a {
+  color: var(--muted);
+  text-decoration: none;
+}
+.crumbs a:hover {
+  text-decoration: underline;
+}
+.article .eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.article .eyebrow .icon {
+  width: 16px;
+  height: 16px;
+}
+.sticker {
+  display: inline-block;
+  padding: 0 0.16em;
+  border: 3px solid var(--ink);
+  border-radius: 0.2em;
+  background: var(--lemon);
+  box-shadow: 5px 5px 0 var(--ink);
+  transform: rotate(-2deg);
+}
+.byline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  color: var(--muted);
+  font-size: 14.5px;
+}
+.byline .who {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+  font-weight: 700;
+}
+.byline .who .mascot {
+  width: 30px;
+}
+.byline > * + *::before {
+  content: '';
+  display: inline-block;
+  width: 1.5px;
+  height: 14px;
+  margin-right: 14px;
+  background: var(--border);
+  vertical-align: -2px;
+}
+.byline a {
+  color: var(--muted);
+  text-underline-offset: 3px;
+}
+.byline .icon {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  margin-right: 4px;
+  vertical-align: -4px;
+}
+.version {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 9px;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  background: var(--c, var(--lemon));
+  color: var(--ink);
+  font: 800 13px/1 var(--display);
+  letter-spacing: -0.01em;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 11px;
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+  background: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* An article and the box beside it that lists its parts. */
+.article .layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 250px;
+  gap: 64px;
+  margin-top: 56px;
+}
+.toc {
+  position: sticky;
+  top: 92px;
+  align-self: start;
+  display: grid;
+  gap: 2px;
+  padding: 18px;
+  border: 2px solid var(--ink);
+  border-radius: 18px;
+  background: #fff;
+}
+.toc h2 {
+  margin: 0 0 8px;
+  color: var(--faint);
+  font: 800 11.5px/1 var(--body);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.toc a {
+  display: grid;
+  grid-template-columns: 26px 1fr;
+  gap: 8px;
+  align-items: center;
+  padding: 7px 4px;
+  border-radius: 10px;
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-decoration: none;
+}
+.toc a:hover {
+  background: var(--lemon-soft);
+}
+.toc .n {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1.5px solid var(--ink);
+  border-radius: 7px;
+  background: var(--c, #fff);
+  font: 800 12px/1 var(--display);
+}
+.toc hr {
+  width: 100%;
+  margin: 8px 0;
+  border: 0;
+  border-top: 1.5px solid var(--border);
+}
+.toc .small {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 4px 4px 0;
+  font-size: 13px;
+}
+.toc .small a {
+  display: inline;
+  padding: 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 980px) {
+  .article .layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    margin-top: 40px;
+  }
+  .toc {
+    display: none;
+  }
+}
+
+/* "In 30 seconds". */
+.tldr {
+  margin: 0 0 56px;
+  padding: 22px 24px;
+  border: 2.5px solid var(--ink);
+  border-radius: 20px;
+  background: var(--mint-soft);
+  box-shadow: var(--shadow);
+}
+.tldr h2 {
+  margin: 0 0 10px;
+  font-size: 20px;
+}
+.tldr ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 20px;
+  font-size: 16.5px;
+  line-height: 1.5;
+}
+
+/* ---- what Markdown becomes ---- */
+.prose {
+  font-size: 18px;
+  line-height: 1.7;
+}
+.prose > * + *,
+.prose .feature > * + * {
+  margin-top: 20px;
+}
+.prose a {
+  color: var(--link);
+  text-underline-offset: 3px;
+}
+.prose strong {
+  font-weight: 700;
+}
+.prose h2 {
+  margin-top: 64px;
+  font-size: clamp(28px, 4vw, 36px);
+  scroll-margin-top: 92px;
+}
+.prose h3 {
+  margin-top: 36px;
+  font-size: 24px;
+}
+.prose ul,
+.prose ol {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 0;
+  padding-left: 24px;
+}
+.prose li > p + p {
+  margin-top: 8px;
+}
+.prose blockquote {
+  margin-inline: 0;
+}
+.prose code {
+  padding: 2px 6px;
+  border: 1.5px solid var(--border);
+  border-radius: 7px;
+  background: #fff;
+}
+.prose pre {
+  overflow-x: auto;
+  padding: 16px 18px;
+  border: 2px solid var(--ink);
+  border-radius: 16px;
+  font-size: 14.5px;
+  line-height: 1.55;
+}
+.prose pre code {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.prose table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 15.5px;
+  line-height: 1.45;
+}
+.prose th,
+.prose td {
+  padding: 10px 14px;
+  border: 1.5px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.prose th {
+  background: var(--bg-sunk);
+}
+
+/* A release's feature: its number, where it is, its title, and under it the docs and the pull request. */
+.prose .feature {
+  margin-top: 80px;
+  scroll-margin-top: 92px;
+}
+.prose .feature:first-child {
+  margin-top: 0;
+}
+.prose .feature .kicker {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  line-height: 1.3;
+  text-transform: uppercase;
+}
+.prose .feature .num {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 2.5px solid var(--ink);
+  border-radius: 13px;
+  background: var(--c);
+  box-shadow: 3px 3px 0 var(--ink);
+  color: var(--ink);
+  font: 800 22px/1 var(--display);
+  letter-spacing: 0;
+}
+.prose .feature > h2 {
+  margin-top: 14px;
+  font-size: clamp(30px, 4.6vw, 44px);
+  line-height: 1.02;
+}
+.prose .more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 18px;
+  margin-top: 28px;
+  color: var(--faint);
+  font-size: 14.5px;
+}
+.prose .more a {
+  color: inherit;
+}
+.prose .more .docs {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 3px 3px 0 var(--ink);
+  color: var(--ink);
+  font-weight: 700;
+  line-height: 1.3;
+  text-decoration: none;
+  transition: transform 0.2s var(--spring), box-shadow 0.2s ease;
+}
+.prose .more .docs:hover {
+  transform: translate(-1px, -2px);
+  box-shadow: 5px 6px 0 var(--ink);
+}
+.prose .more .docs svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+/* Boxes. */
+.prose .box {
+  margin-top: 28px;
+  border-radius: 20px;
+  font-size: 16px;
+  line-height: 1.55;
+}
+.prose .box > * + * {
+  margin-top: 10px;
+}
+.prose .box h4 {
+  margin: 0;
+  font: 800 18px/1.2 var(--display);
+  letter-spacing: -0.02em;
+}
+.prose .try {
+  position: relative;
+  padding: 20px 22px 20px 92px;
+  border: 2.5px solid var(--ink);
+  background: var(--lemon-soft);
+}
+.prose .try .kumi {
+  position: absolute;
+  left: 20px;
+  top: 18px;
+  width: 54px;
+  height: auto;
+  margin: 0;
+}
+.prose .try blockquote {
+  display: table;
+  margin-top: 12px;
+  padding: 8px 14px;
+  border: 1.5px solid var(--ink);
+  border-radius: 16px 16px 16px 4px;
+  background: #fff;
+  font-size: 15px;
+  font-weight: 600;
+}
+.prose .know {
+  padding: 18px 22px;
+  border: 2px dashed var(--ink);
+}
+.prose .know h4 {
+  font: 800 16px/1.2 var(--body);
+  letter-spacing: 0;
+}
+.prose .know ul {
+  gap: 6px;
+  padding-left: 20px;
+  color: var(--muted);
+  font-size: 15.5px;
+}
+.prose .stats ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.prose .stats li {
+  padding: 16px;
+  border: 2px solid var(--ink);
+  border-radius: 16px;
+  background: #fff;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+.prose .stats strong {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--ink);
+  font: 800 30px/1 var(--display);
+  letter-spacing: -0.04em;
+}
+.prose .before {
+  margin-top: 56px;
+  padding: 24px 26px;
+  border: 2.5px solid var(--ink);
+  border-radius: 22px;
+  background: var(--orange-soft);
+  box-shadow: 5px 5px 0 var(--orange);
+  font-size: 16.5px;
+  line-height: 1.6;
+  scroll-margin-top: 92px;
+}
+.prose .before .lab {
+  color: var(--alpha);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.prose .before h3 {
+  margin-top: 8px;
+  font-size: 26px;
+}
+
+/* Pictures. One from the computer is a framed window; ones from the iPhone stand side by side. */
+.prose figure {
+  margin: 34px 0 0;
+}
+.prose .shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-inline: auto;
+  border: 2.5px solid var(--ink);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: var(--shadow-lg);
+}
+.prose figcaption {
+  margin-top: 14px;
+  color: var(--faint);
+  font-size: 14px;
+  line-height: 1.45;
+  text-align: center;
+}
+.prose .phones {
+  display: flex;
+  flex-direction: column;
+}
+.prose .phones figcaption {
+  order: 2;
+}
+.prose .phones .row {
+  display: flex;
+  justify-content: center;
+  gap: clamp(12px, 3vw, 28px);
+  margin: 0;
+  padding: 36px clamp(14px, 4vw, 40px);
+  border: 2.5px solid var(--ink);
+  border-radius: 24px;
+  background: var(--berry-soft);
+}
+.prose .phones:nth-of-type(even) .row {
+  background: var(--peri-soft);
+}
+.prose .phones img {
+  flex: 0 1 270px;
+  width: 270px;
+  min-width: 0;
+  height: auto;
+  border: 3px solid var(--ink);
+  border-radius: clamp(18px, 4vw, 34px);
+  background: #fff;
+  box-shadow: var(--shadow);
+}
+.prose .superpower-card {
+  display: grid;
+  grid-template-columns: 52px 1fr auto;
+  gap: 14px;
+  align-items: center;
+  padding: 14px 16px;
+  border: 2px solid var(--ink);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 3px 3px 0 var(--ink);
+  color: var(--ink);
+  text-decoration: none;
+}
+.prose .superpower-card img {
+  width: 52px;
+  height: 52px;
+  padding: 8px;
+  border: 1.5px solid var(--border);
+  border-radius: 14px;
+}
+.prose .superpower-card b {
+  display: block;
+  font: 800 18px/1.2 var(--display);
+}
+.prose .superpower-card small {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.4;
+}
+.prose .superpower-card em {
+  color: var(--link);
+  font-size: 14px;
+  font-style: normal;
+  font-weight: 700;
+}
+@media (max-width: 640px) {
+  .prose {
+    font-size: 17px;
+  }
+  .prose .try {
+    padding: 18px;
+  }
+  .prose .try .kumi {
+    position: static;
+    width: 44px;
+    margin-bottom: 8px;
+  }
+  .prose .superpower-card {
+    grid-template-columns: 52px 1fr;
+  }
+  .prose .superpower-card em {
+    grid-column: 2;
+  }
+  .prose .shot img {
+    border-radius: 12px;
+    box-shadow: var(--shadow);
+  }
+}
+
+/* The band every article ends on. */
+.read-on {
+  padding: 56px 0;
+  border-top: 2.5px solid var(--ink);
+  background: var(--lemon);
+}
+.read-on .container {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 20px 28px;
+}
+.read-on .mascot {
+  width: 84px;
+  transform: rotate(-6deg);
+}
+.read-on h2 {
+  flex: 1;
+  min-width: 240px;
+  font-size: clamp(32px, 5vw, 44px);
+  line-height: 1;
+}

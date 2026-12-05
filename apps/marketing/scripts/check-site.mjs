@@ -1,0 +1,80 @@
+// Looks over the built site (dist/) for what a build alone does not catch: every article has
+// its page, its Markdown version, a line in the sitemap and one in llms.txt; every page says
+// what it is in a description short enough for search results; and no link on the site leads
+// to a page that is not there.
+//   npm run check -w @openkumi/marketing     (builds first)
+import fs from 'node:fs'
+import path from 'node:path'
+
+const here = path.resolve(import.meta.dirname, '..')
+const dist = path.join(here, 'dist')
+const SITE = 'https://openkumi.ai'
+const wrong = []
+const read = (file) => fs.readFileSync(path.join(dist, file), 'utf8')
+const exists = (file) => fs.existsSync(path.join(dist, file))
+
+const sitemap = read('sitemap.xml')
+const llms = read('llms.txt')
+const listed = new Set([...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]))
+
+// The articles: one folder each under content/<section>.
+let articles = 0
+for (const section of ['changelog', 'guides', 'compare']) {
+  const folder = path.join(here, 'content', section)
+  const slugs = fs.existsSync(folder) ? fs.readdirSync(folder, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name) : []
+  for (const slug of slugs) {
+    articles++
+    const at = `/${section}/${slug}`
+    if (!exists(`${at}/index.html`)) wrong.push(`${at} has no page`)
+    if (!exists(`${at}.md`)) wrong.push(`${at} has no Markdown version`)
+    else if (!read(`${at}.md`).startsWith('# ')) wrong.push(`${at}.md does not start with its title`)
+    if (!listed.has(SITE + at)) wrong.push(`${at} is not in the sitemap`)
+    if (!llms.includes(`${SITE}${at}.md`)) wrong.push(`${at} is not in llms.txt`)
+    if (exists(`${at}/index.html`) && !read(`${at}/index.html`).includes(`href="${SITE}${at}.md"`)) wrong.push(`${at} does not point to its Markdown version`)
+  }
+  // A section's list is there when it has something to list, and only then.
+  if (slugs.length > 0 !== exists(`${section}/index.html`)) wrong.push(slugs.length ? `/${section} has articles but no page` : `/${section} has a page but no articles`)
+  if (slugs.length > 0 !== listed.has(`${SITE}/${section}`)) wrong.push(`/${section} is ${slugs.length ? 'missing from' : 'wrongly in'} the sitemap`)
+}
+
+// Every page.
+const pages = []
+;(function walk(folder) {
+  for (const entry of fs.readdirSync(path.join(dist, folder), { withFileTypes: true })) {
+    const file = path.join(folder, entry.name)
+    if (entry.isDirectory()) walk(file)
+    else if (entry.name.endsWith('.html')) pages.push(file)
+  }
+})('')
+const addresses = new Set(pages.map((file) => `/${file}`.replace(/\/index\.html$/, '').replace(/\.html$/, '') || '/'))
+for (const file of pages) {
+  const html = read(file)
+  const description = /<meta name="description" content="([^"]*)"/.exec(html)?.[1] ?? ''
+  const length = description.replace(/&#\d+;|&\w+;/g, '.').length
+  // The pages written before this check have longer ones, which search engines cut: only what is new is held to it.
+  const held = /^(changelog|guides|compare)\//.test(file)
+  if (!description) wrong.push(`/${file} has no description`)
+  else if (held && length > 160) wrong.push(`/${file}: its description is ${length} characters, and search results show about 160`)
+  for (const [, block] of html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) {
+    try {
+      JSON.parse(block)
+    } catch {
+      wrong.push(`/${file}: its schema.org data is not valid JSON`)
+    }
+  }
+  // A link to this site, however it is written: from the root, with the site's name, or from the page it is on.
+  const from = new URL(`/${file}`.replace(/\/index\.html$/, '').replace(/\.html$/, '') || '/', SITE)
+  for (const [, href] of html.matchAll(/<a\b[^>]*\shref="([^"]*)"/g)) {
+    if (/^(#|mailto:|tel:|data:)/.test(href) || !URL.canParse(href.replace(/&amp;/g, '&'), from)) continue
+    const url = new URL(href.replace(/&amp;/g, '&'), from)
+    if (url.origin !== SITE) continue
+    const to = decodeURIComponent(url.pathname).replace(/\/$/, '') || '/'
+    if (!addresses.has(to) && !exists(to)) wrong.push(`/${file} links to ${href}, which is not there`)
+  }
+}
+
+if (wrong.length) {
+  console.error(`The built website has ${wrong.length} thing${wrong.length === 1 ? '' : 's'} wrong:\n${[...new Set(wrong)].map((line) => `  - ${line}`).join('\n')}`)
+  process.exit(1)
+}
+console.log(`The built website is in order: ${pages.length} pages, ${articles} article${articles === 1 ? '' : 's'}, each with its Markdown version, in the sitemap and in llms.txt.`)
