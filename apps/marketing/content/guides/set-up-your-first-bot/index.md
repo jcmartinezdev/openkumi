@@ -43,8 +43,9 @@ is a Mac mini.
 
 On the computer that runs your bots, go to [openkumi.ai](https://openkumi.ai) and choose the
 download button. It gives the installer for the computer you are on: it says **Download for
-Mac** on a Mac, **Download for Windows** on Windows and **Download for Linux** on Linux.
-**Windows, Linux and iPhone**, under it, has the others, such as Linux on an ARM processor.
+Mac** on a Mac, **Download for Windows** on Windows and **Download for Linux** on Linux, where it
+is the one for x64 processors. On a Linux computer with an ARM processor, choose **Windows, Linux
+and iPhone** under it instead, and then **Linux ARM**.
 
 ![The top of openkumi.ai on a Mac, with Download for Mac and the link Windows, Linux and iPhone ringed.](./site-download.webp "The download button, and the link to the others under it.")
 
@@ -97,7 +98,8 @@ Open **Settings** with the sliders at the bottom left of the window.
 
 Choose **Providers** in the list on the left. At least one has to be ready: Codex, Claude Code
 or Grok says **Signed in**, and a local model running in Ollama or LM Studio shows where it is and
-how many models it has, such as **Ollama · 2 models**.
+how many models it has, such as **Ollama · 2 models**. A local model has to be one that can call
+tools, or a bot cannot browse or use its superpowers, and small ones are often poor at it.
 
 ![Settings, Providers. Providers is ringed on the left, and Claude Code, which says Signed in, Max plan, is ringed in the list.](./mini-providers.webp "Claude Code is signed in here.")
 
@@ -240,9 +242,9 @@ Back on the computer that runs your bots, the laptop and the phone are both list
 ## Send your first message
 
 On the laptop, choose **Kumi**. Write in the box at the bottom, which says **Message Kumi**, and
-press **Enter** (**Shift+Enter** starts a new line). If Enter only starts new lines, **Enter sends
-the message** is off in **Settings → Chat**; **⌘+Enter** on a Mac, or **Ctrl+Enter** elsewhere,
-sends either way. On the iPhone it is the same box, and the
+press **Enter** (**Shift+Enter** starts a new line). If Enter only starts new lines, **⌘+Enter** on
+a Mac, or **Ctrl+Enter** elsewhere, sends either way. Enter alone sends when **Enter sends the
+message** is on in **Settings → Chat**, on a computer used with a mouse or a trackpad. On the iPhone it is the same box, and the
 arrow sends.
 
 :::try

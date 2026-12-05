@@ -2,6 +2,7 @@
 // pictures: its `.md` version on the site (pages/changelog/[slug].md.ts), which AI tools read, and
 // the notes of its GitHub release (scripts/release-notes.mjs). Nothing of Astro's is used here,
 // so the release's own script can run it.
+import { markdownToMdast, type MdastNode } from 'satteri'
 import { whereList } from '../markdown/words.ts'
 
 export const SITE = 'https://openkumi.ai'
@@ -47,29 +48,18 @@ export type Piece = { lines: string[] } | { box: string; label: string; id: stri
 const FENCE = /^(:{3,})\s*([a-z]+)?(?:\[([^\]]*)\])?(?:\{([^}]*)\})?\s*$/
 
 /**
- * Which lines are code: inside a fenced block, its fences included. As CommonMark has it, a block
- * opens with three or more ``` or ~~~ (a ``` line with another ` after it is not one), and only the
- * same character, as many or more and nothing after, closes it. One opened in a list item, indented,
- * also ends with the item: at the first line that is not blank and is indented less than its fence.
+ * Which lines are code, in a block of it: fenced, with its fences, or indented. Satteri, the parser
+ * that makes the page, decides it, with the same features as the site (astro.config.mjs), so the
+ * plain text agrees with the page whatever the fences: indented, in a list item, or left open.
  */
 export function codeLines(lines: string[]): boolean[] {
-  let fence: { char: string; length: number; indent: number } | null = null
-  return lines.map((line) => {
-    const marker = /^(\s*)(`{3,}|~{3,})(.*)$/.exec(line)
-    if (fence) {
-      const indent = /^\s*/.exec(line)![0].length
-      if (fence.indent > 0 && line.trim() && indent < fence.indent) fence = null
-      else {
-        if (marker && marker[2][0] === fence.char && marker[2].length >= fence.length && !marker[3].trim()) fence = null
-        return true
-      }
-    }
-    if (marker && !(marker[2][0] === '`' && marker[3].includes('`'))) {
-      fence = { char: marker[2][0], length: marker[2].length, indent: marker[1].length }
-      return true
-    }
-    return false
-  })
+  const code = lines.map(() => false)
+  const visit = (node: MdastNode) => {
+    if (node.type === 'code' && node.position) for (let n = node.position.start.line; n <= node.position.end.line; n++) code[n - 1] = true
+    if ('children' in node) for (const child of node.children as MdastNode[]) visit(child)
+  }
+  visit(markdownToMdast(lines.join('\n'), { features: { directive: true } }))
+  return code
 }
 
 /** The text of an article, taken apart at its boxes. A box left open, or closed twice, is an error. */
