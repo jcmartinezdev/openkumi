@@ -185,8 +185,9 @@ App Store. On the iPhone, open [the beta's link](https://testflight.apple.com/jo
 you do not have TestFlight, the page says how to get it first. Then it installs OpenKumi.
 
 Open OpenKumi on the phone and choose **Pair with your computer**. On the computer that runs your
-bots, choose **Pair a device** again for a new code (step 4). Then, on the phone, choose **Scan
-the code**.
+bots, choose **Pair a device** again for a new code (step 4). If a code from step 4 is still
+showing there, unused, it works too, or **New code** makes another. Then, on the phone, choose
+**Scan the code**.
 
 :::phones[Pair with your computer, then Scan the code.]
 ![The iPhone app's welcome screen, with Pair with your computer ringed.](./phone-welcome.webp)
@@ -224,8 +225,11 @@ Back on the computer that runs your bots, the laptop and the phone are both list
   `http` address is refused there.
   [Away from home](https://docs.openkumi.ai/connections/#away-from-home) says how to set one up,
   and where to add it on each device.
-- You pair each device once. If the computer gets another address on your home network, the
-  devices learn it by themselves.
+- You pair each device once. While a device is connected, it keeps up with the computer's
+  addresses on your home network by itself. If the computer's address changed while the device
+  could not reach it, add the new address in the device's settings (on a computer,
+  **Settings → Environments**, **Add address…**; on the iPhone, the computer's page in Settings),
+  or pair it again.
 - The iPhone app is paired with one computer at a time.
 :::
 

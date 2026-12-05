@@ -29,12 +29,22 @@ export const GET: APIRoute = ({ props }) => {
 /** Each `##` of a guide is a step, which the page numbers. Numbered here too, since steps say "as in step 4". */
 function numberSteps(text: string): string {
   let step = 0
-  let fenced = false
+  // The fence a code block was opened with, as CommonMark has it: ``` or ~~~, three or more, indented
+  // up to three spaces. Only the same character, as many or more and nothing after, closes it.
+  let fence: { char: string; length: number } | null = null
   return text
     .split('\n')
     .map((line) => {
-      if (line.startsWith('```')) fenced = !fenced
-      return !fenced && line.startsWith('## ') ? `## ${++step}. ${line.slice(3)}` : line
+      const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
+      if (fence) {
+        if (marker && marker[1][0] === fence.char && marker[1].length >= fence.length && !marker[2].trim()) fence = null
+        return line
+      }
+      if (marker && !(marker[1][0] === '`' && marker[2].includes('`'))) {
+        fence = { char: marker[1][0], length: marker[1].length }
+        return line
+      }
+      return line.startsWith('## ') ? `## ${++step}. ${line.slice(3)}` : line
     })
     .join('\n')
 }
