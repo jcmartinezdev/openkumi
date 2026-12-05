@@ -91,6 +91,7 @@ summary:                                        # "In 30 seconds", a line per th
   - "**Bots write to you unasked** when …"
 cover: ./proactive-update.webp
 coverAlt: What the picture shows.
+pictures: 0.0.17                                # only for a release written up later: the version its pictures show
 features:                                       # most important first
   - id: proactive-updates
     title: A bot writes to you when something needs you

@@ -80,8 +80,11 @@ const publisher = { '@type': 'Organization', name: SITE_NAME, url: Astro.site, l
       </header>
 
       <div class="cover">
-        <Image src={data.cover} alt={data.coverAlt} widths={[720, 1080, 1440, 1920]} sizes="(max-width: 1160px) 92vw, 1040px" loading="eager" />
+        {/* Taken at twice its size on the screen, and shown no larger than it was there, whole. */}
+        <Image src={data.cover} alt={data.coverAlt} widths={[720, 1080, 1440, 1920]} sizes="(max-width: 1160px) 92vw, 1040px" loading="eager" style={`max-width:min(100%, ${Math.round(data.cover.width / 2)}px)`} />
       </div>
+
+      {data.pictures && data.pictures !== data.version && <p class="later">The pictures show {SITE_NAME} {data.pictures}, as it looked when this release was written up.</p>}
 
       <div class="layout">
         <div class="main">
@@ -190,15 +193,21 @@ const publisher = { '@type': 'Organization', name: SITE_NAME, url: Astro.site, l
     background: var(--sky);
   }
   .cover :global(img) {
-    width: 100%;
+    display: block;
+    width: auto;
     height: auto;
-    max-height: 560px;
+    max-height: 620px;
+    margin-inline: auto;
     border: 2.5px solid var(--ink);
     border-bottom: 0;
     border-radius: 18px 18px 0 0;
     background: #fff;
-    object-fit: cover;
-    object-position: left top;
+  }
+  .later {
+    margin-top: 14px;
+    color: var(--faint);
+    font-size: 14px;
+    text-align: center;
   }
   .getit {
     display: flex;

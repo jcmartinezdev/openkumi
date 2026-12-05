@@ -37,6 +37,8 @@ const changelog = defineCollection({
       /** The picture under the title, and beside the release in the list. */
       cover: image(),
       coverAlt: z.string().min(10),
+      /** For a release written up after the fact: the version its pictures were taken in, said under the first of them. */
+      pictures: z.string().regex(/^\d+\.\d+\.\d+$/).optional(),
       /** What is new, most important first. Each has a `::::feature{id="…"}` block in the text below. */
       features: z
         .array(
