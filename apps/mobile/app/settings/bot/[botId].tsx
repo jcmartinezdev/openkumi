@@ -9,7 +9,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router'
 import type { Bot, ProactivePace } from '@openkumi/shared'
 import { windowCount } from '@openkumi/client/browser'
 import { useVoiceChoices } from '@openkumi/client/calls'
-import { useBotId } from '@openkumi/client/bots'
+import { useBotId, useBotOrder } from '@openkumi/client/bots'
 import { api, useFiles, useStore, useSuperpowers } from '@openkumi/client/store'
 import { moment } from '@openkumi/client/automations'
 import { ABOUT_AUTOMATIC, LOOKS, PROACTIVE, THINGS, hasProactive, lookNow, paceOptions, proactiveInShort, standing, useProactive } from '@openkumi/client/proactive'
@@ -35,6 +35,9 @@ export default function BotSettings() {
   const botId = useBotId(params.botId)
   const stored = useStore((s) => s.bots.find((b) => b.id === botId))
   const main = useStore((s) => s.bots[0]?.id === botId && s.bots.length > 1)
+  // The main assistant is always listed, even while it is the only bot.
+  const first = useStore((s) => s.bots[0]?.id === botId)
+  const order = useBotOrder()
   const browser = useStore((s) => s.browsers[botId])
   // Fetched as the screen opens, to tell whether any of the bot's superpowers needs a look.
   const { superpowers: powers } = useSuperpowers()
@@ -130,6 +133,25 @@ export default function BotSettings() {
         <Row label="What it is for" detail={bot.description || 'Not said yet'} onPress={describe} />
         <Row label="Id" value={moving ? 'Changing…' : bot.id} disabled={moving} onPress={changeId} />
       </Section>
+
+      {/* A server from before bots could be hidden keeps every bot listed. */}
+      {order.hidable && (
+        <Section
+          title="Bot list"
+          footer={
+            first
+              ? `${bot.name} is your main assistant, so it is always listed.`
+              : `For a bot you use through your other bots. ${bot.name} moves to Hidden, at the bottom of the list of bots here and in your computer’s sidebar. It keeps working: other bots still reach it, its automations still run, and it still tells you when it needs you.`
+          }
+        >
+          <SwitchRow
+            label="Hide from the list"
+            value={order.hidden.some((b) => b.id === bot.id)}
+            disabled={first}
+            onChange={(on) => void order.hide(bot.id, on).catch((e) => Alert.alert('Not saved', (e as Error).message))}
+          />
+        </Section>
+      )}
 
       <Section title="Rules from you" footer={`${bot.name} follows these and cannot change them. Its own instructions, which it writes and updates itself, are in its workspace.`}>
         <Field label="Rules" multiline value={bot.rules} placeholder="For example: never send an email without asking me first." onCommit={(rules) => save({ rules })} />

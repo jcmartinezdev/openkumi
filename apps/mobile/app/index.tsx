@@ -3,11 +3,14 @@
 // answer there and the archived ones folded away; then, as at the bottom of the computer's sidebar,
 // the automations. Settings is the gear.
 // Their order is chosen from the arrows in the top bar; in the owner's own order, a bot that is
-// held can be dragged to its place. The bots their owner hid on the computer, ones they use through
-// their other bots, are pinned at the foot of the screen under Hidden, folded away unless opened.
-import { useState } from 'react'
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+// held can be dragged to its place. Holding a bot opens its menu: hide it from the list (or show
+// it again), or its settings; in the owner's own order, when it is let go without being moved.
+// The bots their owner hid, ones they use through their other bots, are pinned at the foot of the
+// screen under Hidden, folded away unless opened.
+import { useRef, useState } from 'react'
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View, type ViewInstance } from 'react-native'
 import { Stack, useRouter } from 'expo-router'
+import * as Haptics from 'expo-haptics'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { Bot, BotSort, Channel } from '@openkumi/shared'
 import { authorName, decline, join, personName, rowMark, useChannels, useHasChannels, useMe, usePeople } from '@openkumi/client/channels'
@@ -24,6 +27,7 @@ import { SyncNote } from '../src/SyncNote'
 import { type Theme, useTheme } from '../src/theme'
 import { BotHead } from '../src/Mascot'
 import { HashTile } from '../src/Channels'
+import { type HeldFrame, type HeldItem, HeldMenu } from '../src/HeldMenu'
 
 const ROW = 60
 /** What each order of the bots does, said under its name where it is chosen. */
@@ -71,7 +75,9 @@ export default function Home() {
   const theme = useTheme()
   const router = useRouter()
   const { server } = useSession()
-  const { bots, listed, hidden, sort, choosable, choose, move } = useBotOrder()
+  const { bots, listed, hidden, sort, choosable, hidable, choose, move, hide } = useBotOrder()
+  // The main assistant, which is always listed.
+  const mainId = useStore((s) => s.bots[0]?.id)
   const { hiddenOpen } = usePrefs()
   const insets = useSafeAreaInsets()
   const threads = useStore((s) => s.threads)
@@ -90,6 +96,9 @@ export default function Home() {
   const me = useMe()
   const hasChannels = useHasChannels()
   const [archivedOpen, setArchivedOpen] = useState(false)
+  // The bot whose menu is open, and where its row is; each row's view, to find where it is.
+  const [held, setHeld] = useState<{ id: string; frame: HeldFrame } | null>(null)
+  const rows = useRef(new Map<string, ViewInstance>()).current
 
   const unpair = () => Alert.alert('Unpair this phone?', 'The phone forgets the server. To use it again, pair it again.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Unpair', style: 'destructive', onPress: () => void forget() }])
   const notSaved = (e: Error) => Alert.alert('Not saved', e.message)
@@ -226,39 +235,83 @@ export default function Home() {
     )
   }
 
-  /** A bot's row. One that is hidden is not moved: it keeps its place among the rest for when it is listed again. */
-  const botRow = (bot: Bot, row?: RowHandle) => {
-    const thread = mainThread(threads, bot.id)
-    const place = listed.indexOf(bot)
-    const tucked = !row
-    const sortable = manual && !tucked
+  /** What a bot's row shows: its head, its name, why it needs its owner, and its mark. */
+  const rowBody = (bot: Bot, tucked: boolean) => {
     const attention = attentionOf(bot.id, { threads, browsers, queue })
-    const said = attention.mark ? `, ${MARK_WORDS[attention.mark].toLowerCase()}${attention.reason ? `: ${attention.reason}` : ''}` : ''
     return (
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Conversation with ${bot.name}${tucked ? ', hidden' : ''}${said}`}
-        accessibilityHint={sortable ? 'Hold, then drag, to move it in the list' : undefined}
-        // For VoiceOver, which cannot drag: a place up or down.
-        accessibilityActions={sortable ? [...(place > 0 ? [{ name: 'up', label: 'Move up' }] : []), ...(place < listed.length - 1 ? [{ name: 'down', label: 'Move down' }] : [])] : undefined}
-        onAccessibilityAction={(e) => void move(bot.id, place + (e.nativeEvent.actionName === 'up' ? -1 : 1)).catch(notSaved)}
-        style={({ pressed }) => [styles.bot, pressed && { backgroundColor: theme.side }]}
-        onPress={() => router.push({ pathname: '/chat/[id]', params: { id: `bot:${bot.id}` } })}
-        delayLongPress={300}
-        onLongPress={sortable ? row?.lift : undefined}
-        onPressOut={row?.release}
-      >
+      <>
         <BotHead bot={bot} size={40} />
         <View style={{ flex: 1 }}>
           <Text style={[styles.botName, { color: tucked ? theme.muted : theme.text }, tucked && styles.tuckedName]} numberOfLines={1}>{bot.name}</Text>
           {/* Why it needs its owner, or what there is to read, in the bot's own few words. */}
           {!!attention.reason && <Text style={{ color: theme.muted, fontSize: 13, lineHeight: 17 }} numberOfLines={1}>{attention.reason}</Text>}
         </View>
-        <BotMark attention={attention} at={thread?.updatedAt} theme={theme} />
+        <BotMark attention={attention} at={mainThread(threads, bot.id)?.updatedAt} theme={theme} />
+      </>
+    )
+  }
+
+  /** Opens a bot's menu over its row. Held in the owner's own order, the row being picked up already said so. */
+  const openMenu = (id: string, buzz: boolean) => {
+    rows.get(id)?.measureInWindow((x, y, width, height) => {
+      if (buzz) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)
+      setHeld({ id, frame: { x, y, width, height } })
+    })
+  }
+  const hideOrShow = (id: string, hiding: boolean) => void hide(id, hiding).catch(notSaved)
+  /** What a bot's menu offers. The main assistant is always listed; a server from before bots could be hidden hides none. */
+  const menuOf = (bot: Bot): HeldItem[] => {
+    const tucked = hidden.some((b) => b.id === bot.id)
+    const main = bot.id === mainId
+    return [
+      ...(!hidable
+        ? []
+        : tucked
+          ? [{ label: 'Show in the list', detail: 'Back among your bots, where it was', icon: 'eye' as const, onPress: () => hideOrShow(bot.id, false) }]
+          : [{ label: 'Hide from the list', detail: main ? 'Your main assistant is always listed' : 'For a bot you use through your other bots', icon: 'eyeOff' as const, disabled: main, onPress: () => hideOrShow(bot.id, true) }]),
+      { label: 'Bot settings', icon: 'sliders', onPress: () => router.push({ pathname: '/settings/bot/[botId]', params: { botId: bot.id } }) },
+    ]
+  }
+
+  /** A bot's row. One that is hidden is not moved: it keeps its place among the rest for when it is listed again. */
+  const botRow = (bot: Bot, row?: RowHandle) => {
+    const place = listed.indexOf(bot)
+    const tucked = !row
+    // A bot alone in the list has nowhere to go: holding it only opens its menu.
+    const sortable = manual && !tucked && listed.length > 1
+    const attention = attentionOf(bot.id, { threads, browsers, queue })
+    const said = attention.mark ? `, ${MARK_WORDS[attention.mark].toLowerCase()}${attention.reason ? `: ${attention.reason}` : ''}` : ''
+    // For VoiceOver, which cannot drag: a place up or down; and what the menu would hide or show.
+    const actions = [
+      ...(sortable ? [...(place > 0 ? [{ name: 'up', label: 'Move up' }] : []), ...(place < listed.length - 1 ? [{ name: 'down', label: 'Move down' }] : [])] : []),
+      ...(hidable && bot.id !== mainId ? [tucked ? { name: 'show', label: 'Show in the list' } : { name: 'hide', label: 'Hide from the list' }] : []),
+    ]
+    return (
+      <Pressable
+        ref={(view) => void (view ? rows.set(bot.id, view) : rows.delete(bot.id))}
+        accessibilityRole="button"
+        accessibilityLabel={`Conversation with ${bot.name}${tucked ? ', hidden' : ''}${said}`}
+        accessibilityHint={sortable ? 'Hold, then drag, to move it in the list. Hold and let go for its menu' : 'Hold for its menu'}
+        accessibilityActions={actions.length ? actions : undefined}
+        onAccessibilityAction={(e) => {
+          const name = e.nativeEvent.actionName
+          if (name === 'hide' || name === 'show') hideOrShow(bot.id, name === 'hide')
+          else if (name === 'up' || name === 'down') void move(bot.id, place + (name === 'up' ? -1 : 1)).catch(notSaved)
+        }}
+        style={({ pressed }) => [styles.bot, pressed && { backgroundColor: theme.side }]}
+        onPress={() => router.push({ pathname: '/chat/[id]', params: { id: `bot:${bot.id}` } })}
+        delayLongPress={300}
+        // In the owner's own order holding picks the row up; let go where it was, it opens the menu (onHeld).
+        onLongPress={sortable ? row?.lift : () => openMenu(bot.id, true)}
+        onPressOut={row?.release}
+      >
+        {rowBody(bot, tucked)}
       </Pressable>
     )
   }
 
+  // Gone while its menu was open (deleted elsewhere, say): the menu goes with it.
+  const heldBot = held && bots.find((b) => b.id === held.id)
   // Folded, Hidden says when one of its bots needs its owner or has something for them to read now.
   // What else a hidden bot says is mostly to the bots that use it.
   const calling = hidden
@@ -271,7 +324,7 @@ export default function Home() {
         accessibilityRole="button"
         accessibilityState={{ expanded: hiddenOpen }}
         accessibilityLabel={`Hidden, ${hidden.length} ${hidden.length === 1 ? 'bot' : 'bots'}${calling ? `, ${calling.bot.name} ${MARK_WORDS[calling.attention.mark!].toLowerCase()}` : ''}`}
-        accessibilityHint="The bots you hid on your computer: ones you use through your other bots"
+        accessibilityHint="Bots you use through your other bots"
         style={styles.hiddenHead}
         onPress={() => setPref('hiddenOpen', !hiddenOpen)}
       >
@@ -301,6 +354,7 @@ export default function Home() {
         rowHeight={ROW}
         sortable={manual}
         onMove={(id, to) => void move(id, to).catch(notSaved)}
+        onHeld={(id) => openMenu(id, false)}
         liftedStyle={{ backgroundColor: theme.raised, borderRadius: 14 }}
         contentContainerStyle={{ paddingVertical: 8, paddingBottom: foot ? 16 : 40 }}
         renderRow={(bot, row) => botRow(bot, row)}
@@ -308,6 +362,15 @@ export default function Home() {
         footer={bots.length || channelSection ? <>{channelSection}{bots.length ? scheduled : null}</> : undefined}
       />
       {foot}
+      {heldBot && (
+        <HeldMenu
+          frame={held!.frame}
+          label={heldBot.name}
+          row={<View style={styles.bot}>{rowBody(heldBot, hidden.some((b) => b.id === heldBot.id))}</View>}
+          items={menuOf(heldBot)}
+          close={() => setHeld(null)}
+        />
+      )}
     </>
   )
 }

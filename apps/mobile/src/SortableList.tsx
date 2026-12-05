@@ -2,9 +2,10 @@
 // While it is `sortable`, a row that is held is picked up and follows the finger; the others make
 // room, and the list scrolls when it is carried to the top or bottom edge. Each row is placed by
 // its own number rather than by where it comes in the list, so a row put down is already where
-// the new order has it.
+// the new order has it. A row held and let go where it was, without being moved, is said to be
+// held (`onHeld`): what holding offers besides moving, such as a menu, opens then.
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Animated, Easing, PanResponder, ScrollView, type ScrollViewInstance, type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native'
+import { Animated, Easing, type GestureResponderEvent, PanResponder, ScrollView, type ScrollViewInstance, type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native'
 import * as Haptics from 'expo-haptics'
 
 export interface RowHandle {
@@ -20,6 +21,8 @@ interface Props<T extends { id: string }> {
   sortable: boolean
   /** A row was put down at the place `to` of the list. */
   onMove: (id: string, to: number) => void
+  /** A row was held and let go where it was, without being moved. */
+  onHeld?: (id: string) => void
   renderRow: (item: T, row: RowHandle) => ReactNode
   /** How a row looks while it is carried, over its lifted shadow. */
   liftedStyle?: StyleProp<ViewStyle>
@@ -43,13 +46,17 @@ interface Drag {
   y: number | null
   /** The finger's moves come here now, rather than to the row. */
   held: boolean
+  /** The finger went further than a slip: the row is being moved, not only held. */
+  moved: boolean
 }
 
 /** How near the top or bottom of the list a carried row makes it scroll, and how far each frame. */
 const EDGE = 64
 const SPEED = 9
+/** How far a finger that holds a row may slip before the row is being moved. */
+const SLIP = 8
 
-export function SortableList<T extends { id: string }>({ items, rowHeight, sortable, onMove, renderRow, liftedStyle, empty, footer, contentContainerStyle }: Props<T>) {
+export function SortableList<T extends { id: string }>({ items, rowHeight, sortable, onMove, onHeld, renderRow, liftedStyle, empty, footer, contentContainerStyle }: Props<T>) {
   const scroll = useRef<ScrollViewInstance>(null)
   /** How far down each row is drawn, and the place each is at or on its way to. */
   const tops = useRef(new Map<string, Animated.Value>()).current
@@ -59,9 +66,11 @@ export function SortableList<T extends { id: string }>({ items, rowHeight, sorta
   /** The list on the screen: where it starts, how tall it is, how tall what it holds is, how far it is scrolled. */
   const view = useRef({ top: 0, height: 0, content: 0, scrollY: 0 }).current
   const [lifted, setLifted] = useState<string | null>(null)
+  /** Where the finger was when the row was picked up, to tell a row that is only held from one being moved. */
+  const touched = useRef({ x: 0, y: 0 })
   // What is made once reads what is current from here.
-  const now = useRef({ items, sortable, onMove })
-  now.current = { items, sortable, onMove }
+  const now = useRef({ items, sortable, onMove, onHeld })
+  now.current = { items, sortable, onMove, onHeld }
 
   const topOf = (id: string, place: number) => {
     let top = tops.get(id)
@@ -104,7 +113,8 @@ export function SortableList<T extends { id: string }>({ items, rowHeight, sorta
   const edge = () => {
     const d = drag.current
     if (!d) return
-    if (d.y !== null && view.height) {
+    // Only for a row being moved: one only held, near an edge, stays where it is.
+    if (d.moved && d.y !== null && view.height) {
       const step = d.y < view.top + EDGE ? -SPEED : d.y > view.top + view.height - EDGE ? SPEED : 0
       const y = Math.max(0, Math.min(view.content - view.height, view.scrollY + step))
       if (step && y !== view.scrollY) {
@@ -119,41 +129,57 @@ export function SortableList<T extends { id: string }>({ items, rowHeight, sorta
   const lift = (id: string) => {
     const from = now.current.items.findIndex((item) => item.id === id)
     if (!now.current.sortable || now.current.items.length < 2 || from < 0 || drag.current) return
-    drag.current = { id, from, to: from, dy: 0, scrolled: view.scrollY, y: null, held: false }
+    drag.current = { id, from, to: from, dy: 0, scrolled: view.scrollY, y: null, held: false, moved: false }
     scroll.current?.measureInWindow((_x, y, _width, height) => ((view.top = y), (view.height = height)))
     setLifted(id)
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)
     frame.current = requestAnimationFrame(edge)
   }
 
-  const drop = () => {
+  /** Puts the carried row down. `letGo` is false when the system took the finger away (a call, say). */
+  const drop = (letGo = true) => {
     const d = drag.current
     if (!d) return
     drag.current = null
     cancelAnimationFrame(frame.current)
     settle(d.id, d.to, () => setLifted((id) => (id === d.id && !drag.current ? null : id)))
     if (d.to !== d.from) now.current.onMove(d.id, d.to)
+    else if (letGo && !d.moved) now.current.onHeld?.(d.id)
   }
 
   // Asked after the event is over: when the finger's moves were taken over here, the row is told
   // it was let go, and it was not.
   const release = (id: string) => setTimeout(() => drag.current?.id === id && !drag.current.held && drop(), 0)
 
+  /**
+   * Marks the carried row as being moved once the finger is further than a slip from where it took
+   * the row. Until a row is taken, the finger only follows along: a drift before then (which a hold
+   * allows) is still holding.
+   */
+  const slipped = (e: GestureResponderEvent) => {
+    const d = drag.current
+    const at = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY }
+    if (!d) touched.current = at
+    else if (Math.max(Math.abs(at.x - touched.current.x), Math.abs(at.y - touched.current.y)) > SLIP) d.moved = true
+  }
+
   // Once a row is picked up, the finger's moves come here instead of scrolling the list.
   const pan = useMemo(
     () =>
       PanResponder.create({
-        onMoveShouldSetPanResponderCapture: () => !!drag.current,
+        onStartShouldSetPanResponderCapture: (e) => ((touched.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY }), false),
+        onMoveShouldSetPanResponderCapture: (e) => (slipped(e), !!drag.current),
         onPanResponderGrant: () => void (drag.current && (drag.current.held = true)),
         onPanResponderMove: (e, gesture) => {
           const d = drag.current
           if (!d) return
           d.dy = gesture.dy
           d.y = e.nativeEvent.pageY
+          slipped(e)
           follow()
         },
         onPanResponderRelease: () => drop(),
-        onPanResponderTerminate: () => drop(),
+        onPanResponderTerminate: () => drop(false),
         onPanResponderTerminationRequest: () => false,
       }),
     [],
