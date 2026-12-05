@@ -20,8 +20,21 @@ export const GET: APIRoute = ({ props }) => {
     `- Written by Kumi, the first bot in every OpenKumi`,
     ...(data.needs.length ? ['', '## You will need', '', ...data.needs.map((need) => `- ${need}`)] : []),
     '',
-    plainBody(body ?? '', [], 'article'),
+    numberSteps(plainBody(body ?? '', [], 'article')),
     '',
   ]
   return new Response(text.join('\n'), { headers: { 'Content-Type': 'text/markdown; charset=utf-8' } })
+}
+
+/** Each `##` of a guide is a step, which the page numbers. Numbered here too, since steps say "as in step 4". */
+function numberSteps(text: string): string {
+  let step = 0
+  let fenced = false
+  return text
+    .split('\n')
+    .map((line) => {
+      if (line.startsWith('```')) fenced = !fenced
+      return !fenced && line.startsWith('## ') ? `## ${++step}. ${line.slice(3)}` : line
+    })
+    .join('\n')
 }
