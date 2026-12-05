@@ -46,15 +46,41 @@ export type Piece = { lines: string[] } | { box: string; label: string; id: stri
 
 const FENCE = /^(:{3,})\s*([a-z]+)?(?:\[([^\]]*)\])?(?:\{([^}]*)\})?\s*$/
 
+/**
+ * Which lines are code: inside a fenced block, its fences included. As CommonMark has it, a block
+ * opens with three or more ``` or ~~~ (a ``` line with another ` after it is not one), and only the
+ * same character, as many or more and nothing after, closes it. One opened in a list item, indented,
+ * also ends with the item: at the first line that is not blank and is indented less than its fence.
+ */
+export function codeLines(lines: string[]): boolean[] {
+  let fence: { char: string; length: number; indent: number } | null = null
+  return lines.map((line) => {
+    const marker = /^(\s*)(`{3,}|~{3,})(.*)$/.exec(line)
+    if (fence) {
+      const indent = /^\s*/.exec(line)![0].length
+      if (fence.indent > 0 && line.trim() && indent < fence.indent) fence = null
+      else {
+        if (marker && marker[2][0] === fence.char && marker[2].length >= fence.length && !marker[3].trim()) fence = null
+        return true
+      }
+    }
+    if (marker && !(marker[2][0] === '`' && marker[3].includes('`'))) {
+      fence = { char: marker[2][0], length: marker[2].length, indent: marker[1].length }
+      return true
+    }
+    return false
+  })
+}
+
 /** The text of an article, taken apart at its boxes. A box left open, or closed twice, is an error. */
 export function pieces(body: string): Piece[] {
   const top: Piece[] = []
   const open: { inside: Piece[] }[] = [{ inside: top }]
-  let fenced = false
-  for (const line of body.split('\n')) {
+  const lines = body.split('\n')
+  const code = codeLines(lines)
+  for (const [n, line] of lines.entries()) {
     // Inside a code block, a line of colons is code.
-    if (/^(```|~~~)/.test(line)) fenced = !fenced
-    const fence = fenced ? null : FENCE.exec(line)
+    const fence = code[n] ? null : FENCE.exec(line)
     const into = open.at(-1)!.inside
     if (!fence) {
       const last = into.at(-1)
@@ -86,7 +112,10 @@ const POWER = /^::superpower\{id="([^"]+)"\}\s*$/
 const VIDEO = /^::video(?:\[([^\]]*)\])?\{src="([^"]+)"\}\s*$/
 
 function plainLines(lines: string[], pictures: boolean): string[] {
-  return lines.flatMap((line) => {
+  const code = codeLines(lines)
+  return lines.flatMap((line, n) => {
+    // An example in a code block is shown as written.
+    if (code[n]) return [line]
     const picture = PICTURE.exec(line)
     if (picture) return pictures ? [`*Picture: ${picture[1]}*`] : []
     const video = VIDEO.exec(line)
