@@ -23,7 +23,7 @@ Rather watch it first? Here is the whole setup in under two minutes, on the comp
 bots and on the iPhone beside it, from a fresh install to Kumi's first answer. It leaves the laptop
 out: step 5 has that.
 
-::video[From a fresh install to Kumi's first answer, on the computer and the iPhone. It has no sound.]{src="/videos/set-up-your-first-bot"}
+::video[From a fresh install to Kumi's first answer, on the computer and the iPhone. With music, and no voice.]{src="/videos/set-up-your-first-bot"}
 
 ## Choose the computer that runs your bots
 

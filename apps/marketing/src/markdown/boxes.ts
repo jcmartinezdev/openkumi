@@ -69,7 +69,7 @@ export const boxes: MdastPluginDefinition = {
       }
       case 'try':
         ctx.setField(node, 'data', element('div', 'box try'))
-        ctx.prependChild(node, html('<img class="kumi" src="/kumi.svg" alt="" width="54" height="55" loading="lazy" /><h4>Try it</h4>'))
+        ctx.prependChild(node, html('<img class="kumi" src="/kumi.svg" alt="" width="54" height="60" loading="lazy" /><h4>Try it</h4>'))
         return
       case 'know':
         ctx.setField(node, 'data', element('div', 'box know'))
