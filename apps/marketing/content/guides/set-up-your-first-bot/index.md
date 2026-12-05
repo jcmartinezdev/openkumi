@@ -4,18 +4,19 @@ seoTitle: "Set up OpenKumi: your first bot, laptop and iPhone"
 description: >-
   Install OpenKumi on the computer that will run your bots, give them a model to think with, pair
   your laptop and your iPhone with that computer, and send Kumi, your first bot, its first
-  message. The bots work on that one computer, and you talk to them from any of the three.
-seoDescription: Install OpenKumi on one computer, pair your laptop and iPhone with it, and send your first bot its first message. Step by step, with pictures.
+  message. Every click is shown. The bots work on that one computer, and you talk to them from
+  any of the three.
+seoDescription: Install OpenKumi on one computer, pair your laptop and iPhone with it, and send your first bot its first message. Every click shown.
 publishedAt: 2026-12-05
 guideType: start
-minutes: 20
+minutes: 25
 needs:
   - A Mac with Apple silicon, a Windows PC or a Linux computer that can stay on
   - A ChatGPT, Claude or Grok plan, or a local model in Ollama or LM Studio
   - Google Chrome on that computer
   - A laptop and an iPhone on the same home network
-cover: ./kumi-hello.webp
-coverAlt: Kumi's conversation in the OpenKumi app. A question about the front page of Hacker News, one step (Fetch news.ycombinator.com), and Kumi's answer as a table of five stories, above the box that says Message Kumi.
+cover: ./laptop-answer.webp
+coverAlt: OpenKumi on a laptop, showing the bots of the Mac mini. Kumi has answered the question about Hacker News with a table of five stories.
 ---
 
 ## Choose the computer that runs your bots
@@ -25,7 +26,8 @@ Your laptop and your phone show you their conversations and let you write to the
 runs on them.
 
 Pick a computer that is on most of the time: a Mac mini in a cupboard, a desktop under the desk,
-or your laptop itself if it is the only computer you have (then skip step 5).
+or your laptop itself if it is the only computer you have (then skip step 5). In the pictures it
+is a Mac mini.
 
 - It has to be on and awake for your bots to work, and for your laptop and phone to reach them.
   Set it not to go to sleep on its own, in its energy settings.
@@ -33,36 +35,40 @@ or your laptop itself if it is the only computer you have (then skip step 5).
 
 ## Install OpenKumi and start your bots there
 
-On that computer, download OpenKumi from [openkumi.ai](https://openkumi.ai), or straight from the
-newest release:
+On the computer that runs your bots, go to [openkumi.ai](https://openkumi.ai). On a Mac, choose
+**Download for Mac**. On Windows or Linux, choose **Windows, Linux and iPhone** under it, and
+pick yours.
 
-- **Mac** with Apple silicon:
-  [OpenKumi-mac-arm64.dmg](https://github.com/jcmartinezdev/openkumi/releases/latest/download/OpenKumi-mac-arm64.dmg).
-  Open it and drag OpenKumi to Applications.
-- **Windows** 10 or later:
-  [OpenKumi-win-x64.exe](https://github.com/jcmartinezdev/openkumi/releases/latest/download/OpenKumi-win-x64.exe).
-  It is not signed yet, so Windows asks before running it the first time: choose **More info**,
-  then **Run anyway**.
-- **Linux**: the AppImage for
-  [x64](https://github.com/jcmartinezdev/openkumi/releases/latest/download/OpenKumi-linux-x86_64.AppImage)
-  or [ARM](https://github.com/jcmartinezdev/openkumi/releases/latest/download/OpenKumi-linux-arm64.AppImage).
-  Make it runnable (`chmod +x OpenKumi-linux-*.AppImage`) and open it.
+![The top of openkumi.ai, with Download for Mac and the link Windows, Linux and iPhone ringed.](./site-download.webp "Download for Mac, or Windows, Linux and iPhone for the others.")
 
-Open OpenKumi. The first screen asks where your bots should run. Choose **Run them on this
-computer**.
+Then install it:
 
-![The OpenKumi welcome screen: three bot mascots, Welcome to OpenKumi, and under Get started two choices, Run them on this computer and Connect to another computer.](./welcome.webp "The first screen. Run them on this computer is for the computer that runs your bots; Connect to another computer is for your laptop, in step 5.")
+- **Mac** (Apple silicon only): open the file you downloaded and drag OpenKumi to Applications.
+- **Windows** 10 or later: run the file. It is not signed yet, so Windows asks before running it
+  the first time: choose **More info**, then **Run anyway**.
+- **Linux**: make the AppImage runnable (`chmod +x OpenKumi-linux-*.AppImage`) and open it.
 
-It then asks **What should we call you?** Your bots, and everything they keep, go under this name
-on this computer. The name of your account on the computer is filled in. Keep it or type another,
-in small letters, and choose **Start OpenKumi here**.
+Open OpenKumi. Choose **Run them on this computer**.
 
-OpenKumi asks once whether it may send how it is used and what goes wrong (**Help make OpenKumi
-better**). Tick the box or leave it, and choose **Continue**.
+![The OpenKumi welcome screen, with Run them on this computer ringed.](./mini-welcome.webp "Run them on this computer.")
+
+Type your name, in small letters, and choose **Start OpenKumi here**. Your bots, and everything
+they keep, go under this name on this computer.
+
+![What should we call you? The name alex is typed in, and Start OpenKumi here is ringed.](./mini-name.webp "Your name, then Start OpenKumi here.")
+
+OpenKumi asks once whether it may send how it is used and what goes wrong. Leave the box ticked
+or untick it, and choose **Continue**.
 [Usage and error reports](https://docs.openkumi.ai/telemetry/) lists everything that can be sent.
 
-In the sidebar is **Kumi**, the bot that comes with OpenKumi. Leave the app open: your bots work
-while it runs.
+![The Help make OpenKumi better window, with what is sent and what is never sent, the box Send how OpenKumi is used and what goes wrong, and Continue ringed.](./mini-reports.webp "Your choice either way, then Continue.")
+
+**Kumi**, the bot that comes with OpenKumi, is in the sidebar. If it says **Connect a model to
+start chatting**, that is fine: step 3 sorts it out.
+
+![The app with Kumi ringed in the sidebar. Kumi's page says Connect a model to start chatting.](./mini-kumi.webp "Kumi, your first bot.")
+
+Leave the app open: your bots work while it runs.
 
 - **On a Mac**, closing the window leaves OpenKumi running. Quitting it stops the bots.
 - **On Windows and Linux**, closing the window quits OpenKumi and stops the bots.
@@ -76,85 +82,135 @@ A computer with no screen can run the server alone, installed with a command ins
 
 OpenKumi does not sell a model. Your bots run on what this computer is already signed in to:
 Codex on your ChatGPT plan, Claude Code on your Claude plan, Grok Build on your Grok plan, or a
-local model in Ollama or LM Studio.
+local model in Ollama or LM Studio. The pictures use Claude Code.
 
-Open **Settings** with the sliders at the foot of the sidebar (they say **Settings: connect a
-model** while nothing is connected), and go to **Providers**. At least one has to show as
-connected, such as "Signed in with ChatGPT".
+Open **Settings** with the sliders at the bottom left of the window.
 
-![Settings, Providers: Codex, Claude Code, Grok, local models and an OpenAI-compatible API down the left, each with a switch. Claude Code is picked and shows Signed in, Max plan, its models and the bots on it.](./providers.webp "Claude Code is signed in here. Each provider that is not says why, and what to do.")
+![The app with the sliders button ringed, at the foot of the sidebar.](./mini-settings-button.webp "The sliders open Settings.")
 
-If none is, pick the one you have a plan for and do what it says, in a terminal on this computer:
+Choose **Providers** in the list on the left. At least one has to say **Signed in**.
+
+![Settings, Providers. Providers is ringed on the left, and Claude Code, which says Signed in, Max plan, is ringed in the list.](./mini-providers.webp "Claude Code is signed in here.")
+
+If none does, choose the one you have a plan for. It says what is missing and what to do.
+
+![Settings, Providers with Codex picked. It says Not installed, and the hint Install the Codex CLI on this computer, then run codex login in a terminal, is ringed, with the Check again button at the top.](./mini-providers-missing.webp "What to do, and the button to check again.")
+
+Do it in a terminal on this computer:
 
 - **Codex**: install the Codex CLI from OpenAI, run `codex login` and sign in with your ChatGPT
   account.
 - **Claude Code**: install Claude Code, run `claude` once and sign in.
 - **Grok Build**: install it and run `grok login`.
 
-Then press **Check again**. A local model, or an API with a key of your own, is set up on the same
-page: [What bots run on](https://docs.openkumi.ai/setup/providers/) has each one.
+Then press **Check again** at the top. A local model, or an API with a key of your own, is set up
+on the same page: [What bots run on](https://docs.openkumi.ai/setup/providers/) has each one.
+
+Now make sure Kumi runs on it. Close Settings with the **×** at the top right, and choose
+**Kumi**. If Kumi still says **Connect a model to start chatting**, choose the model under the
+message box (it says **Default**).
+
+![Kumi's page, saying Connect a model to start chatting, with the model button under the message box ringed. It says Default.](./mini-kumi-no-model.webp "The model button, under the message box.")
+
+On the left of the list that opens, choose the provider that said **Signed in**. Then choose a
+model.
+
+![The model list open: Claude Code is ringed on the left, and Claude Opus 5.5 is ringed at the top of its models.](./mini-model-picker.webp "The provider, then a model.")
+
+The box now names the model, and Kumi is ready to talk.
+
+![Kumi's page, with the model button ringed: it says Claude Opus 5.5.](./mini-kumi-ready.webp "Kumi runs on Claude Opus 5.5 now.")
 
 ## Let your laptop and phone in
 
-Still on this computer, open **Settings → Profile & devices**. Under **Devices**:
+Still on this computer, open **Settings** again with the sliders, and choose **Profile &
+devices**. Turn on **Let other devices connect**. If your computer's firewall asks whether
+OpenKumi may accept incoming connections, allow it.
 
-1. Turn on **Let other devices connect**. If your computer's firewall asks whether OpenKumi may
-   accept incoming connections, allow it.
-2. Choose **Pair a device**. It shows a **Code** such as `5PH3-KPDC-3AZW`, this computer's
-   **Address** on your home network, such as `192.168.1.20:4317`, and both as a QR code.
-
-![Settings, Profile and devices, the Devices section: Let other devices connect is on. Pair a device shows a code, this computer's address and a QR code to scan with the phone, and says when the code stops working.](./pair.webp "Keep this open for step 5.")
-
-A code lets one device in, once, and stops working after ten minutes. Use this one for the laptop.
-For the phone, choose **Pair a device** again to get a new one. Each device that has paired is
-listed here, with when it was last seen, and **Remove** shuts it out at once.
+![Settings, Profile and devices. Profile and devices is ringed on the left, and the switch Let other devices connect, still off, is ringed.](./mini-devices-off.webp "Turn on Let other devices connect.")
 
 On your home network the connection is plain `http`, not encrypted, so turn this on only on
 networks you trust.
 
+Choose **Pair a device**.
+
+![Let other devices connect is on, and the Pair a device button is ringed.](./mini-devices-on.webp "Pair a device.")
+
+It shows a **Code**, this computer's **Address** on your home network and both as a QR code.
+Leave it open: you need it in the next step.
+
+![The code and the address are ringed, above a QR code. The text under it says when the code stops working.](./mini-pair-code.webp "The code and the address. Keep this open.")
+
+A code lets one device in, once, and stops working after ten minutes. Use this one for the
+laptop. The phone gets a new one in step 6.
+
 ## Connect your laptop
 
-On the laptop, download OpenKumi as in step 2 and open it. This time choose **Connect to another
-computer**, and fill in:
+On the laptop, download and install OpenKumi as in step 2, and open it. This time choose
+**Connect to another computer**.
+
+![The OpenKumi welcome screen on the laptop, with Connect to another computer ringed.](./laptop-welcome.webp "Connect to another computer.")
+
+Fill in what the other computer shows, and choose **Pair and add**:
 
 - **Address of the other computer**: the address from step 4, port and all, such as
   `192.168.1.20:4317`.
 - **Pairing code**: the code from step 4.
 - **Name**: what to call that computer here, such as "Mac mini". You can leave it empty.
 
-Then choose **Pair and add**.
+![Connect to another computer, with the address, the pairing code and the name Mac mini filled in, and Pair and add ringed.](./laptop-connect.webp "Address, code and a name, then Pair and add.")
 
-![Connect to another computer, on a laptop: the address 192.168.1.20:4317, the pairing code 5PH3-KPDC-3AZW and the name Mac mini filled in, above Pair and add.](./connect.webp "The code is checked on both computers and is never sent between them.")
-
-Kumi appears in the sidebar, and the name at the top of it says which computer the bots are on.
 If the laptop asks whether OpenKumi may find devices on your local network, allow it, or it cannot
 reach the other computer.
 
-Already have OpenKumi on the laptop, with bots of its own? Choose **Connect to another computer**
-in the switcher at the top of the sidebar instead. The window then shows one computer's bots at a
-time, and the switcher moves between them.
+Kumi appears in the sidebar. The name at the top says whose bots they are and where they run:
+**Alex**, on the **Mac mini**.
+
+![The laptop's app showing Alex on Mac mini at the top, ringed, and Kumi in the sidebar, ringed.](./laptop-paired.webp "The laptop now shows the Mac mini's bots.")
+
+Already have OpenKumi on the laptop, with bots of its own? Open the name at the top of the
+sidebar and choose **Connect to another computer** there instead. The window then shows one
+computer's bots at a time, and that menu moves between them.
 
 ## Connect your iPhone
 
 The iPhone app is a public beta on TestFlight, Apple's app for trying apps before they are in the
-App Store.
+App Store. On the iPhone, open [the beta's link](https://testflight.apple.com/join/dvcBQvNu). If
+you do not have TestFlight, the page says how to get it first. Then it installs OpenKumi.
 
-1. On the iPhone, open [the beta's link](https://testflight.apple.com/join/dvcBQvNu). If you do not
-   have TestFlight, the page says how to get it first. Then it installs OpenKumi.
-2. Open OpenKumi and choose **Pair with your computer**.
-3. On the computer that runs your bots, choose **Pair a device** for a new code, as in step 4.
-4. On the phone, choose **Scan the code**, allow the camera, and point it at the QR code on the
-   computer's screen. It carries the address and the code, so there is nothing to type. Or type
-   the **Address** and the **Pairing code** under it, and choose **Pair**.
-5. When the iPhone asks whether OpenKumi may find and connect to devices on your local network,
-   allow it: that is how it reaches your computer.
+Open OpenKumi on the phone and choose **Pair with your computer**. On the computer that runs your
+bots, choose **Pair a device** again for a new code (step 4). Then, on the phone, choose **Scan
+the code**.
 
-Your bots are listed, with Kumi at the top.
-
-:::phones[The iPhone app's first screen, and Pair with your computer.]
-![The OpenKumi iPhone app's welcome screen: three bot mascots, Your own crew of AI bots, and under Get started one choice, Pair with your computer.](./welcome-iphone.webp)
-![Pair with your computer on the iPhone: what to do on the computer, a Scan the code button, and under it boxes for the address and the pairing code, and Pair.](./pair-iphone.webp)
+:::phones[Pair with your computer, then Scan the code.]
+![The iPhone app's welcome screen, with Pair with your computer ringed.](./phone-welcome.webp)
+![Pair with your computer on the iPhone, with Scan the code ringed.](./phone-pair.webp)
 :::
+
+The first time, the phone asks for the camera. Choose **Allow the camera**, then **Allow**. Point
+the phone at the QR code on the computer's screen. It carries the address and the code, so there
+is nothing to type.
+
+:::phones[Allow the camera, then Allow.]
+![The Scan the code screen: the camera is used only to read the pairing code on your computer's screen. Allow the camera is ringed.](./phone-camera.webp)
+![The iPhone asks: Allow OpenKumi to access your camera? Allow is ringed.](./phone-camera-allow.webp)
+:::
+
+When the iPhone asks whether OpenKumi may find and connect to devices on your local network,
+allow it: that is how it reaches your computer.
+
+Cannot scan? Type the **Address** and the **Pairing code** under **or type what it shows**, and
+choose **Pair**. Your bots are listed then, with Kumi at the top.
+
+:::phones[Typed in instead of scanned, and the bots once it is paired.]
+![Pair with your computer with the address 192.168.1.20:4317 and a pairing code typed in, and Pair ringed.](./phone-typed.webp)
+![The iPhone app's list of bots, with Kumi ringed, and Automations under it.](./phone-list.webp)
+:::
+
+Back on the computer that runs your bots, the laptop and the phone are both listed under
+**Devices**. **Remove** shuts one out at once, if you ever need to.
+
+![Profile and devices on the Mac mini, listing two paired devices: Alex's MacBook Air and Alex's iPhone, each with Remove.](./mini-devices-all.webp "The laptop and the phone, both paired.")
 
 :::know
 - At home, the laptop and the phone go straight to the computer. Away from home they need an
@@ -169,9 +225,9 @@ Your bots are listed, with Kumi at the top.
 
 ## Send your first message
 
-Open **Kumi**, on any of the three. Write in the box at the bottom, which says **Message Kumi**,
-and send it: **Enter** on a computer (**Shift+Enter** starts a new line), or the arrow on the
-iPhone.
+On the laptop, choose **Kumi**. Write in the box at the bottom, which says **Message Kumi**, and
+press **Enter** (**Shift+Enter** starts a new line). On the iPhone it is the same box, and the
+arrow sends.
 
 :::try
 Ask Kumi something it has to look up:
@@ -179,14 +235,18 @@ Ask Kumi something it has to look up:
 > What is on the front page of Hacker News? Show me the five most discussed as a table.
 :::
 
+![Kumi on the laptop, with the question typed in the message box, which is ringed.](./laptop-message.webp "Type, then Enter.")
+
 While Kumi works you see each step it takes, such as **Fetch news.ycombinator.com**, and then its
 answer. You can keep writing in the meantime: your messages wait their turn.
+
+![Kumi's answer on the laptop: one step, Fetch news.ycombinator.com, and a table of five stories with their points and comments.](./laptop-answer.webp "Kumi's answer.")
 
 A bot has one conversation with you, not a list of chats. What you write on the laptop shows on
 the phone and on the computer too, and so does the answer. Pick it up wherever you are.
 
-:::phones[The same conversation in the iPhone app.]
-![Kumi's conversation on the iPhone: the question about Hacker News, one step, and the answer as a table of five stories, above the box that says Message Kumi.](./conversation-iphone.webp)
+:::phones[The same conversation on the iPhone.]
+![Kumi's conversation on the iPhone: the question about Hacker News, the step Fetch news.ycombinator.com, and the table of stories, above the box that says Message Kumi.](./phone-conversation.webp)
 :::
 
 Kumi is your main assistant. Ask it for a bot for each kind of work, such as "Make me a bot
