@@ -463,7 +463,9 @@ async function sendFile(j: Job, signal: AbortSignal): Promise<string> {
     } finally {
       fs.closeSync(fd)
     }
+    // Its address lapsed: it starts over with a new one, and its last piece is not on its way any more.
     j.session = undefined
+    if (j.last) (j.last = false), save()
   }
 }
 
