@@ -12,8 +12,12 @@ import * as ws from './workspace.ts'
 
 /** How long an address plays its file. */
 const FOR = 6 * 3_600_000
-/** Each address, with the file it was made for: where it really is, and which file that is on the disk. */
-const given = new Map<string, { abs: string; dev: number; ino: number; until: number }>()
+/**
+ * Each address, with the file it was made for: where it really is, which file that is on the disk,
+ * and its size and when it last changed (a file written in its place can be given the same number on
+ * the disk, as Linux does once the first is deleted).
+ */
+const given = new Map<string, { abs: string; dev: number; ino: number; size: number; mtime: number; until: number }>()
 
 /** An address that plays one of a bot's sound or video files, for a player that cannot send the access code. */
 export function addressFor(botId: string, path: string): string {
@@ -30,13 +34,14 @@ export function addressFor(botId: string, path: string): string {
   const now = Date.now()
   for (const [key, g] of given) if (g.until < now) given.delete(key)
   const key = crypto.randomBytes(24).toString('base64url')
-  given.set(key, { abs: real, dev: stat.dev, ino: stat.ino, until: now + FOR })
+  given.set(key, { abs: real, dev: stat.dev, ino: stat.ino, size: stat.size, mtime: stat.mtimeMs, until: now + FOR })
   return `/api/media/${key}`
 }
 
 /**
  * Plays a file at its address: all of it, or the part the player asked for (a Range), as players
- * ask. Only the very file the address was made for: one put in its place since is not played.
+ * ask. Only the very file the address was made for, as it was then: one put in its place since, or
+ * changed since, is not played (an app asks for a new address).
  */
 export function play(req: http.IncomingMessage, res: http.ServerResponse, key: string) {
   const g = given.get(key)
@@ -51,7 +56,7 @@ export function play(req: http.IncomingMessage, res: http.ServerResponse, key: s
   }
   try {
     const stat = fs.fstatSync(fd)
-    if (!stat.isFile() || stat.dev !== g.dev || stat.ino !== g.ino) throw new Error('another file')
+    if (!stat.isFile() || stat.dev !== g.dev || stat.ino !== g.ino || stat.size !== g.size || stat.mtimeMs !== g.mtime) throw new Error('another file')
     size = stat.size
   } catch {
     fs.closeSync(fd)
