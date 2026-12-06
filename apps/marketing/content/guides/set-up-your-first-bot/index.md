@@ -41,11 +41,13 @@ is a Mac mini.
 
 ## Install OpenKumi and start your bots there
 
-On the computer that runs your bots, go to [openkumi.ai](https://openkumi.ai). On a Mac, choose
-**Download for Mac**. On Windows or Linux, choose **Windows, Linux and iPhone** under it, and
-pick yours.
+On the computer that runs your bots, go to [openkumi.ai](https://openkumi.ai) and choose the
+download button. It gives the installer for the computer you are on: it says **Download for
+Mac** on a Mac, **Download for Windows** on Windows and **Download for Linux** on Linux, where it
+is the one for x64 processors. On a Linux computer with an ARM processor, choose **Windows, Linux
+and iPhone** under it instead, and then **Linux ARM**.
 
-![The top of openkumi.ai, with Download for Mac and the link Windows, Linux and iPhone ringed.](./site-download.webp "Download for Mac, or Windows, Linux and iPhone for the others.")
+![The top of openkumi.ai on a Mac, with Download for Mac and the link Windows, Linux and iPhone ringed.](./site-download.webp "The download button, and the link to the others under it.")
 
 Then install it:
 
@@ -94,11 +96,14 @@ Open **Settings** with the sliders at the bottom left of the window.
 
 ![The app with the sliders button ringed, at the foot of the sidebar.](./mini-settings-button.webp "The sliders open Settings.")
 
-Choose **Providers** in the list on the left. At least one has to say **Signed in**.
+Choose **Providers** in the list on the left. At least one has to be ready: Codex, Claude Code
+or Grok says **Signed in**, and a local model running in Ollama or LM Studio shows where it is and
+how many models it has, such as **Ollama · 2 models**. A local model has to be one that can call
+tools, or a bot cannot browse or use its superpowers, and small ones are often poor at it.
 
 ![Settings, Providers. Providers is ringed on the left, and Claude Code, which says Signed in, Max plan, is ringed in the list.](./mini-providers.webp "Claude Code is signed in here.")
 
-If none does, choose the one you have a plan for. It says what is missing and what to do.
+If none is, choose the one you have a plan for. It says what is missing and what to do.
 
 ![Settings, Providers with Codex picked. It says Not installed, and the hint Install the Codex CLI on this computer, then run codex login in a terminal, is ringed, with the Check again button at the top.](./mini-providers-missing.webp "What to do, and the button to check again.")
 
@@ -113,13 +118,14 @@ Then press **Check again** at the top. A local model, or an API with a key of yo
 on the same page: [What bots run on](https://docs.openkumi.ai/setup/providers/) has each one.
 
 Now make sure Kumi runs on it. Close Settings with the **×** at the top right, and choose
-**Kumi**. If Kumi still says **Connect a model to start chatting**, choose the model under the
-message box (it says **Default**).
+**Kumi**. The button under the message box shows the model Kumi runs on, with its provider's
+mark. Choose it if Kumi says **Connect a model to start chatting**, or if the mark is not the
+provider you want. On a fresh install it often says **Default**, with Codex's mark.
 
 ![Kumi's page, saying Connect a model to start chatting, with the model button under the message box ringed. It says Default.](./mini-kumi-no-model.webp "The model button, under the message box.")
 
-On the left of the list that opens, choose the provider that said **Signed in**. Then choose a
-model.
+On the left of the list that opens, choose the provider that was ready in Settings. Then choose
+a model.
 
 ![The model list open: Claude Code is ringed on the left, and Claude Opus 5.5 is ringed at the top of its models.](./mini-model-picker.webp "The provider, then a model.")
 
@@ -236,7 +242,9 @@ Back on the computer that runs your bots, the laptop and the phone are both list
 ## Send your first message
 
 On the laptop, choose **Kumi**. Write in the box at the bottom, which says **Message Kumi**, and
-press **Enter** (**Shift+Enter** starts a new line). On the iPhone it is the same box, and the
+press **Enter** (**Shift+Enter** starts a new line). If Enter only starts new lines, **⌘+Enter** on
+a Mac, or **Ctrl+Enter** elsewhere, sends either way. Enter alone sends when **Enter sends the
+message** is on in **Settings → Chat**, on a computer used with a mouse or a trackpad. On the iPhone it is the same box, and the
 arrow sends.
 
 :::try

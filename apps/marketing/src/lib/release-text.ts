@@ -2,6 +2,7 @@
 // pictures: its `.md` version on the site (pages/changelog/[slug].md.ts), which AI tools read, and
 // the notes of its GitHub release (scripts/release-notes.mjs). Nothing of Astro's is used here,
 // so the release's own script can run it.
+import { markdownToMdast, type MdastNode } from 'satteri'
 import { whereList } from '../markdown/words.ts'
 
 export const SITE = 'https://openkumi.ai'
@@ -46,15 +47,30 @@ export type Piece = { lines: string[] } | { box: string; label: string; id: stri
 
 const FENCE = /^(:{3,})\s*([a-z]+)?(?:\[([^\]]*)\])?(?:\{([^}]*)\})?\s*$/
 
+/**
+ * Which lines are code, in a block of it: fenced, with its fences, or indented. Satteri, the parser
+ * that makes the page, decides it, with the same features as the site (astro.config.mjs), so the
+ * plain text agrees with the page whatever the fences: indented, in a list item, or left open.
+ */
+export function codeLines(lines: string[]): boolean[] {
+  const code = lines.map(() => false)
+  const visit = (node: MdastNode) => {
+    if (node.type === 'code' && node.position) for (let n = node.position.start.line; n <= node.position.end.line; n++) code[n - 1] = true
+    if ('children' in node) for (const child of node.children as MdastNode[]) visit(child)
+  }
+  visit(markdownToMdast(lines.join('\n'), { features: { directive: true } }))
+  return code
+}
+
 /** The text of an article, taken apart at its boxes. A box left open, or closed twice, is an error. */
 export function pieces(body: string): Piece[] {
   const top: Piece[] = []
   const open: { inside: Piece[] }[] = [{ inside: top }]
-  let fenced = false
-  for (const line of body.split('\n')) {
+  const lines = body.split('\n')
+  const code = codeLines(lines)
+  for (const [n, line] of lines.entries()) {
     // Inside a code block, a line of colons is code.
-    if (/^(```|~~~)/.test(line)) fenced = !fenced
-    const fence = fenced ? null : FENCE.exec(line)
+    const fence = code[n] ? null : FENCE.exec(line)
     const into = open.at(-1)!.inside
     if (!fence) {
       const last = into.at(-1)
@@ -86,7 +102,10 @@ const POWER = /^::superpower\{id="([^"]+)"\}\s*$/
 const VIDEO = /^::video(?:\[([^\]]*)\])?\{src="([^"]+)"\}\s*$/
 
 function plainLines(lines: string[], pictures: boolean): string[] {
-  return lines.flatMap((line) => {
+  const code = codeLines(lines)
+  return lines.flatMap((line, n) => {
+    // An example in a code block is shown as written.
+    if (code[n]) return [line]
     const picture = PICTURE.exec(line)
     if (picture) return pictures ? [`*Picture: ${picture[1]}*`] : []
     const video = VIDEO.exec(line)
