@@ -241,9 +241,10 @@ export interface Superpower {
   password?: PasswordSignIn | null
   /**
    * It works in a service OpenKumi itself speaks to, and has settings of its own beyond its actions
-   * (see PowerSettings): a calendar, a mailbox, or Google Search Console. Missing from older servers.
+   * (see PowerSettings): a calendar, a mailbox, Google Search Console or a YouTube channel. Missing
+   * from older servers.
    */
-  builtin?: 'calendar' | 'mail' | 'search-console' | null
+  builtin?: 'calendar' | 'mail' | 'search-console' | 'youtube' | null
   /**
    * It is activated by signing in with an account at the service's maker ("Google"), in the browser
    * of the computer the owner is at, which comes back to the OpenKumi app there. `ready` is false in
@@ -384,7 +385,7 @@ export interface PowerSettings {
   dailyLimit?: number
   /** Mail: the address it sends from. */
   sendAs?: string
-  /** Mail: the line added at the end of each mail it writes, or empty for none. */
+  /** Mail: the line added at the end of each mail it writes, or empty for none. YouTube: the line added at the end of each description. */
   signature?: string
   /** Mail: the mailbox's folders, and which the bot reads. */
   folders?: FolderChoice[]
@@ -398,6 +399,48 @@ export interface PowerSettings {
   ownSignature?: boolean
   /** Search Console: the sites the account has there, and what it may do in each, as last found. */
   sites?: SiteChoice[]
+  /** YouTube: the channel the account signed in with, as last found. */
+  channel?: YouTubeChannel
+  /** YouTube: the channel's playlists, as last found. */
+  playlists?: { id: string; title: string }[]
+  /** YouTube: who can watch a new video once it is up, unless its card says otherwise. */
+  privacy?: VideoPrivacy
+  /** YouTube: subscribers are told when a public video goes up. */
+  notify?: boolean
+  /** YouTube: what every video says when YouTube asks whether it is made for kids. */
+  forKids?: boolean
+  /** YouTube: whether a video says it has realistic content made or changed with AI: as the bot says for each video, or always yes or always no. */
+  altered?: 'bot' | 'yes' | 'no'
+  /** YouTube: the playlist new videos go into, by id, or empty for none. */
+  playlist?: string
+  /** YouTube: the playlist new Shorts go into, by id, or empty for none. */
+  shortsPlaylist?: string
+  /** YouTube: the category of a new video, by YouTube's id for it ("28" is Science & Technology). */
+  category?: string
+  /** YouTube: the language videos are in ("en"), or empty when not said. */
+  language?: string
+  /** YouTube: the most videos a day the bot uploads without asking; past it, each one is asked about. */
+  uploadsPerDay?: number
+  /** YouTube: the bot reads the comments under the channel's videos. */
+  comments?: boolean
+  /** YouTube: the bot reads how the channel does (views, watch time, where viewers come from). */
+  analytics?: boolean
+}
+
+/** Who can watch a video on YouTube. */
+export type VideoPrivacy = 'public' | 'unlisted' | 'private'
+
+/** A YouTube channel, as its page shows it. */
+export interface YouTubeChannel {
+  id: string
+  title: string
+  /** Its handle ("@openkumi"), or empty when it has none. */
+  handle: string
+  /** How many subscribe to it; null when the channel hides that. */
+  subscribers: number | null
+  videos: number
+  /** Its picture, an address at YouTube, or empty. */
+  picture: string
 }
 
 /** A site in Google Search Console, as the account signed in sees it. */
@@ -423,6 +466,8 @@ export interface PowerSettingsView {
    * where the service does not ask.
    */
   reading?: { until: number | null }
+  /** YouTube: what can be chosen for every video, by YouTube's ids for them. Missing for any other superpower. */
+  youtube?: { categories: { id: string; name: string }[]; languages: { id: string; name: string }[] }
 }
 
 /**
@@ -484,8 +529,51 @@ export type ApprovalCard = { question: string; why: string } & (
       mails?: MailRow[]
       /** How many more mails there are than `mails` shows. */
       moreMails?: number
+      /**
+       * When it is a video going up to YouTube, or one there being changed: the video, for the apps
+       * to show and play. `lines` says the same for an app that does not know these. Missing from older servers.
+       */
+      video?: VideoCard
     }
 )
+
+/**
+ * A video as a card shows it: one going up to YouTube, from a file of the bot's workspace (`path`),
+ * or one already there being changed (`id`), with everything that goes with it.
+ */
+export interface VideoCard {
+  /** The file of the bot's workspace it is, for one going up. */
+  path?: string
+  /** YouTube's id for it, for one already there. */
+  id?: string
+  title: string
+  description: string
+  privacy: VideoPrivacy
+  /** When YouTube makes it public, for one that goes up private until then (ms since 1970). */
+  publishAt?: number
+  /** It goes up as a Short: vertical or square, and at most three minutes long. */
+  short: boolean
+  /** Its picture: a file of the workspace (`path`), or one YouTube has (`url`). Missing when YouTube picks one. */
+  thumbnail?: { path?: string; url?: string }
+  /** The channel it goes to. */
+  channel: string
+  /** The playlist it goes into, by name. */
+  playlist?: string
+  /** Captions that go with it, in words ("English, from tour.srt"). */
+  captions?: string
+  tags: string[]
+  forKids: boolean
+  /** It says it has realistic content made or changed with AI. */
+  altered: boolean
+  /** It says it has paid product placement. */
+  paid: boolean
+  /** The file's size in bytes, when it was last changed (ms since 1970), its length in seconds, and its picture's width and height, when known. */
+  size?: number
+  modified?: number
+  seconds?: number
+  width?: number
+  height?: number
+}
 
 /** A mail as a list of mails shows it, on a card about something done to it. */
 export interface MailRow {
@@ -522,6 +610,11 @@ export interface AnswerSaid {
   card?: ApprovalCard
   /** The owner changed the mail before saying yes. */
   edited?: true
+  /**
+   * It started an upload, or says how one ended: its id. The conversation shows the upload itself
+   * (an 'upload' item), which an app that knows those shows instead of this. Missing from older servers.
+   */
+  upload?: string
 }
 
 /** How the owner answered an approval: did it, left a mail as a draft instead, said no, or said yes and it failed. */
@@ -892,6 +985,39 @@ export type ItemData =
    * Missing from older servers, and an app from before them shows nothing of them.
    */
   | Reaction
+  /**
+   * A video going up to YouTube, from a file of the bot's workspace, and how far it got: changed in
+   * place as it goes, with how many bytes went told live as `upload.progress` events. Missing from
+   * older servers, and an app from before them shows nothing of it.
+   */
+  | Upload
+
+/** A video a bot sends to YouTube (see ItemData). */
+export interface Upload {
+  type: 'upload'
+  /** Its own id, to stop it by. */
+  id: string
+  power: string
+  powerName: string
+  video: VideoCard
+  /**
+   * Sending the file; YouTube processing it; up (or, scheduled, up and private until it goes public);
+   * waiting for YouTube to take uploads again; failed; or stopped by the owner.
+   */
+  state: 'uploading' | 'processing' | 'done' | 'scheduled' | 'waiting' | 'failed' | 'stopped'
+  /** Bytes sent, as of the last change. */
+  sent: number
+  size: number
+  /** YouTube's id for the video, and its address, once it is there. */
+  videoId?: string
+  url?: string
+  /** Why it failed or waits, or what is left to do, in words. */
+  note?: string
+  /** Until when it waits (ms since 1970). */
+  until?: number
+  /** What was done beside the video (its picture, captions, a playlist), each done or not, with why not. */
+  steps?: { name: string; ok: boolean; note?: string }[]
+}
 
 /** An emoji put on a message, or taken off it (see ItemData). */
 export interface Reaction {
@@ -1362,6 +1488,8 @@ export type ServerEvent =
   | { type: 'item.add'; item: Item }
   /** Something already in a conversation was rewritten: a secret that had been written out in it was taken out. */
   | { type: 'item.change'; item: Item }
+  /** How much of a video going up to YouTube was sent (see Upload): the item it is, in thread `threadId`. Not kept: the item has where it was at its last change. */
+  | { type: 'upload.progress'; threadId: string; item: number; sent: number; size: number }
   /** A message began to wait for a bot, or one that waits changed. */
   | { type: 'queue.upsert'; message: Queued }
   /** A waiting message went into its conversation, or was taken back. */

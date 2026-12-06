@@ -1,7 +1,8 @@
 // How a bot may use one of its superpowers, on that superpower's page in the bot's settings. Every
 // superpower with actions has a choice for each: on its own, ask me first, or never. The calendars
 // and the mailboxes have more: the calendars or folders the bot sees, and what happens to a mail it
-// writes. Google Search Console shows the sites the account has there, which only Google decides. Apple's are activated with an app-specific password, which the owner makes at Apple and
+// writes. Google Search Console shows the sites the account has there, which only Google decides.
+// YouTube has the channel, and what every video goes up with. Apple's are activated with an app-specific password, which the owner makes at Apple and
 // gives here (PasswordActivate); it is tried before it is kept, and the bot never sees it. Email can
 // be at any mail provider: its owner gives the address, sees the servers OpenKumi found for it, and
 // only then a password (MailActivate). Google's
@@ -246,6 +247,164 @@ function SiteSettings({ bot, power, view }: { bot: Bot; power: Superpower; view:
   )
 }
 
+const PRIVACIES = [
+  ['public', 'Public'],
+  ['unlisted', 'Unlisted'],
+  ['private', 'Private'],
+] as const
+const PER_DAY = [1, 2, 3, 5, 10, 20, 50] as const
+const count = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? '' : 's'}`
+
+/** When a comment comes: an automation that watches the comments without a model, and wakes the bot for new ones. */
+function NewCommentRow({ bot, power }: { bot: Bot; power: Superpower }) {
+  const tool = `mcp__${power.id}__comments`
+  const made = useStore((s) => s.automations).find((a) => a.botId === bot.id && a.trigger.kind === 'watch' && a.trigger.watch.on === 'tool' && a.trigger.watch.tool === tool && a.trigger.watch.only === 'new' && !Object.keys(a.trigger.watch.arguments).length)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const make = () => {
+    setBusy(true)
+    setError('')
+    api('POST', '/api/automations', {
+      botId: bot.id,
+      title: `New comments (${power.name})`,
+      prompt: 'New comments came in under my YouTube videos. Read them and tell me, in a line each, who wrote, on which video, and what they want. Answer only what I asked you to answer.',
+      trigger: { kind: 'watch', watch: { on: 'tool', tool, arguments: {}, track: ['id'], only: 'new', every: 15 } },
+      onlyNews: true,
+    })
+      .catch((e: Error) => setError(e.message))
+      .finally(() => setBusy(false))
+  }
+  return (
+    <Row
+      title="When a comment arrives"
+      description={
+        made
+          ? `${bot.name} starts by itself when a new comment comes in: “${made.title}”${made.enabled ? '' : ', which is paused'}. What it does then is under Automations.`
+          : `${bot.name} can start by itself when a new comment comes in. OpenKumi looks every 15 minutes, without a model, and only wakes ${bot.name} for a new one.`
+      }
+      status={error || undefined}
+      control={
+        made ? (
+          <a className="button" href={`#/automations/${encodeURIComponent(made.id)}`}>Open the automation</a>
+        ) : (
+          <button disabled={busy || !bot.superpowers.includes(power.id)} onClick={make}>
+            <Icon name="bolt" size={13} /> Make an automation
+          </button>
+        )
+      }
+    />
+  )
+}
+
+/** YouTube's own settings: the channel, what every video goes up with, and what the bot reads. */
+function YouTubeSettings({ bot, power, view, change }: { bot: Bot; power: Superpower; view: PowerSettingsView; change: (patch: Record<string, unknown>) => Promise<void> }) {
+  const { settings } = view
+  const quiet = (patch: Record<string, unknown>) => void change(patch).catch(() => {})
+  const channel = settings.channel
+  const lists = [['', 'None'] as const, ...(settings.playlists ?? []).map((p) => [p.id, p.title] as const)]
+  const signed = !!settings.signature
+  return (
+    <>
+      {channel && (
+        <Section title="Channel" note="To use another channel, sign in again and pick it on Google’s page.">
+          <Row
+            title={
+              <>
+                {channel.picture && <img className="power-channel" src={channel.picture} alt="" />}
+                {channel.title}
+              </>
+            }
+            description={[channel.handle, channel.subscribers === null ? 'subscribers hidden' : count(channel.subscribers, 'subscriber'), count(channel.videos, 'video')].filter(Boolean).join(' · ')}
+            control={
+              <a className="button ghost" href={power.site} target="_blank" rel="noreferrer">
+                <Icon name="external" size={13} /> YouTube Studio
+              </a>
+            }
+          />
+        </Section>
+      )}
+      <Section title="Uploads" note="A vertical or square video of up to 3 minutes goes up as a Short. YouTube gives OpenKumi a set number of uploads a day; when they are used up, an upload waits for the next day by itself.">
+        <Row title="New videos go up as" description="Who can watch a video once it is up. You can change it on each card before you say yes." control={<Select label="New videos go up as" value={settings.privacy ?? 'public'} options={PRIVACIES} onChange={(privacy) => quiet({ privacy })} />} />
+        <Row title="Tell subscribers" description="YouTube lets subscribers know when a public video goes up." control={<Switch label="Tell subscribers" checked={settings.notify !== false} onChange={(notify) => quiet({ notify })} />} />
+        <Row title="Made for kids" description="YouTube asks this of every video. A video made for kids has no comments and no personalised ads." control={<Select label="Made for kids" value={settings.forKids ? 'yes' : 'no'} options={[['no', 'No'], ['yes', 'Yes']] as const} onChange={(v) => quiet({ forKids: v === 'yes' })} />} />
+        <Row
+          title="AI-altered content"
+          description={`Realistic people, places or events made or changed with AI must be marked. ${settings.altered === 'yes' || settings.altered === 'no' ? 'Every video says what you pick here.' : `${bot.name} says it for each video, and the card shows its answer.`}`}
+          control={<Select label="AI-altered content" value={settings.altered ?? 'bot'} options={[['bot', `${bot.name} says`], ['yes', 'Always yes'], ['no', 'Always no']] as const} onChange={(altered) => quiet({ altered })} />}
+        />
+        <Row title="Playlist for videos" control={<Select label="Playlist for videos" value={settings.playlist ?? ''} options={lists} onChange={(playlist) => quiet({ playlist })} />} />
+        <Row title="Playlist for Shorts" control={<Select label="Playlist for Shorts" value={settings.shortsPlaylist ?? ''} options={lists} onChange={(shortsPlaylist) => quiet({ shortsPlaylist })} />} />
+        <Row
+          title="Category and language"
+          control={
+            <span className="power-pair">
+              <Select label="Category" value={settings.category ?? '22'} options={(view.youtube?.categories ?? []).map((c) => [c.id, c.name] as const)} onChange={(category) => quiet({ category })} />
+              <Select label="Language" value={settings.language ?? ''} options={[['', 'Not said'] as const, ...(view.youtube?.languages ?? []).map((l) => [l.id, l.name] as const)]} onChange={(language) => quiet({ language })} />
+            </span>
+          }
+        />
+        <Row
+          title={`Say it was ${bot.name}`}
+          description={signed ? 'Ends each description with this line.' : `Descriptions end without saying ${bot.name} uploaded the video.`}
+          control={<Switch label={`Say it was ${bot.name}`} checked={signed} onChange={(on) => quiet({ signature: on ? `Uploaded by ${bot.name}, an assistant` : '' })} />}
+        >
+          {signed && <Field className="set-input set-line" label="The line it ends with" value={settings.signature ?? ''} onCommit={(signature) => change({ signature })} />}
+        </Row>
+        {settings.actions.upload === 'own' && (
+          <Row title="At most" description="A stop in case something goes wrong: past this many uploads in a day, each one is asked about." control={<Select label="At most" value={settings.uploadsPerDay ?? 3} options={PER_DAY.map((n) => [n, `${count(n, 'upload')} a day`] as const)} onChange={(uploadsPerDay) => quiet({ uploadsPerDay })} />} />
+        )}
+      </Section>
+      <Section title="Reading">
+        <Row title="Comments" description={`The comments under your videos. Off, ${bot.name} neither reads nor answers them.`} control={<Switch label="Comments" checked={settings.comments !== false} onChange={(comments) => quiet({ comments })} />} />
+        {settings.comments !== false && <NewCommentRow bot={bot} power={power} />}
+        <Row title="Analytics" description="Views, watch time, how long people watch, and where they come from. Never what the channel earns." control={<Switch label="Analytics" checked={settings.analytics !== false} onChange={(analytics) => quiet({ analytics })} />} />
+      </Section>
+    </>
+  )
+}
+
+/** Who can watch new videos, and whether each upload is asked about: the two things picked when YouTube is activated. */
+function UploadChoices({ bot, view, change }: { bot: Bot; view: PowerSettingsView; change: (patch: Record<string, unknown>) => void }) {
+  const privacy = view.settings.privacy ?? 'public'
+  const upload = view.settings.actions.upload ?? 'ask'
+  const ABOUT = { public: 'Everyone can find and watch them.', unlisted: 'Only people with the link.', private: 'Only you, until you change it in YouTube Studio.' }
+  return (
+    <>
+      <p className="pick-head">New videos go up as</p>
+      <div className="power-choices" role="radiogroup" aria-label="New videos go up as">
+        {PRIVACIES.map(([id, name]) => (
+          <button key={id} role="radio" aria-checked={privacy === id} className={`power-choice ${privacy === id ? 'on' : ''}`} onClick={() => privacy !== id && change({ privacy: id })}>
+            <span className="question-mark">{privacy === id && <Icon name="check" size={11} />}</span>
+            <strong>
+              {name}
+              {id === 'public' && <span className="pill">Default</span>}
+            </strong>
+            <span className="power-choice-about">{ABOUT[id]}</span>
+          </button>
+        ))}
+      </div>
+      <p className="pick-head">Uploads</p>
+      <div className="power-choices" role="radiogroup" aria-label="Uploads">
+        {(
+          [
+            ['ask', 'Ask me first', 'Each upload waits on a card with the video, for your yes.'],
+            ['own', 'On its own', `${bot.name} uploads when you ask it to, or when an automation does, up to a few a day.`],
+          ] as const
+        ).map(([id, name, about]) => (
+          <button key={id} role="radio" aria-checked={upload === id} className={`power-choice ${upload === id ? 'on' : ''}`} onClick={() => upload !== id && change({ actions: { upload: id } })}>
+            <span className="question-mark">{upload === id && <Icon name="check" size={11} />}</span>
+            <strong>
+              {name}
+              {id === 'ask' && <span className="pill">Default</span>}
+            </strong>
+            <span className="power-choice-about">{about}</span>
+          </button>
+        ))}
+      </div>
+    </>
+  )
+}
+
 const DAYS: readonly (readonly [number, string])[] = [
   [30, 'Last 30 days'],
   [90, 'Last 90 days'],
@@ -420,8 +579,9 @@ export function PowerSettingsSections({ bot, power, replace }: { bot: Bot; power
       {power.builtin === 'calendar' && <CalendarSettings bot={bot} power={power} view={view} change={change} />}
       {power.builtin === 'mail' && <MailSettings bot={bot} power={power} view={view} change={change} />}
       {power.builtin === 'search-console' && <SiteSettings bot={bot} power={power} view={view} />}
+      {power.builtin === 'youtube' && <YouTubeSettings bot={bot} power={power} view={view} change={change} />}
       {actions.length > 0 && (
-        <Section title={power.builtin === 'mail' ? 'Tidying' : `What ${bot.name} may do`}>
+        <Section title={power.builtin === 'mail' ? 'Tidying' : `What ${bot.name} may do`} note={power.builtin === 'youtube' ? `${bot.name} can’t delete videos or change the channel itself. Do that in YouTube Studio.` : undefined}>
           {actions.map((action) => (
             <Row key={action.id} title={action.name} description={action.about || undefined} control={<Choice label={action.name} noOwn={action.noOwn} value={view.settings.actions[action.id] ?? action.default} set={(value) => set(action.id, value)} />} />
           ))}
@@ -575,7 +735,7 @@ export function AccountActivate({ bot, power, again, close }: { bot: Bot; power:
               <p>{power.tagline}</p>
             </div>
             <p className="muted">
-              {again ? `${bot.name} is not signed in to ${power.name} any more.` : `${bot.name} signs in to ${power.name} with your ${sign.name} Account. ${power.builtin === 'search-console' ? 'You see the sites it reads before it is active.' : 'You pick what it may see and do before it is active.'}`}
+              {again ? `${bot.name} is not signed in to ${power.name} any more.` : `${bot.name} signs in to ${power.name} with your ${sign.name} Account. ${power.builtin === 'search-console' ? 'You see the sites it reads before it is active.' : power.builtin === 'youtube' ? 'You pick the channel on Google’s page, then who can watch new videos and whether each upload is asked about.' : 'You pick what it may see and do before it is active.'}`}
             </p>
             {error && <div className="notice error">{error}</div>}
             {!sign.ready ? (
@@ -637,6 +797,20 @@ export function AccountActivate({ bot, power, again, close }: { bot: Bot; power:
                   <>
                     <p className="muted">Pick what happens to a mail {bot.name} writes. The labels it reads, and everything else, are on {power.name}’s page afterwards.</p>
                     <SendingChoice bot={bot} value={shown.settings.sending} set={(sending) => change({ sending })} app={power.name} />
+                  </>
+                )}
+                {power.builtin === 'youtube' && shown.settings.channel && (
+                  <>
+                    <div className="pick-line">
+                      <p className="muted grow">
+                        {bot.name} uploads to <b>{shown.settings.channel.title}</b>
+                        {shown.settings.channel.handle ? ` (${shown.settings.channel.handle})` : ''}.
+                      </p>
+                      {/* Another channel is picked on Google's page, in a sign-in of its own. */}
+                      <button className="ghost" disabled={busy} onClick={() => void begin()}>Not this channel</button>
+                    </div>
+                    <UploadChoices bot={bot} view={shown} change={change} />
+                    <p className="faint">You can change both, and everything else a video goes up with, on {power.name}’s page.</p>
                   </>
                 )}
                 {power.builtin === 'search-console' && (

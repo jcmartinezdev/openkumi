@@ -41,6 +41,8 @@ export async function moveBot(from: string, given: unknown): Promise<Bot> {
   if (to === bot.id) return bot
   // Loaded here rather than with this file: calls.ts needs agent.ts loaded first, and tools.ts, which agent.ts loads, loads this.
   const { currentCall } = await import('./calls.ts')
+  // Loaded now, so that once the folder has moved nothing is waited for before its uploads go on under the new id.
+  const uploads = await import('./google/uploads.ts')
   const refused = busy(bot, currentCall())
   if (refused) throw new Error(refused)
 
@@ -72,7 +74,8 @@ export async function moveBot(from: string, given: unknown): Promise<Bot> {
     back()
     throw e
   }
-  // Moved: nothing after this puts it back.
+  // Moved: nothing after this puts it back. Videos it has going up to YouTube go on under the new id.
+  uploads.moved(from, to)
   const { botOrder, hiddenBots } = settings()
   const renamed = (ids: string[]) => ids.map((id) => (id === from ? to : id))
   if (botOrder.includes(from) || hiddenBots.includes(from)) updateSettings({ botOrder: renamed(botOrder), hiddenBots: renamed(hiddenBots) })

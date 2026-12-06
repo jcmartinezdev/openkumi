@@ -21,6 +21,8 @@ export interface State extends AppState {
   /** Whether a thread that has been opened has older items than the ones held, to load with `loadOlder`. */
   older: Record<string, boolean>
   partial: Record<string, Partial>
+  /** How much of each video going up to YouTube was sent, by the id of its card (an 'upload' item), as last told live. */
+  uploads: Record<number, { sent: number; size: number }>
   /** What has been said on the call under way, as far as this app heard it. */
   callLines: CallLine[]
   /** What is being said on the call right now, by each side, until it is whole and joins `callLines`. */
@@ -89,6 +91,7 @@ const EMPTY: State = {
   items: {},
   older: {},
   partial: {},
+  uploads: {},
   filesVersion: {},
   secretsVersion: {},
   proactiveVersion: {},
@@ -403,6 +406,8 @@ function handle(ev: ServerEvent) {
       if (!list?.some((i) => i.id === id)) return
       return set({ items: { ...state.items, [threadId]: list.map((i) => (i.id === id ? ev.item : i)) } })
     }
+    case 'upload.progress':
+      return set({ uploads: { ...state.uploads, [ev.item]: { sent: ev.sent, size: ev.size } } })
     case 'queue.upsert':
       return set({ queue: state.queue.some((w) => w.id === ev.message.id) ? state.queue.map((w) => (w.id === ev.message.id ? ev.message : w)) : [...state.queue, ev.message] })
     case 'queue.remove':

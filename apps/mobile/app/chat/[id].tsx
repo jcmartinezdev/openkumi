@@ -5,7 +5,7 @@ import { ActionSheetIOS, ActivityIndicator, Alert, AppState, Keyboard, KeyboardA
 import { LegendList, type LegendListRef } from '@legendapp/list/react-native'
 import { Stack, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import type { Attachment, Bot, BotRef, CallLine, Item, OwnWords, ProactiveMark, Said, Thread } from '@openkumi/shared'
+import type { Attachment, Bot, BotRef, CallLine, Item, OwnWords, ProactiveMark, Said, Thread, Upload } from '@openkumi/shared'
 import { useBotId } from '@openkumi/client/bots'
 import { note } from '@openkumi/client/telemetry'
 import { MAX, addFiles, ready, removeFile, sent, usePending } from '@openkumi/client/attachments'
@@ -14,6 +14,7 @@ import { askedIn, openQuestions } from '@openkumi/client/questions'
 import { canReact, reactionsOf, reactionsOn } from '@openkumi/client/reactions'
 import { PROACTIVE_UPDATE, goesBackTo, stopFollowing, writtenAt } from '@openkumi/client/proactive'
 import { openApprovals, usePowerIcon } from '@openkumi/client/approvals'
+import { shownAsUpload } from '@openkumi/client/youtube'
 import { moment, runBrief } from '@openkumi/client/automations'
 import { useDictation } from '@openkumi/client/dictation'
 import { type Ask, type CardState, ASK_CARD, CARD_WORDS, askState, asksIn, cardTime, cardWhat, hasWork, mayBeAnswering, receivedState, sentState } from '@openkumi/client/asks'
@@ -37,6 +38,7 @@ import { PageSheet, PageView, Sheet } from '../../src/PageView'
 import { Asked, Questions } from '../../src/Questions'
 import { BotReaction, ReplyFoot, Reacting } from '../../src/Reactions'
 import { Answered, Approvals } from '../../src/Approvals'
+import { UploadCard } from '../../src/Videos'
 import { useTextScale } from '../../src/prefs'
 import { ScreenTitle } from '../../src/ScreenTitle'
 import { PILL_ROOM, SyncNote } from '../../src/SyncNote'
@@ -80,6 +82,8 @@ type Row =
   | { key: string; kind: 'ask'; ask: Ask; threadId: string }
   /** What the bot posted in a channel when its owner asked it there, and how that work ended. */
   | { key: string; kind: 'posted'; posted: Extract<Item['data'], { type: 'posted' }>; at: number }
+  /** A video going up to YouTube, and how far it got: `id` is its item's, which live progress is told by. */
+  | { key: string; kind: 'upload'; id: number; upload: Upload; at: number }
 
 /** Who a message the user did not write is from. */
 /** A run's first message as a notice shows it: the prompt, then what its watch found changed. */
@@ -132,7 +136,10 @@ function rows(items: Item[], running: boolean): Row[] {
     }
     const report = d.type === 'message' && d.role === 'user' && (d.source === 'subagent' || d.source === 'automation') ? parseReport(d.text) : null
     if (report) out.push({ key, kind: 'report', report, at: item.createdAt })
-    else if (d.type === 'message' && d.role === 'user' && d.approval) out.push({ key, kind: 'answered', said: d.approval, at: item.createdAt })
+    // An answer that started an upload, or says how one ended, is the upload's card further on.
+    else if (d.type === 'message' && d.role === 'user' && d.approval) {
+      if (!shownAsUpload(d.approval)) out.push({ key, kind: 'answered', said: d.approval, at: item.createdAt })
+    }
     else if (d.type === 'message' && d.role === 'user' && d.source === 'bot') out.push({ key, kind: 'between', at: item.createdAt, from: d.bot ?? { id: '', name: 'Another bot' }, text: d.text, replyWanted: !!d.replyWanted, answered: !!d.key && replied.has(d.key), messageKey: d.key, attachments: d.attachments, threadId: item.threadId, userSaid: d.userSaid })
     else if (d.type === 'message') {
       const on = reactionsOn(reactions, item.id)
@@ -153,6 +160,7 @@ function rows(items: Item[], running: boolean): Row[] {
     else if (d.type === 'page') out.push({ key, kind: 'page', title: d.title, html: d.html, height: d.height })
     else if (d.type === 'shown') out.push({ key, kind: 'shown', attachments: d.attachments, threadId: item.threadId })
     else if (d.type === 'posted') out.push({ key, kind: 'posted', posted: d, at: item.createdAt })
+    else if (d.type === 'upload') out.push({ key, kind: 'upload', id: item.id, upload: d, at: item.createdAt })
     else if (d.type === 'notice') out.push({ key, kind: 'notice', text: d.text, error: d.level === 'error' })
     else if (d.type === 'summary') out.push({ key, kind: 'notice', text: 'The conversation has grown long: the bot now works from a summary of its older part.' })
     // What was asked on a call is here as messages of its own; this is the call itself.
@@ -843,6 +851,18 @@ function Waiting({ thread, bot, theme, onError }: { thread: Thread; bot: Bot; th
   )
 }
 
+/** The owner's answer to something the bot asked to do: a video on it is fetched from the bot's files. */
+function AnsweredRow({ row, theme, scale }: { row: Row & { kind: 'answered' }; theme: Theme; scale: number }) {
+  const bot = useContext(Whose)
+  return <Answered said={row.said} at={row.at} botId={bot?.id} theme={theme} scale={scale} />
+}
+
+/** A video going up to YouTube, from the bot's files. */
+function UploadRow({ row, theme, scale }: { row: Row & { kind: 'upload' }; theme: Theme; scale: number }) {
+  const bot = useContext(Whose)
+  return <UploadCard id={row.id} at={row.at} upload={row.upload} botId={bot?.id ?? ''} theme={theme} scale={scale} />
+}
+
 /** Files the bot showed its owner, on its side of the conversation. */
 function Shown({ row }: { row: Row & { kind: 'shown' } }) {
   const show = useContext(ShowText)
@@ -879,7 +899,8 @@ const Line = memo(function Line({ row, theme, scale }: { row: Row; theme: Theme;
   if (row.kind === 'call') return <CallCard row={row} theme={theme} scale={scale} />
   if (row.kind === 'asked') return <Asked questions={row.questions} theme={theme} scale={scale} />
   if (row.kind === 'secret') return <SecretCard row={row} theme={theme} scale={scale} />
-  if (row.kind === 'answered') return <Answered said={row.said} at={row.at} theme={theme} scale={scale} />
+  if (row.kind === 'answered') return <AnsweredRow row={row} theme={theme} scale={scale} />
+  if (row.kind === 'upload') return <UploadRow row={row} theme={theme} scale={scale} />
   return <Text style={[styles.notice, { color: row.error ? theme.err : theme.faint }]}>{row.text}</Text>
 })
 

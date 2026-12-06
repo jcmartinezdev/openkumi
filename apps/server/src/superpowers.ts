@@ -142,11 +142,11 @@ interface Manifest {
   /**
    * It works in a service OpenKumi speaks to itself, with settings of its own: a calendar (CalDAV) at
    * `url`, a mailbox (iCloud's, or with "find" one at any provider, whose servers are found from its
-   * address, mail/find.ts), or a calendar, mailbox or Search Console at Google, reached through Google's
-   * server for it (`google`, an address) once the owner signed the bot in with their Google Account
-   * for `scopes`.
+   * address, mail/find.ts), or a calendar, mailbox, Search Console or YouTube channel at Google,
+   * reached through Google's server for it (`google`, an address) once the owner signed the bot in
+   * with their Google Account for `scopes`.
    */
-  builtin?: { kind: 'calendar'; url: string } | { kind: 'mail'; servers: 'icloud' | 'find' } | { kind: 'calendar' | 'mail' | 'search-console'; google: string; scopes: string[] }
+  builtin?: { kind: 'calendar'; url: string } | { kind: 'mail'; servers: 'icloud' | 'find' } | { kind: 'calendar' | 'mail' | 'search-console' | 'youtube'; google: string; scopes: string[] }
 }
 
 /** The superpowers that ship with OpenKumi. Tests bring a set of their own. */
@@ -333,7 +333,7 @@ export function passwordOf(id: string): PasswordSignIn | null {
 export function builtinOf(id: string): Manifest['builtin'] | null {
   const b = manifest(id)?.builtin
   if (!b) return null
-  if ('google' in b) return (b.kind === 'calendar' || b.kind === 'mail' || b.kind === 'search-console') && typeof b.google === 'string' && URL.canParse(b.google) && Array.isArray(b.scopes) && b.scopes.every((s) => typeof s === 'string') ? b : null
+  if ('google' in b) return (b.kind === 'calendar' || b.kind === 'mail' || b.kind === 'search-console' || b.kind === 'youtube') && typeof b.google === 'string' && URL.canParse(b.google) && Array.isArray(b.scopes) && b.scopes.every((s) => typeof s === 'string') ? b : null
   if (b.kind === 'calendar' && typeof (b as { url?: unknown }).url === 'string') return b
   if (b.kind === 'mail' && ['icloud', 'find'].includes((b as { servers?: string }).servers ?? '')) return b
   return null

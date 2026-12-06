@@ -33,8 +33,8 @@ const POLICY = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: http: https:",
   "font-src 'self' data:",
-  // Sound and video from a bot's workspace play from the bytes fetched for them.
-  "media-src 'self' blob:",
+  // Sound and video from a bot's workspace play from the bytes fetched for them, or stream from an address the environment made for them.
+  "media-src 'self' blob: http: https:",
   // Environments are at addresses the user gives, so any of them may be talked to.
   "connect-src 'self' http: https: ws: wss:",
   "worker-src 'self' blob:",

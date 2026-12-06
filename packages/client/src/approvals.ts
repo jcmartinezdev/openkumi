@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Allowance, Approval, ApprovalAnswer, MailFound, MailServerAt, MailServersAt, PowerSettings, PowerSettingsView, Said, ServiceQuestion, Thread } from '@openkumi/shared'
 import { ApiError, api, useStore } from './store'
+import type { VideoChanges } from './youtube'
 
 const NONE: Approval[] = []
 
@@ -17,7 +18,7 @@ export const openApprovals = (thread: Thread | undefined): Approval[] => (thread
  * ("decline"). `edit` is a mail as they changed it. A question of the service's own (Approval.asks)
  * is answered with one of its choices, by its id (`option`).
  */
-export const answerApproval = (thread: Thread, approval: Approval, answer: 'allow' | 'draft' | 'decline', edit?: { subject?: string; body?: string }, option?: string) =>
+export const answerApproval = (thread: Thread, approval: Approval, answer: 'allow' | 'draft' | 'decline', edit?: { subject?: string; body?: string } | VideoChanges, option?: string) =>
   api<{ answer: ApprovalAnswer; outcome: string }>('POST', `/api/threads/${encodeURIComponent(thread.id)}/approvals/${encodeURIComponent(approval.id)}`, { answer, ...(edit ? { edit } : {}), ...(option ? { option } : {}) })
 
 /** A question a service has for the owner before a bot may read what others sent, put to them ahead of time, with what to answer it under. */

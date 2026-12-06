@@ -16,7 +16,7 @@
 // yes is passed on to the service, so nobody is asked twice about one thing.
 import { AsyncLocalStorage } from 'node:async_hooks'
 import crypto from 'node:crypto'
-import type { Allowance, AnswerSaid, Approval, ApprovalAnswer, ApprovalCard, Flag, ServiceQuestion, Thread } from '@openkumi/shared'
+import type { Allowance, AnswerSaid, Approval, ApprovalAnswer, ApprovalCard, Bot, Flag, ServiceQuestion, Thread, VideoCard } from '@openkumi/shared'
 import * as accounts from './accounts.ts'
 import * as agent from './agent.ts'
 import { fingerprint } from './cardKey.ts'
@@ -53,8 +53,23 @@ export interface Plan {
   run(how: { approved: boolean }): Promise<string> | string
   /** A mail kept as a draft instead of sent, when the owner chooses that. */
   draft?(): Promise<string>
-  /** Puts in what the owner changed before saying yes (a mail's subject and text). */
-  edited?(edit: { subject?: string; body?: string }): Record<string, unknown>
+  /** Puts in what the owner changed before saying yes: a mail's subject and text, or a video's title, description, who can see it and when it goes public (null: at once). */
+  edited?(edit: OwnerEdit): Record<string, unknown>
+  /**
+   * Set by `run` when what it started goes on by itself (an upload to YouTube): its id. The
+   * conversation shows that, and the owner's answer is marked as being about it.
+   */
+  started?: string
+}
+
+/** What the owner changed on a card before saying yes, of what can be changed there. */
+export interface OwnerEdit {
+  subject?: string
+  body?: string
+  title?: string
+  description?: string
+  privacy?: string
+  publishAt?: number | null
 }
 
 /** A tool of a superpower whose calls can be actions the owner decides about. */
@@ -268,13 +283,14 @@ export function carry(fromId: string, toId: string) {
 }
 
 /** What the conversation keeps of the owner's answer, for the apps to show: how it went, and what was asked, as it was answered. */
-const said = (approval: Approval, answer: ApprovalAnswer, what: string, outcome: string, card: ApprovalCard): AnswerSaid => ({
+const said = (approval: Approval, answer: ApprovalAnswer, what: string, outcome: string, card: ApprovalCard, upload?: string): AnswerSaid => ({
   answer,
   what,
   powerName: approval.powerName,
   ...(outcome ? { outcome: outcome.slice(0, 300) } : {}),
   power: approval.power,
   card,
+  ...(upload ? { upload } : {}),
 })
 
 /** As much of a mail the owner changed as the bot is told of. */
@@ -286,10 +302,13 @@ const CHANGED_TEXT = 8000
  * for word, so it knows what was said and sees how they wanted it put.
  */
 function told(answer: ApprovalAnswer, what: string, outcome: string, changed?: ApprovalCard): string {
+  const video = changed?.kind === 'call' ? changed.video : undefined
   const theirs =
     changed?.kind === 'mail'
       ? `\n[The user changed the mail on its card before answering. This is the mail as they left it, not as you wrote it:\nSubject: ${changed.subject}\n\n${changed.body.length > CHANGED_TEXT ? `${changed.body.slice(0, CHANGED_TEXT)}…` : changed.body}]`
-      : ''
+      : video
+        ? `\n[The user changed the video on its card before answering. This is how they left it, not as you gave it:\nTitle: ${video.title}\nWho can see it: ${video.publishAt ? `private until ${new Date(video.publishAt).toISOString()}, then public` : video.privacy}\nDescription:\n${video.description.length > CHANGED_TEXT ? `${video.description.slice(0, CHANGED_TEXT)}…` : video.description}]`
+        : ''
   if (answer === 'declined') return `[The user said no to what you asked to do: ${what}. Nothing was done. Do not do it another way.]`
   if (answer === 'drafted') return `[The user did not have the mail sent: ${what}. ${outcome}]${theirs}`
   if (answer === 'failed') return `[The user said yes to what you asked to do: ${what}. But it could not be done: ${outcome}]${theirs}`
@@ -334,7 +353,20 @@ export async function answer(threadId: string, id: string, given: { answer?: unk
   if (!bot) throw new Error('No such bot')
   // A question of the service's own is answered with one of its choices, not with the owner's rule.
   const option = approval.asks ? chosenOf(approval.asks, choice, (given as { option?: unknown }).option) : null
-  db.markThread(threadId, { approvals: (thread.approvals ?? []).filter((a) => a.id !== id) })
+  // What the owner changed of a video on its card is checked before the card is taken away: one that cannot go up as they
+  // left it (a < in its text, a time that has passed) is said to them, and the card stays for them to put it right.
+  const shownVideo = approval.card.kind === 'call' ? approval.card.video : undefined
+  if (choice === 'allow' && shownVideo) {
+    const changes = given.edit && typeof given.edit === 'object' ? videoEdit(given.edit as Record<string, unknown>, shownVideo) : {}
+    // A time to go public that passed while the card waited is said now, while the card is there to pick another on.
+    const when = changes.publishAt !== undefined ? changes.publishAt : shownVideo.publishAt
+    if (typeof when === 'number' && when < Date.now() + 60_000) throw new Error('The time it was to go public has passed. Pick another time on the card, or Now.')
+    await checkVideoEdit(bot, approval, changes)
+  }
+  // Answered elsewhere while that was looked at, it is not this answer's any more.
+  const waiting = db.getThread(threadId)?.approvals ?? []
+  if (!waiting.some((a) => a.id === id)) throw new Error('This no longer waits for an answer.')
+  db.markThread(threadId, { approvals: waiting.filter((a) => a.id !== id) })
   reflag(threadId)
   if (approval.asks && option) return answerService(bot.id, approval, approval.asks, option)
   let answer: ApprovalAnswer = 'declined'
@@ -343,6 +375,8 @@ export async function answer(threadId: string, id: string, given: { answer?: unk
   // What the conversation keeps of it: the card as it was shown, or, once the owner changed the mail, as it went.
   let card = approval.card
   let edited = false
+  // What was started that goes on by itself (an upload), for the conversation to show instead of the answer.
+  let started: string | undefined
   if (choice !== 'decline') {
     // Settings the owner changes while this is worked out (a mail is read again to answer it) stop it.
     const settings = JSON.stringify(powerSettings(bot.id, approval.power))
@@ -361,7 +395,18 @@ export async function answer(threadId: string, id: string, given: { answer?: unk
         if (fingerprint(plan.key, await plan.card()) !== approval.key)
           throw new Error(yes.gave ? `It is not the same any more as the card showed. ${bot.name} can ask again.` : `It is not the same any more: now it would be “${plan.what}”, or not quite as the card showed. ${bot.name} can ask again.`)
         if (strictest(plan.actions.map((action) => allowanceOf(bot.id, approval.power, action))) === 'never') throw new Error(`You no longer let ${bot.name} do this, in ${approval.powerName}.`)
-        if (given.edit && typeof given.edit === 'object' && plan.edited) {
+        const shownVideo = approval.card.kind === 'call' ? approval.card.video : undefined
+        if (given.edit && typeof given.edit === 'object' && plan.edited && shownVideo) {
+          const changes = videoEdit(given.edit as Record<string, unknown>, shownVideo)
+          if (Object.keys(changes).length) {
+            const args = plan.edited(changes)
+            // A description the owner wrote is theirs: the line saying the bot uploaded it is not added to it again.
+            if (changes.description !== undefined) editedByOwner.add(args)
+            plan = await tool.plan(args, ctx)
+            const changed = await plan.card()
+            if (fingerprint(plan.key, changed) !== approval.key) (card = { ...changed, why: approval.card.why } as ApprovalCard), (edited = true)
+          }
+        } else if (given.edit && typeof given.edit === 'object' && plan.edited) {
           const edit = given.edit as { subject?: unknown; body?: unknown }
           // What comes back as the card showed it is left as the bot gave it (an app sends both once its editor is open).
           const shown = approval.card.kind === 'mail' ? approval.card : undefined
@@ -388,6 +433,7 @@ export async function answer(threadId: string, id: string, given: { answer?: unk
           answer = 'drafted'
         } else {
           outcome = await plan.run({ approved: true })
+          started = plan.started
           answer = 'allowed'
         }
       })
@@ -399,10 +445,59 @@ export async function answer(threadId: string, id: string, given: { answer?: unk
   track('approval answered', { superpower: approval.power, answer })
   agent.postMessage(
     agent.conversation(bot.id).id,
-    { source: 'user', text: told(answer, what, outcome, edited ? card : undefined), approval:{ ...said(approval, answer, what, outcome, card), ...(edited ? { edited: true as const } : {}) } },
+    { source: 'user', text: told(answer, what, outcome, edited ? card : undefined), approval: { ...said(approval, answer, what, outcome, card, started), ...(edited ? { edited: true as const } : {}) } },
     { always: true },
   )
   return { answer, outcome }
+}
+
+/**
+ * What the owner changed of a video on its card, of what can be changed there: only what differs
+ * from what the card showed (an app sends all of it once its editor is open), each checked for
+ * what it can be. A title or description the owner emptied is refused.
+ */
+function videoEdit(given: Record<string, unknown>, shown: VideoCard): OwnerEdit {
+  const out: OwnerEdit = {}
+  if (typeof given.title === 'string' && given.title !== shown.title) {
+    if (!given.title.trim()) throw new Error('The video you changed has no title.')
+    out.title = given.title
+  }
+  if (typeof given.description === 'string' && given.description !== shown.description) out.description = given.description
+  const privacy = typeof given.privacy === 'string' ? given.privacy : undefined
+  if (privacy !== undefined && !['public', 'unlisted', 'private'].includes(privacy)) throw new Error('Who can see it is public, unlisted or private.')
+  const publishAt = given.publishAt === null ? null : typeof given.publishAt === 'number' && Number.isFinite(given.publishAt) ? given.publishAt : undefined
+  if (typeof publishAt === 'number' && publishAt < Date.now() + 2 * 60_000) throw new Error('That time has passed, or is too soon: pick one at least a few minutes from now.')
+  // When it goes public and who can see it go together: one changed, both are given.
+  const when = publishAt === undefined ? (shown.publishAt ?? null) : publishAt
+  const who = privacy ?? shown.privacy
+  if (when !== (shown.publishAt ?? null) || who !== shown.privacy) {
+    if (typeof when === 'number' && who !== 'public') throw new Error('A video that goes public at a time is public then: pick Public, or take the time away.')
+    out.privacy = who
+    out.publishAt = when
+  }
+  return out
+}
+
+/** Works out a video with the owner's changes in it, as it would be done, so that what YouTube would refuse is said while the card is still there. */
+async function checkVideoEdit(bot: Bot, approval: Approval, changes: OwnerEdit) {
+  if (!Object.keys(changes).length) return
+  const tool = await findTool(bot.id, approval.tool)
+  if (!tool) return
+  const ctx: ToolContext = { thread: agent.conversation(bot.id), bot, signal: AbortSignal.timeout(60_000), hurry: new AbortController().signal }
+  // Worked out as it is once they said yes: a time to go public that passed while the card waited is the one the card showed.
+  await ownerSaidYes.run({ gave: false, account: approval.account }, async () => {
+    let plan: Plan
+    try {
+      plan = await tool.plan(approval.args, ctx)
+    } catch {
+      // What the bot asked does not go any more, changed or not: said once it is answered, as for any card.
+      return
+    }
+    if (!plan.edited) return
+    const args = plan.edited(changes)
+    if (changes.description !== undefined) editedByOwner.add(args)
+    await tool.plan(args, ctx)
+  })
 }
 
 /** Which of a service's choices the owner picked: the one they named, or, from an app that only knows yes and no, the service's "once" or its refusal. */

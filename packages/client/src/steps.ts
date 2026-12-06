@@ -9,7 +9,7 @@ export function parse(json: string): Record<string, any> {
 }
 
 /** The superpowers whose names do not come out of their ids. */
-const NAMES: Record<string, string> = { 'apple-calendar': 'Apple Calendar', 'icloud-mail': 'iCloud Mail' }
+const NAMES: Record<string, string> = { 'apple-calendar': 'Apple Calendar', 'icloud-mail': 'iCloud Mail', youtube: 'YouTube' }
 /** A superpower's id as words: "notion" is "Notion". */
 const title = (id: unknown) => NAMES[String(id)] ?? String(id ?? '').replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase())
 

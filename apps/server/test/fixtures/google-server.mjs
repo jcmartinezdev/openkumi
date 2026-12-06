@@ -1,7 +1,9 @@
 // A stand-in for Google, for tests: the part of its sign-in that gives out keys, its servers for
 // Gmail and Calendar, each keeping a small mailbox and a calendar in memory, and Search Console's
 // web API (not a server for agents: plain requests, at /searchconsole/), keeping a few sites, what
-// was searched to find them, and their pages and sitemaps. It behaves as the real
+// was searched to find them, and their pages and sitemaps; and YouTube's web API (/youtube/ and
+// /youtubeanalytics/), keeping a channel, its playlists, videos and comments, taking uploads in
+// pieces at an upload address of their own, and processing what came. It behaves as the real
 // ones were seen to (see the notes in apps/server/src/google/call.ts):
 //  - a call's headers have to repeat what its body says, or it is refused;
 //  - before it answers with mail or events that someone else sent or made, sends a mail to someone
@@ -62,6 +64,39 @@ export async function startGoogle({ account = 'owner@gmail.com', client = { id: 
     sitemaps: {},
     rest: [],
     cutShort: false,
+    /**
+     * YouTube: the channel (none when `noChannel`), its playlists, videos and comment threads; uploads
+     * under way by their address, and every request made. `quota` refuses the next uploads as over the
+     * day's limit; `dropPieces` cuts off that many of the pieces sent; `polls` is how often a video is
+     * looked at before it is processed; `noThumbnails` refuses a channel's own pictures; `hold` sits on
+     * the pieces until told to go on.
+     */
+    youtube: {
+      channel: { id: 'UCopenkumi', title: 'OpenKumi', customUrl: '@openkumi', subscriberCount: '12', videoCount: '3' },
+      noChannel: false,
+      playlists: [
+        { id: 'PLtours', title: 'Tours' },
+        { id: 'PLshorts', title: 'OpenKumi shorts' },
+      ],
+      videos: [],
+      threads: [],
+      sessions: new Map(),
+      uploads: [],
+      thumbnails: [],
+      captions: [],
+      playlistItems: [],
+      replies: [],
+      moderated: [],
+      updates: [],
+      requests: [],
+      quota: 0,
+      dropPieces: 0,
+      throttle: 0,
+      polls: 1,
+      noThumbnails: false,
+      hold: null,
+      holding: false,
+    },
   }
 
   const text = (value) => ({ content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value) }], ...(typeof value === 'string' ? {} : { structuredContent: value }), resultType: 'complete' })
@@ -332,10 +367,146 @@ export async function startGoogle({ account = 'owner@gmail.com', client = { id: 
     return send(404, { error: { code: 404, message: 'Not Found' } })
   }
 
+  /** YouTube's error as it writes them, with its reason. */
+  const ytError = (send, status, reason, message) => send(status, { error: { code: status, message, errors: [{ reason, domain: 'youtube.api', message }] } })
+
+  async function youtube(req, url, bytes, send, res, base) {
+    const yt = state.youtube
+    const at = url.pathname.replace(/^\/youtube\//, '')
+    const method = req.method
+    yt.requests.push({ method, path: at, query: Object.fromEntries(url.searchParams), headers: { range: req.headers['content-range'], type: req.headers['content-type'] }, size: bytes.length })
+    // An upload's own address takes its pieces without a key, as YouTube's does.
+    const session = url.searchParams.get('upload_id') ? yt.sessions.get(url.searchParams.get('upload_id')) : null
+    if (at === 'upload/youtube/v3/videos' && session) {
+      if (method === 'DELETE') {
+        session.gone = true
+        return res.writeHead(499).end()
+      }
+      if (session.gone) return send(404, { error: { code: 404, message: 'Not Found' } })
+      const range = /^bytes (?:(\d+)-(\d+)|\*)\/(\d+)$/.exec(req.headers['content-range'] ?? '')
+      if (!range || Number(range[3]) !== session.size) return ytError(send, 400, 'badRequest', 'Bad content range')
+      if (range[1] !== undefined) {
+        if (yt.hold) {
+          yt.holding = true
+          await yt.hold.until
+          yt.holding = false
+        }
+        if (yt.throttle > 0) {
+          yt.throttle--
+          return ytError(send, 429, 'rateLimitExceeded', 'The request cannot be completed because you have exceeded your rate limit.')
+        }
+        if (yt.dropPieces > 0) {
+          yt.dropPieces--
+          // Half of it got there before the connection went.
+          session.bytes = Buffer.concat([session.bytes, bytes.subarray(0, Math.floor(bytes.length / 2))])
+          return req.socket.destroy()
+        }
+        if (Number(range[1]) !== session.bytes.length) return ytError(send, 400, 'badRequest', `Expected bytes from ${session.bytes.length}`)
+        session.bytes = Buffer.concat([session.bytes, bytes])
+      }
+      if (session.bytes.length < session.size) return res.writeHead(308, session.bytes.length ? { range: `bytes=0-${session.bytes.length - 1}` } : {}).end()
+      if (!session.video) {
+        const id = `vid${String(yt.videos.length + 1).padStart(8, '0')}`
+        session.video = { id, kind: 'youtube#video', snippet: { ...session.meta.snippet, channelId: yt.channel.id, publishedAt: new Date().toISOString(), thumbnails: { high: { url: `https://i.ytimg.com/vi/${id}/hqdefault.jpg` } } }, status: { ...session.meta.status, uploadStatus: 'uploaded' }, statistics: { viewCount: '0', likeCount: '0', commentCount: '0' }, contentDetails: { duration: 'PT5M18S' }, polls: 0 }
+        yt.videos.push(session.video)
+        yt.uploads.push({ id, meta: session.meta, bytes: session.bytes, notify: session.notify, type: session.type, part: session.part })
+      }
+      return send(200, session.video)
+    }
+    const token = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1]
+    if (state.revoked || !state.keys.has(token)) return send(401, { error: { code: 401, message: 'Request had invalid authentication credentials.', status: 'UNAUTHENTICATED' } })
+    const json = () => JSON.parse(bytes.toString() || '{}')
+    const ids = (url.searchParams.get('id') ?? '').split(',').filter(Boolean)
+    const mine = (v) => v.snippet.channelId === yt.channel.id
+
+    if (method === 'POST' && at === 'upload/youtube/v3/videos') {
+      if (url.searchParams.get('uploadType') !== 'resumable') return ytError(send, 400, 'badRequest', 'Only resumable uploads here')
+      if (yt.quota > 0) {
+        yt.quota--
+        return ytError(send, 403, 'quotaExceeded', 'The request cannot be completed because you have exceeded your <a href="/youtube/v3/getting-started#quota">quota</a>.')
+      }
+      const meta = json()
+      if (!meta.snippet?.title || !meta.snippet?.categoryId) return ytError(send, 400, 'invalidTitle', 'The request metadata specifies an invalid or empty video title.')
+      // Every part the body has is named in the address, as YouTube wants; one that is not is left out.
+      const part = (url.searchParams.get('part') ?? '').split(',')
+      for (const key of Object.keys(meta)) if (!part.includes(key)) delete meta[key]
+      const id = crypto.randomUUID()
+      yt.sessions.set(id, { meta, part, size: Number(req.headers['x-upload-content-length']), type: req.headers['x-upload-content-type'], notify: url.searchParams.get('notifySubscribers'), bytes: Buffer.alloc(0) })
+      return res.writeHead(200, { location: `${base}/youtube/upload/youtube/v3/videos?uploadType=resumable&upload_id=${id}` }).end()
+    }
+    if (method === 'GET' && at === 'youtube/v3/channels') return send(200, yt.noChannel ? { items: [] } : { items: [{ id: yt.channel.id, snippet: { title: yt.channel.title, customUrl: yt.channel.customUrl, thumbnails: { default: { url: 'https://yt3.ggpht.com/openkumi.jpg' } } }, statistics: { subscriberCount: yt.channel.subscriberCount, videoCount: yt.channel.videoCount, hiddenSubscriberCount: false }, contentDetails: { relatedPlaylists: { uploads: 'UUopenkumi' } } }] })
+    if (method === 'GET' && at === 'youtube/v3/playlists') return send(200, { items: yt.playlists.map((p) => ({ id: p.id, snippet: { title: p.title } })) })
+    if (method === 'POST' && at === 'youtube/v3/playlists') {
+      const made = { id: `PL${crypto.randomUUID().slice(0, 8)}`, title: json().snippet.title }
+      yt.playlists.push(made)
+      return send(200, { id: made.id, snippet: { title: made.title } })
+    }
+    if (method === 'GET' && at === 'youtube/v3/playlistItems') return send(200, { items: [...yt.videos].reverse().slice(0, Number(url.searchParams.get('maxResults') ?? 5)).map((v) => ({ contentDetails: { videoId: v.id } })) })
+    if (method === 'POST' && at === 'youtube/v3/playlistItems') {
+      const { snippet } = json()
+      if (!yt.playlists.some((p) => p.id === snippet.playlistId)) return ytError(send, 404, 'playlistNotFound', 'Playlist not found')
+      yt.playlistItems.push({ playlist: snippet.playlistId, video: snippet.resourceId.videoId })
+      return send(200, { id: crypto.randomUUID(), snippet })
+    }
+    if (method === 'GET' && at === 'youtube/v3/videos') {
+      const parts = url.searchParams.get('part') ?? ''
+      const found = yt.videos.filter((v) => ids.includes(v.id))
+      // Looked at for whether it is processed: so many looks later, it is.
+      if (parts.includes('processingDetails'))
+        for (const v of found) if (++v.polls >= yt.polls && v.status.uploadStatus === 'uploaded') v.status.uploadStatus = v.reject ? 'rejected' : 'processed'
+      return send(200, { items: found.map(({ polls, reject, ...v }) => ({ ...v, processingDetails: { processingStatus: v.status.uploadStatus === 'processed' ? 'succeeded' : 'processing' } })) })
+    }
+    if (method === 'PUT' && at === 'youtube/v3/videos') {
+      const body = json()
+      const v = yt.videos.find((x) => x.id === body.id)
+      if (!v || !mine(v)) return ytError(send, 404, 'videoNotFound', 'Video not found')
+      const part = url.searchParams.get('part')
+      if (part === 'snippet') {
+        if (!body.snippet?.title || !body.snippet?.categoryId) return ytError(send, 400, 'invalidCategoryId', 'The snippet needs a title and a category')
+        v.snippet = { ...v.snippet, ...body.snippet }
+      }
+      // A status sent replaces the whole of it: what is left out goes back to YouTube's defaults.
+      if (part === 'status') v.status = { uploadStatus: v.status.uploadStatus, embeddable: true, license: 'youtube', publicStatsViewable: true, ...body.status }
+      yt.updates.push({ part, body })
+      return send(200, v)
+    }
+    if (method === 'POST' && at === 'upload/youtube/v3/thumbnails/set') {
+      if (yt.noThumbnails) return ytError(send, 403, 'forbidden', 'The authenticated user doesnt have permissions to upload and set custom video thumbnails.')
+      const v = yt.videos.find((x) => x.id === url.searchParams.get('videoId'))
+      if (!v) return ytError(send, 404, 'videoNotFound', 'Video not found')
+      yt.thumbnails.push({ video: v.id, type: req.headers['content-type'], size: bytes.length, processed: v.status.uploadStatus === 'processed' })
+      return send(200, { items: [{ default: { url: 'https://i.ytimg.com/custom.jpg' } }] })
+    }
+    if (method === 'POST' && at === 'upload/youtube/v3/captions') {
+      const text = bytes.toString()
+      const snippet = JSON.parse(/\r\n\r\n(\{.*?\})\r\n--/s.exec(text)?.[1] ?? '{}').snippet
+      yt.captions.push({ ...snippet, file: /octet-stream\r\n\r\n([\s\S]*?)\r\n--/.exec(text)?.[1] })
+      return send(200, { id: crypto.randomUUID(), snippet })
+    }
+    if (method === 'GET' && at === 'youtube/v3/commentThreads') {
+      let found = yt.threads
+      if (ids.length) found = found.filter((t) => ids.includes(t.id))
+      else if (url.searchParams.get('videoId')) found = found.filter((t) => t.snippet.videoId === url.searchParams.get('videoId'))
+      found = found.filter((t) => (url.searchParams.get('moderationStatus') === 'heldForReview') === !!t.held || ids.length)
+      return send(200, { items: found.map(({ held, ...t }) => t) })
+    }
+    if (method === 'POST' && at === 'youtube/v3/comments') {
+      yt.replies.push(json().snippet)
+      return send(200, { id: crypto.randomUUID(), snippet: json().snippet })
+    }
+    if (method === 'POST' && at === 'youtube/v3/comments/setModerationStatus') {
+      yt.moderated.push({ id: url.searchParams.get('id'), status: url.searchParams.get('moderationStatus') })
+      return res.writeHead(204).end()
+    }
+    return send(404, { error: { code: 404, message: 'Not Found' } })
+  }
+
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://google.test')
-    let raw = ''
-    for await (const chunk of req) raw += chunk
+    const chunks = []
+    for await (const chunk of req) chunks.push(chunk)
+    const bytes = Buffer.concat(chunks)
+    const raw = bytes.toString()
     const send = (status, body) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
 
     if (req.method === 'POST' && url.pathname === '/token') {
@@ -363,6 +534,16 @@ export async function startGoogle({ account = 'owner@gmail.com', client = { id: 
 
     const sc = /^\/searchconsole\/(.+)$/.exec(url.pathname)
     if (sc) return searchConsole(req.method, sc[1], raw ? JSON.parse(raw) : undefined, req.headers.authorization, send, res)
+    if (url.pathname.startsWith('/youtube/')) return youtube(req, url, bytes, send, res, `http://127.0.0.1:${server.address().port}`)
+    if (url.pathname === '/youtubeanalytics/v2/reports') {
+      state.youtube.requests.push({ method: req.method, path: 'reports', query: Object.fromEntries(url.searchParams) })
+      const token = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1]
+      if (state.revoked || !state.keys.has(token)) return send(401, { error: { code: 401, message: 'Request had invalid authentication credentials.' } })
+      const metrics = (url.searchParams.get('metrics') ?? '').split(',')
+      const dims = (url.searchParams.get('dimensions') ?? '').split(',').filter(Boolean)
+      const rows = dims.includes('day') ? [['2026-12-01', ...metrics.map((_, i) => 10 * (i + 1))], ['2026-12-02', ...metrics.map((_, i) => 20 * (i + 1))]] : [metrics.map((_, i) => 30 * (i + 1))]
+      return send(200, { kind: 'youtubeAnalytics#resultTable', columnHeaders: [...dims, ...metrics].map((name) => ({ name })), rows })
+    }
 
     const [, name, rest] = /^\/(\w+)(\/mcp\/v1)$/.exec(url.pathname) ?? []
     const tools = servers[name]
