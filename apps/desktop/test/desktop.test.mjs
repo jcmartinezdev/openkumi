@@ -1548,6 +1548,110 @@ test('Gmail: one button signs a bot in with Google in this computer’s browser,
   }
 })
 
+test('YouTube: one sign-in picks the channel, a card shows the video to play and can be changed there, and the upload shows in the conversation as it goes', async () => {
+  fs.mkdirSync(`${tmp}/app`, { recursive: true })
+  fs.writeFileSync(`${tmp}/app/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local' }))
+  const google = await startGoogle()
+  fs.writeFileSync(`${tmp}/google-client.json`, JSON.stringify({ installed: { client_id: google.client.id, client_secret: google.client.secret } }))
+  Object.assign(env, { OPENKUMI_FAKE_GOOGLE: google.url, OPENKUMI_GOOGLE_CLIENT: `${tmp}/google-client.json` })
+  try {
+    const win = await launch()
+    const shot = (name) => process.env.OPENKUMI_TEST_SHOTS && win.screenshot({ path: path.join(process.env.OPENKUMI_TEST_SHOTS, `${name}.png`), fullPage: true })
+    await showsBot(win, 'Kumi')
+    const state = () => ask(LOCAL_PORT, 'local-home', 'GET', '/api/state')
+    const bot = (await state()).bots.find((b) => b.name === 'Kumi')
+    const settingsNow = async () => (await ask(LOCAL_PORT, 'local-home', 'GET', `/api/bots/${bot.id}/superpowers/youtube/settings`)).settings
+    await app.evaluate(({ shell }) => {
+      globalThis.opened = []
+      shell.openExternal = async (url) => void globalThis.opened.push(url)
+    })
+
+    await win.evaluate((id) => (location.hash = `/settings/bots/${id}/superpowers/youtube`), bot.id)
+    await win.locator('.power-head h1', { hasText: 'YouTube' }).waitFor()
+    await win.locator('.power-head').getByRole('button', { name: 'Activate superpower: YouTube for Kumi' }).click()
+    const popup = win.locator('.dialog', { hasText: 'Activate YouTube for Kumi' })
+    await popup.locator('p', { hasText: 'You pick the channel on Google’s page' }).waitFor()
+    await popup.getByRole('button', { name: /Sign in with Google/ }).click()
+    await until(() => app.evaluate(() => globalThis.opened.length > 0))
+    const page = new URL((await app.evaluate(() => globalThis.opened))[0])
+    const scopes = page.searchParams.get('scope').split(' ').filter((scope) => scope.startsWith('https'))
+    assert.deepEqual(scopes, ['https://www.googleapis.com/auth/youtube.force-ssl', 'https://www.googleapis.com/auth/youtube.readonly', 'https://www.googleapis.com/auth/yt-analytics.readonly'])
+    await fetch(`${page.searchParams.get('redirect_uri')}?state=${page.searchParams.get('state')}&code=${encodeURIComponent(`good:${scopes.join(' ')}`)}`)
+
+    // Signed in: the channel, then who can watch new videos and whether each upload is asked about.
+    await popup.locator('.activate-done', { hasText: 'Signed in as owner@gmail.com.' }).waitFor()
+    await popup.locator('p', { hasText: 'Kumi uploads to OpenKumi (@openkumi).' }).waitFor()
+    assert.deepEqual((await popup.locator('.power-choice strong').allInnerTexts()).map((name) => name.replace(/\s*Default$/, '')), ['Public', 'Unlisted', 'Private', 'Ask me first', 'On its own'])
+    assert.deepEqual((await popup.locator('.power-choice.on strong').allInnerTexts()).map((name) => name.replace(/\s*Default$/, '')), ['Public', 'Ask me first'])
+    await popup.getByRole('radio', { name: /^Unlisted/ }).click()
+    await until(async () => (await settingsNow()).privacy === 'unlisted')
+    await shot('youtube-1-activate')
+    await popup.getByRole('button', { name: 'Activate superpower' }).click()
+    await popup.locator('.activate-done', { hasText: 'YouTube is active for Kumi.' }).waitFor()
+    await popup.getByRole('button', { name: 'Done' }).click()
+
+    // Its page: the channel, what every video goes up with, what the bot reads, and what it may do.
+    await win.locator('.set-section h2', { hasText: 'Channel' }).waitFor()
+    assert.deepEqual((await win.locator('.set-section h2').allInnerTexts()).slice(0, 5), ['Channel', 'Uploads', 'Reading', 'What Kumi may do', 'Sign-in'])
+    const row = (name) => win.locator('.set-row', { has: win.locator('h3', { hasText: name }) })
+    await row('OpenKumi').locator('p', { hasText: '@openkumi · 12 subscribers · 3 videos' }).waitFor()
+    assert.equal(await row('At most').count(), 0, 'a number a day only when it uploads on its own')
+    assert.equal(await row('Upload videos and Shorts').locator('.segmented button.active').innerText(), 'Ask me first')
+    await shot('youtube-2-settings')
+
+    // A Short in the bot's files (a real clip, 3 seconds, upright), and the bot asks to upload it: the card shows the video, to play, and what goes with it.
+    const clip = fs.readFileSync(path.join(import.meta.dirname, 'fixtures/short.mp4'))
+    const put = async (name, bytes) => (await (await fetch(`http://127.0.0.1:${LOCAL_PORT}/api/bots/${bot.id}/upload?name=${name}`, { method: 'POST', headers: { Authorization: `Bearer ${tokenOf('local-home')}` }, body: bytes })).json()).path
+    const file = await put('fare.mp4', clip)
+    await win.evaluate(() => (location.hash = '/'))
+    const composer = win.locator('.composer textarea')
+    await composer.waitFor()
+    await composer.fill(`!tool mcp__youtube__upload_video ${JSON.stringify({ file, title: 'Stop refreshing flight prices', description: 'Travel watches the price while you sleep.\n\n0:00 The price\n0:08 The wait\n0:16 The drop', tags: ['openkumi'] })}`)
+    await composer.press('Enter')
+    const card = win.locator('.questions.approval')
+    await card.locator('.question-text', { hasText: 'Upload this Short to OpenKumi?' }).waitFor()
+    assert.match(await card.locator('.approval-who').innerText(), /Kumi needs you · YouTube/)
+    assert.equal(await card.locator('.yt-player.tall .yt-len').innerText(), '0:03')
+    assert.equal(await card.locator('.yt-player .yt-kind').innerText(), 'Short')
+    assert.equal(await card.locator('.yt-title').innerText(), 'Stop refreshing flight prices')
+    assert.equal(await card.locator('.yt-vis select').inputValue(), 'unlisted')
+    assert.deepEqual((await card.locator('.yt-chapters .yt-chip').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ')), ['0:00 The price', '0:08 The wait', '0:16 The drop'])
+    assert.match(await card.locator('.yt-fields').innerText(), /File\s+fare\.mp4 · vertical · 17 KB/)
+    assert.deepEqual(await card.locator('.questions-foot:not([hidden]) button').allInnerTexts(), ['Not now', 'Edit', 'Upload'])
+    // Played, the video streams from the bot's files only now, from an address made for it, and it plays.
+    await card.getByRole('button', { name: 'Play Stop refreshing flight prices' }).click()
+    await until(async () => /^http:\/\/127\.0\.0\.1:\d+\/api\/media\/[\w-]{32}$/.test((await card.locator('.yt-player video').getAttribute('src').catch(() => '')) ?? ''))
+    await until(() => card.locator('.yt-player video').evaluate((v) => v.currentTime > 0.3))
+    await shot('youtube-3-card')
+
+    // Changed on the card: who can see it there, and the title in its fields; then the upload goes, as they left it.
+    await card.locator('.yt-vis select').selectOption('public')
+    await card.locator('.approval-why.changed', { hasText: 'You changed this video.' }).waitFor()
+    await card.getByRole('button', { name: 'Edit', exact: true }).click()
+    await card.getByRole('textbox', { name: 'Title' }).fill('Stop refreshing flight prices ✈️')
+    await shot('youtube-4-edit')
+    // Done closes the fields and keeps what was changed in them.
+    await card.getByRole('button', { name: 'Done', exact: true }).click()
+    await card.locator('.yt-title', { hasText: 'Stop refreshing flight prices ✈️' }).waitFor()
+    await card.locator('.approval-why.changed', { hasText: 'You changed this video.' }).waitFor()
+    await card.getByRole('button', { name: 'Upload', exact: true }).click()
+    const going = win.locator('.action-card.upload', { hasText: 'Stop refreshing flight prices ✈️' })
+    await going.locator('.action-outcome', { hasText: 'Uploaded' }).waitFor({ timeout: 30_000 })
+    await going.getByRole('button', { name: 'Open on YouTube' }).waitFor()
+    assert.match(await going.locator('.yt-sub').first().innerText(), /Public on OpenKumi/)
+    const up = google.state.youtube.uploads.at(-1)
+    assert.deepEqual([up.meta.snippet.title, up.meta.status.privacyStatus, up.bytes.length], ['Stop refreshing flight prices ✈️', 'public', clip.length])
+    // The answers about it are the upload's card: nothing else shows them.
+    assert.equal(await win.locator('.action-card:not(.upload)', { hasText: 'flight prices' }).count(), 0)
+    await shot('youtube-5-uploaded')
+  } finally {
+    delete env.OPENKUMI_FAKE_GOOGLE
+    delete env.OPENKUMI_GOOGLE_CLIENT
+    await app?.close().catch(() => {})
+    await google.close()
+  }
+})
+
 test('Google Search Console: the same one button signs a bot in, it shows the sites the account has, and Google asks nothing about reading', async () => {
   fs.mkdirSync(`${tmp}/app`, { recursive: true })
   fs.writeFileSync(`${tmp}/app/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local' }))

@@ -1,0 +1,30 @@
+{
+  "name": "YouTube",
+  "categories": ["Marketing", "Creative"],
+  "tagline": "Upload videos and Shorts to your channel, answer comments, see how it does.",
+  "summary": "Upload videos and Shorts from your files to the user's YouTube channel, with title, description, thumbnail, captions, playlist and a time to go public; change videos already there; read and answer comments; and read how the channel does (views, watch time, where viewers come from). Each upload, change and reply is done on its own, asked about first or never, as the user set it.",
+  "can": [
+    "Upload videos and Shorts from its files, with the thumbnail, captions and playlist, now or at a time you pick",
+    "Change a video's title, description, thumbnail and who can see it",
+    "Read and answer comments, and tell you how the channel does"
+  ],
+  "builtin": {
+    "kind": "youtube",
+    "google": "https://youtube.googleapis.com/",
+    "scopes": [
+      "https://www.googleapis.com/auth/youtube.force-ssl",
+      "https://www.googleapis.com/auth/youtube.readonly",
+      "https://www.googleapis.com/auth/yt-analytics.readonly"
+    ]
+  },
+  "actions": [
+    { "id": "upload", "name": "Upload videos and Shorts", "about": "With everything on the card: title, description, thumbnail, captions, playlist, when.", "default": "ask" },
+    { "id": "change", "name": "Change a video", "about": "Its title, description, thumbnail or tags, once it is up.", "default": "ask" },
+    { "id": "visibility", "name": "Change who can see a video", "about": "Public, unlisted or private, or when it goes public.", "default": "ask" },
+    { "id": "captions", "name": "Add captions", "about": "", "default": "own" },
+    { "id": "playlists", "name": "Sort videos into playlists", "about": "Also makes a new playlist.", "default": "own" },
+    { "id": "reply", "name": "Reply to comments", "about": "As the channel, under your videos.", "default": "ask" },
+    { "id": "moderate", "name": "Hold or remove comments", "about": "Hold one for review, publish one that was held, or remove it.", "default": "ask" }
+  ],
+  "site": "https://studio.youtube.com/"
+}

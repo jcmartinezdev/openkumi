@@ -22,6 +22,7 @@ import { usePrefs } from './prefs'
 import { Asked, Questions } from './Questions'
 import { BotReaction, YourReaction } from './Reactions'
 import { Answered, Approvals } from './Approvals'
+import { UploadCard } from './Videos'
 import { type Ask, type CardState, ASK_CARD, CARD_WORDS, askState, asksIn, cardTime, cardWhat, hasWork, mayBeAnswering, receivedState, sentState } from '@openkumi/client/asks'
 import { bothEnds, canTakeBack, fromWhom, letGo, sendNow, takeBack, useAnswering, useWaiting, waitingText, workOf } from '@openkumi/client/queue'
 import { type ReportTile, clockFace, parseReport, reportLine, reportPreview, reportState, reportTile, reportTrouble } from '@openkumi/client/reports'
@@ -695,7 +696,7 @@ function Items({ items, running, openFile, bot, reactable }: { items: Item[]; ru
         blocks.push(<Reply key={id} id={id} threadId={threadId} text={data.text} reactions={reactionsOn(reactions, id)} reactable={reactable} proactive={data.proactive} bot={bot} at={createdAt} written={written} />)
       }
       // The owner's answer to something the bot asked them to allow: the card as they answered it, not their own words.
-      else if (data.approval) blocks.push(<Answered key={id} id={id} at={createdAt} said={data.approval} />)
+      else if (data.approval) blocks.push(<Answered key={id} id={id} at={createdAt} said={data.approval} botId={bot.id} />)
       else if (data.source === 'bot') blocks.push(<BotMessage key={id} id={id} at={createdAt} from={data.bot ?? { id: '', name: 'Another bot' }} name={name} text={data.text} replyWanted={!!data.replyWanted} replied={replied} messageKey={data.key} files={data.attachments} keptIn={threadId} userSaid={data.userSaid} />)
       else if (data.source === 'subagent' || data.source === 'automation') blocks.push(<Report key={id} id={id} at={createdAt} text={data.text} />)
       else if (data.source === 'parent') blocks.push(<div key={id} className="msg task"><div className="eyebrow">Task</div>{data.text}</div>)
@@ -756,6 +757,8 @@ function Items({ items, running, openFile, bot, reactable }: { items: Item[]; ru
       blocks.push(<CallRecord key={id} id={id} seconds={data.seconds} lines={data.lines} name={name} />)
     } else if (data.type === 'posted') {
       blocks.push(<PostedReport key={id} id={id} at={createdAt} data={data} botName={name} />)
+    } else if (data.type === 'upload') {
+      blocks.push(<UploadCard key={id} id={id} at={createdAt} upload={data} botId={bot.id} />)
     }
   }
   flush(-1, running)

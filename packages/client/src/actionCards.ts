@@ -1,7 +1,7 @@
 // How both apps draw what a bot asked to do (an Approval's card) and how it went: the words for
 // its outcome, the day on an event's tile, a mail's people, and when it was answered. Nothing here
 // reaches the server; the cards themselves are drawn by each app.
-import type { ApprovalAnswer, ApprovalCard, EventCard } from '@openkumi/shared'
+import type { ApprovalAnswer, ApprovalCard, EventCard, VideoCard } from '@openkumi/shared'
 
 /** What is done, by the first word of a card's question, and what it reads once done or once refused. */
 const VERBS: Record<string, readonly [done: string, not: string]> = {
@@ -17,6 +17,14 @@ const VERBS: Record<string, readonly [done: string, not: string]> = {
   Flag: ['Flagged', 'Not flagged'],
   Complete: ['Completed', 'Not completed'],
   Invite: ['Invited', 'Not invited'],
+  Upload: ['Uploaded', 'Not uploaded'],
+  Schedule: ['Scheduled', 'Not scheduled'],
+  Reply: ['Replied', 'Not replied'],
+  Hold: ['Held', 'Not held'],
+  Remove: ['Removed', 'Kept'],
+  Publish: ['Published', 'Not published'],
+  Make: ['Done', 'Not done'],
+  Put: ['Done', 'Not done'],
 }
 
 /** How it went, in a word or two, as the card's mark says it: "Sent", "Not sent", "Moved", "Kept", "Kept as draft", "Failed". */
@@ -29,9 +37,12 @@ export function outcomeWord(answer: ApprovalAnswer, card?: Pick<ApprovalCard, 'k
 }
 
 /** What the owner presses to say yes, by what the bot wants to do: "Send", "Move it", "Allow". */
-export function yesLabel(card: Pick<ApprovalCard, 'kind' | 'question'>): string {
+export function yesLabel(card: Pick<ApprovalCard, 'kind' | 'question'> & { video?: VideoCard }): string {
   if (card.kind === 'mail') return 'Send'
-  const verb = /^(Add|Move|Change|Delete|Mark|Flag|Answer|Archive)\b/.exec(card.question)?.[1]
+  // A video going up says what happens to it: it is uploaded, or uploaded to go public later.
+  if (card.video?.path) return card.video.publishAt ? 'Schedule' : 'Upload'
+  if (/^Reply\b/.test(card.question)) return 'Reply'
+  const verb = /^(Add|Move|Change|Delete|Mark|Flag|Answer|Archive|Make|Schedule|Hold|Remove|Publish|Put)\b/.exec(card.question)?.[1]
   return verb ? `${verb} it` : 'Allow'
 }
 

@@ -44,7 +44,8 @@
     "./car": "./src/car.ts",
     "./sync": "./src/sync.ts",
     "./channels": "./src/channels.ts",
-    "./proactive": "./src/proactive.ts"
+    "./proactive": "./src/proactive.ts",
+    "./youtube": "./src/youtube.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

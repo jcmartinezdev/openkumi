@@ -25,6 +25,8 @@ import { announceSuperpowers, enabledSuperpowers, listSuperpowers, passwordOf, s
 import * as approvals from './approvals.ts'
 import * as reactions from './reactions.ts'
 import * as builtin from './builtin.ts'
+import * as uploads from './google/uploads.ts'
+import * as media from './media.ts'
 import * as automations from './automations.ts'
 import * as calls from './calls.ts'
 import * as hooks from './hooks.ts'
@@ -297,6 +299,7 @@ route('DELETE', '/api/bots/:id', async ([id]) => {
   await stopBrowser(id)
   const had = enabledSuperpowers(id).length
   await mcp.closeBot(id)
+  uploads.forget(id)
   automations.forgetBot(id)
   hooks.forgetBot(id)
   proactive.forgetBot(id)
@@ -458,6 +461,14 @@ route('POST', '/api/bots/:id/superpowers/:power/reading', ([id, power], body) =>
   return next.catch((e) => fail(400, e.message))
 })
 route('DELETE', '/api/bots/:id/superpowers/:power/login', ([id, power]) => mcp.cancelLogin(needBot(id).id, power))
+// A video going up to YouTube, stopped by the owner before it is there.
+route('POST', '/api/bots/:id/uploads/:upload/stop', ([id, upload]) => {
+  try {
+    uploads.stop(needBot(id).id, upload)
+  } catch (e: any) {
+    fail(409, e.message)
+  }
+})
 route('POST', '/api/superpowers/return', (_, body) => mcp.finishAppSignIn(String(body.url ?? '')).catch((e) => fail(400, e.message)))
 
 // ---- files: the bot's workspace, as its owner sees it
@@ -481,6 +492,14 @@ route('GET', '/api/bots/:id/file', ([id], _, { url, res }) => {
 })
 // What the bot reads of a PDF, for its owner to see beside the pages.
 route('GET', '/api/bots/:id/file/text', ([id], _, { url }) => ws.pdfReading(needBot(id).id, filePath(url)).catch((e) => fail(400, e.message)))
+// An address a player streams a sound or video file from, which it can fetch without the access code (media.ts).
+route('POST', '/api/bots/:id/media', ([id], _, { url }) => {
+  try {
+    return { address: media.addressFor(needBot(id).id, filePath(url)) }
+  } catch (e: any) {
+    fail(400, e.message)
+  }
+})
 route('PUT', '/api/bots/:id/file', async ([id], body, { url }) => {
   needBot(id)
   if (typeof body.content !== 'string') fail(400, 'File content is required')
@@ -802,6 +821,9 @@ function createServer() {
       return handleToolEndpoint(req, res, tools[1])
     }
     if (!url.pathname.startsWith('/api/')) return void res.writeHead(url.pathname === '/' ? 200 : 404, { 'Content-Type': 'text/plain; charset=utf-8' }).end(NOTE)
+    // Sound or video played as it streams, at an address made for that one file (media.ts): the address is the key.
+    const played = url.pathname.match(/^\/api\/media\/([\w-]{32})$/)
+    if (played && (req.method === 'GET' || req.method === 'HEAD')) return media.play(req, res, played[1])
     const json = (status: number, body: unknown) => res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(body))
     // Who is here: lets the desktop app tell an OpenKumi server from anything else at an address,
     // and whether the access code it holds is still the right one.

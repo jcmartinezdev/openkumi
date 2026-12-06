@@ -4,6 +4,7 @@ import { calendarColour, dayTile, detailKind, eventShown, hueOf, initials, outco
 import { answerApproval, answered, openApprovals, usePowerIcon } from '@openkumi/client/approvals'
 import { Icon } from './Icon'
 import { Markdown } from './Markdown'
+import { type VideoEdit, VideoView, changedFrom, editOf } from './Videos'
 
 /** A service's own choices as buttons, in its order, its refusal first and plainest. `prefer` is the one put forward, when it is offered. */
 function ServiceChoices({ question, busy, prefer, answer }: { question: ServiceQuestion; busy: boolean; prefer?: string; answer: (option: string) => void }) {
@@ -241,10 +242,11 @@ function CallView({ card }: { card: Extract<ApprovalCard, { kind: 'call' }> }) {
   )
 }
 
-/** What a card is about, drawn as itself. */
-function ActionView({ card, answer, edit }: { card: ApprovalCard; answer?: ApprovalAnswer; edit?: MailEdit }) {
+/** What a card is about, drawn as itself. A video is shown with what is on its card; `video` is the owner's changes to one, where they can make them. */
+function ActionView({ card, answer, edit, botId, video }: { card: ApprovalCard; answer?: ApprovalAnswer; edit?: MailEdit; botId?: string; video?: { edit: VideoEdit | null; set: (edit: VideoEdit | null) => void; busy: boolean } }) {
   if (card.kind === 'mail') return <MailView card={card} edit={edit} />
   if (card.kind === 'event') return <EventView card={card} answer={answer} />
+  if (card.video && botId) return <VideoView botId={botId} video={card.video} lines={card.lines} edit={video?.edit} setEdit={video?.set} busy={video?.busy} />
   return <CallView card={card} />
 }
 
@@ -262,24 +264,29 @@ export function Approvals({ bot, thread, connected, setError }: { bot: Bot; thre
   const [editing, setEditing] = useState(false)
   const [subject, setSubject] = useState('')
   const [body, setBody] = useState('')
+  // A video the owner changes on its card: who can see it, picked there, or everything, in its fields.
+  const [video, setVideo] = useState<VideoEdit | null>(null)
   useEffect(() => {
     setEditing(false)
     setBusy(false)
+    setVideo(null)
   }, [approval?.id])
   if (!approval) return null
   const { card } = approval
+  const shownVideo = card.kind === 'call' ? card.video : undefined
+  const videoChanged = !!shownVideo && !!video && changedFrom(shownVideo, video)
 
   const answer = (choice: 'allow' | 'draft' | 'decline', option?: string) => {
     if (busy || !connected) return
     setBusy(true)
     setError('')
-    const edit = editing && card.kind === 'mail' ? { subject, body } : undefined
+    const edit = editing && card.kind === 'mail' ? { subject, body } : shownVideo && video && videoChanged ? { title: video.title, description: video.description, privacy: video.privacy, publishAt: video.publishAt } : undefined
     // Answered, the card goes when the server takes it off the conversation.
     answerApproval(thread, approval, choice, edit, option).catch((e) => (setError(e.message), setBusy(false)))
   }
   // A question of the service's own (Google's): its words and its choices, in place of yes and no.
   const asks = approval.asks
-  const plain = card.kind === 'call' && !card.lines.length && !card.mails?.length
+  const plain = card.kind === 'call' && !card.lines.length && !card.mails?.length && !card.video
   const edit = () => {
     if (card.kind !== 'mail') return
     setSubject(card.subject)
@@ -298,13 +305,13 @@ export function Approvals({ bot, thread, connected, setError }: { bot: Bot; thre
         {waiting.length > 1 && (
           <span className="approval-pager">
             {/* Not while an answer is on its way, nor while a mail is being changed: both belong to the card in front. */}
-            <button className="icon back" title="The one before" disabled={index === 0 || busy || editing} onClick={() => setAt(index - 1)}>
+            <button className="icon back" title="The one before" disabled={index === 0 || busy || editing || videoChanged || !!video?.open} onClick={() => setAt(index - 1)}>
               <Icon name="chevron" size={13} />
             </button>
             <span className="faint">
               {index + 1} of {waiting.length}
             </span>
-            <button className="icon" title="The next one" disabled={index === waiting.length - 1 || busy || editing} onClick={() => setAt(index + 1)}>
+            <button className="icon" title="The next one" disabled={index === waiting.length - 1 || busy || editing || videoChanged || !!video?.open} onClick={() => setAt(index + 1)}>
               <Icon name="chevron" size={13} />
             </button>
           </span>
@@ -314,21 +321,28 @@ export function Approvals({ bot, thread, connected, setError }: { bot: Bot; thre
       {/* The service's own account of it, unless what it is about (the mail) is shown below anyway. */}
       {asks?.message && plain && <div className="service-says"><Markdown text={asks.message} /></div>}
       {!plain && (
-        <div className="action-sheet">
-          <ActionView card={card} edit={editing && card.kind === 'mail' ? { subject, body, setSubject, setBody } : undefined} />
+        <div className={`action-sheet${shownVideo ? ' video' : ''}`}>
+          <ActionView card={card} edit={editing && card.kind === 'mail' ? { subject, body, setSubject, setBody } : undefined} botId={bot.id} video={{ edit: video, set: setVideo, busy }} />
         </div>
       )}
       <div className="approval-foot">
-        <span className="approval-why">
-          {card.why}
-          {approval.from ? ` Asked from ${approval.from}.` : ''}
-          {!asks && (
-            <>
-              {' '}
-              <a href={settings}>Change</a>
-            </>
-          )}
-        </span>
+        {videoChanged ? (
+          <span className="approval-why changed">
+            <Icon name="compose" size={12} /> You changed this video.{' '}
+            <a href="#" onClick={(e) => (e.preventDefault(), setVideo(null))}>Undo</a>
+          </span>
+        ) : (
+          <span className="approval-why">
+            {card.why}
+            {approval.from ? ` Asked from ${approval.from}.` : ''}
+            {!asks && (
+              <>
+                {' '}
+                <a href={settings}>Change</a>
+              </>
+            )}
+          </span>
+        )}
         {asks && <ServiceChoices question={asks} busy={busy || !connected} answer={(option) => answer(asks.options.find((o) => o.id === option)?.no ? 'decline' : 'allow', option)} />}
         <div className="questions-foot" hidden={!!asks}>
           <button className="ghost" disabled={busy || !connected} onClick={() => answer('decline')}>
@@ -340,8 +354,15 @@ export function Approvals({ bot, thread, connected, setError }: { bot: Bot; thre
               {!editing && <button disabled={busy || !connected} onClick={edit}>Edit</button>}
             </>
           )}
-          <button className="primary" title={!connected ? 'Offline' : undefined} disabled={busy || !connected} onClick={() => answer('allow')}>
-            {yesLabel(card)}
+          {shownVideo?.path && !video?.open && (
+            <button disabled={busy || !connected} onClick={() => setVideo({ ...(video ?? editOf(shownVideo, true)), open: true })}>Edit</button>
+          )}
+          {/* Done closes the fields and keeps what was changed in them; Undo puts the video back as it was. */}
+          {video?.open && (
+            <button disabled={busy} onClick={() => setVideo(videoChanged ? { ...video, open: false } : null)}>Done</button>
+          )}
+          <button className="primary" title={!connected ? 'Offline' : undefined} disabled={busy || !connected || (!!video && !video.title.trim())} onClick={() => answer('allow')}>
+            {yesLabel(shownVideo && video ? { ...card, video: { ...shownVideo, publishAt: video.publishAt ?? undefined } } : card)}
           </button>
         </div>
       </div>
@@ -356,7 +377,7 @@ const MARKS: Record<ApprovalAnswer, 'check' | 'x' | 'compose' | 'info'> = { allo
  * how it went, then what was asked, as it was answered. A mail shows its first lines, and folds
  * to its subject when it was not sent. Answers from older servers kept no card: a line.
  */
-export function Answered({ id, at, said }: { id: number; at: number; said: AnswerSaid }) {
+export function Answered({ id, at, said, botId }: { id: number; at: number; said: AnswerSaid; botId?: string }) {
   const [open, setOpen] = useState(false)
   const [long, setLong] = useState(false)
   const text = useRef<HTMLDivElement>(null)
@@ -369,6 +390,8 @@ export function Answered({ id, at, said }: { id: number; at: number; said: Answe
     if (shown && !open) setLong(shown.scrollHeight > shown.clientHeight + 2)
   }, [mail?.body, open])
   if (!card) return <AnsweredLine id={id} said={said} />
+  // An answer about an upload: the upload's own card in the conversation shows it, as it goes.
+  if (said.upload) return null
 
   const foot =
     said.answer === 'failed' ? (
@@ -393,7 +416,7 @@ export function Answered({ id, at, said }: { id: number; at: number; said: Answe
       {/* What it was, in a line, where the card does not say it all: an answer to an invitation, one time of a series. */}
       {card.kind !== 'mail' && <div className="action-what">{said.what}</div>}
       <div className="action-body">
-        {mail ? <MailView card={mail} text={folded && !open ? 'none' : open ? 'all' : 'start'} textRef={text} clipped={long} /> : <ActionView card={card} answer={said.answer} />}
+        {mail ? <MailView card={mail} text={folded && !open ? 'none' : open ? 'all' : 'start'} textRef={text} clipped={long} /> : <ActionView card={card} answer={said.answer} botId={botId} />}
       </div>
       {mail && (folded || open || long) && (
         <button className="action-more" aria-expanded={open} onClick={() => setOpen(!open)}>

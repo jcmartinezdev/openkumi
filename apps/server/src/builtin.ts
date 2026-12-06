@@ -1,9 +1,9 @@
 // The superpowers whose service OpenKumi speaks to itself, with settings of their own for what a
 // bot may do there: Apple Calendar (CalDAV) and iCloud Mail (IMAP and SMTP), activated with an Apple
 // app-specific password the owner makes for them, Email (a mailbox at any provider, whose servers
-// are found from its address, mail/find.ts), and Google Calendar, Gmail and Google Search
-// Console, signed in to with the owner's Google Account and reached through Google's own servers
-// (google/). Here is what they have in common: checking an account before it is kept, how one
+// are found from its address, mail/find.ts), and Google Calendar, Gmail, Google Search Console
+// and YouTube, signed in to with the owner's Google Account and reached through Google's own
+// servers (google/). Here is what they have in common: checking an account before it is kept, how one
 // stands, the owner's settings for them, and their tools, which come from apple/ and google/ with
 // those settings applied.
 import type { Allowance, MailFound, PowerSettings, PowerSettingsView, ServiceQuestion, SuperpowerStatus } from '@openkumi/shared'
@@ -21,6 +21,8 @@ import * as gcal from './google/calendar.ts'
 import { type Answer, Asks, type At, type Earlier, call, withAnswer } from './google/call.ts'
 import * as gmail from './google/mail.ts'
 import * as gsc from './google/search-console.ts'
+import * as uploads from './google/uploads.ts'
+import * as youtube from './google/youtube.ts'
 import type { ServiceTool } from './mcp.ts'
 import { track } from './telemetry.ts'
 import { actionsOf, builtinOf, enabledSuperpowers, forgetSettings, powerSettings, savePowerSettings, superpowerName } from './superpowers.ts'
@@ -198,8 +200,9 @@ export function toolsFor(botId: string, id: string, report: (status: SuperpowerS
     const account = accounts.accountOf(botId, id)
     if (!account) throw new Error('There is no account for this superpower. The user activates it again, under Superpowers in your settings.')
     const setup = { ...at, botName: bot?.name ?? 'The bot', account, settings: powerSettings(botId, id), report }
-    // Search Console's tools are OpenKumi's own, over Google's web API, and Google asks its owner nothing there.
+    // Search Console's and YouTube's tools are OpenKumi's own, over Google's web API, and Google asks its owner nothing there.
     if (b.kind === 'search-console') return gsc.tools(setup)
+    if (b.kind === 'youtube') return youtube.tools(setup)
     return (b.kind === 'calendar' ? gcal.tools(setup) : gmail.tools(setup)).map((tool) => asking(botId, id, account, tool))
   }
   const creds = accounts.credentials(botId, id)
@@ -221,7 +224,7 @@ export async function status(botId: string, id: string): Promise<SuperpowerStatu
   }
   try {
     const at = googleAt(botId, id)
-    if (at) await (b.kind === 'calendar' ? gcal.check(at) : b.kind === 'search-console' ? gsc.check(at) : gmail.check(at))
+    if (at) await (b.kind === 'calendar' ? gcal.check(at) : b.kind === 'search-console' ? gsc.check(at) : b.kind === 'youtube' ? youtube.check(at) : gmail.check(at))
     else if (b.kind === 'calendar') await calendar.check((b as { url: string }).url, creds.account, creds.password)
     else await mail.check(mailAccount(id, creds))
     return { state: 'connected', tools: toolsFor(botId, id, () => {}).length, signedIn: true }
@@ -244,6 +247,8 @@ export async function view(botId: string, id: string, fresh = false): Promise<Po
   const settings = powerSettings(botId, id)
   // Search Console has nothing of anyone else's in it, and Google asks nothing about reading it.
   if (b && 'google' in b && b.kind === 'search-console') return { settings, account }
+  // Nor YouTube: what can be chosen for every video goes with its settings.
+  if (b && 'google' in b && b.kind === 'youtube') return { settings, account, youtube: { categories: youtube.CATEGORIES.map(([id, name]) => ({ id, name })), languages: youtube.LANGUAGES.map(([id, name]) => ({ id, name })) } }
   if (b && 'google' in b) return { settings, account, reading: { until: account ? google.allowedUntil(botId, id, b.kind === 'calendar' ? gcal.READS : gmail.READS) : null } }
   const where = account && mailAnywhere(id) ? accounts.whereOf(botId, id) : null
   return { settings, account, ...(b?.kind === 'mail' ? { sendsAs: mail.sendsAs(account ?? '', settings) } : {}), ...(where ? { mail: mailFound(where) } : {}) }
@@ -265,6 +270,10 @@ async function lookAgain(botId: string, id: string, account: string, password: s
   if (at && b.kind === 'search-console') {
     const found = await gsc.sitesOf(at)
     return (settings) => gsc.withSites(settings, found)
+  }
+  if (at && b.kind === 'youtube') {
+    const found = await youtube.lookAt(at)
+    return (settings) => youtube.withChannel(settings, found, botName)
   }
   if (at) {
     const found = await gmail.lookAt(at)
@@ -470,15 +479,16 @@ export function changeSettings(botId: string, id: string, patch: Record<string, 
     if (!b || b.kind === 'search-console') throw new Error(`${superpowerName(id)} has only its actions to set.`)
     const botName = getBot(botId)?.name ?? 'The bot'
     const account = accounts.accountOf(botId, id) ?? ''
-    Object.assign(next, b.kind === 'calendar' ? calendar.changed(now, rest, bool) : 'google' in b ? gmail.changed(now, rest, bool, account, botName) : mail.changed(now, rest, bool, account, botName))
+    Object.assign(next, b.kind === 'calendar' ? calendar.changed(now, rest, bool) : b.kind === 'youtube' ? youtube.changed(now, rest, bool) : 'google' in b ? gmail.changed(now, rest, bool, account, botName) : mail.changed(now, rest, bool, account, botName))
   }
   savePowerSettings(botId, id, next)
   return next
 }
 
-/** Ends what a bot keeps open for a superpower (a mailbox), and what is remembered of its sign-in with Google. */
+/** Ends what a bot keeps open for a superpower (a mailbox, uploads to YouTube under way), and what is remembered of its sign-in with Google. */
 export const close = async (botId: string, id: string) => {
   google.forget(botId, id)
+  uploads.forget(botId, id)
   for (const [token, asking] of askings) if (asking.botId === botId && asking.id === id) askings.delete(token)
   for (const [chain, kept] of answered) if (kept.botId === botId && kept.id === id) answered.delete(chain)
   await mail.close(botId, id)

@@ -12,6 +12,13 @@ const PATHS: Record<string, ReactNode> = {
   back: <path d="M19 12H5M12 19l-7-7 7-7" />,
   up: <path d="M12 19V5M5 12l7-7 7 7" />,
   reload: <path d="M21 12a9 9 0 1 1-9-9c2.5 0 4.9 1 6.7 2.7L21 8M21 3v5h-5" />,
+  lock: (
+    <>
+      <rect x="5" y="11" width="14" height="9" rx="2" />
+      <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+    </>
+  ),
+  link: <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />,
   globe: (
     <>
       <circle cx="12" cy="12" r="9" />

@@ -1,13 +1,14 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, type TextInputInstance, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import type { AnswerSaid, ApprovalAnswer, ApprovalCard, Bot, Thread } from '@openkumi/shared'
+import type { AnswerSaid, ApprovalAnswer, ApprovalCard, Bot, Thread, VideoPrivacy } from '@openkumi/shared'
 import { MAIL_LINES, calendarColour, dayTile, detailKind, eventShown, hueOf, initials, outcomeWord, person, shortWhen, yesLabel } from '@openkumi/client/actionCards'
 import { answerApproval, answered, openApprovals, usePowerIcon } from '@openkumi/client/approvals'
 import { Glyph, SuperpowerIcon } from './icons'
 import { Sheet } from './PageView'
 import { useTextScale } from './prefs'
 import { THEMES, type Theme, useTheme } from './theme'
+import { type VideoEdit, VideoEditor, VideoLine, VideoView, changedFrom, editOf, withEdit } from './Videos'
 
 /** A superpower's icon on a card, or its first letter while it comes or when it has none. */
 function PowerMark({ power, name, size = 20 }: { power?: string; name: string; size?: number }) {
@@ -248,10 +249,21 @@ function CallView({ card, theme, scale }: { card: Extract<ApprovalCard, { kind: 
   )
 }
 
-/** What a card is about, drawn as itself. */
-function ActionView({ card, answer, theme, scale }: { card: ApprovalCard; answer?: ApprovalAnswer; theme: Theme; scale: number }) {
+/**
+ * What a card is about, drawn as itself. A video is a line with its picture, from the files of the
+ * bot `botId`; one already on YouTube says what changes of it under that.
+ */
+function ActionView({ card, answer, botId, theme, scale }: { card: ApprovalCard; answer?: ApprovalAnswer; botId?: string; theme: Theme; scale: number }) {
   if (card.kind === 'mail') return <MailView card={card} theme={theme} scale={scale} />
   if (card.kind === 'event') return <EventView card={card} answer={answer} theme={theme} scale={scale} />
+  if (card.video)
+    return (
+      <View style={{ paddingBottom: card.video.path || !card.lines.length ? 12 : 0 }}>
+        <VideoLine botId={botId ?? ''} video={card.video} theme={theme} scale={scale} />
+        {/* A video going up has its lines in the line already. */}
+        {!card.video.path && <CallView card={card} theme={theme} scale={scale} />}
+      </View>
+    )
   return <CallView card={card} theme={theme} scale={scale} />
 }
 
@@ -286,7 +298,9 @@ const changesOf = (card: MailCard, change: MailChange | undefined) =>
 /**
  * What a bot waits for its owner's yes to, over the composer, one at a time: the app and who asks,
  * the question, what it would do drawn as itself, why it asks, and the buttons that answer. A mail
- * can be changed before it goes (its subject and text, full screen), or kept as a draft instead.
+ * can be changed before it goes (its subject and text, full screen), or kept as a draft instead. A
+ * video going up to YouTube can be played first, and changed too: who can see it right on the card,
+ * or its title, description and when it goes public, full screen.
  */
 export function Approvals({ bot, thread, connected, keyboard, onError }: { bot: Bot; thread: Thread; connected: boolean; keyboard: boolean; onError: (message: string) => void }) {
   const theme = useTheme()
@@ -300,6 +314,9 @@ export function Approvals({ bot, thread, connected, keyboard, onError }: { bot: 
   // The mails the owner changed, by approval, so a change is kept while they look at the next card; and the one being changed.
   const [changes, setChanges] = useState<Record<string, MailChange>>({})
   const [editing, setEditing] = useState<(MailChange & { id: string }) | null>(null)
+  // The same for videos: what the owner changed of each, and the one in its editor.
+  const [videos, setVideos] = useState<Record<string, VideoEdit>>({})
+  const [editingVideo, setEditingVideo] = useState<(VideoEdit & { id: string }) | null>(null)
   useEffect(() => setBusy(false), [approval?.id])
   if (!approval) return null
   const { card } = approval
@@ -307,12 +324,20 @@ export function Approvals({ bot, thread, connected, keyboard, onError }: { bot: 
   const changed = card.kind === 'mail' ? changesOf(card, changes[approval.id]) : undefined
   // The card shows the mail as it would go now: with the owner's changes in it.
   const shown: ApprovalCard = card.kind === 'mail' && changed ? { ...card, ...changes[approval.id] } : card
+  const video = card.kind === 'call' ? card.video : undefined
+  const videoEdit = video && videos[approval.id]
+  // Sent only when it differs from the card: a video picked or opened and left as it was goes up as the bot gave it.
+  const videoChanged = !!video && !!videoEdit && changedFrom(video, videoEdit)
+  const shownVideo = video && withEdit(video, videoEdit)
 
   const answer = (choice: 'allow' | 'draft' | 'decline', option?: string) => {
     if (!ready) return
     setBusy(true)
     onError('')
-    answerApproval(thread, approval, choice, choice === 'decline' ? undefined : changed, option).catch((e) => (onError((e as Error).message), setBusy(false)))
+    // A video's changes go as a mail's do, and only when there are any.
+    const videoChanges = videoChanged && videoEdit ? { title: videoEdit.title, description: videoEdit.description, privacy: videoEdit.privacy, publishAt: videoEdit.publishAt } : undefined
+    const edit = choice === 'decline' ? undefined : (changed ?? videoChanges)
+    answerApproval(thread, approval, choice, edit, option).catch((e) => (onError((e as Error).message), setBusy(false)))
   }
   const edit = () => card.kind === 'mail' && setEditing({ ...(changes[approval.id] ?? { subject: card.subject, body: card.body }), id: approval.id })
   // The mail being changed is the one in front: one answered meanwhile on another device takes its editor with it.
@@ -332,14 +357,35 @@ export function Approvals({ bot, thread, connected, keyboard, onError }: { bot: 
     setChanges((all) => ({ ...all, [open.id]: { subject, body } }))
     setEditing(null)
   }
-  const undo = () =>
-    setChanges((all) => {
+  const undo = () => {
+    const without = <T,>(all: Record<string, T>) => {
       const { [approval.id]: _gone, ...rest } = all
       return rest
-    })
+    }
+    setChanges(without)
+    setVideos(without)
+  }
+  // Who can see a video, picked on its card: anything but Public takes away a time it was to go public at.
+  const pick = (privacy: VideoPrivacy) =>
+    video && setVideos((all) => ({ ...all, [approval.id]: { ...(all[approval.id] ?? editOf(video)), privacy, ...(privacy !== 'public' ? { publishAt: null } : {}) } }))
+  const editVideo = () => video && setEditingVideo({ ...(videos[approval.id] ?? editOf(video)), id: approval.id })
+  const openVideo = editingVideo?.id === approval.id ? editingVideo : null
+  /**
+   * Done, or a swipe down: the change is kept on the card, as the server will read it (a title
+   * without spaces around it, no space at the end of the description); what reads the same as the
+   * card stays exactly as the card has it. A video left without a title stays open.
+   */
+  const keepVideo = () => {
+    if (!openVideo || !video || !openVideo.title.trim()) return
+    const { id, ...edit } = openVideo
+    const title = edit.title.trim() === video.title.trim() ? video.title : edit.title.trim()
+    const description = edit.description.trimEnd() === video.description.trimEnd() ? video.description : edit.description.trimEnd()
+    setVideos((all) => ({ ...all, [id]: { ...edit, title, description } }))
+    setEditingVideo(null)
+  }
   // A question of the service's own (Google's): its words and its choices, in place of yes and no.
   const asks = approval.asks
-  const plain = card.kind === 'call' && !card.lines.length && !card.mails?.length
+  const plain = card.kind === 'call' && !card.lines.length && !card.mails?.length && !card.video
   /** The service writes what it is about with **bold** marks, which are left out here. */
   const said = asks?.message.replace(/\*\*/g, '').replace(/[ \t]+\n/g, '\n').trim()
   const change = () => router.push({ pathname: '/superpowers/[botId]/[id]', params: { botId: bot.id, id: approval.power } })
@@ -365,7 +411,8 @@ export function Approvals({ bot, thread, connected, keyboard, onError }: { bot: 
         )}
       </View>
       <Text style={{ color: theme.text, fontSize: 16 * scale, lineHeight: 22 * scale, fontWeight: '600' }}>{asks ? asks.title : card.question}</Text>
-      <ScrollView style={{ maxHeight: keyboard ? 120 : 280, flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}>
+      {/* A video's card is a little taller, for an upright video beside its words. */}
+      <ScrollView style={{ maxHeight: keyboard ? 120 : video ? 300 : 280, flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}>
         {!!said && plain && (
           <View style={[styles.sheet, { backgroundColor: theme.card, borderColor: theme.border }]}>
             <Text selectable style={{ padding: 12, color: theme.muted, fontSize: 13.5 * scale, lineHeight: 19 * scale }}>{said}</Text>
@@ -387,16 +434,26 @@ export function Approvals({ bot, thread, connected, keyboard, onError }: { bot: 
                   )
                 }
               />
+            ) : shownVideo ? (
+              <VideoView
+                botId={bot.id}
+                video={shownVideo}
+                lines={shownVideo.path || card.kind !== 'call' ? undefined : card.lines}
+                pick={shownVideo.path && !asks ? pick : undefined}
+                busy={!ready}
+                theme={theme}
+                scale={scale}
+              />
             ) : (
               <ActionView card={card} theme={theme} scale={scale} />
             )}
           </View>
         )}
       </ScrollView>
-      {!!changed && (
+      {(!!changed || videoChanged) && (
         <View style={styles.changed}>
           <Glyph name="compose" size={13} color={theme.muted} />
-          <Text style={{ flex: 1, color: theme.muted, fontSize: 12.5 * scale }}>You changed this mail.</Text>
+          <Text style={{ flex: 1, color: theme.muted, fontSize: 12.5 * scale }}>You changed this {video ? 'video' : 'mail'}.</Text>
           <Pressable accessibilityRole="button" accessibilityLabel="Undo your changes" disabled={busy} hitSlop={8} onPress={undo}>
             <Text style={{ color: theme.muted, fontSize: 12.5 * scale, fontWeight: '600', textDecorationLine: 'underline', opacity: busy ? 0.35 : 1 }}>Undo</Text>
           </Pressable>
@@ -435,7 +492,9 @@ export function Approvals({ bot, thread, connected, keyboard, onError }: { bot: 
       <View style={[styles.foot, asks ? { display: 'none' } : null]}>
         <CardButton label={card.kind === 'mail' ? 'Don’t send' : 'Not now'} kind="quiet" ready={ready} theme={theme} onPress={() => answer('decline')} />
         {card.kind === 'mail' && <CardButton label="Save as draft" kind="plain" ready={ready} theme={theme} onPress={() => answer('draft')} />}
-        <CardButton label={yesLabel(card)} kind="main" ready={ready} theme={theme} onPress={() => answer('allow')} />
+        {!!video?.path && <CardButton label="Edit" kind="plain" ready={ready} theme={theme} onPress={editVideo} />}
+        {/* Upload, or Schedule once it goes public later. */}
+        <CardButton label={yesLabel(shownVideo ? { ...card, video: shownVideo } : card)} kind="main" ready={ready} theme={theme} onPress={() => answer('allow')} />
       </View>
       {card.kind === 'mail' && (
         <Sheet title="Edit mail" visible={!!open} close={keep} cancel={() => setEditing(null)} ready={whole}>
@@ -452,6 +511,11 @@ export function Approvals({ bot, thread, connected, keyboard, onError }: { bot: 
           )}
         </Sheet>
       )}
+      {!!video?.path && (
+        <Sheet title="Edit video" visible={!!openVideo} close={keepVideo} cancel={() => setEditingVideo(null)} ready={!!openVideo?.title.trim()}>
+          {openVideo && <VideoEditor edit={openVideo} set={(edit) => setEditingVideo((e) => e && { ...edit, id: e.id })} theme={theme} scale={scale} />}
+        </Sheet>
+      )}
     </View>
   )
 }
@@ -461,12 +525,14 @@ const MARKS: Record<ApprovalAnswer, 'check' | 'x' | 'compose' | 'warn'> = { allo
 /**
  * The owner's answer to something the bot asked them to allow, in the conversation: the app and
  * how it went, then what was asked, as it was answered. A mail shows its first lines, and folds to
- * its subject when it was not sent; the whole of it opens in a sheet. Answers from older servers
- * kept no card: a line.
+ * its subject when it was not sent; the whole of it opens in a sheet. A video shows its picture,
+ * from the files of the bot `botId`. Answers from older servers kept no card: a line.
  */
-export function Answered({ said, at, theme, scale }: { said: AnswerSaid; at: number; theme: Theme; scale: number }) {
+export function Answered({ said, at, botId, theme, scale }: { said: AnswerSaid; at: number; botId?: string; theme: Theme; scale: number }) {
   const [reading, setReading] = useState(false)
   const card = said.card
+  // An answer that started an upload, or says how one ended: the upload's own card in the conversation shows it, as it goes.
+  if (said.upload) return null
   if (!card) return <AnsweredLine said={said} theme={theme} scale={scale} />
   const mail = card.kind === 'mail' ? card : undefined
   const folded = !!mail && said.answer === 'declined'
@@ -496,7 +562,7 @@ export function Answered({ said, at, theme, scale }: { said: AnswerSaid; at: num
       {/* What it was, in a line, where the card does not say it all: an answer to an invitation, one time of a series. */}
       {card.kind !== 'mail' && <Text style={{ paddingHorizontal: 14, paddingTop: 10, paddingBottom: card.kind === 'call' && !card.lines.length && !card.mails?.length ? 12 : 0, color: theme.text, fontSize: 14 * scale, fontWeight: '600' }}>{said.what}</Text>}
       <View style={{ opacity: said.answer === 'declined' ? 0.62 : 1 }}>
-        {mail ? <MailView card={mail} text={folded ? 'none' : 'start'} theme={theme} scale={scale} /> : <ActionView card={card} answer={said.answer} theme={theme} scale={scale} />}
+        {mail ? <MailView card={mail} text={folded ? 'none' : 'start'} theme={theme} scale={scale} /> : <ActionView card={card} answer={said.answer} botId={botId} theme={theme} scale={scale} />}
       </View>
       {mail && (folded || runsLong(mail.body, scale)) && (
         <Pressable accessibilityRole="button" hitSlop={6} style={styles.more} onPress={() => setReading(true)}>

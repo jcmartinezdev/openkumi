@@ -1355,7 +1355,7 @@ test('superpowers: one is switched on for one bot, which is told of it and reads
     'ahrefs', 'apify', 'apollo', 'apple-calendar', 'atlassian', 'attio', 'buffer', 'calendly', 'canva', 'clickup', 'cloudflare', 'cloudinary', 'craft', 'email', 'evernote', 'fastmail', 'fathom', 'folk',
     'gmail', 'google-calendar', 'google-search-console', 'granola', 'help-scout', 'higgsfield', 'home-assistant', 'homey', 'icloud-mail', 'intercom', 'jotform', 'kit', 'klaviyo', 'linear',
     'mailerlite', 'miro', 'netlify', 'notion', 'otter', 'pandadoc', 'plaud', 'pocketsmith', 'posthog', 'raindrop', 'readwise', 'runway', 'semrush', 'sentry', 'sunsama', 'supabase', 'superhuman',
-    't3-code', 'ticktick', 'tldv', 'todoist', 'transcriptapi', 'trello', 'typefully', 'typeform', 'webflow', 'withings', 'wix', 'you-com', 'zapier',
+    't3-code', 'ticktick', 'tldv', 'todoist', 'transcriptapi', 'trello', 'typefully', 'typeform', 'webflow', 'withings', 'wix', 'you-com', 'youtube', 'zapier',
   ]
   const knowHow = ['competitors', 'exchange-rates', 'game-night', 'holidays', 'landing-pages', 'launch', 'seo', 'social-posts', 'watch-a-page', 'weather']
   assert.deepEqual(Object.keys(all), [...shipped, ...knowHow, 'field-guide'].sort(), 'by name, apps and know-how together')

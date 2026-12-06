@@ -1,14 +1,16 @@
 // How a bot may use one of its superpowers, on that superpower's page: the phone's version of the
 // settings on the computer. Every superpower with actions has a choice for each: on its own, ask me
 // first, or never. The calendars and the mailboxes have more: the calendars or folders the bot sees,
-// and what happens to a mail it writes. Each change is saved as it is made, and shows at once; what
-// the computer answers is what stays. Activating one with a password or a Google sign-in is still
-// done on the computer, where the password is typed and the sign-in comes back.
+// and what happens to a mail it writes. YouTube has the channel, and what every video goes up with.
+// Each change is saved as it is made, and shows at once; what the computer answers is what stays.
+// Activating one with a password or a Google sign-in is still done on the computer, where the
+// password is typed and the sign-in comes back.
 import { useEffect, useRef, useState } from 'react'
-import { ActionSheetIOS, Linking, StyleSheet, Switch, Text, View } from 'react-native'
+import { ActionSheetIOS, Image, Linking, StyleSheet, Switch, Text, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import type { Allowance, Bot, CalendarChoice, PowerSettingsView, Superpower } from '@openkumi/shared'
+import type { Allowance, Bot, CalendarChoice, PowerSettingsView, Superpower, VideoPrivacy } from '@openkumi/shared'
 import { ALLOWANCES, SENDING, passwordName, usePowerSettings } from '@openkumi/client/approvals'
+import { Glyph } from './icons'
 import { ICON_INSET, Field, Note, Row, Section, Segments, Slot } from './SettingsUi'
 import { useTheme } from './theme'
 
@@ -273,6 +275,109 @@ function MailSettings({ bot, power, view, change }: { bot: Bot; power: Superpowe
   )
 }
 
+const PRIVACIES: readonly (readonly [VideoPrivacy, string])[] = [
+  ['public', 'Public'],
+  ['unlisted', 'Unlisted'],
+  ['private', 'Private'],
+]
+const PER_DAY: readonly (readonly [number, string])[] = [1, 2, 3, 5, 10, 20, 50].map((n) => [n, `${n} a day`] as const)
+const count = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? '' : 's'}`
+/** The name a choice is shown by, at the end of its row. */
+const nameIn = <T,>(options: readonly (readonly [T, string])[], value: T) => options.find(([id]) => id === value)?.[1]
+
+/** A channel's picture, round, where a row's icon goes; its first letter while it has none. */
+function ChannelPicture({ uri, title }: { uri: string; title: string }) {
+  const theme = useTheme()
+  const [gone, setGone] = useState(false)
+  if (!uri || gone)
+    return (
+      <View style={[styles.channel, { backgroundColor: theme.bubble }]}>
+        <Text style={{ color: theme.muted, fontSize: 16, fontWeight: '600' }}>{title.slice(0, 1)}</Text>
+      </View>
+    )
+  return <Image source={{ uri }} style={[styles.channel, { backgroundColor: theme.bubble }]} onError={() => setGone(true)} accessibilityIgnoresInvertColors />
+}
+
+/** YouTube's own settings: the channel, what every video goes up with, and what the bot reads. */
+function YouTubeSettings({ bot, power, view, change }: { bot: Bot; power: Superpower; view: PowerSettingsView; change: Change }) {
+  const theme = useTheme()
+  const { settings } = view
+  const quiet = (patch: Record<string, unknown>) => void change(patch).catch(() => {})
+  const channel = settings.channel
+  const lists = [['', 'None'] as const, ...(settings.playlists ?? []).map((p) => [p.id, p.title] as const)]
+  const categories = (view.youtube?.categories ?? []).map((c) => [c.id, c.name] as const)
+  const languages = [['', 'Not said'] as const, ...(view.youtube?.languages ?? []).map((l) => [l.id, l.name] as const)]
+  const altered = [
+    ['bot', `${bot.name} says`],
+    ['yes', 'Always yes'],
+    ['no', 'Always no'],
+  ] as const
+  const signed = !!settings.signature
+  return (
+    <>
+      {channel && (
+        <Section title="Channel" footer="To use another channel, sign in again on your computer and pick it on Google’s page.">
+          <Row
+            leading={<ChannelPicture uri={channel.picture} title={channel.title} />}
+            label={channel.title}
+            detail={[channel.handle, channel.subscribers === null ? 'subscribers hidden' : count(channel.subscribers, 'subscriber'), count(channel.videos, 'video')].filter(Boolean).join(' · ')}
+            trailing={<Glyph name="external" size={16} color={theme.faint} />}
+            accessibilityHint="Opens YouTube Studio"
+            onPress={() => void Linking.openURL(power.site)}
+          />
+        </Section>
+      )}
+      <Section title="Uploads" footer="A vertical or square video of up to 3 minutes goes up as a Short. YouTube gives OpenKumi a set number of uploads a day; when they are used up, an upload waits for the next day by itself.">
+        <Row
+          label="New videos go up as"
+          detail="You can change it on each card before you say yes."
+          value={nameIn(PRIVACIES, settings.privacy ?? 'public')}
+          opens
+          onPress={() => choose('New videos go up as', PRIVACIES, (privacy) => quiet({ privacy }), 'Who can watch a video once it is up.')}
+        />
+        <SwitchSetting label="Tell subscribers" detail="YouTube lets subscribers know when a public video goes up." value={settings.notify !== false} set={(notify) => change({ notify })} />
+        <Row
+          label="Made for kids"
+          value={settings.forKids ? 'Yes' : 'No'}
+          opens
+          onPress={() => choose('Made for kids', [['no', 'No'], ['yes', 'Yes']] as const, (kids) => quiet({ forKids: kids === 'yes' }), 'YouTube asks this of every video. A video made for kids has no comments and no personalised ads.')}
+        />
+        <Row
+          label="AI-altered content"
+          detail={settings.altered === 'yes' || settings.altered === 'no' ? 'Every video says what you pick here.' : `${bot.name} says it for each video, and the card shows its answer.`}
+          value={nameIn(altered, settings.altered ?? 'bot')}
+          opens
+          onPress={() => choose('AI-altered content', altered, (value) => quiet({ altered: value }), 'Realistic people, places or events made or changed with AI must be marked.')}
+        />
+        <Row label="Playlist for videos" value={nameIn(lists, settings.playlist ?? '') ?? 'None'} opens onPress={() => choose('Playlist for videos', lists, (playlist) => quiet({ playlist }))} />
+        <Row label="Playlist for Shorts" value={nameIn(lists, settings.shortsPlaylist ?? '') ?? 'None'} opens onPress={() => choose('Playlist for Shorts', lists, (shortsPlaylist) => quiet({ shortsPlaylist }))} />
+        {categories.length > 0 && <Row label="Category" value={nameIn(categories, settings.category ?? '22')} opens onPress={() => choose('Category', categories, (category) => quiet({ category }))} />}
+        <Row label="Language" value={nameIn(languages, settings.language ?? '') ?? settings.language} opens onPress={() => choose('Language', languages, (language) => quiet({ language }), 'The language your videos are in.')} />
+        <SwitchSetting
+          label={`Say it was ${bot.name}`}
+          detail={signed ? 'Ends each description with the line below.' : `Descriptions end without saying ${bot.name} uploaded the video.`}
+          value={signed}
+          set={(on) => change({ signature: on ? `Uploaded by ${bot.name}, an assistant` : '' })}
+        />
+        {signed && <Field label="Line" value={settings.signature ?? ''} required onCommit={(signature) => quiet({ signature })} />}
+        {settings.actions.upload === 'own' && (
+          <Row
+            label="At most"
+            detail="A stop in case something goes wrong: past this many uploads in a day, each one is asked about."
+            value={`${settings.uploadsPerDay ?? 3} a day`}
+            opens
+            onPress={() => choose('Uploads a day, at most', PER_DAY, (uploadsPerDay) => quiet({ uploadsPerDay }))}
+          />
+        )}
+      </Section>
+      <Section title="Reading">
+        <SwitchSetting label="Comments" detail={`The comments under your videos. Off, ${bot.name} neither reads nor answers them.`} value={settings.comments !== false} set={(comments) => change({ comments })} />
+        <SwitchSetting label="Analytics" detail="Views, watch time, how long people watch, and where they come from. Never what the channel earns." value={settings.analytics !== false} set={(analytics) => change({ analytics })} />
+      </Section>
+    </>
+  )
+}
+
 /**
  * What a service itself asks before a bot reads what other people sent or made: until when the
  * owner's yes holds, and, while the service still asks each time, its questions to answer now.
@@ -312,8 +417,9 @@ export function PowerSettingsSections({ bot, power, replace }: { bot: Bot; power
       {!!error && <Note tone="error">{error}</Note>}
       {power.builtin === 'calendar' && <CalendarSettings bot={bot} power={power} view={view} change={change} />}
       {power.builtin === 'mail' && <MailSettings bot={bot} power={power} view={view} change={change} />}
+      {power.builtin === 'youtube' && <YouTubeSettings bot={bot} power={power} view={view} change={change} />}
       {actions.length > 0 && (
-        <Section title={power.builtin === 'mail' ? 'Tidying' : `What ${bot.name} may do`}>
+        <Section title={power.builtin === 'mail' ? 'Tidying' : `What ${bot.name} may do`} footer={power.builtin === 'youtube' ? `${bot.name} can’t delete videos or change the channel itself. Do that in YouTube Studio.` : undefined}>
           {actions.map((action) => (
             <ChoiceRow<Allowance>
               key={action.id}
@@ -368,4 +474,5 @@ const styles = StyleSheet.create({
   label: { fontSize: 16.5, lineHeight: 21 },
   detail: { fontSize: 13.5, lineHeight: 18 },
   swatch: { width: 12, height: 12, borderRadius: 6 },
+  channel: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
 })
