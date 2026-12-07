@@ -72,6 +72,16 @@ export class Asks extends Error {
   }
 }
 
+/**
+ * Google will not give what was asked for, and asks nobody: something in it is kept from assistants
+ * by a rule of Google's or of an organisation's ("restricted by DLP or grounding policies"). No
+ * answer of the owner's and no new sign-in changes that. Seen first in December 2026: Calendar's
+ * `list_events` refuses any time that holds an event organised at a company whose rules keep its
+ * events from assistants, while the free and busy times are still given.
+ */
+export class Withheld extends Error {}
+const WITHHELD = /restricted by DLP or grounding polic/i
+
 /** The owner's answer to a question of Google's, for the call it was about. */
 export interface Answer {
   tool: string
@@ -178,8 +188,9 @@ const reply = (slot: string, option: string) => ({ [slot]: { action: 'accept', c
  * `approved`: the owner said yes to exactly this on a card of OpenKumi's, which stands for Google's
  * "Allow once" should Google ask as well, so they are asked once. `quiet`: says OpenKumi cannot show
  * a question, for looking at what an account has without raising one; Google then leaves out what
- * it would have asked about. Throws `Asks` when Google wants its owner's yes, and `account.Refused`
- * when it no longer takes the bot's sign-in.
+ * it would have asked about. Throws `Asks` when Google wants its owner's yes, `account.Refused`
+ * when it no longer takes the bot's sign-in, and `Withheld` when a rule keeps what was asked for
+ * from assistants.
  */
 export async function call<T = any>(at: At, tool: string, args: Record<string, unknown>, how: { approved?: boolean; quiet?: boolean; signal?: AbortSignal } = {}): Promise<T> {
   const under = answering.getStore()
@@ -229,7 +240,10 @@ export async function call<T = any>(at: At, tool: string, args: Record<string, u
       asks.earlier = [...(under?.done ?? [])]
       throw asks
     }
-    if (result.isError) throw new Error(`${at.name}: ${said(result).slice(0, 400) || 'it could not be done.'}`)
+    if (result.isError) {
+      const words = said(result).slice(0, 400)
+      throw new (WITHHELD.test(words) ? Withheld : Error)(`${at.name}: ${words || 'it could not be done.'}`)
+    }
     let got: unknown = result.structuredContent
     if (got === undefined) {
       const text = said(result)

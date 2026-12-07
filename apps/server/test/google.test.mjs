@@ -727,6 +727,65 @@ test('Google Calendar: the calendars the owner picks, events others made only on
   await setSettings('google-calendar', { busyOnly: false })
 })
 
+test('Google Calendar: events Google keeps from assistants are shown as busy, what is around them is read, and the calendar stays one the bot may change', async () => {
+  // As Google does with events organised at a company whose rules keep them from assistants: any list holding one is refused,
+  // with no question, whatever the owner allowed.
+  const tennis = { id: 'tennis', calendar: ACCOUNT, summary: 'Tennis', start: { dateTime: tomorrowAt(17) }, end: { dateTime: tomorrowAt(18) }, organizer: { email: 'diana@corp.example', displayName: 'Diana' }, attendees: [{ email: ACCOUNT, self: true, responseStatus: 'accepted' }], updated: ago(DAY), status: 'confirmed' }
+  google.state.events.push(tennis)
+  google.state.withheld.add('diana@corp.example')
+  const tomorrow = { start: dayAfter(1), end: dayAfter(1) }
+  const lists = (calls) => calls.filter((c) => c.startsWith('list_events')).length
+
+  // Each busy stretch is looked into on its own: the ones without such an event are read as usual.
+  let from = google.state.calls.length
+  const found = await tool('mcp__google-calendar__find_events', tomorrow)
+  assert.match(found, / · 11:00–12:00 · Dentist — Personal/)
+  assert.match(found, / · 15:00–16:00 · Swim class — Personal · organised by Anna/)
+  assert.match(found, / · 17:00–18:00 · busy, with something Google will not show you — Personal\n/)
+  assert.doesNotMatch(found, /Tennis|Diana/)
+  assert.match(found, /Google keeps some events in “Personal” from you and will not list them \(Google's words: “restricted by DLP or grounding policies”\)\. .*Signing in again or changing OpenKumi's settings does not change this: do not suggest it\. Where they are is shown as busy/)
+  let calls = callsSince(from)
+  assert.deepEqual([calls[0], calls[1], lists(calls), calls.filter((c) => c === 'list_events:new:failed').length], ['list_events:new:failed', 'suggest_time:new:done', 4, 2])
+
+  // Looking for something: the times Google kept back are in the note, not among the events.
+  const finding = await tool('mcp__google-calendar__find_events', { ...tomorrow, text: 'Tennis' })
+  assert.match(finding, /\nNothing Google let you read\.\nGoogle keeps some events in “Personal” from you.* It would not show what is at: .* · 17:00–18:00\. Any of these could be what you are looking for\.$/)
+
+  // With only busy times to see, busy times are all that is asked for.
+  await setSettings('google-calendar', { busyOnly: true })
+  from = google.state.calls.length
+  const busy = await tool('mcp__google-calendar__find_events', tomorrow)
+  assert.deepEqual(callsSince(from), ['list_events:new:failed', 'suggest_time:new:done'])
+  assert.match(busy, / · 11:00–12:00 · busy\n.* · 15:00–16:00 · busy\n.* · 17:00–18:00 · busy$/)
+  await setSettings('google-calendar', { busyOnly: false })
+
+  // Nor does Google say when the owner is busy: the bot is told it could read nothing there, and why.
+  google.state.failing.add('suggest_time')
+  assert.match(await tool('mcp__google-calendar__find_events', tomorrow), /\nNothing Google let you read\.\nGoogle would not list the events in “Personal” for this time, nor say when the user is busy there \(Google's words/)
+  google.state.failing.delete('suggest_time')
+
+  // What the account may do in a calendar is looked at in a second with nothing in it, so what Google keeps back does not
+  // make it read-only; and a look that fails takes away nothing the owner allowed.
+  const again = () => api('GET', `/api/bots/${bot.id}/superpowers/google-calendar/settings?fresh`)
+  const personal = async () => {
+    const c = (await again()).settings.calendars.find((c) => c.id === ACCOUNT)
+    return [c.readOnly, c.sees, c.changes]
+  }
+  assert.deepEqual(await personal(), [false, true, true])
+  google.state.calendars[0].accessRole = 'reader'
+  assert.deepEqual(await personal(), [true, true, false], 'what Google says the account may do is learned, events kept back or not')
+  google.state.calendars[0].accessRole = 'owner'
+  await again()
+  await setSettings('google-calendar', { calendars: [{ id: ACCOUNT, sees: true, changes: true }] })
+  google.state.failing.add('list_events')
+  assert.deepEqual(await personal(), [false, true, true])
+  google.state.failing.delete('list_events')
+  assert.match(await tool('mcp__google-calendar__calendars', {}), /^- Personal \(you may add and change events\) — where new events go$/m)
+
+  google.state.withheld.clear()
+  google.state.events = google.state.events.filter((e) => e !== tennis)
+})
+
 test('a sign-in Google no longer takes is said plainly, signing in again keeps the owner’s settings, and deactivating forgets the account', async () => {
   await setSettings('gmail', { sendTo: ['office@school.example', 'friend@example.com'] })
   // The owner took OpenKumi's access away at Google.
