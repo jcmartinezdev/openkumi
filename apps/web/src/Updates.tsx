@@ -19,6 +19,17 @@ const ago = (at: number) => {
   return minutes < 1 ? 'just now' : minutes < 60 ? `${minutes} min ago` : minutes < 48 * 60 ? `${Math.round(minutes / 60)} h ago` : `${Math.round(minutes / 1440)} days ago`
 }
 
+/**
+ * What a server asked to update answers, or, once it has had as long as the app gives one it asks
+ * itself (apps/desktop/src/environments.ts), that it did not answer. The question is neither taken
+ * back nor asked again: the server may still be at it, and how it gets on is heard as it goes.
+ */
+function inTime<T>(answer: Promise<T>, name: string, ms = 120_000): Promise<T> {
+  let late: ReturnType<typeof setTimeout> | undefined
+  const gaveUp = new Promise<never>((_, reject) => (late = setTimeout(() => reject(new Error(`${name} did not answer.`)), ms)))
+  return Promise.race([answer, gaveUp]).finally(() => clearTimeout(late))
+}
+
 /** Whether version `a` comes after `b` (plain x.y.z versions). */
 const newer = (a: string, b: string) => {
   const [x, y] = [a, b].map((v) => v.split('-')[0].split('.').map(Number))
@@ -378,7 +389,7 @@ export function UpdatesDialog({ close }: { close: () => void }) {
   const askServer = async (item: UpdateItem, startNow = false) => {
     try {
       const said = item.shown
-        ? toldOfUpdate(item.name, await api<ServerUpdate>('POST', '/api/update', startNow ? { now: true } : {}), item.version, startNow)
+        ? toldOfUpdate(item.name, await inTime(api<ServerUpdate>('POST', '/api/update', startNow ? { now: true } : {}), item.name), item.version, startNow)
         : await desktop.updateEnvironment!(item.id, startNow)
       say(item.id, said)
       setAskedAt((before) => ({ ...before, [item.id]: Date.now() }))
