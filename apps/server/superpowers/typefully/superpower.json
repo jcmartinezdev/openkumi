@@ -2,14 +2,64 @@
   "name": "Typefully",
   "categories": ["Creative", "Marketing"],
   "tagline": "Draft posts and threads for X, LinkedIn, Threads, Bluesky and Mastodon.",
-  "summary": "Write, edit and organise drafts in the user's Typefully, for X, LinkedIn, Threads, Bluesky and Mastodon, and see what is queued or published. Nothing is scheduled or published without the user's approval.",
+  "summary": "Write, edit and organise drafts in the user's Typefully, for X, LinkedIn, Threads, Bluesky, Mastodon and Substack Notes, and see what is queued or published. New posts stay drafts, take the next free slot of the queue, or go out at once, as the user sets; scheduling and publishing as far as the user allows it.",
   "can": [
     "Write drafts and threads, and edit or tag them",
     "See your queue, your published posts and your connected accounts",
-    "Schedule or publish a post, only after you approve it"
+    "Schedule or publish posts, as far as you allow it"
   ],
   "mcp": {
-    "url": "https://mcp.typefully.com/mcp"
+    "url": "https://mcp.typefully.com/mcp",
+    "reads": [
+      "get_me", "list_social_sets", "get_social_set_details", "list_drafts", "get_draft", "get_queue", "get_queue_schedule",
+      "list_tags", "list_comments", "get_media_status", "list_engagements", "get_engagement_parent",
+      "linkedin_resolve_linkedin_organization_from_url"
+    ]
   },
-  "site": "https://typefully.com/"
+  "posts": "typefully",
+  "site": "https://typefully.com/",
+  "actions": [
+    {
+      "id": "write",
+      "name": "Write and change drafts",
+      "about": "New drafts, and changes to drafts, with their tags, pictures and notes.",
+      "default": "own",
+      "tools": ["create_draft", "edit_draft", "create_tag", "create_media_upload", "update_media"]
+    },
+    {
+      "id": "schedule",
+      "name": "Schedule posts",
+      "about": "Puts a post in your queue or at a time, changes one that is scheduled, or takes it off. It goes out then without asking again.",
+      "default": "ask",
+      "tools": ["create_engagement", "update_engagement", "engagements_detach_engagement"]
+    },
+    {
+      "id": "publish",
+      "name": "Publish right away",
+      "about": "Posts it now. What went out stays out.",
+      "default": "ask",
+      "tools": []
+    },
+    {
+      "id": "delete",
+      "name": "Delete drafts",
+      "about": "Scheduled posts too. A post that went out stays out.",
+      "default": "ask",
+      "tools": ["delete_draft"]
+    },
+    {
+      "id": "comment",
+      "name": "Comment on drafts",
+      "about": "Comments your team sees, and resolving them.",
+      "default": "own",
+      "tools": ["create_comment", "comments_add_comment_to_thread", "update_comment", "delete_comment", "delete_thread", "comments_resolve_thread"]
+    },
+    {
+      "id": "times",
+      "name": "Change your posting times",
+      "about": "The times your queue posts at, for everything in it.",
+      "default": "ask",
+      "tools": ["queue_put_queue_schedule"]
+    }
+  ]
 }

@@ -25,7 +25,8 @@ import * as uploads from './google/uploads.ts'
 import * as youtube from './google/youtube.ts'
 import type { ServiceTool } from './mcp.ts'
 import { track } from './telemetry.ts'
-import { actionsOf, builtinOf, enabledSuperpowers, forgetSettings, powerSettings, savePowerSettings, superpowerName } from './superpowers.ts'
+import { actionsOf, builtinOf, enabledSuperpowers, forgetSettings, postsOf, powerSettings, savePowerSettings, superpowerName } from './superpowers.ts'
+import * as typefully from './typefully.ts'
 
 function needBuiltin(id: string) {
   const b = builtinOf(id)
@@ -474,7 +475,12 @@ export function changeSettings(botId: string, id: string, patch: Record<string, 
   }
   const b = builtinOf(id)
   const rest = Object.fromEntries(Object.entries(patch).filter(([key]) => key !== 'actions'))
-  if (Object.keys(rest).length) {
+  if (postsOf(id)) {
+    // Where new posts go is all a service that publishes posts has besides its actions, and the two are kept in step.
+    const { newPosts, ...other } = rest
+    if (Object.keys(other).length) throw new Error(`${superpowerName(id)} has only its actions and where new posts go to set.`)
+    Object.assign(next, typefully.settle(next, newPosts))
+  } else if (Object.keys(rest).length) {
     // The sites a Search Console account has are what Google says they are: there is nothing to choose.
     if (!b || b.kind === 'search-console') throw new Error(`${superpowerName(id)} has only its actions to set.`)
     const botName = getBot(botId)?.name ?? 'The bot'

@@ -1652,6 +1652,74 @@ test('YouTube: one sign-in picks the channel, a card shows the video to play and
   }
 })
 
+test('Typefully: its page sets where new posts go, said as scheduling is set, and a post bound for the queue waits on a card that can keep it as a draft', async () => {
+  fs.mkdirSync(`${tmp}/app`, { recursive: true })
+  fs.writeFileSync(`${tmp}/app/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local' }))
+  // Typefully as it ships, at a stand-in for its service that keeps what it was asked.
+  const calls = `${tmp}/typefully-calls.jsonl`
+  const file = `${tmp}/superpowers/typefully/superpower.json`
+  const shipped = fs.readFileSync(file, 'utf8')
+  const manifest = JSON.parse(shipped)
+  fs.writeFileSync(file, JSON.stringify({ ...manifest, mcp: { command: process.execPath, args: [path.resolve(import.meta.dirname, '../../server/test/fixtures/mcp-typefully.mjs'), calls], reads: manifest.mcp.reads } }))
+  let bot
+  try {
+    const win = await launch()
+    const shot = (name) => process.env.OPENKUMI_TEST_SHOTS && win.screenshot({ path: path.join(process.env.OPENKUMI_TEST_SHOTS, `${name}.png`), fullPage: true })
+    await showsBot(win, 'Kumi')
+    bot = (await ask(LOCAL_PORT, 'local-home', 'GET', '/api/state')).bots.find((b) => b.name === 'Kumi')
+    const settingsNow = async () => (await ask(LOCAL_PORT, 'local-home', 'GET', `/api/bots/${bot.id}/superpowers/typefully/settings`)).settings
+    await ask(LOCAL_PORT, 'local-home', 'PUT', `/api/bots/${bot.id}/superpowers/typefully`, { on: true })
+
+    // Its page: where new posts go, above what the bot may do; drafts to start with.
+    await win.evaluate((id) => (location.hash = `/settings/bots/${id}/superpowers/typefully`), bot.id)
+    await win.locator('.set-section h2', { hasText: 'New posts' }).waitFor()
+    assert.deepEqual((await win.locator('.set-section h2').allInnerTexts()).slice(0, 2), ['New posts', 'What Kumi may do'])
+    const choices = win.getByRole('radiogroup', { name: 'New posts' })
+    const picked = () => choices.locator('.power-choice.on')
+    assert.deepEqual((await choices.locator('.power-choice strong').allInnerTexts()).map((name) => name.replace(/\s*Default$/, '')), ['Drafts', 'Your queue', 'Published right away'])
+    assert.match(await picked().innerText(), /^Drafts/)
+    const row = (name) => win.locator('.set-row', { has: win.locator('h3', { hasText: name }) })
+    // The queue, with scheduling asked about: each post comes on a card first, and it says so.
+    await choices.getByRole('radio', { name: /^Your queue/ }).click()
+    await until(async () => (await settingsNow()).newPosts === 'queue')
+    await picked().locator('.power-choice-about', { hasText: 'Kumi shows you each post on a card first. Once you say yes, it takes the next free slot in your Typefully queue.' }).waitFor()
+    // Scheduling on its own, it goes straight there.
+    await row('Schedule posts').getByRole('button', { name: 'On its own' }).click()
+    await picked().locator('.power-choice-about', { hasText: 'Each post takes the next free slot in your Typefully queue, and goes out then.' }).waitFor()
+    await shot('typefully-1-settings')
+    // Never sends new posts back to drafts, and picking the queue again has scheduling asked about.
+    await row('Schedule posts').getByRole('button', { name: 'Never' }).click()
+    await picked().locator('strong', { hasText: 'Drafts' }).waitFor()
+    await choices.getByRole('radio', { name: /^Your queue/ }).click()
+    await row('Schedule posts').locator('.segmented button.active', { hasText: 'Ask me first' }).waitFor()
+
+    // In the conversation: a post with no time waits on a card with its words on each platform, and is kept as a draft from there.
+    await win.evaluate(() => (location.hash = '/'))
+    const composer = win.locator('.composer textarea')
+    await composer.waitFor()
+    const platforms = { x: { enabled: true, posts: [{ text: 'We shipped settings for new posts.' }, { text: 'Drafts, your queue, or out at once.' }] }, linkedin: { enabled: true, posts: [{ text: 'New in OpenKumi: you choose where your bot’s posts go.' }] } }
+    await composer.fill(`!tool mcp__typefully__create_draft ${JSON.stringify({ social_set_id: 1, requestBody: { platforms } })}`)
+    await composer.press('Enter')
+    const card = win.locator('.questions.approval')
+    await card.locator('.question-text', { hasText: 'Schedule this post?' }).waitFor()
+    assert.match(await card.locator('.approval-who').innerText(), /Kumi needs you · Typefully/)
+    assert.match(await card.locator('.action-fields').innerText(), /When\s+The next free slot in your queue\s+X\s+1\/2\s+We shipped settings for new posts\.\s+2\/2\s+Drafts, your queue, or out at once\.\s+LinkedIn\s+New in OpenKumi/)
+    assert.deepEqual(await card.locator('.questions-foot:not([hidden]) button').allInnerTexts(), ['Not now', 'Save as draft', 'Schedule it'])
+    await shot('typefully-2-card')
+    await card.getByRole('button', { name: 'Save as draft' }).click()
+    const kept = win.locator('.action-card.drafted', { hasText: 'Typefully' })
+    await kept.locator('.action-outcome', { hasText: 'Kept as draft' }).waitFor()
+    await kept.locator('.action-foot', { hasText: 'In your drafts in Typefully.' }).waitFor()
+    const asked = fs.readFileSync(calls, 'utf8').trim().split('\n').map((line) => JSON.parse(line))
+    assert.deepEqual([asked.length, asked[0].name, asked[0].args.requestBody.publish_at], [1, 'create_draft', undefined])
+    await shot('typefully-3-kept')
+  } finally {
+    if (bot) await ask(LOCAL_PORT, 'local-home', 'PUT', `/api/bots/${bot.id}/superpowers/typefully`, { on: false }).catch(() => {})
+    await app?.close().catch(() => {})
+    fs.writeFileSync(file, shipped)
+  }
+})
+
 test('Google Search Console: the same one button signs a bot in, it shows the sites the account has, and Google asks nothing about reading', async () => {
   fs.mkdirSync(`${tmp}/app`, { recursive: true })
   fs.writeFileSync(`${tmp}/app/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local' }))

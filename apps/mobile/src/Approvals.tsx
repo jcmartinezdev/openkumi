@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, type TextInputInsta
 import { useRouter } from 'expo-router'
 import type { AnswerSaid, ApprovalAnswer, ApprovalCard, Bot, Thread, VideoPrivacy } from '@openkumi/shared'
 import { MAIL_LINES, calendarColour, dayTile, detailKind, eventShown, hueOf, initials, outcomeWord, person, shortWhen, yesLabel } from '@openkumi/client/actionCards'
-import { answerApproval, answered, openApprovals, usePowerIcon } from '@openkumi/client/approvals'
+import { answerApproval, answered, draftedLine, openApprovals, usePowerIcon } from '@openkumi/client/approvals'
 import { Glyph, SuperpowerIcon } from './icons'
 import { Sheet } from './PageView'
 import { useTextScale } from './prefs'
@@ -491,7 +491,7 @@ export function Approvals({ bot, thread, connected, keyboard, onError }: { bot: 
       )}
       <View style={[styles.foot, asks ? { display: 'none' } : null]}>
         <CardButton label={card.kind === 'mail' ? 'Don’t send' : 'Not now'} kind="quiet" ready={ready} theme={theme} onPress={() => answer('decline')} />
-        {card.kind === 'mail' && <CardButton label="Save as draft" kind="plain" ready={ready} theme={theme} onPress={() => answer('draft')} />}
+        {(card.kind === 'mail' || approval.orDraft) && <CardButton label="Save as draft" kind="plain" ready={ready} theme={theme} onPress={() => answer('draft')} />}
         {!!video?.path && <CardButton label="Edit" kind="plain" ready={ready} theme={theme} onPress={editVideo} />}
         {/* Upload, or Schedule once it goes public later. */}
         <CardButton label={yesLabel(shownVideo ? { ...card, video: shownVideo } : card)} kind="main" ready={ready} theme={theme} onPress={() => answer('allow')} />
@@ -544,7 +544,7 @@ export function Answered({ said, at, botId, theme, scale }: { said: AnswerSaid; 
   }[said.answer]
   const foot =
     said.answer === 'failed' ? { text: said.outcome || 'It could not be done.', color: theme.err, backgroundColor: theme.errTint }
-    : said.answer === 'drafted' ? { text: `In your Drafts in ${said.powerName}, for you to send.`, color: theme.faint }
+    : said.answer === 'drafted' ? { text: draftedLine(said), color: theme.faint }
     : said.edited ? { text: 'You changed it before it went.', color: theme.faint }
     : null
 

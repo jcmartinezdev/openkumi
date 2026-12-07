@@ -15,7 +15,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type { Allowance, PasswordSignIn, PowerSettings, Superpower, SuperpowerAction } from '@openkumi/shared'
+import type { Allowance, NewPosts, PasswordSignIn, PowerSettings, Superpower, SuperpowerAction } from '@openkumi/shared'
 import * as accounts from './accounts.ts'
 import { announce } from './bots.ts'
 import * as google from './google/account.ts'
@@ -168,6 +168,13 @@ interface Manifest {
    * with their Google Account for `scopes`.
    */
   builtin?: { kind: 'calendar'; url: string } | { kind: 'mail'; servers: 'icloud' | 'find' } | { kind: 'calendar' | 'mail' | 'search-console' | 'youtube'; google: string; scopes: string[] }
+  /**
+   * Its service publishes posts, and OpenKumi knows how its tools say when a post goes out (the
+   * service, by name: typefully.ts for Typefully). A post the bot writes without a time then goes
+   * where the owner set (PowerSettings.newPosts), and each call of its draft tools is the actions it
+   * really is: writing, scheduling or publishing, whatever tool it goes through.
+   */
+  posts?: 'typefully'
 }
 
 /** The superpowers that ship with OpenKumi. Tests bring a set of their own. */
@@ -354,6 +361,11 @@ export function actionsOf(id: string): (SuperpowerAction & { tools: string[] })[
   )
 }
 
+/** The service whose posts a superpower publishes, for one that does (see Manifest.posts). */
+export function postsOf(id: string): 'typefully' | null {
+  return manifest(id)?.posts === 'typefully' && serviceOf(id) ? 'typefully' : null
+}
+
 /** How a superpower is activated with an app-specific password, when it is. */
 export function passwordOf(id: string): PasswordSignIn | null {
   const p = manifest(id)?.password
@@ -502,6 +514,7 @@ export function listSuperpowers(): Superpower[] {
       actions: actionsOf(id).map(({ tools, ...action }) => action),
       password: passwordOf(id),
       builtin: builtinOf(id)?.kind ?? null,
+      posts: !!postsOf(id),
       signInWith: worksInGoogle(id) ? { name: 'Google', ready: !!google.client(), manage: google.MANAGE } : null,
     }
   }).sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
@@ -542,12 +555,20 @@ export function signedIn(botId: string, id: string) {
 
 const SAID: Record<Allowance, string> = { own: 'on your own', ask: 'only once the user says yes (the call shows them a card and waits for them)', never: 'never' }
 
-/** What a bot is told of how its owner lets it use a superpower: each action, and whether it may. */
+/** Where a post the bot writes without a time goes, as the bot is told it. */
+const NEW_POSTS: Record<NewPosts, string> = {
+  drafts: 'it stays a draft',
+  queue: 'OpenKumi puts it in the next free slot of the queue',
+  now: 'OpenKumi publishes it at once',
+}
+
+/** What a bot is told of how its owner lets it use a superpower: each action, and whether it may, and where its new posts go. */
 function allowancesFor(botId: string, id: string): string {
   const actions = actionsOf(id)
   if (!actions.length) return ''
-  const { actions: chosen } = powerSettings(botId, id)
-  return `What the user lets you do: ${actions.map((a) => `${a.name}: ${SAID[chosen[a.id]]}`).join('; ')}.`
+  const { actions: chosen, newPosts } = powerSettings(botId, id)
+  const posts = postsOf(id) ? ` A post you write with no time given: ${NEW_POSTS[newPosts ?? 'drafts']}.` : ''
+  return `What the user lets you do: ${actions.map((a) => `${a.name}: ${SAID[chosen[a.id]]}`).join('; ')}.${posts}`
 }
 
 /** What a bot is told about its superpowers: a line each, with where its instructions are and anything that is wrong. */

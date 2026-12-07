@@ -246,6 +246,11 @@ export interface Superpower {
    */
   builtin?: 'calendar' | 'mail' | 'search-console' | 'youtube' | null
   /**
+   * It publishes posts (Typefully), and OpenKumi sends each new post the bot writes where the owner
+   * set (PowerSettings.newPosts). Missing from older servers.
+   */
+  posts?: boolean
+  /**
    * It is activated by signing in with an account at the service's maker ("Google"), in the browser
    * of the computer the owner is at, which comes back to the OpenKumi app there. `ready` is false in
    * a build of OpenKumi that was not given what that sign-in needs; `manage` is where the owner takes
@@ -364,8 +369,12 @@ export interface FolderChoice {
 
 /**
  * How a bot may use one of its superpowers, as its owner set it. `actions` is for every superpower
- * that has any; the rest is for the superpowers OpenKumi speaks to itself (Superpower.builtin).
+ * that has any; the rest is for the superpowers OpenKumi speaks to itself (Superpower.builtin), and
+ * `newPosts` for one that publishes posts (Superpower.posts).
  */
+/** Where a post the bot writes goes when it gives no time: a draft, the next free slot of the queue, or out at once. */
+export type NewPosts = 'drafts' | 'queue' | 'now'
+
 export interface PowerSettings {
   /** Each action's choice, by its id. One that is missing has its default. */
   actions: Record<string, Allowance>
@@ -375,6 +384,12 @@ export interface PowerSettings {
   newEventsTo?: string
   /** A calendar: the bot sees only when the owner is busy, nothing about what. */
   busyOnly?: boolean
+  /**
+   * Posts: where a post the bot writes goes when it gives no time: left as a draft (the default), put
+   * in the next free slot of the queue, or published at once. Scheduling and publishing are still
+   * the owner's actions, asked about or not as they set them.
+   */
+  newPosts?: NewPosts
   /** Mail: what happens to a mail the bot writes: left as a draft, sent once the owner says yes, or sent by the bot. */
   sending?: 'drafts' | 'ask' | 'own'
   /** Mail: who the bot may write to without asking, when it sends on its own. The owner's own addresses always count. */
@@ -516,6 +531,11 @@ export interface Approval {
   asks?: ServiceQuestion
   /** What the server answers the service with, for a question of the service's. Of no use to an app. */
   reply?: string
+  /**
+   * It can be kept as a draft instead of done: a post that would be scheduled or published. A
+   * mail's card always can. Missing from older servers.
+   */
+  orDraft?: true
 }
 
 /** What the owner is shown of what a bot wants to do, by what it is. */

@@ -51,7 +51,7 @@ export interface Plan {
   card(): Promise<Omit<ApprovalCard, 'why'>> | Omit<ApprovalCard, 'why'>
   /** Does it, and gives what the bot is told. `approved` when the owner said yes to it. */
   run(how: { approved: boolean }): Promise<string> | string
-  /** A mail kept as a draft instead of sent, when the owner chooses that. */
+  /** A mail kept as a draft instead of sent, or a post instead of scheduled or published, when the owner chooses that. */
   draft?(): Promise<string>
   /** Puts in what the owner changed before saying yes: a mail's subject and text, or a video's title, description, who can see it and when it goes public (null: at once). */
   edited?(edit: OwnerEdit): Record<string, unknown>
@@ -167,6 +167,8 @@ async function carryOut(tool: PlannedTool, args: Record<string, any>, ctx: ToolC
     what: plan.what,
     key: fingerprint(plan.key, card),
     ...(plan.account ? { account: plan.account } : {}),
+    // What can be kept as a draft instead says so, for the apps to offer: a mail's card always does.
+    ...(plan.draft && card.kind !== 'mail' ? { orDraft: true as const } : {}),
     card: { ...card, why: plan.why ?? whyOf(tool.power, plan.actions.filter((id) => allowanceOf(ctx.bot.id, tool.power, id) === 'ask'), ctx.bot.name) } as ApprovalCard,
   })
   const where =
@@ -301,7 +303,7 @@ const CHANGED_TEXT = 8000
  * card, when they changed it: what went, or was kept, is then theirs, and the bot is told it word
  * for word, so it knows what was said and sees how they wanted it put.
  */
-function told(answer: ApprovalAnswer, what: string, outcome: string, changed?: ApprovalCard): string {
+function told(answer: ApprovalAnswer, what: string, outcome: string, changed?: ApprovalCard, mail = true): string {
   const video = changed?.kind === 'call' ? changed.video : undefined
   const theirs =
     changed?.kind === 'mail'
@@ -310,7 +312,7 @@ function told(answer: ApprovalAnswer, what: string, outcome: string, changed?: A
         ? `\n[The user changed the video on its card before answering. This is how they left it, not as you gave it:\nTitle: ${video.title}\nWho can see it: ${video.publishAt ? `private until ${new Date(video.publishAt).toISOString()}, then public` : video.privacy}\nDescription:\n${video.description.length > CHANGED_TEXT ? `${video.description.slice(0, CHANGED_TEXT)}…` : video.description}]`
         : ''
   if (answer === 'declined') return `[The user said no to what you asked to do: ${what}. Nothing was done. Do not do it another way.]`
-  if (answer === 'drafted') return `[The user did not have the mail sent: ${what}. ${outcome}]${theirs}`
+  if (answer === 'drafted') return mail ? `[The user did not have the mail sent: ${what}. ${outcome}]${theirs}` : `[The user kept it as a draft instead: ${what}. ${outcome}]`
   if (answer === 'failed') return `[The user said yes to what you asked to do: ${what}. But it could not be done: ${outcome}]${theirs}`
   return `[The user said yes to what you asked to do: ${what}. It was done: ${outcome}]${theirs}`
 }
@@ -428,7 +430,7 @@ export async function answer(threadId: string, id: string, given: { answer?: unk
         // Nor is it done for a superpower switched off meanwhile, its account on its way out.
         if (!enabledSuperpowers(bot.id).includes(approval.power)) throw new Error(`${approval.powerName} was switched off for ${bot.name} meanwhile.`)
         if (choice === 'draft') {
-          if (!plan.draft) throw new Error('Only a mail can be kept as a draft.')
+          if (!plan.draft) throw new Error('This cannot be kept as a draft.')
           outcome = await plan.draft()
           answer = 'drafted'
         } else {
@@ -445,7 +447,7 @@ export async function answer(threadId: string, id: string, given: { answer?: unk
   track('approval answered', { superpower: approval.power, answer })
   agent.postMessage(
     agent.conversation(bot.id).id,
-    { source: 'user', text: told(answer, what, outcome, edited ? card : undefined), approval: { ...said(approval, answer, what, outcome, card, started), ...(edited ? { edited: true as const } : {}) } },
+    { source: 'user', text: told(answer, what, outcome, edited ? card : undefined, approval.card.kind === 'mail'), approval: { ...said(approval, answer, what, outcome, card, started), ...(edited ? { edited: true as const } : {}) } },
     { always: true },
   )
   return { answer, outcome }

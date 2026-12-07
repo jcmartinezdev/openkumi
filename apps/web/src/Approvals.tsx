@@ -1,7 +1,7 @@
 import { type CSSProperties, type Ref, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { AnswerSaid, ApprovalAnswer, ApprovalCard, Bot, ServiceQuestion, Thread } from '@openkumi/shared'
 import { calendarColour, dayTile, detailKind, eventShown, hueOf, initials, outcomeWord, person, shortWhen, yesLabel } from '@openkumi/client/actionCards'
-import { answerApproval, answered, openApprovals, usePowerIcon } from '@openkumi/client/approvals'
+import { answerApproval, answered, draftedLine, openApprovals, usePowerIcon } from '@openkumi/client/approvals'
 import { Icon } from './Icon'
 import { Markdown } from './Markdown'
 import { type VideoEdit, VideoView, changedFrom, editOf } from './Videos'
@@ -253,7 +253,7 @@ function ActionView({ card, answer, edit, botId, video }: { card: ApprovalCard; 
 /**
  * What a bot waits for its owner's yes to, over the composer, one at a time: the app and who asks,
  * the question, what it would do drawn as itself, why it asks, and the buttons that answer. A mail
- * can be changed before it goes, or kept as a draft instead.
+ * can be changed before it goes, or kept as a draft instead, and so can a post that would go out.
  */
 export function Approvals({ bot, thread, connected, setError }: { bot: Bot; thread: Thread; connected: boolean; setError: (message: string) => void }) {
   const waiting = openApprovals(thread)
@@ -348,12 +348,8 @@ export function Approvals({ bot, thread, connected, setError }: { bot: Bot; thre
           <button className="ghost" disabled={busy || !connected} onClick={() => answer('decline')}>
             {card.kind === 'mail' ? 'Don’t send' : 'Not now'}
           </button>
-          {card.kind === 'mail' && (
-            <>
-              <button disabled={busy || !connected} onClick={() => answer('draft')}>Save as draft</button>
-              {!editing && <button disabled={busy || !connected} onClick={edit}>Edit</button>}
-            </>
-          )}
+          {(card.kind === 'mail' || approval.orDraft) && <button disabled={busy || !connected} onClick={() => answer('draft')}>Save as draft</button>}
+          {card.kind === 'mail' && !editing && <button disabled={busy || !connected} onClick={edit}>Edit</button>}
           {shownVideo?.path && !video?.open && (
             <button disabled={busy || !connected} onClick={() => setVideo({ ...(video ?? editOf(shownVideo, true)), open: true })}>Edit</button>
           )}
@@ -397,7 +393,7 @@ export function Answered({ id, at, said, botId }: { id: number; at: number; said
     said.answer === 'failed' ? (
       <div className="action-foot failed"><Icon name="info" size={13} /> {said.outcome || 'It could not be done.'}</div>
     ) : said.answer === 'drafted' ? (
-      <div className="action-foot">In your Drafts in {said.powerName}, for you to send.</div>
+      <div className="action-foot">{draftedLine(said)}</div>
     ) : said.edited ? (
       <div className="action-foot"><Icon name="compose" size={12} /> You changed it before it went.</div>
     ) : null
