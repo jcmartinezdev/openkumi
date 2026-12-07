@@ -367,14 +367,14 @@ export interface FolderChoice {
   reads: boolean
 }
 
+/** Where a post the bot writes goes when it gives no time: a draft, the next free slot of the queue, or out at once. */
+export type NewPosts = 'drafts' | 'queue' | 'now'
+
 /**
  * How a bot may use one of its superpowers, as its owner set it. `actions` is for every superpower
  * that has any; the rest is for the superpowers OpenKumi speaks to itself (Superpower.builtin), and
  * `newPosts` for one that publishes posts (Superpower.posts).
  */
-/** Where a post the bot writes goes when it gives no time: a draft, the next free slot of the queue, or out at once. */
-export type NewPosts = 'drafts' | 'queue' | 'now'
-
 export interface PowerSettings {
   /** Each action's choice, by its id. One that is missing has its default. */
   actions: Record<string, Allowance>

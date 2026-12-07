@@ -308,16 +308,25 @@ test('Typefully: a new post goes where the owner set, and scheduling or publishi
 
   // Out at once: asked about, and only with the owner's yes does Typefully get its confirm_publish, whatever the bot gave.
   await setSettings('typefully', { newPosts: 'now' })
-  await tool('mcp__typefully__create_draft', post('Launch day', { confirm_publish: true }))
+  // The card shows the whole post as it would go out, with what goes with it.
+  const launch = post('Launch day', { confirm_publish: true })
+  launch.requestBody.platforms.x.posts.push({ text: 'Try it', media_ids: ['m1', 'm2'], quote_post_url: 'https://x.com/openkumi/status/1' })
+  launch.requestBody.platforms.x.settings = { reply_to_url: 'https://x.com/someone/status/2' }
+  await tool('mcp__typefully__create_draft', launch)
   card = await waitingCard()
   assert.equal(card.card.question, 'Publish this post now?')
-  assert.deepEqual(card.card.lines[0], { label: 'When', value: 'Now' })
+  assert.deepEqual(card.card.lines, [
+    { label: 'When', value: 'Now' },
+    { label: 'X', value: '1/2  Launch day\n\n2/2  Try it\n[2 attachments]\n[quotes https://x.com/openkumi/status/1]\n[in reply to https://x.com/someone/status/2]' },
+    { label: 'Bluesky', value: 'Launch day' },
+  ])
   said = await answer(card, 'allow')
   assert.deepEqual([lastAsked().args.requestBody.publish_at, lastAsked().args.requestBody.confirm_publish], ['now', true])
-  assert.match(said.told.text, /published it at once, as the user set for new posts.*"status":"published"/s)
+  // Typefully publishes in the background, and the bot is told it was started, not that it is out.
+  assert.match(said.told.text, /had Typefully publish it at once, which it does in the background, as the user set for new posts.*"publish_state":"in_progress"/s)
   await tool('mcp__typefully__create_draft', post('Not this one'))
   assert.equal((await answer(await waitingCard(), 'decline')).answer, 'declined')
-  assert.equal(lastAsked().args.requestBody.platforms.x.posts[0].text, 'Launch day')
+  assert.equal(lastAsked().args.requestBody.platforms.x.posts[1].text, 'Try it')
 
   // The two settings never contradict each other: publishing set to never sends new posts back to drafts, and picking "now" again asks.
   assert.equal((await setSettings('typefully', { actions: { publish: 'never' } })).settings.newPosts, 'drafts')
@@ -347,6 +356,21 @@ test('Typefully: a new post goes where the owner set, and scheduling or publishi
   said = await answer(card, 'allow')
   assert.equal(said.answer, 'failed')
   assert.match(said.outcome, /not the same any more/)
+  // Published early, a scheduled post is scheduling too: publishing on its own is not enough.
+  await setSettings('typefully', { actions: { publish: 'own' } })
+  assert.match(await tool('mcp__typefully__edit_draft', { social_set_id: 1, draft_id: scheduled.id, requestBody: { publish_at: 'now' } }), /^Nothing was done yet/)
+  card = await waitingCard()
+  assert.match(card.card.why, /set schedule posts to “Ask me first”/)
+  await answer(card, 'decline')
+  await setSettings('typefully', { actions: { publish: 'ask' } })
+  // Words changed in a way that resolves comments is commenting too.
+  await setSettings('typefully', { actions: { comment: 'never' } })
+  assert.match(await tool('mcp__typefully__edit_draft', { ...change(plain, 'Again'), requestBody: { ...change(plain, 'Again').requestBody, force_overwrite_comments: true } }), /does not let you .*comment on drafts/)
+  await setSettings('typefully', { actions: { comment: 'own' } })
+  // Writing set to never, the bot cannot make posts at all, and does not get the tool.
+  await setSettings('typefully', { actions: { write: 'never' } })
+  assert.doesNotMatch(await told('!tools'), /mcp__typefully__create_draft/)
+  await setSettings('typefully', { actions: { write: 'own' } })
   // Publishing a draft that is there is publishing alone.
   await tool('mcp__typefully__edit_draft', { social_set_id: 1, draft_id: plain.id, requestBody: { publish_at: 'now' } })
   card = await waitingCard()

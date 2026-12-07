@@ -737,7 +737,9 @@ function withSettings(botId: string, id: string, tools: ServiceTool[]): ServiceT
       }
     : null
   return tools.flatMap((tool): ServiceTool[] => {
-    let planned = (!tool.plan && posts && draftTool(tool, posts)) || tool
+    const own = !tool.plan && posts ? draftTool(tool, posts) : undefined
+    if (own === null) return []
+    let planned = own ?? tool
     if (!planned.plan) {
       const action = actions.find((a) => a.tools.includes(tool.own))
       if (!action && (tool.readOnly || !actions.length)) return [tool]

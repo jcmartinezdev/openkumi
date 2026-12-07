@@ -21,8 +21,9 @@ that itself, so:
 - A planned post (`plan_at`) sits on the calendar and never goes out until the user confirms it in
   Typefully: use it when they want a date kept free but not committed.
 
-Then say where it went: a draft waiting in Typefully, the time it goes out, or that it went out,
-with its link when there is one.
+Then say where it went: a draft waiting in Typefully, or the time it goes out, with its link when
+there is one. Typefully publishes a post that goes out now in the background (`publish_state`
+"in_progress"): read the draft again before you say it is out, and give its published links.
 
 ## Rules
 

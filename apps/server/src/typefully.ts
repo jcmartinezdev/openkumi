@@ -19,13 +19,13 @@ const NEW_POSTS = new Set<string>(['drafts', 'queue', 'now'])
 /** What sending new posts somewhere other than drafts needs the owner to allow. */
 const NEEDS = { queue: 'schedule', now: 'publish' } as const
 const NEXT = 'next-free-slot'
-/** What changes a draft's words or how it is kept, as opposed to when it goes out. */
-const CONTENT = ['platforms', 'draft_title', 'tags', 'scratchpad_text', 'share'] as const
+/** What says when a post goes out. Anything else a change gives changes the post itself. */
+const TIMING = new Set(['publish_at', 'plan_at', 'confirm_publish'])
 /** A draft in one of these goes out, or went out, by itself: changing it changes what is posted. */
 const LIVE = new Set(['scheduled', 'publishing', 'published'])
 const PLATFORMS: Record<string, string> = { x: 'X', linkedin: 'LinkedIn', threads: 'Threads', bluesky: 'Bluesky', mastodon: 'Mastodon', substack: 'Substack', x_article: 'X article' }
-/** As much of one platform's text as a card shows. */
-const SHOWN = 3000
+/** As much of one platform's post as a card shows; past it, the card says how much more there is. */
+const SHOWN = 10_000
 
 const isObject = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v)
 
@@ -65,17 +65,32 @@ function timeOf(at: string): string {
 }
 const whenOf = (at: string) => (at === 'now' ? 'Now' : at === NEXT ? 'The next free slot in your queue' : timeOf(at))
 
-/** The words of a post on each platform it is on, those that say the same thing together: "X, Bluesky" and the text once. */
+/** A link a post is about, when it has one. */
+const linked = (what: string, url: unknown) => (typeof url === 'string' && url ? [`[${what} ${url}]`] : [])
+
+/** One part of a post as it goes out: its words, and what goes with them (pictures or files, a post it quotes or reshares). */
+function partOf(post: any): string {
+  const files = Array.isArray(post?.media_ids) ? post.media_ids.length : 0
+  return [String(post?.text ?? ''), ...(files ? [`[${files} ${files === 1 ? 'attachment' : 'attachments'}]`] : []), ...linked('quotes', post?.quote_post_url), ...linked('reshares', post?.linkedin_reshare_target)].filter(Boolean).join('\n')
+}
+
+/**
+ * A post on each platform it is on, as it would go out: every part of a thread, what goes with
+ * each, and what the platform's settings add (the post it replies to, a first comment). Platforms
+ * where it says the same thing go together: "X, Bluesky" and the post once.
+ */
 function wordsOf(platforms: Record<string, any>): { label: string; value: string }[] {
   const texts = new Map<string, string[]>()
   for (const [id, platform] of Object.entries(platforms)) {
     if (!isObject(platform) || platform.enabled === false) continue
-    const posts: string[] = id === 'x_article' ? [String(platform.content_markdown ?? '')] : Array.isArray(platform.posts) ? platform.posts.map((p: any) => String(p?.text ?? '')) : []
-    if (!posts.length) continue
-    const text = posts.length > 1 ? posts.map((p, i) => `${i + 1}/${posts.length}  ${p}`).join('\n\n') : posts[0]
+    const parts: string[] = id === 'x_article' ? [String(platform.content_markdown ?? ''), ...(platform.cover_media_id ? ['[a cover picture]'] : [])].filter(Boolean) : Array.isArray(platform.posts) ? platform.posts.map(partOf) : []
+    if (!parts.length) continue
+    const settings = isObject(platform.settings) ? platform.settings : {}
+    const extra = [...linked('in reply to', settings.reply_to_url), ...(settings.community_id ? [`[in the X community ${settings.community_id}]`] : []), ...(typeof settings.first_comment === 'string' && settings.first_comment ? [`[first comment: ${settings.first_comment}]`] : [])]
+    const text = [parts.length > 1 && id !== 'x_article' ? parts.map((p, i) => `${i + 1}/${parts.length}  ${p}`).join('\n\n') : parts.join('\n'), ...extra].join('\n')
     texts.set(text, [...(texts.get(text) ?? []), PLATFORMS[id] ?? id])
   }
-  return [...texts].map(([text, names]) => ({ label: names.join(', '), value: text.length > SHOWN ? `${text.slice(0, SHOWN - 1)}…` : text }))
+  return [...texts].map(([text, names]) => ({ label: names.join(', '), value: text.length > SHOWN ? `${text.slice(0, SHOWN)}… [${text.length - SHOWN} more characters]` : text }))
 }
 
 /** The platforms a post is on, in a few words ("X and LinkedIn"). */
@@ -108,10 +123,12 @@ export interface DraftHelp {
 /**
  * One of Typefully's tools as the bot gets it, for the two that make or change a post, which say
  * themselves which actions each call is. Undefined for any other: the superpower's manifest says
- * which action each of those is.
+ * which action each of those is. Null for making posts while the owner lets the bot write none:
+ * like any tool whose action is never, the bot does not get it.
  */
-export function draftTool(tool: ServiceTool, help: DraftHelp): ServiceTool | undefined {
+export function draftTool(tool: ServiceTool, help: DraftHelp): ServiceTool | null | undefined {
   if (tool.own === 'create_draft') {
+    if (allowanceOf(help.botId, help.power, 'write') === 'never') return null
     const props = isObject(tool.parameters.properties) ? tool.parameters.properties : {}
     return {
       ...tool,
@@ -176,13 +193,12 @@ async function newPost(tool: ServiceTool, help: DraftHelp, args: Record<string, 
     }),
     run: async () => {
       const { text } = await callOf(tool, help, final, signal)
-      return placed ? `[OpenKumi ${placed === 'queue' ? 'put it in the next free slot of the queue' : 'published it at once'}, as the user set for new posts.]\n${text}` : text
+      return placed ? `[OpenKumi ${placed === 'queue' ? 'put it in the next free slot of the queue' : 'had Typefully publish it at once, which it does in the background'}, as the user set for new posts.]\n${text}` : text
     },
     // Scheduled or published only once the owner says yes, it can be kept as a draft instead.
     ...(goes
       ? {
           draft: async () => {
-            if (allowanceOf(help.botId, help.power, 'write') === 'never') throw new Error('You no longer let it write drafts in Typefully.')
             const { publish_at, confirm_publish, ...rest } = final.requestBody
             const { result } = await callOf(tool, help, { ...final, requestBody: rest }, signal)
             const made = dataOf(result)
@@ -210,14 +226,17 @@ async function changedPost(tool: ServiceTool, help: DraftHelp, args: Record<stri
   const live = LIVE.has(status) || status === 'unknown'
   const scheduled = typeof draft?.scheduled_date === 'string' ? draft.scheduled_date : null
   const at: unknown = body.publish_at
-  const content = CONTENT.some((k) => body[k] !== undefined)
+  const content = Object.keys(body).some((k) => !TIMING.has(k) && body[k] !== undefined)
+  // Changed words can resolve the comments on them: that is commenting too.
+  const resolves = body.force_overwrite_comments === true
   const actions = new Set<string>()
   if (content) actions.add('write')
+  if (resolves) actions.add('comment')
   if (at === 'now') actions.add('publish')
   else if (typeof at === 'string') actions.add('schedule')
-  // Back to a draft, or planned: of a post that goes out by itself, it changes when it does.
-  else if (at === null || body.plan_at !== undefined) actions.add(live ? 'schedule' : 'write')
-  if (live && content) actions.add('schedule')
+  else if (at === null || body.plan_at !== undefined) actions.add('write')
+  // Whatever is done to a post that goes out by itself changes what goes out, or when: published early, unscheduled, or changed.
+  if (live) actions.add('schedule')
   if (!actions.size) actions.add('write')
   const final = { ...args, requestBody: { ...body, ...(at === 'now' ? { confirm_publish: true } : {}) } }
   // What the post will say: what it says now, with the platforms the change gives in its place.
@@ -259,7 +278,7 @@ async function changedPost(tool: ServiceTool, help: DraftHelp, args: Record<stri
           : `${question.replace(/\?$/, '').replace('this', 'a')}${start}, in Typefully`,
     // The yes is for the post as it was read: changed since, in Typefully or by anyone, it is asked about again.
     key: JSON.stringify({ tool: tool.own, args: final, draft: { status, scheduled, updated: draft?.updated_at ?? null } }),
-    card: () => ({ kind: 'call' as const, question, lines: [{ label: 'When', value: when }, ...wordsOf(platforms)] }),
+    card: () => ({ kind: 'call' as const, question, lines: [{ label: 'When', value: when }, ...wordsOf(platforms), ...(resolves ? [{ label: 'Comments', value: 'Those on words it changes are resolved' }] : [])] }),
     run: async () => (await callOf(tool, help, final, signal)).text,
   }
 }

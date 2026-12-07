@@ -23,7 +23,8 @@ const TOOLS = [
 
 /** Where a draft stands once it is given a time, a plan, or neither. */
 function place(draft, b) {
-  if (b.publish_at === 'now') Object.assign(draft, { status: 'published', scheduled_date: null })
+  // Typefully publishes in the background: the draft says so, and stays a draft until it is out.
+  if (b.publish_at === 'now') Object.assign(draft, { publish_state: 'in_progress', scheduled_date: null })
   else if (typeof b.publish_at === 'string') Object.assign(draft, { status: 'scheduled', scheduled_date: b.publish_at === 'next-free-slot' ? '2026-12-08T09:00:00Z' : b.publish_at })
   else if (typeof b.plan_at === 'string') Object.assign(draft, { status: 'planned', scheduled_date: b.plan_at === 'next-free-slot' ? '2026-12-08T09:00:00Z' : b.plan_at })
   else if (b.publish_at === null || b.plan_at === null) Object.assign(draft, { status: 'draft', scheduled_date: null })
