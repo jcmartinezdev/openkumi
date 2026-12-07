@@ -6,6 +6,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { ServerUpdate } from '@openkumi/shared'
 import type { AppUpdate, DesktopState, EnvironmentReport } from '@openkumi/shared/desktop'
+import { toldOfUpdate } from '@openkumi/shared/update'
 import { desktop, reason, useDesktop } from './desktop'
 import { Icon } from './Icon'
 import { Dialog } from './Modals'
@@ -16,6 +17,17 @@ const bots = (n: number) => (n === 1 ? '1 bot is' : `${n} bots are`)
 const ago = (at: number) => {
   const minutes = Math.round((Date.now() - at) / 60_000)
   return minutes < 1 ? 'just now' : minutes < 60 ? `${minutes} min ago` : minutes < 48 * 60 ? `${Math.round(minutes / 60)} h ago` : `${Math.round(minutes / 1440)} days ago`
+}
+
+/**
+ * What a server asked to update answers, or, once it has had as long as the app gives one it asks
+ * itself (apps/desktop/src/environments.ts), that it did not answer. The question is neither taken
+ * back nor asked again: the server may still be at it, and how it gets on is heard as it goes.
+ */
+function inTime<T>(answer: Promise<T>, name: string, ms = 120_000): Promise<T> {
+  let late: ReturnType<typeof setTimeout> | undefined
+  const gaveUp = new Promise<never>((_, reject) => (late = setTimeout(() => reject(new Error(`${name} did not answer.`)), ms)))
+  return Promise.race([answer, gaveUp]).finally(() => clearTimeout(late))
 }
 
 /** Whether version `a` comes after `b` (plain x.y.z versions). */
@@ -215,6 +227,8 @@ export interface UpdateItem {
   newest?: boolean
   /** Its new version is in place and waits for this many bots to be done: it can be started now instead. */
   waiting?: number
+  /** The server the window shows and is connected to: how it stands is heard over that connection, and it is asked over it too. */
+  shown?: boolean
 }
 
 /** OpenKumi on this computer was started outside this app, so it is a server of its own to update. */
@@ -297,8 +311,9 @@ export function useUpdates(): { items: UpdateItem[]; offered: UpdateItem[]; due:
   const servers = [...(outsideHere(app) ? [{ id: 'local', name: 'OpenKumi on this computer' }] : []), ...app.environments.filter((e) => e.enabled)]
   for (const { id, name } of servers) {
     // The one the window shows tells it how it stands as that changes: it is fresher than what was asked.
-    const report = id === app.current && connected && about.version ? { status: 'connected' as const, addresses: {}, version: about.version, update } : now.reports[id]
-    items.push(serverItem(id, name, report, now.looking))
+    const shown = id === app.current && connected && !!about.version
+    const report = shown ? { status: 'connected' as const, addresses: {}, version: about.version, update } : now.reports[id]
+    items.push({ ...serverItem(id, name, report, now.looking), ...(shown ? { shown } : {}) })
   }
   return { items, offered: items.filter((item) => item.offered), due: items.filter((item) => item.offered || item.waiting), looked: now }
 }
@@ -365,10 +380,17 @@ export function UpdatesDialog({ close }: { close: () => void }) {
     })
   const say = (id: string, text: string, error = false) => setTold((before) => ({ ...before, [id]: { text, error } }))
 
-  /** Asks one server, and says what it said. Whether it could be asked. */
+  /**
+   * Asks one server, and says what it said. Whether it could be asked. The one the window shows is
+   * asked over the window's connection, as Settings › About asks it: that connection works, while
+   * the app behind the window would first have to find the server again at its addresses, on its
+   * own, and could fail to where the window does not.
+   */
   const askServer = async (item: UpdateItem, startNow = false) => {
     try {
-      const said = await desktop.updateEnvironment!(item.id, startNow)
+      const said = item.shown
+        ? toldOfUpdate(item.name, await inTime(api<ServerUpdate>('POST', '/api/update', startNow ? { now: true } : {}), item.name), item.version, startNow)
+        : await desktop.updateEnvironment!(item.id, startNow)
       say(item.id, said)
       setAskedAt((before) => ({ ...before, [item.id]: Date.now() }))
       return true

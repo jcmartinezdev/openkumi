@@ -4454,6 +4454,57 @@ test('updates window: the arrow at the foot of the sidebar shows once another co
   }
 })
 
+test('updates window: the computer the window shows is asked over the window’s own connection, also when the app behind the window cannot reach it', async () => {
+  const configure = (config) => (fs.mkdirSync(`${tmp}/app`, { recursive: true }), fs.writeFileSync(`${tmp}/app/desktop.json`, JSON.stringify(config)))
+  // Where releases are published: a newer version is out, but not for this kind of computer, so it can never be put in place.
+  let looked = 0
+  const releases = http.createServer((req, res) => {
+    if (req.url !== '/latest/download/openkumi-server.json') return res.writeHead(404).end()
+    looked++
+    res.end(JSON.stringify({ version: '9.9.9', archives: {} }))
+  })
+  await new Promise((resolve) => releases.listen(REMOTE_PORT + 3, '127.0.0.1', resolve))
+  // The other computer: OpenKumi installed on its own, which can be asked to update itself.
+  fs.mkdirSync(`${tmp}/installed-home`, { recursive: true })
+  const far = spawn(process.execPath, [SERVER], {
+    env: { ...process.env, OPENKUMI_HOME: `${tmp}/installed-home`, OPENKUMI_PORT: String(REMOTE_PORT), OPENKUMI_MOCK: '1', OPENKUMI_RUNTIME: `${tmp}/installed-runtime`, OPENKUMI_RELEASES_URL: `http://127.0.0.1:${REMOTE_PORT + 3}` },
+    stdio: 'ignore',
+  })
+  try {
+    await until(() => up(REMOTE_PORT))
+    const given = await pairWith(REMOTE_PORT, 'installed-home')
+    configure({ local: { enabled: false }, environments: [{ id: 'remote-far', name: 'Far', addresses: [{ url: `http://127.0.0.1:${REMOTE_PORT}` }], token: given.key, enabled: true }], current: 'remote-far' })
+    const win = await launch()
+    await showsBot(win, 'Kumi')
+    // It looks, and finds the newer version: the window, connected to it, hears so, and the arrow shows.
+    await ask(REMOTE_PORT, 'installed-home', 'POST', '/api/update')
+    const arrow = win.locator('.sidebar .side-foot').getByRole('button', { name: 'Update: Far (9.9.9)' })
+    await arrow.waitFor()
+
+    // From here on the app behind the window cannot reach that computer, while the window still
+    // can: on a Mac the app's own requests can be kept off the home network that way.
+    await app.evaluate((_, port) => {
+      const fetched = globalThis.fetch
+      globalThis.fetch = (url, init) => (String(url).includes(`127.0.0.1:${port}`) ? Promise.reject(new TypeError('fetch failed')) : fetched(url, init))
+    }, REMOTE_PORT)
+    await arrow.click()
+    const dialog = win.getByRole('dialog', { name: 'Updates' })
+    const row = dialog.locator('.updates-item', { hasText: 'Far' })
+    assert.equal(await row.getByRole('checkbox').isChecked(), true)
+    // Asked, it looks again, and says why it cannot put the new version in place: it was reached, over the window's connection.
+    const before = looked
+    await dialog.getByRole('button', { name: 'Update 1' }).click()
+    await row.getByRole('status').filter({ hasText: 'OpenKumi 9.9.9 was not published for this kind of computer' }).waitFor()
+    assert.ok(looked > before)
+    await app.close()
+  } finally {
+    far.kill()
+    releases.close()
+    releases.closeAllConnections()
+    await until(async () => !(await up(REMOTE_PORT)), 15_000)
+  }
+})
+
 test('telemetry: the server’s question is put once with its box ticked, nothing is sent before the answer, and the Privacy page shows what went and switches it off', async () => {
   // A stand-in for PostHog, which keeps what it is sent.
   const received = []
