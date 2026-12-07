@@ -7,10 +7,21 @@ Ask it things like:
 
 T3 Code has to run on the same computer as your bots, and be open whenever the bot uses it.
 
-Activating it signs the bot in inside its own browser, on T3 Code's own page. That page asks for
-a sign-in code, which you make in T3 Code under Settings → Sharing & access (Use T3 Code in
-another app), and for what the bot may do there. Check that choice before you approve, since the
-page can pick a mode for you:
+## Setting it up
+
+There is no address to enter: the bot finds T3 Code on this computer by itself. The **MCP URL**
+that T3 Code shows under *Use in another app (MCP)* is for apps like Claude or ChatGPT, not for
+OpenKumi.
+
+1. In T3 Code, open **Settings → Sharing & access**. Under **Authorized clients**, choose
+   **Create link**, and copy the link's **pairing code**. Leave what the link may do as it is: a
+   code that may only read cannot let the bot start threads.
+2. Back here, choose **Activate superpower**. T3 Code's own page opens in the bot's browser.
+3. Paste the pairing code there as the **sign-in code**, and choose what the bot may do.
+4. Check that choice before you approve, since the page can pick a mode for you once the code is
+   in. The code works once.
+
+What the modes let the bot do:
 
 - **Read only**: read projects and threads, and nothing else.
 - **Supervised** and up: also start, message and stop threads. A thread the bot starts runs in no

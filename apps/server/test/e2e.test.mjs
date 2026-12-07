@@ -1367,6 +1367,10 @@ test('superpowers: one is switched on for one bot, which is told of it and reads
   assert.deepEqual([guide.instructions, guide.service], [true, null])
   // An app on this computer is named as such, not by its address; T3 Code is signed in to inside the bot's browser alone.
   assert.deepEqual([all['t3-code'].service, all['t3-code'].botBrowserOnly, notion.botBrowserOnly], ['T3 Code on this computer', true, false])
+  // T3 Code's page asks for a pairing code the owner makes first, so the steps say where; a service without steps has none.
+  assert.equal(all['t3-code'].signInSteps.length, 3)
+  assert.match(all['t3-code'].signInSteps[1], /Sharing & access.*Create link.*Authorized clients.*pairing code/)
+  assert.deepEqual(notion.signInSteps, [])
   // Home Assistant is the owner's own, wherever they say it is: asked for when activating, and signed in to inside the bot's browser.
   const house = all['home-assistant']
   assert.deepEqual([house.service, house.botBrowserOnly, house.categories, house.address, notion.address], ['your Home Assistant', true, ['Home'], { ask: 'Where is your Home Assistant?', example: 'http://192.168.1.20:8123' }, null])

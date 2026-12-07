@@ -1314,6 +1314,18 @@ test('superpowers: browse them, open one, activate it for one bot here or in the
     await change.getByRole('button', { name: 'Close' }).click()
     assert.deepEqual((await powersOf())['Second bot'], ['home-assistant', 'linear'])
 
+    // T3 Code is found on this computer, so there is no address to give; its page asks for a pairing code the owner
+    // makes first, and the popup says where, before the sign-in starts.
+    await win.evaluate((id) => (location.hash = `/settings/bots/${id}/superpowers/t3-code`), second.id)
+    await win.locator('.power-head h1', { hasText: 'T3 Code' }).waitFor()
+    await win.locator('.power-head').getByRole('button', { name: 'Activate superpower: T3 Code for Second bot' }).click()
+    const t3 = win.locator('.dialog', { hasText: 'Activate T3 Code for Second bot' })
+    const steps = t3.getByRole('list', { name: 'How to sign Second bot in to T3 Code' })
+    assert.match(await steps.innerText(), /Second bot finds it there by itself[\s\S]*Create link under Authorized clients[\s\S]*in Second bot’s browser, paste that code/)
+    assert.equal(await t3.getByRole('textbox').count(), 0, 'no address to give')
+    await t3.getByRole('button', { name: 'Close' }).click()
+    assert.deepEqual((await powersOf())['Second bot'], ['home-assistant', 'linear'], 'nothing was started')
+
     // The list shows where each one is active.
     await win.evaluate(() => (location.hash = '/settings/superpowers'))
     await win.locator('.power-card.on', { hasText: 'Linear' }).locator('.pill', { hasText: 'Active for 1 of 2 bots' }).waitFor()

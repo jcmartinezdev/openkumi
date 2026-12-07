@@ -408,6 +408,7 @@ function Activate({ bot, power, mode, close }: { bot: Bot; power: Superpower; mo
                   <span className="faint">The computer that runs your bots has to reach it there. An address that starts with http:// has to be in numbers, as in the example.</span>
                 </label>
               )}
+              <SignInSteps bot={bot} power={power} />
               <div className="sign-in-choices">
                 {ownBrowser && (
                   <button className="primary" disabled={starting} onClick={() => begin('app')}>
@@ -471,10 +472,25 @@ function BotSignIn({ bot, power }: { bot: Bot; power: Superpower }) {
   return (
     <>
       <p className="sign-in-note">This is {bot.name}’s own browser, so whoever signs in here is signed in for {bot.name} alone.</p>
+      <SignInSteps bot={bot} power={power} compact />
       <PageView bot={bot} tab={tab} drive={driverOf(win) === 'you'}>
         {!tab ? <div className="view-wait"><span className="spinner" /> Opening the sign-in page</div> : undefined}
       </PageView>
     </>
+  )
+}
+
+/**
+ * What the owner does for a sign-in, for a service whose page asks for something they make first
+ * (T3 Code's pairing code): before it starts, and beside the page while it is open.
+ */
+function SignInSteps({ bot, power, compact }: { bot: Bot; power: Superpower; compact?: boolean }) {
+  const steps = (power.signInSteps ?? []).map((step) => step.replaceAll('{bot}', bot.name))
+  if (steps.length === 0) return null
+  return (
+    <ol className={`password-steps sign-in-steps${compact ? ' compact' : ''}`} aria-label={`How to sign ${bot.name} in to ${power.name}`}>
+      {steps.map((step, i) => <li key={i}>{step}</li>)}
+    </ol>
   )
 }
 

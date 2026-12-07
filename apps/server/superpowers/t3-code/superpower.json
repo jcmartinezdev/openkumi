@@ -18,7 +18,12 @@
     ],
     "botBrowserOnly": true,
     "origin": { "file": "~/.t3/userdata/server-runtime.json", "key": "origin" },
-    "unreachable": "T3 Code is not open on this computer. Open it, then try again."
+    "unreachable": "T3 Code is not open on this computer. Open it, then try again.",
+    "signInSteps": [
+      "Keep T3 Code open on this computer. {bot} finds it there by itself, so there is no address to give: the MCP URL T3 Code shows is for other apps.",
+      "In T3 Code, open Settings → Sharing & access, choose Create link under Authorized clients, and copy the link’s pairing code.",
+      "When T3 Code’s page opens in {bot}’s browser, paste that code as the sign-in code and choose what {bot} may do there: Supervised lets it start threads. The page can change that choice once the code is in, so check it before you approve."
+    ]
   },
   "follow": {
     "noun": "thread",
