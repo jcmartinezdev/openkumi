@@ -48,7 +48,7 @@ data: Your data stays as it is. Updating from 0.0.18 needs no step of its own.
 
 ::::feature{id="follow"}
 
-A coding agent can take a while. Until now, a bot that handed work to T3 Code either waited for it in the conversation, with its model running the whole time, or set itself a reminder for a guess at when the work would be done. Now the bot starts the thread and has OpenKumi follow it. No model runs while T3 Code works, however long that takes. The bot is woken, and tells you, when the work is done, when the agent stops for your approval or a question, and if the thread can no longer be followed.
+A coding agent can take a while. Until now, a bot that handed work to T3 Code either waited for it in the conversation, with its model running the whole time, or set itself a reminder for a guess at when the work would be done. Now the bot starts the thread and has OpenKumi follow it. No model runs while OpenKumi follows it, for up to a week. The bot is woken, and tells you, when the work is done, when the agent stops for your approval or a question, and if the thread can no longer be followed.
 
 The thread shows as a card in the bot's conversation, and the card changes as the work goes on: **Following**, **Needs you** while the agent waits for you in T3 Code, then **Done**. **Stop following** on the card ends it. Following goes on after OpenKumi restarts.
 
@@ -66,7 +66,7 @@ Open a bot's settings, then **Superpowers → T3 Code**, and press **Activate su
 
 :::know
 - T3 Code has to be open on the computer that runs your bots.
-- OpenKumi looks at the thread about every 45 seconds, so the bot hears within a minute or so.
+- OpenKumi looks at the thread about every 45 seconds. The bot is told the agent waits for you at most once every five minutes: if it stops again sooner, the bot hears of it when those five minutes are up.
 - The bot can't answer the agent's questions or approvals. You do that in T3 Code, and the bot tells you when there is one.
 - OpenKumi stops following after a week, after a day without reaching T3 Code, or when the sign-in runs out, and the bot is told.
 - So far, work can be followed in T3 Code and in no other superpower.
@@ -77,11 +77,11 @@ Open a bot's settings, then **Superpowers → T3 Code**, and press **Activate su
 
 ::::feature{id="typefully"}
 
-Until now, a bot decided by itself whether a post it wrote in Typefully stayed a draft, took a slot in your queue or went out. Now you choose. On the superpower's page, under **New posts**: **Drafts**, where every post starts, **Your queue**, which takes the next free slot, or **Published right away**. OpenKumi puts the post there itself, so the bot can't pick another place on its own. Ask for a draft, or name a time, and the bot does that instead.
+Until now, a bot decided by itself whether a post it wrote in Typefully stayed a draft, took a slot in your queue or went out. Now you choose where a post goes when nobody names a time. On the superpower's page, under **New posts**: **Drafts**, where every post starts, **Your queue**, which takes the next free slot, or **Published right away**. OpenKumi puts such a post there itself. Ask for a draft, or name a time, and the bot does that instead.
 
 ![The Typefully page of Kumi's settings. Under New posts: Drafts, marked Default, "Kumi leaves each post in your Typefully drafts. You schedule or publish it yourself."; Your queue, picked, "Kumi shows you each post on a card first. Once you say yes, it takes the next free slot in your Typefully queue."; and Published right away. At the foot: When you name a time, or ask for a draft, Kumi does that instead. Under What Kumi may do: Write and change drafts on On its own, and Schedule posts and Publish right away on Ask me first.](./typefully-settings.webp "Where new posts go, above what the bot may do.")
 
-What the bot may do has a setting each, under **What Kumi may do**. Writing and changing drafts, and commenting on them, it does on its own. Scheduling a post, publishing one at once, deleting a draft and changing your posting times ask you first. A post that would be scheduled or published waits on a card with its words on each platform and when it goes, and **Save as draft** keeps it in your drafts instead.
+What the bot may do has a setting each, under **What Kumi may do**. Writing and changing drafts, and commenting on them, it does on its own. Scheduling a post, publishing one at once, deleting a draft and changing your posting times ask you first, unless you set them to **On its own**. A post that would be scheduled or published waits on a card with its words on each platform and when it goes, and **Save as draft** keeps it in your drafts instead.
 
 ![Under "Write a post about our new release for X and LinkedIn." Kumi says the post is on a card for X and LinkedIn. The card, Kumi needs you · Typefully, asks "Schedule this post?": When, The next free slot in your queue; X, a thread of two posts; LinkedIn, one post. At the foot: Kumi asks because you set schedule posts to "Ask me first" in Typefully, and Not now, Save as draft and Schedule it.](./typefully-card.webp "A post bound for your queue waits for your yes, or goes to your drafts.")
 
