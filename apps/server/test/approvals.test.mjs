@@ -363,6 +363,10 @@ test('Typefully: a new post goes where the owner set, and scheduling or publishi
   assert.match(card.card.why, /set schedule posts to “Ask me first”/)
   await answer(card, 'decline')
   await setSettings('typefully', { actions: { publish: 'ask' } })
+  // Taken off the queue, it is scheduling alone: allowed on its own even when writing is never.
+  await setSettings('typefully', { actions: { write: 'never', schedule: 'own' } })
+  assert.match(await tool('mcp__typefully__edit_draft', { social_set_id: 1, draft_id: scheduled.id, requestBody: { publish_at: null } }), /"status":"draft"/)
+  await setSettings('typefully', { actions: { write: 'own', schedule: 'ask' } })
   // Words changed in a way that resolves comments is commenting too.
   await setSettings('typefully', { actions: { comment: 'never' } })
   assert.match(await tool('mcp__typefully__edit_draft', { ...change(plain, 'Again'), requestBody: { ...change(plain, 'Again').requestBody, force_overwrite_comments: true } }), /does not let you .*comment on drafts/)

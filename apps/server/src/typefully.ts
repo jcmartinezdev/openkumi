@@ -71,7 +71,7 @@ const linked = (what: string, url: unknown) => (typeof url === 'string' && url ?
 /** One part of a post as it goes out: its words, and what goes with them (pictures or files, a post it quotes or reshares). */
 function partOf(post: any): string {
   const files = Array.isArray(post?.media_ids) ? post.media_ids.length : 0
-  return [String(post?.text ?? ''), ...(files ? [`[${files} ${files === 1 ? 'attachment' : 'attachments'}]`] : []), ...linked('quotes', post?.quote_post_url), ...linked('reshares', post?.linkedin_reshare_target)].filter(Boolean).join('\n')
+  return [String(post?.text ?? ''), ...(files ? [`[${files} ${files === 1 ? 'attachment' : 'attachments'}]`] : []), ...linked('quotes', post?.quote_post_url), ...linked('reshares', post?.linkedin_reshare_target ?? post?.linkedin_reshare_urn)].filter(Boolean).join('\n')
 }
 
 /**
@@ -223,7 +223,9 @@ async function changedPost(tool: ServiceTool, help: DraftHelp, args: Record<stri
   const draft = dataOf(read)
   // A post whose state cannot be read is taken as one that goes out by itself.
   const status = typeof draft?.status === 'string' ? draft.status : 'unknown'
-  const live = LIVE.has(status) || status === 'unknown'
+  // Typefully publishes in the background, and a post on its way out can still say it is a draft.
+  const publishing = status === 'publishing' || draft?.publish_state === 'in_progress'
+  const live = LIVE.has(status) || status === 'unknown' || publishing
   const scheduled = typeof draft?.scheduled_date === 'string' ? draft.scheduled_date : null
   const at: unknown = body.publish_at
   const content = Object.keys(body).some((k) => !TIMING.has(k) && body[k] !== undefined)
@@ -234,7 +236,8 @@ async function changedPost(tool: ServiceTool, help: DraftHelp, args: Record<stri
   if (resolves) actions.add('comment')
   if (at === 'now') actions.add('publish')
   else if (typeof at === 'string') actions.add('schedule')
-  else if (at === null || body.plan_at !== undefined) actions.add('write')
+  // Back to a draft, or planned: for a post that goes out by itself, that is scheduling alone, as taking it off the queue.
+  else if ((at === null || body.plan_at !== undefined) && !live) actions.add('write')
   // Whatever is done to a post that goes out by itself changes what goes out, or when: published early, unscheduled, or changed.
   if (live) actions.add('schedule')
   if (!actions.size) actions.add('write')
@@ -253,9 +256,13 @@ async function changedPost(tool: ServiceTool, help: DraftHelp, args: Record<stri
           ? `Planned for ${whenOf(body.plan_at).replace(/^The/, 'the')}. It goes out only once you confirm it in Typefully.`
           : body.plan_at === null
             ? 'Back to a draft'
-            : scheduled && LIVE.has(status)
-              ? `As scheduled: ${timeOf(scheduled)}`
-              : 'Stays a draft'
+            : publishing
+              ? 'Being published now'
+              : status === 'published'
+                ? 'Already published'
+                : scheduled && LIVE.has(status)
+                  ? `As scheduled: ${timeOf(scheduled)}`
+                  : 'Stays a draft'
   const question =
     at === 'now'
       ? 'Publish this post now?'
@@ -277,7 +284,7 @@ async function changedPost(tool: ServiceTool, help: DraftHelp, args: Record<stri
           ? `Schedule a post on ${on} for ${at === NEXT ? 'the next free slot in the queue' : timeOf(at)}${start}, in Typefully`
           : `${question.replace(/\?$/, '').replace('this', 'a')}${start}, in Typefully`,
     // The yes is for the post as it was read: changed since, in Typefully or by anyone, it is asked about again.
-    key: JSON.stringify({ tool: tool.own, args: final, draft: { status, scheduled, updated: draft?.updated_at ?? null } }),
+    key: JSON.stringify({ tool: tool.own, args: final, draft: { status, publishing, scheduled, updated: draft?.updated_at ?? null } }),
     card: () => ({ kind: 'call' as const, question, lines: [{ label: 'When', value: when }, ...wordsOf(platforms), ...(resolves ? [{ label: 'Comments', value: 'Those on words it changes are resolved' }] : [])] }),
     run: async () => (await callOf(tool, help, final, signal)).text,
   }
