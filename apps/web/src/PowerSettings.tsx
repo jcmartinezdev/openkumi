@@ -2,7 +2,7 @@
 // superpower with actions has a choice for each: on its own, ask me first, or never. The calendars
 // and the mailboxes have more: the calendars or folders the bot sees, and what happens to a mail it
 // writes. Google Search Console shows the sites the account has there, which only Google decides.
-// YouTube has the channel, and what every video goes up with. Apple's are activated with an app-specific password, which the owner makes at Apple and
+// YouTube has the channel, and what every video goes up with. Typefully has where a new post goes. Apple's are activated with an app-specific password, which the owner makes at Apple and
 // gives here (PasswordActivate); it is tried before it is kept, and the bot never sees it. Email can
 // be at any mail provider: its owner gives the address, sees the servers OpenKumi found for it, and
 // only then a password (MailActivate). Google's
@@ -11,7 +11,7 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Allowance, Bot, CalendarChoice, MailFound, MailServersAt, PowerSettings, PowerSettingsView, SiteChoice, Superpower } from '@openkumi/shared'
-import { ALLOWANCES, type ReadingQuestion, SENDING, aboutReading, findMail, givePassword, giveUpPassword, mailServerLabel, mailSource, passwordName, usePowerSettings } from '@openkumi/client/approvals'
+import { ALLOWANCES, NEW_POSTS, type ReadingQuestion, SENDING, aboutReading, findMail, givePassword, giveUpPassword, mailServerLabel, mailSource, passwordName, usePowerSettings } from '@openkumi/client/approvals'
 import { ServiceQuestionCard } from './Approvals'
 import { desktop, reason } from './desktop'
 import { Icon } from './Icon'
@@ -171,6 +171,33 @@ function SendingChoice({ bot, value, set, app }: { bot: Bot; value: PowerSetting
         )
       })}
     </div>
+  )
+}
+
+/**
+ * Where a post the bot writes goes when it gives no time, for a superpower that publishes posts:
+ * three choices, each saying what it means as scheduling and publishing are set below.
+ */
+function NewPostsSettings({ bot, power, view, change }: { bot: Bot; power: Superpower; view: PowerSettingsView; change: (patch: Record<string, unknown>) => Promise<void> }) {
+  const value = view.settings.newPosts ?? 'drafts'
+  return (
+    <Section title="New posts" note={`When you name a time, or ask for a draft, ${bot.name} does that instead.`}>
+      <div className="power-choices" role="radiogroup" aria-label="New posts">
+        {NEW_POSTS.map((choice) => {
+          const on = value === choice.id
+          return (
+            <button key={choice.id} role="radio" aria-checked={on} className={`power-choice ${on ? 'on' : ''}`} onClick={() => !on && void change({ newPosts: choice.id }).catch(() => {})}>
+              <span className="question-mark">{on && <Icon name="check" size={11} />}</span>
+              <strong>
+                {choice.name}
+                {choice.id === 'drafts' && <span className="pill">Default</span>}
+              </strong>
+              <span className="power-choice-about">{choice.about(bot.name, power.name, choice.needs ? (view.settings.actions[choice.needs] ?? 'ask') : 'own')}</span>
+            </button>
+          )
+        })}
+      </div>
+    </Section>
   )
 }
 
@@ -580,6 +607,7 @@ export function PowerSettingsSections({ bot, power, replace }: { bot: Bot; power
       {power.builtin === 'mail' && <MailSettings bot={bot} power={power} view={view} change={change} />}
       {power.builtin === 'search-console' && <SiteSettings bot={bot} power={power} view={view} />}
       {power.builtin === 'youtube' && <YouTubeSettings bot={bot} power={power} view={view} change={change} />}
+      {power.posts && <NewPostsSettings bot={bot} power={power} view={view} change={change} />}
       {actions.length > 0 && (
         <Section title={power.builtin === 'mail' ? 'Tidying' : `What ${bot.name} may do`} note={power.builtin === 'youtube' ? `${bot.name} can’t delete videos or change the channel itself. Do that in YouTube Studio.` : undefined}>
           {actions.map((action) => (

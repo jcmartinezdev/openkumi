@@ -2,6 +2,7 @@
 // settings on the computer. Every superpower with actions has a choice for each: on its own, ask me
 // first, or never. The calendars and the mailboxes have more: the calendars or folders the bot sees,
 // and what happens to a mail it writes. YouTube has the channel, and what every video goes up with.
+// Typefully has where a new post goes.
 // Each change is saved as it is made, and shows at once; what the computer answers is what stays.
 // Activating one with a password or a Google sign-in is still done on the computer, where the
 // password is typed and the sign-in comes back.
@@ -9,7 +10,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ActionSheetIOS, Image, Linking, StyleSheet, Switch, Text, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import type { Allowance, Bot, CalendarChoice, PowerSettingsView, Superpower, VideoPrivacy } from '@openkumi/shared'
-import { ALLOWANCES, SENDING, passwordName, usePowerSettings } from '@openkumi/client/approvals'
+import { ALLOWANCES, NEW_POSTS, SENDING, passwordName, usePowerSettings } from '@openkumi/client/approvals'
 import { Glyph } from './icons'
 import { ICON_INSET, Field, Note, Row, Section, Segments, Slot } from './SettingsUi'
 import { useTheme } from './theme'
@@ -403,6 +404,27 @@ function ReadingRow({ bot, power, view }: { bot: Bot; power: Superpower; view: P
 }
 
 /**
+ * Where a post the bot writes goes when it gives no time, for a superpower that publishes posts:
+ * a checked row each, saying what it means as scheduling and publishing are set below.
+ */
+function NewPostsSettings({ bot, power, view, change }: { bot: Bot; power: Superpower; view: PowerSettingsView; change: Change }) {
+  const [value, show] = useShown(view.settings.newPosts ?? 'drafts')
+  return (
+    <Section title="New posts" footer={`When you name a time, or ask for a draft, ${bot.name} does that instead.`}>
+      {NEW_POSTS.map((choice) => (
+        <Row
+          key={choice.id}
+          label={choice.name}
+          detail={choice.about(bot.name, power.name, choice.needs ? (view.settings.actions[choice.needs] ?? 'ask') : 'own')}
+          checked={value === choice.id}
+          onPress={() => value !== choice.id && show(choice.id, change({ newPosts: choice.id }))}
+        />
+      ))}
+    </Section>
+  )
+}
+
+/**
  * Everything the owner sets for a bot's use of a superpower that is active for it: its own
  * settings, the choice for each action, and, for one activated with a password or an account, its
  * sign-in. `replace` is giving it a new password or signing in again, which is done on the computer.
@@ -418,6 +440,7 @@ export function PowerSettingsSections({ bot, power, replace }: { bot: Bot; power
       {power.builtin === 'calendar' && <CalendarSettings bot={bot} power={power} view={view} change={change} />}
       {power.builtin === 'mail' && <MailSettings bot={bot} power={power} view={view} change={change} />}
       {power.builtin === 'youtube' && <YouTubeSettings bot={bot} power={power} view={view} change={change} />}
+      {power.posts && <NewPostsSettings bot={bot} power={power} view={view} change={change} />}
       {actions.length > 0 && (
         <Section title={power.builtin === 'mail' ? 'Tidying' : `What ${bot.name} may do`} footer={power.builtin === 'youtube' ? `${bot.name} can’t delete videos or change the channel itself. Do that in YouTube Studio.` : undefined}>
           {actions.map((action) => (

@@ -34,7 +34,8 @@ import { SIGN_IN_RETURN, browserFor } from './browser.ts'
 import { VERSION, emit, privateDir, workspaceDir } from './config.ts'
 import * as google from './google/account.ts'
 import { served } from './network.ts'
-import { type Service, actionsOf, allowanceOf, builtinOf, enabledSuperpowers, serviceOf, signedIn, superpowerName } from './superpowers.ts'
+import { type Service, actionsOf, allowanceOf, builtinOf, enabledSuperpowers, postsOf, serviceOf, signedIn, superpowerName } from './superpowers.ts'
+import { draftTool } from './typefully.ts'
 import type { Tool, ToolContext } from './tools.ts'
 
 /** A bot's account with a service has lapsed, or does not allow what was asked: the owner has to sign it in again. */
@@ -717,13 +718,29 @@ function asAction(tool: ServiceTool, power: string, action: { id: string; name: 
  * the settings. A service's tool is an action when its superpower's manifest says so; one that is
  * in no action and does not only read is asked about, whatever the settings, for a superpower that
  * has actions at all. One OpenKumi speaks to itself says which action each call is, and leaves out
- * what may never be done itself.
+ * what may never be done itself; so do the tools that make and change posts, for a service whose
+ * posts OpenKumi knows how to read (typefully.ts).
  */
 function withSettings(botId: string, id: string, tools: ServiceTool[]): ServiceTool[] {
   const actions = actionsOf(id)
+  // A service that publishes posts (Typefully): the tools that make and change them say themselves which actions each call is.
+  const posts = postsOf(id)
+    ? {
+        botId,
+        power: id,
+        read: async (name: string, args: Record<string, unknown>, signal?: AbortSignal) => {
+          const tool = tools.find((t) => t.own === name)
+          if (!tool) throw new Error(`${superpowerName(id)} has no ${name} any more.`)
+          return tool.call(args, signal)
+        },
+        text: resultText,
+      }
+    : null
   return tools.flatMap((tool): ServiceTool[] => {
-    let planned = tool
-    if (!tool.plan) {
+    const own = !tool.plan && posts ? draftTool(tool, posts) : undefined
+    if (own === null) return []
+    let planned = own ?? tool
+    if (!planned.plan) {
       const action = actions.find((a) => a.tools.includes(tool.own))
       if (!action && (tool.readOnly || !actions.length)) return [tool]
       if (action && allowanceOf(botId, id, action.id) === 'never') return []

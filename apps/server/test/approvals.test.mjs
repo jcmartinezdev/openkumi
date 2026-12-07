@@ -21,6 +21,8 @@ const home = fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-approvals-'))
 const keys = fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-keys-'))
 const powers = fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-superpowers-'))
 const mailbox = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-mailbox-')), 'mailbox.json')
+/** What the stand-in for Typefully was asked to do, a line of JSON each. */
+const typefullyLog = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-typefully-')), 'calls.jsonl')
 const PASSWORD = 'abcd-efgh-ijkl-mnop'
 const ACCOUNT = 'owner@icloud.com'
 let server
@@ -89,6 +91,10 @@ before(async () => {
   // Apple Calendar as it ships, at the test's CalDAV server instead of iCloud's.
   const calendar = path.join(powers, 'apple-calendar', 'superpower.json')
   fs.writeFileSync(calendar, JSON.stringify({ ...JSON.parse(fs.readFileSync(calendar, 'utf8')), builtin: { kind: 'calendar', url: caldav.url } }))
+  // Typefully as it ships, at a stand-in for its service that keeps what it was asked.
+  const typefully = path.join(powers, 'typefully', 'superpower.json')
+  const shipped = JSON.parse(fs.readFileSync(typefully, 'utf8'))
+  fs.writeFileSync(typefully, JSON.stringify({ ...shipped, mcp: { command: process.execPath, args: [path.resolve('test/fixtures/mcp-typefully.mjs'), typefullyLog], reads: shipped.mcp.reads } }))
   // A service whose one tool is an action the owner decides about.
   fs.mkdirSync(path.join(powers, 'echo-acts'))
   fs.writeFileSync(
@@ -170,7 +176,7 @@ after(async () => {
   server.kill('SIGTERM')
   await new Promise((r) => server.on('exit', r))
   await caldav.close()
-  for (const dir of [home, keys, powers, path.dirname(mailbox)]) fs.rmSync(dir, { recursive: true, force: true })
+  for (const dir of [home, keys, powers, path.dirname(mailbox), path.dirname(typefullyLog)]) fs.rmSync(dir, { recursive: true, force: true })
 })
 
 test('an action of a service the owner set to “Ask me first” waits on a card, and is done only once they say yes', async () => {
@@ -241,6 +247,148 @@ test('an action of a service the owner set to “Ask me first” waits on a card
   await api('POST', `/api/threads/${now}/approvals/${unsorted.id}`, { answer: 'decline' })
   await settle(now)
   await api('PUT', `/api/bots/${bot.id}/superpowers/echo-unsorted`, { on: false })
+})
+
+test('Typefully: a new post goes where the owner set, and scheduling or publishing it, whichever tool does it, is asked about as they set it', async () => {
+  const asked = () => (fs.existsSync(typefullyLog) ? fs.readFileSync(typefullyLog, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [])
+  const lastAsked = () => asked().at(-1)
+  const post = (text, more = {}) => ({ social_set_id: 1, requestBody: { platforms: { x: { enabled: true, posts: [{ text }] }, bluesky: { enabled: true, posts: [{ text }] } }, ...more } })
+  const waitingCard = async () => (await threadOf(await conversation())).approvals.at(-1)
+  const answer = async (approval, choice) => {
+    const chat = await conversation()
+    const done = await api('POST', `/api/threads/${chat}/approvals/${approval.id}`, { answer: choice })
+    const items = await settle(chat)
+    return { ...done, told: items.findLast((d) => d.type === 'message' && d.approval) }
+  }
+
+  await api('PUT', `/api/bots/${bot.id}/superpowers/typefully`, { on: true })
+  const catalog = (await api('GET', '/api/superpowers')).find((p) => p.id === 'typefully')
+  assert.equal(catalog.posts, true)
+  assert.deepEqual(catalog.actions.map((a) => [a.id, a.default]), [['write', 'own'], ['schedule', 'ask'], ['publish', 'ask'], ['delete', 'ask'], ['comment', 'own'], ['times', 'ask']])
+  assert.equal((await settingsOf('typefully')).settings.newPosts, undefined)
+  assert.match(await told(), /Typefully: .*A post you write with no time given: it stays a draft\./)
+  // The bot can ask for a draft whatever the setting; Typefully is never given that.
+  const tools = await told('!tools')
+  assert.match(tools, /mcp__typefully__create_draft/)
+
+  // Drafts, the start: a post with no time is a draft, written on the bot's own.
+  assert.match(await tool('mcp__typefully__create_draft', post('First take')), /"status":"draft"/)
+  assert.equal(lastAsked().args.requestBody.publish_at, undefined)
+
+  // The queue: the same call now takes the next free slot, once the owner says yes on a card that shows the post.
+  await setSettings('typefully', { newPosts: 'queue' })
+  assert.match(await told(), /A post you write with no time given: OpenKumi puts it in the next free slot of the queue\./)
+  const before = asked().length
+  assert.match(await tool('mcp__typefully__create_draft', post('Second take')), /^Nothing was done yet/)
+  assert.equal(asked().length, before)
+  let card = await waitingCard()
+  assert.equal(card.card.question, 'Schedule this post?')
+  assert.deepEqual(card.card.lines, [{ label: 'When', value: 'The next free slot in your queue' }, { label: 'X, Bluesky', value: 'Second take' }])
+  assert.equal(card.orDraft, true)
+  assert.match(card.card.why, /set schedule posts to “Ask me first” in Typefully/)
+  // Kept as a draft instead, it is made with no time, and the bot is told.
+  let said = await answer(card, 'draft')
+  assert.equal(said.answer, 'drafted')
+  assert.deepEqual([lastAsked().name, lastAsked().args.requestBody.publish_at], ['create_draft', undefined])
+  assert.match(said.told.text, /^\[The user kept it as a draft instead: Schedule a post on X and Bluesky for the next free slot in the queue \(“Second take”\), in Typefully\. It waits in your drafts in Typefully \(draft \d+, https:\/\/typefully\.com\/\?d=\d+\)\.\]/)
+  // Said yes to, it goes in the queue, and the bot learns OpenKumi put it there.
+  await tool('mcp__typefully__create_draft', post('Third take'))
+  said = await answer(await waitingCard(), 'allow')
+  assert.equal(said.answer, 'allowed')
+  assert.equal(lastAsked().args.requestBody.publish_at, 'next-free-slot')
+  assert.equal(lastAsked().args.requestBody.confirm_publish, undefined)
+  assert.match(said.told.text, /It was done: \[OpenKumi put it in the next free slot of the queue, as the user set for new posts\.\]\n\{.*"status":"scheduled"/)
+  // A draft the user asked for stays one, on the bot's own, and Typefully never sees keep_draft.
+  assert.match(await tool('mcp__typefully__create_draft', { ...post('Just a draft'), keep_draft: true }), /"status":"draft"/)
+  assert.deepEqual([lastAsked().args.keep_draft, lastAsked().args.requestBody.publish_at], [undefined, undefined])
+  assert.match(await tool('mcp__typefully__create_draft', { ...post('Both', { publish_at: 'now' }), keep_draft: true }), /keep_draft keeps the post a draft/)
+  // Scheduling on its own, it is simply done.
+  await setSettings('typefully', { actions: { schedule: 'own' } })
+  assert.match(await tool('mcp__typefully__create_draft', post('Fourth take')), /^\[OpenKumi put it in the next free slot of the queue/)
+
+  // Out at once: asked about, and only with the owner's yes does Typefully get its confirm_publish, whatever the bot gave.
+  await setSettings('typefully', { newPosts: 'now' })
+  // The card shows the whole post as it would go out, with what goes with it.
+  const launch = post('Launch day', { confirm_publish: true })
+  launch.requestBody.platforms.x.posts.push({ text: 'Try it', media_ids: ['m1', 'm2'], quote_post_url: 'https://x.com/openkumi/status/1' })
+  launch.requestBody.platforms.x.settings = { reply_to_url: 'https://x.com/someone/status/2' }
+  await tool('mcp__typefully__create_draft', launch)
+  card = await waitingCard()
+  assert.equal(card.card.question, 'Publish this post now?')
+  assert.deepEqual(card.card.lines, [
+    { label: 'When', value: 'Now' },
+    { label: 'X', value: '1/2  Launch day\n\n2/2  Try it\n[2 attachments]\n[quotes https://x.com/openkumi/status/1]\n[in reply to https://x.com/someone/status/2]' },
+    { label: 'Bluesky', value: 'Launch day' },
+  ])
+  said = await answer(card, 'allow')
+  assert.deepEqual([lastAsked().args.requestBody.publish_at, lastAsked().args.requestBody.confirm_publish], ['now', true])
+  // Typefully publishes in the background, and the bot is told it was started, not that it is out.
+  assert.match(said.told.text, /had Typefully publish it at once, which it does in the background, as the user set for new posts.*"publish_state":"in_progress"/s)
+  await tool('mcp__typefully__create_draft', post('Not this one'))
+  assert.equal((await answer(await waitingCard(), 'decline')).answer, 'declined')
+  assert.equal(lastAsked().args.requestBody.platforms.x.posts[1].text, 'Try it')
+
+  // The two settings never contradict each other: publishing set to never sends new posts back to drafts, and picking "now" again asks.
+  assert.equal((await setSettings('typefully', { actions: { publish: 'never' } })).settings.newPosts, 'drafts')
+  let now = (await setSettings('typefully', { newPosts: 'now' })).settings
+  assert.deepEqual([now.newPosts, now.actions.publish], ['now', 'ask'])
+  await assert.rejects(setSettings('typefully', { newPosts: 'later' }), /"drafts", "queue" or "now"/)
+  await assert.rejects(setSettings('typefully', { sending: 'own' }), /only its actions and where new posts go/)
+  await setSettings('typefully', { newPosts: 'drafts' })
+
+  // A change to a scheduled post changes what goes out: it is scheduling, asked about as it is set. A plain draft's is only writing.
+  await setSettings('typefully', { actions: { schedule: 'ask' } })
+  const drafts = JSON.parse(await tool('mcp__typefully__list_drafts', { social_set_id: 1 })).results
+  const scheduled = drafts.find((d) => d.status === 'scheduled')
+  const plain = drafts.find((d) => d.status === 'draft')
+  const change = (draft, text) => ({ social_set_id: 1, draft_id: draft.id, requestBody: { platforms: { x: { enabled: true, posts: [{ text }] } } } })
+  assert.match(await tool('mcp__typefully__edit_draft', change(plain, 'Better first take')), /"status":"draft"/)
+  assert.match(await tool('mcp__typefully__edit_draft', change(scheduled, 'Better third take')), /^Nothing was done yet/)
+  card = await waitingCard()
+  assert.equal(card.card.question, 'Change this scheduled post?')
+  assert.equal(card.card.lines[0].value.startsWith('As scheduled: '), true)
+  assert.deepEqual(card.card.lines.slice(1), [{ label: 'X', value: 'Better third take' }, { label: 'Bluesky', value: 'Third take' }])
+  assert.equal(card.orDraft, undefined)
+  // Changed in Typefully while the card waited, the yes is not for it any more.
+  await setSettings('typefully', { actions: { write: 'own', schedule: 'own' } })
+  await tool('mcp__typefully__edit_draft', { social_set_id: 1, draft_id: scheduled.id, requestBody: { draft_title: 'Moved on' } })
+  await setSettings('typefully', { actions: { schedule: 'ask' } })
+  said = await answer(card, 'allow')
+  assert.equal(said.answer, 'failed')
+  assert.match(said.outcome, /not the same any more/)
+  // Published early, a scheduled post is scheduling too: publishing on its own is not enough.
+  await setSettings('typefully', { actions: { publish: 'own' } })
+  assert.match(await tool('mcp__typefully__edit_draft', { social_set_id: 1, draft_id: scheduled.id, requestBody: { publish_at: 'now' } }), /^Nothing was done yet/)
+  card = await waitingCard()
+  assert.match(card.card.why, /set schedule posts to “Ask me first”/)
+  await answer(card, 'decline')
+  await setSettings('typefully', { actions: { publish: 'ask' } })
+  // Taken off the queue, it is scheduling alone: allowed on its own even when writing is never.
+  await setSettings('typefully', { actions: { write: 'never', schedule: 'own' } })
+  assert.match(await tool('mcp__typefully__edit_draft', { social_set_id: 1, draft_id: scheduled.id, requestBody: { publish_at: null } }), /"status":"draft"/)
+  await setSettings('typefully', { actions: { write: 'own', schedule: 'ask' } })
+  // Words changed in a way that resolves comments is commenting too.
+  await setSettings('typefully', { actions: { comment: 'never' } })
+  assert.match(await tool('mcp__typefully__edit_draft', { ...change(plain, 'Again'), requestBody: { ...change(plain, 'Again').requestBody, force_overwrite_comments: true } }), /does not let you .*comment on drafts/)
+  await setSettings('typefully', { actions: { comment: 'own' } })
+  // Writing set to never, the bot cannot make posts at all, and does not get the tool.
+  await setSettings('typefully', { actions: { write: 'never' } })
+  assert.doesNotMatch(await told('!tools'), /mcp__typefully__create_draft/)
+  await setSettings('typefully', { actions: { write: 'own' } })
+  // Publishing a draft that is there is publishing alone.
+  await tool('mcp__typefully__edit_draft', { social_set_id: 1, draft_id: plain.id, requestBody: { publish_at: 'now' } })
+  card = await waitingCard()
+  assert.equal(card.card.question, 'Publish this post now?')
+  assert.deepEqual(card.card.lines.slice(1), [{ label: 'X', value: 'Better first take' }, { label: 'Bluesky', value: 'First take' }])
+  said = await answer(card, 'allow')
+  assert.equal(said.answer, 'allowed')
+  assert.deepEqual([lastAsked().name, lastAsked().args.requestBody.confirm_publish], ['edit_draft', true])
+
+  // Deleting goes by its action like any other tool; deactivated, the settings are forgotten.
+  assert.match(await tool('mcp__typefully__delete_draft', { social_set_id: 1, draft_id: plain.id }), /^Nothing was done yet/)
+  await answer(await waitingCard(), 'decline')
+  await api('PUT', `/api/bots/${bot.id}/superpowers/typefully`, { on: false })
+  assert.equal((await settingsOf('typefully')).settings.newPosts, undefined)
 })
 
 test('Apple Calendar: activated with an app-specific password that is tried, kept encrypted and never shown; the bot sees and changes only what the owner picked', async () => {

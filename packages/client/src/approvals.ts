@@ -4,7 +4,7 @@
 // composer, and answering on one closes it on the others. The answer reaches the bot as a message,
 // which the conversation shows as the card was answered (Said.approval).
 import { useEffect, useRef, useState } from 'react'
-import type { Allowance, Approval, ApprovalAnswer, MailFound, MailServerAt, MailServersAt, PowerSettings, PowerSettingsView, Said, ServiceQuestion, Thread } from '@openkumi/shared'
+import type { Allowance, Approval, ApprovalAnswer, MailFound, MailServerAt, MailServersAt, NewPosts, PowerSettings, PowerSettingsView, Said, ServiceQuestion, Thread } from '@openkumi/shared'
 import { ApiError, api, useStore } from './store'
 import type { VideoChanges } from './youtube'
 
@@ -92,6 +92,32 @@ export const SENDING: readonly { id: NonNullable<PowerSettings['sending']>; name
   { id: 'ask', name: 'Ask me each time', about: (bot) => `${bot} shows you the mail on a card. It goes when you press Send, here or on your phone.` },
   { id: 'own', name: 'Send on its own', about: (bot) => `${bot} sends without asking, to the people you list. Mail to anyone else follows the choice under the list.` },
 ]
+
+/**
+ * Where a post the bot writes goes when it gives no time, for a superpower that publishes posts. A
+ * place other than drafts needs scheduling or publishing (`needs`), and what it means depends on
+ * how the owner set that: done at once, or shown on a card first. Picked while that is set to
+ * Never, it becomes Ask me first.
+ */
+export const NEW_POSTS: readonly { id: NewPosts; name: string; needs?: 'schedule' | 'publish'; about: (bot: string, app: string, allowed: Allowance) => string }[] = [
+  { id: 'drafts', name: 'Drafts', about: (bot, app) => `${bot} leaves each post in your ${app} drafts. You schedule or publish it yourself.` },
+  {
+    id: 'queue',
+    name: 'Your queue',
+    needs: 'schedule',
+    about: (bot, app, allowed) => (allowed === 'own' ? `Each post takes the next free slot in your ${app} queue, and goes out then.` : `${bot} shows you each post on a card first. Once you say yes, it takes the next free slot in your ${app} queue.`),
+  },
+  {
+    id: 'now',
+    name: 'Published right away',
+    needs: 'publish',
+    about: (bot, _app, allowed) => (allowed === 'own' ? `Each post goes out as soon as ${bot} writes it.` : `${bot} shows you each post on a card first. It goes out the moment you say yes.`),
+  },
+]
+
+/** What the conversation says of something kept as a draft instead: a mail is there to send, a post to schedule or publish. */
+export const draftedLine = (said: Pick<NonNullable<Said['approval']>, 'powerName' | 'card'>) =>
+  !said.card || said.card.kind === 'mail' ? `In your Drafts in ${said.powerName}, for you to send.` : `In your drafts in ${said.powerName}.`
 
 const settingsPath = (botId: string, power: string) => `/api/bots/${encodeURIComponent(botId)}/superpowers/${encodeURIComponent(power)}/settings`
 

@@ -91,7 +91,8 @@ settings:
   write in, and on your phone, with **Needs you** beside the bot. It shows what the bot wants to
   do (a mail as it would go, an event as it is and as it would be) and why you are asked. Nothing
   is done until you press. Then OpenKumi does exactly what the bot asked, with what it gave, and the
-  bot is told how it went in a message. The card stays in the conversation as you answered it: the
+  bot is told how it went in a message. A mail, or a post that would be scheduled or published,
+  can be kept as a draft instead. The card stays in the conversation as you answered it: the
   mail as it went, with any change you made, the event, or the mails it was about, marked **Sent**,
   **Not sent**, **Moved**, **Kept as draft** or **Failed**. A mail you said no to folds down to
   its subject. This works the same for a run of an automation: the card
@@ -418,6 +419,26 @@ Dropbox, HubSpot and many more that have no superpower of their own.
 - **Tasks.** Each call that reaches an app uses one task from your Zapier plan from 5 January
   2027 (free until then), and so does each check of a [watch](/automations/#what-starts-one).
   Zapier lists every call under History at mcp.zapier.com, where you can also end the connection.
+
+## Typefully
+
+The Typefully superpower lets a bot write posts and threads in your
+[Typefully](https://typefully.com/), for X, LinkedIn, Threads, Bluesky, Mastodon and Substack
+Notes, through the accounts you connected there.
+
+- **New posts.** On its page you choose where a post the bot writes goes when nobody names a
+  time: it stays a draft for you (the start), takes the next free slot of your Typefully queue, or
+  goes out at once. Ask for a draft, or name a time, and the bot does that instead. OpenKumi puts
+  the post there itself, so the bot cannot pick another place on its own.
+- **What it asks first.** Writing and changing drafts, and commenting on them, it does on its own.
+  Scheduling a post, publishing one right away, deleting a draft and changing your posting times
+  are **Ask me first** unless you change them. A card shows the post as it would go, on each
+  platform, and when; you can press **Save as draft** instead. Changing the words of a post that is
+  scheduled counts as scheduling, since it changes what goes out.
+- **Both together.** New posts set to your queue while scheduling is *Ask me first* means each post
+  waits on a card, and takes its slot when you say yes. Picking the queue (or *Published right
+  away*) while scheduling (or publishing) is *Never* switches that to *Ask me first*; setting it to
+  *Never* sends new posts back to drafts.
 
 ## Home Assistant
 
