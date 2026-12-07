@@ -11,7 +11,7 @@ export const GET: APIRoute = async ({ site }) => {
     { at: '/guides', articles: await guides() },
     { at: '/compare', articles: await comparisons() },
   ]
-  const pages: { at: string; day?: string }[] = ['/', '/integrations', ...superpowers.map((power) => `/integrations/${power.id}`), '/your-data', '/privacy', '/imprint'].map((at) => ({ at }))
+  const pages: { at: string; day?: string }[] = ['/', '/integrations', ...superpowers.map((power) => `/integrations/${power.id}`), '/your-data', '/open-source', '/privacy', '/imprint'].map((at) => ({ at }))
   // A section with nothing in it yet has no page.
   for (const { at, articles } of sections.filter((section) => section.articles.length)) {
     const days = articles.map((article) => isoDay(changed(article)))

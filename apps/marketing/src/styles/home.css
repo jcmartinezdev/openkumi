@@ -2097,6 +2097,11 @@
   line-height: 1.55;
   color: #2c2b33;
 }
+.home .faq details p a {
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 
 @media (prefers-reduced-motion: reduce) {
   .home *,

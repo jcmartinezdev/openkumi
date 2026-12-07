@@ -1,0 +1,359 @@
+---
+// What it means that OpenKumi is open source: the license in plain words, what it means at home,
+// at work, in a product of your own and for a contributor, what is on GitHub, and the usual
+// questions. The words are in lib/open-source.ts, which the Markdown version (open-source.md.ts)
+// is made from too.
+import '../../styles/home.css'
+import Layout from '../../layouts/Layout.astro'
+import Bot from '../../components/Bot.astro'
+import { inline, plain } from '../../lib/articles'
+import { ANSWER, DESCRIPTION, FAQ, NOT_OURS, PARTS, PLACES, SOURCE_COMMANDS, SOURCE_MORE, SOURCE_NOTES, TERMS, TERMS_NOTE, TITLE, USES } from '../../lib/open-source'
+import { GITHUB_URL, LICENSE_URL, SITE_NAME } from '../../lib/site'
+
+const address = new URL('/open-source', Astro.site)
+---
+
+<Layout
+  title={TITLE}
+  description={DESCRIPTION}
+  markdown="/open-source.md"
+  schema={[
+    { '@type': 'WebPage', name: TITLE, description: DESCRIPTION, url: address, about: { '@type': 'SoftwareApplication', name: SITE_NAME, license: 'https://opensource.org/license/mit', codeRepository: GITHUB_URL } },
+    { '@type': 'FAQPage', mainEntity: FAQ.map((item) => ({ '@type': 'Question', name: item.question, acceptedAnswer: { '@type': 'Answer', text: plain(item.answer) } })) },
+  ]}
+>
+  <div class="home open">
+    <section class="top">
+      <span class="eyebrow">Open source</span>
+      <h1>{SITE_NAME} is <span class="under">open source.<svg viewBox="0 0 400 26" preserveAspectRatio="none" aria-hidden="true"><path d="M6 15 Q40 0 80 14 T160 14 T240 14 T320 14 T394 10"></path></svg></span></h1>
+      <p class="lede"><b>Here’s what that means for you.</b> {ANSWER}</p>
+      <div class="ctas">
+        <a class="button primary" href={GITHUB_URL}>Read the code on GitHub</a>
+        <a class="button" href={LICENSE_URL}>Read the license</a>
+      </div>
+      <p class="fine">Under the MIT License, at <a href={GITHUB_URL}>github.com/jcmartinezdev/openkumi</a>.</p>
+    </section>
+
+    <section class="band" style="--bg:var(--lemon)">
+      <div class="wrap">
+        <div class="sec-head">
+          <span class="eyebrow">In plain words</span>
+          <h2>What the MIT License says</h2>
+        </div>
+        <ul class="terms">
+          {
+            TERMS.map((term) => (
+              <li class="stk" style={`--c:${term.color}`}>
+                <h3>{term.title}</h3>
+                <p set:html={inline(term.text)} />
+              </li>
+            ))
+          }
+        </ul>
+        <p class="smallprint" set:html={inline(TERMS_NOTE)} />
+      </div>
+    </section>
+
+    <section class="plain">
+      <div class="wrap">
+        <div class="sec-head">
+          <span class="eyebrow">For you</span>
+          <h2>What it means for you</h2>
+        </div>
+        <div class="uses">
+          {
+            USES.map((use) => (
+              <article class="for stk" style={`--c:${use.color}`}>
+                <span class="tag">{use.who}</span>
+                <h3>{use.title}</h3>
+                {use.text.map((line) => <p set:html={inline(line)} />)}
+                {use.ticks && <ul class="ticks">{use.ticks.map((tick) => <li set:html={inline(tick)} />)}</ul>}
+                <p class="more"><a href={use.link.href}>{use.link.label} →</a></p>
+              </article>
+            ))
+          }
+        </div>
+      </div>
+    </section>
+
+    <section class="band" style="--bg:var(--peri)">
+      <div class="wrap">
+        <div class="sec-head">
+          <span class="eyebrow">On GitHub</span>
+          <h2>What is in the code</h2>
+          <p class="sub">All of {SITE_NAME} is in one repository, <a href={GITHUB_URL}>github.com/jcmartinezdev/openkumi</a>.</p>
+        </div>
+        <div class="repo">
+          <div class="parts stk">
+            <dl>
+              {
+                PARTS.map((part) => (
+                  <>
+                    <dt><code>{part.folder}</code></dt>
+                    <dd>{part.what}</dd>
+                  </>
+                ))
+              }
+            </dl>
+          </div>
+          <ul class="places">
+            {
+              PLACES.map((place) => (
+                <li class="stk" style={`--c:${place.color}`}>
+                  <h3><a href={place.href}>{place.name} ↗</a></h3>
+                  <p set:html={inline(place.text)} />
+                </li>
+              ))
+            }
+          </ul>
+        </div>
+        <div class="source stk">
+          <div>
+            <h3>Run it from the source</h3>
+            <p>You do not need to build {SITE_NAME} to use it: the installers are the same code. To read it, change it or try a change:</p>
+            <pre><code>{SOURCE_COMMANDS.join('\n')}</code></pre>
+          </div>
+          <div>
+            <ul class="ticks">{SOURCE_NOTES.map((note) => <li set:html={inline(note)} />)}</ul>
+            <p class="more"><a href={SOURCE_MORE.href}>{SOURCE_MORE.label} →</a></p>
+          </div>
+        </div>
+        <p class="smallprint" set:html={inline(NOT_OURS)} />
+      </div>
+    </section>
+
+    <section class="faq" id="questions">
+      <div class="wrap">
+        <h2>Questions</h2>
+        {FAQ.map((item, index) => <details open={index === 0}><summary>{item.question}</summary><p set:html={inline(item.answer)} /></details>)}
+      </div>
+    </section>
+
+    <section class="end">
+      <h2>Read it for yourself.</h2>
+      <p>Every line of {SITE_NAME} is on GitHub, under the MIT License.</p>
+      <div class="ctas">
+        <a class="button primary" href={GITHUB_URL}>Read the code on GitHub</a>
+        <a class="button" href="/your-data">Where your data goes</a>
+        <a class="button" href="/#download">Download</a>
+      </div>
+      <Bot name="kumi" live class="waver" />
+    </section>
+  </div>
+</Layout>
+
+<style>
+  .top {
+    padding: 64px 0 70px;
+    text-align: center;
+  }
+  .top h1 {
+    margin-top: 26px;
+    padding: 0 16px;
+    font-size: clamp(46px, 8.4vw, 104px);
+    letter-spacing: -0.045em;
+    line-height: 1;
+  }
+  .top .lede {
+    margin-top: 46px;
+  }
+  .top .lede b {
+    color: var(--ink);
+  }
+  .sub a,
+  .more a,
+  .for p :global(a) {
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .open :global(code) {
+    padding: 1px 6px;
+    border-radius: 7px;
+    background: rgb(23 23 28 / 0.08);
+    font-size: 0.9em;
+  }
+  .terms,
+  .places {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .terms {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 28px;
+  }
+  .terms li,
+  .places li {
+    padding: 26px 28px 28px;
+    background: var(--c);
+  }
+  .terms h3 {
+    font-size: 30px;
+    letter-spacing: -0.035em;
+  }
+  .terms p,
+  .places p {
+    margin-top: 12px;
+    font-size: 17px;
+    line-height: 1.5;
+  }
+  .uses {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 30px;
+  }
+  .for {
+    display: flex;
+    flex-direction: column;
+    padding: 30px 34px 32px;
+    background: #fff;
+  }
+  .tag {
+    align-self: flex-start;
+    padding: 6px 13px;
+    border: 2px solid var(--ink);
+    border-radius: 999px;
+    background: var(--c);
+    font: 700 13.5px/1 var(--body);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .for h3 {
+    margin-top: 18px;
+    font-size: 32px;
+    letter-spacing: -0.035em;
+  }
+  .for p {
+    margin-top: 14px;
+    font-size: 17.5px;
+    line-height: 1.5;
+  }
+  .for .ticks {
+    margin: 18px 0 4px;
+    font-size: 17px;
+  }
+  .for .more {
+    margin-top: auto;
+    padding-top: 18px;
+  }
+  .repo {
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    gap: 28px;
+    align-items: start;
+  }
+  .parts {
+    padding: 26px 30px 10px;
+    background: #fff;
+  }
+  dt {
+    font: 700 16px/1.3 var(--body);
+  }
+  dt code {
+    font-size: 15px;
+  }
+  dd {
+    margin: 4px 0 16px;
+    font-size: 16.5px;
+    line-height: 1.45;
+  }
+  .places {
+    display: grid;
+    gap: 22px;
+  }
+  .places h3 {
+    font-size: 26px;
+    letter-spacing: -0.03em;
+  }
+  .places h3 a {
+    text-decoration: none;
+  }
+  .places h3 a:hover {
+    text-decoration: underline;
+  }
+  .source {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 34px;
+    margin-top: 34px;
+    padding: 30px 34px;
+    background: #fff;
+  }
+  .source h3 {
+    font-size: 32px;
+    letter-spacing: -0.035em;
+  }
+  .source p {
+    margin-top: 12px;
+    font-size: 17px;
+    line-height: 1.5;
+  }
+  .source pre {
+    margin-top: 18px;
+    padding: 18px 20px;
+    border-radius: 16px;
+    background: var(--ink);
+    color: #fff;
+    overflow-x: auto;
+  }
+  .source pre code {
+    padding: 0;
+    background: none;
+    font-size: 15px;
+    line-height: 1.6;
+  }
+  .source .ticks {
+    margin: 4px 0 0;
+    font-size: 16.5px;
+  }
+  .faq {
+    padding-top: 96px;
+  }
+  .end {
+    position: relative;
+    padding: 84px 24px 96px;
+    text-align: center;
+  }
+  .end h2 {
+    font-size: clamp(40px, 6vw, 72px);
+    letter-spacing: -0.04em;
+  }
+  .end p {
+    margin-top: 18px;
+    font-size: 20px;
+    color: #3d3b45;
+  }
+  .end :global(.waver) {
+    width: 110px;
+    margin: 40px auto 0;
+  }
+  @media (max-width: 980px) {
+    .terms,
+    .uses,
+    .repo,
+    .source {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 700px) {
+    .top {
+      padding: 44px 0 50px;
+    }
+    .terms {
+      gap: 22px;
+    }
+    .terms li,
+    .places li,
+    .for,
+    .parts,
+    .source {
+      padding: 22px 22px 24px;
+    }
+    .for h3,
+    .source h3 {
+      font-size: 27px;
+    }
+  }
+</style>

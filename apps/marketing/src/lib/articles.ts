@@ -81,10 +81,10 @@ export const comparisons = once(async (): Promise<Comparison[]> => {
   return all.sort((a, b) => Number(a.data.kind !== 'vs') - Number(b.data.kind !== 'vs') || a.data.title.localeCompare(b.data.title))
 })
 
-/** Bold and links in a line from the top of a file, where whole Markdown would be too much. */
+/** Bold, `code` and links in a line from the top of a file, where whole Markdown would be too much. */
 export function inline(text: string): string {
   const safe = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-  return safe.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+|\/[^)\s]*)\)/g, '<a href="$2">$1</a>')
+  return safe.replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+|\/[^)\s]*)\)/g, '<a href="$2">$1</a>')
 }
 /** The same line without its marks, for places that show plain text. */
-export const plain = (text: string) => text.replace(/\*\*([^*]+)\*\*/g, '$1').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+export const plain = (text: string) => text.replace(/`([^`]+)`/g, '$1').replace(/\*\*([^*]+)\*\*/g, '$1').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
