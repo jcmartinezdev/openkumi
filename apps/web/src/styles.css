@@ -2036,6 +2036,8 @@ html[data-inset] .set-nav::before { content: ''; position: fixed; top: 0; left: 
 .skill-source { margin: 0; padding: 14px 16px; font: 12.5px/1.6 var(--mono); white-space: pre; tab-size: 2; }
 .skill-view > .notice, .skill-view > .muted { margin: 12px; }
 .sign-in-note { padding: 2px 20px 10px; font-size: 13px; color: var(--muted); }
+/* Beside the sign-in page: the same steps, in less room. */
+.sign-in-steps.compact { flex: none; margin: -4px 20px 10px; gap: 3px; font-size: 12.5px; }
 .activate-head { display: flex; align-items: center; gap: 14px; }
 .activate-head p { color: var(--muted); font-size: 13.5px; line-height: 1.45; }
 .form.activate { grid-template-columns: minmax(0, 1fr); }

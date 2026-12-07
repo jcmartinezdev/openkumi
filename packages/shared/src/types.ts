@@ -219,6 +219,12 @@ export interface Superpower {
    * environments.
    */
   loopback?: boolean
+  /**
+   * What the owner does to sign a bot in, a step each, shown before and during the sign-in, for a
+   * service whose sign-in page asks for something the owner has to make first (T3 Code's pairing
+   * code). "{bot}" stands for the bot's name. Missing from older servers.
+   */
+  signInSteps?: string[]
   /** Where its tools come from, for display ("mcp.notion.com", "T3 Code on this computer", "your Home Assistant"), when it brings a service. */
   service: string | null
   /**

@@ -358,11 +358,15 @@ follow it until it's done and tell you what it did.
 - **Same computer.** T3 Code has to run on the computer that runs your bots, and be open when a
   bot uses it. The bot finds it where T3 Code says it listens (`~/.t3/userdata/server-runtime.json`,
   else `http://127.0.0.1:3773`). When it is closed, the bot and the app say so.
-- **Signing in.** T3 Code's own page opens in the bot's browser and asks for a sign-in code, which
-  you make in T3 Code under **Settings → Sharing & access** (*Use T3 Code in another app*) or with
-  `t3 auth pairing create`, and for what the bot may do. Check that choice before you approve:
-  the page can pick a mode for you once the code is in. The code is used up there; the bot's
-  browser is not left signed in to T3 Code.
+- **No address to enter.** The bot finds T3 Code by itself. The **MCP URL** that T3 Code shows
+  under *Use in another app (MCP)* is for apps like Claude or ChatGPT; OpenKumi does not use it.
+- **Signing in.** T3 Code's own page opens in the bot's browser and asks for a sign-in code and
+  for what the bot may do. The code is a pairing code: in T3 Code, open **Settings → Sharing &
+  access**, choose **Create link** under **Authorized clients**, and copy the link's code (or run
+  `t3 auth pairing create`). Leave what the link may do as it is: a code that may only read cannot
+  let the bot start threads. Check the mode on the page before you approve: it can pick one for
+  you once the code is in. The code is used up there; the bot's browser is not left signed in to
+  T3 Code. The app's activation window shows these steps too.
 - **What it may do.** *Read only* reads projects and threads. *Supervised* and the modes above it
   also start, message and stop threads, and no thread the bot starts runs in more than the mode
   you picked: with *Supervised*, its agent asks you in T3 Code before running commands or
@@ -538,9 +542,11 @@ ones are both: instructions, and the app's own MCP server, whose tools the bot g
 (`hooks`, for [webhooks](/webhooks/)). For an app on the same computer it can say where that app
 writes down its address (`mcp.origin`, only an address on this computer is taken), that it is
 signed in to only in the bot's browser (`mcp.botBrowserOnly`), and what to say when it is not open
-(`mcp.unreachable`). With `mcp.botBrowserOnly`, `mcp.loopback` says the service sends the owner's
-own browser back to a port of the computer it is on, which the desktop app waits at (Canva,
-Zapier). For a service that offers far more than the superpower is for, `mcp.tools` names the only
+(`mcp.unreachable`). `mcp.signInSteps` lists what the owner does to sign a bot in, a step each
+(`{bot}` stands for its name), for a service whose page asks for something they make first, such
+as T3 Code's pairing code: the app shows them before the sign-in and beside its page. With
+`mcp.botBrowserOnly`, `mcp.loopback` says the service sends the owner's own browser back to a port
+of the computer it is on, which the desktop app waits at (Canva, Zapier). For a service that offers far more than the superpower is for, `mcp.tools` names the only
 tools a bot gets.
 
 A service each owner runs themselves has no address of its own in the folder. In place of

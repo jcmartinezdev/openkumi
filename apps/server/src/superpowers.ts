@@ -133,6 +133,8 @@ interface Manifest {
          */
         origin?: { file: string; key: string }
         unreachable?: string
+        /** What the owner does to sign a bot in, a step each ("{bot}" for its name), when the service's page asks for something they make first. */
+        signInSteps?: string[]
       }
     | {
         /** Asked of the owner for each bot, in place of a `url`. The bot signs in inside its own browser alone. */
@@ -324,6 +326,12 @@ export function followRecipe(id: string): FollowRecipe | null {
   return whole && serviceOf(id) ? follow : null
 }
 
+/** The steps a superpower's sign-in takes on the owner's side, when it gives any. */
+function signInStepsOf(m: Manifest): string[] {
+  const steps = m.mcp && 'signInSteps' in m.mcp ? m.mcp.signInSteps : undefined
+  return Array.isArray(steps) ? steps.filter((step): step is string => typeof step === 'string' && step.trim() !== '') : []
+}
+
 /** How a superpower's app calls OpenKumi, when it can and its superpower says how. */
 export function hookRecipe(id: string): HookRecipe | null {
   const hooks = manifest(id)?.hooks
@@ -496,6 +504,7 @@ export function listSuperpowers(): Superpower[] {
       signIn: needsSignIn(id),
       botBrowserOnly: !!service?.botBrowserOnly,
       loopback: !!service?.loopback,
+      signInSteps: signInStepsOf(m),
       service: service
         ? service.address
           ? `your ${m.name}`

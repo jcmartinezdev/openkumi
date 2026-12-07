@@ -85,6 +85,17 @@ export default function SignInSheet() {
           <Text style={[styles.addressHint, { color: theme.faint }]}>The computer that runs {bot.name} has to reach it there. An address that starts with http:// has to be in numbers, as in the example.</Text>
         </View>
       )}
+      {/* What the owner does on the service's page, such as making T3 Code's pairing code first. */}
+      {!!power.signInSteps?.length && (
+        <View accessibilityLabel={`How to sign ${bot.name} in to ${power.name}`} style={styles.steps}>
+          {power.signInSteps.map((step, i) => (
+            <View key={i} style={styles.step}>
+              <Text style={[styles.stepNumber, { color: theme.faint }]}>{i + 1}.</Text>
+              <Text style={[styles.stepText, { color: theme.muted }]}>{step.split('{bot}').join(bot.name)}</Text>
+            </View>
+          ))}
+        </View>
+      )}
       {!!error && (
         <View accessibilityRole="alert" style={[styles.error, { backgroundColor: theme.errTint }]}>
           <Glyph name="info" size={16} color={theme.err} weight={2.2} />
@@ -143,6 +154,10 @@ const styles = StyleSheet.create({
   address: { gap: 6, paddingHorizontal: 4 },
   addressLabel: { fontSize: 15, fontWeight: '600' },
   addressHint: { fontSize: 13, lineHeight: 18 },
+  steps: { gap: 8, paddingHorizontal: 4 },
+  step: { flexDirection: 'row', gap: 6 },
+  stepNumber: { fontSize: 14, lineHeight: 19, minWidth: 16 },
+  stepText: { flex: 1, fontSize: 14, lineHeight: 19 },
   input: { minHeight: 46, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 14, fontSize: 16.5 },
   card: { borderRadius: 16, overflow: 'hidden' },
   line: { height: StyleSheet.hairlineWidth, marginLeft: 52 },
