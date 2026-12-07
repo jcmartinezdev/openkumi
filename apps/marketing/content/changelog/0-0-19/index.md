@@ -66,7 +66,7 @@ Open a bot's settings, then **Superpowers → T3 Code**, and press **Activate su
 
 :::know
 - T3 Code has to be open on the computer that runs your bots.
-- OpenKumi looks at the thread about every 45 seconds. The bot is told the agent waits for you at most once every five minutes: if it stops again sooner, the bot hears of it when those five minutes are up.
+- OpenKumi looks at the thread about every 45 seconds. The bot is told the agent waits for you at most once every five minutes: if it stops again sooner, the bot hears of it at the first look after those five minutes, if the agent is still waiting then.
 - The bot can't answer the agent's questions or approvals. You do that in T3 Code, and the bot tells you when there is one.
 - OpenKumi stops following after a week, after a day without reaching T3 Code, or when the sign-in runs out, and the bot is told.
 - So far, work can be followed in T3 Code and in no other superpower.
