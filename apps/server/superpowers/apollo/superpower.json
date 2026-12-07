@@ -8,6 +8,16 @@
     "Draft sequence steps and emails for you to check",
     "Enrich contacts, send an email or add people to a sequence, only after you approve it"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Encuentra contactos de negocio y empresas, y trabaja tu prospección en Apollo.",
+      "can": [
+        "Encontrar personas y empresas, y leer tus contactos, secuencias e informes",
+        "Redactar pasos de secuencias y correos para que los revises",
+        "Enriquecer contactos, enviar un correo o añadir personas a una secuencia, solo si lo apruebas"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://mcp.apollo.io/mcp"
   },

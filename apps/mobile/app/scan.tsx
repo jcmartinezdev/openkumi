@@ -5,6 +5,7 @@ import { CameraView, useCameraPermissions } from 'expo-camera'
 import { useRouter } from 'expo-router'
 import { parsePairingLink } from '@openkumi/client/pair'
 import { useTheme } from '../src/theme'
+import { t } from '@openkumi/client/i18n'
 
 export default function Scan() {
   const theme = useTheme()
@@ -15,9 +16,9 @@ export default function Scan() {
   if (!permission?.granted) {
     return (
       <View style={styles.center}>
-        <Text style={[styles.text, { color: theme.muted }]}>The camera is used only to read the pairing code on your computer’s screen.</Text>
+        <Text style={[styles.text, { color: theme.muted }]}>{t('The camera is used only to read the pairing code on your computer’s screen.')}</Text>
         <Pressable accessibilityRole="button" style={[styles.button, { backgroundColor: theme.primary }]} onPress={ask}>
-          <Text style={{ color: theme.onPrimary, fontSize: 16, fontWeight: '600' }}>Allow the camera</Text>
+          <Text style={{ color: theme.onPrimary, fontSize: 16, fontWeight: '600' }}>{t('Allow the camera')}</Text>
         </Pressable>
       </View>
     )

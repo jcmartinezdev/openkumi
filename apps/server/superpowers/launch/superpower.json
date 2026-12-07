@@ -7,5 +7,15 @@
     "Plan a launch with dates, from the weeks before to the week after",
     "Draft every post and email, to each channel's rules",
     "Remind you of each step on the day, and gather how it went"
-  ]
+  ],
+  "translations": {
+    "es": {
+      "tagline": "Un plan de lanzamiento con fechas para Product Hunt, Hacker News, Reddit y más, todo redactado.",
+      "can": [
+        "Planificar un lanzamiento con fechas, desde las semanas previas hasta la semana siguiente",
+        "Redactar cada publicación y cada correo, según las reglas de cada canal",
+        "Recordarte cada paso en su día, y recopilar cómo fue"
+      ]
+    }
+  }
 }

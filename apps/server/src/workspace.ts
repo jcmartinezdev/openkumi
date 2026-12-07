@@ -7,6 +7,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type { FileEntry, HistoryEntry } from '@openkumi/shared'
+import type { Language } from '@openkumi/shared/i18n'
 import { HOME, emit, privateDir, workspaceDir } from './config.ts'
 import { settings } from './settings.ts'
 import { SUPERPOWERS, enabledSuperpowers, superpowerDir } from './superpowers.ts'
@@ -498,24 +499,84 @@ export function undo(botId: string, id: string): Promise<void> {
 
 // ---- creating
 
-const starter = (name: string, purpose: string) => `# ${name}
-
-${purpose.trim() || 'A general-purpose assistant: direct, concise, and careful with facts.'}
-
-## How I work
+/**
+ * What a new bot's AGENTS.md says, in each language the apps are in: its name, what it is for (this
+ * purpose when it was given none), and two headings for it to fill in.
+ */
+const STARTERS: Record<Language, { purpose: string; headings: string }> = {
+  en: {
+    purpose: 'A general-purpose assistant: direct, concise, and careful with facts.',
+    headings: `## How I work
 
 _Standing instructions go here. I add to them as I learn how my user wants things done._
 
 ## About my user
 
 _Durable facts and preferences go here._
-`
+`,
+  },
+  es: {
+    purpose: 'Un asistente para todo: directo, conciso y cuidadoso con los datos.',
+    headings: `## Cómo trabajo
+
+_Aquí van las instrucciones de siempre. Las amplío a medida que aprendo cómo quiere las cosas mi usuario._
+
+## Sobre mi usuario
+
+_Aquí van los datos y las preferencias que duran._
+`,
+  },
+}
+
+/** Purposes OpenKumi gives bots of its own, in the other languages: Kumi's, as index.ts gives it on a first start. */
+const OWN_PURPOSES: Record<string, Partial<Record<Language, string>>> = {
+  'A capable general-purpose assistant. Concise, and researches before answering when facts matter.': {
+    es: 'Un asistente capaz para todo. Conciso, y que investiga antes de responder cuando importan los datos.',
+  },
+}
+
+const starter = (name: string, purpose: string, language: Language) => `# ${name}
+
+${purpose.trim() || STARTERS[language].purpose}
+
+${STARTERS[language].headings}`
+
+/** The language a new bot's instructions start in: the one the person reads OpenKumi in, else English. */
+const starterLanguage = (): Language => settings().language || 'en'
+
+/**
+ * Writes a bot's AGENTS.md again in the language its owner reads OpenKumi in, when it is still the
+ * starter as OpenKumi wrote it in another: a bot made before any app said which, as Kumi is on a
+ * first start. What it is for goes over too when OpenKumi wrote that as well; one its owner gave it
+ * stays in their words. A file the bot or its owner has changed is theirs, and stays as it is.
+ */
+export async function starterInLanguage(botId: string, name: string): Promise<void> {
+  const language = settings().language
+  if (!language) return
+  const file = path.join(workspaceDir(botId), 'AGENTS.md')
+  let text: string
+  try {
+    text = fs.readFileSync(file, 'utf8')
+  } catch {
+    return
+  }
+  for (const [was, { purpose: given, headings }] of Object.entries(STARTERS) as [Language, (typeof STARTERS)[Language]][]) {
+    const head = `# ${name}\n\n`
+    const tail = `\n\n${headings}`
+    if (was === language || !text.startsWith(head) || !text.endsWith(tail) || text.length < head.length + tail.length) continue
+    const purpose = text.slice(head.length, text.length - tail.length)
+    const now = purpose === given ? STARTERS[language].purpose : (OWN_PURPOSES[purpose]?.[language] ?? purpose)
+    fs.writeFileSync(file, starter(name, now, language))
+    await commit(botId, 'system', 'Write its instructions in the language its owner reads OpenKumi in')
+    return
+  }
+}
 
 /** Creates whatever is missing from a bot's workspace and starts its history. */
 export async function scaffold(botId: string, name: string, purpose = ''): Promise<void> {
   const root = workspaceDir(botId)
   for (const dir of ['memory', 'files']) fs.mkdirSync(path.join(root, dir), { recursive: true })
   const agents = path.join(root, 'AGENTS.md')
-  if (!fs.existsSync(agents)) fs.writeFileSync(agents, starter(name, purpose))
+  if (!fs.existsSync(agents)) fs.writeFileSync(agents, starter(name, purpose, starterLanguage()))
   await commit(botId, 'system', 'Create workspace')
 }

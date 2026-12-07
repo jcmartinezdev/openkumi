@@ -8,6 +8,16 @@
     "Add cards, checklists, comments and web links, and add to your Inbox",
     "Move, change or archive cards and lists, only after you approve it"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Encuentra, añade y mueve tarjetas en tus tableros de Trello.",
+      "can": [
+        "Buscar en tus tableros y leer tarjetas, checklists, comentarios y tu Planificador",
+        "Añadir tarjetas, checklists, comentarios y enlaces web, y añadir cosas a tu Bandeja de entrada",
+        "Mover, cambiar o archivar tarjetas y listas, solo si lo apruebas"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://mcp.trello.com/v1"
   },

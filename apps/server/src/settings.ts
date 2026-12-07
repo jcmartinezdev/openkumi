@@ -3,6 +3,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { Settings } from '@openkumi/shared'
+import { LANGUAGES } from '@openkumi/shared/i18n'
 import { HOME, emit } from './config.ts'
 
 export const DEFAULTS: Settings = {
@@ -29,6 +30,7 @@ export const DEFAULTS: Settings = {
   botSort: 'created',
   botOrder: [],
   hiddenBots: [],
+  language: '',
 }
 
 const FILE = path.join(HOME, 'settings.json')
@@ -68,6 +70,7 @@ const ACCEPT: { [K in keyof Settings]: (v: unknown) => Settings[K] | undefined }
   botSort: oneOf('created', 'recent', 'manual') as (v: unknown) => Settings['botSort'] | undefined,
   botOrder: ids,
   hiddenBots: ids,
+  language: oneOf('', ...LANGUAGES.map((l) => l.id)) as (v: unknown) => Settings['language'] | undefined,
 }
 
 function clean(input: Record<string, unknown>): Partial<Settings> {
@@ -92,6 +95,9 @@ let current = load()
 const listeners = new Set<(now: Settings, before: Settings) => void>()
 
 export const settings = () => current
+
+/** The language the person reads OpenKumi in, by its English name ("Spanish"), for what bots are told; "" while no app has said. */
+export const theirLanguage = () => LANGUAGES.find((l) => l.id === current.language)?.english ?? ''
 
 /** Runs `fn` after every change, with the settings as they are now and as they were. */
 export function onSettingsChange(fn: (now: Settings, before: Settings) => void) {

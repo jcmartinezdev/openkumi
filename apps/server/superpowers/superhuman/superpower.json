@@ -8,6 +8,16 @@
     "Write drafts in your voice, set reminders, and mark mail done, read or starred",
     "Send mail, share a thread or invite people to a meeting, only after you approve it"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Busca, redacta y ordena tu correo y tu calendario con Superhuman Mail.",
+      "can": [
+        "Buscar y leer tu correo y tu calendario, en todas las cuentas de tu Superhuman Mail",
+        "Escribir borradores con tu estilo, poner recordatorios, y marcar correo como hecho, leído o destacado",
+        "Enviar correo, compartir un hilo o invitar a personas a una reunión, solo si lo apruebas"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://mcp.mail.superhuman.com/mcp"
   },

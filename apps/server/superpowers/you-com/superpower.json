@@ -8,6 +8,16 @@
     "Read a web page or PDF as text, when the bot cannot read it well by itself",
     "Spend your You.com credit: about half a US cent a search"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Busca en la web con You.com, y lee páginas y PDF como texto plano.",
+      "can": [
+        "Buscar en la web resultados actuales, filtrados por fecha, sitio, idioma o país",
+        "Leer una página web o un PDF como texto, cuando el bot no pueda leerlo bien por sí solo",
+        "Gastar tu crédito de You.com: alrededor de medio centavo de dólar por búsqueda"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://api.you.com/mcp"
   },

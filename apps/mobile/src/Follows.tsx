@@ -7,6 +7,7 @@ import { shortWhen } from '@openkumi/client/actionCards'
 import { usePowerIcon } from '@openkumi/client/approvals'
 import { followAbout, followLine, followMark, stillFollowed, stopFollowingPath } from '@openkumi/client/follows'
 import { api } from '@openkumi/client/store'
+import { t } from '@openkumi/client/i18n'
 import { Glyph, type GlyphName, SuperpowerIcon } from './icons'
 import type { Theme } from './theme'
 
@@ -56,7 +57,7 @@ export function FollowCard({ at, follow, botId, theme, scale }: { at: number; fo
       {going && (
         <View style={[styles.foot, { borderTopColor: theme.border }]}>
           {/* The computer follows it, not the phone. */}
-          <Text style={{ flex: 1, color: theme.faint, fontSize: 12.5 * scale, lineHeight: 17 * scale }}>Followed from your computer. No model runs while it waits.</Text>
+          <Text style={{ flex: 1, color: theme.faint, fontSize: 12.5 * scale, lineHeight: 17 * scale }}>{t('Followed from your computer. No model runs while it waits.')}</Text>
           <Pressable
             accessibilityRole="button"
             accessibilityState={{ disabled: busy }}
@@ -65,7 +66,7 @@ export function FollowCard({ at, follow, botId, theme, scale }: { at: number; fo
             onPress={stop}
             style={({ pressed }) => [styles.small, { borderColor: theme.border, opacity: busy ? 0.4 : pressed ? 0.6 : 1 }]}
           >
-            <Text style={{ color: theme.text, fontSize: 13, fontWeight: '500' }} numberOfLines={1}>Stop following</Text>
+            <Text style={{ color: theme.text, fontSize: 13, fontWeight: '500' }} numberOfLines={1}>{t('Stop following')}</Text>
           </Pressable>
         </View>
       )}

@@ -18,6 +18,7 @@ import { toggleFavorite, useFavorites } from '../../src/favorites'
 import { handedOver } from '../../src/handoff'
 import { Glyph, ProviderIcon } from '../../src/icons'
 import { type Theme, useTheme } from '../../src/theme'
+import { t, tx } from '@openkumi/client/i18n'
 
 export default function ModelSheet() {
   const theme = useTheme()
@@ -72,7 +73,7 @@ export default function ModelSheet() {
   // What the bot itself runs on, for the choice that follows it.
   const botsOwn = found && modelOf(found, lists.get(found.provider) ?? [])
   const botsProvider = providers.find((p) => p.id === found?.provider)
-  const botsModel = botsOwn && botsOwn.name !== 'Default' ? botsOwn.name : found?.model || `${botsProvider?.name ?? found?.provider} default`
+  const botsModel = botsOwn && botsOwn.name !== 'Default' ? botsOwn.name : found?.model || t('{provider} default', { provider: botsProvider?.name ?? found?.provider })
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   const searching = words.length > 0
   const inTab = all.filter((c) => (tab === 'favorites' ? favorites.includes(c.key) : c.provider.id === tab))
@@ -84,7 +85,7 @@ export default function ModelSheet() {
   const save = (patch: Partial<Bot>) => {
     if (form) return pick({ provider: bot.provider, model: bot.model, effort: bot.effort, ...patch })
     setPicked((before) => ({ ...before, ...patch }))
-    api('PATCH', `/api/bots/${bot.id}`, patch).catch((e) => (setPicked(null), Alert.alert('Not saved', (e as Error).message)))
+    api('PATCH', `/api/bots/${bot.id}`, patch).catch((e) => (setPicked(null), Alert.alert(t('Not saved'), (e as Error).message)))
   }
   const choose = (choice: Choice) => {
     if (isCurrent(choice)) return
@@ -99,20 +100,20 @@ export default function ModelSheet() {
     <>
       <View collapsable={false} style={styles.top}>
         <View style={styles.head}>
-          <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>Model</Text>
+          <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>{t('Model')}</Text>
           <Pressable accessibilityRole="button" hitSlop={12} style={styles.done} onPress={() => router.back()}>
-            <Text style={{ color: theme.text, fontSize: 16, fontWeight: '600' }}>Done</Text>
+            <Text style={{ color: theme.text, fontSize: 16, fontWeight: '600' }}>{t('Done')}</Text>
           </Pressable>
         </View>
 
         <View style={[styles.search, { backgroundColor: theme.bubble }]}>
           <Glyph name="search" size={16} color={theme.faint} />
           <TextInput
-            accessibilityLabel="Search models"
+            accessibilityLabel={t('Search models')}
             style={[styles.searchInput, { color: theme.text }]}
             value={query}
             onChangeText={setQuery}
-            placeholder="Search models"
+            placeholder={t('Search models')}
             placeholderTextColor={theme.faint}
             autoCapitalize="none"
             autoCorrect={false}
@@ -123,7 +124,7 @@ export default function ModelSheet() {
 
         <ScrollView ref={tabs} horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={styles.tabs} accessibilityRole="tablist">
           {(favorites.length > 0 || tab === 'favorites') && (
-            <Tab label="Favorites" selected={tab === 'favorites' && !searching} theme={theme} onPress={() => show('favorites')}>
+            <Tab label={t('Favorites')} selected={tab === 'favorites' && !searching} theme={theme} onPress={() => show('favorites')}>
               <Glyph name="star" size={14} filled color={tab === 'favorites' && !searching ? theme.onPrimary : theme.run} />
             </Tab>
           )}
@@ -141,7 +142,7 @@ export default function ModelSheet() {
             </Tab>
           ))}
         </ScrollView>
-        {!searching && <Text style={[styles.caption, { color: theme.faint }]} numberOfLines={1}>{tab === 'favorites' ? 'Your starred models, from every provider' : provider?.detail}</Text>}
+        {!searching && <Text style={[styles.caption, { color: theme.faint }]} numberOfLines={1}>{tab === 'favorites' ? t('Your starred models, from every provider') : provider?.detail}</Text>}
       </View>
 
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
@@ -151,8 +152,8 @@ export default function ModelSheet() {
             <Pressable accessibilityRole="button" accessibilityState={{ selected: follows }} style={({ pressed }) => [styles.pick, { paddingRight: 20 }, pressed && { backgroundColor: theme.bubble }]} onPress={() => follows || pick(null)}>
               {botsProvider && <ProviderIcon provider={botsProvider} size={20} color={theme.text} />}
               <View style={styles.rowText}>
-                <Text style={[styles.name, { color: theme.text, fontWeight: follows ? '600' : '400' }]} numberOfLines={1}>Same as {found.name}</Text>
-                <Text style={{ color: theme.faint, fontSize: 13, lineHeight: 17 }} numberOfLines={2}>Follows {found.name}’s model: {botsModel} now</Text>
+                <Text style={[styles.name, { color: theme.text, fontWeight: follows ? '600' : '400' }]} numberOfLines={1}>{t('Same as {bot}', { bot: found.name })}</Text>
+                <Text style={{ color: theme.faint, fontSize: 13, lineHeight: 17 }} numberOfLines={2}>{t('Follows {bot}’s model: {model} now', { bot: found.name, model: botsModel })}</Text>
               </View>
               {follows && <Glyph name="check" size={18} color={theme.text} weight={2.2} />}
             </Pressable>
@@ -167,20 +168,20 @@ export default function ModelSheet() {
         ))}
         {!searching && (folded.length > 0 || (more && inTab.some((c) => c.info.older))) && (
           <Pressable accessibilityRole="button" style={styles.more} onPress={() => setMore(!more)}>
-            <Text style={{ color: theme.muted, fontSize: 14 }}>{more ? 'Show fewer' : `Show ${folded.length} earlier ${folded.length === 1 ? 'model' : 'models'}`}</Text>
+            <Text style={{ color: theme.muted, fontSize: 14 }}>{more ? t('Show fewer') : t('{count, plural, one {Show # earlier model} other {Show # earlier models}}', { count: folded.length })}</Text>
           </Pressable>
         )}
         {!shown.length && (
           <View style={styles.empty}>
-            {searching ? <Text style={[styles.emptyText, { color: theme.muted }]}>No model matches.</Text>
-              : tab === 'favorites' ? <Text style={[styles.emptyText, { color: theme.muted }]}>Tap the star next to a model to keep it here.</Text>
+            {searching ? <Text style={[styles.emptyText, { color: theme.muted }]}>{t('No model matches.')}</Text>
+              : tab === 'favorites' ? <Text style={[styles.emptyText, { color: theme.muted }]}>{t('Tap the star next to a model to keep it here.')}</Text>
               : !provider?.connected ? (
                 <>
-                  <Text style={[styles.emptyText, { color: theme.text }]}>{provider ? (provider.hint ?? `${provider.name} is not connected.`) : 'There is nothing to run bots on yet.'}</Text>
-                  <Text style={[styles.emptyText, { color: theme.faint }]}>Connect it in OpenKumi on your computer, in Settings › Providers.</Text>
+                  <Text style={[styles.emptyText, { color: theme.text }]}>{provider ? (provider.hint ?? t('{provider} is not connected.', { provider: provider.name })) : t('There is nothing to run bots on yet.')}</Text>
+                  <Text style={[styles.emptyText, { color: theme.faint }]}>{t('Connect it in OpenKumi on your computer, in Settings › Providers.')}</Text>
                 </>
               )
-              : lists.has(tab) ? <Text style={[styles.emptyText, { color: theme.muted }]}>This provider lists no models.</Text>
+              : lists.has(tab) ? <Text style={[styles.emptyText, { color: theme.muted }]}>{t('This provider lists no models.')}</Text>
               : <ActivityIndicator color={theme.muted} />}
           </View>
         )}
@@ -195,7 +196,7 @@ function Tab({ label, selected, off, theme, onPress, onLayout, children }: { lab
       onLayout={onLayout}
       accessibilityRole="tab"
       accessibilityState={{ selected }}
-      accessibilityLabel={off ? `${label}, not connected` : label}
+      accessibilityLabel={off ? t('{provider}, not connected', { provider: label }) : label}
       style={[styles.tab, { backgroundColor: selected ? theme.primary : theme.bubble, opacity: off && !selected ? 0.5 : 1 }]}
       onPress={onPress}
     >
@@ -217,7 +218,7 @@ function Row({ choice, current, favorite, named, theme, onPress }: { choice: Cho
         <View style={styles.rowText}>
           <View style={styles.nameLine}>
             <Text style={[styles.name, { color: theme.text, fontWeight: current ? '600' : '400' }]} numberOfLines={1}>{choice.info.name}</Text>
-            {choice.isDefault && choice.info.name !== 'Default' && <Text style={[styles.tag, { color: theme.muted, borderColor: theme.border }]}>Default</Text>}
+            {choice.isDefault && choice.info.name !== 'Default' && <Text style={[styles.tag, { color: theme.muted, borderColor: theme.border }]}>{tx('model tag', 'Default')}</Text>}
           </View>
           {!!detail && <Text style={{ color: theme.faint, fontSize: 13, lineHeight: 17 }} numberOfLines={2}>{detail}</Text>}
         </View>
@@ -225,7 +226,7 @@ function Row({ choice, current, favorite, named, theme, onPress }: { choice: Cho
       </Pressable>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={favorite ? `Remove ${choice.info.name} from favorites` : `Add ${choice.info.name} to favorites`}
+        accessibilityLabel={favorite ? t('Remove {model} from favorites', { model: choice.info.name }) : t('Add {model} to favorites', { model: choice.info.name })}
         accessibilityState={{ selected: favorite }}
         hitSlop={10}
         style={styles.star}
@@ -243,7 +244,7 @@ function Reasoning({ model, effort, theme, set }: { model: ModelInfo; effort: Ef
   const usual = model.defaultEffort
   // With no level chosen the model uses its own; that is the one shown as picked, when it is known.
   const selected = effort || usual || ''
-  if (!levels.length) return <Text style={[styles.reasoningHead, styles.reasoning, { color: theme.faint }]}>This model has no reasoning setting.</Text>
+  if (!levels.length) return <Text style={[styles.reasoningHead, styles.reasoning, { color: theme.faint }]}>{t('This model has no reasoning setting.')}</Text>
   // One segment per level, all on one line, the picked one raised like iOS's own segmented controls.
   const level = (value: Effort, label: string) => (
     <Pressable
@@ -257,10 +258,10 @@ function Reasoning({ model, effort, theme, set }: { model: ModelInfo; effort: Ef
     </Pressable>
   )
   return (
-    <View style={styles.reasoning} accessibilityRole="radiogroup" accessibilityLabel="Reasoning">
-      <Text style={[styles.reasoningHead, { color: theme.faint }]}>Reasoning{usual ? ` · ${EFFORT_LABEL[usual]} by default` : ''}</Text>
+    <View style={styles.reasoning} accessibilityRole="radiogroup" accessibilityLabel={t('Reasoning')}>
+      <Text style={[styles.reasoningHead, { color: theme.faint }]}>{usual ? t('Reasoning · {level} by default', { level: EFFORT_LABEL[usual] }) : t('Reasoning')}</Text>
       <View style={[styles.levels, { backgroundColor: theme.bubble }]}>
-        {!usual && level('', 'Auto')}
+        {!usual && level('', t('Auto'))}
         {levels.map((value) => level(value, EFFORT_LABEL[value]))}
       </View>
     </View>

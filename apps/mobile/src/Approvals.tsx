@@ -9,6 +9,7 @@ import { Sheet } from './PageView'
 import { useTextScale } from './prefs'
 import { THEMES, type Theme, useTheme } from './theme'
 import { type VideoEdit, VideoEditor, VideoLine, VideoView, changedFrom, editOf, withEdit } from './Videos'
+import { richText, t } from '@openkumi/client/i18n'
 
 /** A superpower's icon on a card, or its first letter while it comes or when it has none. */
 function PowerMark({ power, name, size = 20 }: { power?: string; name: string; size?: number }) {
@@ -62,14 +63,14 @@ function MailView({ card, text = 'all', action, theme, scale }: { card: MailCard
       <View style={styles.mailHead}>
         <Avatar who={card.to[0] ?? '?'} theme={theme} />
         <View style={{ flex: 1, gap: 1 }}>
-          <People label="To" list={card.to} theme={theme} scale={scale} />
-          {card.cc.length > 0 && <People label="Cc" list={card.cc} theme={theme} scale={scale} />}
-          {card.bcc.length > 0 && <People label="Bcc" list={card.bcc} theme={theme} scale={scale} />}
-          <Text style={{ color: theme.faint, fontSize: 12.5 * scale }}>From {card.from}</Text>
+          <People label={t('To')} list={card.to} theme={theme} scale={scale} />
+          {card.cc.length > 0 && <People label={t('Cc')} list={card.cc} theme={theme} scale={scale} />}
+          {card.bcc.length > 0 && <People label={t('Bcc')} list={card.bcc} theme={theme} scale={scale} />}
+          <Text style={{ color: theme.faint, fontSize: 12.5 * scale }}>{t('From {address}', { address: card.from })}</Text>
         </View>
         {action}
       </View>
-      <Text selectable style={[styles.subject, { color: theme.text, fontSize: 15 * scale, lineHeight: 20 * scale, paddingBottom: text === 'none' ? 12 : 0 }]}>{card.subject || '(no subject)'}</Text>
+      <Text selectable style={[styles.subject, { color: theme.text, fontSize: 15 * scale, lineHeight: 20 * scale, paddingBottom: text === 'none' ? 12 : 0 }]}>{card.subject || t('(no subject)')}</Text>
       {text !== 'none' && (
         <Text selectable numberOfLines={text === 'start' ? MAIL_LINES : undefined} style={[styles.mailText, { color: theme.text, fontSize: 14 * scale, lineHeight: 20 * scale }]}>
           {card.body}
@@ -88,22 +89,21 @@ function MailEditor({ card, subject, body, setSubject, setBody, theme, scale }: 
   const row = [styles.editRow, { borderBottomColor: theme.border }]
   return (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 48 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets>
-      <View style={row}><People label="To" list={card.to} theme={theme} scale={scale} size={15} /></View>
-      {card.cc.length > 0 && <View style={row}><People label="Cc" list={card.cc} theme={theme} scale={scale} size={15} /></View>}
-      {card.bcc.length > 0 && <View style={row}><People label="Bcc" list={card.bcc} theme={theme} scale={scale} size={15} /></View>}
+      <View style={row}><People label={t('To')} list={card.to} theme={theme} scale={scale} size={15} /></View>
+      {card.cc.length > 0 && <View style={row}><People label={t('Cc')} list={card.cc} theme={theme} scale={scale} size={15} /></View>}
+      {card.bcc.length > 0 && <View style={row}><People label={t('Bcc')} list={card.bcc} theme={theme} scale={scale} size={15} /></View>}
       <View style={row}>
         <Text style={{ flexShrink: 1, color: theme.muted, fontSize: 15 * scale, lineHeight: 20 * scale }}>
-          <Text style={{ color: theme.faint }}>From </Text>
-          {card.from}
+          {richText('<faint>From </faint>{address}', { faint: (inside) => <Text style={{ color: theme.faint }}>{inside}</Text>, address: card.from })}
         </Text>
       </View>
       <View style={[row, { alignItems: 'center' }]}>
-        <Text style={{ color: theme.faint, fontSize: 15 * scale }}>Subject</Text>
+        <Text style={{ color: theme.faint, fontSize: 15 * scale }}>{t('Subject')}</Text>
         <TextInput
-          accessibilityLabel="Subject"
+          accessibilityLabel={t('Subject')}
           value={subject}
           onChangeText={setSubject}
-          placeholder="Subject"
+          placeholder={t('Subject')}
           placeholderTextColor={theme.faint}
           returnKeyType="next"
           submitBehavior="submit"
@@ -113,12 +113,12 @@ function MailEditor({ card, subject, body, setSubject, setBody, theme, scale }: 
       </View>
       <TextInput
         ref={text}
-        accessibilityLabel="The mail"
+        accessibilityLabel={t('The mail')}
         value={body}
         onChangeText={setBody}
         multiline
         scrollEnabled={false}
-        placeholder="The mail"
+        placeholder={t('The mail')}
         placeholderTextColor={theme.faint}
         autoCapitalize="sentences"
         style={[styles.editText, { color: theme.text, fontSize: 16 * scale, lineHeight: 22 * scale }]}
@@ -162,7 +162,7 @@ function EventView({ card, answer, theme, scale }: { card: Extract<ApprovalCard,
         )}
       </View>
       <View style={{ flex: 1, gap: 5 }}>
-        {was.title !== undefined && <Text style={[plain, struck]}>{was.title || '(no title)'}</Text>}
+        {was.title !== undefined && <Text style={[plain, struck]}>{was.title || t('(no title)')}</Text>}
         <Text selectable style={{ color: theme.text, fontSize: 15 * scale, lineHeight: 20 * scale, fontWeight: '600', textDecorationLine: gone ? 'line-through' : 'none' }}>{event.title}</Text>
         <EventRow glyph="clock" theme={theme} scale={scale}>
           {!!was.when && <Text style={[plain, struck]}>{was.when}</Text>}
@@ -181,7 +181,7 @@ function EventView({ card, answer, theme, scale }: { card: Extract<ApprovalCard,
                 const { name, address } = person(who)
                 const off = i >= (event.people?.length ?? 0)
                 return (
-                  <View key={i} accessibilityLabel={off ? `${name || address}, taken off` : undefined} style={[styles.chip, { backgroundColor: theme.bubble, opacity: off ? 0.6 : 1 }]}>
+                  <View key={i} accessibilityLabel={off ? t('{name}, taken off', { name: name || address }) : undefined} style={[styles.chip, { backgroundColor: theme.bubble, opacity: off ? 0.6 : 1 }]}>
                     <Avatar who={who} size={20} theme={theme} />
                     {/* By address too: where an invitation goes is what the owner checks. */}
                     <Text style={{ color: off ? theme.faint : theme.text, fontSize: 13 * scale, flexShrink: 1, textDecorationLine: off ? 'line-through' : 'none' }}>
@@ -232,7 +232,7 @@ function CallView({ card, theme, scale }: { card: Extract<ApprovalCard, { kind: 
           </View>
         ))}
         {!!card.moreMails && (
-          <Text style={[styles.mailRow, { color: theme.muted, fontSize: 13 * scale, backgroundColor: theme.bubble }]}>And {card.moreMails} more</Text>
+          <Text style={[styles.mailRow, { color: theme.muted, fontSize: 13 * scale, backgroundColor: theme.bubble }]}>{t('And {count} more', { count: card.moreMails })}</Text>
         )}
       </View>
     )
@@ -391,20 +391,20 @@ export function Approvals({ bot, thread, connected, keyboard, onError }: { bot: 
   const change = () => router.push({ pathname: '/superpowers/[botId]/[id]', params: { botId: bot.id, id: approval.power } })
 
   return (
-    <View accessibilityLabel={`${bot.name} asks to ${card.question}`} style={[styles.card, { backgroundColor: theme.runTint, borderColor: theme.border }]}>
+    <View accessibilityLabel={t('{name} asks to {question}', { name: bot.name, question: card.question })} style={[styles.card, { backgroundColor: theme.runTint, borderColor: theme.border }]}>
       <View style={styles.head}>
         <PowerMark power={approval.power} name={approval.powerName} />
         <Text style={{ flex: 1, color: theme.muted, fontSize: 13 * scale }} numberOfLines={1}>
-          <Text style={{ color: theme.runText, fontWeight: '600' }}>{asks ? `${asks.by} asks` : `${bot.name} needs you`}</Text> · {approval.powerName}
+          <Text style={{ color: theme.runText, fontWeight: '600' }}>{asks ? t('{name} asks', { name: asks.by }) : t('{name} needs you', { name: bot.name })}</Text> · {approval.powerName}
         </Text>
         {waiting.length > 1 && (
           <View style={styles.pager}>
             {/* Not while an answer is on its way: it belongs to the card in front. */}
-            <Pressable accessibilityRole="button" accessibilityLabel="The one before" disabled={index === 0 || busy} hitSlop={8} onPress={() => setAt(index - 1)} style={{ opacity: index === 0 || busy ? 0.3 : 1, transform: [{ rotate: '180deg' }] }}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('The one before')} disabled={index === 0 || busy} hitSlop={8} onPress={() => setAt(index - 1)} style={{ opacity: index === 0 || busy ? 0.3 : 1, transform: [{ rotate: '180deg' }] }}>
               <Glyph name="chevron" size={15} color={theme.muted} />
             </Pressable>
-            <Text style={{ color: theme.muted, fontSize: 12.5, fontVariant: ['tabular-nums'] }}>{index + 1} of {waiting.length}</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel="The next one" disabled={index === waiting.length - 1 || busy} hitSlop={8} onPress={() => setAt(index + 1)} style={{ opacity: index === waiting.length - 1 || busy ? 0.3 : 1 }}>
+            <Text style={{ color: theme.muted, fontSize: 12.5, fontVariant: ['tabular-nums'] }}>{t('{at} of {count}', { at: index + 1, count: waiting.length })}</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('The next one')} disabled={index === waiting.length - 1 || busy} hitSlop={8} onPress={() => setAt(index + 1)} style={{ opacity: index === waiting.length - 1 || busy ? 0.3 : 1 }}>
               <Glyph name="chevron" size={15} color={theme.muted} />
             </Pressable>
           </View>
@@ -427,9 +427,9 @@ export function Approvals({ bot, thread, connected, keyboard, onError }: { bot: 
                 scale={scale}
                 action={
                   !asks && (
-                    <Pressable accessibilityRole="button" accessibilityLabel="Edit the mail" accessibilityState={{ disabled: !ready }} disabled={!ready} hitSlop={8} onPress={edit} style={[styles.editButton, { borderColor: theme.border, backgroundColor: theme.raised, opacity: ready ? 1 : 0.35 }]}>
+                    <Pressable accessibilityRole="button" accessibilityLabel={t('Edit the mail')} accessibilityState={{ disabled: !ready }} disabled={!ready} hitSlop={8} onPress={edit} style={[styles.editButton, { borderColor: theme.border, backgroundColor: theme.raised, opacity: ready ? 1 : 0.35 }]}>
                       <Glyph name="compose" size={13} color={theme.text} />
-                      <Text style={{ color: theme.text, fontSize: 13.5, fontWeight: '500' }}>Edit</Text>
+                      <Text style={{ color: theme.text, fontSize: 13.5, fontWeight: '500' }}>{t('Edit')}</Text>
                     </Pressable>
                   )
                 }
@@ -453,19 +453,19 @@ export function Approvals({ bot, thread, connected, keyboard, onError }: { bot: 
       {(!!changed || videoChanged) && (
         <View style={styles.changed}>
           <Glyph name="compose" size={13} color={theme.muted} />
-          <Text style={{ flex: 1, color: theme.muted, fontSize: 12.5 * scale }}>You changed this {video ? 'video' : 'mail'}.</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="Undo your changes" disabled={busy} hitSlop={8} onPress={undo}>
-            <Text style={{ color: theme.muted, fontSize: 12.5 * scale, fontWeight: '600', textDecorationLine: 'underline', opacity: busy ? 0.35 : 1 }}>Undo</Text>
+          <Text style={{ flex: 1, color: theme.muted, fontSize: 12.5 * scale }}>{t('{kind, select, video {You changed this video.} other {You changed this mail.}}', { kind: video ? 'video' : 'mail' })}</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('Undo your changes')} disabled={busy} hitSlop={8} onPress={undo}>
+            <Text style={{ color: theme.muted, fontSize: 12.5 * scale, fontWeight: '600', textDecorationLine: 'underline', opacity: busy ? 0.35 : 1 }}>{t('Undo')}</Text>
           </Pressable>
         </View>
       )}
       <Text style={{ color: theme.faint, fontSize: 12 * scale, lineHeight: 16 * scale }}>
         {card.why}
-        {approval.from ? ` Asked from ${approval.from}.` : ''}
+        {approval.from ? ` ${t('Asked from {from}.', { from: approval.from })}` : ''}
         {!asks && (
           <>
             {' '}
-            <Text accessibilityRole="link" onPress={change} style={{ color: theme.muted, textDecorationLine: 'underline' }}>Change</Text>
+            <Text accessibilityRole="link" onPress={change} style={{ color: theme.muted, textDecorationLine: 'underline' }}>{t('Change')}</Text>
           </>
         )}
       </Text>
@@ -490,14 +490,14 @@ export function Approvals({ bot, thread, connected, keyboard, onError }: { bot: 
         </View>
       )}
       <View style={[styles.foot, asks ? { display: 'none' } : null]}>
-        <CardButton label={card.kind === 'mail' ? 'Don’t send' : 'Not now'} kind="quiet" ready={ready} theme={theme} onPress={() => answer('decline')} />
-        {(card.kind === 'mail' || approval.orDraft) && <CardButton label="Save as draft" kind="plain" ready={ready} theme={theme} onPress={() => answer('draft')} />}
-        {!!video?.path && <CardButton label="Edit" kind="plain" ready={ready} theme={theme} onPress={editVideo} />}
+        <CardButton label={card.kind === 'mail' ? t('Don’t send') : t('Not now')} kind="quiet" ready={ready} theme={theme} onPress={() => answer('decline')} />
+        {(card.kind === 'mail' || approval.orDraft) && <CardButton label={t('Save as draft')} kind="plain" ready={ready} theme={theme} onPress={() => answer('draft')} />}
+        {!!video?.path && <CardButton label={t('Edit')} kind="plain" ready={ready} theme={theme} onPress={editVideo} />}
         {/* Upload, or Schedule once it goes public later. */}
         <CardButton label={yesLabel(shownVideo ? { ...card, video: shownVideo } : card)} kind="main" ready={ready} theme={theme} onPress={() => answer('allow')} />
       </View>
       {card.kind === 'mail' && (
-        <Sheet title="Edit mail" visible={!!open} close={keep} cancel={() => setEditing(null)} ready={whole}>
+        <Sheet title={t('Edit mail')} visible={!!open} close={keep} cancel={() => setEditing(null)} ready={whole}>
           {open && (
             <MailEditor
               card={card}
@@ -512,7 +512,7 @@ export function Approvals({ bot, thread, connected, keyboard, onError }: { bot: 
         </Sheet>
       )}
       {!!video?.path && (
-        <Sheet title="Edit video" visible={!!openVideo} close={keepVideo} cancel={() => setEditingVideo(null)} ready={!!openVideo?.title.trim()}>
+        <Sheet title={t('Edit video')} visible={!!openVideo} close={keepVideo} cancel={() => setEditingVideo(null)} ready={!!openVideo?.title.trim()}>
           {openVideo && <VideoEditor edit={openVideo} set={(edit) => setEditingVideo((e) => e && { ...edit, id: e.id })} theme={theme} scale={scale} />}
         </Sheet>
       )}
@@ -543,9 +543,9 @@ export function Answered({ said, at, botId, theme, scale }: { said: AnswerSaid; 
     failed: { color: theme.err, backgroundColor: theme.errTint },
   }[said.answer]
   const foot =
-    said.answer === 'failed' ? { text: said.outcome || 'It could not be done.', color: theme.err, backgroundColor: theme.errTint }
+    said.answer === 'failed' ? { text: said.outcome || t('It could not be done.'), color: theme.err, backgroundColor: theme.errTint }
     : said.answer === 'drafted' ? { text: draftedLine(said), color: theme.faint }
-    : said.edited ? { text: 'You changed it before it went.', color: theme.faint }
+    : said.edited ? { text: t('You changed it before it went.'), color: theme.faint }
     : null
 
   return (
@@ -566,7 +566,7 @@ export function Answered({ said, at, botId, theme, scale }: { said: AnswerSaid; 
       </View>
       {mail && (folded || runsLong(mail.body, scale)) && (
         <Pressable accessibilityRole="button" hitSlop={6} style={styles.more} onPress={() => setReading(true)}>
-          <Text style={{ color: theme.muted, fontSize: 13.5 * scale, fontWeight: '500' }}>{folded ? 'Show the mail' : 'Show the whole mail'}</Text>
+          <Text style={{ color: theme.muted, fontSize: 13.5 * scale, fontWeight: '500' }}>{folded ? t('Show the mail') : t('Show the whole mail')}</Text>
           <Glyph name="chevron" size={12} color={theme.muted} />
         </Pressable>
       )}
@@ -578,7 +578,7 @@ export function Answered({ said, at, botId, theme, scale }: { said: AnswerSaid; 
         </View>
       )}
       {mail && (
-        <Sheet title={mail.subject || 'The mail'} visible={reading} close={() => setReading(false)}>
+        <Sheet title={mail.subject || t('The mail')} visible={reading} close={() => setReading(false)}>
           <ScrollView contentContainerStyle={{ padding: 16 }}>
             <View style={[styles.sheet, { backgroundColor: theme.card, borderColor: theme.border }]}>
               <MailView card={mail} theme={theme} scale={scale} />

@@ -4,6 +4,7 @@
 // says what goes on them. This works that out from what the app knows, and nothing else, so it can
 // be tried without a car; the phone app hands it on (apps/mobile/src/car.ts, modules/car).
 import type { Look } from '@openkumi/shared'
+import { t } from '@openkumi/shared/i18n'
 import { sortBots } from './bots'
 import type { Calling } from './calls'
 import type { State } from './store'
@@ -85,13 +86,13 @@ export const pictureOf = (kind: 'head' | 'whole', look: Look | undefined) => `${
  */
 export function microphoneAlert(permission: string): CarAlert | null {
   if (permission === 'granted') return null
-  if (permission === 'denied') return { id: 'microphone', titles: ['OpenKumi may not use the microphone. Allow it in Settings on your iPhone.', 'Allow the microphone on your iPhone'] }
-  return { id: 'microphone', titles: ['Call a bot from OpenKumi on your iPhone once, so it can ask to use the microphone.', 'Call a bot on your iPhone once first'] }
+  if (permission === 'denied') return { id: 'microphone', titles: [t('OpenKumi may not use the microphone. Allow it in Settings on your iPhone.'), t('Allow the microphone on your iPhone')] }
+  return { id: 'microphone', titles: [t('Call a bot from OpenKumi on your iPhone once, so it can ask to use the microphone.'), t('Call a bot on your iPhone once first')] }
 }
 
 export function carScreen({ server, ready, locked, state: s, calling, said }: CarKnown): CarScreen {
   // A call that ended by itself, or could not be made, says why until that is dismissed, here or on the phone.
-  const alert: CarAlert | null = calling.error ? (calling.denied ? { ...microphoneAlert('denied')!, id: 'ended' } : { id: 'ended', titles: [`The call ended. ${calling.error}`, 'The call ended'] }) : said
+  const alert: CarAlert | null = calling.error ? (calling.denied ? { ...microphoneAlert('denied')!, id: 'ended' } : { id: 'ended', titles: [t('The call ended. {why}', { why: calling.error }), t('The call ended')] }) : said
   // The call is the phone's own, and its sound goes its own way: it stays on the car's screen, with the
   // way to end it, when the computer cannot be reached for a moment (leaving the Wi-Fi at home, say).
   const mine = calling.phase !== 'off'
@@ -99,7 +100,7 @@ export function carScreen({ server, ready, locked, state: s, calling, said }: Ca
   const call: CarCall | null = mine
     ? {
         id: calling.botId,
-        name: on?.name ?? 'Your bot',
+        name: on?.name ?? t('Your bot'),
         state: calling.phase !== 'live' ? 'calling' : calling.muted ? 'muted' : s.call?.id === calling.id && s.call.working > 0 ? 'working' : 'listening',
         picture: pictureOf('whole', on?.look),
         emoji: on?.emoji ?? '',
@@ -109,28 +110,29 @@ export function carScreen({ server, ready, locked, state: s, calling, said }: Ca
   // Nothing to show yet but a spinner. A call or something to say cannot wait, though.
   const wait = !call && !alert
 
-  if (locked) return note('Unlock your iPhone', 'Then open OpenKumi on it once.')
+  if (locked) return note(t('Unlock your iPhone'), t('Then open OpenKumi on it once.'))
   if (!ready) return note('', '', true, { wait })
-  if (!server) return note('Pair your iPhone first', 'Open OpenKumi on your iPhone and pair it with the computer that runs your bots.', false, { forget: true })
-  if (s.refused) return note(`${server.name} no longer lets this iPhone in`, 'Pair it again in OpenKumi on your iPhone.', false, { forget: true })
-  if (s.outdated) return note(`${server.name} needs an update`, 'It runs an older OpenKumi than this app can work with.')
-  if (s.newer) return note('Update OpenKumi on your iPhone', `${server.name} runs a newer OpenKumi than this app can work with.`)
+  if (!server) return note(t('Pair your iPhone first'), t('Open OpenKumi on your iPhone and pair it with the computer that runs your bots.'), false, { forget: true })
+  const computer = server.name
+  if (s.refused) return note(t('{computer} no longer lets this iPhone in', { computer }), t('Pair it again in OpenKumi on your iPhone.'), false, { forget: true })
+  if (s.outdated) return note(t('{computer} needs an update', { computer }), t('It runs an older OpenKumi than this app can work with.'))
+  if (s.newer) return note(t('Update OpenKumi on your iPhone'), t('{computer} runs a newer OpenKumi than this app can work with.', { computer }))
   // The bots the phone holds from last time stay while the computer is being reached, which takes a
   // few seconds, so a call can be made at once: it goes through once the computer answers. They give
   // way when it does not answer.
-  if (!s.connected && s.failures >= 2) return note(`${server.name} cannot be reached`, 'Still trying…', true)
-  if (!s.loaded) return note('Connecting…', '', true, { wait })
+  if (!s.connected && s.failures >= 2) return note(t('{computer} cannot be reached', { computer }), t('Still trying…'), true)
+  if (!s.loaded) return note(t('Connecting…'), '', true, { wait })
   // Whether the computer can make calls is only known from it.
-  if (s.connected && !s.calls?.available) return note('Calls are not set up', s.calls?.reason || `Update OpenKumi on ${server.name} first.`, false, { forget: !s.bots.length })
+  if (s.connected && !s.calls?.available) return note(t('Calls are not set up'), s.calls?.reason || t('Update OpenKumi on {computer} first.', { computer }), false, { forget: !s.bots.length })
   const bots = sortBots(s.bots, s.threads, s.settings.botSort, s.settings.botOrder)
-  if (!bots.length) return note('No bots yet', 'Create one in OpenKumi on your computer.', false, { forget: s.connected })
+  if (!bots.length) return note(t('No bots yet'), t('Create one in OpenKumi on your computer.'), false, { forget: s.connected })
 
   return {
     rows: bots.map((bot) => ({
       id: bot.id,
       title: bot.name,
       // A call made from another device: one made here takes its place. Not the one just hung up here, which the server is still ending.
-      detail: !mine && s.connected && s.call && s.call.id !== calling.last && s.call.botId === bot.id ? 'On a call on another device' : '',
+      detail: !mine && s.connected && s.call && s.call.id !== calling.last && s.call.botId === bot.id ? t('On a call on another device') : '',
       picture: pictureOf('head', bot.look),
       whole: pictureOf('whole', bot.look),
       emoji: bot.emoji,

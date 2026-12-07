@@ -10,10 +10,10 @@ import * as db from './db.ts'
 import { formatFrontMatter, parseFrontMatter } from './frontmatter.ts'
 import { CHOOSE_LOOK, cleanLook, lookFrom, lookQuestion, readChoice, readLook, writeLook } from './look.ts'
 import { askOnce, getProvider, providerInfos } from './providers/index.ts'
-import { settings as appSettings, updateSettings } from './settings.ts'
+import { settings as appSettings, onSettingsChange, updateSettings } from './settings.ts'
 import { enabledSuperpowers } from './superpowers.ts'
 import { track } from './telemetry.ts'
-import { scaffold } from './workspace.ts'
+import { scaffold, starterInLanguage } from './workspace.ts'
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
 /** How hard a model can be set to think; empty leaves it to the model. */
@@ -132,6 +132,12 @@ export function listBots(): Bot[] {
 
 /** The main assistant: the first bot. It alone makes bots, and new bots run on what it runs on unless Settings says otherwise. */
 export const mainBot = (): Bot | undefined => listBots()[0]
+
+// Once an app says which language its owner reads OpenKumi in, bots' instructions still as
+// OpenKumi started them are written again in it (starterInLanguage).
+onSettingsChange((now, before) => {
+  if (now.language && now.language !== before.language) for (const bot of listBots()) void starterInLanguage(bot.id, bot.name)
+})
 
 /** Tells the UI about a bot again, after something about it changed. */
 export function announce(id: string) {

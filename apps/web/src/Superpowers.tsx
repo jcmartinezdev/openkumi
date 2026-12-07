@@ -12,6 +12,7 @@ import type { Bot, Superpower, SuperpowerStatus } from '@openkumi/shared'
 import { control, driverOf, signInThread, windowOf } from '@openkumi/client/browser'
 import { hookAddress, hookStanding } from '@openkumi/client/webhooks'
 import { ACTIVE, activeList, matches, needsOwner, searchWords, shortAddress, unwrap } from '@openkumi/client/superpowers'
+import { richText, t, tx } from '@openkumi/client/i18n'
 import { PageView } from './BrowserPane'
 import { desktop, useDesktop } from './desktop'
 import { Markdown } from './Markdown'
@@ -30,7 +31,7 @@ export const Tile = ({ power, size = 'card' }: { power: Superpower; size?: 'row'
   </span>
 )
 /** For how many of the bots a superpower is active, when there is more than one bot to tell apart. */
-const count = (n: number, of: number) => (of > 1 ? `Active for ${n} of ${of} bots` : 'Active')
+const count = (n: number, of: number) => (of > 1 ? t('Active for {count} of {total} bots', { count: n, total: of }) : tx('superpower is', 'Active'))
 /** A superpower's page: for every bot, or, from a bot's settings, for that bot. */
 const pageOf = (power: Superpower, bot?: Bot) =>
   bot ? `#/settings/bots/${encodeURIComponent(bot.id)}/superpowers/${encodeURIComponent(power.id)}` : `#/settings/superpowers/${encodeURIComponent(power.id)}`
@@ -65,17 +66,17 @@ export function SuperpowerCatalog({ bot }: { bot?: Bot }) {
   const words = searchWords(query)
   const found = (shown === ACTIVE ? active : powers.filter((p) => !shown || p.categories.includes(shown))).filter((p) => matches(p, words))
   const groups: [title: string, powers: Superpower[], aside?: string][] = words.length
-    ? [[`${found.length} found`, found]]
+    ? [[t('{count, plural, one {# found} other {# found}}', { count: found.length }), found]]
     : shown === ACTIVE
-      ? [[bot ? `Active for ${bot.name}` : bots > 1 ? 'Active for your bots' : 'Active', found, needing && needing < active.length ? 'Ones that need you come first' : undefined]]
+      ? [[bot ? t('Active for {name}', { name: bot.name }) : bots > 1 ? t('Active for your bots') : tx('superpowers group', 'Active'), found, needing && needing < active.length ? t('Ones that need you come first') : undefined]]
       : (shown ? [shown] : categories).map((c) => [c, found.filter((p) => p.categories.includes(c))])
   const badge = (power: Superpower) => {
     if (!on(power)) return null
     if (!bot) return <span className="pill good"><Icon name="check" size={11} />{count(power.onFor.length, bots)}</span>
     const status = statuses?.[power.id]
-    if (status?.state === 'needs-login') return <span className="pill warn">Sign in again</span>
-    if (status?.state === 'error') return <span className="pill bad">Not working</span>
-    return <span className="pill good"><Icon name="check" size={11} />Active</span>
+    if (status?.state === 'needs-login') return <span className="pill warn">{t('Sign in again')}</span>
+    if (status?.state === 'error') return <span className="pill bad">{t('Not working')}</span>
+    return <span className="pill good"><Icon name="check" size={11} />{tx('superpower is', 'Active')}</span>
   }
   const chip = (id: string, label: ReactNode, n: number) => (
     <button key={id || 'all'} className={`${shown === id ? 'active' : ''} ${id === ACTIVE ? 'on-chip' : ''}`} aria-pressed={shown === id} onClick={() => setCategory(id)}>
@@ -87,8 +88,8 @@ export function SuperpowerCatalog({ bot }: { bot?: Bot }) {
     <Page wide>
       <p className="set-intro">
         {bot
-          ? `What ${bot.name} can do beyond its own tools. Open one to read what it does and activate it for ${bot.name}. Only you can give a bot a superpower; the bot cannot.`
-          : 'What your bots can do beyond chatting and browsing, such as working in the apps you use. Open one to see what it does, then activate it for the bots that should have it. Only you can give a bot a superpower.'}
+          ? t('What {name} can do beyond its own tools. Open one to read what it does and activate it for {name}. Only you can give a bot a superpower; the bot cannot.', { name: bot.name })
+          : t('What your bots can do beyond chatting and browsing, such as working in the apps you use. Open one to see what it does, then activate it for the bots that should have it. Only you can give a bot a superpower.')}
       </p>
       {powers.length > 0 && (
         <div className="catalog-bar">
@@ -97,16 +98,16 @@ export function SuperpowerCatalog({ bot }: { bot?: Bot }) {
             <input
               type="text"
               value={query}
-              placeholder={shown === ACTIVE ? `Search ${active.length} active ${active.length === 1 ? 'superpower' : 'superpowers'}` : `Search ${powers.length} superpowers`}
-              aria-label="Search superpowers"
+              placeholder={shown === ACTIVE ? t('{count, plural, one {Search # active superpower} other {Search # active superpowers}}', { count: active.length }) : t('Search {count} superpowers', { count: powers.length })}
+              aria-label={t('Search superpowers')}
               onChange={(e) => setQuery(e.target.value)}
               // Escape clears the search first; a second press closes the settings.
               onKeyDown={(e) => e.key === 'Escape' && query && (e.stopPropagation(), setQuery(''))}
             />
           </label>
-          <div className="catalog-chips" role="group" aria-label="Groups">
-            {chip('', 'All', powers.length)}
-            {active.length > 0 && chip(ACTIVE, <><Icon name="check" size={12} />Active</>, active.length)}
+          <div className="catalog-chips" role="group" aria-label={t('Groups')}>
+            {chip('', tx('every superpower', 'All'), powers.length)}
+            {active.length > 0 && chip(ACTIVE, <><Icon name="check" size={12} />{tx('superpowers group', 'Active')}</>, active.length)}
             {active.length > 0 && <span className="chip-sep" aria-hidden />}
             {categories.map((c) => chip(c, c, powers.filter((p) => p.categories.includes(c)).length))}
           </div>
@@ -129,20 +130,31 @@ export function SuperpowerCatalog({ bot }: { bot?: Bot }) {
           </div>
         </section>
       ))}
-      {powers.length > 0 && !found.length && <p className="set-intro">No superpowers match{query ? ` “${query.trim()}”` : ''}{shown ? ` in ${shown === ACTIVE ? 'Active' : shown}` : ''}.</p>}
-      {loaded && !powers.length && <p className="set-intro">There are no superpowers in this version of OpenKumi.</p>}
+      {powers.length > 0 && !found.length && <p className="set-intro">{noMatch(query, shown && (shown === ACTIVE ? tx('superpowers group', 'Active') : shown))}</p>}
+      {loaded && !powers.length && <p className="set-intro">{t('There are no superpowers in this version of OpenKumi.')}</p>}
     </Page>
   )
 }
 
+/** That no superpower matches what was typed, in the group shown. */
+function noMatch(query: string, group: string) {
+  const typed = query ? query.trim() : ''
+  if (query && group) return t('No superpowers match “{query}” in {group}.', { query: typed, group })
+  if (query) return t('No superpowers match “{query}”.', { query: typed })
+  if (group) return t('No superpowers match in {group}.', { group })
+  return t('No superpowers match.')
+}
+
 /** How a superpower stands for a bot it is active for, in a few words. */
 function standing(power: Superpower, status: SuperpowerStatus | undefined): string {
-  if (!power.service) return 'Active. Nothing to sign in to.'
-  const at = status?.address ? ` · at ${shortAddress(status.address)}` : ''
-  if (status?.state === 'connected') return `${status.signedIn ? 'Signed in' : 'Connected'} · ${status.tools} ${status.tools === 1 ? 'tool' : 'tools'}${at}`
-  if (status?.state === 'needs-login') return `Not signed in any more. Sign in again to use it${at ? `, ${at.slice(3)}` : ''}.`
-  if (status?.state === 'error') return status.error ?? 'Not working.'
-  return 'Connecting…'
+  if (!power.service) return t('Active. Nothing to sign in to.')
+  const address = status?.address ? shortAddress(status.address) : ''
+  if (status?.state === 'connected') {
+    return [status.signedIn ? t('Signed in') : t('Connected'), t('{count, plural, one {# tool} other {# tools}}', { count: status.tools }), address && t('at {address}', { address })].filter(Boolean).join(' · ')
+  }
+  if (status?.state === 'needs-login') return address ? t('Not signed in any more. Sign in again to use it, at {address}.', { address }) : t('Not signed in any more. Sign in again to use it.')
+  if (status?.state === 'error') return status.error ?? t('Not working.')
+  return t('Connecting…')
 }
 
 /** Nothing connects until it is needed, so a view that shows how bots' services stand asks for that when it opens. */
@@ -166,16 +178,16 @@ function usePower(power: Superpower, bot: Bot, fail: (message: string) => void):
   // Until the server has answered, so a second press does not undo the first.
   const [busy, setBusy] = useState(false)
   const deactivate = () => {
-    if (status?.signedIn && !confirm(`Deactivate ${power.name} for ${bot.name}? Its sign-in to ${power.name} is forgotten.`)) return
+    if (status?.signedIn && !confirm(t('Deactivate {power} for {bot}? Its sign-in to {power} is forgotten.', { power: power.name, bot: bot.name }))) return
     fail('')
     setBusy(true)
     api('PUT', `/api/bots/${bot.id}/superpowers/${power.id}`, { on: false }).catch((e) => fail(e.message)).finally(() => setBusy(false))
   }
   // Every bot has the same buttons, so their names say which bot and superpower they are for.
-  const which = `${power.name} for ${bot.name}`
+  const which = { power: power.name, bot: bot.name }
   return {
     on,
-    now: on ? standing(power, status) : 'Not active',
+    now: on ? standing(power, status) : t('Not active'),
     control: (
       <>
         {activating &&
@@ -186,14 +198,14 @@ function usePower(power: Superpower, bot: Bot, fail: (message: string) => void):
           ) : (
             <Activate bot={bot} power={power} mode={activating} close={() => setActivating(null)} />
           ))}
-        {on && status?.state === 'needs-login' && <button className="primary" onClick={() => setActivating('again')}>Sign in again</button>}
+        {on && status?.state === 'needs-login' && <button className="primary" onClick={() => setActivating('again')}>{t('Sign in again')}</button>}
         {on && power.address && status && status.state !== 'needs-login' && (
-          <button className="ghost" aria-label={`Change address: ${which}`} onClick={() => setActivating('address')}>Change address</button>
+          <button className="ghost" aria-label={t('Change address: {power} for {bot}', which)} onClick={() => setActivating('address')}>{t('Change address')}</button>
         )}
         {on ? (
-          <button className="ghost" disabled={busy} aria-label={`Deactivate superpower: ${which}`} onClick={deactivate}>Deactivate superpower</button>
+          <button className="ghost" disabled={busy} aria-label={t('Deactivate superpower: {power} for {bot}', which)} onClick={deactivate}>{t('Deactivate superpower')}</button>
         ) : (
-          <button className="primary" aria-label={`Activate superpower: ${which}`} onClick={() => setActivating('activate')}>Activate superpower</button>
+          <button className="primary" aria-label={t('Activate superpower: {power} for {bot}', which)} onClick={() => setActivating('activate')}>{t('Activate superpower')}</button>
         )}
       </>
     ),
@@ -212,7 +224,7 @@ function PowerHeadAction({ power, bot, fail }: { power: Superpower; bot: Bot; fa
   return (
     <div className="power-head-action">
       <div className="set-control">{control}</div>
-      <p className={on ? 'power-standing on' : 'power-standing'}>{on ? now : `Not active for ${bot.name}`}</p>
+      <p className={on ? 'power-standing on' : 'power-standing'}>{on ? now : t('Not active for {name}', { name: bot.name })}</p>
     </div>
   )
 }
@@ -243,17 +255,17 @@ function SkillFiles({ power }: { power: Superpower }) {
   const open = file !== null
   return (
     <Row
-      title={<><Icon name="book" size={15} />Skill</>}
-      description={`What ${power.name} teaches a bot, which it reads when a task calls for it: ${n} ${n === 1 ? 'file' : 'files'}. The bot can read them but never change them, and neither can anyone else here.`}
+      title={<><Icon name="book" size={15} />{t('Skill')}</>}
+      description={t('What {name} teaches a bot, which it reads when a task calls for it: {count, plural, one {# file} other {# files}}. The bot can read them but never change them, and neither can anyone else here.', { name: power.name, count: n })}
       control={
         <button className="ghost" aria-expanded={open} onClick={() => setFile(open ? null : power.files[0])}>
-          {open ? 'Hide files' : 'Read the files'}
+          {open ? t('Hide files') : t('Read the files')}
         </button>
       }
     >
       {open && (
         <div className="skill">
-          <div className="skill-files" role="list" aria-label={`${power.name}’s files`}>
+          <div className="skill-files" role="list" aria-label={t('{name}’s files', { name: power.name })}>
             {power.files.map((path) => (
               <button key={path} role="listitem" className={`file-row ${path === file ? 'active' : ''}`} aria-current={path === file} onClick={() => setFile(path)}>
                 <Icon name="file" size={14} /><span className="title mono">{path}</span>
@@ -264,20 +276,20 @@ function SkillFiles({ power }: { power: Superpower }) {
             <div className="skill-view-head">
               <span className="grow title mono">{file}</span>
               {/\.md$/i.test(file) && (
-                <div className="segmented" role="group" aria-label="Show the file">
-                  <button className={source ? '' : 'active'} aria-pressed={!source} onClick={() => setSource(false)}>Formatted</button>
-                  <button className={source ? 'active' : ''} aria-pressed={source} onClick={() => setSource(true)}>Source</button>
+                <div className="segmented" role="group" aria-label={t('Show the file')}>
+                  <button className={source ? '' : 'active'} aria-pressed={!source} onClick={() => setSource(false)}>{t('Formatted')}</button>
+                  <button className={source ? 'active' : ''} aria-pressed={source} onClick={() => setSource(true)}>{t('Source')}</button>
                 </div>
               )}
             </div>
             {error ? (
               <div className="notice error">{error}</div>
             ) : text === null ? (
-              <p className="muted">Loading…</p>
+              <p className="muted">{t('Loading…')}</p>
             ) : source || !/\.md$/i.test(file) ? (
-              <pre className="skill-source" aria-label={`Contents of ${file}`}>{text}</pre>
+              <pre className="skill-source" aria-label={t('Contents of {file}', { file })}>{text}</pre>
             ) : (
-              <div className="skill-text" aria-label={`Contents of ${file}`}><Markdown text={unwrap(text)} /></div>
+              <div className="skill-text" aria-label={t('Contents of {file}', { file })}><Markdown text={unwrap(text)} /></div>
             )}
           </div>
         </div>
@@ -328,7 +340,7 @@ function Activate({ bot, power, mode, close }: { bot: Bot; power: Superpower; mo
     setError('')
     setStarting(true)
     try {
-      if (power.address && !address.trim()) return setError(`Enter the address first, like ${power.address.example}.`)
+      if (power.address && !address.trim()) return setError(t('Enter the address first, like {example}.', { example: power.address.example }))
       // Whose bots the window shows now, for a sign-in that comes back to this computer: it is theirs, whoever it shows by then.
       const server = serverNow()
       const redirect = via === 'app' && power.loopback ? await desktop.listenForSignIn!() : undefined
@@ -336,7 +348,7 @@ function Activate({ bot, power, mode, close }: { bot: Bot; power: Superpower; mo
       if (started.done) return setStep('done')
       setExpected(started.address ?? '')
       if (redirect && started.url) {
-        if (serverNow() !== server) throw new Error('You switched to other bots while signing in. Start the sign-in again.')
+        if (serverNow() !== server) throw new Error(t('You switched to other bots while signing in. Start the sign-in again.'))
         // The app takes only the way back of the sign-in that was just started.
         startedHere(started.url, server)
         await desktop.listenForSignIn!(stateOf(started.url))
@@ -359,7 +371,8 @@ function Activate({ bot, power, mode, close }: { bot: Bot; power: Superpower; mo
     close()
   }
 
-  const title = mode === 'address' ? `Change the address of ${power.name} for ${bot.name}` : again ? `Sign ${bot.name} in to ${power.name} again` : `Activate ${power.name} for ${bot.name}`
+  const names = { power: power.name, bot: bot.name }
+  const title = mode === 'address' ? t('Change the address of {power} for {bot}', names) : again ? t('Sign {bot} in to {power} again', names) : t('Activate {power} for {bot}', names)
   return createPortal(
     <Dialog title={title} close={cancel} full={step === 'bot'} wide={step !== 'bot'}>
       {step === 'bot' ? (
@@ -374,10 +387,10 @@ function Activate({ bot, power, mode, close }: { bot: Bot; power: Superpower; mo
           {error && step !== 'done' && <div className="notice error">{error}</div>}
           {step === 'ask' && !power.signIn && (
             <>
-              <p className="muted">{bot.name} can use {power.name} as soon as you activate it. There is nothing to sign in to.</p>
+              <p className="muted">{t('{bot} can use {power} as soon as you activate it. There is nothing to sign in to.', names)}</p>
               <div className="actions">
-                <button onClick={cancel}>Cancel</button>
-                <button className="primary" onClick={activate}>Activate superpower</button>
+                <button onClick={cancel}>{t('Cancel')}</button>
+                <button className="primary" onClick={activate}>{t('Activate superpower')}</button>
               </div>
             </>
           )}
@@ -385,10 +398,10 @@ function Activate({ bot, power, mode, close }: { bot: Bot; power: Superpower; mo
             <>
               <p className="muted">
                 {mode === 'address'
-                  ? `${bot.name} signs in again at the new address. Its sign-in at the old one is forgotten as soon as you go on.`
+                  ? t('{bot} signs in again at the new address. Its sign-in at the old one is forgotten as soon as you go on.', names)
                   : again
-                    ? `${bot.name} is not signed in to ${power.name} any more.`
-                    : `${bot.name} signs in to ${power.name} with an account of its own. Once it is signed in, ${power.name} is active for ${bot.name}.`}
+                    ? t('{bot} is not signed in to {power} any more.', names)
+                    : t('{bot} signs in to {power} with an account of its own. Once it is signed in, {power} is active for {bot}.', names)}
               </p>
               {power.address && (
                 <label className="activate-address">
@@ -405,46 +418,46 @@ function Activate({ bot, power, mode, close }: { bot: Bot; power: Superpower; mo
                     onChange={(e) => setAddress(e.target.value)}
                     onKeyDown={(e) => e.key === 'Enter' && void begin('bot')}
                   />
-                  <span className="faint">The computer that runs your bots has to reach it there. An address that starts with http:// has to be in numbers, as in the example.</span>
+                  <span className="faint">{t('The computer that runs your bots has to reach it there. An address that starts with http:// has to be in numbers, as in the example.')}</span>
                 </label>
               )}
               <SignInSteps bot={bot} power={power} />
               <div className="sign-in-choices">
                 {ownBrowser && (
                   <button className="primary" disabled={starting} onClick={() => begin('app')}>
-                    <strong>Sign in with your browser</strong>
-                    <span>With the accounts you are already signed in to there.</span>
+                    <strong>{t('Sign in with your browser')}</strong>
+                    <span>{t('With the accounts you are already signed in to there.')}</span>
                   </button>
                 )}
                 <button className={ownBrowser ? '' : 'primary'} disabled={starting} onClick={() => begin('bot')}>
-                  <strong>Sign in inside {bot.name}’s browser</strong>
-                  <span>{bot.name}’s own browser, on the computer that runs your bots.{power.botBrowserOnly && !power.loopback ? '' : ' Good for using a different account for this bot.'}</span>
+                  <strong>{t('Sign in inside {name}’s browser', { name: bot.name })}</strong>
+                  <span>{t('{name}’s own browser, on the computer that runs your bots.', { name: bot.name })}{power.botBrowserOnly && !power.loopback ? '' : ` ${t('Good for using a different account for this bot.')}`}</span>
                 </button>
               </div>
               {power.address ? null : power.botBrowserOnly && !power.loopback ? (
-                <p className="faint">{power.name} lets apps sign in only this way.</p>
+                <p className="faint">{t('{name} lets apps sign in only this way.', { name: power.name })}</p>
               ) : power.loopback ? (
-                !waitsHere && <p className="faint">To sign in with your own browser, use the latest OpenKumi app on this computer.</p>
+                !waitsHere && <p className="faint">{t('To sign in with your own browser, use the latest OpenKumi app on this computer.')}</p>
               ) : (
-                !catchesSignIns && <p className="faint">To sign in with your own browser, use the latest OpenKumi app installed on this computer.</p>
+                !catchesSignIns && <p className="faint">{t('To sign in with your own browser, use the latest OpenKumi app installed on this computer.')}</p>
               )}
             </>
           )}
           {step === 'browser' && (
             <>
-              <p className="activate-wait"><span className="spinner" /> Finish signing in to {power.name} in your browser. This updates by itself when you are done.</p>
+              <p className="activate-wait"><span className="spinner" /> {t('Finish signing in to {name} in your browser. This updates by itself when you are done.', { name: power.name })}</p>
               <div className="actions">
-                <button onClick={cancel}>Cancel</button>
-                <button onClick={() => window.open(page)}>Open the page again</button>
+                <button onClick={cancel}>{t('Cancel')}</button>
+                <button onClick={() => window.open(page)}>{t('Open the page again')}</button>
               </div>
             </>
           )}
           {step === 'done' && (
             <>
-              <p className="activate-done"><Icon name="check" size={16} /> {mode === 'address' ? `${bot.name} uses ${power.name} at the new address now.` : again ? `${bot.name} is signed in to ${power.name} again.` : `${power.name} is active for ${bot.name}.`}</p>
+              <p className="activate-done"><Icon name="check" size={16} /> {mode === 'address' ? t('{bot} uses {power} at the new address now.', names) : again ? t('{bot} is signed in to {power} again.', names) : t('{power} is active for {bot}.', names)}</p>
               <p className="faint">{standing(power, status)}</p>
               <div className="actions">
-                <button className="primary" onClick={close}>Done</button>
+                <button className="primary" onClick={close}>{t('Done')}</button>
               </div>
             </>
           )}
@@ -471,10 +484,10 @@ function BotSignIn({ bot, power }: { bot: Bot; power: Superpower }) {
   }, [bot.id, windowId])
   return (
     <>
-      <p className="sign-in-note">This is {bot.name}’s own browser, so whoever signs in here is signed in for {bot.name} alone.</p>
+      <p className="sign-in-note">{t('This is {name}’s own browser, so whoever signs in here is signed in for {name} alone.', { name: bot.name })}</p>
       <SignInSteps bot={bot} power={power} compact />
       <PageView bot={bot} tab={tab} drive={driverOf(win) === 'you'}>
-        {!tab ? <div className="view-wait"><span className="spinner" /> Opening the sign-in page</div> : undefined}
+        {!tab ? <div className="view-wait"><span className="spinner" /> {t('Opening the sign-in page')}</div> : undefined}
       </PageView>
     </>
   )
@@ -488,7 +501,7 @@ function SignInSteps({ bot, power, compact }: { bot: Bot; power: Superpower; com
   const steps = (power.signInSteps ?? []).map((step) => step.split('{bot}').join(bot.name))
   if (steps.length === 0) return null
   return (
-    <ol className={`password-steps sign-in-steps${compact ? ' compact' : ''}`} aria-label={`How to sign ${bot.name} in to ${power.name}`}>
+    <ol className={`password-steps sign-in-steps${compact ? ' compact' : ''}`} aria-label={t('How to sign {bot} in to {power}', { bot: bot.name, power: power.name })}>
       {steps.map((step, i) => <li key={i}>{step}</li>)}
     </ol>
   )
@@ -507,25 +520,25 @@ function Webhooks({ power, bots }: { power: Superpower; bots: Bot[] }) {
     api<{ suggestion: string | null }>('GET', '/api/hooks/address').then((found) => setSuggestion(found.suggestion ?? ''), () => {})
   }, [])
   const give = async (address: string) => {
-    if (address.trim() && !/^https:\/\/[^\s/]+/.test(address.trim())) throw new Error('An https address, like https://my-mac.example.ts.net')
+    if (address.trim() && !/^https:\/\/[^\s/]+/.test(address.trim())) throw new Error(t('An https address, like {example}', { example: 'https://my-mac.example.ts.net' }))
     await saveSettings({ hookAddress: address.trim() })
   }
   return (
-    <Section title="Webhook">
+    <Section title={t('Webhook')}>
       <Row
-        title={<><Icon name="bolt" size={15} />Start automations the moment something happens</>}
-        description={`${power.name} can call OpenKumi when something happens there, so that an automation starts at once instead of at a watch’s next look. A call is taken only when ${power.name} signed it, and a run is told what it was about by id alone: the bot reads the rest itself.`}
+        title={<><Icon name="bolt" size={15} />{t('Start automations the moment something happens')}</>}
+        description={t('{name} can call OpenKumi when something happens there, so that an automation starts at once instead of at a watch’s next look. A call is taken only when {name} signed it, and a run is told what it was about by id alone: the bot reads the rest itself.', { name: power.name })}
       />
       <Row
         id="hook-address"
-        title="Public address"
+        title={t('Public address')}
         description={
-          `Where the internet reaches port ${port} of the computer running OpenKumi. That port takes the calls of webhooks and nothing else, and is open on that computer only, so a tunnel has to point at it. One address serves every webhook. ` +
-          (suggestion ? `With Tailscale Funnel it is ${suggestion}: run “tailscale funnel ${port}” on that computer.` : 'Tailscale Funnel or a tunnel of your own gives you one.')
+          `${t('Where the internet reaches port {port} of the computer running OpenKumi. That port takes the calls of webhooks and nothing else, and is open on that computer only, so a tunnel has to point at it. One address serves every webhook.', { port: String(port) })} ` +
+          (suggestion ? t('With Tailscale Funnel it is {address}: run “tailscale funnel {port}” on that computer.', { address: suggestion, port: String(port) }) : t('Tailscale Funnel or a tunnel of your own gives you one.'))
         }
-        control={suggestion && !base ? <button className="ghost" onClick={() => void give(suggestion).catch((e) => alert(e.message))}>Use {suggestion.replace(/^https:\/\//, '')}</button> : undefined}
+        control={suggestion && !base ? <button className="ghost" onClick={() => void give(suggestion).catch((e) => alert(e.message))}>{t('Use {address}', { address: suggestion.replace(/^https:\/\//, '') })}</button> : undefined}
       >
-        <Field className="set-input set-line" label="Public address for webhooks" value={base} placeholder={suggestion || 'https://my-mac.example.ts.net'} onCommit={give} />
+        <Field className="set-input set-line" label={t('Public address for webhooks')} value={base} placeholder={suggestion || 'https://my-mac.example.ts.net'} onCommit={give} />
       </Row>
       {bots.map((bot) => <HookRow key={bot.id} power={power} bot={bot} base={base} />)}
     </Section>
@@ -538,15 +551,15 @@ function HookRow({ power, bot, base }: { power: Superpower; bot: Bot; base: stri
   const [secret, setSecret] = useState('')
   const [steps, setSteps] = useState(false)
   const [error, setError] = useState('')
-  const which = `${power.name} for ${bot.name}`
+  const which = { power: power.name, bot: bot.name }
   const path = `/api/bots/${bot.id}/hooks/${power.id}`
   const act = (run: Promise<unknown>) => run.then(() => setError(''), (e) => setError(e.message))
   const who = <><BotHead bot={bot} />{bot.name}</>
   if (!hook) {
-    return <Row title={who} description="No webhook." status={error} control={<button className="primary" aria-label={`Set up webhook: ${which}`} onClick={() => act(api('PUT', path, {}))}>Set up webhook</button>} />
+    return <Row title={who} description={t('No webhook.')} status={error} control={<button className="primary" aria-label={t('Set up webhook: {power} for {bot}', which)} onClick={() => act(api('PUT', path, {}))}>{t('Set up webhook')}</button>} />
   }
   const address = hookAddress(base, hook)
-  const remove = () => confirm(`Remove ${bot.name}’s webhook for ${power.name}? Its address stops working, and the automations that start on its calls are paused.`) && act(api('DELETE', path))
+  const remove = () => confirm(t('Remove {bot}’s webhook for {power}? Its address stops working, and the automations that start on its calls are paused.', which)) && act(api('DELETE', path))
   return (
     <Row
       title={who}
@@ -554,8 +567,8 @@ function HookRow({ power, bot, base }: { power: Superpower; bot: Bot; base: stri
       status={error}
       control={
         <>
-          {hook.secret && <button className="ghost" aria-expanded={steps} onClick={() => setSteps(!steps)}>{steps ? 'Hide the steps' : 'Show the steps'}</button>}
-          <button className="ghost" aria-label={`Remove webhook: ${which}`} onClick={remove}>Remove webhook</button>
+          {hook.secret && <button className="ghost" aria-expanded={steps} onClick={() => setSteps(!steps)}>{steps ? t('Hide the steps') : t('Show the steps')}</button>}
+          <button className="ghost" aria-label={t('Remove webhook: {power} for {bot}', which)} onClick={remove}>{t('Remove webhook')}</button>
         </>
       }
     >
@@ -567,15 +580,15 @@ function HookRow({ power, bot, base }: { power: Superpower; bot: Bot; base: stri
               return (
                 <li key={i}>
                   {before}
-                  {after !== undefined && (address ? <><code className="hook-address">{address}</code> <CopyButton text={address} label="Copy address" /></> : <em>(give the public address above first)</em>)}
+                  {after !== undefined && (address ? <><code className="hook-address">{address}</code> <CopyButton text={address} label={t('Copy address')} /></> : <em>{t('(give the public address above first)')}</em>)}
                   {after}
                 </li>
               )
             })}
           </ol>
           <div className="hook-secret">
-            <input className="set-input wide" type="password" autoComplete="off" aria-label={`Signing secret: ${which}`} placeholder="Signing secret" value={secret} onChange={(e) => setSecret(e.target.value)} />
-            <button className="primary" disabled={!secret.trim()} onClick={() => act(api('PUT', path, { secret }).then(() => (setSecret(''), setSteps(false))))}>{hook.secret ? 'Change secret' : 'Save secret'}</button>
+            <input className="set-input wide" type="password" autoComplete="off" aria-label={t('Signing secret: {power} for {bot}', which)} placeholder={t('Signing secret')} value={secret} onChange={(e) => setSecret(e.target.value)} />
+            <button className="primary" disabled={!secret.trim()} onClick={() => act(api('PUT', path, { secret }).then(() => (setSecret(''), setSteps(false))))}>{hook.secret ? t('Change secret') : t('Save secret')}</button>
           </div>
         </div>
       )}
@@ -596,7 +609,7 @@ export function SuperpowerPage({ id, bot }: { id: string; bot?: Bot }) {
   const all = bot ? `#/settings/bots/${encodeURIComponent(bot.id)}/superpowers` : '#/settings/superpowers'
   const active = (bot ? [bot] : bots).filter((b) => power && b.superpowers.includes(power.id))
   // Until the catalog has come, nothing is said about it.
-  if (!power) return <Page>{loaded && <p className="set-intro">There is no such superpower. <a href={all}>See all superpowers.</a></p>}</Page>
+  if (!power) return <Page>{loaded && <p className="set-intro">{richText('There is no such superpower. <a>See all superpowers.</a>', { a: (s) => <a href={all}>{s}</a> })}</p>}</Page>
   return (
     <Page>
       <header className="power-head">
@@ -620,25 +633,25 @@ export function SuperpowerPage({ id, bot }: { id: string; bot?: Bot }) {
 
       <section className="power-about"><Markdown text={unwrap(power.about)} /></section>
 
-      <Section title="What a bot can do with it">
+      <Section title={t('What a bot can do with it')}>
         {power.can.map((line) => <Row key={line} title={<><Icon name="check" size={14} />{line}</>} />)}
       </Section>
 
       {!bot && (
-        <Section title="Your bots">
+        <Section title={t('Your bots')}>
           {bots.map((other) => <PowerRow key={other.id} power={power} bot={other} fail={setError} />)}
         </Section>
       )}
 
-      <Section title="What it gives a bot">
+      <Section title={t('What it gives a bot')}>
         {power.files.length > 0 && <SkillFiles power={power} />}
         {power.service && (
           <Row
-            title={<><Icon name="plug" size={15} />Tools from {power.service}</>}
+            title={<><Icon name="plug" size={15} />{t('Tools from {service}', { service: power.service })}</>}
             description={
               power.password
-                ? `OpenKumi speaks to ${power.service} itself, with ${power.password.find ? 'a password' : 'an app-specific password'} kept for each bot, encrypted, where the bot cannot read it. The tools are held to your settings: one set to Never is not given to the bot at all, and one set to Ask me first waits for you. Deactivating it forgets the password and the settings.`
-                : 'Each bot signs in in its own browser, with an account of its own, kept in that bot’s folder where the bot itself cannot read it. Deactivating the superpower for a bot forgets its sign-in.'
+                ? t('OpenKumi speaks to {service} itself, with {kind, select, password {a password} other {an app-specific password}} kept for each bot, encrypted, where the bot cannot read it. The tools are held to your settings: one set to Never is not given to the bot at all, and one set to Ask me first waits for you. Deactivating it forgets the password and the settings.', { service: power.service, kind: power.password.find ? 'password' : 'app' })
+                : t('Each bot signs in in its own browser, with an account of its own, kept in that bot’s folder where the bot itself cannot read it. Deactivating the superpower for a bot forgets its sign-in.')
             }
           />
         )}

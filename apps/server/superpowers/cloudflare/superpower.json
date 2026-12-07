@@ -8,6 +8,16 @@
     "Read Workers logs and traffic figures, and search Cloudflare's docs",
     "Deploy, change DNS or settings, or delete anything, only after you approve it"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Pregunta por tu cuenta de Cloudflare: Workers, DNS, almacenamiento, logs y tráfico.",
+      "can": [
+        "Consultar tus Workers, Pages, registros DNS, almacenamiento y ajustes",
+        "Leer los logs de Workers y las cifras de tráfico, y buscar en la documentación de Cloudflare",
+        "Desplegar, cambiar DNS o ajustes, o eliminar cualquier cosa, solo si lo apruebas"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://mcp.cloudflare.com/mcp",
     "botBrowserOnly": true,

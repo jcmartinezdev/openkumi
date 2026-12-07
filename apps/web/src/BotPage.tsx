@@ -6,6 +6,7 @@
 import { type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
 import type { Bot, Effort, FileEntry, HistoryEntry, Look, ProactiveLook, ProactivePace, ProactiveThing } from '@openkumi/shared'
 import { Icon } from './Icon'
+import { locale, richText, t, tx } from '@openkumi/client/i18n'
 import { botById, useBotOrder } from '@openkumi/client/bots'
 import { sizeOf } from '@openkumi/client/attachments'
 import { windowCount } from '@openkumi/client/browser'
@@ -32,11 +33,11 @@ import { VoiceControl, VoicePage } from './Voices'
 import { OtherFile, PdfPages, PdfText, SoundPlayer, TableView, VideoPlayer } from './Preview'
 
 export type BotTab = 'bot' | 'superpowers' | 'automations' | 'secrets' | 'workspace'
-export const TABS: [BotTab, string][] = [['bot', 'Bot'], ['superpowers', 'Superpowers'], ['automations', 'Automations'], ['secrets', 'Secrets'], ['workspace', 'Workspace']]
+export const TABS: [BotTab, string][] = [['bot', t('Bot')], ['superpowers', t('Superpowers')], ['automations', t('Automations')], ['secrets', t('Secrets')], ['workspace', t('Workspace')]]
 
 /** The pages under the Bot tab, opened from a row of it, by the last part of their address. */
 export type BotSub = 'voice' | 'things' | 'looks'
-export const SUBS: Record<BotSub, string> = { voice: 'Voice', things: THINGS, looks: LOOKS }
+export const SUBS: Record<BotSub, string> = { voice: t('Voice'), things: THINGS, looks: LOOKS }
 
 const workspaceLink = (botId: string, path = '') => `#/settings/bots/${encodeURIComponent(botId)}/workspace${path ? `/${path.split('/').map(encodeURIComponent).join('/')}` : ''}`
 const subLink = (botId: string, sub: BotSub) => `#/settings/bots/${encodeURIComponent(botId)}/bot/${sub}`
@@ -76,11 +77,11 @@ function LookCard({ bot, isMain }: { bot: Bot; isMain: boolean }) {
         <div className="set-row-main">
           <BotHead bot={dress} className="bot-card-face" />
           <div className="set-row-text">
-            <h3>{bot.name}{isMain && <span className="pill">Main assistant</span>}</h3>
-            <p>{bot.choosingLook ? `${bot.name} is choosing its look…` : `${describeLook(dress.look)}, holding a ${dress.emoji} sign.`}</p>
+            <h3>{bot.name}{isMain && <span className="pill">{t('Main assistant')}</span>}</h3>
+            <p>{bot.choosingLook ? t('{name} is choosing its look…', { name: bot.name }) : t('{look}, holding a {emoji} sign.', { look: describeLook(dress.look), emoji: dress.emoji })}</p>
           </div>
           <div className="set-control">
-            <button aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Done' : 'Change look…'}</button>
+            <button aria-expanded={open} onClick={() => setOpen(!open)}>{open ? t('Done') : t('Change look…')}</button>
           </div>
         </div>
         {open && (
@@ -138,7 +139,7 @@ function IdControl({ bot }: { bot: Bot }) {
       <input
         ref={field}
         className="set-input id"
-        aria-label="Id"
+        aria-label={t('Id')}
         value={draft}
         disabled={!editing || saving}
         spellCheck={false}
@@ -148,11 +149,11 @@ function IdControl({ bot }: { bot: Bot }) {
       />
       {editing ? (
         <>
-          <button onClick={stop} disabled={saving}>Cancel</button>
-          <button className="primary" onClick={save} disabled={!asked || saving}>{saving ? 'Saving…' : 'Save'}</button>
+          <button onClick={stop} disabled={saving}>{t('Cancel')}</button>
+          <button className="primary" onClick={save} disabled={!asked || saving}>{saving ? t('Saving…') : t('Save')}</button>
         </>
       ) : (
-        <button onClick={() => setEditing(true)}>Change id</button>
+        <button onClick={() => setEditing(true)}>{t('Change id')}</button>
       )}
       {error && <small className="err set-control-note">{error}</small>}
     </>
@@ -211,7 +212,7 @@ function General({ bot }: { bot: Bot }) {
   const choices = providers.filter((p) => (p.connected && p.enabled !== false) || p.id === bot.provider)
   // The first model is the provider's default, stored as "" so the bot follows it if it changes.
   const modelOptions = [
-    ['', models[0] && models[0].name !== 'Default' ? `${models[0].name} (default)` : 'Default'] as const,
+    ['', models[0] && models[0].name !== 'Default' ? t('{model} (default)', { model: models[0].name }) : t('Default')] as const,
     ...models.slice(1).map((m) => [m.id, m.name] as const),
     // A model the bot was given that the provider no longer lists is still its model.
     ...(bot.model && !models.some((m) => m.id === bot.model) ? [[bot.model, bot.model] as const] : []),
@@ -219,24 +220,24 @@ function General({ bot }: { bot: Bot }) {
   // The levels the bot's model takes, plus the one it has now if that is not among them.
   const model = models.find((m) => m.id === bot.model) ?? models[0]
   const levels = [...new Set([...effortsOf(model), ...(bot.effort ? [bot.effort] : [])])] as Exclude<Effort, ''>[]
-  const effortOptions = [['', model?.defaultEffort ? `Auto (${EFFORT_LABEL[model.defaultEffort]})` : 'Auto'] as const, ...levels.map((level) => [level, EFFORT_LABEL[level]] as const)]
+  const effortOptions = [['', model?.defaultEffort ? t('Auto ({level})', { level: t(EFFORT_LABEL[model.defaultEffort]) }) : t('Auto')] as const, ...levels.map((level) => [level, t(EFFORT_LABEL[level])] as const)]
 
   const remove = async () => {
-    if (!confirm(`Delete ${bot.name}? Its conversations, files, memory and saved logins are removed permanently.`)) return
+    if (!confirm(t('Delete {name}? Its conversations, files, memory and saved logins are removed permanently.', { name: bot.name }))) return
     // The page goes back to the list of bots by itself once this bot is gone.
     await run(() => api('DELETE', `/api/bots/${bot.id}`))
   }
 
   // Its sections, for the list down the right side of the page.
   const rail: [string, string][] = [
-    ['bot-section-identity', 'Identity'],
-    ...(channels ? [['bot-section-channels', 'Channels'] as [string, string]] : []),
-    ['bot-section-rules', 'Rules from you'],
+    ['bot-section-identity', t('Identity')],
+    ...(channels ? [['bot-section-channels', t('Channels')] as [string, string]] : []),
+    ['bot-section-rules', t('Rules from you')],
     ...(hasProactive(bot) ? [['bot-section-proactive', PROACTIVE] as [string, string]] : []),
-    ['bot-section-model', 'Model'],
-    ['bot-section-calls', 'Calls'],
-    ['bot-section-browser', 'Browser'],
-    ['bot-section-workspace', 'Workspace'],
+    ['bot-section-model', t('Model')],
+    ['bot-section-calls', t('Calls')],
+    ['bot-section-browser', t('Browser')],
+    ['bot-section-workspace', t('Workspace')],
   ]
 
   return (
@@ -244,37 +245,37 @@ function General({ bot }: { bot: Bot }) {
       {note}
       <LookCard bot={bot} isMain={isMain} />
 
-      <Section id="bot-section-identity" title="Identity">
-        <Row id="bot-name" title="Name" control={<Field label="Name" value={bot.name} onCommit={(name) => api('PATCH', `/api/bots/${bot.id}`, { name })} />} />
+      <Section id="bot-section-identity" title={t('Identity')}>
+        <Row id="bot-name" title={t('Name')} control={<Field label={t('Name')} value={bot.name} onCommit={(name) => api('PATCH', `/api/bots/${bot.id}`, { name })} />} />
         <Row
           id="bot-id"
-          title="Id"
+          title={t('Id')}
           description={
             <>
-              What the other bots and automations call {bot.name} by, and the name of its folder. It was made from its first name, and changing the name leaves it as it is.
-              {!!bot.formerIds?.length && <> Its earlier {bot.formerIds.length > 1 ? 'ids' : 'id'}, {bot.formerIds.map((id, i) => <span key={id}>{i > 0 && ', '}<code>{id}</code></span>)}, still {bot.formerIds.length > 1 ? 'reach' : 'reaches'} it.</>}
+              {t('What the other bots and automations call {name} by, and the name of its folder. It was made from its first name, and changing the name leaves it as it is.', { name: bot.name })}
+              {!!bot.formerIds?.length && <> {richText('Its earlier {count, plural, one {id} other {ids}}, {list}, still {count, plural, one {reaches} other {reach}} it.', { count: bot.formerIds.length, list: bot.formerIds.map((id, i) => <span key={id}>{i > 0 && ', '}<code>{id}</code></span>) })}</>}
             </>
           }
           control={<IdControl bot={bot} />}
         />
         <Row
           id="bot-description"
-          title="What it is for"
-          description={<>One line. The other bots are told it, so they know what to pass on to this bot. Only you change it: here, or by asking your main assistant. What every bot is told is under <a href="#/settings/prompt">Master prompt</a>.</>}
+          title={t('What it is for')}
+          description={richText('One line. The other bots are told it, so they know what to pass on to this bot. Only you change it: here, or by asking your main assistant. What every bot is told is under <a>Master prompt</a>.', { a: (s) => <a href="#/settings/prompt">{s}</a> })}
         >
-          <Field label="What it is for" className="set-input set-line" value={bot.description} placeholder="For example: plans trips and books travel." onCommit={(description) => api('PATCH', `/api/bots/${bot.id}`, { description })} />
+          <Field label={t('What it is for')} className="set-input set-line" value={bot.description} placeholder={t('For example: plans trips and books travel.')} onCommit={(description) => api('PATCH', `/api/bots/${bot.id}`, { description })} />
         </Row>
         {/* A server from before bots could be hidden keeps every bot listed. */}
         {order.hidable && (
           <Row
             id="bot-hidden"
-            title="Hide from the sidebar"
+            title={t('Hide from the sidebar')}
             description={
               isMain
-                ? `${bot.name} is your main assistant, so it is always listed.`
-                : `For a bot you use through your other bots. ${bot.name} moves to Hidden, at the foot of the sidebar and of the phone’s list. It keeps working: other bots still reach it, its automations still run, the search still finds it, and it still tells you when it needs you.`
+                ? t('{name} is your main assistant, so it is always listed.', { name: bot.name })
+                : t('For a bot you use through your other bots. {name} moves to Hidden, at the foot of the sidebar and of the phone’s list. It keeps working: other bots still reach it, its automations still run, the search still finds it, and it still tells you when it needs you.', { name: bot.name })
             }
-            control={<Switch label="Hide from the sidebar" checked={order.hidden.some((b) => b.id === bot.id)} disabled={isMain} onChange={(on) => run(() => order.hide(bot.id, on))} />}
+            control={<Switch label={t('Hide from the sidebar')} checked={order.hidden.some((b) => b.id === bot.id)} disabled={isMain} onChange={(on) => run(() => order.hide(bot.id, on))} />}
           />
         )}
       </Section>
@@ -283,68 +284,68 @@ function General({ bot }: { bot: Bot }) {
 
       <Section
         id="bot-section-rules"
-        title="Rules from you"
-        note={<>{bot.name} follows these and cannot change them. Its own instructions, which it writes and updates itself, are in <a href={workspaceLink(bot.id, INSTRUCTIONS)}>its workspace</a>, in AGENTS.md.</>}
+        title={t('Rules from you')}
+        note={richText('{name} follows these and cannot change them. Its own instructions, which it writes and updates itself, are in <a>its workspace</a>, in AGENTS.md.', { name: bot.name, a: (s) => <a href={workspaceLink(bot.id, INSTRUCTIONS)}>{s}</a> })}
       >
         <div className="set-row" id="bot-rules">
-          <Field label="Rules from you" rows={4} className="set-input set-area" value={bot.rules} placeholder="For example: never send an email without asking me first." onCommit={(rules) => api('PATCH', `/api/bots/${bot.id}`, { rules })} />
+          <Field label={t('Rules from you')} rows={4} className="set-input set-area" value={bot.rules} placeholder={t('For example: never send an email without asking me first.')} onCommit={(rules) => api('PATCH', `/api/bots/${bot.id}`, { rules })} />
         </div>
       </Section>
 
       <ProactiveSection bot={bot} />
 
-      <Section id="bot-section-model" title="Model">
+      <Section id="bot-section-model" title={t('Model')}>
         <Row
           id="bot-runs-on"
-          title="Runs on"
-          description="Whose model answers for this bot."
-          status={provider && !provider.connected ? `${provider.name} is not connected.` : undefined}
+          title={t('Runs on')}
+          description={t('Whose model answers for this bot.')}
+          status={provider && !provider.connected ? t('{name} is not connected.', { name: provider.name }) : undefined}
           // Model names differ between providers, so the choice of model starts over.
-          control={<Pick label="Runs on" value={bot.provider} options={choices.map((p) => [p.id, p.name] as const)} onChange={(id) => save({ provider: id, model: '' })} />}
+          control={<Pick label={t('Runs on')} value={bot.provider} options={choices.map((p) => [p.id, p.name] as const)} onChange={(id) => save({ provider: id, model: '' })} />}
         />
-        <Row title="Model" control={<Pick label="Model" value={bot.model} options={modelOptions} onChange={(model) => save({ model })} />} />
+        <Row title={t('Model')} control={<Pick label={t('Model')} value={bot.model} options={modelOptions} onChange={(model) => save({ model })} />} />
         <Row
-          title="Reasoning effort"
-          description="How long the model may think before it answers."
-          control={<Pick<Effort> label="Reasoning effort" value={bot.effort} options={effortOptions} onChange={(effort) => save({ effort })} />}
+          title={t('Reasoning effort')}
+          description={t('How long the model may think before it answers.')}
+          control={<Pick<Effort> label={t('Reasoning effort')} value={bot.effort} options={effortOptions} onChange={(effort) => save({ effort })} />}
         />
-        <Row title="Web search" description="Use the model’s built-in search." control={<Switch label="Web search" checked={bot.webSearch} onChange={(webSearch) => save({ webSearch })} />} />
+        <Row title={t('Web search')} description={t('Use the model’s built-in search.')} control={<Switch label={t('Web search')} checked={bot.webSearch} onChange={(webSearch) => save({ webSearch })} />} />
       </Section>
 
-      <Section id="bot-section-calls" title="Calls" note={`The voice on a call comes with your ChatGPT plan, through Codex, whatever ${bot.name} itself runs on.`}>
+      <Section id="bot-section-calls" title={t('Calls')} note={t('The voice on a call comes with your ChatGPT plan, through Codex, whatever {name} itself runs on.', { name: bot.name })}>
         <Row
           id="bot-voice"
-          title="Voice"
-          description={`How ${bot.name} sounds when you call it.`}
+          title={t('Voice')}
+          description={t('How {name} sounds when you call it.', { name: bot.name })}
           status={calls?.available === false ? calls.reason : hearing.error || undefined}
           control={<VoiceControl bot={bot} />}
         />
       </Section>
 
-      <Section id="bot-section-browser" title="Browser">
+      <Section id="bot-section-browser" title={t('Browser')}>
         <Row
-          title="Show the browser window"
-          description="Also open this bot’s browser on the desktop of the computer running OpenKumi. Some sites only allow sign-in this way. Takes effect the next time its browser starts."
-          control={<Switch label="Show the browser window" checked={!bot.headless} onChange={(shown) => save({ headless: !shown })} />}
+          title={t('Show the browser window')}
+          description={t('Also open this bot’s browser on the desktop of the computer running OpenKumi. Some sites only allow sign-in this way. Takes effect the next time its browser starts.')}
+          control={<Switch label={t('Show the browser window')} checked={!bot.headless} onChange={(shown) => save({ headless: !shown })} />}
         />
         <Row
-          title="Its browser"
-          description={browser?.running ? `Running, with ${windowCount(browser)} open: one for each conversation, subagent or run of an automation that is browsing. They share its logins.` : 'Not running. It starts when the bot needs it.'}
-          control={browser?.running && <button onClick={() => run(() => api('POST', `/api/bots/${bot.id}/browser/stop`))}>Stop</button>}
+          title={t('Its browser')}
+          description={browser?.running ? t('Running, with {windows} open: one for each conversation, subagent or run of an automation that is browsing. They share its logins.', { windows: windowCount(browser) }) : t('Not running. It starts when the bot needs it.')}
+          control={browser?.running && <button onClick={() => run(() => api('POST', `/api/bots/${bot.id}/browser/stop`))}>{t('Stop')}</button>}
         />
       </Section>
 
-      <Section id="bot-section-workspace" title="Workspace" note={`${bot.name} keeps these itself. Its changes to its instructions and memory can be undone.`}>
-        <LinkRow id="bot-workspace" href={workspaceLink(bot.id)} title="Its workspace" description={entries ? `AGENTS.md · ${notesAndFiles(summarize(entries))}` : 'AGENTS.md, its memory and its working files'} />
+      <Section id="bot-section-workspace" title={t('Workspace')} note={t('{name} keeps these itself. Its changes to its instructions and memory can be undone.', { name: bot.name })}>
+        <LinkRow id="bot-workspace" href={workspaceLink(bot.id)} title={t('Its workspace')} description={entries ? `AGENTS.md · ${notesAndFiles(summarize(entries))}` : t('AGENTS.md, its memory and its working files')} />
         <Row
-          title="Where it lives"
+          title={t('Where it lives')}
           description={<code>{home}/bots/{bot.id}</code>}
-          control={onServer() && <button onClick={() => run(() => api('POST', '/api/reveal', { botId: bot.id }))}><Icon name="folder" size={14} /> Open folder</button>}
+          control={onServer() && <button onClick={() => run(() => api('POST', '/api/reveal', { botId: bot.id }))}><Icon name="folder" size={14} /> {t('Open folder')}</button>}
         />
       </Section>
 
       <Section>
-        <Row title="Delete this bot" description="Removes its conversations, files, memory and saved logins. This cannot be undone." control={<button className="danger" onClick={remove}>Delete bot…</button>} />
+        <Row title={t('Delete this bot')} description={t('Removes its conversations, files, memory and saved logins. This cannot be undone.')} control={<button className="danger" onClick={remove}>{t('Delete bot…')}</button>} />
       </Section>
     </Page>
   )
@@ -372,26 +373,26 @@ function ProactiveSection({ bot }: { bot: Bot }) {
       id="bot-section-proactive"
       title={PROACTIVE}
       note={on ? <>{stands && <>{stands}. </>}{ONLY_READS}</> : undefined}
-      noteAction={on && <button disabled={looking || !!data?.trouble} onClick={look}>{looking ? 'Looking…' : 'Look now'}</button>}
+      noteAction={on && <button disabled={looking || !!data?.trouble} onClick={look}>{looking ? tx('the bot looking for news', 'Looking…') : t('Look now')}</button>}
     >
       <Row
         id="bot-proactive"
-        title="Send proactive updates"
+        title={t('Send proactive updates')}
         description={aboutProactive(bot.name)}
-        control={<Switch label="Send proactive updates" checked={on} onChange={(next) => run(() => setProactive(bot.id, { on: next }))} />}
+        control={<Switch label={t('Send proactive updates')} checked={on} onChange={(next) => run(() => setProactive(bot.id, { on: next }))} />}
       >
         {note}
       </Row>
       {on && (
         <Row
           id="bot-proactive-pace"
-          title="How often"
+          title={t('How often')}
           description={ABOUT_PACE}
-          control={<Pick<ProactivePace> label="How often" value={pace} options={paceOptions(pace === 'auto' ? data?.current : undefined)} onChange={(next) => run(() => setProactive(bot.id, { pace: next }))} />}
+          control={<Pick<ProactivePace> label={t('How often')} value={pace} options={paceOptions(pace === 'auto' ? data?.current : undefined)} onChange={(next) => run(() => setProactive(bot.id, { pace: next }))} />}
         />
       )}
       {on && <LinkRow id="bot-proactive-things" href={subLink(bot.id, 'things')} title={THINGS} value={data?.things.length} count />}
-      {on && <LinkRow id="bot-proactive-looks" href={subLink(bot.id, 'looks')} title={LOOKS} value={data?.lastLook ? upper(moment(data.lastLook.at)) : data ? 'None yet' : undefined} />}
+      {on && <LinkRow id="bot-proactive-looks" href={subLink(bot.id, 'looks')} title={LOOKS} value={data?.lastLook ? upper(moment(data.lastLook.at)) : data ? t('None yet') : undefined} />}
     </Section>
   )
 }
@@ -407,7 +408,7 @@ function ThingsPage({ bot }: { bot: Bot }) {
       {error && <div className="notice error">{error}</div>}
       {!data || !data.things.length ? (
         <Section note={aboutThings(bot.name)}>
-          <Row id="bot-things-none" title={data ? 'Nothing yet' : 'Loading…'} />
+          <Row id="bot-things-none" title={data ? t('Nothing yet') : t('Loading…')} />
         </Section>
       ) : (
         groups.map((group, i) => (
@@ -434,7 +435,7 @@ function ThingRow({ thing, open }: { thing: ProactiveThing; open: () => void }) 
           <h3>{thing.title}</h3>
           <p>{line.when && <><span className={line.soon ? 'soon' : undefined}>{line.when}</span> · </>}{line.from}</p>
         </div>
-        <button className="icon" title="Details" aria-label={`About ${thing.title}`} onClick={open}><Icon name="info" size={17} /></button>
+        <button className="icon" title={t('Details')} aria-label={t('About {title}', { title: thing.title })} onClick={open}><Icon name="info" size={17} /></button>
       </div>
     </div>
   )
@@ -445,7 +446,7 @@ function ThingSheet({ bot, thing, close }: { bot: Bot; thing: ProactiveThing; cl
   const facts = thingFacts(thing)
   const { run, note } = useAction()
   const stop = () => {
-    if (!confirm(`Stop following “${thing.title}”? ${bot.name} will not raise it again.`)) return
+    if (!confirm(t('Stop following “{title}”? {name} will not raise it again.', { title: thing.title, name: bot.name }))) return
     void run(() => stopFollowing(bot.id, thing.id).then(close))
   }
   const [itemId] = thing.because
@@ -456,16 +457,16 @@ function ThingSheet({ bot, thing, close }: { bot: Bot; thing: ProactiveThing; cl
       <div className="thing-sheet">
         {note}
         <dl className="thing-facts">
-          {facts.due && <><dt>Due</dt><dd className={facts.soon ? 'soon' : undefined}>{facts.due}</dd></>}
-          {facts.again && <><dt>Looks again</dt><dd>{facts.again}</dd></>}
-          <dt>Noted</dt><dd>{facts.noted}</dd>
+          {facts.due && <><dt>{t('Due')}</dt><dd className={facts.soon ? 'soon' : undefined}>{facts.due}</dd></>}
+          {facts.again && <><dt>{t('Looks again')}</dt><dd>{facts.again}</dd></>}
+          <dt>{t('Noted')}</dt><dd>{facts.noted}</dd>
         </dl>
         {thing.note && <p className="thing-note">{thing.note}</p>}
         <div className="actions">
-          <button className="danger-text" onClick={stop}>Stop following…</button>
+          <button className="danger-text" onClick={stop}>{t('Stop following…')}</button>
           <span className="grow" />
-          {go && <button onClick={go}>Go to the message</button>}
-          <button className="primary" onClick={close}>Done</button>
+          {go && <button onClick={go}>{t('Go to the message')}</button>}
+          <button className="primary" onClick={close}>{t('Done')}</button>
         </div>
       </div>
     </Dialog>
@@ -496,8 +497,8 @@ function LooksPage({ bot }: { bot: Bot }) {
           <Section
             key={day}
             title={day}
-            note={i === days.length - 1 ? 'Most looks end with nothing to say.' : undefined}
-            noteAction={i === days.length - 1 && more && <button onClick={showMore}>Show more</button>}
+            note={i === days.length - 1 ? t('Most looks end with nothing to say.') : undefined}
+            noteAction={i === days.length - 1 && more && <button onClick={showMore}>{t('Show more')}</button>}
           >
             {those.map((one) => {
               const words = lookWords(one)
@@ -515,11 +516,11 @@ function LooksPage({ bot }: { bot: Bot }) {
         ))
       ) : (
         <Section>
-          <Row title={data ? 'None yet' : 'Loading…'} description={data ? `${bot.name} has not looked yet.` : undefined} />
+          <Row title={data ? t('None yet') : t('Loading…')} description={data ? t('{name} has not looked yet.', { name: bot.name }) : undefined} />
         </Section>
       )}
       {data && (
-        <Section title="Last weekly review" note={ABOUT_AUTOMATIC(bot.name)}>
+        <Section title={t('Last weekly review')} note={ABOUT_AUTOMATIC(bot.name)}>
           {heading ? (
             <>
               <Row title={heading.title} description={heading.sub} />
@@ -534,7 +535,7 @@ function LooksPage({ bot }: { bot: Bot }) {
               ))}
             </>
           ) : (
-            <Row title="None yet" description={reviewed(data) || undefined} />
+            <Row title={t('None yet')} description={reviewed(data) || undefined} />
           )}
         </Section>
       )}
@@ -564,34 +565,38 @@ function BotChannels({ bot }: { bot: Bot }) {
       ...c.people.filter((p) => p.state === 'joined' && p.person !== me).map((p) => personName(people, p.person)),
       ...c.bots.filter((b) => !b.removedAt && !(b.owner === me && b.id === bot.id)).map((b) => b.name),
     ]
-    return names.length ? `With ${names.join(', ')}` : 'Nobody else yet'
+    return names.length ? t('With {names}', { names: names.join(', ') }) : t('Nobody else yet')
   }
   return (
-    <Section id="bot-section-channels" title="Channels">
+    <Section id="bot-section-channels" title={t('Channels')}>
       {note}
       {mine.map((c) => (
         <Row
           key={c.id}
           title={<><ChannelTile size={18} /><a href={channelAddress(c.id)}>{c.name}</a></>}
-          description={`${withWhom(c)} · added ${new Date(c.bots.find((b) => b.owner === me && b.id === bot.id)!.addedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}${c.archivedAt ? ' · archived' : ''}`}
-          control={<button className="ghost" onClick={() => run(() => removeBot(c.id, bot.id))}>Remove</button>}
+          description={t('{who} · added {date}{archived, select, true { · archived} other {}}', {
+            who: withWhom(c),
+            date: new Date(c.bots.find((b) => b.owner === me && b.id === bot.id)!.addedAt).toLocaleDateString(locale(), { day: 'numeric', month: 'short' }),
+            archived: !!c.archivedAt,
+          })}
+          control={<button className="ghost" onClick={() => run(() => removeBot(c.id, bot.id))}>{t('Remove')}</button>}
         />
       ))}
       <Row
         id="bot-channels"
-        title={mine.length ? 'Add to another channel' : 'Add to a channel'}
-        description={`${bot.name} reads what others post in its channels, and does something there only when you ask it: by mentioning it in the channel, or here in its chat.`}
+        title={mine.length ? t('Add to another channel') : t('Add to a channel')}
+        description={t('{name} reads what others post in its channels, and does something there only when you ask it: by mentioning it in the channel, or here in its chat.', { name: bot.name })}
         control={
           others.length ? (
             <span className="ch-add-row">
-              <select aria-label="Channel" value={adding} onChange={(e) => setAdding(e.target.value)}>
-                <option value="">Pick a channel…</option>
+              <select aria-label={t('Channel')} value={adding} onChange={(e) => setAdding(e.target.value)}>
+                <option value="">{t('Pick a channel…')}</option>
                 {others.map((c) => <option key={c.id} value={c.id}>#{c.name}</option>)}
               </select>
-              <button disabled={!adding} onClick={() => run(() => addBot(adding, bot.id).then(() => setAdding('')))}>Add</button>
+              <button disabled={!adding} onClick={() => run(() => addBot(adding, bot.id).then(() => setAdding('')))}>{t('Add')}</button>
             </span>
           ) : (
-            <span className="faint">{channels.some((c) => c.me === 'joined') ? 'It is in all your channels.' : 'You are in no channel yet.'}</span>
+            <span className="faint">{channels.some((c) => c.me === 'joined') ? t('It is in all your channels.') : t('You are in no channel yet.')}</span>
           )
         }
       />
@@ -614,9 +619,9 @@ function Workspace({ bot, initial }: { bot: Bot; initial?: string }) {
   const { entries } = useFiles(bot.id)
   const changes = useChanges(bot.id)
   const switcher = (
-    <div className="segmented" role="group" aria-label="View">
-      <button className={view === 'files' ? 'active' : ''} aria-pressed={view === 'files'} onClick={() => setView('files')}>Files</button>
-      <button className={view === 'changes' ? 'active' : ''} aria-pressed={view === 'changes'} onClick={() => setView('changes')}>Changes</button>
+    <div className="segmented" role="group" aria-label={tx('files or changes', 'View')}>
+      <button className={view === 'files' ? 'active' : ''} aria-pressed={view === 'files'} onClick={() => setView('files')}>{t('Files')}</button>
+      <button className={view === 'changes' ? 'active' : ''} aria-pressed={view === 'changes'} onClick={() => setView('changes')}>{t('Changes')}</button>
     </div>
   )
   return (
@@ -735,7 +740,7 @@ function Files({ bot, entries, changes, initial, wanted, switcher, seeChange }: 
 
   const select = (path: string | null, as: 'read' | 'edit' = 'read') => {
     if (path === open) return
-    if (dirty && !confirm(`Discard your unsaved changes to ${file!.path}?`)) return
+    if (dirty && !confirm(t('Discard your unsaved changes to {path}?', { path: file!.path }))) return
     unsaved.current = false
     setFile(null)
     setMode(as)
@@ -751,14 +756,14 @@ function Files({ bot, entries, changes, initial, wanted, switcher, seeChange }: 
   const create = () =>
     run(async () => {
       const path = (adding ?? '').trim().replace(/^\/+/, '')
-      if (!path || path.endsWith('/')) throw new Error('Give the file a name, for example memory/people.md')
-      if (entries?.some((e) => e.path === path)) throw new Error(`${path} already exists.`)
+      if (!path || path.endsWith('/')) throw new Error(t('Give the file a name, for example memory/people.md'))
+      if (entries?.some((e) => e.path === path)) throw new Error(t('{path} already exists.', { path }))
       await api('PUT', fileUrl(bot.id, path), { content: '' })
       setAdding(null)
       select(path, 'edit')
     })
   const remove = () => {
-    if (!confirm(`Delete ${file!.path}?`)) return
+    if (!confirm(t('Delete {path}?', { path: file!.path }))) return
     run(async () => {
       await api('DELETE', fileUrl(bot.id, file!.path))
       unsaved.current = false
@@ -819,12 +824,12 @@ function Files({ bot, entries, changes, initial, wanted, switcher, seeChange }: 
         {switcher}
         <label className="file-find">
           <Icon name="search" size={14} />
-          <input ref={find} aria-label="Find a file" placeholder="Find a file" value={query} spellCheck={false} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && (e.stopPropagation(), setQuery(''))} />
+          <input ref={find} aria-label={t('Find a file')} placeholder={t('Find a file')} value={query} spellCheck={false} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && (e.stopPropagation(), setQuery(''))} />
           {!query && <kbd>⌘F</kbd>}
         </label>
         <span className="grow" />
-        <button className="ghost" onClick={() => setAdding(adding === null ? 'memory/' : null)}><Icon name="plus" size={14} /> New file</button>
-        <button className="ghost" onClick={() => picker.current?.click()}><Icon name="upload" size={14} /> Upload</button>
+        <button className="ghost" onClick={() => setAdding(adding === null ? 'memory/' : null)}><Icon name="plus" size={14} /> {t('New file')}</button>
+        <button className="ghost" onClick={() => picker.current?.click()}><Icon name="upload" size={14} /> {t('Upload')}</button>
         <input ref={picker} type="file" multiple hidden onChange={(e) => (upload(e.target.files), (e.target.value = ''))} />
       </div>
       {note}
@@ -833,8 +838,8 @@ function Files({ bot, entries, changes, initial, wanted, switcher, seeChange }: 
           <div className="file-tree">
             {adding !== null && (
               <form className="new-file" onSubmit={(e) => (e.preventDefault(), create())}>
-                <input autoFocus aria-label="Path of the new file" value={adding} spellCheck={false} autoCapitalize="off" onChange={(e) => setAdding(e.target.value)} />
-                <button className="primary">Create</button>
+                <input autoFocus aria-label={t('Path of the new file')} value={adding} spellCheck={false} autoCapitalize="off" onChange={(e) => setAdding(e.target.value)} />
+                <button className="primary">{t('Create')}</button>
               </form>
             )}
             {found
@@ -846,64 +851,64 @@ function Files({ bot, entries, changes, initial, wanted, switcher, seeChange }: 
                   </button>
                 ))
               : tree('', 0)}
-            {found && !found.length && <p className="muted pad">No file is called that.</p>}
-            {!entries && <p className="muted">Loading…</p>}
+            {found && !found.length && <p className="muted pad">{t('No file is called that.')}</p>}
+            {!entries && <p className="muted">{t('Loading…')}</p>}
           </div>
           <div className="file-foot">
-            <span className="grow">{summary.files} {summary.files === 1 ? 'file' : 'files'} · {sizeOf(summary.bytes)}</span>
-            {onServer() && <button className="ghost" onClick={() => run(() => api('POST', '/api/reveal', { botId: bot.id }))}><Icon name="folder" size={13} /> Open folder</button>}
+            <span className="grow">{t('{count, plural, one {# file} other {# files}}', { count: summary.files })} · {sizeOf(summary.bytes)}</span>
+            {onServer() && <button className="ghost" onClick={() => run(() => api('POST', '/api/reveal', { botId: bot.id }))}><Icon name="folder" size={13} /> {t('Open folder')}</button>}
           </div>
         </div>
         <div className="file-view">
           {file ? (
             <>
               <div className="file-head">
-                <button className="icon file-back" aria-label="Back to the file list" onClick={() => select(null)}><Icon name="back" /></button>
-                <nav className="file-crumbs grow" aria-label="Where the file is">
+                <button className="icon file-back" aria-label={t('Back to the file list')} onClick={() => select(null)}><Icon name="back" /></button>
+                <nav className="file-crumbs grow" aria-label={t('Where the file is')}>
                   {foldersOf(file.path).map((dir) => (
                     <span key={dir}>{nameOf(dir)}<Icon name="chevron" size={11} /></span>
                   ))}
                   <b>{nameOf(file.path)}</b>
                 </nav>
                 {textual && (
-                  <div className="segmented" role="group" aria-label="Read or edit">
-                    <button className={mode === 'read' ? 'active' : ''} aria-pressed={mode === 'read'} onClick={() => setMode('read')}><Icon name="eye" size={13} /> Read</button>
-                    <button className={mode === 'edit' ? 'active' : ''} aria-pressed={mode === 'edit'} onClick={() => setMode('edit')}><Icon name="compose" size={13} /> Edit</button>
+                  <div className="segmented" role="group" aria-label={t('Read or edit')}>
+                    <button className={mode === 'read' ? 'active' : ''} aria-pressed={mode === 'read'} onClick={() => setMode('read')}><Icon name="eye" size={13} /> {tx('to read a file', 'Read')}</button>
+                    <button className={mode === 'edit' ? 'active' : ''} aria-pressed={mode === 'edit'} onClick={() => setMode('edit')}><Icon name="compose" size={13} /> {t('Edit')}</button>
                   </div>
                 )}
                 {kind === 'pdf' && (
-                  <div className="segmented" role="group" aria-label="Pages or text">
-                    <button className={mode !== 'text' ? 'active' : ''} aria-pressed={mode !== 'text'} onClick={() => setMode('read')}><Icon name="file" size={13} /> Pages</button>
-                    <button className={mode === 'text' ? 'active' : ''} aria-pressed={mode === 'text'} disabled={pdf.reading?.scanned} title={pdf.reading?.scanned ? 'No words in this PDF' : `The words ${bot.name} reads of this PDF`} onClick={() => setMode('text')}><Icon name="bot" size={13} /> Text</button>
+                  <div className="segmented" role="group" aria-label={t('Pages or text')}>
+                    <button className={mode !== 'text' ? 'active' : ''} aria-pressed={mode !== 'text'} onClick={() => setMode('read')}><Icon name="file" size={13} /> {t('Pages')}</button>
+                    <button className={mode === 'text' ? 'active' : ''} aria-pressed={mode === 'text'} disabled={pdf.reading?.scanned} title={pdf.reading?.scanned ? t('No words in this PDF') : t('The words {name} reads of this PDF', { name: bot.name })} onClick={() => setMode('text')}><Icon name="bot" size={13} /> {t('Text')}</button>
                   </div>
                 )}
                 {(textual || kind === 'pdf') && <span className="divider" />}
-                <button className={`icon ${wide ? 'on' : ''}`} title={wide ? 'Show the file list (Esc)' : 'Use the whole width'} aria-label={wide ? 'Show the file list' : 'Use the whole width'} aria-pressed={wide} onClick={() => setWide(!wide)}><Icon name={wide ? 'shrink' : 'expand'} size={15} /></button>
-                <button className="icon" title="Download" aria-label="Download" onClick={() => run(() => download(`${fileUrl(bot.id, file.path)}&download=1`, nameOf(file.path)))}><Icon name="download" size={15} /></button>
+                <button className={`icon ${wide ? 'on' : ''}`} title={wide ? t('Show the file list (Esc)') : t('Use the whole width')} aria-label={wide ? t('Show the file list') : t('Use the whole width')} aria-pressed={wide} onClick={() => setWide(!wide)}><Icon name={wide ? 'shrink' : 'expand'} size={15} /></button>
+                <button className="icon" title={t('Download')} aria-label={t('Download')} onClick={() => run(() => download(`${fileUrl(bot.id, file.path)}&download=1`, nameOf(file.path)))}><Icon name="download" size={15} /></button>
                 <details className="set-menu">
-                  <summary className="icon" title="More" aria-label={`More for ${nameOf(file.path)}`}><Icon name="more" /></summary>
+                  <summary className="icon" title={t('More')} aria-label={t('More for {name}', { name: nameOf(file.path) })}><Icon name="more" /></summary>
                   <div className="set-menu-items wide" onClick={(e) => (e.target as HTMLElement).closest('button') && e.currentTarget.closest('details')!.removeAttribute('open')}>
-                    {onServer() && opensInItsApp(file.path) && <button onClick={openHere}><Icon name="external" size={14} /> Open on this Mac</button>}
-                    {onServer() && <button onClick={() => run(() => api('POST', '/api/reveal', { botId: bot.id, path: file.path }))}><Icon name="folder" size={14} /> Show in Finder</button>}
+                    {onServer() && opensInItsApp(file.path) && <button onClick={openHere}><Icon name="external" size={14} /> {t('Open on this Mac')}</button>}
+                    {onServer() && <button onClick={() => run(() => api('POST', '/api/reveal', { botId: bot.id, path: file.path }))}><Icon name="folder" size={14} /> {t('Show in Finder')}</button>}
                     {onServer() && <hr />}
-                    <button className="danger" onClick={remove}><Icon name="trash" size={14} /> Delete file</button>
+                    <button className="danger" onClick={remove}><Icon name="trash" size={14} /> {t('Delete file')}</button>
                   </div>
                 </details>
-                {(mode === 'edit' || dirty) && textual && <button className="primary" disabled={!dirty} onClick={save}>{dirty ? 'Save' : 'Saved'}</button>}
+                {(mode === 'edit' || dirty) && textual && <button className="primary" disabled={!dirty} onClick={save}>{dirty ? t('Save') : t('Saved')}</button>}
               </div>
               <FileMeta bot={bot} path={file.path} size={file.size} pages={pdf.reading?.pages} entries={entries} changes={changes} seeChange={seeChange} />
               {file.path === INSTRUCTIONS && (
                 <p className="faint">
-                  The bot’s own instructions, loaded into every conversation. It keeps this file up to date itself; you can edit it too.
-                  {draft.length > limit && <span className="err"> It is {draft.length.toLocaleString()} characters long; only the first {limit.toLocaleString()} are loaded.</span>}
+                  {t('The bot’s own instructions, loaded into every conversation. It keeps this file up to date itself; you can edit it too.')}
+                  {draft.length > limit && <span className="err"> {t('It is {length} characters long; only the first {limit} are loaded.', { length: draft.length.toLocaleString(locale()), limit: limit.toLocaleString(locale()) })}</span>}
                 </p>
               )}
               {kind === 'pdf' && pdf.reading?.scanned && (
                 <div className="pv-note">
                   <Icon name="info" size={15} />
                   <div>
-                    No words in this PDF: its {pdf.reading.pages === 1 ? 'page is a scanned picture' : 'pages are scanned pictures'}.
-                    <span> When {bot.name} opens it, it gets no text from it, and nothing on {pdf.reading.pages === 1 ? 'the page' : 'its pages'} can be found or selected.</span>
+                    {t('No words in this PDF: its {count, plural, one {page is a scanned picture} other {pages are scanned pictures}}.', { count: pdf.reading.pages })}
+                    <span> {t('When {name} opens it, it gets no text from it, and nothing on {count, plural, one {the page} other {its pages}} can be found or selected.', { name: bot.name, count: pdf.reading.pages })}</span>
                   </div>
                 </div>
               )}
@@ -911,29 +916,29 @@ function Files({ bot, entries, changes, initial, wanted, switcher, seeChange }: 
                 mode === 'text' ? (
                   <PdfText reading={pdf.reading} error={pdf.error} botName={bot.name} />
                 ) : (
-                  <Suspense fallback={<p className="muted pv-message">Loading…</p>}>
+                  <Suspense fallback={<p className="muted pv-message">{t('Loading…')}</p>}>
                     <PdfPages key={shown} url={`${fileUrl(bot.id, file.path)}&download=1`} />
                   </Suspense>
                 )
               ) : kind === 'sound' ? (
-                <SoundPlayer key={shown} url={`${fileUrl(bot.id, file.path)}&download=1`} name={file.path} size={file.size} tooLarge={elsewhere('This recording is too large to play here.')} />
+                <SoundPlayer key={shown} url={`${fileUrl(bot.id, file.path)}&download=1`} name={file.path} size={file.size} tooLarge={elsewhere(t('This recording is too large to play here.'))} />
               ) : kind === 'video' ? (
-                <VideoPlayer key={shown} url={`${fileUrl(bot.id, file.path)}&download=1`} name={file.path} size={file.size} tooLarge={elsewhere('This video is too large to play here.')} />
+                <VideoPlayer key={shown} url={`${fileUrl(bot.id, file.path)}&download=1`} name={file.path} size={file.size} tooLarge={elsewhere(t('This video is too large to play here.'))} />
               ) : file.binary ? (
                 kind === 'picture' ? (
                   <Picture url={`${fileUrl(bot.id, file.path)}&download=1`} name={nameOf(file.path)} />
                 ) : (
                   // Text that is too long to load comes as no text at all.
-                  elsewhere((file.large ?? !(kind === 'other' || kind === 'text')) ? 'This file is too large to show here.' : 'OpenKumi can’t show this kind of file yet.')
+                  elsewhere((file.large ?? !(kind === 'other' || kind === 'text')) ? t('This file is too large to show here.') : t('OpenKumi can’t show this kind of file yet.'))
                 )
               ) : mode === 'edit' ? (
-                <textarea className="editor" aria-label={`Contents of ${file.path}`} value={draft} spellCheck={false} autoFocus={!draft} onChange={(e) => setDraft(e.target.value)} />
+                <textarea className="editor" aria-label={t('Contents of {path}', { path: file.path })} value={draft} spellCheck={false} autoFocus={!draft} onChange={(e) => setDraft(e.target.value)} />
               ) : kindOfFile(file.path) === 'markdown' || kindOfFile(file.path) === 'instructions' ? (
                 <div className="file-read">
                   <FileLinks.Provider value={(path) => select(path)}>
                     <Markdown text={draft} />
                   </FileLinks.Provider>
-                  {!draft.trim() && <p className="muted">This file is empty. Edit it to write something.</p>}
+                  {!draft.trim() && <p className="muted">{t('This file is empty. Edit it to write something.')}</p>}
                 </div>
               ) : kind === 'table' ? (
                 <TableView text={draft} tabs={/\.tsv$/i.test(file.path)} />
@@ -942,7 +947,7 @@ function Files({ bot, entries, changes, initial, wanted, switcher, seeChange }: 
               )}
             </>
           ) : (
-            <p className="muted file-empty">{open ? 'Loading…' : 'Choose a file to read or edit it.'}</p>
+            <p className="muted file-empty">{open ? t('Loading…') : t('Choose a file to read or edit it.')}</p>
           )}
         </div>
       </div>
@@ -956,20 +961,20 @@ function Files({ bot, entries, changes, initial, wanted, switcher, seeChange }: 
  */
 function FileMeta({ bot, path, size, pages, entries, changes, seeChange }: { bot: Bot; path: string; size: number; pages?: number; entries: FileEntry[] | null; changes: HistoryEntry[]; seeChange: (id: string) => void }) {
   const modified = entries?.find((e) => e.path === path)?.modified
-  const counted = pages ? ` · ${pages} ${pages === 1 ? 'page' : 'pages'}` : ''
+  const counted = pages ? ` · ${t('{count, plural, one {# page} other {# pages}}', { count: pages })}` : ''
   if (!isRecorded(path)) {
     return (
       <p className="file-meta">
-        Working file{modified ? ` · changed ${since(modified)}` : ''} · {sizeOf(size)}{counted} · Changes to working files are not recorded.
+        {t('Working file')}{modified ? ` · ${t('changed {when}', { when: since(modified) })}` : ''} · {sizeOf(size)}{counted} · {t('Changes to working files are not recorded.')}
       </p>
     )
   }
   const last = lastChange(changes, path)
   return (
     <p className="file-meta">
-      {last ? <>{authorOf(last, bot.name)} changed this {since(last.time)} · </> : modified ? <>Changed {since(modified)} · </> : null}
+      {last ? <>{t('{who} changed this {when}', { who: authorOf(last, bot.name), when: since(last.time) })} · </> : modified ? <>{t('Changed {when}', { when: since(modified) })} · </> : null}
       {sizeOf(size)}{counted}
-      {last && <> · <button className="link" onClick={() => seeChange(last.id)}>See change</button></>}
+      {last && <> · <button className="link" onClick={() => seeChange(last.id)}>{t('See change')}</button></>}
     </p>
   )
 }
@@ -989,8 +994,8 @@ function Picture({ url, name }: { url: string; name: string }) {
       if (made) URL.revokeObjectURL(made)
     }
   }, [url])
-  if (failed) return <p className="muted">This picture could not be loaded. Download it to open it.</p>
-  return <div className="file-picture">{src ? <img src={src} alt={name} /> : <p className="muted">Loading…</p>}</div>
+  if (failed) return <p className="muted">{t('This picture could not be loaded. Download it to open it.')}</p>
+  return <div className="file-picture">{src ? <img src={src} alt={name} /> : <p className="muted">{t('Loading…')}</p>}</div>
 }
 
 /** A change, file by file: added, removed and unchanged lines. */
@@ -1036,7 +1041,7 @@ function Changes({ bot, entries, switcher, shown, openFile, data, error: failed,
   }, [bot.id, openId])
 
   const undo = async (entry: HistoryEntry) => {
-    if (!confirm(`Undo “${entry.message}”? Later changes are kept.`)) return
+    if (!confirm(t('Undo “{message}”? Later changes are kept.', { message: entry.message }))) return
     setError('')
     try {
       await api('POST', `/api/bots/${bot.id}/history/${entry.id}/undo`)
@@ -1047,13 +1052,13 @@ function Changes({ bot, entries, switcher, shown, openFile, data, error: failed,
   }
 
   const body = !data ? (
-    <p className="muted pad">{failed || 'Loading…'}</p>
+    <p className="muted pad">{failed || t('Loading…')}</p>
   ) : !data.available ? (
-    <p className="muted pad">History needs git, which was not found on this computer. Install git and restart OpenKumi to record changes.</p>
+    <p className="muted pad">{t('History needs git, which was not found on this computer. Install git and restart OpenKumi to record changes.')}</p>
   ) : (
     <div className="history">
       {error && <div className="notice error">{error}</div>}
-      {data.problem && <div className="notice error">Changes are not being recorded right now: {data.problem}</div>}
+      {data.problem && <div className="notice error">{t('Changes are not being recorded right now: {problem}', { problem: data.problem })}</div>}
       {byDay(data.changes).map(({ day, changes }) => (
         <div key={day}>
           <div className="change-day">{day}</div>
@@ -1069,10 +1074,10 @@ function Changes({ bot, entries, switcher, shown, openFile, data, error: failed,
                 </button>
                 {openId === entry.id && (
                   <div className="change-body">
-                    {diff === null ? <p className="muted">Loading…</p> : <Diff text={diff} />}
+                    {diff === null ? <p className="muted">{t('Loading…')}</p> : <Diff text={diff} />}
                     <div className="change-actions">
-                      {entry.author !== 'system' && <button onClick={() => undo(entry)}><Icon name="undo" size={14} /> Undo this change…</button>}
-                      {only && <button className="ghost" onClick={() => openFile(only)}><Icon name="file" size={14} /> Open {nameOf(only)}</button>}
+                      {entry.author !== 'system' && <button onClick={() => undo(entry)}><Icon name="undo" size={14} /> {t('Undo this change…')}</button>}
+                      {only && <button className="ghost" onClick={() => openFile(only)}><Icon name="file" size={14} /> {t('Open {name}', { name: nameOf(only) })}</button>}
                     </div>
                   </div>
                 )}
@@ -1081,9 +1086,9 @@ function Changes({ bot, entries, switcher, shown, openFile, data, error: failed,
           })}
         </div>
       ))}
-      {data.more && <button className="ghost change-more" onClick={showOlder}>Show older changes</button>}
-      {!data.changes.length && <p className="muted pad">Nothing has changed yet.</p>}
-      <p className="faint pad">Changes to its instructions and memory are recorded here, and each can be undone. Changes to working files are not recorded.</p>
+      {data.more && <button className="ghost change-more" onClick={showOlder}>{t('Show older changes')}</button>}
+      {!data.changes.length && <p className="muted pad">{t('Nothing has changed yet.')}</p>}
+      <p className="faint pad">{t('Changes to its instructions and memory are recorded here, and each can be undone. Changes to working files are not recorded.')}</p>
     </div>
   )
   return (

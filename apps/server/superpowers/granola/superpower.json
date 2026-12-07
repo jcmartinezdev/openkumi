@@ -8,6 +8,16 @@
     "Read a meeting's notes and attendees, and its transcript on paid Granola plans",
     "Only read: it cannot change or delete anything in Granola"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Pregunta por tus reuniones: qué se dijo, decidió y prometió.",
+      "can": [
+        "Encontrar tus reuniones por fecha, persona o tema",
+        "Leer las notas y los asistentes de una reunión, y su transcripción en los planes de pago de Granola",
+        "Solo lectura: no puede cambiar ni eliminar nada en Granola"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://mcp.granola.ai/mcp"
   },

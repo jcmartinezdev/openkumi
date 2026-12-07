@@ -8,6 +8,16 @@
     "Find and read your Help Center articles, and write new ones as drafts",
     "Add an internal note, or publish or change an article, only after you approve it"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Revisa tus conversaciones con clientes, contactos y artículos de ayuda en Intercom.",
+      "can": [
+        "Buscar en tus conversaciones y tickets, y leer tus contactos y empresas",
+        "Encontrar y leer los artículos de tu centro de ayuda, y escribir otros nuevos como borradores",
+        "Añadir una nota interna, o publicar o cambiar un artículo, solo si lo apruebas"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://mcp.intercom.com/mcp",
     "botBrowserOnly": true,

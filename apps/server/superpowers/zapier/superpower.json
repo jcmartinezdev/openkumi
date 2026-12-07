@@ -8,6 +8,16 @@
     "Send, create and update things in those apps, as far as you allow it",
     "Choose the Zapier actions it needs, and pick which of your connected accounts each app uses"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Accede a miles de apps, como Slack, Outlook y Google Sheets, con tu Zapier.",
+      "can": [
+        "Consultar cosas en las apps que conectaste a Zapier, como Slack, Outlook o Google Sheets",
+        "Enviar, crear y actualizar cosas en esas apps, hasta donde lo permitas",
+        "Elegir las acciones de Zapier que necesita, y cuál de tus cuentas conectadas usa cada app"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://mcp.zapier.com/api/v1/connect",
     "botBrowserOnly": true,

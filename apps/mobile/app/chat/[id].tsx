@@ -16,7 +16,7 @@ import { canReact, reactionsOf, reactionsOn } from '@openkumi/client/reactions'
 import { PROACTIVE_UPDATE, goesBackTo, stopFollowing, writtenAt } from '@openkumi/client/proactive'
 import { openApprovals, usePowerIcon } from '@openkumi/client/approvals'
 import { shownAsUpload } from '@openkumi/client/youtube'
-import { moment, runBrief } from '@openkumi/client/automations'
+import { moment, momentFromToday, runBrief } from '@openkumi/client/automations'
 import { useDictation } from '@openkumi/client/dictation'
 import { type Ask, type CardState, ASK_CARD, CARD_WORDS, askState, asksIn, cardTime, cardWhat, hasWork, mayBeAnswering, receivedState, sentState } from '@openkumi/client/asks'
 import { bothEnds, canTakeBack, fromWhom, letGo, sendNow, takeBack, useAnswering, useWaiting, waitingText, workOf } from '@openkumi/client/queue'
@@ -42,6 +42,7 @@ import { Answered, Approvals } from '../../src/Approvals'
 import { UploadCard } from '../../src/Videos'
 import { FollowCard } from '../../src/Follows'
 import { useTextScale } from '../../src/prefs'
+import { richText, t } from '@openkumi/client/i18n'
 import { ScreenTitle } from '../../src/ScreenTitle'
 import { PILL_ROOM, SyncNote } from '../../src/SyncNote'
 import { type Theme, useTheme } from '../../src/theme'
@@ -95,13 +96,12 @@ const brief = (text: string) => {
   const { prompt, change } = runBrief(text)
   return change ? `${prompt}\n\n${change}` : prompt
 }
-const FROM = { parent: 'From the chat above', subagent: 'From a subagent', trigger: 'Automation', automation: 'From an automation' }
 
 /** What work asked in a channel was given, as its first notice shows it: where, and what was asked, not what was said there before (channel-runs.ts on the server). */
 const channelBrief = (text: string): string | null => {
   const channel = /^<channel_request channel="#([^"]+)">/.exec(text)?.[1]
   const asked = /<request>\n\[[^\]]*\] [^\n]*?\(message \d+\): ([\s\S]*?)\n<\/request>/.exec(text)?.[1]
-  return channel && asked !== undefined ? `Asked in #${channel}: ${asked}` : null
+  return channel && asked !== undefined ? t('Asked in #{channel}: {asked}', { channel, asked }) : null
 }
 
 function rows(items: Item[], running: boolean): Row[] {
@@ -144,7 +144,7 @@ function rows(items: Item[], running: boolean): Row[] {
     else if (d.type === 'message' && d.role === 'user' && d.approval) {
       if (!shownAsUpload(d.approval)) out.push({ key, kind: 'answered', said: d.approval, at: item.createdAt })
     }
-    else if (d.type === 'message' && d.role === 'user' && d.source === 'bot') out.push({ key, kind: 'between', at: item.createdAt, from: d.bot ?? { id: '', name: 'Another bot' }, text: d.text, replyWanted: !!d.replyWanted, answered: !!d.key && replied.has(d.key), messageKey: d.key, attachments: d.attachments, threadId: item.threadId, userSaid: d.userSaid })
+    else if (d.type === 'message' && d.role === 'user' && d.source === 'bot') out.push({ key, kind: 'between', at: item.createdAt, from: d.bot ?? { id: '', name: t('Another bot') }, text: d.text, replyWanted: !!d.replyWanted, answered: !!d.key && replied.has(d.key), messageKey: d.key, attachments: d.attachments, threadId: item.threadId, userSaid: d.userSaid })
     else if (d.type === 'message') {
       const on = reactionsOn(reactions, item.id)
       out.push(
@@ -152,7 +152,7 @@ function rows(items: Item[], running: boolean): Row[] {
         : d.source === 'user' ? { key, kind: 'user', text: d.text, attachments: d.attachments, threadId: item.threadId, onCall: d.via === 'call', id: item.id, reaction: on.bot }
         // OpenKumi waking the bot about work it follows: a line, since the work's card says the rest.
         : d.source === 'follow' ? { key, kind: 'notice', text: d.follow ? followNoteWords(d.follow) : d.text.replace(/<\/?follow_update>/g, '').trim() }
-        : { key, kind: 'notice', text: (d.source === 'trigger' && channelBrief(d.text)) || `${FROM[d.source as keyof typeof FROM]}: ${d.source === 'trigger' ? brief(d.text) : d.text}` },
+        : { key, kind: 'notice', text: (d.source === 'trigger' && channelBrief(d.text)) || t('{source, select, parent {From the chat above} subagent {From a subagent} trigger {Automation} other {From an automation}}: {text}', { source: d.source, text: d.source === 'trigger' ? brief(d.text) : d.text }) },
       )
     }
     else if (d.type === 'sent') out.push({ key, kind: 'between', at: item.createdAt, to: d.to, text: d.text, replyWanted: d.replyWanted, answers: !!d.answers, messageKey: d.key, attachments: d.attachments, threadId: d.threadId, withWords: !!d.userSaid })
@@ -162,14 +162,14 @@ function rows(items: Item[], running: boolean): Row[] {
     else if (d.type === 'function_call' && isSecretAsk(d.name) && !failed.has(d.call_id)) out.push({ key, kind: 'secret', ask: secretAsk(d, outputs.get(d.call_id), running) })
     // A page stands for the call that showed it, files for the call that showed them, a message to another bot for the call that sent it, and an emoji on the owner's message for the call that put it there; the call is only listed when it failed.
     else if (d.type === 'function_call' && ((d.name !== 'show_page' && d.name !== 'show_files' && d.name !== 'message_bot' && d.name !== 'react') || failed.has(d.call_id))) step(key, describe(d), spawned(d))
-    else if (d.type === 'web_search_call') step(key, 'Search the web')
+    else if (d.type === 'web_search_call') step(key, t('Search the web'))
     else if (d.type === 'page') out.push({ key, kind: 'page', title: d.title, html: d.html, height: d.height })
     else if (d.type === 'shown') out.push({ key, kind: 'shown', attachments: d.attachments, threadId: item.threadId })
     else if (d.type === 'posted') out.push({ key, kind: 'posted', posted: d, at: item.createdAt })
     else if (d.type === 'upload') out.push({ key, kind: 'upload', id: item.id, upload: d, at: item.createdAt })
     else if (d.type === 'follow') out.push({ key, kind: 'follow', follow: d, at: item.createdAt })
     else if (d.type === 'notice') out.push({ key, kind: 'notice', text: d.text, error: d.level === 'error' })
-    else if (d.type === 'summary') out.push({ key, kind: 'notice', text: 'The conversation has grown long: the bot now works from a summary of its older part.' })
+    else if (d.type === 'summary') out.push({ key, kind: 'notice', text: t('The conversation has grown long: the bot now works from a summary of its older part.') })
     // What was asked on a call is here as messages of its own; this is the call itself.
     else if (d.type === 'call') out.push({ key, kind: 'call', seconds: d.seconds, lines: d.lines, at: item.createdAt })
   }
@@ -178,7 +178,7 @@ function rows(items: Item[], running: boolean): Row[] {
 
 /** Long press on one of the user's messages: copy it. */
 const offerCopy = (text: string) =>
-  ActionSheetIOS.showActionSheetWithOptions({ options: ['Copy', 'Cancel'], cancelButtonIndex: 1 }, (choice) => {
+  ActionSheetIOS.showActionSheetWithOptions({ options: [t('Copy'), t('Cancel')], cancelButtonIndex: 1 }, (choice) => {
     if (choice === 0) void copy(text)
   })
 
@@ -188,7 +188,7 @@ function Steps({ steps, theme }: { steps: string[]; theme: Theme }) {
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)}>
       <Text style={[styles.step, { color: theme.muted }]} numberOfLines={1}>
-        · {steps.length} steps{open ? '' : ` — ${steps.at(-1)}`} <Text style={{ color: theme.faint }}>{open ? '⌃' : '⌄'}</Text>
+        · {t('{count, plural, one {# step} other {# steps}}', { count: steps.length })}{open ? '' : ` — ${steps.at(-1)}`} <Text style={{ color: theme.faint }}>{open ? '⌃' : '⌄'}</Text>
       </Text>
       {open && steps.map((text, i) => <Text key={i} style={[styles.step, styles.inner, { color: theme.muted, borderLeftColor: theme.border }]} numberOfLines={2}>{text}</Text>)}
     </Pressable>
@@ -201,7 +201,7 @@ function TurnSubagents({ spawned, theme }: { spawned: Spawned[]; theme: Theme })
 }
 
 /** What the bot of the conversation is called, for the lines that name it. */
-const BotName = createContext('the bot')
+const BotName = createContext(t('the bot'))
 /** The bot whose conversation this is, for what shows its face. */
 const Whose = createContext<Bot | undefined>(undefined)
 /** Brings a message of this conversation into view, by its id: what a proactive update goes back to. */
@@ -260,7 +260,6 @@ function ReportCard({ row, theme, scale }: { row: Row & { kind: 'report' }; them
   const folds = !!body.trim()
   const state = reportState(status)
   const preview = reportPreview(body)
-  const what = kind === 'subagent' ? 'subagent' : 'run'
   const line = reportLine(report, automation, at, zone)
   return (
     <View style={[styles.reportCard, { borderColor: theme.border, backgroundColor: theme.card }]}>
@@ -281,7 +280,7 @@ function ReportCard({ row, theme, scale }: { row: Row & { kind: 'report' }; them
           </View>
         </Pressable>
         {!!run && (
-          <Pressable accessibilityRole="link" accessibilityLabel={`Open the ${what}`} hitSlop={8} style={styles.rcGo} onPress={() => open(run)}>
+          <Pressable accessibilityRole="link" accessibilityLabel={t('{kind, select, subagent {Open the subagent} other {Open the run}}', { kind })} hitSlop={8} style={styles.rcGo} onPress={() => open(run)}>
             <Glyph name="arrow" size={17} color={theme.faint} />
           </Pressable>
         )}
@@ -291,7 +290,7 @@ function ReportCard({ row, theme, scale }: { row: Row & { kind: 'report' }; them
           <Markdown text={body} />
           {!run && !!report.automation && (
             <Pressable accessibilityRole="link" hitSlop={8} style={styles.rcSettings} onPress={() => router.push({ pathname: '/automations/[id]', params: { id: report.automation! } })}>
-              <Text style={{ color: theme.muted, fontSize: 13.5 * scale }}>Automation settings</Text>
+              <Text style={{ color: theme.muted, fontSize: 13.5 * scale }}>{t('Automation settings')}</Text>
               <Glyph name="chevron" size={12} color={theme.muted} weight={2.2} />
             </Pressable>
           )}
@@ -314,12 +313,12 @@ function PostedCard({ row, theme, scale }: { row: Row & { kind: 'posted' }; them
   const trouble = posted.outcome !== 'posted'
   const [shown, setShown] = useState(trouble)
   const [color, backgroundColor] = posted.outcome === 'posted' ? [theme.okText, theme.okTint] : posted.outcome === 'stopped' ? [theme.muted, theme.bubble] : [theme.err, theme.errTint]
-  const word = posted.outcome === 'posted' ? 'Posted' : posted.outcome === 'stopped' ? 'Stopped' : 'Failed'
+  const word = posted.outcome === 'posted' ? t('Posted') : posted.outcome === 'stopped' ? t('Stopped') : t('Failed')
   return (
     <View style={[styles.report, { borderColor: theme.border }]}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: shown }} style={styles.reportFold} onPress={() => setShown(!shown)}>
         <View style={styles.reportKind}>
-          <Text style={[styles.eyebrow, { color: theme.faint, flexShrink: 1 }]} numberOfLines={1}>In #{posted.channel.name} · {moment(row.at).replace(/^today /, '')}</Text>
+          <Text style={[styles.eyebrow, { color: theme.faint, flexShrink: 1 }]} numberOfLines={1}>{t('In #{channel} · {when}', { channel: posted.channel.name, when: momentFromToday(row.at) })}</Text>
           <View style={{ flex: 1 }} />
           <View style={[styles.chip, { backgroundColor }]}>
             {posted.outcome === 'posted' && <Glyph name="check" size={11} color={color} weight={2.2} />}
@@ -333,19 +332,19 @@ function PostedCard({ row, theme, scale }: { row: Row & { kind: 'posted' }; them
       </Pressable>
       {shown && (
         <View style={[styles.reportBody, { borderTopColor: theme.border, gap: 6 }]}>
-          <Text style={{ color: theme.muted, fontSize: 12.5 }}>{posted.outcome === 'posted' ? `Posted in #${posted.channel.name}` : posted.outcome === 'stopped' ? 'Stopped before it posted' : 'Nothing was posted'}</Text>
+          <Text style={{ color: theme.muted, fontSize: 12.5 }}>{posted.outcome === 'posted' ? t('Posted in #{channel}', { channel: posted.channel.name }) : posted.outcome === 'stopped' ? t('Stopped before it posted') : t('Nothing was posted')}</Text>
           {!!posted.text && <View style={styles.mdEnd}><FileLinks.Provider value={null}><Markdown text={posted.text} /></FileLinks.Provider></View>}
           {!!posted.files?.length && <Text style={{ color: theme.muted, fontSize: 13 }}>{posted.files.map((f) => f.path).join(', ')}</Text>}
           <View style={styles.postedLinks}>
             {!!posted.threadId && (
               <Pressable accessibilityRole="link" hitSlop={8} style={styles.reportOpen} onPress={() => open(posted.threadId!)}>
-                <Text style={{ color: theme.muted, fontSize: 13.5 }}>What {name} did</Text>
+                <Text style={{ color: theme.muted, fontSize: 13.5 }}>{t('What {name} did', { name })}</Text>
                 <Glyph name="chevron" size={13} color={theme.faint} weight={2.2} />
               </Pressable>
             )}
             <View style={{ flex: 1 }} />
             <Pressable accessibilityRole="link" hitSlop={8} style={styles.reportOpen} onPress={() => router.push({ pathname: '/channel/[id]', params: { id: posted.channel.id } })}>
-              <Text style={{ color: theme.muted, fontSize: 13.5 }}>Open #{posted.channel.name}</Text>
+              <Text style={{ color: theme.muted, fontSize: 13.5 }}>{t('Open #{channel}', { channel: posted.channel.name })}</Text>
               <Glyph name="chevron" size={13} color={theme.faint} weight={2.2} />
             </Pressable>
           </View>
@@ -365,10 +364,10 @@ function CallCard({ row, theme, scale }: { row: Row & { kind: 'call' }; theme: T
       <Pressable accessibilityRole="button" accessibilityState={folds ? { expanded: shown } : undefined} disabled={!folds} style={styles.reportFold} onPress={() => setShown(!shown)}>
         <View style={styles.reportKind}>
           <Glyph name="handset" size={12} color={theme.faint} />
-          <Text style={[styles.eyebrow, { color: theme.faint }]} numberOfLines={1}>Call · {moment(row.at).replace(/^today /, '')}</Text>
+          <Text style={[styles.eyebrow, { color: theme.faint }]} numberOfLines={1}>{t('Call · {when}', { when: momentFromToday(row.at) })}</Text>
         </View>
         <Text style={{ color: theme.text, fontSize: 15 * scale, lineHeight: 21 * scale }}>
-          Talked with {name} for {callLength(row.seconds).replace(/ /g, '\u00a0')}
+          {t('Talked with {name} for {length}', { name, length: callLength(row.seconds).replace(/ /g, '\u00a0') })}
           {folds && <Text style={{ color: theme.faint }}>{`\u00a0${shown ? '⌃' : '⌄'}`}</Text>}
         </Text>
       </Pressable>
@@ -376,7 +375,7 @@ function CallCard({ row, theme, scale }: { row: Row & { kind: 'call' }; theme: T
         <View style={[styles.reportBody, styles.callLines, { borderTopColor: theme.border }]}>
           {row.lines.map((line, i) => (
             <View key={i}>
-              <Text style={[styles.eyebrow, { color: theme.faint }]}>{line.role === 'user' ? 'You' : name}</Text>
+              <Text style={[styles.eyebrow, { color: theme.faint }]}>{line.role === 'user' ? t('You') : name}</Text>
               <Text selectable style={{ color: line.role === 'user' ? theme.muted : theme.text, fontSize: 15 * scale, lineHeight: 21 * scale }}>{line.text}</Text>
             </View>
           ))}
@@ -404,15 +403,23 @@ function SecretCard({ row, theme, scale }: { row: Row & { kind: 'secret' }; them
     doing.then(() => setValue(''), (e) => setError(e.message)).finally(() => setBusy(false))
   }
   const body = { color: theme.text, fontSize: 15 * scale, lineHeight: 21 * scale }
+  const muted = (inside: React.ReactNode) => <Text style={{ color: theme.muted }}>{inside}</Text>
+  const bold = (inside: React.ReactNode) => <Text style={{ color: theme.text, fontWeight: '600' }}>{inside}</Text>
   if (ask.state !== 'waiting') {
     return (
       <View style={[styles.report, styles.secret, { borderColor: theme.border }]}>
         <View style={styles.reportKind}>
           <Glyph name="key" size={12} color={theme.faint} />
-          <Text style={[styles.eyebrow, { color: theme.faint }]}>{ask.login ? 'Login' : 'Secret'}</Text>
+          <Text style={[styles.eyebrow, { color: theme.faint }]}>{ask.login ? t('Login') : t('Secret')}</Text>
         </View>
         <Text style={body}>
-          {ask.what} <Text style={{ color: theme.muted }}>{ask.state === 'saved' ? `saved as ${ask.login ? 'the login ' : ''}“${ask.name}”, for ${ask.site}` : ask.state === 'declined' ? 'not given' : 'not entered'}</Text>
+          {ask.state === 'saved'
+            ? ask.login
+              ? richText('{what} <m>saved as the login “{secret}”, for {site}</m>', { what: ask.what, secret: ask.name, site: ask.site, m: muted })
+              : richText('{what} <m>saved as “{secret}”, for {site}</m>', { what: ask.what, secret: ask.name, site: ask.site, m: muted })
+            : ask.state === 'declined'
+              ? richText('{what} <m>not given</m>', { what: ask.what, m: muted })
+              : richText('{what} <m>not entered</m>', { what: ask.what, m: muted })}
         </Text>
       </View>
     )
@@ -423,28 +430,28 @@ function SecretCard({ row, theme, scale }: { row: Row & { kind: 'secret' }; them
     <View style={[styles.report, styles.secret, { borderColor: theme.muted }]}>
       <View style={styles.reportKind}>
         <Glyph name="key" size={12} color={theme.faint} />
-        <Text style={[styles.eyebrow, { color: theme.faint }]} numberOfLines={1}>{name} needs {ask.login ? 'a login' : 'a secret'}</Text>
+        <Text style={[styles.eyebrow, { color: theme.faint }]} numberOfLines={1}>{ask.login ? t('{name} needs a login', { name }) : t('{name} needs a secret', { name })}</Text>
       </View>
       <Text style={[body, { fontWeight: '600' }]}>{ask.what}</Text>
       {ask.login ? (
         <Text style={{ color: theme.muted, fontSize: 13.5 * scale, lineHeight: 19 * scale }}>
-          The password is kept encrypted as “{ask.name}”{ask.replaces ? ', in place of the one it has' : ''}. {name} signs in to <Text style={{ color: theme.text, fontWeight: '600' }}>{ask.site}</Text> with it by itself, without seeing it, whenever the site has signed it out.
+          {richText('The password is kept encrypted as “{secret}”{replaces, select, yes {, in place of the one it has} other {}}. {name} signs in to <b>{site}</b> with it by itself, without seeing it, whenever the site has signed it out.', { secret: ask.name, replaces: ask.replaces ? 'yes' : 'no', name, site: ask.site, b: bold })}
         </Text>
       ) : (
         <Text style={{ color: theme.muted, fontSize: 13.5 * scale, lineHeight: 19 * scale }}>
-          It is kept encrypted as “{ask.name}”{ask.replaces ? ', in place of the one it has' : ''}. {name} uses it without seeing it, and it is sent only to <Text style={{ color: theme.text, fontWeight: '600' }}>{ask.site}</Text>.
+          {richText('It is kept encrypted as “{secret}”{replaces, select, yes {, in place of the one it has} other {}}. {name} uses it without seeing it, and it is sent only to <b>{site}</b>.', { secret: ask.name, replaces: ask.replaces ? 'yes' : 'no', name, site: ask.site, b: bold })}
         </Text>
       )}
       {!!ask.where && (
         <Pressable accessibilityRole="link" hitSlop={6} onPress={() => void Linking.openURL(ask.where!)}>
-          <Text style={{ color: theme.text, fontSize: 13.5 * scale, textDecorationLine: 'underline' }}>Where to find it</Text>
+          <Text style={{ color: theme.text, fontSize: 13.5 * scale, textDecorationLine: 'underline' }}>{t('Where to find it')}</Text>
         </Pressable>
       )}
       {ask.login && (
         <TextInput
-          accessibilityLabel={`User name: ${ask.what}`}
+          accessibilityLabel={t('User name: {what}', { what: ask.what })}
           style={[styles.secretInput, { color: theme.text, borderColor: theme.border, backgroundColor: theme.bg }]}
-          placeholder="User name or e-mail"
+          placeholder={t('User name or e-mail')}
           placeholderTextColor={theme.faint}
           // The bot's account, not the phone owner's: the phone is not to offer theirs, nor to keep this one.
           textContentType="none"
@@ -460,9 +467,9 @@ function SecretCard({ row, theme, scale }: { row: Row & { kind: 'secret' }; them
         />
       )}
       <TextInput
-        accessibilityLabel={ask.login ? `Password: ${ask.what}` : ask.what}
+        accessibilityLabel={ask.login ? t('Password: {what}', { what: ask.what }) : ask.what}
         style={[styles.secretInput, { color: theme.text, borderColor: theme.border, backgroundColor: theme.bg }]}
-        placeholder={ask.login ? 'Password' : 'Paste or type it here'}
+        placeholder={ask.login ? t('Password') : t('Paste or type it here')}
         placeholderTextColor={theme.faint}
         secureTextEntry
         // Not a password of the phone's owner: said to be a one-time code, the phone neither offers one of its own nor asks to keep this one in Passwords.
@@ -479,10 +486,10 @@ function SecretCard({ row, theme, scale }: { row: Row & { kind: 'secret' }; them
       />
       <View style={styles.secretButtons}>
         <Pressable accessibilityRole="button" accessibilityState={{ disabled: !ready || busy }} disabled={!ready || busy} style={[styles.pill, { borderColor: 'transparent', backgroundColor: theme.primary, opacity: !ready || busy ? 0.4 : 1 }]} onPress={save}>
-          <Text style={{ color: theme.onPrimary, fontSize: 14, fontWeight: '600' }}>Save</Text>
+          <Text style={{ color: theme.onPrimary, fontSize: 14, fontWeight: '600' }}>{t('Save')}</Text>
         </Pressable>
         <Pressable accessibilityRole="button" disabled={busy} hitSlop={6} style={[styles.pill, { borderColor: theme.border }]} onPress={() => act(declineSecret(ask.callId))}>
-          <Text style={{ color: theme.text, fontSize: 14 }}>Not now</Text>
+          <Text style={{ color: theme.text, fontSize: 14 }}>{t('Not now')}</Text>
         </Pressable>
       </View>
       {!!error && <Text style={{ color: theme.err, fontSize: 13 }}>{error}</Text>}
@@ -502,12 +509,12 @@ function ProactiveLine({ row, theme }: { row: Row & { kind: 'bot' }; theme: Them
       {row.back && (
         <>
           {dot}
-          <Pressable accessibilityRole="link" accessibilityHint="Shows the message it goes back to" hitSlop={8} onPress={() => goTo(row.back!.itemId)}>
+          <Pressable accessibilityRole="link" accessibilityHint={t('Shows the message it goes back to')} hitSlop={8} onPress={() => goTo(row.back!.itemId)}>
             <Text style={{ color: theme.faint, fontSize: 12, textDecorationLine: 'underline' }}>{row.back.text}</Text>
           </Pressable>
         </>
       )}
-      {row.proactive?.searched && <>{dot}<Text style={{ color: theme.faint, fontSize: 12 }}>looked it up</Text></>}
+      {row.proactive?.searched && <>{dot}<Text style={{ color: theme.faint, fontSize: 12 }}>{t('looked it up')}</Text></>}
     </View>
   )
 }
@@ -531,14 +538,14 @@ function StopFollowing({ mark, theme }: { mark: ProactiveMark; theme: Theme }) {
   const bot = useContext(Whose)
   const [busy, setBusy] = useState(false)
   if (!mark.thing || !bot) return null
-  if (mark.stopped) return <Text style={{ color: theme.faint, fontSize: 13 }}>No longer following this</Text>
+  if (mark.stopped) return <Text style={{ color: theme.faint, fontSize: 13 }}>{t('No longer following this')}</Text>
   const stop = () => {
     setBusy(true)
-    stopFollowing(bot.id, mark.thing!).catch((e) => Alert.alert('Not stopped', (e as Error).message)).finally(() => setBusy(false))
+    stopFollowing(bot.id, mark.thing!).catch((e) => Alert.alert(t('Not stopped'), (e as Error).message)).finally(() => setBusy(false))
   }
   return (
-    <Pressable accessibilityRole="button" accessibilityHint="It will not raise this again" disabled={busy} hitSlop={10} style={styles.copy} onPress={stop}>
-      <Text style={{ color: theme.faint, fontSize: 13 }}>Stop following this</Text>
+    <Pressable accessibilityRole="button" accessibilityHint={t('It will not raise this again')} disabled={busy} hitSlop={10} style={styles.copy} onPress={stop}>
+      <Text style={{ color: theme.faint, fontSize: 13 }}>{t('Stop following this')}</Text>
     </Pressable>
   )
 }
@@ -547,8 +554,8 @@ function StopFollowing({ mark, theme }: { mark: ProactiveMark; theme: Theme }) {
 function CopyReply({ text, theme }: { text: string; theme: Theme }) {
   const [copied, setCopied] = useState(false)
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel="Copy reply" hitSlop={10} style={styles.copy} onPress={() => copy(text).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1500)))}>
-      <Text style={{ color: theme.faint, fontSize: 13 }}>{copied ? 'Copied' : 'Copy'}</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel={t('Copy reply')} hitSlop={10} style={styles.copy} onPress={() => copy(text).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1500)))}>
+      <Text style={{ color: theme.faint, fontSize: 13 }}>{copied ? t('Copied') : t('Copy')}</Text>
     </Pressable>
   )
 }
@@ -584,7 +591,7 @@ function Said({ row, theme, scale }: { row: Row & { kind: 'user' }; theme: Theme
       {row.onCall && (
         <View style={styles.onCall}>
           <Glyph name="handset" size={11} color={theme.faint} />
-          <Text style={[styles.eyebrow, { color: theme.faint }]}>On a call</Text>
+          <Text style={[styles.eyebrow, { color: theme.faint }]}>{t('On a call')}</Text>
         </View>
       )}
       {!!row.text && (
@@ -625,7 +632,7 @@ function BotCard({ other, what, state, at, open, foot, theme, scale, children }:
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${other.name}, ${what}, ${CARD_WORDS[state]}`}
-        accessibilityHint={`Opens it in ${other.name}’s conversation`}
+        accessibilityHint={t('Opens it in {name}’s conversation', { name: other.name })}
         onPress={open}
         style={[styles.cardHead, { borderBottomColor: theme.border, backgroundColor: theme.side }]}
       >
@@ -642,7 +649,7 @@ function BotCard({ other, what, state, at, open, foot, theme, scale, children }:
       <View style={[styles.cardFoot, { borderTopColor: theme.border }]}>
         {foot}
         <View style={{ flex: 1 }} />
-        <Pressable accessibilityRole="button" accessibilityLabel={`In ${other.name}’s conversation`} hitSlop={10} onPress={open}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('In {name}’s conversation', { name: other.name })} hitSlop={10} onPress={open}>
           <Glyph name="chevron" size={15} color={theme.faint} />
         </Pressable>
       </View>
@@ -679,7 +686,7 @@ function CardWords({ line, text, theirs, theme, scale }: { /** The row's key. */
       </Pressable>
       {long && (
         <Pressable accessibilityRole="button" hitSlop={8} onPress={() => open(!whole)}>
-          <Text style={{ color: theme.muted, fontSize: 13.5, fontWeight: '500' }}>{whole ? 'Show less ⌃' : 'Show the whole message ⌄'}</Text>
+          <Text style={{ color: theme.muted, fontSize: 13.5, fontWeight: '500' }}>{whole ? t('Show less ⌃') : t('Show the whole message ⌄')}</Text>
         </Pressable>
       )}
     </>
@@ -706,7 +713,7 @@ function Between({ row, theme, scale }: { row: Row & { kind: 'between' }; theme:
         <CardWords line={row.key} text={row.text} theirs={!!row.from} theme={theme} scale={scale} />
         {row.userSaid?.map((said) => (
           <View key={said.at} style={[styles.ownWords, { backgroundColor: theme.okTint, borderColor: theme.okText }]}>
-            <Text style={{ color: theme.okText, fontSize: 12.5, fontWeight: '600' }}>✓ What you wrote to {other.name}, {moment(said.at)}</Text>
+            <Text style={{ color: theme.okText, fontSize: 12.5, fontWeight: '600' }}>{t('✓ What you wrote to {name}, {when}', { name: other.name, when: moment(said.at) })}</Text>
             <Text style={{ color: theme.text, fontSize: 15 * scale, lineHeight: 21 * scale }}>{said.text}</Text>
           </View>
         ))}
@@ -718,14 +725,14 @@ function Between({ row, theme, scale }: { row: Row & { kind: 'between' }; theme:
 }
 
 /** In a card's footer: what the owner wrote in that turn went with the message, as their own words. */
-const YourWords = ({ theme }: { theme: Theme }) => <Text style={{ color: theme.okText, fontSize: 12.5 }}>✓ Your words went with it</Text>
+const YourWords = ({ theme }: { theme: Theme }) => <Text style={{ color: theme.okText, fontSize: 12.5 }}>{t('✓ Your words went with it')}</Text>
 
 /** Copies the other bot's answer, in the card's footer. */
 function CopyAnswer({ text, theme }: { text: string; theme: Theme }) {
   const [copied, setCopied] = useState(false)
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel="Copy answer" hitSlop={10} onPress={() => copy(text).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1500)))}>
-      <Text style={{ color: theme.faint, fontSize: 13 }}>{copied ? 'Copied' : 'Copy answer'}</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel={t('Copy answer')} hitSlop={10} onPress={() => copy(text).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1500)))}>
+      <Text style={{ color: theme.faint, fontSize: 13 }}>{copied ? t('Copied') : t('Copy answer')}</Text>
     </Pressable>
   )
 }
@@ -759,7 +766,7 @@ function AskCard({ row, theme, scale }: { row: Row & { kind: 'ask' }; theme: The
     <BotCard other={ask.bot} what={what} state={ASK_CARD[state]} at={answer?.at ?? question?.at ?? 0} open={() => open(other())} foot={foot} theme={theme} scale={scale}>
       {question && (
         <View style={[styles.cardQuestion, { borderBottomColor: theme.border }]}>
-          <Text style={{ color: theme.faint, fontSize: 12.5 }}>{asker} asked</Text>
+          <Text style={{ color: theme.faint, fontSize: 12.5 }}>{t('{name} asked', { name: asker })}</Text>
           {/* A long question is cut to a few lines; a tap shows all of it, and cuts it again. */}
           <Text style={{ color: theme.muted, fontSize: 14 * scale, lineHeight: 20 * scale }} numberOfLines={whole ? undefined : 4} onPress={() => setWhole(!whole)} onLongPress={() => offerCopy(question.text)}>
             {question.text}
@@ -791,7 +798,7 @@ function AskWork({ askKey, name, live, upTo, theme }: { askKey: string; name: st
       ({ items }) => {
         if (gone) return
         const failed = new Set(items.flatMap(({ data: d }) => (d.type === 'function_call_output' && d.output.startsWith('Error:') ? [d.call_id] : [])))
-        setSteps(items.flatMap(({ data: d }) => (d.type === 'function_call' ? (d.name === 'message_bot' && !failed.has(d.call_id) ? [] : [describe(d)]) : d.type === 'web_search_call' ? ['Search the web'] : [])))
+        setSteps(items.flatMap(({ data: d }) => (d.type === 'function_call' ? (d.name === 'message_bot' && !failed.has(d.call_id) ? [] : [describe(d)]) : d.type === 'web_search_call' ? [t('Search the web')] : [])))
         setError('')
       },
       (e) => gone || setError((e as Error).message),
@@ -800,13 +807,13 @@ function AskWork({ askKey, name, live, upTo, theme }: { askKey: string; name: st
       gone = true
     }
   }, [askKey, opened, live, upTo])
-  const none = live ? 'Nothing yet.' : upTo ? `${name} answered without using any tools.` : `${name} used no tools.`
+  const none = live ? t('Nothing yet.') : upTo ? t('{name} answered without using any tools.', { name }) : t('{name} used no tools.', { name })
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ expanded: opened }} onPress={() => setOpened(!opened)}>
       <Text style={[styles.step, { color: theme.muted }]} numberOfLines={1}>
-        · What {name} did{steps?.length ? ` · ${steps.length} ${steps.length === 1 ? 'step' : 'steps'}` : ''} <Text style={{ color: theme.faint }}>{opened ? '⌃' : '⌄'}</Text>
+        · {t('What {name} did', { name })}{steps?.length ? ` · ${t('{count, plural, one {# step} other {# steps}}', { count: steps.length })}` : ''} <Text style={{ color: theme.faint }}>{opened ? '⌃' : '⌄'}</Text>
       </Text>
-      {opened && (error || !steps?.length) && <Text style={[styles.step, styles.inner, { color: theme.faint, borderLeftColor: theme.border }]}>{error || (steps ? none : 'Loading…')}</Text>}
+      {opened && (error || !steps?.length) && <Text style={[styles.step, styles.inner, { color: theme.faint, borderLeftColor: theme.border }]}>{error || (steps ? none : t('Loading…'))}</Text>}
       {opened && !error && steps?.map((text, i) => <Text key={i} style={[styles.step, styles.inner, { color: theme.muted, borderLeftColor: theme.border }]} numberOfLines={2}>{text}</Text>)}
     </Pressable>
   )
@@ -821,34 +828,35 @@ function Waiting({ thread, bot, theme, onError }: { thread: Thread; bot: Bot; th
   const waiting = useWaiting(thread)
   if (!waiting.length) return null
   const act = (doing: Promise<unknown>) => void doing.catch((e) => onError((e as Error).message))
-  const one = waiting.length === 1
   return (
     <View style={[styles.waiting, { borderColor: theme.border }]}>
       <View style={styles.waitingHead}>
         <Text style={{ flex: 1, color: theme.faint, fontSize: 13, lineHeight: 18 }}>
-          <Text style={[styles.eyebrow, { color: theme.muted }]}>{thread.held ? 'Held back  ' : 'Waiting  '}</Text>
-          {thread.held ? `${bot.name} was stopped, so ${one ? 'this waits' : 'these wait'} until you write to it or let ${one ? 'it' : 'them'} go.` : `${bot.name} reads ${one ? 'this' : 'these, one at a time,'} when it is done with what it is doing.`}
+          <Text style={[styles.eyebrow, { color: theme.muted }]}>{`${thread.held ? t('Held back') : t('Waiting')}  `}</Text>
+          {thread.held
+            ? t('{count, plural, one {{name} was stopped, so this waits until you write to it or let it go.} other {{name} was stopped, so these wait until you write to it or let them go.}}', { count: waiting.length, name: bot.name })
+            : t('{count, plural, one {{name} reads this when it is done with what it is doing.} other {{name} reads these, one at a time, when it is done with what it is doing.}}', { count: waiting.length, name: bot.name })}
         </Text>
         {thread.held && (
           <Pressable accessibilityRole="button" hitSlop={6} style={[styles.pill, { borderColor: theme.border }]} onPress={() => act(letGo(thread.id))}>
-            <Text style={{ color: theme.text, fontSize: 13, fontWeight: '600' }}>Resume</Text>
+            <Text style={{ color: theme.text, fontSize: 13, fontWeight: '600' }}>{t('Resume')}</Text>
           </Pressable>
         )}
       </View>
       {waiting.map((w) => (
         <View key={w.id} style={[styles.waitingCard, { backgroundColor: theme.bubble }]}>
           <View style={{ flex: 1 }}>
-            <Text style={[styles.eyebrow, { color: theme.faint }]} numberOfLines={1}>{fromWhom(w.message)}{w.message.replyWanted ? ' · asks for a reply' : ''}{w.now ? ' · next' : ''}</Text>
+            <Text style={[styles.eyebrow, { color: theme.faint }]} numberOfLines={1}>{fromWhom(w.message)}{w.message.replyWanted ? ` · ${t('asks for a reply')}` : ''}{w.now ? ` · ${t('next')}` : ''}</Text>
             <Text style={{ color: theme.muted, fontSize: 15, lineHeight: 20 }} numberOfLines={4}>{waitingText(w.message)}</Text>
             {!!w.message.attachments?.length && <Text style={{ color: theme.faint, fontSize: 12 }} numberOfLines={1}>{w.message.attachments.map((a) => a.name).join(', ')}</Text>}
           </View>
           {!w.now && (
-            <Pressable accessibilityRole="button" accessibilityHint={`Has ${bot.name} read it now, as it works`} hitSlop={6} style={[styles.pill, { borderColor: theme.border }]} onPress={() => act(sendNow(w.id))}>
-              <Text style={{ color: theme.text, fontSize: 13 }}>Send now</Text>
+            <Pressable accessibilityRole="button" accessibilityHint={t('Has {name} read it now, as it works', { name: bot.name })} hitSlop={6} style={[styles.pill, { borderColor: theme.border }]} onPress={() => act(sendNow(w.id))}>
+              <Text style={{ color: theme.text, fontSize: 13 }}>{t('Send now')}</Text>
             </Pressable>
           )}
           {canTakeBack(w.message) && (
-            <Pressable accessibilityRole="button" accessibilityLabel="Take this message back" hitSlop={8} style={styles.takeBack} onPress={() => act(takeBack(w.id))}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('Take this message back')} hitSlop={8} style={styles.takeBack} onPress={() => act(takeBack(w.id))}>
               <Glyph name="x" size={15} color={theme.muted} weight={2} />
             </Pressable>
           )}
@@ -1063,7 +1071,7 @@ export default function Chat() {
           // Not read yet: it waits at the foot of the other bot's conversation.
           if (other) go(other.botId, other.threadId, other.itemId)
           else if (row.to) go(row.to.id)
-          else setError('The bot that sent this is gone, and its conversation with it.')
+          else setError(t('The bot that sent this is gone, and its conversation with it.'))
         },
         (e) => setError((e as Error).message),
       )
@@ -1139,7 +1147,7 @@ export default function Chat() {
   const tail = (
     <View style={{ paddingBottom: 12 }}>
       {!!partial?.text && <View style={styles.bot}><Markdown text={partial.text} live /></View>}
-      {running && !partial?.text && <View style={styles.working}>{bot ? <Bobbing><BotHead bot={bot} size={24} sign={false} /></Bobbing> : <ActivityIndicator size="small" color={theme.muted} />}<Text style={{ color: theme.muted, fontSize: 14 }}>{(thread && items && waitingFor(items, threads, thread)) || 'Working'}</Text></View>}
+      {running && !partial?.text && <View style={styles.working}>{bot ? <Bobbing><BotHead bot={bot} size={24} sign={false} /></Bobbing> : <ActivityIndicator size="small" color={theme.muted} />}<Text style={{ color: theme.muted, fontSize: 14 }}>{(thread && items && waitingFor(items, threads, thread)) || t('Working')}</Text></View>}
       {thread && bot && <Waiting thread={thread} bot={bot} theme={theme} onError={setError} />}
       {!!error && <Text accessibilityRole="alert" style={[styles.notice, { color: theme.err }]}>{error}</Text>}
     </View>
@@ -1148,18 +1156,18 @@ export default function Chat() {
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={insets.top + 44 + callBarRoom}>
       {/* A subagent's thread says whose it is, as on the computer; a bot's conversation says when the bot is at work. */}
-      <ScreenTitle title={(forBot ? bot?.name : thread?.title) ?? ''} subtitle={forBot ? (running ? 'Working…' : undefined) : thread?.kind === 'channel' ? `${bot?.name ?? ''} · In #${channelName ?? thread.channelId ?? ''}` : bot?.name} buttons={forBot ? 3 : 1} />
+      <ScreenTitle title={(forBot ? bot?.name : thread?.title) ?? ''} subtitle={forBot ? (running ? t('Working…') : undefined) : thread?.kind === 'channel' ? t('{name} · In #{channel}', { name: bot?.name ?? '', channel: channelName ?? thread.channelId ?? '' }) : bot?.name} buttons={forBot ? 3 : 1} />
       {bot && (
         <Stack.Toolbar placement="right">
-          {forBot && <Stack.Toolbar.Button icon={onCall ? 'phone.fill' : 'phone'} accessibilityLabel={onCall ? `Show the call with ${bot.name}` : `Call ${bot.name}`} onPress={callBot} />}
-          <Stack.Toolbar.Button icon="globe" accessibilityLabel={`${bot.name}’s browser`} onPress={() => router.push({ pathname: '/browser/[botId]', params: { botId: bot.id, threadId: thread?.id ?? '' } })} />
+          {forBot && <Stack.Toolbar.Button icon={onCall ? 'phone.fill' : 'phone'} accessibilityLabel={onCall ? t('Show the call with {name}', { name: bot.name }) : t('Call {name}', { name: bot.name })} onPress={callBot} />}
+          <Stack.Toolbar.Button icon="globe" accessibilityLabel={t('{name}’s browser', { name: bot.name })} onPress={() => router.push({ pathname: '/browser/[botId]', params: { botId: bot.id, threadId: thread?.id ?? '' } })} />
           {forBot && (
-            <Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel="More">
-              <Stack.Toolbar.MenuAction icon="square.and.pencil" subtitle="Sets this conversation aside. The bot keeps what it learned." disabled={running || !items?.length} onPress={startFresh}>
-                Start fresh
+            <Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel={t('More')}>
+              <Stack.Toolbar.MenuAction icon="square.and.pencil" subtitle={t('Sets this conversation aside. The bot keeps what it learned.')} disabled={running || !items?.length} onPress={startFresh}>
+                {t('Start fresh')}
               </Stack.Toolbar.MenuAction>
               <Stack.Toolbar.MenuAction icon="gearshape" onPress={() => router.push({ pathname: '/settings/bot/[botId]', params: { botId: bot.id } })}>
-                Bot settings
+                {t('Bot settings')}
               </Stack.Toolbar.MenuAction>
             </Stack.Toolbar.Menu>
           )}
@@ -1169,7 +1177,7 @@ export default function Chat() {
         <View style={styles.empty}>
           <Mascot look={bot.look} emoji={bot.emoji} size={130} live />
           <Text style={{ color: theme.text, fontSize: 20, fontWeight: '600' }}>{bot.name}</Text>
-          {bot.choosingLook && <Text style={{ color: theme.faint, fontSize: 14 }}>Choosing its look…</Text>}
+          {bot.choosingLook && <Text style={{ color: theme.faint, fontSize: 14 }}>{t('Choosing its look…')}</Text>}
         </View>
       ) : !items ? (
         <View style={styles.empty}><ActivityIndicator color={theme.muted} /></View>
@@ -1179,7 +1187,7 @@ export default function Chat() {
         <OpenOtherEnd.Provider value={otherEnd}>
         <OpenRun.Provider value={openRun}>
         <InTray.Provider value={inTray}>
-        <BotName.Provider value={bot?.name ?? 'the bot'}>
+        <BotName.Provider value={bot?.name ?? t('the bot')}>
         <Whose.Provider value={bot}>
         <GoTo.Provider value={goTo}>
         <Reacting.Provider value={reacting}>
@@ -1201,18 +1209,18 @@ export default function Chat() {
           onStartReached={showOlder}
           ListHeaderComponent={
             older ? (
-              <View style={styles.older}>{fetchingOlder ? <ActivityIndicator size="small" color={theme.muted} /> : <Pressable accessibilityRole="button" hitSlop={8} onPress={showOlder}><Text style={{ color: theme.faint, fontSize: 13 }}>Show earlier messages</Text></Pressable>}</View>
+              <View style={styles.older}>{fetchingOlder ? <ActivityIndicator size="small" color={theme.muted} /> : <Pressable accessibilityRole="button" hitSlop={8} onPress={showOlder}><Text style={{ color: theme.faint, fontSize: 13 }}>{t('Show earlier messages')}</Text></Pressable>}</View>
             ) : // A run leads back to its automation, as on the computer.
             automation ? (
               <Pressable accessibilityRole="link" hitSlop={6} onPress={() => router.push({ pathname: '/automations/[id]', params: { id: automation.id } })}>
-                <Text style={[styles.notice, { color: theme.faint }]}>A run of the automation <Text style={{ color: theme.text, textDecorationLine: 'underline' }}>{automation.title}</Text></Text>
+                <Text style={[styles.notice, { color: theme.faint }]}>{richText('A run of the automation <u>{title}</u>', { title: automation.title, u: (s) => <Text style={{ color: theme.text, textDecorationLine: 'underline' }}>{s}</Text> })}</Text>
               </Pressable>
             ) : // Work its owner asked of it in a channel leads back to the channel.
             thread?.kind === 'channel' && thread.channelId ? (
               <Pressable accessibilityRole="link" hitSlop={6} onPress={() => router.push({ pathname: '/channel/[id]', params: { id: thread.channelId! } })}>
-                <Text style={[styles.notice, { color: theme.faint }]}>What you asked in <Text style={{ color: theme.text, textDecorationLine: 'underline' }}>#{channelName ?? thread.channelId}</Text>. Its last message is posted there.</Text>
+                <Text style={[styles.notice, { color: theme.faint }]}>{richText('What you asked in <u>#{channel}</u>. Its last message is posted there.', { channel: channelName ?? thread.channelId, u: (s) => <Text style={{ color: theme.text, textDecorationLine: 'underline' }}>{s}</Text> })}</Text>
               </Pressable>
-            ) : parent ? <Text style={[styles.notice, { color: theme.faint }]}>{thread?.kind === 'automation' ? 'A run of an automation' : parent.parentId ? `A subagent of “${parent.title}”` : 'A subagent of this bot’s conversation'}</Text> : undefined
+            ) : parent ? <Text style={[styles.notice, { color: theme.faint }]}>{thread?.kind === 'automation' ? t('A run of an automation') : parent.parentId ? t('A subagent of “{title}”', { title: parent.title }) : t('A subagent of this bot’s conversation')}</Text> : undefined
           }
           ListFooterComponent={tail}
           contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12 }}
@@ -1255,11 +1263,10 @@ export default function Chat() {
         {bot && thread?.flag?.kind === 'answer' && !thread.flag.approval && !thread.parentId && !thread.archivedAt && !openQuestions(thread).length && (
           <View style={[styles.needsYou, { backgroundColor: theme.runTint }]}>
             <Text style={{ flex: 1, color: theme.text, fontSize: 13.5 * scale, lineHeight: 18 * scale }}>
-              <Text style={{ fontWeight: '600' }}>{bot.name} needs you: </Text>
-              {thread.flag.reason}
+              {richText('<b>{name} needs you: </b>{reason}', { name: bot.name, reason: thread.flag.reason, b: (s) => <Text style={{ fontWeight: '600' }}>{s}</Text> })}
             </Text>
-            <Pressable accessibilityRole="button" accessibilityLabel="Clear this without answering" hitSlop={6} style={[styles.pill, { borderColor: theme.border }]} onPress={() => clearFlag(thread.id).catch((e) => setError(e.message))}>
-              <Text style={{ color: theme.text, fontSize: 13, fontWeight: '500' }}>Clear</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('Clear this without answering')} hitSlop={6} style={[styles.pill, { borderColor: theme.border }]} onPress={() => clearFlag(thread.id).catch((e) => setError(e.message))}>
+              <Text style={{ color: theme.text, fontSize: 13, fontWeight: '500' }}>{t('Clear')}</Text>
             </Pressable>
           </View>
         )}
@@ -1268,14 +1275,14 @@ export default function Chat() {
         <View style={[styles.composer, { backgroundColor: theme.raised, borderColor: theme.border }]}>
           <Tray files={files} remove={(file) => removeFile(id, file)} />
           <TextInput
-            accessibilityLabel="Message"
+            accessibilityLabel={t('Message')}
             style={[styles.input, { color: theme.text }]}
             value={text}
             onChangeText={setText}
             onSelectionChange={(e) => (selection.current = e.nativeEvent.selection)}
             // While it listens, the words are the microphone's to write.
             editable={!speaking}
-            placeholder={speaking ? 'Listening…' : !connected ? 'Offline. You can send once the connection is back.' : thread?.kind === 'subagent' ? 'Message this subagent' : bot ? `Message ${bot.name}` : 'Message'}
+            placeholder={speaking ? t('Listening…') : !connected ? t('Offline. You can send once the connection is back.') : thread?.kind === 'subagent' ? t('Message this subagent') : bot ? t('Message {name}', { name: bot.name }) : t('Message')}
             placeholderTextColor={theme.faint}
             multiline
           />
@@ -1287,7 +1294,7 @@ export default function Chat() {
                 {bot && (
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="Add photos and files"
+                    accessibilityLabel={t('Add photos and files')}
                     hitSlop={6}
                     style={({ pressed }) => [styles.attach, { borderColor: theme.border }, pressed && { backgroundColor: theme.bubble }]}
                     onPress={() => chooseFiles(MAX - files.length, (picked) => addFiles(id, bot.id, picked))}
@@ -1300,7 +1307,7 @@ export default function Chat() {
                 {/* On a call the microphone is the call's. */}
                 {bot && listener && calling.phase === 'off' && <MicButton onPress={startDictating} />}
                 {running && (
-                  <Pressable accessibilityRole="button" accessibilityLabel="Stop" style={[styles.send, { backgroundColor: theme.bubble }]} onPress={() => api('POST', `/api/threads/${thread!.id}/stop`).catch((e) => setError(e.message))}>
+                  <Pressable accessibilityRole="button" accessibilityLabel={t('Stop')} style={[styles.send, { backgroundColor: theme.bubble }]} onPress={() => api('POST', `/api/threads/${thread!.id}/stop`).catch((e) => setError(e.message))}>
                     <View style={{ width: 12, height: 12, borderRadius: 2.5, backgroundColor: theme.text }} />
                   </Pressable>
                 )}
@@ -1308,7 +1315,7 @@ export default function Chat() {
                 {(!running || !!text.trim() || sendable) && (
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={!connected ? 'Send, once the connection is back' : uploading ? 'Send, once the files are added' : 'Send'}
+                    accessibilityLabel={!connected ? t('Send, once the connection is back') : uploading ? t('Send, once the files are added') : t('Send')}
                     disabled={sending || uploading || !connected || (!text.trim() && !sendable)}
                     style={[styles.send, { backgroundColor: theme.primary, opacity: sending || uploading || !connected || (!text.trim() && !sendable) ? 0.35 : 1 }]}
                     onPress={send}

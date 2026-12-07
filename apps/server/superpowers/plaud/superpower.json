@@ -8,6 +8,16 @@
     "Read a recording's summary, action items and transcript, with who spoke when",
     "Only read: it cannot change or delete anything in Plaud"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Pregunta por tus grabaciones de Plaud: qué se dijo, decidió y prometió.",
+      "can": [
+        "Buscar en tus grabaciones por palabras y fechas",
+        "Leer el resumen, las tareas y la transcripción de una grabación, con quién habló y cuándo",
+        "Solo lectura: no puede cambiar ni eliminar nada en Plaud"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://mcp.plaud.ai/mcp"
   },

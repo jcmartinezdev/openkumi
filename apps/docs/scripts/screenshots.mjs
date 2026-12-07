@@ -62,6 +62,8 @@ const env = {
   OPENKUMI_DESKTOP_HIDDEN: '1',
   OPENKUMI_DESKTOP_YES: '1',
   OPENKUMI_TELEMETRY: '0',
+  // The docs are in English, and so are their pictures, whatever this computer's language.
+  OPENKUMI_LANGUAGE: 'en',
   // The vault's key in a folder that goes with the rest, and not in this Mac's keychain.
   OPENKUMI_VAULT_KEYS: path.join(tmp, 'keys'),
   // A mailbox in a file stands in for every mail server (apps/server/src/mail/tools.ts), for the mail a bot asks to send.

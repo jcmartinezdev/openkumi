@@ -8,6 +8,16 @@
     "Make insights and dashboards, and read errors, recordings and surveys",
     "Change a feature flag, launch an experiment or survey, or delete anything, only after you approve it"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Pregunta por tu producto: uso, embudos, errores, grabaciones y feature flags.",
+      "can": [
+        "Responder preguntas sobre tu producto con insights, embudos y SQL",
+        "Crear insights y paneles, y leer errores, grabaciones y encuestas",
+        "Cambiar un feature flag, lanzar un experimento o una encuesta, o eliminar cualquier cosa, solo si lo apruebas"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://mcp.posthog.com/mcp?mode=cli"
   },

@@ -6,6 +6,7 @@ import * as Clipboard from 'expo-clipboard'
 import * as Haptics from 'expo-haptics'
 import { useBotId } from '@openkumi/client/bots'
 import { useStore, useSuperpowers } from '@openkumi/client/store'
+import { t } from '@openkumi/client/i18n'
 import { useTheme } from '../../../../src/theme'
 
 export default function Problem() {
@@ -20,22 +21,22 @@ export default function Problem() {
   const power = useStore((s) => s.superpowers.find((p) => p.id === id))
   const status = useStore((s) => s.superpowerStatus[botId]?.[id])
   if (!bot || !power) return null
-  const text = status?.error ?? (status?.state === 'error' ? 'The computer did not say why.' : `${power.name} works again.`)
+  const text = status?.error ?? (status?.state === 'error' ? t('The computer did not say why.') : t('{name} works again.', { name: power.name }))
   const copy = () => void Clipboard.setStringAsync(text).then(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success))
 
   return (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.sheet}>
       <View style={styles.head}>
-        <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>Couldn’t connect to {power.name}</Text>
+        <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>{t('Couldn’t connect to {name}', { name: power.name })}</Text>
         <Pressable accessibilityRole="button" hitSlop={12} onPress={copy}>
-          <Text style={{ color: theme.text, fontSize: 16, fontWeight: '600' }}>Copy</Text>
+          <Text style={{ color: theme.text, fontSize: 16, fontWeight: '600' }}>{t('Copy')}</Text>
         </Pressable>
         <Pressable accessibilityRole="button" hitSlop={12} onPress={() => router.back()}>
-          <Text style={{ color: theme.text, fontSize: 16, fontWeight: '600' }}>Done</Text>
+          <Text style={{ color: theme.text, fontSize: 16, fontWeight: '600' }}>{t('Done')}</Text>
         </Pressable>
       </View>
       <Text selectable style={[styles.error, { color: theme.text }]}>{text}</Text>
-      <Text style={[styles.note, { color: theme.muted }]}>Try again on the page also retries {bot.name}’s other connections that are down.</Text>
+      <Text style={[styles.note, { color: theme.muted }]}>{t('Try again on the page also retries {name}’s other connections that are down.', { name: bot.name })}</Text>
     </ScrollView>
   )
 }

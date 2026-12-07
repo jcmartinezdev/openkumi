@@ -8,6 +8,16 @@
     "Write posts as drafts, and save ideas for later",
     "Queue, schedule, publish or delete a post, only after you approve it"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Redacta y planifica tus publicaciones en redes, y mira cómo les fue.",
+      "can": [
+        "Ver tus canales, tu cola y tus borradores, y cómo les fue a tus publicaciones",
+        "Escribir publicaciones como borradores, y guardar ideas para después",
+        "Poner en cola, programar, publicar o eliminar una publicación, solo si lo apruebas"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://mcp.buffer.com/mcp",
     "botBrowserOnly": true,

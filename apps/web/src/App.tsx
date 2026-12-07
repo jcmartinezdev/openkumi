@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { botById, useBotOrder } from '@openkumi/client/bots'
 import { browsingThread, control, windowOf } from '@openkumi/client/browser'
 import { SYNC_WORDS, useSync } from '@openkumi/client/sync'
+import { t } from '@openkumi/client/i18n'
 import { screen } from '@openkumi/client/telemetry'
 import { BrowserPane, BrowserPip } from './BrowserPane'
 import { CallPanel } from './Call'
@@ -264,9 +265,9 @@ export function App() {
         ) : (
           <div className="parts">
             <header>
-              <button className="icon menu" aria-label="Menu" onClick={() => setNavOpen(true)}><Icon name="menu" size={18} /></button>
+              <button className="icon menu" aria-label={t('Menu')} onClick={() => setNavOpen(true)}><Icon name="menu" size={18} /></button>
             </header>
-            <div className="scroller"><div className="empty"><p>Create a bot to get started.</p></div></div>
+            <div className="scroller"><div className="empty"><p>{t('Create a bot to get started.')}</p></div></div>
           </div>
         )}
       </main>
@@ -296,7 +297,7 @@ export function App() {
       {!modal && <TelemetryQuestion />}
       {/* A call goes on whatever the window shows. */}
       <CallPanel />
-      {sync && <div className="toast" role="status"><span className="spinner" aria-hidden />{SYNC_WORDS[sync]}</div>}
+      {sync && <div className="toast" role="status"><span className="spinner" aria-hidden />{t(SYNC_WORDS[sync])}</div>}
     </div>
   )
 }

@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { Stack, useRouter } from 'expo-router'
 import { createChannel, useMe, usePeople } from '@openkumi/client/channels'
 import { useStore } from '@openkumi/client/store'
+import { t } from '@openkumi/client/i18n'
 import { PersonAvatar } from '../../src/Channels'
 import { BotHead } from '../../src/Mascot'
 import { Field, Note, Row, Section, SettingsPage } from '../../src/SettingsUi'
@@ -37,18 +38,18 @@ export default function NewChannel() {
   }
 
   return (
-    <SettingsPage title="New channel">
+    <SettingsPage title={t('New channel')}>
       <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button variant="done" disabled={busy || !name.trim()} onPress={() => void make()}>Make</Stack.Toolbar.Button>
+        <Stack.Toolbar.Button variant="done" disabled={busy || !name.trim()} onPress={() => void make()}>{t('Make')}</Stack.Toolbar.Button>
       </Stack.Toolbar>
       {!!error && <Note tone="error">{error}</Note>}
-      <Section footer="Its name is written in small letters, with dashes for spaces: “Familia” becomes #familia.">
-        <Field label="Name" value={name} onChange={setName} placeholder="familia" autoCapitalize="none" maxLength={40} autoFocus />
-        <Field label="What it’s for" value={purpose} onChange={setPurpose} placeholder="The house and the week" maxLength={200} />
+      <Section footer={t('Its name is written in small letters, with dashes for spaces: “Familia” becomes #familia.')}>
+        <Field label={t('Name')} value={name} onChange={setName} placeholder="familia" autoCapitalize="none" maxLength={40} autoFocus />
+        <Field label={t('What it’s for')} value={purpose} onChange={setPurpose} placeholder={t('The house and the week')} maxLength={200} />
       </Section>
 
       {others.length > 0 && (
-        <Section title="Invite people on this computer" inset={60} footer="They get an invitation, to join or decline. Only people with bots on this computer can be invited.">
+        <Section title={t('Invite people on this computer')} inset={60} footer={t('They get an invitation, to join or decline. Only people with bots on this computer can be invited.')}>
           {others.map((p) => (
             <Row key={p.name} leading={<PersonAvatar person={p.name} people={people} size={32} />} label={p.display} checked={invited.includes(p.name)} onPress={() => toggle(invited, setInvited, p.name)} />
           ))}
@@ -56,7 +57,7 @@ export default function NewChannel() {
       )}
 
       {bots.length > 0 && (
-        <Section title="Add your bots" inset={60} footer="They read what is posted there, and work only when you ask them, by mentioning them.">
+        <Section title={t('Add your bots')} inset={60} footer={t('They read what is posted there, and work only when you ask them, by mentioning them.')}>
           {bots.map((b) => (
             <Row key={b.id} leading={<BotHead bot={b} size={32} />} label={b.name} checked={mine.includes(b.id)} onPress={() => toggle(mine, setMine, b.id)} />
           ))}

@@ -8,6 +8,7 @@
 import { app, autoUpdater as system } from 'electron'
 import electronUpdater from 'electron-updater'
 import type { AppUpdate } from '@openkumi/shared/desktop'
+import { t } from '@openkumi/shared/i18n'
 
 const { autoUpdater } = electronUpdater
 
@@ -34,8 +35,8 @@ function set(patch: Partial<AppUpdate>) {
 /** What went wrong, in a line, without the pages of detail the updater adds. */
 const reason = (e: Error) => {
   const text = String(e?.message ?? e).split('\n')[0]
-  if (/ERR_INTERNET_DISCONNECTED|ENOTFOUND|ETIMEDOUT|ECONNRE|ERR_NETWORK|ERR_NAME_NOT_RESOLVED/.test(text)) return 'The newest version could not be looked up. Is this computer online?'
-  if (/404|Cannot find .*\.yml|No published versions/.test(text)) return 'No newer version has been published yet.'
+  if (/ERR_INTERNET_DISCONNECTED|ENOTFOUND|ETIMEDOUT|ECONNRE|ERR_NETWORK|ERR_NAME_NOT_RESOLVED/.test(text)) return t('The newest version could not be looked up. Is this computer online?')
+  if (/404|Cannot find .*\.yml|No published versions/.test(text)) return t('No newer version has been published yet.')
   return text.slice(0, 300)
 }
 

@@ -17,6 +17,7 @@ import { FileLinks, Markdown, copy } from './Markdown'
 import { LocalView, PhoneCard, PhoneTable } from './FilePreview'
 import { Sheet } from './PageView'
 import { type Theme, useTheme } from './theme'
+import { t, tx } from '@openkumi/client/i18n'
 
 // ---- people and channels, as marks
 
@@ -49,12 +50,12 @@ export function HashTile({ size = 40 }: { size?: number }) {
 
 /** Who is in a channel, in a line under its name: "Juan, you and 2 bots". */
 export function whoIsIn(channel: Channel, me: string, people: PersonCard[]): string {
-  const names = channel.people.filter((p) => p.state === 'joined').map((p) => (p.person === me ? 'you' : personName(people, p.person)))
+  const joined = channel.people.filter((p) => p.state === 'joined')
   // The reader comes after the others, as one says it.
-  names.sort((a, b) => Number(a === 'you') - Number(b === 'you'))
+  const names = [...joined.filter((p) => p.person !== me).map((p) => personName(people, p.person)), ...joined.filter((p) => p.person === me).map(() => t('you'))]
   const bots = channel.bots.filter((b) => !b.removedAt).length
-  const parts = bots ? [...names, `${bots} ${bots === 1 ? 'bot' : 'bots'}`] : names
-  const line = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : (parts[0] ?? '')
+  const parts = bots ? [...names, t('{count, plural, one {# bot} other {# bots}}', { count: bots })] : names
+  const line = parts.length > 1 ? t('{list} and {last}', { list: parts.slice(0, -1).join(', '), last: parts.at(-1) }) : (parts[0] ?? '')
   return line.slice(0, 1).toUpperCase() + line.slice(1)
 }
 
@@ -80,11 +81,11 @@ export function MentionText({ channel, message, people, me, theme, scale }: { ch
 /** A file that went with a message: its kind, name and where it is among the channel's files. Pressed, it is shown. */
 export function FileChip({ file, open }: { file: ChannelFile; open: (file: ChannelFile) => void }) {
   const theme = useTheme()
-  const folder = file.path.includes('/') ? `${file.path.slice(0, file.path.lastIndexOf('/'))}/` : 'files'
+  const folder = file.path.includes('/') ? `${file.path.slice(0, file.path.lastIndexOf('/'))}/` : t('files')
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${fileName(file.path)}, in ${folder}`}
+      accessibilityLabel={t('{name}, in {folder}', { name: fileName(file.path), folder })}
       onPress={() => open(file)}
       style={({ pressed }) => [styles.file, { borderColor: theme.border, backgroundColor: pressed ? theme.bubble : theme.bg }]}
     >
@@ -104,7 +105,7 @@ export function FileTag({ path, size = 30 }: { path: string; size?: number }) {
   const color = ext === 'PDF' ? '#e5484d' : kind === 'picture' ? '#2f9e6e' : kind === 'sound' || kind === 'video' ? '#7c5cff' : '#6e6e78'
   return (
     <View style={[styles.tag, { width: size * 0.82, height: size, backgroundColor: color }]}>
-      <Text style={{ color: '#fff', fontSize: 8.5, fontWeight: '700' }}>{ext || 'FILE'}</Text>
+      <Text style={{ color: '#fff', fontSize: 8.5, fontWeight: '700' }}>{ext || t('FILE')}</Text>
     </View>
   )
 }
@@ -178,8 +179,8 @@ export function BotPost({ channel, message, people, me, scale, open, openChat }:
           <Text style={{ color: theme.muted, fontSize: 12.5 }}>{asked}</Text>
           <View style={{ flex: 1 }} />
           {mine && (
-            <Pressable accessibilityRole="link" accessibilityLabel={`In ${name}’s chat`} hitSlop={8} style={styles.footLink} onPress={() => openChat(botId)}>
-              <Text style={{ color: theme.muted, fontSize: 12.5 }}>In {name}’s chat</Text>
+            <Pressable accessibilityRole="link" accessibilityLabel={t('In {name}’s chat', { name })} hitSlop={8} style={styles.footLink} onPress={() => openChat(botId)}>
+              <Text style={{ color: theme.muted, fontSize: 12.5 }}>{t('In {name}’s chat', { name })}</Text>
               <Glyph name="chevron" size={13} color={theme.faint} />
             </Pressable>
           )}
@@ -202,13 +203,13 @@ export function MentionSheet({ groups, pick, close, me, people }: { groups: { ti
   return (
     <View style={[styles.sheetPane, { backgroundColor: theme.raised, borderColor: theme.border }]}>
       <View style={styles.sheetHead}>
-        <Text accessibilityRole="header" style={[styles.sheetTitle, { color: theme.text }]}>Mention</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={10} onPress={close}>
+        <Text accessibilityRole="header" style={[styles.sheetTitle, { color: theme.text }]}>{t('Mention')}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('Close')} hitSlop={10} onPress={close}>
           <Glyph name="x" size={16} color={theme.muted} weight={2} />
         </Pressable>
       </View>
       <ScrollView style={{ maxHeight: 300 }} keyboardShouldPersistTaps="handled">
-        {!groups.length && <Text style={[styles.sheetHint, { color: theme.faint }]}>Nobody in this channel goes by that name.</Text>}
+        {!groups.length && <Text style={[styles.sheetHint, { color: theme.faint }]}>{t('Nobody in this channel goes by that name.')}</Text>}
         {groups.map((group) => (
           <View key={group.title}>
             <Text style={[styles.sheetGroup, { color: theme.muted }]}>{group.title}</Text>
@@ -294,7 +295,7 @@ function useChannelCopy(channelId: string, path: string, version: string, kind: 
 
 /** When a version was shared, and by whom, in a line. */
 function versionWords(version: ChannelFileVersion, channel: Channel, me: string, people: PersonCard[]): string {
-  const by = !version.by ? '' : version.by.kind === 'person' ? (version.by.person === me ? 'You' : personName(people, version.by.person)) : `${channel.bots.find((b) => b.owner === (version.by as { owner: string }).owner && b.id === (version.by as { botId: string }).botId)?.name ?? 'A bot'}`
+  const by = !version.by ? '' : version.by.kind === 'person' ? (version.by.person === me ? t('You') : personName(people, version.by.person)) : `${channel.bots.find((b) => b.owner === (version.by as { owner: string }).owner && b.id === (version.by as { botId: string }).botId)?.name ?? t('A bot')}`
   return `${cardTime(version.at)}${by ? ` · ${by}` : ''}`
 }
 
@@ -349,7 +350,7 @@ export function ChannelFileSheet({ channel, path, version: given, me, people, cl
                   onPress={() => setVersion(i === 0 ? '' : v.version)}
                   style={[styles.version, { borderColor: on ? theme.text : theme.border, backgroundColor: on ? theme.raised : 'transparent' }]}
                 >
-                  <Text style={{ color: theme.text, fontSize: 13, fontWeight: on ? '600' : '400' }}>{i === 0 ? 'Latest' : `Version ${versions.length - i}`}</Text>
+                  <Text style={{ color: theme.text, fontSize: 13, fontWeight: on ? '600' : '400' }}>{i === 0 ? tx('file version', 'Latest') : t('Version {number}', { number: versions.length - i })}</Text>
                   <Text style={{ color: theme.muted, fontSize: 12 }} numberOfLines={1}>{versionWords(v, channel, me, people)}</Text>
                 </Pressable>
               )
@@ -375,7 +376,7 @@ export function ChannelFileSheet({ channel, path, version: given, me, people, cl
           </ScrollView>
         )
       ) : (
-        <ScrollView contentContainerStyle={{ padding: 16 }}><PhoneCard path={path} size={0} note="The phone cannot show this kind of file. It is kept in the channel’s files on the computer." /></ScrollView>
+        <ScrollView contentContainerStyle={{ padding: 16 }}><PhoneCard path={path} size={0} note={t('The phone cannot show this kind of file. It is kept in the channel’s files on the computer.')} /></ScrollView>
       )}
     </Sheet>
   )

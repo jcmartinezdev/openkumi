@@ -8,6 +8,7 @@
 // bots, as paired computers are, and an app connected from elsewhere has no way to.
 import { utilityProcess } from 'electron'
 import type { PersonHere } from '@openkumi/shared/desktop'
+import { t } from '@openkumi/shared/i18n'
 import { hello } from './environments.ts'
 import { local, me, peopleHere, restartLocal, serverEnv, startOther, startOthers, stopOther } from './local.ts'
 import { CLI } from './paths.ts'
@@ -17,14 +18,14 @@ const address = (port: number) => `http://127.0.0.1:${port}`
 const portOf = (person: { name: string; port: number }) => (person.name === me() ? local.port : person.port)
 
 function running() {
-  if (local.state !== 'running') throw new Error('OpenKumi is not running on this computer.')
+  if (local.state !== 'running') throw new Error(t('OpenKumi is not running on this computer.'))
 }
 /** A change needs the servers to be this app's to stop and start. */
 function ours() {
   running()
-  if (!local.child) throw new Error('OpenKumi was started outside this app on this computer, so its people are looked after there: “openkumi people add <name>” in a terminal.')
+  if (!local.child) throw new Error(t('OpenKumi was started outside this app on this computer, so its people are looked after there: {command} in a terminal.', { command: '“openkumi people add <name>”' }))
 }
-const known = (name: unknown) => peopleHere().find((p) => p.name === name) ?? fail(`Nobody called “${String(name)}” has bots on this computer.`)
+const known = (name: unknown) => peopleHere().find((p) => p.name === name) ?? fail(t('Nobody called “{name}” has bots on this computer.', { name: String(name) }))
 const fail = (message: string): never => {
   throw new Error(message)
 }
@@ -47,7 +48,7 @@ function command(port: number, ...args: string[]): Promise<Record<string, any>> 
         // It ended without saying.
       }
       if (code === 0 && said && !said.error) resolve(said)
-      else reject(new Error(String(said?.error ?? (wrong.trim().split('\n').pop() || 'That could not be done.'))))
+      else reject(new Error(String(said?.error ?? (wrong.trim().split('\n').pop() || t('That could not be done.')))))
     })
   })
 }
@@ -89,7 +90,7 @@ export async function renamePerson(name: unknown, to: unknown): Promise<PersonHe
 export async function removePerson(name: unknown): Promise<PersonHere[]> {
   ours()
   const person = known(name)
-  if (person.name === me()) throw new Error('These are your own bots: you cannot remove yourself from here.')
+  if (person.name === me()) throw new Error(t('These are your own bots: you cannot remove yourself from here.'))
   await stopOther(person.name)
   try {
     await command(local.port, 'remove', person.name)

@@ -8,6 +8,16 @@
     "Add contacts, notes, tasks and interactions, and draft email campaigns",
     "Change contacts, enrich them or send a campaign, only after you approve it"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Lleva tus contactos y tratos en folk: personas, empresas, notas y seguimientos.",
+      "can": [
+        "Buscar en tus personas, empresas, tratos y notas",
+        "Añadir contactos, notas, tareas e interacciones, y redactar campañas de correo",
+        "Cambiar contactos, enriquecerlos o enviar una campaña, solo si lo apruebas"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://mcp.folk.app/mcp"
   },

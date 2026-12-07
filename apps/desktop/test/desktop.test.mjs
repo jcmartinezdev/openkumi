@@ -41,6 +41,8 @@ const env = {
   OPENKUMI_FAKE_MAILBOX: `${tmp}/mailbox.json`,
   // The servers these tests start tell OpenKumi's makers nothing, and have no question to ask. The test of that says otherwise for itself.
   OPENKUMI_TELEMETRY: '0',
+  // The tests read the app's English, whatever this computer's language.
+  OPENKUMI_LANGUAGE: 'en',
   // The app run from the source cannot be what the computer opens sign-ins with; the tests hand it them.
   OPENKUMI_DESKTOP_CATCH_SIGN_INS: '1',
   // Scripted stand-ins for the Claude Code, Codex and Grok programs, so the tests do not depend on what is installed here.

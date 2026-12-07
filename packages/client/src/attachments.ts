@@ -5,6 +5,7 @@
 // up to each app; this is the part they share.
 import { useSyncExternalStore } from 'react'
 import type { Attachment } from '@openkumi/shared'
+import { t } from '@openkumi/shared/i18n'
 import { api, onEnvironmentChange, request } from './store'
 
 /** Pictures are sent no larger than this on their long side: models see no more than that, and a phone's photo is many times it. */
@@ -75,7 +76,7 @@ export function addFiles(key: string, botId: string, picked: Picked[]) {
         if (!drafts.get(key)?.files.some((f) => f.id === id)) return void forget(botId, saved.id)
         patch(key, botId, id, { staged: saved.id, type: saved.type })
       } catch (e) {
-        patch(key, botId, id, { error: (e as Error).message || 'Could not be sent' })
+        patch(key, botId, id, { error: (e as Error).message || t('Could not be sent') })
       }
     })()
   }
@@ -121,4 +122,4 @@ export const isPicture = (type: string) => /^image\/(png|jpeg|gif|webp)$/.test(t
 export const keptAt = (threadId: string, id: string) => `/api/threads/${encodeURIComponent(threadId)}/attachments/${id}`
 
 /** A short word for a file's kind, shown on its card: "PDF", "CSV", "DOCX". */
-export const kindOf = (name: string, type: string) => (type === 'application/pdf' ? 'PDF' : name.includes('.') ? name.split('.').pop()!.toUpperCase().slice(0, 5) : 'File')
+export const kindOf = (name: string, type: string) => (type === 'application/pdf' ? 'PDF' : name.includes('.') ? name.split('.').pop()!.toUpperCase().slice(0, 5) : t('File'))

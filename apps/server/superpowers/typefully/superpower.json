@@ -8,6 +8,16 @@
     "See your queue, your published posts and your connected accounts",
     "Schedule or publish posts, as far as you allow it"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Redacta publicaciones e hilos para X, LinkedIn, Threads, Bluesky y Mastodon.",
+      "can": [
+        "Escribir borradores e hilos, y editarlos o etiquetarlos",
+        "Ver tu cola, lo que ya publicaste y tus cuentas conectadas",
+        "Programar publicaciones o publicarlas, hasta donde lo permitas"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://mcp.typefully.com/mcp",
     "reads": [

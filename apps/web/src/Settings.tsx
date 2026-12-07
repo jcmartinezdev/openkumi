@@ -8,7 +8,6 @@ import { ALPHA_NOTE, ISSUES_URL } from '@openkumi/shared/alpha'
 import qrcode from 'qrcode-generator'
 import { type Answer, KIND_NAMES, kindOf, ordered } from '@openkumi/client/addresses'
 import { BOT_SORTS, botById, useBotOrder } from '@openkumi/client/bots'
-import { windowCount } from '@openkumi/client/browser'
 import { pairingLink } from '@openkumi/client/pair'
 import { setDisplayName, useHasChannels, usePeople } from '@openkumi/client/channels'
 import { type BotSub, BotPage, SUBS, TABS } from './BotPage'
@@ -18,6 +17,8 @@ import { Providers } from './Providers'
 import { desktop, reason, useDesktop } from './desktop'
 import { Icon } from './Icon'
 import { PREF_DEFAULTS, type Prefs, setPrefs, usePrefs } from './prefs'
+import { LANGUAGES, type Language, locale, richText, t } from '@openkumi/client/i18n'
+import { chooseLanguage, chosenLanguage, systemLanguage } from './language'
 import { CopyButton, Field, Page, Pick, Row, Section, Switch, onServer, usePref, useSetting } from './settingsUi'
 import { api, closeSettings, navigate, openSettings, saveSettings, useStore } from './store'
 import { SuperpowerCatalog, SuperpowerPage } from './Superpowers'
@@ -35,7 +36,7 @@ const NAV: { heading: 'person' | 'app'; pages: PageId[] }[] = [
   { heading: 'person', pages: ['profile', 'general', 'providers', 'bots', 'superpowers', 'prompt', 'browser', 'advanced', 'privacy'] },
   { heading: 'app', pages: ['appearance', 'chat', 'environments', 'about'] },
 ]
-const THIS_APP = 'This app'
+const THIS_APP = t('This app')
 /** Whether a page is about the person picked at the top. */
 const theirs = (page: PageId) => NAV[0].pages.includes(page)
 
@@ -63,7 +64,7 @@ function RestoreDefaults({ page }: { page: PageId }) {
   }
   return (
     <button className="ghost set-restore" disabled={!changedSettings.length && !changedPrefs.length} onClick={restore}>
-      <Icon name="undo" size={14} /> <span>Restore defaults</span>
+      <Icon name="undo" size={14} /> <span>{t('Restore defaults')}</span>
     </button>
   )
 }
@@ -78,7 +79,7 @@ function Nav({ page, openUpdates }: { page: PageId; openUpdates: () => void }) {
     goToSetting(result)
   }
   return (
-    <nav className="set-nav" aria-label="Settings sections">
+    <nav className="set-nav" aria-label={t('Settings sections')}>
       <div className="set-nav-list">
         {/* Whose settings these are: most pages change with whoever is picked here. */}
         <Switcher />
@@ -87,8 +88,8 @@ function Nav({ page, openUpdates }: { page: PageId; openUpdates: () => void }) {
           <input
             type="text"
             value={query}
-            placeholder="Search"
-            aria-label="Search settings"
+            placeholder={t('Search')}
+            aria-label={t('Search settings')}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && results?.[0]) go(results[0])
@@ -105,7 +106,7 @@ function Nav({ page, openUpdates }: { page: PageId; openUpdates: () => void }) {
                 <span className="faint">{PAGES[r.page].label}</span>
               </button>
             ))}
-            {!results.length && <p className="faint">No settings match.</p>}
+            {!results.length && <p className="faint">{t('No settings match.')}</p>}
           </div>
         ) : (
           NAV.map((group) => (
@@ -152,12 +153,12 @@ export function SettingsView({ path, newBot, openUpdates }: { path: string[]; ne
   }, [])
 
   return (
-    <div className="set-view" role="dialog" aria-modal="true" aria-label="Settings">
+    <div className="set-view" role="dialog" aria-modal="true" aria-label={t('Settings')}>
       <Nav page={page} openUpdates={openUpdates} />
       <div className="set-main">
         <header className={`set-head ${up ? 'has-back' : ''}`}>
-          {up && <a className="button icon set-back" href={up} title="Back" aria-label="Back"><Icon name="back" size={16} /></a>}
-          <nav className="crumbs" aria-label="Breadcrumb">
+          {up && <a className="button icon set-back" href={up} title={t('Back')} aria-label={t('Back')}><Icon name="back" size={16} /></a>}
+          <nav className="crumbs" aria-label={t('Breadcrumb')}>
             <span className="crumb-root">{theirs(page) ? showing.name : THIS_APP}</span>
             <Icon name="chevron" size={12} />
             {bot || power ? <a href={`#/settings/${page}`}>{PAGES[page].label}</a> : <span aria-current="page">{PAGES[page].label}</span>}
@@ -180,8 +181,8 @@ export function SettingsView({ path, newBot, openUpdates }: { path: string[]; ne
           </nav>
           <span className="grow" />
           {!bot && <RestoreDefaults page={page} />}
-          {bot && <button className="ghost set-restore" onClick={() => navigate(bot.id)}><Icon name="message" size={14} /> <span>Open chat</span></button>}
-          <button className="icon" title="Close" aria-label="Close settings" onClick={closeSettings}><Icon name="x" /></button>
+          {bot && <button className="ghost set-restore" onClick={() => navigate(bot.id)}><Icon name="message" size={14} /> <span>{t('Open chat')}</span></button>}
+          <button className="icon" title={t('Close')} aria-label={t('Close settings')} onClick={closeSettings}><Icon name="x" /></button>
         </header>
         {/* Keyed by page so each one starts scrolled to the top. */}
         <div className="set-body" key={bot ? `bot:${bot.id}${botPower ? `:${botPower}` : botSub ? `:${botSub}` : ''}` : power ? `superpower:${power}` : `${page}:${page === 'environments' ? (path[1] ?? '') : ''}`}>
@@ -204,17 +205,17 @@ export function SettingsView({ path, newBot, openUpdates }: { path: string[]; ne
   )
 }
 
-const DeviceNote = () => <p className="set-intro">These apply to this device only.</p>
+const DeviceNote = () => <p className="set-intro">{t('These apply to this device only.')}</p>
 
 /** What this computer is called in a title: "On this Mac", or "On this computer" elsewhere. */
-const onThis = () => (/Mac/.test(navigator.platform) ? 'On this Mac' : 'On this computer')
+const onThis = () => (/Mac/.test(navigator.platform) ? t('On this Mac') : t('On this computer'))
 
 // ---- General
 
 function General() {
   const providers = useStore((s) => s.providers)
   // The first bot is the main assistant.
-  const main = useStore((s) => s.bots[0]?.name) ?? 'the main assistant'
+  const main = useStore((s) => s.bots[0]?.name) ?? t('the main assistant')
   const runsOn = useSetting('defaultProvider')
   const webSearch = useSetting('defaultWebSearch')
   const showBrowser = useSetting('defaultShowBrowser')
@@ -225,42 +226,42 @@ function General() {
   return (
     <Page>
       {order.choosable && (
-        <Section title="Bots">
+        <Section title={t('Bots')}>
           <Row
             id="bot-order"
-            title="Order of the bots"
-            description="How the sidebar lists them, and the phone app with it. In your own order, drag the bots in the sidebar to where you want them."
+            title={t('Order of the bots')}
+            description={t('How the sidebar lists them, and the phone app with it. In your own order, drag the bots in the sidebar to where you want them.')}
             reset={order.sort === 'created' ? undefined : () => void order.choose('created').catch((e) => alert(e.message))}
-            control={<Pick label="Order of the bots" value={order.sort} options={BOT_SORTS} onChange={(sort) => void order.choose(sort).catch((e) => alert(e.message))} />}
+            control={<Pick label={t('Order of the bots')} value={order.sort} options={BOT_SORTS.map(([sort, name]) => [sort, t(name)] as const)} onChange={(sort) => void order.choose(sort).catch((e) => alert(e.message))} />}
           />
         </Section>
       )}
-      <Section title="New bots" note="What a new bot starts with. Each bot can be changed afterwards.">
+      <Section title={t('New bots')} note={t('What a new bot starts with. Each bot can be changed afterwards.')}>
         <Row
           id="default-provider"
-          title="Run on"
-          description={`Same as ${main} gives it ${main}’s model and reasoning effort too.`}
+          title={t('Run on')}
+          description={t('Same as {main} gives it {main}’s model and reasoning effort too.', { main })}
           reset={runsOn.reset}
-          control={<Pick label="New bots run on" value={runsOn.value} options={[['', `Same as ${main}`], ...usable.map((p) => [p.id, p.name] as const)]} onChange={runsOn.set} />}
+          control={<Pick label={t('New bots run on')} value={runsOn.value} options={[['', t('Same as {main}', { main })], ...usable.map((p) => [p.id, p.name] as const)]} onChange={runsOn.set} />}
         />
-        <Row id="default-web-search" title="Web search" description="New bots may use the model’s built-in web search." reset={webSearch.reset} control={<Switch label="Web search for new bots" checked={webSearch.value} onChange={webSearch.set} />} />
+        <Row id="default-web-search" title={t('Web search')} description={t('New bots may use the model’s built-in web search.')} reset={webSearch.reset} control={<Switch label={t('Web search for new bots')} checked={webSearch.value} onChange={webSearch.set} />} />
         <Row
           id="default-show-browser"
-          title="Show the browser window"
-          description="New bots open their browser on this computer’s desktop as well as in the app."
+          title={t('Show the browser window')}
+          description={t('New bots open their browser on this computer’s desktop as well as in the app.')}
           reset={showBrowser.reset}
-          control={<Switch label="Show the browser window for new bots" checked={showBrowser.value} onChange={showBrowser.set} />}
+          control={<Switch label={t('Show the browser window for new bots')} checked={showBrowser.value} onChange={showBrowser.set} />}
         />
       </Section>
-      <Section title={onThis()} note="Kept on this computer only. Your phone and your other computers have their own.">
+      <Section title={onThis()} note={t('Kept on this computer only. Your phone and your other computers have their own.')}>
         <Row
           id="notifications"
-          title="Notify me when a bot needs me"
-          description="A notification when a bot waits for you, or has something you should read now, while OpenKumi is not in front. The app’s icon counts the bots with something for you either way."
+          title={t('Notify me when a bot needs me')}
+          description={t('A notification when a bot waits for you, or has something you should read now, while OpenKumi is not in front. The app’s icon counts the bots with something for you either way.')}
           reset={notifications.reset}
-          control={<Switch label="Notify me when a bot needs me" checked={notifications.value} onChange={notifications.set} />}
+          control={<Switch label={t('Notify me when a bot needs me')} checked={notifications.value} onChange={notifications.set} />}
         />
-        <Row id="confirm-delete" title="Confirm before deleting a conversation" description="Asked when you delete one of a bot’s earlier conversations." reset={confirmDelete.reset} control={<Switch label="Confirm before deleting a conversation" checked={confirmDelete.value} onChange={confirmDelete.set} />} />
+        <Row id="confirm-delete" title={t('Confirm before deleting a conversation')} description={t('Asked when you delete one of a bot’s earlier conversations.')} reset={confirmDelete.reset} control={<Switch label={t('Confirm before deleting a conversation')} checked={confirmDelete.value} onChange={confirmDelete.set} />} />
       </Section>
     </Page>
   )
@@ -268,19 +269,40 @@ function General() {
 
 // ---- Appearance
 
+/**
+ * Puts the app in a language, or back to the computer's (null). A server that keeps the language
+ * its person reads OpenKumi in is told first, before the window loads again: their bots write in it.
+ */
+async function switchLanguage(choice: Language | null, serverKeeps: boolean) {
+  if (serverKeeps) await saveSettings({ language: choice ?? systemLanguage() }).catch(() => {})
+  await chooseLanguage(choice)
+}
+
 function Appearance() {
+  const serverKeeps = useStore((s) => s.settings.language !== undefined)
   const theme = usePref('theme')
   const textSize = usePref('textSize')
   const wide = usePref('wide')
+  const chosen = chosenLanguage()
+  const system = LANGUAGES.find((l) => l.id === systemLanguage())!.name
   return (
     <Page>
       <DeviceNote />
-      <Section title="Theme">
-        <Row id="theme" title="Theme" description="Follow the system setting, or always use one." reset={theme.reset} control={<Pick label="Theme" value={theme.value} options={[['system', 'System'], ['light', 'Light'], ['dark', 'Dark']]} onChange={theme.set} />} />
+      <Section title={t('Language')}>
+        <Row
+          id="language"
+          title={t('Language')}
+          description={t('Follow the computer’s language, or always use one. The window loads again in it.')}
+          reset={chosen ? () => void switchLanguage(null, serverKeeps) : undefined}
+          control={<Pick label={t('Language')} value={chosen ?? 'system'} options={[['system', t('System ({language})', { language: system })], ...LANGUAGES.map((l) => [l.id, l.name] as const)]} onChange={(v) => void switchLanguage(v === 'system' ? null : v, serverKeeps)} />}
+        />
       </Section>
-      <Section title="Conversation">
-        <Row id="text-size" title="Message text size" reset={textSize.reset} control={<Pick label="Message text size" value={textSize.value} options={[['small', 'Small'], ['default', 'Default'], ['large', 'Large']]} onChange={textSize.set} />} />
-        <Row id="wide" title="Wide conversation" description="Let messages use more of a wide window." reset={wide.reset} control={<Switch label="Wide conversation" checked={wide.value} onChange={wide.set} />} />
+      <Section title={t('Theme')}>
+        <Row id="theme" title={t('Theme')} description={t('Follow the system setting, or always use one.')} reset={theme.reset} control={<Pick label={t('Theme')} value={theme.value} options={[['system', t('System')], ['light', t('Light')], ['dark', t('Dark')]]} onChange={theme.set} />} />
+      </Section>
+      <Section title={t('Conversation')}>
+        <Row id="text-size" title={t('Message text size')} reset={textSize.reset} control={<Pick label={t('Message text size')} value={textSize.value} options={[['small', t('Small')], ['default', t('Default')], ['large', t('Large')]]} onChange={textSize.set} />} />
+        <Row id="wide" title={t('Wide conversation')} description={t('Let messages use more of a wide window.')} reset={wide.reset} control={<Switch label={t('Wide conversation')} checked={wide.value} onChange={wide.set} />} />
       </Section>
     </Page>
   )
@@ -295,23 +317,23 @@ function ChatPage() {
   return (
     <Page>
       <DeviceNote />
-      <Section title="Composer">
+      <Section title={t('Composer')}>
         <Row
           id="enter-sends"
-          title="Enter sends the message"
-          description="When off, Enter starts a new line and ⌘ or Ctrl with Enter sends."
+          title={t('Enter sends the message')}
+          description={t('When off, Enter starts a new line and ⌘ or Ctrl with Enter sends.')}
           reset={enterSends.reset}
-          control={<Switch label="Enter sends the message" checked={enterSends.value} onChange={enterSends.set} />}
+          control={<Switch label={t('Enter sends the message')} checked={enterSends.value} onChange={enterSends.set} />}
         />
-        <Row id="suggestions" title="Suggestions in a new chat" description="Offer a few example messages when a chat is empty." reset={suggestions.reset} control={<Switch label="Suggestions in a new chat" checked={suggestions.value} onChange={suggestions.set} />} />
+        <Row id="suggestions" title={t('Suggestions in a new chat')} description={t('Offer a few example messages when a chat is empty.')} reset={suggestions.reset} control={<Switch label={t('Suggestions in a new chat')} checked={suggestions.value} onChange={suggestions.set} />} />
       </Section>
-      <Section title="Activity">
+      <Section title={t('Activity')}>
         <Row
           id="expand-steps"
-          title="Show the details of each step"
-          description="Open tool calls and thoughts as they appear, instead of one line each."
+          title={t('Show the details of each step')}
+          description={t('Open tool calls and thoughts as they appear, instead of one line each.')}
           reset={expandSteps.reset}
-          control={<Switch label="Show the details of each step" checked={expandSteps.value} onChange={expandSteps.set} />}
+          control={<Switch label={t('Show the details of each step')} checked={expandSteps.value} onChange={expandSteps.set} />}
         />
       </Section>
     </Page>
@@ -325,34 +347,33 @@ function ChatPage() {
 function Bots({ newBot }: { newBot: () => void }) {
   const bots = useStore((s) => s.bots)
   const providers = useStore((s) => s.providers)
-  const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
   const messages = useSetting('botMessages')
   return (
     <Page>
-      <p className="set-intro">Each bot is a folder with its own instructions, memory, files and browser. Open one to change its rules, model and superpowers. What all of them are told is under <a href="#/settings/prompt">Master prompt</a>.</p>
-      <Section title="Bots" action={<button onClick={newBot}><Icon name="plus" size={14} /> New bot</button>}>
+      <p className="set-intro">{richText('Each bot is a folder with its own instructions, memory, files and browser. Open one to change its rules, model and superpowers. What all of them are told is under <a>Master prompt</a>.', { a: (s) => <a href="#/settings/prompt">{s}</a> })}</p>
+      <Section title={t('Bots')} action={<button onClick={newBot}><Icon name="plus" size={14} /> {t('New bot')}</button>}>
         {bots.map((bot: Bot) => (
           <a key={bot.id} className="set-row set-link" id={bot.id === bots[0]?.id ? 'bots' : undefined} href={`#/settings/bots/${encodeURIComponent(bot.id)}`}>
             <div className="set-row-main">
               <BotHead bot={bot} />
               <div className="set-row-text">
-                <h3>{bot.name}{bot.id === bots[0]?.id && <span className="pill" title="The first bot. It alone creates bots when you ask it to, and it can make, change and delete automations for every bot.">Main assistant</span>}</h3>
+                <h3>{bot.name}{bot.id === bots[0]?.id && <span className="pill" title={t('The first bot. It alone creates bots when you ask it to, and it can make, change and delete automations for every bot.')}>{t('Main assistant')}</span>}</h3>
                 {bot.description && <p>{bot.description}</p>}
-                <p>Runs on {providers.find((p) => p.id === bot.provider)?.name ?? bot.provider} · {count(bot.superpowers.length, 'superpower')}</p>
+                <p>{t('Runs on {provider} · {count, plural, one {# superpower} other {# superpowers}}', { provider: providers.find((p) => p.id === bot.provider)?.name ?? bot.provider, count: bot.superpowers.length })}</p>
               </div>
               <Icon name="chevron" size={14} />
             </div>
           </a>
         ))}
-        {!bots.length && <Row title="No bots yet" description="Create one to get started." />}
+        {!bots.length && <Row title={t('No bots yet')} description={t('Create one to get started.')} />}
       </Section>
-      <Section title="Working together">
+      <Section title={t('Working together')}>
         <Row
           id="bot-messages"
-          title="Bots can message each other"
-          description="A bot can write into another bot’s conversation, to pass it work or ask it for something; you see the message in both. Off, each bot works alone."
+          title={t('Bots can message each other')}
+          description={t('A bot can write into another bot’s conversation, to pass it work or ask it for something; you see the message in both. Off, each bot works alone.')}
           reset={messages.reset}
-          control={<Switch label="Bots can message each other" checked={messages.value} onChange={messages.set} />}
+          control={<Switch label={t('Bots can message each other')} checked={messages.value} onChange={messages.set} />}
         />
       </Section>
     </Page>
@@ -367,35 +388,41 @@ function BrowserPage() {
   const bots = useStore((s) => s.bots)
   const browsers = useStore((s) => s.browsers)
   const running = bots.filter((b) => browsers[b.id]?.running)
+  /** How many windows a bot's browser has open (its tabs, from a server before windows). */
+  const windows = (id: string) => browsers[id].windows?.length ?? browsers[id].tabs.length
   return (
     <Page>
-      <Section title="Browser">
+      <Section title={t('Browser')}>
         <Row
           id="browser-program"
-          title="Program"
-          description="Which browser the bots use. Every bot keeps its own profile and logins. Takes effect the next time a bot’s browser starts."
+          title={t('Program')}
+          description={t('Which browser the bots use. Every bot keeps its own profile and logins. Takes effect the next time a bot’s browser starts.')}
           reset={program.reset}
-          control={<Pick label="Browser program" value={program.value} options={[['chrome', 'Google Chrome'], ['msedge', 'Microsoft Edge'], ['chromium', 'Chromium (comes with OpenKumi)']]} onChange={program.set} />}
+          control={<Pick label={t('Browser program')} value={program.value} options={[['chrome', 'Google Chrome'], ['msedge', 'Microsoft Edge'], ['chromium', t('Chromium (comes with OpenKumi)')]]} onChange={program.set} />}
         />
         <Row
           id="browser-panel"
-          title="Show the browser when a bot starts browsing"
-          description="A small live view of the window the bot is using floats over the chat, from where it can go beside the chat or fill the window. A window where the bot asks for your help is always shown. This device only."
+          title={t('Show the browser when a bot starts browsing')}
+          description={t('A small live view of the window the bot is using floats over the chat, from where it can go beside the chat or fill the window. A window where the bot asks for your help is always shown. This device only.')}
           reset={autoOpen.reset}
-          control={<Switch label="Show the browser when a bot starts browsing" checked={autoOpen.value} onChange={autoOpen.set} />}
+          control={<Switch label={t('Show the browser when a bot starts browsing')} checked={autoOpen.value} onChange={autoOpen.set} />}
         />
       </Section>
-      <Section title="Running now">
+      <Section title={t('Running now')}>
         {running.map((bot, i) => (
           <Row
             key={bot.id}
             id={i === 0 ? 'browsers-running' : undefined}
             title={<><BotHead bot={bot} />{bot.name}</>}
-            description={`${windowCount(browsers[bot.id])} open${browsers[bot.id].headless ? ', out of sight' : ', also on the desktop'}.`}
-            control={<button onClick={() => api('POST', `/api/bots/${bot.id}/browser/stop`).catch((e) => alert(e.message))}>Stop</button>}
+            description={
+              browsers[bot.id].headless
+                ? t('{count, plural, one {# window} other {# windows}} open, out of sight.', { count: windows(bot.id) })
+                : t('{count, plural, one {# window} other {# windows}} open, also on the desktop.', { count: windows(bot.id) })
+            }
+            control={<button onClick={() => api('POST', `/api/bots/${bot.id}/browser/stop`).catch((e) => alert(e.message))}>{t('Stop')}</button>}
           />
         ))}
-        {!running.length && <Row id="browsers-running" title="No browser is running" description="A bot’s browser starts when the bot needs it, or when you open its panel." />}
+        {!running.length && <Row id="browsers-running" title={t('No browser is running')} description={t('A bot’s browser starts when the bot needs it, or when you open its panel.')} />}
       </Section>
     </Page>
   )
@@ -405,15 +432,30 @@ function BrowserPage() {
 // computer, and the other computers this app was paired with. Whose bots are shown is picked at the
 // top of the settings; who else may use them is on that person's Profile & devices page.
 
-const REMOTE_STATUS: Record<EnvironmentStatus, string> = { connected: 'Connected', unreachable: 'Not reachable', refused: 'No longer lets this computer in', outdated: 'Runs an older OpenKumi, which has to be updated first', newer: 'Runs a newer OpenKumi than this app, which has to be updated first', off: 'Turned off' }
-const ANSWERS: Record<Answer, string> = { ok: 'Answers', refused: 'No longer lets this computer in', other: 'Something else answers', outdated: 'Runs an older OpenKumi', newer: 'Runs a newer OpenKumi than this app', unreachable: 'Not reachable from here', blocked: 'Needs https' }
+const REMOTE_STATUS: Record<EnvironmentStatus, string> = {
+  connected: t('Connected'),
+  unreachable: t('Not reachable'),
+  refused: t('No longer lets this computer in'),
+  outdated: t('Runs an older OpenKumi, which has to be updated first'),
+  newer: t('Runs a newer OpenKumi than this app, which has to be updated first'),
+  off: t('Turned off'),
+}
+const ANSWERS: Record<Answer, string> = {
+  ok: t('Answers'),
+  refused: t('No longer lets this computer in'),
+  other: t('Something else answers'),
+  outdated: t('Runs an older OpenKumi'),
+  newer: t('Runs a newer OpenKumi than this app'),
+  unreachable: t('Not reachable from here'),
+  blocked: t('Needs https'),
+}
 /** An address as it is shown: without the http:// that most of them start with. */
 const shown = (url: string) => url.replace(/^http:\/\//, '')
 const LOCAL_STATE: Record<LocalEnvironment['state'], string> = {
-  off: 'Turned off. Bots only run in remote environments.',
-  starting: 'Starting OpenKumi on this computer…',
-  running: 'OpenKumi runs on this computer.',
-  failed: 'OpenKumi could not start on this computer.',
+  off: t('Turned off. Bots only run in remote environments.'),
+  starting: t('Starting OpenKumi on this computer…'),
+  running: t('OpenKumi runs on this computer.'),
+  failed: t('OpenKumi could not start on this computer.'),
 }
 
 function Environments({ adding }: { adding: boolean }) {
@@ -468,28 +510,28 @@ export function EnvironmentList({ adding: addingFirst = false }: { adding?: bool
   }
 
   const { local } = app
-  const showing = (id: string) => app.current === id && <span className="pill good">Showing now</span>
+  const showing = (id: string) => app.current === id && <span className="pill good">{t('Showing now')}</span>
   return (
     <>
       {error && <div className="notice error">{error}</div>}
       {told && !error && <div className="notice">{told}</div>}
-      <Section title="This computer">
+      <Section title={t('This computer')}>
         <Row
           id="local-environment"
-          title={<>Local environment{showing('local')}</>}
+          title={<>{t('Local environment')}{showing('local')}</>}
           description={LOCAL_STATE[local.state]}
-          status={local.state === 'failed' ? local.error : local.state === 'running' && !local.startedHere ? 'It was started outside this app, so it keeps running when the app quits.' : undefined}
+          status={local.state === 'failed' ? local.error : local.state === 'running' && !local.startedHere ? t('It was started outside this app, so it keeps running when the app quits.') : undefined}
           control={
             <>
-              {local.state === 'failed' && <button disabled={busy} onClick={() => change(() => desktop.retry())}>Try again</button>}
-              {local.enabled && app.current !== 'local' && <button onClick={() => change(() => desktop.open('local'))}>Open</button>}
-              <Switch label="Local environment" checked={local.enabled} disabled={busy} onChange={(on) => change(() => desktop.setLocal(on))} />
+              {local.state === 'failed' && <button disabled={busy} onClick={() => change(() => desktop.retry())}>{t('Try again')}</button>}
+              {local.enabled && app.current !== 'local' && <button onClick={() => change(() => desktop.open('local'))}>{t('Open')}</button>}
+              <Switch label={t('Local environment')} checked={local.enabled} disabled={busy} onChange={(on) => change(() => desktop.setLocal(on))} />
             </>
           }
         />
       </Section>
 
-      <Section title="Other computers" action={<button className="ghost" onClick={() => setAdding(!adding)}><Icon name="plus" size={14} /> Add environment</button>}>
+      <Section title={t('Other computers')} action={<button className="ghost" onClick={() => setAdding(!adding)}><Icon name="plus" size={14} /> {t('Add environment')}</button>}>
         {/* The form stays open when the link was not accepted, so it can be corrected. */}
         {adding && <AddEnvironment add={(input) => change(() => desktop.add(input)).then((added) => added && setAdding(false))} busy={busy} />}
         {app.environments.map((environment, i) => {
@@ -503,22 +545,22 @@ export function EnvironmentList({ adding: addingFirst = false }: { adding?: bool
               id={i === 0 ? 'remote-environments' : undefined}
               title={
                 renaming === environment.id ? (
-                  <Field label="Name" value={environment.name} onCommit={(name) => change(() => desktop.update(environment.id, { name })).then(() => setRenaming(null))} />
+                  <Field label={t('Name')} value={environment.name} onCommit={(name) => change(() => desktop.update(environment.id, { name })).then(() => setRenaming(null))} />
                 ) : (
                   <><Icon name="monitor" size={15} />{environment.name}{showing(environment.id)}</>
                 )
               }
               description={
                 <>
-                  {!environment.enabled ? REMOTE_STATUS.off : report ? REMOTE_STATUS[report.status] : 'Checking…'}
+                  {!environment.enabled ? REMOTE_STATUS.off : report ? REMOTE_STATUS[report.status] : t('Checking…')}
                   {environment.enabled && report?.version && report.status !== 'connected' && <> ({report.version})</>}
-                  {environment.enabled && via && <> · via {KIND_NAMES[kindOf(via)]} · <span className="mono">{shown(via)}</span></>}
+                  {environment.enabled && via && <> · {richText('via {kind} · {address}', { kind: t(KIND_NAMES[kindOf(via)]), address: <span className="mono">{shown(via)}</span> })}</>}
                 </>
               }
               control={
                 <>
                   <button className="ghost" aria-expanded={opened === environment.id} onClick={() => setOpened(opened === environment.id ? null : environment.id)}>
-                    {count === 1 ? '1 address' : `${count} addresses`}
+                    {t('{count, plural, one {# address} other {# addresses}}', { count })}
                   </button>
                   {environment.enabled && report?.canUpdate && desktop.updateEnvironment && (
                     <button
@@ -532,18 +574,18 @@ export function EnvironmentList({ adding: addingFirst = false }: { adding?: bool
                         })
                       }
                     >
-                      Update it
+                      {t('Update it')}
                     </button>
                   )}
-                  {environment.enabled && report?.status === 'newer' && app.update && app.update.state !== 'unsupported' && <button onClick={() => (void desktop.checkForUpdate?.(), openSettings('about'))}>Update this app</button>}
-                  {environment.enabled && app.current !== environment.id && <button onClick={() => change(() => desktop.open(environment.id))}>Open</button>}
-                  <Switch label={`Use ${environment.name}`} checked={environment.enabled} disabled={busy} onChange={(enabled) => change(() => desktop.update(environment.id, { enabled }))} />
+                  {environment.enabled && report?.status === 'newer' && app.update && app.update.state !== 'unsupported' && <button onClick={() => (void desktop.checkForUpdate?.(), openSettings('about'))}>{t('Update this app')}</button>}
+                  {environment.enabled && app.current !== environment.id && <button onClick={() => change(() => desktop.open(environment.id))}>{t('Open')}</button>}
+                  <Switch label={t('Use {name}', { name: environment.name })} checked={environment.enabled} disabled={busy} onChange={(enabled) => change(() => desktop.update(environment.id, { enabled }))} />
                   <details className="set-menu">
-                    <summary className="icon" title="More" aria-label={`More for ${environment.name}`}><Icon name="more" /></summary>
+                    <summary className="icon" title={t('More')} aria-label={t('More for {name}', { name: environment.name })}><Icon name="more" /></summary>
                     <div className="set-menu-items">
-                      <button onClick={(e) => (e.currentTarget.closest('details')!.removeAttribute('open'), setRenaming(environment.id))}>Rename</button>
-                      <button onClick={(e) => (e.currentTarget.closest('details')!.removeAttribute('open'), setOpened(environment.id), setTyping(environment.id))}>Add address…</button>
-                      <button className="danger" onClick={() => change(() => desktop.remove(environment.id))}>Remove</button>
+                      <button onClick={(e) => (e.currentTarget.closest('details')!.removeAttribute('open'), setRenaming(environment.id))}>{t('Rename')}</button>
+                      <button onClick={(e) => (e.currentTarget.closest('details')!.removeAttribute('open'), setOpened(environment.id), setTyping(environment.id))}>{t('Add address…')}</button>
+                      <button className="danger" onClick={() => change(() => desktop.remove(environment.id))}>{t('Remove')}</button>
                     </div>
                   </details>
                 </>
@@ -554,7 +596,7 @@ export function EnvironmentList({ adding: addingFirst = false }: { adding?: bool
             </Row>
           )
         })}
-        {!app.environments.length && !adding && <Row id="remote-environments" title="No remote environments" description="Add one to work with OpenKumi running on another computer on your network." />}
+        {!app.environments.length && !adding && <Row id="remote-environments" title={t('No remote environments')} description={t('Add one to work with OpenKumi running on another computer on your network.')} />}
       </Section>
     </>
   )
@@ -583,7 +625,7 @@ function Addresses({ environment, report, inUse, busy, change, typing, typed }: 
     })
     if (!added) return
     setAddress('')
-    if (!checked) setNote(`Added. Nothing answers there right now: it is sent this computer’s key only once it has shown it is ${environment.name}.`)
+    if (!checked) setNote(t('Added. Nothing answers there right now: it is sent this computer’s key only once it has shown it is {name}.', { name: environment.name }))
   }
   return (
     <div className="set-below set-links set-addresses">
@@ -592,20 +634,20 @@ function Addresses({ environment, report, inUse, busy, change, typing, typed }: 
         const answer = report?.addresses[url]
         return (
           <div key={url} className={url === inUse ? 'set-link-row in-use' : 'set-link-row'}>
-            <span className="faint">{KIND_NAMES[kindOf(url)]}</span>
+            <span className="faint">{t(KIND_NAMES[kindOf(url)])}</span>
             <code>{shown(url)}</code>
-            {url === inUse && <span className="pill good">In use</span>}
-            <span className="faint address-state">{[url !== inUse && answer && ANSWERS[answer], found && 'reported by it'].filter(Boolean).join(' · ')}</span>
-            {!found && environment.addresses.length > 1 && <button className="ghost danger" disabled={busy} onClick={() => change(() => desktop.removeAddress(environment.id, url))}>Remove</button>}
+            {url === inUse && <span className="pill good">{t('In use')}</span>}
+            <span className="faint address-state">{[url !== inUse && answer && ANSWERS[answer], found && t('reported by it')].filter(Boolean).join(' · ')}</span>
+            {!found && environment.addresses.length > 1 && <button className="ghost danger" disabled={busy} onClick={() => change(() => desktop.removeAddress(environment.id, url))}>{t('Remove')}</button>}
           </div>
         )
       })}
       <div className="set-link-row">
-        <input ref={field} className="set-input wide" spellCheck={false} autoCapitalize="off" aria-label={`Another address for ${environment.name}`} value={address} placeholder="https://mac-mini.tail1234.ts.net" onChange={(e) => setAddress(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && address.trim() && void add()} />
-        <button disabled={busy || !address.trim()} onClick={() => void add()}>Add address</button>
+        <input ref={field} className="set-input wide" spellCheck={false} autoCapitalize="off" aria-label={t('Another address for {name}', { name: environment.name })} value={address} placeholder="https://mac-mini.tail1234.ts.net" onChange={(e) => setAddress(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && address.trim() && void add()} />
+        <button disabled={busy || !address.trim()} onClick={() => void add()}>{t('Add address')}</button>
       </div>
       {note && <p className="faint">{note}</p>}
-      <p className="faint">This computer’s key goes to an address only after whatever answers there has shown it is {environment.name}. Plain http works only on the home network; anywhere else, Tailscale included, the address needs https.</p>
+      <p className="faint">{t('This computer’s key goes to an address only after whatever answers there has shown it is {name}. Plain http works only on the home network; anywhere else, Tailscale included, the address needs https.', { name: environment.name })}</p>
     </div>
   )
 }
@@ -618,13 +660,13 @@ export function AddEnvironment({ add, busy }: { add: (input: { address: string; 
   return (
     <>
       <Row
-        title="Address of the other computer"
-        description="On that computer, open Settings, go to Profile & devices, switch on “Let other devices connect” and choose “Pair a device”. It shows its address and a code."
-        control={<input {...plain} autoFocus aria-label="Address of the other computer" value={address} placeholder="192.168.1.20:4317" onChange={(e) => setAddress(e.target.value)} />}
+        title={t('Address of the other computer')}
+        description={t('On that computer, open Settings, go to Profile & devices, switch on “Let other devices connect” and choose “Pair a device”. It shows its address and a code.')}
+        control={<input {...plain} autoFocus aria-label={t('Address of the other computer')} value={address} placeholder="192.168.1.20:4317" onChange={(e) => setAddress(e.target.value)} />}
       />
-      <Row title="Pairing code" description="Works once, for ten minutes. It is checked on both computers and never sent between them." control={<input {...plain} aria-label="Pairing code" value={code} placeholder="ABCD-EFGH-JKMN" onChange={(e) => setCode(e.target.value)} />} />
-      <Row title="Name" description="What to call it here." control={<input {...plain} aria-label="Name" value={name} placeholder="Optional, such as “Mac mini”" onChange={(e) => setName(e.target.value)} />} />
-      <Row title="" control={<button className="primary" disabled={busy || !address.trim() || !code.trim()} onClick={() => add({ address, code, name })}>{busy ? 'Pairing…' : 'Pair and add'}</button>} />
+      <Row title={t('Pairing code')} description={t('Works once, for ten minutes. It is checked on both computers and never sent between them.')} control={<input {...plain} aria-label={t('Pairing code')} value={code} placeholder="ABCD-EFGH-JKMN" onChange={(e) => setCode(e.target.value)} />} />
+      <Row title={t('Name')} description={t('What to call it here.')} control={<input {...plain} aria-label={t('Name')} value={name} placeholder={t('Optional, such as “Mac mini”')} onChange={(e) => setName(e.target.value)} />} />
+      <Row title="" control={<button className="primary" disabled={busy || !address.trim() || !code.trim()} onClick={() => add({ address, code, name })}>{busy ? t('Pairing…') : t('Pair and add')}</button>} />
     </>
   )
 }
@@ -638,7 +680,7 @@ function Qr({ text }: { text: string }) {
   const squares = []
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (code.isDark(y, x)) squares.push(`M${x + 2} ${y + 2}h1v1h-1z`)
   return (
-    <svg className="qr" viewBox={`0 0 ${size + 4} ${size + 4}`} role="img" aria-label="Pairing code as a QR code">
+    <svg className="qr" viewBox={`0 0 ${size + 4} ${size + 4}`} role="img" aria-label={t('Pairing code as a QR code')}>
       <rect width="100%" height="100%" fill="#fff" />
       <path d={squares.join('')} fill="#000" />
     </svg>
@@ -653,29 +695,29 @@ interface AccessInfo {
   computers: PairedComputer[]
 }
 
-const clock = (time: number) => new Date(time).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+const clock = (time: number) => new Date(time).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' })
 
 /** A pairing code with the addresses it is used at, and both as a picture for a phone to scan. Under it, what is to be known about it. */
 function PairingCode({ code, port, addresses, children }: { code: string; port: number; addresses: string[]; children: ReactNode }) {
   return (
     <div className="set-below set-links">
       <div className="set-link-row">
-        <span className="faint">Code</span>
+        <span className="faint">{t('Code')}</span>
         <code className="pair-code">{code}</code>
         <CopyButton text={code} />
       </div>
       {addresses.map((ip) => (
         <div key={ip} className="set-link-row">
-          <span className="faint">Address</span>
+          <span className="faint">{t('Address')}</span>
           <code>{ip}:{port}</code>
           <CopyButton text={`${ip}:${port}`} />
         </div>
       ))}
-      {!addresses.length && <p className="faint">This computer is not connected to a network right now.</p>}
+      {!addresses.length && <p className="faint">{t('This computer is not connected to a network right now.')}</p>}
       {addresses[0] && (
         <div className="pair-qr">
           <Qr text={pairingLink(`${addresses[0]}:${port}`, code)} />
-          <p className="faint">On a phone, open the OpenKumi app and choose “Scan the code”. It carries the address and the code, so there is nothing to type.</p>
+          <p className="faint">{t('On a phone, open the OpenKumi app and choose “Scan the code”. It carries the address and the code, so there is nothing to type.')}</p>
         </div>
       )}
       <p className="faint">{children}</p>
@@ -683,7 +725,7 @@ function PairingCode({ code, port, addresses, children }: { code: string; port: 
   )
 }
 
-const day = (time: number) => new Date(time).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+const day = (time: number) => new Date(time).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' })
 
 // ---- Profile & devices: the person picked at the top, and the computers and phones that use their bots.
 
@@ -726,44 +768,44 @@ function ProfilePage() {
   return (
     <Page>
       {error && <div className="notice error">{error}</div>}
-      <Section title="Profile">
+      <Section title={t('Profile')}>
         <Row
           id="person"
           title={
             renaming && person ? (
-              <Field label={`Name of ${person}`} value={person} onCommit={(to) => void change(() => desktop.people!.rename(person, typedName(to).replace(/-+$/, ''))).then(() => setRenaming(false))} />
+              <Field label={t('Name of {person}', { person })} value={person} onCommit={(to) => void change(() => desktop.people!.rename(person, typedName(to).replace(/-+$/, ''))).then(() => setRenaming(false))} />
             ) : (
               <><Avatar name={showing.name} size={22} />{showing.name}</>
             )
           }
           description={
             here ? (
-              <>{person && <><span className="mono">{person}</span> · </>}bots on this computer · port {about.port}</>
+              <>{person && <><span className="mono">{person}</span> · </>}{t('bots on this computer · port {port}', { port: about.port })}</>
             ) : (
-              <>Bots on {showing.where}, which this app is paired with</>
+              t('Bots on {where}, which this app is paired with', { where: showing.where })
             )
           }
-          status={here && person && !local.startedHere ? 'OpenKumi was started outside this app on this computer, so people are added, renamed and removed there: “openkumi people” in a terminal.' : undefined}
-          control={manage && !renaming && <button disabled={busy} onClick={() => setRenaming(true)}>Rename</button>}
+          status={here && person && !local.startedHere ? t('OpenKumi was started outside this app on this computer, so people are added, renamed and removed there: “openkumi people” in a terminal.') : undefined}
+          control={manage && !renaming && <button disabled={busy} onClick={() => setRenaming(true)}>{t('Rename')}</button>}
         />
         {/* The name channels show this person by; a server from before channels has none. */}
         {hasChannels && (
           <Row
             id="display-name"
-            title="Display name"
-            description={<>Shown to the others here in channels{person && <>. Your folder keeps its name: <span className="mono">people/{person}</span></>}</>}
-            control={<Field label="Display name" value={displayName} placeholder={shownName(person ?? '')} onCommit={(name) => setDisplayName(name)} />}
+            title={t('Display name')}
+            description={person ? richText('Shown to the others here in channels. Your folder keeps its name: {folder}', { folder: <span className="mono">people/{person}</span> }) : t('Shown to the others here in channels')}
+            control={<Field label={t('Display name')} value={displayName} placeholder={shownName(person ?? '')} onCommit={(name) => setDisplayName(name)} />}
           />
         )}
       </Section>
       {loaded && <Devices name={showing.name} />}
       {manage && !first && (
-        <Section title="Remove">
+        <Section title={t('Remove')}>
           <Row
             id="remove-person"
-            title={`Remove ${showing.name} from this computer`}
-            description={`Their server stops, and the computers and phones paired with it lose it. What it held is kept in their folder on this computer. The app goes back to ${shownName(local.first ?? '') || 'the first person'}’s bots.`}
-            control={<button className="danger" disabled={busy} onClick={() => void change(() => desktop.people!.remove(person!))}>Remove</button>}
+            title={t('Remove {name} from this computer', { name: showing.name })}
+            description={t('Their server stops, and the computers and phones paired with it lose it. What it held is kept in their folder on this computer. The app goes back to {name}’s bots.', { name: shownName(local.first ?? '') || t('the first person') })}
+            control={<button className="danger" disabled={busy} onClick={() => void change(() => desktop.people!.remove(person!))}>{t('Remove')}</button>}
           />
         </Section>
       )}
@@ -803,7 +845,7 @@ function Devices({ name }: { name: string }) {
   const toggle = (next: boolean) => lan.set(next)
   const run = (work: () => Promise<unknown>) => (setError(''), void work().catch((e) => setError(e.message)))
   const revoke = (computer: PairedComputer) => {
-    if (!confirm(`Stop letting “${computer.name}” in? It is disconnected at once and has to be paired again to come back.`)) return
+    if (!confirm(t('Stop letting “{name}” in? It is disconnected at once and has to be paired again to come back.', { name: computer.name }))) return
     run(async () => {
       await api('DELETE', `/api/computers/${computer.id}`)
       await load()
@@ -813,36 +855,36 @@ function Devices({ name }: { name: string }) {
   return (
     <>
       {error && <div className="notice error">{error}</div>}
-      <Section title="Devices">
+      <Section title={t('Devices')}>
         <Row
           id="lan"
-          title="Let other devices connect"
-          description={`${name}’s other computers and phone can use these bots once they are paired: on the same network, or from anywhere through an https address you put in front of this computer (Tailscale can give it one). On the local network the connection is not encrypted, so use it only on networks you trust.`}
+          title={t('Let other devices connect')}
+          description={t('{name}’s other computers and phone can use these bots once they are paired: on the same network, or from anywhere through an https address you put in front of this computer (Tailscale can give it one). On the local network the connection is not encrypted, so use it only on networks you trust.', { name })}
           status={
             about.lanForced
-              ? 'OpenKumi was started with --lan, which keeps this on. Start it without that to control it here.'
+              ? t('OpenKumi was started with --lan, which keeps this on. Start it without that to control it here.')
               : !local
-                ? 'Only the app on the computer that runs these bots switches this. This app needs it on to reach them.'
+                ? t('Only the app on the computer that runs these bots switches this. This app needs it on to reach them.')
                 : undefined
           }
           reset={about.lanForced || !local ? undefined : lan.reset && (() => toggle(false))}
-          control={local ? <Switch label="Let other devices connect" checked={on} disabled={about.lanForced} onChange={toggle} /> : <span className="set-fact">{on ? 'On' : 'Off'}</span>}
+          control={local ? <Switch label={t('Let other devices connect')} checked={on} disabled={about.lanForced} onChange={toggle} /> : <span className="set-fact">{on ? t('On') : t('Off')}</span>}
         />
         {on && info && (
           <>
             <Row
               id="pair"
-              title="Pair a device"
+              title={t('Pair a device')}
               description={
                 local
-                  ? `Makes a code that lets one of ${name}’s computers or phones in. On a phone, open OpenKumi and scan the picture. On a computer, open the OpenKumi app, choose “Connect to another computer” under the name at the top of Settings, and enter this computer’s address and the code.`
-                  : 'Devices are paired, and removed, in the app on the computer that runs these bots.'
+                  ? t('Makes a code that lets one of {name}’s computers or phones in. On a phone, open OpenKumi and scan the picture. On a computer, open the OpenKumi app, choose “Connect to another computer” under the name at the top of Settings, and enter this computer’s address and the code.', { name })
+                  : t('Devices are paired, and removed, in the app on the computer that runs these bots.')
               }
-              control={local && <button onClick={() => run(async () => setPairing(await api('POST', '/api/pairing')))}>{pairing ? 'New code' : 'Pair a device'}</button>}
+              control={local && <button onClick={() => run(async () => setPairing(await api('POST', '/api/pairing')))}>{pairing ? t('New code') : t('Pair a device')}</button>}
             >
               {pairing && (
                 <PairingCode code={pairing.code} port={info.port} addresses={info.addresses}>
-                  The code works once, until {clock(pairing.expiresAt)}. Whatever is paired with it sees {name}’s bots, and nobody else’s. This closes by itself when the device has used it. Paired once, it learns this computer’s other addresses on the home network by itself. To reach it from anywhere else, add an https address there.
+                  {t('The code works once, until {time}. Whatever is paired with it sees {name}’s bots, and nobody else’s. This closes by itself when the device has used it. Paired once, it learns this computer’s other addresses on the home network by itself. To reach it from anywhere else, add an https address there.', { time: clock(pairing.expiresAt), name })}
                 </PairingCode>
               )}
             </Row>
@@ -851,11 +893,11 @@ function Devices({ name }: { name: string }) {
                 key={computer.id}
                 id={i === 0 ? 'paired-computers' : undefined}
                 title={<><Icon name="monitor" size={15} />{computer.name}</>}
-                description={`Paired ${day(computer.pairedAt)} · last here ${day(computer.lastSeenAt)}`}
-                control={local && <button className="danger" onClick={() => revoke(computer)}>Remove</button>}
+                description={t('Paired {paired} · last here {seen}', { paired: day(computer.pairedAt), seen: day(computer.lastSeenAt) })}
+                control={local && <button className="danger" onClick={() => revoke(computer)}>{t('Remove')}</button>}
               />
             ))}
-            {!info.computers.length && <Row id="paired-computers" title="No devices are paired" description={`Only the app on this computer can use ${name}’s bots.`} />}
+            {!info.computers.length && <Row id="paired-computers" title={t('No devices are paired')} description={t('Only the app on this computer can use {name}’s bots.', { name })} />}
           </>
         )}
       </Section>
@@ -879,53 +921,53 @@ function Advanced() {
     <Field label={label} type="number" className="set-input number" value={String(bind.value)} onCommit={(v) => bind.set(Number(v))} />
   )
   const deleteChats = () => {
-    if (!confirm(`Delete every conversation of every bot, ${chats} in all, the earlier ones included? Bots, their files and their memory are kept. This cannot be undone.`)) return
+    if (!confirm(t('Delete every conversation of every bot, {count} in all, the earlier ones included? Bots, their files and their memory are kept. This cannot be undone.', { count: chats }))) return
     api('DELETE', '/api/threads').catch((e) => alert(e.message))
   }
   return (
     <Page>
-      <Section title="Limits">
-        <Row id="max-steps" title="Steps per turn" description="How many times a bot may call the model in one turn before it is stopped. Each tool call takes a step." reset={maxSteps.reset} control={number(maxSteps, 'Steps per turn')} />
-        <Row id="max-subagents" title="Subagents at once" description="How many subagents of one conversation may run at the same time." reset={maxSubagents.reset} control={number(maxSubagents, 'Subagents at once')} />
+      <Section title={t('Limits')}>
+        <Row id="max-steps" title={t('Steps per turn')} description={t('How many times a bot may call the model in one turn before it is stopped. Each tool call takes a step.')} reset={maxSteps.reset} control={number(maxSteps, t('Steps per turn'))} />
+        <Row id="max-subagents" title={t('Subagents at once')} description={t('How many subagents of one conversation may run at the same time.')} reset={maxSubagents.reset} control={number(maxSubagents, t('Subagents at once'))} />
         <Row
           id="max-depth"
-          title="Subagent levels"
-          description="Whether subagents may start subagents of their own, and how deep that goes."
+          title={t('Subagent levels')}
+          description={t('Whether subagents may start subagents of their own, and how deep that goes.')}
           reset={maxDepth.reset}
-          control={<Pick label="Subagent levels" value={maxDepth.value} options={[[0, 'No subagents'], [1, 'One level'], [2, 'Two levels'], [3, 'Three levels']]} onChange={maxDepth.set} />}
+          control={<Pick label={t('Subagent levels')} value={maxDepth.value} options={[[0, t('No subagents')], [1, t('One level')], [2, t('Two levels')], [3, t('Three levels')]]} onChange={maxDepth.set} />}
         />
         <Row
           id="instructions-limit"
-          title="Size of a bot’s own instructions"
-          description="How many characters of a bot’s AGENTS.md are loaded into each conversation. Anything beyond is left out, and the bot is told to shorten the file."
+          title={t('Size of a bot’s own instructions')}
+          description={t('How many characters of a bot’s AGENTS.md are loaded into each conversation. Anything beyond is left out, and the bot is told to shorten the file.')}
           reset={limit.reset}
-          control={number(limit, 'Characters of AGENTS.md loaded')}
+          control={number(limit, t('Characters of AGENTS.md loaded'))}
         />
         <Row
           id="history-limit"
-          title="Length of a conversation"
-          description="How long a bot’s conversation may get, in tokens, before its older part is replaced by a summary for the bot. Lower it for a local model with a small context window. Nothing is deleted: you still see every message, and the bot can look them up. Bots on Claude Code, Codex or Grok are not affected, as those programs look after this themselves."
+          title={t('Length of a conversation')}
+          description={t('How long a bot’s conversation may get, in tokens, before its older part is replaced by a summary for the bot. Lower it for a local model with a small context window. Nothing is deleted: you still see every message, and the bot can look them up. Bots on Claude Code, Codex or Grok are not affected, as those programs look after this themselves.')}
           reset={history.reset}
-          control={number(history, 'Tokens of conversation sent to the model')}
+          control={number(history, t('Tokens of conversation sent to the model'))}
         />
       </Section>
-      <Section title="Troubleshooting">
+      <Section title={t('Troubleshooting')}>
         <Row
           id="debug-engines"
-          title="Log what the engines print"
-          description="Write everything those programs print to the output of the OpenKumi server, to work out why a turn went wrong."
+          title={t('Log what the engines print')}
+          description={t('Write everything those programs print to the output of the OpenKumi server, to work out why a turn went wrong.')}
           reset={debug.reset}
-          control={<Switch label="Log what the engines print" checked={debug.value} onChange={debug.set} />}
+          control={<Switch label={t('Log what the engines print')} checked={debug.value} onChange={debug.set} />}
         />
       </Section>
-      <Section title="Data">
+      <Section title={t('Data')}>
         <Row
           id="data-folder"
-          title="Data folder"
-          description={<>Everything OpenKumi keeps is in <code>{home}</code>: bots, conversations and these settings.</>}
-          control={onServer() && <button onClick={() => api('POST', '/api/reveal', {}).catch((e) => alert(e.message))}><Icon name="folder" size={14} /> Open folder</button>}
+          title={t('Data folder')}
+          description={richText('Everything OpenKumi keeps is in {folder}: bots, conversations and these settings.', { folder: <code>{home}</code> })}
+          control={onServer() && <button onClick={() => api('POST', '/api/reveal', {}).catch((e) => alert(e.message))}><Icon name="folder" size={14} /> {t('Open folder')}</button>}
         />
-        <Row id="delete-chats" title="Delete all conversations" description="Removes what was said with every bot, the earlier conversations included. Bots, their files and their memory are kept." control={<button className="danger" disabled={!chats} onClick={deleteChats}>Delete all conversations</button>} />
+        <Row id="delete-chats" title={t('Delete all conversations')} description={t('Removes what was said with every bot, the earlier conversations included. Bots, their files and their memory are kept.')} control={<button className="danger" disabled={!chats} onClick={deleteChats}>{t('Delete all conversations')}</button>} />
       </Section>
     </Page>
   )
@@ -940,17 +982,17 @@ function AboutPage() {
   return (
     <Page>
       <Section title="OpenKumi">
-        {fact('Version', <>{about.version} <span className="alpha-badge">Alpha</span></>, 'version')}
+        {fact(t('Version'), <>{about.version} <span className="alpha-badge">{t('Alpha')}</span></>, 'version')}
         <Row
           id="alpha"
-          title="Alpha"
-          description={ALPHA_NOTE}
-          control={<a className="button" href={ISSUES_URL} target="_blank" rel="noreferrer">Report a problem</a>}
+          title={t('Alpha')}
+          description={t(ALPHA_NOTE)}
+          control={<a className="button" href={ISSUES_URL} target="_blank" rel="noreferrer">{t('Report a problem')}</a>}
         />
-        {fact('Runs with', `Node.js ${about.node.replace(/^v/, '')} on ${about.platform}`)}
-        {fact('Port', <>{about.port} <span className="faint">(set with OPENKUMI_PORT when starting OpenKumi)</span></>)}
-        {fact('Data folder', <code>{home}</code>)}
-        {fact('License', 'MIT')}
+        {fact(t('Runs with'), t('Node.js {version} on {platform}', { version: about.node.replace(/^v/, ''), platform: about.platform }))}
+        {fact(t('Port'), <>{about.port} <span className="faint">{t('(set with OPENKUMI_PORT when starting OpenKumi)')}</span></>)}
+        {fact(t('Data folder'), <code>{home}</code>)}
+        {fact(t('License'), 'MIT')}
       </Section>
       <UpdatesSection />
     </Page>

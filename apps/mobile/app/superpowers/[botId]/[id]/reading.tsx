@@ -7,6 +7,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router'
 import { type ReadingQuestion, aboutReading } from '@openkumi/client/approvals'
 import { useBotId } from '@openkumi/client/bots'
 import { useStore, useSuperpowers } from '@openkumi/client/store'
+import { t } from '@openkumi/client/i18n'
 import { Glyph } from '../../../../src/icons'
 import { Markdown } from '../../../../src/Markdown'
 import { plainly } from '../../../../src/superpowers'
@@ -58,29 +59,29 @@ export default function Reading() {
   return (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.sheet}>
       <View style={styles.head}>
-        <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>{by}’s questions about reading</Text>
+        <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>{t('{by}’s questions about reading', { by })}</Text>
         <Pressable accessibilityRole="button" hitSlop={12} onPress={() => router.back()}>
-          <Text style={{ color: theme.text, fontSize: 16, fontWeight: '600' }}>{settled ? 'Done' : 'Not now'}</Text>
+          <Text style={{ color: theme.text, fontSize: 16, fontWeight: '600' }}>{settled ? t('Done') : t('Not now')}</Text>
         </Pressable>
       </View>
       <Text style={[styles.note, { color: theme.muted }]}>
-        Pick “Always allow this tool” and {by} stops asking for 90 days, which {by} has no way to take back sooner. These are {by}’s words and {by}’s choices.
+        {t('Pick “Always allow this tool” and {by} stops asking for 90 days, which {by} has no way to take back sooner. These are {by}’s words and {by}’s choices.', { by })}
       </Text>
       {error ? (
         <Text accessibilityRole="alert" style={[styles.note, { color: theme.err }]}>{error}</Text>
       ) : !now ? (
         <View style={styles.line}>
           <ActivityIndicator size="small" color={theme.muted} />
-          <Text style={[styles.note, { color: theme.muted }]}>Asking {by}…</Text>
+          <Text style={[styles.note, { color: theme.muted }]}>{t('Asking {by}…', { by })}</Text>
         </View>
       ) : !question ? (
         <View style={styles.line}>
           <Glyph name="check" size={17} color={theme.ok} weight={2.4} />
-          <Text style={[styles.note, { flex: 1, color: theme.text }]}>{by} has nothing more to ask about reading.</Text>
+          <Text style={[styles.note, { flex: 1, color: theme.text }]}>{t('{by} has nothing more to ask about reading.', { by })}</Text>
         </View>
       ) : (
-        <View accessibilityLabel={`${by} asks: ${question.title}`} style={[styles.card, { backgroundColor: theme.runTint, borderColor: theme.border }]}>
-          <Text style={[styles.eyebrow, { color: theme.runText }]} numberOfLines={1}>{by} asks · {power.name}</Text>
+        <View accessibilityLabel={t('{by} asks: {question}', { by, question: question.title })} style={[styles.card, { backgroundColor: theme.runTint, borderColor: theme.border }]}>
+          <Text style={[styles.eyebrow, { color: theme.runText }]} numberOfLines={1}>{t('{by} asks · {power}', { by, power: power.name })}</Text>
           <Text style={{ color: theme.text, fontSize: 16, lineHeight: 22, fontWeight: '600' }}>{question.title}</Text>
           {!!question.message && (
             <View style={[styles.says, { backgroundColor: theme.raised, borderColor: theme.border }]}>

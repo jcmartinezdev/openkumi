@@ -4,6 +4,7 @@
 import { useSyncExternalStore } from 'react'
 import { Appearance } from 'react-native'
 import * as SecureStore from 'expo-secure-store'
+import { t } from '@openkumi/client/i18n'
 
 export interface Prefs {
   theme: 'system' | 'light' | 'dark'
@@ -13,8 +14,8 @@ export interface Prefs {
 }
 
 export const PREF_DEFAULTS: Prefs = { theme: 'system', textSize: 'default', hiddenOpen: false }
-export const THEME_LABEL: Record<Prefs['theme'], string> = { system: 'System', light: 'Light', dark: 'Dark' }
-export const TEXT_SIZE_LABEL: Record<Prefs['textSize'], string> = { small: 'Small', default: 'Default', large: 'Large' }
+export const THEME_LABEL: Record<Prefs['theme'], string> = { system: t('System'), light: t('Light'), dark: t('Dark') }
+export const TEXT_SIZE_LABEL: Record<Prefs['textSize'], string> = { small: t('Small'), default: t('Default'), large: t('Large') }
 /** How much bigger than usual messages are written at each size. */
 const TEXT_SCALE: Record<Prefs['textSize'], number> = { small: 0.9, default: 1, large: 1.15 }
 

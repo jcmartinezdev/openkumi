@@ -4,11 +4,12 @@
 // the chat on screen. The phone shows it most, back in front after its owner was at the computer:
 // until the chat on screen has caught up, what was said there is not in it yet.
 import { useEffect, useState } from 'react'
+import { t } from '@openkumi/shared/i18n'
 import { useStore } from './store'
 
 export type Sync = 'connecting' | 'reconnecting' | 'syncing'
 
-export const SYNC_WORDS: Record<Sync, string> = { connecting: 'Connecting…', reconnecting: 'Reconnecting…', syncing: 'Syncing…' }
+export const SYNC_WORDS: Record<Sync, string> = { connecting: t('Connecting…'), reconnecting: t('Reconnecting…'), syncing: t('Syncing…') }
 
 /** Catching up that is over sooner than this is not shown: nearby it takes no time worth a word. Until then, what was up stays. */
 export const SHOW_AFTER = 400

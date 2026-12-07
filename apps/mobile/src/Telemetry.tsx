@@ -8,6 +8,7 @@ import { TELEMETRY_NEVER, TELEMETRY_SENT } from '@openkumi/shared/telemetry'
 import { useStore } from '@openkumi/client/store'
 import { Glyph } from './icons'
 import { useTheme } from './theme'
+import { t } from '@openkumi/client/i18n'
 
 /** What is sent and what never is, one under the other. */
 export function TelemetryLists() {
@@ -23,8 +24,8 @@ export function TelemetryLists() {
   )
   return (
     <View style={styles.lists}>
-      {list('Sent', TELEMETRY_SENT, true)}
-      {list('Never sent', TELEMETRY_NEVER, false)}
+      {list(t('Sent'), TELEMETRY_SENT, true)}
+      {list(t('Never sent'), TELEMETRY_NEVER, false)}
     </View>
   )
 }

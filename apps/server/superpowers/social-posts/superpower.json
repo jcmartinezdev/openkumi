@@ -7,5 +7,15 @@
     "Write posts and threads that fit each platform's limits and habits",
     "Turn an article, a launch or a talk into a week of posts",
     "Keep a calendar of posts, and put them in Typefully when it is active"
-  ]
+  ],
+  "translations": {
+    "es": {
+      "tagline": "Publicaciones e hilos para X, LinkedIn, Bluesky, Threads, Instagram y Mastodon.",
+      "can": [
+        "Escribir publicaciones e hilos que se ajusten a los límites y costumbres de cada plataforma",
+        "Convertir un artículo, un lanzamiento o una charla en una semana de publicaciones",
+        "Llevar un calendario de publicaciones, y pasarlas a Typefully cuando esté activo"
+      ]
+    }
+  }
 }

@@ -8,6 +8,16 @@
     "Find an issue's root cause, with Sentry's Seer on plans that have it",
     "Resolve, assign or comment on an issue, or change alerts, only after you approve it"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Investiga errores y lentitud en tus apps, y clasifica incidencias.",
+      "can": [
+        "Buscar incidencias, errores, trazas, logs y grabaciones de sesión, y leer stack traces",
+        "Encontrar la causa raíz de una incidencia, con Seer de Sentry en los planes que lo incluyen",
+        "Resolver, asignar o comentar una incidencia, o cambiar alertas, solo si lo apruebas"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://mcp.sentry.dev/mcp"
   },

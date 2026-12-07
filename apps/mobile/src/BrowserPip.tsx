@@ -8,6 +8,7 @@ import { useIsFocused } from 'expo-router'
 import type { BrowserState } from '@openkumi/shared'
 import { driverOf, sessionName, windowOf } from '@openkumi/client/browser'
 import { useStore } from '@openkumi/client/store'
+import { t } from '@openkumi/client/i18n'
 import { Glyph } from './icons'
 import { fit, useLivePage } from './LivePage'
 import { useTheme } from './theme'
@@ -59,7 +60,7 @@ export function BrowserPip({ botId, open, top }: { botId: string; open: (threadI
       <Pressable
         style={[styles.card, { backgroundColor: theme.raised, borderColor: asking ? theme.run : theme.border }]}
         accessibilityRole="button"
-        accessibilityLabel={asking ? `${bot.name} needs you: ${win.request}. Take control` : `${bot.name}’s browser, ${name}`}
+        accessibilityLabel={asking ? t('{name} needs you: {request}. Take control', { name: bot.name, request: win.request }) : t('{name}’s browser, {session}', { name: bot.name, session: name })}
         onPress={() => open(threadId, asking)}
       >
         <View style={[styles.picture, { backgroundColor: theme.side }]}>
@@ -70,12 +71,12 @@ export function BrowserPip({ botId, open, top }: { botId: string; open: (threadI
           )}
         </View>
         <Text style={[styles.label, { color: asking ? theme.text : theme.muted, fontWeight: asking ? '600' : '400' }]} numberOfLines={1}>
-          {asking ? `${bot.name} needs you` : name}
+          {asking ? t('{name} needs you', { name: bot.name }) : name}
         </Text>
       </Pressable>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Close the floating browser"
+        accessibilityLabel={t('Close the floating browser')}
         hitSlop={10}
         style={[styles.close, { backgroundColor: theme.raised }]}
         onPress={() => (dismissed.add(threadId), setThreadId(null))}

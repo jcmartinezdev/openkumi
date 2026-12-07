@@ -3,6 +3,7 @@
 import { type CSSProperties, useState } from 'react'
 import type { Look } from '@openkumi/shared'
 import { BODY_COLORS, CLOTHES_COLORS, CREATURES, EXTRAS, HATS, SIGN_EMOJIS, surprise } from '@openkumi/client/mascot'
+import { t } from '@openkumi/client/i18n'
 import { Icon } from './Icon'
 import { Mascot } from './Mascot'
 
@@ -42,7 +43,7 @@ export function LookEditor({ look, emoji, change, pick }: LookEditorProps) {
         {(Object.entries(names) as [Look[K], string][]).map(([value, name]) => (
           <button key={value} className="look-opt" aria-pressed={look[key] === value} onClick={() => change({ look: { [key]: value } })}>
             <Mascot look={{ ...look, [key]: value }} emoji={emoji} crop="head" />
-            {name}
+            {t(name)}
           </button>
         ))}
       </div>
@@ -53,7 +54,7 @@ export function LookEditor({ look, emoji, change, pick }: LookEditorProps) {
       <h4>{title}</h4>
       <div className="look-swatches" role="group" aria-label={title}>
         {(Object.entries(names) as [Look[K], { name: string; hex: string }][]).map(([value, { name, hex }]) => (
-          <button key={value} className="look-swatch" style={{ '--swatch': hex } as CSSProperties} title={name} aria-label={name} aria-pressed={look[key] === value} onClick={() => change({ look: { [key]: value } })} />
+          <button key={value} className="look-swatch" style={{ '--swatch': hex } as CSSProperties} title={t(name)} aria-label={t(name)} aria-pressed={look[key] === value} onClick={() => change({ look: { [key]: value } })} />
         ))}
       </div>
     </div>
@@ -64,16 +65,16 @@ export function LookEditor({ look, emoji, change, pick }: LookEditorProps) {
       <div className="actions">
         <button onClick={choose} disabled={picking}>
           {picking ? <span className="spinner" /> : <Icon name="sparkles" size={14} />}
-          {picking ? 'Choosing…' : 'Pick for me'}
+          {picking ? t('Choosing…') : t('Pick for me')}
         </button>
-        <button onClick={() => change(surprise())} disabled={picking}><Icon name="dice" size={14} /> Surprise me</button>
+        <button onClick={() => change(surprise())} disabled={picking}><Icon name="dice" size={14} /> {t('Surprise me')}</button>
       </div>
       {error && <div className="notice error">{error}</div>}
       <div>
-        <h4>Sign</h4>
-        <div className="look-emojis" role="group" aria-label="Emoji on the sign">
+        <h4>{t('Sign')}</h4>
+        <div className="look-emojis" role="group" aria-label={t('Emoji on the sign')}>
           <input
-            aria-label="Emoji on the sign"
+            aria-label={t('Emoji on the sign')}
             value={typed ?? emoji}
             maxLength={8}
             // Selected, so that an emoji typed or picked replaces the one there.
@@ -86,11 +87,11 @@ export function LookEditor({ look, emoji, change, pick }: LookEditorProps) {
           ))}
         </div>
       </div>
-      {parts('Creature', 'creature', CREATURES)}
-      {colors('Colour', 'color', BODY_COLORS)}
-      {parts('Hat', 'hat', HATS)}
-      {parts('Extra', 'extra', EXTRAS)}
-      {colors('Clothes colour', 'clothes', CLOTHES_COLORS)}
+      {parts(t('Creature'), 'creature', CREATURES)}
+      {colors(t('Colour'), 'color', BODY_COLORS)}
+      {parts(t('Hat'), 'hat', HATS)}
+      {parts(t('Extra'), 'extra', EXTRAS)}
+      {colors(t('Clothes colour'), 'clothes', CLOTHES_COLORS)}
     </div>
   )
 }

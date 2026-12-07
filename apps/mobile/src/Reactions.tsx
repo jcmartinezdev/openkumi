@@ -6,6 +6,7 @@ import { type ReactNode, createContext, useContext, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import * as Haptics from 'expo-haptics'
 import { QUICK_REACTIONS, useReaction } from '@openkumi/client/reactions'
+import { t } from '@openkumi/client/i18n'
 import type { Theme } from './theme'
 
 /** The conversation shown, and whether its owner can react in it (an earlier conversation, or an older server, only shows what stands). */
@@ -14,7 +15,7 @@ export const Reacting = createContext<{ threadId: string; can: boolean }>({ thre
 /** What the bot put on a message of its owner's, on the corner of the bubble it is placed in. */
 export function BotReaction({ emoji, name, theme }: { emoji: string; name: string; theme: Theme }) {
   return (
-    <View accessible accessibilityLabel={`${name} reacted with ${emoji}`} pointerEvents="none" style={[styles.badge, { backgroundColor: theme.raised, borderColor: theme.border }]}>
+    <View accessible accessibilityLabel={t('{name} reacted with {emoji}', { name, emoji })} pointerEvents="none" style={[styles.badge, { backgroundColor: theme.raised, borderColor: theme.border }]}>
       <Text style={styles.badgeEmoji}>{emoji}</Text>
     </View>
   )
@@ -40,8 +41,8 @@ export function ReplyFoot({ id, reaction, theme, children, after }: { id: number
         {!!emoji && (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Your reaction: ${emoji}`}
-            accessibilityHint={can ? 'Takes it off' : undefined}
+            accessibilityLabel={t('Your reaction: {emoji}', { emoji })}
+            accessibilityHint={can ? t('Takes it off') : undefined}
             disabled={!can}
             hitSlop={6}
             onPress={() => pick(emoji)}
@@ -52,8 +53,8 @@ export function ReplyFoot({ id, reaction, theme, children, after }: { id: number
         )}
         {children}
         {can && (
-          <Pressable accessibilityRole="button" accessibilityLabel="React" accessibilityState={{ expanded: picking }} hitSlop={10} style={styles.react} onPress={() => setPicking(!picking)}>
-            <Text style={{ color: picking ? theme.text : theme.faint, fontSize: 13 }}>React</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('React')} accessibilityState={{ expanded: picking }} hitSlop={10} style={styles.react} onPress={() => setPicking(!picking)}>
+            <Text style={{ color: picking ? theme.text : theme.faint, fontSize: 13 }}>{t('React')}</Text>
           </Pressable>
         )}
         {after}

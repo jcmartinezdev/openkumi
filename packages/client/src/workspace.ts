@@ -2,6 +2,7 @@
 // working files under files/, with the recorded changes to all but the working files.
 // What is fetched from the server for it is in the store (useFiles, useChanges).
 import type { FileEntry, HistoryEntry } from '@openkumi/shared'
+import { locale, t } from '@openkumi/shared/i18n'
 
 /** The file the bot keeps its own instructions in. */
 export const INSTRUCTIONS = 'AGENTS.md'
@@ -22,12 +23,12 @@ const extOf = (path: string) => {
 
 /** Kinds of file that are no text to read: shown with a card (what kind of file, how big) instead. */
 const OTHER: Record<string, string> = {
-  docx: 'Word document', doc: 'Word document', odt: 'Text document', pages: 'Pages document',
-  xlsx: 'Excel spreadsheet', xls: 'Excel spreadsheet', ods: 'Spreadsheet', numbers: 'Numbers spreadsheet',
-  pptx: 'PowerPoint presentation', ppt: 'PowerPoint presentation', odp: 'Presentation', key: 'Keynote presentation',
-  zip: 'ZIP archive', gz: 'Compressed file', tgz: 'Compressed file', '7z': 'Compressed file', rar: 'Compressed file',
-  heic: 'HEIC photo', heif: 'HEIF photo', tif: 'TIFF picture', tiff: 'TIFF picture', bmp: 'BMP picture', epub: 'EPUB book',
-  dmg: 'Disk image', exe: 'Windows program', app: 'Mac app', pkg: 'Installer', ttf: 'Font', otf: 'Font', woff: 'Font', woff2: 'Font',
+  docx: t('Word document'), doc: t('Word document'), odt: t('Text document'), pages: t('Pages document'),
+  xlsx: t('Excel spreadsheet'), xls: t('Excel spreadsheet'), ods: t('Spreadsheet'), numbers: t('Numbers spreadsheet'),
+  pptx: t('PowerPoint presentation'), ppt: t('PowerPoint presentation'), odp: t('Presentation'), key: t('Keynote presentation'),
+  zip: t('ZIP archive'), gz: t('Compressed file'), tgz: t('Compressed file'), '7z': t('Compressed file'), rar: t('Compressed file'),
+  heic: t('HEIC photo'), heif: t('HEIF photo'), tif: t('TIFF picture'), tiff: t('TIFF picture'), bmp: t('BMP picture'), epub: t('EPUB book'),
+  dmg: t('Disk image'), exe: t('Windows program'), app: t('Mac app'), pkg: t('Installer'), ttf: t('Font'), otf: t('Font'), woff: t('Font'), woff2: t('Font'),
 }
 
 export function kindOfFile(path: string): FileKind {
@@ -44,7 +45,7 @@ export function kindOfFile(path: string): FileKind {
 }
 
 /** A file's kind in words, for the card of one that cannot be shown: "Excel spreadsheet", "ZIP archive", "XYZ file". */
-export const kindInWords = (path: string) => OTHER[extOf(path)] ?? (extOf(path) ? `${extOf(path).toUpperCase()} file` : 'File')
+export const kindInWords = (path: string) => OTHER[extOf(path)] ?? (extOf(path) ? t('{ext} file', { ext: extOf(path).toUpperCase() }) : t('File'))
 
 /** The short tag on a file's card: "XLSX", "PDF". */
 export const tagOf = (path: string) => extOf(path).toUpperCase().slice(0, 5)
@@ -126,8 +127,6 @@ export const isNumberColumn = (rows: string[][], column: number) => {
 export const nameOf = (path: string) => path.split('/').pop() || path
 export const folderOf = (path: string) => path.split('/').slice(0, -1).join('/')
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
-
 export interface Summary {
   /** Files in memory/. */
   notes: number
@@ -151,17 +150,19 @@ export function summarize(entries: FileEntry[]): Summary {
 }
 
 /** The workspace in a few words: "6 notes in memory · 31 working files". */
-export const notesAndFiles = (s: Summary) => `${plural(s.notes, 'note')} in memory · ${plural(s.working, 'working file')}`
+export const notesAndFiles = (s: Summary) =>
+  t('{notes, plural, one {{notes} note} other {{notes} notes}} in memory · {files, plural, one {{files} working file} other {{files} working files}}', { notes: s.notes, files: s.working })
 
 /** Shorter, for a row on the phone: "Instructions, 6 notes, 31 working files". */
-export const inShort = (s: Summary) => `Instructions, ${plural(s.notes, 'note')}, ${plural(s.working, 'working file')}`
+export const inShort = (s: Summary) =>
+  t('Instructions, {notes, plural, one {{notes} note} other {{notes} notes}}, {files, plural, one {{files} working file} other {{files} working files}}', { notes: s.notes, files: s.working })
 
 /** What a top folder or file of the workspace is for, in a word or two, next to its name. */
 export function hintOf(path: string, s: Summary): string {
-  if (path === INSTRUCTIONS) return 'Its instructions'
-  if (path === 'memory') return plural(s.notes, 'note')
-  if (path === 'files') return plural(s.working, 'working file')
-  if (path === 'files/inbox') return `${s.inbox} from you`
+  if (path === INSTRUCTIONS) return t('Its instructions')
+  if (path === 'memory') return t('{count, plural, one {{count} note} other {{count} notes}}', { count: s.notes })
+  if (path === 'files') return t('{count, plural, one {{count} working file} other {{count} working files}}', { count: s.working })
+  if (path === 'files/inbox') return t('{count} from you', { count: s.inbox })
   return ''
 }
 
@@ -189,18 +190,20 @@ const pad = (n: number) => String(n).padStart(2, '0')
 export const clockOf = (time: number) => `${pad(new Date(time).getHours())}:${pad(new Date(time).getMinutes())}`
 
 const dayOf = (time: number) => new Date(time).setHours(0, 0, 0, 0)
+const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+/** A date in a few words: "3 Nov", or "3 Nov 2025" in another year than `now`'s. */
+const dateOf = (d: Date, now: number) => `${d.getDate()} ${d.toLocaleString(locale('en-GB'), { month: 'short' })}${d.getFullYear() === new Date(now).getFullYear() ? '' : ` ${d.getFullYear()}`}`
 
 /** How long ago, in words: "just now", "2 hours ago", "yesterday", "on 3 Nov". */
 export function since(time: number, now = Date.now()): string {
   const minutes = Math.floor((now - time) / 60_000)
-  if (minutes < 1) return 'just now'
-  if (minutes < 60) return `${plural(minutes, 'minute')} ago`
+  if (minutes < 1) return t('just now')
+  if (minutes < 60) return t('{count, plural, one {# minute ago} other {# minutes ago}}', { count: minutes })
   const days = Math.round((dayOf(now) - dayOf(time)) / 86_400_000)
-  if (days < 1) return `${plural(Math.floor(minutes / 60), 'hour')} ago`
-  if (days === 1) return 'yesterday'
-  if (days < 7) return `${days} days ago`
-  const d = new Date(time)
-  return `on ${d.getDate()} ${d.toLocaleString('en-GB', { month: 'short' })}${d.getFullYear() === new Date(now).getFullYear() ? '' : ` ${d.getFullYear()}`}`
+  if (days < 1) return t('{count, plural, one {# hour ago} other {# hours ago}}', { count: Math.floor(minutes / 60) })
+  if (days === 1) return t('yesterday')
+  if (days < 7) return t('{count} days ago', { count: days })
+  return t('on {date}', { date: dateOf(new Date(time), now) })
 }
 
 /** Changes under the day they were made: "Today", "Yesterday", "Thu 13 Nov". Newest first, as given. */
@@ -210,9 +213,9 @@ export function byDay(changes: HistoryEntry[], now = Date.now()): { day: string;
     const days = Math.round((dayOf(now) - dayOf(change.time)) / 86_400_000)
     const d = new Date(change.time)
     const day =
-      days === 0 ? 'Today'
-      : days === 1 ? 'Yesterday'
-      : `${d.toLocaleString('en-GB', { weekday: 'short' })} ${d.getDate()} ${d.toLocaleString('en-GB', { month: 'short' })}${d.getFullYear() === new Date(now).getFullYear() ? '' : ` ${d.getFullYear()}`}`
+      days === 0 ? t('Today')
+      : days === 1 ? t('Yesterday')
+      : upper(`${d.toLocaleString(locale('en-GB'), { weekday: 'short' })} ${dateOf(d, now)}`)
     if (groups.at(-1)?.day === day) groups.at(-1)!.changes.push(change)
     else groups.push({ day, changes: [change] })
   }
@@ -220,7 +223,7 @@ export function byDay(changes: HistoryEntry[], now = Date.now()): { day: string;
 }
 
 /** Who made a change, as it is shown: the bot's name, "You" or "OpenKumi". */
-export const authorOf = (change: HistoryEntry, botName: string) => (change.author === 'bot' ? botName : change.author === 'you' ? 'You' : 'OpenKumi')
+export const authorOf = (change: HistoryEntry, botName: string) => (change.author === 'bot' ? botName : change.author === 'you' ? t('You') : 'OpenKumi')
 
 export interface DiffLine {
   kind: 'add' | 'del' | 'same' | 'gap'

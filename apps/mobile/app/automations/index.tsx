@@ -14,6 +14,7 @@ import { FaceHead } from '../../src/Mascot'
 import { useSession } from '../../src/session'
 import { Avatar, Note, Row, Section, SettingsPage } from '../../src/SettingsUi'
 import { useTheme } from '../../src/theme'
+import { t } from '@openkumi/client/i18n'
 
 export default function Automations() {
   const router = useRouter()
@@ -32,15 +33,15 @@ export default function Automations() {
   const attention = automations.filter(needsLook).sort(bySoonest)
 
   return (
-    <SettingsPage title="Automations" subtitle={ofBot?.name ?? server?.name} buttons={1}>
+    <SettingsPage title={t('Automations')} subtitle={ofBot?.name ?? server?.name} buttons={1}>
       <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button icon="plus" accessibilityLabel="New automation" disabled={!all.length} onPress={() => router.push({ pathname: '/automations/[id]', params: { id: 'new', ...(only ? { botId: only } : {}) } })} />
+        <Stack.Toolbar.Button icon="plus" accessibilityLabel={t('New automation')} disabled={!all.length} onPress={() => router.push({ pathname: '/automations/[id]', params: { id: 'new', ...(only ? { botId: only } : {}) } })} />
       </Stack.Toolbar>
 
       {automations.length > 0 && <Note>{overview(automations).join(' · ')}</Note>}
 
       {attention.length > 0 && (
-        <Section title="Needs a look" inset={60}>
+        <Section title={t('Needs a look')} inset={60}>
           {attention.map((automation) => <AutomationRow key={automation.id} automation={automation} attention />)}
         </Section>
       )}
@@ -62,14 +63,14 @@ export default function Automations() {
 
       {!automations.length && (
         <Section>
-          <Row label="No automations yet" detail="Tap + to make one, or ask a bot, for example “every weekday at 8, send me a short news brief” or “tell me when this page changes”." />
+          <Row label={t('No automations yet')} detail={t('Tap + to make one, or ask a bot, for example “every weekday at 8, send me a short news brief” or “tell me when this page changes”.')} />
         </Section>
       )}
 
-      {!!zone && zone !== localZone() && <Note>Times of day are kept in {zone}, the time zone of the computer running OpenKumi.</Note>}
+      {!!zone && zone !== localZone() && <Note>{t('Times of day are kept in {zone}, the time zone of the computer running OpenKumi.', { zone })}</Note>}
       <Note>
-        An automation gives a bot a prompt without you asking: at set times, or when something it watches changes. Each run happens in the background, beneath the bot’s conversation, and the bot tells you what came of it. Bots make automations too, only for themselves, and change only the ones they made
-        {main ? `. ${main.emoji} ${main.name}, the first bot, is the main assistant: it can make, change and delete automations for every bot.` : '.'}
+        {t('An automation gives a bot a prompt without you asking: at set times, or when something it watches changes. Each run happens in the background, beneath the bot’s conversation, and the bot tells you what came of it. Bots make automations too, only for themselves, and change only the ones they made.')}
+        {main ? ` ${t('{emoji} {name}, the first bot, is the main assistant: it can make, change and delete automations for every bot.', { emoji: main.emoji, name: main.name })}` : ''}
       </Note>
     </SettingsPage>
   )
@@ -92,8 +93,8 @@ function AutomationRow({ automation, attention = false }: { automation: Automati
   const when = [
     attention && (bot?.name ?? automation.botId),
     triggerLabel(automation.trigger, zone),
-    automation.runsOn && `on ${runsOnLabel(automation.runsOn, lists, providers)}`,
-    !attention && automation.onlyNews && 'only when there’s news',
+    automation.runsOn && t('on {model}', { model: runsOnLabel(automation.runsOn, lists, providers) }),
+    !attention && automation.onlyNews && t('only when there’s news'),
   ].filter(Boolean).join(' · ')
   return (
     <Row
@@ -102,16 +103,16 @@ function AutomationRow({ automation, attention = false }: { automation: Automati
       detail={
         <>
           {line(when, theme.faint)}
-          {attention ? line(wrong ?? '', theme.err) : line(automation.lastStatus === 'running' ? 'Running now' : standing(automation), wrong ? theme.err : automation.lastStatus === 'running' ? theme.run : theme.faint)}
+          {attention ? line(wrong ?? '', theme.err) : line(automation.lastStatus === 'running' ? t('Running now') : standing(automation), wrong ? theme.err : automation.lastStatus === 'running' ? theme.run : theme.faint)}
         </>
       }
       onPress={() => router.push({ pathname: '/automations/[id]', params: { id: automation.id } })}
     >
       <Switch
-        accessibilityLabel={`${automation.title} is on`}
+        accessibilityLabel={t('{title} is on', { title: automation.title })}
         value={automation.enabled}
         trackColor={{ true: theme.ok }}
-        onValueChange={(enabled) => api('PATCH', `/api/automations/${automation.id}`, { enabled }).catch((e) => Alert.alert('Not saved', (e as Error).message))}
+        onValueChange={(enabled) => api('PATCH', `/api/automations/${automation.id}`, { enabled }).catch((e) => Alert.alert(t('Not saved'), (e as Error).message))}
       />
     </Row>
   )

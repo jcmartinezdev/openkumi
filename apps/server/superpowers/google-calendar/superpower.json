@@ -8,6 +8,16 @@
     "Add events, with alerts and the people you invite",
     "Move, change or delete events and answer invitations, as far as you allow it"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Mira lo que viene en tus calendarios de Google, añade eventos y muévelos.",
+      "can": [
+        "Ver tus eventos en los calendarios que elijas, o solo tus horas ocupadas",
+        "Añadir eventos, con alertas y las personas que invites",
+        "Mover, cambiar o eliminar eventos y responder invitaciones, hasta donde lo permitas"
+      ]
+    }
+  },
   "builtin": {
     "kind": "calendar",
     "google": "https://calendarmcp.googleapis.com/mcp/v1",

@@ -8,6 +8,7 @@ import type { Bot, ProactiveThing } from '@openkumi/shared'
 import { useBotId } from '@openkumi/client/bots'
 import { useStore } from '@openkumi/client/store'
 import { THINGS, aboutThings, thingGroups, thingLine, useProactive } from '@openkumi/client/proactive'
+import { t } from '@openkumi/client/i18n'
 import { Glyph } from '../../../../src/icons'
 import { Note, Row, Section, SettingsPage } from '../../../../src/SettingsUi'
 import { askToStop, thingIcon } from '../../../../src/things'
@@ -25,7 +26,7 @@ export default function Things() {
       {!!error && <Note tone="error">{error}</Note>}
       {!data || !data.things.length ? (
         <Section footer={aboutThings(bot.name)}>
-          <Row label={data ? 'Nothing yet' : 'Loading…'} />
+          <Row label={data ? t('Nothing yet') : t('Loading…')} />
         </Section>
       ) : (
         groups.map((group, i) => (
@@ -61,10 +62,10 @@ function ThingRow({ bot, thing }: { bot: Bot; thing: ProactiveThing }) {
         </>
       }
       trailing={<Glyph name="info" size={21} color={theme.faint} weight={1.7} />}
-      accessibilityHint="Shows all there is to know about it, and a way to stop following it"
+      accessibilityHint={t('Shows all there is to know about it, and a way to stop following it')}
       onPress={() => router.push({ pathname: '/settings/things/[botId]/[id]', params: { botId: bot.id, id: thing.id } })}
       onLongPress={() =>
-        ActionSheetIOS.showActionSheetWithOptions({ title: thing.title, options: ['Stop following', 'Cancel'], destructiveButtonIndex: 0, cancelButtonIndex: 1 }, (choice) => {
+        ActionSheetIOS.showActionSheetWithOptions({ title: thing.title, options: [t('Stop following'), t('Cancel')], destructiveButtonIndex: 0, cancelButtonIndex: 1 }, (choice) => {
           if (choice === 0) askToStop(bot, thing)
         })
       }

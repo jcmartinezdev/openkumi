@@ -8,6 +8,16 @@
     "Make short videos from a description or a picture",
     "Start a video or another costly run, only after you approve it"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Crea imágenes y videos cortos a partir de una descripción, con tus créditos de Runway.",
+      "can": [
+        "Crear imágenes a partir de una descripción, o de una foto o una página de producto que le des",
+        "Crear videos cortos a partir de una descripción o una foto",
+        "Empezar un video u otra generación cara, solo si lo apruebas"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://mcp.runwayml.com/mcp"
   },

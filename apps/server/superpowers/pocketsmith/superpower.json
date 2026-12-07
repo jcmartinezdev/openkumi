@@ -8,6 +8,16 @@
     "Compare spending, find recurring costs and forecast your cash flow and net worth",
     "Only read: it cannot change or delete anything in PocketSmith"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Pregunta por tu dinero: gastos, presupuestos, patrimonio y lo que viene.",
+      "can": [
+        "Leer tus cuentas, movimientos, categorías y presupuestos",
+        "Comparar gastos, encontrar pagos recurrentes y prever tu flujo de caja y tu patrimonio",
+        "Solo lectura: no puede cambiar ni eliminar nada en PocketSmith"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://mcp-readonly.pocketsmith.com/mcp"
   },

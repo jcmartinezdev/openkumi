@@ -4,6 +4,7 @@
 // setting is saved the moment it is changed; there are no Save buttons.
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 import type { Settings } from '@openkumi/shared'
+import { t } from '@openkumi/client/i18n'
 import { desktopState } from './desktop'
 import { Icon } from './Icon'
 import { PREF_DEFAULTS, type Prefs, setPrefs, usePrefs } from './prefs'
@@ -48,8 +49,8 @@ function OnThisPage({ sections, scroller }: { sections: [string, string][]; scro
     if (el && section) el.scrollTo({ top: el.scrollTop + section.getBoundingClientRect().top - el.getBoundingClientRect().top - 20, behavior: 'smooth' })
   }
   return (
-    <nav className="set-rail" aria-label="On this page">
-      <h3>On this page</h3>
+    <nav className="set-rail" aria-label={t('On this page')}>
+      <h3>{t('On this page')}</h3>
       {sections.map(([id, title]) => (
         <button key={id} className={id === current ? 'on' : ''} aria-current={id === current ? 'location' : undefined} onClick={() => go(id)}>{title}</button>
       ))}
@@ -135,7 +136,7 @@ export function Row({ id, title, description, status, reset, control, children }
           <h3>
             {title}
             {reset && (
-              <button className="icon set-reset" title="Reset to default" aria-label="Reset to default" onClick={reset}>
+              <button className="icon set-reset" title={t('Reset to default')} aria-label={t('Reset to default')} onClick={reset}>
                 <Icon name="undo" size={12} />
               </button>
             )}
@@ -241,7 +242,7 @@ export function usePref<K extends keyof Prefs>(key: K): Bind<Prefs[K]> {
   return { value, set, reset: value === PREF_DEFAULTS[key] ? undefined : () => set(PREF_DEFAULTS[key]) }
 }
 
-export function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) {
+export function CopyButton({ text, label = t('Copy') }: { text: string; label?: string }) {
   const [copied, setCopied] = useState(false)
   const copy = async () => {
     try {
@@ -250,7 +251,7 @@ export function CopyButton({ text, label = 'Copy' }: { text: string; label?: str
       setTimeout(() => setCopied(false), 1500)
     } catch {}
   }
-  return <button onClick={copy}>{copied ? <><Icon name="check" size={14} /> Copied</> : <><Icon name="copy" size={14} /> {label}</>}</button>
+  return <button onClick={copy}>{copied ? <><Icon name="check" size={14} /> {t('Copied')}</> : <><Icon name="copy" size={14} /> {label}</>}</button>
 }
 
 /** True when the environment being shown is on this computer, where sign-ins can finish and folders can be opened. */

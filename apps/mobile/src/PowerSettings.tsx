@@ -11,6 +11,7 @@ import { ActionSheetIOS, Image, Linking, StyleSheet, Switch, Text, View } from '
 import { useRouter } from 'expo-router'
 import type { Allowance, Bot, CalendarChoice, PowerSettingsView, Superpower, VideoPrivacy } from '@openkumi/shared'
 import { ALLOWANCES, NEW_POSTS, SENDING, passwordName, usePowerSettings } from '@openkumi/client/approvals'
+import { locale, t } from '@openkumi/client/i18n'
 import { Glyph } from './icons'
 import { ICON_INSET, Field, Note, Row, Section, Segments, Slot } from './SettingsUi'
 import { useTheme } from './theme'
@@ -18,23 +19,23 @@ import { useTheme } from './theme'
 type Change = (patch: Record<string, unknown>) => Promise<void>
 
 /** A day as the settings say it ("1 Mar", with its year when it is not this one). */
-const dayOf = (at: number) => new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(new Date(at).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) })
+const dayOf = (at: number) => new Date(at).toLocaleDateString(locale(), { day: 'numeric', month: 'short', ...(new Date(at).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) })
 
 const DAYS: readonly (readonly [number, string])[] = [
-  [30, 'Last 30 days'],
-  [90, 'Last 90 days'],
-  [365, 'Last year'],
-  [0, 'All mail'],
+  [30, t('Last 30 days')],
+  [90, t('Last 90 days')],
+  [365, t('Last year')],
+  [0, t('All mail')],
 ]
-const LIMITS: readonly (readonly [number, string])[] = [5, 10, 20, 50, 100].map((n) => [n, `${n} a day`] as const)
+const LIMITS: readonly (readonly [number, string])[] = [5, 10, 20, 50, 100].map((n) => [n, t('{count} a day', { count: n })] as const)
 const OTHERWISE: readonly (readonly ['ask' | 'drafts', string])[] = [
-  ['ask', 'Ask me each time'],
-  ['drafts', 'Drafts only'],
+  ['ask', t('Ask me each time')],
+  ['drafts', t('Drafts only')],
 ]
 
 /** One of a few choices, from the sheet the phone slides up. */
 function choose<T>(title: string, options: readonly (readonly [T, string])[], chosen: (value: T) => void, message?: string) {
-  ActionSheetIOS.showActionSheetWithOptions({ title, message, options: [...options.map(([, name]) => name), 'Cancel'], cancelButtonIndex: options.length }, (i) => i < options.length && chosen(options[i][0]))
+  ActionSheetIOS.showActionSheetWithOptions({ title, message, options: [...options.map(([, name]) => name), t('Cancel')], cancelButtonIndex: options.length }, (i) => i < options.length && chosen(options[i][0]))
 }
 
 /**
@@ -84,11 +85,11 @@ function SwitchSetting({ label, detail, value, set }: { label: string; detail?: 
 }
 
 /** How far a bot may go with a calendar, in words, and the choices for it. A read-only one can't be changed by anyone. */
-const seeing = (c: CalendarChoice) => (c.sees ? (c.changes ? 'Sees and changes' : 'Only sees') : 'Doesn’t see')
+const seeing = (c: CalendarChoice) => (c.sees ? (c.changes ? t('Sees and changes') : t('Only sees')) : t('Doesn’t see'))
 const SEEING: readonly (readonly [Pick<CalendarChoice, 'sees' | 'changes'>, string])[] = [
-  [{ sees: true, changes: true }, 'Sees and changes it'],
-  [{ sees: true, changes: false }, 'Only sees it'],
-  [{ sees: false, changes: false }, 'Doesn’t see it'],
+  [{ sees: true, changes: true }, t('Sees and changes it')],
+  [{ sees: true, changes: false }, t('Only sees it')],
+  [{ sees: false, changes: false }, t('Doesn’t see it')],
 ]
 
 /** A calendar's colour, where a row's icon goes. */
@@ -111,17 +112,17 @@ function CalendarSettings({ bot, power, view, change }: { bot: Bot; power: Super
   const quiet = (patch: Record<string, unknown>) => void change(patch).catch(() => {})
   return (
     <>
-      <Section title="Calendars" inset={ICON_INSET} footer={`A calendar ${bot.name} doesn’t see doesn’t exist for it: not its events, not its name.`}>
-        {calendars.length === 0 && <Row label="No calendars" detail="The account has no calendars with events in them." />}
+      <Section title={t('Calendars')} inset={ICON_INSET} footer={t('A calendar {name} doesn’t see doesn’t exist for it: not its events, not its name.', { name: bot.name })}>
+        {calendars.length === 0 && <Row label={t('No calendars')} detail={t('The account has no calendars with events in them.')} />}
         {calendars.map((c) => (
           <Row
             key={c.id}
             leading={<Swatch color={c.color} />}
             label={c.name}
-            detail={c.readOnly ? `Read-only at ${where}` : undefined}
+            detail={c.readOnly ? t('Read-only at {where}', { where }) : undefined}
             value={seeing(c)}
             opens
-            accessibilityHint={`Chooses whether ${bot.name} sees and changes it`}
+            accessibilityHint={t('Chooses whether {name} sees and changes it', { name: bot.name })}
             onPress={() => choose(c.name, c.readOnly ? SEEING.slice(1) : SEEING, (patch) => quiet({ calendars: [{ id: c.id, ...patch }] }))}
           />
         ))}
@@ -129,18 +130,18 @@ function CalendarSettings({ bot, power, view, change }: { bot: Bot; power: Super
       <Section>
         {!!into && (
           <Row
-            label="New events go to"
-            detail="When you don’t say which calendar."
+            label={t('New events go to')}
+            detail={t('When you don’t say which calendar.')}
             value={into.name}
             opens
-            onPress={() => choose('New events go to', changeable.map((c) => [c.id, c.name] as const), (newEventsTo) => quiet({ newEventsTo }))}
+            onPress={() => choose(t('New events go to'), changeable.map((c) => [c.id, c.name] as const), (newEventsTo) => quiet({ newEventsTo }))}
           />
         )}
         <ChoiceRow
-          label="What it reads in an event"
-          detail={`Only busy times keeps titles, places, notes and guests from ${bot.name}: it sees when you’re free, nothing more.`}
+          label={t('What it reads in an event')}
+          detail={t('Only busy times keeps titles, places, notes and guests from {name}: it sees when you’re free, nothing more.', { name: bot.name })}
           value={settings.busyOnly ? 'busy' : 'all'}
-          options={[['all', 'Everything'], ['busy', 'Only busy times']]}
+          options={[['all', t('Everything')], ['busy', t('Only busy times')]]}
           set={(which) => change({ busyOnly: which === 'busy' })}
         />
         {view.reading && <ReadingRow bot={bot} power={power} view={view} />}
@@ -181,12 +182,12 @@ function MailSettings({ bot, power, view, change }: { bot: Bot; power: Superpowe
   const sendAs = settings.sendAs ?? sendsAs[0]?.address
   const remove = (address: string) =>
     ActionSheetIOS.showActionSheetWithOptions(
-      { title: address, message: `${bot.name} asks again before it writes to this address on its own.`, options: ['Remove', 'Cancel'], destructiveButtonIndex: 0, cancelButtonIndex: 1 },
+      { title: address, message: t('{name} asks again before it writes to this address on its own.', { name: bot.name }), options: [t('Remove'), t('Cancel')], destructiveButtonIndex: 0, cancelButtonIndex: 1 },
       (i) => i === 0 && void editList((now) => now.filter((a) => a !== address)),
     )
   return (
     <>
-      <Section title="Sending">
+      <Section title={t('Sending')}>
         {SENDING.map((choice) => (
           <Row
             key={choice.id}
@@ -199,19 +200,19 @@ function MailSettings({ bot, power, view, change }: { bot: Bot; power: Superpowe
       </Section>
       {sending === 'own' && (
         <Section
-          title="Sends on its own to"
-          footer={`${bot.name} can’t add anyone to this list; someone you say yes to once is added.${first ? ` The first mail to each person, ${first} asks you about once.` : ''}`}
+          title={t('Sends on its own to')}
+          footer={`${t('{name} can’t add anyone to this list; someone you say yes to once is added.', { name: bot.name })}${first ? ` ${t('The first mail to each person, {service} asks you about once.', { service: first })}` : ''}`}
         >
-          <Row label="You" detail={own.join(', ') || 'Your addresses'} />
+          <Row label={t('You')} detail={own.join(', ') || t('Your addresses')} />
           {list.map((address) => (
-            <Row key={address} label={address} accessibilityHint="Removes it from the list" onPress={() => remove(address)} />
+            <Row key={address} label={address} accessibilityHint={t('Removes it from the list')} onPress={() => remove(address)} />
           ))}
           {/* Emptied once the address typed in it is saved: a new field takes its place. */}
           <Field
             key={added}
-            label="Add"
+            label={t('Add')}
             value=""
-            placeholder="name@example.com"
+            placeholder={t('name@example.com')}
             autoCapitalize="none"
             keyboardType="email-address"
             onCommit={(address) => address && void editList((now) => [...now, address.toLowerCase()]).then((saved) => saved && setAdded((n) => n + 1))}
@@ -221,55 +222,55 @@ function MailSettings({ bot, power, view, change }: { bot: Bot; power: Superpowe
       <Section>
         {sending === 'own' && (
           <Row
-            label="Anyone else"
-            detail={`Someone ${bot.name} hasn’t written to with your OK before.`}
+            label={t('Anyone else')}
+            detail={t('Someone {name} hasn’t written to with your OK before.', { name: bot.name })}
             value={OTHERWISE.find(([id]) => id === (settings.otherwise ?? 'ask'))?.[1]}
             opens
-            onPress={() => choose('Anyone else', OTHERWISE, (otherwise) => quiet({ otherwise }))}
+            onPress={() => choose(t('Anyone else'), OTHERWISE, (otherwise) => quiet({ otherwise }))}
           />
         )}
         {sending === 'own' && (
           <Row
-            label="At most"
-            detail="A stop in case something goes wrong: past it, each mail is asked about."
-            value={`${settings.dailyLimit ?? 20} a day`}
+            label={t('At most')}
+            detail={t('A stop in case something goes wrong: past it, each mail is asked about.')}
+            value={t('{count} a day', { count: settings.dailyLimit ?? 20 })}
             opens
-            onPress={() => choose('Mails a day, at most', LIMITS, (dailyLimit) => quiet({ dailyLimit }))}
+            onPress={() => choose(t('Mails a day, at most'), LIMITS, (dailyLimit) => quiet({ dailyLimit }))}
           />
         )}
         {sendsAs.length > 0 && !!sendAs && (
-          <Row label="Send as" detail="Any address your mailbox sends from." value={sendAs} opens onPress={() => choose('Send as', sendsAs.map((a) => [a.address, a.address] as const), (address) => quiet({ sendAs: address }))} />
+          <Row label={t('Send as')} detail={t('Any address your mailbox sends from.')} value={sendAs} opens onPress={() => choose(t('Send as'), sendsAs.map((a) => [a.address, a.address] as const), (address) => quiet({ sendAs: address }))} />
         )}
         <SwitchSetting
-          label={`Say it was ${bot.name}`}
-          detail={signed ? 'Ends each mail with the line below.' : `Mails ${bot.name} writes end without saying it wrote them.`}
+          label={t('Say it was {name}', { name: bot.name })}
+          detail={signed ? t('Ends each mail with the line below.') : t('Mails {name} writes end without saying it wrote them.', { name: bot.name })}
           value={signed}
-          set={(on) => change({ signature: on ? `Sent by ${bot.name}` : '' })}
+          set={(on) => change({ signature: on ? t('Sent by {name}', { name: bot.name }) : '' })}
         />
-        {signed && <Field label="Line" value={settings.signature ?? ''} required onCommit={(signature) => quiet({ signature })} />}
+        {signed && <Field label={t('Line')} value={settings.signature ?? ''} required onCommit={(signature) => quiet({ signature })} />}
         {labels && (
           <SwitchSetting
-            label={`Add my ${power.name} signature`}
-            detail={`The one you set in ${power.name}, under what ${bot.name} wrote.`}
+            label={t('Add my {name} signature', { name: power.name })}
+            detail={t('The one you set in {power}, under what {bot} wrote.', { power: power.name, bot: bot.name })}
             value={!!settings.ownSignature}
             set={(ownSignature) => change({ ownSignature })}
           />
         )}
       </Section>
-      <Section title="Reading">
+      <Section title={t('Reading')}>
         <Row
-          label={labels ? 'Labels it reads' : 'Folders it reads'}
+          label={labels ? t('Labels it reads') : t('Folders it reads')}
           detail={
             labels
-              ? `${bot.name} reads a mail that has one of them. Reading a mail never marks it as read.`
-              : 'A folder it doesn’t read doesn’t exist for it. Reading a mail never marks it as read.'
+              ? t('{name} reads a mail that has one of them. Reading a mail never marks it as read.', { name: bot.name })
+              : t('A folder it doesn’t read doesn’t exist for it. Reading a mail never marks it as read.')
           }
-          value={!read.length ? 'None' : read.length <= 2 ? read.map((f) => f.name).join(', ') : `${read.length} of ${folders.length}`}
+          value={!read.length ? t('None') : read.length <= 2 ? read.map((f) => f.name).join(', ') : t('{count} of {total}', { count: read.length, total: folders.length })}
           opens
           onPress={() => router.push({ pathname: '/superpowers/[botId]/[id]/folders', params: { botId: bot.id, id: power.id } })}
         />
-        <Row label="How far back" value={DAYS.find(([n]) => n === (settings.days ?? 90))?.[1]} opens onPress={() => choose('How far back', DAYS, (days) => quiet({ days }))} />
-        {!labels && <SwitchSetting label="Attachments" detail={`Opens the ones a task needs; copies go to ${bot.name}’s files/inbox.`} value={settings.files !== false} set={(files) => change({ files })} />}
+        <Row label={t('How far back')} value={DAYS.find(([n]) => n === (settings.days ?? 90))?.[1]} opens onPress={() => choose(t('How far back'), DAYS, (days) => quiet({ days }))} />
+        {!labels && <SwitchSetting label={t('Attachments')} detail={t('Opens the ones a task needs; copies go to {name}’s files/inbox.', { name: bot.name })} value={settings.files !== false} set={(files) => change({ files })} />}
         {view.reading && <ReadingRow bot={bot} power={power} view={view} />}
       </Section>
     </>
@@ -277,12 +278,11 @@ function MailSettings({ bot, power, view, change }: { bot: Bot; power: Superpowe
 }
 
 const PRIVACIES: readonly (readonly [VideoPrivacy, string])[] = [
-  ['public', 'Public'],
-  ['unlisted', 'Unlisted'],
-  ['private', 'Private'],
+  ['public', t('Public')],
+  ['unlisted', t('Unlisted')],
+  ['private', t('Private')],
 ]
-const PER_DAY: readonly (readonly [number, string])[] = [1, 2, 3, 5, 10, 20, 50].map((n) => [n, `${n} a day`] as const)
-const count = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? '' : 's'}`
+const PER_DAY: readonly (readonly [number, string])[] = [1, 2, 3, 5, 10, 20, 50].map((n) => [n, t('{count} a day', { count: n })] as const)
 /** The name a choice is shown by, at the end of its row. */
 const nameIn = <T,>(options: readonly (readonly [T, string])[], value: T) => options.find(([id]) => id === value)?.[1]
 
@@ -305,75 +305,79 @@ function YouTubeSettings({ bot, power, view, change }: { bot: Bot; power: Superp
   const { settings } = view
   const quiet = (patch: Record<string, unknown>) => void change(patch).catch(() => {})
   const channel = settings.channel
-  const lists = [['', 'None'] as const, ...(settings.playlists ?? []).map((p) => [p.id, p.title] as const)]
+  const lists = [['', t('None')] as const, ...(settings.playlists ?? []).map((p) => [p.id, p.title] as const)]
   const categories = (view.youtube?.categories ?? []).map((c) => [c.id, c.name] as const)
-  const languages = [['', 'Not said'] as const, ...(view.youtube?.languages ?? []).map((l) => [l.id, l.name] as const)]
+  const languages = [['', t('Not said')] as const, ...(view.youtube?.languages ?? []).map((l) => [l.id, l.name] as const)]
   const altered = [
-    ['bot', `${bot.name} says`],
-    ['yes', 'Always yes'],
-    ['no', 'Always no'],
+    ['bot', t('{name} says', { name: bot.name })],
+    ['yes', t('Always yes')],
+    ['no', t('Always no')],
   ] as const
   const signed = !!settings.signature
   return (
     <>
       {channel && (
-        <Section title="Channel" footer="To use another channel, sign in again on your computer and pick it on Google’s page.">
+        <Section title={t('Channel')} footer={t('To use another channel, sign in again on your computer and pick it on Google’s page.')}>
           <Row
             leading={<ChannelPicture uri={channel.picture} title={channel.title} />}
             label={channel.title}
-            detail={[channel.handle, channel.subscribers === null ? 'subscribers hidden' : count(channel.subscribers, 'subscriber'), count(channel.videos, 'video')].filter(Boolean).join(' · ')}
+            detail={[
+              channel.handle,
+              channel.subscribers === null ? t('subscribers hidden') : t('{count, plural, one {{shown} subscriber} other {{shown} subscribers}}', { count: channel.subscribers, shown: channel.subscribers.toLocaleString(locale()) }),
+              t('{count, plural, one {{shown} video} other {{shown} videos}}', { count: channel.videos, shown: channel.videos.toLocaleString(locale()) }),
+            ].filter(Boolean).join(' · ')}
             trailing={<Glyph name="external" size={16} color={theme.faint} />}
-            accessibilityHint="Opens YouTube Studio"
+            accessibilityHint={t('Opens YouTube Studio')}
             onPress={() => void Linking.openURL(power.site)}
           />
         </Section>
       )}
-      <Section title="Uploads" footer="A vertical or square video of up to 3 minutes goes up as a Short. YouTube gives OpenKumi a set number of uploads a day; when they are used up, an upload waits for the next day by itself.">
+      <Section title={t('Uploads')} footer={t('A vertical or square video of up to 3 minutes goes up as a Short. YouTube gives OpenKumi a set number of uploads a day; when they are used up, an upload waits for the next day by itself.')}>
         <Row
-          label="New videos go up as"
-          detail="You can change it on each card before you say yes."
+          label={t('New videos go up as')}
+          detail={t('You can change it on each card before you say yes.')}
           value={nameIn(PRIVACIES, settings.privacy ?? 'public')}
           opens
-          onPress={() => choose('New videos go up as', PRIVACIES, (privacy) => quiet({ privacy }), 'Who can watch a video once it is up.')}
+          onPress={() => choose(t('New videos go up as'), PRIVACIES, (privacy) => quiet({ privacy }), t('Who can watch a video once it is up.'))}
         />
-        <SwitchSetting label="Tell subscribers" detail="YouTube lets subscribers know when a public video goes up." value={settings.notify !== false} set={(notify) => change({ notify })} />
+        <SwitchSetting label={t('Tell subscribers')} detail={t('YouTube lets subscribers know when a public video goes up.')} value={settings.notify !== false} set={(notify) => change({ notify })} />
         <Row
-          label="Made for kids"
-          value={settings.forKids ? 'Yes' : 'No'}
+          label={t('Made for kids')}
+          value={settings.forKids ? t('Yes') : t('No')}
           opens
-          onPress={() => choose('Made for kids', [['no', 'No'], ['yes', 'Yes']] as const, (kids) => quiet({ forKids: kids === 'yes' }), 'YouTube asks this of every video. A video made for kids has no comments and no personalised ads.')}
+          onPress={() => choose(t('Made for kids'), [['no', t('No')], ['yes', t('Yes')]] as const, (kids) => quiet({ forKids: kids === 'yes' }), t('YouTube asks this of every video. A video made for kids has no comments and no personalised ads.'))}
         />
         <Row
-          label="AI-altered content"
-          detail={settings.altered === 'yes' || settings.altered === 'no' ? 'Every video says what you pick here.' : `${bot.name} says it for each video, and the card shows its answer.`}
+          label={t('AI-altered content')}
+          detail={settings.altered === 'yes' || settings.altered === 'no' ? t('Every video says what you pick here.') : t('{name} says it for each video, and the card shows its answer.', { name: bot.name })}
           value={nameIn(altered, settings.altered ?? 'bot')}
           opens
-          onPress={() => choose('AI-altered content', altered, (value) => quiet({ altered: value }), 'Realistic people, places or events made or changed with AI must be marked.')}
+          onPress={() => choose(t('AI-altered content'), altered, (value) => quiet({ altered: value }), t('Realistic people, places or events made or changed with AI must be marked.'))}
         />
-        <Row label="Playlist for videos" value={nameIn(lists, settings.playlist ?? '') ?? 'None'} opens onPress={() => choose('Playlist for videos', lists, (playlist) => quiet({ playlist }))} />
-        <Row label="Playlist for Shorts" value={nameIn(lists, settings.shortsPlaylist ?? '') ?? 'None'} opens onPress={() => choose('Playlist for Shorts', lists, (shortsPlaylist) => quiet({ shortsPlaylist }))} />
-        {categories.length > 0 && <Row label="Category" value={nameIn(categories, settings.category ?? '22')} opens onPress={() => choose('Category', categories, (category) => quiet({ category }))} />}
-        <Row label="Language" value={nameIn(languages, settings.language ?? '') ?? settings.language} opens onPress={() => choose('Language', languages, (language) => quiet({ language }), 'The language your videos are in.')} />
+        <Row label={t('Playlist for videos')} value={nameIn(lists, settings.playlist ?? '') ?? t('None')} opens onPress={() => choose(t('Playlist for videos'), lists, (playlist) => quiet({ playlist }))} />
+        <Row label={t('Playlist for Shorts')} value={nameIn(lists, settings.shortsPlaylist ?? '') ?? t('None')} opens onPress={() => choose(t('Playlist for Shorts'), lists, (shortsPlaylist) => quiet({ shortsPlaylist }))} />
+        {categories.length > 0 && <Row label={t('Category')} value={nameIn(categories, settings.category ?? '22')} opens onPress={() => choose(t('Category'), categories, (category) => quiet({ category }))} />}
+        <Row label={t('Language')} value={nameIn(languages, settings.language ?? '') ?? settings.language} opens onPress={() => choose(t('Language'), languages, (language) => quiet({ language }), t('The language your videos are in.'))} />
         <SwitchSetting
-          label={`Say it was ${bot.name}`}
-          detail={signed ? 'Ends each description with the line below.' : `Descriptions end without saying ${bot.name} uploaded the video.`}
+          label={t('Say it was {name}', { name: bot.name })}
+          detail={signed ? t('Ends each description with the line below.') : t('Descriptions end without saying {name} uploaded the video.', { name: bot.name })}
           value={signed}
-          set={(on) => change({ signature: on ? `Uploaded by ${bot.name}, an assistant` : '' })}
+          set={(on) => change({ signature: on ? t('Uploaded by {name}, an assistant', { name: bot.name }) : '' })}
         />
-        {signed && <Field label="Line" value={settings.signature ?? ''} required onCommit={(signature) => quiet({ signature })} />}
+        {signed && <Field label={t('Line')} value={settings.signature ?? ''} required onCommit={(signature) => quiet({ signature })} />}
         {settings.actions.upload === 'own' && (
           <Row
-            label="At most"
-            detail="A stop in case something goes wrong: past this many uploads in a day, each one is asked about."
-            value={`${settings.uploadsPerDay ?? 3} a day`}
+            label={t('At most')}
+            detail={t('A stop in case something goes wrong: past this many uploads in a day, each one is asked about.')}
+            value={t('{count} a day', { count: settings.uploadsPerDay ?? 3 })}
             opens
-            onPress={() => choose('Uploads a day, at most', PER_DAY, (uploadsPerDay) => quiet({ uploadsPerDay }))}
+            onPress={() => choose(t('Uploads a day, at most'), PER_DAY, (uploadsPerDay) => quiet({ uploadsPerDay }))}
           />
         )}
       </Section>
-      <Section title="Reading">
-        <SwitchSetting label="Comments" detail={`The comments under your videos. Off, ${bot.name} neither reads nor answers them.`} value={settings.comments !== false} set={(comments) => change({ comments })} />
-        <SwitchSetting label="Analytics" detail="Views, watch time, how long people watch, and where they come from. Never what the channel earns." value={settings.analytics !== false} set={(analytics) => change({ analytics })} />
+      <Section title={t('Reading')}>
+        <SwitchSetting label={t('Comments')} detail={t('The comments under your videos. Off, {name} neither reads nor answers them.', { name: bot.name })} value={settings.comments !== false} set={(comments) => change({ comments })} />
+        <SwitchSetting label={t('Analytics')} detail={t('Views, watch time, how long people watch, and where they come from. Never what the channel earns.')} value={settings.analytics !== false} set={(analytics) => change({ analytics })} />
       </Section>
     </>
   )
@@ -388,16 +392,19 @@ function ReadingRow({ bot, power, view }: { bot: Bot; power: Superpower; view: P
   const by = power.signInWith?.name ?? power.name
   const calendar = power.builtin === 'calendar'
   const until = view.reading?.until ?? null
-  const detail = `${by} asks before an app may read ${calendar ? 'an event someone else put in your calendar' : 'mail someone sent you'}, and keeps your yes for 90 days. Until you say yes, it leaves ${calendar ? 'those events' : 'that mail'} out of what ${bot.name} finds.`
+  const detail = calendar
+    ? t('{by} asks before an app may read an event someone else put in your calendar, and keeps your yes for 90 days. Until you say yes, it leaves those events out of what {bot} finds.', { by, bot: bot.name })
+    : t('{by} asks before an app may read mail someone sent you, and keeps your yes for 90 days. Until you say yes, it leaves that mail out of what {bot} finds.', { by, bot: bot.name })
+  const label = calendar ? t('Events other people made') : t('Mail from other people')
   return until ? (
-    <Row label={calendar ? 'Events other people made' : 'Mail from other people'} detail={detail} value={`Until ${dayOf(until)}`} />
+    <Row label={label} detail={detail} value={t('Until {day}', { day: dayOf(until) })} />
   ) : (
     <Row
-      label={calendar ? 'Events other people made' : 'Mail from other people'}
+      label={label}
       detail={detail}
-      value="Not allowed"
+      value={t('Not allowed')}
       opens
-      accessibilityHint={`Shows ${by}’s questions about reading`}
+      accessibilityHint={t('Shows {by}’s questions about reading', { by })}
       onPress={() => router.push({ pathname: '/superpowers/[botId]/[id]/reading', params: { botId: bot.id, id: power.id } })}
     />
   )
@@ -410,7 +417,7 @@ function ReadingRow({ bot, power, view }: { bot: Bot; power: Superpower; view: P
 function NewPostsSettings({ bot, power, view, change }: { bot: Bot; power: Superpower; view: PowerSettingsView; change: Change }) {
   const [value, show] = useShown(view.settings.newPosts ?? 'drafts')
   return (
-    <Section title="New posts" footer={`When you name a time, or ask for a draft, ${bot.name} does that instead.`}>
+    <Section title={t('New posts')} footer={t('When you name a time, or ask for a draft, {name} does that instead.', { name: bot.name })}>
       {NEW_POSTS.map((choice) => (
         <Row
           key={choice.id}
@@ -434,6 +441,7 @@ export function PowerSettingsSections({ bot, power, replace }: { bot: Bot; power
   const actions = power.actions ?? []
   if (!view) return error ? <Note tone="error">{error}</Note> : null
   const name = power.password ? passwordName(power.password.name, bot.name) : ''
+  const hosts = view.mail?.servers ? [...new Set([view.mail.servers.imap.host, view.mail.servers.smtp.host])] : []
   return (
     <>
       {!!error && <Note tone="error">{error}</Note>}
@@ -442,7 +450,7 @@ export function PowerSettingsSections({ bot, power, replace }: { bot: Bot; power
       {power.builtin === 'youtube' && <YouTubeSettings bot={bot} power={power} view={view} change={change} />}
       {power.posts && <NewPostsSettings bot={bot} power={power} view={view} change={change} />}
       {actions.length > 0 && (
-        <Section title={power.builtin === 'mail' ? 'Tidying' : `What ${bot.name} may do`} footer={power.builtin === 'youtube' ? `${bot.name} can’t delete videos or change the channel itself. Do that in YouTube Studio.` : undefined}>
+        <Section title={power.builtin === 'mail' ? t('Tidying') : t('What {name} may do', { name: bot.name })} footer={power.builtin === 'youtube' ? t('{name} can’t delete videos or change the channel itself. Do that in YouTube Studio.', { name: bot.name }) : undefined}>
           {actions.map((action) => (
             <ChoiceRow<Allowance>
               key={action.id}
@@ -451,39 +459,57 @@ export function PowerSettingsSections({ bot, power, replace }: { bot: Bot; power
               value={view.settings.actions[action.id] ?? action.default}
               options={ALLOWANCES}
               off={action.noOwn ? ['own'] : undefined}
-              offHint="It always needs your yes"
+              offHint={t('It always needs your yes')}
               set={(value) => change({ actions: { [action.id]: value } })}
             />
           ))}
         </Section>
       )}
       {power.password && view.account && view.mail && (
-        <Section title="Sign-in" inset={ICON_INSET}>
-          <Row icon="key" label={power.password.account} detail={`${view.account}, with ${view.mail.signIn === 'app-password' ? `the app password “${name}”` : 'the password of the mailbox'}. Encrypted in ${bot.name}’s vault; ${bot.name} never sees it.`} />
-          <Row icon="globe" label="Mail servers" detail={`${view.mail.provider}${view.mail.servers ? ` · ${[...new Set([view.mail.servers.imap.host, view.mail.servers.smtp.host])].join(' and ')}, encrypted` : ''}. They are changed on your computer.`} />
-          <Row icon="retry" label="Replace password" tone="action" onPress={replace} />
+        <Section title={t('Sign-in')} inset={ICON_INSET}>
+          <Row
+            icon="key"
+            label={power.password.account}
+            detail={
+              view.mail.signIn === 'app-password'
+                ? t('{account}, with the app password “{password}”. Encrypted in {bot}’s vault; {bot} never sees it.', { account: view.account, password: name, bot: bot.name })
+                : t('{account}, with the password of the mailbox. Encrypted in {bot}’s vault; {bot} never sees it.', { account: view.account, bot: bot.name })
+            }
+          />
+          <Row
+            icon="globe"
+            label={t('Mail servers')}
+            detail={
+              hosts.length > 1
+                ? t('{provider} · {imap} and {smtp}, encrypted. They are changed on your computer.', { provider: view.mail.provider, imap: hosts[0], smtp: hosts[1] })
+                : hosts.length
+                  ? t('{provider} · {host}, encrypted. They are changed on your computer.', { provider: view.mail.provider, host: hosts[0] })
+                  : t('{provider}. They are changed on your computer.', { provider: view.mail.provider })
+            }
+          />
+          <Row icon="retry" label={t('Replace password')} tone="action" onPress={replace} />
         </Section>
       )}
       {power.password && view.account && !view.mail && (
-        <Section title="Sign-in" inset={ICON_INSET}>
-          <Row icon="key" label={power.password.account} detail={`${view.account}, with the app-specific password “${name}”. Encrypted in ${bot.name}’s vault; ${bot.name} never sees it.`} />
-          <Row icon="retry" label="Replace password" tone="action" onPress={replace} />
+        <Section title={t('Sign-in')} inset={ICON_INSET}>
+          <Row icon="key" label={power.password.account} detail={t('{account}, with the app-specific password “{password}”. Encrypted in {bot}’s vault; {bot} never sees it.', { account: view.account, password: name, bot: bot.name })} />
+          <Row icon="retry" label={t('Replace password')} tone="action" onPress={replace} />
           <Row
             icon="globe"
-            label="Revoke it at Apple too"
-            detail={`Deactivating forgets the password here. To be sure it works nowhere, also delete it at Apple. Changing your Apple Account password deletes every app password at once. Opens ${new URL(power.password.link.url).host} in Safari.`}
+            label={t('Revoke it at Apple too')}
+            detail={t('Deactivating forgets the password here. To be sure it works nowhere, also delete it at Apple. Changing your Apple Account password deletes every app password at once. Opens {site} in Safari.', { site: new URL(power.password.link.url).host })}
             onPress={() => void Linking.openURL(power.password!.link.url)}
           />
         </Section>
       )}
       {power.signInWith && view.account && (
-        <Section title="Sign-in" inset={ICON_INSET}>
-          <Row icon="key" label={`${power.signInWith.name} Account`} detail={`${view.account}. The sign-in is encrypted in ${bot.name}’s vault; ${bot.name} never sees it.`} />
-          <Row icon="retry" label="Sign in again" tone="action" onPress={replace} />
+        <Section title={t('Sign-in')} inset={ICON_INSET}>
+          <Row icon="key" label={t('{name} Account', { name: power.signInWith.name })} detail={t('{account}. The sign-in is encrypted in {bot}’s vault; {bot} never sees it.', { account: view.account, bot: bot.name })} />
+          <Row icon="retry" label={t('Sign in again')} tone="action" onPress={replace} />
           <Row
             icon="globe"
-            label={`Remove OpenKumi at ${power.signInWith.name} too`}
-            detail={`Deactivating forgets the sign-in here. To be sure it works nowhere, also remove OpenKumi under your ${power.signInWith.name} Account’s connections. Opens ${new URL(power.signInWith.manage).host} in Safari.`}
+            label={t('Remove OpenKumi at {name} too', { name: power.signInWith.name })}
+            detail={t('Deactivating forgets the sign-in here. To be sure it works nowhere, also remove OpenKumi under your {name} Account’s connections. Opens {site} in Safari.', { name: power.signInWith.name, site: new URL(power.signInWith.manage).host })}
             onPress={() => void Linking.openURL(power.signInWith!.manage)}
           />
         </Section>

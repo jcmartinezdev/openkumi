@@ -13,6 +13,7 @@ import { useBotId } from '@openkumi/client/bots'
 import { shortAddress, unwrap } from '@openkumi/client/superpowers'
 import { hookStanding } from '@openkumi/client/webhooks'
 import { useStore, useSuperpowers } from '@openkumi/client/store'
+import { t } from '@openkumi/client/i18n'
 import { Glyph, SuperpowerIcon } from '../../../../src/icons'
 import { Markdown } from '../../../../src/Markdown'
 import { PowerSettingsSections } from '../../../../src/PowerSettings'
@@ -61,14 +62,24 @@ export default function SuperpowerScreen() {
   // One activated with an app-specific password is activated in the desktop app, where the password is typed in once. What the bot may do with it is set here too, once it is active.
   const onComputer = (again: boolean) =>
     Alert.alert(
-      again ? `A new password for ${power.name}` : `Activate ${power.name} on your computer`,
-      `${power.password?.find ? `${power.name} is activated with your email address and a password, which are given on your computer` : `${power.name} takes an app-specific password from Apple`}. In the OpenKumi app on your computer, open ${bot.name}’s settings, then Superpowers, then ${power.name}${again ? ', and replace its password there.' : `. Once it is active, what ${bot.name} may do with it can be changed here too.`}`,
+      again ? t('A new password for {name}', { name: power.name }) : t('Activate {name} on your computer', { name: power.name }),
+      `${
+        power.password?.find
+          ? t('{power} is activated with your email address and a password, which are given on your computer.', { power: power.name })
+          : t('{power} takes an app-specific password from Apple.', { power: power.name })
+      } ${
+        again
+          ? t('In the OpenKumi app on your computer, open {bot}’s settings, then Superpowers, then {power}, and replace its password there.', { bot: bot.name, power: power.name })
+          : t('In the OpenKumi app on your computer, open {bot}’s settings, then Superpowers, then {power}. Once it is active, what {bot} may do with it can be changed here too.', { bot: bot.name, power: power.name })
+      }`,
     )
   // One signed in to with an account at the service's maker (Google) is too: the sign-in comes back to the app on the computer.
   const withAccount = (again: boolean) =>
     Alert.alert(
-      again ? `Sign in to ${power.name} again on your computer` : `Activate ${power.name} on your computer`,
-      `${power.name} is signed in to with your ${power.signInWith?.name} Account, in the browser of a computer. In the OpenKumi app there, open ${bot.name}’s settings, then Superpowers, then ${power.name}${again ? ', and sign in again.' : `. Once it is active, what ${bot.name} may do with it can be changed here too.`}`,
+      again ? t('Sign in to {name} again on your computer', { name: power.name }) : t('Activate {name} on your computer', { name: power.name }),
+      again
+        ? t('{power} is signed in to with your {account} Account, in the browser of a computer. In the OpenKumi app there, open {bot}’s settings, then Superpowers, then {power}, and sign in again.', { power: power.name, account: power.signInWith?.name, bot: bot.name })
+        : t('{power} is signed in to with your {account} Account, in the browser of a computer. In the OpenKumi app there, open {bot}’s settings, then Superpowers, then {power}. Once it is active, what {bot} may do with it can be changed here too.', { power: power.name, account: power.signInWith?.name, bot: bot.name }),
     )
   const signIn = (again = false, change = false) =>
     power.password
@@ -78,12 +89,12 @@ export default function SuperpowerScreen() {
         : router.push({ pathname: '/superpowers/[botId]/[id]/sign-in', params: { botId: bot.id, id: power.id, ...(again ? { again: '1' } : {}), ...(change ? { change: '1' } : {}) } })
   const main: Main | null = !on
     ? attempt.busy === 'activating' || attempt.busy === 'signing-in'
-      ? { label: attempt.busy === 'signing-in' ? 'Signing in…' : 'Activating…', short: '', run: () => {}, busy: true }
-      : { label: 'Activate superpower', short: 'Activate', run: () => (power.signIn ? signIn() : void activate(bot, power)) }
+      ? { label: attempt.busy === 'signing-in' ? t('Signing in…') : t('Activating…'), short: '', run: () => {}, busy: true }
+      : { label: t('Activate superpower'), short: t('Activate'), run: () => (power.signIn ? signIn() : void activate(bot, power)) }
     : status?.state === 'needs-login' && power.signIn
-      ? { label: 'Sign in again', short: 'Sign in again', run: () => signIn(true) }
+      ? { label: t('Sign in again'), short: t('Sign in again'), run: () => signIn(true) }
       : status?.state === 'error'
-        ? { label: 'Try again', short: 'Try again', run: () => void check(bot.id).catch(() => {}) }
+        ? { label: t('Try again'), short: t('Try again'), run: () => void check(bot.id).catch(() => {}) }
         : null
   const files = power.files
   const openFiles = () =>
@@ -128,7 +139,7 @@ export default function SuperpowerScreen() {
                   <Pressable
                     key={c}
                     accessibilityRole="link"
-                    accessibilityHint={`Shows the superpowers in ${c}`}
+                    accessibilityHint={t('Shows the superpowers in {group}', { group: c })}
                     hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }}
                     style={({ pressed }) => [styles.pill, { backgroundColor: pressed ? theme.bubble : theme.groupCard, borderColor: theme.border }]}
                     onPress={() => router.dismissTo({ pathname: '/superpowers/[botId]', params: { botId: bot.id, group: c, at: String(Date.now()) } })}
@@ -146,7 +157,7 @@ export default function SuperpowerScreen() {
         {/* How the bot may use it, once it is active for the bot: its own settings, a choice for each action, its sign-in. */}
         {on && <PowerSettingsSections bot={bot} power={power} replace={() => signIn(true)} />}
 
-        <Section title="What a bot can do with it" inset={ICON_INSET}>
+        <Section title={t('What a bot can do with it')} inset={ICON_INSET}>
           {power.can.map((line) => (
             <View key={line} style={styles.can}>
               <View style={styles.canMark}><Glyph name="check" size={17} color={theme.ok} weight={2.2} /></View>
@@ -155,12 +166,16 @@ export default function SuperpowerScreen() {
           ))}
         </Section>
 
-        <Section title="What it gives a bot" inset={ICON_INSET}>
+        <Section title={t('What it gives a bot')} inset={ICON_INSET}>
           {files.length > 0 && (
             <Row
               icon="book"
-              label={files.length > 1 ? `Read the skill · ${files.length} files` : 'Read the skill'}
-              detail={`${files.length > 1 ? `${files[0]} and ${files.length - 1} more` : files[0]} · what ${bot.name} follows when a task calls for it`}
+              label={files.length > 1 ? t('Read the skill · {count} files', { count: files.length }) : t('Read the skill')}
+              detail={
+                files.length > 1
+                  ? t('{file} and {count} more · what {bot} follows when a task calls for it', { file: files[0], count: files.length - 1, bot: bot.name })
+                  : t('{file} · what {bot} follows when a task calls for it', { file: files[0], bot: bot.name })
+              }
               opens
               onPress={openFiles}
             />
@@ -168,19 +183,19 @@ export default function SuperpowerScreen() {
           {!!power.service && (
             <Row
               icon="plug"
-              label={`${power.name} tools`}
-              detail={`From ${power.service}.${power.signIn ? ' Each bot uses its own sign-in, kept where the bot itself cannot read it.' : ''}`}
+              label={t('{name} tools', { name: power.name })}
+              detail={power.signIn ? t('From {service}. Each bot uses its own sign-in, kept where the bot itself cannot read it.', { service: power.service }) : t('From {service}.', { service: power.service })}
             />
           )}
           {/* A webhook is set up on the computer; here is only how it stands. */}
           {power.hooks && on && (
-            <Row icon="bolt" label="Webhook" detail={hook ? hookStanding(hook, power.name) : `Not set up. Set it up on ${power.name}’s page in OpenKumi on your computer.`} />
+            <Row icon="bolt" label={t('Webhook')} detail={hook ? hookStanding(hook, power.name) : t('Not set up. Set it up on {name}’s page in OpenKumi on your computer.', { name: power.name })} />
           )}
         </Section>
 
-        <Section title="About" inset={ICON_INSET}>
+        <Section title={t('About')} inset={ICON_INSET}>
           <View style={styles.about}><Markdown text={unwrap(power.about)} /></View>
-          {!!site && <Row icon="globe" label={site} detail="Opens in Safari" onPress={() => void Linking.openURL(power.site)} />}
+          {!!site && <Row icon="globe" label={site} detail={t('Opens in Safari')} onPress={() => void Linking.openURL(power.site)} />}
         </Section>
       </ScrollView>
     </>
@@ -212,12 +227,12 @@ function Top({ bot, power, status, on, main, hooked, placed, changeAddress }: { 
         {error ?? (
           <Text style={[styles.hint, { color: theme.muted }]}>
             {!power.signIn
-              ? `Nothing to sign in to. ${bot.name} can use it as soon as it is active.`
+              ? t('Nothing to sign in to. {bot} can use it as soon as it is active.', { bot: bot.name })
               : power.address
-                ? `Next, you say where your ${power.name} is, and ${bot.name} signs in to it inside its own browser.`
+                ? t('Next, you say where your {power} is, and {bot} signs in to it inside its own browser.', { bot: bot.name, power: power.name })
                 : power.botBrowserOnly
-                ? `Next, ${bot.name} signs in to ${power.name} inside its own browser.`
-                : `Next, you choose where ${bot.name} signs in to ${power.name}.`}
+                ? t('Next, {bot} signs in to {power} inside its own browser.', { bot: bot.name, power: power.name })
+                : t('Next, you choose where {bot} signs in to {power}.', { bot: bot.name, power: power.name })}
           </Text>
         )}
       </>
@@ -228,40 +243,45 @@ function Top({ bot, power, status, on, main, hooked, placed, changeAddress }: { 
       {/* Where the owner said it is, for a service they run themselves; another address means signing in again there. */}
       {power.address && !!status?.address && status.state !== 'needs-login' && (
         <>
-          <Row label="Change address" detail={shortAddress(status.address)} opens disabled={attempt.busy === 'deactivating'} onPress={changeAddress} />
+          <Row label={t('Change address')} detail={shortAddress(status.address)} opens disabled={attempt.busy === 'deactivating'} onPress={changeAddress} />
           <View style={{ height: StyleSheet.hairlineWidth, marginLeft: 16, backgroundColor: theme.border }} />
         </>
       )}
       <Row
-        label={attempt.busy === 'deactivating' ? 'Deactivating…' : 'Deactivate superpower'}
+        label={attempt.busy === 'deactivating' ? t('Deactivating…') : t('Deactivate superpower')}
         tone={attempt.busy === 'deactivating' ? 'normal' : 'destructive'}
         disabled={attempt.busy === 'deactivating'}
         onPress={() => deactivate(bot, power, status, hooked)}
       />
     </View>
   )
-  const ok = (detail: string) => <Standing theme={theme} tone="ok" title={`Active for ${bot.name}`} detail={detail} lead={<Glyph name="check" size={17} color={theme.okText} weight={2.4} />} />
+  const ok = (detail: string) => <Standing theme={theme} tone="ok" title={t('Active for {name}', { name: bot.name })} detail={detail} lead={<Glyph name="check" size={17} color={theme.okText} weight={2.4} />} />
   const state = !power.service ? 'skill' : (status?.state ?? 'connecting')
   return (
     <>
-      {state === 'skill' && ok('Nothing to sign in to.')}
-      {state === 'connected' && ok(`${status!.signedIn ? 'Signed in' : 'Connected'} · ${status!.tools} ${status!.tools === 1 ? 'tool' : 'tools'}`)}
-      {state === 'connecting' && <Standing theme={theme} tone="wait" title={`Connecting to ${power.name}…`} lead={<ActivityIndicator size="small" color={theme.muted} />} />}
+      {state === 'skill' && ok(t('Nothing to sign in to.'))}
+      {state === 'connected' &&
+        ok(
+          status!.signedIn
+            ? t('Signed in · {count, plural, one {# tool} other {# tools}}', { count: status!.tools })
+            : t('Connected · {count, plural, one {# tool} other {# tools}}', { count: status!.tools }),
+        )}
+      {state === 'connecting' && <Standing theme={theme} tone="wait" title={t('Connecting to {name}…', { name: power.name })} lead={<ActivityIndicator size="small" color={theme.muted} />} />}
       {state === 'needs-login' && (
-        <Standing theme={theme} tone="bad" title="Not signed in any more" detail={`${bot.name} cannot use ${power.name} until it signs in again.`} lead={<Glyph name="warn" size={17} color={theme.err} weight={2.2} />} />
+        <Standing theme={theme} tone="bad" title={t('Not signed in any more')} detail={t('{bot} cannot use {power} until it signs in again.', { bot: bot.name, power: power.name })} lead={<Glyph name="warn" size={17} color={theme.err} weight={2.2} />} />
       )}
       {state === 'error' && (
         <Standing
           theme={theme}
           tone="bad"
-          title={`Couldn’t connect to ${power.name}`}
-          detail="Tap for the details."
+          title={t('Couldn’t connect to {name}', { name: power.name })}
+          detail={t('Tap for the details.')}
           lead={<Glyph name="info" size={17} color={theme.err} weight={2.2} />}
           onPress={() => router.push({ pathname: '/superpowers/[botId]/[id]/problem', params: { botId: bot.id, id: power.id } })}
         />
       )}
       {button}
-      {state === 'error' && <Text style={[styles.hint, { color: theme.muted }]}>Also retries {bot.name}’s other apps that are down.</Text>}
+      {state === 'error' && <Text style={[styles.hint, { color: theme.muted }]}>{t('Also retries {name}’s other apps that are down.', { name: bot.name })}</Text>}
       {off}
       {error}
     </>
@@ -269,7 +289,7 @@ function Top({ bot, power, status, on, main, hooked, placed, changeAddress }: { 
 }
 
 function MainButton({ main, theme, placed }: { main: Main; theme: Theme; placed: (end: number) => void }) {
-  const plain = main.label === 'Try again'
+  const plain = main.label === t('Try again')
   return (
     <Pressable
       accessibilityRole="button"
@@ -300,7 +320,7 @@ function Standing({ theme, tone, title, detail, lead, onPress }: { theme: Theme;
     </>
   )
   return onPress ? (
-    <Pressable accessibilityRole="button" accessibilityHint="Shows the error in full" onPress={onPress} style={({ pressed }) => [styles.standing, { backgroundColor: background, opacity: pressed ? 0.7 : 1 }]}>{body}</Pressable>
+    <Pressable accessibilityRole="button" accessibilityHint={t('Shows the error in full')} onPress={onPress} style={({ pressed }) => [styles.standing, { backgroundColor: background, opacity: pressed ? 0.7 : 1 }]}>{body}</Pressable>
   ) : (
     <View accessible style={[styles.standing, { backgroundColor: background }]}>{body}</View>
   )

@@ -8,6 +8,16 @@
     "Switch and dim lights, set the heating, start a Flow or set a Mood when you ask",
     "Unlock a door, open a garage door or gate, or switch an alarm off, only after you approve it"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Revisa y controla tu casa inteligente: luces, calefacción, sensores, Flows y Moods.",
+      "can": [
+        "Decirte qué está encendido, abierto o cerrado con llave, o qué temperatura hace en casa",
+        "Encender y atenuar luces, ajustar la calefacción, iniciar un Flow o poner un Mood cuando lo pidas",
+        "Desbloquear una puerta, abrir un garaje o un portón, o apagar una alarma, solo si lo apruebas"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://mcp.athom.com"
   },

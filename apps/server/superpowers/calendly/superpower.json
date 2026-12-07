@@ -8,6 +8,16 @@
     "Make one-time booking links, and read recaps of your recorded meetings",
     "Book or cancel a meeting, or change your availability, only after you approve it"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Encuentra horarios libres, crea enlaces de reserva y controla tus reuniones de Calendly.",
+      "can": [
+        "Ver tus reuniones, quién las reservó y cuándo estás libre",
+        "Crear enlaces de reserva de un solo uso, y leer resúmenes de tus reuniones grabadas",
+        "Reservar o cancelar una reunión, o cambiar tu disponibilidad, solo si lo apruebas"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://mcp.calendly.com"
   },

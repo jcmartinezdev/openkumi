@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Bot, CallLine } from '@openkumi/shared'
 import { Denied, call, callLength, callTime, dismissCallError, endCall, hangUp, mute, useCallShown, useCalling, usePhone } from '@openkumi/client/calls'
+import { t, tx } from '@openkumi/client/i18n'
 import { desktop, inDesktopApp } from './desktop'
 import { Icon } from './Icon'
 import { BotHead } from './Mascot'
@@ -16,13 +17,13 @@ if (inDesktopApp && typeof RTCPeerConnection !== 'undefined') {
   usePhone({
     async microphone() {
       // A Mac asks the person, the first time, whether the app may listen.
-      if (desktop.microphone && !(await desktop.microphone())) throw new Denied('OpenKumi is not allowed to use the microphone.')
+      if (desktop.microphone && !(await desktop.microphone())) throw new Denied(t('OpenKumi is not allowed to use the microphone.'))
       try {
         // The bot's voice comes out of the speakers, so what the microphone hears of it is taken out.
         return await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
       } catch (e: any) {
-        if (e?.name === 'NotAllowedError' || e?.name === 'SecurityError') throw new Denied('OpenKumi is not allowed to use the microphone.')
-        throw new Error(e?.name === 'NotFoundError' ? 'This computer has no microphone to call with.' : `The microphone could not be opened: ${e?.message ?? e}`)
+        if (e?.name === 'NotAllowedError' || e?.name === 'SecurityError') throw new Denied(t('OpenKumi is not allowed to use the microphone.'))
+        throw new Error(e?.name === 'NotFoundError' ? t('This computer has no microphone to call with.') : t('The microphone could not be opened: {error}', { error: String(e?.message ?? e) }))
       }
     },
     line: () => new RTCPeerConnection(),
@@ -45,20 +46,20 @@ export function CallButton({ bot, setError }: { bot: Bot; setError: (message: st
   const on = calling.phase !== 'off' && calling.botId === bot.id
   if (on) {
     return (
-      <button className="icon on calling" title="Hang up" aria-label={`Hang up the call with ${bot.name}`} onClick={() => void hangUp()}>
+      <button className="icon on calling" title={t('Hang up')} aria-label={t('Hang up the call with {name}', { name: bot.name })} onClick={() => void hangUp()}>
         <Icon name="phone" size={16} />
       </button>
     )
   }
   const start = () => {
     // Said in the conversation, where it can be read, rather than in a tooltip.
-    if (!calls?.available) return setError(calls?.reason || 'The OpenKumi this bot runs on is too old for calls. Update it first.')
+    if (!calls?.available) return setError(calls?.reason || t('The OpenKumi this bot runs on is too old for calls. Update it first.'))
     setError('')
     void call(bot.id)
   }
   return (
     // Where bots cannot be called, pointing at the button says why, as a press on it does.
-    <button className="icon" title={calls?.available === false && calls.reason ? calls.reason : `Call ${bot.name}`} aria-label={`Call ${bot.name}`} onClick={start}>
+    <button className="icon" title={calls?.available === false && calls.reason ? calls.reason : t('Call {name}', { name: bot.name })} aria-label={t('Call {name}', { name: bot.name })} onClick={start}>
       <Icon name="phone" size={16} />
     </button>
   )
@@ -84,7 +85,7 @@ function Words({ lines, saying, name }: { lines: CallLine[]; saying: { user: str
     ...(saying.user.trim() ? [{ role: 'user' as const, text: saying.user, live: true }] : []),
     ...(saying.assistant.trim() ? [{ role: 'assistant' as const, text: saying.assistant, live: true }] : []),
   ]
-  if (!shown.length) return <div className="call-words empty">Say something: {name} is listening.</div>
+  if (!shown.length) return <div className="call-words empty">{t('Say something: {name} is listening.', { name })}</div>
   return (
     <div className="call-words" ref={box} aria-live="off">
       {shown.map((line, i) => (
@@ -107,13 +108,13 @@ export function CallPanel() {
         <div className="call-head">
           <span className="call-icon"><Icon name="phone" size={15} /></span>
           <div className="grow">
-            <div className="call-name">The call ended</div>
-            <div className="call-status">{calling.error}{calling.denied ? ' You can allow it in System Settings, under Privacy & Security.' : ''}</div>
+            <div className="call-name">{t('The call ended')}</div>
+            <div className="call-status">{calling.denied ? t('{message} You can allow it in System Settings, under Privacy & Security.', { message: calling.error }) : calling.error}</div>
           </div>
-          <button className="icon" title="Dismiss" aria-label="Dismiss" onClick={dismissCallError}><Icon name="x" size={14} /></button>
+          <button className="icon" title={t('Dismiss')} aria-label={t('Dismiss')} onClick={dismissCallError}><Icon name="x" size={14} /></button>
         </div>
         {calling.denied && inDesktopApp && desktop.dictation && (
-          <div className="call-foot"><button onClick={() => void desktop.dictation?.openMicrophoneSettings()}>Open System Settings</button></div>
+          <div className="call-foot"><button onClick={() => void desktop.dictation?.openMicrophoneSettings()}>{t('Open System Settings')}</button></div>
         )}
       </div>
     )
@@ -121,9 +122,9 @@ export function CallPanel() {
   if (!bot) return null
 
   return (
-    <div className="call-panel" role="group" aria-label={`Call with ${bot.name}`}>
+    <div className="call-panel" role="group" aria-label={t('Call with {name}', { name: bot.name })}>
       <div className="call-head">
-        <button className="call-who" title={`Open ${bot.name}’s conversation`} onClick={() => navigate(bot.id)}>
+        <button className="call-who" title={t('Open {name}’s conversation', { name: bot.name })} onClick={() => navigate(bot.id)}>
           <BotHead bot={bot} sign={false} className={calling.phase === 'live' ? 'bob' : ''} />
           <span className="grow">
             <span className="call-name">{bot.name}</span>
@@ -135,11 +136,11 @@ export function CallPanel() {
           </span>
         </button>
         {mine && calling.phase === 'live' && (
-          <button className={`icon round ${calling.muted ? 'on' : ''}`} title={calling.muted ? 'Unmute' : 'Mute'} aria-label={calling.muted ? 'Unmute' : 'Mute'} aria-pressed={calling.muted} onClick={() => mute(!calling.muted)}>
+          <button className={`icon round ${calling.muted ? 'on' : ''}`} title={calling.muted ? t('Unmute') : t('Mute')} aria-label={calling.muted ? t('Unmute') : t('Mute')} aria-pressed={calling.muted} onClick={() => mute(!calling.muted)}>
             <Icon name={calling.muted ? 'micOff' : 'mic'} size={16} />
           </button>
         )}
-        <button className="icon round hang-up" title="Hang up" aria-label="Hang up" onClick={() => void (mine ? hangUp() : endCall(call!.id).catch(() => {}))}>
+        <button className="icon round hang-up" title={t('Hang up')} aria-label={t('Hang up')} onClick={() => void (mine ? hangUp() : endCall(call!.id).catch(() => {}))}>
           <Icon name="hangUp" size={17} />
         </button>
       </div>
@@ -155,16 +156,16 @@ export function CallRecord({ id, seconds, lines, name }: { id: number; seconds: 
     <div data-item={id} className="msg report call-record">
       <div className="report-head">
         <Icon name="phone" size={13} />
-        <span className="eyebrow">Call</span>
+        <span className="eyebrow">{tx('a call that took place', 'Call')}</span>
       </div>
       <details open={expand || undefined}>
         <summary className="report-title">
-          Talked with {name} for {callLength(seconds)}
+          {t('Talked with {name} for {length}', { name, length: callLength(seconds) })}
           <Icon name="chevron" size={12} />
         </summary>
         <div className="report-body call-lines">
           {lines.map((line, i) => (
-            <p key={i} className={line.role}><span className="eyebrow">{line.role === 'user' ? 'You' : name}</span>{line.text}</p>
+            <p key={i} className={line.role}><span className="eyebrow">{line.role === 'user' ? t('You') : name}</span>{line.text}</p>
           ))}
         </div>
       </details>

@@ -11,6 +11,7 @@ import { shortWhen } from '@openkumi/client/actionCards'
 import { usePowerIcon } from '@openkumi/client/approvals'
 import { api, serverFile, useServerFile, useStore } from '@openkumi/client/store'
 import { fileUrl } from '@openkumi/client/workspace'
+import { t, tx } from '@openkumi/client/i18n'
 import { PRIVACY_ABOUT, PRIVACY_WORD, type VideoChanges, changedFrom, changesOf, chaptersOf, sentWords, timeLeft, upWords, uploadMark, videoFacts, videoLength, whenWords } from '@openkumi/client/youtube'
 import { Glyph, type GlyphName, SuperpowerIcon } from './icons'
 import { copy } from './Markdown'
@@ -32,17 +33,17 @@ const isUpright = (video: VideoCard) => video.short || (!!video.width && !!video
 const PRIVACY_GLYPH: Record<VideoPrivacy, GlyphName> = { public: 'globe', unlisted: 'link', private: 'lock' }
 const PRIVACIES = (['public', 'unlisted', 'private'] as const).map((p) => [p, PRIVACY_WORD[p]] as const)
 const WHEN = [
-  ['now', 'Now'],
-  ['later', 'Later'],
+  ['now', t('Now')],
+  ['later', t('Later')],
 ] as const
 
 /** Who can see a video, from the sheet the phone slides up. One that goes public at a time is public then: another choice takes the time away. */
 function choosePrivacy(video: VideoCard, chosen: (privacy: VideoPrivacy) => void) {
   ActionSheetIOS.showActionSheetWithOptions(
     {
-      title: 'Who can see it',
-      message: video.publishAt ? `It goes public on ${whenWords(video.publishAt)}. Unlisted or Private take that time away.` : undefined,
-      options: [...PRIVACIES.map(([, word]) => word), 'Cancel'],
+      title: t('Who can see it'),
+      message: video.publishAt ? t('It goes public on {when}. Unlisted or Private take that time away.', { when: whenWords(video.publishAt) }) : undefined,
+      options: [...PRIVACIES.map(([, word]) => word), t('Cancel')],
       cancelButtonIndex: PRIVACIES.length,
     },
     (i) => i < PRIVACIES.length && chosen(PRIVACIES[i][0]),
@@ -90,7 +91,7 @@ export function VideoPlayer({ botId, video, width, radius = 10, small, theme }: 
   const button = small ? 28 : isUpright(video) ? 46 : 54
   return (
     <>
-      <Pressable accessibilityRole="button" accessibilityLabel={onYouTube ? `Watch ${video.title} on YouTube` : `Play ${video.title}`} disabled={!playable && !onYouTube} onPress={play}>
+      <Pressable accessibilityRole="button" accessibilityLabel={onYouTube ? t('Watch {title} on YouTube', { title: video.title }) : t('Play {title}', { title: video.title })} disabled={!playable && !onYouTube} onPress={play}>
         <Cover botId={botId} video={video} width={width} radius={small ? 7 : radius} theme={theme}>
           {video.short && !small && (
             <View style={styles.kind}>
@@ -168,8 +169,8 @@ function PrivacyChip({ video, pick, busy, theme, scale }: { video: VideoCard; pi
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Who can see it: ${word}`}
-      accessibilityHint="Picks who can see it"
+      accessibilityLabel={t('Who can see it: {privacy}', { privacy: word })}
+      accessibilityHint={t('Picks who can see it')}
       accessibilityState={{ disabled: !!busy }}
       disabled={busy}
       hitSlop={6}
@@ -205,18 +206,18 @@ export function VideoView({ botId, video, lines, pick, busy, theme, scale }: { b
   const [details, setDetails] = useState(false)
   const upright = isUpright(video)
   const chapters = chaptersOf(video.description).length
-  const inside = [video.description && 'description', chapters > 0 && `${chapters} chapters`, video.captions && 'captions', video.tags.length > 0 && 'tags'].filter(Boolean).join(', ')
+  const inside = [video.description && t('description'), chapters > 0 && t('{count} chapters', { count: chapters }), video.captions && t('captions'), video.tags.length > 0 && t('tags')].filter(Boolean).join(', ')
   // What Details holds, where there is room to say it.
-  const more = upright || !inside ? 'Details' : inside[0].toUpperCase() + inside.slice(1)
+  const more = upright || !inside ? t('Details') : inside[0].toUpperCase() + inside.slice(1)
   const title = <Text selectable style={{ color: theme.text, fontSize: 15.5 * scale, lineHeight: 20 * scale, fontWeight: '600' }} numberOfLines={upright ? 5 : 2}>{video.title}</Text>
   const when = !!video.publishAt && (
     <View style={[styles.chip, { backgroundColor: theme.bubble }]}>
       <Glyph name="calendar" size={12} color={theme.muted} />
-      <Text style={{ color: theme.text, fontSize: 13 * scale }}>{whenWords(video.publishAt)}, private until then</Text>
+      <Text style={{ color: theme.text, fontSize: 13 * scale }}>{t('{when}, private until then', { when: whenWords(video.publishAt) })}</Text>
     </View>
   )
   const open = (
-    <Pressable accessibilityRole="button" accessibilityHint="Shows the description and everything that goes up with the video" hitSlop={8} style={styles.more} onPress={() => setDetails(true)}>
+    <Pressable accessibilityRole="button" accessibilityHint={t('Shows the description and everything that goes up with the video')} hitSlop={8} style={styles.more} onPress={() => setDetails(true)}>
       <Text style={{ color: theme.muted, fontSize: 14 * scale, fontWeight: '500' }} numberOfLines={1}>{more}</Text>
       <Glyph name="chevron" size={12} color={theme.muted} />
     </Pressable>
@@ -263,18 +264,18 @@ function Details({ botId, video, visible, close, theme, scale }: { botId: string
   const chapters = chaptersOf(video.description)
   const upright = isUpright(video)
   return (
-    <Sheet title="Details" visible={visible} close={close}>
+    <Sheet title={t('Details')} visible={visible} close={close}>
       <ScrollView contentContainerStyle={styles.details}>
         <View style={{ gap: 4 }}>
           <Text selectable style={{ color: theme.text, fontSize: 17 * scale, lineHeight: 23 * scale, fontWeight: '600' }}>{video.title}</Text>
           <Text style={{ color: theme.muted, fontSize: 13.5 * scale }}>
-            {video.channel} · {video.publishAt ? `Private until ${whenWords(video.publishAt)}, then public` : PRIVACY_WORD[video.privacy]}
+            {video.channel} · {video.publishAt ? t('Private until {when}, then public', { when: whenWords(video.publishAt) }) : PRIVACY_WORD[video.privacy]}
           </Text>
         </View>
         {!!video.description && <Text selectable style={{ color: theme.text, fontSize: 15 * scale, lineHeight: 21 * scale }}>{video.description}</Text>}
         {chapters.length > 0 && (
           <View style={{ gap: 8 }}>
-            <Text style={[styles.eyebrow, { color: theme.faint }]}>{chapters.length} chapters</Text>
+            <Text style={[styles.eyebrow, { color: theme.faint }]}>{t('{count} chapters', { count: chapters.length })}</Text>
             <View style={styles.chips}>
               {chapters.map((c) => (
                 <View key={c.at} style={[styles.chip, { backgroundColor: theme.bubble }]}>
@@ -297,7 +298,7 @@ function Details({ botId, video, visible, close, theme, scale }: { botId: string
           ))}
         </View>
         {video.short && !!video.path && !!video.thumbnail?.path && (
-          <Text style={{ color: theme.faint, fontSize: 13 * scale, lineHeight: 18 * scale }}>YouTube takes a Short’s thumbnail once it has processed it, which is done by itself.</Text>
+          <Text style={{ color: theme.faint, fontSize: 13 * scale, lineHeight: 18 * scale }}>{t('YouTube takes a Short’s thumbnail once it has processed it, which is done by itself.')}</Text>
         )}
       </ScrollView>
     </Sheet>
@@ -321,9 +322,9 @@ export function VideoEditor({ edit, set, theme, scale }: { edit: VideoEdit; set:
   const chapters = chaptersOf(edit.description).length
   return (
     <ScrollView style={{ flex: 1, backgroundColor: theme.group }} contentContainerStyle={styles.editPage} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets>
-      <Section title="Title">
+      <Section title={t('Title')}>
         <TextInput
-          accessibilityLabel="Title"
+          accessibilityLabel={t('Title')}
           value={edit.title}
           // One line, however long: a line break typed or pasted in is a space.
           onChangeText={(title) => set({ ...edit, title: title.replace(/\s*\n\s*/g, ' ') })}
@@ -333,43 +334,43 @@ export function VideoEditor({ edit, set, theme, scale }: { edit: VideoEdit; set:
           submitBehavior="submit"
           returnKeyType="next"
           onSubmitEditing={() => text.current?.focus()}
-          placeholder="Title"
+          placeholder={t('Title')}
           placeholderTextColor={theme.faint}
           style={[styles.input, { color: theme.text, fontSize: 16 * scale, lineHeight: 22 * scale, fontWeight: '600' }]}
         />
       </Section>
-      <Section title="Description" footer={chapters ? `${chapters} chapters, from the lines that start with a time.` : undefined}>
+      <Section title={t('Description')} footer={chapters ? t('{count} chapters, from the lines that start with a time.', { count: chapters }) : undefined}>
         <TextInput
           ref={text}
-          accessibilityLabel="Description"
+          accessibilityLabel={t('Description')}
           value={edit.description}
           onChangeText={(description) => set({ ...edit, description })}
           multiline
           scrollEnabled={false}
-          placeholder="Description"
+          placeholder={t('Description')}
           placeholderTextColor={theme.faint}
           autoCapitalize="sentences"
           style={[styles.input, { minHeight: 180, color: theme.text, fontSize: 15 * scale, lineHeight: 21 * scale }]}
         />
       </Section>
-      <Section title="Who can see it" footer={later ? `Private until ${whenWords(edit.publishAt!)}, then public.` : PRIVACY_ABOUT[edit.privacy]}>
+      <Section title={t('Who can see it')} footer={later ? t('Private until {when}, then public.', { when: whenWords(edit.publishAt!) }) : PRIVACY_ABOUT[edit.privacy]}>
         <View style={styles.segmentsRow}>
-          <Segments label="Who can see it" value={edit.privacy} options={PRIVACIES} off={later ? ['unlisted', 'private'] : undefined} offHint="A video that goes public later is public then" onChange={(privacy) => set({ ...edit, privacy })} />
+          <Segments label={t('Who can see it')} value={edit.privacy} options={PRIVACIES} off={later ? ['unlisted', 'private'] : undefined} offHint={t('A video that goes public later is public then')} onChange={(privacy) => set({ ...edit, privacy })} />
         </View>
       </Section>
-      <Section title="When" footer={later ? undefined : 'It goes up once you say yes.'}>
+      <Section title={t('When')} footer={later ? undefined : t('It goes up once you say yes.')}>
         <View style={styles.segmentsRow}>
           <Segments
-            label="When it goes public"
+            label={t('When it goes public')}
             value={later ? 'later' : 'now'}
             options={WHEN}
             onChange={(when) => set(when === 'now' ? { ...edit, publishAt: null } : { ...edit, privacy: 'public', publishAt: lastTime.current ?? tomorrow() })}
           />
         </View>
         {later && (
-          <Row label="Goes public">
+          <Row label={t('Goes public')}>
             <DateTimePicker
-              accessibilityLabel="When it goes public"
+              accessibilityLabel={t('When it goes public')}
               value={new Date(edit.publishAt!)}
               mode="datetime"
               display="compact"
@@ -392,7 +393,7 @@ export function VideoLine({ botId, video, theme, scale }: { botId: string; video
       <View style={{ flex: 1, gap: 3 }}>
         <Text selectable style={{ color: theme.text, fontSize: 14.5 * scale, lineHeight: 19 * scale, fontWeight: '600' }} numberOfLines={3}>{video.title}</Text>
         <Text style={{ color: theme.muted, fontSize: 12.5 * scale, lineHeight: 17 * scale }}>
-          {video.publishAt ? `Private until ${whenWords(video.publishAt)}, then public` : PRIVACY_WORD[video.privacy]} · {video.channel}
+          {video.publishAt ? t('Private until {when}, then public', { when: whenWords(video.publishAt) }) : PRIVACY_WORD[video.privacy]} · {video.channel}
         </Text>
       </View>
     </View>
@@ -411,8 +412,8 @@ function useTimeLeft(item: number, sent: number, size: number, going: boolean): 
   }, [going, sent])
   useEffect(() => {
     if (!going) return
-    const t = setInterval(() => tick((n) => n + 1), 2000)
-    return () => clearInterval(t)
+    const timer = setInterval(() => tick((n) => n + 1), 2000)
+    return () => clearInterval(timer)
   }, [going, item])
   return going && first.current ? timeLeft(first.current, { at: Date.now(), sent }, size) : ''
 }
@@ -494,7 +495,7 @@ export function UploadCard({ id, at, upload, botId, theme, scale }: { id: number
           <Text selectable style={{ color: theme.text, fontSize: 14.5 * scale, lineHeight: 19 * scale, fontWeight: '600' }} numberOfLines={3}>{video.title}</Text>
           {going && (
             <View style={{ gap: 4 }}>
-              <View accessibilityRole="progressbar" accessibilityLabel="Sent" accessibilityValue={{ min: 0, max: 100, now: Math.round(percent) }} style={[styles.bar, { backgroundColor: theme.bubble }]}>
+              <View accessibilityRole="progressbar" accessibilityLabel={tx('how much of an upload has been sent', 'Sent')} accessibilityValue={{ min: 0, max: 100, now: Math.round(percent) }} style={[styles.bar, { backgroundColor: theme.bubble }]}>
                 <View style={{ width: `${percent}%`, height: '100%', borderRadius: 3, backgroundColor: theme.run }} />
               </View>
               <View style={styles.barText}>
@@ -505,11 +506,11 @@ export function UploadCard({ id, at, upload, botId, theme, scale }: { id: number
           )}
           {upload.state === 'processing' && (
             <View style={{ gap: 3 }}>
-              {line('up', <Glyph name="check" size={13} color={theme.okText} weight={2.2} />, 'Uploaded', theme.okText)}
+              {line('up', <Glyph name="check" size={13} color={theme.okText} weight={2.2} />, t('Uploaded'), theme.okText)}
               {(upload.steps ?? []).map((s) =>
                 line(s.name, <Glyph name={s.ok ? 'check' : 'info'} size={13} color={s.ok ? theme.okText : theme.muted} weight={s.ok ? 2.2 : 1.8} />, s.ok || !s.note ? s.name : `${s.name}: ${s.note}`, s.ok ? theme.okText : theme.muted),
               )}
-              {line('now', <ActivityIndicator size="small" color={theme.muted} style={styles.turning} />, 'YouTube is making it ready to watch.')}
+              {line('now', <ActivityIndicator size="small" color={theme.muted} style={styles.turning} />, t('YouTube is making it ready to watch.'))}
             </View>
           )}
           {(upload.state === 'done' || scheduled) && (
@@ -520,28 +521,28 @@ export function UploadCard({ id, at, upload, botId, theme, scale }: { id: number
               {!!upload.url && (
                 <View style={styles.actions}>
                   <SmallButton
-                    label={scheduled ? 'Open in YouTube Studio' : 'Open on YouTube'}
+                    label={scheduled ? t('Open in YouTube Studio') : t('Open on YouTube')}
                     glyph="external"
                     raised
                     theme={theme}
                     onPress={() => void Linking.openURL(scheduled && upload.videoId ? `https://studio.youtube.com/video/${upload.videoId}/edit` : upload.url!)}
                   />
-                  <SmallButton label={copied ? 'Copied' : 'Copy link'} glyph={copied ? 'check' : 'copy'} theme={theme} onPress={copyLink} />
+                  <SmallButton label={copied ? t('Copied') : t('Copy link')} glyph={copied ? 'check' : 'copy'} theme={theme} onPress={copyLink} />
                 </View>
               )}
             </>
           )}
-          {upload.state === 'waiting' && <Text style={words}>{upload.note}{upload.until ? ` It goes up by itself after ${whenWords(upload.until)}.` : ''}</Text>}
-          {upload.state === 'failed' && <Text style={[words, { color: theme.err }]}>{upload.note || 'It could not be uploaded.'}</Text>}
-          {upload.state === 'stopped' && <Text style={words}>{upload.note || 'You stopped it. Nothing of it is on YouTube.'}</Text>}
+          {upload.state === 'waiting' && <Text style={words}>{upload.note}{upload.until ? ` ${t('It goes up by itself after {when}.', { when: whenWords(upload.until) })}` : ''}</Text>}
+          {upload.state === 'failed' && <Text style={[words, { color: theme.err }]}>{upload.note || t('It could not be uploaded.')}</Text>}
+          {upload.state === 'stopped' && <Text style={words}>{upload.note || t('You stopped it. Nothing of it is on YouTube.')}</Text>}
           {!!error && <Text style={[words, { color: theme.err }]}>{error}</Text>}
         </View>
       </View>
       {(going || upload.state === 'waiting') && (
         <View style={[styles.foot, { borderTopColor: theme.border }]}>
           {/* The computer sends it, not the phone. */}
-          <Text style={{ flex: 1, color: theme.faint, fontSize: 12.5 * scale, lineHeight: 17 * scale }}>{going ? 'Uploading from your computer.' : 'Nothing of it is on YouTube yet.'}</Text>
-          <SmallButton label={going ? 'Stop' : 'Don’t upload'} disabled={busy} theme={theme} onPress={stop} />
+          <Text style={{ flex: 1, color: theme.faint, fontSize: 12.5 * scale, lineHeight: 17 * scale }}>{going ? t('Uploading from your computer.') : t('Nothing of it is on YouTube yet.')}</Text>
+          <SmallButton label={going ? t('Stop') : t('Don’t upload')} disabled={busy} theme={theme} onPress={stop} />
         </View>
       )}
     </View>

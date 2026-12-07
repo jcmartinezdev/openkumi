@@ -2,6 +2,7 @@ import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import type { Bot, Look } from '@openkumi/shared'
 import { UNDECIDED, describeLook } from '@openkumi/client/mascot'
+import { t } from '@openkumi/client/i18n'
 import { Icon } from './Icon'
 import { type Dress, LookEditor } from './LookEditor'
 import { Mascot } from './Mascot'
@@ -41,7 +42,7 @@ export function Dialog({ title, close, wide, full, children }: { title: string; 
       <div className={`dialog ${wide ? 'wide' : ''} ${full ? 'full' : ''}`} ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title}>
         <div className="dialog-head">
           <h2>{title}</h2>
-          <button className="icon" onClick={close} title="Close" aria-label="Close"><Icon name="x" /></button>
+          <button className="icon" onClick={close} title={t('Close')} aria-label={t('Close')}><Icon name="x" /></button>
         </div>
         {children}
       </div>
@@ -72,38 +73,38 @@ export function NewBot({ close, created }: { close: () => void; created: (bot: B
   }
 
   return (
-    <Dialog title="New bot" close={close} wide>
+    <Dialog title={t('New bot')} close={close} wide>
       <div className="form">
         <div className="new-bot">
           <div className="new-bot-mascot">
             {/* A blank blob holding sparkles: the bot is yet to dress. */}
             <Mascot look={dress?.look ?? UNDECIDED} emoji={dress?.emoji ?? '✨'} live />
-            <p>{dress ? describeLook(dress.look) : `${form.name.trim() || 'The bot'} chooses its own look once it is made.`}</p>
+            <p>{dress ? describeLook(dress.look) : form.name.trim() ? t('{name} chooses its own look once it is made.', { name: form.name.trim() }) : t('The bot chooses its own look once it is made.')}</p>
           </div>
           <div className="form nested">
             <label>
-              Name
-              <input autoFocus value={form.name} placeholder="Name" onChange={(e) => field('name', e.target.value)} />
+              {t('Name')}
+              <input autoFocus value={form.name} placeholder={t('Name')} onChange={(e) => field('name', e.target.value)} />
             </label>
             <label>
-              What is it for?
-              <textarea rows={4} value={form.purpose} placeholder="A sentence or two is enough. The bot writes and updates its own instructions from here." onChange={(e) => field('purpose', e.target.value)} />
+              {t('What is it for?')}
+              <textarea rows={4} value={form.purpose} placeholder={t('A sentence or two is enough. The bot writes and updates its own instructions from here.')} onChange={(e) => field('purpose', e.target.value)} />
             </label>
             {dress ? (
               <>
-                <div className="actions"><button className="ghost" onClick={() => setDress(null)}><Icon name="undo" size={14} /> Let {form.name.trim() || 'the bot'} choose</button></div>
+                <div className="actions"><button className="ghost" onClick={() => setDress(null)}><Icon name="undo" size={14} /> {form.name.trim() ? t('Let {name} choose', { name: form.name.trim() }) : t('Let the bot choose')}</button></div>
                 <LookEditor look={dress.look} emoji={dress.emoji} change={change} pick={async () => setDress(await api<Dress>('POST', '/api/looks/pick', form))} />
               </>
             ) : (
-              <div className="actions"><button onClick={() => change({})}>Choose a look</button></div>
+              <div className="actions"><button onClick={() => change({})}>{t('Choose a look')}</button></div>
             )}
           </div>
         </div>
         {error && <div className="notice error">{error}</div>}
         <div className="actions">
           <span className="grow" />
-          <button className="ghost" onClick={close}>Cancel</button>
-          <button className="primary" disabled={!form.name.trim()} onClick={save}>Create</button>
+          <button className="ghost" onClick={close}>{t('Cancel')}</button>
+          <button className="primary" disabled={!form.name.trim()} onClick={save}>{t('Create')}</button>
         </div>
       </div>
     </Dialog>

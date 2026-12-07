@@ -8,6 +8,16 @@
     "Create pages and add entries to databases",
     "Change or archive an existing page, only after you approve it"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Busca en tu espacio de trabajo, lee páginas y bases de datos, y escribe otras nuevas.",
+      "can": [
+        "Buscar y leer las páginas y bases de datos que compartas con el bot",
+        "Crear páginas y añadir entradas a bases de datos",
+        "Cambiar o archivar una página existente, solo si lo apruebas"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://mcp.notion.com/mcp"
   },

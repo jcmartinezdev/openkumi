@@ -8,6 +8,16 @@
     "Create issues, comments and new pages",
     "Change an issue's status or fields, or edit an existing page, only after you approve it"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Trabaja en Jira y Confluence: busca y crea incidencias, lee y escribe páginas.",
+      "can": [
+        "Buscar y leer las incidencias de Jira y las páginas de Confluence que tu cuenta puede ver",
+        "Crear incidencias, comentarios y páginas nuevas",
+        "Cambiar el estado o los campos de una incidencia, o editar una página existente, solo si lo apruebas"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://mcp.atlassian.com/v2/mcp"
   },

@@ -6,6 +6,7 @@ import { ActionSheetIOS, Alert, Linking } from 'react-native'
 import * as Haptics from 'expo-haptics'
 import { Directory, File, Paths } from 'expo-file-system'
 import { serverFile } from '@openkumi/client/store'
+import { t } from '@openkumi/client/i18n'
 import { saving } from '../modules/save'
 import { clearToast, toast } from './Toast'
 
@@ -20,8 +21,6 @@ export const canSave = !!saving
 
 /** Whether Photos takes a file, by its name: a photo or a picture, not a drawing (SVG) or a document. */
 export const isPhoto = (name: string) => /\.(jpe?g|png|gif|heic|heif|webp|tiff?|bmp)$/i.test(name)
-
-const few = (n: number, one: string, many: string) => (n === 1 ? one : `${n} ${many}`)
 
 /**
  * One save or share at a time: a second tap while a file is still coming would add the same
@@ -42,7 +41,7 @@ async function alone<T>(idle: T, job: () => Promise<T>): Promise<T> {
 async function fetchAll(files: Saveable[]): Promise<{ folder: Directory; uris: string[] }> {
   const folder = new Directory(Paths.cache, 'outgoing', `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`)
   let busy = 0
-  const slow = setTimeout(() => (busy = toast(files.length === 1 ? `Getting ${files[0].name}…` : `Getting ${files.length} files…`, true)), 400)
+  const slow = setTimeout(() => (busy = toast(files.length === 1 ? t('Getting {name}…', { name: files[0].name }) : t('Getting {count} files…', { count: files.length }), true)), 400)
   try {
     folder.create({ intermediates: true })
     const uris: string[] = []
@@ -86,7 +85,7 @@ async function addToPhotos(files: Saveable[]): Promise<number> {
   try {
     got = await fetchAll(photos)
   } catch (e) {
-    Alert.alert(photos.length === 1 ? `${photos[0].name} was not saved` : 'The photos were not saved', (e as Error).message)
+    Alert.alert(photos.length === 1 ? t('{name} was not saved', { name: photos[0].name }) : t('The photos were not saved'), (e as Error).message)
     return 0
   }
   try {
@@ -94,20 +93,23 @@ async function addToPhotos(files: Saveable[]): Promise<number> {
     const saved = photos.length - refused.size
     if (saved) {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
-      toast(saved === 1 ? 'Saved to Photos' : `Saved ${saved} photos`)
+      toast(saved === 1 ? t('Saved to Photos') : t('Saved {count} photos', { count: saved }))
     }
     if (refused.size) {
       const names = photos.filter((_, n) => refused.has(got.uris[n])).map((f) => f.name)
-      Alert.alert(names.length === 1 ? `Photos did not take ${names[0]}` : `Photos did not take ${names.length} of them`, 'It may be a kind of picture Photos cannot keep. Share it instead, to save it to Files.')
+      Alert.alert(
+        names.length === 1 ? t('Photos did not take {name}', { name: names[0] }) : t('Photos did not take {count} of them', { count: names.length }),
+        t('It may be a kind of picture Photos cannot keep. Share it instead, to save it to Files.'),
+      )
     }
     return saved
   } catch (e) {
     if ((e as { code?: string }).code === 'ERR_DENIED') {
-      Alert.alert('OpenKumi can’t add to Photos', 'You can let it in Settings, under OpenKumi › Photos › Add Photos Only.', [
-        { text: 'Not now', style: 'cancel' },
-        { text: 'Open Settings', onPress: () => void Linking.openSettings() },
+      Alert.alert(t('OpenKumi can’t add to Photos'), t('You can let it in Settings, under OpenKumi › Photos › Add Photos Only.'), [
+        { text: t('Not now'), style: 'cancel' },
+        { text: t('Open Settings'), onPress: () => void Linking.openSettings() },
       ])
-    } else Alert.alert('Not saved', (e as Error).message)
+    } else Alert.alert(t('Not saved'), (e as Error).message)
     return 0
   } finally {
     forget(got.folder)
@@ -125,13 +127,13 @@ async function openShareSheet(files: Saveable[]): Promise<boolean> {
   try {
     got = await fetchAll(files)
   } catch (e) {
-    Alert.alert(files.length === 1 ? `${files[0].name} could not be fetched` : 'The files could not be fetched', (e as Error).message)
+    Alert.alert(files.length === 1 ? t('{name} could not be fetched', { name: files[0].name }) : t('The files could not be fetched'), (e as Error).message)
     return false
   }
   try {
     return await saving.share(got.uris)
   } catch (e) {
-    Alert.alert('Could not share', (e as Error).message)
+    Alert.alert(t('Could not share'), (e as Error).message)
     return false
   } finally {
     forget(got.folder)
@@ -146,19 +148,19 @@ export function offerSave(file: Saveable, along: Saveable[] = [file]) {
   if (!saving) return
   const photos = along.filter((f) => isPhoto(f.name))
   const actions: [string, () => void][] = [
-    ...(isPhoto(file.name) ? [['Save to Photos', () => void saveToPhotos([file])] as [string, () => void]] : []),
-    ['Share…', () => void share([file])],
-    ...(photos.length > 1 ? [[`Save all ${photos.length} to Photos`, () => void saveToPhotos(photos)] as [string, () => void]] : []),
+    ...(isPhoto(file.name) ? [[t('Save to Photos'), () => void saveToPhotos([file])] as [string, () => void]] : []),
+    [t('Share…'), () => void share([file])],
+    ...(photos.length > 1 ? [[t('Save all {count} to Photos', { count: photos.length }), () => void saveToPhotos(photos)] as [string, () => void]] : []),
   ]
-  ActionSheetIOS.showActionSheetWithOptions({ title: file.name, options: [...actions.map(([label]) => label), 'Cancel'], cancelButtonIndex: actions.length }, (choice) => actions[choice]?.[1]())
+  ActionSheetIOS.showActionSheetWithOptions({ title: file.name, options: [...actions.map(([label]) => label), t('Cancel')], cancelButtonIndex: actions.length }, (choice) => actions[choice]?.[1]())
 }
 
 /** How many of what is chosen, in words: "4 photos", "1 file", "2 photos and a file". */
 export function chosen(files: Saveable[]): string {
   const photos = files.filter((f) => isPhoto(f.name)).length
   const others = files.length - photos
-  if (!files.length) return 'None selected'
-  if (!others) return few(photos, '1 photo', 'photos')
-  if (!photos) return few(others, '1 file', 'files')
-  return `${few(photos, '1 photo', 'photos')} and ${few(others, 'a file', 'files')}`
+  if (!files.length) return t('None selected')
+  if (!others) return t('{count, plural, one {# photo} other {# photos}}', { count: photos })
+  if (!photos) return t('{count, plural, one {# file} other {# files}}', { count: others })
+  return t('{photos, plural, one {# photo} other {# photos}} and {files, plural, one {a file} other {# files}}', { photos, files: others })
 }

@@ -24,8 +24,11 @@ const GRACE = 10 * 60_000
 const PATIENCE = 24 * 60 * 60_000
 const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
-/** What a run says when it has nothing to pass on; such a run is not reported. */
-const NOTHING = /^nothing to report\.?$/i
+/**
+ * What a run says when it has nothing to pass on; such a run is not reported. A bot is told to say
+ * it in English whatever language it writes in, and may say it in Spanish all the same.
+ */
+const NOTHING = /^(nothing to report|nada (que|para) (informar|reportar))\.?$/i
 
 /**
  * Whether a run that completed found nothing to pass on. For an automation that tells only when
@@ -38,7 +41,7 @@ function nothingToReport(body: string, onlyNews: boolean): boolean {
   const said = body.trim()
   if (NOTHING.test(said)) return true
   const last = said.split('\n').pop()!
-  return onlyNews && /^nothing to report[.!]?$/i.test(last.replace(/^[#*_`"'“‘\s]+|[*_`"'”’\s]+$/g, '').replace(/\s+/g, ' '))
+  return onlyNews && /^(nothing to report|nada (que|para) (informar|reportar))[.!]?$/i.test(last.replace(/^[#*_`"'“‘\s]+|[*_`"'”’\s]+$/g, '').replace(/\s+/g, ' '))
 }
 
 export const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone

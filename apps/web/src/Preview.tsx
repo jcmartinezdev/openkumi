@@ -4,6 +4,7 @@
 import { type ReactNode, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { sizeOf } from '@openkumi/client/attachments'
 import { type PdfReading, TABLE_ROWS, isNumberColumn, kindInWords, nameOf, readTable, tagOf } from '@openkumi/client/workspace'
+import { locale, t } from '@openkumi/client/i18n'
 import { Icon } from './Icon'
 import { request } from './store'
 
@@ -21,13 +22,13 @@ const MAX_WAVE_SECONDS = 600
 /** The words the bot gets from a PDF, page by page, as its read_file tool gives them. */
 export function PdfText({ reading, error, botName }: { reading: PdfReading | null; error: string; botName: string }) {
   if (error) return <p className="muted pv-message">{error}</p>
-  if (!reading) return <p className="muted pv-message">Loading…</p>
+  if (!reading) return <p className="muted pv-message">{t('Loading…')}</p>
   return (
     <div className="pv">
       <div className="pdf-text">
         <p className="pdf-text-note">
           <Icon name="bot" size={14} />
-          <span>The words {botName} gets when it opens this PDF, as its read_file tool gives them. Pictures, signatures and the layout of tables are not in it.</span>
+          <span>{t('The words {name} gets when it opens this PDF, as its read_file tool gives them. Pictures, signatures and the layout of tables are not in it.', { name: botName })}</span>
         </p>
         <pre>
           {reading.text.split('\n').map((line, i) => (
@@ -43,20 +44,20 @@ export function PdfText({ reading, error, botName }: { reading: PdfReading | nul
 export function TableView({ text, tabs }: { text: string; tabs: boolean }) {
   const { header, rows, total, columns } = useMemo(() => readTable(text, tabs), [text, tabs])
   const numbers = useMemo(() => header.map((_, i) => isNumberColumn(rows, i)), [header, rows])
-  if (!header.length) return <p className="muted pv-message">This file is empty. Edit it to write something.</p>
+  if (!header.length) return <p className="muted pv-message">{t('This file is empty. Edit it to write something.')}</p>
   return (
     <div className="pv">
       <div className="pv-pad">
         <p className="pv-sub">
-          {total.toLocaleString()} {total === 1 ? 'row' : 'rows'} · {columns.toLocaleString()} {columns === 1 ? 'column' : 'columns'} · {tabs ? 'tab-separated' : 'comma-separated'}
-          {total > rows.length && ` · showing the first ${TABLE_ROWS.toLocaleString()} rows`}
-          {columns > header.length && ` · showing the first ${header.length} columns`}
+          {t('{count, plural, one {{shown} row} other {{shown} rows}}', { count: total, shown: total.toLocaleString(locale()) })} · {t('{count, plural, one {{shown} column} other {{shown} columns}}', { count: columns, shown: columns.toLocaleString(locale()) })} · {tabs ? t('tab-separated') : t('comma-separated')}
+          {total > rows.length && ` · ${t('showing the first {count} rows', { count: TABLE_ROWS.toLocaleString(locale()) })}`}
+          {columns > header.length && ` · ${t('showing the first {count} columns', { count: header.length })}`}
         </p>
         <div className="pv-table-wrap">
           <table className="pv-table">
             <thead>
               <tr>
-                <th className="rn" aria-label="Row" />
+                <th className="rn" aria-label={t('Row')} />
                 {header.map((cell, i) => <th key={i} className={numbers[i] ? 'num' : undefined}>{cell}</th>)}
               </tr>
             </thead>
@@ -134,7 +135,7 @@ export function SoundPlayer({ url, name, size, tooLarge }: { url: string; name: 
     }
   }, [blob, short])
   if (size > MAX_MEDIA) return tooLarge
-  if (failed || broken) return <p className="muted pv-message">This recording could not be {broken ? 'played here' : 'loaded'}. Download it to play it.</p>
+  if (failed || broken) return <p className="muted pv-message">{broken ? t('This recording could not be played here. Download it to play it.') : t('This recording could not be loaded. Download it to play it.')}</p>
   const at = length ? time / length : 0
   const seek = (to: number) => audio.current && length && (audio.current.currentTime = Math.max(0, Math.min(length, to)))
   // A play cut short (paused again before it began) is no error to show.
@@ -144,17 +145,17 @@ export function SoundPlayer({ url, name, size, tooLarge }: { url: string; name: 
     <div className="pv">
       <div className="pv-pad">
         <div className="pv-audio">
-          <button className="pv-play" aria-label={playing ? 'Pause' : 'Play'} disabled={!src} onClick={toggle}><Icon name={playing ? 'pause' : 'play'} size={22} /></button>
+          <button className="pv-play" aria-label={playing ? t('Pause') : t('Play')} disabled={!src} onClick={toggle}><Icon name={playing ? 'pause' : 'play'} size={22} /></button>
           <div>
             <div
               className="wave"
               role="slider"
               tabIndex={0}
-              aria-label={`Where in ${name}`}
+              aria-label={t('Where in {name}', { name })}
               aria-valuemin={0}
               aria-valuemax={Math.round(length)}
               aria-valuenow={Math.round(time)}
-              aria-valuetext={`${clock(time)} of ${clock(length)}`}
+              aria-valuetext={t('{current} of {total}', { current: clock(time), total: clock(length) })}
               onClick={(e) => {
                 const box = e.currentTarget.getBoundingClientRect()
                 seek(((e.clientX - box.left) / box.width) * length)
@@ -173,7 +174,7 @@ export function SoundPlayer({ url, name, size, tooLarge }: { url: string; name: 
               <span className="grow" />
               <button
                 className="pv-speed"
-                title="Speed"
+                title={t('Speed')}
                 onClick={() => {
                   const next = speed === 1 ? 1.5 : speed === 1.5 ? 2 : 1
                   setSpeed(next)
@@ -209,11 +210,11 @@ export function VideoPlayer({ url, name, size, tooLarge }: { url: string; name: 
   const { src, failed } = useBlob(url, size <= MAX_MEDIA)
   const [broken, setBroken] = useState(false)
   if (size > MAX_MEDIA) return tooLarge
-  if (failed || broken) return <p className="muted pv-message">This video could not be {broken ? 'played here' : 'loaded'}. Download it to play it.</p>
+  if (failed || broken) return <p className="muted pv-message">{broken ? t('This video could not be played here. Download it to play it.') : t('This video could not be loaded. Download it to play it.')}</p>
   return (
     <div className="pv">
       <div className="pv-pad">
-        {src ? <video className="pv-video" src={src} controls playsInline preload="metadata" aria-label={name} onError={() => setBroken(true)} /> : <p className="muted pv-message">Loading…</p>}
+        {src ? <video className="pv-video" src={src} controls playsInline preload="metadata" aria-label={name} onError={() => setBroken(true)} /> : <p className="muted pv-message">{t('Loading…')}</p>}
         <p className="pv-caption">{tagOf(name)} · {sizeOf(size)}</p>
       </div>
     </div>
@@ -233,8 +234,8 @@ export function OtherFile({ path, size, note, openHere, save }: { path: string; 
           <h3>{nameOf(path)}</h3>
           <span className="kind">{kindInWords(path)} · {sizeOf(size)}</span>
           <div className="actions">
-            {openHere && <button className="primary" onClick={openHere}><Icon name="external" size={14} /> Open on this Mac</button>}
-            <button onClick={save}><Icon name="download" size={14} /> Download</button>
+            {openHere && <button className="primary" onClick={openHere}><Icon name="external" size={14} /> {t('Open on this Mac')}</button>}
+            <button onClick={save}><Icon name="download" size={14} /> {t('Download')}</button>
           </div>
           <p>{note}</p>
         </div>

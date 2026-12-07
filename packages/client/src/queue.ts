@@ -3,8 +3,9 @@
 // owner can take a waiting message back, have it read now, or let a bot that was stopped go on.
 import { useEffect, useMemo, useState } from 'react'
 import type { Item, Queued, Said, Thread } from '@openkumi/shared'
+import { t } from '@openkumi/shared/i18n'
 import { followNoteWords } from './follows'
-import { parseReport, reportWord } from './reports'
+import { parseReport, reportWord, subagentWord } from './reports'
 import { api, useStore } from './store'
 
 /** The messages waiting in a thread, in the order the bot will read them: the ones to be read now first. */
@@ -18,13 +19,13 @@ export function useWaiting(thread: Thread | undefined): Queued[] {
 /** Who a message that was not written by the owner is from, in a few words. */
 export function fromWhom(message: Said): string {
   switch (message.source) {
-    case 'user': return 'You'
-    case 'bot': return message.bot?.name ?? 'Another bot'
-    case 'subagent': return 'A subagent'
-    case 'automation': return 'An automation'
-    case 'trigger': return 'Automation'
-    case 'parent': return 'The conversation above'
-    case 'follow': return message.follow?.powerName ?? 'Work it follows'
+    case 'user': return t('You')
+    case 'bot': return message.bot?.name ?? t('Another bot')
+    case 'subagent': return t('A subagent')
+    case 'automation': return t('An automation')
+    case 'trigger': return t('Automation')
+    case 'parent': return t('The conversation above')
+    case 'follow': return message.follow?.powerName ?? t('Work it follows')
   }
 }
 
@@ -36,7 +37,9 @@ export function waitingText(message: Said): string {
   if (message.follow) return followNoteWords(message.follow)
   const report = parseReport(message.text)
   if (!report) return message.text
-  return report.kind === 'subagent' ? `Subagent “${report.name}” ${report.status}` : `Automation “${report.name}” ${reportWord(report.status)}`
+  return report.kind === 'subagent'
+    ? t('Subagent “{name}” {what}', { name: report.name, what: subagentWord(report.status) })
+    : t('Automation “{name}” {what}', { name: report.name, what: reportWord(report.status) })
 }
 
 /** Only what the owner or another bot wrote can be taken back: what the bot's own work reports is its to read. */

@@ -5,11 +5,12 @@ import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useBotId } from '@openkumi/client/bots'
 import { useChanges, useStore } from '@openkumi/client/store'
 import { byDay, clockOf } from '@openkumi/client/workspace'
+import { t } from '@openkumi/client/i18n'
 import { Note, Row, Section, SettingsPage } from '../../../src/SettingsUi'
 import { useTheme } from '../../../src/theme'
 import { Author } from '../../../src/Workspace'
 
-const FOOTER = 'Changes to its instructions and memory are recorded here, and each can be undone. Changes to working files are not recorded.'
+const FOOTER = t('Changes to its instructions and memory are recorded here, and each can be undone. Changes to working files are not recorded.')
 
 export default function Changes() {
   const theme = useTheme()
@@ -22,10 +23,10 @@ export default function Changes() {
   if (!bot) return null
   const days = byDay(data?.changes ?? [])
   return (
-    <SettingsPage title="Changes" subtitle={`${bot.name}’s workspace`}>
+    <SettingsPage title={t('Changes')} subtitle={t('{name}’s workspace', { name: bot.name })}>
       {!!error && !data && <Note tone="error">{error}</Note>}
-      {data && !data.available && <Note>Changes need git, which was not found on the computer running OpenKumi. Install git there and restart OpenKumi to record them.</Note>}
-      {!!data?.problem && <Note tone="error">Changes are not being recorded right now: {data.problem}</Note>}
+      {data && !data.available && <Note>{t('Changes need git, which was not found on the computer running OpenKumi. Install git there and restart OpenKumi to record them.')}</Note>}
+      {!!data?.problem && <Note tone="error">{t('Changes are not being recorded right now: {problem}', { problem: data.problem })}</Note>}
       {days.map(({ day, changes }, i) => (
         <Section key={day} title={day} footer={i === days.length - 1 ? FOOTER : undefined}>
           {changes.map((change) => (
@@ -42,10 +43,10 @@ export default function Changes() {
               onPress={() => router.push({ pathname: '/workspace/[botId]/change', params: { botId: bot.id, id: change.id, message: change.message, author: change.author, time: String(change.time) } })}
             />
           ))}
-          {i === days.length - 1 && data?.more && <Row label="Show older changes" tone="action" onPress={showOlder} />}
+          {i === days.length - 1 && data?.more && <Row label={t('Show older changes')} tone="action" onPress={showOlder} />}
         </Section>
       ))}
-      {data?.available && !days.length && <Note>Nothing has changed yet. {FOOTER}</Note>}
+      {data?.available && !days.length && <Note>{t('Nothing has changed yet.')} {FOOTER}</Note>}
     </SettingsPage>
   )
 }

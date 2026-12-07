@@ -8,6 +8,16 @@
     "Write in your daily notes, add tasks and make new documents",
     "Change what you wrote, or delete a document or task, only after you approve it"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Busca, lee y escribe en tus documentos, notas diarias y tareas de Craft.",
+      "can": [
+        "Buscar y leer tus documentos, notas diarias y tareas",
+        "Escribir en tus notas diarias, añadir tareas y crear documentos nuevos",
+        "Cambiar lo que escribiste, o eliminar un documento o una tarea, solo si lo apruebas"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://mcp.craft.do/my/mcp"
   },

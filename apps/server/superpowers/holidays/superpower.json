@@ -8,5 +8,15 @@
     "Find the long weekends, and which days off would make one",
     "Plan trips, meetings and automations around holidays here and abroad"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Días festivos y fines de semana largos en unos 200 países, región por región.",
+      "can": [
+        "Listar los días festivos de un país o una región, de cualquier año",
+        "Encontrar los fines de semana largos, y qué días libres harían uno",
+        "Planificar viajes, reuniones y automatizaciones según los festivos de aquí y del extranjero"
+      ]
+    }
+  },
   "site": "https://date.nager.at/"
 }

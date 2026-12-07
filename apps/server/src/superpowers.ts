@@ -120,6 +120,8 @@ interface Manifest {
   /** What the bot is told the superpower is for, in a line. */
   summary: string
   can: string[]
+  /** Its tagline and what it can do in other languages, by language ("es"), as the catalog shows them there. */
+  translations?: Record<string, { tagline?: unknown; can?: unknown }>
   mcp?: (
     | {
         url: string
@@ -190,6 +192,16 @@ function manifest(id: string): Manifest | null {
   } catch {
     return null
   }
+}
+/** The tagline and lines of what it can do in each language its folder has them in, when they are whole: a line for each line. */
+function translationsOf(m: Manifest): Superpower['translations'] {
+  const out: NonNullable<Superpower['translations']> = {}
+  for (const [language, said] of Object.entries(m.translations ?? {})) {
+    if (typeof said?.tagline !== 'string' || !said.tagline.trim()) continue
+    const can = Array.isArray(said.can) && said.can.length === m.can.length && said.can.every((line) => typeof line === 'string') ? (said.can as string[]) : undefined
+    out[language] = { tagline: said.tagline, ...(can ? { can } : {}) }
+  }
+  return Object.keys(out).length ? out : undefined
 }
 const ids = () => (fs.existsSync(SUPERPOWERS) ? fs.readdirSync(SUPERPOWERS).filter((id) => manifest(id)).sort() : [])
 /** The groups a superpower belongs to; one that names none is under "Other". */
@@ -499,6 +511,7 @@ export function listSuperpowers(): Superpower[] {
       tagline: m.tagline,
       about,
       can: m.can,
+      translations: translationsOf(m),
       instructions: hasInstructions(id),
       files: filesOf(id),
       signIn: needsSignIn(id),

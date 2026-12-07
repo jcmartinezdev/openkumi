@@ -8,6 +8,16 @@
     "Make designs from a description or your brand templates, and edit, resize and export them",
     "Comment on a design, or publish a brand template for your team, as far as you allow it"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Crea diseños a partir de una descripción, y encuentra, edita y exporta los tuyos.",
+      "can": [
+        "Encontrar tus diseños y leer lo que hay en ellos, y sus comentarios",
+        "Crear diseños a partir de una descripción o de tus plantillas de marca, y editarlos, cambiarles el tamaño y exportarlos",
+        "Comentar un diseño, o publicar una plantilla de marca para tu equipo, hasta donde lo permitas"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://mcp.canva.com/mcp",
     "botBrowserOnly": true,

@@ -1,0 +1,24 @@
+// The language the window is in: the app's (apps/desktop/src/main.ts), which is the one chosen in
+// Settings or else the computer's. It is set before anything else in the window is loaded
+// (main.tsx imports this first), so text worked out as a file loads is already in it; a change
+// loads the window again.
+import type { DesktopBridge } from '@openkumi/shared/desktop'
+import { type Language, pickLanguage, startLanguage } from '@openkumi/shared/i18n'
+import { TRANSLATIONS as CLIENT_TRANSLATIONS } from '@openkumi/client/es'
+import { TRANSLATIONS } from './es'
+
+const bridge = (window as { openkumiDesktop?: DesktopBridge }).openkumiDesktop
+const given = bridge?.initial.language
+startLanguage(given?.now ?? pickLanguage(navigator.languages), [CLIENT_TRANSLATIONS, TRANSLATIONS], given?.system ?? navigator.languages)
+
+/** The language chosen in Settings, or null while the app follows the computer's. */
+export const chosenLanguage = (): Language | null => (given?.chosen ? given.now : null)
+
+/** The language the computer is set to, as far as the app is written in it. */
+export const systemLanguage = (): Language => pickLanguage(given?.system ?? navigator.languages)
+
+/** Puts the app in a language, or back to the computer's (null), and loads the window again in it. */
+export async function chooseLanguage(language: Language | null) {
+  await bridge?.setLanguage?.(language)
+  location.reload()
+}

@@ -26,9 +26,9 @@ import { TIME_ZONE, when } from './automations.ts'
 import { getBot, listBots } from './bots.ts'
 import { emit, workspaceDir } from './config.ts'
 import * as db from './db.ts'
-import { LOOK, REVIEW } from './proactive-prompts.ts'
+import { LOOK, REVIEW, lookLanguage } from './proactive-prompts.ts'
 import { askOnce, getProvider, lightModel } from './providers/index.ts'
-import { settings } from './settings.ts'
+import { settings, theirLanguage } from './settings.ts'
 import { failed, track } from './telemetry.ts'
 import { count as countUsage } from './usage.ts'
 import { agentsFile } from './workspace.ts'
@@ -518,7 +518,7 @@ async function look(bot: Bot, kind: ProactiveLook['kind'], now = Date.now()): Pr
     model = await lightModel(provider, bot.model)
     const text = await askOnce(provider, {
       model,
-      instructions: LOOK,
+      instructions: LOOK + lookLanguage(theirLanguage()),
       text: shown.text,
       signal: AbortSignal.any([closing.signal, AbortSignal.timeout(PATIENCE)]),
       webSearch: bot.webSearch,

@@ -11,6 +11,7 @@ import { type GestureResponderEvent, StyleSheet, Text, View } from 'react-native
 import type { ProviderLimits, Usage as Counted, UsageLimit } from '@openkumi/shared'
 import { moment } from '@openkumi/client/automations'
 import { useStore } from '@openkumi/client/store'
+import { t } from '@openkumi/client/i18n'
 import {
   type Group, type Measure, RANGES, type Range, type Sum,
   botName, colorOf, columns, costOf, dollars, groupBy, lineLabel, modelLabel, pressure, providerName, scale, share, startsOver, stretch, tokens, total, unpricedNote, useUsage,
@@ -32,18 +33,18 @@ export default function UsageScreen() {
   useEffect(() => {
     if (!busy) setPulled(false)
   }, [busy])
-  const name = server?.name ?? 'the server'
+  const name = server?.name ?? t('the server')
 
   return (
-    <SettingsPage title="Usage" subtitle={server?.name} refresh={{ busy: pulled && busy, run: () => (setPulled(true), refresh()) }}>
+    <SettingsPage title={t('Usage')} subtitle={server?.name} refresh={{ busy: pulled && busy, run: () => (setPulled(true), refresh()) }}>
       <Segments
-        label="Time shown"
+        label={t('Time shown')}
         value={String(range)}
         options={RANGES.map(([days, label]) => [String(days), label] as const)}
         onChange={(days) => setRange((remembered = Number(days) as Range))}
       />
       {!!error && <Note tone="error">{error}</Note>}
-      {usage ? <Shown usage={usage} limits={limits} name={name} stale={busy} /> : !error && <Note>Adding it up…</Note>}
+      {usage ? <Shown usage={usage} limits={limits} name={name} stale={busy} /> : !error && <Note>{t('Adding it up…')}</Note>}
     </SettingsPage>
   )
 }
@@ -69,31 +70,31 @@ function Shown({ usage, limits, name, stale }: { usage: Counted; limits: Provide
       <Section
         bare
         footer={
-          `What your bots’ models used on ${name}. The cost is what the same tokens would have cost as API calls at list prices: a way to compare, not what your plans charge you.` +
-          (usage.since === null ? ' Nothing has been counted yet: it starts with the next thing a bot does.' : partial ? ` Counting began ${moment(usage.since)}; what was used before that is not known.` : '')
+          t('What your bots’ models used on {name}. The cost is what the same tokens would have cost as API calls at list prices: a way to compare, not what your plans charge you.', { name }) +
+          (usage.since === null ? ' ' + t('Nothing has been counted yet: it starts with the next thing a bot does.') : partial ? ' ' + t('Counting began {when}; what was used before that is not known.', { when: moment(usage.since) }) : '')
         }
       >
         <View style={[styles.card, styles.tiles, { backgroundColor: theme.groupCard }]}>
-          <Tile label="Tokens" value={tokens(all.tokens)} detail={all.input ? `${share(all.cached, all.input)} of what was sent came from cache` : 'sent and written'} />
+          <Tile label={t('Tokens')} value={tokens(all.tokens)} detail={all.input ? t('{share} of what was sent came from cache', { share: share(all.cached, all.input) }) : t('sent and written')} />
           <View style={[styles.rule, { backgroundColor: theme.border }]} />
           <Tile
-            label="Cost as API calls"
+            label={t('Cost as API calls')}
             value={costOf(all)}
-            detail={all.unpriced > 0 && all.cost > 0 ? `${tokens(all.unpriced)} tokens have no price` : all.unpriced > 0 ? 'no price for what was used' : 'at list prices'}
+            detail={all.unpriced > 0 && all.cost > 0 ? t('{tokens} tokens have no price', { tokens: tokens(all.unpriced) }) : all.unpriced > 0 ? t('no price for what was used') : t('at list prices')}
           />
         </View>
       </Section>
 
       <Limits limits={limits} />
 
-      <Section title={usage.step === 'hour' ? 'By the hour' : 'By the day'} bare>
-        <Segments label="What the chart measures" value={measure} options={[['tokens', 'Tokens'], ['cost', 'Cost']] as const} onChange={setMeasure} />
+      <Section title={usage.step === 'hour' ? t('By the hour') : t('By the day')} bare>
+        <Segments label={t('What the chart measures')} value={measure} options={[['tokens', t('Tokens')], ['cost', t('Cost')]] as const} onChange={setMeasure} />
         <Chart usage={usage} measure={measure} />
       </Section>
 
       {usage.rows.length > 0 && (
         <>
-          <Section title="Providers">
+          <Section title={t('Providers')}>
             {byProvider.map((group) => (
               <Line
                 key={group.key}
@@ -111,12 +112,12 @@ function Shown({ usage, limits, name, stale }: { usage: Counted; limits: Provide
               />
             ))}
           </Section>
-          <Section title="Models">
+          <Section title={t('Models')}>
             {byModel.map((group) => (
               <Line key={group.key} name={modelLabel(group.key.split('\n')[1])} detail={providerName(group.key.split('\n')[0], providers)} group={group} whole={all} most={most(byModel)} />
             ))}
           </Section>
-          <Section title="Bots" footer={[note, usage.pricedAt !== null && `Claude Code prices its own turns; everything else is priced from LiteLLM’s public list of model prices, fetched ${moment(usage.pricedAt)}.`].filter(Boolean).join(' ') || undefined}>
+          <Section title={t('Bots')} footer={[note, usage.pricedAt !== null && t('Claude Code prices its own turns; everything else is priced from LiteLLM’s public list of model prices, fetched {when}.', { when: moment(usage.pricedAt) })].filter(Boolean).join(' ') || undefined}>
             {byBot.map((group) => (
               <Line key={group.key} leading={<Avatar bot={bots.find((b) => b.id === group.key)} size={30} />} name={botName(group.key, bots)} group={group} whole={all} most={most(byBot)} />
             ))}
@@ -147,8 +148,8 @@ function Limits({ limits }: { limits: ProviderLimits[] | null }) {
   // Nothing to show where no provider has a plan that can be asked about (only local models, say).
   if (limits && !limits.length) return null
   return (
-    <Section title="Plan limits">
-      {!limits && <Text style={[styles.quiet, { color: theme.muted }]}>Asking Claude Code and Codex how much of your plans is used…</Text>}
+    <Section title={t('Plan limits')}>
+      {!limits && <Text style={[styles.quiet, { color: theme.muted }]}>{t('Asking Claude Code and Codex how much of your plans is used…')}</Text>}
       {limits?.map((plan) => (
         <View key={plan.provider} style={styles.plan}>
           <View style={styles.planHead}>
@@ -170,8 +171,8 @@ function Meter({ limit }: { limit: UsageLimit }) {
   const state = pressure(limit.used)
   // The bar wears the colour of how full it is, on a paler step of the same colour; the words beside it say the same.
   const color = state === 'full' ? theme.err : state === 'high' ? theme.run : theme.text
-  const under = [state === 'full' ? 'As good as used up' : state === 'high' ? 'Nearly used up' : '', startsOver(limit.resetsAt)].filter(Boolean).join(' · ')
-  const used = `${Math.round(limit.used)}% used`
+  const under = [state === 'full' ? t('As good as used up') : state === 'high' ? t('Nearly used up') : '', startsOver(limit.resetsAt)].filter(Boolean).join(' · ')
+  const used = t('{percent}% used', { percent: Math.round(limit.used) })
   return (
     <View style={styles.meter} accessible accessibilityRole="progressbar" accessibilityLabel={`${limit.label}: ${used}. ${under}`} accessibilityValue={{ min: 0, max: 100, now: Math.round(limit.used) }}>
       <View style={styles.meterHead}>
@@ -207,7 +208,7 @@ function Chart({ usage, measure }: { usage: Counted; measure: Measure }) {
   if (!most) {
     return (
       <View style={[styles.card, styles.chart, { backgroundColor: theme.groupCard }]}>
-        <Text style={[styles.quiet, styles.empty, { color: theme.muted }]}>{measure === 'cost' && usage.rows.length ? 'Nothing that was used in this time has a price.' : 'Nothing was used in this time.'}</Text>
+        <Text style={[styles.quiet, styles.empty, { color: theme.muted }]}>{measure === 'cost' && usage.rows.length ? t('Nothing that was used in this time has a price.') : t('Nothing was used in this time.')}</Text>
       </View>
     )
   }
@@ -241,11 +242,11 @@ function Chart({ usage, measure }: { usage: Counted; measure: Measure }) {
               <View style={styles.keys}>
                 {series.map((provider) => <Key key={provider} color={colorOf(provider, appearance)} text={providerName(provider, providers)} />)}
               </View>
-              <Text style={[styles.hint, { color: theme.faint }]}>Touch a column to read it.</Text>
+              <Text style={[styles.hint, { color: theme.faint }]}>{t('Touch a column to read it.')}</Text>
             </>
           ) : (
             <>
-              <Text style={[styles.pickedHead, { color: theme.text }]}>{stretch(usage.starts[picked], usage.step, true)} · {sums[picked] ? say(sums[picked]) : 'nothing used'}</Text>
+              <Text style={[styles.pickedHead, { color: theme.text }]}>{stretch(usage.starts[picked], usage.step, true)} · {sums[picked] ? say(sums[picked]) : t('nothing used')}</Text>
               <View style={styles.keys}>
                 {series.map((provider, s) => values[picked][s] > 0 && <Key key={provider} color={colorOf(provider, appearance)} strong={say(values[picked][s])} text={providerName(provider, providers)} />)}
               </View>
@@ -263,7 +264,7 @@ function Chart({ usage, measure }: { usage: Counted; measure: Measure }) {
               onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
               accessible
               accessibilityRole="image"
-              accessibilityLabel={`${measure === 'tokens' ? 'Tokens' : 'Cost as API calls'} for each ${usage.step}, by provider. The most in one ${usage.step}: ${say(most)}. The list below has each one.`}
+              accessibilityLabel={t('{measure, select, tokens {Tokens} other {Cost as API calls}} for each {step, select, hour {hour} other {day}}, by provider. The most in one {step, select, hour {hour} other {day}}: {most}. The list below has each one.', { measure, step: usage.step, most: say(most) })}
             >
               {lines.map((line) => <View key={line} style={[styles.gridLine, { bottom: `${(line / top) * 100}%`, backgroundColor: theme.border }]} />)}
               <View style={styles.columns}>
@@ -287,7 +288,7 @@ function Chart({ usage, measure }: { usage: Counted; measure: Measure }) {
 
       {/* The same numbers as a list, for reading them without touching the chart. */}
       <View style={[styles.hair, { backgroundColor: theme.border }]} />
-      <Row label={listed ? 'Hide the list' : usage.step === 'hour' ? 'Show each hour' : 'Show each day'} tone="action" onPress={() => setListed(!listed)} />
+      <Row label={listed ? t('Hide the list') : usage.step === 'hour' ? t('Show each hour') : t('Show each day')} tone="action" onPress={() => setListed(!listed)} />
       {listed && days.map(({ start, i }) => (
         <View key={start}>
           <View style={[styles.hair, { marginLeft: 16, backgroundColor: theme.border }]} />
@@ -315,12 +316,18 @@ function Key({ color, text, strong }: { color: string; text: string; strong?: st
 function Line({ leading, name, detail, group, whole, most, color }: { leading?: ReactNode; name: string; detail?: string; group: Group; whole: Sum; most: number; color?: string }) {
   const theme = useTheme()
   const cost = `${costOf(group)}${group.unpriced > 0 && group.cost > 0 ? '+' : ''}`
-  const made = `${tokens(group.input)} sent, ${share(group.cached, group.input)} from cache · ${tokens(group.output)} written`
+  const made = t('{sent} sent, {cached} from cache · {written} written', { sent: tokens(group.input), cached: share(group.cached, group.input), written: tokens(group.output) })
   return (
     <View
       style={styles.line}
       accessible
-      accessibilityLabel={`${name}${detail ? `, ${detail}` : ''}: ${tokens(group.tokens)} tokens, ${share(group.tokens, whole.tokens)} of all. ${group.unpriced > 0 && group.cost === 0 ? 'No price' : `Cost as API calls ${dollars(group.cost)}`}. ${made}.`}
+      accessibilityLabel={t('{who}: {tokens} tokens, {share} of all. {price}. {made}.', {
+        who: detail ? `${name}, ${detail}` : name,
+        tokens: tokens(group.tokens),
+        share: share(group.tokens, whole.tokens),
+        price: group.unpriced > 0 && group.cost === 0 ? t('No price') : t('Cost as API calls {cost}', { cost: dollars(group.cost) }),
+        made,
+      })}
     >
       <View style={styles.lineMain}>
         {leading}

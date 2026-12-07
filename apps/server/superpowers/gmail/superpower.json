@@ -8,6 +8,16 @@
     "Write mails from your address: left as drafts, sent once you say yes, or sent to the people you list",
     "Mark, star, label and archive mail, and delete it once you say yes"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Lee, ordena y responde tu Gmail, con tu propia dirección.",
+      "can": [
+        "Buscar y leer tu correo, en las etiquetas que elijas y desde la fecha que digas",
+        "Escribir correos desde tu dirección: guardados como borradores, enviados cuando digas que sí, o enviados a las personas que indiques",
+        "Marcar, destacar, etiquetar y archivar correo, y eliminarlo cuando digas que sí"
+      ]
+    }
+  },
   "builtin": {
     "kind": "mail",
     "google": "https://gmailmcp.googleapis.com/mcp/v1",

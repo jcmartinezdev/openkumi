@@ -1,13 +1,14 @@
 import { type ReactNode, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Attachment, Bot, BotRef, Item, ItemData, OwnWords, ProactiveMark, Thread } from '@openkumi/shared'
 import { note } from '@openkumi/client/telemetry'
+import { locale, richText, t } from '@openkumi/client/i18n'
 import { MAX, addFiles, ready, removeFile, sent, usePending } from '@openkumi/client/attachments'
 import { clearFlag, markRead, unread } from '@openkumi/client/attention'
 import { askedIn, openQuestions } from '@openkumi/client/questions'
 import { type Reactions, canReact, reactionsOf, reactionsOn } from '@openkumi/client/reactions'
 import { PROACTIVE_UPDATE, goesBackTo, stopFollowing, writtenAt } from '@openkumi/client/proactive'
 import { openApprovals, usePowerIcon } from '@openkumi/client/approvals'
-import { moment, runBrief } from '@openkumi/client/automations'
+import { moment, momentFromToday, runBrief } from '@openkumi/client/automations'
 import { useDictation } from '@openkumi/client/dictation'
 import { SentFiles, Tray, picked } from './Attachments'
 import { CallButton, CallRecord } from './Call'
@@ -80,9 +81,9 @@ function ToolStep({ call, output, running, openFile }: { call: Call; output?: st
       label={describe(call)}
       trailing={
         <>
-          {output === undefined ? running ? <span className="spinner" /> : <span className="faint">interrupted</span> : failed && <span className="pill bad">failed</span>}
+          {output === undefined ? running ? <span className="spinner" /> : <span className="faint">{t('interrupted')}</span> : failed && <span className="pill bad">{t('failed')}</span>}
           {spawned?.id && <SubagentLink id={spawned.id} />}
-          {wrote && openFile && <button className="pill link" onClick={(e) => (e.preventDefault(), openFile(wrote))}>View</button>}
+          {wrote && openFile && <button className="pill link" onClick={(e) => (e.preventDefault(), openFile(wrote))}>{t('View')}</button>}
         </>
       }
     >
@@ -109,7 +110,7 @@ function SubagentLink({ id }: { id: string }) {
         openChild(id, threads)
       }}
     >
-      Open
+      {t('Open')}
     </button>
   )
 }
@@ -163,6 +164,7 @@ function Report({ id, at, text }: { id: number; at: number; text: string }) {
   const state = reportState(status)
   const preview = reportPreview(body)
   const what = kind === 'subagent' ? 'subagent' : 'run'
+  const openRun = t('{what, select, subagent {Open the subagent} other {Open the run}}', { what })
   const line = reportLine(report, automation, at, zone)
   return (
     <div data-item={id} className={`msg report-card${shown ? ' open' : ''}${trouble ? ' trouble' : ''}`}>
@@ -182,7 +184,7 @@ function Report({ id, at, text }: { id: number; at: number; text: string }) {
           </span>
         </button>
         {run && (
-          <button className="rc-go" title={`Open the ${what}`} aria-label={`Open the ${what}`} onClick={() => openChild(run, threads)}>
+          <button className="rc-go" title={openRun} aria-label={openRun} onClick={() => openChild(run, threads)}>
             <Icon name="arrow" size={15} />
           </button>
         )}
@@ -192,7 +194,7 @@ function Report({ id, at, text }: { id: number; at: number; text: string }) {
           <Markdown text={body} />
           {!run && report.automation && (
             <div className="rc-foot">
-              <button className="rc-settings" onClick={() => openAutomations(report.automation)}>Automation settings<Icon name="chevron" size={11} /></button>
+              <button className="rc-settings" onClick={() => openAutomations(report.automation)}>{t('Automation settings')}<Icon name="chevron" size={11} /></button>
             </div>
           )}
         </div>
@@ -220,9 +222,9 @@ function SecretCard({ id, ask, name }: { id: number; ask: SecretAsk; name: strin
   if (ask.state !== 'waiting') {
     return (
       <div data-item={id} className="msg secret-card">
-        <div className="secret-head"><Icon name="key" size={13} /><span className="eyebrow">{ask.login ? 'Login' : 'Secret'}</span></div>
+        <div className="secret-head"><Icon name="key" size={13} /><span className="eyebrow">{ask.login ? t('Login') : t('Secret')}</span></div>
         <div>
-          {ask.what} <span className="report-word">{ask.state === 'saved' ? `saved as ${ask.login ? 'the login ' : ''}“${ask.name}”, for ${ask.site}` : ask.state === 'declined' ? 'not given' : 'not entered'}</span>
+          {ask.what} <span className="report-word">{ask.state === 'saved' ? t('{login, select, true {saved as the login “{name}”, for {site}} other {saved as “{name}”, for {site}}}', { login: ask.login, name: ask.name, site: ask.site }) : ask.state === 'declined' ? t('not given') : t('not entered')}</span>
         </div>
       </div>
     )
@@ -236,26 +238,26 @@ function SecretCard({ id, ask, name }: { id: number; ask: SecretAsk; name: strin
         if (value && (!ask.login || user.trim()) && !busy) act(ask.login ? answerSecret(ask.callId, value, user) : answerSecret(ask.callId, value))
       }}
     >
-      <div className="secret-head"><Icon name="key" size={13} /><span className="eyebrow">{name} needs {ask.login ? 'a login' : 'a secret'}</span></div>
+      <div className="secret-head"><Icon name="key" size={13} /><span className="eyebrow">{t('{login, select, true {{name} needs a login} other {{name} needs a secret}}', { login: ask.login, name })}</span></div>
       <div className="secret-what">{ask.what}</div>
       {ask.login ? (
         <p>
-          The password is kept encrypted as “{ask.name}”{ask.replaces && ', in place of the one it has'}. {name} signs in to <strong>{ask.site}</strong> with it by itself, without seeing it, whenever the site has signed it out.
-          {ask.where && <> <a href={ask.where} target="_blank" rel="noreferrer">Where to find it</a></>}
+          {richText('The password is kept encrypted as “{secret}”{replaces, select, true {, in place of the one it has} other {}}. {name} signs in to <b>{site}</b> with it by itself, without seeing it, whenever the site has signed it out.', { secret: ask.name, replaces: ask.replaces, name, site: ask.site, b: (s) => <strong>{s}</strong> })}
+          {ask.where && <> <a href={ask.where} target="_blank" rel="noreferrer">{t('Where to find it')}</a></>}
         </p>
       ) : (
         <p>
-          It is kept encrypted as “{ask.name}”{ask.replaces && ', in place of the one it has'}. {name} uses it without seeing it, and it is sent only to <strong>{ask.site}</strong>.
-          {ask.where && <> <a href={ask.where} target="_blank" rel="noreferrer">Where to find it</a></>}
+          {richText('It is kept encrypted as “{secret}”{replaces, select, true {, in place of the one it has} other {}}. {name} uses it without seeing it, and it is sent only to <b>{site}</b>.', { secret: ask.name, replaces: ask.replaces, name, site: ask.site, b: (s) => <strong>{s}</strong> })}
+          {ask.where && <> <a href={ask.where} target="_blank" rel="noreferrer">{t('Where to find it')}</a></>}
         </p>
       )}
       <div className="secret-entry">
         {ask.login && (
-          <input type="text" autoComplete="off" autoCapitalize="off" spellCheck={false} aria-label={`User name: ${ask.what}`} placeholder="User name or e-mail" value={user} disabled={busy} onChange={(e) => setUser(e.target.value)} />
+          <input type="text" autoComplete="off" autoCapitalize="off" spellCheck={false} aria-label={t('User name: {what}', { what: ask.what })} placeholder={t('User name or e-mail')} value={user} disabled={busy} onChange={(e) => setUser(e.target.value)} />
         )}
-        <input type="password" autoComplete="off" spellCheck={false} aria-label={ask.login ? `Password: ${ask.what}` : ask.what} placeholder={ask.login ? 'Password' : 'Paste or type it here'} value={value} disabled={busy} onChange={(e) => setValue(e.target.value)} />
-        <button type="submit" className="primary" disabled={!value || (ask.login && !user.trim()) || busy}>Save</button>
-        <button type="button" className="ghost" disabled={busy} onClick={() => act(declineSecret(ask.callId))}>Not now</button>
+        <input type="password" autoComplete="off" spellCheck={false} aria-label={ask.login ? t('Password: {what}', { what: ask.what }) : ask.what} placeholder={ask.login ? t('Password') : t('Paste or type it here')} value={value} disabled={busy} onChange={(e) => setValue(e.target.value)} />
+        <button type="submit" className="primary" disabled={!value || (ask.login && !user.trim()) || busy}>{t('Save')}</button>
+        <button type="button" className="ghost" disabled={busy} onClick={() => act(declineSecret(ask.callId))}>{t('Not now')}</button>
       </div>
       {error && <small className="err">{error}</small>}
     </form>
@@ -268,7 +270,7 @@ function CardChip({ state }: { state: CardState }) {
   return (
     <span className={`bm-chip ${tone}`}>
       {state === 'working' ? <span className="spinner run" /> : tone === 'ok' ? <Icon name="check" size={12} /> : state === 'unread' ? <Icon name="clock" size={12} /> : null}
-      {CARD_WORDS[state]}
+      {t(CARD_WORDS[state])}
     </span>
   )
 }
@@ -298,14 +300,14 @@ function BotCard({ id, className, other, what, state, at, open, foot, error, chi
         {bot ? <BotHead bot={bot} /> : <span className="avatar"><Icon name="agents" size={12} /></span>}
         <span className="bm-what grow"><b>{other.name}</b> · {what}</span>
         <CardChip state={state} />
-        {at > 0 && <span className="bm-time" title={new Date(at).toLocaleString()}>{cardTime(at)}</span>}
+        {at > 0 && <span className="bm-time" title={new Date(at).toLocaleString(locale())}>{cardTime(at)}</span>}
       </div>
       {children}
       {error && <div className="bm-error">{error}</div>}
       <div className="bm-foot">
         {foot}
         <span className="grow" />
-        <button className="bm-open" title={`Show it in ${other.name}’s conversation`} onClick={open}>In {other.name}’s conversation<Icon name="chevron" size={12} /></button>
+        <button className="bm-open" title={t('Show it in {name}’s conversation', { name: other.name })} onClick={open}>{t('In {name}’s conversation', { name: other.name })}<Icon name="chevron" size={12} /></button>
       </div>
     </div>
   )
@@ -323,7 +325,7 @@ function useOtherEnd(key: string | undefined, other: BotRef, received: boolean):
         // Not read yet: it waits at the foot of the other bot's conversation.
         if (end) navigate(end.botId, end.threadId, end.itemId)
         else if (known) navigate(other.id)
-        else setError(`${other.name} is gone, and its conversation with it.`)
+        else setError(t('{name} is gone, and its conversation with it.', { name: other.name }))
       },
       (e) => setError(e.message),
     )
@@ -356,7 +358,7 @@ function CardWords({ text, theirs }: { text: string; /** Another bot's: a link t
       <div ref={box} className={`bm-text${long && !whole ? ' cut' : ''}`} onFocus={() => long && !whole && setWhole(true)}>{theirs ? <FileLinks.Provider value={null}>{words}</FileLinks.Provider> : words}</div>
       {long && (
         <button className={`bm-more${whole ? ' whole' : ''}`} onClick={() => setWhole(!whole)}>
-          {whole ? 'Show less' : 'Show the whole message'}
+          {whole ? t('Show less') : t('Show the whole message')}
           <Icon name="chevron" size={12} />
         </button>
       )}
@@ -365,7 +367,7 @@ function CardWords({ text, theirs }: { text: string; /** Another bot's: a link t
 }
 
 /** In a card's footer: what the owner wrote in that turn went with the message, as their own words. */
-const YourWords = () => <span className="bm-words"><Icon name="check" size={12} />Your words went with it</span>
+const YourWords = () => <span className="bm-words"><Icon name="check" size={12} />{t('Your words went with it')}</span>
 
 /** Copies the other bot's answer, in the card's footer. */
 function CopyAnswer({ text }: { text: string }) {
@@ -378,7 +380,7 @@ function CopyAnswer({ text }: { text: string }) {
   return (
     <button className="bm-copy" onClick={() => navigator.clipboard.writeText(text).then(() => setCopied(true), () => {})}>
       <Icon name={copied ? 'check' : 'copy'} size={12} />
-      {copied ? 'Copied' : 'Copy answer'}
+      {copied ? t('Copied') : t('Copy answer')}
     </button>
   )
 }
@@ -422,7 +424,7 @@ function BotMessage({ id, at, from, to, name, text, replyWanted, answers, replie
         <CardWords text={text} theirs={!!from} />
         {userSaid?.map((said) => (
           <div key={said.at} className="own-words">
-            <div className="own-words-head"><Icon name="check" size={12} />What you wrote to {other.name}, {moment(said.at)}</div>
+            <div className="own-words-head"><Icon name="check" size={12} />{t('What you wrote to {name}, {when}', { name: other.name, when: moment(said.at) })}</div>
             <div className="between-text">{said.text}</div>
           </div>
         ))}
@@ -458,7 +460,7 @@ function AskBlock({ ask, name, keptIn }: { ask: Ask; name: string; keptIn: strin
     <BotCard id={ask.at} className={`ask is-${state}`} other={ask.bot} what={what} state={ASK_CARD[state]} at={answer?.at ?? question?.at ?? 0} open={open} error={error} foot={foot}>
       {question && (
         <div className="bm-q" data-item={question.id !== ask.at ? question.id : undefined}>
-          <span className="bm-label">{name} asked</span>
+          <span className="bm-label">{t('{name} asked', { name })}</span>
           <div
             className={`bm-q-text${whole ? ' whole' : ''}`}
             role="button"
@@ -505,10 +507,10 @@ function AskWork({ askKey, name, live, upTo }: { askKey: string; name: string; l
   for (const { data } of items ?? []) if (data.type === 'function_call_output') outputs.set(data.call_id, data.output)
   const steps = (items ?? []).flatMap(({ id, data }) => {
     if (data.type === 'function_call') return data.name === 'message_bot' && !outputs.get(data.call_id)?.startsWith('Error:') ? [] : [<ToolStep key={id} call={data} output={outputs.get(data.call_id)} running={live} />]
-    if (data.type === 'reasoning') return [<Step key={id} icon="thought" label="Thought"><Markdown text={data.summary} /></Step>]
+    if (data.type === 'reasoning') return [<Step key={id} icon="thought" label={t('Thought')}><Markdown text={data.summary} /></Step>]
     if (data.type === 'web_search_call') {
       const action = data.action as { query?: string; url?: string } | null
-      return [<Step key={id} icon="search" label={action?.query ? `Search “${action.query}”` : action?.url ? `Read ${site(action.url)}` : 'Search the web'} />]
+      return [<Step key={id} icon="search" label={action?.query ? t('Search “{query}”', { query: action.query }) : action?.url ? t('Read {site}', { site: site(action.url) }) : t('Search the web')} />]
     }
     return []
   })
@@ -517,11 +519,11 @@ function AskWork({ askKey, name, live, upTo }: { askKey: string; name: string; l
       <details className="step steps" onToggle={(e) => setOpened(e.currentTarget.open)}>
         <summary className="step-head">
           <Icon name="steps" size={14} />
-          <span className="step-label">What {name} did{items && steps.length ? ` · ${steps.length} ${steps.length === 1 ? 'step' : 'steps'}` : ''}</span>
+          <span className="step-label">{items && steps.length ? t('What {name} did · {count, plural, one {# step} other {# steps}}', { name, count: steps.length }) : t('What {name} did', { name })}</span>
           <Icon name="chevron" size={12} />
         </summary>
         <div className="steps-body">
-          {error ? <div className="faint">{error}</div> : !items ? <div className="faint">Loading…</div> : steps.length ? steps : <div className="faint">{live ? 'Nothing yet.' : upTo ? `${name} answered without using any tools.` : `${name} used no tools.`}</div>}
+          {error ? <div className="faint">{error}</div> : !items ? <div className="faint">{t('Loading…')}</div> : steps.length ? steps : <div className="faint">{live ? t('Nothing yet.') : upTo ? t('{name} answered without using any tools.', { name }) : t('{name} used no tools.', { name })}</div>}
         </div>
       </details>
     </div>
@@ -539,28 +541,28 @@ function Waiting({ thread, bot, setError }: { thread: Thread; bot: Bot; setError
   const act = (doing: Promise<unknown>) => doing.catch((e) => setError(e.message))
   const running = thread.status === 'running'
   return (
-    <div className="waiting" role="group" aria-label={`Messages waiting for ${bot.name}`}>
+    <div className="waiting" role="group" aria-label={t('Messages waiting for {name}', { name: bot.name })}>
       <div className="waiting-head">
-        <span className="eyebrow">{thread.held ? 'Held back' : 'Waiting'}</span>
+        <span className="eyebrow">{thread.held ? t('Held back') : t('Waiting')}</span>
         <span className="faint grow">
           {thread.held
-            ? `${bot.name} was stopped, so ${waiting.length === 1 ? 'this waits' : 'these wait'} until you write to it or let ${waiting.length === 1 ? 'it' : 'them'} go.`
-            : `${bot.name} reads ${waiting.length === 1 ? 'this' : 'these, one at a time,'} when it is done with what it is doing.`}
+            ? t('{count, plural, one {{name} was stopped, so this waits until you write to it or let it go.} other {{name} was stopped, so these wait until you write to it or let them go.}}', { name: bot.name, count: waiting.length })
+            : t('{count, plural, one {{name} reads this when it is done with what it is doing.} other {{name} reads these, one at a time, when it is done with what it is doing.}}', { name: bot.name, count: waiting.length })}
         </span>
-        {thread.held && <button onClick={() => act(letGo(thread.id))}>Resume</button>}
+        {thread.held && <button onClick={() => act(letGo(thread.id))}>{t('Resume')}</button>}
       </div>
       {waiting.map((w) => (
         <div key={w.id} className={`waiting-card ${w.now ? 'now' : ''}`}>
           <div className="waiting-body">
-            <div className="eyebrow">{fromWhom(w.message)}{w.message.replyWanted ? ' · asks for a reply' : ''}{w.now ? ' · next' : ''}</div>
+            <div className="eyebrow">{fromWhom(w.message)}{w.message.replyWanted ? ` · ${t('asks for a reply')}` : ''}{w.now ? ` · ${t('next')}` : ''}</div>
             <div className="waiting-text">{waitingText(w.message)}</div>
             {!!w.message.attachments?.length && <div className="faint">{w.message.attachments.map((a) => a.name).join(', ')}</div>}
           </div>
           {!w.now && (
-            <button className="quiet" title={running ? `Have ${bot.name} read it now, as it works` : `Have ${bot.name} read this one now`} onClick={() => act(sendNow(w.id))}>Send now</button>
+            <button className="quiet" title={running ? t('Have {name} read it now, as it works', { name: bot.name }) : t('Have {name} read this one now', { name: bot.name })} onClick={() => act(sendNow(w.id))}>{t('Send now')}</button>
           )}
           {canTakeBack(w.message) && (
-            <button className="icon" title="Take it back" aria-label="Take this message back" onClick={() => act(takeBack(w.id))}><Icon name="x" size={14} /></button>
+            <button className="icon" title={t('Take it back')} aria-label={t('Take this message back')} onClick={() => act(takeBack(w.id))}><Icon name="x" size={14} /></button>
           )}
         </div>
       ))}
@@ -572,7 +574,7 @@ const isStep = (d: ItemData) => d.type === 'function_call' || d.type === 'web_se
 
 const duration = (ms: number) => {
   const s = Math.round(ms / 1000)
-  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`
+  return s < 60 ? t('{s}s', { s }) : t('{m}m {s}s', { m: Math.floor(s / 60), s: String(s % 60).padStart(2, '0') })
 }
 
 /**
@@ -588,7 +590,7 @@ function Activity({ steps, took, live }: { steps: ReactNode[]; took: number; liv
       <details className="step steps" open={open || undefined}>
         <summary className="step-head">
           <Icon name="steps" size={14} />
-          <span className="step-label">{steps.length} steps{took >= 1000 ? ` · ${duration(took)}` : ''}</span>
+          <span className="step-label">{took >= 1000 ? t('{count, plural, one {# step} other {# steps}} · {took}', { count: steps.length, took: duration(took) }) : t('{count, plural, one {# step} other {# steps}}', { count: steps.length })}</span>
           <Icon name="chevron" size={12} />
         </summary>
         <div className="steps-body">{steps}</div>
@@ -648,7 +650,7 @@ function Items({ items, running, openFile, bot, reactable }: { items: Item[]; ru
       flush(-id)
       blocks.push(
         <details key="summary" className="summarised">
-          <summary><span>Above here, the bot works from a summary</span><Icon name="chevron" size={12} /></summary>
+          <summary><span>{t('Above here, the bot works from a summary')}</span><Icon name="chevron" size={12} /></summary>
           <Markdown text={summary.text} />
         </details>,
       )
@@ -684,10 +686,10 @@ function Items({ items, running, openFile, bot, reactable }: { items: Item[]; ru
         const made = spawnedBy(data, outputs.get(data.call_id))
         if (made) spawned.push({ ...made, outcome: outcomes.get(made.id) })
       }
-      else if (data.type === 'reasoning') steps.push(<Step key={id} icon="thought" label="Thought"><Markdown text={data.summary} /></Step>)
+      else if (data.type === 'reasoning') steps.push(<Step key={id} icon="thought" label={t('Thought')}><Markdown text={data.summary} /></Step>)
       else if (data.type === 'web_search_call') {
         const action = data.action as { query?: string; url?: string } | null
-        steps.push(<Step key={id} icon="search" label={action?.query ? `Search “${action.query}”` : action?.url ? `Read ${site(action.url)}` : 'Search the web'} />)
+        steps.push(<Step key={id} icon="search" label={action?.query ? t('Search “{query}”', { query: action.query }) : action?.url ? t('Read {site}', { site: site(action.url) }) : t('Search the web')} />)
       }
       continue
     }
@@ -698,21 +700,21 @@ function Items({ items, running, openFile, bot, reactable }: { items: Item[]; ru
       }
       // The owner's answer to something the bot asked them to allow: the card as they answered it, not their own words.
       else if (data.approval) blocks.push(<Answered key={id} id={id} at={createdAt} said={data.approval} botId={bot.id} />)
-      else if (data.source === 'bot') blocks.push(<BotMessage key={id} id={id} at={createdAt} from={data.bot ?? { id: '', name: 'Another bot' }} name={name} text={data.text} replyWanted={!!data.replyWanted} replied={replied} messageKey={data.key} files={data.attachments} keptIn={threadId} userSaid={data.userSaid} />)
+      else if (data.source === 'bot') blocks.push(<BotMessage key={id} id={id} at={createdAt} from={data.bot ?? { id: '', name: t('Another bot') }} name={name} text={data.text} replyWanted={!!data.replyWanted} replied={replied} messageKey={data.key} files={data.attachments} keptIn={threadId} userSaid={data.userSaid} />)
       else if (data.source === 'subagent' || data.source === 'automation') blocks.push(<Report key={id} id={id} at={createdAt} text={data.text} />)
       // OpenKumi waking the bot about work it follows: a line, since the work's card says the rest.
       else if (data.source === 'follow') blocks.push(data.follow ? <FollowNoteLine key={id} id={id} note={data.follow} /> : <div key={id} data-item={id} className="notice">{data.text.replace(/<\/?follow_update>/g, '').trim()}</div>)
-      else if (data.source === 'parent') blocks.push(<div key={id} className="msg task"><div className="eyebrow">Task</div>{data.text}</div>)
+      else if (data.source === 'parent') blocks.push(<div key={id} className="msg task"><div className="eyebrow">{t('Task')}</div>{data.text}</div>)
       else if (data.source === 'trigger' && channelRequest(data.text)) {
         // What its owner asked of the bot in a channel, with what was said there before it.
         const asked = channelRequest(data.text)!
         blocks.push(
           <div key={id} className="msg task">
-            <div className="eyebrow">Asked in #{asked.channel}</div>
+            <div className="eyebrow">{t('Asked in #{channel}', { channel: asked.channel })}</div>
             {asked.request}
             {asked.before && (
               <details className="ch-before">
-                <summary>What was said there before<Icon name="chevron" size={12} /></summary>
+                <summary>{t('What was said there before')}<Icon name="chevron" size={12} /></summary>
                 <div className="ch-before-text">{asked.before}</div>
               </details>
             )}
@@ -721,13 +723,13 @@ function Items({ items, running, openFile, bot, reactable }: { items: Item[]; ru
       }
       else if (data.source === 'trigger') {
         const { prompt, change, heading } = runBrief(data.text)
-        blocks.push(<div key={id} className="msg task"><div className="eyebrow">Automation</div>{prompt}{change && <div className="watch-change"><div className="eyebrow">{heading}</div>{change}</div>}</div>)
+        blocks.push(<div key={id} className="msg task"><div className="eyebrow">{t('Automation')}</div>{prompt}{change && <div className="watch-change"><div className="eyebrow">{heading}</div>{change}</div>}</div>)
       }
       else if (data.via === 'call') {
         // Said out loud, on a call: the voice passed it on, and read the answer out.
         blocks.push(
           <div key={id} data-item={id} className="said">
-            <div className="via"><Icon name="phone" size={11} /> On a call</div>
+            <div className="via"><Icon name="phone" size={11} /> {t('On a call')}</div>
             <div className="msg user">{data.text}</div>
           </div>,
         )
@@ -787,7 +789,7 @@ function Reply({ id, threadId, text, reactions, reactable, proactive, bot, at, w
         </div>
       )}
       <YourReaction id={id} threadId={threadId} standing={reactions.user} reactable={reactable} after={proactive?.thing && reactable && <StopFollowing botId={bot.id} thing={proactive.thing} stopped={!!proactive.stopped} />}>
-        <CopyButton text={text} label="Copy reply" />
+        <CopyButton text={text} label={t('Copy reply')} />
       </YourReaction>
     </div>
   )
@@ -801,8 +803,8 @@ function ProactiveLine({ mark, bot, threadId, at, written }: { mark: ProactiveMa
     <div className="pu-line">
       <FaceHead bot={bot} size={20} />
       <span className="pu-what">{PROACTIVE_UPDATE}</span>
-      {back && <><span aria-hidden>·</span><button className="pu-back" title="Show the message it goes back to" onClick={() => navigate(bot.id, threadId, back.itemId)}>{back.text}</button></>}
-      {mark.searched && <><span aria-hidden>·</span><span>looked it up</span></>}
+      {back && <><span aria-hidden>·</span><button className="pu-back" title={t('Show the message it goes back to')} onClick={() => navigate(bot.id, threadId, back.itemId)}>{back.text}</button></>}
+      {mark.searched && <><span aria-hidden>·</span><span>{t('looked it up')}</span></>}
       <time className="pu-time" dateTime={time.toISOString()} title={moment(at)}>{String(time.getHours()).padStart(2, '0')}:{String(time.getMinutes()).padStart(2, '0')}</time>
     </div>
   )
@@ -811,14 +813,14 @@ function ProactiveLine({ mark, bot, threadId, at, written }: { mark: ProactiveMa
 /** Under a proactive update: has the bot stop following what it is about, so it is not raised again. */
 function StopFollowing({ botId, thing, stopped }: { botId: string; thing: string; stopped: boolean }) {
   const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
-  if (stopped) return <span className="pu-stopped"><Icon name="eyeOff" size={13} />No longer following this</span>
+  if (stopped) return <span className="pu-stopped"><Icon name="eyeOff" size={13} />{t('No longer following this')}</span>
   const stop = () => {
     setState('busy')
     stopFollowing(botId, thing).then(() => setState('idle'), () => setState('failed'))
   }
   return (
-    <button className="pu-stop" disabled={state === 'busy'} title="It will not raise this again" onClick={stop}>
-      <Icon name="eyeOff" size={13} />{state === 'failed' ? 'Could not stop. Try again' : 'Stop following this'}
+    <button className="pu-stop" disabled={state === 'busy'} title={t('It will not raise this again')} onClick={stop}>
+      <Icon name="eyeOff" size={13} />{state === 'failed' ? t('Could not stop. Try again') : t('Stop following this')}
     </button>
   )
 }
@@ -828,10 +830,10 @@ const InTray = createContext<ReadonlySet<string>>(new Set())
 
 /** How one is doing, at a glance: a spinner at work, a tick when done, "!" when it failed, a square when stopped. Undefined: not known. */
 function SubagentMark({ state }: { state: SubagentState | undefined }) {
-  if (state === 'running') return <span className="spinner run" aria-label="At work" />
-  if (state === 'done') return <span className="sub-mark done" aria-label="Done"><Icon name="check" size={11} /></span>
-  if (state === 'failed') return <span className="sub-mark failed" aria-label="Failed">!</span>
-  if (state === 'stopped') return <span className="sub-mark stopped" aria-label="Stopped"><i /></span>
+  if (state === 'running') return <span className="spinner run" aria-label={t('At work')} />
+  if (state === 'done') return <span className="sub-mark done" aria-label={t('Done')}><Icon name="check" size={11} /></span>
+  if (state === 'failed') return <span className="sub-mark failed" aria-label={t('Failed')}>!</span>
+  if (state === 'stopped') return <span className="sub-mark stopped" aria-label={t('Stopped')}><i /></span>
   return <Icon name="agents" size={13} />
 }
 
@@ -860,18 +862,18 @@ function Subagents({ list, current, setError }: { list: Thread[]; current: Threa
         <Words parts={countWords(list)} />
       </span>
       <div className="chips">
-        {list.map((t) => {
-          const state = stateOf(t)
+        {list.map((one) => {
+          const state = stateOf(one)
           return (
-            <span key={t.id} className={`chip sub ${state} ${t.id === current.id ? 'active' : ''}`} title={state === 'running' ? `${t.title}: at work` : `${t.title}: ${STATE_WORD[state].toLowerCase()}`}>
-              <button className="chip-main" onClick={() => navigate(t.botId, t.id)}>
+            <span key={one.id} className={`chip sub ${state} ${one.id === current.id ? 'active' : ''}`} title={state === 'running' ? t('{title}: at work', { title: one.title }) : t('{title}: {state}', { title: one.title, state: t(STATE_WORD[state]).toLowerCase() })}>
+              <button className="chip-main" onClick={() => navigate(one.botId, one.id)}>
                 <SubagentMark state={state} />
-                {t.kind === 'automation' && <Icon name="clock" size={12} />}
-                {t.kind === 'channel' && <ChannelTile size={14} />}
-                <span className="chip-title">{t.title}</span>
+                {one.kind === 'automation' && <Icon name="clock" size={12} />}
+                {one.kind === 'channel' && <ChannelTile size={14} />}
+                <span className="chip-title">{one.title}</span>
               </button>
               {state === 'running' && (
-                <button className="chip-x" title="Stop" aria-label={`Stop ${t.title}`} onClick={() => api('POST', `/api/threads/${t.id}/stop`).catch(() => {})}>
+                <button className="chip-x" title={t('Stop')} aria-label={t('Stop {title}', { title: one.title })} onClick={() => api('POST', `/api/threads/${one.id}/stop`).catch(() => {})}>
                   <Icon name="x" size={12} />
                 </button>
               )}
@@ -880,8 +882,8 @@ function Subagents({ list, current, setError }: { list: Thread[]; current: Threa
         })}
       </div>
       {hideable(list) && (
-        <button className="chip-hide" disabled={hiding} title="Put away the ones that are over" onClick={hide}>
-          Hide <Icon name="x" size={11} />
+        <button className="chip-hide" disabled={hiding} title={t('Put away the ones that are over')} onClick={hide}>
+          {t('Hide')} <Icon name="x" size={11} />
         </button>
       )}
     </div>
@@ -905,18 +907,18 @@ function SubagentLine({ spawned }: { spawned: Spawned[] }) {
       <details className="step" open={open || undefined} onToggle={(e) => e.currentTarget.open && spawned.forEach((s, i) => !found[i] && loadThread(s.id).catch(() => {}))}>
         <summary className="step-head">
           <Icon name="agents" size={14} />
-          <span className="step-label">{spawned.length} {spawned.length === 1 ? 'subagent' : 'subagents'}{words.length > 0 && ' — '}<Words parts={words} /></span>
+          <span className="step-label">{t('{count, plural, one {# subagent} other {# subagents}}', { count: spawned.length })}{words.length > 0 && ' — '}<Words parts={words} /></span>
           <Icon name="chevron" size={12} />
         </summary>
         <div className="sub-rows">
           {spawned.map((s, i) => {
-            const t = found[i]
-            const state = t ? stateOf(t) : s.outcome
+            const thread = found[i]
+            const state = thread ? stateOf(thread) : s.outcome
             return (
               <div key={s.id} className="sub-row">
                 <SubagentMark state={state} />
                 <span className={`sub-title ${state === 'running' || state === 'failed' ? 'strong' : ''}`}>{s.title}</span>
-                {state && state !== 'running' && <span className={state === 'failed' ? 'bad-word' : 'faint'}>{t && state === 'done' ? moment(t.updatedAt).replace(/^today /, '') : STATE_WORD[state]}</span>}
+                {state && state !== 'running' && <span className={state === 'failed' ? 'bad-word' : 'faint'}>{thread && state === 'done' ? momentFromToday(thread.updatedAt) : t(STATE_WORD[state])}</span>}
                 <SubagentLink id={s.id} />
               </div>
             )
@@ -928,10 +930,11 @@ function SubagentLine({ spawned }: { spawned: Spawned[] }) {
 }
 
 /** Model and reasoning pickers that live in the composer, so they are one tap away. */
+// The person's own words, in their language: the bot answers in the language it is written to.
 const SUGGESTIONS = [
-  'Find today’s top tech headlines and summarize them',
-  'Compare three laptops in parallel using subagents',
-  'Remember that I like short answers with sources',
+  t('Find today’s top tech headlines and summarize them'),
+  t('Compare three laptops in parallel using subagents'),
+  t('Remember that I like short answers with sources'),
 ]
 
 interface Props {
@@ -1002,7 +1005,7 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
   const attach = (list: Iterable<File>) => {
     const chosen = [...list]
     if (!chosen.length) return
-    if (files.length + chosen.length > MAX) setError(`At most ${MAX} files can go with one message.`)
+    if (files.length + chosen.length > MAX) setError(t('At most {max} files can go with one message.', { max: MAX }))
     addFiles(draftKey, bot.id, picked(chosen))
     input.current?.focus()
   }
@@ -1170,7 +1173,7 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
   // Where "back" leads: from a run to its automation, from a subagent to whoever started it, from
   // an earlier conversation to the current one.
   const automation = useStore((s) => (thread?.automationId ? s.automations.find((a) => a.id === thread.automationId) : undefined))
-  const back = parent ? { to: parent, label: `Back to ${parent.kind === 'subagent' ? parent.title : 'the conversation'}` } : archived ? { to: null, label: 'Back to the current conversation' } : null
+  const back = parent ? { to: parent, label: parent.kind === 'subagent' ? t('Back to {title}', { title: parent.title }) : t('Back to the conversation') } : archived ? { to: null, label: t('Back to the current conversation') } : null
   const goBack = () => {
     if (automation) return openAutomations(automation.id)
     if (back?.to && back.to.id !== mainThread(threads, back.to.botId)?.id) return navigate(back.to.botId, back.to.id)
@@ -1195,29 +1198,29 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
         attach(e.dataTransfer.files)
       }}
     >
-      {dropping && <div className="drop-hint"><Icon name="plus" size={20} /> Drop files to send them to {bot.name}</div>}
+      {dropping && <div className="drop-hint"><Icon name="plus" size={20} /> {t('Drop files to send them to {name}', { name: bot.name })}</div>}
       <header>
-        <button className="icon menu" aria-label="Menu" onClick={openNav}><Icon name="menu" size={18} /></button>
+        <button className="icon menu" aria-label={t('Menu')} onClick={openNav}><Icon name="menu" size={18} /></button>
         {back && (
-          <button className="icon" title={automation ? 'Back to the automation' : back.label} aria-label={automation ? 'Back to the automation' : back.label} onClick={goBack}>
+          <button className="icon" title={automation ? t('Back to the automation') : back.label} aria-label={automation ? t('Back to the automation') : back.label} onClick={goBack}>
             <Icon name="back" />
           </button>
         )}
         <div className="heading">
           <span className="title">{main ? bot.name : thread.title}</span>
-          {!main && <span className="faint">{archived ? `Earlier conversation · ${day(thread.createdAt)}` : thread.kind === 'automation' ? `Run of an automation · ${day(thread.createdAt)} · ${bot.name}` : thread.kind === 'channel' ? `In ${channelOfThread(channels, thread.channelId)} · ${day(thread.createdAt)} · ${bot.name}` : bot.name}</span>}
+          {!main && <span className="faint">{archived ? t('Earlier conversation · {day}', { day: day(thread.createdAt) }) : thread.kind === 'automation' ? t('Run of an automation · {day} · {name}', { day: day(thread.createdAt), name: bot.name }) : thread.kind === 'channel' ? t('In {channel} · {day} · {name}', { channel: channelOfThread(channels, thread.channelId), day: day(thread.createdAt), name: bot.name }) : bot.name}</span>}
         </div>
         {main && (
           <>
             <CallButton bot={bot} setError={setError} />
             <History bot={bot} open={historyOpen} setOpen={setHistoryOpen} />
-            <button className="icon" title="Start fresh" aria-label="Start fresh" disabled={running || !items?.length} onClick={startFresh}><Icon name="compose" size={17} /></button>
+            <button className="icon" title={t('Start fresh')} aria-label={t('Start fresh')} disabled={running || !items?.length} onClick={startFresh}><Icon name="compose" size={17} /></button>
           </>
         )}
-        <button className="icon" title="Bot settings" aria-label={`Settings for ${bot.name}`} onClick={() => openSettings('bots', bot.id)}>
+        <button className="icon" title={t('Bot settings')} aria-label={t('Settings for {name}', { name: bot.name })} onClick={() => openSettings('bots', bot.id)}>
           <Icon name="sliders" size={17} />
         </button>
-        <button className={`icon ${browserOpen ? 'on' : ''}`} title="Browser" aria-label="Toggle browser" aria-pressed={browserOpen} onClick={toggleBrowser}>
+        <button className={`icon ${browserOpen ? 'on' : ''}`} title={t('Browser')} aria-label={t('Toggle browser')} aria-pressed={browserOpen} onClick={toggleBrowser}>
           <Icon name="globe" size={17} />
         </button>
       </header>
@@ -1235,14 +1238,14 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
         <div className="column">
           {older && (
             <div className="older">
-              {fetchingOlder ? <span className="spinner" aria-label="Loading earlier messages" /> : <button className="quiet" onClick={() => showOlder()}>Show earlier messages</button>}
+              {fetchingOlder ? <span className="spinner" aria-label={t('Loading earlier messages')} /> : <button className="quiet" onClick={() => showOlder()}>{t('Show earlier messages')}</button>}
             </div>
           )}
           {main && (!thread || items?.length === 0) && (
             <div className="empty">
               <div className="empty-mascot"><Mascot look={bot.look} emoji={bot.emoji} live /></div>
               <h1>{bot.name}</h1>
-              {bot.choosingLook && <p className="faint">Choosing its look…</p>}
+              {bot.choosingLook && <p className="faint">{t('Choosing its look…')}</p>}
               {provider?.connected ? (
                 <>
                   {prefs.suggestions && (
@@ -1251,12 +1254,12 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
                     </div>
                   )}
                   {/* After starting fresh: where the conversation went. */}
-                  {earlier && <button className="quiet" onClick={() => setHistoryOpen(true)}><Icon name="history" size={14} /> Earlier conversations</button>}
+                  {earlier && <button className="quiet" onClick={() => setHistoryOpen(true)}><Icon name="history" size={14} /> {t('Earlier conversations')}</button>}
                 </>
               ) : (
                 <>
-                  <p>Connect a model to start chatting.</p>
-                  <button className="primary" onClick={() => openSettings('providers')}>Connect</button>
+                  <p>{t('Connect a model to start chatting.')}</p>
+                  <button className="primary" onClick={() => openSettings('providers')}>{t('Connect')}</button>
                 </>
               )}
             </div>
@@ -1265,13 +1268,13 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
           {partial?.reasoning && (
             <div className="activity">
               <details className="step">
-                <summary className="step-head"><span className="spinner" /><span className="step-label">Thinking</span><Icon name="chevron" size={12} /></summary>
+                <summary className="step-head"><span className="spinner" /><span className="step-label">{t('Thinking')}</span><Icon name="chevron" size={12} /></summary>
                 <div className="step-body"><Markdown text={partial.reasoning} live /></div>
               </details>
             </div>
           )}
           {partial?.text && <div className="msg assistant"><Markdown text={partial.text} live /></div>}
-          {running && !partial?.text && !partial?.reasoning && <div className="working"><BotHead bot={bot} sign={false} className="bob" /> {(thread && items && waitingFor(items, threads, thread)) || 'Working'}</div>}
+          {running && !partial?.text && !partial?.reasoning && <div className="working"><BotHead bot={bot} sign={false} className="bob" /> {(thread && items && waitingFor(items, threads, thread)) || t('Working')}</div>}
           {thread && <Waiting thread={thread} bot={bot} setError={setError} />}
           {error && <div className="notice error">{error}</div>}
         </div>
@@ -1284,8 +1287,8 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
           {thread && <Subagents list={tray} current={thread} setError={setError} />}
           {archived ? (
             <div className="set-aside">
-              <span className="grow">This is an earlier conversation with {bot.name}. It can be read, and continued in place of the current one.</span>
-              <button onClick={resume}>Continue this one</button>
+              <span className="grow">{t('This is an earlier conversation with {name}. It can be read, and continued in place of the current one.', { name: bot.name })}</span>
+              <button onClick={resume}>{t('Continue this one')}</button>
             </div>
           ) : (
           <>
@@ -1295,8 +1298,8 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
           {main && thread && openApprovals(thread).length > 0 && <Approvals bot={bot} thread={thread} connected={connected} setError={setError} />}
           {main && thread?.flag?.kind === 'answer' && !openQuestions(thread).length && !thread.flag.approval && (
             <div className="needs-you" role="status">
-              <span className="grow"><strong>{bot.name} needs you:</strong> {thread.flag.reason}</span>
-              <button title="Clear this without answering" onClick={() => clearFlag(thread.id).catch((e) => setError(e.message))}>Clear</button>
+              <span className="grow">{richText('<b>{name} needs you:</b> {reason}', { name: bot.name, reason: thread.flag.reason, b: (s) => <strong>{s}</strong> })}</span>
+              <button title={t('Clear this without answering')} onClick={() => clearFlag(thread.id).catch((e) => setError(e.message))}>{t('Clear')}</button>
             </div>
           )}
           <div className="composer">
@@ -1308,8 +1311,8 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
               rows={1}
               // While it listens, the words are the microphone's to write.
               readOnly={speaking}
-              placeholder={speaking ? 'Listening…' : !connected ? 'Offline. You can send once the connection is back.' : thread?.kind === 'subagent' ? 'Message this subagent' : thread?.kind === 'automation' || thread?.kind === 'channel' ? 'Message this run' : `Message ${bot.name}`}
-              aria-label="Message"
+              placeholder={speaking ? t('Listening…') : !connected ? t('Offline. You can send once the connection is back.') : thread?.kind === 'subagent' ? t('Message this subagent') : thread?.kind === 'automation' || thread?.kind === 'channel' ? t('Message this run') : t('Message {name}', { name: bot.name })}
+              aria-label={t('Message')}
               onChange={(e) => setDraft(e.target.value)}
               // Files pasted (a screenshot, a picture copied from a page, a file copied in Finder)
               // are attached. What also comes as both text and markup, as cells copied from a
@@ -1337,7 +1340,7 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
               }}
             />
             <div className="composer-bar">
-              <button className="icon attach" title="Attach files" aria-label="Attach files" onClick={() => filePicker.current?.click()}>
+              <button className="icon attach" title={t('Attach files')} aria-label={t('Attach files')} onClick={() => filePicker.current?.click()}>
                 <Icon name="plus" size={18} />
               </button>
               <input ref={filePicker} type="file" multiple hidden onChange={(e) => (attach(e.target.files ?? []), (e.target.value = ''))} />
@@ -1351,7 +1354,7 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
                 </>
               )}
               {running && (
-                <button className="send stop" title="Stop" aria-label="Stop" onClick={() => api('POST', `/api/threads/${thread.id}/stop`).catch((e) => setError(e.message))}>
+                <button className="send stop" title={t('Stop')} aria-label={t('Stop')} onClick={() => api('POST', `/api/threads/${thread.id}/stop`).catch((e) => setError(e.message))}>
                   <Icon name="stop" size={18} />
                 </button>
               )}
@@ -1359,8 +1362,8 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
                 // Not taking focus keeps the phone keyboard up after sending.
                 <button
                   className="send"
-                  title={!connected ? 'Offline' : uploading ? 'Waiting for the files' : 'Send'}
-                  aria-label="Send"
+                  title={!connected ? t('Offline') : uploading ? t('Waiting for the files') : t('Send')}
+                  aria-label={t('Send')}
                   disabled={(!draft.trim() && !sendable && !speaking) || uploading || !connected}
                   onPointerDown={(e) => e.preventDefault()}
                   onClick={() => (speaking ? dictating.finish((text) => submit(text)) : submit())}

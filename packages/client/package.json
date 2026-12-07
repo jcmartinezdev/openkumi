@@ -46,7 +46,9 @@
     "./sync": "./src/sync.ts",
     "./channels": "./src/channels.ts",
     "./proactive": "./src/proactive.ts",
-    "./youtube": "./src/youtube.ts"
+    "./youtube": "./src/youtube.ts",
+    "./i18n": "./src/i18n.ts",
+    "./es": "./src/es.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

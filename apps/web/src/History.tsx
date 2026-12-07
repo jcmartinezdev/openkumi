@@ -3,6 +3,7 @@
 // here, where it can be read, searched, continued or deleted.
 import { useEffect, useRef, useState } from 'react'
 import type { Bot, HistoryMatch, Thread } from '@openkumi/shared'
+import { locale, t } from '@openkumi/client/i18n'
 import { Icon } from './Icon'
 import { usePrefs } from './prefs'
 import { api, navigate, useStore } from './store'
@@ -10,7 +11,7 @@ import { api, navigate, useStore } from './store'
 /** A date as it is said: "3 Nov", with the year when it is not this one. */
 export function day(time: number): string {
   const date = new Date(time)
-  return date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) })
+  return date.toLocaleDateString(locale(), { day: 'numeric', month: 'short', ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) })
 }
 
 /** The time a conversation spans: one day, or from one to another. */
@@ -62,54 +63,54 @@ export function History({ bot, open, setOpen }: { bot: Bot; open: boolean; setOp
   }, [query, open, bot.id])
 
   const go = (threadId: string, itemId = 0) => (setOpen(false), navigate(bot.id, threadId, itemId))
-  const remove = (t: Thread) => {
-    if (confirmDelete && !confirm(`Delete the conversation “${t.title}”? This cannot be undone.`)) return
-    api('DELETE', `/api/threads/${t.id}`).catch((e) => setError(e.message))
+  const remove = (thread: Thread) => {
+    if (confirmDelete && !confirm(t('Delete the conversation “{title}”? This cannot be undone.', { title: thread.title }))) return
+    api('DELETE', `/api/threads/${thread.id}`).catch((e) => setError(e.message))
   }
 
   return (
     <div className="earlier" ref={root}>
-      <button className={`icon ${open ? 'on' : ''}`} title="Earlier conversations" aria-label="Earlier conversations" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button className={`icon ${open ? 'on' : ''}`} title={t('Earlier conversations')} aria-label={t('Earlier conversations')} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>
         <Icon name="history" size={17} />
       </button>
       {open && (
-        <div className="earlier-pop" role="dialog" aria-label={`Earlier conversations with ${bot.name}`} onKeyDown={(e) => e.key === 'Escape' && (e.stopPropagation(), setOpen(false))}>
+        <div className="earlier-pop" role="dialog" aria-label={t('Earlier conversations with {name}', { name: bot.name })} onKeyDown={(e) => e.key === 'Escape' && (e.stopPropagation(), setOpen(false))}>
           <label className="model-search">
             <Icon name="search" size={14} />
-            <input ref={search} value={query} placeholder={`Search what was said with ${bot.name}`} aria-label="Search conversations" spellCheck={false} onChange={(e) => setQuery(e.target.value)} />
+            <input ref={search} value={query} placeholder={t('Search what was said with {name}', { name: bot.name })} aria-label={t('Search conversations')} spellCheck={false} onChange={(e) => setQuery(e.target.value)} />
           </label>
           <div className="earlier-list">
             {error && <div className="notice error">{error}</div>}
             {searching ? (
               <>
                 {matches?.map((m) => {
-                  const thread = threads.find((t) => t.id === m.threadId)
+                  const thread = threads.find((th) => th.id === m.threadId)
                   return (
                     <button key={m.itemId} className="earlier-row" onClick={() => go(m.threadId, m.itemId)}>
                       <span className="earlier-meta">
-                        <strong>{m.from === 'user' ? 'You' : m.from === 'bot' ? bot.name : m.from === 'automation' ? 'An automation' : m.from === 'other' ? (m.name ?? 'Another bot') : 'A subagent'}</strong>
-                        <span>{day(m.createdAt)}{thread?.archivedAt ? ' · earlier conversation' : ''}</span>
+                        <strong>{m.from === 'user' ? t('You') : m.from === 'bot' ? bot.name : m.from === 'automation' ? t('An automation') : m.from === 'other' ? (m.name ?? t('Another bot')) : t('A subagent')}</strong>
+                        <span>{thread?.archivedAt ? t('{day} · earlier conversation', { day: day(m.createdAt) }) : day(m.createdAt)}</span>
                       </span>
                       <span className="earlier-snippet"><Marked text={m.snippet} words={words} /></span>
                     </button>
                   )
                 })}
-                {matches?.length === 0 && <div className="earlier-empty">Nothing was said with all of these words.</div>}
+                {matches?.length === 0 && <div className="earlier-empty">{t('Nothing was said with all of these words.')}</div>}
               </>
             ) : (
               <>
-                {earlier.map((t) => (
-                  <div key={t.id} className="item">
-                    <button className="earlier-row" onClick={() => go(t.id)}>
-                      <span className="earlier-title">{t.title}</span>
-                      <span className="earlier-meta"><span>{span(t)}</span></span>
+                {earlier.map((thread) => (
+                  <div key={thread.id} className="item">
+                    <button className="earlier-row" onClick={() => go(thread.id)}>
+                      <span className="earlier-title">{thread.title}</span>
+                      <span className="earlier-meta"><span>{span(thread)}</span></span>
                     </button>
-                    <button className="icon reveal" title="Delete this conversation" aria-label={`Delete the conversation ${t.title}`} onClick={() => remove(t)}>
+                    <button className="icon reveal" title={t('Delete this conversation')} aria-label={t('Delete the conversation {title}', { title: thread.title })} onClick={() => remove(thread)}>
                       <Icon name="trash" size={14} />
                     </button>
                   </div>
                 ))}
-                {!earlier.length && <div className="earlier-empty">Nothing has been set aside yet. When you start fresh, the conversation so far is kept here, and can be continued.</div>}
+                {!earlier.length && <div className="earlier-empty">{t('Nothing has been set aside yet. When you start fresh, the conversation so far is kept here, and can be continued.')}</div>}
               </>
             )}
           </div>

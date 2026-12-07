@@ -8,6 +8,16 @@
     "Change a video's title, description, thumbnail and who can see it",
     "Read and answer comments, and tell you how the channel does"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Sube videos y Shorts a tu canal, responde comentarios y mira cómo le va.",
+      "can": [
+        "Subir videos y Shorts desde sus archivos, con miniatura, subtítulos y lista de reproducción, ahora o a la hora que elijas",
+        "Cambiar el título, la descripción y la miniatura de un video, y quién puede verlo",
+        "Leer y responder comentarios, y contarte cómo le va al canal"
+      ]
+    }
+  },
   "builtin": {
     "kind": "youtube",
     "google": "https://youtube.googleapis.com/",

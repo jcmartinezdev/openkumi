@@ -7,6 +7,7 @@ import fs from 'node:fs'
 import readline from 'node:readline'
 import { type WebContents, shell, systemPreferences } from 'electron'
 import type { DictationEvent } from '@openkumi/shared/dictation'
+import { t } from '@openkumi/shared/i18n'
 import { DICTATION, RECORDING } from './paths.ts'
 
 let checked: Promise<boolean> | null = null
@@ -49,8 +50,8 @@ export async function startDictation(to: WebContents, locale?: string) {
   cancelDictation()
   const s: Session = { to }
   session = s
-  if (!(await canDictate())) return tell(s, { type: 'failed', code: 'unavailable', message: 'Dictation needs a Mac with macOS 26 or later.' })
-  if (!RECORDING && !(await microphone())) return tell(s, { type: 'failed', code: 'denied', message: 'OpenKumi is not allowed to use the microphone.' })
+  if (!(await canDictate())) return tell(s, { type: 'failed', code: 'unavailable', message: t('Dictation needs a Mac with macOS 26 or later.') })
+  if (!RECORDING && !(await microphone())) return tell(s, { type: 'failed', code: 'denied', message: t('OpenKumi is not allowed to use the microphone.') })
   // Stopped or given up while the person was asked.
   if (session !== s) return
 
@@ -72,7 +73,7 @@ export async function startDictation(to: WebContents, locale?: string) {
     if (session === s) session = null
     to.off('destroyed', leave)
     to.off('did-start-loading', leave)
-    tell(s, { type: 'failed', code: 'failed', message: 'Dictation stopped unexpectedly.' })
+    tell(s, { type: 'failed', code: 'failed', message: t('Dictation stopped unexpectedly.') })
   }
   // Once its output is all read, so its last words are passed on first.
   child.on('close', gone)

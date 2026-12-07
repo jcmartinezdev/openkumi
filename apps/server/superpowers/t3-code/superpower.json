@@ -8,6 +8,16 @@
     "Start a thread in one of your projects when you ask, and message or stop it",
     "Follow a thread until the agent is done, without a model running meanwhile, and tell you what it did"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Pasa trabajo de programación a los agentes de T3 Code en esta computadora, y sigue cómo va.",
+      "can": [
+        "Leer tus proyectos e hilos de T3 Code, y buscar lo que se dijo en ellos",
+        "Iniciar un hilo en uno de tus proyectos cuando lo pidas, y enviarle mensajes o detenerlo",
+        "Seguir un hilo hasta que el agente termine, sin un modelo en marcha mientras tanto, y contarte lo que hizo"
+      ]
+    }
+  },
   "mcp": {
     "url": "http://127.0.0.1:3773/mcp",
     "scopes": ["orchestration:read", "orchestration:operate"],

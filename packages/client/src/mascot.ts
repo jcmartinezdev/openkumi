@@ -2,52 +2,53 @@
 // The parts are SVG drawn on a 200-unit square, for every app to show its own way (an <svg> on the
 // computer, Skia on the phone). The server keeps the same part names, in apps/server/src/look.ts.
 import type { BodyColor, ClothesColor, Creature, Extra, Hat, Look } from '@openkumi/shared'
+import { t, tx } from '@openkumi/shared/i18n'
 
 /** The colours a body can be, as they are named in bot.md and shown in the app. */
 export const BODY_COLORS: Record<BodyColor, { name: string; hex: string }> = {
-  berry: { name: 'Berry', hex: '#ff7eb6' },
-  coral: { name: 'Coral', hex: '#ff7a7a' },
-  tangerine: { name: 'Tangerine', hex: '#ffa552' },
-  lemon: { name: 'Lemon', hex: '#ffd65c' },
-  lime: { name: 'Lime', hex: '#9be15d' },
-  mint: { name: 'Mint', hex: '#4fd6ad' },
-  sky: { name: 'Sky', hex: '#5ab8ff' },
-  periwinkle: { name: 'Periwinkle', hex: '#8c9bff' },
-  grape: { name: 'Grape', hex: '#b48cff' },
-  cocoa: { name: 'Cocoa', hex: '#b88a6a' },
-  slate: { name: 'Slate', hex: '#7a8499' },
-  cloud: { name: 'Cloud', hex: '#e9e6f2' },
+  berry: { name: t('Berry'), hex: '#ff7eb6' },
+  coral: { name: t('Coral'), hex: '#ff7a7a' },
+  tangerine: { name: t('Tangerine'), hex: '#ffa552' },
+  lemon: { name: t('Lemon'), hex: '#ffd65c' },
+  lime: { name: t('Lime'), hex: '#9be15d' },
+  mint: { name: t('Mint'), hex: '#4fd6ad' },
+  sky: { name: t('Sky'), hex: '#5ab8ff' },
+  periwinkle: { name: t('Periwinkle'), hex: '#8c9bff' },
+  grape: { name: t('Grape'), hex: '#b48cff' },
+  cocoa: { name: t('Cocoa'), hex: '#b88a6a' },
+  slate: { name: t('Slate'), hex: '#7a8499' },
+  cloud: { name: t('Cloud'), hex: '#e9e6f2' },
 }
 /** The colours of what it wears: its hat, bow tie or scarf, and the tips of a bug's antennae. */
 export const CLOTHES_COLORS: Record<ClothesColor, { name: string; hex: string }> = {
-  navy: { name: 'Navy', hex: '#2f4a8a' },
-  red: { name: 'Red', hex: '#e5484d' },
-  orange: { name: 'Orange', hex: '#ff8a3d' },
-  yellow: { name: 'Yellow', hex: '#ffc53d' },
-  forest: { name: 'Forest', hex: '#2f9e6e' },
-  teal: { name: 'Teal', hex: '#14a3b8' },
-  purple: { name: 'Purple', hex: '#7c5cff' },
-  pink: { name: 'Pink', hex: '#ff5fa2' },
-  white: { name: 'White', hex: '#f5f2ea' },
-  charcoal: { name: 'Charcoal', hex: '#3a3442' },
+  navy: { name: t('Navy'), hex: '#2f4a8a' },
+  red: { name: t('Red'), hex: '#e5484d' },
+  orange: { name: t('Orange'), hex: '#ff8a3d' },
+  yellow: { name: t('Yellow'), hex: '#ffc53d' },
+  forest: { name: t('Forest'), hex: '#2f9e6e' },
+  teal: { name: t('Teal'), hex: '#14a3b8' },
+  purple: { name: t('Purple'), hex: '#7c5cff' },
+  pink: { name: t('Pink'), hex: '#ff5fa2' },
+  white: { name: t('White'), hex: '#f5f2ea' },
+  charcoal: { name: t('Charcoal'), hex: '#3a3442' },
 }
-export const CREATURES: Record<Creature, string> = { bear: 'Bear', cat: 'Cat', bunny: 'Bunny', blob: 'Blob', bug: 'Bug' }
+export const CREATURES: Record<Creature, string> = { bear: t('Bear'), cat: t('Cat'), bunny: t('Bunny'), blob: t('Blob'), bug: t('Bug') }
 export const HATS: Record<Hat, string> = {
-  none: 'None',
-  party: 'Party',
-  beanie: 'Beanie',
-  top: 'Top hat',
-  crown: 'Crown',
-  chef: 'Chef',
-  cap: 'Cap',
-  grad: 'Grad',
-  wizard: 'Wizard',
-  hardhat: 'Hard hat',
-  headphones: 'Phones',
-  headband: 'Sweatband',
-  flower: 'Flower',
+  none: tx('a mascot’s part', 'None'),
+  party: t('Party'),
+  beanie: t('Beanie'),
+  top: t('Top hat'),
+  crown: t('Crown'),
+  chef: t('Chef'),
+  cap: t('Cap'),
+  grad: t('Grad'),
+  wizard: t('Wizard'),
+  hardhat: t('Hard hat'),
+  headphones: t('Phones'),
+  headband: t('Sweatband'),
+  flower: t('Flower'),
 }
-export const EXTRAS: Record<Extra, string> = { none: 'None', glasses: 'Glasses', bowtie: 'Bow tie', scarf: 'Scarf' }
+export const EXTRAS: Record<Extra, string> = { none: tx('a mascot’s part', 'None'), glasses: t('Glasses'), bowtie: t('Bow tie'), scarf: t('Scarf') }
 /** Offered for the sign, besides typing any emoji. */
 export const SIGN_EMOJIS = ['🤖', '💼', '🧬', '📚', '🛠️', '💰', '🍳', '🎧', '✈️', '🎉', '✍️', '🌱', '📬', '🏃', '🧠', '🗓️', '🛒', '🏠']
 
@@ -66,27 +67,31 @@ export function surprise(): { look: Look; emoji: string } {
 }
 
 const WEARS: Record<Exclude<Hat, 'none'> | Exclude<Extra, 'none'>, string> = {
-  party: 'a party hat',
-  beanie: 'a beanie',
-  top: 'a top hat',
-  crown: 'a crown',
-  chef: 'a chef’s hat',
-  cap: 'a cap',
-  grad: 'a graduation cap',
-  wizard: 'a wizard’s hat',
-  hardhat: 'a hard hat',
-  headphones: 'headphones',
-  headband: 'a sweatband',
-  flower: 'a flower',
-  glasses: 'glasses',
-  bowtie: 'a bow tie',
-  scarf: 'a scarf',
+  party: t('a party hat'),
+  beanie: t('a beanie'),
+  top: t('a top hat'),
+  crown: t('a crown'),
+  chef: t('a chef’s hat'),
+  cap: t('a cap'),
+  grad: t('a graduation cap'),
+  wizard: t('a wizard’s hat'),
+  hardhat: t('a hard hat'),
+  headphones: t('headphones'),
+  headband: t('a sweatband'),
+  flower: t('a flower'),
+  glasses: t('glasses'),
+  bowtie: t('a bow tie'),
+  scarf: t('a scarf'),
 }
 
 /** The look in words, such as "Cat in sky, with a cap and glasses". */
 export function describeLook(look: Look): string {
   const wears = [look.hat, look.extra].flatMap((part) => (part === 'none' || !(part in WEARS) ? [] : [WEARS[part as keyof typeof WEARS]]))
-  return `${CREATURES[look.creature] ?? 'Blob'} in ${(BODY_COLORS[look.color]?.name ?? 'Cloud').toLowerCase()}${wears.length ? `, with ${wears.join(' and ')}` : ''}`
+  const creature = CREATURES[look.creature] ?? CREATURES.blob
+  const color = (BODY_COLORS[look.color]?.name ?? BODY_COLORS.cloud.name).toLowerCase()
+  if (!wears.length) return t('{creature} in {color}', { creature, color })
+  if (wears.length === 1) return t('{creature} in {color}, with {wear}', { creature, color, wear: wears[0] })
+  return t('{creature} in {color}, with {wear} and {other}', { creature, color, wear: wears[0], other: wears[1] })
 }
 
 const WHITE = '#ffffff'

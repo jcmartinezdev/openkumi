@@ -6,6 +6,7 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { useBotId } from '@openkumi/client/bots'
 import { useChanges, useFiles, useStore } from '@openkumi/client/store'
 import { INSTRUCTIONS, authorOf, childrenOf, findFiles, since, summarize } from '@openkumi/client/workspace'
+import { t } from '@openkumi/client/i18n'
 import { ICON_INSET, Note, Row, Section, SettingsPage } from '../../../src/SettingsUi'
 import { FileRow, SearchField, useAdd } from '../../../src/Workspace'
 
@@ -35,11 +36,11 @@ export default function Workspace() {
   const row = (entry: (typeof notes)[number], count?: number, detail?: string) => <FileRow key={entry.path} botId={bot.id} botName={bot.name} entry={entry} count={count} changes={changes} detail={detail} />
 
   return (
-    <SettingsPage title="Workspace" subtitle={bot.name} buttons={1}>
+    <SettingsPage title={t('Workspace')} subtitle={bot.name} buttons={1}>
       <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Menu icon="plus" accessibilityLabel="Add">
-          <Stack.Toolbar.MenuAction icon="square.and.pencil" subtitle="A note in its memory" onPress={newNote}>New note</Stack.Toolbar.MenuAction>
-          <Stack.Toolbar.MenuAction icon="square.and.arrow.down" subtitle="From Photos, the camera or Files" onPress={addFile}>Add a file</Stack.Toolbar.MenuAction>
+        <Stack.Toolbar.Menu icon="plus" accessibilityLabel={t('Add')}>
+          <Stack.Toolbar.MenuAction icon="square.and.pencil" subtitle={t('A note in its memory')} onPress={newNote}>{t('New note')}</Stack.Toolbar.MenuAction>
+          <Stack.Toolbar.MenuAction icon="square.and.arrow.down" subtitle={t('From Photos, the camera or Files')} onPress={addFile}>{t('Add a file')}</Stack.Toolbar.MenuAction>
         </Stack.Toolbar.Menu>
       </Stack.Toolbar>
 
@@ -47,17 +48,17 @@ export default function Workspace() {
       {!!error && !entries && <Note tone="error">{error}</Note>}
 
       {found ? (
-        found.length ? <Section inset={ICON_INSET}>{found.map((entry) => row(entry, 0, entry.path))}</Section> : <Note>No file is called that.</Note>
+        found.length ? <Section inset={ICON_INSET}>{found.map((entry) => row(entry, 0, entry.path))}</Section> : <Note>{t('No file is called that.')}</Note>
       ) : (
         <>
           <Section inset={ICON_INSET}>
             <Row
               icon="history"
-              label="Changes"
+              label={t('Changes')}
               detail={
-                data && !data.available ? 'Not recorded: git is missing on the computer'
+                data && !data.available ? t('Not recorded: git is missing on the computer')
                 : latest ? `${authorOf(latest, bot.name)} · ${latest.message} · ${since(latest.time)}`
-                : data ? 'Nothing has changed yet'
+                : data ? t('Nothing has changed yet')
                 : undefined
               }
               opens
@@ -65,18 +66,18 @@ export default function Workspace() {
             />
           </Section>
 
-          {instructions && <Section title="Instructions" inset={ICON_INSET}>{row(instructions, 0, 'Its own instructions, read in every conversation')}</Section>}
+          {instructions && <Section title={t('Instructions')} inset={ICON_INSET}>{row(instructions, 0, t('Its own instructions, read in every conversation'))}</Section>}
 
-          <Section title="Memory" inset={ICON_INSET}>
+          <Section title={t('Memory')} inset={ICON_INSET}>
             {notes.slice(0, SHOWN).map((entry) => row(entry))}
-            {notes.length > SHOWN && <Row label={`All ${summary.notes} notes`} tone="action" opens onPress={() => router.push({ pathname: '/workspace/[botId]/folder', params: { botId: bot.id, path: 'memory' } })} />}
-            {entries && !notes.length && <Row label="No notes yet" detail={`${bot.name} writes down here what it learns.`} />}
+            {notes.length > SHOWN && <Row label={t('All {count} notes', { count: summary.notes })} tone="action" opens onPress={() => router.push({ pathname: '/workspace/[botId]/folder', params: { botId: bot.id, path: 'memory' } })} />}
+            {entries && !notes.length && <Row label={t('No notes yet')} detail={t('{name} writes down here what it learns.', { name: bot.name })} />}
           </Section>
 
-          <Section title="Working files" inset={ICON_INSET} footer="Changes to working files are not recorded.">
+          <Section title={t('Working files')} inset={ICON_INSET} footer={t('Changes to working files are not recorded.')}>
             {working.slice(0, SHOWN + 1).map(({ entry, count }) => row(entry, count))}
-            {working.length > SHOWN + 1 && <Row label={`All ${summary.working} working files`} tone="action" opens onPress={() => router.push({ pathname: '/workspace/[botId]/folder', params: { botId: bot.id, path: 'files' } })} />}
-            {entries && !working.length && <Row label="No working files yet" detail="What the bot makes, and the files you send it, go here." />}
+            {working.length > SHOWN + 1 && <Row label={t('All {count} working files', { count: summary.working })} tone="action" opens onPress={() => router.push({ pathname: '/workspace/[botId]/folder', params: { botId: bot.id, path: 'files' } })} />}
+            {entries && !working.length && <Row label={t('No working files yet')} detail={t('What the bot makes, and the files you send it, go here.')} />}
           </Section>
         </>
       )}

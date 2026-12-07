@@ -1,6 +1,9 @@
+// First, so that everything after it is in the window's language.
+import './language'
 import { createRoot } from 'react-dom/client'
 import type { DesktopState } from '@openkumi/shared/desktop'
 import { keepCopies, keepOnlyCopies, saveCopyNow } from '@openkumi/client/copies'
+import { t } from '@openkumi/client/i18n'
 import { note, wentWrong } from '@openkumi/client/telemetry'
 import { App } from './App'
 import { watchAttention } from './attention'
@@ -13,7 +16,7 @@ import './styles.css'
 const root = document.getElementById('root')!
 if (!inDesktopApp) {
   // The interface is part of the desktop app; a browser has no app behind it to say where the bots run.
-  root.textContent = 'OpenKumi is a desktop app. Start it with “npm start”.'
+  root.textContent = t('OpenKumi is a desktop app. Start it with {command}.', { command: '“npm start”' })
 } else {
   const chrome = (state = desktopState()) => {
     document.documentElement.dataset.platform = state.platform

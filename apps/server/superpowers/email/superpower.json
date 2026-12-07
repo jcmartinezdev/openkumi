@@ -11,6 +11,16 @@
     "Write mails from your address: left as drafts, sent once you say yes, or sent to the people you list",
     "Mark, flag, move and delete mail, as far as you allow it"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Lee, ordena y responde el correo de cualquier cuenta, con tu propia dirección.",
+      "can": [
+        "Buscar y leer tu correo, en las carpetas que elijas y desde la fecha que digas",
+        "Escribir correos desde tu dirección: guardados como borradores, enviados cuando digas que sí, o enviados a las personas que indiques",
+        "Marcar, poner bandera, mover y eliminar correo, hasta donde lo permitas"
+      ]
+    }
+  },
   "builtin": {
     "kind": "mail",
     "servers": "find"

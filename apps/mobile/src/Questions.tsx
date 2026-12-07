@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-
 import type { Bot, Thread } from '@openkumi/shared'
 import { clearFlag } from '@openkumi/client/attention'
 import { openQuestions, replied, sendAnswers, useAnswering } from '@openkumi/client/questions'
+import { t } from '@openkumi/client/i18n'
 import { Glyph } from './icons'
 import { useTextScale } from './prefs'
 import { type Theme, useTheme } from './theme'
@@ -45,16 +46,16 @@ export function Questions({ bot, thread, connected, keyboard, onError }: { bot: 
   const go = (to: number) => (clearTimeout(onward.current), answering.go(to))
 
   return (
-    <View accessibilityLabel={`${bot.name} asks`} style={[styles.card, { backgroundColor: theme.runTint, borderColor: theme.border }]}>
+    <View accessibilityLabel={t('{name} asks', { name: bot.name })} style={[styles.card, { backgroundColor: theme.runTint, borderColor: theme.border }]}>
       <View style={styles.head}>
-        <Text style={[styles.eyebrow, { flex: 1, color: theme.runText }]} numberOfLines={1}>{bot.name} needs you{question.header ? ` · ${question.header}` : ''}</Text>
-        {several && <Text accessibilityLabel={`Question ${at + 1} of ${questions.length}`} style={{ color: theme.muted, fontSize: 12.5, fontVariant: ['tabular-nums'] }}>{at + 1} of {questions.length}</Text>}
-        <Pressable accessibilityRole="button" accessibilityLabel="Clear this without answering" hitSlop={10} style={styles.clear} onPress={() => clearFlag(thread.id).catch((e) => onError((e as Error).message))}>
+        <Text style={[styles.eyebrow, { flex: 1, color: theme.runText }]} numberOfLines={1}>{question.header ? t('{name} needs you · {header}', { name: bot.name, header: question.header }) : t('{name} needs you', { name: bot.name })}</Text>
+        {several && <Text accessibilityLabel={t('Question {number} of {total}', { number: at + 1, total: questions.length })} style={{ color: theme.muted, fontSize: 12.5, fontVariant: ['tabular-nums'] }}>{t('{number} of {total}', { number: at + 1, total: questions.length })}</Text>}
+        <Pressable accessibilityRole="button" accessibilityLabel={t('Clear this without answering')} hitSlop={10} style={styles.clear} onPress={() => clearFlag(thread.id).catch((e) => onError((e as Error).message))}>
           <Glyph name="x" size={15} color={theme.muted} weight={2} />
         </Pressable>
       </View>
       <Text style={{ color: theme.text, fontSize: 16 * scale, lineHeight: 22 * scale, fontWeight: '600' }}>{question.question}</Text>
-      {question.multiple && <Text style={{ color: theme.muted, fontSize: 13 }}>Choose any that fit.</Text>}
+      {question.multiple && <Text style={{ color: theme.muted, fontSize: 13 }}>{t('Choose any that fit.')}</Text>}
       {question.options.length > 0 && (
         <ScrollView style={{ maxHeight: keyboard ? 112 : 252, flexGrow: 0 }} contentContainerStyle={styles.options} keyboardShouldPersistTaps="handled" accessibilityRole={question.multiple ? undefined : 'radiogroup'}>
           {question.options.map((option) => (
@@ -65,13 +66,13 @@ export function Questions({ bot, thread, connected, keyboard, onError }: { bot: 
       <TextInput
         // A field of its own for each question, so that one's words are never left in the next.
         key={at}
-        accessibilityLabel="An answer of your own"
+        accessibilityLabel={t('An answer of your own')}
         style={[styles.own, { color: theme.text, backgroundColor: theme.raised, borderColor: theme.border }]}
         value={reply.written}
         // Writing instead, right after choosing, stays on this question.
         onFocus={() => clearTimeout(onward.current)}
         onChangeText={answering.write}
-        placeholder={!question.options.length ? 'Your answer' : question.multiple ? 'Something else, too…' : 'Something else…'}
+        placeholder={!question.options.length ? t('Your answer') : question.multiple ? t('Something else, too…') : t('Something else…')}
         placeholderTextColor={theme.faint}
         returnKeyType={last ? 'send' : 'next'}
         submitBehavior="submit"
@@ -81,17 +82,17 @@ export function Questions({ bot, thread, connected, keyboard, onError }: { bot: 
         <View style={{ flex: 1 }} />
         {at > 0 && (
           <Pressable accessibilityRole="button" hitSlop={4} style={[styles.button, { borderColor: theme.border }]} onPress={() => go(at - 1)}>
-            <Text style={{ color: theme.text, fontSize: 14, fontWeight: '500' }}>Back</Text>
+            <Text style={{ color: theme.text, fontSize: 14, fontWeight: '500' }}>{t('Back')}</Text>
           </Pressable>
         )}
         {!last && (
           <Pressable accessibilityRole="button" hitSlop={4} style={[styles.button, replied(reply) ? { backgroundColor: theme.primary, borderColor: 'transparent' } : { borderColor: theme.border }]} onPress={() => go(at + 1)}>
-            <Text style={{ color: replied(reply) ? theme.onPrimary : theme.text, fontSize: 14, fontWeight: '600' }}>{replied(reply) ? 'Next' : 'Skip'}</Text>
+            <Text style={{ color: replied(reply) ? theme.onPrimary : theme.text, fontSize: 14, fontWeight: '600' }}>{replied(reply) ? t('Next') : t('Skip')}</Text>
           </Pressable>
         )}
         {last && (
           <Pressable accessibilityRole="button" accessibilityState={{ disabled: !sendable }} disabled={!sendable} hitSlop={4} style={[styles.button, { backgroundColor: theme.primary, borderColor: 'transparent', opacity: sendable ? 1 : 0.35 }]} onPress={send}>
-            <Text style={{ color: theme.onPrimary, fontSize: 14, fontWeight: '600' }}>{several ? 'Send answers' : 'Send answer'}</Text>
+            <Text style={{ color: theme.onPrimary, fontSize: 14, fontWeight: '600' }}>{several ? t('Send answers') : t('Send answer')}</Text>
           </Pressable>
         )}
       </View>
@@ -126,7 +127,7 @@ function Option({ label, about, on, box, theme, scale, onPress }: { label: strin
 export function Asked({ questions, theme, scale }: { questions: string[]; theme: Theme; scale: number }) {
   return (
     <View style={[styles.asked, { borderColor: theme.border }]}>
-      <Text style={[styles.eyebrow, { color: theme.faint }]}>Asked you</Text>
+      <Text style={[styles.eyebrow, { color: theme.faint }]}>{t('Asked you')}</Text>
       {questions.map((question, i) => <Text key={i} style={{ color: theme.text, fontSize: 15 * scale, lineHeight: 21 * scale }}>{question}</Text>)}
     </View>
   )

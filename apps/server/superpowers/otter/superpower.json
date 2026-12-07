@@ -8,6 +8,16 @@
     "Read a meeting's full transcript",
     "Only read: it cannot change or delete anything in Otter"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Busca en tus grabaciones de Otter y lee lo que se dijo.",
+      "can": [
+        "Buscar en tus reuniones y conversaciones por tema, persona o fecha",
+        "Leer la transcripción completa de una reunión",
+        "Solo lectura: no puede cambiar ni eliminar nada en Otter"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://mcp.otter.ai/mcp"
   },

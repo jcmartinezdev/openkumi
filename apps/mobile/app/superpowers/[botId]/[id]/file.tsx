@@ -7,6 +7,7 @@ import { useLocalSearchParams } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { unwrap } from '@openkumi/client/superpowers'
 import { api, useStore, useSuperpowers } from '@openkumi/client/store'
+import { t } from '@openkumi/client/i18n'
 import { Markdown } from '../../../../src/Markdown'
 import { ScreenTitle } from '../../../../src/ScreenTitle'
 import { Segments } from '../../../../src/SettingsUi'
@@ -43,27 +44,27 @@ export default function SkillFile() {
 
   return (
     <>
-      <ScreenTitle title={path.split('/').pop()!} subtitle={`Read-only · ${power.name}`} />
+      <ScreenTitle title={path.split('/').pop()!} subtitle={t('Read-only · {name}', { name: power.name })} />
       {markdown && (
         <View style={[styles.bar, { backgroundColor: theme.bg, borderBottomColor: theme.border }]}>
-          <Segments label="Show the file" value={view} options={[['formatted', 'Formatted'], ['source', 'Source']]} onChange={setView} />
+          <Segments label={t('Show the file')} value={view} options={[['formatted', t('Formatted')], ['source', t('Source')]]} onChange={setView} />
         </View>
       )}
       <ScrollView style={{ flex: 1, backgroundColor: theme.bg }} contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 24 }}>
         {text === null ? (
           error ? (
             <View style={styles.failed}>
-              <Text style={[styles.failedTitle, { color: theme.text }]}>Couldn’t load this file</Text>
+              <Text style={[styles.failedTitle, { color: theme.text }]}>{t('Couldn’t load this file')}</Text>
               <Text style={[styles.failedText, { color: theme.muted }]}>{error}</Text>
               <Pressable accessibilityRole="button" hitSlop={12} onPress={() => setTries(tries + 1)}>
-                <Text style={[styles.again, { color: theme.text }]}>Try again</Text>
+                <Text style={[styles.again, { color: theme.text }]}>{t('Try again')}</Text>
               </Pressable>
             </View>
           ) : (
             <ActivityIndicator style={{ marginTop: 40 }} color={theme.muted} />
           )
         ) : source ? (
-          <Text selectable accessibilityLabel={`Contents of ${path}`} style={[styles.read, styles.mono, { color: theme.text, fontSize: 13.5 * scale, lineHeight: 20 * scale }]}>{text}</Text>
+          <Text selectable accessibilityLabel={t('Contents of {name}', { name: path })} style={[styles.read, styles.mono, { color: theme.text, fontSize: 13.5 * scale, lineHeight: 20 * scale }]}>{text}</Text>
         ) : (
           <View style={styles.read}><Markdown text={unwrap(text)} /></View>
         )}

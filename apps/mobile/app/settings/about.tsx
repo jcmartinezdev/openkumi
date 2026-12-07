@@ -4,6 +4,7 @@ import Constants from 'expo-constants'
 import { ALPHA_NOTE, ISSUES_URL } from '@openkumi/shared/alpha'
 import { PRIVACY_POLICY_URL } from '@openkumi/shared/telemetry'
 import { useStore } from '@openkumi/client/store'
+import { locale, t } from '@openkumi/client/i18n'
 import { useAppUpdate } from '../../src/appUpdates'
 import { useSession } from '../../src/session'
 import { Row, Section, SettingsPage } from '../../src/SettingsUi'
@@ -13,19 +14,19 @@ export default function About() {
   const about = useStore((s) => s.about)
   const update = useAppUpdate()
   return (
-    <SettingsPage title="About">
-      <Section title="Alpha" footer={ALPHA_NOTE}>
-        <Row label="Report a problem" tone="action" accessibilityHint="Opens OpenKumi’s issues on GitHub" onPress={() => void Linking.openURL(ISSUES_URL)} />
+    <SettingsPage title={t('About')}>
+      <Section title={t('Alpha')} footer={ALPHA_NOTE}>
+        <Row label={t('Report a problem')} tone="action" accessibilityHint={t('Opens OpenKumi’s issues on GitHub')} onPress={() => void Linking.openURL(ISSUES_URL)} />
       </Section>
 
-      <Section title="This phone" footer={update ? 'Most updates arrive by themselves and are used the next time the app starts. Bigger ones come as a new version, through TestFlight.' : undefined}>
-        <Row label="OpenKumi for iPhone" value={Constants.expoConfig?.version ?? ''} />
+      <Section title={t('This phone')} footer={update ? t('Most updates arrive by themselves and are used the next time the app starts. Bigger ones come as a new version, through TestFlight.') : undefined}>
+        <Row label={t('OpenKumi for iPhone')} value={Constants.expoConfig?.version ?? ''} />
         {update?.state === 'ready' ? (
-          <Row label="Restart to update" detail="An update is downloaded." tone="action" onPress={update.restart} />
+          <Row label={t('Restart to update')} detail={t('An update is downloaded.')} tone="action" onPress={update.restart} />
         ) : update ? (
           <Row
-            label={update.state === 'downloading' ? 'Downloading an update…' : update.state === 'checking' ? 'Looking for an update…' : 'Check for updates'}
-            detail={update.published ? `Last update ${update.published.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}` : undefined}
+            label={update.state === 'downloading' ? t('Downloading an update…') : update.state === 'checking' ? t('Looking for an update…') : t('Check for updates')}
+            detail={update.published ? t('Last update {date}', { date: update.published.toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }) }) : undefined}
             tone="action"
             disabled={update.state !== 'current'}
             onPress={update.check}
@@ -36,14 +37,14 @@ export default function About() {
       {!!about.version && (
         <Section title={server?.name}>
           <Row label="OpenKumi" value={about.version} />
-          <Row label="Runs with" value={`Node.js ${about.node.replace(/^v/, '')} on ${about.platform}`} />
-          {!!about.timeZone && <Row label="Time zone" value={about.timeZone} />}
+          <Row label={t('Runs with')} value={t('Node.js {version} on {platform}', { version: about.node.replace(/^v/, ''), platform: about.platform })} />
+          {!!about.timeZone && <Row label={t('Time zone')} value={about.timeZone} />}
         </Section>
       )}
 
-      <Section footer="OpenKumi is open source.">
-        <Row label="License" value="MIT" />
-        <Row label="Privacy policy" tone="action" accessibilityHint="Opens OpenKumi’s privacy policy" onPress={() => void Linking.openURL(PRIVACY_POLICY_URL)} />
+      <Section footer={t('OpenKumi is open source.')}>
+        <Row label={t('License')} value="MIT" />
+        <Row label={t('Privacy policy')} tone="action" accessibilityHint={t('Opens OpenKumi’s privacy policy')} onPress={() => void Linking.openURL(PRIVACY_POLICY_URL)} />
       </Section>
     </SettingsPage>
   )

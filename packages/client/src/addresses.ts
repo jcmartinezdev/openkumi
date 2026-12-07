@@ -8,6 +8,7 @@
 // address is told nothing it could use.
 import { hmac } from '@noble/hashes/hmac.js'
 import { sha256 } from '@noble/hashes/sha2.js'
+import { msg, t } from '@openkumi/shared/i18n'
 import { compatible } from '@openkumi/shared/protocol'
 
 /** An address of a paired server, as a device keeps it. */
@@ -18,7 +19,8 @@ export interface SavedAddress {
 }
 
 export type Kind = 'this computer' | 'home' | 'tailscale' | 'internet'
-export const KIND_NAMES: Record<Kind, string> = { 'this computer': 'This computer', home: 'Home network', tailscale: 'Tailscale', internet: 'Internet' }
+/** Each kind's name, to be put through `t` where it is shown (the desktop app's own process loads this before it has a language). */
+export const KIND_NAMES: Record<Kind, string> = { 'this computer': msg('This computer'), home: msg('Home network'), tailscale: 'Tailscale', internet: msg('Internet') }
 
 const hostOf = (url: string) => {
   try {
@@ -56,12 +58,12 @@ export const plainAllowed = (url: string) => ['this computer', 'home'].includes(
  * gives a computer a certificate for its name, and any other way will do.
  */
 export function refusal(url: string): string | null {
-  if (!/^https?:\/\//i.test(url) || !hostOf(url)) return `${url} is not an address.`
+  if (!/^https?:\/\//i.test(url) || !hostOf(url)) return t('{url} is not an address.', { url })
   if (!/^http:/i.test(url) || plainAllowed(url)) return null
   const host = new URL(url).host
   return kindOf(url) === 'tailscale'
-    ? `${host} is on Tailscale, where this device only uses https. Use the computer’s https address on Tailscale.`
-    : `${host} is on the internet, where plain http would let others read this device’s key. Use an https address.`
+    ? t('{host} is on Tailscale, where this device only uses https. Use the computer’s https address on Tailscale.', { host })
+    : t('{host} is on the internet, where plain http would let others read this device’s key. Use an https address.', { host })
 }
 
 const RANK: Record<Kind, number> = { 'this computer': 0, home: 1, tailscale: 2, internet: 3 }
@@ -228,9 +230,11 @@ export async function checkNew(url: string, key: string, server: { name: string;
   if (refused) throw new Error(refused)
   const { answer, serverId } = await probe(url, key, server.serverId)
   const host = new URL(url).host
-  if (answer === 'other') throw new Error(`Something else answers at ${host}, not ${server.name}. Its key was not sent there.`)
-  if (answer === 'refused') throw new Error(server.serverId ? `${server.name} answers at ${host}, but no longer lets this device in. Pair them again.` : `The OpenKumi at ${host} does not know this device, so it may be a different one. Its key was not sent there.`)
-  if (answer === 'outdated') throw new Error(`The OpenKumi at ${host} is older than this app. Update it there, then add the address.`)
-  if (answer === 'newer') throw new Error(`The OpenKumi at ${host} is newer than this app. Update the app, then add the address.`)
+  const name = server.name
+  if (answer === 'other') throw new Error(t('Something else answers at {host}, not {name}. Its key was not sent there.', { host, name }))
+  if (answer === 'refused')
+    throw new Error(server.serverId ? t('{name} answers at {host}, but no longer lets this device in. Pair them again.', { host, name }) : t('The OpenKumi at {host} does not know this device, so it may be a different one. Its key was not sent there.', { host }))
+  if (answer === 'outdated') throw new Error(t('The OpenKumi at {host} is older than this app. Update it there, then add the address.', { host }))
+  if (answer === 'newer') throw new Error(t('The OpenKumi at {host} is newer than this app. Update the app, then add the address.', { host }))
   return { checked: answer === 'ok', serverId }
 }

@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Upload, VideoCard, VideoPrivacy } from '@openkumi/shared'
 import { usePowerIcon } from '@openkumi/client/approvals'
+import { locale, t } from '@openkumi/client/i18n'
 import { fileUrl } from '@openkumi/client/workspace'
 import { PRIVACY_WORD, type VideoChanges, changedFrom, changesOf, chaptersOf, sentWords, timeLeft, upWords, uploadMark, videoFacts, videoLength, whenWords } from '@openkumi/client/youtube'
 import { Icon } from './Icon'
@@ -54,7 +55,7 @@ export function VideoPlayer({ botId, video, compact }: { botId: string; video: V
       .catch((e: Error) => (setError(e.message), setPlaying(false)))
   }
   const length = videoLength(video.seconds)
-  const note = error || (failed || (whole && tooBig) ? 'This video could not be played here. Open it in the bot’s files to watch it.' : '')
+  const note = error || (failed || (whole && tooBig) ? t('This video could not be played here. Open it in the bot’s files to watch it.') : '')
   return (
     <div className={`yt-player ${tall ? 'tall' : 'wide'}${compact ? ' compact' : ''}${playing ? ' on' : ''}`}>
       {playing && src ? (
@@ -64,7 +65,7 @@ export function VideoPlayer({ botId, video, compact }: { botId: string; video: V
           {cover ? <img src={cover} alt="" draggable={false} /> : <span className="yt-blank"><Icon name="video" size={28} /></span>}
           {video.short && <span className="yt-kind"><Icon name="play" size={10} />Short</span>}
           {(video.path || video.id) && (
-            <button className="yt-play" aria-label={video.id ? 'Watch on YouTube' : `Play ${video.title}`} title={video.id ? 'Watch on YouTube' : 'Play'} onClick={play} disabled={playing}>
+            <button className="yt-play" aria-label={video.id ? t('Watch on YouTube') : t('Play {title}', { title: video.title })} title={video.id ? t('Watch on YouTube') : t('Play')} onClick={play} disabled={playing}>
               {playing && !note ? <span className="spinner" /> : <Icon name={video.id ? 'external' : 'play'} size={video.id ? 20 : 24} />}
             </button>
           )}
@@ -87,9 +88,9 @@ function PrivacyChip({ value, set, disabled }: { value: VideoPrivacy; set?: (val
       </span>
     )
   return (
-    <label className="yt-vis" title="Who can see it">
+    <label className="yt-vis" title={t('Who can see it')}>
       <Icon name={icon} size={13} />
-      <select aria-label="Who can see it" value={value} disabled={disabled} onChange={(e) => set(e.target.value as VideoPrivacy)}>
+      <select aria-label={t('Who can see it')} value={value} disabled={disabled} onChange={(e) => set(e.target.value as VideoPrivacy)}>
         {(['public', 'unlisted', 'private'] as const).map((p) => (
           <option key={p} value={p}>{PRIVACY_WORD[p]}</option>
         ))}
@@ -112,16 +113,16 @@ function VideoEditor({ edit, set }: { edit: VideoEdit; set: (edit: VideoEdit) =>
   return (
     <div className="yt-edit">
       <label>
-        Title
-        <input className="yt-field title" aria-label="Title" value={edit.title} maxLength={100} onChange={(e) => set({ ...edit, title: e.target.value })} />
+        {t('Title')}
+        <input className="yt-field title" aria-label={t('Title')} value={edit.title} maxLength={100} onChange={(e) => set({ ...edit, title: e.target.value })} />
       </label>
       <label>
-        Description
-        <textarea className="yt-field" aria-label="Description" value={edit.description} rows={Math.min(10, Math.max(4, edit.description.split('\n').length + 1))} onChange={(e) => set({ ...edit, description: e.target.value })} />
+        {t('Description')}
+        <textarea className="yt-field" aria-label={t('Description')} value={edit.description} rows={Math.min(10, Math.max(4, edit.description.split('\n').length + 1))} onChange={(e) => set({ ...edit, description: e.target.value })} />
       </label>
       <div className="yt-edit-row">
-        <span>Who can see it</span>
-        <span className="segmented" role="group" aria-label="Who can see it">
+        <span>{t('Who can see it')}</span>
+        <span className="segmented" role="group" aria-label={t('Who can see it')}>
           {(['public', 'unlisted', 'private'] as const).map((p) => (
             <button key={p} className={edit.privacy === p ? 'active' : ''} aria-pressed={edit.privacy === p} disabled={later && p !== 'public'} onClick={() => set({ ...edit, privacy: p })}>
               {PRIVACY_WORD[p]}
@@ -130,12 +131,12 @@ function VideoEditor({ edit, set }: { edit: VideoEdit; set: (edit: VideoEdit) =>
         </span>
       </div>
       <div className="yt-edit-row">
-        <span>When</span>
-        <span className="segmented" role="group" aria-label="When it goes public">
-          <button className={!later ? 'active' : ''} aria-pressed={!later} onClick={() => set({ ...edit, publishAt: null })}>Now</button>
-          <button className={later ? 'active' : ''} aria-pressed={later} onClick={() => set({ ...edit, privacy: 'public', publishAt: edit.publishAt ?? Math.ceil((Date.now() + 86_400_000) / 3_600_000) * 3_600_000 })}>Later</button>
+        <span>{t('When')}</span>
+        <span className="segmented" role="group" aria-label={t('When it goes public')}>
+          <button className={!later ? 'active' : ''} aria-pressed={!later} onClick={() => set({ ...edit, publishAt: null })}>{t('Now')}</button>
+          <button className={later ? 'active' : ''} aria-pressed={later} onClick={() => set({ ...edit, privacy: 'public', publishAt: edit.publishAt ?? Math.ceil((Date.now() + 86_400_000) / 3_600_000) * 3_600_000 })}>{t('Later')}</button>
         </span>
-        {later && <input className="yt-field when" type="datetime-local" aria-label="When it goes public" value={localValue(edit.publishAt!)} min={localValue(Date.now() + 5 * 60_000)} onChange={(e) => e.target.value && set({ ...edit, publishAt: new Date(e.target.value).getTime() })} />}
+        {later && <input className="yt-field when" type="datetime-local" aria-label={t('When it goes public')} value={localValue(edit.publishAt!)} min={localValue(Date.now() + 5 * 60_000)} onChange={(e) => e.target.value && set({ ...edit, publishAt: new Date(e.target.value).getTime() })} />}
       </div>
     </div>
   )
@@ -166,12 +167,12 @@ export function VideoView({ botId, video, lines, edit, setEdit, busy }: { botId:
         {shown.publishAt ? (
           <>
             <span className="yt-when"><Icon name="calendar" size={13} />{whenWords(shown.publishAt)}</span>
-            <span>Private until then</span>
+            <span>{t('Private until then')}</span>
           </>
         ) : video.path && setEdit ? (
           <>
             <span className="yt-dot">·</span>
-            <span>Goes up when you say yes</span>
+            <span>{t('Goes up when you say yes')}</span>
           </>
         ) : null}
       </div>
@@ -180,7 +181,7 @@ export function VideoView({ botId, video, lines, edit, setEdit, busy }: { botId:
           <div className={`yt-desc${whole ? '' : ' clamp'}`}>{shown.description}</div>
           {shown.description.split('\n').length > 3 || shown.description.length > 220 ? (
             <button className="action-more" aria-expanded={whole} onClick={() => setWhole(!whole)}>
-              {whole ? 'Show less' : 'Show the whole description'}
+              {whole ? t('Show less') : t('Show the whole description')}
               <Icon name="chevron" size={12} />
             </button>
           ) : null}
@@ -188,7 +189,7 @@ export function VideoView({ botId, video, lines, edit, setEdit, busy }: { botId:
       )}
       {chapters.length > 0 && (
         <div className="yt-chapters">
-          <span className="faint">{chapters.length} chapters</span>
+          <span className="faint">{t('{count} chapters', { count: chapters.length })}</span>
           {chapters.slice(0, 5).map((c) => (
             <span key={c.at} className="yt-chip"><b>{c.time}</b>{c.title}</span>
           ))}
@@ -227,7 +228,7 @@ export function VideoView({ botId, video, lines, edit, setEdit, busy }: { botId:
         <div className="yt-side">
           {details}
           {!edit?.open && factsList}
-          {!edit?.open && video.short && video.path && video.thumbnail?.path && <p className="yt-note-line"><Icon name="info" size={13} />YouTube takes a Short’s thumbnail once it has processed it, which is done by itself.</p>}
+          {!edit?.open && video.short && video.path && video.thumbnail?.path && <p className="yt-note-line"><Icon name="info" size={13} />{t('YouTube takes a Short’s thumbnail once it has processed it, which is done by itself.')}</p>}
         </div>
       </div>
     )
@@ -294,7 +295,7 @@ export function UploadCard({ id, at, upload, botId }: { id: number; at: number; 
           {markIcon ? <Icon name={markIcon} size={13} /> : <span className="spin" aria-hidden />}
           {mark.word}
         </span>
-        <span className="action-time" title={new Date(at).toLocaleString()}>{new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+        <span className="action-time" title={new Date(at).toLocaleString(locale())}>{new Date(at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })}</span>
       </div>
       <div className="yt-row">
         <div className={`yt-cover${tall ? ' tall' : ''}`}>
@@ -307,18 +308,18 @@ export function UploadCard({ id, at, upload, botId }: { id: number; at: number; 
           <div className="yt-title sm">{upload.video.title}</div>
           {going && (
             <>
-              <div className="yt-sub"><Icon name={upload.video.privacy === 'public' ? 'globe' : upload.video.privacy === 'unlisted' ? 'link' : 'lock'} size={12} />{upload.video.publishAt ? `Private until ${whenWords(upload.video.publishAt)}, then public` : `${PRIVACY_WORD[upload.video.privacy]} once it’s up`} · {upload.video.path?.split('/').pop()}</div>
-              <div className="yt-bar" role="progressbar" aria-valuemin={0} aria-valuemax={upload.size} aria-valuenow={sent} aria-label="Sent"><i style={{ width: `${Math.min(100, (sent / Math.max(1, upload.size)) * 100)}%` }} /></div>
+              <div className="yt-sub"><Icon name={upload.video.privacy === 'public' ? 'globe' : upload.video.privacy === 'unlisted' ? 'link' : 'lock'} size={12} />{upload.video.publishAt ? t('Private until {when}, then public', { when: whenWords(upload.video.publishAt) }) : t('{privacy, select, public {Public once it’s up} unlisted {Unlisted once it’s up} other {Private once it’s up}}', { privacy: upload.video.privacy })} · {upload.video.path?.split('/').pop()}</div>
+              <div className="yt-bar" role="progressbar" aria-valuemin={0} aria-valuemax={upload.size} aria-valuenow={sent} aria-label={t('Sent')}><i style={{ width: `${Math.min(100, (sent / Math.max(1, upload.size)) * 100)}%` }} /></div>
               <div className="yt-bar-text"><span>{sentWords(sent, upload.size)}</span><span>{left}</span></div>
             </>
           )}
           {upload.state === 'processing' && (
             <div className="yt-steps">
-              <div className="done"><Icon name="check" size={13} />Uploaded</div>
+              <div className="done"><Icon name="check" size={13} />{t('Uploaded')}</div>
               {(upload.steps ?? []).map((s) => (
                 <div key={s.name} className={s.ok ? 'done' : 'off'} title={s.note}><Icon name={s.ok ? 'check' : 'info'} size={13} />{s.ok ? s.name : `${s.name}: ${s.note}`}</div>
               ))}
-              <div className="now"><span className="spin" aria-hidden />YouTube is making it ready to watch.</div>
+              <div className="now"><span className="spin" aria-hidden />{t('YouTube is making it ready to watch.')}</div>
             </div>
           )}
           {(upload.state === 'done' || upload.state === 'scheduled') && (
@@ -332,23 +333,23 @@ export function UploadCard({ id, at, upload, botId }: { id: number; at: number; 
                 <div className="yt-actions">
                   <button className="small" onClick={() => window.open(upload.state === 'scheduled' ? `https://studio.youtube.com/video/${upload.videoId}/edit` : upload.url)}>
                     <Icon name="external" size={12} />
-                    {upload.state === 'scheduled' ? 'Open in YouTube Studio' : 'Open on YouTube'}
+                    {upload.state === 'scheduled' ? t('Open in YouTube Studio') : t('Open on YouTube')}
                   </button>
-                  <button className="small ghost" onClick={copy}><Icon name={copied ? 'check' : 'copy'} size={12} />{copied ? 'Copied' : 'Copy link'}</button>
+                  <button className="small ghost" onClick={copy}><Icon name={copied ? 'check' : 'copy'} size={12} />{copied ? t('Copied') : t('Copy link')}</button>
                 </div>
               )}
             </>
           )}
-          {upload.state === 'waiting' && <div className="yt-sub">{upload.note}{upload.until ? ` It goes up by itself after ${whenWords(upload.until)}.` : ''}</div>}
-          {upload.state === 'failed' && <div className="yt-sub failed">{upload.note || 'It could not be uploaded.'}</div>}
-          {upload.state === 'stopped' && <div className="yt-sub">{upload.note || 'You stopped it. Nothing of it is on YouTube.'}</div>}
+          {upload.state === 'waiting' && <div className="yt-sub">{upload.note}{upload.until ? ` ${t('It goes up by itself after {when}.', { when: whenWords(upload.until) })}` : ''}</div>}
+          {upload.state === 'failed' && <div className="yt-sub failed">{upload.note || t('It could not be uploaded.')}</div>}
+          {upload.state === 'stopped' && <div className="yt-sub">{upload.note || t('You stopped it. Nothing of it is on YouTube.')}</div>}
           {error && <div className="yt-sub failed">{error}</div>}
         </div>
       </div>
       {(going || upload.state === 'waiting') && (
         <div className="action-foot">
-          <span className="grow">{going ? 'It goes on with the window closed, and picks up where it stopped after a sleep.' : 'Nothing of it is on YouTube yet.'}</span>
-          <button className="small ghost" disabled={busy} onClick={stop}>{going ? 'Stop' : 'Don’t upload'}</button>
+          <span className="grow">{going ? t('It goes on with the window closed, and picks up where it stopped after a sleep.') : t('Nothing of it is on YouTube yet.')}</span>
+          <button className="small ghost" disabled={busy} onClick={stop}>{going ? t('Stop') : t('Don’t upload')}</button>
         </div>
       )}
     </div>

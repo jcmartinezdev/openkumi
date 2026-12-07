@@ -8,6 +8,16 @@
     "Build new forms and change drafts, left unpublished for you to check",
     "Publish a form, change contacts or delete anything, only after you approve it"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Lee y resume lo que respondió la gente, y crea formularios en Typeform.",
+      "can": [
+        "Encontrar tus formularios, y leer y resumir sus respuestas",
+        "Crear formularios nuevos y cambiar borradores, sin publicar para que los revises",
+        "Publicar un formulario, cambiar contactos o eliminar cualquier cosa, solo si lo apruebas"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://api.typeform.com/mcp",
     "botBrowserOnly": true

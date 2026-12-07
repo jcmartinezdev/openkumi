@@ -2,6 +2,7 @@
 // and as it goes up (an 'upload' item): its chapters, its length, the facts beside it, and the
 // words for how far it got. The cards themselves are drawn by each app.
 import type { AnswerSaid, Upload, VideoCard, VideoPrivacy } from '@openkumi/shared'
+import { locale, t } from '@openkumi/shared/i18n'
 
 /** A size for people to read, as files are shown everywhere: "820 B", "14 KB", "3.1 MB". Here rather than borrowed, so nothing else comes with it. */
 const sizeOf = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`)
@@ -54,12 +55,12 @@ export const changesOf = (video: VideoCard): VideoChanges => ({ title: video.tit
 /** Whether changes differ from the video as its card showed it: only then are they sent, as the server reckons it too. */
 export const changedFrom = (video: VideoCard, edit: VideoChanges) => edit.title !== video.title || edit.description !== video.description || edit.privacy !== video.privacy || edit.publishAt !== (video.publishAt ?? null)
 
-export const PRIVACY_WORD: Record<VideoPrivacy, string> = { public: 'Public', unlisted: 'Unlisted', private: 'Private' }
+export const PRIVACY_WORD: Record<VideoPrivacy, string> = { public: t('Public'), unlisted: t('Unlisted'), private: t('Private') }
 /** What each choice means, in a line. */
-export const PRIVACY_ABOUT: Record<VideoPrivacy, string> = { public: 'Everyone can find and watch it.', unlisted: 'Only people with the link.', private: 'Only you.' }
+export const PRIVACY_ABOUT: Record<VideoPrivacy, string> = { public: t('Everyone can find and watch it.'), unlisted: t('Only people with the link.'), private: t('Only you.') }
 
-const DAY = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
-const TIME = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' })
+const DAY = new Intl.DateTimeFormat(locale('en-GB'), { weekday: 'short', day: 'numeric', month: 'short' })
+const TIME = new Intl.DateTimeFormat(locale('en-GB'), { hour: '2-digit', minute: '2-digit' })
 /** When a scheduled video goes public: "Tue 9 Dec, 17:00", with the year when it is not this one. */
 export function whenWords(at: number, now = Date.now()): string {
   const d = new Date(at)
@@ -70,7 +71,7 @@ export function whenWords(at: number, now = Date.now()): string {
 /** What the file is, in a line: "fare.mp4 · vertical · 4.2 MB", "tour.mp4 · 1080p · 106 MB". */
 export function fileWords(video: VideoCard): string {
   const name = video.path?.split('/').pop() ?? ''
-  const shape = video.width && video.height ? (video.height > video.width ? 'vertical' : video.height === video.width ? 'square' : `${Math.min(video.width, video.height)}p`) : ''
+  const shape = video.width && video.height ? (video.height > video.width ? t('vertical') : video.height === video.width ? t('square') : `${Math.min(video.width, video.height)}p`) : ''
   return [name, shape, video.size !== undefined ? sizeOf(video.size) : ''].filter(Boolean).join(' · ')
 }
 
@@ -78,14 +79,14 @@ export function fileWords(video: VideoCard): string {
 export function videoFacts(video: VideoCard): { label: string; value: string; thumbnail?: true }[] {
   const tags = video.tags.length > 3 ? `${video.tags.slice(0, 2).join(', ')} +${video.tags.length - 2}` : video.tags.join(', ')
   return [
-    ...(video.thumbnail?.path ? [{ label: 'Thumbnail', value: video.thumbnail.path.split('/').pop()!, thumbnail: true as const }] : []),
-    ...(video.playlist ? [{ label: 'Playlist', value: video.playlist }] : []),
-    ...(video.captions ? [{ label: 'Captions', value: video.captions }] : []),
-    { label: 'Made for kids', value: video.forKids ? 'Yes' : 'No' },
-    ...(tags ? [{ label: 'Tags', value: tags }] : []),
-    { label: 'AI-altered', value: video.altered ? 'Yes' : 'No' },
-    ...(video.path ? [{ label: 'File', value: fileWords(video) }] : []),
-    { label: 'Paid promotion', value: video.paid ? 'Yes' : 'No' },
+    ...(video.thumbnail?.path ? [{ label: t('Thumbnail'), value: video.thumbnail.path.split('/').pop()!, thumbnail: true as const }] : []),
+    ...(video.playlist ? [{ label: t('Playlist'), value: video.playlist }] : []),
+    ...(video.captions ? [{ label: t('Captions'), value: video.captions }] : []),
+    { label: t('Made for kids'), value: video.forKids ? t('Yes') : t('No') },
+    ...(tags ? [{ label: t('Tags'), value: tags }] : []),
+    { label: t('AI-altered'), value: video.altered ? t('Yes') : t('No') },
+    ...(video.path ? [{ label: t('File'), value: fileWords(video) }] : []),
+    { label: t('Paid promotion'), value: video.paid ? t('Yes') : t('No') },
   ]
 }
 
@@ -97,28 +98,28 @@ export const shownAsUpload = (said: AnswerSaid) => !!said.upload
 export function uploadMark(upload: Pick<Upload, 'state'>): { word: string; tone: 'running' | 'later' | 'allowed' | 'declined' | 'failed' } {
   switch (upload.state) {
     case 'uploading':
-      return { word: 'Uploading', tone: 'running' }
+      return { word: t('Uploading'), tone: 'running' }
     case 'processing':
-      return { word: 'YouTube is processing it', tone: 'later' }
+      return { word: t('YouTube is processing it'), tone: 'later' }
     case 'done':
-      return { word: 'Uploaded', tone: 'allowed' }
+      return { word: t('Uploaded'), tone: 'allowed' }
     case 'scheduled':
-      return { word: 'Scheduled', tone: 'later' }
+      return { word: t('Scheduled'), tone: 'later' }
     case 'waiting':
-      return { word: 'Waiting', tone: 'running' }
+      return { word: t('Waiting'), tone: 'running' }
     case 'stopped':
-      return { word: 'Stopped', tone: 'declined' }
+      return { word: t('Stopped'), tone: 'declined' }
     default:
-      return { word: 'Failed', tone: 'failed' }
+      return { word: t('Failed'), tone: 'failed' }
   }
 }
 
 /** How much went, of how much: "66 of 106 MB". */
 export function sentWords(sent: number, size: number): string {
   const mb = (n: number) => n / 1024 / 1024
-  if (size < 1024 * 1024) return `${sizeOf(sent)} of ${sizeOf(size)}`
+  if (size < 1024 * 1024) return t('{sent} of {size}', { sent: sizeOf(sent), size: sizeOf(size) })
   const whole = mb(size) >= 10
-  return `${whole ? Math.round(mb(sent)) : mb(sent).toFixed(1)} of ${whole ? Math.round(mb(size)) : mb(size).toFixed(1)} MB`
+  return t('{sent} of {size} MB', { sent: whole ? Math.round(mb(sent)) : mb(sent).toFixed(1), size: whole ? Math.round(mb(size)) : mb(size).toFixed(1) })
 }
 
 /**
@@ -130,15 +131,15 @@ export function timeLeft(from: { at: number; sent: number }, now: { at: number; 
   const went = now.sent - from.sent
   if (seconds < 2 || went <= 0) return ''
   const left = (size - now.sent) / (went / seconds)
-  if (left < 10) return 'Almost done'
-  if (left < 60) return `About ${Math.round(left / 10) * 10} seconds left`
-  if (left < 3600) return `About ${Math.round(left / 60)} minute${Math.round(left / 60) === 1 ? '' : 's'} left`
-  return `About ${Math.round(left / 3600)} hour${Math.round(left / 3600) === 1 ? '' : 's'} left`
+  if (left < 10) return t('Almost done')
+  if (left < 60) return t('About {count} seconds left', { count: Math.round(left / 10) * 10 })
+  if (left < 3600) return t('{count, plural, one {About {count} minute left} other {About {count} minutes left}}', { count: Math.round(left / 60) })
+  return t('{count, plural, one {About {count} hour left} other {About {count} hours left}}', { count: Math.round(left / 3600) })
 }
 
 /** What is said under a video once it is up: who can see it, and when a scheduled one goes public. */
 export function upWords(upload: Pick<Upload, 'state' | 'video' | 'note'>): string {
   const v = upload.video
-  if (upload.state === 'scheduled' && v.publishAt) return `Private until ${whenWords(v.publishAt)}, then public`
-  return `${PRIVACY_WORD[v.privacy]} on ${v.channel}`
+  if (upload.state === 'scheduled' && v.publishAt) return t('Private until {when}, then public', { when: whenWords(v.publishAt) })
+  return t('{privacy} on {channel}', { privacy: PRIVACY_WORD[v.privacy], channel: v.channel })
 }

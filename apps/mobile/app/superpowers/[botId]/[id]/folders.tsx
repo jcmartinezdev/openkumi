@@ -5,6 +5,7 @@ import type { FolderChoice } from '@openkumi/shared'
 import { usePowerSettings } from '@openkumi/client/approvals'
 import { useBotId } from '@openkumi/client/bots'
 import { useStore, useSuperpowers } from '@openkumi/client/store'
+import { t } from '@openkumi/client/i18n'
 import { useShown } from '../../../../src/PowerSettings'
 import { Note, Row, Section, SettingsPage } from '../../../../src/SettingsUi'
 
@@ -21,17 +22,17 @@ export default function Folders() {
   const labels = !!power.signInWith
   const folders = view?.settings.folders ?? []
   return (
-    <SettingsPage title={labels ? 'Labels it reads' : 'Folders it reads'} subtitle={`${power.name} · ${bot.name}`}>
+    <SettingsPage title={labels ? t('Labels it reads') : t('Folders it reads')} subtitle={`${power.name} · ${bot.name}`}>
       {!!error && <Note tone="error">{error}</Note>}
       {view && (
         <Section
           footer={
             labels
-              ? `${bot.name} reads a mail that has one of the ticked labels. Mail in a category, in Spam or in Trash that is not ticked stays hidden, whatever else it has. Reading a mail never marks it as read.`
-              : `A folder ${bot.name} doesn’t read doesn’t exist for it. Reading a mail never marks it as read.`
+              ? t('{name} reads a mail that has one of the ticked labels. Mail in a category, in Spam or in Trash that is not ticked stays hidden, whatever else it has. Reading a mail never marks it as read.', { name: bot.name })
+              : t('A folder {name} doesn’t read doesn’t exist for it. Reading a mail never marks it as read.', { name: bot.name })
           }
         >
-          {folders.length === 0 && <Row label={labels ? 'No labels' : 'No folders'} />}
+          {folders.length === 0 && <Row label={labels ? t('No labels') : t('No folders')} />}
           {folders.map((f) => <Folder key={f.path} folder={f} toggle={(reads) => change({ folders: [{ path: f.path, reads }] })} />)}
         </Section>
       )}

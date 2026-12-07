@@ -41,9 +41,12 @@ test('the master prompt OpenKumi comes with fills in for every kind of thread', 
     bot_name: 'Travel', model: 'Claude Opus 5.5', today: 'Fri Nov 13 2026', other_bots: '- 🤖 Kumi (bot_id: kumi), the main assistant: Everyday questions\n- 🧳 Travel (bot_id: travel): Plans trips and books',
     main: false, chat: true, proactive: false, can_message: true, automation: false, watch: false, hook: false, only_news: false, subagent: false, call: false, shared: false, codex: false, rules: '', time_zone: 'Europe/Berlin',
     instructions_limit: '12000', agents_md: '', memory: '', superpowers: '', secrets: '', automation_title: '', by_user: false, by_you: false,
-    by_other: false, automation_author: '', automation_gone: true, unwatched: false, channels: '', channel_run: false, channel_name: '',
+    by_other: false, automation_author: '', automation_gone: true, unwatched: false, channels: '', channel_run: false, channel_name: '', language: '',
   }
   const told = masterPrompt(fill)
+  // The language the user reads OpenKumi in, once an app has said, is the one to write to them in.
+  assert.ok(!told.includes('reads OpenKumi in'), 'nothing is said of a language no app has said')
+  assert.match(masterPrompt({ ...fill, language: 'Spanish' }), /run for weeks\.[\s\S]*\n\nThe user reads OpenKumi in Spanish\. Write to them in Spanish, unless they write to you in another language: then answer in theirs\.\n\n/)
   assert.match(told, /^You are Travel, an AI bot running locally[\s\S]*# Your notes \(memory\/\)\n\(none yet\)$/)
   assert.match(told, /# Your instructions \(AGENTS\.md\)\n\(AGENTS\.md is empty\./)
   // Who it is, and what powers it: said when it is known, left to the bot when it is not.

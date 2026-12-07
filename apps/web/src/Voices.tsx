@@ -7,6 +7,7 @@ import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
 import type { Bot } from '@openkumi/shared'
 import { hearVoice, stopHearing, useCalling, useHearing, useVoices } from '@openkumi/client/calls'
 import { type VoiceChoice, aboutVoice, isVoice, shelvesOf, voiceName, voiceOf } from '@openkumi/client/voices'
+import { richText, t } from '@openkumi/client/i18n'
 import { desktop } from './desktop'
 import { Icon } from './Icon'
 import { BotHead, Mascot } from './Mascot'
@@ -32,18 +33,18 @@ export function VoiceControl({ bot }: { bot: Bot }) {
       {/* The voice the bot has says a line as the bot. */}
       <button
         className="icon"
-        title={heard ? 'Stop' : onCall ? 'Hang up to hear the voice' : 'Hear it'}
-        aria-label={heard ? 'Stop the voice' : 'Hear the voice'}
+        title={heard ? t('Stop') : onCall ? t('Hang up to hear the voice') : t('Hear it')}
+        aria-label={heard ? t('Stop the voice') : t('Hear the voice')}
         disabled={!known || onCall || !!voice?.gone}
         onClick={() => (heard ? stopHearing() : void hearVoice(bot.id, value))}
       >
         {heard && hearing.phase === 'connecting' ? <span className="spinner" /> : <Icon name={heard ? 'stop' : 'play'} size={15} />}
       </button>
-      <a className="voice-button" href={voiceLink(bot.id)} aria-label={`Voice: ${voice?.name ?? (value || 'the usual one')}. Choose another`}>
+      <a className="voice-button" href={voiceLink(bot.id)} aria-label={t('Voice: {name}. Choose another', { name: voice?.name ?? (value || t('the usual one')) })}>
         <BotHead bot={bot} sign={false} />
         <span className="voice-button-text">
-          <b>{voice?.name ?? (value ? voiceName(value) : 'Usual')}</b>
-          {voice?.gone ? <small>No longer offered</small> : about ? <small>{about}</small> : null}
+          <b>{voice?.name ?? (value ? voiceName(value) : t('Usual'))}</b>
+          {voice?.gone ? <small>{t('No longer offered')}</small> : about ? <small>{about}</small> : null}
         </span>
         <Icon name="chevron" size={13} />
       </a>
@@ -133,14 +134,14 @@ export function VoicePage({ bot }: { bot: Bot }) {
   return (
     <Page>
       <header className="voice-head">
-        <h1>{bot.name}’s voice</h1>
-        <p>Click a voice to hear it say a line as {bot.name}. Each one is a very short call on your ChatGPT plan, through Codex, whatever {bot.name} itself runs on.</p>
+        <h1>{t('{name}’s voice', { name: bot.name })}</h1>
+        <p>{t('Click a voice to hear it say a line as {name}. Each one is a very short call on your ChatGPT plan, through Codex, whatever {name} itself runs on.', { name: bot.name })}</p>
       </header>
       {error && <div className="notice error">{error}</div>}
       {unavailable ? (
-        <div className="notice">{calls?.reason || 'Bots cannot be called from this computer.'}</div>
+        <div className="notice">{calls?.reason || t('Bots cannot be called from this computer.')}</div>
       ) : !shown ? (
-        <div className="voice-waiting"><span className="spinner" /> Asking Codex which voices it has…</div>
+        <div className="voice-waiting"><span className="spinner" /> {t('Asking Codex which voices it has…')}</div>
       ) : (
         <div className="voice-page">
           <div
@@ -148,7 +149,7 @@ export function VoicePage({ bot }: { bot: Bot }) {
             className="voice-list"
             role="listbox"
             tabIndex={0}
-            aria-label="Voices"
+            aria-label={t('Voices')}
             aria-activedescendant={optionId(shown)}
             onKeyDown={onKey}
           >
@@ -174,9 +175,9 @@ export function VoicePage({ bot }: { bot: Bot }) {
                           {here && hearing.phase === 'speaking' ? <Bars /> : here ? <span className="spinner" /> : <Icon name="play" size={10} />}
                         </span>
                         <span className="voice-name">{choice.name}</span>
-                        <span className="voice-line">{choice.gone ? 'No longer offered' : line}</span>
-                        {choice.usual && <span className="voice-usual">usual</span>}
-                        {has && <span className="voice-mine"><Icon name="check" size={12} /> {bot.name}’s voice</span>}
+                        <span className="voice-line">{choice.gone ? t('No longer offered') : line}</span>
+                        {choice.usual && <span className="voice-usual">{t('usual')}</span>}
+                        {has && <span className="voice-mine"><Icon name="check" size={12} /> {t('{name}’s voice', { name: bot.name })}</span>}
                       </div>
                     )
                   })}
@@ -192,33 +193,33 @@ export function VoicePage({ bot }: { bot: Bot }) {
             <h2>{shown.name}</h2>
             {shown.about && <p className="voice-about">{shown.about}</p>}
             <div className="voice-chips">
-              {(shown.shelf === 'female' || shown.shelf === 'male') && <span>{shown.shelf === 'female' ? 'Female' : 'Male'}</span>}
+              {(shown.shelf === 'female' || shown.shelf === 'male') && <span>{shown.shelf === 'female' ? t('Female') : t('Male')}</span>}
               {shown.language && <span>{shown.language}</span>}
-              {shown.usual && <span>The usual one</span>}
-              {shown.gone && <span>No longer offered</span>}
+              {shown.usual && <span>{t('The usual one')}</span>}
+              {shown.gone && <span>{t('No longer offered')}</span>}
             </div>
             <p className="voice-says">
-              {speaking ? `“Hi, I’m ${bot.name}. This is how I sound when you call me.”`
-                : heard ? 'Getting the voice on the line…'
-                : shown.gone ? 'It cannot be heard any more.'
-                : onCall ? 'You are on a call. Hang up to hear the voices.'
+              {speaking ? t('“Hi, I’m {name}. This is how I sound when you call me.”', { name: bot.name })
+                : heard ? t('Getting the voice on the line…')
+                : shown.gone ? t('It cannot be heard any more.')
+                : onCall ? t('You are on a call. Hang up to hear the voices.')
                 : ''}
             </p>
             <div className="voice-actions">
               <button disabled={shown.gone || onCall} onClick={() => (heard ? stop() : hear(shown))}>
-                <Icon name={heard ? 'stop' : 'play'} size={12} /> {heard ? 'Stop' : 'Hear it'}
+                <Icon name={heard ? 'stop' : 'play'} size={12} /> {heard ? t('Stop') : t('Hear it')}
               </button>
               <button className={chosen ? '' : 'primary'} disabled={chosen || shown.gone} onClick={() => use(shown)}>
-                {chosen ? <><Icon name="check" size={13} /> {bot.name}’s voice</> : `Use ${shown.name}`}
+                {chosen ? <><Icon name="check" size={13} /> {t('{name}’s voice', { name: bot.name })}</> : t('Use {name}', { name: shown.name })}
               </button>
             </div>
             {hearing.error && !onCall && (
               <p className="voice-error" role="alert">
                 {hearing.error}
-                {hearing.denied && <> <button className="ghost" onClick={() => void desktop.dictation?.openMicrophoneSettings()}>Open System Settings</button></>}
+                {hearing.denied && <> <button className="ghost" onClick={() => void desktop.dictation?.openMicrophoneSettings()}>{t('Open System Settings')}</button></>}
               </p>
             )}
-            <p className="voice-hint"><kbd>↑</kbd> <kbd>↓</kbd> to listen · <kbd>↵</kbd> to choose</p>
+            <p className="voice-hint">{richText('{up} {down} to listen · {enter} to choose', { up: <kbd>↑</kbd>, down: <kbd>↓</kbd>, enter: <kbd>↵</kbd> })}</p>
           </aside>
         </div>
       )}

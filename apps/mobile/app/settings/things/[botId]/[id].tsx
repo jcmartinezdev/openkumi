@@ -7,6 +7,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useBotId } from '@openkumi/client/bots'
 import { mainThread, useStore } from '@openkumi/client/store'
 import { THINGS, thingFacts, useProactive } from '@openkumi/client/proactive'
+import { t } from '@openkumi/client/i18n'
 import { Note, Row, Section, SettingsPage } from '../../../../src/SettingsUi'
 import { useTheme } from '../../../../src/theme'
 import { askToStop } from '../../../../src/things'
@@ -30,7 +31,7 @@ export default function Thing() {
   if (!thing) {
     return (
       <SettingsPage title={THINGS} subtitle={bot.name}>
-        {error ? <Note tone="error">{error}</Note> : <Section><Row label="Loading…" /></Section>}
+        {error ? <Note tone="error">{error}</Note> : <Section><Row label={t('Loading…')} /></Section>}
       </SettingsPage>
     )
   }
@@ -43,18 +44,18 @@ export default function Thing() {
   return (
     <SettingsPage title={thing.title} subtitle={THINGS}>
       <Section>
-        {!!facts.due && <Row label="Due" trailing={<Text style={[styles.value, { color: facts.soon ? theme.runText : theme.faint }]} numberOfLines={1}>{facts.due}</Text>} />}
-        {!!facts.again && <Row label="Looks again" value={facts.again} />}
-        <Row label="Noted" value={facts.noted} />
+        {!!facts.due && <Row label={t('Due')} trailing={<Text style={[styles.value, { color: facts.soon ? theme.runText : theme.faint }]} numberOfLines={1}>{facts.due}</Text>} />}
+        {!!facts.again && <Row label={t('Looks again')} value={facts.again} />}
+        <Row label={t('Noted')} value={facts.noted} />
       </Section>
       {(!!thing.note || go) && (
-        <Section title={`What ${bot.name} knows`}>
+        <Section title={t('What {name} knows', { name: bot.name })}>
           {!!thing.note && <Text style={[styles.note, { color: theme.text }]}>{thing.note}</Text>}
-          {go && <Row label="Go to the message" tone="action" opens onPress={go} />}
+          {go && <Row label={t('Go to the message')} tone="action" opens onPress={go} />}
         </Section>
       )}
-      <Section footer={`${bot.name} will not raise it again.`}>
-        <Row label="Stop following" tone="destructive" onPress={() => askToStop(bot, thing)} />
+      <Section footer={t('{name} will not raise it again.', { name: bot.name })}>
+        <Row label={t('Stop following')} tone="destructive" onPress={() => askToStop(bot, thing)} />
       </Section>
     </SettingsPage>
   )

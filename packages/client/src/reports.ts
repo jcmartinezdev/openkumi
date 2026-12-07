@@ -1,6 +1,7 @@
 // What a subagent, or a run of an automation, reports to the conversation above it. The server wraps
 // it in tags meant for the bot; the apps read it back out of them to show it in a card.
 import type { Automation } from '@openkumi/shared'
+import { t } from '@openkumi/shared/i18n'
 import { cardTime } from './asks'
 import { localZone, triggerLabel } from './automations'
 
@@ -26,13 +27,17 @@ export function parseReport(text: string): Report | null {
 }
 
 /** What became of it, in a word or two: "ran", "failed", "was paused". */
-export const reportWord = (status: string) => (status === 'completed' ? 'ran' : status === 'paused' || status === 'stopped' ? `was ${status}` : status)
+export const reportWord = (status: string) => t('{status, select, completed {ran} paused {was paused} stopped {was stopped} failed {failed} other {{status}}}', { status })
+
+/** What became of a subagent, in a word or two: "completed", "failed", "stopped". */
+export const subagentWord = (status: string) => t('{status, select, completed {completed} failed {failed} stopped {stopped} other {{status}}}', { status })
 
 /** A run that failed, or a watch that was paused: its card starts open, with a mark on its tile. */
 export const reportTrouble = (status: string) => status === 'failed' || status === 'paused'
 
 /** How it ended, beside its name, when it did not simply finish: "Failed", "Paused", "Stopped". */
-export const reportState = (status: string) => (status === 'completed' ? '' : status.charAt(0).toUpperCase() + status.slice(1))
+export const reportState = (status: string) =>
+  status === 'completed' ? '' : status === 'failed' ? t('Failed') : status === 'paused' ? t('Paused') : status === 'stopped' ? t('Stopped') : status.charAt(0).toUpperCase() + status.slice(1)
 
 /**
  * What a report's card shows on its left, from what starts the automation: the app it watches or
@@ -93,8 +98,8 @@ const ON_TIME_MINUTES = 60
  */
 export function reportLine(report: Report, automation: Automation | undefined, at: number, zone?: string, now = Date.now()): { what: string; when: string } {
   const when = at > 0 ? cardTime(at, now) : ''
-  if (report.kind === 'subagent') return { what: 'Subagent', when }
-  if (!automation) return { what: 'Automation', when }
+  if (report.kind === 'subagent') return { what: t('Subagent'), when }
+  if (!automation) return { what: t('Automation'), when }
   const { trigger } = automation
   const what = triggerLabel(trigger, zone)
   if (trigger.kind === 'time' && trigger.schedule.type === 'once') return { what, when: '' }

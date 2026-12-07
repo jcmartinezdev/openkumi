@@ -12,6 +12,7 @@ import { useBotId } from '@openkumi/client/bots'
 import { stopHearing, useCalling, useHearing, useVoices } from '@openkumi/client/calls'
 import { type Shelf, type VoiceChoice, isVoice, shelvesOf } from '@openkumi/client/voices'
 import { api, useStore } from '@openkumi/client/store'
+import { t } from '@openkumi/client/i18n'
 import { hear } from '../../../src/calls'
 import { Glyph } from '../../../src/icons'
 import { Mascot, Talking } from '../../../src/Mascot'
@@ -84,9 +85,9 @@ export default function Voice() {
   // The voice only speaks to a line that sends it sound, so hearing one needs the microphone, switched off as it is.
   useEffect(() => {
     if (!hearing.denied) return
-    Alert.alert('Allow the microphone', 'A voice is heard over a line like a call’s, which needs the microphone even though nothing you say is sent. You can allow it in Settings.', [
-      { text: 'Not now', style: 'cancel' },
-      { text: 'Open Settings', onPress: () => void Linking.openSettings() },
+    Alert.alert(t('Allow the microphone'), t('A voice is heard over a line like a call’s, which needs the microphone even though nothing you say is sent. You can allow it in Settings.'), [
+      { text: t('Not now'), style: 'cancel' },
+      { text: t('Open Settings'), onPress: () => void Linking.openSettings() },
     ])
   }, [hearing.denied])
   // Nothing goes on talking once the page is left.
@@ -107,20 +108,20 @@ export default function Voice() {
     if (!page || page.gone) return
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
     setSaved(page.value)
-    api('PATCH', `/api/bots/${bot.id}`, { voice: page.value }).catch((e) => (setSaved(null), Alert.alert('Not saved', (e as Error).message)))
+    api('PATCH', `/api/bots/${bot.id}`, { voice: page.value }).catch((e) => (setSaved(null), Alert.alert(t('Not saved'), (e as Error).message)))
   }
   const chosen = !!page && isVoice(page, mine)
 
   return (
     <View style={[styles.screen, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]}>
-      <ScreenTitle title="Voice" subtitle={bot.name} />
+      <ScreenTitle title={t('Voice')} subtitle={bot.name} />
       {!pages.length || !shelf ? (
         <View style={styles.waiting}><ActivityIndicator color={theme.muted} /></View>
       ) : (
         <>
           {shelves.length > 1 && (
             <View style={styles.shelves}>
-              <Segments label="Kind of voice" value={shelf.shelf} options={shelves.map((one) => [one.shelf, one.title] as const)} onChange={show} />
+              <Segments label={t('Kind of voice')} value={shelf.shelf} options={shelves.map((one) => [one.shelf, one.title] as const)} onChange={show} />
             </View>
           )}
           <Animated.FlatList
@@ -159,13 +160,13 @@ export default function Voice() {
                     <Text style={[styles.name, { color: theme.text }]} numberOfLines={1} adjustsFontSizeToFit>{item.name}</Text>
                     <Text style={[styles.about, { color: theme.text }]} numberOfLines={1}>{about || ' '}</Text>
                     <View style={styles.chips}>
-                      {has && <Text style={[styles.chip, { color: theme.okText, backgroundColor: theme.okTint, fontWeight: '600' }]}>{bot.name}’s voice</Text>}
-                      {item.usual && <Text style={[styles.chip, { color: theme.muted, backgroundColor: theme.bubble }]}>The usual one</Text>}
-                      {item.gone && <Text style={[styles.chip, { color: theme.muted, backgroundColor: theme.bubble }]}>No longer offered</Text>}
+                      {has && <Text style={[styles.chip, { color: theme.okText, backgroundColor: theme.okTint, fontWeight: '600' }]}>{t('{name}’s voice', { name: bot.name })}</Text>}
+                      {item.usual && <Text style={[styles.chip, { color: theme.muted, backgroundColor: theme.bubble }]}>{t('The usual one')}</Text>}
+                      {item.gone && <Text style={[styles.chip, { color: theme.muted, backgroundColor: theme.bubble }]}>{t('No longer offered')}</Text>}
                     </View>
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel={here ? `Stop ${item.name}` : `Hear ${item.name}`}
+                      accessibilityLabel={here ? t('Stop {voice}', { voice: item.name }) : t('Hear {voice}', { voice: item.name })}
                       disabled={item.gone || onCall || index !== at}
                       style={({ pressed }) => [styles.play, { backgroundColor: theme.primary, opacity: item.gone || onCall ? 0.3 : pressed ? 0.8 : 1 }]}
                       onPress={() => (void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light), here ? stopHearing() : hear(bot.id, item.value))}
@@ -179,7 +180,7 @@ export default function Voice() {
                       )}
                     </Pressable>
                     <Text style={[styles.says, { color: theme.muted }]} numberOfLines={2}>
-                      {speaking ? `“Hi, I’m ${bot.name}. This is how I sound when you call me.”` : here ? 'Getting the voice on the line…' : item.gone ? 'It cannot be heard any more.' : 'Hear it'}
+                      {speaking ? `“Hi, I’m ${bot.name}. This is how I sound when you call me.”` : here ? t('Getting the voice on the line…') : item.gone ? t('It cannot be heard any more.') : t('Hear it')}
                     </Text>
                   </View>
                 </Animated.View>
@@ -188,17 +189,17 @@ export default function Voice() {
           />
 
           <View style={styles.count}>
-            <Pressable accessibilityRole="button" accessibilityLabel="The voice before" hitSlop={12} disabled={at === 0} style={{ opacity: at === 0 ? 0.25 : 1 }} onPress={() => go(at - 1)}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('The voice before')} hitSlop={12} disabled={at === 0} style={{ opacity: at === 0 ? 0.25 : 1 }} onPress={() => go(at - 1)}>
               <View style={{ transform: [{ rotate: '180deg' }] }}><Glyph name="chevron" size={18} color={theme.text} weight={2.2} /></View>
             </Pressable>
-            <Text style={{ color: theme.muted, fontSize: 14, fontVariant: ['tabular-nums'], minWidth: 64, textAlign: 'center' }}>{at + 1} of {pages.length}</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel="The next voice" hitSlop={12} disabled={at === pages.length - 1} style={{ opacity: at === pages.length - 1 ? 0.25 : 1 }} onPress={() => go(at + 1)}>
+            <Text style={{ color: theme.muted, fontSize: 14, fontVariant: ['tabular-nums'], minWidth: 64, textAlign: 'center' }}>{t('{at} of {count}', { at: at + 1, count: pages.length })}</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('The next voice')} hitSlop={12} disabled={at === pages.length - 1} style={{ opacity: at === pages.length - 1 ? 0.25 : 1 }} onPress={() => go(at + 1)}>
               <Glyph name="chevron" size={18} color={theme.text} weight={2.2} />
             </Pressable>
           </View>
 
           <View style={styles.foot}>
-            {(onCall || (!!hearing.error && !hearing.denied)) && <Text accessibilityRole="alert" style={[styles.note, { color: onCall ? theme.muted : theme.err }]}>{onCall ? 'You are on a call. Hang up to hear the voices.' : hearing.error}</Text>}
+            {(onCall || (!!hearing.error && !hearing.denied)) && <Text accessibilityRole="alert" style={[styles.note, { color: onCall ? theme.muted : theme.err }]}>{onCall ? t('You are on a call. Hang up to hear the voices.') : hearing.error}</Text>}
             <Pressable
               accessibilityRole="button"
               accessibilityState={{ disabled: chosen || !!page?.gone }}
@@ -208,10 +209,10 @@ export default function Voice() {
             >
               {chosen && <Glyph name="check" size={18} color={theme.muted} weight={2.4} />}
               <Text style={{ color: chosen ? theme.muted : theme.onPrimary, fontSize: 17, fontWeight: '600' }} numberOfLines={1}>
-                {chosen ? `This is ${bot.name}’s voice` : page ? `Use ${page.name}` : ''}
+                {chosen ? t('This is {name}’s voice', { name: bot.name }) : page ? t('Use {voice}', { voice: page.name }) : ''}
               </Text>
             </Pressable>
-            <Text style={[styles.note, { color: theme.faint }]}>Swipe to hear the others. Each one says a line over your ChatGPT plan, like a very short call.</Text>
+            <Text style={[styles.note, { color: theme.faint }]}>{t('Swipe to hear the others. Each one says a line over your ChatGPT plan, like a very short call.')}</Text>
           </View>
         </>
       )}

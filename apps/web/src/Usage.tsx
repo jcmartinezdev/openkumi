@@ -14,6 +14,7 @@ import {
   type Group, type Measure, RANGES, type Range, type Sum,
   botName, colorOf, columns, costOf, dollars, groupBy, lineLabel, modelLabel, pressure, providerName, scale, share, startsOver, stretch, tokens, total, unpricedNote, useUsage,
 } from '@openkumi/client/usage'
+import { t, tx } from '@openkumi/client/i18n'
 import { Icon } from './Icon'
 import { BotHead } from './Mascot'
 import { usePrefs, appearance } from './prefs'
@@ -42,21 +43,21 @@ export function Usage({ openNav }: { openNav: () => void }) {
   return (
     <div className="parts">
       <header>
-        <button className="icon menu" aria-label="Menu" onClick={openNav}><Icon name="menu" size={18} /></button>
-        <div className="heading"><span className="title">Usage</span></div>
-        <div className="segmented" role="group" aria-label="Time shown">
+        <button className="icon menu" aria-label={t('Menu')} onClick={openNav}><Icon name="menu" size={18} /></button>
+        <div className="heading"><span className="title">{t('Usage')}</span></div>
+        <div className="segmented" role="group" aria-label={t('Time shown')}>
           {RANGES.map(([days, label]) => (
-            <button key={days} className={days === range ? 'active' : ''} aria-pressed={days === range} onClick={() => pick(days)}>{label}</button>
+            <button key={days} className={days === range ? 'active' : ''} aria-pressed={days === range} onClick={() => pick(days)}>{t(label)}</button>
           ))}
         </div>
-        <button className="icon" title="Look again" aria-label="Look again" disabled={busy} onClick={refresh}>
+        <button className="icon" title={t('Look again')} aria-label={t('Look again')} disabled={busy} onClick={refresh}>
           {busy ? <span className="spinner" aria-hidden /> : <Icon name="reload" size={15} />}
         </button>
       </header>
       <div className="automations-body">
         <Page>
           {error && <div className="notice error" role="alert">{error}</div>}
-          {usage ? <Counted usage={usage} limits={limits} range={range} stale={busy} /> : !error && <p className="set-intro">Adding it up…</p>}
+          {usage ? <Counted usage={usage} limits={limits} range={range} stale={busy} /> : !error && <p className="set-intro">{t('Adding it up…')}</p>}
         </Page>
       </div>
     </div>
@@ -80,29 +81,28 @@ function Counted({ usage, limits, range, stale }: { usage: Counted; limits: Prov
     // While newer numbers are fetched the old ones stay where they are, dimmed.
     <div className={`usage ${stale ? 'stale' : ''}`}>
       <p className="set-intro">
-        What your bots’ models used on this OpenKumi. The cost is what the same tokens would have cost as API calls at list prices: a way to compare, not
-        what your plans charge you.
-        {usage.since === null ? ' Nothing has been counted yet: it starts with the next thing a bot does.' : partial && ` Counting began ${moment(usage.since)}; what was used before that is not known.`}
+        {t('What your bots’ models used on this OpenKumi. The cost is what the same tokens would have cost as API calls at list prices: a way to compare, not what your plans charge you.')}
+        {usage.since === null ? ` ${t('Nothing has been counted yet: it starts with the next thing a bot does.')}` : partial && ` ${t('Counting began {when}; what was used before that is not known.', { when: moment(usage.since) })}`}
       </p>
 
       <div className="usage-tiles">
-        <Tile label="Tokens" value={tokens(all.tokens)} detail={all.tokens ? `${tokens(all.input)} sent · ${tokens(all.output)} written` : `in the last ${span}`} />
+        <Tile label={t('Tokens')} value={tokens(all.tokens)} detail={all.tokens ? t('{sent} sent · {written} written', { sent: tokens(all.input), written: tokens(all.output) }) : t('in the last {span}', { span: t(span) })} />
         <Tile
-          label="Cost as API calls"
+          label={t('Cost as API calls')}
           value={costOf(all)}
-          detail={all.unpriced > 0 && all.cost > 0 ? `${tokens(all.unpriced)} tokens have no price` :all.unpriced > 0 ? 'no price for what was used' : 'at list prices'}
+          detail={all.unpriced > 0 && all.cost > 0 ? t('{count} tokens have no price', { count: tokens(all.unpriced) }) : all.unpriced > 0 ? t('no price for what was used') : t('at list prices')}
         />
-        <Tile label="Read from cache" value={share(all.cached, all.input)} detail={all.input ? `${tokens(all.cached)} of ${tokens(all.input)} sent` : 'of what was sent'} />
+        <Tile label={t('Read from cache')} value={share(all.cached, all.input)} detail={all.input ? t('{cached} of {sent} sent', { cached: tokens(all.cached), sent: tokens(all.input) }) : t('of what was sent')} />
       </div>
 
       <Limits limits={limits} />
 
       <section className="set-section">
         <div className="set-section-head">
-          <h2>{usage.step === 'hour' ? 'By the hour' : 'By the day'}</h2>
-          <div className="segmented" role="group" aria-label="What the chart measures">
+          <h2>{usage.step === 'hour' ? t('By the hour') : t('By the day')}</h2>
+          <div className="segmented" role="group" aria-label={t('What the chart measures')}>
             {(['tokens', 'cost'] as const).map((m) => (
-              <button key={m} className={m === measure ? 'active' : ''} aria-pressed={m === measure} onClick={() => setMeasure(m)}>{m === 'tokens' ? 'Tokens' : 'Cost'}</button>
+              <button key={m} className={m === measure ? 'active' : ''} aria-pressed={m === measure} onClick={() => setMeasure(m)}>{m === 'tokens' ? t('Tokens') : t('Cost')}</button>
             ))}
           </div>
         </div>
@@ -114,7 +114,8 @@ function Counted({ usage, limits, range, stale }: { usage: Counted; limits: Prov
       {usage.rows.length > 0 && (
         <>
           <Breakdown
-            title="Providers"
+            title={t('Providers')}
+            item={t('Provider')}
             groups={byProvider}
             whole={all}
             bar={(group) => colorOf(group.key, appearance())}
@@ -122,14 +123,16 @@ function Counted({ usage, limits, range, stale }: { usage: Counted; limits: Prov
             name={(group) => providerName(group.key, providers)}
           />
           <Breakdown
-            title="Models"
+            title={t('Models')}
+            item={t('Model')}
             groups={byModel}
             whole={all}
             name={(group) => modelLabel(group.key.split('\n')[1])}
             detail={(group) => providerName(group.key.split('\n')[0], providers)}
           />
           <Breakdown
-            title="Bots"
+            title={t('Bots')}
+            item={t('Bot')}
             groups={byBot}
             whole={all}
             lead={(group) => {
@@ -145,7 +148,7 @@ function Counted({ usage, limits, range, stale }: { usage: Counted; limits: Prov
         <p className="set-intro usage-foot">
           {note}
           {note && usage.pricedAt !== null && ' '}
-          {usage.pricedAt !== null && `Claude Code prices its own turns; everything else is priced from LiteLLM’s public list of model prices, fetched ${moment(usage.pricedAt)}.`}
+          {usage.pricedAt !== null && t('Claude Code prices its own turns; everything else is priced from LiteLLM’s public list of model prices, fetched {when}.', { when: moment(usage.pricedAt) })}
         </p>
       )}
     </div>
@@ -171,9 +174,9 @@ function Limits({ limits }: { limits: ProviderLimits[] | null }) {
   if (limits && !limits.length) return null
   return (
     <section className="set-section">
-      <div className="set-section-head"><h2>Plan limits</h2></div>
+      <div className="set-section-head"><h2>{t('Plan limits')}</h2></div>
       <div className="set-group">
-        {!limits && <div className="set-row usage-limit"><p className="usage-quiet"><span className="spinner" aria-hidden /> Asking Claude Code and Codex how much of your plans is used…</p></div>}
+        {!limits && <div className="set-row usage-limit"><p className="usage-quiet"><span className="spinner" aria-hidden /> {t('Asking Claude Code and Codex how much of your plans is used…')}</p></div>}
         {limits?.map((plan) => {
           const provider = providers.find((p) => p.id === plan.provider) ?? { id: plan.provider, detail: '' }
           return (
@@ -189,11 +192,11 @@ function Limits({ limits }: { limits: ProviderLimits[] | null }) {
                 return (
                   <div key={limit.label} className={`usage-meter ${state}`}>
                     <span className="usage-meter-name">{limit.label}</span>
-                    <span className="usage-track" role="meter" aria-label={`${limit.label}, used`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(limit.used)}>
+                    <span className="usage-track" role="meter" aria-label={t('{label}, used', { label: limit.label })} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(limit.used)}>
                       <span style={{ width: `${limit.used}%` }} />
                     </span>
-                    <strong className="usage-meter-figure">{state !== 'fine' && <Icon name="info" size={13} />}{Math.round(limit.used)}% used</strong>
-                    <span className="usage-meter-reset">{[state === 'full' ? 'As good as used up' : state === 'high' ? 'Nearly used up' : '', startsOver(limit.resetsAt)].filter(Boolean).join(' · ')}</span>
+                    <strong className="usage-meter-figure">{state !== 'fine' && <Icon name="info" size={13} />}{t('{percent}% used', { percent: Math.round(limit.used) })}</strong>
+                    <span className="usage-meter-reset">{[state === 'full' ? t('As good as used up') : state === 'high' ? t('Nearly used up') : '', startsOver(limit.resetsAt)].filter(Boolean).join(' · ')}</span>
                   </div>
                 )
               })}
@@ -237,7 +240,7 @@ function Chart({ usage, measure }: { usage: Counted; measure: Measure }) {
     setAt((was) => Math.min(count - 1, Math.max(0, (was ?? count - 1) + step)))
   }
 
-  if (!most) return <p className="usage-quiet usage-empty">{measure === 'cost' && usage.rows.length ? 'Nothing that was used in this time has a price.' : 'Nothing was used in this time.'}</p>
+  if (!most) return <p className="usage-quiet usage-empty">{measure === 'cost' && usage.rows.length ? t('Nothing that was used in this time has a price.') : t('Nothing was used in this time.')}</p>
 
   return (
     <div className="usage-chart">
@@ -245,12 +248,12 @@ function Chart({ usage, measure }: { usage: Counted; measure: Measure }) {
         {series.map((provider) => (
           <span key={provider}><span className="usage-swatch" style={{ background: colorOf(provider, appearance()) }} />{providerName(provider, providers)}</span>
         ))}
-        <button className="usage-as-table" aria-pressed={asTable} onClick={() => setAsTable(!asTable)}><Icon name={asTable ? 'steps' : 'table'} size={13} /> {asTable ? 'Show the chart' : 'Show as a table'}</button>
+        <button className="usage-as-table" aria-pressed={asTable} onClick={() => setAsTable(!asTable)}><Icon name={asTable ? 'steps' : 'table'} size={13} /> {asTable ? t('Show the chart') : t('Show as a table')}</button>
       </div>
       {asTable ? (
         <table className="usage-table">
           <thead>
-            <tr><th scope="col">{usage.step === 'hour' ? 'Hour' : 'Day'}</th>{series.map((provider) => <th key={provider} scope="col">{providerName(provider, providers)}</th>)}<th scope="col">Total</th></tr>
+            <tr><th scope="col">{usage.step === 'hour' ? t('Hour') : t('Day')}</th>{series.map((provider) => <th key={provider} scope="col">{providerName(provider, providers)}</th>)}<th scope="col">{t('Total')}</th></tr>
           </thead>
           <tbody>
             {usage.starts.map((start, i) => ({ start, i })).reverse().filter(({ i }) => sums[i] > 0).map(({ start, i }) => (
@@ -266,7 +269,7 @@ function Chart({ usage, measure }: { usage: Counted; measure: Measure }) {
             style={{ '--columns': count } as CSSProperties}
             tabIndex={0}
             role="img"
-            aria-label={`${measure === 'tokens' ? 'Tokens' : 'Cost as API calls'} for each ${usage.step}, by provider. ${at === null ? 'Use the arrow keys to read each one.' : `${stretch(usage.starts[at], usage.step, true)}: ${say(sums[at])}.`}`}
+            aria-label={`${t('{measure, select, tokens {Tokens} other {Cost as API calls}} for each {step, select, hour {hour} other {day}}, by provider.', { measure, step: usage.step })} ${at === null ? t('Use the arrow keys to read each one.') : `${stretch(usage.starts[at], usage.step, true)}: ${say(sums[at])}.`}`}
             onPointerMove={point}
             onPointerLeave={() => setAt(null)}
             onKeyDown={walk}
@@ -289,7 +292,7 @@ function Chart({ usage, measure }: { usage: Counted; measure: Measure }) {
                 {series.map((provider, s) => values[at][s] > 0 && (
                   <span key={provider}><i style={{ background: colorOf(provider, appearance()) }} /><b>{say(values[at][s])}</b>{providerName(provider, providers)}</span>
                 ))}
-                {series.filter((_, s) => values[at][s] > 0).length !== 1 && <span className="sum"><i /><b>{say(sums[at])}</b>{sums[at] ? 'Total' : 'Nothing used'}</span>}
+                {series.filter((_, s) => values[at][s] > 0).length !== 1 && <span className="sum"><i /><b>{say(sums[at])}</b>{sums[at] ? t('Total') : t('Nothing used')}</span>}
               </div>
             )}
           </div>
@@ -301,8 +304,10 @@ function Chart({ usage, measure }: { usage: Counted; measure: Measure }) {
 
 // ---- who used it: a list, the most first, each with a thin bar for its share
 
-function Breakdown({ title, groups, whole, lead, name, detail, bar }: {
+function Breakdown({ title, item, groups, whole, lead, name, detail, bar }: {
   title: string
+  /** What one row is, over the column of names. */
+  item: string
   groups: Group[]
   whole: Sum
   lead?: (group: Group) => ReactNode
@@ -317,10 +322,10 @@ function Breakdown({ title, groups, whole, lead, name, detail, bar }: {
       <div className="set-section-head"><h2>{title}</h2></div>
       <div className="set-group usage-list" role="table" aria-label={title}>
         <div className="usage-list-head" role="row">
-          <span role="columnheader">{title.replace(/s$/, '')}</span>
-          <span role="columnheader">Tokens</span>
-          <span role="columnheader">Share</span>
-          <span role="columnheader">Cost</span>
+          <span role="columnheader">{item}</span>
+          <span role="columnheader">{t('Tokens')}</span>
+          <span role="columnheader">{tx('part of the whole', 'Share')}</span>
+          <span role="columnheader">{t('Cost')}</span>
         </div>
         {groups.map((group) => (
           <div key={group.key} className="usage-list-row" role="row">
@@ -328,12 +333,12 @@ function Breakdown({ title, groups, whole, lead, name, detail, bar }: {
               {lead?.(group)}
               <span className="usage-name">
                 <span title={name(group)}>{name(group)}</span>
-                <small>{[detail?.(group), `${tokens(group.input)} sent, ${share(group.cached, group.input)} from cache · ${tokens(group.output)} written`].filter(Boolean).join(' · ')}</small>
+                <small>{[detail?.(group), t('{sent} sent, {cached} from cache · {written} written', { sent: tokens(group.input), cached: share(group.cached, group.input), written: tokens(group.output) })].filter(Boolean).join(' · ')}</small>
               </span>
             </span>
             <span role="cell">{tokens(group.tokens)}</span>
             <span role="cell">{share(group.tokens, whole.tokens)}</span>
-            <span role="cell" title={group.unpriced > 0 && group.cost > 0 ? `Not counting ${tokens(group.unpriced)} tokens with no price` : undefined}>{costOf(group)}{group.unpriced > 0 && group.cost > 0 ? '+' : ''}</span>
+            <span role="cell" title={group.unpriced > 0 && group.cost > 0 ? t('Not counting {count} tokens with no price', { count: tokens(group.unpriced) }) : undefined}>{costOf(group)}{group.unpriced > 0 && group.cost > 0 ? '+' : ''}</span>
             <span className="usage-bar" aria-hidden><span style={{ width: `${(group.tokens / most) * 100}%`, background: bar?.(group) }} /></span>
           </div>
         ))}

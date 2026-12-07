@@ -4,6 +4,7 @@
 // reply as a message from the other bot, which names the message it answers); here they are put
 // together. A message that asks for no reply, and one a bot sends unasked, stay as they are.
 import type { Attachment, BotRef, Item, ItemData, Queued, Said, Thread } from '@openkumi/shared'
+import { locale, t, tx } from '@openkumi/shared/i18n'
 
 type Sent = Extract<ItemData, { type: 'sent' }>
 
@@ -66,7 +67,7 @@ export function asksIn(items: Item[]): { asks: Map<number, Ask>; within: Set<num
       const ask = open.get(data.answers)
       if (!ask) {
         // Its question is further back than what is held, or it wrote back a second time: the answer stands by itself.
-        asks.set(id, { at: id, bot: data.bot ?? { id: '', name: 'Another bot' }, answer })
+        asks.set(id, { at: id, bot: data.bot ?? { id: '', name: t('Another bot') }, answer })
         continue
       }
       open.delete(data.answers)
@@ -116,14 +117,14 @@ export const hasWork = (state: AskState) => state === 'answered' || state === 'w
 export type CardState = 'read' | 'unread' | 'held' | 'working' | 'silent' | 'answered' | 'asks' | 'oneway'
 
 export const CARD_WORDS: Record<CardState, string> = {
-  read: 'Read',
-  unread: 'Not read yet',
-  held: 'Held back',
-  working: 'Working on it',
-  silent: 'No answer',
-  answered: 'Answered',
-  asks: 'Asks for a reply',
-  oneway: 'No reply asked',
+  read: tx('a message that was', 'Read'),
+  unread: t('Not read yet'),
+  held: tx('a message that was', 'Held back'),
+  working: t('Working on it'),
+  silent: t('No answer'),
+  answered: t('Answered'),
+  asks: t('Asks for a reply'),
+  oneway: t('No reply asked'),
 }
 
 /** A question's chip, from how it stands. */
@@ -134,9 +135,9 @@ export const ASK_CARD: Record<AskState, CardState> = { answered: 'answered', wor
  * sent that bot, or what came to `me` from it.
  */
 export function cardWhat({ sent, me, question = false, reply = false }: { sent: boolean; me: string; question?: boolean; reply?: boolean }): string {
-  const kind = reply ? 'Reply' : question ? 'Question' : 'Message'
-  if (sent) return `${kind} from ${me}`
-  return `${kind} ${question && !reply ? 'for' : 'to'} ${me}`
+  const kind = reply ? 'reply' : question ? 'question' : 'message'
+  if (sent) return t('{kind, select, reply {Reply from {me}} question {Question from {me}} other {Message from {me}}}', { kind, me })
+  return t('{kind, select, reply {Reply to {me}} question {Question for {me}} other {Message to {me}}}', { kind, me })
 }
 
 /** How a message this bot sent stands: waiting its turn in the other bot's conversation, held back there because that bot was stopped, or read. */
@@ -158,7 +159,7 @@ export function cardTime(at: number, now = Date.now()): string {
   const d = new Date(at)
   const days = Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 86_400_000)
   if (days === 0) return `${pad(d.getHours())}:${pad(d.getMinutes())}`
-  if (days === 1) return 'Yesterday'
-  const month = d.toLocaleString('en-GB', { month: 'short' })
+  if (days === 1) return t('Yesterday')
+  const month = d.toLocaleString(locale('en-GB'), { month: 'short' })
   return d.getFullYear() === new Date(now).getFullYear() ? `${d.getDate()} ${month}` : `${d.getDate()} ${month} ${d.getFullYear()}`
 }

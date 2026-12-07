@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { Alert, Text } from 'react-native'
 import type { ProviderInfo } from '@openkumi/shared'
 import { api, saveSettings, useStore } from '@openkumi/client/store'
+import { t } from '@openkumi/client/i18n'
 import { ProviderIcon } from '../../src/icons'
 import { useSession } from '../../src/session'
 import { ICON_INSET, Section, SettingsPage, Slot, SwitchRow } from '../../src/SettingsUi'
@@ -12,9 +13,9 @@ import { useTheme } from '../../src/theme'
 
 /** How a provider stands, in a few words, as the computer says it. */
 function standing(provider: ProviderInfo): string {
-  if (provider.enabled === false) return 'Switched off'
+  if (provider.enabled === false) return t('Switched off')
   if (!provider.connected) return provider.hint ?? provider.detail
-  return provider.kind === 'cli' ? `Signed in · ${provider.detail.replace(/^Signed in with /, '')}` : provider.detail
+  return provider.kind === 'cli' ? t('Signed in · {account}', { account: provider.detail.replace(/^Signed in with /, '') }) : provider.detail
 }
 
 export default function ProviderSettings() {
@@ -34,13 +35,13 @@ export default function ProviderSettings() {
   useEffect(check, [])
 
   const turn = (provider: ProviderInfo, on: boolean) =>
-    saveSettings({ disabledProviders: on ? off.filter((id) => id !== provider.id) : [...off, provider.id] }).catch((e) => Alert.alert('Not saved', (e as Error).message))
+    saveSettings({ disabledProviders: on ? off.filter((id) => id !== provider.id) : [...off, provider.id] }).catch((e) => Alert.alert(t('Not saved'), (e as Error).message))
 
   return (
-    <SettingsPage title="Providers" subtitle={server?.name} refresh={{ busy: checking, run: check }}>
+    <SettingsPage title={t('Providers')} subtitle={server?.name} refresh={{ busy: checking, run: check }}>
       <Section
         inset={ICON_INSET}
-        footer="Switched off, a provider is not offered for bots. Signing in, where a program is and API keys are set in OpenKumi on the computer, in Settings › Providers. Pull down to look again."
+        footer={t('Switched off, a provider is not offered for bots. Signing in, where a program is and API keys are set in OpenKumi on the computer, in Settings › Providers. Pull down to look again.')}
       >
         {providers.map((p) => (
           <SwitchRow

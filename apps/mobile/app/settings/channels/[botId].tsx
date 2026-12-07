@@ -5,6 +5,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useBotId } from '@openkumi/client/bots'
 import { useStore } from '@openkumi/client/store'
 import { addBot, channelsOfBot, personName, removeBot, useChannels, useMe, usePeople } from '@openkumi/client/channels'
+import { locale, t } from '@openkumi/client/i18n'
 import { HashTile } from '../../../src/Channels'
 import { Row, Section, SettingsPage } from '../../../src/SettingsUi'
 import { useTheme } from '../../../src/theme'
@@ -21,44 +22,44 @@ export default function BotChannels() {
   if (!bot) return null
   const mine = channelsOfBot(channels, me, bot.id)
   return (
-    <SettingsPage title="Channels" subtitle={bot.name}>
-      <Section inset={56} footer={`Only you can ask ${bot.name} to work in a channel, by mentioning it there. It reads what others post, but acts only on your word.`}>
+    <SettingsPage title={t('Channels')} subtitle={bot.name}>
+      <Section inset={56} footer={t('Only you can ask {name} to work in a channel, by mentioning it there. It reads what others post, but acts only on your word.', { name: bot.name })}>
         {mine.map((c) => {
           const others = [
             ...c.people.filter((p) => p.state === 'joined' && p.person !== me).map((p) => personName(people, p.person)),
             ...c.bots.filter((b) => !b.removedAt && !(b.owner === me && b.id === bot.id)).map((b) => b.name),
           ]
           const added = c.bots.find((b) => b.owner === me && b.id === bot.id)?.addedAt ?? c.createdAt
-          const when = new Date(added).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+          const when = new Date(added).toLocaleDateString(locale(), { day: 'numeric', month: 'short' })
           return (
             <Row
               key={c.id}
               leading={<HashTile size={28} />}
               label={`#${c.name}`}
-              detail={c.archivedAt ? `Archived · added ${when}` : `${others.length ? `With ${others.join(', ')}` : 'On its own'} · added ${when}`}
-              trailing={!c.archivedAt ? <Text style={{ color: theme.err, fontSize: 15 }}>Remove</Text> : undefined}
+              detail={c.archivedAt ? t('Archived · added {when}', { when }) : others.length ? t('With {others} · added {when}', { others: others.join(', '), when }) : t('On its own · added {when}', { when })}
+              trailing={!c.archivedAt ? <Text style={{ color: theme.err, fontSize: 15 }}>{t('Remove')}</Text> : undefined}
               onPress={
                 c.archivedAt
                   ? () => router.push({ pathname: '/channel/[id]', params: { id: c.id } })
                   : () =>
-                      Alert.alert(`Take ${bot.name} out of #${c.name}?`, 'What it posted there stays. You can add it again.', [
-                        { text: 'Cancel', style: 'cancel' },
-                        { text: 'Take out', style: 'destructive', onPress: () => void removeBot(c.id, bot.id).catch((e) => Alert.alert('Not taken out', (e as Error).message)) },
+                      Alert.alert(t('Take {name} out of #{channel}?', { name: bot.name, channel: c.name }), t('What it posted there stays. You can add it again.'), [
+                        { text: t('Cancel'), style: 'cancel' },
+                        { text: t('Take out'), style: 'destructive', onPress: () => void removeBot(c.id, bot.id).catch((e) => Alert.alert(t('Not taken out'), (e as Error).message)) },
                       ])
               }
             />
           )
         })}
-        {!mine.length && <Row label="In no channel yet" />}
+        {!mine.length && <Row label={t('In no channel yet')} />}
         <Row
           icon="plus"
-          label="Add to a channel"
+          label={t('Add to a channel')}
           tone="action"
           onPress={() => {
             const open = channels.filter((c) => c.me === 'joined' && !c.archivedAt && !channelsOfBot([c], me, bot.id).length)
-            if (!open.length) return Alert.alert('Nowhere to add it', `${bot.name} is in every channel you are in.`)
-            ActionSheetIOS.showActionSheetWithOptions({ title: `Add ${bot.name} to a channel`, options: [...open.map((c) => `#${c.name}`), 'Cancel'], cancelButtonIndex: open.length }, (choice) => {
-              if (choice < open.length) void addBot(open[choice].id, bot.id).catch((e) => Alert.alert('Not added', (e as Error).message))
+            if (!open.length) return Alert.alert(t('Nowhere to add it'), t('{name} is in every channel you are in.', { name: bot.name }))
+            ActionSheetIOS.showActionSheetWithOptions({ title: t('Add {name} to a channel', { name: bot.name }), options: [...open.map((c) => `#${c.name}`), t('Cancel')], cancelButtonIndex: open.length }, (choice) => {
+              if (choice < open.length) void addBot(open[choice].id, bot.id).catch((e) => Alert.alert(t('Not added'), (e as Error).message))
             })
           }}
         />

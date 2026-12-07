@@ -8,6 +8,16 @@
     "Add tasks, check off habits and log focus time",
     "Move or delete tasks, or complete ones you did not name, only after you approve it"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Lleva tus listas, hábitos y tiempo de concentración en TickTick.",
+      "can": [
+        "Ver lo que vence, lo que está atrasado y lo que terminaste, en todas tus listas",
+        "Añadir tareas, marcar hábitos y registrar tiempo de concentración",
+        "Mover o eliminar tareas, o completar otras que no nombraste, solo si lo apruebas"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://mcp.ticktick.com"
   },

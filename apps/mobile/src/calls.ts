@@ -7,6 +7,7 @@ import { Alert } from 'react-native'
 import { type MediaStream, RTCPeerConnection, mediaDevices } from 'react-native-webrtc'
 import type { CallsInfo } from '@openkumi/shared'
 import { type Calling, Denied, type Phone, call, hangUp, hearVoice, usePhone } from '@openkumi/client/calls'
+import { t } from '@openkumi/client/i18n'
 import { type Route, callAudio } from '../modules/call-audio'
 
 /** Where the call's sound comes out. */
@@ -51,8 +52,8 @@ usePhone({
       // The phone asks the person, the first time, whether the app may listen.
       opened = await mediaDevices.getUserMedia({ audio: true })
     } catch (e: any) {
-      if (e?.name === 'SecurityError') throw new Denied('OpenKumi is not allowed to use the microphone.')
-      throw new Error(`The microphone could not be opened: ${e?.message ?? e}`)
+      if (e?.name === 'SecurityError') throw new Denied(t('OpenKumi is not allowed to use the microphone.'))
+      throw new Error(t('The microphone could not be opened: {reason}', { reason: String(e?.message ?? e) }))
     }
     return opened
   },
@@ -75,7 +76,7 @@ export function hear(botId: string, voice: string) {
  * phone is on with another bot is hung up first.
  */
 export async function startCall(botId: string, { calls, calling, show }: { calls: CallsInfo | undefined; calling: Calling; show: () => void }) {
-  if (!calls?.available) return Alert.alert('Calls are not set up', calls?.reason || 'The OpenKumi this bot runs on is too old for calls. Update it first.')
+  if (!calls?.available) return Alert.alert(t('Calls are not set up'), calls?.reason || t('The OpenKumi this bot runs on is too old for calls. Update it first.'))
   if (calling.phase !== 'off') {
     if (calling.botId === botId) return show()
     await hangUp()

@@ -4,7 +4,9 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { AppInfo, AppState, CallLine, Channel, ChannelMessage, ClientEvent, FileEntry, HistoryEntry, Item, Partial, PersonCard, ServerEvent, Settings, Superpower, Thread } from '@openkumi/shared'
 import type { Link } from '@openkumi/shared/desktop'
+import { language, t } from '@openkumi/shared/i18n'
 import { reach } from './addresses'
+import { catalogInLanguage } from './superpowers'
 import type { Command, Report } from './connection'
 import { type PdfReading, pdfTextUrl } from './workspace'
 
@@ -169,10 +171,10 @@ export class ApiError extends Error {
  * address has shown it is the server (the connection is being made again), it waits for one.
  */
 export async function request(method: string, path: string, body?: BodyInit, type?: string): Promise<Response> {
-  if (!link) throw new Error('No environment is connected.')
+  if (!link) throw new Error(t('No environment is connected.'))
   const base = at ?? (await arrival())
   const res = await fetch(base + path, { method, headers: { Authorization: `Bearer ${link!.token}`, ...(type ? { 'Content-Type': type } : {}) }, body })
-  if (!res.ok) throw new ApiError(res.status, (await res.json().catch(() => ({}))).error ?? `Request failed (${res.status})`)
+  if (!res.ok) throw new ApiError(res.status, (await res.json().catch(() => ({}))).error ?? t('Request failed ({status})', { status: res.status }))
   return res
 }
 
@@ -184,7 +186,7 @@ export const serverOf = () => link?.serverId ?? ''
  * outside fetch (the phone saving a picture into Photos). Waits for an address, as a request does.
  */
 export async function serverFile(path: string): Promise<{ uri: string; headers: Record<string, string> }> {
-  if (!link) throw new Error('No environment is connected.')
+  if (!link) throw new Error(t('No environment is connected.'))
   const base = at ?? (await arrival())
   return { uri: base + path, headers: { Authorization: `Bearer ${link!.token}` } }
 }
@@ -439,7 +441,7 @@ function handle(ev: ServerEvent) {
     case 'superpowers':
       // From a server that sends the catalog whole (one from before it could be fetched apart).
       catalogFor = opens
-      return set({ superpowers: ev.superpowers, superpowerCategories: ev.categories, superpowersLoaded: true })
+      return set({ ...catalogOf(ev.superpowers, ev.categories), superpowersLoaded: true })
     case 'superpowers.changed':
       return staleCatalog()
     case 'superpower.status': {
@@ -690,7 +692,7 @@ function arrival(): Promise<string> {
       clearTimeout(late)
       arrivals = arrivals.filter((fn) => fn !== done)
       if (url) resolve(url)
-      else reject(new Error(`${link?.name ?? 'The environment'} cannot be reached right now.`))
+      else reject(new Error(link?.name ? t('{name} cannot be reached right now.', { name: link.name }) : t('The environment cannot be reached right now.')))
     }
     const late = setTimeout(() => done(null), 15_000)
     arrivals.push(done)
@@ -757,6 +759,9 @@ async function opened() {
     apply(events)
     for (const id of interrupted) loadThread(id).catch(() => {})
   }
+  // A server that keeps the language its person reads OpenKumi in, and was never told it, is told
+  // this app's: their bots write to them in it. Picking a language in the app tells it again.
+  if (state.settings.language === '') void saveSettings({ language: language() }).catch(() => {})
   // What was posted in the channels held while the connection was away was not told: each catches up from its last message.
   for (const [id, after] of cursors) if (state.channelMessages[id]) void catchUpChannel(id, after, mine)
   // What changed of the catalog while the connection was away was not told: a view that shows it has it fetched again.
@@ -986,7 +991,7 @@ async function fetchCatalog(): Promise<void> {
     // A request cut off on its way reads as nothing: what is held stays, and it is asked for again.
     if (!Array.isArray(got.superpowers) || !Array.isArray(got.categories)) throw new Error('No catalog came')
     if (!catalogChanged) catalogFor = mine
-    set({ superpowers: got.superpowers, superpowerCategories: got.categories, superpowersLoaded: true })
+    set({ ...catalogOf(got.superpowers, got.categories), superpowersLoaded: true })
   } catch {
     // Not there: asked for again in a moment while a view shows it, or when the connection comes back.
     if (mine === opens) setTimeout(() => mine === opens && catalogViews && void fetchCatalog(), 5000)
@@ -1016,6 +1021,12 @@ export function showCatalog(): () => void {
     if (shown) catalogViews--
     shown = false
   }
+}
+
+/** The catalog as the store keeps it: in the language in use (catalogInLanguage). */
+function catalogOf(superpowers: Superpower[], categories: string[]) {
+  const shown = catalogInLanguage(superpowers, categories)
+  return { superpowers: shown.superpowers, superpowerCategories: shown.categories }
 }
 
 /** The superpower catalog, for a view that shows it (see showCatalog). `loaded` is false until it has come. */

@@ -11,6 +11,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import type { Bot, Effort, ModelInfo, RunsOn } from '@openkumi/shared'
 import { Icon } from './Icon'
+import { t } from '@openkumi/client/i18n'
 import { type Choice, EFFORT_LABEL, choicesOf, effortsOf, loadModels, modelOf, switchTo, useModelLists } from '@openkumi/client/models'
 import { setPrefs, usePrefs } from './prefs'
 import { ProviderIcon } from './ProviderIcon'
@@ -115,23 +116,23 @@ export function ModelPicker({ bot: stored, own, opened = 0 }: { bot: Bot; own?: 
   }
 
   // The button says what the bot runs on now, and how hard it is set to think when that was chosen.
-  const name = follows ? `Same as ${stored.name}` : (chosen?.info.name ?? (bot.model || 'Default'))
+  const name = follows ? t('Same as {name}', { name: stored.name }) : (chosen?.info.name ?? (bot.model || t('Default')))
   // What the bot itself runs on, for the choice that follows it.
   const botsOwn = modelOf(stored, lists.get(stored.provider) ?? [])
-  const botsModel = botsOwn && botsOwn.name !== 'Default' ? botsOwn.name : stored.model || `${providers.find((p) => p.id === stored.provider)?.name ?? stored.provider} default`
+  const botsModel = botsOwn && botsOwn.name !== 'Default' ? botsOwn.name : stored.model || t('{provider} default', { provider: providers.find((p) => p.id === stored.provider)?.name ?? stored.provider })
   return (
     <div className={`model-picker ${own ? 'own' : ''}`} ref={root}>
-      <button type="button" className="model-button" aria-label="Model" aria-haspopup="dialog" aria-expanded={open} title={follows ? `${name} · ${botsModel}` : current ? `${current.name} · ${name}` : name} onClick={() => setOpen(!open)}>
+      <button type="button" className="model-button" aria-label={t('Model')} aria-haspopup="dialog" aria-expanded={open} title={follows ? `${name} · ${botsModel}` : current ? `${current.name} · ${name}` : name} onClick={() => setOpen(!open)}>
         {current && <ProviderIcon provider={current} size={15} />}
         <span className="model-button-name">{name}</span>
-        {!follows && bot.effort && <span className="model-button-effort">{EFFORT_LABEL[bot.effort]}</span>}
+        {!follows && bot.effort && <span className="model-button-effort">{t(EFFORT_LABEL[bot.effort])}</span>}
         <Icon name="chevron" size={11} />
       </button>
       {open && (
-        <div className="model-pop" role="dialog" aria-label="Choose a model" onKeyDown={onKey}>
+        <div className="model-pop" role="dialog" aria-label={t('Choose a model')} onKeyDown={onKey}>
           <div className="model-cols">
-            <div className="model-rail" role="tablist" aria-label="Providers" aria-orientation="vertical">
-              <button role="tab" aria-selected={tab === 'favorites'} aria-label="Favorites" title="Favorites" className={`star ${tab === 'favorites' ? 'active' : ''}`} onClick={() => show(() => (setTab('favorites'), setQuery('')))}><Icon name="star" size={19} /></button>
+            <div className="model-rail" role="tablist" aria-label={t('Providers')} aria-orientation="vertical">
+              <button role="tab" aria-selected={tab === 'favorites'} aria-label={t('Favorites')} title={t('Favorites')} className={`star ${tab === 'favorites' ? 'active' : ''}`} onClick={() => show(() => (setTab('favorites'), setQuery('')))}><Icon name="star" size={19} /></button>
               <hr />
               {providers.map((p) => (
                 <button key={p.id} role="tab" aria-selected={tab === p.id} aria-label={p.name} title={p.connected ? p.name : `${p.name}: ${p.detail}`} className={`${tab === p.id && !searching ? 'active' : ''} ${p.connected ? '' : 'off'}`} onClick={() => show(() => (setTab(p.id), setQuery(''), setMore(false)))}>
@@ -143,16 +144,16 @@ export function ModelPicker({ bot: stored, own, opened = 0 }: { bot: Bot; own?: 
             <div className="model-main">
               <label className="model-search">
                 <Icon name="search" size={16} />
-                <input ref={search} value={query} placeholder="Search models…" aria-label="Search models" spellCheck={false} onChange={(e) => show(() => setQuery(e.target.value))} />
+                <input ref={search} value={query} placeholder={t('Search models…')} aria-label={t('Search models')} spellCheck={false} onChange={(e) => show(() => setQuery(e.target.value))} />
               </label>
-              <div className="model-list" role="listbox" aria-label="Models">
+              <div className="model-list" role="listbox" aria-label={t('Models')}>
                 {/* For an automation, the first choice is no model of its own. It is a button, so the keyboard reaches it with Tab. */}
                 {own && !searching && (
-                  <button type="button" role="option" aria-selected={follows} title={`Runs on whatever ${stored.name} runs on at the time`} className="model-row model-same" onMouseDown={(e) => e.preventDefault()} onClick={() => own.onChange(null)}>
+                  <button type="button" role="option" aria-selected={follows} title={t('Runs on whatever {name} runs on at the time', { name: stored.name })} className="model-row model-same" onMouseDown={(e) => e.preventDefault()} onClick={() => own.onChange(null)}>
                     {current && <ProviderIcon provider={providers.find((p) => p.id === stored.provider) ?? current} size={18} />}
                     <span className="model-text">
-                      <span className="model-line"><span className="model-name">Same as {stored.name}</span></span>
-                      <span className="model-desc">Follows {stored.name}’s model: {botsModel} now</span>
+                      <span className="model-line"><span className="model-name">{t('Same as {name}', { name: stored.name })}</span></span>
+                      <span className="model-desc">{t('Follows {name}’s model: {model} now', { name: stored.name, model: botsModel })}</span>
                     </span>
                     {follows && <Icon name="check" size={16} />}
                   </button>
@@ -173,7 +174,7 @@ export function ModelPicker({ bot: stored, own, opened = 0 }: { bot: Bot; own?: 
                       <span className="model-text">
                         <span className="model-line">
                           <span className="model-name">{choice.info.name}</span>
-                          {choice.isDefault && choice.info.name !== 'Default' && <span className="model-tag">Default</span>}
+                          {choice.isDefault && choice.info.name !== 'Default' && <span className="model-tag">{t('Default')}</span>}
                           {(searching || tab === 'favorites') && <span className="model-of">{choice.provider.name}</span>}
                         </span>
                         {choice.info.description && <span className="model-desc">{choice.info.description}</span>}
@@ -182,7 +183,7 @@ export function ModelPicker({ bot: stored, own, opened = 0 }: { bot: Bot; own?: 
                       <button
                         type="button"
                         className={`icon model-star ${favorites.includes(choice.key) ? 'on' : ''}`}
-                        aria-label={favorites.includes(choice.key) ? `Remove ${choice.info.name} from favorites` : `Add ${choice.info.name} to favorites`}
+                        aria-label={favorites.includes(choice.key) ? t('Remove {name} from favorites', { name: choice.info.name }) : t('Add {name} to favorites', { name: choice.info.name })}
                         aria-pressed={favorites.includes(choice.key)}
                         onClick={(e) => (e.stopPropagation(), star(choice))}
                       >
@@ -195,19 +196,19 @@ export function ModelPicker({ bot: stored, own, opened = 0 }: { bot: Bot; own?: 
                   </Fragment>
                 ))}
                 {!searching && (folded.length > 0 || (more && inTab.some((c) => c.info.older))) && (
-                  <button type="button" className="model-more" onClick={() => show(() => setMore(!more))}>{more ? 'Show fewer' : 'Show more'}</button>
+                  <button type="button" className="model-more" onClick={() => show(() => setMore(!more))}>{more ? t('Show fewer') : t('Show more')}</button>
                 )}
                 {!shown.length && (
                   <div className="model-empty">
-                    {searching ? 'No model matches.'
-                      : tab === 'favorites' ? 'Star a model to keep it here.'
+                    {searching ? t('No model matches.')
+                      : tab === 'favorites' ? t('Star a model to keep it here.')
                       : !viewed?.connected ? (
                         <>
-                          <p>{viewed?.hint ?? `${viewed?.name} is not connected.`}</p>
-                          <button type="button" onClick={() => (setOpen(false), openSettings('providers', tab))}>Open provider settings</button>
+                          <p>{viewed?.hint ?? t('{name} is not connected.', { name: viewed?.name })}</p>
+                          <button type="button" onClick={() => (setOpen(false), openSettings('providers', tab))}>{t('Open provider settings')}</button>
                         </>
                       )
-                      : lists.has(tab) ? 'This provider lists no models.' : 'Loading models…'}
+                      : lists.has(tab) ? t('This provider lists no models.') : t('Loading models…')}
                   </div>
                 )}
               </div>
@@ -216,9 +217,9 @@ export function ModelPicker({ bot: stored, own, opened = 0 }: { bot: Bot; own?: 
 
           <footer className="model-foot">
             <span className="model-foot-status">
-              {viewed ? <><ProviderIcon provider={viewed} size={14} />{viewed.name} · {viewed.detail}</> : tab === 'favorites' ? 'Your starred models' : null}
+              {viewed ? <><ProviderIcon provider={viewed} size={14} />{viewed.name} · {viewed.detail}</> : tab === 'favorites' ? t('Your starred models') : null}
             </span>
-            <button type="button" className="ghost" onClick={() => (setOpen(false), openSettings('providers', ...(viewed ? [viewed.id] : [])))}><Icon name="sliders" size={14} /> Manage providers</button>
+            <button type="button" className="ghost" onClick={() => (setOpen(false), openSettings('providers', ...(viewed ? [viewed.id] : [])))}><Icon name="sliders" size={14} /> {t('Manage providers')}</button>
           </footer>
         </div>
       )}
@@ -232,7 +233,7 @@ function Reasoning({ model, effort, set }: { model: ModelInfo; effort: Effort; s
   const usual = model.defaultEffort
   // With no level chosen the model uses its own; that is the one shown as picked, when it is known.
   const selected = effort || usual || ''
-  if (!levels.length) return <p className="model-reasoning faint">This model has no reasoning setting.</p>
+  if (!levels.length) return <p className="model-reasoning faint">{t('This model has no reasoning setting.')}</p>
   const level = (value: Effort, label: string) => (
     <button key={value || 'auto'} type="button" role="radio" aria-checked={selected === value} className={selected === value ? 'active' : ''} onClick={() => selected !== value && set(value === usual ? '' : value)}>
       {label}
@@ -241,10 +242,10 @@ function Reasoning({ model, effort, set }: { model: ModelInfo; effort: Effort; s
   return (
     // Like a row, a click here leaves typing in the search box.
     <div className="model-reasoning" onMouseDown={(e) => e.preventDefault()}>
-      <span className="model-reasoning-head">Reasoning{usual ? ` · ${EFFORT_LABEL[usual]} by default` : ''}</span>
-      <div className="segmented" role="radiogroup" aria-label="Reasoning">
-        {!usual && level('', 'Auto')}
-        {levels.map((value) => level(value, EFFORT_LABEL[value]))}
+      <span className="model-reasoning-head">{t('Reasoning')}{usual ? ` · ${t('{level} by default', { level: t(EFFORT_LABEL[usual]) })}` : ''}</span>
+      <div className="segmented" role="radiogroup" aria-label={t('Reasoning')}>
+        {!usual && level('', t('Auto'))}
+        {levels.map((value) => level(value, t(EFFORT_LABEL[value])))}
       </div>
     </div>
   )

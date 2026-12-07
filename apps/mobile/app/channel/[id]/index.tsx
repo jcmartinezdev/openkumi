@@ -32,6 +32,7 @@ import {
   usePeople,
 } from '@openkumi/client/channels'
 import { useStore } from '@openkumi/client/store'
+import { locale, richText, t } from '@openkumi/client/i18n'
 import { chooseFiles } from '../../../src/Attachments'
 import { BotPost, ChannelFileSheet, HashTile, MentionSheet, PersonAvatar, PersonPost, whoIsIn } from '../../../src/Channels'
 import { Glyph } from '../../../src/icons'
@@ -75,9 +76,9 @@ const dayOf = (at: number) => {
   const d = new Date(at)
   const today = new Date()
   const yesterday = new Date(Date.now() - 86_400_000)
-  if (d.toDateString() === today.toDateString()) return 'Today'
-  if (d.toDateString() === yesterday.toDateString()) return 'Yesterday'
-  return d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })
+  if (d.toDateString() === today.toDateString()) return t('Today')
+  if (d.toDateString() === yesterday.toDateString()) return t('Yesterday')
+  return d.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' })
 }
 
 type Row = { key: string; kind: 'day'; day: string } | { key: string; kind: 'message'; message: ChannelMessage }
@@ -144,8 +145,8 @@ export default function ChannelScreen() {
   if (!channel) {
     return (
       <View style={styles.center}>
-        <ScreenTitle title="Channel" />
-        {loaded ? <Text style={[styles.lead, { color: theme.muted }]}>This channel is no longer yours to see: you left it, or declined to join.</Text> : <ActivityIndicator color={theme.muted} />}
+        <ScreenTitle title={t('Channel')} />
+        {loaded ? <Text style={[styles.lead, { color: theme.muted }]}>{t('This channel is no longer yours to see: you left it, or declined to join.')}</Text> : <ActivityIndicator color={theme.muted} />}
       </View>
     )
   }
@@ -160,7 +161,7 @@ export default function ChannelScreen() {
     const mine = channel.people.find((p) => p.person === me)
     return (
       <View style={[styles.center, { gap: 10 }]}>
-        <ScreenTitle title={`# ${channel.name}`} subtitle="Invitation" />
+        <ScreenTitle title={`# ${channel.name}`} subtitle={t('Invitation')} />
         <HashTile size={64} />
         <Text style={{ color: theme.text, fontSize: 24, fontWeight: '700' }}>{channel.name}</Text>
         {!!channel.purpose && <Text style={[styles.lead, { color: theme.muted }]}>{channel.purpose}</Text>}
@@ -174,20 +175,22 @@ export default function ChannelScreen() {
           {channel.bots.filter((b) => !b.removedAt).map((b) => (
             <View key={`${b.owner}:${b.id}`} style={[styles.chip, { borderColor: theme.border }]}>
               <BotHead bot={b} size={20} />
-              <Text style={{ color: theme.text, fontSize: 13.5 }}>{b.name}, {personName(people, b.owner)}’s</Text>
+              <Text style={{ color: theme.text, fontSize: 13.5 }}>{t('{bot}, {person}’s', { bot: b.name, person: personName(people, b.owner) })}</Text>
             </View>
           ))}
         </View>
         <View style={styles.answer}>
           <Pressable accessibilityRole="button" disabled={busy} style={[styles.big, { backgroundColor: theme.primary, opacity: busy ? 0.5 : 1 }]} onPress={() => act(join(channel.id))}>
-            <Text style={{ color: theme.onPrimary, fontSize: 16, fontWeight: '600' }}>Join #{channel.name}</Text>
+            <Text style={{ color: theme.onPrimary, fontSize: 16, fontWeight: '600' }}>{t('Join #{channel}', { channel: channel.name })}</Text>
           </Pressable>
           <Pressable accessibilityRole="button" disabled={busy} style={[styles.big, { borderColor: theme.border, borderWidth: StyleSheet.hairlineWidth }]} onPress={() => act(decline(channel.id).then(() => router.back()))}>
-            <Text style={{ color: theme.text, fontSize: 16, fontWeight: '500' }}>Decline</Text>
+            <Text style={{ color: theme.text, fontSize: 16, fontWeight: '500' }}>{t('Decline')}</Text>
           </Pressable>
         </View>
         <Text style={[styles.small, { color: theme.faint }]}>
-          {mine?.invitedBy ? `${personName(people, mine.invitedBy)} invited you. ` : ''}If you join, you see everything posted so far. Your bots join only when you add them.
+          {mine?.invitedBy
+            ? t('{person} invited you. If you join, you see everything posted so far. Your bots join only when you add them.', { person: personName(people, mine.invitedBy) })
+            : t('If you join, you see everything posted so far. Your bots join only when you add them.')}
         </Text>
         {!!error && <Text accessibilityRole="alert" style={[styles.small, { color: theme.err }]}>{error}</Text>}
       </View>
@@ -198,7 +201,7 @@ export default function ChannelScreen() {
   const typed = typingMention(text)
   const groups = mentionChoices(channel, me, people, bots, typed ?? '')
   const pick = async (choice: MentionChoice) => {
-    if (choice.off) return Alert.alert(`Only ${personName(people, choice.mention.kind === 'bot' ? choice.mention.owner : me)} can ask ${choice.label}`, 'You can name it, and it reads the channel, but it works only when its owner asks.', [{ text: 'Name it anyway', onPress: () => put(choice) }, { text: 'Cancel', style: 'cancel' }])
+    if (choice.off) return Alert.alert(t('Only {person} can ask {name}', { person: personName(people, choice.mention.kind === 'bot' ? choice.mention.owner : me), name: choice.label }), t('You can name it, and it reads the channel, but it works only when its owner asks.'), [{ text: t('Name it anyway'), onPress: () => put(choice) }, { text: t('Cancel'), style: 'cancel' }])
     if (choice.adds && choice.mention.kind === 'bot') {
       try {
         await addBot(channel.id, choice.mention.botId)
@@ -262,13 +265,13 @@ export default function ChannelScreen() {
 
   const tail = (
     <View style={{ paddingBottom: 12 }}>
-      {working.map((t) => {
-        const bot = bots.find((b) => b.id === t.botId)
+      {working.map((work) => {
+        const bot = bots.find((b) => b.id === work.botId)
         return (
-          <Pressable key={t.id} accessibilityRole="button" accessibilityHint="Opens the work in the bot’s chat" style={styles.working} onPress={() => router.push({ pathname: '/chat/[id]', params: { id: t.id } })}>
+          <Pressable key={work.id} accessibilityRole="button" accessibilityHint={t('Opens the work in the bot’s chat')} style={styles.working} onPress={() => router.push({ pathname: '/chat/[id]', params: { id: work.id } })}>
             <Bobbing><BotHead bot={bot} size={22} sign={false} /></Bobbing>
             <Text style={{ color: theme.muted, fontSize: 14, flexShrink: 1 }} numberOfLines={1}>
-              <Text style={{ color: theme.text, fontWeight: '600' }}>{bot?.name ?? 'Your bot'}</Text> is working · asked by you
+              {richText('<b>{name}</b> is working · asked by you', { name: bot?.name ?? t('Your bot'), b: (s) => <Text style={{ color: theme.text, fontWeight: '600' }}>{s}</Text> })}
             </Text>
           </Pressable>
         )
@@ -279,10 +282,10 @@ export default function ChannelScreen() {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={insets.top + 44}>
-      <ScreenTitle title={`# ${channel.name}`} subtitle={archived ? 'Archived' : whoIsIn(channel, me, people)} buttons={2} />
+      <ScreenTitle title={`# ${channel.name}`} subtitle={archived ? t('Archived') : whoIsIn(channel, me, people)} buttons={2} />
       <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button icon="folder" accessibilityLabel="Files" onPress={() => router.push({ pathname: '/channel/[id]/files', params: { id: channel.id } })} />
-        <Stack.Toolbar.Button icon="person.2" accessibilityLabel="Members" onPress={() => router.push({ pathname: '/channel/[id]/members', params: { id: channel.id } })} />
+        <Stack.Toolbar.Button icon="folder" accessibilityLabel={t('Files')} onPress={() => router.push({ pathname: '/channel/[id]/files', params: { id: channel.id } })} />
+        <Stack.Toolbar.Button icon="person.2" accessibilityLabel={t('Members')} onPress={() => router.push({ pathname: '/channel/[id]/members', params: { id: channel.id } })} />
       </Stack.Toolbar>
       {!messages ? (
         <View style={styles.center}><ActivityIndicator color={theme.muted} /></View>
@@ -291,7 +294,7 @@ export default function ChannelScreen() {
           <HashTile size={56} />
           <Text style={{ color: theme.text, fontSize: 20, fontWeight: '600' }}>#{channel.name}</Text>
           {!!channel.purpose && <Text style={[styles.lead, { color: theme.text }]}>{channel.purpose}</Text>}
-          <Text style={[styles.lead, { color: theme.muted }]}>Nothing posted yet. Mention one of your bots to have it do something here.</Text>
+          <Text style={[styles.lead, { color: theme.muted }]}>{t('Nothing posted yet. Mention one of your bots to have it do something here.')}</Text>
         </View>
       ) : (
         <LegendList
@@ -317,7 +320,7 @@ export default function ChannelScreen() {
           ListHeaderComponent={
             older ? (
               <View style={styles.older}>
-                {fetchingOlder ? <ActivityIndicator size="small" color={theme.muted} /> : <Pressable accessibilityRole="button" hitSlop={8} onPress={showOlder}><Text style={{ color: theme.faint, fontSize: 13 }}>Show earlier messages</Text></Pressable>}
+                {fetchingOlder ? <ActivityIndicator size="small" color={theme.muted} /> : <Pressable accessibilityRole="button" hitSlop={8} onPress={showOlder}><Text style={{ color: theme.faint, fontSize: 13 }}>{t('Show earlier messages')}</Text></Pressable>}
               </View>
             ) : undefined
           }
@@ -330,7 +333,7 @@ export default function ChannelScreen() {
       <View style={[styles.dock, { paddingBottom: keyboard ? 8 : Math.max(insets.bottom, 10) }]}>
         {sheet && !archived && <MentionSheet groups={groups} pick={(choice) => void pick(choice)} close={() => setSheet(false)} me={me} people={people} />}
         {archived ? (
-          <Archived channelId={channel.id} by={channel.archivedBy ? (channel.archivedBy === me ? 'you' : personName(people, channel.archivedBy)) : ''} at={channel.archivedAt!} theme={theme} onError={setError} />
+          <Archived channelId={channel.id} by={channel.archivedBy && channel.archivedBy !== me ? personName(people, channel.archivedBy) : ''} byMe={!!channel.archivedBy && channel.archivedBy === me} at={channel.archivedAt!} theme={theme} onError={setError} />
         ) : (
           <View style={[styles.composer, { backgroundColor: theme.raised, borderColor: theme.border }]}>
             {going.length > 0 && (
@@ -339,7 +342,7 @@ export default function ChannelScreen() {
                   <View key={g.key} style={[styles.goingChip, { backgroundColor: theme.bubble }]}>
                     {!g.file && !g.error && <ActivityIndicator size="small" color={theme.muted} />}
                     <Text style={{ color: g.error ? theme.err : theme.text, fontSize: 13, flexShrink: 1 }} numberOfLines={1}>{g.error ? `${g.name}: ${g.error}` : g.name}</Text>
-                    <Pressable accessibilityRole="button" accessibilityLabel={`Leave ${g.name} out`} hitSlop={8} onPress={() => setGoing((all) => all.filter((x) => x.key !== g.key))}>
+                    <Pressable accessibilityRole="button" accessibilityLabel={t('Leave {name} out', { name: g.name })} hitSlop={8} onPress={() => setGoing((all) => all.filter((x) => x.key !== g.key))}>
                       <Glyph name="x" size={13} color={theme.muted} weight={2} />
                     </Pressable>
                   </View>
@@ -347,7 +350,7 @@ export default function ChannelScreen() {
               </View>
             )}
             <TextInput
-              accessibilityLabel="Message"
+              accessibilityLabel={t('Message')}
               style={[styles.input, { color: theme.text }]}
               value={text}
               onChangeText={(next) => {
@@ -355,14 +358,14 @@ export default function ChannelScreen() {
                 // An @ typed opens the sheet; the word after it narrows it.
                 if (typingMention(next) !== null && typingMention(text) === null) setSheet(true)
               }}
-              placeholder={!connected ? 'Offline. You can send once the connection is back.' : `Message #${channel.name}`}
+              placeholder={!connected ? t('Offline. You can send once the connection is back.') : t('Message #{channel}', { channel: channel.name })}
               placeholderTextColor={theme.faint}
               multiline
             />
             <View style={styles.bar}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Share photos and files"
+                accessibilityLabel={t('Share photos and files')}
                 hitSlop={6}
                 style={({ pressed }) => [styles.round, { borderColor: theme.border }, pressed && { backgroundColor: theme.bubble }]}
                 onPress={() => chooseFiles(10 - going.length, addFiles)}
@@ -371,8 +374,8 @@ export default function ChannelScreen() {
               </Pressable>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Mention someone"
-                accessibilityHint="Your own bots start working when you mention them"
+                accessibilityLabel={t('Mention someone')}
+                accessibilityHint={t('Your own bots start working when you mention them')}
                 hitSlop={6}
                 style={({ pressed }) => [styles.round, { borderColor: theme.border }, pressed && { backgroundColor: theme.bubble }]}
                 onPress={() => setSheet(true)}
@@ -382,7 +385,7 @@ export default function ChannelScreen() {
               <View style={{ flex: 1 }} />
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={!connected ? 'Send, once the connection is back' : uploading ? 'Send, once the files are shared' : 'Send'}
+                accessibilityLabel={!connected ? t('Send, once the connection is back') : uploading ? t('Send, once the files are shared') : t('Send')}
                 disabled={sending || uploading || !connected || (!text.trim() && !files.length)}
                 style={[styles.send, { backgroundColor: theme.primary, opacity: sending || uploading || !connected || (!text.trim() && !files.length) ? 0.35 : 1 }]}
                 onPress={send}
@@ -398,16 +401,16 @@ export default function ChannelScreen() {
   )
 }
 
-/** In place of the composer, once a channel is archived: who archived it, and a way to bring it back. */
-function Archived({ channelId, by, at, theme, onError }: { channelId: string; by: string; at: number; theme: Theme; onError: (message: string) => void }) {
+/** In place of the composer, once a channel is archived: who archived it (`byMe`: the reader), and a way to bring it back. */
+function Archived({ channelId, by, byMe, at, theme, onError }: { channelId: string; by: string; byMe: boolean; at: number; theme: Theme; onError: (message: string) => void }) {
   const [busy, setBusy] = useState(false)
-  const when = new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+  const when = new Date(at).toLocaleDateString(locale(), { day: 'numeric', month: 'short' })
   return (
     <View style={[styles.archived, { backgroundColor: theme.side, borderColor: theme.border }]}>
       <Glyph name="inbox" size={20} color={theme.muted} />
       <View style={{ flex: 1 }}>
-        <Text style={{ color: theme.text, fontSize: 14.5, fontWeight: '600' }}>Archived{by ? ` by ${by}` : ''} on {when}</Text>
-        <Text style={{ color: theme.muted, fontSize: 13, lineHeight: 18 }}>Messages and files stay. Nothing new can be posted.</Text>
+        <Text style={{ color: theme.text, fontSize: 14.5, fontWeight: '600' }}>{byMe ? t('Archived by you on {when}', { when }) : by ? t('Archived by {person} on {when}', { person: by, when }) : t('Archived on {when}', { when })}</Text>
+        <Text style={{ color: theme.muted, fontSize: 13, lineHeight: 18 }}>{t('Messages and files stay. Nothing new can be posted.')}</Text>
       </View>
       <Pressable
         accessibilityRole="button"
@@ -418,7 +421,7 @@ function Archived({ channelId, by, at, theme, onError }: { channelId: string; by
           setArchived(channelId, false).catch((e) => onError((e as Error).message)).finally(() => setBusy(false))
         }}
       >
-        <Text style={{ color: theme.text, fontSize: 13.5, fontWeight: '600' }}>Unarchive</Text>
+        <Text style={{ color: theme.text, fontSize: 13.5, fontWeight: '600' }}>{t('Unarchive')}</Text>
       </Pressable>
     </View>
   )

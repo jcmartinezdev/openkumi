@@ -9,6 +9,7 @@ import * as Haptics from 'expo-haptics'
 import { useBotId } from '@openkumi/client/bots'
 import { NEW_LOGIN, NEW_SECRET, addLogin, addSecret, howKept, howLogins, howPasswordKept, removeSecret, saveSecret, secretStanding, siteName, useSecrets } from '@openkumi/client/secrets'
 import { useStore } from '@openkumi/client/store'
+import { t, tx } from '@openkumi/client/i18n'
 import { Field, Note, Row, Section, SettingsPage } from '../../../../src/SettingsUi'
 
 export default function SecretPage() {
@@ -67,21 +68,21 @@ export default function SecretPage() {
   const remove = () =>
     secret &&
     Alert.alert(
-      login ? `Remove the login for ${siteName(secret.sites[0])}?` : `Remove “${secret.name}”?`,
+      login ? t('Remove the login for {site}?', { site: siteName(secret.sites[0]) }) : t('Remove “{name}”?', { name: secret.name }),
       login
-        ? `Its password is deleted here, and ${bot.name} can no longer sign in there by itself.${secret.by === 'bot' ? ` ${bot.name} made the account itself, so the password may be written down nowhere else.` : ''}`
-        : `Its value is deleted. ${secret.by === 'bot' ? `${bot.name} kept it itself, so it may be written down nowhere else.` : 'What needs it will ask for it again.'}`,
+        ? t('Its password is deleted here, and {name} can no longer sign in there by itself.', { name: bot.name }) + (secret.by === 'bot' ? ' ' + t('{name} made the account itself, so the password may be written down nowhere else.', { name: bot.name }) : '')
+        : t('Its value is deleted.') + ' ' + (secret.by === 'bot' ? t('{name} kept it itself, so it may be written down nowhere else.', { name: bot.name }) : t('What needs it will ask for it again.')),
       [
-      { text: 'Cancel', style: 'cancel' },
-        { text: 'Remove', style: 'destructive', onPress: () => void removeSecret(bot.id, secret.name).catch((e) => setError((e as Error).message)) },
+      { text: t('Cancel'), style: 'cancel' },
+        { text: t('Remove'), style: 'destructive', onPress: () => void removeSecret(bot.id, secret.name).catch((e) => setError((e as Error).message)) },
       ],
     )
 
   return (
-    <SettingsPage title={login ? (secret ? siteName(secret.sites[0]) : 'New login') : isNew ? 'New secret' : given} subtitle={isNew ? bot.name : `${bot.name} · ${login ? 'Login' : 'Secret'}`} buttons={1}>
+    <SettingsPage title={login ? (secret ? siteName(secret.sites[0]) : t('New login')) : isNew ? t('New secret') : given} subtitle={isNew ? bot.name : `${bot.name} · ${login ? t('Login') : t('Secret')}`} buttons={1}>
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button variant="done" disabled={busy || !changed} onPress={() => void save()}>
-          {isNew ? 'Add' : 'Save'}
+          {isNew ? t('Add') : t('Save')}
         </Stack.Toolbar.Button>
       </Stack.Toolbar>
       {!!(error || fetchError) && <Note tone="error">{error || fetchError}</Note>}
@@ -89,42 +90,42 @@ export default function SecretPage() {
 
       {secret && (
         <Section>
-          <Row label={secret.by === 'bot' ? `Kept by ${bot.name}` : 'Added by you'} value={secretStanding(secret, bot.name).split(' · ')[1]} />
+          <Row label={secret.by === 'bot' ? t('Kept by {name}', { name: bot.name }) : t('Added by you')} value={secretStanding(secret, bot.name).split(' · ')[1]} />
         </Section>
       )}
 
       {login ? (
         <>
-          <Section footer="The site whose page asks for the password, exactly as its address names it. Some sign in on another address than their own, such as accounts.google.com. Separate several with commas.">
-            <Field label="Site" value={sites} placeholder="github.com" onChange={setSites} autoCapitalize="none" keyboardType="url" />
+          <Section footer={t('The site whose page asks for the password, exactly as its address names it. Some sign in on another address than their own, such as accounts.google.com. Separate several with commas.')}>
+            <Field label={t('Site')} value={sites} placeholder="github.com" onChange={setSites} autoCapitalize="none" keyboardType="url" />
           </Section>
-          <Section footer={`${howLogins(bot.name)}${secret ? ` It calls this login “${secret.name}”.` : ''}`}>
-            <Field label="User name" value={user} placeholder="User name or e-mail" onChange={setUser} autoCapitalize="none" maxLength={200} />
+          <Section footer={howLogins(bot.name) + (secret ? ' ' + t('It calls this login “{name}”.', { name: secret.name }) : '')}>
+            <Field label={t('User name')} value={user} placeholder={t('User name or e-mail')} onChange={setUser} autoCapitalize="none" maxLength={200} />
           </Section>
-          <Section footer={`${secret ? 'Leave it empty to keep the password it has. ' : ''}${howPasswordKept(data?.kept ?? null)} A password is read back only on that computer.`}>
-            <Field label={secret ? 'New password' : 'Password'} value={value} placeholder={secret ? 'Unchanged' : 'Paste or type it'} onChange={setValue} autoCapitalize="none" secure />
+          <Section footer={`${secret ? t('Leave it empty to keep the password it has.') + ' ' : ''}${howPasswordKept(data?.kept ?? null)} ${t('A password is read back only on that computer.')}`}>
+            <Field label={secret ? t('New password') : t('Password')} value={value} placeholder={secret ? t('Unchanged') : tx('a password', 'Paste or type it')} onChange={setValue} autoCapitalize="none" secure />
           </Section>
         </>
       ) : (
         <>
-          <Section footer={isNew ? `The name is what ${bot.name} calls it: lower-case letters, digits and “-”.` : undefined}>
-            {isNew && <Field label="Name" value={name} placeholder="plausible" onChange={setName} autoCapitalize="none" maxLength={40} />}
-            <Field label="What it is" value={what} placeholder="Plausible API key" onChange={setWhat} autoCapitalize="sentences" maxLength={120} />
+          <Section footer={isNew ? t('The name is what {name} calls it: lower-case letters, digits and “-”.', { name: bot.name }) : undefined}>
+            {isNew && <Field label={t('Name')} value={name} placeholder="plausible" onChange={setName} autoCapitalize="none" maxLength={40} />}
+            <Field label={t('What it is')} value={what} placeholder={t('Plausible API key')} onChange={setWhat} autoCapitalize="sentences" maxLength={120} />
           </Section>
 
-          <Section footer="The site it is for, exactly as its address names it. It is sent nowhere else. Separate several with commas.">
-            <Field label="Sent only to" value={sites} placeholder="plausible.io" onChange={setSites} autoCapitalize="none" keyboardType="url" />
+          <Section footer={t('The site it is for, exactly as its address names it. It is sent nowhere else. Separate several with commas.')}>
+            <Field label={t('Sent only to')} value={sites} placeholder="plausible.io" onChange={setSites} autoCapitalize="none" keyboardType="url" />
           </Section>
 
-          <Section footer={`${secret ? 'Leave it empty to keep the value it has. ' : ''}${howKept(data?.kept ?? null)} A value is read back only on that computer.`}>
-            <Field label={secret ? 'New value' : 'Value'} value={value} placeholder={secret ? 'Unchanged' : 'Paste or type it'} onChange={setValue} autoCapitalize="none" secure />
+          <Section footer={`${secret ? t('Leave it empty to keep the value it has.') + ' ' : ''}${howKept(data?.kept ?? null)} ${t('A value is read back only on that computer.')}`}>
+            <Field label={secret ? t('New value') : t('Value')} value={value} placeholder={secret ? t('Unchanged') : tx('a value', 'Paste or type it')} onChange={setValue} autoCapitalize="none" secure />
           </Section>
         </>
       )}
 
       {secret && (
         <Section>
-          <Row label={login ? 'Remove login' : 'Remove secret'} tone="destructive" disabled={busy} onPress={remove} />
+          <Row label={login ? t('Remove login') : t('Remove secret')} tone="destructive" disabled={busy} onPress={remove} />
         </Section>
       )}
     </SettingsPage>

@@ -2,48 +2,67 @@
 // its outcome, the day on an event's tile, a mail's people, and when it was answered. Nothing here
 // reaches the server; the cards themselves are drawn by each app.
 import type { ApprovalAnswer, ApprovalCard, EventCard, VideoCard } from '@openkumi/shared'
+import { locale, t, tx } from '@openkumi/shared/i18n'
 
 /** What is done, by the first word of a card's question, and what it reads once done or once refused. */
 const VERBS: Record<string, readonly [done: string, not: string]> = {
-  Send: ['Sent', 'Not sent'],
-  Add: ['Added', 'Not added'],
-  Move: ['Moved', 'Not moved'],
-  Change: ['Changed', 'Not changed'],
-  Delete: ['Deleted', 'Kept'],
-  Answer: ['Answered', 'Not answered'],
-  Archive: ['Archived', 'Not archived'],
-  Mark: ['Marked', 'Not marked'],
-  Label: ['Labelled', 'Not labelled'],
-  Flag: ['Flagged', 'Not flagged'],
-  Complete: ['Completed', 'Not completed'],
-  Invite: ['Invited', 'Not invited'],
-  Upload: ['Uploaded', 'Not uploaded'],
-  Schedule: ['Scheduled', 'Not scheduled'],
-  Reply: ['Replied', 'Not replied'],
-  Hold: ['Held', 'Not held'],
-  Remove: ['Removed', 'Kept'],
-  Publish: ['Published', 'Not published'],
-  Make: ['Done', 'Not done'],
-  Put: ['Done', 'Not done'],
+  Send: [tx('what became of a card', 'Sent'), t('Not sent')],
+  Add: [t('Added'), tx('what became of a card', 'Not added')],
+  Move: [t('Moved'), t('Not moved')],
+  Change: [t('Changed'), t('Not changed')],
+  Delete: [t('Deleted'), t('Kept')],
+  Answer: [t('Answered'), t('Not answered')],
+  Archive: [t('Archived'), t('Not archived')],
+  Mark: [t('Marked'), t('Not marked')],
+  Label: [t('Labelled'), t('Not labelled')],
+  Flag: [t('Flagged'), t('Not flagged')],
+  Complete: [t('Completed'), t('Not completed')],
+  Invite: [t('Invited'), t('Not invited')],
+  Upload: [t('Uploaded'), t('Not uploaded')],
+  Schedule: [t('Scheduled'), t('Not scheduled')],
+  Reply: [t('Replied'), t('Not replied')],
+  Hold: [t('Held'), t('Not held')],
+  Remove: [t('Removed'), t('Kept')],
+  Publish: [t('Published'), t('Not published')],
+  Make: [t('Done'), t('Not done')],
+  Put: [t('Done'), t('Not done')],
 }
 
 /** How it went, in a word or two, as the card's mark says it: "Sent", "Not sent", "Moved", "Kept", "Kept as draft", "Failed". */
 export function outcomeWord(answer: ApprovalAnswer, card?: Pick<ApprovalCard, 'kind' | 'question'>): string {
-  if (answer === 'drafted') return 'Kept as draft'
-  if (answer === 'failed') return 'Failed'
+  if (answer === 'drafted') return t('Kept as draft')
+  if (answer === 'failed') return t('Failed')
   const verb = card?.kind === 'mail' ? 'Send' : /^\s*(\p{L}+)/u.exec(card?.question ?? '')?.[1]
   const words = verb ? VERBS[verb] : undefined
-  return answer === 'allowed' ? (words?.[0] ?? 'Done') : (words?.[1] ?? 'Not done')
+  return answer === 'allowed' ? (words?.[0] ?? t('Done')) : (words?.[1] ?? t('Not done'))
+}
+
+/** What the owner presses to say yes to what the bot wants to do, by the first word of its question. */
+const YES: Record<string, string> = {
+  Add: t('Add it'),
+  Move: t('Move it'),
+  Change: t('Change it'),
+  Delete: t('Delete it'),
+  Mark: t('Mark it'),
+  Flag: t('Flag it'),
+  Answer: t('Answer it'),
+  Archive: t('Archive it'),
+  Make: t('Make it'),
+  Schedule: t('Schedule it'),
+  Hold: t('Hold it'),
+  Remove: t('Remove it'),
+  Publish: t('Publish it'),
+  Put: t('Put it'),
 }
 
 /** What the owner presses to say yes, by what the bot wants to do: "Send", "Move it", "Allow". */
 export function yesLabel(card: Pick<ApprovalCard, 'kind' | 'question'> & { video?: VideoCard }): string {
-  if (card.kind === 'mail') return 'Send'
+  if (card.kind === 'mail') return t('Send')
   // A video going up says what happens to it: it is uploaded, or uploaded to go public later.
-  if (card.video?.path) return card.video.publishAt ? 'Schedule' : 'Upload'
-  if (/^Reply\b/.test(card.question)) return 'Reply'
+  if (card.video?.path) return card.video.publishAt ? t('Schedule') : t('Upload')
+  if (/^Reply\b/.test(card.question)) return t('Reply')
   const verb = /^(Add|Move|Change|Delete|Mark|Flag|Answer|Archive|Make|Schedule|Hold|Remove|Publish|Put)\b/.exec(card.question)?.[1]
-  return verb ? `${verb} it` : 'Allow'
+  return verb ? YES[verb] : t('Allow')
 }
 
 /** An event's day as its tile shows it: "DEC", "5", "Fri". Nothing for a day that cannot be read. */
@@ -51,7 +70,7 @@ export function dayTile(day: string | undefined): { month: string; date: string;
   if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return null
   const at = new Date(`${day}T12:00:00Z`)
   if (Number.isNaN(at.getTime())) return null
-  const part = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-GB', { ...options, timeZone: 'UTC' }).format(at)
+  const part = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale('en-GB'), { ...options, timeZone: 'UTC' }).format(at)
   return { month: part({ month: 'short' }).toUpperCase(), date: String(at.getUTCDate()), weekday: part({ weekday: 'short' }) }
 }
 
@@ -134,8 +153,8 @@ export function shortWhen(at: number, now = Date.now()): string {
   const clock = `${pad(then.getHours())}:${pad(then.getMinutes())}`
   if (then.toDateString() === today.toDateString()) return clock
   const days = (new Date(today.toDateString()).getTime() - new Date(then.toDateString()).getTime()) / 86_400_000
-  if (days > 0 && days < 7) return `${then.toLocaleDateString('en-GB', { weekday: 'short' })} ${clock}`
-  return then.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(then.getFullYear() === today.getFullYear() ? {} : { year: 'numeric' }) })
+  if (days > 0 && days < 7) return `${then.toLocaleDateString(locale('en-GB'), { weekday: 'short' })} ${clock}`
+  return then.toLocaleDateString(locale('en-GB'), { day: 'numeric', month: 'short', ...(then.getFullYear() === today.getFullYear() ? {} : { year: 'numeric' }) })
 }
 
 /** How many lines of a mail an answered card shows before "Show the whole mail". */

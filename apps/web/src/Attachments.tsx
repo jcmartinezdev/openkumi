@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'react'
 import type { Attachment } from '@openkumi/shared'
 import { type Pending, type Picked, PICTURE_SIDE, isPicture, keptAt, kindOf, onRelease, sizeOf } from '@openkumi/client/attachments'
+import { t } from '@openkumi/client/i18n'
 import { Icon } from './Icon'
 import { Dialog } from './Modals'
 import { download, onEnvironmentChange, request } from './store'
@@ -75,12 +76,12 @@ export function Tray({ files, remove }: { files: Pending[]; remove: (id: string)
               <span className="tray-kind"><Icon name="file" size={16} /></span>
               <span className="tray-text">
                 <span className="tray-name">{f.name}</span>
-                <span className="tray-meta">{f.error ? 'Not sent' : kindOf(f.name, f.type)}</span>
+                <span className="tray-meta">{f.error ? t('Not sent') : kindOf(f.name, f.type)}</span>
               </span>
             </>
           )}
           {!f.staged && !f.error && <span className="tray-wait"><span className="spinner" /></span>}
-          <button className="tray-x" title="Remove" aria-label={`Remove ${f.name}`} onClick={() => remove(f.id)}>
+          <button className="tray-x" title={t('Remove')} aria-label={t('Remove {name}', { name: f.name })} onClick={() => remove(f.id)}>
             <Icon name="x" size={11} />
           </button>
         </div>
@@ -135,7 +136,7 @@ export function SentFiles({ threadId, files }: { threadId: string; files: Attach
       {!!others.length && (
         <div className="sent-row">
           {others.map((f) => (
-            <button key={f.id} className="sent-file" title={`Save a copy of ${f.name}`} onClick={() => save(threadId, f)}>
+            <button key={f.id} className="sent-file" title={t('Save a copy of {name}', { name: f.name })} onClick={() => save(threadId, f)}>
               <span className="tray-kind"><Icon name="file" size={16} /></span>
               <span className="tray-text">
                 <span className="tray-name">{f.name}</span>
@@ -154,14 +155,14 @@ function SentPicture({ threadId, file, view }: { threadId: string; file: Attachm
   const { url, gone } = usePicture(keptAt(threadId, file.id))
   if (gone) {
     return (
-      <div className="sent-file gone" title={`${file.name} could not be loaded`}>
+      <div className="sent-file gone" title={t('{name} could not be loaded', { name: file.name })}>
         <span className="tray-kind"><Icon name="file" size={16} /></span>
-        <span className="tray-text"><span className="tray-name">{file.name}</span><span className="tray-meta">Could not be loaded</span></span>
+        <span className="tray-text"><span className="tray-name">{file.name}</span><span className="tray-meta">{t('Could not be loaded')}</span></span>
       </div>
     )
   }
   return (
-    <button className="sent-picture" title={file.name} aria-label={`Open ${file.name}`} onClick={view}>
+    <button className="sent-picture" title={file.name} aria-label={t('Open {name}', { name: file.name })} onClick={view}>
       {url ? <img src={url} alt={file.name} /> : <span className="spinner" />}
     </button>
   )
@@ -177,7 +178,7 @@ function PictureViewer({ threadId, file, close }: { threadId: string; file: Atta
       </div>
       <div className="picture-actions">
         <button className="ghost" onClick={() => save(threadId, file)}>
-          <Icon name="download" size={14} /> Download
+          <Icon name="download" size={14} /> {t('Download')}
         </button>
       </div>
     </Dialog>

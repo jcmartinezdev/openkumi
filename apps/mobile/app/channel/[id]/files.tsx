@@ -9,6 +9,7 @@ import type { ChannelFileEntry } from '@openkumi/shared'
 import { byFolder, fileName, listFiles, personName, useChannel, useMe, usePeople } from '@openkumi/client/channels'
 import { cardTime } from '@openkumi/client/asks'
 import { useStore } from '@openkumi/client/store'
+import { t } from '@openkumi/client/i18n'
 import { ChannelFileSheet, FileTag } from '../../../src/Channels'
 import { ScreenTitle } from '../../../src/ScreenTitle'
 import { useTheme } from '../../../src/theme'
@@ -43,14 +44,15 @@ export default function ChannelFiles() {
   const byWords = (entry: ChannelFileEntry) => {
     const by = entry.by
     if (!by || !channel) return ''
-    if (by.kind === 'person') return by.person === me ? 'You' : personName(people, by.person)
+    if (by.kind === 'person') return by.person === me ? t('You') : personName(people, by.person)
     const bot = channel.bots.find((b) => b.owner === by.owner && b.id === by.botId)
-    return `${bot?.name ?? 'A bot'}, ${by.owner === me ? 'yours' : `${personName(people, by.owner)}’s`}`
+    const name = bot?.name ?? t('A bot')
+    return by.owner === me ? t('{bot}, yours', { bot: name }) : t('{bot}, {person}’s', { bot: name, person: personName(people, by.owner) })
   }
 
   return (
     <>
-      <ScreenTitle title="Files" subtitle={channel ? `#${channel.name}` : undefined} />
+      <ScreenTitle title={t('Files')} subtitle={channel ? `#${channel.name}` : undefined} />
       <ScrollView
         style={{ flex: 1, backgroundColor: theme.bg }}
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 24 }}
@@ -58,16 +60,16 @@ export default function ChannelFiles() {
       >
         {!!error && <Text accessibilityRole="alert" style={[styles.note, { color: theme.err }]}>{error}</Text>}
         {!entries && !error && <ActivityIndicator style={{ marginTop: 40 }} color={theme.muted} />}
-        {entries && !entries.length && <Text style={[styles.note, { color: theme.muted }]}>Nothing has been shared here yet. Files come in when someone shares one from the composer, or a bot posts one.</Text>}
+        {entries && !entries.length && <Text style={[styles.note, { color: theme.muted }]}>{t('Nothing has been shared here yet. Files come in when someone shares one from the composer, or a bot posts one.')}</Text>}
         {entries &&
           byFolder(entries).map(({ folder, files }) => (
             <View key={folder || '.'}>
-              <Text accessibilityRole="header" style={[styles.folder, { color: theme.muted }]}>{folder || 'Shared here'}</Text>
+              <Text accessibilityRole="header" style={[styles.folder, { color: theme.muted }]}>{folder || t('Shared here')}</Text>
               {files.map((entry) => (
                 <Pressable
                   key={entry.path}
                   accessibilityRole="button"
-                  accessibilityLabel={`${fileName(entry.path)}, ${byWords(entry)}, ${entry.versions} ${entry.versions === 1 ? 'version' : 'versions'}`}
+                  accessibilityLabel={`${fileName(entry.path)}, ${byWords(entry)}, ${t('{count, plural, one {# version} other {# versions}}', { count: entry.versions })}`}
                   style={({ pressed }) => [styles.row, pressed && { backgroundColor: theme.side }]}
                   onPress={() => setOpen(entry.path)}
                 >
@@ -76,12 +78,12 @@ export default function ChannelFiles() {
                     <Text style={{ color: theme.text, fontSize: 16 }} numberOfLines={1}>{fileName(entry.path)}</Text>
                     <Text style={{ color: theme.muted, fontSize: 13.5 }} numberOfLines={1}>{[byWords(entry), cardTime(entry.modifiedAt)].filter(Boolean).join(' · ')}</Text>
                   </View>
-                  {entry.versions > 1 && <Text style={{ color: theme.faint, fontSize: 13 }}>{entry.versions} versions</Text>}
+                  {entry.versions > 1 && <Text style={{ color: theme.faint, fontSize: 13 }}>{t('{count, plural, one {# version} other {# versions}}', { count: entry.versions })}</Text>}
                 </Pressable>
               ))}
             </View>
           ))}
-        {entries && entries.length > 0 && <Text style={[styles.note, { color: theme.faint }]}>Files are never deleted. Sharing a file where one is adds a new version, and the older ones stay.</Text>}
+        {entries && entries.length > 0 && <Text style={[styles.note, { color: theme.faint }]}>{t('Files are never deleted. Sharing a file where one is adds a new version, and the older ones stay.')}</Text>}
       </ScrollView>
       {open && channel && <ChannelFileSheet channel={channel} path={open} me={me} people={people} close={() => setOpen(null)} />}
     </>
