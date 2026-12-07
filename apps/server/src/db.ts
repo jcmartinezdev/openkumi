@@ -574,7 +574,7 @@ export function messagesAround(threadId: string, itemId: number, before: number,
 /**
  * Messages in a bot's conversations (the current one and the archived ones) that contain every
  * word of `query`, newest first; with no bot given, in every bot's. What subagents said among
- * themselves is not searched.
+ * themselves is not searched, nor what OpenKumi told a bot of work it follows.
  */
 export function searchMessages(botId: string | null, query: string, limit = 30): HistoryMatch[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8)
@@ -582,6 +582,7 @@ export function searchMessages(botId: string | null, query: string, limit = 30):
   const rows = db.prepare(
     `SELECT i.*, t.bot_id AS bot_id FROM items i JOIN threads t ON t.id = i.thread_id
      WHERE ${botId === null ? '' : 't.bot_id = ? AND '}t.parent_id IS NULL AND ${MESSAGE}
+       AND COALESCE(json_extract(i.data, '$.source'), '') != 'follow'
        AND ${words.map(() => `json_extract(i.data, '$.text') LIKE ? ESCAPE '\\'`).join(' AND ')}
      ORDER BY i.id DESC LIMIT ?`,
   ).all(...(botId === null ? [] : [botId]), ...words.map((w) => `%${w.replace(/[\\%_]/g, '\\$&')}%`), limit) as Record<string, unknown>[]

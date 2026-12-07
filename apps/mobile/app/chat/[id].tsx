@@ -5,7 +5,8 @@ import { ActionSheetIOS, ActivityIndicator, Alert, AppState, Keyboard, KeyboardA
 import { LegendList, type LegendListRef } from '@legendapp/list/react-native'
 import { Stack, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import type { Attachment, Bot, BotRef, CallLine, Item, OwnWords, ProactiveMark, Said, Thread, Upload } from '@openkumi/shared'
+import type { Attachment, Bot, BotRef, CallLine, Follow, Item, OwnWords, ProactiveMark, Said, Thread, Upload } from '@openkumi/shared'
+import { followNoteWords } from '@openkumi/client/follows'
 import { useBotId } from '@openkumi/client/bots'
 import { note } from '@openkumi/client/telemetry'
 import { MAX, addFiles, ready, removeFile, sent, usePending } from '@openkumi/client/attachments'
@@ -39,6 +40,7 @@ import { Asked, Questions } from '../../src/Questions'
 import { BotReaction, ReplyFoot, Reacting } from '../../src/Reactions'
 import { Answered, Approvals } from '../../src/Approvals'
 import { UploadCard } from '../../src/Videos'
+import { FollowCard } from '../../src/Follows'
 import { useTextScale } from '../../src/prefs'
 import { ScreenTitle } from '../../src/ScreenTitle'
 import { PILL_ROOM, SyncNote } from '../../src/SyncNote'
@@ -84,6 +86,8 @@ type Row =
   | { key: string; kind: 'posted'; posted: Extract<Item['data'], { type: 'posted' }>; at: number }
   /** A video going up to YouTube, and how far it got: `id` is its item's, which live progress is told by. */
   | { key: string; kind: 'upload'; id: number; upload: Upload; at: number }
+  /** Work in an app the bot has OpenKumi follow (a T3 Code thread), and where it stands. */
+  | { key: string; kind: 'follow'; follow: Follow; at: number }
 
 /** Who a message the user did not write is from. */
 /** A run's first message as a notice shows it: the prompt, then what its watch found changed. */
@@ -146,6 +150,8 @@ function rows(items: Item[], running: boolean): Row[] {
       out.push(
         d.role === 'assistant' ? { key, kind: 'bot', text: d.text, id: item.id, reaction: on.user, ...(d.proactive ? { proactive: d.proactive, back: goesBackTo(d.proactive, written) } : {}) }
         : d.source === 'user' ? { key, kind: 'user', text: d.text, attachments: d.attachments, threadId: item.threadId, onCall: d.via === 'call', id: item.id, reaction: on.bot }
+        // OpenKumi waking the bot about work it follows: a line, since the work's card says the rest.
+        : d.source === 'follow' ? { key, kind: 'notice', text: d.follow ? followNoteWords(d.follow) : d.text.replace(/<\/?follow_update>/g, '').trim() }
         : { key, kind: 'notice', text: (d.source === 'trigger' && channelBrief(d.text)) || `${FROM[d.source as keyof typeof FROM]}: ${d.source === 'trigger' ? brief(d.text) : d.text}` },
       )
     }
@@ -161,6 +167,7 @@ function rows(items: Item[], running: boolean): Row[] {
     else if (d.type === 'shown') out.push({ key, kind: 'shown', attachments: d.attachments, threadId: item.threadId })
     else if (d.type === 'posted') out.push({ key, kind: 'posted', posted: d, at: item.createdAt })
     else if (d.type === 'upload') out.push({ key, kind: 'upload', id: item.id, upload: d, at: item.createdAt })
+    else if (d.type === 'follow') out.push({ key, kind: 'follow', follow: d, at: item.createdAt })
     else if (d.type === 'notice') out.push({ key, kind: 'notice', text: d.text, error: d.level === 'error' })
     else if (d.type === 'summary') out.push({ key, kind: 'notice', text: 'The conversation has grown long: the bot now works from a summary of its older part.' })
     // What was asked on a call is here as messages of its own; this is the call itself.
@@ -863,6 +870,12 @@ function UploadRow({ row, theme, scale }: { row: Row & { kind: 'upload' }; theme
   return <UploadCard id={row.id} at={row.at} upload={row.upload} botId={bot?.id ?? ''} theme={theme} scale={scale} />
 }
 
+/** Work in an app the bot follows. */
+function FollowRow({ row, theme, scale }: { row: Row & { kind: 'follow' }; theme: Theme; scale: number }) {
+  const bot = useContext(Whose)
+  return <FollowCard at={row.at} follow={row.follow} botId={bot?.id ?? ''} theme={theme} scale={scale} />
+}
+
 /** Files the bot showed its owner, on its side of the conversation. */
 function Shown({ row }: { row: Row & { kind: 'shown' } }) {
   const show = useContext(ShowText)
@@ -901,6 +914,7 @@ const Line = memo(function Line({ row, theme, scale }: { row: Row; theme: Theme;
   if (row.kind === 'secret') return <SecretCard row={row} theme={theme} scale={scale} />
   if (row.kind === 'answered') return <AnsweredRow row={row} theme={theme} scale={scale} />
   if (row.kind === 'upload') return <UploadRow row={row} theme={theme} scale={scale} />
+  if (row.kind === 'follow') return <FollowRow row={row} theme={theme} scale={scale} />
   return <Text style={[styles.notice, { color: row.error ? theme.err : theme.faint }]}>{row.text}</Text>
 })
 

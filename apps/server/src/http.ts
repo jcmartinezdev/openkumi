@@ -26,6 +26,7 @@ import * as approvals from './approvals.ts'
 import * as reactions from './reactions.ts'
 import * as builtin from './builtin.ts'
 import * as uploads from './google/uploads.ts'
+import * as follows from './follow.ts'
 import * as media from './media.ts'
 import * as automations from './automations.ts'
 import * as calls from './calls.ts'
@@ -300,6 +301,7 @@ route('DELETE', '/api/bots/:id', async ([id]) => {
   const had = enabledSuperpowers(id).length
   await mcp.closeBot(id)
   uploads.forget(id)
+  follows.forget(id)
   automations.forgetBot(id)
   hooks.forgetBot(id)
   proactive.forgetBot(id)
@@ -465,6 +467,14 @@ route('DELETE', '/api/bots/:id/superpowers/:power/login', ([id, power]) => mcp.c
 route('POST', '/api/bots/:id/uploads/:upload/stop', ([id, upload]) => {
   try {
     uploads.stop(needBot(id).id, upload)
+  } catch (e: any) {
+    fail(409, e.message)
+  }
+})
+// Work in an app the bot follows (a T3 Code thread), no longer followed at the owner's word, from its card.
+route('POST', '/api/bots/:id/follows/:follow/stop', ([id, follow]) => {
+  try {
+    follows.stop(needBot(id).id, follow, 'owner')
   } catch (e: any) {
     fail(409, e.message)
   }

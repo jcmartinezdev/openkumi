@@ -91,7 +91,7 @@ export const EVENTS = {
   'message sent': {
     when: 'When a bot is given something to read.',
     carries: {
-      from: { is: ['user', 'parent', 'subagent', 'trigger', 'automation', 'bot'], what: 'Who it is from: you, a bot handing work to a subagent, a subagent reporting back, an automation starting or reporting, or another bot.' },
+      from: { is: ['user', 'parent', 'subagent', 'trigger', 'automation', 'bot', 'follow'], what: 'Who it is from: you, a bot handing work to a subagent, a subagent reporting back, an automation starting or reporting, another bot, or OpenKumi telling a bot how work it follows in an app stands.' },
       engine: { is: ENGINES, what: 'The engine the bot runs on.' },
       attachments: { is: 'count', what: 'How many files came with it.' },
       on_call: { is: 'flag', what: 'Whether it was said on a call.' },

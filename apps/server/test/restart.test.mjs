@@ -17,10 +17,10 @@ const PORT = 5000 + Math.floor(Math.random() * 60)
 /** The servers that are running. A test that fails part-way leaves one behind, and the tests would then never end. */
 const running = new Set()
 
-/** Starts the server on the data in `home`. `stop` shuts it down the way the desktop app does; `kill` as a crash would. */
-async function start(home) {
+/** Starts the server on the data in `home`, with `env` besides. `stop` shuts it down the way the desktop app does; `kill` as a crash would. */
+async function start(home, env = {}) {
   const server = spawn(process.execPath, ['src/index.ts'], {
-    env: { ...process.env, OPENKUMI_HOME: home, OPENKUMI_PORT: String(PORT), OPENKUMI_MOCK: '1' },
+    env: { ...process.env, OPENKUMI_HOME: home, OPENKUMI_PORT: String(PORT), OPENKUMI_MOCK: '1', ...env },
     stdio: ['ignore', 'pipe', 'inherit'],
   })
   const exited = new Promise((resolve) => server.on('exit', resolve))
@@ -253,5 +253,47 @@ test('a thread is caught up from its last item, or sent its newest page when too
       assert.equal(behind.more, true)
     } finally {
       await server.stop()
+    }
+  }))
+
+test('work in an app a bot follows is followed again once the server starts again, and the bot told how it ended meanwhile', () =>
+  withHome(async (home) => {
+    // One superpower, whose app runs threads as T3 Code does (fixtures/mcp-follow.mjs), followed with T3 Code's own recipe.
+    // Kept outside the data folder, whose contents the server moves into the person's folder when it first starts.
+    const powers = fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-restart-superpowers-'))
+    const file = path.join(powers, 'threads.json')
+    const log = path.join(powers, 'threads.log')
+    const { follow } = JSON.parse(fs.readFileSync(path.resolve('superpowers/t3-code/superpower.json'), 'utf8'))
+    fs.mkdirSync(path.join(powers, 'fake-t3'), { recursive: true })
+    fs.writeFileSync(
+      path.join(powers, 'fake-t3', 'superpower.json'),
+      JSON.stringify({ name: 'Fake T3', tagline: 'For tests.', summary: 'Threads for tests.', can: [], mcp: { command: process.execPath, args: [path.resolve('test/fixtures/mcp-follow.mjs'), file, log] }, follow }),
+    )
+    const put = (status) => fs.writeFileSync(file, JSON.stringify({ threads: { th_1: { title: 'Make the video', status } } }))
+    put('running')
+    const env = { OPENKUMI_SUPERPOWERS: powers }
+    let server = await start(home, env)
+    const bot = await server.api('POST', '/api/bots', { name: 'Follower', provider: 'mock' })
+    await server.api('PUT', `/api/bots/${bot.id}/superpowers/fake-t3`, { on: true })
+    const thread = await server.api('POST', `/api/bots/${bot.id}/messages`, { text: '!tool follow {"id":"th_1"}' })
+    const notes = async () => (await server.api('GET', `/api/threads/${thread.id}`)).items.map((i) => i.data).filter((d) => d.type === 'message' && d.source === 'follow')
+    await until(async () => (await server.api('GET', `/api/threads/${thread.id}`)).items.some((i) => i.data.type === 'follow' && i.data.state === 'following'))
+    await server.stop()
+
+    // It ended while the server was stopped.
+    put('completed')
+    server = await start(home, env)
+    try {
+      const [done] = await until(async () => {
+        const said = await notes()
+        return said.length && said
+      })
+      assert.deepEqual([done.follow.title, done.follow.state], ['Make the video', 'done'])
+      assert.match(done.text, /^<follow_update>\nFake T3 thread “Make the video” \(threadId: th_1\) has ended \(completed\)\./)
+      const card = (await server.api('GET', `/api/threads/${thread.id}`)).items.map((i) => i.data).find((d) => d.type === 'follow')
+      assert.equal(card.state, 'done')
+    } finally {
+      await server.stop()
+      fs.rmSync(powers, { recursive: true, force: true })
     }
   }))

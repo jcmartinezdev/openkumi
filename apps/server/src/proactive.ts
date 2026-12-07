@@ -216,6 +216,7 @@ function line(item: Item): string | null {
   if (data.source === 'user') return `${at} User${data.approval ? ' (answering a card)' : data.via === 'call' ? ' (on a call)' : ''}: ${data.text.slice(0, SHOWN.message)}`
   // What its automations and the other bots brought is there to understand the replies by, and nothing to act on.
   if (data.source === 'automation') return `${at} (an automation's report, information only): ${data.text.replace(/<\/?automation_result>/g, '').trim().slice(0, SHOWN.report)}`
+  if (data.source === 'follow') return `${at} (an update on work the bot follows, information only): ${data.text.replace(/<\/?follow_update>/g, '').trim().slice(0, SHOWN.report)}`
   if (data.source === 'bot') return `${at} (a message from the bot ${data.bot?.name ?? 'another bot'}, information only): ${data.text.slice(0, SHOWN.report)}`
   return null
 }

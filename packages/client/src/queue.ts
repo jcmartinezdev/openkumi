@@ -3,6 +3,7 @@
 // owner can take a waiting message back, have it read now, or let a bot that was stopped go on.
 import { useEffect, useMemo, useState } from 'react'
 import type { Item, Queued, Said, Thread } from '@openkumi/shared'
+import { followNoteWords } from './follows'
 import { parseReport, reportWord } from './reports'
 import { api, useStore } from './store'
 
@@ -23,6 +24,7 @@ export function fromWhom(message: Said): string {
     case 'automation': return 'An automation'
     case 'trigger': return 'Automation'
     case 'parent': return 'The conversation above'
+    case 'follow': return message.follow?.powerName ?? 'Work it follows'
   }
 }
 
@@ -31,6 +33,7 @@ export function fromWhom(message: Said): string {
  * wrapped in tags meant for the bot, so it is told in a line: "Subagent “Compare prices” completed".
  */
 export function waitingText(message: Said): string {
+  if (message.follow) return followNoteWords(message.follow)
   const report = parseReport(message.text)
   if (!report) return message.text
   return report.kind === 'subagent' ? `Subagent “${report.name}” ${report.status}` : `Automation “${report.name}” ${reportWord(report.status)}`
