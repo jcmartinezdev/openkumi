@@ -528,16 +528,21 @@ _Aquí van los datos y las preferencias que duran._
   },
 }
 
-/** Purposes OpenKumi gives bots of its own, in the other languages: Kumi's, as index.ts gives it on a first start. */
-const OWN_PURPOSES: Record<string, Partial<Record<Language, string>>> = {
-  'A capable general-purpose assistant. Concise, and researches before answering when facts matter.': {
+/** What OpenKumi itself says a bot is for, in each language: a bot's when it was given nothing, and Kumi's, as index.ts gives it on a first start. */
+const OWN_PURPOSES: Record<Language, string>[] = [
+  { en: STARTERS.en.purpose, es: STARTERS.es.purpose },
+  {
+    en: 'A capable general-purpose assistant. Concise, and researches before answering when facts matter.',
     es: 'Un asistente capaz para todo. Conciso, y que investiga antes de responder cuando importan los datos.',
   },
-}
+]
+
+/** What a bot is for, in a language: OpenKumi's own words in it, its owner's as they gave them. */
+const purposeIn = (purpose: string, language: Language) => OWN_PURPOSES.find((own) => Object.values(own).includes(purpose))?.[language] ?? purpose
 
 const starter = (name: string, purpose: string, language: Language) => `# ${name}
 
-${purpose.trim() || STARTERS[language].purpose}
+${purpose.trim() ? purposeIn(purpose.trim(), language) : STARTERS[language].purpose}
 
 ${STARTERS[language].headings}`
 
@@ -545,12 +550,13 @@ ${STARTERS[language].headings}`
 const starterLanguage = (): Language => settings().language || 'en'
 
 /**
- * Writes a bot's AGENTS.md again in the language its owner reads OpenKumi in, when it is still the
- * starter as OpenKumi wrote it in another: a bot made before any app said which, as Kumi is on a
- * first start. What it is for goes over too when OpenKumi wrote that as well; one its owner gave it
- * stays in their words. A file the bot or its owner has changed is theirs, and stays as it is.
+ * Writes a bot's AGENTS.md again in the language its owner reads OpenKumi in, when below its title
+ * it is still the starter as OpenKumi wrote it in another: a bot made before any app said which, as
+ * Kumi is on a first start. Its title stays as it is (the name it was made with, or one written over
+ * it), and so does what it is for, unless OpenKumi wrote that too. A file with anything else of the
+ * bot's or its owner's in it is theirs, and stays as it is.
  */
-export async function starterInLanguage(botId: string, name: string): Promise<void> {
+export async function starterInLanguage(botId: string): Promise<void> {
   const language = settings().language
   if (!language) return
   const file = path.join(workspaceDir(botId), 'AGENTS.md')
@@ -560,13 +566,15 @@ export async function starterInLanguage(botId: string, name: string): Promise<vo
   } catch {
     return
   }
-  for (const [was, { purpose: given, headings }] of Object.entries(STARTERS) as [Language, (typeof STARTERS)[Language]][]) {
-    const head = `# ${name}\n\n`
+  // The name the starter was written with, which stays when the bot is renamed.
+  const head = /^# ([^\n]+)\n\n/.exec(text)
+  if (!head) return
+  const name = head[1]
+  for (const [was, { headings }] of Object.entries(STARTERS) as [Language, (typeof STARTERS)[Language]][]) {
     const tail = `\n\n${headings}`
-    if (was === language || !text.startsWith(head) || !text.endsWith(tail) || text.length < head.length + tail.length) continue
-    const purpose = text.slice(head.length, text.length - tail.length)
-    const now = purpose === given ? STARTERS[language].purpose : (OWN_PURPOSES[purpose]?.[language] ?? purpose)
-    fs.writeFileSync(file, starter(name, now, language))
+    if (was === language || !text.endsWith(tail) || text.length < head[0].length + tail.length) continue
+    const purpose = text.slice(head[0].length, text.length - tail.length)
+    fs.writeFileSync(file, starter(name, purpose, language))
     await commit(botId, 'system', 'Write its instructions in the language its owner reads OpenKumi in')
     return
   }

@@ -742,7 +742,7 @@ async function opened() {
   // A server from before the catalog could be fetched apart sends it anyway. Otherwise the catalog
   // held stays on screen, and is fetched again below if a view shows it.
   if (superpowers) catalogFor = mine
-  const catalog = superpowers ? { superpowers, superpowerCategories: superpowerCategories ?? [], superpowersLoaded: true } : {}
+  const catalog = superpowers ? { ...catalogOf(superpowers, superpowerCategories ?? []), superpowersLoaded: true } : {}
   // Nothing is being fetched of any thread now: the ones held catch up as views show them.
   const live = { connected: true, loaded: true, syncing: false, catchingUp: catchingUpNow(), failures: 0, refused: false, outdated: false, newer: false, ...catalog, ...(sameCall ? {} : { callLines: [], callSaying: EMPTY.callSaying }) }
   if (removed) {

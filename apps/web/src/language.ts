@@ -3,13 +3,15 @@
 // (main.tsx imports this first), so text worked out as a file loads is already in it; a change
 // loads the window again.
 import type { DesktopBridge } from '@openkumi/shared/desktop'
-import { type Language, pickLanguage, startLanguage } from '@openkumi/shared/i18n'
+import { type Language, language, pickLanguage, startLanguage } from '@openkumi/shared/i18n'
 import { TRANSLATIONS as CLIENT_TRANSLATIONS } from '@openkumi/client/es'
 import { TRANSLATIONS } from './es'
 
 const bridge = (window as { openkumiDesktop?: DesktopBridge }).openkumiDesktop
 const given = bridge?.initial.language
 startLanguage(given?.now ?? pickLanguage(navigator.languages), [CLIENT_TRANSLATIONS, TRANSLATIONS], given?.system ?? navigator.languages)
+// Screen readers say the window's words in it.
+document.documentElement.lang = language()
 
 /** The language chosen in Settings, or null while the app follows the computer's. */
 export const chosenLanguage = (): Language | null => (given?.chosen ? given.now : null)

@@ -34,26 +34,34 @@ test('a bot starts its instructions in the language its owner reads, and ones Op
   await scaffold('mine', 'Mine', 'Plans my meals.')
   await scaffold('touched', 'Touched', '')
   fs.appendFileSync(path.join(workspaceDir('touched'), 'AGENTS.md'), '- Use metric.\n')
+  // Renamed since: its file still has the name it was made with, and is still as OpenKumi wrote it.
+  await scaffold('renamed', 'Cook', '')
   const touched = agents('touched')
   assert.match(agents('chef'), /^# Chef\n\nA general-purpose assistant: direct, concise, and careful with facts\.\n\n## How I work\n/)
 
   updateSettings({ language: 'es' })
-  for (const [id, name] of [['kumi', 'Kumi'], ['chef', 'Chef'], ['mine', 'Mine'], ['touched', 'Touched']]) await starterInLanguage(id, name)
+  for (const id of ['kumi', 'chef', 'mine', 'touched', 'renamed']) await starterInLanguage(id)
   // What OpenKumi wrote goes over whole, Kumi's purpose too.
   assert.match(agents('kumi'), /^# Kumi\n\nUn asistente capaz para todo\. Conciso, y que investiga antes de responder cuando importan los datos\.\n\n## Cómo trabajo\n[\s\S]*## Sobre mi usuario\n/)
   assert.match(agents('chef'), /^# Chef\n\nUn asistente para todo: directo, conciso y cuidadoso con los datos\.\n\n## Cómo trabajo\n/)
   // What its owner said it is for stays in their words.
   assert.match(agents('mine'), /^# Mine\n\nPlans my meals\.\n\n## Cómo trabajo\n/)
+  assert.match(agents('renamed'), /^# Cook\n\nUn asistente para todo: directo, conciso y cuidadoso con los datos\.\n\n## Cómo trabajo\n/)
   // One that was changed is theirs.
   assert.equal(agents('touched'), touched)
 
   // A bot made from now on starts in it.
   await scaffold('travel', 'Travel', '')
   assert.match(agents('travel'), /^# Travel\n\nUn asistente para todo: directo, conciso y cuidadoso con los datos\.\n\n## Cómo trabajo\n/)
-  // And back: the starters follow a change again.
+  // Kumi made while the language is said starts in it, its purpose too.
+  await scaffold('kumi2', 'Kumi', 'A capable general-purpose assistant. Concise, and researches before answering when facts matter.')
+  assert.match(agents('kumi2'), /^# Kumi\n\nUn asistente capaz para todo\./)
+  // And back: the starters follow a change again, OpenKumi's purposes with them.
   updateSettings({ language: 'en' })
-  await starterInLanguage('chef', 'Chef')
+  await starterInLanguage('chef')
+  await starterInLanguage('kumi')
   assert.match(agents('chef'), /^# Chef\n\nA general-purpose assistant: direct, concise, and careful with facts\.\n\n## How I work\n/)
+  assert.match(agents('kumi'), /^# Kumi\n\nA capable general-purpose assistant\. Concise, and researches before answering when facts matter\.\n\n## How I work\n/)
 })
 
 test('every superpower in Spanish has a line for each line of what it can do', () => {

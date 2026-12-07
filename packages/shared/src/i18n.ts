@@ -196,7 +196,8 @@ export function parse(text: string): Node[] {
     if (kind !== 'plural' && kind !== 'select') fail(`"${kind}" is not plural, select or number`)
     if (text[at] !== ',') fail('A comma is missing')
     at++
-    const branches: Record<string, Node[]> = {}
+    // Without a prototype, so a value such as "constructor" finds no branch and takes "other".
+    const branches: Record<string, Node[]> = Object.create(null)
     for (;;) {
       space()
       if (text[at] === '}') break

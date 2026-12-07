@@ -136,7 +136,7 @@ export const mainBot = (): Bot | undefined => listBots()[0]
 // Once an app says which language its owner reads OpenKumi in, bots' instructions still as
 // OpenKumi started them are written again in it (starterInLanguage).
 onSettingsChange((now, before) => {
-  if (now.language && now.language !== before.language) for (const bot of listBots()) void starterInLanguage(bot.id, bot.name)
+  if (now.language && now.language !== before.language) for (const bot of listBots()) void starterInLanguage(bot.id)
 })
 
 /** Tells the UI about a bot again, after something about it changed. */

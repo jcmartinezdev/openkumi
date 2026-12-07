@@ -11,15 +11,17 @@ import { saveSettings, useStore } from '@openkumi/client/store'
 
 /**
  * Puts the app in a language, or back to the phone's (null). A server that keeps the language its
- * person reads OpenKumi in is told first, before the app starts again: their bots write in it.
+ * person reads OpenKumi in, and is there, is told first, before the app starts again: their bots write in it.
  */
 async function switchLanguage(choice: Language | null, serverKeeps: boolean) {
-  if (serverKeeps) await saveSettings({ language: choice ?? phoneLanguage() }).catch(() => {})
+  // A slow answer does not hold the switch up: the phone's own language never waits on the server.
+  if (serverKeeps) await Promise.race([saveSettings({ language: choice ?? phoneLanguage() }).catch(() => {}), new Promise((done) => setTimeout(done, 3000))])
   await chooseLanguage(choice)
 }
 
 export default function AppearanceSettings() {
-  const serverKeeps = useStore((s) => s.settings.language !== undefined)
+  // Only a server that is there, and keeps the language, is told it.
+  const serverKeeps = useStore((s) => s.connected && s.settings.language !== undefined)
   const theme = useTheme()
   const prefs = usePrefs()
   const scale = textScaleOf(prefs.textSize)
