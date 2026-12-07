@@ -6,6 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { type SavedAddress, isServer, ordered, probe, verdict } from '@openkumi/client/addresses'
 import type { ServerUpdate } from '@openkumi/shared'
+import { toldOfUpdate } from '@openkumi/shared/update'
 import type { EnvironmentReport } from '@openkumi/shared/desktop'
 import { USER_DATA } from './paths.ts'
 
@@ -157,13 +158,5 @@ export async function askServer(server: { url: string; token: string; name: stri
   }).catch(() => null)
   const said = await res?.json().catch(() => null)
   if (!res?.ok) throw new Error(res?.status === 404 ? `${name} runs a version from before OpenKumi could update itself. Update it on that computer.` : (said?.error ?? `${name} did not answer.`))
-  if (said.state === 'failed') throw new Error(said.error)
-  if (said.state !== 'ready') {
-    // It knows of a newer version than the one it runs and has not put it in place: that is not
-    // "up to date", and not done either, so nothing that waits on it goes ahead (the Updates window restarts this app after).
-    if (said.latest && server.version && said.latest !== server.version) throw new Error(`${name} found OpenKumi ${said.latest} but has not put it in place yet. Try again in a moment.`)
-    return `${name} already runs the newest OpenKumi (${said.latest ?? server.version}). This app may need the update: see Settings › About.`
-  }
-  const staged = said.staged ?? said.latest
-  return said.working && !now ? `${name} has OpenKumi ${staged} in place and starts it once its bots are done.` : `${name} is starting OpenKumi ${staged}. It connects by itself in a moment.`
+  return toldOfUpdate(name, said, server.version, now)
 }

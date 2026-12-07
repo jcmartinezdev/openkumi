@@ -12,6 +12,7 @@
     "./dictation": "./src/dictation.ts",
     "./alpha": "./src/alpha.ts",
     "./telemetry": "./src/telemetry.ts",
-    "./people": "./src/people.ts"
+    "./people": "./src/people.ts",
+    "./update": "./src/update.ts"
   }
 }
