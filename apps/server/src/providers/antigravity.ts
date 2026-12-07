@@ -104,9 +104,11 @@ function searchedFor(call: { title?: unknown; rawInput?: unknown }): string | un
 export function decide(request: { toolCall?: Record<string, unknown>; options?: { optionId?: string; kind?: string }[] }, webSearch: boolean) {
   const call = request.toolCall ?? {}
   const allow = ours(call) || (webSearch && searching(call))
-  // Once, not always: an answer for always would be kept in the owner's own Antigravity settings.
+  // Once, not always: an answer for always would be kept in the owner's own Antigravity settings. A
+  // refusal is never kept (with no refusal for once, the request is answered as cancelled); a tool
+  // that is let run is let run for always only when that is all agy offers, as it would otherwise not run.
   const pick = (kinds: string[]) => kinds.map((kind) => (request.options ?? []).find((option) => option.kind === kind)?.optionId).find(Boolean)
-  const chosen = allow ? pick(['allow_once', 'allow_always']) : pick(['reject_once', 'reject_always'])
+  const chosen = allow ? pick(['allow_once', 'allow_always']) : pick(['reject_once'])
   return { outcome: chosen ? { outcome: 'selected', optionId: chosen } : { outcome: 'cancelled' } }
 }
 
@@ -122,6 +124,9 @@ function usedBy(result: any): { input: number; cached: number; output: number } 
 }
 
 const GONE = 'Antigravity stopped.'
+
+/** What agy says of a conversation when it is at work on what it was given. */
+const WORK = new Set(['agent_message_chunk', 'agent_thought_chunk', 'tool_call', 'tool_call_update'])
 
 /** How long agy is given to wind a turn down when it is asked to stop, before its program is ended. */
 const WIND_DOWN = 1500
@@ -251,7 +256,8 @@ async function* turn(req: TurnRequest): AsyncGenerator<ModelEvent> {
     // In its own "default" mode it asks before each tool of its own runs; the owner's settings may start it in another.
     const modes = opened?.modes
     if (modes?.currentModeId && modes.currentModeId !== 'default' && modes.availableModes?.some((m: { id?: string }) => m.id === 'default')) await ask('session/set_mode', { sessionId: session, modeId: 'default' })
-    send(req.input, req.files)
+    // Stopped while it was set up, it is not given what was said at all.
+    if (!req.signal.aborted) send(req.input, req.files)
   })().catch((e: Error) => {
     failure ??= e
     end.abort()
@@ -290,7 +296,7 @@ async function* turn(req: TurnRequest): AsyncGenerator<ModelEvent> {
         if (method === 'session/request_permission') write({ id, result: decide(params ?? {}, req.webSearch) })
         else write({ id, error: { code: -32000, message: 'Not available here: use the openkumi tools.' } })
       } else if (method === 'session/update' && params?.sessionId === session) {
-        if (sent) taken = true
+        if (sent && WORK.has(params.update?.sessionUpdate)) taken = true
         const update = params.update ?? {}
         const kind = update.sessionUpdate
         const said = update.content?.type === 'text' && typeof update.content.text === 'string' ? update.content.text : ''
@@ -316,6 +322,8 @@ async function* turn(req: TurnRequest): AsyncGenerator<ModelEvent> {
     asked.clear()
     for (const waiting of unanswered) waiting.reject(new Error(GONE))
     end.abort()
+    // A program that could not be started never let the setup begin: it is let go on, to find that out.
+    running()
     await began
   }
   if (session && taken && !announced) yield { type: 'session', id: session }

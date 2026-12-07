@@ -2008,7 +2008,7 @@ test('engines: Claude Code, Codex, Grok and Antigravity are shown as connected a
       assert.deepEqual(started.client, { fs: { readTextFile: true, writeTextFile: true }, terminal: false })
       // Its own tools ask before they run, and are refused (once: an answer for always would be kept in the owner's own settings), as are a tool of
       // another server named like web search and files it would read or write through OpenKumi; its web search goes ahead when the bot has it.
-      assert.deepEqual(JSON.parse(await reply('!native')), { command: 'reject', other: 'reject', search: 'allow', lookalike: 'reject', read: 'refused', write: 'refused' })
+      assert.deepEqual(JSON.parse(await reply('!native')), { command: 'reject', alwaysOnly: 'cancelled', other: 'reject', search: 'allow', lookalike: 'reject', read: 'refused', write: 'refused' })
       await api('PATCH', `/api/bots/${runner.id}`, { webSearch: false })
       assert.equal(JSON.parse(await reply('!native')).search, 'reject')
       // The model chosen for the bot is the one it runs, at the reasoning level chosen, where the model takes it.
@@ -2024,6 +2024,10 @@ test('engines: Claude Code, Codex, Grok and Antigravity are shown as connected a
       assert.match(lastNotice(await say(broken, 'the code word is heron')), /Unknown model no-such-model/)
       await api('PATCH', `/api/bots/${runner.id}`, { model: '' })
       assert.match(lastText(await say(broken, 'what was it?')), /^Echo \(turn 1\): [\s\S]*the code word is heron[\s\S]*what was it\?$/)
+      // So does a prompt it refused, though it said something of the conversation first.
+      const refused = await fresh(runner.id)
+      assert.match(lastNotice(await say(refused, '!refuse')), /The prompt was refused/)
+      assert.match(lastText(await say(refused, 'and now?')), /^Echo \(turn 1\): [\s\S]*!refuse[\s\S]*and now\?$/)
     } else {
       assert.equal(started.config.sandbox_mode, 'read-only')
       assert.equal(started.config['skills.include_instructions'], false)

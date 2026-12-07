@@ -38,7 +38,7 @@ export function ModelPicker({ bot: stored, own, opened = 0 }: { bot: Bot; own?: 
   useEffect(() => void (opened !== asked.current && ((asked.current = opened), setOpen(true))), [opened])
   /** An automation that runs on what its bot runs on: no model in the list is its own. */
   const follows = !!own && !own.value
-  const [tab, setTab] = useState<string>(own?.value?.provider ?? stored.provider)
+  const [chosenTab, setTab] = useState<string>(own?.value?.provider ?? stored.provider)
   const [query, setQuery] = useState('')
   /** The row lit by the arrow keys or the pointer. Null until one of them is used: then the bot's own model is lit. */
   const [active, setActive] = useState<number | null>(null)
@@ -54,6 +54,8 @@ export function ModelPicker({ bot: stored, own, opened = 0 }: { bot: Bot; own?: 
   // A model picked for an automation that followed its bot starts at that model's own level of reasoning, not the bot's.
   const bot: Bot = own ? { ...stored, ...(own.value ?? { effort: '' }) } : { ...stored, ...picked }
 
+  // A provider that is no longer listed (it was switched off, or the bot left it) gives way to the first that is.
+  const tab = chosenTab === 'favorites' || providers.some((p) => p.id === chosenTab) ? chosenTab : (providers[0]?.id ?? '')
   const current = providers.find((p) => p.id === bot.provider)
   const ready = providers.filter((p) => p.connected)
   // Closed, only the bot's own provider is needed (for the button). Open, all of them.

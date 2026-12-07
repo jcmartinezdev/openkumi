@@ -123,7 +123,7 @@ function Detail({ provider }: { provider: ProviderInfo }) {
         </p>
         {!provider.connected && provider.hint && <p className="prov-hint">{provider.hint}</p>}
         {provider.connected && !enabled && <p className="prov-hint">{t('It is not offered as something a bot can run on. Switch it on in the list to use it.')}</p>}
-        {!provider.connected && <p className="prov-hint">{switchedOff ? t('It is off until it is found, and you switched it off: switch it on in the list once it is.') : provider.kind === 'cli' ? t('It is off until it is found and signed in, and comes on by itself then.') : t('It is off until it is found, and comes on by itself then.')}</p>}
+        {!provider.connected && <p className="prov-hint">{switchedOff ? t('It is off until it is found, and you switched it off: switch it on in the list once it is.') : provider.kind === 'cli' ? t('It is off until it is found and signed in. It comes on by itself the next time OpenKumi looks: press Check again once you have signed in.') : t('It is off until it is found. It comes on by itself the next time OpenKumi looks: press Check again once it is running.')}</p>}
         <p className="faint">{ABOUT[provider.id]}</p>
       </div>
 

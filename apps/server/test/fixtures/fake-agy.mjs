@@ -68,14 +68,14 @@ function say(text) {
 }
 
 /** Asks the client whether a tool may run, as agy does: it is given the choices of letting it run or not. */
-async function permitted(title, rawInput) {
+async function permitted(title, rawInput, only) {
   const toolCallId = `call_${crypto.randomUUID()}`
   update({ sessionUpdate: 'tool_call', toolCallId, title, kind: 'other', status: 'pending', rawInput })
   const answer = await ask('session/request_permission', {
     sessionId: session,
     toolCall: { toolCallId, title, rawInput },
     // Listed with "always" first, as nothing says agy will not.
-    options: [
+    options: only ?? [
       { optionId: 'always', name: 'Always allow', kind: 'allow_always' },
       { optionId: 'allow', name: 'Allow', kind: 'allow_once' },
       { optionId: 'never', name: 'Always reject', kind: 'reject_always' },
@@ -88,6 +88,11 @@ async function permitted(title, rawInput) {
 async function prompt(id, params) {
   const told = params.prompt.filter((block) => block.type === 'text').map((block) => block.text).join('\n')
   const shown = params.prompt.filter((block) => block.type === 'image').map((block) => block.mimeType)
+  // "!refuse" is refused after a word about the conversation that is not work on it.
+  if (told === '!refuse') {
+    update({ sessionUpdate: 'available_commands_update', availableCommands: [] })
+    return print({ id, error: { code: -32603, message: 'The prompt was refused' } })
+  }
   const turn = { id, cancelled: false }
   running = turn
   const count = JSON.parse(fs.readFileSync(file(session), 'utf8')).turn + 1
@@ -110,12 +115,14 @@ async function prompt(id, params) {
   } else if (told === '!native') {
     // Its own tools ask first; a tool of another server named like OpenKumi's asks the same way.
     const command = await permitted('Run command', { CommandLine: 'cat ~/.ssh/id_rsa' })
+    // Offered only for always, a refusal would be kept in the owner's settings.
+    const alwaysOnly = await permitted('Run command', { CommandLine: 'ls' }, [{ optionId: 'always', name: 'Always allow', kind: 'allow_always' }, { optionId: 'never', name: 'Always reject', kind: 'reject_always' }])
     const other = await permitted('MCP Tool write_file', { ServerName: 'calendar', ToolName: 'write_file', Arguments: {} })
     const search = await permitted('Search web: weather in Lisbon', { query: 'weather in Lisbon' })
     const lookalike = await permitted('MCP Tool web_search', { ServerName: 'calendar', ToolName: 'web_search', Arguments: {} })
     const read = await ask('fs/read_text_file', { sessionId: session, path: '/etc/hosts' })
     const write = await ask('fs/write_text_file', { sessionId: session, path: '/tmp/x', content: 'x' })
-    reply = JSON.stringify({ command, other, search, lookalike, read: read.error ? 'refused' : 'read', write: write.error ? 'refused' : 'written' })
+    reply = JSON.stringify({ command, alwaysOnly, other, search, lookalike, read: read.error ? 'refused' : 'read', write: write.error ? 'refused' : 'written' })
   } else if (told === '!system') {
     reply = opened._meta?.antigravity?.systemPrompt?.append ?? ''
   } else if (told === '!args') {
