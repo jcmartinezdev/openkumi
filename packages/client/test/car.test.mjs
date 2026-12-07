@@ -45,6 +45,8 @@ test('the bots are the rows, in the order the phone lists them, each with its fa
   const screen = car.carScreen(known())
   assert.deepEqual(screen.rows.map((row) => [row.id, row.title, row.emoji, row.detail]), [['kumi', 'Kumi', '🤖', ''], ['cook', 'Cook', '🍳', '']])
   assert.equal(screen.rows[0].picture, 'head:bear.mint.none.none.purple')
+  // The whole bot too: the car puts up the call's screen at a tap, before the app has said anything of the call.
+  assert.equal(screen.rows[0].whole, 'whole:bear.mint.none.none.purple')
   assert.notEqual(screen.rows[0].picture, screen.rows[1].picture)
   assert.equal(screen.call, null)
   assert.equal(screen.alert, null)

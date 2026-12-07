@@ -10,6 +10,10 @@
 // A car's screen is there before the app has started (a phone locked in a pocket) and before it has
 // reached the computer, which takes a few seconds. Meanwhile the car shows the list it showed last
 // (CarPictures.swift), and a bot tapped there is called once the app is up.
+//
+// A tap on a bot is answered here, at once: the call's screen comes up saying the bot is being
+// called, and it rings (CarRing.swift). The app hears of the tap at the same time, and what it then
+// hands over says how the call stands; until it does, the screen stays as the tap left it.
 import CarPlay
 import ExpoModulesCore
 import UIKit
@@ -20,6 +24,8 @@ struct CarRow: Record {
   @Field var detail = ""
   /// The name of a picture handed over with `keep`, or none.
   @Field var picture = ""
+  /// The same for the whole bot, which the call's screen shows from the tap on.
+  @Field var whole = ""
   /// Put on the picture's sign, or drawn in its place when there is none.
   @Field var emoji = ""
 }
@@ -84,8 +90,11 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
   /// The app has said what to show since it started. Until then the car shows the list kept from last time.
   private var answered = false
   private var kept: KeptList?
-  /// What the list kept for the next car was filled with.
+  /// What the list kept for the next car was filled with, and which of its rows have their whole bot.
   private var keptKey: String?
+  private var keptMark: String?
+  /// Keeps the list a moment after it last changed: its pictures come one by one.
+  private var keeping: DispatchWorkItem?
   /// What the list was last filled with, in short: it is only filled again when that differs.
   private var filled: String?
   /// Pictures the list wanted and did not have yet: one that comes fills it again.
@@ -95,8 +104,33 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
   private var sized: [String: UIImage] = [:]
   /// The app hears what is tapped: it has started and said so (`start`).
   private var listening = false
-  /// A bot tapped before the app could hear it, and the row's spinner to stop once it has.
-  private var tapped: (id: String, done: () -> Void)?
+  /// A bot tapped before the app could hear it, and which tap that was.
+  private var tapped: (id: String, tap: Int)?
+
+  /// A bot tapped in the list, shown as being called from the tap on, until the app says how the call stands.
+  private struct Ringing {
+    /// Which tap: the app answers it by its number.
+    let tap: Int
+    let id: String
+    let name: String
+    let image: UIImage?
+  }
+  private var ringing: Ringing?
+  private var taps = 0
+  /// Calls the tap off when the app never answers it.
+  private var late: DispatchWorkItem?
+  /// How long the app is given to answer a tap, in seconds: to start, when the car is the only
+  /// screen it is on, and to learn from the computer whether the bot is still there (ten seconds at most).
+  private static let patience = 20.0
+  private let ring = Ring()
+  /// The call the car shows: the app's own, or else that of the bot just tapped.
+  private var calling: (id: String, state: String)? {
+    if let call = wanted.call { return (call.id, call.state) }
+    if let ringing { return (ringing.id, "calling") }
+    return nil
+  }
+  /// The side of the picture on the call's screen, in points.
+  private static let callSide: CGFloat = 150
 
   /// What shows over the list.
   private enum Over: Equatable {
@@ -130,6 +164,7 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
     if !answered && kept == nil {
       kept = KeptList.read()
       keptKey = kept?.key
+      keptMark = kept?.mark
     }
     over = .nothing
     settling = false
@@ -150,8 +185,10 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
     voice = nil
     over = .nothing
     settling = false
-    tapped?.done()
     tapped = nil
+    drop()
+    // A call made on the phone goes on without the car, and keeps the sound.
+    ring.follow(wanted.call == nil ? .nothing : .onCall)
     // The next car starts with the list alone, until the app says what else there is.
     wanted.call = nil
     wanted.alert = nil
@@ -167,17 +204,25 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
     if missing.contains(name) {
       filled = nil
       fill()
+    } else if wanted.rows.contains(where: { $0.whole == name }) {
+      keepSoon()
     }
   }
 
-  func show(_ screen: CarScreen) {
+  /// What the app wants shown now. `tap` is the tap it has looked into by now (`pick`), or 0.
+  func show(_ screen: CarScreen, tap: Int) {
+    // From here on what the app hands over says how the tapped bot's call stands. So does a call of
+    // its own, or something it has to say, which comes before any call.
+    if let ringing, ringing.tap == tap || screen.call != nil || screen.alert != nil { drop() }
     // The list from last time stays until the app knows better.
-    if screen.wait && !answered { return }
-    answered = true
-    kept = nil
-    wanted = screen
-    if screen.forget, keptKey != nil { forgetList() }
-    fill()
+    if !(screen.wait && !answered) {
+      answered = true
+      kept = nil
+      wanted = screen
+      if screen.forget, keptKey != nil { forgetList() }
+      fill()
+    }
+    sound()
     settle()
   }
 
@@ -185,6 +230,7 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
   func forgetList() {
     kept = nil
     keptKey = nil
+    keptMark = nil
     KeptList.forget()
   }
 
@@ -198,22 +244,56 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
   }
 
   /// The app hears what is tapped from now on. Says whether a car is there, and which bot was tapped before the app could hear it.
-  func start() -> (connected: Bool, tapped: String) {
+  func start() -> (connected: Bool, tapped: String, tap: Int) {
     listening = true
     let waiting = tapped
     tapped = nil
-    waiting?.done()
-    return (connected, waiting?.id ?? "")
+    return (connected, waiting?.id ?? "", waiting?.tap ?? 0)
   }
 
-  private func pick(_ id: String, done: @escaping () -> Void) {
-    if listening {
-      tell?("onPick", ["id": id])
-      return done()
+  /// A bot was tapped: the car shows it as being called, and rings, from now. The app looks into
+  /// the tap meanwhile (may it listen, is the bot still there) and calls; it answers with the tap's number.
+  private func pick(_ id: String, name: String, image: UIImage?) {
+    // Something is over the list already, or on its way there.
+    guard connected, wanted.call == nil, wanted.alert == nil, ringing == nil else { return }
+    taps += 1
+    let tap = taps
+    ringing = Ringing(tap: tap, id: id, name: name, image: image)
+    // The app hears of it now, or once it has started (`start`).
+    if listening { tell?("onPick", ["id": id, "tap": tap]) } else { tapped = (id, tap) }
+    let item = DispatchWorkItem { [weak self] in
+      guard let self, let ringing = self.ringing, ringing.tap == tap else { return }
+      self.end(ringing.id)
     }
-    // The app is still starting: the row shows a spinner until it hears of the tap. The last one tapped counts.
-    tapped?.done()
-    tapped = (id, done)
+    late = item
+    DispatchQueue.main.asyncAfter(deadline: .now() + Car.patience, execute: item)
+    sound()
+    settle()
+  }
+
+  /// The tapped bot is no longer shown as being called by the tap alone: the app has answered it, or it was called off.
+  private func drop() {
+    ringing = nil
+    late?.cancel()
+    late = nil
+  }
+
+  /// The call was ended from the car: with its End button, by taking its screen down, or because the
+  /// app never answered the tap. A bot only shown as being called stops being so here; the app ends the rest.
+  private func end(_ id: String) {
+    if ringing?.id == id {
+      drop()
+      tapped = nil
+      sound()
+      settle()
+    }
+    tell?("onAction", ["id": "hangUp", "of": id])
+  }
+
+  /// It rings while the car shows a bot as being called, and the car's sound is let go of when no call is left.
+  private func sound() {
+    guard connected, let calling else { return ring.follow(.nothing) }
+    ring.follow(calling.state == "calling" && wanted.alert == nil ? .ringing : .onCall)
   }
 
   private func fill() {
@@ -224,7 +304,12 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
       filled = kept.key
       let items = kept.rows.map { row -> CPListItem in
         let item = CPListItem(text: row.title, detailText: nil, image: row.image.flatMap { UIImage(data: $0, scale: 3) })
-        item.handler = { [weak self] _, done in self?.pick(row.id, done: done) }
+        item.handler = { [weak self] _, done in
+          // The row needs no spinner: the call's screen comes up over the list.
+          done()
+          // A list kept before a tap rang has no whole bots: the head it is, small, that once.
+          self?.pick(row.id, name: row.title, image: (row.whole ?? row.image).flatMap { UIImage(data: $0, scale: 3) })
+        }
         return item
       }
       list.updateSections(items.isEmpty ? [] : [CPListSection(items: items)])
@@ -243,22 +328,43 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
     let images = shown.map { picture($0.picture, emoji: $0.emoji, side: side) }
     let items = zip(shown, images).map { row, image -> CPListItem in
       let item = CPListItem(text: row.title, detailText: row.detail.isEmpty ? nil : row.detail, image: image)
-      item.handler = { [weak self] _, done in self?.pick(row.id, done: done) }
+      item.handler = { [weak self] _, done in
+        done()
+        guard let self else { return }
+        self.pick(row.id, name: row.title, image: self.picture(row.whole, emoji: row.emoji, side: Car.callSide))
+      }
       return item
     }
     list.emptyViewTitleVariants = wanted.note.isEmpty ? [] : [wanted.note]
     list.emptyViewSubtitleVariants = wanted.noteDetail.isEmpty ? [] : [wanted.noteDetail]
     if #available(iOS 18.4, *) { list.showsSpinnerWhileEmpty = wanted.busy }
     list.updateSections(items.isEmpty ? [] : [CPListSection(items: items)])
-    // Kept for the next car, without what only holds now (a call on another device). The same key as above,
-    // so the app's list, when it says the same next time, is not filled in again.
-    if !shown.isEmpty {
-      let key = (shown.map { [$0.id, $0.title, "", $0.picture, $0.emoji, pictures[$0.picture] == nil ? "" : "drawn"].joined(separator: "\u{1}") } + ["", "", ""]).joined(separator: "\u{2}")
-      if key != keptKey {
-        keptKey = key
-        KeptList(key: key, rows: zip(shown, images).map { KeptRow(id: $0.id, title: $0.title, image: $1?.pngData()) }).write()
-      }
-    }
+    keepSoon()
+  }
+
+  private func keepSoon() {
+    keeping?.cancel()
+    let item = DispatchWorkItem { [weak self] in self?.keepList() }
+    keeping = item
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: item)
+  }
+
+  /// Keeps the list for the next car as it shows now, without what only holds now (a call on another
+  /// device), and with each bot whole, for the call's screen when one is tapped there. The same key as
+  /// in `fill`, so the app's list, when it says the same next time, is not filled in again.
+  private func keepList() {
+    let shown = wanted.rows.prefix(Int(CPListTemplate.maximumItemCount))
+    guard answered, !shown.isEmpty else { return }
+    let key = (shown.map { [$0.id, $0.title, "", $0.picture, $0.emoji, pictures[$0.picture] == nil ? "" : "drawn"].joined(separator: "\u{1}") } + ["", "", ""]).joined(separator: "\u{2}")
+    let mark = KeptList.mark(key: key, whole: shown.map { pictures[$0.whole] != nil })
+    if mark == keptMark { return }
+    keptKey = key
+    keptMark = mark
+    let size = CPListItem.maximumImageSize
+    let side = min(size.width, size.height)
+    KeptList.keep(key: key, rows: shown.map { row in
+      (row.id, row.title, picture(row.picture, emoji: row.emoji, side: side), pictures[row.whole] == nil ? nil : picture(row.whole, emoji: row.emoji, side: Car.callSide))
+    })
   }
 
   /// A picture the app handed over with the emoji on its sign, or the emoji drawn as one, at the size the car wants.
@@ -275,7 +381,7 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
 
   private func settle() {
     guard let interface, rooted, !settling else { return }
-    let want: Over = wanted.alert.map { .alert($0.id) } ?? wanted.call.map { .call($0.id) } ?? .nothing
+    let want: Over = wanted.alert.map { .alert($0.id) } ?? calling.map { .call($0.id) } ?? .nothing
     if want != refused { refused = nil }
     if over == want {
       if case .call = over { showState() }
@@ -308,7 +414,14 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
         self.refused = want
         // A call may only go on while its screen shows, and without it there is no way to end it from
         // the car: the app is told, and ends the call if it was made from here.
-        if case .call(let id) = want { self.tell?("onAction", ["id": "noScreen", "of": id]) }
+        if case .call(let id) = want {
+          if self.ringing?.id == id {
+            self.drop()
+            self.tapped = nil
+          }
+          self.tell?("onAction", ["id": "noScreen", "of": id])
+          self.sound()
+        }
       }
       self.settle()
     }
@@ -318,7 +431,7 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
   /// short while and drops the rest without saying so (a call goes through three as it begins), so a
   /// moment later it is looked at again, and asked again if it still shows another: a few times, not for ever.
   private func showState(again: Bool = false) {
-    guard case .call = over, let call = wanted.call, let voice, voice.activeStateIdentifier != call.state else {
+    guard case .call = over, let call = calling, let voice, voice.activeStateIdentifier != call.state else {
       asked = 0
       return
     }
@@ -346,37 +459,43 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
         CPAlertAction(title: alert.button, style: .default) { [weak self] _ in self?.tell?("onAction", ["id": "dismiss", "of": id]) }
       ])
     case .call:
-      guard let call = wanted.call else { return nil }
-      let template = voiceTemplate(call)
+      let template: CPVoiceControlTemplate
+      if let call = wanted.call {
+        template = voiceTemplate(call.id, name: call.name, state: call.state, image: picture(call.picture, emoji: call.emoji, side: Car.callSide))
+      } else if let ringing {
+        template = voiceTemplate(ringing.id, name: ringing.name, state: "calling", image: ringing.image)
+      } else {
+        return nil
+      }
       voice = template
       return template
     }
   }
 
   /// The call's screen: the bot, and in a few words how the call stands. What is said is not shown: it is heard.
-  private func voiceTemplate(_ call: CarCall) -> CPVoiceControlTemplate {
-    let image = picture(call.picture, emoji: call.emoji, side: 150)
+  private func voiceTemplate(_ id: String, name: String, state now: String, image: UIImage?) -> CPVoiceControlTemplate {
     func state(_ id: String, _ titles: [String], buttons: [CPButton]) -> CPVoiceControlState {
       let state = CPVoiceControlState(identifier: id, titleVariants: titles, image: image, repeats: false)
       if #available(iOS 26.4, *) { state.actionButtons = buttons }
       return state
     }
     func button(_ symbol: String, _ title: String, _ action: String) -> CPButton {
-      let button = CPButton(image: UIImage(systemName: symbol) ?? UIImage()) { [weak self] _ in self?.tell?("onAction", ["id": action, "of": call.id]) }
+      let button = CPButton(image: UIImage(systemName: symbol) ?? UIImage()) { [weak self] _ in
+        if action == "hangUp" { self?.end(id) } else { self?.tell?("onAction", ["id": action, "of": id]) }
+      }
       button.title = title
       return button
     }
     let end = { button("phone.down.fill", "End", "hangUp") }
     let mute = { button("mic.slash.fill", "Mute", "mute") }
     let states = [
-      state("calling", ["Calling \(call.name)…", "Calling…"], buttons: [end()]),
-      state("listening", ["\(call.name) is listening", "Listening"], buttons: [mute(), end()]),
-      state("working", ["\(call.name) is working on it…", "Working on it…"], buttons: [mute(), end()]),
-      state("muted", ["\(call.name) cannot hear you", "Muted"], buttons: [button("mic.fill", "Unmute", "unmute"), end()]),
+      state("calling", ["Calling \(name)…", "Calling…"], buttons: [end()]),
+      state("listening", ["\(name) is listening", "Listening"], buttons: [mute(), end()]),
+      state("working", ["\(name) is working on it…", "Working on it…"], buttons: [mute(), end()]),
+      state("muted", ["\(name) cannot hear you", "Muted"], buttons: [button("mic.fill", "Unmute", "unmute"), end()]),
     ]
     // The screen starts on the first of its states, so the one the call is in goes first.
-    let template = CPVoiceControlTemplate(voiceControlStates: states.filter { $0.identifier == call.state } + states.filter { $0.identifier != call.state })
-    return template
+    return CPVoiceControlTemplate(voiceControlStates: states.filter { $0.identifier == now } + states.filter { $0.identifier != now })
   }
 
   // ---- CPInterfaceControllerDelegate
@@ -391,7 +510,7 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
       guard let self, self.inFront, !self.settling, aTemplate === self.voice, case .call(let id) = self.over else { return }
       self.over = .nothing
       self.voice = nil
-      self.tell?("onAction", ["id": "hangUp", "of": id])
+      self.end(id)
     }
   }
 }

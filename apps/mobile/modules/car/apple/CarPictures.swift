@@ -49,6 +49,8 @@ struct KeptRow: Codable {
   var title: String
   /** PNG, drawn three times over. */
   var image: Data?
+  /** The whole bot, as the call's screen shows it when the row is tapped: a PNG too. Not in a list kept before a tap rang. */
+  var whole: Data?
 }
 
 /**
@@ -73,9 +75,18 @@ struct KeptList: Codable {
   /** Writing waits its turn here, away from the car's screen. */
   private static let writing = DispatchQueue(label: "ai.openkumi.car.kept", qos: .utility)
 
-  func write(to file: URL = file) {
-    Self.writing.async {
-      guard let data = try? JSONEncoder().encode(self) else { return }
+  /** What a list holds beyond its key: which rows have their whole bot. A list is kept anew when this differs. */
+  static func mark(key: String, whole: [Bool]) -> String {
+    key + "\u{3}" + whole.map { $0 ? "whole" : "" }.joined(separator: "\u{1}")
+  }
+
+  var mark: String { Self.mark(key: key, whole: rows.map { $0.whole != nil }) }
+
+  /** Keeps the rows as drawn. Their pictures are made into files where writing waits its turn, too. */
+  static func keep(key: String, rows: [(id: String, title: String, image: UIImage?, whole: UIImage?)], to file: URL = file) {
+    writing.async {
+      let list = KeptList(key: key, rows: rows.map { KeptRow(id: $0.id, title: $0.title, image: $0.image?.pngData(), whole: $0.whole?.pngData()) })
+      guard let data = try? JSONEncoder().encode(list) else { return }
       try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
       try? data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }

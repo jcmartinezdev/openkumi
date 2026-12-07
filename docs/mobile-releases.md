@@ -143,7 +143,12 @@ car's microphone and loudspeakers. It is in every build since 0.0.9 (Apple allow
   (`apps/mobile/src/session.ts`). Starting the app and reaching the computer take a few seconds,
   so the car first shows the list it showed last time, kept by the Swift side
   (`CarPictures.swift`); a bot tapped there is called once the app has started, and the call goes
-  through once the computer answers. The bots' pictures are drawn by the app with Skia
+  through once the computer answers. A tap is answered by the Swift side alone, at once: the call's
+  screen comes up saying "Calling…", and it rings (`CarRing.swift`, a sound made in code) until the
+  bot is on the line. The app hears of the tap at the same time (`pick` in `apps/mobile/src/car.ts`)
+  and answers it by its number once it has made the call or found that it cannot; from then on the
+  car shows what it is handed again. The ring opens the car's sound the way the call does a moment
+  later, and lets go of it when no call comes of the tap. The bots' pictures are drawn by the app with Skia
   (`mascotPicture` in `packages/client/src/mascot.ts`) and the emoji is put on their sign in Swift,
   since Skia's SVG draws none.
 - **Trying it.** Xcode 27 shows no CarPlay for a simulated iPhone. A real one can be tried on a
@@ -153,7 +158,9 @@ car's microphone and loudspeakers. It is in every build since 0.0.9 (Apple allow
 Still to do on a real car's screen: look at the list and the call's screen (its two buttons, Mute
 and End, need iOS 26.4), hear a call through the car, check that music or radio comes back when
 the call ends, that the call goes on while a map is looked at, and that the app opens in the car
-with the phone locked.
+with the phone locked. And of the ringing: that the call's screen comes at the tap, that the ring
+is heard through the car and stops when the bot is on the line, and that the radio comes back when
+a tap comes to no call (End while it rings, or the microphone not allowed yet).
 
 ## Versions
 
