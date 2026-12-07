@@ -272,9 +272,13 @@ async function changedPost(tool: ServiceTool, help: DraftHelp, args: Record<stri
           ? 'Move this post back to drafts?'
           : unscheduled
             ? 'Change when this post goes out?'
-            : live
-              ? 'Change this scheduled post?'
-              : 'Change this draft?'
+            : status === 'published'
+              ? 'Change this published post?'
+              : publishing
+                ? 'Change this post?'
+                : live
+                  ? 'Change this scheduled post?'
+                  : 'Change this draft?'
   return {
     actions: [...actions],
     what:
