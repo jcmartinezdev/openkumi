@@ -20,8 +20,8 @@ turn of its own before the next goes in. A bot that is idle takes a message up a
   change its course without stopping it. A model OpenKumi asks itself (a local model, an API) gets
   it before its next step. Codex and Claude Code take it into the turn that is running: Codex as
   soon as it is sent (`turn/steer`), Claude Code after the tool call under way (a message marked
-  to be read next), or once it has finished writing when no tool is in use. Grok cannot be told as
-  it works, so its turn is cut short once the tool call under way has been answered, and it reads
+  to be read next), or once it has finished writing when no tool is in use. Grok and Antigravity
+  cannot be told as they work, so the turn is cut short once the tool call under way has been answered, and it reads
   the message next, in the same conversation of its own; so does Codex in the moments it will not
   take one. Nothing a tool is doing is cut off half way; `wait_subagents`, which only waits, gives
   way at once.

@@ -1999,8 +1999,10 @@ test('engines: Claude Code, Codex, Grok and Antigravity are shown as connected a
       assert.equal(fs.realpathSync(started.cwd), fs.realpathSync(path.join(dataOf(home), 'bots', runner.id, 'private', 'grok', 'run-1')))
       assert.deepEqual(fs.readdirSync(path.join(started.cwd, '.grok')), [])
     } else if (engine === 'antigravity') {
-      // It runs as its Agent Client Protocol server, in a folder of the bot's own out of its reach, and never opens a browser.
-      assert.deepEqual([started.args, started.browser, started.method, started.servers], [['acp'], process.platform === 'win32' ? null : 'true', 'session/resume', [['http', 'openkumi']]])
+      // It runs as its Agent Client Protocol server, a process for each conversation (which a server of tools given with it needs), in a folder of the bot's own out of its reach.
+      assert.deepEqual([started.args, started.method, started.servers], [['acp', '--process-per-session'], 'session/resume', [['http', 'openkumi']]])
+      // The owner's settings start it in a mode of its own; it is set to the one that asks before its own tools run.
+      assert.equal(started.chosen.mode, 'default')
       assert.equal(fs.realpathSync(started.cwd), fs.realpathSync(path.join(dataOf(home), 'bots', runner.id, 'private', 'antigravity')))
       assert.deepEqual(started.client, { fs: { readTextFile: true, writeTextFile: true }, terminal: false })
       // Its own tools ask before they run, and are refused, as are files it would read or write through OpenKumi; its web search goes ahead when the bot has it.
@@ -2009,7 +2011,10 @@ test('engines: Claude Code, Codex, Grok and Antigravity are shown as connected a
       assert.equal(JSON.parse(await reply('!native')).search, 'reject')
       // The model chosen for the bot is the one it runs, at the reasoning level chosen, where the model takes it.
       await api('PATCH', `/api/bots/${runner.id}`, { model: 'gemini-test-flash', effort: 'low' })
-      assert.deepEqual(JSON.parse(await reply('!args')).chosen, { model: 'gemini-test-flash', thinking: 'low' })
+      assert.deepEqual(JSON.parse(await reply('!args')).chosen, { model: 'gemini-test-flash', thinking: 'low', mode: 'default' })
+      // The conversation keeps the model it was set to: back on "Default", it is set back to the usual one.
+      await api('PATCH', `/api/bots/${runner.id}`, { model: '' })
+      assert.equal(JSON.parse(await reply('!args')).chosen.model, 'gemini-test-pro')
     } else {
       assert.equal(started.config.sandbox_mode, 'read-only')
       assert.equal(started.config['skills.include_instructions'], false)
@@ -2058,11 +2063,12 @@ test('engines: a message sent now is given to an engine as it works, or cuts its
   assert.match(late.at(-1), /^Echo \(turn \d\): (!tool wait_subagents \{\} \[told as it worked: just in time\]|just in time)$|^Tool result: [\s\S]*\[told as it worked: just in time\]$/)
   assert.equal(late.filter((text) => text === 'just in time').length, 1)
 
-  // So does Antigravity: what is sent now goes to it as one more prompt, which it takes into the turn that runs.
-  const google = await api('POST', '/api/bots', { name: 'Steered on Google', provider: 'antigravity' })
-  const asked = await fresh(google.id)
-  assert.deepEqual(spoken(await sendNow(asked, '!slow first', 'and this')), ['!slow first', 'and this', 'Echo (turn 1): !slow first [told as it worked: and this]'])
-  assert.equal(lastText(await say(asked, 'again')), 'Echo (turn 2): again', 'it is not told the message a second time')
+  // Antigravity is not told as it works (nothing says when it took a message): its turn is cut short,
+  // and it reads the message next, in the same conversation of its own.
+  const google = await api('POST', '/api/bots', { name: 'Cut short on Google', provider: 'antigravity' })
+  const onGoogle = spoken(await sendNow(await fresh(google.id), '!slow first', 'and this'))
+  assert.deepEqual(onGoogle.slice(0, 2), ['!slow first', 'and this'])
+  assert.match(onGoogle[2], CUT)
 
   // Grok cannot be told as it works: its turn is cut short the same way.
   const grok = await api('POST', '/api/bots', { name: 'Cut short', provider: 'grok' })

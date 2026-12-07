@@ -5,7 +5,8 @@
 // model-and-tools loop itself, and reaches the bot's tools over MCP. Its own tools cannot be
 // switched off from outside, so each of them is refused when it asks to run: only OpenKumi's tools
 // (and its web search, when the bot has that) go ahead, and the files it would read or write
-// through OpenKumi are refused too.
+// through OpenKumi are refused too. What the owner's own Antigravity settings let run without
+// asking is not stopped by this (docs: security/limits).
 import fs from 'node:fs'
 import path from 'node:path'
 import type { ModelInfo, ProviderInfo } from '@openkumi/shared'
@@ -19,10 +20,10 @@ const bin = () => findBinary('agy', 'OPENKUMI_AGY_BIN', settings().agyPath)
 const base = { id: 'antigravity', name: 'Antigravity', kind: 'cli' as const }
 let info: ProviderInfo = { ...base, connected: false, detail: 'Checking…' }
 let models: ModelInfo[] = [{ id: 'default', name: 'Default' }]
+/** The model it runs unless told otherwise, as `agy models` marks it: what a bot on "Default" is set back to. */
+let usual = ''
 
 const SIGN_IN = 'Run “agy” in a terminal on this computer and sign in with Google.'
-/** What agy writes, in place of a message of its protocol, when it would need someone to sign in. */
-const SIGN_IN_LINK = 'Open the following link to authenticate'
 /** The name OpenKumi's tools go by in a turn: agy calls one "mcp_openkumi_<tool>". */
 const SERVER = 'openkumi'
 
@@ -44,16 +45,16 @@ async function refresh() {
       : { ...base, connected: false, detail: 'Not answering', hint: lastError({ code, stderr }, `“agy models” stopped with exit code ${code}.`), path: program, version }
     return
   }
-  models = listedModels(stdout)
+  ;({ models, usual } = listedModels(stdout))
   info = { ...base, connected: true, detail: 'Signed in with Google', path: program, version }
 }
 
 /**
  * The models "agy models" lists, one a line: the id it is chosen by first ("gemini-4-neon"), then
  * what it is called. The one it uses unless told otherwise, marked "(default)", "(current)" or with
- * a star, leads the list as the default.
+ * a star, leads the list as the default; `usual` is its id.
  */
-export function listedModels(text: string): ModelInfo[] {
+export function listedModels(text: string): { models: ModelInfo[]; usual: string } {
   const found: ModelInfo[] = []
   let usual: ModelInfo | undefined
   for (const raw of text.split('\n')) {
@@ -67,7 +68,7 @@ export function listedModels(text: string): ModelInfo[] {
     found.push(model)
     if (marked && !usual) usual = model
   }
-  return [usual ? { ...usual, id: 'default' } : { id: 'default', name: 'Default' }, ...found.filter((model) => model !== usual)]
+  return { models: [usual ? { ...usual, id: 'default' } : { id: 'default', name: 'Default' }, ...found.filter((model) => model !== usual)], usual: usual?.id ?? '' }
 }
 
 /** One of OpenKumi's own tools, as agy asks whether it may run it. */
@@ -123,8 +124,6 @@ const GONE = 'Antigravity stopped.'
 /** How long agy is given to wind a turn down when it is asked to stop, before its program is ended. */
 const WIND_DOWN = 1500
 
-/** How long agy is given to take up its Google sign-in. */
-const SIGNING_IN = 30_000
 
 /** A setting of a conversation agy says can be changed: the model, how hard it thinks. */
 interface Choice {
@@ -138,7 +137,8 @@ const valuesOf = (choice: Choice) => (choice.options ?? []).flatMap((entry) => (
 /**
  * One turn, through agy's Agent Client Protocol server: JSON-RPC over its input and output, a
  * message a line. It is started for each turn and ended with it; the conversation is agy's own,
- * opened again by its id on the next turn, and takes one more message while a turn is running.
+ * opened again by its id on the next turn. It is not handed a message as it works: nothing says
+ * when agy took one, so a message sent now cuts its turn short and is read next (agent.ts).
  */
 async function* turn(req: TurnRequest): AsyncGenerator<ModelEvent> {
   const program = bin()
@@ -154,9 +154,8 @@ async function* turn(req: TurnRequest): AsyncGenerator<ModelEvent> {
   let pipe: Pipe | undefined
   let running = () => {}
   const started = new Promise<void>((resolve) => (running = resolve))
-  // It never opens a browser for a bot: were it signed out, it is told to say so instead.
-  const env = cleanEnv(process.platform === 'win32' ? {} : { BROWSER: 'true' })
-  const output = lines(program, ['acp'], { cwd: folder, env, input: '', signal: end.signal, open: (opened) => ((pipe = opened), running()) }, exit)
+  // A server of tools given with the conversation needs a process of its own for each conversation.
+  const output = lines(program, ['acp', '--process-per-session'], { cwd: folder, env: cleanEnv(), input: '', signal: end.signal, open: (opened) => ((pipe = opened), running()) }, exit)
   const write = (message: Record<string, unknown>) => !!pipe?.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n')
 
   const asked = new Map<number, { resolve: (result: any) => void; reject: (error: Error) => void }>()
@@ -173,8 +172,6 @@ async function* turn(req: TurnRequest): AsyncGenerator<ModelEvent> {
   let finished = false
   let failure: Error | undefined
   let winding: NodeJS.Timeout | undefined
-  /** Prompts sent in this turn that agy has not finished with: the turn is over when none is left. */
-  let open = 0
   /** What it has written since the last tool call, and its thoughts: each goes in the thread as one item. */
   let text = ''
   let thought = ''
@@ -190,8 +187,7 @@ async function* turn(req: TurnRequest): AsyncGenerator<ModelEvent> {
   else req.signal.addEventListener('abort', stop, { once: true })
 
   const blocks = (input: string, files: Shown[]) => [{ type: 'text', text: input }, ...files.map((file) => ({ type: 'image', data: base64(file), mimeType: file.type }))]
-  const send = (input: string, files: Shown[]) => {
-    open++
+  const send = (input: string, files: Shown[]) =>
     void ask('session/prompt', { sessionId: session, prompt: blocks(input, files) }).then(
       (result) => {
         const used = usedBy(result)
@@ -200,15 +196,12 @@ async function* turn(req: TurnRequest): AsyncGenerator<ModelEvent> {
       },
       (e: Error) => (failure ??= e),
     ).finally(() => {
-      if (--open > 0 || finished) return
       finished = true
-      if (req.steering) req.steering.deliver = undefined
       // With its input closed the program ends by itself.
       pipe?.end()
       clearTimeout(winding)
       winding = setTimeout(() => end.abort(), WIND_DOWN)
     })
-  }
 
   // The bot's tools, at the address that works for this turn alone, and its instructions, added to
   // agy's own: they go with the conversation every time it is opened, as both may have changed.
@@ -223,13 +216,12 @@ async function* turn(req: TurnRequest): AsyncGenerator<ModelEvent> {
       clientInfo: { name: 'openkumi', title: 'OpenKumi', version: VERSION },
     })
     if (hello?.agentCapabilities?._meta?.antigravity?.systemPrompt?.append !== true) throw new Error('This version of Antigravity cannot be given a bot’s instructions. Update it with “agy update”.')
-    // Google sign-in is the one it is told to use, whatever else is set up for it. Signed out, it
-    // would wait for someone to sign in: a bot's turn does not.
-    await Promise.race([
-      ask('authenticate', { methodId: 'oauth-personal' }),
-      new Promise((_, reject) => setTimeout(() => reject(new Error(`Antigravity did not sign in. ${SIGN_IN}`)), SIGNING_IN).unref()),
-    ])
-    const opened = req.session ? await ask('session/resume', { sessionId: req.session, cwd: folder, mcpServers, _meta }) : await ask('session/new', { cwd: folder, mcpServers, _meta })
+    // It goes on the sign-in the terminal's agy keeps. With none it says so, and so does the turn: it never opens a browser.
+    const opening = (method: string, params: Record<string, unknown>) =>
+      ask(method, params).catch((e: Error) => {
+        throw /authentication required/i.test(e.message) ? new Error(`Antigravity is not signed in. ${SIGN_IN}`) : e
+      })
+    const opened = req.session ? await opening('session/resume', { sessionId: req.session, cwd: folder, mcpServers, _meta }) : await opening('session/new', { cwd: folder, mcpServers, _meta })
     session = req.session ?? String(opened?.sessionId ?? '')
     if (!session) throw new Error('Antigravity did not open a conversation.')
     let choices: Choice[] = Array.isArray(opened?.configOptions) ? opened.configOptions : []
@@ -237,18 +229,18 @@ async function* turn(req: TurnRequest): AsyncGenerator<ModelEvent> {
       const said = await ask('session/set_config_option', { sessionId: session, configId: choice.id, value })
       if (Array.isArray(said?.configOptions)) choices = said.configOptions
     }
+    // A conversation keeps the model it was last set to: one on "Default" is set back to the usual one.
     const modelChoice = choices.find((c) => c.id === 'model' || c.category === 'model')
-    if (req.model && req.model !== 'default') {
-      if (modelChoice) await set(modelChoice, req.model)
-      else await ask('session/set_model', { sessionId: session, modelId: req.model })
-      model = req.model
-    } else model = modelChoice?.currentValue ?? ''
+    const chosen = req.model && req.model !== 'default' ? req.model : modelChoice && valuesOf(modelChoice).includes(usual) ? usual : ''
+    if (modelChoice && chosen && modelChoice.currentValue !== chosen) await set(modelChoice, chosen)
+    model = chosen || modelChoice?.currentValue || ''
     // How hard it thinks is a setting of the model it runs: one it does not take is left as it is.
     const thinking = choices.find((c) => c.category === 'thought_level')
     if (req.effort && thinking && valuesOf(thinking).includes(req.effort) && thinking.currentValue !== req.effort) await set(thinking, req.effort)
+    // In its own "default" mode it asks before each tool of its own runs; the owner's settings may start it in another.
+    const modes = opened?.modes
+    if (modes?.currentModeId && modes.currentModeId !== 'default' && modes.availableModes?.some((m: { id?: string }) => m.id === 'default')) await ask('session/set_mode', { sessionId: session, modeId: 'default' })
     send(req.input, req.files)
-    // From here on agy takes one more message into the turn: one that runs carries on with it.
-    if (req.steering && !req.signal.aborted) req.steering.deliver = (input, files) => Promise.resolve(!finished && (send(input, files), true))
   })().catch((e: Error) => {
     failure ??= e
     end.abort()
@@ -264,11 +256,6 @@ async function* turn(req: TurnRequest): AsyncGenerator<ModelEvent> {
   let announced = false
   try {
     for await (const line of output) {
-      if (line.startsWith(SIGN_IN_LINK)) {
-        failure = new Error(`Antigravity is not signed in. ${SIGN_IN}`)
-        end.abort()
-        continue
-      }
       let message: any
       try {
         message = JSON.parse(line)
@@ -313,7 +300,6 @@ async function* turn(req: TurnRequest): AsyncGenerator<ModelEvent> {
   } finally {
     clearTimeout(winding)
     req.signal.removeEventListener('abort', stop)
-    if (req.steering) req.steering.deliver = undefined
     const unanswered = [...asked.values()]
     asked.clear()
     for (const waiting of unanswered) waiting.reject(new Error(GONE))

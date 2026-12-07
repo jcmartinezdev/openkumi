@@ -3543,6 +3543,8 @@ test('the model picker offers every provider that is on and its models, and pick
   const rows = () => win.locator('.model-row .model-name').allInnerTexts()
 
   // Every provider the environment found is down the side; one that was not found is not on, and not offered.
+  // Until the programs have been looked for, none of them is found yet.
+  await until(async () => (await ask(LOCAL_PORT, 'local-home', 'GET', '/api/state')).providers.filter((p) => p.enabled).length === 5, 20_000)
   await open()
   const tabs = await win.locator('.model-rail [role=tab]').evaluateAll((all) => all.map((tab) => tab.getAttribute('aria-label')))
   assert.deepEqual(tabs, ['Favorites', 'Codex', 'Claude Code', 'Grok', 'Antigravity', 'Mock (offline testing)'])

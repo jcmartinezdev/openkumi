@@ -29,8 +29,8 @@ interface Own {
 /** `opened` opens the picker each time it goes up (the window's search asks for it). */
 export function ModelPicker({ bot: stored, own, opened = 0 }: { bot: Bot; own?: Own; opened?: number }) {
   // Only providers that are on are offered: found, and not switched off in Settings. The one the bot
-  // is on stays, so that it says what is the matter with it.
-  const providers = useStore((s) => s.providers).filter((p) => p.enabled !== false || p.id === stored.provider || p.id === own?.value?.provider)
+  // is on stays when it was not found, so that it says what is the matter with it.
+  const providers = useStore((s) => s.providers).filter((p) => p.enabled !== false || (!p.connected && (p.id === stored.provider || p.id === own?.value?.provider)))
   const favorites = usePrefs().favoriteModels
   const [open, setOpen] = useState(false)
   // Only when it goes up: a picker that comes back (after dictation, say) does not open by itself.

@@ -3,9 +3,11 @@
 // Client Protocol server (`agy acp`), speaking JSON-RPC over input and output as the real one does,
 // with scripted replies. "!tool <name> <json>" asks to run one of the tools it was given and calls
 // it at their address, "!native" asks to run tools of its own and reads and writes a file through
-// the client, "!system" and "!args" report what it was started and given, "!slow" takes a while and
-// can be told more as it works (a second prompt), anything else is echoed with the turn number and
-// the kinds of the pictures it was shown. OPENKUMI_FAKE_AGY_SIGNED_OUT has it signed out.
+// the client, "!system" and "!args" report what it was started and given, "!slow" takes a while,
+// anything else is echoed with the turn number and the kinds of the pictures it was shown.
+// OPENKUMI_FAKE_AGY_SIGNED_OUT has it signed out. As the real
+// one does, it keeps a conversation's model, thinking level and mode, starts in the mode the owner's
+// settings give it ("auto" here), and takes a client's HTTP server of tools only with --process-per-session.
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -39,12 +41,14 @@ let hello = {}
 /** The conversation that is open, what it was opened with, and how it is set. */
 let session = null
 let opened = {}
-const chosen = { model: 'gemini-test-pro', thinking: 'high' }
+let chosen = { model: 'gemini-test-pro', thinking: 'high', mode: 'auto' }
+const keep = () => fs.writeFileSync(file(session), JSON.stringify({ ...JSON.parse(fs.readFileSync(file(session), 'utf8')), chosen }))
+const modes = () => ({ currentModeId: chosen.mode, availableModes: [{ id: 'default', name: 'Default' }, { id: 'auto', name: 'Auto' }] })
 const options = () => [
   { id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: chosen.model, options: MODELS.map((value) => ({ value, name: value })) },
   { id: 'thinking', name: 'Thinking', category: 'thought_level', type: 'select', currentValue: chosen.thinking, options: ['low', 'high'].map((value) => ({ value, name: value })) },
 ]
-/** The prompts that are running, and what they were told since they began. */
+/** The prompt that is running. */
 let running = null
 
 /** What the client was asked and has not answered yet. */
@@ -82,12 +86,7 @@ async function permitted(title, rawInput) {
 async function prompt(id, params) {
   const told = params.prompt.filter((block) => block.type === 'text').map((block) => block.text).join('\n')
   const shown = params.prompt.filter((block) => block.type === 'image').map((block) => block.mimeType)
-  // A prompt that comes while one runs is taken into it, as agy's own does.
-  if (running) {
-    running.told.push(told)
-    return print({ id, result: { stopReason: 'end_turn' } })
-  }
-  const turn = { id, told: [], cancelled: false }
+  const turn = { id, cancelled: false }
   running = turn
   const count = JSON.parse(fs.readFileSync(file(session), 'utf8')).turn + 1
   fs.writeFileSync(file(session), JSON.stringify({ ...JSON.parse(fs.readFileSync(file(session), 'utf8')), turn: count }))
@@ -117,11 +116,11 @@ async function prompt(id, params) {
   } else if (told === '!system') {
     reply = opened._meta?.antigravity?.systemPrompt?.append ?? ''
   } else if (told === '!args') {
-    reply = JSON.stringify({ args, cwd: process.cwd(), browser: process.env.BROWSER ?? null, client: hello.clientCapabilities, servers: opened.mcpServers.map((s) => [s.type, s.name]), method: opened.method, chosen })
+    reply = JSON.stringify({ args, cwd: process.cwd(), client: hello.clientCapabilities, servers: opened.mcpServers.map((s) => [s.type, s.name]), method: opened.method, chosen })
   } else {
-    // At work for a while, unless it is told something more, which it then answers too.
-    if (told.startsWith('!slow')) for (let waited = 0; waited < 8000 && !turn.cancelled && !turn.told.length; waited += 50) await sleep(50)
-    reply = `Echo (turn ${count}): ${told}${shown.length ? ` [shown: ${shown.join(', ')}]` : ''}${turn.told.length ? ` [told as it worked: ${turn.told.join(' / ')}]` : ''}`
+    // At work for a while, unless it is stopped.
+    if (told.startsWith('!slow')) for (let waited = 0; waited < 8000 && !turn.cancelled; waited += 50) await sleep(50)
+    reply = `Echo (turn ${count}): ${told}${shown.length ? ` [shown: ${shown.join(', ')}]` : ''}`
   }
   running = null
   if (turn.cancelled) return print({ id, result: { stopReason: 'cancelled' } })
@@ -140,27 +139,36 @@ for await (const line of readline.createInterface({ input: process.stdin })) {
     hello = params
     print({ id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true, promptCapabilities: { image: true }, sessionCapabilities: { resume: {} }, _meta: { antigravity: { systemPrompt: { append: true } } } }, agentInfo: { name: 'Antigravity ACP Server', version: '1.9.0' }, authMethods: [{ id: 'oauth-personal', name: 'Log in with Google' }] } })
   } else if (method === 'authenticate') {
-    // Signed out, it says where to sign in, and waits.
-    if (signedOut) process.stdout.write('Open the following link to authenticate the ACP server: https://accounts.google.com/o/oauth2/auth?state=x\n')
-    else print({ id, result: {} })
+    // A Google sign-in opens a browser: a client that reuses the terminal's sign-in never asks for one.
+    print({ id, error: { code: -32603, message: 'A browser was opened for a Google sign-in' } })
+  } else if ((method === 'session/new' || method === 'session/resume') && signedOut) {
+    print({ id, error: { code: -32000, message: 'Authentication required' } })
+  } else if ((method === 'session/new' || method === 'session/resume') && params.mcpServers?.some((server) => server.type === 'http') && !args.includes('--process-per-session')) {
+    print({ id, error: { code: -32602, message: 'HTTP MCP servers from the client need --process-per-session' } })
   } else if (method === 'session/new') {
     session = crypto.randomUUID()
     opened = { ...params, method }
-    fs.writeFileSync(file(session), JSON.stringify({ turn: 0 }))
-    print({ id, result: { sessionId: session, configOptions: options() } })
+    fs.writeFileSync(file(session), JSON.stringify({ turn: 0, chosen }))
+    print({ id, result: { sessionId: session, configOptions: options(), modes: modes() } })
   } else if (method === 'session/resume') {
     if (!fs.existsSync(file(params.sessionId))) print({ id, error: { code: -32000, message: 'Session not found' } })
     else {
       session = params.sessionId
       opened = { ...params, method }
-      print({ id, result: { configOptions: options() } })
+      chosen = JSON.parse(fs.readFileSync(file(session), 'utf8')).chosen
+      print({ id, result: { configOptions: options(), modes: modes() } })
     }
   } else if (method === 'session/set_config_option') {
     if (params.configId === 'model' && !MODELS.includes(params.value)) print({ id, error: { code: -32602, message: `Unknown model ${params.value}` } })
     else {
       chosen[params.configId] = params.value
+      keep()
       print({ id, result: { configOptions: options() } })
     }
+  } else if (method === 'session/set_mode') {
+    chosen.mode = params.modeId
+    keep()
+    print({ id, result: {} })
   } else if (method === 'session/prompt') void prompt(id, params)
   else if (method === 'session/cancel') {
     if (running) running.cancelled = true

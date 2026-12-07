@@ -33,7 +33,7 @@ it over MCP at an address that exists only for that turn.
   OpenKumi keeps a folder for that inside each bot (`private/grok/`), and Grok's own list of
   trusted folders (`~/.grok/trusted_folders.toml`) gains an entry per bot.
 - **Antigravity** runs as its Agent Client Protocol server (`agy acp`), the way Google lets other
-  apps use it, which takes one more message into a turn that is running. The bot's tools are given
+  apps use it, with a process of its own for each conversation. The bot's tools are given
   to it with the conversation, and the bot's instructions are added to Antigravity's own: it has no
   way to replace them. It runs in a folder of the bot's own (`private/antigravity/`).
 
@@ -43,15 +43,16 @@ recent part of the conversation as a transcript.
 
 ## What is switched off
 
-The engines are started with their own tools for running commands and touching files switched off,
-and without your personal setup in them, so a bot on an engine can do exactly what it can do on
-OpenKumi's own loop:
+Claude Code, Codex and Grok are started with their own tools for running commands and touching
+files switched off, and without your personal setup in them, so a bot on them can do exactly what it
+can do on OpenKumi's own loop. Antigravity's cannot be switched off from outside, so they are
+refused instead, when they ask to run:
 
 | | Switched off |
 | --- | --- |
 | Claude Code | every built-in tool but web search (when the bot has it); your settings, instruction files, skills, slash commands and MCP servers. Only OpenKumi's tools are allowed, and permission prompts are off. |
 | Codex | the shell, file editing, image tools, its own agents, plugins, apps, browser and computer use, hooks and skills; its memories, which it would otherwise keep once for your account and carry from one bot to another, other people's bots among them; the MCP servers in your Codex config, by name; what you have Codex run when a turn ends. Its sandbox is read-only and it never asks for approval. |
-| Antigravity | nothing can be switched off from outside, so each of its own tools (commands, files, its browser, its subagents) is refused when it asks to run, as are the MCP servers you set up for it; only OpenKumi's tools, and its web search when the bot has it, go ahead. Files it would read or write through OpenKumi are refused too. Your own Antigravity instructions (`~/.gemini/GEMINI.md`) and skills are still read. |
+| Antigravity | nothing can be switched off from outside, so it is put in the mode where it asks first (where it offers one), and each of its own tools (commands, files, its browser, its subagents) is refused when it asks to run, as are the MCP servers you set up for it; only OpenKumi's tools, and its web search when the bot has it, go ahead. What your own Antigravity settings let run without asking (commands and file changes among them) is not stopped: see [Known limits](/security/limits/). Files it would read or write through OpenKumi are refused too. Your own Antigravity instructions (`~/.gemini/GEMINI.md`) and skills are still read. |
 | Grok | every built-in tool but web search; its subagents, plan mode, memory and workflows. Its sandbox is read-only. Its skill list is not switched off, but with its tools off a skill there has nothing to act with. |
 
 - You sign in to each program yourself (`claude`, `codex login`, `grok login`, `agy`); OpenKumi never sees

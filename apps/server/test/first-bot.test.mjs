@@ -194,7 +194,7 @@ test('with only Antigravity signed in, Kumi runs on the Google plan and answers'
     await server.stop()
   }))
 
-test('Antigravity installed but signed out is off, and a bot on it is told to sign in rather than a browser opened', () =>
+test('Antigravity installed but signed out is off, and a bot on it is told to sign in, with no browser opened for it', () =>
   withHome(async (home) => {
     const server = await start(home, { claude: true, agy: 'signed out' })
     const state = await server.looked()
