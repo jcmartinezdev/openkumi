@@ -92,7 +92,7 @@ export const SOURCE_COMMANDS = [`git clone ${GITHUB_URL}.git`, 'cd openkumi', 'n
 export const SOURCE_NOTES = [
   'It needs Node.js 22.18 or later, and Xcode’s command line tools on a Mac.',
   'It keeps its data in `~/.openkumi-dev` and listens on port 4417, apart from an OpenKumi installed on the same computer.',
-  'It sends no usage reports, and does not ask to.',
+  'It sends no usage reports and does not ask to, unless `OPENKUMI_TELEMETRY_URL` names a place of your own to send them to.',
   'Signing in with a Google Account, for Gmail, Google Calendar and the other Google superpowers, needs a Google client of your own: the released app’s is not in the repository.',
 ]
 export const SOURCE_MORE = { href: DEVELOPMENT_URL, label: 'Working on OpenKumi: the tests, and how a release is made' }

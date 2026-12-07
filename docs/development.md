@@ -261,7 +261,8 @@ places. A version given to other people points them at its own:
 - **Usage and error reports.** An installed build asks its owner once, and after a yes sends to
   OpenKumi's PostHog project through `https://pulse.openkumi.ai` (`PROJECT_KEY` and `ADDRESS` in
   `apps/server/src/telemetry.ts`). With an empty key nothing is sent and nobody is asked. A copy
-  run from the repository sends nothing either way.
+  run from the repository sends nothing either way, unless `OPENKUMI_TELEMETRY_URL` names a place
+  to send to: then it asks too, and after a yes sends there.
 - **Signing in with Google.** OpenKumi's client is not in the repository (see
   [Signing in with Google](#signing-in-with-google)), so a build of your own needs a client of its
   own: `apps/server/google-client.json` for a build made by hand, or the two secrets of your own
