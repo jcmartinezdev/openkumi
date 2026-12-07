@@ -117,7 +117,9 @@ async function send(version, minutes, hold) {
   const { data: groups } = await asc('GET', `/v1/betaGroups?filter[app]=${APP}&filter[name]=${encodeURIComponent(GROUP)}&fields[betaGroups]=name,publicLink`)
   const group = groups.find((g) => g.attributes.name === GROUP)
   if (!group) stop(`There is no TestFlight group named "${GROUP}" for the app. It holds the public link; make it again in App Store Connect, under TestFlight.`)
-  await asc('POST', `/v1/betaGroups/${group.id}/relationships/builds`, { data: [{ type: 'builds', id: build.id }] })
+  // From the build's side: since build 7 of 0.0.19, the group's side (POST /v1/betaGroups/…/relationships/builds)
+  // answers 404 "There is no resource of type 'builds'" for a build that is there and processed.
+  await asc('POST', `/v1/builds/${build.id}/relationships/betaGroups`, { data: [{ type: 'betaGroups', id: group.id }] })
 
   // To beta review, unless it is there already or was passed (a later build of a version Apple
   // has seen can be passed without one).

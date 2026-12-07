@@ -11,7 +11,6 @@ summary:
   - "**A bot can hand coding work to T3 Code** and tell you when it is done, or when the agent needs you, with no model running while it waits."
   - "**You choose where a bot's new Typefully posts go**: your drafts, your queue, or out at once."
   - "**In the car, a call shows and rings the moment you tap a bot.**"
-  - "**On a Mac, OpenKumi installs with Homebrew.**"
   - "**Kumi starts on a model you have**, also when Codex is not set up."
 cover: ./follow-done.webp
 coverAlt: >-
@@ -38,11 +37,6 @@ features:
     prs: [133]
     docs: /calls/#in-a-car
     docsLabel: Calls in the car, in the docs
-  - id: homebrew
-    title: Install the Mac app with Homebrew
-    short: Homebrew
-    on: [computer]
-    prs: [139]
 data: Your data stays as it is. Updating from 0.0.18 needs no step of its own.
 ---
 
@@ -112,23 +106,6 @@ A bot tapped in CarPlay could leave the list on the screen for two or three seco
 :::know
 - It comes with the new iPhone build in TestFlight. CarPlay needs the iPhone beta and iOS 26.4 or later, and calls need Codex on a ChatGPT plan.
 - It hasn't been tried in a real car yet.
-:::
-
-::::
-
-::::feature{id="homebrew"}
-
-If you install your Mac apps with Homebrew, OpenKumi is there now:
-
-```sh
-brew install --cask jcmartinezdev/openkumi/openkumi
-```
-
-Each release updates it there by itself. The app also keeps updating itself from **Settings → About**, so `brew upgrade` leaves it alone unless you add `--greedy`.
-
-:::know
-- For a Mac with Apple silicon, as the app is.
-- winget and the AUR are ready too, and wait on their accounts being set up.
 :::
 
 ::::
