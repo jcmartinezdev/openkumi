@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
+
+PackageIdentifier: OpenKumi.OpenKumi
+PackageVersion: 0.0.18
+InstallerType: nullsoft
+Scope: user
+UpgradeBehavior: install
+Protocols:
+- openkumi
+ProductCode: 47c2acc9-a0ab-54aa-b388-b7abd75cdbc8
+AppsAndFeaturesEntries:
+- Publisher: Juan Cruz Martinez
+  ProductCode: 47c2acc9-a0ab-54aa-b388-b7abd75cdbc8
+InstallationMetadata:
+  DefaultInstallLocation: '%LocalAppData%\Programs\openkumi'
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/jcmartinezdev/openkumi/releases/download/v0.0.18/OpenKumi-win-x64.exe
+  InstallerSha256: BBEE92CA07A389CE6B655A5C7C871829EA7515D4C3491A72B05B1A73D9BDA65A
+ManifestType: installer
+ManifestVersion: 1.28.0

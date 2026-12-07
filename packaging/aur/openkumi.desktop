@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=OpenKumi
+Comment=Your own crew of AI bots
+Exec=openkumi-desktop %U
+Icon=openkumi
+Terminal=false
+StartupWMClass=OpenKumi
+MimeType=x-scheme-handler/openkumi;
+Categories=Utility;

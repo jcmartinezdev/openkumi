@@ -1,0 +1,13 @@
+version = 1
+
+# The files of the AUR package openkumi-bin are under the 0BSD license in LICENSE, as Arch asks of
+# package sources (RFC 40). OpenKumi itself is MIT: the package installs its LICENSE.
+[[annotations]]
+path = [
+    "PKGBUILD",
+    ".SRCINFO",
+    "*.install",
+    "*.desktop",
+]
+SPDX-FileCopyrightText = "Arch Linux contributors"
+SPDX-License-Identifier = "0BSD"

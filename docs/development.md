@@ -139,6 +139,7 @@ each only when the ones before it passed:
 | 2 | Desktop app: open it on Linux ARM | the same for the ARM AppImage, on a computer that can run it |
 | 3 | Publish the release: desktop app and server | the GitHub release people download from, and that installed apps and servers update from |
 | 4 | Release the iPhone app | over the air, or a build for TestFlight (see [Releasing the iPhone app](mobile-releases.md)) |
+| 4 | Package managers: Homebrew, winget, AUR | the cask in the tap, a pull request to winget, the AUR package (see [packaging/README.md](../packaging/README.md)) |
 
 If a job fails, nothing after it runs: a failed build publishes nothing, and the iPhone app is
 only released once the release is out. Fix it, then either run the failed jobs again from the
@@ -207,6 +208,13 @@ The iPhone app is released by the same tag, once the release is published: over 
 only its JavaScript changed, through TestFlight and its public beta when its native side did. It
 needs the `EXPO_TOKEN` secret; without it everything else is still released. See
 [Releasing the iPhone app](mobile-releases.md).
+
+The same tag sends the release to package managers, once it is published: the Homebrew cask in
+the tap `jcmartinezdev/homebrew-openkumi`, a pull request to winget's list, and the AUR package
+`openkumi-bin`. Their files are in `packaging/`, and each job needs a secret of its own
+(`HOMEBREW_TAP_DEPLOY_KEY`, `WINGET_TOKEN`, `AUR_SSH_PRIVATE_KEY`); without it, that one is
+skipped and everything else is still released. What each needs set up once, and each place's
+rules, are in [packaging/README.md](../packaging/README.md).
 
 ## Signing in with Google
 

@@ -1,0 +1,41 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
+
+PackageIdentifier: OpenKumi.OpenKumi
+PackageVersion: 0.0.18
+PackageLocale: en-US
+Publisher: Juan Cruz Martinez
+PublisherUrl: https://openkumi.ai/
+PublisherSupportUrl: https://github.com/jcmartinezdev/openkumi/issues
+PrivacyUrl: https://openkumi.ai/privacy
+Author: Juan Cruz Martinez
+PackageName: OpenKumi
+PackageUrl: https://openkumi.ai/
+License: MIT
+LicenseUrl: https://github.com/jcmartinezdev/openkumi/blob/main/LICENSE
+Copyright: Copyright © 2026 Juan Cruz Martinez
+CopyrightUrl: https://github.com/jcmartinezdev/openkumi/blob/main/LICENSE
+ShortDescription: A free, open-source desktop app for AI bots that live on your computer.
+Description: |-
+  OpenKumi is a desktop app where you keep a small team of AI bots. Each bot has one conversation, its own memory and files, and its own web browser that stays signed in.
+  The bots run on your own computer, using the Claude, ChatGPT or Grok plan you already pay for, or a local model through Ollama or LM Studio. There is no account to make and no API key to buy.
+  OpenKumi is in alpha.
+Moniker: openkumi
+Tags:
+- ai
+- ai-agents
+- assistant
+- automation
+- bots
+- chatgpt
+- claude
+- claude-code
+- codex
+- grok
+- local-first
+- ollama
+ReleaseNotesUrl: https://openkumi.ai/changelog/0-0-18
+Documentations:
+- DocumentLabel: Documentation
+  DocumentUrl: https://docs.openkumi.ai/
+ManifestType: defaultLocale
+ManifestVersion: 1.28.0

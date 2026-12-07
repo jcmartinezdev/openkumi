@@ -1,0 +1,62 @@
+# Maintainer: Juan Cruz Martinez <https://github.com/jcmartinezdev>
+#
+# The desktop app as released on GitHub, taken out of its AppImage: the AppImage is unpacked and
+# installed as it is to /opt/openkumi, without the libraries it brings for other distributions.
+# Kept in github.com/jcmartinezdev/openkumi (packaging/aur); the release workflow sends it here
+# with each release's version and checksums.
+
+pkgname=openkumi-bin
+_appname=openkumi
+pkgver=0.0.18
+pkgrel=1
+pkgdesc='Desktop app for a crew of AI bots that live on your computer'
+arch=('x86_64' 'aarch64')
+url='https://openkumi.ai/'
+license=('MIT')
+# What the app is linked against (readelf -d), and libnotify for its notifications.
+depends=('alsa-lib' 'at-spi2-core' 'cairo' 'dbus' 'expat' 'gcc-libs' 'glib2' 'glibc' 'gtk3'
+         'libcups' 'libnotify' 'libx11' 'libxcb' 'libxcomposite' 'libxdamage' 'libxext'
+         'libxfixes' 'libxkbcommon' 'libxrandr' 'mesa' 'nspr' 'nss' 'pango' 'systemd-libs'
+         'xdg-utils')
+optdepends=('google-chrome: the browser the bots browse with'
+            'claude-code: run bots on a Claude plan'
+            'openai-codex: run bots on a ChatGPT plan'
+            'ollama: run bots on local models'
+            'git: undo any change a bot makes to its own files'
+            'libsecret: keep the key of the bots'\'' vault in the system keyring')
+provides=("$_appname")
+conflicts=("$_appname")
+options=('!strip' '!debug')
+install="$pkgname.install"
+source=("$_appname.desktop"
+        "$_appname-LICENSE-$pkgver::https://raw.githubusercontent.com/jcmartinezdev/openkumi/v$pkgver/LICENSE")
+source_x86_64=("$_appname-$pkgver-x86_64.AppImage::https://github.com/jcmartinezdev/openkumi/releases/download/v$pkgver/OpenKumi-linux-x86_64.AppImage")
+source_aarch64=("$_appname-$pkgver-aarch64.AppImage::https://github.com/jcmartinezdev/openkumi/releases/download/v$pkgver/OpenKumi-linux-arm64.AppImage")
+sha256sums=('7e62ac8798eebc2e4758a26eb8f9aea38984f9b8ae18d6e10f23b0b140ee0b5c'
+            'a3b5bcbe1bde774e435dcb4d97c92b15a7b1b5915a3c692d829314b0bc823b47')
+sha256sums_x86_64=('c611154ece84e226f9da5885e7d318b60b6146b429c0fa1859deb0776f6cc357')
+sha256sums_aarch64=('3f630335f28a1125b31f86d0db7c3d5e822e7347afbd06b50355c69d670b4cb8')
+
+prepare() {
+  rm -rf squashfs-root
+  chmod +x "$_appname-$pkgver-$CARCH.AppImage"
+  "./$_appname-$pkgver-$CARCH.AppImage" --appimage-extract >/dev/null
+}
+
+package() {
+  cd squashfs-root
+
+  # The app as it is, without what only the AppImage needs: its launcher, menu entry and icon
+  # links, and usr/, the libraries it brings for distributions that lack them (depends has them).
+  install -d "$pkgdir/opt/$_appname"
+  cp -a --no-preserve=ownership . "$pkgdir/opt/$_appname/"
+  rm -rf "$pkgdir/opt/$_appname/"{AppRun,.DirIcon,"$_appname.desktop","$_appname.png",usr}
+
+  # "openkumi" alone is the command of the server installed on its own (openkumi.ai/install.sh).
+  install -d "$pkgdir/usr/bin"
+  ln -s "/opt/$_appname/$_appname" "$pkgdir/usr/bin/$_appname-desktop"
+
+  install -Dm644 "$srcdir/$_appname.desktop" "$pkgdir/usr/share/applications/$_appname.desktop"
+  install -Dm644 "usr/share/icons/hicolor/1024x1024/apps/$_appname.png" "$pkgdir/usr/share/pixmaps/$_appname.png"
+  install -Dm644 "$srcdir/$_appname-LICENSE-$pkgver" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
