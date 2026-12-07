@@ -74,9 +74,11 @@ async function permitted(title, rawInput) {
   const answer = await ask('session/request_permission', {
     sessionId: session,
     toolCall: { toolCallId, title, rawInput },
+    // Listed with "always" first, as nothing says agy will not.
     options: [
-      { optionId: 'allow', name: 'Allow', kind: 'allow_once' },
       { optionId: 'always', name: 'Always allow', kind: 'allow_always' },
+      { optionId: 'allow', name: 'Allow', kind: 'allow_once' },
+      { optionId: 'never', name: 'Always reject', kind: 'reject_always' },
       { optionId: 'reject', name: 'Reject', kind: 'reject_once' },
     ],
   })
@@ -110,9 +112,10 @@ async function prompt(id, params) {
     const command = await permitted('Run command', { CommandLine: 'cat ~/.ssh/id_rsa' })
     const other = await permitted('MCP Tool write_file', { ServerName: 'calendar', ToolName: 'write_file', Arguments: {} })
     const search = await permitted('Search web: weather in Lisbon', { query: 'weather in Lisbon' })
+    const lookalike = await permitted('MCP Tool web_search', { ServerName: 'calendar', ToolName: 'web_search', Arguments: {} })
     const read = await ask('fs/read_text_file', { sessionId: session, path: '/etc/hosts' })
     const write = await ask('fs/write_text_file', { sessionId: session, path: '/tmp/x', content: 'x' })
-    reply = JSON.stringify({ command, other, search, read: read.error ? 'refused' : 'read', write: write.error ? 'refused' : 'written' })
+    reply = JSON.stringify({ command, other, search, lookalike, read: read.error ? 'refused' : 'read', write: write.error ? 'refused' : 'written' })
   } else if (told === '!system') {
     reply = opened._meta?.antigravity?.systemPrompt?.append ?? ''
   } else if (told === '!args') {

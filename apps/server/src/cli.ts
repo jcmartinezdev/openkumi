@@ -282,7 +282,7 @@ if (command === 'serve') {
         const at = { port: person.port }
         console.log(`\n  ${person.name} now has a server of their own on this computer, on port ${at.port}.`)
         console.log(`  Its bots, conversations and settings are apart from everyone else’s, in ${where(person.name)}.`)
-        console.log('  Its bots run on what this computer is signed in to (Claude Code, Codex, Grok), as everyone’s here do.')
+        console.log('  Its bots run on what this computer is signed in to (Claude Code, Codex, Grok, Antigravity), as everyone’s here do.')
         if (!RUNTIME) {
           console.log(`\n  It starts with everyone’s the next time “npm run server” is run. To start it by itself now:`)
           console.log(`      npm run openkumi -- start --for ${person.name}`)

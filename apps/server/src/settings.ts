@@ -3,7 +3,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { Settings } from '@openkumi/shared'
-import { LANGUAGES } from '@openkumi/shared/i18n'
+import type { Language } from '@openkumi/shared/i18n'
 import { HOME, emit } from './config.ts'
 
 export const DEFAULTS: Settings = {
@@ -35,6 +35,13 @@ export const DEFAULTS: Settings = {
 }
 
 const FILE = path.join(HOME, 'settings.json')
+
+/**
+ * The languages the apps are in, by their English names, for what bots are told. The apps' own list
+ * is LANGUAGES in packages/shared/src/i18n.ts; the server keeps this one, as it ships without that
+ * package's code (test/shipped.test.mjs). A language added there is missing here until it is added.
+ */
+const LANGUAGES: Record<Language, string> = { en: 'English', es: 'Spanish' }
 
 const bool = (v: unknown) => (typeof v === 'boolean' ? v : undefined)
 const text = (max: number) => (v: unknown) => (typeof v === 'string' ? v.trim().slice(0, max) : undefined)
@@ -72,7 +79,7 @@ const ACCEPT: { [K in keyof Settings]: (v: unknown) => Settings[K] | undefined }
   botSort: oneOf('created', 'recent', 'manual') as (v: unknown) => Settings['botSort'] | undefined,
   botOrder: ids,
   hiddenBots: ids,
-  language: oneOf('', ...LANGUAGES.map((l) => l.id)) as (v: unknown) => Settings['language'] | undefined,
+  language: oneOf('', ...Object.keys(LANGUAGES)) as (v: unknown) => Settings['language'] | undefined,
 }
 
 function clean(input: Record<string, unknown>): Partial<Settings> {
@@ -99,7 +106,7 @@ const listeners = new Set<(now: Settings, before: Settings) => void>()
 export const settings = () => current
 
 /** The language the person reads OpenKumi in, by its English name ("Spanish"), for what bots are told; "" while no app has said. */
-export const theirLanguage = () => LANGUAGES.find((l) => l.id === current.language)?.english ?? ''
+export const theirLanguage = () => (current.language ? LANGUAGES[current.language] : '')
 
 /** Runs `fn` after every change, with the settings as they are now and as they were. */
 export function onSettingsChange(fn: (now: Settings, before: Settings) => void) {

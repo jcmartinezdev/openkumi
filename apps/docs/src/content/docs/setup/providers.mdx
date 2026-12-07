@@ -111,9 +111,10 @@ told what was said most recently (with a summary of the older part, when there i
 ## Switching one off
 
 Each provider in **Settings → Providers** has a switch, **Use … for bots**. Only a provider that was
-found is on: installed and signed in, or, for local models and an API, answering at its address. One
-that was not found is off, is not offered to bots, and its switch cannot be turned on; it comes on
-by itself once it is found. With only Claude Code signed in, Claude Code is the only one on.
+found is on: an engine installed and signed in, local models answering at their address, an API
+with its address given (OpenKumi does not check that it answers). One that was not found is off, is
+not offered to bots, and its switch cannot be turned on; it comes on by itself once it is found,
+unless you had switched it off. With only Claude Code signed in, Claude Code is the only one on.
 
 Switched off by you, a provider is not offered to bots even when it is ready, and a bot set to run
 on it stops with an error until you choose another. Codex switched off also turns calls off.

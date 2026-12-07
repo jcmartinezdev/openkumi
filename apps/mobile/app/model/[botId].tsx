@@ -44,7 +44,7 @@ export default function ModelSheet() {
   const stored = found && form ? { ...found, ...(own ?? { effort: '' as Effort }) } : found
   // Only providers that are on are offered: found, and not switched off in Settings. The one the bot
   // is on stays when it was not found, so that it says what is the matter with it.
-  const providers = useStore((s) => s.providers).filter((p) => p.enabled !== false || (!p.connected && p.id === stored?.provider))
+  const providers = useStore((s) => s.providers).filter((p) => p.enabled !== false || (!p.connected && (p.id === stored?.provider || p.id === found?.provider)))
   const favorites = useFavorites()
   /** What was just picked, shown at once instead of when the server has said so. */
   const [picked, setPicked] = useState<Partial<Bot> | null>(null)

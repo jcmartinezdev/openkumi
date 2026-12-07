@@ -73,6 +73,7 @@ const waitingIn = async (threadId) => (await api('GET', '/api/state')).queue.fil
 const spoken = (items) => items.filter((d) => d.type === 'message').map((d) => d.text)
 
 const lastText = (items) => items.findLast((d) => d.type === 'message' && d.role === 'assistant')?.text
+const lastNotice = (items) => items.findLast((d) => d.type === 'notice')?.text
 /** Starts a bot's conversation afresh and gives its id, so that a test begins with nothing said. */
 const fresh = async (botId = bot.id) => (await api('POST', `/api/bots/${botId}/fresh`)).id
 const botPath = (...parts) => path.join(dataOf(home), 'bots', bot.id, ...parts)
@@ -2005,8 +2006,9 @@ test('engines: Claude Code, Codex, Grok and Antigravity are shown as connected a
       assert.equal(started.chosen.mode, 'default')
       assert.equal(fs.realpathSync(started.cwd), fs.realpathSync(path.join(dataOf(home), 'bots', runner.id, 'private', 'antigravity')))
       assert.deepEqual(started.client, { fs: { readTextFile: true, writeTextFile: true }, terminal: false })
-      // Its own tools ask before they run, and are refused, as are files it would read or write through OpenKumi; its web search goes ahead when the bot has it.
-      assert.deepEqual(JSON.parse(await reply('!native')), { command: 'reject', other: 'reject', search: 'allow', read: 'refused', write: 'refused' })
+      // Its own tools ask before they run, and are refused (once: an answer for always would be kept in the owner's own settings), as are a tool of
+      // another server named like web search and files it would read or write through OpenKumi; its web search goes ahead when the bot has it.
+      assert.deepEqual(JSON.parse(await reply('!native')), { command: 'reject', other: 'reject', search: 'allow', lookalike: 'reject', read: 'refused', write: 'refused' })
       await api('PATCH', `/api/bots/${runner.id}`, { webSearch: false })
       assert.equal(JSON.parse(await reply('!native')).search, 'reject')
       // The model chosen for the bot is the one it runs, at the reasoning level chosen, where the model takes it.
@@ -2015,6 +2017,13 @@ test('engines: Claude Code, Codex, Grok and Antigravity are shown as connected a
       // The conversation keeps the model it was set to: back on "Default", it is set back to the usual one.
       await api('PATCH', `/api/bots/${runner.id}`, { model: '' })
       assert.equal(JSON.parse(await reply('!args')).chosen.model, 'gemini-test-pro')
+      // A turn that failed before what was said reached it (a model it will not take) leaves no
+      // conversation of its own behind: the next turn is told that message too.
+      await api('PATCH', `/api/bots/${runner.id}`, { model: 'no-such-model' })
+      const broken = await fresh(runner.id)
+      assert.match(lastNotice(await say(broken, 'the code word is heron')), /Unknown model no-such-model/)
+      await api('PATCH', `/api/bots/${runner.id}`, { model: '' })
+      assert.match(lastText(await say(broken, 'what was it?')), /^Echo \(turn 1\): [\s\S]*the code word is heron[\s\S]*what was it\?$/)
     } else {
       assert.equal(started.config.sandbox_mode, 'read-only')
       assert.equal(started.config['skills.include_instructions'], false)

@@ -83,11 +83,12 @@ function ours(call: { title?: unknown; rawInput?: unknown }): boolean {
   return proxied !== undefined && input.ServerName === SERVER && input.ToolName === proxied
 }
 
-/** agy's own web search, as it asks whether it may search. */
+/** agy's own web search, as it asks whether it may search: not a tool of an MCP server named like it, nor a command. */
 function searching(call: { title?: unknown; kind?: unknown; rawInput?: unknown }): boolean {
   const title = typeof call.title === 'string' ? call.title : ''
   const input = (call.rawInput && typeof call.rawInput === 'object' ? call.rawInput : {}) as Record<string, unknown>
-  return /\b(search[_ ]web|web[_ ]search|google search)\b/i.test(title) && typeof input.CommandLine !== 'string'
+  if (typeof input.CommandLine === 'string' || 'ServerName' in input || /^(MCP Tool |Run mcp_)/.test(title)) return false
+  return /\b(search[_ ]web|web[_ ]search|google search)\b/i.test(title)
 }
 
 /** What a web search was for, from what agy says of the call. */
@@ -103,7 +104,8 @@ function searchedFor(call: { title?: unknown; rawInput?: unknown }): string | un
 export function decide(request: { toolCall?: Record<string, unknown>; options?: { optionId?: string; kind?: string }[] }, webSearch: boolean) {
   const call = request.toolCall ?? {}
   const allow = ours(call) || (webSearch && searching(call))
-  const pick = (kinds: string[]) => (request.options ?? []).find((option) => option.kind && kinds.includes(option.kind))?.optionId
+  // Once, not always: an answer for always would be kept in the owner's own Antigravity settings.
+  const pick = (kinds: string[]) => kinds.map((kind) => (request.options ?? []).find((option) => option.kind === kind)?.optionId).find(Boolean)
   const chosen = allow ? pick(['allow_once', 'allow_always']) : pick(['reject_once', 'reject_always'])
   return { outcome: chosen ? { outcome: 'selected', optionId: chosen } : { outcome: 'cancelled' } }
 }
@@ -168,6 +170,8 @@ async function* turn(req: TurnRequest): AsyncGenerator<ModelEvent> {
     })
 
   let session = ''
+  /** Whether what was said reached agy: only then is its conversation the one to continue, with what was said in it. */
+  let prompted = false
   let model = ''
   let finished = false
   let failure: Error | undefined
@@ -187,7 +191,8 @@ async function* turn(req: TurnRequest): AsyncGenerator<ModelEvent> {
   else req.signal.addEventListener('abort', stop, { once: true })
 
   const blocks = (input: string, files: Shown[]) => [{ type: 'text', text: input }, ...files.map((file) => ({ type: 'image', data: base64(file), mimeType: file.type }))]
-  const send = (input: string, files: Shown[]) =>
+  const send = (input: string, files: Shown[]) => {
+    prompted = true
     void ask('session/prompt', { sessionId: session, prompt: blocks(input, files) }).then(
       (result) => {
         const used = usedBy(result)
@@ -202,6 +207,7 @@ async function* turn(req: TurnRequest): AsyncGenerator<ModelEvent> {
       clearTimeout(winding)
       winding = setTimeout(() => end.abort(), WIND_DOWN)
     })
+  }
 
   // The bot's tools, at the address that works for this turn alone, and its instructions, added to
   // agy's own: they go with the conversation every time it is opened, as both may have changed.
@@ -262,8 +268,8 @@ async function* turn(req: TurnRequest): AsyncGenerator<ModelEvent> {
       } catch {
         continue
       }
-      if (session && !announced) {
-        // The conversation agy opened is the one to continue next time.
+      if (session && prompted && !announced) {
+        // The conversation agy opened, once what was said is in it, is the one to continue next time.
         announced = true
         yield { type: 'session', id: session }
       }
@@ -306,7 +312,7 @@ async function* turn(req: TurnRequest): AsyncGenerator<ModelEvent> {
     end.abort()
     await began
   }
-  if (session && !announced) yield { type: 'session', id: session }
+  if (session && prompted && !announced) yield { type: 'session', id: session }
   while (counted.length) yield counted.shift()!
   // Stopped, what it was writing is kept as it was cut off (agent.ts), not as a finished reply.
   if (req.signal.aborted) return

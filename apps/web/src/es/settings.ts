@@ -304,6 +304,7 @@ export const es: Translations = {
   'It is not offered as something a bot can run on. Switch it on in the list to use it.': 'No se ofrece como algo con lo que pueda funcionar un bot. Actívalo en la lista para usarlo.',
   'It is off until it is found and signed in, and comes on by itself then.': 'Está desactivado hasta que se encuentre y tenga la sesión iniciada; entonces se activa solo.',
   'It is off until it is found, and comes on by itself then.': 'Está desactivado hasta que se encuentre; entonces se activa solo.',
+  'It is off until it is found, and you switched it off: switch it on in the list once it is.': 'Está desactivado hasta que se encuentre, y además lo desactivaste tú: actívalo en la lista cuando se encuentre.',
   'Models': 'Modelos',
   'Loading…': 'Cargando…',
   'It lists no models.': 'No indica ningún modelo.',

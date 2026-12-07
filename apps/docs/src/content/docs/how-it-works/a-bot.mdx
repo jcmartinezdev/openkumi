@@ -58,7 +58,7 @@ engine (Codex, Claude Code, Grok or Antigravity).
     { from: 'server', to: 'app', text: 'every step and word, live', reply: true },
     { note: ['The turn is over: its tools address stops working.', 'The next waiting message goes in.'], over: ['server', 'engine'] },
   ]}
-  caption="Steps 5 to 9 repeat for as many tools as the bot uses in the turn. The tools always run in the server, never in the engine."
+  caption="Steps 5 to 9 repeat for as many tools as the bot uses in the turn. The bot's tools always run in the server, never in the engine."
 />
 
 1. **Your message goes into the bot's queue.** Everything said to a bot waits there first: what you
@@ -68,8 +68,10 @@ engine (Codex, Claude Code, Grok or Antigravity).
    with who the other bots are, your rules, its own `AGENTS.md`, the list of its notes and its
    superpowers. See [What every bot is told](/how-it-works/what-a-bot-is-told/).
 3. **The engine is started** for this turn, with its own tools for running commands and touching
-   files switched off and your personal setup left out. It is given the bot's tools instead, at an
-   address that exists only for this turn. When the engine already knows the conversation from an
+   files switched off and your personal setup left out (Antigravity's cannot be switched off, so
+   they are refused when they ask, and some of your own setup stays: see
+   [Engines and models](/how-it-works/engines/#what-is-switched-off)). It is given the bot's tools
+   instead, at an address that exists only for this turn. When the engine already knows the conversation from an
    earlier turn, it is only sent what is new.
 4. **The model works.** The engine sends the prompt to your plan with your own sign-in, and the
    model answers with text or a tool to call.
