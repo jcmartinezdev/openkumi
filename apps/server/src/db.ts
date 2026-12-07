@@ -1120,6 +1120,14 @@ export function lastFromOwner(threadId: string): number {
   return r?.created_at ?? 0
 }
 
+/** Whether a bot's model has ever run for it: an answer of its in any of its threads, or anything it used counted. */
+export function hasAnswered(botId: string): boolean {
+  if (db.prepare('SELECT 1 FROM usage WHERE bot_id = ? LIMIT 1').get(botId)) return true
+  return !!db
+    .prepare(`SELECT 1 FROM items i JOIN threads t ON t.id = i.thread_id WHERE t.bot_id = ? AND ${MESSAGE} AND json_extract(i.data, '$.role') = 'assistant' LIMIT 1`)
+    .get(botId)
+}
+
 /** A bot's conversations, the one going on and the ones set aside, oldest first. */
 export function conversationsOf(botId: string): Thread[] {
   return db.prepare('SELECT * FROM threads WHERE bot_id = ? AND parent_id IS NULL ORDER BY created_at').all(botId).map(toThread)

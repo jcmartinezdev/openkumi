@@ -6,6 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type { Bot, Effort, Look, ProactivePace } from '@openkumi/shared'
 import { HOME, botDir, emit, privateDir, readSecrets, workspaceDir, writeSecret } from './config.ts'
+import * as db from './db.ts'
 import { formatFrontMatter, parseFrontMatter } from './frontmatter.ts'
 import { CHOOSE_LOOK, cleanLook, lookFrom, lookQuestion, readChoice, readLook, writeLook } from './look.ts'
 import { askOnce, getProvider, providerInfos } from './providers/index.ts'
@@ -258,6 +259,26 @@ function newBotEngine(): Engine {
   const main = mainBot()
   if (main && usable.some((p) => p.id === main.provider)) return { provider: main.provider, model: main.model, effort: main.effort }
   return { provider: usable[0]?.id ?? FALLBACK, model: '', effort: '' }
+}
+
+/**
+ * The main assistant is made when OpenKumi first starts, before it has looked at which programs
+ * are installed and signed in, so it is made on Codex (the fallback) even where only Claude Code,
+ * Grok or a local model is ready. Once the providers are known, and each time they change (a
+ * sign-in, "Check again"), a main assistant that cannot run on its engine moves to one that is
+ * ready, chosen as for a new bot; but only while it has no model chosen and has never answered
+ * anything, so an engine it has worked on, or that someone chose a model of, is kept. Installs made
+ * before this was done, whose main assistant was left on Codex with nothing to run it, move too.
+ */
+export function settleMainEngine() {
+  const main = mainBot()
+  if (!main || main.model) return
+  const usable = providerInfos().filter((p) => p.connected && p.enabled !== false)
+  if (!usable.length || usable.some((p) => p.id === main.provider)) return
+  if (db.hasAnswered(main.id)) return
+  const engine = newBotEngine()
+  updateBot(main.id, engine)
+  console.log(`${main.name} was on ${main.provider}, which is not ready, and has never answered: it runs on ${engine.provider} now.`)
 }
 
 /**

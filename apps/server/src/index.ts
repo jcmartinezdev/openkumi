@@ -3,7 +3,7 @@ import './alone.ts'
 import fs from 'node:fs'
 import path from 'node:path'
 import * as agent from './agent.ts'
-import { createBot, importLegacyBots, listBots, moveOffChatGPTSignIn } from './bots.ts'
+import { createBot, importLegacyBots, listBots, moveOffChatGPTSignIn, settleMainEngine } from './bots.ts'
 import { stopAllBrowsers } from './browser.ts'
 import { endCalls } from './calls.ts'
 import { workspaceDir } from './config.ts'
@@ -11,7 +11,7 @@ import { closeAll } from './mcp.ts'
 import * as db from './db.ts'
 import { closeHooks, listen as openHooks } from './hooks.ts'
 import { startServer } from './http.ts'
-import { refreshProviders } from './providers/index.ts'
+import { onProvidersChanged, refreshProviders } from './providers/index.ts'
 import { enabledSuperpowers, moveToSuperpowers } from './superpowers.ts'
 import { crashed, engineName, failed, startTelemetry, stopTelemetry } from './telemetry.ts'
 import { listComputers } from './clients.ts'
@@ -71,7 +71,10 @@ startChannels()
 // Work asked in a channel that a stop of the server cut off is finished as stopped, for its owner's record.
 settleAfterRestart()
 
-// Whether Claude Code and Codex are installed and signed in; found out in the background.
+// Whether Claude Code and Codex are installed and signed in; found out in the background. The main
+// assistant, made above before any of that was known, moves to a provider that is ready if its own
+// is not and it has never answered; again whenever the providers change, such as after a sign-in.
+onProvidersChanged(settleMainEngine)
 void refreshProviders()
 
 // What its makers are told of how it is used, once its owner has agreed (telemetry.ts): counts, never names.
