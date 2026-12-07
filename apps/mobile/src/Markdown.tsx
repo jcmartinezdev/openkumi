@@ -246,6 +246,12 @@ export const Markdown = memo(function Markdown({ text, live = false }: { text: s
     },
     [openFile],
   )
+  // Held, a link offers to open it (as a tap does) or copy where it goes. iOS's own menu would open
+  // a link to one of the bot's files outside the conversation.
+  const linkMenu = useMemo(
+    () => ({ '.': [{ text: t('Open link'), onPress: press }, { text: t('Copy link'), onPress: ({ url }: { url: string }) => void copy(url) }] }),
+    [press],
+  )
   return (
     <EnrichedMarkdownText
       flavor="github"
@@ -254,9 +260,7 @@ export const Markdown = memo(function Markdown({ text, live = false }: { text: s
       md4cFlags={FLAGS}
       renderers={renderers}
       onLinkPress={press}
-      // No iOS menu when a link is held: its Open took a link to one of the bot's files out of the
-      // conversation, to the list of bots. A tap opens any link.
-      enableLinkPreview={false}
+      linkContextMenuItems={linkMenu}
       // A reply's "- [ ]" is what the bot wrote, not a list to tick here.
       enableTaskListItemToggle={false}
       // The last paragraph keeps its margin, as the places replies sit in expect.

@@ -299,6 +299,7 @@ export const es: Translations = {
   'Diagram': 'Diagrama',
   'Code': 'Código',
   'Copy as Markdown': 'Copiar como Markdown',
+  'Open link': 'Abrir enlace',
   'Copy Image URL': 'Copiar la URL de la imagen',
   'Copy Image URLs': 'Copiar las URL de las imágenes',
   'Bullet point': 'Viñeta',
