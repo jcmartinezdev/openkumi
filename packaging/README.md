@@ -19,7 +19,6 @@ itself.
 | `homebrew/openkumi.rb` | the cask, for the tap `jcmartinezdev/homebrew-openkumi` (as `Casks/openkumi.rb`) |
 | `winget/OpenKumi.OpenKumi*.yaml` | the manifests for winget's list, `microsoft/winget-pkgs` (version, installer, en-US) |
 | `aur/PKGBUILD` | the AUR package `openkumi-bin`, made from the AppImage, for x86_64 and aarch64 |
-| `aur/openkumi-bin.install` | gives Chromium's sandbox helper the right to run as root, only on kernels that need it |
 | `aur/openkumi.desktop` | the app's menu entry, which also takes `openkumi://` links back from sign-ins |
 | `aur/LICENSE`, `aur/REUSE.toml` | the license of the package's own files (0BSD, as Arch asks); OpenKumi stays MIT |
 | `render.sh` | puts a release's version and checksums into the files above |
@@ -80,8 +79,10 @@ Keys you make for this belong only in the repository's secrets; delete the local
 1. **Choose the identifier before the first submission**: it is `OpenKumi.OpenKumi` here
    (the usual `Publisher.Package`, after the product, as Obsidian is `Obsidian.Obsidian`). It is
    what people type and what their installs are matched by, so settle it first. If you want
-   `JuanCruzMartinez.OpenKumi` or `jcmartinezdev.OpenKumi` instead, rename the three files in
-   `winget/` and change `PackageIdentifier` in each; the workflow reads it from there.
+   `JuanCruzMartinez.OpenKumi` or `jcmartinezdev.OpenKumi` instead, change `PackageIdentifier` in
+   all three files in `winget/` and rename them to match (`<identifier>.yaml`,
+   `<identifier>.installer.yaml`, `<identifier>.locale.en-US.yaml`). `render.sh` and the workflow
+   read the identifier from the files' contents, not their names.
 2. **Fork [`microsoft/winget-pkgs`](https://github.com/microsoft/winget-pkgs)** to your account.
    Komac opens its pull requests from that fork and does not make one itself.
 3. Make a **classic** personal access token with only the **`public_repo`** scope (Komac says
@@ -215,7 +216,10 @@ The package takes the app out of the AppImage (`--appimage-extract`) and leaves 
 AppImage needs: `AppRun`, its menu entry and icon links, and `usr/lib`, the copies of `libXss`,
 `libXtst`, `libnotify`, `libappindicator3`, `libindicator3` and `libgconf` it brings for other
 distributions. `depends` lists the packages of every library the app is linked against (read from
-the binary), plus `libnotify` and `xdg-utils`; all exist in Arch's repositories.
+the binary), plus `libnotify` and `xdg-utils`; all exist in Arch's repositories. Chromium's
+sandbox helper, `chrome-sandbox`, is installed setuid root (4755), as the AUR's `google-chrome`
+does: Arch's own kernels never need it, but a kernel without unprivileged user namespaces
+(linux-hardened, or the setting turned off later) does, and the app would not start there without.
 
 ## What was checked, and how
 

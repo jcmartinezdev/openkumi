@@ -27,7 +27,6 @@ optdepends=('google-chrome: the browser the bots browse with'
 provides=("$_appname")
 conflicts=("$_appname")
 options=('!strip' '!debug')
-install="$pkgname.install"
 source=("$_appname.desktop"
         "$_appname-LICENSE-$pkgver::https://raw.githubusercontent.com/jcmartinezdev/openkumi/v$pkgver/LICENSE")
 source_x86_64=("$_appname-$pkgver-x86_64.AppImage::https://github.com/jcmartinezdev/openkumi/releases/download/v$pkgver/OpenKumi-linux-x86_64.AppImage")
@@ -51,6 +50,12 @@ package() {
   install -d "$pkgdir/opt/$_appname"
   cp -a --no-preserve=ownership . "$pkgdir/opt/$_appname/"
   rm -rf "$pkgdir/opt/$_appname/"{AppRun,.DirIcon,"$_appname.desktop","$_appname.png",usr}
+
+  # Chromium, inside the app, keeps its pages in a sandbox. Where the kernel lets a user make
+  # namespaces (Arch's own kernels) it needs nothing more; where it does not (linux-hardened, or
+  # the setting turned off later) it falls back to this helper, which has to run as root. It is
+  # always given that right, as google-chrome's package does, so the sandbox holds on any kernel.
+  chmod 4755 "$pkgdir/opt/$_appname/chrome-sandbox"
 
   # "openkumi" alone is the command of the server installed on its own (openkumi.ai/install.sh).
   install -d "$pkgdir/usr/bin"

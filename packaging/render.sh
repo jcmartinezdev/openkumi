@@ -65,12 +65,16 @@ aur() {
   has "$out/PKGBUILD" "            '$license')"
   has "$out/PKGBUILD" "sha256sums_x86_64=('$x64')"
   has "$out/PKGBUILD" "sha256sums_aarch64=('$arm')"
-  cp "$here/aur/openkumi-bin.install" "$here/aur/openkumi.desktop" "$here/aur/LICENSE" "$here/aur/REUSE.toml" "$out/"
+  cp "$here/aur/openkumi.desktop" "$here/aur/LICENSE" "$here/aur/REUSE.toml" "$out/"
 }
 
 winget() {
-  exe=$(sum OpenKumi-win-x64.exe | tr 'a-f' 'A-F')
-  id=$(sed -n 's/^PackageIdentifier: //p' "$here/winget/OpenKumi.OpenKumi.yaml")
+  # Apart, so that a missing checksum stops here rather than vanish into the pipe.
+  exe=$(sum OpenKumi-win-x64.exe)
+  exe=$(printf '%s' "$exe" | tr 'a-f' 'A-F')
+  # The identifier as the manifests say it, whatever their files are called.
+  id=$(sed -n 's/^PackageIdentifier: //p' "$here"/winget/*.yaml | sort -u)
+  [ -n "$id" ] && [ "$(echo "$id" | wc -l)" -eq 1 ] || stop "the manifests in packaging/winget do not agree on one PackageIdentifier"
   # manifests/<first letter, small>/<each part of the identifier>/<version>/, as in winget-pkgs.
   dir="$out/manifests/$(printf %.1s "$id" | tr 'A-Z' 'a-z')/$(echo "$id" | tr . /)/$version"
   notes="https://openkumi.ai/changelog/$(echo "$version" | tr . -)"

@@ -553,18 +553,34 @@ jobs:
           TOKEN: ${{ secrets.WINGET_TOKEN }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          id=$(sed -n 's/^PackageIdentifier: //p' packaging/winget/OpenKumi.OpenKumi.yaml)
+          # The identifier as the manifests say it, whatever their files are called.
+          id=$(sed -n 's/^PackageIdentifier: //p' packaging/winget/*.yaml | sort -u)
+          if [ -z "$id" ] || [ "$(echo "$id" | wc -l)" -ne 1 ]; then
+            echo "::error::The manifests in packaging/winget do not agree on one PackageIdentifier."
+            exit 1
+          fi
           echo "id=$id" >> "$GITHUB_OUTPUT"
-          at="manifests/$(printf %.1s "$id" | tr 'A-Z' 'a-z')/$(echo "$id" | tr . /)"
           if [ -z "$TOKEN" ]; then
             echo "go=false" >> "$GITHUB_OUTPUT"
             echo ":warning: The WINGET_TOKEN secret is not set, so no pull request was made for winget. See packaging/README.md." >> "$GITHUB_STEP_SUMMARY"
-          elif ! gh api "repos/microsoft/winget-pkgs/contents/$at" --silent 2>/dev/null; then
-            echo "go=false" >> "$GITHUB_OUTPUT"
-            echo ":warning: $id is not in winget yet. Its first version is sent by hand (packaging/README.md); until that is merged, nothing is sent from here." >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "go=true" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+          # Only GitHub saying there is no such folder means "not yet". Any other answer, or none,
+          # stops the job, rather than let a release pass without its pull request.
+          at="manifests/$(printf %.1s "$id" | tr 'A-Z' 'a-z')/$(echo "$id" | tr . /)"
+          code=$(curl -sS -o /dev/null -w '%{http_code}' --retry 3 --retry-connrefused \
+            -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' \
+            "https://api.github.com/repos/microsoft/winget-pkgs/contents/$at") || true
+          case $code in
+            200)
+              echo "go=true" >> "$GITHUB_OUTPUT" ;;
+            404)
+              echo "go=false" >> "$GITHUB_OUTPUT"
+              echo ":warning: $id is not in winget yet. Its first version is sent by hand (packaging/README.md); until that is merged, nothing is sent from here." >> "$GITHUB_STEP_SUMMARY" ;;
+            *)
+              echo "::error::Could not tell whether $id is in winget: GitHub answered ${code:-nothing}. Run this job again."
+              exit 1 ;;
+          esac
       - name: Get Komac
         if: steps.go.outputs.go == 'true'
         run: |
@@ -659,7 +675,7 @@ jobs:
           export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/aur_key -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/aur_known_hosts -o StrictHostKeyChecking=yes"
           # The first push makes the package: until then this is an empty repository.
           git -c init.defaultBranch=master clone ssh://aur@aur.archlinux.org/openkumi-bin.git "$RUNNER_TEMP/aur"
-          files="PKGBUILD .SRCINFO openkumi-bin.install openkumi.desktop LICENSE REUSE.toml"
+          files="PKGBUILD .SRCINFO openkumi.desktop LICENSE REUSE.toml"
           (cd /build && cp $files "$RUNNER_TEMP/aur/")
           cd "$RUNNER_TEMP/aur"
           git add $files

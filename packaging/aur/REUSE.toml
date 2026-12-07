@@ -6,7 +6,6 @@ version = 1
 path = [
     "PKGBUILD",
     ".SRCINFO",
-    "*.install",
     "*.desktop",
 ]
 SPDX-FileCopyrightText = "Arch Linux contributors"
