@@ -243,8 +243,28 @@ export function callsInfo(): CallsInfo {
   return { available: true, reason: '' }
 }
 
+/** Whether the providers have been looked at since the server started: before that, none of the programs is known to be ready. */
+let known = false
+const listeners: (() => void)[] = []
+
+/**
+ * Calls `fn` each time which providers are ready may have changed: after every look at them, a
+ * provider switched on or off, or an address and key given, from the end of the first look on.
+ */
+export function onProvidersChanged(fn: () => void) {
+  listeners.push(fn)
+}
+
 export function announceProviders() {
   emit({ type: 'providers', providers: providerInfos(), calls: callsInfo() })
+  if (!known) return
+  for (const fn of listeners) {
+    try {
+      fn()
+    } catch (e) {
+      console.error('After the providers changed:', e)
+    }
+  }
 }
 
 /** The look at the providers that is under way, or the last one that was made. */
@@ -252,7 +272,10 @@ let looked: Promise<void> | null = null
 
 /** Looks again at the providers that depend on a program installed on this computer, and tells the UI. */
 export function refreshProviders(): Promise<void> {
-  looked = Promise.all(providers.map((p) => p.refresh?.())).then(announceProviders)
+  looked = Promise.all(providers.map((p) => p.refresh?.())).then(() => {
+    known = true
+    announceProviders()
+  })
   return looked
 }
 

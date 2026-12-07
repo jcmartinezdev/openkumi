@@ -1,0 +1,172 @@
+// The main assistant, Kumi, is made when OpenKumi first starts, before it has looked at which
+// providers are installed and signed in (bots.ts, settleMainEngine). Once they are known it must
+// run on one that is ready: someone with only Claude Code signed in can talk to it at once, someone
+// with Codex keeps Codex, and a Kumi that has answered on its engine keeps it. Each test runs its own
+// server with no scripted mock provider, on the tests' stand-ins for the engines; an engine that is
+// "not installed" is given a path where there is no program.
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { after, test } from 'node:test'
+
+/** A server keeps its data in the folder of the person it runs for: here the first one, made when it first starts. */
+const dataOf = (home) => path.join(home, 'people', JSON.parse(fs.readFileSync(path.join(home, 'people.json'), 'utf8'))[0].name)
+
+const PORT = 6800 + Math.floor(Math.random() * 90)
+const running = new Set()
+after(() => Promise.all([...running].map((server) => new Promise((resolve) => (server.once('exit', resolve), server.kill('SIGKILL'))))))
+
+const fixture = (name) => path.resolve('test/fixtures', name)
+
+/** Starts a server for `home` with these engines ready; the others are not installed. */
+async function start(home, { codex = false, claude = false } = {}) {
+  const missing = path.join(home, 'no-such-program')
+  const server = spawn(process.execPath, ['src/index.ts'], {
+    env: {
+      ...process.env,
+      OPENKUMI_HOME: home,
+      OPENKUMI_PORT: String(PORT),
+      OPENKUMI_MOCK: '',
+      OPENKUMI_TELEMETRY: '0',
+      OPENKUMI_CODEX_BIN: codex ? fixture('fake-codex.mjs') : missing,
+      OPENKUMI_CLAUDE_BIN: claude ? fixture('fake-claude.mjs') : missing,
+      OPENKUMI_GROK_BIN: missing,
+    },
+    stdio: ['ignore', 'pipe', 'inherit'],
+  })
+  const exited = new Promise((resolve) => server.on('exit', resolve))
+  running.add(server)
+  void exited.then(() => running.delete(server))
+  await new Promise((resolve, reject) => {
+    server.stdout.on('data', (d) => String(d).includes('running at') && resolve())
+    exited.then((code) => reject(new Error(`server exited with ${code}`)))
+  })
+  const token = JSON.parse(fs.readFileSync(path.join(dataOf(home), 'auth.json'), 'utf8')).accessToken
+  async function api(method, url, body) {
+    const res = await fetch(`http://127.0.0.1:${PORT}${url}`, {
+      method,
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: body ? JSON.stringify(body) : undefined,
+    })
+    const json = await res.json()
+    if (!res.ok) throw new Error(`${method} ${url}: ${json.error}`)
+    return json
+  }
+  /** The server's state once it has looked at the engines: none of them says "Checking…" any more. */
+  const looked = () => until(async () => {
+    const state = await api('GET', '/api/state')
+    const engines = state.providers.filter((p) => ['codex', 'claude-code', 'grok'].includes(p.id))
+    return engines.every((p) => p.detail !== 'Checking…') && state
+  })
+  const stop = async () => {
+    server.kill('SIGTERM')
+    const late = setTimeout(() => server.kill('SIGKILL'), 20_000)
+    await exited
+    clearTimeout(late)
+  }
+  return { api, looked, stop }
+}
+
+async function until(check, timeoutMs = 15_000) {
+  const deadline = Date.now() + timeoutMs
+  for (;;) {
+    const value = await check()
+    if (value) return value
+    if (Date.now() > deadline) throw new Error('Condition was not met in time')
+    await new Promise((r) => setTimeout(r, 50))
+  }
+}
+
+async function withHome(fn) {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-first-bot-'))
+  try {
+    await fn(home)
+  } finally {
+    await Promise.all([...running].map((server) => new Promise((resolve) => (server.once('exit', resolve), server.kill('SIGKILL')))))
+    fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+  }
+}
+
+const kumiOf = (state) => state.bots.find((b) => b.name === 'Kumi')
+const engineOf = (bot) => [bot.provider, bot.model, bot.effort]
+/** What Kumi's own file says it runs on, as it is on disk. */
+const written = (home, bot) => fs.readFileSync(path.join(dataOf(home), 'bots', bot.id, 'bot.md'), 'utf8').match(/^provider: (.*)$/m)?.[1]
+
+test('on a fresh install with only Claude Code signed in, Kumi runs on Claude Code and can answer', () =>
+  withHome(async (home) => {
+    const server = await start(home, { claude: true })
+    const state = await server.looked()
+    assert.deepEqual(state.providers.filter((p) => p.connected).map((p) => p.id).filter((id) => id !== 'local'), ['claude-code'])
+    // The look at the engines is announced first, and Kumi's move right after it.
+    const kumi = await until(async () => {
+      const bot = kumiOf(await server.api('GET', '/api/state'))
+      return bot.provider === 'claude-code' && bot
+    })
+    assert.deepEqual(engineOf(kumi), ['claude-code', '', ''])
+    assert.equal(written(home, kumi), 'claude-code')
+    // And it answers, where before it said to connect a model.
+    const thread = await server.api('POST', `/api/bots/${kumi.id}/messages`, { text: 'hello' })
+    const said = await until(async () => {
+      const { thread: now, items } = await server.api('GET', `/api/threads/${thread.id}`)
+      return now.status === 'idle' && items.find((i) => i.data.type === 'message' && i.data.role === 'assistant')
+    })
+    assert.match(said.data.text, /hello/)
+    await server.stop()
+  }))
+
+test('Kumi stays on Codex where Codex is signed in, and one left on Codex with nothing to run it moves to an engine that is ready', () =>
+  withHome(async (home) => {
+    let server = await start(home, { codex: true, claude: true })
+    const state = await server.looked()
+    assert.ok(['codex', 'claude-code'].every((id) => state.providers.find((p) => p.id === id).connected))
+    // Settles once the server has looked again, and so once it has done whatever it does after a look.
+    await server.api('POST', '/api/providers/check')
+    // Codex comes first among the engines, as it always has.
+    assert.deepEqual(engineOf(kumiOf(await server.api('GET', '/api/state'))), ['codex', '', ''])
+    await server.stop()
+
+    // Codex is gone, and Kumi has never answered anything: it moves, as on an install made before this was fixed.
+    server = await start(home, { claude: true })
+    const kumi = await until(async () => {
+      const bot = kumiOf(await server.api('GET', '/api/state'))
+      return bot.provider === 'claude-code' && bot
+    })
+    assert.deepEqual(engineOf(kumi), ['claude-code', '', ''])
+    assert.equal(written(home, kumi), 'claude-code')
+    await server.stop()
+  }))
+
+test('a Kumi that has answered on its engine keeps it when it is not ready', () =>
+  withHome(async (home) => {
+    let server = await start(home, { codex: true, claude: true })
+    const kumi = kumiOf(await server.looked())
+    assert.equal(kumi.provider, 'codex')
+    const thread = await server.api('POST', `/api/bots/${kumi.id}/messages`, { text: 'hello' })
+    await until(async () => (await server.api('GET', `/api/threads/${thread.id}`)).thread.status === 'idle')
+    await server.stop()
+
+    server = await start(home, { claude: true })
+    await server.looked()
+    await server.api('POST', '/api/providers/check')
+    const state = await server.api('GET', '/api/state')
+    assert.equal(state.providers.find((p) => p.id === 'claude-code').connected, true)
+    assert.equal(state.providers.find((p) => p.id === 'codex').connected, false)
+    assert.deepEqual(engineOf(kumiOf(state)), ['codex', '', ''])
+    await server.stop()
+  }))
+
+test('a Kumi whose model was chosen keeps its engine when it is not ready, though it never answered', () =>
+  withHome(async (home) => {
+    let server = await start(home, { codex: true, claude: true })
+    const kumi = kumiOf(await server.looked())
+    await server.api('PATCH', `/api/bots/${kumi.id}`, { model: 'gpt-test' })
+    await server.stop()
+
+    server = await start(home, { claude: true })
+    await server.looked()
+    await server.api('POST', '/api/providers/check')
+    assert.deepEqual(engineOf(kumiOf(await server.api('GET', '/api/state'))), ['codex', 'gpt-test', ''])
+    await server.stop()
+  }))
