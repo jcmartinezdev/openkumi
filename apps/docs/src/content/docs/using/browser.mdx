@@ -52,7 +52,10 @@ Watching is not driving: while you watch, nothing you do reaches the page.
 
 While you have control, the bot can still read the page (`browser_snapshot`, `browser_read`), but
 anything else it tries in that window is refused at once, with a note saying so. So you and the
-bot never act on a page at the same time.
+bot never act on a page at the same time. What is typed into a password field, or into a card's
+number, security code or expiry date, is left out of the bot's look at a page (`browser_snapshot`):
+it is told the field is filled in, not what is in it. A script the bot runs on the page
+(`browser_eval`) could still read it, so hand back once the payment has gone through.
 
 ## When a bot asks for you
 
