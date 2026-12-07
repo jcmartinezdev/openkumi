@@ -1,19 +1,20 @@
 // Replies as they are drawn on the phone: Markdown in the iPhone's own text views, so the words
 // can be selected where they are, a part or all of them, with handles, Copy, Look Up and Translate,
-// as anywhere else on the iPhone. Code is coloured as on the computer, with a button to copy it and
-// a way to wrap its lines; tables scroll sideways; ```mermaid diagrams and formulas are drawn in a
-// web view.
-import { createContext, memo, useCallback, useContext, useMemo, useState } from 'react'
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+// as anywhere else on the iPhone. Code is coloured as on the computer and selected the same way,
+// with a button to copy all of it; code and tables scroll sideways; ```mermaid diagrams and
+// formulas are drawn in a web view.
+import { type ReactNode, createContext, memo, useCallback, useContext, useMemo, useRef, useState } from 'react'
+import { Linking, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from 'react-native'
 import { EnrichedMarkdownText, type MarkdownCodeBlock, type MarkdownRenderers, type MarkdownStyle } from 'react-native-enriched-markdown'
 import * as Clipboard from 'expo-clipboard'
 import * as Haptics from 'expo-haptics'
-import { CODE_COLORS } from '@openkumi/client/highlight'
+import { CODE_COLORS, highlightRuns, languageName } from '@openkumi/client/highlight'
 import { fenceMath, workspaceLink } from '@openkumi/client/markdown'
 import { DIAGRAM_THEME } from '@openkumi/client/page'
 import { t } from '@openkumi/client/i18n'
 import { WebBlock } from './PageView'
 import { useTextScale } from './prefs'
+import { SelectableText } from './SelectableText'
 import { type Theme, useAppearance, useTheme } from './theme'
 
 type Appearance = 'light' | 'dark'
@@ -39,6 +40,51 @@ function CopyButton({ text, theme }: { text: string; theme: Theme }) {
     </Pressable>
   )
 }
+
+/**
+ * Content wider than the screen (a line of code), scrolled sideways on its own. It flashes its
+ * scroll bar once when there is more to see.
+ */
+function SideScroll({ children, contentContainerStyle }: { children: ReactNode; contentContainerStyle?: object }) {
+  const view = useRef<ScrollViewInstance>(null)
+  const size = useRef({ frame: 0, content: 0, shown: false })
+  const check = () => {
+    const s = size.current
+    if (s.shown || !s.frame || s.content <= s.frame + 1) return
+    s.shown = true
+    view.current?.flashScrollIndicators()
+  }
+  return (
+    <ScrollView
+      ref={view}
+      horizontal
+      contentContainerStyle={contentContainerStyle}
+      onLayout={(e) => ((size.current.frame = e.nativeEvent.layout.width), check())}
+      onContentSizeChange={(width) => ((size.current.content = width), check())}
+    >
+      {children}
+    </ScrollView>
+  )
+}
+
+/** A block of code, coloured once it is whole (`plain` while it is still being written). */
+const Code = memo(function Code({ lang, code, theme, appearance, scale, plain }: { lang: string; code: string; theme: Theme; appearance: Appearance; scale: number; plain?: boolean }) {
+  const runs = useMemo(() => (plain ? null : highlightRuns(code, lang)), [code, lang, plain])
+  const colors = CODE_COLORS[appearance]
+  return (
+    <View style={[styles.code, { backgroundColor: theme.side, borderColor: theme.border }]}>
+      <View style={[styles.codeHead, { borderBottomColor: theme.border }]}>
+        <Text style={{ flex: 1, color: theme.faint, fontSize: 12 }} numberOfLines={1}>{languageName(lang)}</Text>
+        <CopyButton text={code} theme={theme} />
+      </View>
+      <SideScroll contentContainerStyle={styles.codeBody}>
+        <SelectableText style={[styles.codeText, { color: theme.text, fontSize: 13 * scale, lineHeight: 19 * scale }]}>
+          {runs ? runs.map((run, i) => (run.kind ? <Text key={i} style={{ color: colors[run.kind], fontStyle: run.kind === 'comment' ? 'italic' : 'normal' }}>{run.text}</Text> : run.text)) : code}
+        </SelectableText>
+      </SideScroll>
+    </View>
+  )
+})
 
 /** Mermaid and KaTeX come from the web, at the versions the computer's app uses, into the web view only. */
 const MERMAID = 'https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.min.js'
@@ -71,9 +117,9 @@ function Diagram({ code, theme, appearance }: { code: string; theme: Theme; appe
         <CopyButton text={code} theme={theme} />
       </View>
       {source ? (
-        <ScrollView horizontal contentContainerStyle={styles.codeBody}>
-          <Text selectable style={[styles.codeText, { color: theme.text }]}>{code}</Text>
-        </ScrollView>
+        <SideScroll contentContainerStyle={styles.codeBody}>
+          <SelectableText style={[styles.codeText, { color: theme.text }]}>{code}</SelectableText>
+        </SideScroll>
       ) : (
         <View style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
           <WebBlock html={html} height={200} />
@@ -84,8 +130,7 @@ function Diagram({ code, theme, appearance }: { code: string; theme: Theme; appe
 }
 
 /** How replies look, from the app's colours and the message text size chosen in Settings › Appearance (`scale`). */
-function look(theme: Theme, appearance: Appearance, scale: number): MarkdownStyle {
-  const colors = CODE_COLORS[appearance]
+function look(theme: Theme, scale: number): MarkdownStyle {
   const body = { color: theme.text, fontSize: 16 * scale, lineHeight: 23 * scale, marginTop: 0, marginBottom: 10 }
   const heading = (size: number, marginTop: number, marginBottom: number) => ({ ...body, fontSize: size * scale, lineHeight: Math.round(size * 1.35 * scale), fontWeight: '600', marginTop, marginBottom })
   return {
@@ -100,6 +145,7 @@ function look(theme: Theme, appearance: Appearance, scale: number): MarkdownStyl
     em: { color: theme.text, fontStyle: 'italic' },
     link: { color: theme.text, underline: true },
     code: { fontFamily: MONO, fontSize: 14 * scale, color: theme.text, backgroundColor: theme.bubble, borderColor: 'transparent' },
+    // Code in a list item, which the text view draws itself (any other code is a Code block).
     codeBlock: {
       ...body,
       fontFamily: MONO,
@@ -112,8 +158,6 @@ function look(theme: Theme, appearance: Appearance, scale: number): MarkdownStyl
       borderColor: theme.border,
       borderWidth: StyleSheet.hairlineWidth,
       borderRadius: 10,
-      // The kinds highlight.js gives the computer's code, in the same colours.
-      syntaxColors: { keyword: colors.keyword, string: colors.string, number: colors.number, constant: colors.number, comment: colors.comment, function: colors.title, type: colors.type, property: colors.attr, attribute: colors.attr, tag: colors.tag },
     },
     blockquote: { ...body, color: theme.text, backgroundColor: 'transparent', borderColor: theme.border, borderWidth: 2, gapWidth: 10 },
     list: { ...body, bulletColor: theme.muted, markerColor: theme.muted },
@@ -147,8 +191,8 @@ const FLAGS = { hardSoftBreaks: true, latexMath: false }
 
 /**
  * The text view's own words, in the app's language: its menu's (the iPhone's own Look Up, Translate
- * and Share follow the phone's language) and what VoiceOver says. {n}, {content} and {speech} are
- * filled in by the text view.
+ * and Share follow the phone's language) and what VoiceOver says. {n} and {content} are filled in
+ * by the text view.
  */
 const words = () => ({
   menu: {
@@ -160,8 +204,6 @@ const words = () => ({
     list: { bulletPoint: t('Bullet point'), nestedBulletPoint: t('Nested bullet point'), orderedItem: t('List item {n}'), nestedOrderedItem: t('Nested list item {n}') },
     blockquote: { quote: t('Quote'), nestedQuote: t('Nested quote') },
     table: { row: t('Row {n}: {content}') },
-    math: { equation: t('Formula: {speech}') },
-    codeBlock: { wrap: t('Wrap lines'), unwrap: t('Stop wrapping lines') },
     rotor: { headings: t('Headings'), links: t('Links'), images: t('Images') },
   },
 })
@@ -177,21 +219,21 @@ export const Markdown = memo(function Markdown({ text, live = false }: { text: s
   const theme = useTheme()
   const appearance = useAppearance()
   const scale = useTextScale()
-  const style = useMemo(() => look(theme, appearance, scale), [theme, appearance, scale])
+  const style = useMemo(() => look(theme, scale), [theme, scale])
   // The language is chosen before the app draws anything; changing it starts the app again.
   const { menu, spoken } = useMemo(words, [])
-  // Diagrams and formulas are drawn in a web view, once the reply is done; any other code is the text view's own.
+  // Code is drawn here, to be selected a line or a word at a time (the text view's own can only be
+  // copied whole). While a reply is being written, its diagrams and formulas wait until it is done.
   const renderers = useMemo<MarkdownRenderers>(
     () => ({
-      code: ({ language, code, isComplete }: MarkdownCodeBlock) => {
+      code: ({ language, code }: MarkdownCodeBlock) => {
         const lang = language.toLowerCase()
-        if (live || !isComplete) return undefined
-        if (lang === 'mermaid') return <Diagram code={code} theme={theme} appearance={appearance} />
-        if (lang === 'math') return <View style={{ marginVertical: 4 }}><WebBlock html={formulaPage(code)} height={60} /></View>
-        return undefined
+        if (!live && lang === 'mermaid') return <Diagram code={code} theme={theme} appearance={appearance} />
+        if (!live && lang === 'math') return <View style={{ marginVertical: 4 }}><WebBlock html={formulaPage(code)} height={60} /></View>
+        return <Code lang={lang} code={code} theme={theme} appearance={appearance} scale={scale} plain={live} />
       },
     }),
-    [live, theme, appearance],
+    [live, theme, appearance, scale],
   )
   const openFile = useContext(FileLinks)
   // A link to one of the bot's files opens it here; any other link opens in Safari. A link to a
@@ -212,6 +254,9 @@ export const Markdown = memo(function Markdown({ text, live = false }: { text: s
       md4cFlags={FLAGS}
       renderers={renderers}
       onLinkPress={press}
+      // No iOS menu when a link is held: its Open took a link to one of the bot's files out of the
+      // conversation, to the list of bots. A tap opens any link.
+      enableLinkPreview={false}
       // A reply's "- [ ]" is what the bot wrote, not a list to tick here.
       enableTaskListItemToggle={false}
       // The last paragraph keeps its margin, as the places replies sit in expect.

@@ -48,7 +48,7 @@
   "description": "The OpenKumi app for iPhone: chats with your bots and their browsers, on a server it is paired with.",
   "license": "MIT",
   "enriched-markdown": {
-    "enableCodeHighlight": true,
+    "enableCodeHighlight": false,
     "enableMath": false,
     "enableVideo": false
   }
