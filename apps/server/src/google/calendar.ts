@@ -14,7 +14,7 @@ import type { Plan } from '../approvals.ts'
 import type { ServiceTool } from '../mcp.ts'
 import type { ToolContext } from '../tools.ts'
 import * as account from './account.ts'
-import { Asks, type At, call, Withheld } from './call.ts'
+import { Asks, type At, call, earlierNow, Withheld } from './call.ts'
 
 export { changed } from '../apple/calendar.ts'
 
@@ -144,6 +144,8 @@ interface Kept {
 }
 /** The most busy stretches of one calendar looked into one by one, each a call to Google. */
 const LOOKS = 12
+/** Google no longer takes the bot's sign-in: the owner signs it in again. */
+class SignedOut extends Error {}
 
 const text = (value: string): CallToolResult => ({ content: [{ type: 'text', text: value }] })
 const str = (description: string) => ({ type: 'string', description })
@@ -163,7 +165,7 @@ export function tools(setup: Setup): ServiceTool[] {
     } catch (e) {
       if (e instanceof account.Refused) {
         setup.report({ state: 'needs-login', tools: 0 })
-        throw new Error(`${name} is not signed in any more. The user signs you in again, under Superpowers in your settings.`)
+        throw new SignedOut(`${name} is not signed in any more. The user signs you in again, under Superpowers in your settings.`)
       }
       throw e
     }
@@ -301,7 +303,11 @@ export function tools(setup: Setup): ServiceTool[] {
       pages.forEach((page, j) => {
         if (page.status === 'fulfilled') for (const event of page.value?.events ?? []) events.set(event.id ?? `${events.size}`, event)
         else if (page.reason instanceof Withheld) held.push(batch[j])
-        else throw page.reason
+        else {
+          // Asked while an answered call beside it was still under way: what that call got goes with the question.
+          if (page.reason instanceof Asks) page.reason.earlier = earlierNow()
+          throw page.reason
+        }
       })
     }
     return { events: [...events.values()], kept: { calendar, busy, held, unlooked: busy.stretches.slice(LOOKS) } }
@@ -329,7 +335,8 @@ export function tools(setup: Setup): ServiceTool[] {
       try {
         got = await google('suggest_time', { attendeeEmails: [calendar.id], startTime: at.toISOString(), endTime: end.toISOString(), durationMinutes: 1 }, { signal })
       } catch (e) {
-        if (e instanceof Asks || signal?.aborted) throw e
+        // Signed out meanwhile is said as that: signing in again is then what helps.
+        if (e instanceof Asks || e instanceof SignedOut || signal?.aborted) throw e
         return null
       }
       if (got?.omittedAttendees?.some((a) => String(a).toLowerCase() === calendar.id.toLowerCase())) return null
@@ -367,10 +374,20 @@ export function tools(setup: Setup): ServiceTool[] {
     const why = `(Google's words: “restricted by DLP or grounding policies”). Most likely they were made by someone at an organisation whose rules keep its events from assistants. Signing in again or changing OpenKumi's settings does not change this: do not suggest it.`
     if (!k.busy) return `Google would not list the events in “${k.calendar.name}” for this time, nor say when the user is busy there ${why}`
     const later = k.busy.upTo ? ` Busy times after ${dayOf(k.busy.upTo)} ${new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: zone() }).format(k.busy.upTo)} were not looked at: ask for a shorter time.` : ''
+    // Only busy times are the bot's to see here anyway, and those Google gave in full.
     if (busyOnly) return later.trim()
-    if (!k.held.length && !k.unlooked.length) return later.trim()
-    const where = finding ? ` It would not show what is at: ${k.held.slice(0, 20).map(stretchWhen).join('; ')}${k.held.length > 20 ? '; …' : ''}. Any of these could be what you are looking for.` : ' Where they are is shown as busy; what else is in the calendar was read as usual, except events that leave the user free (most all-day ones).'
-    return `Google keeps some events in “${k.calendar.name}” from you and will not list them ${why}${where}${later}`
+    const times = (list: Busy[]) => `${list.slice(0, 20).map(stretchWhen).join('; ')}${list.length > 20 ? '; …' : ''}`
+    // None of the busy times looked into was kept back: what was is in those not looked into, or leaves the user free (all-day events, most likely).
+    const where = !k.held.length
+      ? k.unlooked.length
+        ? ' Where they are is not known: in the busy times not looked into, or among events that leave the user free.'
+        : ' The ones it keeps back leave the user free (most likely all-day events), so when they are is not known; what else is in the calendar was read as usual.'
+      : finding
+        ? ` It would not show what is at: ${times(k.held)}. Any of these could be what you are looking for.`
+        : ' Where they are is shown as busy; what else is in the calendar was read as usual, except events that leave the user free (most all-day ones).'
+    // In a search the busy times not looked into are not among the events either: they are named here.
+    const unlooked = finding && k.unlooked.length ? ` Not searched, too many to look into at once: ${times(k.unlooked)}. Ask for a shorter time to search there.` : ''
+    return `Google keeps some events in “${k.calendar.name}” from you and will not list them ${why}${where}${unlooked}${later}`
   }
 
   const read = (own: string, description: string, parameters: Record<string, unknown>, work: (args: Record<string, any>, signal?: AbortSignal) => Promise<string>): ServiceTool => ({

@@ -123,6 +123,13 @@ export async function withAnswer<T>(answer: Answer, earlier: Earlier, work: () =
   return { value, reached: given.reached }
 }
 
+/**
+ * What the owner's answers in the work under way have got so far. A question that came up while
+ * other calls ran beside it is given this once they are all over, not what there was when it was
+ * asked: an answered call that finished after it is then not asked about again.
+ */
+export const earlierNow = (): Earlier => [...(answering.getStore()?.done ?? [])]
+
 interface Reply {
   status: number
   body: any

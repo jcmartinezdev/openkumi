@@ -50,6 +50,8 @@ export async function startGoogle({ account = 'owner@gmail.com', client = { id: 
     withheld: new Set(),
     /** Tools that fail, as when Google's side has trouble. */
     failing: new Set(),
+    /** A tool whose next call finds the sign-in taken back, as when the owner does that while a bot is at work. */
+    revokeOn: null,
     /** A tool whose calls it sits on until told to go on (`{ tool, until }`), and whether one is waiting there now. */
     hold: null,
     holding: false,
@@ -587,6 +589,10 @@ export async function startGoogle({ account = 'owner@gmail.com', client = { id: 
     if (req.headers['mcp-protocol-version'] !== meta[VERSION] || meta[VERSION] !== REVISION || req.headers['mcp-method'] !== body.method || req.headers['mcp-name'] !== params.name)
       return send(400, { jsonrpc: '2.0', id: body.id, error: { code: -32020, message: 'Header mismatch' } })
     const token = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1]
+    if (state.revokeOn === params.name) {
+      state.revoked = true
+      state.revokeOn = null
+    }
     if (state.revoked || !state.keys.has(token)) return send(401, { jsonrpc: '2.0', id: body.id, result: failed('Request is missing required authentication credential.') })
     const tool = tools[params.name]
     if (body.method !== 'tools/call' || !tool) return reply({ error: { code: -32602, message: `Unknown tool ${params.name}` } })

@@ -782,8 +782,55 @@ test('Google Calendar: events Google keeps from assistants are shown as busy, wh
   google.state.failing.delete('list_events')
   assert.match(await tool('mcp__google-calendar__calendars', {}), /^- Personal \(you may add and change events\) — where new events go$/m)
 
+  // Google's own questions about events others made still come, one at a time, while what it keeps back is read around. The
+  // stretches are looked into a few at once: an answer given stays answered for the rest of the work, and nothing is asked twice.
+  const at = (days, hour, minute = 0) => {
+    const day = new Date(Date.now() + days * DAY)
+    return new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour, minute).toISOString()
+  }
+  google.state.allowed.tools.delete('list_events')
+  const choir = { id: 'choir', calendar: ACCOUNT, summary: 'Choir', start: { dateTime: tomorrowAt(19) }, end: { dateTime: tomorrowAt(20) }, organizer: { email: 'bob@example.com', displayName: 'Bob' }, attendees: [{ email: ACCOUNT, self: true, responseStatus: 'accepted' }], updated: ago(DAY), status: 'confirmed' }
+  google.state.events.push(choir)
+  from = google.state.calls.length
+  assert.match(await tool('mcp__google-calendar__find_events', tomorrow), /^Nothing was done yet: Google asks the user for their OK first/)
+  let [approval] = await waiting()
+  assert.match(approval.asks.message, /Swim class/)
+  await answer(approval, { answer: 'allow', option: 'ALLOW_ONCE' })
+  ;[approval] = await waiting()
+  assert.match(approval.asks.message, /Choir/)
+  const done = await answer(approval, { answer: 'allow', option: 'ALLOW_ONCE' })
+  assert.match(done.outcome, / · 15:00–16:00 · Swim class — Personal[\s\S]* · 17:00–18:00 · busy, with something Google will not show you — Personal\n.* · 19:00–20:00 · Choir — Personal/)
+  const askedAbout = (hour) => google.state.calls.slice(from).filter((c) => c.tool === 'list_events' && c.ended === 'asked' && new Date(c.args.startTime).getTime() === new Date(tomorrowAt(hour)).getTime()).length
+  assert.equal(askedAbout(15), 1, 'the swim class is asked about once')
+  google.state.allowed.tools.add('list_events')
+  google.state.events = google.state.events.filter((e) => e !== choir)
+
+  // What Google keeps back may leave the user free, as an all-day event does: there are no busy times to show for it, and the
+  // bot is told so rather than that there is nothing.
+  const away = { id: 'away', calendar: ACCOUNT, summary: 'Diana in Munich', start: { date: dayAfter(4) }, end: { date: dayAfter(5) }, organizer: { email: 'diana@corp.example' }, updated: ago(DAY), status: 'confirmed' }
+  google.state.events.push(away)
+  assert.match(await tool('mcp__google-calendar__find_events', { start: dayAfter(4), end: dayAfter(4) }), /\nNothing Google let you read\.\nGoogle keeps some events in “Personal” from you .* The ones it keeps back leave the user free \(most likely all-day events\), so when they are is not known/)
+
+  // A search over more busy stretches than are looked into names the ones it did not search, apart from those Google refused.
+  const gyms = [5, ...Array.from({ length: 13 }, (_, i) => 6 + i)].map((hour) => ({
+    id: `gym${hour}`, calendar: ACCOUNT, summary: hour === 5 ? 'Gym with Diana' : 'Gym', start: { dateTime: at(6, hour) }, end: { dateTime: at(6, hour, 30) },
+    organizer: hour === 5 ? { email: 'diana@corp.example' } : { email: ACCOUNT, self: true }, updated: ago(DAY), status: 'confirmed',
+  }))
+  google.state.events.push(...gyms)
+  const gym = await tool('mcp__google-calendar__find_events', { start: dayAfter(6), end: dayAfter(6), text: 'Gym' })
+  assert.equal(gym.match(/ · Gym — Personal/g).length, 11, 'the twelve stretches looked into, but the one Google refused')
+  assert.match(gym, /It would not show what is at: [^;]* · 05:00–05:30\. Any of these could be what you are looking for\. Not searched, too many to look into at once: [^;]* · 17:00–17:30; [^;]* · 18:00–18:30\. Ask for a shorter time to search there\.$/)
+  google.state.events = google.state.events.filter((e) => !gyms.includes(e))
+
+  // Signed out between the refused list and the look at busy times: that is said as it is, since signing in again is what helps then.
+  google.state.revokeOn = 'suggest_time'
+  assert.match(await tool('mcp__google-calendar__find_events', tomorrow), /Google Calendar is not signed in any more\. The user signs you in again/)
+  assert.equal((await api('GET', '/api/state')).superpowerStatus[bot.id]['google-calendar'].state, 'needs-login')
+  google.state.revoked = false
+  await signIn('google-calendar')
+
   google.state.withheld.clear()
-  google.state.events = google.state.events.filter((e) => e !== tennis)
+  google.state.events = google.state.events.filter((e) => e !== tennis && e !== away)
 })
 
 test('a sign-in Google no longer takes is said plainly, signing in again keeps the owner’s settings, and deactivating forgets the account', async () => {
