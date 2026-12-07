@@ -30,6 +30,7 @@ import { type Spawned, outcomesIn, spawnedBy, trayOf, waitingFor } from '@openku
 import { SentFiles, Tray, chooseFiles } from '../../src/Attachments'
 import { Glyph, PathGlyph, SuperpowerIcon } from '../../src/icons'
 import { FileLinks, Markdown, copy } from '../../src/Markdown'
+import { SelectableText } from '../../src/SelectableText'
 import { BrowserPip } from '../../src/BrowserPip'
 import { useCallBarRoom } from '../../src/CallBar'
 import { startCall } from '../../src/calls'
@@ -176,7 +177,7 @@ function rows(items: Item[], running: boolean): Row[] {
   return out
 }
 
-/** Long press on one of the user's messages: copy it. */
+/** Long press on a question one bot asked another, cut to a few lines: copy it. */
 const offerCopy = (text: string) =>
   ActionSheetIOS.showActionSheetWithOptions({ options: [t('Copy'), t('Cancel')], cancelButtonIndex: 1 }, (choice) => {
     if (choice === 0) void copy(text)
@@ -376,7 +377,7 @@ function CallCard({ row, theme, scale }: { row: Row & { kind: 'call' }; theme: T
           {row.lines.map((line, i) => (
             <View key={i}>
               <Text style={[styles.eyebrow, { color: theme.faint }]}>{line.role === 'user' ? t('You') : name}</Text>
-              <Text selectable style={{ color: line.role === 'user' ? theme.muted : theme.text, fontSize: 15 * scale, lineHeight: 21 * scale }}>{line.text}</Text>
+              <SelectableText style={{ color: line.role === 'user' ? theme.muted : theme.text, fontSize: 15 * scale, lineHeight: 21 * scale }}>{line.text}</SelectableText>
             </View>
           ))}
         </View>
@@ -550,7 +551,7 @@ function StopFollowing({ mark, theme }: { mark: ProactiveMark; theme: Theme }) {
   )
 }
 
-/** Under a reply: copy it. A reply is not pressable itself, which would stop its tables and code from scrolling sideways. */
+/** Under a reply: copy all of it. Its words can also be selected where they are (src/Markdown.tsx). */
 function CopyReply({ text, theme }: { text: string; theme: Theme }) {
   const [copied, setCopied] = useState(false)
   return (
@@ -595,11 +596,11 @@ function Said({ row, theme, scale }: { row: Row & { kind: 'user' }; theme: Theme
         </View>
       )}
       {!!row.text && (
-        <Pressable onLongPress={() => offerCopy(row.text)} style={[styles.user, { backgroundColor: theme.bubble }, !!row.reaction && styles.reacted]}>
-          <Text style={{ color: theme.text, fontSize: 16 * scale, lineHeight: 22 * scale }}>{row.text}</Text>
+        <View style={[styles.user, { backgroundColor: theme.bubble }, !!row.reaction && styles.reacted]}>
+          <SelectableText style={{ color: theme.text, fontSize: 16 * scale, lineHeight: 22 * scale }}>{row.text}</SelectableText>
           {/* What the bot put on it sits on its corner. */}
           {!!row.reaction && <BotReaction emoji={row.reaction} name={name} theme={theme} />}
-        </Pressable>
+        </View>
       )}
     </View>
   )
@@ -664,7 +665,7 @@ function BotCard({ other, what, state, at, open, foot, theme, scale, children }:
  */
 const WordsSeen = createContext(new Map<string, { height: number; whole: boolean }>())
 
-/** Words a bot wrote, cut to a few lines when they run long, with a way to read them all. Held down, they are offered to copy. */
+/** Words a bot wrote, cut to a few lines when they run long, with a way to read them all. They are selected where they are, as a reply's are. */
 function CardWords({ line, text, theirs, theme, scale }: { /** The row's key. */ line: string; text: string; /** Another bot's: a link to a file in it is to that bot's workspace, so it opens nothing here. */ theirs: boolean; theme: Theme; scale: number }) {
   const seen = useContext(WordsSeen)
   const [height, setHeight] = useState(() => seen.get(line)?.height)
@@ -678,12 +679,12 @@ function CardWords({ line, text, theirs, theme, scale }: { /** The row's key. */
   const words = <Markdown text={text} />
   return (
     <>
-      <Pressable onLongPress={() => offerCopy(text)} style={cut ? { height: limit, overflow: 'hidden' } : styles.mdEnd}>
+      <View style={cut ? { height: limit, overflow: 'hidden' } : styles.mdEnd}>
         {/* Cut, the words lie over the box, not in it: in it, the box's height squeezed how tall they measured (a
             paragraph with line breaks came out shorter than the cut), so the card took them for short, drew them
             whole, measured them long and cut them again, every frame. */}
         <View style={cut && styles.cutWords} onLayout={(e) => measured(e.nativeEvent.layout.height)}>{theirs ? <FileLinks.Provider value={null}>{words}</FileLinks.Provider> : words}</View>
-      </Pressable>
+      </View>
       {long && (
         <Pressable accessibilityRole="button" hitSlop={8} onPress={() => open(!whole)}>
           <Text style={{ color: theme.muted, fontSize: 13.5, fontWeight: '500' }}>{whole ? t('Show less ⌃') : t('Show the whole message ⌄')}</Text>

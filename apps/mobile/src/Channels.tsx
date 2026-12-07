@@ -13,7 +13,8 @@ import { type FileKind, kindOfFile } from '@openkumi/client/workspace'
 import { cardTime } from '@openkumi/client/asks'
 import { Glyph } from './icons'
 import { BotHead } from './Mascot'
-import { FileLinks, Markdown, copy } from './Markdown'
+import { FileLinks, Markdown } from './Markdown'
+import { SelectableText } from './SelectableText'
 import { LocalView, PhoneCard, PhoneTable } from './FilePreview'
 import { Sheet } from './PageView'
 import { type Theme, useTheme } from './theme'
@@ -64,7 +65,7 @@ export function whoIsIn(channel: Channel, me: string, people: PersonCard[]): str
 /** What a person wrote, with the people and bots it mentions drawn apart: a mention of the reader stands out more. */
 export function MentionText({ channel, message, people, me, theme, scale }: { channel: Channel; message: Pick<ChannelMessage, 'text' | 'mentions'>; people: PersonCard[]; me: string; theme: Theme; scale: number }) {
   return (
-    <Text selectable style={{ color: theme.text, fontSize: 16 * scale, lineHeight: 22 * scale }}>
+    <SelectableText style={{ color: theme.text, fontSize: 16 * scale, lineHeight: 22 * scale }}>
       {withMentions(channel, message, people).map((part, i) => {
         if (!part.mention) return part.text
         const mine = part.mention.kind === 'person' ? part.mention.person === me : part.mention.owner === me
@@ -74,7 +75,7 @@ export function MentionText({ channel, message, people, me, theme, scale }: { ch
           </Text>
         )
       })}
-    </Text>
+    </SelectableText>
   )
 }
 
@@ -120,9 +121,9 @@ export function PersonPost({ channel, message, people, me, scale, open }: { chan
       <View style={styles.mine}>
         {files}
         {!!message.text && (
-          <Pressable onLongPress={() => void copy(message.text)} style={[styles.bubble, styles.mineBubble, { backgroundColor: theme.bubble }]}>
+          <View style={[styles.bubble, styles.mineBubble, { backgroundColor: theme.bubble }]}>
             <MentionText channel={channel} message={message} people={people} me={me} theme={theme} scale={scale} />
-          </Pressable>
+          </View>
         )}
         <Text style={[styles.time, { color: theme.faint }]}>{cardTime(message.at)}</Text>
       </View>
@@ -136,9 +137,9 @@ export function PersonPost({ channel, message, people, me, scale, open }: { chan
           <Text style={{ color: theme.text, fontWeight: '600', fontSize: 13.5 }}>{personName(people, person)}</Text>  {cardTime(message.at)}
         </Text>
         {!!message.text && (
-          <Pressable onLongPress={() => void copy(message.text)} style={[styles.bubble, styles.theirBubble, { backgroundColor: theme.bubble }]}>
+          <View style={[styles.bubble, styles.theirBubble, { backgroundColor: theme.bubble }]}>
             <MentionText channel={channel} message={message} people={people} me={me} theme={theme} scale={scale} />
-          </Pressable>
+          </View>
         )}
         {files}
       </View>
