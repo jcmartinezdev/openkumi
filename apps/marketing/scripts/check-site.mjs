@@ -37,6 +37,14 @@ for (const section of ['changelog', 'guides', 'compare']) {
   if (slugs.length > 0 !== listed.has(`${SITE}/${section}`)) wrong.push(`/${section} is ${slugs.length ? 'missing from' : 'wrongly in'} the sitemap`)
 }
 
+// The pages that are not articles and have a Markdown version all the same.
+for (const at of ['/open-source']) {
+  if (!exists(`${at}.md`) || !read(`${at}.md`).startsWith('# ')) wrong.push(`${at} has no Markdown version that starts with its title`)
+  if (!listed.has(SITE + at)) wrong.push(`${at} is not in the sitemap`)
+  if (!llms.includes(`${SITE}${at}.md`)) wrong.push(`${at} is not in llms.txt`)
+  if (exists(`${at}/index.html`) && !read(`${at}/index.html`).includes(`href="${SITE}${at}.md"`)) wrong.push(`${at} does not point to its Markdown version`)
+}
+
 // Every page.
 const pages = []
 ;(function walk(folder) {

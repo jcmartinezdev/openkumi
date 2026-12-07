@@ -245,6 +245,38 @@ in, and a sign-in lasts seven days. Published without Google's review, anyone ca
 warning, up to 100 accounts in all; the review lifts both. What Google's terms ask of an app
 that reads Gmail is in the [Google Workspace AI tools addendum](https://workspace.google.com/terms/ai-tools).
 
+## Shipping a build of your own
+
+The MIT License lets anyone ship a changed OpenKumi, open or closed, as long as the copyright line
+and the license go with it ([openkumi.ai/open-source](https://openkumi.ai/open-source) says it in
+plain words). A build made from this repository still uses OpenKumi's own services in these
+places. A version given to other people points them at its own:
+
+- **Updates.** The desktop app updates from where `apps/desktop/scripts/dist.mjs` publishes
+  (`publish`: OpenKumi's GitHub releases), and the server from `RELEASES` in
+  `apps/server/src/update.ts` (or `OPENKUMI_RELEASES_URL` where it is started). Left as they are,
+  a copy replaces itself with OpenKumi's next release.
+- **Installing.** `apps/marketing/public/install.sh` (the `curl … | sh` line) and `packaging/`
+  (Homebrew, winget, the AUR) fetch OpenKumi's releases.
+- **Usage and error reports.** An installed build asks its owner once, and after a yes sends to
+  OpenKumi's PostHog project through `https://pulse.openkumi.ai` (`PROJECT_KEY` and `ADDRESS` in
+  `apps/server/src/telemetry.ts`). With an empty key nothing is sent and nobody is asked. A copy
+  run from the repository sends nothing either way, unless `OPENKUMI_TELEMETRY_URL` names a place
+  to send to: then it asks too, and after a yes sends there.
+- **Signing in with Google.** OpenKumi's client is not in the repository (see
+  [Signing in with Google](#signing-in-with-google)), so a build of your own needs a client of its
+  own: `apps/server/google-client.json` for a build made by hand, or the two secrets of your own
+  release.
+- **The iPhone app.** `apps/mobile/app.json` names OpenKumi's Expo owner, the address its
+  over-the-air updates come from (`updates.url`), its app id and its Apple team, and `eas.json`
+  its App Store Connect app. A version of your own needs its own Apple developer account, app id
+  and Expo project, or it fetches OpenKumi's updates.
+- **Links.** The apps' **Report a problem** goes to OpenKumi's issues (`ISSUES_URL` in
+  `packages/shared/src/alpha.ts`), and the privacy policy and the list of reports to
+  openkumi.ai (`packages/shared/src/telemetry.ts`).
+- **The name.** The license is about the code and says nothing about names. A version of your
+  own goes by a name of its own, so that nobody takes it for OpenKumi and its problems reach you.
+
 ## What GitHub enforces
 
 Two rulesets guard the repository, under **Settings → Rules → Rulesets**.

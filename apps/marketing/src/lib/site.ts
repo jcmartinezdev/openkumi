@@ -112,6 +112,7 @@ export const PRODUCT_MENU: { title: string; items: MenuItem[] }[] = [
 export const RESOURCES_MENU: MenuItem[] = [
   { href: DOCS_URL, label: 'Docs', line: 'How every part works, and every setting', icon: 'docs', color: 'var(--sky)' },
   { href: '/#faq', label: 'FAQ', line: 'Short answers to the usual questions', icon: 'help', color: 'var(--lemon)' },
+  { href: '/open-source', label: 'Open source', line: 'The license, the code, and what you may do', icon: 'scale', color: 'var(--mint)' },
   { href: ISSUES_URL, label: 'Report a problem', line: 'On GitHub, where it is fixed in the open', icon: 'bug', color: 'var(--berry)' },
 ]
 export const GUIDES_ITEM: MenuItem = { href: '/guides', label: 'Guides', line: 'Set a bot up for a job, step by step', icon: 'book', color: 'var(--mint)' }
