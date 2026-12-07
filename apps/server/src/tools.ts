@@ -18,6 +18,7 @@ import * as secrets from './secrets.ts'
 import { put, signIn } from './sign-in.ts'
 import * as automations from './automations.ts'
 import { htmlText } from './watch.ts'
+import { followTool, followable } from './follow.ts'
 import { channelTools } from './channel-tools.ts'
 import * as ws from './workspace.ts'
 
@@ -497,7 +498,7 @@ const fileTools: Tool[] = [
 
 const when = (time: number) => new Date(time).toISOString().slice(0, 16).replace('T', ' ')
 const speaker = (data: Extract<ItemData, { type: 'message' }>) =>
-  data.role === 'assistant' ? 'you' : data.source === 'user' ? 'user' : data.source === 'automation' ? 'automation report' : data.source === 'bot' ? `message from ${nameOf(data.bot?.name ?? 'another bot')}` : 'subagent report'
+  data.role === 'assistant' ? 'you' : data.source === 'user' ? 'user' : data.source === 'automation' ? 'automation report' : data.source === 'follow' ? 'update on work you follow' : data.source === 'bot' ? `message from ${nameOf(data.bot?.name ?? 'another bot')}` : 'subagent report'
 
 /** The bot's own conversation, as far back as it goes: what is no longer in front of the model can be looked up here. */
 const historyTools: Tool[] = [
@@ -1395,7 +1396,10 @@ export async function toolsFor(thread: Thread): Promise<{ tools: Tool[]; problem
   // Only its own conversation is the owner's to read: a subagent and a run of an automation report to it.
   const reaching = thread.kind === 'chat' ? [notifyTool, askTool, reactTool] : []
   const secretTools = [...(thread.kind === 'chat' ? [askSecretTool, askLoginTool] : []), saveSecretTool]
-  const own = [...botTools, ...fileTools, ...historyTools, ...(canSpawn ? [spawnTool, ...subagentTools] : []), ...automationTools, ...browsing, ...webTools, ...secretTools, pageTool, showFilesTool, ...reaching, ...channelTools(thread)]
+  // Work handed to an app that can be followed (a T3 Code thread): followed by OpenKumi until it ends, and the conversation told then.
+  const powers = followable(thread.botId)
+  const following = powers.length ? [followTool(powers)] : []
+  const own = [...botTools, ...fileTools, ...historyTools, ...(canSpawn ? [spawnTool, ...subagentTools] : []), ...automationTools, ...following, ...browsing, ...webTools, ...secretTools, pageTool, showFilesTool, ...reaching, ...channelTools(thread)]
   return { tools: [...own, ...services.tools], problems: services.problems }
 }
 

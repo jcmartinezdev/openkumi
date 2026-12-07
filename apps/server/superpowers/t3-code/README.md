@@ -26,4 +26,7 @@ picked lets them, so pick the lowest one that does the job. T3 Code lists the si
 Settings → Sharing & access, where you can end it, and asks the bot to sign in again after 30
 days.
 
-The bot starts a thread only when you ask it to, and tells you which one it started.
+The bot starts a thread only when you ask it to, and tells you which one it started. It can then
+have OpenKumi follow the thread: no model runs while the agent works, and the bot is told when the
+agent is done, or stops for an approval or a question. The thread shows in the bot's conversation
+while it is followed, where you can stop following it.

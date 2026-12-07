@@ -479,7 +479,8 @@ export function superpowerStatuses(): Record<string, Record<string, SuperpowerSt
 }
 
 /** What a bot calls a service's tool: its superpower's id, then the service's own name for it. */
-const toolName = (id: string, name: string) => `mcp__${id}__${name}`.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 64)
+/** The name a bot calls a service's tool by: its superpower's id, then the service's own name for it. */
+export const toolName = (id: string, name: string) => `mcp__${id}__${name}`.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 64)
 const lapsed = (service: string) => `you are not signed in to ${service} any more. Ask the user to sign you in again, under Superpowers in your settings.`
 
 /** A tool result as text for the model. Pictures and other attachments are described, not included. */

@@ -29,13 +29,18 @@ Start a thread only when the user asked for this piece of work to go to T3 Code.
 3. Start it with `t3_thread_launch`, with a short title. Unless the user said otherwise, leave the
    model to the project's default, and use a new worktree for changes that should not land in the
    folder the user works in.
-4. Tell the user which thread you started, in which project, with its link, before you wait on it.
-5. Wait with `t3_thread_wait`, then read what it did and report back. If it stopped for a question
-   or an approval, tell the user what it asks: they answer it in T3 Code, not you.
+4. Tell the user which thread you started, in which project, with its link.
+5. Follow it with `follow` (its `threadId`), unless it will be done in a minute or two. OpenKumi
+   then waits for it without a model running, and wakes you with a `<follow_update>` when the agent
+   is done, when it stops for an approval or a question, or if it can no longer be followed. Tell
+   the user you will let them know, and end your turn. Do not make an automation to check on it.
+6. When you are woken, read what it did with `t3_thread_read` and report back. If it stopped for a
+   question or an approval, tell the user what it asks: they answer it in T3 Code, not you.
 
-`t3_thread_send` adds to a thread the user asked about; `t3_thread_interrupt` stops its turn. If
-the user asks you to keep an eye on a long one, use an automation instead of waiting for a long
-time in the conversation.
+`t3_thread_wait` waits 45 seconds at most, whatever `timeoutMs` you give it: use it only for work
+that is about to finish, and `follow` for anything longer. `t3_thread_send` adds to a thread the
+user asked about; `t3_thread_interrupt` stops its turn. To keep an eye on a thread the user started
+themselves, follow it too.
 
 ## Rules
 

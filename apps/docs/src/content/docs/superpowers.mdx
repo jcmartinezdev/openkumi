@@ -352,7 +352,7 @@ and the settings are on the superpower's page.
 
 The T3 Code superpower lets a bot hand coding work to the agents in [T3 Code](https://t3.codes/)
 and follow how it goes: read your projects and threads, start a thread when you ask, message it,
-wait for it and tell you what it did.
+follow it until it's done and tell you what it did.
 
 - **Same computer.** T3 Code has to run on the computer that runs your bots, and be open when a
   bot uses it. The bot finds it where T3 Code says it listens (`~/.t3/userdata/server-runtime.json`,
@@ -369,6 +369,12 @@ wait for it and tell you what it did.
 - **Only threads and projects.** The bot gets T3 Code's tools for reading projects and for
   reading, starting, messaging and stopping threads, and none of the others (pull requests,
   issues, settings, setting up projects). It cannot answer an agent's questions or approvals.
+- **Following a thread.** Once it has started a thread, the bot can have OpenKumi follow it. No
+  model runs while the agent works: OpenKumi asks T3 Code every 45 seconds or so whether the thread
+  is done, and wakes the bot when it is, when the agent stops for an approval or a question, or if
+  the thread can no longer be followed (T3 Code closed for a day, say). The thread shows as a card
+  in the bot's conversation while it is followed, with **Stop following** on it. Following goes on
+  after a restart of OpenKumi.
 - **How long.** T3 Code ends the sign-in after 30 days, and the bot asks to be signed in again. It
   is listed under **Settings → Sharing & access** in T3 Code, where you can end it sooner.
 

@@ -6,7 +6,7 @@
   "can": [
     "Read your T3 Code projects and threads, and search what was said in them",
     "Start a thread in one of your projects when you ask, and message or stop it",
-    "Wait for an agent to finish and tell you what it did, within the access you chose"
+    "Follow a thread until the agent is done, without a model running meanwhile, and tell you what it did"
   ],
   "mcp": {
     "url": "http://127.0.0.1:3773/mcp",
@@ -19,6 +19,24 @@
     "botBrowserOnly": true,
     "origin": { "file": "~/.t3/userdata/server-runtime.json", "key": "origin" },
     "unreachable": "T3 Code is not open on this computer. Open it, then try again."
+  },
+  "follow": {
+    "noun": "thread",
+    "id": "threadId",
+    "wait": {
+      "tool": "t3_thread_wait",
+      "arguments": { "timeoutMs": 45000, "untilDelegatedWorkSettled": true },
+      "going": "timedOut",
+      "status": "status"
+    },
+    "look": {
+      "tool": "t3_thread_read",
+      "arguments": { "limit": 1, "runLimit": 1, "maxCharsPerItem": 1 },
+      "title": "thread.title",
+      "needsYou": "thread.pendingRequestCount"
+    },
+    "failed": ["failed"],
+    "stopped": ["interrupted", "cancelled", "rolled_back"]
   },
   "site": "https://t3.codes/"
 }

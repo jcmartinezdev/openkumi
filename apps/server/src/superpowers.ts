@@ -92,6 +92,26 @@ export interface HookRecipe {
   changed?: string
 }
 
+/**
+ * How OpenKumi follows work a bot handed to the superpower's app until it ends (follow.ts), without
+ * a model: a tool that waits a while for it, called again and again, and one that looks at it in
+ * between. Each app does these its own way, so the superpower says how in its superpower.json,
+ * under "follow". Where a value is in an answer is written as a path of names: "thread.title".
+ */
+export interface FollowRecipe {
+  /** What is followed, in a word, as the owner and the bot are told: "thread". */
+  noun: string
+  /** The argument both tools take its id in: "threadId". */
+  id: string
+  /** Waits a while for it to end. `going` says it is still going (the wait ran out); once not, `status` says how it ended. */
+  wait: { tool: string; arguments?: Record<string, unknown>; going: string; status: string }
+  /** Looks at it, first and between waits: what it is called, and whether it waits for the owner (true, or a count above 0). */
+  look: { tool: string; arguments?: Record<string, unknown>; title: string; needsYou: string }
+  /** How it ended, in the app's words: what counts as failed, and as stopped in the app. Any other end is done. */
+  failed?: string[]
+  stopped?: string[]
+}
+
 interface Manifest {
   name: string
   /** The groups it belongs to in the catalog, such as "Productivity" or "Travel". */
@@ -124,6 +144,7 @@ interface Manifest {
     | { command: string; args?: string[] }
   ) & { reads?: string[]; tools?: string[] }
   hooks?: HookRecipe
+  follow?: FollowRecipe
   /**
    * What the bot's voice is told on a call (calls.ts), for a superpower the voice can use by itself,
    * such as hosting a game: a file of its folder, and the file in the bot's workspace where the bot
@@ -284,6 +305,16 @@ export function serviceOf(id: string): Service | null {
     loopback: botBrowserOnly === true && loopback === true,
     unreachable: typeof unreachable === 'string' ? unreachable : undefined,
   }
+}
+
+/** How work a bot handed to a superpower's app is followed, when its superpower says how, and the app is one the bot reaches over MCP. */
+export function followRecipe(id: string): FollowRecipe | null {
+  const follow = manifest(id)?.follow
+  const names = (list: unknown) => list === undefined || (Array.isArray(list) && list.every((x) => typeof x === 'string'))
+  const step = (s: any, ...paths: string[]) =>
+    !!s && typeof s.tool === 'string' && paths.every((p) => typeof s[p] === 'string' && s[p]) && (s.arguments === undefined || (!!s.arguments && typeof s.arguments === 'object' && !Array.isArray(s.arguments)))
+  const whole = !!follow && typeof follow.noun === 'string' && typeof follow.id === 'string' && !!follow.id && step(follow.wait, 'going', 'status') && step(follow.look, 'title', 'needsYou') && names(follow.failed) && names(follow.stopped)
+  return whole && serviceOf(id) ? follow : null
 }
 
 /** How a superpower's app calls OpenKumi, when it can and its superpower says how. */

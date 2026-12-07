@@ -23,6 +23,7 @@ import { Asked, Questions } from './Questions'
 import { BotReaction, YourReaction } from './Reactions'
 import { Answered, Approvals } from './Approvals'
 import { UploadCard } from './Videos'
+import { FollowCard, FollowNoteLine } from './Follows'
 import { type Ask, type CardState, ASK_CARD, CARD_WORDS, askState, asksIn, cardTime, cardWhat, hasWork, mayBeAnswering, receivedState, sentState } from '@openkumi/client/asks'
 import { bothEnds, canTakeBack, fromWhom, letGo, sendNow, takeBack, useAnswering, useWaiting, waitingText, workOf } from '@openkumi/client/queue'
 import { type ReportTile, clockFace, parseReport, reportLine, reportPreview, reportState, reportTile, reportTrouble } from '@openkumi/client/reports'
@@ -699,6 +700,8 @@ function Items({ items, running, openFile, bot, reactable }: { items: Item[]; ru
       else if (data.approval) blocks.push(<Answered key={id} id={id} at={createdAt} said={data.approval} botId={bot.id} />)
       else if (data.source === 'bot') blocks.push(<BotMessage key={id} id={id} at={createdAt} from={data.bot ?? { id: '', name: 'Another bot' }} name={name} text={data.text} replyWanted={!!data.replyWanted} replied={replied} messageKey={data.key} files={data.attachments} keptIn={threadId} userSaid={data.userSaid} />)
       else if (data.source === 'subagent' || data.source === 'automation') blocks.push(<Report key={id} id={id} at={createdAt} text={data.text} />)
+      // OpenKumi waking the bot about work it follows: a line, since the work's card says the rest.
+      else if (data.source === 'follow') blocks.push(data.follow ? <FollowNoteLine key={id} id={id} note={data.follow} /> : <div key={id} data-item={id} className="notice">{data.text.replace(/<\/?follow_update>/g, '').trim()}</div>)
       else if (data.source === 'parent') blocks.push(<div key={id} className="msg task"><div className="eyebrow">Task</div>{data.text}</div>)
       else if (data.source === 'trigger' && channelRequest(data.text)) {
         // What its owner asked of the bot in a channel, with what was said there before it.
@@ -759,6 +762,8 @@ function Items({ items, running, openFile, bot, reactable }: { items: Item[]; ru
       blocks.push(<PostedReport key={id} id={id} at={createdAt} data={data} botName={name} />)
     } else if (data.type === 'upload') {
       blocks.push(<UploadCard key={id} id={id} at={createdAt} upload={data} botId={bot.id} />)
+    } else if (data.type === 'follow') {
+      blocks.push(<FollowCard key={id} id={id} at={createdAt} follow={data} botId={bot.id} />)
     }
   }
   flush(-1, running)

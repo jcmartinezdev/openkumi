@@ -886,13 +886,14 @@ export interface BotRef {
 /**
  * Something said to a bot. Who it is from: the owner; the thread above, handing a subagent its
  * task; a subagent reporting back; an automation handing a run its prompt ('trigger'); a run of
- * one reporting back to the bot's conversation ('automation'); or another bot ('bot').
+ * one reporting back to the bot's conversation ('automation'); another bot ('bot'); or OpenKumi,
+ * waking the bot about work it follows for it in an app ('follow', with `follow`).
  */
 export interface Said {
   type: 'message'
   role: 'user'
   text: string
-  source: 'user' | 'parent' | 'subagent' | 'trigger' | 'automation' | 'bot'
+  source: 'user' | 'parent' | 'subagent' | 'trigger' | 'automation' | 'bot' | 'follow'
   attachments?: Attachment[]
   /** From another bot: which one. */
   bot?: BotRef
@@ -919,6 +920,22 @@ export interface Said {
    * bot, and the apps show this instead: the card as it was answered, or, from older servers, a line.
    */
   approval?: AnswerSaid
+  /**
+   * Waking the bot about work it follows (see Follow): which, and where it stands, for the apps to
+   * show in a line. The text is the bot's to read. Missing from older servers.
+   */
+  follow?: FollowNote
+}
+
+/** What a message that wakes a bot about work it follows says of it, for the apps (see Said.follow). */
+export interface FollowNote {
+  id: string
+  power: string
+  powerName: string
+  noun: string
+  title: string
+  state: FollowState
+  note?: string
 }
 
 /** Something the owner wrote to a bot, as the server recorded it, and when. */
@@ -991,6 +1008,38 @@ export type ItemData =
    * older servers, and an app from before them shows nothing of it.
    */
   | Upload
+  /**
+   * Work a bot handed to an app (a T3 Code thread it started) that OpenKumi follows for it, until it
+   * ends: changed in place as it goes. Missing from older servers, and an app from before them
+   * shows nothing of it.
+   */
+  | Follow
+
+/**
+ * Where followed work stands: followed; followed and waiting for the owner in the app (an approval,
+ * a question); ended there (done, failed, or stopped in the app: 'interrupted'); no longer followed,
+ * because the owner or the bot stopped following it ('unfollowed'); or no longer followed because it
+ * could not be ('lost', with why in `note`).
+ */
+export type FollowState = 'following' | 'needs_you' | 'done' | 'failed' | 'interrupted' | 'unfollowed' | 'lost'
+
+/** Work a bot has OpenKumi follow in an app (see ItemData). No model runs while it is followed. */
+export interface Follow {
+  type: 'follow'
+  /** Its own id, to stop following it by. */
+  id: string
+  power: string
+  powerName: string
+  /** What it is, in a word: "thread". */
+  noun: string
+  title: string
+  state: FollowState
+  /** When following it began, and when it ended. */
+  since: number
+  ended?: number
+  /** What stands in the way while it is followed (the app is not open), or why following it ended. */
+  note?: string
+}
 
 /** A video a bot sends to YouTube (see ItemData). */
 export interface Upload {
