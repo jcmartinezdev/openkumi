@@ -170,8 +170,12 @@ async function* turn(req: TurnRequest): AsyncGenerator<ModelEvent> {
     })
 
   let session = ''
-  /** Whether what was said reached agy: only then is its conversation the one to continue, with what was said in it. */
-  let prompted = false
+  /**
+   * Whether what was said was sent, and whether agy took it (it answered it, or began to work on
+   * it): only then is its conversation the one to continue, with what was said in it.
+   */
+  let sent = false
+  let taken = false
   let model = ''
   let finished = false
   let failure: Error | undefined
@@ -192,9 +196,10 @@ async function* turn(req: TurnRequest): AsyncGenerator<ModelEvent> {
 
   const blocks = (input: string, files: Shown[]) => [{ type: 'text', text: input }, ...files.map((file) => ({ type: 'image', data: base64(file), mimeType: file.type }))]
   const send = (input: string, files: Shown[]) => {
-    prompted = true
+    sent = true
     void ask('session/prompt', { sessionId: session, prompt: blocks(input, files) }).then(
       (result) => {
+        taken = true
         const used = usedBy(result)
         if (used && (used.input || used.output)) counted.push({ type: 'usage', model, ...used })
         if (result?.stopReason === 'refusal') failure = new Error('The model refused to answer.')
@@ -268,7 +273,7 @@ async function* turn(req: TurnRequest): AsyncGenerator<ModelEvent> {
       } catch {
         continue
       }
-      if (session && prompted && !announced) {
+      if (session && taken && !announced) {
         // The conversation agy opened, once what was said is in it, is the one to continue next time.
         announced = true
         yield { type: 'session', id: session }
@@ -285,6 +290,7 @@ async function* turn(req: TurnRequest): AsyncGenerator<ModelEvent> {
         if (method === 'session/request_permission') write({ id, result: decide(params ?? {}, req.webSearch) })
         else write({ id, error: { code: -32000, message: 'Not available here: use the openkumi tools.' } })
       } else if (method === 'session/update' && params?.sessionId === session) {
+        if (sent) taken = true
         const update = params.update ?? {}
         const kind = update.sessionUpdate
         const said = update.content?.type === 'text' && typeof update.content.text === 'string' ? update.content.text : ''
@@ -312,7 +318,7 @@ async function* turn(req: TurnRequest): AsyncGenerator<ModelEvent> {
     end.abort()
     await began
   }
-  if (session && prompted && !announced) yield { type: 'session', id: session }
+  if (session && taken && !announced) yield { type: 'session', id: session }
   while (counted.length) yield counted.shift()!
   // Stopped, what it was writing is kept as it was cut off (agent.ts), not as a finished reply.
   if (req.signal.aborted) return

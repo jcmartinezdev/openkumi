@@ -13,7 +13,7 @@ test('the server takes only types from OpenKumi’s own packages, which are not 
   const found = []
   for (const file of fs.readdirSync(src, { recursive: true }).filter((f) => f.endsWith('.ts'))) {
     const text = fs.readFileSync(path.join(src, file), 'utf8')
-    for (const m of text.matchAll(/\b(import|export)\s+(?!type\s)(?:[^'";]*?\sfrom\s+)?['"](@openkumi\/[^'"]+)['"]|\bimport\(\s*['"](@openkumi\/[^'"]+)['"]/g)) found.push(`${file}: ${m[2] ?? m[3]}`)
+    for (const m of text.matchAll(/\b(import|export)\s+(?!type\s)(?:[^'";]*?\sfrom\s*)?['"](@openkumi\/[^'"]+)['"]|\bimport\(\s*['"](@openkumi\/[^'"]+)['"]/g)) found.push(`${file}: ${m[2] ?? m[3]}`)
   }
   assert.deepEqual(found, [])
 })

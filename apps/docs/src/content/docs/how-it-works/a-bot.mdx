@@ -75,7 +75,8 @@ engine (Codex, Claude Code, Grok or Antigravity).
    earlier turn, it is only sent what is new.
 4. **The model works.** The engine sends the prompt to your plan with your own sign-in, and the
    model answers with text or a tool to call.
-5. **Tools run in the server.** Each tool call comes back to the server, which runs it with the
+5. **Tools run in the server.** Each call to one of the bot's tools comes back to the server (a tool
+   of Antigravity's own that it runs without asking does not), which runs it with the
    bot's workspace, browser or accounts, records it in the conversation, and sends the result
    back. The bot can use many tools in a turn; each one shows as a step in the app.
 6. **The reply streams** to every app connected, word by word, as it is written.
