@@ -47,8 +47,9 @@ interface Job {
   failingSince?: number
   /** How many answers in a row the app gave as errors. */
   refusals?: number
-  /** When the bot was last told that it waits for the owner. */
+  /** When the bot was last told that it waits for the owner, and whether it was told of the wait under way now. */
   askedAt?: number
+  asked?: boolean
 }
 
 const FILE = () => path.join(HOME, 'follows.json')
@@ -66,8 +67,8 @@ const REFUSALS = 3
 const ROUND = process.env.OPENKUMI_MOCK ? 50 : 5_000
 /** The longest pause after a call that failed. */
 const MOST_PAUSE = process.env.OPENKUMI_MOCK ? 200 : 60_000
-/** The bot is told that the work waits for the owner at most this often, however often it stops again. */
-const ASK_AGAIN = 5 * 60_000
+/** The bot is told that the work waits for the owner at most this often, however often it stops again. A test's is short. */
+const ASK_AGAIN = process.env.OPENKUMI_MOCK ? 1_500 : 5 * 60_000
 
 let jobs: Job[] | null = null
 const all = (): Job[] => {
@@ -154,8 +155,9 @@ async function call(botId: string, power: string, recipe: FollowRecipe, step: Fo
 
 const pause = (ms: number, signal: AbortSignal) =>
   new Promise<void>((done) => {
-    const t = setTimeout(done, ms)
-    signal.addEventListener('abort', () => (clearTimeout(t), done()), { once: true })
+    const stop = () => (clearTimeout(t), done())
+    const t = setTimeout(() => (signal.removeEventListener('abort', stop), done()), ms)
+    signal.addEventListener('abort', stop, { once: true })
   })
 
 /** Why it can no longer be followed, if it cannot. */
@@ -184,7 +186,9 @@ async function go(j: Job): Promise<void> {
         const waited = await call(j.botId, j.power, recipe, recipe.wait, j.target, signal)
         // Stopped while the app answered: what it said comes too late.
         if (signal.aborted) return
-        if (!yes(at(waited, recipe.wait.going))) {
+        const going = at(waited, recipe.wait.going)
+        if (going === undefined) throw new Refused(`it answered ${recipe.wait.tool} without saying whether it is still going`)
+        if (!yes(going)) {
           const status = oneLine(String(at(waited, recipe.wait.status) ?? ''), 40)
           const state = recipe.failed?.includes(status) ? 'failed' : recipe.stopped?.includes(status) ? 'interrupted' : 'done'
           return end(j, state, { status, note: '' })
@@ -196,18 +200,22 @@ async function go(j: Job): Promise<void> {
         const needs = yes(at(looked, recipe.look.needsYou))
         const state = needs ? 'needs_you' : 'following'
         const changed = (title && title !== j.title) || state !== j.state || !!j.note
-        if (j.failingSince || j.refusals) Object.assign(j, { failingSince: undefined, refusals: 0 })
+        // Reached again: what failed before is forgotten, and so is a wait for the owner that is over.
+        const kept = !!(j.failingSince || j.refusals) || (!needs && !!j.asked)
+        Object.assign(j, { failingSince: undefined, refusals: 0, ...(needs ? {} : { asked: false }) })
         if (changed) {
           Object.assign(j, { title: title || j.title, state, note: undefined })
           show(j)
-          if (needs && Date.now() - (j.askedAt ?? 0) > ASK_AGAIN) {
-            j.askedAt = Date.now()
-            save()
-            tell(j)
-          }
+        } else if (kept) save()
+        // Each wait for the owner is told once, and the bot no more often than every few minutes, whatever else changes meanwhile.
+        if (needs && !j.asked && Date.now() - (j.askedAt ?? 0) > ASK_AGAIN) {
+          Object.assign(j, { asked: true, askedAt: Date.now() })
+          save()
+          tell(j)
         }
       } catch (e: any) {
-        if (signal.aborted) return
+        // Stopped, or the server is shutting down: it is followed again when the server starts.
+        if (signal.aborted || agent.isClosing()) return
         // What changed meanwhile (the superpower switched off, the bot deleted) is why, more than what the call came to.
         const gone = cannot(j)
         if (gone) return end(j, 'lost', { note: gone }, !!getBot(j.botId))
@@ -216,9 +224,12 @@ async function go(j: Job): Promise<void> {
         if (e instanceof NeedsSignIn) return end(j, 'lost', { note: `${name} wants the bot to be signed in again, under Superpowers in its settings.` })
         if (e instanceof Lost) return end(j, 'lost', { note: e.message })
         if (e instanceof Refused) {
+          // The app answered, so it is there: only its own errors in a row count.
+          j.failingSince = undefined
           j.refusals = (j.refusals ?? 0) + 1
           if (j.refusals >= REFUSALS) return end(j, 'lost', { note: `${name} said: ${e.message}` })
         } else {
+          j.refusals = 0
           j.failingSince ??= Date.now()
           if (Date.now() - j.failingSince > UNREACHABLE_FOR) return end(j, 'lost', { note: `${name} could not be reached for a day: ${oneLine(String(e?.message ?? e), 200)}` })
           // What stands in the way shows on the card ("T3 Code is not open on this computer…"), once.
@@ -280,21 +291,27 @@ export async function start(botId: string, power: string, target: string, then: 
   const recipe = followRecipe(power)
   if (!recipe || !enabledSuperpowers(botId).includes(power)) throw new Error(`Only work in ${followable(botId).map(superpowerName).join(' or ') || 'an app whose superpower can follow it'} can be followed.`)
   if (!target || target.length > 500) throw new Error(`Give the ${recipe.id} of the ${recipe.noun} to follow.`)
-  const same = all().find((j) => j.botId === botId && j.power === power && j.target === target && !ended(j))
-  if (same) {
-    if (then) {
+  // Followed already, or as much as a bot may follow at once. Asked again after the look, which other calls may overtake.
+  const already = () => {
+    const same = all().find((j) => j.botId === botId && j.power === power && j.target === target && !ended(j))
+    if (same && then) {
       same.then = then
       save()
     }
-    return { job: same, already: true }
+    if (!same && all().filter((j) => j.botId === botId && !ended(j)).length >= MAX_FOLLOWING) throw new Error(`You follow ${MAX_FOLLOWING} things already. Stop following one first (stop: true).`)
+    return same
   }
-  if (all().filter((j) => j.botId === botId && !ended(j)).length >= MAX_FOLLOWING) throw new Error(`You follow ${MAX_FOLLOWING} things already. Stop following one first (stop: true).`)
+  const same = already()
+  if (same) return { job: same, already: true }
   let looked: unknown
   try {
     looked = await call(botId, power, recipe, recipe.look, target, signal)
   } catch (e: any) {
     throw e instanceof Refused ? new Error(`${superpowerName(power)} said: ${e.message}`) : e instanceof NeedsSignIn ? new Error(e.message) : e
   }
+  signal?.throwIfAborted()
+  const meanwhile = already()
+  if (meanwhile) return { job: meanwhile, already: true }
   const conversation = agent.conversation(botId)
   const needs = yes(at(looked, recipe.look.needsYou))
   const j: Job = {
@@ -309,7 +326,7 @@ export async function start(botId: string, power: string, target: string, then: 
     ...(then ? { then } : {}),
     state: needs ? 'needs_you' : 'following',
     // Waiting for the owner already: the bot hears it now, from what it was given back.
-    ...(needs ? { askedAt: Date.now() } : {}),
+    ...(needs ? { asked: true, askedAt: Date.now() } : {}),
     at: Date.now(),
   }
   j.item = db.addItem(conversation.id, itemOf(j)).id
@@ -342,13 +359,11 @@ export function moved(from: string, to: string) {
   save()
 }
 
-/** A bot is deleted: what it follows is no longer followed, quietly. */
+/** A bot is deleted: what it follows is no longer followed, quietly, and nothing of it is kept for a bot that later gets its id. */
 export function forget(botId: string) {
-  for (const j of all()) {
-    if (j.botId !== botId || ended(j)) continue
-    running.get(j.id)?.abort()
-    end(j, 'lost', { note: 'The bot was deleted.' }, false)
-  }
+  for (const j of all()) if (j.botId === botId) running.get(j.id)?.abort()
+  jobs = all().filter((j) => j.botId !== botId)
+  save()
 }
 
 /** What a bot follows, and what it followed lately, newest first: for the bot to list. */

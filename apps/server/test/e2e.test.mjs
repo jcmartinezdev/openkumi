@@ -3933,10 +3933,23 @@ test('following: a thread in an app is followed without a model, and the bot is 
     const looks = calls().length
     await until(() => calls().length > looks + 6)
     assert.equal((await followNotes(id)).length, 1)
+    // Answered, then stopped again at once: the bot was told a moment ago, so it hears of this wait only a little later, and once, renamed or not.
+    put('th_1', { pending: 0 })
+    await until(async () => (await followCard(id, followId)).state === 'following')
+    put('th_1', { pending: 1 })
+    await until(async () => (await followCard(id, followId)).state === 'needs_you')
+    assert.equal((await followNotes(id)).length, 1)
+    await until(async () => (await followNotes(id)).length === 2)
+    put('th_1', { title: 'Make the Hello World video, take 2' })
+    await until(async () => (await followCard(id, followId)).title === 'Make the Hello World video, take 2')
+    await new Promise((r) => setTimeout(r, 2_000))
+    assert.deepEqual((await followNotes(id)).map((d) => d.follow.state), ['needs_you', 'needs_you'])
+    put('th_1', { title: 'Make the Hello World video' })
+    await until(async () => (await followCard(id, followId)).title === 'Make the Hello World video')
 
     // Answered, and done: the bot is woken with how it ended, and what it meant to do then.
     put('th_1', { pending: 0, status: 'completed' })
-    const done = await until(async () => (await followNotes(id))[1])
+    const done = await until(async () => (await followNotes(id))[2])
     assert.equal(
       done.text,
       '<follow_update>\nFake T3 thread “Make the Hello World video” (threadId: th_1) has ended (completed). OpenKumi no longer follows it. ' +
@@ -4002,6 +4015,18 @@ test('following: stopped from its card or by the bot, refused for a thread the a
     assert.equal((await followCard(id, off)).note, 'Fake T3 was switched off for the bot.')
     assert.deepEqual((await followNotes(id)).map((d) => d.follow.id), [gone, off])
     assert.equal((await followCard(id, stopped)).state, 'unfollowed', 'what was stopped stays stopped')
+
+    // A bot that is deleted leaves nothing it followed to the next bot that gets its id.
+    const other = await api('POST', '/api/bots', { name: 'Follows briefly', provider: 'mock' })
+    await api('PUT', `/api/bots/${other.id}/superpowers/fake-t3`, { on: true })
+    put('th_6', { title: 'Secret project', status: 'running' })
+    assert.match(await tool('follow', { id: 'th_6' }, other.id), /^Following Fake T3 thread “Secret project”/)
+    await api('DELETE', `/api/bots/${other.id}`)
+    const again = await api('POST', '/api/bots', { name: 'Follows briefly', provider: 'mock' })
+    assert.equal(again.id, other.id)
+    await api('PUT', `/api/bots/${again.id}/superpowers/fake-t3`, { on: true })
+    assert.equal(await tool('follow', {}, again.id), 'You follow nothing, and followed nothing lately.')
+    await api('DELETE', `/api/bots/${again.id}`)
   } finally {
     await api('PUT', `/api/bots/${bot.id}/superpowers/fake-t3`, { on: false })
     removePower('fake-t3')
