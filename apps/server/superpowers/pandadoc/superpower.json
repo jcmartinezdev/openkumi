@@ -8,6 +8,16 @@
     "Draft new documents from your templates, and fill in their fields",
     "Send a document for signature or change its status, only after you approve it"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Redacta propuestas, presupuestos y contratos, y síguelos hasta la firma.",
+      "can": [
+        "Encontrar tus documentos y plantillas, y leer su contenido, estado e historial",
+        "Redactar documentos nuevos a partir de tus plantillas, y completar sus campos",
+        "Enviar un documento para firmar o cambiar su estado, solo si lo apruebas"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://mcp.pandadoc.com/v1/mcp"
   },

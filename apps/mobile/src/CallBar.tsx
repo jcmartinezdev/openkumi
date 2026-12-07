@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import * as Haptics from 'expo-haptics'
 import { callTime, dismissCallError, endCall, hangUp, useCallShown, useCalling } from '@openkumi/client/calls'
 import { useStore } from '@openkumi/client/store'
+import { t } from '@openkumi/client/i18n'
 import { Glyph } from './icons'
 import { Bobbing, BotHead } from './Mascot'
 import { useTheme } from './theme'
@@ -54,9 +55,9 @@ export function CallBar() {
   useEffect(() => {
     if (!denied) return
     dismissCallError()
-    Alert.alert('Allow the microphone', 'OpenKumi is not allowed to use the microphone, so it cannot call a bot. You can allow it in Settings.', [
-      { text: 'Not now', style: 'cancel' },
-      { text: 'Open Settings', onPress: () => void Linking.openSettings() },
+    Alert.alert(t('Allow the microphone'), t('OpenKumi is not allowed to use the microphone, so it cannot call a bot. You can allow it in Settings.'), [
+      { text: t('Not now'), style: 'cancel' },
+      { text: t('Open Settings'), onPress: () => void Linking.openSettings() },
     ])
   }, [denied])
 
@@ -70,10 +71,10 @@ export function CallBar() {
       <View style={place} accessibilityRole="alert">
         <View style={[styles.mark, { backgroundColor: theme.errTint }]}><Glyph name="handset" size={16} color={theme.err} /></View>
         <View style={styles.words}>
-          <Text style={[styles.name, { color: theme.text }]}>The call ended</Text>
+          <Text style={[styles.name, { color: theme.text }]}>{t('The call ended')}</Text>
           <Text style={{ color: theme.muted, fontSize: 13, lineHeight: 18 }}>{calling.error}</Text>
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Dismiss" hitSlop={10} style={styles.dismiss} onPress={dismissCallError}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('Dismiss')} hitSlop={10} style={styles.dismiss} onPress={dismissCallError}>
           <Glyph name="x" size={15} color={theme.muted} weight={2} />
         </Pressable>
       </View>
@@ -85,7 +86,7 @@ export function CallBar() {
   const head = <BotHead bot={bot} size={36} sign={false} />
   return (
     <View style={place}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Call with ${bot.name}. ${status}`} accessibilityHint="Shows the call" style={styles.who} onPress={() => router.push('/call')}>
+      <Pressable accessibilityRole="button" accessibilityLabel={t('Call with {name}. {status}', { name: bot.name, status })} accessibilityHint={t('Shows the call')} style={styles.who} onPress={() => router.push('/call')}>
         {live ? <Bobbing>{head}</Bobbing> : head}
         <View style={styles.words}>
           <Text style={[styles.name, { color: theme.text }]} numberOfLines={1}>{bot.name}</Text>
@@ -97,7 +98,7 @@ export function CallBar() {
       </Pressable>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Hang up"
+        accessibilityLabel={t('Hang up')}
         hitSlop={6}
         style={({ pressed }) => [styles.hangUp, { backgroundColor: HANG_UP, opacity: pressed ? 0.8 : 1 }]}
         onPress={() => {

@@ -8,6 +8,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router'
 import { ScreenTitle } from '../src/ScreenTitle'
 import { pairWith } from '../src/session'
 import { useTheme } from '../src/theme'
+import { t } from '@openkumi/client/i18n'
 
 export default function Pair() {
   const theme = useTheme()
@@ -39,22 +40,22 @@ export default function Pair() {
   const input = [styles.input, { color: theme.text, borderColor: theme.border, backgroundColor: theme.card }]
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScreenTitle title="Pair with your computer" />
+      <ScreenTitle title={t('Pair with your computer')} />
       <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
         <Text style={[styles.lead, { color: theme.muted }]}>
-          On the computer that runs your bots, open Settings, then Profile & devices, switch on “Let other devices connect” and choose “Pair a device”.
+          {t('On the computer that runs your bots, open Settings, then Profile & devices, switch on “Let other devices connect” and choose “Pair a device”.')}
         </Text>
         <Pressable accessibilityRole="button" style={[styles.button, { backgroundColor: theme.primary }]} onPress={() => router.push('/scan')}>
-          <Text style={[styles.buttonText, { color: theme.onPrimary }]}>Scan the code</Text>
+          <Text style={[styles.buttonText, { color: theme.onPrimary }]}>{t('Scan the code')}</Text>
         </Pressable>
-        <Text style={[styles.or, { color: theme.faint }]}>or type what it shows</Text>
-        <Text style={[styles.label, { color: theme.muted }]}>Address</Text>
-        <TextInput accessibilityLabel="Address" style={input} value={address} onChangeText={setAddress} placeholder="192.168.1.20:4317" placeholderTextColor={theme.faint} autoCapitalize="none" autoCorrect={false} keyboardType="url" />
-        <Text style={[styles.label, { color: theme.muted }]}>Pairing code</Text>
-        <TextInput accessibilityLabel="Pairing code" style={input} value={code} onChangeText={setCode} placeholder="ABCD-EFGH-JKMN" placeholderTextColor={theme.faint} autoCapitalize="characters" autoCorrect={false} />
+        <Text style={[styles.or, { color: theme.faint }]}>{t('or type what it shows')}</Text>
+        <Text style={[styles.label, { color: theme.muted }]}>{t('Address')}</Text>
+        <TextInput accessibilityLabel={t('Address')} style={input} value={address} onChangeText={setAddress} placeholder="192.168.1.20:4317" placeholderTextColor={theme.faint} autoCapitalize="none" autoCorrect={false} keyboardType="url" />
+        <Text style={[styles.label, { color: theme.muted }]}>{t('Pairing code')}</Text>
+        <TextInput accessibilityLabel={t('Pairing code')} style={input} value={code} onChangeText={setCode} placeholder="ABCD-EFGH-JKMN" placeholderTextColor={theme.faint} autoCapitalize="characters" autoCorrect={false} />
         {!!error && <Text accessibilityRole="alert" style={[styles.error, { color: theme.err }]}>{error}</Text>}
         <Pressable accessibilityRole="button" disabled={busy || !address.trim() || !code.trim()} style={[styles.button, { borderColor: theme.border, borderWidth: 1, opacity: busy || !address.trim() || !code.trim() ? 0.5 : 1 }]} onPress={() => connect()}>
-          {busy ? <ActivityIndicator color={theme.text} /> : <Text style={[styles.buttonText, { color: theme.text }]}>Pair</Text>}
+          {busy ? <ActivityIndicator color={theme.text} /> : <Text style={[styles.buttonText, { color: theme.text }]}>{t('Pair')}</Text>}
         </Pressable>
       </ScrollView>
     </KeyboardAvoidingView>

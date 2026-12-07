@@ -8,6 +8,16 @@
     "Add, plan and time-box tasks, and start or stop timers",
     "Delete tasks, or move a meeting with other people, only after you approve it"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Planifica tus días en Sunsama: tareas, bloques de tiempo y objetivos semanales.",
+      "can": [
+        "Ver tu plan de cualquier día, tus tareas pendientes y tus objetivos semanales",
+        "Añadir, planificar y asignar tiempo a tareas, e iniciar o detener temporizadores",
+        "Eliminar tareas, o mover una reunión con otras personas, solo si lo apruebas"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://api.sunsama.com/mcp"
   },

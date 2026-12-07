@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Dictating } from '@openkumi/client/dictation'
 import type { Listener } from '@openkumi/shared/dictation'
 import { desktop, inDesktopApp } from './desktop'
+import { t } from '@openkumi/client/i18n'
 import { Icon } from './Icon'
 
 const dictation = inDesktopApp ? desktop.dictation : undefined
@@ -25,7 +26,7 @@ const keepFocus = (e: React.PointerEvent) => e.preventDefault()
 
 export function MicButton({ start }: { start: () => void }) {
   return (
-    <button className="icon mic" title="Dictate" aria-label="Dictate" onPointerDown={keepFocus} onClick={start}>
+    <button className="icon mic" title={t('Dictate')} aria-label={t('Dictate')} onPointerDown={keepFocus} onClick={start}>
       <Icon name="mic" size={17} />
     </button>
   )
@@ -66,12 +67,12 @@ function Elapsed() {
 export function Listening({ dictating, listener }: { dictating: Dictating; listener: Listener }) {
   const { phase, progress } = dictating
   return (
-    <div className="listening" role="status" aria-label={phase === 'preparing' ? 'Getting the speech model ready' : 'Listening'}>
-      <button className="icon" title="Cancel (Esc)" aria-label="Cancel dictation" onPointerDown={keepFocus} onClick={dictating.cancel}>
+    <div className="listening" role="status" aria-label={phase === 'preparing' ? t('Getting the speech model ready') : t('Listening')}>
+      <button className="icon" title={t('Cancel (Esc)')} aria-label={t('Cancel dictation')} onPointerDown={keepFocus} onClick={dictating.cancel}>
         <Icon name="x" size={15} />
       </button>
       {phase === 'preparing' ? (
-        <span className="listening-note"><span className="spinner" /> Getting the speech model ready{progress > 0 ? ` · ${Math.round(progress * 100)}%` : ''}</span>
+        <span className="listening-note"><span className="spinner" /> {progress > 0 ? t('Getting the speech model ready · {percent}%', { percent: Math.round(progress * 100) }) : t('Getting the speech model ready')}</span>
       ) : (
         <>
           <span className={`rec ${phase === 'starting' ? '' : 'on'}`} />
@@ -80,7 +81,7 @@ export function Listening({ dictating, listener }: { dictating: Dictating; liste
           <Level listener={listener} />
         </>
       )}
-      <button className="icon done" title="Finish" aria-label="Finish dictation" disabled={phase === 'finishing'} onPointerDown={keepFocus} onClick={() => dictating.finish()}>
+      <button className="icon done" title={t('Finish')} aria-label={t('Finish dictation')} disabled={phase === 'finishing'} onPointerDown={keepFocus} onClick={() => dictating.finish()}>
         {phase === 'finishing' ? <span className="spinner" /> : <Icon name="check" size={15} />}
       </button>
     </div>
@@ -94,9 +95,9 @@ export function DictationFailed({ dictating }: { dictating: Dictating }) {
   return (
     <div className="dictation-failed" role="alert">
       <Icon name="mic" size={14} />
-      <span className="grow">{failure.code === 'denied' ? `${failure.message} You can allow it in System Settings, under Privacy & Security.` : failure.message}</span>
-      {failure.code === 'denied' && <button className="pill link" onClick={() => void dictation?.openMicrophoneSettings()}>Open System Settings</button>}
-      <button className="icon" title="Dismiss" aria-label="Dismiss" onClick={dictating.dismiss}><Icon name="x" size={13} /></button>
+      <span className="grow">{failure.code === 'denied' ? t('{message} You can allow it in System Settings, under Privacy & Security.', { message: failure.message }) : failure.message}</span>
+      {failure.code === 'denied' && <button className="pill link" onClick={() => void dictation?.openMicrophoneSettings()}>{t('Open System Settings')}</button>}
+      <button className="icon" title={t('Dismiss')} aria-label={t('Dismiss')} onClick={dictating.dismiss}><Icon name="x" size={13} /></button>
     </div>
   )
 }

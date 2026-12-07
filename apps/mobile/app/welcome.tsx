@@ -17,6 +17,7 @@ import { AlphaBadge } from '../src/Alpha'
 import { Glyph, type GlyphName } from '../src/icons'
 import { Mascot } from '../src/Mascot'
 import { useAppearance, useTheme } from '../src/theme'
+import { t } from '@openkumi/client/i18n'
 
 interface Dress {
   look: Look
@@ -32,7 +33,7 @@ const CREW: Dress[] = [
 
 /** The ways to start. Pairing is the only one for now; the others will go here. */
 const STARTS: { key: string; icon: GlyphName; title: string; detail: string; to: Href }[] = [
-  { key: 'pair', icon: 'monitor', title: 'Pair with your computer', detail: 'Your bots run on it. Scan the code it shows, or type it in.', to: '/pair' },
+  { key: 'pair', icon: 'monitor', title: t('Pair with your computer'), detail: t('Your bots run on it. Scan the code it shows, or type it in.'), to: '/pair' },
 ]
 
 /** Bits of sparkle around the crew, placed as fractions of the space it stands in. */
@@ -106,7 +107,7 @@ function Hopper({ start, size, order, still, lifted = 0 }: { start: Dress; size:
   const shadow = height.interpolate({ inputRange: [0, 1.2], outputRange: [1, 0.45], extrapolate: 'clamp' })
 
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={describeLook(dress.look)} accessibilityHint="Dresses this bot differently" onPress={poke} style={{ alignItems: 'center', marginBottom: lifted }}>
+    <Pressable accessibilityRole="button" accessibilityLabel={describeLook(dress.look)} accessibilityHint={t('Dresses this bot differently')} onPress={poke} style={{ alignItems: 'center', marginBottom: lifted }}>
       <Animated.View style={{ opacity, transformOrigin: 'bottom', transform: [{ translateY }, { scale }, { scaleX }, { scaleY }] }}>
         <Mascot look={dress.look} emoji={dress.emoji} size={size} live={!still} />
       </Animated.View>
@@ -181,22 +182,22 @@ export default function Welcome() {
             <Hopper start={CREW[2]} size={back} order={2} still={still} lifted={back * 0.12} />
           </View>
         </View>
-        <Text style={[styles.hint, { color: theme.faint }]}>Tap one for a new outfit</Text>
+        <Text style={[styles.hint, { color: theme.faint }]}>{t('Tap one for a new outfit')}</Text>
 
         <View style={styles.words}>
           <View style={styles.eyebrowRow}>
-            <Text style={[styles.eyebrow, { color: theme.muted }]}>Welcome to OpenKumi</Text>
+            <Text style={[styles.eyebrow, { color: theme.muted }]}>{t('Welcome to OpenKumi')}</Text>
             <AlphaBadge />
           </View>
-          <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>{'Your own crew\nof AI bots'}</Text>
+          <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>{t('Your own crew\nof AI bots')}</Text>
           <Text style={[styles.lead, { color: theme.muted }]}>
-            They live on your computer and get things done for you, each with its own memory and its own browser. On this phone you chat with them and watch them work, at home or away.
+            {t('They live on your computer and get things done for you, each with its own memory and its own browser. On this phone you chat with them and watch them work, at home or away.')}
           </Text>
         </View>
       </View>
 
       <View style={styles.starts}>
-        <Text accessibilityRole="header" style={[styles.heading, { color: theme.muted }]}>Get started</Text>
+        <Text accessibilityRole="header" style={[styles.heading, { color: theme.muted }]}>{t('Get started')}</Text>
         {STARTS.map((start) => (
           <Pressable
             key={start.key}
@@ -218,9 +219,9 @@ export default function Welcome() {
         ))}
         <Text style={[styles.alpha, { color: theme.muted }]}>
           {ALPHA_NOTE}{' '}
-          <Text accessibilityRole="link" style={{ color: theme.text, textDecorationLine: 'underline' }} onPress={() => void Linking.openURL(ISSUES_URL)}>Report a problem</Text>
+          <Text accessibilityRole="link" style={{ color: theme.text, textDecorationLine: 'underline' }} onPress={() => void Linking.openURL(ISSUES_URL)}>{t('Report a problem')}</Text>
           {' · '}
-          <Text accessibilityRole="link" style={{ color: theme.text, textDecorationLine: 'underline' }} onPress={() => void Linking.openURL(PRIVACY_POLICY_URL)}>Privacy policy</Text>
+          <Text accessibilityRole="link" style={{ color: theme.text, textDecorationLine: 'underline' }} onPress={() => void Linking.openURL(PRIVACY_POLICY_URL)}>{t('Privacy policy')}</Text>
         </Text>
       </View>
     </ScrollView>

@@ -8,6 +8,16 @@
     "Search YouTube, and list a channel's or a playlist's videos",
     "Spend your TranscriptAPI credits: one for most calls, none for a video's basic details"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Lee lo que se dice en videos de YouTube, y busca en YouTube y sus canales.",
+      "can": [
+        "Leer lo que se dice en un video de YouTube, con el momento de cada línea",
+        "Buscar en YouTube, y listar los videos de un canal o de una lista de reproducción",
+        "Gastar tus créditos de TranscriptAPI: uno por la mayoría de las consultas, ninguno por los datos básicos de un video"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://transcriptapi.com/mcp"
   },

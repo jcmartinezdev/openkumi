@@ -1,6 +1,39 @@
 // Superpowers in words, the same in every app: what a search found in one, how its files read
 // when formatted, and how one a bot has stands, in the few words a list has room for.
 import type { Superpower, SuperpowerStatus } from '@openkumi/shared'
+import { language, t, tx } from '@openkumi/shared/i18n'
+
+/** A group of the catalog (apps/server/superpowers/categories.json, and "Other") by its name in the language in use; one a superpower makes up of its own keeps its name. */
+function groupName(name: string): string {
+  switch (name) {
+    case 'Productivity': return tx('catalog group', 'Productivity')
+    case 'Work': return tx('catalog group', 'Work')
+    case 'Creative': return tx('catalog group', 'Creative')
+    case 'Marketing': return tx('catalog group', 'Marketing')
+    case 'Travel': return tx('catalog group', 'Travel')
+    case 'Everyday': return tx('catalog group', 'Everyday')
+    case 'Home': return tx('catalog group', 'Home')
+    case 'Fun': return tx('catalog group', 'Fun')
+    case 'Other': return tx('catalog group', 'Other')
+    default: return name
+  }
+}
+
+/**
+ * The catalog as it is shown in the language in use: each superpower's tagline and what it can do
+ * as its folder has them in that language, and its groups by their names there. A group a
+ * superpower makes up of its own keeps its name. Searching it then finds what is shown.
+ */
+export function catalogInLanguage(powers: Superpower[], groups: string[]): { superpowers: Superpower[]; categories: string[] } {
+  const lang = language()
+  return {
+    superpowers: powers.map((power) => {
+      const own = power.translations?.[lang]
+      return { ...power, tagline: own?.tagline ?? power.tagline, can: own?.can ?? power.can, categories: power.categories.map(groupName) }
+    }),
+    categories: groups.map(groupName),
+  }
+}
 
 /** The words looked for, from what was typed. */
 export const searchWords = (query: string) => query.toLowerCase().split(/\s+/).filter(Boolean)
@@ -53,14 +86,15 @@ export type Standing = { words: string; tone: 'ok' | 'bad' | 'muted'; settled: b
  * its tools, being connected, signed out, or not working.
  */
 export function shortStanding(power: Superpower, status: SuperpowerStatus | undefined): Standing {
-  if (!power.service) return { words: 'Active', tone: 'ok', settled: true }
+  if (!power.service) return { words: t('Active'), tone: 'ok', settled: true }
   if (status?.state === 'connected') {
-    const tools = `${status.tools} ${status.tools === 1 ? 'tool' : 'tools'}`
-    return { words: `${status.signedIn ? 'Signed in' : 'Connected'} · ${tools}`, tone: 'ok', settled: true }
+    const count = status.tools
+    const words = status.signedIn ? t('{count, plural, one {Signed in · # tool} other {Signed in · # tools}}', { count }) : t('{count, plural, one {Connected · # tool} other {Connected · # tools}}', { count })
+    return { words, tone: 'ok', settled: true }
   }
-  if (status?.state === 'needs-login') return { words: 'Not signed in', tone: 'bad', settled: true }
-  if (status?.state === 'error') return { words: 'Not working', tone: 'bad', settled: true }
-  return { words: 'Connecting…', tone: 'muted', settled: false }
+  if (status?.state === 'needs-login') return { words: t('Not signed in'), tone: 'bad', settled: true }
+  if (status?.state === 'error') return { words: t('Not working'), tone: 'bad', settled: true }
+  return { words: t('Connecting…'), tone: 'muted', settled: false }
 }
 
 /** What a catalog's Active chip is chosen as, beside its groups: a name no group has. */

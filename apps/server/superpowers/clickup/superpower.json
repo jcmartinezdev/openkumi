@@ -8,6 +8,16 @@
     "Create tasks, comments, docs and reminders, and track time",
     "Change, move or delete an existing task, only after you approve it"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Encuentra, crea y actualiza tareas, documentos y comentarios en ClickUp.",
+      "can": [
+        "Buscar en tu espacio de trabajo y leer tareas, listas, documentos y comentarios",
+        "Crear tareas, comentarios, documentos y recordatorios, y registrar tiempo",
+        "Cambiar, mover o eliminar una tarea existente, solo si lo apruebas"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://mcp.clickup.com/mcp"
   },

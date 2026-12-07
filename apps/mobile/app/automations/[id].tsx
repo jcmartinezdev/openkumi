@@ -17,6 +17,7 @@ import { DAY_LETTERS, DAY_NAMES, WEEK, hoursDays, hoursLabel, hoursTrouble, last
 import { useHandoff } from '../../src/handoff'
 import { Avatar, Field, Note, Row, Section, Segments, SettingsPage, SwitchRow } from '../../src/SettingsUi'
 import { useAppearance, useTheme } from '../../src/theme'
+import { locale, t, tx } from '@openkumi/client/i18n'
 
 interface Draft {
   botId: string
@@ -94,7 +95,7 @@ const clockDate = (time: string) => {
 const pad = (n: number) => String(n).padStart(2, '0')
 const clockOf = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`
 
-const KINDS = [['daily', 'At a time'], ['interval', 'Every so often'], ['once', 'Once']] as const
+const KINDS = [['daily', t('At a time')], ['interval', t('Every so often')], ['once', t('Once')]] as const
 
 export default function AutomationPage() {
   const theme = useTheme()
@@ -122,9 +123,9 @@ export default function AutomationPage() {
   const [leaving, setLeaving] = useState(false)
   const unsaved = id === 'new' ? !!(draft.title.trim() || draft.prompt.trim()) : !!automation && JSON.stringify(bodyOf(draft)) !== JSON.stringify(bodyOf(draftOf(automation, automation.botId)))
   usePreventRemove(unsaved && !leaving, ({ repeat }) =>
-    Alert.alert(id === 'new' ? 'Discard this automation?' : 'Discard your changes?', id === 'new' ? 'It has not been made yet.' : 'What you changed is not saved.', [
-      { text: 'Keep editing', style: 'cancel' },
-      { text: 'Discard', style: 'destructive', onPress: () => (setLeaving(true), repeat()) },
+    Alert.alert(id === 'new' ? t('Discard this automation?') : t('Discard your changes?'), id === 'new' ? t('It has not been made yet.') : t('What you changed is not saved.'), [
+      { text: t('Keep editing'), style: 'cancel' },
+      { text: t('Discard'), style: 'destructive', onPress: () => (setLeaving(true), repeat()) },
     ]),
   )
   useEffect(() => void (leaving && !unsaved && router.back()), [leaving])
@@ -172,19 +173,19 @@ export default function AutomationPage() {
     })
   const remove = () =>
     automation &&
-    Alert.alert(`Delete “${automation.title}”?`, `Its earlier runs stay beneath ${bot?.name ?? 'the bot'}’s conversation.`, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => void run(async () => (await api('DELETE', `/api/automations/${automation.id}`), setDraft(draftOf(automation, automation.botId)), setLeaving(true))) },
+    Alert.alert(t('Delete “{title}”?', { title: automation.title }), t('Its earlier runs stay beneath {bot}’s conversation.', { bot: bot?.name ?? t('the bot') }), [
+      { text: t('Cancel'), style: 'cancel' },
+      { text: t('Delete'), style: 'destructive', onPress: () => void run(async () => (await api('DELETE', `/api/automations/${automation.id}`), setDraft(draftOf(automation, automation.botId)), setLeaving(true))) },
     ])
   const pickBot = () =>
-    ActionSheetIOS.showActionSheetWithOptions({ title: 'The bot that does the automation', options: [...bots.map((b) => `${b.emoji} ${b.name}`), 'Cancel'], cancelButtonIndex: bots.length }, (i) => i < bots.length && change({ botId: bots[i].id }))
+    ActionSheetIOS.showActionSheetWithOptions({ title: t('The bot that does the automation'), options: [...bots.map((b) => `${b.emoji} ${b.name}`), t('Cancel')], cancelButtonIndex: bots.length }, (i) => i < bots.length && change({ botId: bots[i].id }))
   // An environment that has not been updated yet runs every automation on its bot's model, and says nothing of it.
   const ownModel = !automation || automation.runsOn !== undefined
   // The sheet the composer opens, here for the automation: its first choice is the bot's own model.
   const pickModel = () => bot && router.push({ pathname: '/model/[botId]', params: { botId: bot.id, for: modelKey } })
   const toggleDay = (day: number) => (void Haptics.selectionAsync(), change({ days: draft.days.includes(day) ? draft.days.filter((d) => d !== day) : [...draft.days, day].sort((a, b) => a - b) }))
   const days = (
-    <View accessibilityRole="none" accessibilityLabel="Days" style={styles.days}>
+    <View accessibilityRole="none" accessibilityLabel={t('Days')} style={styles.days}>
       {WEEK.map((d) => {
         const on = draft.days.includes(d)
         return (
@@ -206,15 +207,15 @@ export default function AutomationPage() {
   /** A row with a time of day on the clock of the computer running OpenKumi, picked as the daily time is. */
   const timeRow = (label: string, value: string, set: (time: string) => void) => (
     <Row label={label}>
-      <DateTimePicker accessibilityLabel={label} value={clockDate(value)} mode="time" display="compact" themeVariant={appearance} onValueChange={(_, d) => set(clockOf(d))} />
+      <DateTimePicker accessibilityLabel={label} value={clockDate(value)} mode="time" display="compact" locale={locale()} themeVariant={appearance} onValueChange={(_, d) => set(clockOf(d))} />
     </Row>
   )
 
   return (
-    <SettingsPage title={automation ? automation.title : 'New automation'} subtitle={automation ? bot?.name : 'Automation'} buttons={1}>
+    <SettingsPage title={automation ? automation.title : t('New automation')} subtitle={automation ? bot?.name : t('Automation')} buttons={1}>
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button variant="done" disabled={busy || !ready || (!!automation && !changed.length)} onPress={save}>
-          {automation ? 'Save' : 'Create'}
+          {automation ? t('Save') : t('Create')}
         </Stack.Toolbar.Button>
       </Stack.Toolbar>
 
@@ -223,18 +224,18 @@ export default function AutomationPage() {
       {/* An automation that exists is mostly looked at for what it did, so that comes before the form. */}
       {automation && (
         <Section>
-          <Row label={watch ? 'Next look' : 'Next run'} value={nextRun(automation)} />
-          {watch && automation.lastCheck && <Row label="Last look" value={lookLabel(automation.lastCheck)} />}
-          {!!automation.lastRunAt && !!automation.lastStatus && <Row label="Last run" value={`${lastRunStatus(automation, runs)}, ${moment(automation.lastRunAt)}`} />}
-          <Row label="Made by" value={automation.createdBy === 'user' ? 'You' : madeBy(automation, bots)} />
-          <Row icon="play" label={running ? 'Running now' : 'Run now'} tone="action" disabled={busy || running} onPress={() => void run(() => api('POST', `/api/automations/${automation.id}/run`))} />
-          {watch && <Row icon="search" label="Look now" tone="action" disabled={busy || running} onPress={() => void run(() => api('POST', `/api/automations/${automation.id}/look`))} />}
+          <Row label={watch ? t('Next look') : t('Next run')} value={nextRun(automation)} />
+          {watch && automation.lastCheck && <Row label={t('Last look')} value={lookLabel(automation.lastCheck)} />}
+          {!!automation.lastRunAt && !!automation.lastStatus && <Row label={t('Last run')} value={`${lastRunStatus(automation, runs)}, ${moment(automation.lastRunAt)}`} />}
+          <Row label={t('Made by')} value={automation.createdBy === 'user' ? t('You') : madeBy(automation, bots)} />
+          <Row icon="play" label={running ? t('Running now') : t('Run now')} tone="action" disabled={busy || running} onPress={() => void run(() => api('POST', `/api/automations/${automation.id}/run`))} />
+          {watch && <Row icon="search" label={t('Look now')} tone="action" disabled={busy || running} onPress={() => void run(() => api('POST', `/api/automations/${automation.id}/look`))} />}
         </Section>
       )}
       {automation && !!trouble(automation) && <Note tone="error">{trouble(automation)}</Note>}
 
       {automation && (
-        <Section title="Runs" inset={40} footer={runsError ? `The runs could not be fetched: ${runsError}` : runs.length ? undefined : 'Each run will be listed here, and opens like a conversation.'}>
+        <Section title={t('Runs')} inset={40} footer={runsError ? t('The runs could not be fetched: {error}', { error: runsError }) : runs.length ? undefined : t('Each run will be listed here, and opens like a conversation.')}>
           {runs.map((r) => (
             <Row
               key={r.id}
@@ -245,56 +246,57 @@ export default function AutomationPage() {
               onPress={() => router.push({ pathname: '/chat/[id]', params: { id: r.id } })}
             />
           ))}
-          {more && <Row label="Show older runs" tone="action" onPress={showOlder} />}
+          {more && <Row label={t('Show older runs')} tone="action" onPress={showOlder} />}
         </Section>
       )}
 
       {/* The prompt opens on a screen of its own, so it does not fill this one; the row says only how it stands. */}
       <Section
-        title="Automation"
-        footer={!ownModel ? undefined : draft.runsOn ? `Its runs work on a model of their own. What came of a run is still told to you by ${bot?.name ?? 'the bot'}, on its own model.` : `Its runs work on what ${bot?.name ?? 'the bot'} runs on, whatever that is at the time.`}
+        title={t('Automation')}
+        footer={!ownModel ? undefined : draft.runsOn ? t('Its runs work on a model of their own. What came of a run is still told to you by {bot}, on its own model.', { bot: bot?.name ?? t('the bot') }) : t('Its runs work on what {bot} runs on, whatever that is at the time.', { bot: bot?.name ?? t('the bot') })}
       >
-        <Row leading={bot && <Avatar bot={bot} size={28} />} label="Bot" value={bot?.name ?? 'Choose a bot'} opens onPress={pickBot} />
-        <Field label="Name" value={draft.title} placeholder="Morning brief" onChange={(title) => change({ title })} autoCapitalize="sentences" />
+        <Row leading={bot && <Avatar bot={bot} size={28} />} label={t('Bot')} value={bot?.name ?? t('Choose a bot')} opens onPress={pickBot} />
+        <Field label={t('Name')} value={draft.title} placeholder={t('Morning brief')} onChange={(title) => change({ title })} autoCapitalize="sentences" />
         <Row
-          label="Prompt"
-          value={!draft.prompt.trim() ? 'Required' : automation && draft.prompt.trim() !== automation.prompt ? 'Edited' : undefined}
+          label={t('Prompt')}
+          value={!draft.prompt.trim() ? t('Required') : automation && draft.prompt.trim() !== automation.prompt ? t('Edited') : undefined}
           opens
           onPress={() => router.push({ pathname: '/automations/prompt', params: { key: promptKey, title: draft.title.trim() || automation?.title || '', bot: bot?.name ?? '' } })}
         />
-        {ownModel && <Row label="Model" value={draft.runsOn ? runsOnLabel(draft.runsOn, lists, providers) : `Same as ${bot?.name ?? 'the bot'}`} opens disabled={!bot} onPress={pickModel} />}
+        {ownModel && <Row label={t('Model')} value={draft.runsOn ? runsOnLabel(draft.runsOn, lists, providers) : t('Same as {bot}', { bot: bot?.name ?? t('the bot') })} opens disabled={!bot} onPress={pickModel} />}
         {/* An environment that has not been updated yet passes on every run. */}
         {(!automation || automation.onlyNews !== undefined) && (
-          <SwitchRow label="Only when there’s news" detail="A run that finds nothing stays in Runs; nothing comes to the conversation." value={draft.onlyNews} onChange={(onlyNews) => change({ onlyNews })} />
+          <SwitchRow label={t('Only when there’s news')} detail={t('A run that finds nothing stays in Runs; nothing comes to the conversation.')} value={draft.onlyNews} onChange={(onlyNews) => change({ onlyNews })} />
         )}
       </Section>
 
       <Section
-        title="When"
+        title={t('When')}
         footer={
-          hook ? `A run is told what happened by id alone, and reads the rest in ${hook.app} itself. What it runs on is changed on the computer, or by asking ${bot?.name ?? 'the bot'}.`
-          : draft.kind === 'watch' ? `Looked at by OpenKumi itself, which starts a run only when it changed. What it watches is changed on the computer, or by asking ${bot?.name ?? 'the bot'}.`
-          : draft.kind === 'daily' ? (otherZone ? `In ${zone}, the time zone of the computer running OpenKumi.` : draft.days.length ? undefined : 'Every day. Choose days to run on those only.')
+          hook ? t('A run is told what happened by id alone, and reads the rest in {app} itself. What it runs on is changed on the computer, or by asking {bot}.', { app: hook.app, bot: bot?.name ?? t('the bot') })
+          : draft.kind === 'watch' ? t('Looked at by OpenKumi itself, which starts a run only when it changed. What it watches is changed on the computer, or by asking {bot}.', { bot: bot?.name ?? t('the bot') })
+          : draft.kind === 'daily' ? (otherZone ? t('In {zone}, the time zone of the computer running OpenKumi.', { zone }) : draft.days.length ? undefined : t('Every day. Choose days to run on those only.'))
           : hoursWrong ? <Note tone="error">{hoursWrong}</Note>
-          : hours ? `${hoursLabel(minutesOf(draft), hoursOf(draft))}, ${hoursDays(daysOf(draft))}.${otherZone ? ` In ${zone}, the time zone of the computer running OpenKumi.` : ''}`
-          : draft.kind === 'interval' ? 'Counted from when it is turned on, or from the run before. At most every 5 minutes.'
+          : hours ? `${hoursLabel(minutesOf(draft), hoursOf(draft))}, ${hoursDays(daysOf(draft))}.${otherZone ? ` ${t('In {zone}, the time zone of the computer running OpenKumi.', { zone })}` : ''}`
+          : draft.kind === 'interval' ? t('Counted from when it is turned on, or from the run before. At most every 5 minutes.')
           : undefined
         }
       >
         {draft.kind !== 'watch' && (
           <View style={styles.pad}>
-            <Segments label="Runs" value={draft.kind} options={KINDS} onChange={(kind) => change({ kind })} />
+            <Segments label={tx('how it runs', 'Runs')} value={draft.kind} options={KINDS} onChange={(kind) => change({ kind })} />
           </View>
         )}
-        {hook && <Row label={`When ${hook.app} calls`} detail={hook.events.length ? hook.events.map((id) => called.find((e) => e.id === id)?.name ?? id).join(' · ') : 'About anything it calls about'} />}
-        {watch && <Row label="When this changes" detail={watchLabel(watch)} />}
-        {watch && <Row label="Looks" value={watchEvery(watch)} />}
+        {hook && <Row label={t('When {app} calls', { app: hook.app })} detail={hook.events.length ? hook.events.map((id) => called.find((e) => e.id === id)?.name ?? id).join(' · ') : t('About anything it calls about')} />}
+        {watch && <Row label={t('When this changes')} detail={watchLabel(watch)} />}
+        {watch && <Row label={t('Looks')} value={watchEvery(watch)} />}
         {draft.kind === 'daily' && (
-          <Row label="Time">
+          <Row label={t('Time')}>
             <DateTimePicker
               value={clockDate(draft.time)}
               mode="time"
               display="compact"
+              locale={locale()}
               themeVariant={appearance}
               onValueChange={(_, d) => change({ time: clockOf(d) })}
             />
@@ -302,10 +304,10 @@ export default function AutomationPage() {
         )}
         {draft.kind === 'daily' && days}
         {draft.kind === 'interval' && (
-          <Row label="Every">
+          <Row label={t('Every')}>
             <View style={styles.every}>
               <TextInput
-                accessibilityLabel="How many"
+                accessibilityLabel={t('How many')}
                 style={[styles.number, { color: theme.text, backgroundColor: theme.bubble }]}
                 value={draft.every}
                 onChangeText={(every) => change({ every: every.replace(/[^0-9]/g, '') })}
@@ -314,26 +316,26 @@ export default function AutomationPage() {
                 selectTextOnFocus
               />
               <View style={{ width: 150 }}>
-                <Segments label="Unit" value={draft.unit} options={[['minutes', 'minutes'], ['hours', 'hours']]} onChange={(unit) => change({ unit })} />
+                <Segments label={t('Unit')} value={draft.unit} options={[['minutes', t('minutes')], ['hours', t('hours')]]} onChange={(unit) => change({ unit })} />
               </View>
             </View>
           </Row>
         )}
-        {draft.kind === 'interval' && keepsHours && <SwitchRow label="Only between" value={draft.hours} onChange={(on) => change({ hours: on })} />}
-        {hours && timeRow('From', draft.from, (from) => change({ from }))}
-        {hours && timeRow('Until', draft.until, (until) => change({ until }))}
+        {draft.kind === 'interval' && keepsHours && <SwitchRow label={t('Only between')} value={draft.hours} onChange={(on) => change({ hours: on })} />}
+        {hours && timeRow(tx('time of day', 'From'), draft.from, (from) => change({ from }))}
+        {hours && timeRow(t('Until'), draft.until, (until) => change({ until }))}
         {hours && days}
         {draft.kind === 'once' && (
-          <Row label="Date">
-            <DateTimePicker value={new Date(draft.at)} mode="datetime" display="compact" minimumDate={new Date()} themeVariant={appearance} onValueChange={(_, d) => change({ at: d.getTime() })} />
+          <Row label={t('Date')}>
+            <DateTimePicker value={new Date(draft.at)} mode="datetime" display="compact" locale={locale()} minimumDate={new Date()} themeVariant={appearance} onValueChange={(_, d) => change({ at: d.getTime() })} />
           </Row>
         )}
-        <SwitchRow label="Turned on" detail="When off, it does not run by itself. It can still be run by hand." value={draft.enabled} onChange={(enabled) => change({ enabled })} />
+        <SwitchRow label={t('Turned on')} detail={t('When off, it does not run by itself. It can still be run by hand.')} value={draft.enabled} onChange={(enabled) => change({ enabled })} />
       </Section>
 
       {automation && (
         <Section>
-          <Row label="Delete automation" tone="destructive" disabled={busy} onPress={remove} />
+          <Row label={t('Delete automation')} tone="destructive" disabled={busy} onPress={remove} />
         </Section>
       )}
     </SettingsPage>

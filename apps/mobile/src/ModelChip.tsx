@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text } from 'react-native'
 import type { Bot } from '@openkumi/shared'
 import { EFFORT_LABEL, useModels } from '@openkumi/client/models'
 import { useStore } from '@openkumi/client/store'
+import { t } from '@openkumi/client/i18n'
 import { Glyph, ProviderIcon } from './icons'
 import { useTheme } from './theme'
 
@@ -12,7 +13,7 @@ export function useBotModel(bot: Bot) {
   const provider = useStore((s) => s.providers.find((p) => p.id === bot.provider))
   const models = useModels(bot.provider, provider?.connected)
   // No model stored means the provider's own default, which is the first it lists.
-  const name = (bot.model ? models.find((m) => m.id === bot.model) : models[0])?.name ?? (bot.model || 'Default')
+  const name = (bot.model ? models.find((m) => m.id === bot.model) : models[0])?.name ?? (bot.model || t('Default'))
   const effort = bot.effort ? EFFORT_LABEL[bot.effort] : ''
   return { provider, name, effort }
 }
@@ -23,8 +24,8 @@ export function ModelChip({ bot, onPress }: { bot: Bot; onPress: () => void }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Model: ${name}${effort ? `, ${effort} reasoning` : ''}`}
-      accessibilityHint="Chooses what the bot runs on"
+      accessibilityLabel={effort ? t('Model: {name}, {effort} reasoning', { name, effort }) : t('Model: {name}', { name })}
+      accessibilityHint={t('Chooses what the bot runs on')}
       hitSlop={6}
       style={({ pressed }) => [styles.chip, pressed && { backgroundColor: theme.bubble }]}
       onPress={onPress}

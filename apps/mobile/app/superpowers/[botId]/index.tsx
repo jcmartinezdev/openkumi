@@ -13,6 +13,7 @@ import type { Superpower } from '@openkumi/shared'
 import { useBotId } from '@openkumi/client/bots'
 import { ACTIVE, activeList, matches, searchWords } from '@openkumi/client/superpowers'
 import { useStore, useSuperpowers } from '@openkumi/client/store'
+import { t, tx } from '@openkumi/client/i18n'
 import { Glyph } from '../../../src/icons'
 import { PowerRow } from '../../../src/PowerUi'
 import { ScreenTitle } from '../../../src/ScreenTitle'
@@ -63,18 +64,18 @@ export default function Catalog() {
   // Active, once the bot has none, shows them all again.
   const shown = category === ACTIVE ? (active.length ? ACTIVE : '') : category && categories.includes(category) ? category : ''
   const groups: [title: string, powers: Superpower[]][] = searching
-    ? [[`${powers.filter((p) => matches(p, words)).length} found · searching all groups`, powers.filter((p) => matches(p, words))]]
+    ? [[t('{count, plural, other {# found · searching all groups}}', { count: powers.filter((p) => matches(p, words)).length }), powers.filter((p) => matches(p, words))]]
     : shown === ACTIVE
-      ? [[`Active for ${bot.name}`, active]]
+      ? [[tx('catalog section: the superpowers a bot has', 'Active for {name}', { name: bot.name }), active]]
       : (shown ? [shown] : categories).map((c) => [c, powers.filter((p) => p.categories.includes(c))])
   const chipList: [id: string, label: string, n: number][] = [
-    ['', 'All', powers.length],
-    ...(active.length ? [[ACTIVE, 'Active', active.length] as [string, string, number]] : []),
+    ['', tx('catalog filter: every superpower', 'All'), powers.length],
+    ...(active.length ? [[ACTIVE, tx('catalog filter: the active superpowers', 'Active'), active.length] as [string, string, number]] : []),
     ...categories.map((c): [string, string, number] => [c, c, powers.filter((p) => p.categories.includes(c)).length]),
   ]
   // Ones in no listed group would otherwise not be shown at all.
   const loose = powers.filter((p) => !p.categories.some((c) => categories.includes(c)))
-  if (!searching && !shown && loose.length) groups.push(['More', loose])
+  if (!searching && !shown && loose.length) groups.push([tx('group of superpowers in no other group', 'More'), loose])
   const open = (power: Superpower) => {
     Keyboard.dismiss()
     router.push({ pathname: '/superpowers/[botId]/[id]', params: { botId: bot.id, id: power.id } })
@@ -83,20 +84,20 @@ export default function Catalog() {
 
   return (
     <>
-      <ScreenTitle title="Superpowers" subtitle={bot.name} />
+      <ScreenTitle title={t('Superpowers')} subtitle={bot.name} />
       <View style={[styles.top, { backgroundColor: theme.bg, borderBottomColor: theme.border }]}>
         <View style={styles.searchLine}>
           <View style={[styles.search, { backgroundColor: theme.bubble }]}>
             <Glyph name="search" size={16} color={theme.faint} />
             <TextInput
               ref={field}
-              accessibilityLabel="Search superpowers"
+              accessibilityLabel={t('Search superpowers')}
               style={[styles.searchInput, { color: theme.text }]}
               value={query}
               onChangeText={setQuery}
               onFocus={() => setFocused(true)}
               onBlur={() => setFocused(false)}
-              placeholder={loaded ? `Search ${powers.length} superpowers` : 'Search superpowers'}
+              placeholder={loaded ? t('Search {count} superpowers', { count: powers.length }) : t('Search superpowers')}
               placeholderTextColor={theme.faint}
               autoCapitalize="none"
               autoCorrect={false}
@@ -106,7 +107,7 @@ export default function Catalog() {
           </View>
           {(focused || searching) && (
             <Pressable accessibilityRole="button" hitSlop={10} onPress={cancel}>
-              <Text style={{ color: theme.text, fontSize: 16.5, fontWeight: '500' }}>Cancel</Text>
+              <Text style={{ color: theme.text, fontSize: 16.5, fontWeight: '500' }}>{t('Cancel')}</Text>
             </Pressable>
           )}
         </View>
@@ -151,7 +152,7 @@ export default function Catalog() {
         keyboardDismissMode="on-drag"
         automaticallyAdjustKeyboardInsets
       >
-        {!searching && <Note>What {bot.name} can do beyond its own tools. Only you can activate one; the bot cannot.</Note>}
+        {!searching && <Note>{t('What {name} can do beyond its own tools. Only you can activate one; the bot cannot.', { name: bot.name })}</Note>}
         {groups.filter(([, list]) => list.length).map(([title, list]) => (
           <Section key={title} title={title} inset={ICON_INSET}>
             {list.map((power) => (
@@ -168,15 +169,15 @@ export default function Catalog() {
         {/* Not while the catalog is on its way: nothing is there to match yet. */}
         {searching && loaded && !groups[0][1].length && (
           <View style={styles.empty}>
-            <Text style={[styles.emptyTitle, { color: theme.text }]}>No superpowers match “{query.trim()}”</Text>
-            <Text style={[styles.emptyText, { color: theme.muted }]}>Search looks in names, what each is for, groups and what it can do.</Text>
+            <Text style={[styles.emptyTitle, { color: theme.text }]}>{t('No superpowers match “{query}”', { query: query.trim() })}</Text>
+            <Text style={[styles.emptyText, { color: theme.muted }]}>{t('Search looks in names, what each is for, groups and what it can do.')}</Text>
             <Pressable accessibilityRole="button" hitSlop={12} onPress={cancel}>
-              <Text style={[styles.emptyAction, { color: theme.text }]}>Clear search</Text>
+              <Text style={[styles.emptyAction, { color: theme.text }]}>{t('Clear search')}</Text>
             </Pressable>
           </View>
         )}
-        {!loaded && !powers.length && <ActivityIndicator style={styles.loading} color={theme.faint} accessibilityLabel="Loading superpowers" />}
-        {loaded && !powers.length && <Note>There are no superpowers in this version of OpenKumi.</Note>}
+        {!loaded && !powers.length && <ActivityIndicator style={styles.loading} color={theme.faint} accessibilityLabel={t('Loading superpowers')} />}
+        {loaded && !powers.length && <Note>{t('There are no superpowers in this version of OpenKumi.')}</Note>}
       </ScrollView>
     </>
   )

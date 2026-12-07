@@ -39,10 +39,12 @@ const mock: Provider = {
         req.signal.addEventListener('abort', () => (clearTimeout(t), reject(req.signal.reason)), { once: true })
       })
     const last = req.items.at(-1)
-    if (req.instructions === LOOK || req.instructions === REVIEW) {
+    // A look's instructions may end with the language its user reads OpenKumi in (lookLanguage).
+    const proactiveLook = req.instructions.startsWith(LOOK)
+    if (proactiveLook || req.instructions === REVIEW) {
       const shown = last?.type === 'message' ? last.text : ''
-      const scripted = [...shown.matchAll(req.instructions === LOOK ? /!proactive (\{.*\})\s*$/gm : /!review (\{.*\})\s*$/gm)].at(-1)?.[1]
-      let answer = scripted ?? (req.instructions === LOOK ? '{"things":[],"say":null}' : '{"updates":[],"worth_raising":""}')
+      const scripted = [...shown.matchAll(proactiveLook ? /!proactive (\{.*\})\s*$/gm : /!review (\{.*\})\s*$/gm)].at(-1)?.[1]
+      let answer = scripted ?? (proactiveLook ? '{"things":[],"say":null}' : '{"updates":[],"worth_raising":""}')
       try {
         const { search, ...rest } = JSON.parse(answer)
         if (search && req.webSearch) yield { type: 'item', item: { type: 'web_search_call', action: { query: String(search) } } }

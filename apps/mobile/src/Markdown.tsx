@@ -9,6 +9,7 @@ import * as Haptics from 'expo-haptics'
 import { CODE_COLORS, highlightRuns, languageName } from '@openkumi/client/highlight'
 import { fenceMath, workspaceLink } from '@openkumi/client/markdown'
 import { DIAGRAM_THEME } from '@openkumi/client/page'
+import { t } from '@openkumi/client/i18n'
 import { WebBlock } from './PageView'
 import { useTextScale } from './prefs'
 import { type Theme, useAppearance, useTheme } from './theme'
@@ -28,11 +29,11 @@ function CopyButton({ text, theme }: { text: string; theme: Theme }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel="Copy code"
+      accessibilityLabel={t('Copy code')}
       hitSlop={10}
       onPress={() => copy(text).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1500)))}
     >
-      <Text style={{ color: theme.muted, fontSize: 13 }}>{copied ? 'Copied' : 'Copy'}</Text>
+      <Text style={{ color: theme.muted, fontSize: 13 }}>{copied ? t('Copied') : t('Copy')}</Text>
     </Pressable>
   )
 }
@@ -91,9 +92,9 @@ const literal = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c
 
 const diagramPage = (code: string, dark: boolean) =>
   `<style>#d{display:flex;justify-content:center}#d svg{max-width:100%;height:auto}</style><div id="d"></div>` +
-  `<script src="${MERMAID}" onerror="document.getElementById('d').textContent='The diagram could not be drawn: the phone is offline.'"></script>` +
+  `<script src="${MERMAID}" onerror="document.getElementById('d').textContent=${literal(t('The diagram could not be drawn: the phone is offline.')).replace(/"/g, '&quot;')}"></script>` +
   `<script>if(window.mermaid){mermaid.initialize(Object.assign({startOnLoad:false,securityLevel:"strict"},${literal(DIAGRAM_THEME(dark ? 'dark' : 'light'))}));` +
-  `mermaid.render("diagram",${literal(code)}).then(function(r){d.innerHTML=r.svg}).catch(function(){d.textContent="This diagram could not be drawn."})}</script>`
+  `mermaid.render("diagram",${literal(code)}).then(function(r){d.innerHTML=r.svg}).catch(function(){d.textContent=${literal(t('This diagram could not be drawn.'))}})}</script>`
 
 const formulaPage = (tex: string) =>
   `<link rel="stylesheet" href="${KATEX}/katex.min.css"><style>#f{overflow-x:auto;overflow-y:hidden;text-align:center}</style><div id="f"></div>` +
@@ -106,9 +107,9 @@ function Diagram({ code, theme, appearance }: { code: string; theme: Theme; appe
   return (
     <View style={[styles.code, { backgroundColor: theme.bg, borderColor: theme.border }]}>
       <View style={[styles.codeHead, { borderBottomColor: theme.border, backgroundColor: theme.side }]}>
-        <Text style={{ flex: 1, color: theme.faint, fontSize: 12 }}>Diagram</Text>
+        <Text style={{ flex: 1, color: theme.faint, fontSize: 12 }}>{t('Diagram')}</Text>
         <Pressable accessibilityRole="button" hitSlop={10} onPress={() => setSource(!source)}>
-          <Text style={{ color: theme.muted, fontSize: 13 }}>{source ? 'Diagram' : 'Code'}</Text>
+          <Text style={{ color: theme.muted, fontSize: 13 }}>{source ? t('Diagram') : t('Code')}</Text>
         </Pressable>
         <CopyButton text={code} theme={theme} />
       </View>

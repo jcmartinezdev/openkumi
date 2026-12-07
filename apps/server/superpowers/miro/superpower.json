@@ -8,6 +8,16 @@
     "Make new boards, and add diagrams, notes, images and comments",
     "Change or remove what is already on a board, or share one, only after you approve it"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Lee tus tableros, y dibuja en ellos diagramas, notas y marcos.",
+      "can": [
+        "Encontrar tus tableros y leer lo que hay en ellos",
+        "Crear tableros nuevos, y añadir diagramas, notas, imágenes y comentarios",
+        "Cambiar o quitar lo que ya hay en un tablero, o compartir uno, solo si lo apruebas"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://mcp.miro.com/"
   },

@@ -9,6 +9,7 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useBotId } from '@openkumi/client/bots'
 import { useStore, useSuperpowers } from '@openkumi/client/store'
+import { t } from '@openkumi/client/i18n'
 import { Glyph, type GlyphName, SuperpowerIcon } from '../../../../src/icons'
 import { failed, signIn } from '../../../../src/superpowers'
 import { useTheme } from '../../../../src/theme'
@@ -35,11 +36,15 @@ export default function SignInSheet() {
     try {
       await signIn(bot, power, via, router, () => router.back(), address)
     } catch (e) {
-      setError(failed('Couldn’t start the sign-in', e))
+      setError(failed(t('Couldn’t start the sign-in'), e))
       setStarting(null)
     }
   }
-  const title = change ? `Change ${power.name}’s address` : again ? `Sign ${bot.name} in to ${power.name} again` : `Activate ${power.name}`
+  const title = change
+    ? t('Change {power}’s address', { power: power.name })
+    : again
+      ? t('Sign {bot} in to {power} again', { bot: bot.name, power: power.name })
+      : t('Activate {power}', { power: power.name })
 
   return (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.sheet} bounces={false}>
@@ -47,23 +52,23 @@ export default function SignInSheet() {
         <SuperpowerIcon power={power} size={40} />
         <View style={{ flex: 1 }}>
           <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>{title}</Text>
-          {(!again || !!change) && <Text style={[styles.subtitle, { color: theme.faint }]}>for {bot.name}</Text>}
+          {(!again || !!change) && <Text style={[styles.subtitle, { color: theme.faint }]}>{t('for {name}', { name: bot.name })}</Text>}
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={8} style={[styles.close, { backgroundColor: theme.bubble }]} onPress={() => router.back()}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('Close')} hitSlop={8} style={[styles.close, { backgroundColor: theme.bubble }]} onPress={() => router.back()}>
           <Glyph name="x" size={13} color={theme.muted} weight={2.4} />
         </Pressable>
       </View>
       <Text style={[styles.text, { color: theme.muted }]}>
         {change
-          ? `${bot.name} signs in again at the new address. Its sign-in at the old one is forgotten as soon as you go on.`
+          ? t('{bot} signs in again at the new address. Its sign-in at the old one is forgotten as soon as you go on.', { bot: bot.name })
           : power.address
-            ? `Say where your ${power.name} is. Then ${bot.name} signs in to it inside its own browser.`
+            ? t('Say where your {power} is. Then {bot} signs in to it inside its own browser.', { bot: bot.name, power: power.name })
             : power.loopback
-              ? `${bot.name} signs in to ${power.name} inside its own browser. To sign in with your own browser, activate it from the OpenKumi app on your computer.`
+              ? t('{bot} signs in to {power} inside its own browser. To sign in with your own browser, activate it from the OpenKumi app on your computer.', { bot: bot.name, power: power.name })
               : power.botBrowserOnly
-                ? `${bot.name} signs in to ${power.name} inside its own browser, the only way ${power.name} allows.`
-              : `Choose where ${bot.name} signs in to ${power.name}.`}
-        {again ? '' : ` It is active once ${bot.name} is signed in.`}
+                ? t('{bot} signs in to {power} inside its own browser, the only way {power} allows.', { bot: bot.name, power: power.name })
+              : t('Choose where {bot} signs in to {power}.', { bot: bot.name, power: power.name })}
+        {again ? '' : ` ${t('It is active once {name} is signed in.', { name: bot.name })}`}
       </Text>
       {power.address && (
         <View style={styles.address}>
@@ -82,12 +87,12 @@ export default function SignInSheet() {
             editable={!starting}
             onSubmitEditing={() => !starting && void choose('bot')}
           />
-          <Text style={[styles.addressHint, { color: theme.faint }]}>The computer that runs {bot.name} has to reach it there. An address that starts with http:// has to be in numbers, as in the example.</Text>
+          <Text style={[styles.addressHint, { color: theme.faint }]}>{t('The computer that runs {name} has to reach it there. An address that starts with http:// has to be in numbers, as in the example.', { name: bot.name })}</Text>
         </View>
       )}
       {/* What the owner does on the service's page, such as making T3 Code's pairing code first. */}
       {!!power.signInSteps?.length && (
-        <View accessibilityLabel={`How to sign ${bot.name} in to ${power.name}`} style={styles.steps}>
+        <View accessibilityLabel={t('How to sign {bot} in to {power}', { bot: bot.name, power: power.name })} style={styles.steps}>
           {power.signInSteps.map((step, i) => (
             <View key={i} style={styles.step}>
               <Text style={[styles.stepNumber, { color: theme.faint }]}>{i + 1}.</Text>
@@ -105,14 +110,14 @@ export default function SignInSheet() {
       <View style={[styles.card, { backgroundColor: theme.groupCard }]}>
         {!power.botBrowserOnly && (
           <>
-            <Choice icon="phone" label="Sign in on this phone" detail="With an account you use in Safari on this phone." busy={starting === 'app'} disabled={!!starting} onPress={() => void choose('app')} />
+            <Choice icon="phone" label={t('Sign in on this phone')} detail={t('With an account you use in Safari on this phone.')} busy={starting === 'app'} disabled={!!starting} onPress={() => void choose('app')} />
             <View style={[styles.line, { backgroundColor: theme.border }]} />
           </>
         )}
         <Choice
           icon="globe"
-          label={`Sign in inside ${bot.name}’s browser`}
-          detail={`On the computer that runs ${bot.name}.${power.botBrowserOnly ? '' : ' Good for a different account.'}`}
+          label={t('Sign in inside {name}’s browser', { name: bot.name })}
+          detail={power.botBrowserOnly ? t('On the computer that runs {name}.', { name: bot.name }) : t('On the computer that runs {name}. Good for a different account.', { name: bot.name })}
           busy={starting === 'bot'}
           disabled={!!starting}
           onPress={() => void choose('bot')}
@@ -135,7 +140,7 @@ function Choice({ icon, label, detail, busy, disabled, onPress }: { icon: GlyphN
       <View style={styles.choiceIcon}><Glyph name={icon} size={21} color={theme.text} weight={1.7} /></View>
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={[styles.choiceLabel, { color: theme.text }]}>{label}</Text>
-        <Text style={[styles.choiceDetail, { color: theme.muted }]}>{busy ? 'Starting…' : detail}</Text>
+        <Text style={[styles.choiceDetail, { color: theme.muted }]}>{busy ? t('Starting…') : detail}</Text>
       </View>
       <Glyph name="chevron" size={15} color={theme.faint} weight={2.2} />
     </Pressable>

@@ -8,6 +8,16 @@
     "Read your projects' logs, security and performance advisors, and edge functions",
     "Change data, apply a migration or deploy a function, only after you approve it"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Revisa tus proyectos de Supabase: tablas, datos, logs, asesores y edge functions.",
+      "can": [
+        "Responder preguntas sobre tus tablas, datos y migraciones con SQL de solo lectura",
+        "Leer los logs, los asesores de seguridad y rendimiento, y las edge functions de tus proyectos",
+        "Cambiar datos, aplicar una migración o desplegar una función, solo si lo apruebas"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://mcp.supabase.com/mcp"
   },

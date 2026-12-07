@@ -9,6 +9,7 @@ import type { ShouldStartLoadRequest } from 'react-native-webview/lib/WebViewTyp
 import { Directory, File, Paths } from 'expo-file-system'
 import { sizeOf } from '@openkumi/client/attachments'
 import { serverFile, serverOf } from '@openkumi/client/store'
+import { locale, t } from '@openkumi/client/i18n'
 import { type FileKind, type PdfReading, fileUrl, isNumberColumn, kindInWords, nameOf, readTable, tagOf } from '@openkumi/client/workspace'
 import { Glyph } from './icons'
 import { useTheme } from './theme'
@@ -151,7 +152,7 @@ export function PdfWords({ reading, error, botName }: { reading: PdfReading | nu
   if (!reading) return <ActivityIndicator style={{ marginTop: 40 }} color={theme.muted} />
   return (
     <View style={styles.read}>
-      <Text style={[styles.lead, { color: theme.faint }]}>The words {botName} gets when it opens this PDF. Pictures, signatures and the layout of tables are not in it.</Text>
+      <Text style={[styles.lead, { color: theme.faint }]}>{t('The words {name} gets when it opens this PDF. Pictures, signatures and the layout of tables are not in it.', { name: botName })}</Text>
       <Text selectable style={[styles.mono, { color: theme.text }]}>
         {reading.text.split('\n').map((line, i) => (
           <Text key={i} style={/^--- Page \d+ of \d+ ---$/.test(line) ? { color: theme.faint } : undefined}>{line + '\n'}</Text>
@@ -168,7 +169,7 @@ export function PhoneTable({ text, tabs }: { text: string; tabs: boolean }) {
   // Each column as wide as its longest cell, within reason.
   const widths = useMemo(() => header.map((cell, i) => Math.min(220, Math.max(56, 24 + 9 * rows.reduce((most, r) => Math.max(most, (r[i] ?? '').length), cell.length)))), [header, rows])
   const numbers = useMemo(() => header.map((_, i) => isNumberColumn(rows, i)), [header, rows])
-  if (!header.length) return <Text style={[styles.note, { color: theme.faint }]}>This file is empty. Tap Edit to write something.</Text>
+  if (!header.length) return <Text style={[styles.note, { color: theme.faint }]}>{t('This file is empty. Tap Edit to write something.')}</Text>
   const line = (cells: string[], head: boolean, key: string | number) => (
     <View key={key} style={[styles.tableRow, { borderBottomColor: theme.border }, head && { backgroundColor: theme.bubble }]}>
       {cells.map((cell, i) => (
@@ -179,9 +180,9 @@ export function PhoneTable({ text, tabs }: { text: string; tabs: boolean }) {
   return (
     <View style={{ marginTop: 12 }}>
       <Text style={[styles.lead, styles.tableLead, { color: theme.faint }]}>
-        {total.toLocaleString()} {total === 1 ? 'row' : 'rows'} · {columns} {columns === 1 ? 'column' : 'columns'}
-        {total > rows.length ? ` · showing the first ${PHONE_ROWS} rows` : ''}
-        {columns > header.length ? ` · showing the first ${header.length} columns` : ''}
+        {t('{count, plural, one {{shown} row} other {{shown} rows}}', { count: total, shown: total.toLocaleString(locale()) })} · {t('{count, plural, one {# column} other {# columns}}', { count: columns })}
+        {total > rows.length ? ` · ${t('showing the first {count} rows', { count: PHONE_ROWS })}` : ''}
+        {columns > header.length ? ` · ${t('showing the first {count} columns', { count: header.length })}` : ''}
       </Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tableScroll}>
         <View style={[styles.table, { borderColor: theme.border }]}>
@@ -216,7 +217,7 @@ export function ScanNote({ pages, botName }: { pages: number; botName: string })
     <View style={[styles.warn, { backgroundColor: theme.runTint }]}>
       <Glyph name="info" size={16} color={theme.run} weight={1.9} />
       <Text style={{ flex: 1, color: theme.text, fontSize: 13.5, lineHeight: 18 }}>
-        No words in this PDF: its {pages === 1 ? 'page is a scanned picture' : 'pages are scanned pictures'}, so {botName} gets no text from it.
+        {t('{count, plural, one {No words in this PDF: its page is a scanned picture, so {name} gets no text from it.} other {No words in this PDF: its pages are scanned pictures, so {name} gets no text from it.}}', { count: pages, name: botName })}
       </Text>
     </View>
   )

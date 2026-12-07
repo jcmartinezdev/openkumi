@@ -4,6 +4,7 @@
 import { type ReactNode, useState } from 'react'
 import { Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { t } from '@openkumi/client/i18n'
 import { Glyph, type GlyphName } from './icons'
 import { useAppearance, useTheme } from './theme'
 
@@ -45,7 +46,7 @@ export function HeldMenu({ frame, label, row, items, close }: { frame: HeldFrame
       <View style={StyleSheet.absoluteFill} accessibilityViewIsModal onAccessibilityEscape={close}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Close the menu"
+          accessibilityLabel={t('Close the menu')}
           // VoiceOver would otherwise tap the middle of the screen, where the menu can be.
           onAccessibilityTap={close}
           style={[StyleSheet.absoluteFill, { backgroundColor: dark ? 'rgba(0,0,0,0.55)' : 'rgba(0,0,0,0.2)' }]}

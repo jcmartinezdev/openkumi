@@ -1,0 +1,9 @@
+{
+  "ios": {
+    "NSLocalNetworkUsageDescription": "OpenKumi se conecta a la computadora de tu red donde funcionan tus bots.",
+    "NSMicrophoneUsageDescription": "OpenKumi escucha mientras le dictas un mensaje a un bot, y mientras estás en una llamada con uno. El dictado se escribe en este iPhone y nunca sale de él como sonido; en una llamada, tu voz va al modelo de voz que te responde.",
+    "NSPhotoLibraryAddUsageDescription": "OpenKumi guarda en Fotos las imágenes que elijas. No puede ver el resto de tu fototeca.",
+    "NSPhotoLibraryUsageDescription": "OpenKumi te deja elegir fotos para enviarlas a tus bots.",
+    "NSCameraUsageDescription": "OpenKumi usa la cámara para escanear el código de vinculación que muestra tu computadora, y para tomar fotos que envías a tus bots."
+  }
+}

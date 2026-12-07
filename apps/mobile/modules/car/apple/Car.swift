@@ -494,13 +494,16 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
       button.title = title
       return button
     }
-    let end = { button("phone.down.fill", "End", "hangUp") }
-    let mute = { button("mic.slash.fill", "Mute", "mute") }
+    // In the language the app is in (src/language.ts keeps it in the app's defaults): Spanish, or else English.
+    let spanish = UserDefaults.standard.string(forKey: "OpenKumiLanguageInUse") == "es"
+    func said(_ english: String, _ inSpanish: String) -> String { spanish ? inSpanish : english }
+    let end = { button("phone.down.fill", said("End", "Colgar"), "hangUp") }
+    let mute = { button("mic.slash.fill", said("Mute", "Silenciar"), "mute") }
     let states = [
-      state("calling", ["Calling \(name)…", "Calling…"], buttons: [end()]),
-      state("listening", ["\(name) is listening", "Listening"], buttons: [mute(), end()]),
-      state("working", ["\(name) is working on it…", "Working on it…"], buttons: [mute(), end()]),
-      state("muted", ["\(name) cannot hear you", "Muted"], buttons: [button("mic.fill", "Unmute", "unmute"), end()]),
+      state("calling", [said("Calling \(name)…", "Llamando a \(name)…"), said("Calling…", "Llamando…")], buttons: [end()]),
+      state("listening", [said("\(name) is listening", "\(name) te escucha"), said("Listening", "Escuchando")], buttons: [mute(), end()]),
+      state("working", [said("\(name) is working on it…", "\(name) está en ello…"), said("Working on it…", "En ello…")], buttons: [mute(), end()]),
+      state("muted", [said("\(name) cannot hear you", "\(name) no te oye"), said("Muted", "Silenciado")], buttons: [button("mic.fill", said("Unmute", "Activar micrófono"), "unmute"), end()]),
     ]
     // The screen starts on the first of its states, so the one the call is in goes first.
     return CPVoiceControlTemplate(voiceControlStates: states.filter { $0.identifier == now } + states.filter { $0.identifier != now })

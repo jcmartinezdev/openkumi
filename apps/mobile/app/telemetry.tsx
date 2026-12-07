@@ -9,6 +9,7 @@ import { saveSettings } from '@openkumi/client/store'
 import { Glyph } from '../src/icons'
 import { TelemetryLists } from '../src/Telemetry'
 import { useTheme } from '../src/theme'
+import { t } from '@openkumi/client/i18n'
 
 export default function TelemetrySheet() {
   const theme = useTheme()
@@ -20,7 +21,7 @@ export default function TelemetrySheet() {
     <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.sheet} bounces={false}>
       <View style={styles.head}>
         <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>{TELEMETRY_TITLE}</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={8} style={[styles.close, { backgroundColor: theme.bubble }]} onPress={() => router.back()}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('Close')} hitSlop={8} style={[styles.close, { backgroundColor: theme.bubble }]} onPress={() => router.back()}>
           <Glyph name="x" size={13} color={theme.muted} weight={2.4} />
         </Pressable>
       </View>
@@ -28,7 +29,7 @@ export default function TelemetrySheet() {
       <View style={styles.inset}><TelemetryLists /></View>
       <Text style={[styles.small, { color: theme.muted }]}>
         {TELEMETRY_HOW}{' '}
-        <Text accessibilityRole="link" style={{ textDecorationLine: 'underline' }} onPress={() => void Linking.openURL(TELEMETRY_URL)}>Everything that can be sent</Text>
+        <Text accessibilityRole="link" style={{ textDecorationLine: 'underline' }} onPress={() => void Linking.openURL(TELEMETRY_URL)}>{t('Everything that can be sent')}</Text>
       </Text>
       {!!error && <Text accessibilityRole="alert" style={[styles.small, { color: theme.err }]}>{error}</Text>}
       <View style={[styles.choice, { backgroundColor: theme.groupCard }]}>
@@ -36,7 +37,7 @@ export default function TelemetrySheet() {
         <Switch accessibilityLabel={TELEMETRY_CHOICE} value={yes} onValueChange={setYes} trackColor={{ true: theme.ok }} />
       </View>
       <Pressable accessibilityRole="button" style={[styles.button, { backgroundColor: theme.primary }]} onPress={() => void save()}>
-        <Text style={[styles.buttonText, { color: theme.onPrimary }]}>Continue</Text>
+        <Text style={[styles.buttonText, { color: theme.onPrimary }]}>{t('Continue')}</Text>
       </Pressable>
     </ScrollView>
   )

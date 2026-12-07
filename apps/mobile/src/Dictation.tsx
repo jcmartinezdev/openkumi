@@ -7,6 +7,7 @@ import { ActivityIndicator, Alert, AppState, Linking, Pressable, StyleSheet, Tex
 import * as Haptics from 'expo-haptics'
 import type { Dictating } from '@openkumi/client/dictation'
 import type { Listener } from '@openkumi/shared/dictation'
+import { t } from '@openkumi/client/i18n'
 import { Glyph } from './icons'
 import { useTheme } from './theme'
 
@@ -17,7 +18,7 @@ export function MicButton({ onPress }: { onPress: () => void }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel="Dictate"
+      accessibilityLabel={t('Dictate')}
       hitSlop={6}
       style={({ pressed }) => [styles.round, pressed && { backgroundColor: theme.bubble }]}
       onPress={() => (void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light), onPress())}
@@ -59,14 +60,14 @@ export function ListeningBar({ dictating, listener }: { dictating: Dictating; li
   const finishing = phase === 'finishing'
   return (
     <>
-      <Pressable accessibilityRole="button" accessibilityLabel="Cancel dictation" hitSlop={6} style={[styles.round, { borderColor: theme.border, borderWidth: StyleSheet.hairlineWidth }]} onPress={dictating.cancel}>
+      <Pressable accessibilityRole="button" accessibilityLabel={t('Cancel dictation')} hitSlop={6} style={[styles.round, { borderColor: theme.border, borderWidth: StyleSheet.hairlineWidth }]} onPress={dictating.cancel}>
         <Glyph name="x" size={16} color={theme.text} weight={2} />
       </Pressable>
-      <View style={styles.middle} accessibilityRole="text" accessibilityLabel={phase === 'preparing' ? 'Getting the speech model ready' : 'Listening'}>
+      <View style={styles.middle} accessibilityRole="text" accessibilityLabel={phase === 'preparing' ? t('Getting the speech model ready') : t('Listening')}>
         {phase === 'preparing' ? (
           <>
             <ActivityIndicator size="small" color={theme.muted} />
-            <Text style={{ color: theme.muted, fontSize: 14 }} numberOfLines={1}>Getting the speech model ready{progress > 0 ? ` · ${Math.round(progress * 100)}%` : ''}</Text>
+            <Text style={{ color: theme.muted, fontSize: 14 }} numberOfLines={1}>{progress > 0 ? t('Getting the speech model ready · {percent}%', { percent: Math.round(progress * 100) }) : t('Getting the speech model ready')}</Text>
           </>
         ) : (
           <>
@@ -79,7 +80,7 @@ export function ListeningBar({ dictating, listener }: { dictating: Dictating; li
       </View>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Finish dictation"
+        accessibilityLabel={t('Finish dictation')}
         disabled={finishing}
         style={[styles.round, { backgroundColor: theme.primary }]}
         onPress={() => (void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light), dictating.finish())}
@@ -107,11 +108,11 @@ export function useDictationChecks(dictating: Dictating) {
     if (!failure) return
     dictating.dismiss()
     if (failure.code === 'denied') {
-      Alert.alert('Allow the microphone', 'OpenKumi is not allowed to use the microphone. You can allow it in Settings.', [
-        { text: 'Not now', style: 'cancel' },
-        { text: 'Open Settings', onPress: () => void Linking.openSettings() },
+      Alert.alert(t('Allow the microphone'), t('OpenKumi is not allowed to use the microphone. You can allow it in Settings.'), [
+        { text: t('Not now'), style: 'cancel' },
+        { text: t('Open Settings'), onPress: () => void Linking.openSettings() },
       ])
-    } else Alert.alert('Dictation stopped', failure.message)
+    } else Alert.alert(t('Dictation stopped'), failure.message)
   }, [failure])
 }
 

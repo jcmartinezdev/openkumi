@@ -8,6 +8,16 @@
     "Upload from a link, tag and organise assets, and make resized or converted versions",
     "Delete, rename or move assets, or share a collection, only after you approve it"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Encuentra, sube, redimensiona y organiza las imágenes y videos de tu Cloudinary.",
+      "can": [
+        "Buscar en tu biblioteca de medios por carpeta, etiqueta, tipo o fecha",
+        "Subir desde un enlace, etiquetar y organizar recursos, y crear versiones redimensionadas o convertidas",
+        "Eliminar, renombrar o mover recursos, o compartir una colección, solo si lo apruebas"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://asset-management.mcp.cloudinary.com/mcp"
   },

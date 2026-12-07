@@ -8,6 +8,16 @@
     "Find out why a page is not on Google, and when Google last looked at it",
     "Check your sitemaps, and compare your pages and countries over any months"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Mira cómo les va a tus sitios en Google: búsquedas, clics, posiciones y lo que no está indexado.",
+      "can": [
+        "Decirte qué búsquedas llevan gente a tu sitio, y cómo cambió eso",
+        "Averiguar por qué una página no está en Google, y cuándo la revisó Google por última vez",
+        "Revisar tus sitemaps, y comparar tus páginas y países en los meses que quieras"
+      ]
+    }
+  },
   "builtin": {
     "kind": "search-console",
     "google": "https://searchconsole.googleapis.com/",

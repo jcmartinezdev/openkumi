@@ -7,5 +7,15 @@
     "Review a live page: the first screen, proof, objections and what gets in the way",
     "Rank what to fix by how much it should help and how much work it is",
     "Rewrite the copy and show the new version in place, beside the old"
-  ]
+  ],
+  "translations": {
+    "es": {
+      "tagline": "Revisa una página publicada para ver qué frena los registros, y la reescribe.",
+      "can": [
+        "Revisar una página publicada: la primera pantalla, las pruebas, las objeciones y lo que estorba",
+        "Ordenar qué arreglar según cuánto debería ayudar y cuánto trabajo lleva",
+        "Reescribir los textos y mostrar la versión nueva en la propia página, junto a la anterior"
+      ]
+    }
+  }
 }

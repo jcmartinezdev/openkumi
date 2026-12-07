@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import * as Haptics from 'expo-haptics'
 import { endCall, hangUp, mute, useCallShown } from '@openkumi/client/calls'
 import { useStore } from '@openkumi/client/store'
+import { t } from '@openkumi/client/i18n'
 import { Elapsed, HANG_UP } from '../src/CallBar'
 import { setLoud, useCallSound } from '../src/calls'
 import { Glyph, type GlyphName } from '../src/icons'
@@ -69,7 +70,7 @@ export default function CallScreen() {
   return (
     <View style={[styles.screen, { backgroundColor: theme.bg, paddingBottom: Math.max(insets.bottom, 16) + 8 }]}>
       <View style={styles.top}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Put the call away" accessibilityHint="The call goes on" hitSlop={10} style={({ pressed }) => [styles.away, { backgroundColor: pressed ? theme.bubble : theme.side }]} onPress={() => router.back()}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('Put the call away')} accessibilityHint={t('The call goes on')} hitSlop={10} style={({ pressed }) => [styles.away, { backgroundColor: pressed ? theme.bubble : theme.side }]} onPress={() => router.back()}>
           <Glyph name="down" size={20} color={theme.text} weight={2} />
         </Pressable>
       </View>
@@ -88,7 +89,7 @@ export default function CallScreen() {
 
       {/* What is being said, the newest at the foot and kept in view. */}
       <ScrollView ref={words} style={styles.heard} contentContainerStyle={styles.lines} onContentSizeChange={() => words.current?.scrollToEnd({ animated: true })} showsVerticalScrollIndicator={false}>
-        {!heard.length && (live || elsewhere) && <Text style={[styles.hint, { color: theme.faint }]}>{elsewhere ? 'What is said shows here.' : `Say something: ${bot.name} is listening.`}</Text>}
+        {!heard.length && (live || elsewhere) && <Text style={[styles.hint, { color: theme.faint }]}>{elsewhere ? t('What is said shows here.') : t('Say something: {name} is listening.', { name: bot.name })}</Text>}
         {heard.map((line, i) =>
           line.role === 'user' ? (
             <Text key={i} style={[styles.said, { backgroundColor: theme.bubble, color: theme.muted, opacity: 'live' in line ? 0.7 : 1 }]}>{line.text.trim()}</Text>
@@ -99,15 +100,15 @@ export default function CallScreen() {
       </ScrollView>
 
       <View style={styles.foot}>
-        {mine && <Round icon={calling.muted ? 'micOff' : 'mic'} label={calling.muted ? 'Muted' : 'Mute'} says={calling.muted ? 'Unmute' : 'Mute'} on={calling.muted} disabled={!live} onPress={() => mute(!calling.muted)} />}
+        {mine && <Round icon={calling.muted ? 'micOff' : 'mic'} label={calling.muted ? t('Muted') : t('Mute')} says={calling.muted ? t('Unmute') : t('Mute')} on={calling.muted} disabled={!live} onPress={() => mute(!calling.muted)} />}
         {mine &&
           (sound.route.other ? (
             // Headphones or a car have the sound: it stays where its owner put it.
-            <Round icon="speaker" label={sound.route.name || 'Headphones'} says={`The sound is on ${sound.route.name || 'headphones'}`} disabled onPress={() => {}} />
+            <Round icon="speaker" label={sound.route.name || t('Headphones')} says={sound.route.name ? t('The sound is on {device}', { device: sound.route.name }) : t('The sound is on headphones')} disabled onPress={() => {}} />
           ) : (
-            <Round icon="speaker" label="Speaker" says={sound.loud ? 'Speaker, on. Hold the phone to your ear instead' : 'Speaker, off. Put the call on the speaker'} on={sound.loud} onPress={() => setLoud(!sound.loud)} />
+            <Round icon="speaker" label={t('Speaker')} says={sound.loud ? t('Speaker, on. Hold the phone to your ear instead') : t('Speaker, off. Put the call on the speaker')} on={sound.loud} onPress={() => setLoud(!sound.loud)} />
           ))}
-        <Round icon="hangUp" label={mine ? 'Hang up' : 'End the call'} tone="end" onPress={end} />
+        <Round icon="hangUp" label={mine ? t('Hang up') : t('End the call')} tone="end" onPress={end} />
       </View>
     </View>
   )

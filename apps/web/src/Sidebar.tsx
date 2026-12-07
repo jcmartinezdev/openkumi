@@ -4,6 +4,7 @@ import { ALPHA_NOTE } from '@openkumi/shared/alpha'
 import { type Attention, MARK_WORDS, attentionOf } from '@openkumi/client/attention'
 import { BOT_SORTS, useBotOrder } from '@openkumi/client/bots'
 import { decline, join, personName, rowMark, useChannels, useHasChannels, usePeople, useMe } from '@openkumi/client/channels'
+import { t, tx } from '@openkumi/client/i18n'
 import type { Channel } from '@openkumi/shared'
 import { ChannelTile } from './Channel'
 import type { Modal } from './App'
@@ -16,8 +17,8 @@ import { Switcher } from './Switcher'
 import { UpdateArrow, useLookingAtServers } from './Updates'
 
 export function StatusDot({ thread }: { thread: Thread }) {
-  if (thread.status === 'running') return <span className="spinner" aria-label="Working" />
-  if (thread.status === 'error') return <span className="dot error" aria-label="Failed" />
+  if (thread.status === 'running') return <span className="spinner" aria-label={t('Working')} />
+  if (thread.status === 'error') return <span className="dot error" aria-label={t('Failed')} />
   return null
 }
 
@@ -48,10 +49,10 @@ export function BotMark({ attention, at }: { attention: Attention; at?: number }
 
 export function ago(time: number): string {
   const minutes = Math.floor((Date.now() - time) / 60_000)
-  if (minutes < 1) return 'now'
-  if (minutes < 60) return `${minutes}m`
-  if (minutes < 60 * 24) return `${Math.floor(minutes / 60)}h`
-  return `${Math.floor(minutes / (60 * 24))}d`
+  if (minutes < 1) return t('now')
+  if (minutes < 60) return t('{count}m', { count: minutes })
+  if (minutes < 60 * 24) return t('{count}h', { count: Math.floor(minutes / 60) })
+  return t('{count}d', { count: Math.floor(minutes / (60 * 24)) })
 }
 
 interface Props {
@@ -75,9 +76,9 @@ interface Props {
 
 /** What each order of the bots does, said under its name where it is chosen. */
 const SORT_HINTS: Record<BotSort, string> = {
-  created: 'The oldest bot first',
-  recent: 'The one you last talked with first',
-  manual: 'Drag the bots into place',
+  created: t('The oldest bot first'),
+  recent: t('The one you last talked with first'),
+  manual: t('Drag the bots into place'),
 }
 
 /** The button over the list of bots that chooses their order. */
@@ -93,12 +94,12 @@ function SortMenu({ sort, choose }: { sort: BotSort; choose: (sort: BotSort) => 
   }, [open])
   return (
     <div className="sort" ref={box} onKeyDown={(e) => e.key === 'Escape' && open && (e.stopPropagation(), setOpen(false))}>
-      <button className="icon small" title="Order of the bots" aria-label="Order of the bots" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button className="icon small" title={t('Order of the bots')} aria-label={t('Order of the bots')} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
         <Icon name="sort" size={14} />
       </button>
       {open && (
-        <div className="sort-menu" role="menu" aria-label="Order of the bots">
-          <h4>Order of the bots</h4>
+        <div className="sort-menu" role="menu" aria-label={t('Order of the bots')}>
+          <h4>{t('Order of the bots')}</h4>
           {BOT_SORTS.map(([value, label]) => (
             <button key={value} role="menuitemradio" aria-checked={sort === value} className="sort-item" onClick={() => (setOpen(false), choose(value))}>
               <span className="grow">
@@ -147,13 +148,13 @@ function BotMenu({ at, main, hidden, hide, settings, close }: { at: BotMenuAt; m
       <button role="menuitem" className="sort-item" disabled={main} onClick={() => (close(), hide())}>
         <Icon name={hidden ? 'eye' : 'eyeOff'} size={15} />
         <span className="grow">
-          {hidden ? 'Show in the sidebar' : 'Hide from the sidebar'}
-          <small>{main ? 'Your main assistant is always listed' : hidden ? 'Back among your bots, where it was' : 'For a bot you use through your other bots'}</small>
+          {hidden ? t('Show in the sidebar') : t('Hide from the sidebar')}
+          <small>{main ? t('Your main assistant is always listed') : hidden ? t('Back among your bots, where it was') : t('For a bot you use through your other bots')}</small>
         </span>
       </button>
       <button role="menuitem" className="sort-item" onClick={() => (close(), settings())}>
         <Icon name="sliders" size={15} />
-        <span className="grow">Bot settings</span>
+        <span className="grow">{t('Bot settings')}</span>
       </button>
     </div>
   )
@@ -284,15 +285,15 @@ export function Sidebar({ bot, thread, automationsOpen, usageOpen, channelId, op
           </a>
           {tucked ? (
             <span className="reveals">
-              <button className="icon" title="Show in the sidebar" aria-label={`Show ${b.name} in the sidebar`} onClick={() => void hide(b.id, false).catch(failed)}>
+              <button className="icon" title={t('Show in the sidebar')} aria-label={t('Show {name} in the sidebar', { name: b.name })} onClick={() => void hide(b.id, false).catch(failed)}>
                 <Icon name="eye" size={15} />
               </button>
-              <button className="icon" title="Bot settings" aria-label={`Settings for ${b.name}`} onClick={() => (close(), openSettings('bots', b.id))}>
+              <button className="icon" title={t('Bot settings')} aria-label={t('Settings for {name}', { name: b.name })} onClick={() => (close(), openSettings('bots', b.id))}>
                 <Icon name="more" />
               </button>
             </span>
           ) : (
-            <button className="icon reveal" title="Bot settings" aria-label={`Settings for ${b.name}`} onClick={() => (close(), openSettings('bots', b.id))}>
+            <button className="icon reveal" title={t('Bot settings')} aria-label={t('Settings for {name}', { name: b.name })} onClick={() => (close(), openSettings('bots', b.id))}>
               <Icon name="more" />
             </button>
           )}
@@ -319,9 +320,9 @@ export function Sidebar({ bot, thread, automationsOpen, usageOpen, channelId, op
       <div className="side-head">
         <span className="wordmark">OpenKumi</span>
         {/* OpenKumi is an alpha; Settings › About says what that means. */}
-        <button className="alpha-badge" title={ALPHA_NOTE} onClick={() => (close(), openSettings('about'))}>Alpha</button>
+        <button className="alpha-badge" title={ALPHA_NOTE} onClick={() => (close(), openSettings('about'))}>{t('Alpha')}</button>
         <span className="grow" />
-        <button className="icon" title="New bot" aria-label="New bot" onClick={() => openModal({ kind: 'new-bot' })}>
+        <button className="icon" title={t('New bot')} aria-label={t('New bot')} onClick={() => openModal({ kind: 'new-bot' })}>
           <Icon name="plus" />
         </button>
       </div>
@@ -330,14 +331,14 @@ export function Sidebar({ bot, thread, automationsOpen, usageOpen, channelId, op
       {/* The window's search, which ⌘K opens from anywhere. */}
       <button className="side-search" aria-keyshortcuts={mac ? 'Meta+K' : 'Control+K'} onClick={() => (close(), openSearch())}>
         <Icon name="search" size={15} />
-        <span className="grow">Search</span>
+        <span className="grow">{t('Search')}</span>
         <kbd>{withCommand('K')}</kbd>
       </button>
       {/* With more than one bot, their order is chosen over the list. */}
       {/* The order is of the hidden bots too: offered while there is more than one bot of any kind. */}
       {choosable && bots.length + hidden.length > 1 && (
         <div className="side-caption">
-          <span className="grow">Bots</span>
+          <span className="grow">{t('Bots')}</span>
           <SortMenu sort={sort} choose={(next) => void choose(next).catch(failed)} />
         </div>
       )}
@@ -356,11 +357,11 @@ export function Sidebar({ bot, thread, automationsOpen, usageOpen, channelId, op
           <button
             className="hidden-head"
             aria-expanded={hiddenOpen}
-            title={hiddenOpen ? 'Fold the bots you hid' : 'Show the bots you hid: ones you use through your other bots'}
+            title={hiddenOpen ? t('Fold the bots you hid') : t('Show the bots you hid: ones you use through your other bots')}
             onClick={() => setPrefs({ hiddenOpen: !hiddenOpen })}
           >
             <Icon name="chevron" size={12} />
-            <span>Hidden</span>
+            <span>{t('Hidden')}</span>
             <span className="hidden-count">{hidden.length}</span>
             <span className="grow" />
             {!hiddenOpen && calling && (
@@ -401,15 +402,15 @@ function Channels({ current, openModal, close }: { current?: string; openModal: 
   return (
     <div className="side-channels">
       <div className="side-caption in-scroll">
-        <span className="grow">Channels</span>
-        <button className="icon small" title="New channel" aria-label="New channel" onClick={() => (close(), openModal({ kind: 'new-channel' }))}>
+        <span className="grow">{t('Channels')}</span>
+        <button className="icon small" title={t('New channel')} aria-label={t('New channel')} onClick={() => (close(), openModal({ kind: 'new-channel' }))}>
           <Icon name="plus" size={14} />
         </button>
       </div>
       {shown.map((c) => (c.me === 'invited' ? <InvitationRow key={c.id} channel={c} current={c.id === current} close={close} /> : <ChannelRow key={c.id} channel={c} current={c.id === current} close={close} />))}
       {!shown.length && (
         <button className="row side-empty" onClick={() => (close(), openModal({ kind: 'new-channel' }))}>
-          <span className="grow">Make a channel to share with others here</span>
+          <span className="grow">{t('Make a channel to share with others here')}</span>
         </button>
       )}
     </div>
@@ -431,9 +432,9 @@ function ChannelRow({ channel, current, close, tucked }: { channel: Channel; cur
       <span className="grow name">{channel.name}</span>
       <span className="meta">
         {mark.kind === 'mention' ? (
-          <span className="ch-at" aria-label={`${mark.count} unread, one names you`}>@</span>
+          <span className="ch-at" aria-label={t('{count} unread, one names you', { count: mark.count })}>@</span>
         ) : mark.kind === 'count' ? (
-          <span className="ch-count" aria-label={`${mark.count} unread`}>{mark.count > 99 ? '99+' : mark.count}</span>
+          <span className="ch-count" aria-label={t('{count} unread', { count: mark.count })}>{mark.count > 99 ? '99+' : mark.count}</span>
         ) : (
           <span className="time">{ago(channel.last?.at ?? channel.createdAt)}</span>
         )}
@@ -448,7 +449,7 @@ function InvitationRow({ channel, current, close }: { channel: Channel; current:
   const people = usePeople()
   const [busy, setBusy] = useState(false)
   const mine = channel.people.find((p) => p.person === me)
-  const by = mine?.invitedBy ? personName(people, mine.invitedBy) : 'Someone'
+  const by = mine?.invitedBy ? personName(people, mine.invitedBy) : t('Someone')
   const act = (work: () => Promise<unknown>, then?: () => void) => {
     setBusy(true)
     work().then(then, (e) => alert(e.message)).finally(() => setBusy(false))
@@ -459,10 +460,10 @@ function InvitationRow({ channel, current, close }: { channel: Channel; current:
         <ChannelTile />
         <span className="grow name">{channel.name}</span>
       </a>
-      <small>{by} invited you</small>
+      <small>{t('{by} invited you', { by })}</small>
       <div className="side-invite-acts">
-        <button className="primary small" disabled={busy} onClick={() => act(() => join(channel.id), () => openChannel(channel.id))}>Join</button>
-        <button className="small" disabled={busy} onClick={() => act(() => decline(channel.id))}>Decline</button>
+        <button className="primary small" disabled={busy} onClick={() => act(() => join(channel.id), () => openChannel(channel.id))}>{t('Join')}</button>
+        <button className="small" disabled={busy} onClick={() => act(() => decline(channel.id))}>{t('Decline')}</button>
       </div>
     </div>
   )
@@ -480,9 +481,9 @@ function ArchivedChannels({ current, close }: { current?: string; close: () => v
   if (!archived.length) return null
   return (
     <div className="hidden-bots">
-      <button className="hidden-head" aria-expanded={archivedOpen} title={archivedOpen ? 'Fold the archived channels' : 'Show the archived channels'} onClick={() => setPrefs({ archivedOpen: !archivedOpen })}>
+      <button className="hidden-head" aria-expanded={archivedOpen} title={archivedOpen ? t('Fold the archived channels') : t('Show the archived channels')} onClick={() => setPrefs({ archivedOpen: !archivedOpen })}>
         <Icon name="chevron" size={12} />
-        <span>Archived</span>
+        <span>{tx('archived channels', 'Archived')}</span>
         <span className="hidden-count">{archived.length}</span>
       </button>
       {archivedOpen && <div className="hidden-list">{archived.map((c) => <ChannelRow key={c.id} channel={c} current={c.id === current} close={close} tucked />)}</div>}
@@ -499,8 +500,8 @@ export function SidebarFoot({ place, openUpdates, close }: { place?: 'automation
   const runsGoing = useStore((s) => s.threads.some((t) => t.kind === 'automation' && t.status === 'running'))
   const connected = useStore((s) => s.providers.some((p) => p.connected))
   // Said in full where the line of icons only shows a number, or a ring turning.
-  const automationsLabel = runsGoing ? 'Automations: one is running' : automationCount ? `Automations: ${automationCount} on` : 'Automations'
-  const settingsLabel = connected ? 'Settings' : 'Settings: connect a model'
+  const automationsLabel = runsGoing ? t('Automations: one is running') : automationCount ? t('Automations: {count} on', { count: automationCount }) : t('Automations')
+  const settingsLabel = connected ? t('Settings') : t('Settings: connect a model')
   const at = (here: typeof place) => (place === here ? { className: 'side-link on', 'aria-current': 'page' as const } : { className: 'side-link' })
   return (
     <div className="side-foot">
@@ -511,7 +512,7 @@ export function SidebarFoot({ place, openUpdates, close }: { place?: 'automation
         </span>
         {automationCount > 0 && <span className="time">{automationCount}</span>}
       </a>
-      <a {...at('usage')} href={USAGE_ADDRESS} aria-label="Usage" title="Usage" onClick={close}>
+      <a {...at('usage')} href={USAGE_ADDRESS} aria-label={t('Usage')} title={t('Usage')} onClick={close}>
         <Icon name="chart" />
       </a>
       {/* In the settings already, it stays on the page that is open, unless a model is still to be connected. */}

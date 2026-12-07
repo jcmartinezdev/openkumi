@@ -7,6 +7,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type { FileEntry, HistoryEntry } from '@openkumi/shared'
+import type { Language } from '@openkumi/shared/i18n'
 import { HOME, emit, privateDir, workspaceDir } from './config.ts'
 import { settings } from './settings.ts'
 import { SUPERPOWERS, enabledSuperpowers, superpowerDir } from './superpowers.ts'
@@ -498,24 +499,92 @@ export function undo(botId: string, id: string): Promise<void> {
 
 // ---- creating
 
-const starter = (name: string, purpose: string) => `# ${name}
-
-${purpose.trim() || 'A general-purpose assistant: direct, concise, and careful with facts.'}
-
-## How I work
+/**
+ * What a new bot's AGENTS.md says, in each language the apps are in: its name, what it is for (this
+ * purpose when it was given none), and two headings for it to fill in.
+ */
+const STARTERS: Record<Language, { purpose: string; headings: string }> = {
+  en: {
+    purpose: 'A general-purpose assistant: direct, concise, and careful with facts.',
+    headings: `## How I work
 
 _Standing instructions go here. I add to them as I learn how my user wants things done._
 
 ## About my user
 
 _Durable facts and preferences go here._
-`
+`,
+  },
+  es: {
+    purpose: 'Un asistente para todo: directo, conciso y cuidadoso con los datos.',
+    headings: `## Cómo trabajo
+
+_Aquí van las instrucciones de siempre. Las amplío a medida que aprendo cómo quiere las cosas mi usuario._
+
+## Sobre mi usuario
+
+_Aquí van los datos y las preferencias que duran._
+`,
+  },
+}
+
+/** What OpenKumi itself says a bot is for, in each language: a bot's when it was given nothing, and Kumi's, as index.ts gives it on a first start. */
+const OWN_PURPOSES: Record<Language, string>[] = [
+  { en: STARTERS.en.purpose, es: STARTERS.es.purpose },
+  {
+    en: 'A capable general-purpose assistant. Concise, and researches before answering when facts matter.',
+    es: 'Un asistente capaz para todo. Conciso, y que investiga antes de responder cuando importan los datos.',
+  },
+]
+
+/** What a bot is for, in a language: OpenKumi's own words in it, its owner's as they gave them. */
+const purposeIn = (purpose: string, language: Language) => OWN_PURPOSES.find((own) => Object.values(own).includes(purpose))?.[language] ?? purpose
+
+const starter = (name: string, purpose: string, language: Language) => `# ${name}
+
+${purpose.trim() ? purposeIn(purpose.trim(), language) : STARTERS[language].purpose}
+
+${STARTERS[language].headings}`
+
+/** The language a new bot's instructions start in: the one the person reads OpenKumi in, else English. */
+const starterLanguage = (): Language => settings().language || 'en'
+
+/**
+ * Writes a bot's AGENTS.md again in the language its owner reads OpenKumi in, when below its title
+ * it is still the starter as OpenKumi wrote it in another: a bot made before any app said which, as
+ * Kumi is on a first start. Its title stays as it is (the name it was made with, or one written over
+ * it), and so does what it is for, unless OpenKumi wrote that too. A file with anything else of the
+ * bot's or its owner's in it is theirs, and stays as it is.
+ */
+export async function starterInLanguage(botId: string): Promise<void> {
+  const language = settings().language
+  if (!language) return
+  const file = path.join(workspaceDir(botId), 'AGENTS.md')
+  let text: string
+  try {
+    text = fs.readFileSync(file, 'utf8')
+  } catch {
+    return
+  }
+  // The name the starter was written with, which stays when the bot is renamed.
+  const head = /^# ([^\n]+)\n\n/.exec(text)
+  if (!head) return
+  const name = head[1]
+  for (const [was, { headings }] of Object.entries(STARTERS) as [Language, (typeof STARTERS)[Language]][]) {
+    const tail = `\n\n${headings}`
+    if (was === language || !text.endsWith(tail) || text.length < head[0].length + tail.length) continue
+    const purpose = text.slice(head[0].length, text.length - tail.length)
+    fs.writeFileSync(file, starter(name, purpose, language))
+    await commit(botId, 'system', 'Write its instructions in the language its owner reads OpenKumi in')
+    return
+  }
+}
 
 /** Creates whatever is missing from a bot's workspace and starts its history. */
 export async function scaffold(botId: string, name: string, purpose = ''): Promise<void> {
   const root = workspaceDir(botId)
   for (const dir of ['memory', 'files']) fs.mkdirSync(path.join(root, dir), { recursive: true })
   const agents = path.join(root, 'AGENTS.md')
-  if (!fs.existsSync(agents)) fs.writeFileSync(agents, starter(name, purpose))
+  if (!fs.existsSync(agents)) fs.writeFileSync(agents, starter(name, purpose, starterLanguage()))
   await commit(botId, 'system', 'Create workspace')
 }

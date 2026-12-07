@@ -2,11 +2,21 @@
 // and its watch's looks went, and how the list of them is grouped by bot and counted.
 import { useEffect, useRef, useState } from 'react'
 import type { Automation, Between, Bot, Schedule, Thread, Trigger, Watch, WatchCheck } from '@openkumi/shared'
+import { locale, t, tx } from '@openkumi/shared/i18n'
 import { api, useStore } from './store'
 
-export const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
-export const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
-const DAY_SHORT = DAY_NAMES.map((d) => d.slice(0, 3))
+export const DAY_LETTERS = [
+  tx('Sunday, in one letter', 'S'),
+  tx('Monday, in one letter', 'M'),
+  tx('Tuesday, in one letter', 'T'),
+  tx('Wednesday, in one letter', 'W'),
+  tx('Thursday, in one letter', 'T'),
+  tx('Friday, in one letter', 'F'),
+  tx('Saturday, in one letter', 'S'),
+]
+export const DAY_NAMES = [t('Sunday'), t('Monday'), t('Tuesday'), t('Wednesday'), t('Thursday'), t('Friday'), t('Saturday')]
+/** The days in three letters, Sunday first: "Mon". 1 January 2023 was a Sunday. */
+const DAY_SHORT = [0, 1, 2, 3, 4, 5, 6].map((day) => new Date(2023, 0, 1 + day).toLocaleDateString(locale('en-GB'), { weekday: 'short' }))
 /** Monday first, as a week is usually laid out. */
 export const WEEK = [1, 2, 3, 4, 5, 6, 0]
 
@@ -20,24 +30,30 @@ export const localZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
 export function moment(time: number, now = Date.now()): string {
   const d = new Date(time)
   const days = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86_400_000)
-  if (days === 0) return `today ${clock(d)}`
-  if (days === 1) return `tomorrow ${clock(d)}`
-  if (days === -1) return `yesterday ${clock(d)}`
+  if (days === 0) return t('today {time}', { time: clock(d) })
+  if (days === 1) return t('tomorrow {time}', { time: clock(d) })
+  if (days === -1) return t('yesterday {time}', { time: clock(d) })
   const year = d.getFullYear() === new Date(now).getFullYear() ? '' : ` ${d.getFullYear()}`
-  return `${DAY_SHORT[d.getDay()]} ${d.getDate()} ${d.toLocaleString('en-GB', { month: 'short' })}${year}, ${clock(d)}`
+  return `${DAY_SHORT[d.getDay()]} ${d.getDate()} ${d.toLocaleString(locale('en-GB'), { month: 'short' })}${year}, ${clock(d)}`
+}
+
+/** A moment as `moment` says it, but by its time alone when that is today: "17:00", "tomorrow 08:00". */
+export function momentFromToday(time: number, now = Date.now()): string {
+  const d = new Date(time)
+  return new Date(time).setHours(0, 0, 0, 0) === new Date(now).setHours(0, 0, 0, 0) ? clock(d) : moment(time, now)
 }
 
 const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 const every = (minutes: number) => {
   const hours = minutes / 60
-  return Number.isInteger(hours) ? (hours === 1 ? 'every hour' : `every ${hours} hours`) : `every ${minutes} minutes`
+  return Number.isInteger(hours) ? (hours === 1 ? t('every hour') : t('every {hours} hours', { hours })) : t('every {minutes} minutes', { minutes })
 }
 
 /** Days of the week in a few words: "Every day", "Weekdays", "Mon, Wed, Fri". */
 function daysLabel(days: number[]): string {
   const list = days.join()
-  return !days.length ? 'Every day' : list === '1,2,3,4,5' ? 'Weekdays' : list === '0,6' ? 'Weekends' : WEEK.filter((d) => days.includes(d)).map((d) => DAY_SHORT[d]).join(', ')
+  return !days.length ? t('Every day') : list === '1,2,3,4,5' ? t('Weekdays') : list === '0,6' ? t('Weekends') : upper(WEEK.filter((d) => days.includes(d)).map((d) => DAY_SHORT[d]).join(', '))
 }
 
 /**
@@ -46,9 +62,9 @@ function daysLabel(days: number[]): string {
  * OpenKumi; `zone` names it when it is not this device's.
  */
 export function scheduleLabel(s: Schedule, zone?: string): string {
-  if (s.type === 'once') return `Once, ${moment(s.at)}`
+  if (s.type === 'once') return t('Once, {when}', { when: moment(s.at) })
   const elsewhere = zone && zone !== localZone() ? ` (${zone})` : ''
-  if (s.type === 'daily') return `${daysLabel(s.days)} at ${s.time}${elsewhere}`
+  if (s.type === 'daily') return `${t('{days} at {time}', { days: daysLabel(s.days), time: s.time })}${elsewhere}`
   if (!s.between) return upper(every(s.minutes))
   const { from, until, days } = s.between
   return `${days.length ? `${daysLabel(days)}, ${every(s.minutes)}` : upper(every(s.minutes))}, ${from}–${until}${elsewhere}`
@@ -78,14 +94,15 @@ export function timesBetween(minutes: number, between: Between): string[] {
 /** What is wrong with hours to keep to, as the server would refuse them, or null when nothing is. */
 export function hoursTrouble(minutes: number, between: Between): string | null {
   const [from, until] = [minuteOf(between.from), minuteOf(between.until)]
-  if (!(Math.round(minutes) >= MIN_INTERVAL)) return `It can repeat at most every ${MIN_INTERVAL} minutes.`
-  if (Number.isNaN(from) || Number.isNaN(until)) return 'Give both times.'
-  if (until <= from) return `It has to end after it starts, on the same day: ${between.until} is not after ${between.from}.`
-  if (Math.round(minutes) > until - from) return `${upper(every(minutes))} does not fit between ${between.from} and ${between.until}: it would run only at ${between.from}. For one run a day, run it at a time of day instead.`
+  if (!(Math.round(minutes) >= MIN_INTERVAL)) return t('It can repeat at most every {minutes} minutes.', { minutes: MIN_INTERVAL })
+  if (Number.isNaN(from) || Number.isNaN(until)) return t('Give both times.')
+  if (until <= from) return t('It has to end after it starts, on the same day: {until} is not after {from}.', { from: between.from, until: between.until })
+  if (Math.round(minutes) > until - from)
+    return t('{every} does not fit between {from} and {until}: it would run only at {from}. For one run a day, run it at a time of day instead.', { every: upper(every(minutes)), from: between.from, until: between.until })
   return null
 }
 
-const listed = (items: string[]) => (items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}` : items[0])
+const listed = (items: string[]) => (items.length > 1 ? t('{list} and {last}', { list: items.slice(0, -1).join(', '), last: items.at(-1) }) : items[0])
 
 /**
  * When an automation kept to hours runs, for its form: "Runs at 07:00, 13:00 and 19:00", or when
@@ -93,13 +110,13 @@ const listed = (items: string[]) => (items.length > 1 ? `${items.slice(0, -1).jo
  */
 export function hoursLabel(minutes: number, between: Between): string {
   const times = timesBetween(minutes, between)
-  return !times.length ? '' : times.length <= 8 ? `Runs at ${listed(times)}` : `Runs ${times.length} times, from ${times[0]} to ${times.at(-1)}`
+  return !times.length ? '' : times.length <= 8 ? t('Runs at {times}', { times: listed(times) }) : t('Runs {count} times, from {from} to {until}', { count: times.length, from: times[0], until: times.at(-1) })
 }
 
 /** The days an automation kept to hours runs on, after its times: "every day", "on weekdays", "on Mon, Wed and Fri". */
 export function hoursDays(days: number[]): string {
   const list = days.join()
-  return !days.length ? 'every day' : list === '1,2,3,4,5' ? 'on weekdays' : list === '0,6' ? 'at weekends' : `on ${listed(WEEK.filter((d) => days.includes(d)).map((d) => DAY_SHORT[d]))}`
+  return !days.length ? t('every day') : list === '1,2,3,4,5' ? t('on weekdays') : list === '0,6' ? t('at weekends') : t('on {days}', { days: listed(WEEK.filter((d) => days.includes(d)).map((d) => DAY_SHORT[d])) })
 }
 
 /** What a watch looks at, in full: the app and its tool, or the page's address. */
@@ -120,44 +137,53 @@ function site(url: string): string {
 /** What starts an automation, in a few words: "Weekdays at 08:00", "When Linear changes". */
 export function triggerLabel(trigger: Trigger, zone?: string): string {
   if (trigger.kind === 'time') return scheduleLabel(trigger.schedule, zone)
-  if (trigger.kind === 'hook') return `When ${trigger.hook.app} calls`
-  return `When ${trigger.watch.on === 'tool' ? trigger.watch.app : site(trigger.watch.url)} changes`
+  if (trigger.kind === 'hook') return t('When {app} calls', { app: trigger.hook.app })
+  return t('When {what} changes', { what: trigger.watch.on === 'tool' ? trigger.watch.app : site(trigger.watch.url) })
 }
 
-const LOOK_LABEL: Record<WatchCheck['outcome'], string> = { baseline: 'First look', unchanged: 'No change', changed: 'Changed', failed: 'Failed' }
+const LOOK_LABEL: Record<WatchCheck['outcome'], string> = { baseline: t('First look'), unchanged: t('No change'), changed: tx('what a watch found', 'Changed'), failed: t('Failed') }
 
 /** How a watch's latest look went, and when: "No change, today 08:00". */
 export const lookLabel = (check: WatchCheck) => `${LOOK_LABEL[check.outcome]}, ${moment(check.at)}`
 
 export const STATUS_LABEL: Record<NonNullable<Automation['lastStatus']>, string> = {
-  running: 'Running',
-  completed: 'Done',
-  failed: 'Failed',
-  stopped: 'Stopped',
-  missed: 'Missed',
+  running: t('Running'),
+  completed: t('Done'),
+  failed: t('Failed'),
+  stopped: t('Stopped'),
+  missed: t('Missed'),
 }
 
 /** When an automation runs next (a watch: when it looks next), or why it does not. One that starts on an app's calls has no time until one comes. */
 export const nextRun = (automation: Automation) =>
-  !automation.enabled ? 'Paused' : automation.nextRunAt ? upper(moment(automation.nextRunAt)) : automation.trigger.kind === 'hook' ? `When ${automation.trigger.hook.app} calls` : 'Will not run again'
+  !automation.enabled ? t('Paused') : automation.nextRunAt ? upper(moment(automation.nextRunAt)) : automation.trigger.kind === 'hook' ? t('When {app} calls', { app: automation.trigger.hook.app }) : t('Will not run again')
 
 /** What went wrong the last time, when the runs beneath the automation cannot say it. */
 export function trouble(automation: Automation): string | null {
-  if (automation.lastStatus === 'missed' && automation.lastRunAt) return `Missed ${moment(automation.lastRunAt)}, when the computer was off or asleep`
+  if (automation.lastStatus === 'missed' && automation.lastRunAt) return t('Missed {when}, when the computer was off or asleep', { when: moment(automation.lastRunAt) })
   // A run that failed before it had a thread of its own has nowhere else to say so.
-  if (automation.lastStatus === 'failed' && automation.lastError && !automation.lastThreadId) return `Could not start: ${automation.lastError}`
+  if (automation.lastStatus === 'failed' && automation.lastError && !automation.lastThreadId) return t('Could not start: {error}', { error: automation.lastError })
   // A look that failed starts no run, so only the automation can say it.
-  if (automation.lastCheck?.outcome === 'failed') return `Could not look ${moment(automation.lastCheck.at)}: ${automation.lastCheck.detail ?? 'no reason given'}`
+  if (automation.lastCheck?.outcome === 'failed') {
+    const when = moment(automation.lastCheck.at)
+    const reason = automation.lastCheck.detail
+    return reason == null ? t('Could not look {when}: no reason given', { when }) : t('Could not look {when}: {reason}', { when, reason })
+  }
   return null
 }
 
 /** Where an automation stands, in one line. */
 export const standing = (automation: Automation) =>
-  [automation.enabled && automation.nextRunAt ? `${automation.trigger.kind === 'watch' ? 'Looks' : 'Next'} ${moment(automation.nextRunAt)}` : nextRun(automation), trouble(automation)].filter(Boolean).join(' · ')
+  [
+    automation.enabled && automation.nextRunAt ? (automation.trigger.kind === 'watch' ? t('Looks {when}', { when: moment(automation.nextRunAt) }) : t('Next {when}', { when: moment(automation.nextRunAt) })) : nextRun(automation),
+    trouble(automation),
+  ]
+    .filter(Boolean)
+    .join(' · ')
 
 /** When an automation runs next, beside it in a list: "Tomorrow 08:00", a watch's "Looks today 14:15", or why it does not. */
 export const upcoming = (automation: Automation) =>
-  automation.enabled && automation.nextRunAt && automation.trigger.kind === 'watch' ? `Looks ${moment(automation.nextRunAt)}` : nextRun(automation)
+  automation.enabled && automation.nextRunAt && automation.trigger.kind === 'watch' ? t('Looks {when}', { when: moment(automation.nextRunAt) }) : nextRun(automation)
 
 /**
  * How many times a week an automation runs by the clock. One that runs once, watches, or waits for
@@ -174,7 +200,6 @@ export function runsPerWeek(trigger: Trigger): number {
 
 /** How many runs a week the automations that are on add up to. */
 const weekly = (automations: Automation[]) => automations.reduce((sum, a) => sum + (a.enabled ? runsPerWeek(a.trigger) : 0), 0)
-const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
 /** Soonest first; one that will not run again by the clock last. */
 export const bySoonest = (a: Automation, b: Automation) => (a.nextRunAt ?? Infinity) - (b.nextRunAt ?? Infinity) || a.title.localeCompare(b.title)
@@ -202,7 +227,8 @@ export function groupByBot(automations: Automation[], bots: Bot[]): BotAutomatio
 /** What a bot's automations come to, beside its name: "3 automations · 8 runs a week". */
 export function botCount(automations: Automation[]): string {
   const runs = weekly(automations)
-  return `${count(automations.length, 'automation', 'automations')}${runs ? ` · ${count(runs, 'run', 'runs')} a week` : ''}`
+  const many = t('{count, plural, one {# automation} other {# automations}}', { count: automations.length })
+  return runs ? `${many} · ${t('{count, plural, one {{count} run a week} other {{count} runs a week}}', { count: runs })}` : many
 }
 
 /**
@@ -215,9 +241,9 @@ export function overview(automations: Automation[]): string[] {
   // A watch's next time is when it looks, which may start nothing.
   const next = automations.filter((a) => a.enabled && a.nextRunAt && a.trigger.kind !== 'watch').sort(bySoonest)[0]
   return [
-    `${count(automations.length, 'automation', 'automations')} from ${count(bots, 'bot', 'bots')}`,
-    runs ? `about ${count(runs, 'run', 'runs')} a week` : '',
-    next ? `next: ${next.title}, ${moment(next.nextRunAt!)}` : '',
+    t('{automations, plural, one {# automation} other {# automations}} from {bots, plural, one {# bot} other {# bots}}', { automations: automations.length, bots }),
+    runs ? t('{count, plural, one {about {count} run a week} other {about {count} runs a week}}', { count: runs }) : '',
+    next ? t('next: {title}, {when}', { title: next.title, when: moment(next.nextRunAt!) }) : '',
   ].filter(Boolean)
 }
 
@@ -231,7 +257,7 @@ export const needsLook = (automation: Automation) =>
 
 /** What is wrong with an automation that needs a look, in one line, or null when nothing is. */
 export const problem = (automation: Automation) =>
-  trouble(automation) ?? (automation.lastStatus === 'failed' ? `The last run failed${automation.lastRunAt ? `, ${moment(automation.lastRunAt)}` : ''}` : null)
+  trouble(automation) ?? (automation.lastStatus === 'failed' ? (automation.lastRunAt ? t('The last run failed, {when}', { when: moment(automation.lastRunAt) }) : t('The last run failed')) : null)
 
 /** When a run started, as a list of runs shows it: "Today 08:00". */
 export const runTime = (run: Thread) => upper(moment(run.createdAt))
@@ -243,18 +269,18 @@ export const runTime = (run: Thread) => upper(moment(run.createdAt))
  * nothing, and stayed among the runs.
  */
 export function runStatus(run: Thread, automation: Automation): string {
-  if (run.status === 'running') return 'Running'
-  if (run.status === 'error') return 'Failed'
+  if (run.status === 'running') return t('Running')
+  if (run.status === 'error') return t('Failed')
   const last = run.id === automation.lastThreadId ? automation.lastStatus : null
   if (last === 'stopped' || last === 'running') return STATUS_LABEL[last]
-  return run.nothingNew ? 'Nothing new' : 'Done'
+  return run.nothingNew ? t('Nothing new') : t('Done')
 }
 
 /** How the latest run went, as `runStatus` says it when that run is among `runs`. */
 export function lastRunStatus(automation: Automation, runs: Thread[]): string | null {
   if (!automation.lastStatus) return null
   const last = runs.find((r) => r.id === automation.lastThreadId)
-  return automation.lastStatus === 'completed' && last?.nothingNew ? 'Nothing new' : STATUS_LABEL[automation.lastStatus]
+  return automation.lastStatus === 'completed' && last?.nothingNew ? t('Nothing new') : STATUS_LABEL[automation.lastStatus]
 }
 
 /**
@@ -262,11 +288,11 @@ export function lastRunStatus(automation: Automation, runs: Thread[]): string | 
  * new, today 19:00", "Running now", or "No runs yet". `tone` is for the mark before it.
  */
 export function lastRun(automation: Automation, runs: Thread[]): { text: string; tone: 'running' | 'done' | 'quiet' | 'bad' | 'none' } {
-  if (automation.lastStatus === 'running') return { text: 'Running now', tone: 'running' }
+  if (automation.lastStatus === 'running') return { text: t('Running now'), tone: 'running' }
   const status = lastRunStatus(automation, runs)
-  if (!status) return { text: 'No runs yet', tone: 'none' }
+  if (!status) return { text: t('No runs yet'), tone: 'none' }
   const text = automation.lastRunAt ? `${status}, ${moment(automation.lastRunAt)}` : status
-  const tone = automation.lastStatus === 'failed' || automation.lastStatus === 'missed' ? 'bad' : status === 'Nothing new' ? 'quiet' : automation.lastStatus === 'completed' ? 'done' : 'none'
+  const tone = automation.lastStatus === 'failed' || automation.lastStatus === 'missed' ? 'bad' : status === t('Nothing new') ? 'quiet' : automation.lastStatus === 'completed' ? 'done' : 'none'
   return { text, tone }
 }
 
@@ -311,11 +337,11 @@ export function useRuns(automationId: string | undefined): { runs: Thread[]; mor
  */
 export function runBrief(text: string): { prompt: string; change: string | null; heading: string } {
   const m = text.match(/^([\s\S]*?)\n\n<(watch_change|hook_events)>\n([\s\S]*)\n<\/\2>$/)
-  return m ? { prompt: m[1], change: m[3], heading: m[2] === 'hook_events' ? 'What happened' : 'What changed' } : { prompt: text, change: null, heading: '' }
+  return m ? { prompt: m[1], change: m[3], heading: m[2] === 'hook_events' ? t('What happened') : t('What changed') } : { prompt: text, change: null, heading: '' }
 }
 
 /** Who made an automation, in words: "you", or the bot's name. */
 export function madeBy(automation: Automation, bots: { id: string; name: string }[]): string {
-  if (automation.createdBy === 'user') return 'you'
-  return bots.find((b) => b.id === automation.createdBy)?.name ?? 'a bot that was deleted'
+  if (automation.createdBy === 'user') return t('you')
+  return bots.find((b) => b.id === automation.createdBy)?.name ?? t('a bot that was deleted')
 }

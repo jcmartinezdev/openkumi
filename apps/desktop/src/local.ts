@@ -13,6 +13,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { type UtilityProcess, utilityProcess } from 'electron'
 import type { FromServer, LocalEnvironment, ToServer } from '@openkumi/shared/desktop'
+import { t } from '@openkumi/shared/i18n'
 import { compatible } from '@openkumi/shared/protocol'
 import { hello } from './environments.ts'
 import { SERVER, USER_DATA } from './paths.ts'
@@ -160,15 +161,16 @@ async function adopt(port: number, turn: number) {
   } catch {
     // Reported below.
   }
-  if (!token) throw new Error('OpenKumi is running on this computer, but its access code could not be read.')
+  if (!token) throw new Error(t('OpenKumi is running on this computer, but its access code could not be read.'))
   const expected = crypto.createHmac('sha256', token).update(challenge).digest()
   const given = Buffer.from(said?.proof ?? '', 'hex')
-  if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) throw new Error(`Something on this computer answers at port ${port} as OpenKumi, but could not show that it is. It was not given the access code.`)
+  if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) throw new Error(t('Something on this computer answers at port {port} as OpenKumi, but could not show that it is. It was not given the access code.', { port }))
   // It is OpenKumi, and this user's. Whether this app can work with it is another matter: one
   // started outside the app (as a background service, say) is updated on its own.
   const fits = compatible(said?.protocol)
-  if (fits === 'outdated') throw new Unfit(`OpenKumi ${said?.version} is already running on this computer, and is too old for this app. Update it with “openkumi update” in a terminal, or stop it and this app runs its own.`)
-  if (fits === 'newer') throw new Unfit(`OpenKumi ${said?.version} is already running on this computer, and is newer than this app can work with. Update the app: see Settings › About.`)
+  if (fits === 'outdated')
+    throw new Unfit(t('OpenKumi {version} is already running on this computer, and is too old for this app. Update it with {command} in a terminal, or stop it and this app runs its own.', { version: String(said?.version), command: '“openkumi update”' }))
+  if (fits === 'newer') throw new Unfit(t('OpenKumi {version} is already running on this computer, and is newer than this app can work with. Update the app: see Settings › About.', { version: String(said?.version) }))
   // Turned off, or off and on again, while this was being found out.
   if (turn === turns) set({ state: 'running', error: '', port, token, home: said!.home! })
 }
@@ -217,16 +219,16 @@ async function start(turn: number) {
     local.child = null
     // It was running and stopped by itself. Once is put right quietly; a server that will not stay up is reported.
     if (!wanted || local.state !== 'running') return
-    set({ state: 'failed', error: 'OpenKumi on this computer stopped unexpectedly.', port: 0, token: '' })
+    set({ state: 'failed', error: t('OpenKumi on this computer stopped unexpectedly.'), port: 0, token: '' })
     if (Date.now() - startedAt > 30_000) void startLocal().catch(() => {})
   })
 
   try {
     await new Promise<void>((resolve, reject) => {
-      const late = setTimeout(() => reject(new Error('The server did not start in time.')), 40_000)
+      const late = setTimeout(() => reject(new Error(t('The server did not start in time.'))), 40_000)
       // The server says when it is listening, so nothing has to keep asking.
       child.on('message', (message) => message?.type === 'ready' && (clearTimeout(late), resolve()))
-      child.once('exit', () => (clearTimeout(late), reject(new Error(`The server could not start. ${said.trim().split('\n').slice(-3).join(' ')}`.trim()))))
+      child.once('exit', () => (clearTimeout(late), reject(new Error(t('The server could not start. {why}', { why: said.trim().split('\n').slice(-3).join(' ') }).trim()))))
     })
     await adopt(port, turn)
     // Everyone else's servers start once the first person's runs: it is the one that says who they are.
@@ -311,7 +313,7 @@ export function stopLocal(): Promise<void> {
  */
 export function restartLocal(work: () => Promise<void>): Promise<void> {
   const child = local.child
-  if (!child) return Promise.reject(new Error('OpenKumi was not started by this app.'))
+  if (!child) return Promise.reject(new Error(t('OpenKumi was not started by this app.')))
   const turn = ++turns
   local.child = null
   set({ state: 'starting', error: '', port: 0, token: '', home: '' })
@@ -410,7 +412,7 @@ export async function startOther(name: string): Promise<void> {
     const late = setTimeout(() => {
       gaveUp = true
       void end(child)
-      reject(new Error(`${name}’s server did not start in time.`))
+      reject(new Error(t('{name}’s server did not start in time.', { name })))
     }, 40_000)
     // The window may be waiting to show their bots.
     child.on('message', (message) => message?.type === 'ready' && (clearTimeout(late), resolve(), changed()))
@@ -418,7 +420,7 @@ export async function startOther(name: string): Promise<void> {
       clearTimeout(late)
       log.end()
       // Says nothing once it had started.
-      reject(new Error(`${name}’s server could not start. ${said.trim().split('\n').slice(-3).join(' ')}`.trim()))
+      reject(new Error(t('{name}’s server could not start. {why}', { name, why: said.trim().split('\n').slice(-3).join(' ') }).trim()))
       if (others.get(name)?.child !== child) return
       others.delete(name)
       // It was running and stopped by itself: put right once, as the first person's is.

@@ -8,6 +8,7 @@ import { AnnotationMode, GlobalWorkerOptions, type PDFDocumentProxy, PixelsPerIn
 import { EventBus, LinkTarget, PDFFindController, PDFLinkService, PDFViewer } from 'pdfjs-dist/web/pdf_viewer.mjs'
 import viewerStyles from 'pdfjs-dist/web/pdf_viewer.css?inline'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import { richText, t, tx } from '@openkumi/client/i18n'
 import { Icon } from './Icon'
 import { request } from './store'
 
@@ -69,7 +70,7 @@ export default function PdfPages({ url }: { url: string }) {
         task = getDocument({ data: new Uint8Array(data), cMapUrl: files('cmaps'), standardFontDataUrl: files('standard_fonts'), wasmUrl: files('wasm'), iccUrl: files('iccs'), enableXfa: false })
         return task.promise.then((opened) => void (current && setDoc(opened)))
       })
-      .catch((e) => current && setError(e?.name === 'PasswordException' ? 'This PDF is locked with a password, so it cannot be shown here. Download it to open it.' : `This PDF could not be shown: ${e?.message ?? e}`))
+      .catch((e) => current && setError(e?.name === 'PasswordException' ? t('This PDF is locked with a password, so it cannot be shown here. Download it to open it.') : t('This PDF could not be shown: {reason}', { reason: String(e?.message ?? e) })))
     return () => {
       current = false
       void task?.destroy()
@@ -162,31 +163,34 @@ export default function PdfPages({ url }: { url: string }) {
   return (
     <div className="pv pdf-view">
       <div className="pdf-bar">
-        <button className={`icon ${thumbs ? 'on' : ''}`} title={thumbs ? 'Hide the pages on the side' : 'Show the pages on the side'} aria-label="Pages on the side" aria-pressed={thumbs} onClick={toggleThumbs}><Icon name="sidebar" size={15} /></button>
+        <button className={`icon ${thumbs ? 'on' : ''}`} title={thumbs ? t('Hide the pages on the side') : t('Show the pages on the side')} aria-label={t('Pages on the side')} aria-pressed={thumbs} onClick={toggleThumbs}><Icon name="sidebar" size={15} /></button>
         <span className="divider" />
         <span className="pdf-pageno">
-          Page
-          <input
-            aria-label="Page"
-            value={typed ?? String(page)}
-            inputMode="numeric"
-            onFocus={(e) => e.target.select()}
-            onChange={(e) => setTyped(e.target.value.replace(/\D/g, ''))}
-            onBlur={() => setTyped(null)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') go(Number(typed) || page), setTyped(null), e.currentTarget.blur()
-              if (e.key === 'Escape') e.stopPropagation(), setTyped(null), e.currentTarget.blur()
-            }}
-          />
-          of {pages || '…'}
+          {richText('Page {number} of {pages}', {
+            number: (
+              <input
+                aria-label={t('Page')}
+                value={typed ?? String(page)}
+                inputMode="numeric"
+                onFocus={(e) => e.target.select()}
+                onChange={(e) => setTyped(e.target.value.replace(/\D/g, ''))}
+                onBlur={() => setTyped(null)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') go(Number(typed) || page), setTyped(null), e.currentTarget.blur()
+                  if (e.key === 'Escape') e.stopPropagation(), setTyped(null), e.currentTarget.blur()
+                }}
+              />
+            ),
+            pages: String(pages || '…'),
+          })}
         </span>
         <span className="grow" />
         <label className="pdf-find">
           <Icon name="search" size={13} />
           <input
             ref={findField}
-            aria-label="Find in the PDF"
-            placeholder="Find in PDF"
+            aria-label={t('Find in the PDF')}
+            placeholder={t('Find in PDF')}
             value={query}
             spellCheck={false}
             onChange={(e) => setQuery(e.target.value)}
@@ -195,29 +199,29 @@ export default function PdfPages({ url }: { url: string }) {
               if (e.key === 'Escape' && query) e.stopPropagation(), setQuery('')
             }}
           />
-          {q && matches && <span className="count">{matches.total ? `${matches.current} of ${matches.total}` : 'None'}</span>}
+          {q && matches && <span className="count">{matches.total ? t('{current} of {total}', { current: matches.current, total: matches.total }) : tx('no matches found', 'None')}</span>}
           {q && (
             <>
-              <button className="icon" title="Previous match (⇧↩)" aria-label="Previous match" disabled={!matches?.total} onClick={() => find(true, true)}><Icon name="chevron" size={12} /></button>
-              <button className="icon" title="Next match (↩)" aria-label="Next match" disabled={!matches?.total} onClick={() => find(true)}><Icon name="chevron" size={12} /></button>
+              <button className="icon" title={t('Previous match (⇧↩)')} aria-label={t('Previous match')} disabled={!matches?.total} onClick={() => find(true, true)}><Icon name="chevron" size={12} /></button>
+              <button className="icon" title={t('Next match (↩)')} aria-label={t('Next match')} disabled={!matches?.total} onClick={() => find(true)}><Icon name="chevron" size={12} /></button>
             </>
           )}
         </label>
         <span className="divider" />
-        <button className="icon" title="Smaller" aria-label="Zoom out" disabled={!shown} onClick={() => zoom(-1)}><Icon name="minus" size={15} /></button>
-        <button className="pdf-zoom" title="Fit the width" disabled={!shown} onClick={fitWidth}>
-          {fitted ? 'Fit width' : `${Math.round(scale * 100)}%`}
+        <button className="icon" title={t('Smaller')} aria-label={t('Zoom out')} disabled={!shown} onClick={() => zoom(-1)}><Icon name="minus" size={15} /></button>
+        <button className="pdf-zoom" title={t('Fit the width')} disabled={!shown} onClick={fitWidth}>
+          {fitted ? t('Fit width') : `${Math.round(scale * 100)}%`}
         </button>
-        <button className="icon" title="Larger" aria-label="Zoom in" disabled={!shown} onClick={() => zoom(1)}><Icon name="plus" size={15} /></button>
+        <button className="icon" title={t('Larger')} aria-label={t('Zoom in')} disabled={!shown} onClick={() => zoom(1)}><Icon name="plus" size={15} /></button>
       </div>
       <div className={`pdf-body ${thumbs ? '' : 'no-thumbs'}`}>
         {thumbs && doc && <Thumbnails doc={doc} page={page} go={go} />}
         <div className="pdf-stage">
           {/* pdf.js wants the box it scrolls in to be placed absolutely. */}
-          <div ref={container} className="pdf-scroll" tabIndex={0} aria-label="Pages">
+          <div ref={container} className="pdf-scroll" tabIndex={0} aria-label={t('Pages')}>
             <div ref={sheet} className="pdfViewer" />
           </div>
-          {!doc && <p className="muted pv-message">Loading…</p>}
+          {!doc && <p className="muted pv-message">{t('Loading…')}</p>}
         </div>
       </div>
     </div>
@@ -226,7 +230,7 @@ export default function PdfPages({ url }: { url: string }) {
 
 function Thumbnails({ doc, page, go }: { doc: PDFDocumentProxy; page: number; go: (n: number) => void }) {
   return (
-    <div className="pdf-thumbs" aria-label="Pages">
+    <div className="pdf-thumbs" aria-label={t('Pages')}>
       {Array.from({ length: doc.numPages }, (_, i) => (
         <Thumbnail key={i} doc={doc} number={i + 1} current={page === i + 1} go={go} />
       ))}
@@ -272,7 +276,7 @@ function Thumbnail({ doc, number, current, go }: { doc: PDFDocumentProxy; number
   }, [doc, number])
   useEffect(() => void (current && button.current?.scrollIntoView({ block: 'nearest' })), [current])
   return (
-    <button ref={button} className={`pdf-thumb ${current ? 'current' : ''}`} aria-label={`Page ${number}`} aria-current={current ? 'page' : undefined} onClick={() => go(number)}>
+    <button ref={button} className={`pdf-thumb ${current ? 'current' : ''}`} aria-label={t('Page {number}', { number })} aria-current={current ? 'page' : undefined} onClick={() => go(number)}>
       <span className="mini" style={{ height: Math.round(72 * shape) }}>
         <canvas ref={canvas} />
       </span>

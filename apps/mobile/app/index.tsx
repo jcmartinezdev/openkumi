@@ -28,21 +28,22 @@ import { type Theme, useTheme } from '../src/theme'
 import { BotHead } from '../src/Mascot'
 import { HashTile } from '../src/Channels'
 import { type HeldFrame, type HeldItem, HeldMenu } from '../src/HeldMenu'
+import { t, tx } from '@openkumi/client/i18n'
 
 const ROW = 60
 /** What each order of the bots does, said under its name where it is chosen. */
 const SORT_HINTS: Record<BotSort, string> = {
-  created: 'The oldest bot first',
-  recent: 'The one you last talked with first',
-  manual: 'Hold a bot, then drag it into place',
+  created: t('The oldest bot first'),
+  recent: t('The one you last talked with first'),
+  manual: t('Hold a bot, then drag it into place'),
 }
 
 function ago(time: number): string {
   const minutes = Math.floor((Date.now() - time) / 60_000)
-  if (minutes < 1) return 'now'
-  if (minutes < 60) return `${minutes}m`
-  if (minutes < 60 * 24) return `${Math.floor(minutes / 60)}h`
-  return `${Math.floor(minutes / (60 * 24))}d`
+  if (minutes < 1) return t('now')
+  if (minutes < 60) return t('{minutes}m', { minutes })
+  if (minutes < 60 * 24) return t('{hours}h', { hours: Math.floor(minutes / 60) })
+  return t('{days}d', { days: Math.floor(minutes / (60 * 24)) })
 }
 
 /**
@@ -100,13 +101,13 @@ export default function Home() {
   const [held, setHeld] = useState<{ id: string; frame: HeldFrame } | null>(null)
   const rows = useRef(new Map<string, ViewInstance>()).current
 
-  const unpair = () => Alert.alert('Unpair this phone?', 'The phone forgets the server. To use it again, pair it again.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Unpair', style: 'destructive', onPress: () => void forget() }])
-  const notSaved = (e: Error) => Alert.alert('Not saved', e.message)
+  const unpair = () => Alert.alert(t('Unpair this phone?'), t('The phone forgets the server. To use it again, pair it again.'), [{ text: t('Cancel'), style: 'cancel' }, { text: t('Unpair'), style: 'destructive', onPress: () => void forget() }])
+  const notSaved = (e: Error) => Alert.alert(t('Not saved'), e.message)
   const manual = sort === 'manual'
   const header = (
     <Stack.Toolbar placement="right">
       {loaded && !outdated && !newer && choosable && bots.length > 1 && (
-        <Stack.Toolbar.Menu icon="arrow.up.arrow.down" title="Order of the bots" accessibilityLabel="Order of the bots">
+        <Stack.Toolbar.Menu icon="arrow.up.arrow.down" title={t('Order of the bots')} accessibilityLabel={t('Order of the bots')}>
           {BOT_SORTS.map(([value, label]) => (
             <Stack.Toolbar.MenuAction key={value} isOn={sort === value} subtitle={SORT_HINTS[value]} onPress={() => void choose(value).catch(notSaved)}>
               {label}
@@ -114,7 +115,7 @@ export default function Home() {
           ))}
         </Stack.Toolbar.Menu>
       )}
-      <Stack.Toolbar.Button icon="gearshape" accessibilityLabel="Settings" onPress={() => router.push('/settings')} />
+      <Stack.Toolbar.Button icon="gearshape" accessibilityLabel={t('Settings')} onPress={() => router.push('/settings')} />
     </Stack.Toolbar>
   )
   // The one that runs (or looks) soonest, for the line under Automations.
@@ -123,8 +124,8 @@ export default function Home() {
     <Pressable accessibilityRole="button" style={({ pressed }) => [styles.bot, styles.automations, { borderTopColor: theme.border }, pressed && { backgroundColor: theme.side }]} onPress={() => router.push('/automations')}>
       <View style={styles.avatar}><Glyph name="clock" size={22} color={theme.muted} weight={1.7} /></View>
       <View style={{ flex: 1 }}>
-        <Text style={{ color: theme.text, fontSize: 17, fontWeight: '500' }}>Automations</Text>
-        <Text style={{ color: theme.faint, fontSize: 13 }} numberOfLines={1}>{!automations.length ? 'None yet' : next ? `Next ${moment(next)}` : `${automations.length} paused or done`}</Text>
+        <Text style={{ color: theme.text, fontSize: 17, fontWeight: '500' }}>{t('Automations')}</Text>
+        <Text style={{ color: theme.faint, fontSize: 13 }} numberOfLines={1}>{!automations.length ? t('None yet') : next ? t('Next {when}', { when: moment(next) }) : t('{count, plural, one {# paused or done} other {# paused or done}}', { count: automations.length })}</Text>
       </View>
       {automations.some((t) => t.lastStatus === 'running') && <ActivityIndicator size="small" color={theme.run} />}
     </Pressable>
@@ -143,7 +144,7 @@ export default function Home() {
       <Pressable
         key={c.id}
         accessibilityRole="button"
-        accessibilityLabel={`Channel ${c.name}${mark.kind === 'mention' ? ', mentions you' : mark.count ? `, ${mark.count} unread` : ''}`}
+        accessibilityLabel={t('Channel {name}{mark, select, mention {, mentions you} count {, {count} unread} other {}}', { name: c.name, mark: mark.kind === 'mention' ? 'mention' : mark.count ? 'count' : 'none', count: mark.count })}
         style={({ pressed }) => [styles.bot, pressed && { backgroundColor: theme.side }]}
         onPress={() => router.push({ pathname: '/channel/[id]', params: { id: c.id } })}
       >
@@ -162,12 +163,12 @@ export default function Home() {
       </Pressable>
     )
   }
-  const answer = (doing: Promise<unknown>) => void doing.catch((e) => Alert.alert('That did not work', (e as Error).message))
+  const answer = (doing: Promise<unknown>) => void doing.catch((e) => Alert.alert(t('That did not work'), (e as Error).message))
   const channelSection = showChannels && (
     <View style={styles.channels}>
       <View style={styles.sectionHead}>
-        <Text accessibilityRole="header" style={[styles.sectionTitle, { color: theme.muted }]}>Channels</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel="New channel" hitSlop={10} onPress={() => router.push('/channel/new')}>
+        <Text accessibilityRole="header" style={[styles.sectionTitle, { color: theme.muted }]}>{t('Channels')}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('New channel')} hitSlop={10} onPress={() => router.push('/channel/new')}>
           <Glyph name="plus" size={18} color={theme.muted} weight={2} />
         </Pressable>
       </View>
@@ -175,31 +176,31 @@ export default function Home() {
         const by = c.people.find((p) => p.person === me)?.invitedBy
         return (
           <View key={c.id} style={[styles.invite, { borderColor: theme.border }]}>
-            <Pressable accessibilityRole="button" accessibilityHint="Shows who is in it" style={styles.inviteHead} onPress={() => router.push({ pathname: '/channel/[id]', params: { id: c.id } })}>
+            <Pressable accessibilityRole="button" accessibilityHint={t('Shows who is in it')} style={styles.inviteHead} onPress={() => router.push({ pathname: '/channel/[id]', params: { id: c.id } })}>
               <HashTile size={32} />
               <Text style={{ color: theme.text, fontSize: 16.5, fontWeight: '600', flex: 1 }} numberOfLines={1}>{c.name}</Text>
             </Pressable>
-            <Text style={{ color: theme.muted, fontSize: 13.5, lineHeight: 18 }} numberOfLines={2}>{[by ? `${personName(people, by)} invited you` : 'You are invited', c.purpose].filter(Boolean).join(' · ')}</Text>
+            <Text style={{ color: theme.muted, fontSize: 13.5, lineHeight: 18 }} numberOfLines={2}>{[by ? t('{name} invited you', { name: personName(people, by) }) : t('You are invited'), c.purpose].filter(Boolean).join(' · ')}</Text>
             <View style={styles.inviteButtons}>
-              <Pressable accessibilityRole="button" accessibilityLabel={`Join ${c.name}`} style={[styles.inviteButton, { backgroundColor: theme.primary }]} onPress={() => answer(join(c.id))}>
-                <Text style={{ color: theme.onPrimary, fontSize: 15, fontWeight: '600' }}>Join</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel={t('Join {name}', { name: c.name })} style={[styles.inviteButton, { backgroundColor: theme.primary }]} onPress={() => answer(join(c.id))}>
+                <Text style={{ color: theme.onPrimary, fontSize: 15, fontWeight: '600' }}>{t('Join')}</Text>
               </Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel={`Decline ${c.name}`} style={[styles.inviteButton, { borderColor: theme.border, borderWidth: StyleSheet.hairlineWidth }]} onPress={() => answer(decline(c.id))}>
-                <Text style={{ color: theme.text, fontSize: 15, fontWeight: '500' }}>Decline</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel={t('Decline {name}', { name: c.name })} style={[styles.inviteButton, { borderColor: theme.border, borderWidth: StyleSheet.hairlineWidth }]} onPress={() => answer(decline(c.id))}>
+                <Text style={{ color: theme.text, fontSize: 15, fontWeight: '500' }}>{t('Decline')}</Text>
               </Pressable>
             </View>
           </View>
         )
       })}
       {open.map(channelRow)}
-      {!open.length && !invitations.length && <Text style={[styles.none, { color: theme.faint }]}>None yet. A channel is a place to post with the others on this computer, and with your bots.</Text>}
+      {!open.length && !invitations.length && <Text style={[styles.none, { color: theme.faint }]}>{t('None yet. A channel is a place to post with the others on this computer, and with your bots.')}</Text>}
       {archived.length > 0 && (
         <>
           <Pressable accessibilityRole="button" accessibilityState={{ expanded: archivedOpen }} style={styles.hiddenHead} onPress={() => setArchivedOpen(!archivedOpen)}>
             <View style={{ transform: [{ rotate: archivedOpen ? '90deg' : '0deg' }] }}>
               <Glyph name="chevron" size={14} color={theme.muted} weight={2} />
             </View>
-            <Text style={[styles.hiddenTitle, { color: theme.muted }]}>Archived</Text>
+            <Text style={[styles.hiddenTitle, { color: theme.muted }]}>{tx('archived channels', 'Archived')}</Text>
             <Text style={[styles.hiddenCount, { color: theme.faint }]}>{archived.length}</Text>
           </Pressable>
           {archivedOpen && archived.map(channelRow)}
@@ -211,16 +212,16 @@ export default function Home() {
   if (!loaded || outdated || newer) {
     // Nothing to show: the server has not answered, no longer lets this phone in, or runs a
     // version this app cannot work with, whatever the phone still holds from before.
-    const name = server?.name ?? 'The server'
+    const name = server?.name ?? t('The server')
     const lead = refused
-      ? `${name} no longer lets this phone in. Unpair it, then pair again with a new code.`
+      ? t('{name} no longer lets this phone in. Unpair it, then pair again with a new code.', { name })
       : outdated
-        ? `${name} runs an older OpenKumi than this app can work with. Update it there (“openkumi update”, or by updating the desktop app that runs it); the phone connects by itself once it is.`
+        ? t('{name} runs an older OpenKumi than this app can work with. Update it there ({command}, or by updating the desktop app that runs it); the phone connects by itself once it is.', { name, command: '“openkumi update”' })
         : newer
-          ? `${name} runs a newer OpenKumi than this app can work with. Update the app on this phone.`
+          ? t('{name} runs a newer OpenKumi than this app can work with. Update the app on this phone.', { name })
           : failures >= 2
-            ? `${name} cannot be reached. Check that this phone is on the same network, or, away from home, that it has an https address for it under Settings. Still trying…`
-            : 'Connecting…'
+            ? t('{name} cannot be reached. Check that this phone is on the same network, or, away from home, that it has an https address for it under Settings. Still trying…', { name })
+            : t('Connecting…')
     return (
       <View style={styles.center}>
         {header}
@@ -228,7 +229,7 @@ export default function Home() {
         <Text accessibilityRole="alert" style={[styles.lead, { color: theme.muted }]}>{lead}</Text>
         {refused && (
           <Pressable accessibilityRole="button" style={[styles.unpair, { borderColor: theme.border }]} onPress={unpair}>
-            <Text style={{ color: theme.err, fontSize: 16, fontWeight: '600' }}>Unpair this phone</Text>
+            <Text style={{ color: theme.err, fontSize: 16, fontWeight: '600' }}>{t('Unpair this phone')}</Text>
           </Pressable>
         )}
       </View>
@@ -267,9 +268,9 @@ export default function Home() {
       ...(!hidable
         ? []
         : tucked
-          ? [{ label: 'Show in the list', detail: 'Back among your bots, where it was', icon: 'eye' as const, onPress: () => hideOrShow(bot.id, false) }]
-          : [{ label: 'Hide from the list', detail: main ? 'Your main assistant is always listed' : 'For a bot you use through your other bots', icon: 'eyeOff' as const, disabled: main, onPress: () => hideOrShow(bot.id, true) }]),
-      { label: 'Bot settings', icon: 'sliders', onPress: () => router.push({ pathname: '/settings/bot/[botId]', params: { botId: bot.id } }) },
+          ? [{ label: t('Show in the list'), detail: t('Back among your bots, where it was'), icon: 'eye' as const, onPress: () => hideOrShow(bot.id, false) }]
+          : [{ label: t('Hide from the list'), detail: main ? t('Your main assistant is always listed') : t('For a bot you use through your other bots'), icon: 'eyeOff' as const, disabled: main, onPress: () => hideOrShow(bot.id, true) }]),
+      { label: t('Bot settings'), icon: 'sliders', onPress: () => router.push({ pathname: '/settings/bot/[botId]', params: { botId: bot.id } }) },
     ]
   }
 
@@ -280,18 +281,24 @@ export default function Home() {
     // A bot alone in the list has nowhere to go: holding it only opens its menu.
     const sortable = manual && !tucked && listed.length > 1
     const attention = attentionOf(bot.id, { threads, browsers, queue })
-    const said = attention.mark ? `, ${MARK_WORDS[attention.mark].toLowerCase()}${attention.reason ? `: ${attention.reason}` : ''}` : ''
     // For VoiceOver, which cannot drag: a place up or down; and what the menu would hide or show.
     const actions = [
-      ...(sortable ? [...(place > 0 ? [{ name: 'up', label: 'Move up' }] : []), ...(place < listed.length - 1 ? [{ name: 'down', label: 'Move down' }] : [])] : []),
-      ...(hidable && bot.id !== mainId ? [tucked ? { name: 'show', label: 'Show in the list' } : { name: 'hide', label: 'Hide from the list' }] : []),
+      ...(sortable ? [...(place > 0 ? [{ name: 'up', label: t('Move up') }] : []), ...(place < listed.length - 1 ? [{ name: 'down', label: t('Move down') }] : [])] : []),
+      ...(hidable && bot.id !== mainId ? [tucked ? { name: 'show', label: t('Show in the list') } : { name: 'hide', label: t('Hide from the list') }] : []),
     ]
     return (
       <Pressable
         ref={(view) => void (view ? rows.set(bot.id, view) : rows.delete(bot.id))}
         accessibilityRole="button"
-        accessibilityLabel={`Conversation with ${bot.name}${tucked ? ', hidden' : ''}${said}`}
-        accessibilityHint={sortable ? 'Hold, then drag, to move it in the list. Hold and let go for its menu' : 'Hold for its menu'}
+        accessibilityLabel={t('Conversation with {name}{hidden, select, true {, hidden} other {}}{marked, select, true {, {mark}} other {}}{why, select, true {: {reason}} other {}}', {
+          name: bot.name,
+          hidden: tucked,
+          marked: !!attention.mark,
+          mark: attention.mark ? MARK_WORDS[attention.mark].toLowerCase() : '',
+          why: !!(attention.mark && attention.reason),
+          reason: attention.reason ?? '',
+        })}
+        accessibilityHint={sortable ? t('Hold, then drag, to move it in the list. Hold and let go for its menu') : t('Hold for its menu')}
         accessibilityActions={actions.length ? actions : undefined}
         onAccessibilityAction={(e) => {
           const name = e.nativeEvent.actionName
@@ -323,15 +330,20 @@ export default function Home() {
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded: hiddenOpen }}
-        accessibilityLabel={`Hidden, ${hidden.length} ${hidden.length === 1 ? 'bot' : 'bots'}${calling ? `, ${calling.bot.name} ${MARK_WORDS[calling.attention.mark!].toLowerCase()}` : ''}`}
-        accessibilityHint="Bots you use through your other bots"
+        accessibilityLabel={t('Hidden, {count, plural, one {# bot} other {# bots}}{calling, select, true {, {name} {mark}} other {}}', {
+          count: hidden.length,
+          calling: !!calling,
+          name: calling?.bot.name ?? '',
+          mark: calling ? MARK_WORDS[calling.attention.mark!].toLowerCase() : '',
+        })}
+        accessibilityHint={t('Bots you use through your other bots')}
         style={styles.hiddenHead}
         onPress={() => setPref('hiddenOpen', !hiddenOpen)}
       >
         <View style={{ transform: [{ rotate: hiddenOpen ? '90deg' : '0deg' }] }}>
           <Glyph name="chevron" size={14} color={theme.muted} weight={2} />
         </View>
-        <Text style={[styles.hiddenTitle, { color: theme.muted }]}>Hidden</Text>
+        <Text style={[styles.hiddenTitle, { color: theme.muted }]}>{tx('hidden bots', 'Hidden')}</Text>
         <Text style={[styles.hiddenCount, { color: theme.faint }]}>{hidden.length}</Text>
         <View style={{ flex: 1 }} />
         {!hiddenOpen && calling && <BotMark attention={calling.attention} theme={theme} />}
@@ -358,7 +370,7 @@ export default function Home() {
         liftedStyle={{ backgroundColor: theme.raised, borderRadius: 14 }}
         contentContainerStyle={{ paddingVertical: 8, paddingBottom: foot ? 16 : 40 }}
         renderRow={(bot, row) => botRow(bot, row)}
-        empty={<Text style={[styles.lead, { color: theme.muted, padding: 24 }]}>There are no bots on this server yet. Create one in the app on your computer.</Text>}
+        empty={<Text style={[styles.lead, { color: theme.muted, padding: 24 }]}>{t('There are no bots on this server yet. Create one in the app on your computer.')}</Text>}
         footer={bots.length || channelSection ? <>{channelSection}{bots.length ? scheduled : null}</> : undefined}
       />
       {foot}

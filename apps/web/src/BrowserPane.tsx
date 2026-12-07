@@ -2,6 +2,7 @@ import type React from 'react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import type { Bot, BrowserInput, BrowserTab, BrowserWindow, LoginOffer } from '@openkumi/shared'
 import { answerLoginOffer, control, driverOf, hostOf, loginOfferText, sessionName } from '@openkumi/client/browser'
+import { t } from '@openkumi/client/i18n'
 import { Icon } from './Icon'
 import { isCommand } from './shortcuts'
 
@@ -158,7 +159,7 @@ export function PageView({ bot, tab, drive, onPress, children }: { bot: Bot; tab
         <canvas
           key={tabId ?? 'none'}
           ref={img}
-          aria-label={tab ? `The page ${tab.title || hostOf(tab.url)}` : undefined}
+          aria-label={tab ? t('The page {name}', { name: tab.title || hostOf(tab.url) }) : undefined}
           style={{ visibility: hasFrame && tab ? 'visible' : 'hidden' }}
           onMouseDown={(e) => {
             if (!drive || fromTouch()) return
@@ -175,7 +176,7 @@ export function PageView({ bot, tab, drive, onPress, children }: { bot: Bot; tab
           }}
           onContextMenu={(e) => drive && e.preventDefault()}
         />
-        {children ?? (tab && !hasFrame && <div className="view-wait"><span className="spinner" /> Loading page</div>)}
+        {children ?? (tab && !hasFrame && <div className="view-wait"><span className="spinner" /> {t('Loading page')}</div>)}
       </div>
       {drive && (
         <form
@@ -188,15 +189,15 @@ export function PageView({ bot, tab, drive, onPress, children }: { bot: Bot; tab
         >
           <input
             value={typed}
-            placeholder="Tap a field above, then type here"
-            aria-label="Text to type into the page"
+            placeholder={t('Tap a field above, then type here')}
+            aria-label={t('Text to type into the page')}
             autoCapitalize="off"
             autoCorrect="off"
             spellCheck={false}
             onChange={(e) => setTyped(e.target.value)}
           />
-          <button type="button" className="icon" title="Backspace" aria-label="Backspace" onClick={() => press('Backspace')}><Icon name="backspace" /></button>
-          <button type="submit" className="icon" title="Type it" aria-label="Type it" onClick={(e) => { if (!typed) { e.preventDefault(); press('Enter') } }}><Icon name="enter" /></button>
+          <button type="button" className="icon" title={t('Backspace')} aria-label={t('Backspace')} onClick={() => press('Backspace')}><Icon name="backspace" /></button>
+          <button type="submit" className="icon" title={t('Type it')} aria-label={t('Type it')} onClick={(e) => { if (!typed) { e.preventDefault(); press('Enter') } }}><Icon name="enter" /></button>
         </form>
       )}
     </>
@@ -222,11 +223,11 @@ function LoginOfferBar({ bot, win, offer }: { bot: Bot; win: BrowserWindow; offe
   return (
     <form className="control-bar offer" role="status" onSubmit={(e) => (e.preventDefault(), user.trim() && !busy && answer(true))}>
       <span className="grow">
-        <strong>{loginOfferText(offer, bot.name)}</strong> {error ? <span className="err">{error}</span> : 'The password is kept encrypted, and the bot never sees it.'}
+        <strong>{loginOfferText(offer, bot.name)}</strong> {error ? <span className="err">{error}</span> : t('The password is kept encrypted, and the bot never sees it.')}
       </span>
-      <input className="set-input" autoComplete="off" autoCapitalize="off" spellCheck={false} aria-label="User name of the login" placeholder="User name" value={user} disabled={busy || !!offer.replaces} onChange={(e) => setUser(e.target.value)} />
-      <button type="button" disabled={busy} onClick={() => answer(false)}>Not now</button>
-      <button type="submit" className="primary" disabled={busy || !user.trim()}>{offer.replaces ? 'Update' : 'Save login'}</button>
+      <input className="set-input" autoComplete="off" autoCapitalize="off" spellCheck={false} aria-label={t('User name of the login')} placeholder={t('User name')} value={user} disabled={busy || !!offer.replaces} onChange={(e) => setUser(e.target.value)} />
+      <button type="button" disabled={busy} onClick={() => answer(false)}>{t('Not now')}</button>
+      <button type="submit" className="primary" disabled={busy || !user.trim()}>{offer.replaces ? t('Update') : t('Save login')}</button>
     </form>
   )
 }
@@ -239,25 +240,25 @@ function ControlBar({ bot, win }: { bot: Bot; win: BrowserWindow }) {
     return (
       <div className="control-bar you" role="status">
         <span className="grow">
-          <strong>You have control.</strong> {win.request ? `${win.request}, then hand back to ${bot.name}.` : `${bot.name} can’t act here until you hand it back.`}
+          <strong>{t('You have control.')}</strong> {win.request ? t('{request}, then hand back to {name}.', { request: win.request, name: bot.name }) : t('{name} can’t act here until you hand it back.', { name: bot.name })}
         </span>
-        <button className="primary" onClick={() => act('give')}>Hand back</button>
+        <button className="primary" onClick={() => act('give')}>{t('Hand back')}</button>
       </div>
     )
   }
   if (win.request) {
     return (
       <div className="control-bar asking" role="status">
-        <span className="grow"><strong>{bot.name} needs you:</strong> {win.request}</span>
-        {driver === 'bot' && <button onClick={() => act('decline')}>Not now</button>}
-        <button className="primary" onClick={() => act('take')}>{driver === 'elsewhere' ? 'Take control here' : 'Take control'}</button>
+        <span className="grow"><strong>{t('{name} needs you:', { name: bot.name })}</strong> {win.request}</span>
+        {driver === 'bot' && <button onClick={() => act('decline')}>{t('Not now')}</button>}
+        <button className="primary" onClick={() => act('take')}>{driver === 'elsewhere' ? t('Take control here') : t('Take control')}</button>
       </div>
     )
   }
   return (
     <div className="control-bar" role="status">
-      <span className="grow faint">{driver === 'elsewhere' ? 'You have control on another device.' : `${bot.name} has control.`}</span>
-      <button onClick={() => act('take')}>{driver === 'elsewhere' ? 'Take control here' : 'Take control'}</button>
+      <span className="grow faint">{driver === 'elsewhere' ? t('You have control on another device.') : t('{name} has control.', { name: bot.name })}</span>
+      <button onClick={() => act('take')}>{driver === 'elsewhere' ? t('Take control here') : t('Take control')}</button>
     </div>
   )
 }
@@ -371,7 +372,7 @@ export function BrowserPane({ bot, threadId, other, full, setFull, popOut, close
   }
 
   return (
-    <aside className={`pane ${full ? 'full' : ''}`} aria-label={`${bot.name}’s browser`}>
+    <aside className={`pane ${full ? 'full' : ''}`} aria-label={t('{name}’s browser', { name: bot.name })}>
       {!full && <div className="pane-resize" onPointerDown={resize} />}
       <form
         className="pane-bar"
@@ -381,14 +382,14 @@ export function BrowserPane({ bot, threadId, other, full, setFull, popOut, close
           setAddress(null)
         }}
       >
-        <button type="button" className="icon" title="Back" aria-label="Back" disabled={!drive} onClick={() => act('back')}><Icon name="back" /></button>
-        <button type="button" className="icon" title="Reload" aria-label="Reload" disabled={!drive} onClick={() => act('reload')}><Icon name="reload" size={15} /></button>
+        <button type="button" className="icon" title={t('Back')} aria-label={t('Back')} disabled={!drive} onClick={() => act('back')}><Icon name="back" /></button>
+        <button type="button" className="icon" title={t('Reload')} aria-label={t('Reload')} disabled={!drive} onClick={() => act('reload')}><Icon name="reload" size={15} /></button>
         {(other || full) && win && <span className="pane-session" title={`${bot.name} · ${sessionName(threads, threadId)}`}>{sessionName(threads, threadId)}</span>}
         <input
           className="address"
           value={address ?? (tab?.url === 'about:blank' ? '' : (tab?.url ?? ''))}
-          placeholder={drive ? 'Search or enter address' : ''}
-          aria-label="Address"
+          placeholder={drive ? t('Search or enter address') : ''}
+          aria-label={t('Address')}
           spellCheck={false}
           autoCapitalize="off"
           autoCorrect="off"
@@ -398,30 +399,30 @@ export function BrowserPane({ bot, threadId, other, full, setFull, popOut, close
           onFocus={(e) => drive && e.target.select()}
           onBlur={() => setAddress(null)}
         />
-        <button type="button" className="icon" title="Picture in picture" aria-label="Picture in picture" disabled={!win} onClick={popOut}><Icon name="pip" size={17} /></button>
-        <button type="button" className="icon" title={full ? 'Leave full screen' : 'Full screen'} aria-label={full ? 'Leave full screen' : 'Full screen'} onClick={() => setFull(!full)}>
+        <button type="button" className="icon" title={t('Picture in picture')} aria-label={t('Picture in picture')} disabled={!win} onClick={popOut}><Icon name="pip" size={17} /></button>
+        <button type="button" className="icon" title={full ? t('Leave full screen') : t('Full screen')} aria-label={full ? t('Leave full screen') : t('Full screen')} onClick={() => setFull(!full)}>
           <Icon name={full ? 'shrink' : 'expand'} size={15} />
         </button>
-        <button type="button" className="icon" title="Hide browser" aria-label="Hide browser" onClick={close}><Icon name="x" /></button>
+        <button type="button" className="icon" title={t('Hide browser')} aria-label={t('Hide browser')} onClick={close}><Icon name="x" /></button>
       </form>
       {tabs.length > 1 && (
         <div className="tabs">
-          {tabs.map((t) => (
-            <div key={t.id} ref={t.id === tabId ? activeTab : undefined} className={`tab ${t.id === tabId ? 'active' : ''}`} title={t.url}>
+          {tabs.map((each) => (
+            <div key={each.id} ref={each.id === tabId ? activeTab : undefined} className={`tab ${each.id === tabId ? 'active' : ''}`} title={each.url}>
               <button
-                aria-current={t.id === tabId ? 'true' : undefined}
+                aria-current={each.id === tabId ? 'true' : undefined}
                 className="tab-main"
                 onClick={() => {
-                  setChosen(t.id)
+                  setChosen(each.id)
                   setAddress(null)
                   // In control, the tab picked is where the bot carries on once it has the window back.
-                  if (drive) act('focus-tab', { tabId: t.id })
+                  if (drive) act('focus-tab', { tabId: each.id })
                 }}
               >
-                <span className="title">{t.title || hostOf(t.url) || 'New tab'}</span>
+                <span className="title">{each.title || hostOf(each.url) || t('New tab')}</span>
               </button>
               {drive && (
-                <button className="icon" title="Close tab" aria-label="Close tab" onClick={() => act('close-tab', { tabId: t.id })}>
+                <button className="icon" title={t('Close tab')} aria-label={t('Close tab')} onClick={() => act('close-tab', { tabId: each.id })}>
                   <Icon name="x" size={12} />
                 </button>
               )}
@@ -434,9 +435,9 @@ export function BrowserPane({ bot, threadId, other, full, setFull, popOut, close
         {!win ? (
           <div className="view-wait">
             {opening ? (
-              <><span className="spinner" /> Opening {bot.name}’s browser</>
+              <><span className="spinner" /> {t('Opening {name}’s browser', { name: bot.name })}</>
             ) : (
-              <button className="primary" onClick={open}>Open browser</button>
+              <button className="primary" onClick={open}>{t('Open browser')}</button>
             )}
           </div>
         ) : undefined}
@@ -461,18 +462,18 @@ export function BrowserPip({ bot, threadId, dock, close }: { bot: Bot; threadId:
   const tab = browser.tabs.find((t) => t.id === win.activeTab)
   const name = sessionName(threads, threadId)
   return (
-    <div className="pip" role="region" aria-label={`${bot.name}’s browser, ${name}`}>
+    <div className="pip" role="region" aria-label={t('{name}’s browser, {session}', { name: bot.name, session: name })}>
       <div className="pip-head">
         <span className="pip-title" title={tab?.url}>{name}{tab && tab.url !== 'about:blank' ? ` · ${tab.title || hostOf(tab.url)}` : ''}</span>
-        <button className="icon" title="Beside the chat" aria-label="Dock beside the chat" onClick={() => dock(false)}><Icon name="dock" size={15} /></button>
-        <button className="icon" title="Full screen" aria-label="Full screen" onClick={() => dock(true)}><Icon name="expand" size={14} /></button>
-        <button className="icon" title="Close" aria-label="Close picture in picture" onClick={close}><Icon name="x" size={14} /></button>
+        <button className="icon" title={t('Beside the chat')} aria-label={t('Dock beside the chat')} onClick={() => dock(false)}><Icon name="dock" size={15} /></button>
+        <button className="icon" title={t('Full screen')} aria-label={t('Full screen')} onClick={() => dock(true)}><Icon name="expand" size={14} /></button>
+        <button className="icon" title={t('Close')} aria-label={t('Close picture in picture')} onClick={close}><Icon name="x" size={14} /></button>
       </div>
       <PageView bot={bot} tab={tab} drive={false} onPress={() => dock(false)} />
       {win.request && driverOf(win) !== 'you' && (
         <div className="pip-ask">
-          <span className="grow"><strong>{bot.name} needs you:</strong> {win.request}</span>
-          <button className="primary" onClick={() => dock(false, win.id)}>Take control</button>
+          <span className="grow"><strong>{t('{name} needs you:', { name: bot.name })}</strong> {win.request}</span>
+          <button className="primary" onClick={() => dock(false, win.id)}>{t('Take control')}</button>
         </div>
       )}
     </div>

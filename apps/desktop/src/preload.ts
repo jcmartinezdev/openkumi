@@ -66,6 +66,7 @@ const bridge: DesktopBridge | null = initial && {
   serverUpdates: () => ipcRenderer.invoke('desktop:server-updates'),
   checkForUpdate: () => ipcRenderer.invoke('desktop:check-for-update'),
   installUpdate: () => ipcRenderer.invoke('desktop:install-update'),
+  setLanguage: (language) => ipcRenderer.invoke('desktop:set-language', language),
   showPage: (html) => ipcRenderer.invoke('desktop:page', html),
   dictation: {
     available: () => ipcRenderer.invoke('desktop:can-dictate'),

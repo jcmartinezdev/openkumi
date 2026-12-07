@@ -42,6 +42,9 @@ or, when something is worth writing now, with
   "say": { "text": "the message", "because": [the numbers of the messages it goes back to], "thing": "the id, or for a new one the title, of what it is about", "sources": [{ "title": "kicker.de", "url": "https://…" }] }
 List under "things" only what is new or changes; what is kept and stays as it is needs no entry.`
 
+/** Said after LOOK once an app has said which language the user reads OpenKumi in ("Spanish"), for when the conversation does not show it. */
+export const lookLanguage = (language: string) => (language ? `\n\nThe user reads OpenKumi in ${language}: when the conversation does not show which language they write in, write in ${language}.` : '')
+
 /** For the weekly review: how each of a week's proactive updates was taken. */
 export const REVIEW = `You read how a user took the messages their AI bot wrote to them unasked over the last week ("proactive updates"), so that the bot learns what is worth raising and how often. You are given each update with its number, what the user wrote in the day after it, any emoji they put on it, and whether they had read it.
 

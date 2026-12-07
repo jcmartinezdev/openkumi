@@ -7,5 +7,15 @@
     "Find your direct and indirect competitors, and profile each one with sources",
     "Compare them with your product: where you win, where you lose, and the gaps",
     "Tell you when a competitor changes its pricing or ships something new"
-  ]
+  ],
+  "translations": {
+    "es": {
+      "tagline": "Perfiles con fecha de tus competidores, una comparación y lo que cambió.",
+      "can": [
+        "Encontrar a tus competidores directos e indirectos, y hacer un perfil de cada uno con fuentes",
+        "Compararlos con tu producto: dónde ganas, dónde pierdes y lo que falta",
+        "Avisarte cuando un competidor cambie sus precios o lance algo nuevo"
+      ]
+    }
+  }
 }

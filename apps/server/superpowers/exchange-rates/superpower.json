@@ -8,5 +8,15 @@
     "Show how a rate moved over weeks or years, as a chart",
     "Tell you when a rate goes above or below a level you choose"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Tipos de cambio de hoy y pasados de 300 monedas, conversiones y alertas.",
+      "can": [
+        "Convertir cualquier cantidad, al cambio de hoy o al de una fecha pasada",
+        "Mostrar cómo se movió un tipo de cambio en semanas o años, en un gráfico",
+        "Avisarte cuando un tipo de cambio supere o baje del nivel que elijas"
+      ]
+    }
+  },
   "site": "https://frankfurter.dev/"
 }

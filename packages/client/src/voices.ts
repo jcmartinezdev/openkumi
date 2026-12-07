@@ -7,6 +7,7 @@
 // the voices are commonly known. The voices that came with GPT-Live-1.1 (October 2026) are each made
 // for a language, and nothing is said of them but that, so they are sorted by language. A voice
 // Codex offers that is not listed here, one added later, is shown by its name alone.
+import { t, tx } from '@openkumi/shared/i18n'
 
 /** The voices Codex offers, and the one a bot has when none was chosen for it. */
 export interface Voices {
@@ -17,7 +18,9 @@ export interface Voices {
 /** The kinds the voices are sorted into, in the order they are shown. */
 export type Shelf = 'female' | 'male' | 'language' | 'other'
 export const SHELVES: readonly Shelf[] = ['female', 'male', 'language', 'other']
-export const SHELF_TITLE: Record<Shelf, string> = { female: 'Female', male: 'Male', language: 'Languages', other: 'Other' }
+export const SHELF_TITLE: Record<Shelf, string> = { female: tx('kind of voices', 'Female'), male: tx('kind of voices', 'Male'), language: t('Languages'), other: tx('kind of voices', 'Other') }
+/** The same of one voice, beside its name. */
+const KIND: Record<'female' | 'male', string> = { female: tx('kind of a voice', 'Female'), male: tx('kind of a voice', 'Male') }
 
 interface Known {
   shelf: Exclude<Shelf, 'other'>
@@ -28,30 +31,30 @@ interface Known {
 }
 
 const KNOWN: Record<string, Known> = {
-  juniper: { shelf: 'female', about: 'Open and upbeat' },
-  maple: { shelf: 'female', about: 'Cheerful and candid' },
-  sol: { shelf: 'female', about: 'Savvy and relaxed' },
-  vale: { shelf: 'female', about: 'Bright and inquisitive' },
+  juniper: { shelf: 'female', about: t('Open and upbeat') },
+  maple: { shelf: 'female', about: t('Cheerful and candid') },
+  sol: { shelf: 'female', about: t('Savvy and relaxed') },
+  vale: { shelf: 'female', about: t('Bright and inquisitive') },
   marin: { shelf: 'female' },
-  arbor: { shelf: 'male', about: 'Easygoing and versatile' },
-  breeze: { shelf: 'male', about: 'Animated and earnest' },
-  cove: { shelf: 'male', about: 'Composed and direct' },
-  ember: { shelf: 'male', about: 'Confident and optimistic' },
-  spruce: { shelf: 'male', about: 'Calm and affirming' },
-  bubbie: { shelf: 'language', language: 'English' },
-  aube: { shelf: 'language', language: 'French' },
-  rivage: { shelf: 'language', language: 'French' },
-  miko: { shelf: 'language', language: 'German' },
-  sonna: { shelf: 'language', language: 'German' },
-  leher: { shelf: 'language', language: 'Hindi' },
-  neer: { shelf: 'language', language: 'Hindi' },
-  himari: { shelf: 'language', language: 'Japanese' },
-  rindo: { shelf: 'language', language: 'Japanese' },
-  haetsal: { shelf: 'language', language: 'Korean' },
-  hanul: { shelf: 'language', language: 'Korean' },
-  rio: { shelf: 'language', language: 'Portuguese (Brazil)' },
-  viola: { shelf: 'language', language: 'Portuguese (Brazil)' },
-  tinta: { shelf: 'language', language: 'Spanish (Mexico)' },
+  arbor: { shelf: 'male', about: t('Easygoing and versatile') },
+  breeze: { shelf: 'male', about: t('Animated and earnest') },
+  cove: { shelf: 'male', about: t('Composed and direct') },
+  ember: { shelf: 'male', about: t('Confident and optimistic') },
+  spruce: { shelf: 'male', about: t('Calm and affirming') },
+  bubbie: { shelf: 'language', language: t('English') },
+  aube: { shelf: 'language', language: t('French') },
+  rivage: { shelf: 'language', language: t('French') },
+  miko: { shelf: 'language', language: t('German') },
+  sonna: { shelf: 'language', language: t('German') },
+  leher: { shelf: 'language', language: t('Hindi') },
+  neer: { shelf: 'language', language: t('Hindi') },
+  himari: { shelf: 'language', language: t('Japanese') },
+  rindo: { shelf: 'language', language: t('Japanese') },
+  haetsal: { shelf: 'language', language: t('Korean') },
+  hanul: { shelf: 'language', language: t('Korean') },
+  rio: { shelf: 'language', language: t('Portuguese (Brazil)') },
+  viola: { shelf: 'language', language: t('Portuguese (Brazil)') },
+  tinta: { shelf: 'language', language: t('Spanish (Mexico)') },
 }
 
 /** A voice's name as people read it: "Maple". */
@@ -112,7 +115,7 @@ export function shelvesOf(known: Voices, current: string): VoiceShelf[] {
 
 /** What a voice is like, in a few words beside its name: "Male · Composed and direct", "French", "Female". Empty for one nothing is known of. */
 export function aboutVoice(choice: VoiceChoice): string {
-  if (choice.shelf === 'female' || choice.shelf === 'male') return [SHELF_TITLE[choice.shelf], choice.about].filter(Boolean).join(' · ')
+  if (choice.shelf === 'female' || choice.shelf === 'male') return [KIND[choice.shelf], choice.about].filter(Boolean).join(' · ')
   return choice.language
 }
 

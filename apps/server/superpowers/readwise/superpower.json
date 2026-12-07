@@ -8,6 +8,16 @@
     "Save articles to Reader, and add highlights, notes and tags",
     "Change or delete a highlight, or change many documents at once, only after you approve it"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Busca en tus subrayados y tu biblioteca de Reader, y guarda lo que lees.",
+      "can": [
+        "Buscar en tus subrayados, notas y documentos guardados",
+        "Guardar artículos en Reader, y añadir subrayados, notas y etiquetas",
+        "Cambiar o eliminar un subrayado, o cambiar muchos documentos a la vez, solo si lo apruebas"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://mcp2.readwise.io/mcp"
   },

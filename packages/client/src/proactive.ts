@@ -3,39 +3,40 @@
 // how its updates were taken). The words are the same in every app.
 import { useEffect, useState } from 'react'
 import type { Bot, Item, ProactiveLook, ProactiveMark, ProactivePace, ProactiveState, ProactiveThing, ProactiveVerdict } from '@openkumi/shared'
-import { moment } from './automations'
+import { locale, t } from '@openkumi/shared/i18n'
+import { moment, momentFromToday } from './automations'
 import { api, useStore } from './store'
 
 const path = (botId: string, rest = '') => `/api/bots/${encodeURIComponent(botId)}/proactive${rest}`
 
 /** What a bot's proactive updates are called, wherever they are named. */
-export const PROACTIVE = 'Proactive updates'
+export const PROACTIVE = t('Proactive updates')
 /** What stands over one, in the conversation. */
-export const PROACTIVE_UPDATE = 'Proactive update'
+export const PROACTIVE_UPDATE = t('Proactive update')
 
 /** What they are, said under the switch. */
 export const aboutProactive = (botName: string) =>
-  `${botName} looks over your conversation and its notes on its own, and writes to you when something is worth your attention: a deadline coming up, something left unfinished, news on something you asked about.`
+  t('{bot} looks over your conversation and its notes on its own, and writes to you when something is worth your attention: a deadline coming up, something left unfinished, news on something you asked about.', { bot: botName })
 
 /** That a look changes nothing, said at the foot of their box. */
-export const ONLY_READS = 'It only reads; it changes nothing.'
+export const ONLY_READS = t('It only reads; it changes nothing.')
 
 /** What they are in a line, for the foot of their box on a phone. */
-export const proactiveInShort = (botName: string) => `${botName} writes when something needs you. ${ONLY_READS}`
+export const proactiveInShort = (botName: string) => t('{bot} writes when something needs you. It only reads; it changes nothing.', { bot: botName })
 
 /** What Automatic does, said under How often. */
-export const ABOUT_PACE = 'Automatic starts at twice a day and adjusts once a week to how you take the updates.'
+export const ABOUT_PACE = t('Automatic starts at twice a day and adjusts once a week to how you take the updates.')
 
 /** What Automatic does, in full: said with the last weekly review. */
 export const ABOUT_AUTOMATIC = (botName: string) =>
-  `Automatic starts at twice a day. Once a week ${botName} looks at which updates you picked up and which you passed over, then looks a little more often, a little less often, or as often as before.`
+  t('Automatic starts at twice a day. Once a week {bot} looks at which updates you picked up and which you passed over, then looks a little more often, a little less often, or as often as before.', { bot: botName })
 
 /** What the list of what a bot keeps an eye on is, said at its foot. */
-export const aboutThings = (botName: string) => `What ${botName} has noted to come back to. It raises each one when it is due.`
+export const aboutThings = (botName: string) => t('What {bot} has noted to come back to. It raises each one when it is due.', { bot: botName })
 
 /** The names of the two pages behind a bot's Proactive updates. */
-export const THINGS = 'Keeping an eye on'
-export const LOOKS = 'Recent looks'
+export const THINGS = t('Keeping an eye on')
+export const LOOKS = t('Recent looks')
 
 /** Whether a server knows of proactive updates: one from before them says nothing of them on a bot. */
 export const hasProactive = (bot: Pick<Bot, 'proactive'> | undefined): bot is { proactive: NonNullable<Bot['proactive']> } => !!bot?.proactive
@@ -75,30 +76,39 @@ export const stopFollowing = (botId: string, thingId: string) => api('DELETE', p
 // ---- how often
 
 /** So many looks a day, in words: "2 looks a day", "a look every other day". */
-export const looksADay = (pace: number) => (pace === 0.5 ? 'a look every other day' : pace === 1 ? '1 look a day' : `${pace} looks a day`)
+export const looksADay = (pace: number) => (pace === 0.5 ? t('a look every other day') : t('{pace, plural, one {# look a day} other {# looks a day}}', { pace }))
 
-const PACE_WORDS: Record<string, string> = { '0.5': 'Every other day', '1': 'Once a day', '2': 'Twice a day', '3': '3 times a day', '4': '4 times a day' }
+const PACE_WORDS: Record<string, string> = { '0.5': t('Every other day'), '1': t('Once a day'), '2': t('Twice a day'), '3': t('3 times a day'), '4': t('4 times a day') }
 
 /** The choices under How often. Automatic says where it stands: "Automatic · twice a day". */
 export function paceOptions(current: number | undefined): [ProactivePace, string][] {
-  const stands = current === undefined ? '' : ` · ${PACE_WORDS[String(current)]?.toLowerCase() ?? looksADay(current)}`
-  return [['auto', `Automatic${stands}`], [0.5, PACE_WORDS['0.5']], [1, PACE_WORDS['1']], [2, PACE_WORDS['2']], [3, PACE_WORDS['3']], [4, PACE_WORDS['4']]]
+  const automatic = current === undefined ? t('Automatic') : t('Automatic · {pace}', { pace: PACE_WORDS[String(current)]?.toLowerCase() ?? looksADay(current) })
+  return [['auto', automatic], [0.5, PACE_WORDS['0.5']], [1, PACE_WORDS['1']], [2, PACE_WORDS['2']], [3, PACE_WORDS['3']], [4, PACE_WORDS['4']]]
 }
 
 // ---- when
 
-const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+/** A day of the week by its name: "Tuesday". */
+const weekday = (d: Date) => d.toLocaleDateString(locale('en-GB'), { weekday: 'long' })
+/** A day by its date: "26 Nov", "5 Jan 2027" in another year. */
+const dateOf = (d: Date, now: number) => `${d.getDate()} ${d.toLocaleString(locale('en-GB'), { month: 'short' })}${d.getFullYear() === new Date(now).getFullYear() ? '' : ` ${d.getFullYear()}`}`
 const daysBetween = (time: number, now: number) => Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(time).setHours(0, 0, 0, 0)) / 86_400_000)
 
 /** A day gone by, as a few words after "from": "earlier today", "yesterday", "Tuesday", "26 Nov". */
 export function dayAgo(time: number, now = Date.now()): string {
   const days = daysBetween(time, now)
-  if (days <= 0) return 'earlier today'
-  if (days === 1) return 'yesterday'
+  if (days <= 0) return t('earlier today')
+  if (days === 1) return t('yesterday')
   const d = new Date(time)
-  if (days < 7) return DAYS[d.getDay()]
-  const year = d.getFullYear() === new Date(now).getFullYear() ? '' : ` ${d.getFullYear()}`
-  return `${d.getDate()} ${d.toLocaleString('en-GB', { month: 'short' })}${year}`
+  return days < 7 ? weekday(d) : dateOf(d, now)
+}
+
+/** Where something comes from, by the day: "from earlier today", "from yesterday", "from Tuesday", "from 26 Nov". */
+function fromDay(time: number, now: number): string {
+  const days = daysBetween(time, now)
+  if (days <= 0) return t('from earlier today')
+  if (days === 1) return t('from yesterday')
+  return t('from {day}', { day: dayAgo(time, now) })
 }
 
 /**
@@ -110,7 +120,7 @@ export function goesBackTo(mark: ProactiveMark, at: (itemId: number) => number |
   const [itemId] = mark.because
   if (itemId === undefined) return null
   const written = at(itemId)
-  return { text: written === undefined ? 'from earlier' : `from ${dayAgo(written, now)}`, itemId }
+  return { text: written === undefined ? t('from earlier') : fromDay(written, now), itemId }
 }
 
 /** When each message of what an app holds of a conversation was written, by its id. */
@@ -124,41 +134,43 @@ export const writtenAt = (items: Item[] | undefined) => {
 const cut = (text: string, most = 70) => (text.length > most ? `${text.slice(0, most - 1).trimEnd()}…` : text)
 const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
-const VERDICTS: Record<ProactiveVerdict, string> = { taken_up: 'You took it up', passed_over: 'You passed over it', pushed_back: 'You did not want it', unread: 'You had not read it' }
+const VERDICTS: Record<ProactiveVerdict, string> = { taken_up: t('You took it up'), passed_over: t('You passed over it'), pushed_back: t('You did not want it'), unread: t('You had not read it') }
 /** How an update was taken, as a weekly review read it. */
 export const verdictWords = (verdict: ProactiveVerdict) => VERDICTS[verdict]
 
 /** One look in a line, and what there is to add under it. */
 export function lookWords(look: ProactiveLook): { line: string; sub: string; quiet: boolean } {
-  const searched = look.searches ? `Looked up ${look.searches === 1 ? '1 thing' : `${look.searches} things`}` : ''
+  const searched = look.searches ? t('{count, plural, one {Looked up # thing} other {Looked up # things}}', { count: look.searches }) : ''
   const sub = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(' · ')
-  if (look.outcome === 'said') return { line: `Wrote: “${cut(look.text ?? '')}”`, sub: sub(searched, look.verdict && VERDICTS[look.verdict]), quiet: false }
-  if (look.outcome === 'dropped') return { line: `Not passed on: “${cut(look.text ?? '', 50)}”`, sub: sub(look.why, searched), quiet: false }
-  if (look.outcome === 'failed') return { line: 'Could not look', sub: sub(look.why), quiet: false }
-  return { line: 'Nothing to say', sub: sub(searched), quiet: true }
+  if (look.outcome === 'said') return { line: t('Wrote: “{text}”', { text: cut(look.text ?? '') }), sub: sub(searched, look.verdict && VERDICTS[look.verdict]), quiet: false }
+  if (look.outcome === 'dropped') return { line: t('Not passed on: “{text}”', { text: cut(look.text ?? '', 50) }), sub: sub(look.why, searched), quiet: false }
+  if (look.outcome === 'failed') return { line: t('Could not look'), sub: sub(look.why), quiet: false }
+  return { line: t('Nothing to say'), sub: sub(searched), quiet: true }
 }
 
 /** How a look went, in a few words after its time: "nothing to say", "wrote to you". */
-const outcomeWords = (look: ProactiveLook) => (look.outcome === 'said' ? 'wrote to you' : look.outcome === 'dropped' ? 'what it found was not passed on' : look.outcome === 'failed' ? 'could not look' : 'nothing to say')
+const outcomeWords = (look: ProactiveLook) => (look.outcome === 'said' ? t('wrote to you') : look.outcome === 'dropped' ? t('what it found was not passed on') : look.outcome === 'failed' ? t('could not look') : t('nothing to say'))
 
 /** How things stand, under the switch: "Last looked today 09:12 · nothing to say · next look about 17:00". */
 export function standing(state: ProactiveState, botName: string, now = Date.now()): string {
   if (!state.on) return ''
   if (state.trouble) return state.trouble
-  const last = state.lastLook ? `Last looked ${moment(state.lastLook.at, now)} · ${outcomeWords(state.lastLook)}` : `${botName} has not looked yet`
+  const last = state.lastLook ? t('Last looked {when} · {outcome}', { when: moment(state.lastLook.at, now), outcome: outcomeWords(state.lastLook) }) : t('{bot} has not looked yet', { bot: botName })
   // Later today is said by its time alone: "next look about 17:00".
-  const next = state.nextLookAt ? ` · next look ${state.nextLookAt <= now ? 'in a moment' : `about ${moment(state.nextLookAt, now).replace(/^today /, '')}`}` : ''
-  return `${last}${next}`
+  const next = !state.nextLookAt ? '' : state.nextLookAt <= now ? t('next look in a moment') : t('next look about {when}', { when: momentFromToday(state.nextLookAt, now) })
+  return next ? `${last} · ${next}` : last
 }
 
 /** What the last weekly review came to, under How often: "Last week: 9 updates, you took up 6 · staying at 2 looks a day". */
 export function reviewed(state: ProactiveState, now = Date.now()): string {
   const { review } = state
-  if (!review) return state.on && state.nextReviewAt ? `The first weekly review is ${moment(state.nextReviewAt, now)}.` : ''
-  const count = review.total === 0 ? 'no updates' : `${review.total} ${review.total === 1 ? 'update' : 'updates'}, you took up ${review.taken}`
-  const pace = review.after > review.before ? `up to ${looksADay(review.after)}` : review.after < review.before ? `down to ${looksADay(review.after)}` : `staying at ${looksADay(review.after)}`
+  if (!review) return state.on && state.nextReviewAt ? t('The first weekly review is {when}.', { when: moment(state.nextReviewAt, now) }) : ''
+  const count = t('{total, plural, =0 {no updates} one {# update, you took up {taken}} other {# updates, you took up {taken}}}', { total: review.total, taken: review.taken })
+  const looks = looksADay(review.after)
+  const pace = review.after > review.before ? t('up to {pace}', { pace: looks }) : review.after < review.before ? t('down to {pace}', { pace: looks }) : t('staying at {pace}', { pace: looks })
   // A pace the owner set does not follow the review, so nothing is said of it.
-  return `Last review, ${moment(review.at, now)}: ${count}${state.pace === 'auto' ? ` · ${pace}` : ''}`
+  const when = moment(review.at, now)
+  return state.pace === 'auto' ? t('Last review, {when}: {count} · {pace}', { when, count, pace }) : t('Last review, {when}: {count}', { when, count })
 }
 
 /** When a thing is due, as its bot noted it ("2026-12-05", "2026-12-05T18:30"): the moment (noon when no time is given), and the time if one is. */
@@ -169,20 +181,20 @@ function dueOf(due: string): { at: number; time: string } | null {
   return { at, time: m[4] ? `${m[4]}:${m[5]}` : '' }
 }
 
-/** A date a thing is due, as its bot noted it, in a few words. */
-function dueWords(due: string, now: number): string {
+/** A date a thing is due, as its bot noted it, in a few words; `soon` for today, tomorrow, or a date gone by. */
+function dueWords(due: string, now: number): { text: string; soon: boolean } {
   const parsed = dueOf(due)
-  if (!parsed) return ''
-  const { at } = parsed
+  if (!parsed) return { text: '', soon: false }
+  const { at, time } = parsed
   const days = -daysBetween(at, now)
-  const time = parsed.time ? ` ${parsed.time}` : ''
-  if (days === 0) return `Due today${time}`
-  if (days === 1) return `Due tomorrow${time}`
-  if (days === -1) return `Was due yesterday${time}`
+  const soon = days <= 1
+  if (days === 0) return { text: time ? t('Due today {time}', { time }) : t('Due today'), soon }
+  if (days === 1) return { text: time ? t('Due tomorrow {time}', { time }) : t('Due tomorrow'), soon }
+  if (days === -1) return { text: time ? t('Was due yesterday {time}', { time }) : t('Was due yesterday'), soon }
   const d = new Date(at)
-  const year = d.getFullYear() === new Date(now).getFullYear() ? '' : ` ${d.getFullYear()}`
-  const day = days > 1 && days < 7 ? DAYS[d.getDay()] : `${d.getDate()} ${d.toLocaleString('en-GB', { month: 'short' })}${year}`
-  return `${days < 0 ? 'Was due' : 'Due'} ${day}${time}`
+  const day = days > 1 && days < 7 ? weekday(d) : dateOf(d, now)
+  if (days < 0) return { text: time ? t('Was due {day} {time}', { day, time }) : t('Was due {day}', { day }), soon }
+  return { text: time ? t('Due {day} {time}', { day, time }) : t('Due {day}', { day }), soon }
 }
 
 // ---- the pages behind the rows
@@ -201,27 +213,26 @@ export function thingGroups(things: ProactiveThing[], now = Date.now()): { title
   const soon = sorted.filter((thing) => nextOf(thing) <= now + WEEK)
   const later = sorted.filter((thing) => nextOf(thing) > now + WEEK)
   return [
-    ...(soon.length ? [{ title: 'Coming up', things: soon }] : []),
-    ...(later.length ? [{ title: 'Later', things: later }] : []),
+    ...(soon.length ? [{ title: t('Coming up'), things: soon }] : []),
+    ...(later.length ? [{ title: t('Later'), things: later }] : []),
   ]
 }
 
 /** Something a bot keeps an eye on, in a line under its title: when it is due (or looked at again), and where it comes from. `soon` is for a date that is close. */
 export function thingLine(thing: ProactiveThing, now = Date.now()): { when: string; soon: boolean; from: string } {
   const due = dueWords(thing.due, now)
-  const when = due || (thing.lookAt ? `Looks again ${moment(thing.lookAt, now)}` : '')
-  const from = thing.since ? `from ${dayAgo(thing.since, now)}` : thing.because.length ? 'from earlier' : 'from its notes'
-  return { when, soon: /^Due (today|tomorrow)|^Was due/.test(due), from }
+  const when = due.text || (thing.lookAt ? t('Looks again {when}', { when: moment(thing.lookAt, now) }) : '')
+  const from = thing.since ? fromDay(thing.since, now) : thing.because.length ? t('from earlier') : t('from its notes')
+  return { when, soon: due.soon, from }
 }
 
 /** Something a bot keeps an eye on, in full, for its own page: when it is due, when the bot looks again, and where it was noted. */
 export function thingFacts(thing: ProactiveThing, now = Date.now()): { due: string; soon: boolean; again: string; noted: string } {
   const parsed = dueOf(thing.due)
   const d = parsed && new Date(parsed.at)
-  const year = d && d.getFullYear() !== new Date(now).getFullYear() ? ` ${d.getFullYear()}` : ''
-  const due = d ? `${DAYS[d.getDay()]} ${d.getDate()} ${d.toLocaleString('en-GB', { month: 'short' })}${year}${parsed.time ? `, ${parsed.time}` : ''}` : ''
+  const due = d ? upper(`${weekday(d)} ${dateOf(d, now)}${parsed.time ? `, ${parsed.time}` : ''}`) : ''
   // When, for something from the conversation ("Go to the message" shows where); its notes, for the rest.
-  const noted = thing.since ? upper(dayAgo(thing.since, now)) : thing.because.length ? 'In your conversation' : 'In its notes'
+  const noted = thing.since ? upper(dayAgo(thing.since, now)) : thing.because.length ? t('In your conversation') : t('In its notes')
   return { due, soon: thingLine(thing, now).soon, again: thing.lookAt ? upper(moment(thing.lookAt, now)) : '', noted }
 }
 
@@ -231,8 +242,7 @@ export function looksByDay(looks: ProactiveLook[], now = Date.now()): { day: str
   for (const look of looks) {
     const days = daysBetween(look.at, now)
     const d = new Date(look.at)
-    const year = d.getFullYear() === new Date(now).getFullYear() ? '' : ` ${d.getFullYear()}`
-    const day = days <= 0 ? 'Today' : days === 1 ? 'Yesterday' : days < 7 ? DAYS[d.getDay()] : `${d.getDate()} ${d.toLocaleString('en-GB', { month: 'short' })}${year}`
+    const day = days <= 0 ? t('Today') : days === 1 ? t('Yesterday') : days < 7 ? upper(weekday(d)) : dateOf(d, now)
     if (groups.at(-1)?.day === day) groups.at(-1)!.looks.push(look)
     else groups.push({ day, looks: [look] })
   }
@@ -244,7 +254,8 @@ export function reviewHeading(state: ProactiveState, now = Date.now()): { title:
   const { review } = state
   if (!review) return null
   // A pace the owner set does not follow the review.
-  const title = state.pace !== 'auto' ? 'Kept at the pace you set' : review.after > review.before ? `Up to ${looksADay(review.after)}` : review.after < review.before ? `Down to ${looksADay(review.after)}` : `Staying at ${looksADay(review.after)}`
-  const taken = review.total === 0 ? 'no updates that week' : `you took up ${review.taken} of ${review.total} ${review.total === 1 ? 'update' : 'updates'}`
+  const pace = looksADay(review.after)
+  const title = state.pace !== 'auto' ? t('Kept at the pace you set') : review.after > review.before ? t('Up to {pace}', { pace }) : review.after < review.before ? t('Down to {pace}', { pace }) : t('Staying at {pace}', { pace })
+  const taken = t('{total, plural, =0 {no updates that week} one {you took up {taken} of # update} other {you took up {taken} of # updates}}', { total: review.total, taken: review.taken })
   return { title, sub: `${upper(moment(review.at, now))} · ${taken}` }
 }

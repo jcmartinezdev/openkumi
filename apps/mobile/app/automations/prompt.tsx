@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { handedOver } from '../../src/handoff'
 import { ScreenTitle } from '../../src/ScreenTitle'
 import { useTheme } from '../../src/theme'
+import { t } from '@openkumi/client/i18n'
 
 export default function Prompt() {
   const theme = useTheme()
@@ -17,7 +18,7 @@ export default function Prompt() {
   const [text, setText] = useState(() => form?.text() ?? '')
   return (
     <>
-      <ScreenTitle title="Prompt" subtitle={title || 'New automation'} />
+      <ScreenTitle title={t('Prompt')} subtitle={title || t('New automation')} />
       <ScrollView
         style={{ flex: 1, backgroundColor: theme.group }}
         contentContainerStyle={[styles.page, { paddingBottom: Math.max(insets.bottom, 16) + 24 }]}
@@ -27,15 +28,15 @@ export default function Prompt() {
       >
         {/* Above the text, where the keyboard cannot cover it. */}
         <Text style={[styles.hint, { color: theme.faint }]}>
-          What {bot || 'the bot'} does each time. A run sees nothing of the conversation, so say everything it needs, and what to tell you.
+          {t('What {bot} does each time. A run sees nothing of the conversation, so say everything it needs, and what to tell you.', { bot: bot || t('the bot') })}
         </Text>
         <View style={[styles.card, { backgroundColor: theme.groupCard }]}>
           <TextInput
-            accessibilityLabel="Prompt"
+            accessibilityLabel={t('Prompt')}
             style={[styles.field, { color: theme.text }]}
             value={text}
             onChangeText={(next) => (setText(next), form?.change(next))}
-            placeholder="Read the main headlines on a few news sites and give me the five that matter most, with a line on each."
+            placeholder={t('Read the main headlines on a few news sites and give me the five that matter most, with a line on each.')}
             placeholderTextColor={theme.faint}
             editable={!!form}
             multiline

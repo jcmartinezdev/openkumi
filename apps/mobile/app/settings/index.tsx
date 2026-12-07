@@ -6,6 +6,7 @@ import { useRouter } from 'expo-router'
 import type { Bot } from '@openkumi/shared'
 import { saveSettings, useStore } from '@openkumi/client/store'
 import { setDisplayName, useHasChannels, useMe, usePeople } from '@openkumi/client/channels'
+import { t, tx } from '@openkumi/client/i18n'
 import { Glyph } from '../../src/icons'
 import { useBotModel } from '../../src/ModelChip'
 import { THEME_LABEL, usePrefs } from '../../src/prefs'
@@ -27,14 +28,14 @@ export default function Settings() {
   const botMessages = useStore((s) => s.settings.botMessages)
   const telemetry = useStore((s) => s.settings.telemetry)
   const connected = providers.filter((p) => p.connected && p.enabled !== false).length
-  const name = server?.name ?? 'the server'
+  const name = server?.name ?? t('the server')
   const people = usePeople()
   const me = useMe()
   const hasChannels = useHasChannels()
   const display = people.find((p) => p.name === me)?.display ?? ''
 
   return (
-    <SettingsPage title="Settings">
+    <SettingsPage title={t('Settings')}>
       <Section inset={68}>
         <Row
           leading={
@@ -51,36 +52,36 @@ export default function Settings() {
       </Section>
 
       {/* You on this phone: how it looks, and the name the others on the computer see you by in channels. */}
-      <Section title="This phone" inset={ICON_INSET} footer={loaded && hasChannels && !!me ? `Your name is how the others on this computer see you in channels. Empty goes back to “${me}”.` : undefined}>
-        <Row icon="sun" label="Appearance" value={THEME_LABEL[prefs.theme]} opens onPress={() => router.push('/settings/appearance')} />
+      <Section title={t('This phone')} inset={ICON_INSET} footer={loaded && hasChannels && !!me ? t('Your name is how the others on this computer see you in channels. Empty goes back to “{me}”.', { me }) : undefined}>
+        <Row icon="sun" label={t('Appearance')} value={THEME_LABEL[prefs.theme]} opens onPress={() => router.push('/settings/appearance')} />
         {loaded && hasChannels && !!me && (
-          <Field label="Your name" lineInset={16} value={display} placeholder={me} maxLength={40} autoCapitalize="words" onCommit={(given) => void setDisplayName(given).catch((e) => Alert.alert('Not saved', (e as Error).message))} />
+          <Field label={t('Your name')} lineInset={16} value={display} placeholder={me} maxLength={40} autoCapitalize="words" onCommit={(given) => void setDisplayName(given).catch((e) => Alert.alert(t('Not saved'), (e as Error).message))} />
         )}
       </Section>
 
       {loaded && (
         <Section
-          title="Bots"
+          title={t('Bots')}
           inset={60}
-          footer={bots.length ? 'A bot can write into another bot’s conversation, to pass it work or ask it for something. You see the message in both.' : 'There are no bots on this server yet. Create one in the app on your computer, or ask a bot to make one.'}
+          footer={bots.length ? t('A bot can write into another bot’s conversation, to pass it work or ask it for something. You see the message in both.') : t('There are no bots on this server yet. Create one in the app on your computer, or ask a bot to make one.')}
         >
           {bots.map((bot, i) => <BotRow key={bot.id} bot={bot} main={i === 0 && bots.length > 1} />)}
-          {bots.length > 0 && <SwitchRow label="Bots can message each other" lineInset={16} value={botMessages} onChange={(on) => void saveSettings({ botMessages: on }).catch((e) => Alert.alert('Not saved', (e as Error).message))} />}
+          {bots.length > 0 && <SwitchRow label={t('Bots can message each other')} lineInset={16} value={botMessages} onChange={(on) => void saveSettings({ botMessages: on }).catch((e) => Alert.alert(t('Not saved'), (e as Error).message))} />}
         </Section>
       )}
 
       {loaded && (
-        <Section title={`On ${name}`} inset={ICON_INSET} footer="Kept on the computer that runs your bots, and the same on every device.">
-          <Row icon="cpu" label="Providers" value={`${connected} connected`} opens onPress={() => router.push('/settings/providers')} />
-          <Row icon="sliders" label="New bots" opens onPress={() => router.push('/settings/new-bots')} />
-          <Row icon="clock" label="Automations" value={automations.length ? String(automations.length) : 'None'} opens onPress={() => router.push('/automations')} />
-          <Row icon="chart" label="Usage" opens onPress={() => router.push('/settings/usage')} />
-          <Row icon="eye" label="Privacy" value={telemetry === true ? 'Sends usage' : telemetry === false ? 'Sends nothing' : undefined} opens onPress={() => router.push('/settings/privacy')} />
+        <Section title={t('On {name}', { name })} inset={ICON_INSET} footer={t('Kept on the computer that runs your bots, and the same on every device.')}>
+          <Row icon="cpu" label={t('Providers')} value={t('{count} connected', { count: connected })} opens onPress={() => router.push('/settings/providers')} />
+          <Row icon="sliders" label={t('New bots')} opens onPress={() => router.push('/settings/new-bots')} />
+          <Row icon="clock" label={t('Automations')} value={automations.length ? String(automations.length) : tx('no automations', 'None')} opens onPress={() => router.push('/automations')} />
+          <Row icon="chart" label={t('Usage')} opens onPress={() => router.push('/settings/usage')} />
+          <Row icon="eye" label={t('Privacy')} value={telemetry === true ? t('Sends usage') : telemetry === false ? t('Sends nothing') : undefined} opens onPress={() => router.push('/settings/privacy')} />
         </Section>
       )}
 
       <Section inset={ICON_INSET}>
-        <Row icon="info" label="About" value={version ? `OpenKumi ${version}` : undefined} opens onPress={() => router.push('/settings/about')} />
+        <Row icon="info" label={t('About')} value={version ? `OpenKumi ${version}` : undefined} opens onPress={() => router.push('/settings/about')} />
       </Section>
     </SettingsPage>
   )
@@ -93,7 +94,7 @@ function BotRow({ bot, main }: { bot: Bot; main: boolean }) {
     <Row
       leading={<Avatar bot={bot} />}
       label={bot.name}
-      detail={[main && 'Main assistant', name, effort].filter(Boolean).join(' · ')}
+      detail={[main && t('Main assistant'), name, effort].filter(Boolean).join(' · ')}
       opens
       onPress={() => router.push({ pathname: '/settings/bot/[botId]', params: { botId: bot.id } })}
     />

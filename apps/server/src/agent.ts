@@ -21,7 +21,7 @@ import { botReacts } from './reactions.ts'
 import { getProvider, learnModels, modelName } from './providers/index.ts'
 import type { ModelEvent, Steering } from './providers/types.ts'
 import { index as secretIndex } from './secrets.ts'
-import { settings } from './settings.ts'
+import { settings, theirLanguage } from './settings.ts'
 import { superpowerIndex, superpowerNames } from './superpowers.ts'
 import { failed, modelSent, track, whereOf } from './telemetry.ts'
 import { count as countUsage } from './usage.ts'
@@ -162,6 +162,7 @@ function instructions(bot: Bot, thread: Thread, problems: Record<string, string>
     by_other: !!by && by !== 'user' && by !== bot.id,
     automation_author: by ? (getBot(by)?.name ?? 'another bot') : '',
     automation_gone: !by,
+    language: theirLanguage(),
   })
 }
 

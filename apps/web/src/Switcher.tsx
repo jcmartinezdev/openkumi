@@ -4,6 +4,7 @@
 // computer this app was paired with is one person's bots on that computer.
 import { useEffect, useRef, useState } from 'react'
 import { shownName, typedName } from '@openkumi/shared/people'
+import { t } from '@openkumi/client/i18n'
 import { desktop, reason, useDesktop } from './desktop'
 import { Icon } from './Icon'
 import { Dialog } from './Modals'
@@ -26,10 +27,10 @@ export function useShowing(): { name: string; where: string } {
   // Said by the server itself; until it has, a computer elsewhere goes by what it said before, or the name it has here.
   const person = useStore((s) => s.about.person)
   const computer = useStore((s) => s.about.computer)
-  if (app.current === 'local') return { name: shownName(app.local.person ?? person ?? '') || 'This computer', where: 'This computer' }
+  if (app.current === 'local') return { name: shownName(app.local.person ?? person ?? '') || t('This computer'), where: t('This computer') }
   const environment = app.environments.find((e) => e.id === app.current)
   const whose = person ?? environment?.person
-  const label = environment?.name ?? 'Another computer'
+  const label = environment?.name ?? t('Another computer')
   return { name: whose ? shownName(whose) : label, where: whose ? placeOf(label, whose, computer) : label }
 }
 
@@ -93,7 +94,7 @@ export function Switcher({ picked }: { picked?: () => void }) {
   return (
     // Escape closes the list first; only a second one reaches whatever the switcher is in.
     <div className="switcher" ref={box} onKeyDown={(e) => e.key === 'Escape' && open && (e.stopPropagation(), setOpen(false))}>
-      <button className="switcher-current" aria-haspopup="menu" aria-expanded={open} title={`${showing.name} · ${showing.where}`} aria-label={`Showing the bots of ${showing.name}, ${showing.where}. Switch`} onClick={() => setOpen(!open)}>
+      <button className="switcher-current" aria-haspopup="menu" aria-expanded={open} title={`${showing.name} · ${showing.where}`} aria-label={t('Showing the bots of {name}, {where}. Switch', { name: showing.name, where: showing.where })} onClick={() => setOpen(!open)}>
         <Avatar name={showing.name} />
         <span className="switcher-text">
           <strong>{showing.name}</strong>
@@ -102,23 +103,23 @@ export function Switcher({ picked }: { picked?: () => void }) {
         <Icon name="chevron" size={12} />
       </button>
       {open && (
-        <div className="switcher-menu" role="menu" aria-label="Whose bots to show">
-          {local.enabled && <h4>On this computer</h4>}
+        <div className="switcher-menu" role="menu" aria-label={t('Whose bots to show')}>
+          {local.enabled && <h4>{t('On this computer')}</h4>}
           {people.map((name) => <Item key={name} name={shownName(name)} current={app.current === 'local' && local.person === name} onClick={() => pick('local', name)} />)}
           {/* While OpenKumi starts here, or one from before people had names runs here. */}
-          {local.enabled && !people.length && <Item name="This computer" current={app.current === 'local'} onClick={() => pick('local')} />}
+          {local.enabled && !people.length && <Item name={t('This computer')} current={app.current === 'local'} onClick={() => pick('local')} />}
           {canAdd && (
             <button role="menuitem" className="switcher-item add" onClick={go(() => setAdding(true))}>
               <span className="switcher-plus"><Icon name="plus" size={14} /></span>
-              <span className="grow">Add a person</span>
+              <span className="grow">{t('Add a person')}</span>
             </button>
           )}
           {local.enabled && <div className="switcher-sep" />}
-          {elsewhere.length > 0 && <h4>Other computers</h4>}
+          {elsewhere.length > 0 && <h4>{t('Other computers')}</h4>}
           {elsewhere.map((e) => <Item key={e.id} name={e.name} mark={e.person && shownName(e.person)} current={app.current === e.id} onClick={() => pick(e.id)} />)}
           <button role="menuitem" className="switcher-item add" onClick={go(() => openSettings('environments', 'add'))}>
             <span className="switcher-plus"><Icon name="plus" size={14} /></span>
-            <span className="grow">Connect to another computer</span>
+            <span className="grow">{t('Connect to another computer')}</span>
           </button>
         </div>
       )}
@@ -149,19 +150,19 @@ function AddPerson({ close, added }: { close: () => void; added: () => void }) {
     }
   }
   return (
-    <Dialog title="Add a person" close={close}>
+    <Dialog title={t('Add a person')} close={close}>
       <div className="form">
-        <p className="muted">They get bots of their own, kept apart from everyone else’s, and use them from their own computer or phone once it is paired. Their bots run on what this computer is signed in to.</p>
+        <p className="muted">{t('They get bots of their own, kept apart from everyone else’s, and use them from their own computer or phone once it is paired. Their bots run on what this computer is signed in to.')}</p>
         <label>
-          Their name
-          <input autoFocus spellCheck={false} autoCapitalize="off" aria-label="Name of the person to add" value={name} placeholder="such as ana" onChange={(e) => setName(typedName(e.target.value))} onKeyDown={(e) => e.key === 'Enter' && ready && !busy && void add()} />
-          <small>Small letters, digits and dashes. Their server starts at once, and the app switches to them, ready to pair their phone.</small>
+          {t('Their name')}
+          <input autoFocus spellCheck={false} autoCapitalize="off" aria-label={t('Name of the person to add')} value={name} placeholder={t('such as ana')} onChange={(e) => setName(typedName(e.target.value))} onKeyDown={(e) => e.key === 'Enter' && ready && !busy && void add()} />
+          <small>{t('Small letters, digits and dashes. Their server starts at once, and the app switches to them, ready to pair their phone.')}</small>
         </label>
         {error && <div className="notice error">{error}</div>}
         <div className="actions">
           <span className="grow" />
-          <button className="ghost" onClick={close}>Cancel</button>
-          <button className="primary" disabled={busy || !ready} onClick={() => void add()}>{busy ? 'Adding…' : 'Add'}</button>
+          <button className="ghost" onClick={close}>{t('Cancel')}</button>
+          <button className="primary" disabled={busy || !ready} onClick={() => void add()}>{busy ? t('Adding…') : t('Add')}</button>
         </div>
       </div>
     </Dialog>

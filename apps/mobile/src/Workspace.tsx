@@ -8,6 +8,7 @@ import type { FileEntry, HistoryEntry } from '@openkumi/shared'
 import { sizeOf } from '@openkumi/client/attachments'
 import { api, request, useServerFile } from '@openkumi/client/store'
 import { fileUrl, isRecorded, kindOfFile, lastChange, nameOf, since, authorOf } from '@openkumi/client/workspace'
+import { t } from '@openkumi/client/i18n'
 import { chooseFiles } from './Attachments'
 import { Glyph, type GlyphName } from './icons'
 import { type Saveable, chosen, isPhoto, saveToPhotos, share } from './Save'
@@ -50,7 +51,7 @@ export function FileRow({ botId, botName, entry, count = 0, changes, detail, cho
     </View>
   )
   if (entry.dir) {
-    const said = entry.path === 'files/inbox' ? `${count} ${count === 1 ? 'file' : 'files'} you sent` : `${count} ${count === 1 ? 'file' : 'files'}`
+    const said = entry.path === 'files/inbox' ? t('{count, plural, one {# file you sent} other {# files you sent}}', { count }) : t('{count, plural, one {# file} other {# files}}', { count })
     return (
       <Row
         icon={choosing ? undefined : entry.path === 'files/inbox' ? 'inbox' : 'folder'}
@@ -73,7 +74,7 @@ export function FileRow({ botId, botName, entry, count = 0, changes, detail, cho
       label={nameOf(entry.path)}
       detail={detail ?? said}
       opens={!choosing}
-      accessibilityHint={choosing ? (choosing.chosen ? 'Selected. Tap to deselect it.' : 'Tap to select it.') : undefined}
+      accessibilityHint={choosing ? (choosing.chosen ? t('Selected. Tap to deselect it.') : t('Tap to select it.')) : undefined}
       onPress={choosing ? choosing.toggle : () => router.push({ pathname: '/workspace/[botId]/file', params: { botId, path: entry.path } })}
       onLongPress={hold}
     />
@@ -138,13 +139,13 @@ export function ChoosingBar({ files, done }: { files: Saveable[]; done: () => vo
   const button = [styles.barButton, { backgroundColor: theme.raised, borderColor: theme.border }]
   return (
     <View style={[styles.bar, { bottom: Math.max(insets.bottom, 12) + 4 }]} pointerEvents="box-none">
-      <Pressable accessibilityRole="button" accessibilityLabel="Share" accessibilityState={{ disabled: busy || !files.length }} disabled={busy || !files.length} onPress={() => act(share(files), (shared) => shared === true)} style={[button, styles.barRound, (busy || !files.length) && styles.off]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={t('Share')} accessibilityState={{ disabled: busy || !files.length }} disabled={busy || !files.length} onPress={() => act(share(files), (shared) => shared === true)} style={[button, styles.barRound, (busy || !files.length) && styles.off]}>
         <Glyph name="share" size={20} color={theme.text} weight={1.9} />
       </Pressable>
       <Text style={[styles.barCount, { color: theme.muted }]} numberOfLines={1}>{chosen(files)}</Text>
       <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy || !photos }} disabled={busy || !photos} onPress={() => act(saveToPhotos(files), (saved) => (saved as number) > 0)} style={[button, styles.barPill, (busy || !photos) && styles.off]}>
         <Glyph name="save" size={18} color={theme.text} weight={1.9} />
-        <Text style={[styles.barText, { color: theme.text }]}>Save to Photos</Text>
+        <Text style={[styles.barText, { color: theme.text }]}>{t('Save to Photos')}</Text>
       </Pressable>
     </View>
   )
@@ -157,11 +158,11 @@ export function SearchField({ value, onChange }: { value: string; onChange: (tex
     <View style={[styles.search, { backgroundColor: theme.bubble }]}>
       <Glyph name="search" size={17} color={theme.faint} weight={2} />
       <TextInput
-        accessibilityLabel="Find a file"
+        accessibilityLabel={t('Find a file')}
         style={[styles.searchInput, { color: theme.text }]}
         value={value}
         onChangeText={onChange}
-        placeholder="Find a file"
+        placeholder={t('Find a file')}
         placeholderTextColor={theme.faint}
         autoCapitalize="none"
         autoCorrect={false}
@@ -185,20 +186,20 @@ export function Author({ change, botName }: { change: HistoryEntry; botName: str
 export function useAdd(botId: string) {
   const router = useRouter()
   const newNote = () =>
-    Alert.prompt('New note', 'A note in the bot’s memory. What is it about?', [
-      { text: 'Cancel', style: 'cancel' },
+    Alert.prompt(t('New note'), t('A note in the bot’s memory. What is it about?'), [
+      { text: t('Cancel'), style: 'cancel' },
       {
-        text: 'Create',
+        text: t('Create'),
         onPress: (name?: string) => {
           const title = (name ?? '').trim().replace(/[/\\]/g, '-')
           if (!title) return
           const path = `memory/${/\.(md|markdown|txt)$/i.test(title) ? title : `${title}.md`}`
           api<{ content: string }>('GET', fileUrl(botId, path)).then(
-            () => Alert.alert(`${nameOf(path)} is there already`, 'Give the note another name, or open that one.'),
+            () => Alert.alert(t('{name} is there already', { name: nameOf(path) }), t('Give the note another name, or open that one.')),
             () =>
               api('PUT', fileUrl(botId, path), { content: '' }).then(
                 () => router.push({ pathname: '/workspace/[botId]/file', params: { botId, path, edit: '1' } }),
-                (e) => Alert.alert('The note was not made', (e as Error).message),
+                (e) => Alert.alert(t('The note was not made'), (e as Error).message),
               ),
           )
         },
@@ -212,7 +213,7 @@ export function useAdd(botId: string) {
             const { body, name } = await file.read()
             await request('POST', `/api/bots/${encodeURIComponent(botId)}/upload?name=${encodeURIComponent(name)}`, body)
           } catch (e) {
-            Alert.alert(`${file.name} was not added`, (e as Error).message)
+            Alert.alert(t('{name} was not added', { name: file.name }), (e as Error).message)
           }
         })()
       }

@@ -12,6 +12,7 @@ import type { Bot, Superpower, SuperpowerStatus } from '@openkumi/shared'
 import { signInThread } from '@openkumi/client/browser'
 import { type Standing, shortStanding } from '@openkumi/client/superpowers'
 import { api, useStore } from '@openkumi/client/store'
+import { t } from '@openkumi/client/i18n'
 
 /** What is being done with one superpower for one bot, and what went wrong with the last try. */
 export interface Attempt {
@@ -36,7 +37,7 @@ const NONE: Attempt = {}
 /** Said so a person can act on it: a phone that cannot reach the computer says so, not "fetch failed". */
 export function plainly(e: unknown): string {
   const message = (e as Error)?.message ?? String(e)
-  return /fetch failed|network request failed|failed to fetch|load failed/i.test(message) ? 'can’t reach the computer running OpenKumi' : message
+  return /fetch failed|network request failed|failed to fetch|load failed/i.test(message) ? t('can’t reach the computer running OpenKumi') : message
 }
 
 /** What failed, then why, as one or two sentences whether the reason is a phrase or a sentence of its own. */
@@ -76,7 +77,7 @@ export async function activate(bot: Bot, power: Superpower) {
     setAttempt(bot.id, power.id, {})
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
   } catch (e) {
-    setAttempt(bot.id, power.id, { error: failed('Couldn’t activate', e) })
+    setAttempt(bot.id, power.id, { error: failed(t('Couldn’t activate'), e) })
   }
 }
 
@@ -89,7 +90,7 @@ export async function activate(bot: Bot, power: Superpower) {
  */
 export async function signIn(bot: Bot, power: Superpower, via: 'app' | 'bot', router: ReturnType<typeof useRouter>, close: () => void, address?: string) {
   const path = `/api/bots/${bot.id}/superpowers/${power.id}/login`
-  if (power.address && !address?.trim()) throw new Error(`Enter the address first, like ${power.address.example}.`)
+  if (power.address && !address?.trim()) throw new Error(t('Enter the address first, like {example}.', { example: power.address.example }))
   const started = await api<{ url?: string; windowId?: string; done?: true }>('POST', path, { via, ...(power.address && { address }) })
   setAttempt(bot.id, power.id, {})
   close()
@@ -108,7 +109,7 @@ export async function signIn(bot: Bot, power: Superpower, via: 'app' | 'bot', ro
     await api('POST', '/api/superpowers/return', { url: result.url })
     setAttempt(bot.id, power.id, {})
   } catch (e) {
-    setAttempt(bot.id, power.id, { error: failed('Sign-in didn’t finish', e) })
+    setAttempt(bot.id, power.id, { error: failed(t('Sign-in didn’t finish'), e) })
   }
 }
 
@@ -120,20 +121,20 @@ export async function signIn(bot: Bot, power: Superpower, via: 'app' | 'bot', ro
  */
 export function deactivate(bot: Bot, power: Superpower, status: SuperpowerStatus | undefined, hooked: boolean) {
   const lost = [
-    ...(status?.signedIn ? [`${bot.name}’s sign-in to ${power.name} is forgotten.`] : []),
-    ...(hooked ? ['Its webhook is removed, and the automations it starts are paused.'] : []),
+    ...(status?.signedIn ? [t('{bot}’s sign-in to {power} is forgotten.', { bot: bot.name, power: power.name })] : []),
+    ...(hooked ? [t('Its webhook is removed, and the automations it starts are paused.')] : []),
   ]
-  Alert.alert(`Deactivate ${power.name}?`, lost.length ? lost.join(' ') : `${bot.name} stops using it.`, [
-    { text: 'Cancel', style: 'cancel' },
+  Alert.alert(t('Deactivate {name}?', { name: power.name }), lost.length ? lost.join(' ') : t('{name} stops using it.', { name: bot.name }), [
+    { text: t('Cancel'), style: 'cancel' },
     {
-      text: 'Deactivate',
+      text: t('Deactivate'),
       style: 'destructive',
       onPress: () => {
         setAttempt(bot.id, power.id, { busy: 'deactivating' })
         settled.delete(key(bot.id, power.id))
         api('PUT', `/api/bots/${bot.id}/superpowers/${power.id}`, { on: false }).then(
           () => setAttempt(bot.id, power.id, {}),
-          (e) => setAttempt(bot.id, power.id, { error: `${failed('Couldn’t deactivate', e)} As far as this phone knows, ${power.name} is still on.` }),
+          (e) => setAttempt(bot.id, power.id, { error: t('{error} As far as this phone knows, {name} is still on.', { error: failed(t('Couldn’t deactivate'), e), name: power.name }) }),
         )
       },
     },

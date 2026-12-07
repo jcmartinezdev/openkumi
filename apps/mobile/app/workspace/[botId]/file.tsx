@@ -13,6 +13,7 @@ import { useBotId } from '@openkumi/client/bots'
 import { sizeOf } from '@openkumi/client/attachments'
 import { api, useChanges, useFiles, usePdfReading, useServerFile, useStore } from '@openkumi/client/store'
 import { INSTRUCTIONS, authorOf, fileUrl, folderOf, isRecorded, kindOfFile, lastChange, nameOf, since } from '@openkumi/client/workspace'
+import { locale, richText, t, tx } from '@openkumi/client/i18n'
 import { Glyph } from '../../../src/icons'
 import { FileLinks, Markdown } from '../../../src/Markdown'
 import { canSave, isPhoto, saveToPhotos, share } from '../../../src/Save'
@@ -87,9 +88,9 @@ export default function FileScreen() {
   }, [botId, path, version])
 
   usePreventRemove(dirty && !leaving, ({ repeat }) =>
-    Alert.alert('Discard your changes?', `What you changed in ${nameOf(path)} is not saved.`, [
-      { text: 'Keep editing', style: 'cancel' },
-      { text: 'Discard', style: 'destructive', onPress: () => (setLeaving(true), repeat()) },
+    Alert.alert(t('Discard your changes?'), t('What you changed in {name} is not saved.', { name: nameOf(path) }), [
+      { text: t('Keep editing'), style: 'cancel' },
+      { text: t('Discard'), style: 'destructive', onPress: () => (setLeaving(true), repeat()) },
     ]),
   )
   useEffect(() => void (leaving && !dirty && router.back()), [leaving])
@@ -106,17 +107,17 @@ export default function FileScreen() {
       setEditing(false)
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
     } catch (e) {
-      Alert.alert('Not saved', (e as Error).message)
+      Alert.alert(t('Not saved'), (e as Error).message)
     }
     setBusy(false)
   }
   const remove = () =>
-    Alert.alert(`Delete ${nameOf(path)}?`, isRecorded(path) ? 'It can be brought back from its changes.' : 'Working files are not recorded, so it cannot be brought back.', [
-      { text: 'Cancel', style: 'cancel' },
+    Alert.alert(tx('deleting a file', 'Delete {name}?', { name: nameOf(path) }), isRecorded(path) ? t('It can be brought back from its changes.') : t('Working files are not recorded, so it cannot be brought back.'), [
+      { text: t('Cancel'), style: 'cancel' },
       {
-        text: 'Delete',
+        text: t('Delete'),
         style: 'destructive',
-        onPress: () => void api('DELETE', fileUrl(bot.id, path)).then(() => (setEditing(false), setLeaving(true)), (e) => Alert.alert('Not deleted', (e as Error).message)),
+        onPress: () => void api('DELETE', fileUrl(bot.id, path)).then(() => (setEditing(false), setLeaving(true)), (e) => Alert.alert(t('Not deleted'), (e as Error).message)),
       },
     ])
   const openLinked = (linked: string) => router.push({ pathname: '/workspace/[botId]/file', params: { botId: bot.id, path: linked } })
@@ -124,16 +125,18 @@ export default function FileScreen() {
   const saveable = { path: `${fileUrl(bot.id, path)}&download=1`, name: nameOf(path) }
   const sharing = canSave && !!file && !editing
 
-  const elsewhere = canSave ? 'Share it to open it in another app or save it to Files, or open it' : 'It opens'
+  const elsewhere = canSave
+    ? t('Share it to open it in another app or save it to Files, or open it on the computer, in {name}’s workspace.', { name: bot.name })
+    : t('It opens on the computer, in {name}’s workspace.', { name: bot.name })
   const pdfSwitch = kind === 'pdf' && (
     <View style={styles.switch}>
       <Segments
-        label="Pages or text"
+        label={t('Pages or text')}
         value={showsText ? 'text' : 'pages'}
-        options={[['pages', 'Pages'], ['text', 'Text']]}
+        options={[['pages', t('Pages')], ['text', t('Text')]]}
         onChange={setPdfShows}
         off={pdf.reading?.scanned ? ['text'] : []}
-        offHint="This PDF has no words in it."
+        offHint={t('This PDF has no words in it.')}
       />
     </View>
   )
@@ -149,15 +152,22 @@ export default function FileScreen() {
         >
           <Glyph name="history" size={16} color={theme.muted} weight={1.9} />
           <Text style={[styles.metaText, { color: theme.muted }]} numberOfLines={2}>
-            {last ? <><Text style={{ color: theme.text, fontWeight: '500' }}>{authorOf(last, bot.name)}</Text> changed this {since(last.time)}</> : entry ? `Changed ${since(entry.modified)}` : ' '}
+            {last
+              ? richText('<b>{author}</b> changed this {when}', { b: (s) => <Text style={{ color: theme.text, fontWeight: '500' }}>{s}</Text>, author: authorOf(last, bot.name), when: since(last.time) })
+              : entry
+                ? t('Changed {when}', { when: since(entry.modified) })
+                : ' '}
           </Text>
-          {last && <Text style={[styles.metaAction, { color: theme.text }]}>See change</Text>}
+          {last && <Text style={[styles.metaAction, { color: theme.text }]}>{t('See change')}</Text>}
         </Pressable>
       ) : (
         <View style={[styles.meta, { backgroundColor: theme.bubble }]}>
           <Glyph name="file" size={16} color={theme.muted} weight={1.9} />
           <Text style={[styles.metaText, { color: theme.muted }]}>
-            Working file{entry ? ` · changed ${since(entry.modified)}` : ''}{file ? ` · ${sizeOf(file.size)}` : ''}{pdf.reading ? ` · ${pdf.reading.pages} ${pdf.reading.pages === 1 ? 'page' : 'pages'}` : ''}. Changes to working files are not recorded.
+            {t('Working file')}
+            {entry ? ` · ${t('changed {when}', { when: since(entry.modified) })}` : ''}
+            {file ? ` · ${sizeOf(file.size)}` : ''}
+            {pdf.reading ? ` · ${t('{count, plural, one {# page} other {# pages}}', { count: pdf.reading.pages })}` : ''}. {t('Changes to working files are not recorded.')}
           </Text>
         </View>
       )}
@@ -166,25 +176,25 @@ export default function FileScreen() {
 
   return (
     <>
-      <ScreenTitle title={nameOf(path)} subtitle={`${folderOf(path) || 'workspace'} · ${bot.name}`} buttons={(text ? 1 : 0) + (sharing ? 1 : 0) + 1} />
+      <ScreenTitle title={nameOf(path)} subtitle={`${folderOf(path) || t('workspace')} · ${bot.name}`} buttons={(text ? 1 : 0) + (sharing ? 1 : 0) + 1} />
       <Stack.Toolbar placement="right">
-        {sharing && <Stack.Toolbar.Button icon="square.and.arrow.up" accessibilityLabel="Share" onPress={() => void share([saveable])} />}
+        {sharing && <Stack.Toolbar.Button icon="square.and.arrow.up" accessibilityLabel={t('Share')} onPress={() => void share([saveable])} />}
         {text &&
           (editing ? (
-            <Stack.Toolbar.Button variant="done" disabled={busy} onPress={dirty ? save : () => setEditing(false)}>{dirty ? 'Save' : 'Done'}</Stack.Toolbar.Button>
+            <Stack.Toolbar.Button variant="done" disabled={busy} onPress={dirty ? save : () => setEditing(false)}>{dirty ? t('Save') : t('Done')}</Stack.Toolbar.Button>
           ) : (
-            <Stack.Toolbar.Button onPress={() => setEditing(true)}>Edit</Stack.Toolbar.Button>
+            <Stack.Toolbar.Button onPress={() => setEditing(true)}>{t('Edit')}</Stack.Toolbar.Button>
           ))}
-        <Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel="More">
+        <Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel={t('More')}>
           {sharing && isPhoto(path) && (
-            <Stack.Toolbar.MenuAction icon="square.and.arrow.down" onPress={() => void saveToPhotos([saveable])}>Save to Photos</Stack.Toolbar.MenuAction>
+            <Stack.Toolbar.MenuAction icon="square.and.arrow.down" onPress={() => void saveToPhotos([saveable])}>{t('Save to Photos')}</Stack.Toolbar.MenuAction>
           )}
           {isRecorded(path) && (
             <Stack.Toolbar.MenuAction icon="clock.arrow.circlepath" onPress={() => router.push({ pathname: '/workspace/[botId]/changes', params: { botId: bot.id } })}>
-              Changes
+              {t('Changes')}
             </Stack.Toolbar.MenuAction>
           )}
-          <Stack.Toolbar.MenuAction icon="trash" destructive onPress={remove}>Delete file</Stack.Toolbar.MenuAction>
+          <Stack.Toolbar.MenuAction icon="trash" destructive onPress={remove}>{t('Delete file')}</Stack.Toolbar.MenuAction>
         </Stack.Toolbar.Menu>
       </Stack.Toolbar>
 
@@ -196,7 +206,7 @@ export default function FileScreen() {
           {!file ? (
             error ? <Text style={[styles.note, { color: theme.err }]}>{error}</Text> : <ActivityIndicator style={{ marginTop: 40 }} color={theme.muted} />
           ) : tooLarge ? (
-            <PhoneCard path={path} size={file.size} note={`This file is too large to show on the phone. ${elsewhere} on the computer, in ${bot.name}’s workspace.`} />
+            <PhoneCard path={path} size={file.size} note={`${t('This file is too large to show on the phone.')} ${elsewhere}`} />
           ) : (
             <View style={styles.view}>
               <LocalView copy={copy} label={nameOf(path)} media={kind !== 'pdf'} />
@@ -215,8 +225,8 @@ export default function FileScreen() {
           {meta}
           {path === INSTRUCTIONS && (
             <Text style={[styles.note, { color: theme.faint }]}>
-              {bot.name}’s own instructions, read at the start of every conversation. It keeps this file up to date itself; you can edit it too.
-              {draft.length > limit && <Text style={{ color: theme.err }}> It is {draft.length.toLocaleString()} characters long; only the first {limit.toLocaleString()} are read.</Text>}
+              {t('{name}’s own instructions, read at the start of every conversation. It keeps this file up to date itself; you can edit it too.', { name: bot.name })}
+              {draft.length > limit && <Text style={{ color: theme.err }}> {t('It is {length} characters long; only the first {limit} are read.', { length: draft.length.toLocaleString(locale()), limit: limit.toLocaleString(locale()) })}</Text>}
             </Text>
           )}
 
@@ -228,15 +238,15 @@ export default function FileScreen() {
             error ? <Text style={[styles.note, { color: theme.err }]}>{error}</Text> : <ActivityIndicator style={{ marginTop: 40 }} color={theme.muted} />
           ) : file.binary ? (
             kind === 'picture' && picture ? (
-              <Pressable accessibilityRole="imagebutton" accessibilityLabel={`Open ${nameOf(path)}`} onPress={() => router.push({ pathname: '/picture', params: { path: `${fileUrl(bot.id, path)}&download=1`, name: nameOf(path) } })} style={styles.picture}>
+              <Pressable accessibilityRole="imagebutton" accessibilityLabel={t('Open {name}', { name: nameOf(path) })} onPress={() => router.push({ pathname: '/picture', params: { path: `${fileUrl(bot.id, path)}&download=1`, name: nameOf(path) } })} style={styles.picture}>
                 <Image source={picture} style={{ width: '100%', aspectRatio: shape, borderRadius: 12 }} resizeMode="contain" onLoad={(e) => e.nativeEvent.source.height && setShape(e.nativeEvent.source.width / e.nativeEvent.source.height)} />
               </Pressable>
             ) : (
-              <PhoneCard path={path} size={file.size} note={`${(file.large ?? !(kind === 'other' || kind === 'text')) ? 'This file is too large to show on the phone.' : 'OpenKumi can’t show this kind of file on the phone yet.'} ${elsewhere} on the computer, in ${bot.name}’s workspace.`} />
+              <PhoneCard path={path} size={file.size} note={`${(file.large ?? !(kind === 'other' || kind === 'text')) ? t('This file is too large to show on the phone.') : t('OpenKumi can’t show this kind of file on the phone yet.')} ${elsewhere}`} />
             )
           ) : editing ? (
             <TextInput
-              accessibilityLabel={`Contents of ${nameOf(path)}`}
+              accessibilityLabel={t('Contents of {name}', { name: nameOf(path) })}
               style={[styles.editor, { color: theme.text }, kind === 'text' || kind === 'table' ? styles.mono : null]}
               value={draft}
               onChangeText={setDraft}
@@ -244,7 +254,7 @@ export default function FileScreen() {
               autoFocus
               scrollEnabled={false}
               autoCapitalize="sentences"
-              placeholder="Write here"
+              placeholder={t('Write here')}
               placeholderTextColor={theme.faint}
             />
           ) : kind === 'markdown' || kind === 'instructions' ? (
@@ -252,7 +262,7 @@ export default function FileScreen() {
               <FileLinks.Provider value={openLinked}>
                 <Markdown text={draft} />
               </FileLinks.Provider>
-              {!draft.trim() && <Text style={{ color: theme.faint, fontSize: 15 }}>This file is empty. Tap Edit to write something.</Text>}
+              {!draft.trim() && <Text style={{ color: theme.faint, fontSize: 15 }}>{t('This file is empty. Tap Edit to write something.')}</Text>}
             </View>
           ) : kind === 'table' ? (
             <PhoneTable text={draft} tabs={/\.tsv$/i.test(path)} />

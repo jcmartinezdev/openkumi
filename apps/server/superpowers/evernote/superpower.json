@@ -8,6 +8,16 @@
     "Write new notes and tasks, and add notebooks and tags",
     "Edit, move or delete an existing note or task, only after you approve it"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Encuentra y escribe notas, libretas y tareas en tu Evernote.",
+      "can": [
+        "Buscar en tus notas por palabras o por significado, y leerlas con sus adjuntos",
+        "Escribir notas y tareas nuevas, y añadir libretas y etiquetas",
+        "Editar, mover o eliminar una nota o una tarea existente, solo si lo apruebas"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://mcp.evernote.com/mcp"
   },

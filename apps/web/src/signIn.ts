@@ -2,6 +2,7 @@
 // (openkumi://), or, from a service that sends a browser only to the computer it is on, to where
 // the app waits for it there. Either way the app hands over where the browser ended up, and the
 // environment finishes the sign-in.
+import { t } from '@openkumi/client/i18n'
 import { desktopState } from './desktop'
 import { api } from './store'
 
@@ -53,7 +54,7 @@ export function passSignIn(url: string) {
     const server = started.get(state)
     started.delete(state)
     if (server === undefined) return
-    if (server !== serverNow()) return returns.forEach((heard) => heard('You switched to other bots while signing in. Start the sign-in again.', url))
+    if (server !== serverNow()) return returns.forEach((heard) => heard(t('You switched to other bots while signing in. Start the sign-in again.'), url))
   }
   api('POST', '/api/superpowers/return', { url }).then(
     () => returns.forEach((heard) => heard('', url)),

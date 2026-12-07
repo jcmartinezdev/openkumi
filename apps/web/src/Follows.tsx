@@ -5,6 +5,7 @@ import { useState } from 'react'
 import type { Follow, FollowNote } from '@openkumi/shared'
 import { usePowerIcon } from '@openkumi/client/approvals'
 import { followAbout, followLine, followMark, followNoteWords, stillFollowed, stopFollowingPath } from '@openkumi/client/follows'
+import { locale, t } from '@openkumi/client/i18n'
 import { Icon } from './Icon'
 import { api } from './store'
 
@@ -35,7 +36,7 @@ export function FollowCard({ id, at, follow, botId }: { id: number; at: number; 
           {markIcon ? <Icon name={markIcon} size={13} /> : follow.state === 'needs_you' ? <Icon name="bell" size={12} /> : <span className="spin" aria-hidden />}
           {mark.word}
         </span>
-        <span className="action-time" title={new Date(at).toLocaleString()}>{new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+        <span className="action-time" title={new Date(at).toLocaleString(locale())}>{new Date(at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })}</span>
       </div>
       <div className="follow-body">
         <div className="yt-title sm">{follow.title}</div>
@@ -45,8 +46,8 @@ export function FollowCard({ id, at, follow, botId }: { id: number; at: number; 
       </div>
       {going && (
         <div className="action-foot">
-          <span className="grow">No model runs while it waits. The bot is told when it’s done.</span>
-          <button className="small ghost" disabled={busy} onClick={stop}>Stop following</button>
+          <span className="grow">{t('No model runs while it waits. The bot is told when it’s done.')}</span>
+          <button className="small ghost" disabled={busy} onClick={stop}>{t('Stop following')}</button>
         </div>
       )}
     </div>

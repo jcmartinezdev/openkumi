@@ -11,6 +11,16 @@
     "Add tasks, with due dates, priorities and reminders",
     "Complete, reschedule or delete tasks, as far as you allow it"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Lleva tu lista de tareas: añade tareas, planifica el día y mira lo que vence.",
+      "can": [
+        "Leer tus tareas, proyectos y etiquetas, y qué vence cuándo",
+        "Añadir tareas, con fechas de vencimiento, prioridades y recordatorios",
+        "Completar, reprogramar o eliminar tareas, hasta donde lo permitas"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://ai.todoist.net/mcp"
   },

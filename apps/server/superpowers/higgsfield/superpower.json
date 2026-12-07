@@ -8,6 +8,16 @@
     "Check your credits and find what you made before",
     "Spend credits on anything costly, only after you approve the cost"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Crea imágenes, videos y locuciones con los modelos de Higgsfield, con tus créditos.",
+      "can": [
+        "Crear imágenes, videos y locuciones, y mejorar la resolución de fotos y clips o quitar fondos",
+        "Ver tus créditos y encontrar lo que hiciste antes",
+        "Gastar créditos en algo caro, solo si apruebas lo que cuesta"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://mcp.higgsfield.ai/mcp"
   },

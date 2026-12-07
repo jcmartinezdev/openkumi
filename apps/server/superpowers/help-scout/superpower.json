@@ -8,6 +8,16 @@
     "Pull reports on your team's work and customers' happiness, on the Plus and Pro plans",
     "Search your Docs articles, if you add a Docs API key when you sign it in"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Busca en tus conversaciones con clientes, informes y artículos de Docs en Help Scout.",
+      "can": [
+        "Buscar en tus conversaciones y leer sus hilos, etiquetas y clientes",
+        "Sacar informes del trabajo de tu equipo y de la satisfacción de tus clientes, en los planes Plus y Pro",
+        "Buscar en tus artículos de Docs, si añades una clave de API de Docs al iniciar sesión"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://mcp.helpscout.net/mcp",
     "botBrowserOnly": true,

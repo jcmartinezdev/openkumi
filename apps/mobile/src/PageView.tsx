@@ -6,6 +6,7 @@ import { Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native'
 import { WebView, type WebViewMessageEvent } from 'react-native-webview'
 import type { ShouldStartLoadRequest } from 'react-native-webview/lib/WebViewTypes'
 import { PAGE_MAX_HEIGHT, pageDocument, pageHeight, readPageMessage } from '@openkumi/client/page'
+import { t } from '@openkumi/client/i18n'
 import { useAppearance, useTheme } from './theme'
 
 /** The page is the only thing a view shows. A link that was tapped opens in Safari; a page cannot go anywhere by itself. */
@@ -54,8 +55,8 @@ export function PageView({ title, html, height }: { title: string; html: string;
       <View style={{ height: pageHeight(measured ?? height) }}>
         <Web html={html} fit onHeight={setMeasured} />
       </View>
-      {measured !== null && measured > PAGE_MAX_HEIGHT && <Text style={[styles.more, { color: theme.faint }]}>The page goes on. Open it to see all of it.</Text>}
-      <Pressable accessibilityRole="button" accessibilityLabel={`Open ${title} full screen`} hitSlop={8} onPress={() => setFull(true)} style={[styles.open, { backgroundColor: theme.raised, borderColor: theme.border }]}>
+      {measured !== null && measured > PAGE_MAX_HEIGHT && <Text style={[styles.more, { color: theme.faint }]}>{t('The page goes on. Open it to see all of it.')}</Text>}
+      <Pressable accessibilityRole="button" accessibilityLabel={t('Open {title} full screen', { title })} hitSlop={8} onPress={() => setFull(true)} style={[styles.open, { backgroundColor: theme.raised, borderColor: theme.border }]}>
         <Text style={{ color: theme.muted, fontSize: 15, lineHeight: 18 }}>⤢</Text>
       </Pressable>
       <Sheet title={title} visible={full} close={() => setFull(false)}>
@@ -77,12 +78,12 @@ export function Sheet({ title, visible, close, cancel, ready = true, children }:
         <View style={[styles.sheetHead, { borderBottomColor: theme.border }]}>
           {cancel && (
             <Pressable accessibilityRole="button" hitSlop={12} onPress={cancel}>
-              <Text style={{ color: theme.text, fontSize: 16 }}>Cancel</Text>
+              <Text style={{ color: theme.text, fontSize: 16 }}>{t('Cancel')}</Text>
             </Pressable>
           )}
           <Text style={[styles.sheetTitle, { color: theme.text }, cancel ? { textAlign: 'center' } : null]} numberOfLines={1}>{title}</Text>
           <Pressable accessibilityRole="button" accessibilityState={{ disabled: !ready }} disabled={!ready} hitSlop={12} onPress={close}>
-            <Text style={{ color: theme.text, fontSize: 16, fontWeight: '600', opacity: ready ? 1 : 0.35 }}>Done</Text>
+            <Text style={{ color: theme.text, fontSize: 16, fontWeight: '600', opacity: ready ? 1 : 0.35 }}>{t('Done')}</Text>
           </Pressable>
         </View>
         {children}

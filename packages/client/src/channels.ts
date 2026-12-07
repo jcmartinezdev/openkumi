@@ -4,6 +4,7 @@
 // only points at it. Nothing posted is ever taken away: a channel can only be archived.
 import { useEffect } from 'react'
 import type { Bot, Channel, ChannelAuthor, ChannelBot, ChannelFile, ChannelFileEntry, ChannelFileVersion, ChannelMention, ChannelMessage, PersonCard } from '@openkumi/shared'
+import { t } from '@openkumi/shared/i18n'
 import { api, dropChannel, loadChannelPage, putChannel, putChannelMessage, putPeople, request, serverFile, stateNow, useStore } from './store'
 
 const at = (id: string) => `/api/channels/${encodeURIComponent(id)}`
@@ -20,18 +21,18 @@ export const botOf = (channel: Channel | undefined, owner: string, botId: string
 
 /** Who posted something, as the apps say it: "You", a person's name, or a bot's name. */
 export function authorName(channel: Channel | undefined, author: ChannelAuthor, me: string, people: PersonCard[]): string {
-  if (author.kind === 'person') return author.person === me ? 'You' : personName(people, author.person)
+  if (author.kind === 'person') return author.person === me ? t('You') : personName(people, author.person)
   return botOf(channel, author.owner, author.botId)?.name ?? author.botId
 }
 
 /** Whose a bot is, as its card says under its name: "yours", or "Diana's". */
-export const ownerWord = (owner: string, me: string, people: PersonCard[]) => (owner === me ? 'yours' : `${personName(people, owner)}'s`)
+export const ownerWord = (owner: string, me: string, people: PersonCard[]) => (owner === me ? t('yours') : t("{person}'s", { person: personName(people, owner) }))
 
 /** Who asked a bot for what it posted, in words: "Asked by you", "Asked by Juan", or "From an automation". */
 export function askedWords(message: ChannelMessage, me: string, people: PersonCard[]): string {
   if (!message.asked) return ''
-  if (message.asked.via === 'automation') return 'From an automation'
-  return message.asked.by === me ? 'Asked by you' : `Asked by ${personName(people, message.asked.by)}`
+  if (message.asked.via === 'automation') return t('From an automation')
+  return message.asked.by === me ? t('Asked by you') : t('Asked by {person}', { person: personName(people, message.asked.by) })
 }
 
 /** What a mention is written as in the text: "@Juan", "@Family Manager". */
@@ -93,12 +94,14 @@ export function mentionChoices(channel: Channel, me: string, people: PersonCard[
   const others = channel.people.filter((p) => p.person !== me && (p.state === 'joined' || p.state === 'invited') && fits(personName(people, p.person)))
   const theirBots = present.filter((b) => b.owner !== me && fits(b.name))
   const groups = [
-    { title: `Your bots in #${channel.name}`, choices: mineIn.map((b): MentionChoice => ({ mention: { kind: 'bot', owner: me, botId: b.id }, label: b.name, hint: 'will start working', wakes: true, off: false, bot: b })) },
-    { title: 'Your other bots', choices: mineOut.map((b): MentionChoice => ({ mention: { kind: 'bot', owner: me, botId: b.id }, label: b.name, hint: 'add to channel', wakes: true, off: false, adds: true, bot: b })) },
-    { title: 'People', choices: others.map((p): MentionChoice => ({ mention: { kind: 'person', person: p.person }, label: personName(people, p.person), hint: 'gets a notification', wakes: false, off: false })) },
+    { title: t('Your bots in #{channel}', { channel: channel.name }), choices: mineIn.map((b): MentionChoice => ({ mention: { kind: 'bot', owner: me, botId: b.id }, label: b.name, hint: t('will start working'), wakes: true, off: false, bot: b })) },
+    { title: t('Your other bots'), choices: mineOut.map((b): MentionChoice => ({ mention: { kind: 'bot', owner: me, botId: b.id }, label: b.name, hint: t('add to channel'), wakes: true, off: false, adds: true, bot: b })) },
+    { title: t('People'), choices: others.map((p): MentionChoice => ({ mention: { kind: 'person', person: p.person }, label: personName(people, p.person), hint: t('gets a notification'), wakes: false, off: false })) },
     ...[...new Set(theirBots.map((b) => b.owner))].map((owner) => ({
-      title: `${personName(people, owner)}'s bots`,
-      choices: theirBots.filter((b) => b.owner === owner).map((b): MentionChoice => ({ mention: { kind: 'bot', owner, botId: b.id }, label: b.name, hint: `only ${personName(people, owner)} can ask it`, wakes: false, off: true, bot: b })),
+      title: t("{person}'s bots", { person: personName(people, owner) }),
+      choices: theirBots
+        .filter((b) => b.owner === owner)
+        .map((b): MentionChoice => ({ mention: { kind: 'bot', owner, botId: b.id }, label: b.name, hint: t('only {person} can ask it', { person: personName(people, owner) }), wakes: false, off: true, bot: b })),
     })),
   ]
   return groups.filter((g) => g.choices.length)
@@ -140,7 +143,7 @@ export function rowMark(channel: Channel): { kind: 'mention' | 'count' | 'invite
 export function channelNotices(channels: Channel[], me: string, people: PersonCard[]): { id: string; title: string; body: string }[] {
   return channels
     .filter((c) => c.me === 'joined' && c.mentioned && c.mention)
-    .map((c) => ({ id: `channel:${c.id}`, title: `${authorName(c, c.mention!.author, me, people)} in #${c.name}`, body: c.mention!.text.slice(0, 240) }))
+    .map((c) => ({ id: `channel:${c.id}`, title: t('{author} in #{channel}', { author: authorName(c, c.mention!.author, me, people), channel: c.name }), body: c.mention!.text.slice(0, 240) }))
 }
 
 // ---- a channel's messages

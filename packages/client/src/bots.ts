@@ -7,6 +7,7 @@
 // lists then show it apart, folded away under Hidden at their foot. It works as any other bot does.
 import { useMemo } from 'react'
 import type { Bot, BotSort, Thread } from '@openkumi/shared'
+import { t } from '@openkumi/shared/i18n'
 import { saveSettings, useStore } from './store'
 
 /**
@@ -23,9 +24,9 @@ export const useBotId = (id: string) => useStore((s) => botById(s.bots, id)?.id 
 
 /** The orders to choose from, as both apps call them. */
 export const BOT_SORTS: readonly (readonly [BotSort, string])[] = [
-  ['created', 'Date created'],
-  ['recent', 'Last message'],
-  ['manual', 'My own order'],
+  ['created', t('Date created')],
+  ['recent', t('Last message')],
+  ['manual', t('My own order')],
 ]
 
 /**

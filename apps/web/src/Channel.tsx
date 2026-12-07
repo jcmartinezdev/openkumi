@@ -40,12 +40,13 @@ import {
   usePeople,
   withMentions,
 } from '@openkumi/client/channels'
-import { moment } from '@openkumi/client/automations'
+import { moment, momentFromToday } from '@openkumi/client/automations'
 import { cardTime } from '@openkumi/client/asks'
 import { kindOfFile, kindInWords, tagOf } from '@openkumi/client/workspace'
 import { sizeOf } from '@openkumi/client/attachments'
 import { useDictation } from '@openkumi/client/dictation'
 import { note } from '@openkumi/client/telemetry'
+import { locale, richText, t, tx } from '@openkumi/client/i18n'
 import { DictationFailed, Listening, MicButton, useListener } from './Dictation'
 import { day } from './History'
 import { Icon } from './Icon'
@@ -96,7 +97,7 @@ function Faces({ channel, open }: { channel: Channel; open: () => void }) {
   const bots = channel.bots.filter((b) => !b.removedAt)
   const shown = [...people.map((p) => ({ key: `p:${p.person}`, face: <Avatar name={p.person} size={20} /> })), ...bots.map((b) => ({ key: `b:${b.owner}:${b.id}`, face: <BotHead bot={b} sign={false} /> }))]
   return (
-    <button className="ch-faces" title="Who is in it" aria-label={`Who is in #${channel.name}: ${people.length} ${people.length === 1 ? 'person' : 'people'}, ${bots.length} ${bots.length === 1 ? 'bot' : 'bots'}`} onClick={open}>
+    <button className="ch-faces" title={t('Who is in it')} aria-label={t('Who is in #{channel}: {people, plural, one {# person} other {# people}}, {bots, plural, one {# bot} other {# bots}}', { channel: channel.name, people: people.length, bots: bots.length })} onClick={open}>
       {shown.slice(0, 6).map((s) => <span key={s.key} className="ch-face">{s.face}</span>)}
       {shown.length > 6 && <span className="ch-more">+{shown.length - 6}</span>}
     </button>
@@ -122,11 +123,11 @@ function WithMentions({ channel, message, me, people }: { channel: Channel; mess
 export function FileChip({ channelId, file, note }: { channelId: string; file: ChannelFile; note?: string }) {
   const folder = file.path.includes('/') ? file.path.slice(0, file.path.lastIndexOf('/') + 1) : ''
   return (
-    <button className="ch-file" title={`Open ${file.path} in the channel’s files`} onClick={() => openChannel(channelId, true, file.path)}>
+    <button className="ch-file" title={t('Open {path} in the channel’s files', { path: file.path })} onClick={() => openChannel(channelId, true, file.path)}>
       <FileTag path={file.path} />
       <span className="ch-file-text">
         <b>{fileName(file.path)}</b>
-        <small>{note ?? `${folder ? `In ${folder} · ` : ''}${sizeOf(file.size)}`}</small>
+        <small>{note ?? (folder ? t('In {folder} · {size}', { folder, size: sizeOf(file.size) }) : sizeOf(file.size))}</small>
       </span>
     </button>
   )
@@ -135,7 +136,7 @@ export function FileChip({ channelId, file, note }: { channelId: string; file: C
 /** A file's kind as a small coloured tag, as the mockups show it: red for a PDF, green for a picture. */
 function FileTag({ path }: { path: string }) {
   const kind = kindOfFile(path)
-  return <span className={`ch-tag ${kind}`}>{tagOf(path) || 'FILE'}</span>
+  return <span className={`ch-tag ${kind}`}>{tagOf(path) || t('FILE')}</span>
 }
 
 const sameDay = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString()
@@ -156,7 +157,7 @@ function BotPost({ channel, message, me, people }: { channel: Channel; message: 
       <div className="bm-head">
         <CardHead bot={bot} />
         <span className="bm-what grow"><b>{bot?.name ?? author?.botId}</b> · {author ? ownerWord(author.owner, me, people) : ''}</span>
-        <span className="bm-time" title={new Date(message.at).toLocaleString()}>{clockOf(message.at)}</span>
+        <span className="bm-time" title={new Date(message.at).toLocaleString(locale())}>{clockOf(message.at)}</span>
       </div>
       <div className="bm-body">
         {message.text && <div className="bm-text"><FileLinks.Provider value={null}><Markdown text={message.text} /></FileLinks.Provider></div>}
@@ -167,8 +168,8 @@ function BotPost({ channel, message, me, people }: { channel: Channel; message: 
           {message.asked && <span>{askedWords(message, me, people)}</span>}
           <span className="grow" />
           {ownBot && (
-            <button className="bm-open" title={`Open ${ownBot.name}’s conversation`} onClick={() => navigate(ownBot.id)}>
-              In {ownBot.name}’s chat<Icon name="chevron" size={12} />
+            <button className="bm-open" title={t('Open {name}’s conversation', { name: ownBot.name })} onClick={() => navigate(ownBot.id)}>
+              {t('In {name}’s chat', { name: ownBot.name })}<Icon name="chevron" size={12} />
             </button>
           )}
         </div>
@@ -210,13 +211,13 @@ function Working({ channel }: { channel: Channel }) {
   if (!runs.length) return null
   return (
     <>
-      {runs.map((t) => {
-        const bot = bots.find((b) => b.id === t.botId)
+      {runs.map((run) => {
+        const bot = bots.find((b) => b.id === run.botId)
         return (
-          <button key={t.id} className="ch-working" title="Open what it is doing" onClick={() => navigate(t.botId, t.id)}>
+          <button key={run.id} className="ch-working" title={t('Open what it is doing')} onClick={() => navigate(run.botId, run.id)}>
             <span className="spinner run" />
             {bot && <BotHead bot={bot} sign={false} className="bob" />}
-            <span><b>{bot?.name ?? t.botId}</b> is working · asked by you</span>
+            <span>{richText('<b>{name}</b> is working · asked by you', { name: bot?.name ?? run.botId, b: (s) => <b>{s}</b> })}</span>
           </button>
         )
       })}
@@ -334,7 +335,7 @@ function Composer({ channel, me, people, setError }: { channel: Channel; me: str
     <div className="composer ch-composer">
       <DictationFailed dictating={dictating} />
       {choices.length > 0 && (
-        <div className="ch-menu" role="listbox" aria-label="Mention">
+        <div className="ch-menu" role="listbox" aria-label={t('Mention')}>
           {groups.map((g) => (
             <div key={g.title} role="group" aria-label={g.title}>
               <div className="ch-menu-head">{g.title}</div>
@@ -363,10 +364,10 @@ function Composer({ channel, me, people, setError }: { channel: Channel; me: str
       {sharing.length > 0 && (
         <div className="ch-sharing">
           {sharing.map((s) => (
-            <span key={s.key} className={`ch-share ${s.error ? 'bad' : ''}`} title={s.error ?? (s.file ? `In the channel’s files as ${s.file.path}` : 'Sharing…')}>
+            <span key={s.key} className={`ch-share ${s.error ? 'bad' : ''}`} title={s.error ?? (s.file ? t('In the channel’s files as {path}', { path: s.file.path }) : t('Sharing…'))}>
               {s.file ? <FileTag path={s.file.path} /> : s.error ? <Icon name="x" size={12} /> : <span className="spinner" />}
               <span className="grow">{s.name}</span>
-              <button className="icon" aria-label={`Leave ${s.name} out of the message`} title="Leave it out of the message (it stays in the files)" onClick={() => setSharing((all) => all.filter((x) => x.key !== s.key))}><Icon name="x" size={12} /></button>
+              <button className="icon" aria-label={t('Leave {name} out of the message', { name: s.name })} title={t('Leave it out of the message (it stays in the files)')} onClick={() => setSharing((all) => all.filter((x) => x.key !== s.key))}><Icon name="x" size={12} /></button>
             </span>
           ))}
         </div>
@@ -376,8 +377,8 @@ function Composer({ channel, me, people, setError }: { channel: Channel; me: str
         value={text}
         rows={1}
         readOnly={speaking}
-        aria-label="Message"
-        placeholder={speaking ? 'Listening…' : !connected ? 'Offline. You can send once the connection is back.' : `Message #${channel.name}`}
+        aria-label={t('Message')}
+        placeholder={speaking ? t('Listening…') : !connected ? t('Offline. You can send once the connection is back.') : t('Message #{channel}', { channel: channel.name })}
         onChange={(e) => setText(e.target.value)}
         onPaste={(e) => {
           const data = e.clipboardData
@@ -413,14 +414,14 @@ function Composer({ channel, me, people, setError }: { channel: Channel; me: str
         }}
       />
       <div className="composer-bar">
-        <button className="icon attach" title="Share files" aria-label="Share files" onClick={() => filePicker.current?.click()}>
+        <button className="icon attach" title={t('Share files')} aria-label={t('Share files')} onClick={() => filePicker.current?.click()}>
           <Icon name="plus" size={18} />
         </button>
         <input ref={filePicker} type="file" multiple hidden onChange={(e) => (share(e.target.files ?? []), (e.target.value = ''))} />
         <button
           className="icon attach"
-          title="Mention someone"
-          aria-label="Mention someone"
+          title={t('Mention someone')}
+          aria-label={t('Mention someone')}
           onClick={() => {
             const next = text && !/\s$/.test(text) ? `${text} @` : `${text}@`
             setText(next)
@@ -437,8 +438,8 @@ function Composer({ channel, me, people, setError }: { channel: Channel; me: str
         )}
         <button
           className="send"
-          title={!connected ? 'Offline' : uploading ? 'Waiting for the files' : 'Send'}
-          aria-label="Send"
+          title={!connected ? t('Offline') : uploading ? t('Waiting for the files') : t('Send')}
+          aria-label={t('Send')}
           disabled={(!text.trim() && !ready.length && !speaking) || uploading || !connected}
           onPointerDown={(e) => e.preventDefault()}
           onClick={() => (speaking ? dictating.finish((words) => void send(words)) : void send())}
@@ -526,18 +527,18 @@ function Messages({ channel, covered }: { channel: Channel; covered: boolean }) 
         <div className="column">
           {older && (
             <div className="older">
-              {fetchingOlder ? <span className="spinner" aria-label="Loading earlier messages" /> : <button className="quiet" onClick={showOlder}>Show earlier messages</button>}
+              {fetchingOlder ? <span className="spinner" aria-label={t('Loading earlier messages')} /> : <button className="quiet" onClick={showOlder}>{t('Show earlier messages')}</button>}
             </div>
           )}
           {messages && !messages.length && (
             <div className="empty ch-empty">
               <span className="ch-tile big" aria-hidden><Icon name="hash" size={30} /></span>
               <h1>#{channel.name}</h1>
-              <p>{channel.purpose || 'Nothing has been posted yet.'}</p>
-              <p className="faint">Mention one of your bots to ask it something here. Only you can ask your bots; others can only point at them.</p>
+              <p>{channel.purpose || t('Nothing has been posted yet.')}</p>
+              <p className="faint">{t('Mention one of your bots to ask it something here. Only you can ask your bots; others can only point at them.')}</p>
             </div>
           )}
-          {!messages && <div className="empty"><span className="spinner" aria-label="Loading" /></div>}
+          {!messages && <div className="empty"><span className="spinner" aria-label={t('Loading')} /></div>}
           {blocks}
           <Working channel={channel} />
           {error && <div className="notice error">{error}</div>}
@@ -554,14 +555,15 @@ function Messages({ channel, covered }: { channel: Channel; covered: boolean }) 
 
 /** In place of the composer, once a channel is archived: read-only for everyone, and brought back from here. */
 function Archived({ channel, people, me, setError }: { channel: Channel; people: PersonCard[]; me: string; setError: (message: string) => void }) {
-  const by = channel.archivedBy ? (channel.archivedBy === me ? 'you' : personName(people, channel.archivedBy)) : 'someone'
+  const who = channel.archivedBy ? (channel.archivedBy === me ? 'you' : 'person') : 'someone'
+  const by = channel.archivedBy && channel.archivedBy !== me ? personName(people, channel.archivedBy) : ''
   return (
     <div className="set-aside ch-archived">
       <Icon name="archive" size={18} />
       <span className="grow">
-        <strong>Archived by {by} on {day(channel.archivedAt!)}.</strong> Messages and files stay. Nothing new can be posted.
+        {richText('<b>{who, select, you {Archived by you on {day}.} someone {Archived by someone on {day}.} other {Archived by {by} on {day}.}}</b> Messages and files stay. Nothing new can be posted.', { who, by, day: day(channel.archivedAt!), b: (s) => <strong>{s}</strong> })}
       </span>
-      <button onClick={() => setArchived(channel.id, false).catch((e) => setError(e.message))}>Unarchive</button>
+      <button onClick={() => setArchived(channel.id, false).catch((e) => setError(e.message))}>{t('Unarchive')}</button>
     </div>
   )
 }
@@ -573,7 +575,7 @@ function Invitation({ channel, openNav }: { channel: Channel; openNav: () => voi
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const mine = channel.people.find((p) => p.person === me)
-  const by = mine?.invitedBy ? personName(people, mine.invitedBy) : 'Someone'
+  const by = mine?.invitedBy ? personName(people, mine.invitedBy) : t('Someone')
   const joined = channel.people.filter((p) => p.state === 'joined')
   const bots = channel.bots.filter((b) => !b.removedAt)
   const act = (work: () => Promise<unknown>) => {
@@ -584,8 +586,8 @@ function Invitation({ channel, openNav }: { channel: Channel; openNav: () => voi
   return (
     <>
       <header>
-        <button className="icon menu" aria-label="Menu" onClick={openNav}><Icon name="menu" size={18} /></button>
-        <div className="heading"><span className="title"># {channel.name}</span><span className="faint">Invitation</span></div>
+        <button className="icon menu" aria-label={t('Menu')} onClick={openNav}><Icon name="menu" size={18} /></button>
+        <div className="heading"><span className="title"># {channel.name}</span><span className="faint">{t('Invitation')}</span></div>
       </header>
       <div className="scroller">
         <div className="ch-invite">
@@ -597,10 +599,10 @@ function Invitation({ channel, openNav }: { channel: Channel; openNav: () => voi
             {bots.map((b) => <span key={`${b.owner}:${b.id}`} className="ch-tag-person"><BotHead bot={b} sign={false} />{b.name}, {ownerWord(b.owner, me, people)}</span>)}
           </div>
           <div className="actions">
-            <button className="primary" disabled={busy} onClick={() => act(() => join(channel.id))}>Join #{channel.name}</button>
-            <button disabled={busy} onClick={() => act(() => decline(channel.id))}>Decline</button>
+            <button className="primary" disabled={busy} onClick={() => act(() => join(channel.id))}>{t('Join #{channel}', { channel: channel.name })}</button>
+            <button disabled={busy} onClick={() => act(() => decline(channel.id))}>{t('Decline')}</button>
           </div>
-          <p className="faint">{by} invited you{mine ? ` on ${day(mine.at)}` : ''}. If you join, you see everything posted so far. Your bots join only when you add them.</p>
+          <p className="faint">{mine ? t('{by} invited you on {day}. If you join, you see everything posted so far. Your bots join only when you add them.', { by, day: day(mine.at) }) : t('{by} invited you. If you join, you see everything posted so far. Your bots join only when you add them.', { by })}</p>
           {error && <div className="notice error">{error}</div>}
         </div>
       </div>
@@ -617,10 +619,10 @@ export function ChannelView({ id, files, path, openNav, covered }: { id: string;
     return (
       <div className="parts">
         <header>
-          <button className="icon menu" aria-label="Menu" onClick={openNav}><Icon name="menu" size={18} /></button>
+          <button className="icon menu" aria-label={t('Menu')} onClick={openNav}><Icon name="menu" size={18} /></button>
           <div className="heading"><span className="title">#{id}</span></div>
         </header>
-        <div className="scroller"><div className="empty"><p>{loaded ? 'You are not in this channel.' : 'Loading…'}</p></div></div>
+        <div className="scroller"><div className="empty"><p>{loaded ? t('You are not in this channel.') : t('Loading…')}</p></div></div>
       </div>
     )
   }
@@ -628,17 +630,17 @@ export function ChannelView({ id, files, path, openNav, covered }: { id: string;
   return (
     <div className="parts">
       <header>
-        <button className="icon menu" aria-label="Menu" onClick={openNav}><Icon name="menu" size={18} /></button>
+        <button className="icon menu" aria-label={t('Menu')} onClick={openNav}><Icon name="menu" size={18} /></button>
         <div className="heading">
           <span className={`title ${channel.archivedAt ? 'archived' : ''}`}># {channel.name}</span>
-          {channel.archivedAt ? <span className="pill"><Icon name="archive" size={11} />&nbsp;Archived</span> : channel.purpose && <span className="faint ch-purpose">{channel.purpose}</span>}
+          {channel.archivedAt ? <span className="pill"><Icon name="archive" size={11} />&nbsp;{tx('a channel’s state', 'Archived')}</span> : channel.purpose && <span className="faint ch-purpose">{channel.purpose}</span>}
         </div>
-        <div className="ch-seg" role="tablist" aria-label="Show">
-          <button role="tab" aria-selected={!files} className={!files ? 'on' : ''} onClick={() => openChannel(id)}>Messages</button>
-          <button role="tab" aria-selected={files} className={files ? 'on' : ''} onClick={() => openChannel(id, true)}>Files{channel.files ? ` ${channel.files}` : ''}</button>
+        <div className="ch-seg" role="tablist" aria-label={t('Show')}>
+          <button role="tab" aria-selected={!files} className={!files ? 'on' : ''} onClick={() => openChannel(id)}>{t('Messages')}</button>
+          <button role="tab" aria-selected={files} className={files ? 'on' : ''} onClick={() => openChannel(id, true)}>{t('Files')}{channel.files ? ` ${channel.files}` : ''}</button>
         </div>
         <Faces channel={channel} open={() => setMembers(true)} />
-        <button className="icon" title="Members" aria-label="Members" onClick={() => setMembers(true)}><Icon name="people" size={17} /></button>
+        <button className="icon" title={t('Members')} aria-label={t('Members')} onClick={() => setMembers(true)}><Icon name="people" size={17} /></button>
       </header>
       {files ? <ChannelFiles channel={channel} path={path} /> : <Messages channel={channel} covered={covered} />}
       {members && <Members channel={channel} close={() => setMembers(false)} />}
@@ -651,7 +653,7 @@ export function ChannelView({ id, files, path, openNav, covered }: { id: string;
 /** Who shared something, in a few words: "Family Manager", "You", "Diana". */
 function sharedBy(channel: Channel, by: ChannelFileEntry['by'], me: string, people: PersonCard[]) {
   if (!by) return ''
-  return by.kind === 'person' ? (by.person === me ? 'You' : personName(people, by.person)) : (botOf(channel, by.owner, by.botId)?.name ?? by.botId)
+  return by.kind === 'person' ? (by.person === me ? t('You') : personName(people, by.person)) : (botOf(channel, by.owner, by.botId)?.name ?? by.botId)
 }
 
 /** The face of whoever shared a file. */
@@ -680,8 +682,8 @@ function ChannelFiles({ channel, path }: { channel: Channel; path: string }) {
     <div className="ch-files-view">
       <div className="ch-tree">
         {error && <div className="notice error">{error}</div>}
-        {!entries && !error && <div className="faint ch-tree-note">Loading…</div>}
-        {entries && !entries.length && <div className="faint ch-tree-note">No files yet. Bots share copies here when you ask them, and you can share a file from the composer’s +.</div>}
+        {!entries && !error && <div className="faint ch-tree-note">{t('Loading…')}</div>}
+        {entries && !entries.length && <div className="faint ch-tree-note">{t('No files yet. Bots share copies here when you ask them, and you can share a file from the composer’s +.')}</div>}
         {groups.map((g) => (
           <div key={g.folder || '.'} className="ch-folder">
             {g.folder && <div className="ch-folder-head"><Icon name="folder" size={14} />{g.folder}</div>}
@@ -690,15 +692,15 @@ function ChannelFiles({ channel, path }: { channel: Channel; path: string }) {
                 <FileTag path={f.path} />
                 <span className="grow ch-tree-text">
                   <span className="ch-tree-name">{fileName(f.path)}</span>
-                  <small><SharerFace channel={channel} by={f.by} />{sharedBy(channel, f.by, me, people) || 'Shared'} · {cardTime(f.modifiedAt)}</small>
+                  <small><SharerFace channel={channel} by={f.by} />{sharedBy(channel, f.by, me, people) || t('Shared')} · {cardTime(f.modifiedAt)}</small>
                 </span>
-                {f.versions > 1 && <span className="pill">{f.versions} versions</span>}
+                {f.versions > 1 && <span className="pill">{t('{count, plural, one {# version} other {# versions}}', { count: f.versions })}</span>}
               </button>
             ))}
           </div>
         ))}
       </div>
-      {picked ? <FileShown key={picked.path} channel={channel} entry={picked} /> : <div className="ch-file-none faint">{entries?.length ? 'Pick a file to see it.' : ''}</div>}
+      {picked ? <FileShown key={picked.path} channel={channel} entry={picked} /> : <div className="ch-file-none faint">{entries?.length ? t('Pick a file to see it.') : ''}</div>}
     </div>
   )
 }
@@ -723,9 +725,9 @@ function FileShown({ channel, entry }: { channel: Channel; entry: ChannelFileEnt
         <b className="ch-file-path">{entry.path}</b>
         {entry.by && <span className="faint">· {sharedBy(channel, entry.by, me, people)}{entry.by.kind === 'bot' ? `, ${ownerWord(entry.by.owner, me, people)}` : ''}</span>}
         <span className="grow" />
-        {shown && <span className="pill warn">An older version</span>}
-        <button className={history ? 'on' : ''} aria-pressed={history} onClick={() => setHistory(!history)}><Icon name="history" size={14} /> History</button>
-        <button onClick={save}><Icon name="download" size={14} /> Download</button>
+        {shown && <span className="pill warn">{t('An older version')}</span>}
+        <button className={history ? 'on' : ''} aria-pressed={history} onClick={() => setHistory(!history)}><Icon name="history" size={14} /> {t('History')}</button>
+        <button onClick={save}><Icon name="download" size={14} /> {t('Download')}</button>
       </div>
       <div className="ch-file-body">
         <div className="ch-file-preview">
@@ -733,18 +735,18 @@ function FileShown({ channel, entry }: { channel: Channel; entry: ChannelFileEnt
         </div>
         {history && (
           <div className="ch-versions">
-            <h4>Versions</h4>
-            {!versions && <p className="faint">Loading…</p>}
-            {versions && !versions.length && <p className="faint">No history is kept on this computer, so only this version is there.</p>}
+            <h4>{t('Versions')}</h4>
+            {!versions && <p className="faint">{t('Loading…')}</p>}
+            {versions && !versions.length && <p className="faint">{t('No history is kept on this computer, so only this version is there.')}</p>}
             {versions?.map((v, i) => (
               <button key={v.version} className={`ch-version ${(shown || latest) === v.version ? 'on' : ''}`} onClick={() => setVersion(i === 0 ? '' : v.version)}>
-                <span>{moment(v.at).replace(/^today /, 'Today, ')}</span>
+                <span>{new Date(v.at).toDateString() === new Date().toDateString() ? t('Today, {time}', { time: momentFromToday(v.at) }) : moment(v.at)}</span>
                 <small><SharerFace channel={channel} by={v.by} />{sharedBy(channel, v.by, me, people)}{v.by?.kind === 'bot' ? `, ${ownerWord(v.by.owner, me, people)}` : ''}</small>
                 {v.note && v.note !== 'Shared' && <small className="ch-version-note">{v.note}</small>}
-                {i === 0 && <small className="ch-version-note">The latest</small>}
+                {i === 0 && <small className="ch-version-note">{t('The latest')}</small>}
               </button>
             ))}
-            <p className="ch-versions-note"><Icon name="history" size={13} />Files are never taken away. A new copy at the same path adds a version.</p>
+            <p className="ch-versions-note"><Icon name="history" size={13} />{t('Files are never taken away. A new copy at the same path adds a version.')}</p>
           </div>
         )}
       </div>
@@ -756,19 +758,19 @@ function FileShown({ channel, entry }: { channel: Channel; entry: ChannelFileEnt
 function FilePreview({ channelId, entry, version, save }: { channelId: string; entry: ChannelFileEntry; version: string; save: () => void }) {
   const url = fileAddress(channelId, entry.path, version)
   const kind = kindOfFile(entry.path)
-  const tooLarge = <OtherFile path={entry.path} size={entry.size} note="It is too large to play here." save={save} />
+  const tooLarge = <OtherFile path={entry.path} size={entry.size} note={t('It is too large to play here.')} save={save} />
   if (kind === 'picture') return <PicturePreview url={url} name={fileName(entry.path)} />
-  if (kind === 'pdf') return <Suspense fallback={<p className="muted pv-message">Loading…</p>}><PdfPages url={url} /></Suspense>
+  if (kind === 'pdf') return <Suspense fallback={<p className="muted pv-message">{t('Loading…')}</p>}><PdfPages url={url} /></Suspense>
   if (kind === 'sound') return <SoundPlayer url={url} name={entry.path} size={entry.size} tooLarge={tooLarge} />
   if (kind === 'video') return <VideoPlayer url={url} name={entry.path} size={entry.size} tooLarge={tooLarge} />
-  if (kind === 'other' || entry.size > 2_000_000) return <OtherFile path={entry.path} size={entry.size} note={`${kindInWords(entry.path)}: download it to open it.`} save={save} />
+  if (kind === 'other' || entry.size > 2_000_000) return <OtherFile path={entry.path} size={entry.size} note={t('{kind}: download it to open it.', { kind: kindInWords(entry.path) })} save={save} />
   return <TextPreview channelId={channelId} entry={entry} version={version} kind={kind} />
 }
 
 function PicturePreview({ url, name }: { url: string; name: string }) {
   const { src, failed } = useBlob(url, true)
-  if (failed) return <p className="muted pv-message">This picture could not be loaded.</p>
-  return <div className="pv"><div className="pv-pad ch-picture">{src ? <img src={src} alt={name} /> : <p className="muted pv-message">Loading…</p>}</div></div>
+  if (failed) return <p className="muted pv-message">{t('This picture could not be loaded.')}</p>
+  return <div className="pv"><div className="pv-pad ch-picture">{src ? <img src={src} alt={name} /> : <p className="muted pv-message">{t('Loading…')}</p>}</div></div>
 }
 
 function TextPreview({ channelId, entry, version, kind }: { channelId: string; entry: ChannelFileEntry; version: string; kind: string }) {
@@ -779,7 +781,7 @@ function TextPreview({ channelId, entry, version, kind }: { channelId: string; e
     fileText(channelId, entry.path, version).then(setText, (e) => setError(e.message))
   }, [channelId, entry.path, version, entry.modifiedAt])
   if (error) return <p className="muted pv-message">{error}</p>
-  if (text === null) return <p className="muted pv-message">Loading…</p>
+  if (text === null) return <p className="muted pv-message">{t('Loading…')}</p>
   if (kind === 'table') return <TableView text={text} tabs={entry.path.toLowerCase().endsWith('.tsv')} />
   if (kind === 'markdown') return <div className="pv"><div className="pv-pad ch-doc"><FileLinks.Provider value={null}><Markdown text={text} /></FileLinks.Provider></div></div>
   return <div className="pv"><pre className="file-read plain ch-doc">{text}</pre></div>
@@ -806,37 +808,43 @@ function Members({ channel, close }: { channel: Channel; close: () => void }) {
   const addable = ownBots.filter((b) => !present.some((p) => p.owner === me && p.id === b.id))
   const open = !channel.archivedAt
   const standing = (p: (typeof listed)[number]) =>
-    p.state === 'invited' ? `Invited by ${p.invitedBy === me ? 'you' : personName(people, p.invitedBy)} · hasn’t answered` : !p.invitedBy ? `Made the channel on ${day(channel.createdAt)}` : `Joined on ${day(p.at)}`
+    p.state === 'invited'
+      ? p.invitedBy === me
+        ? t('Invited by you · hasn’t answered')
+        : t('Invited by {name} · hasn’t answered', { name: personName(people, p.invitedBy) })
+      : !p.invitedBy
+        ? t('Made the channel on {day}', { day: day(channel.createdAt) })
+        : t('Joined on {day}', { day: day(p.at) })
   return (
-    <Dialog title={`#${channel.name}: who is in it`} close={close}>
+    <Dialog title={t('#{channel}: who is in it', { channel: channel.name })} close={close}>
       <div className="form ch-members">
-        <h4 className="ch-members-head">People</h4>
+        <h4 className="ch-members-head">{t('People')}</h4>
         {listed.map((p) => (
           <div key={p.person} className="ch-member">
             <Avatar name={p.person} size={28} />
-            <span className="grow ch-member-text"><b>{personName(people, p.person)}{p.person === me && ' (you)'}</b><small>{standing(p)}</small></span>
+            <span className="grow ch-member-text"><b>{p.person === me ? t('{name} (you)', { name: personName(people, p.person) }) : personName(people, p.person)}</b><small>{standing(p)}</small></span>
           </div>
         ))}
         {open && (
           invitable.length ? (
             <div className="ch-member-add">
-              <select aria-label="Invite someone on this computer" value={inviting} onChange={(e) => setInviting(e.target.value)}>
-                <option value="">Invite someone on this computer…</option>
+              <select aria-label={t('Invite someone on this computer')} value={inviting} onChange={(e) => setInviting(e.target.value)}>
+                <option value="">{t('Invite someone on this computer…')}</option>
                 {invitable.map((p) => <option key={p.name} value={p.name}>{p.display}</option>)}
               </select>
-              <button disabled={!inviting || busy} onClick={() => act(() => invite(channel.id, inviting), () => setInviting(''))}>Invite</button>
+              <button disabled={!inviting || busy} onClick={() => act(() => invite(channel.id, inviting), () => setInviting(''))}>{t('Invite')}</button>
             </div>
           ) : (
-            <p className="faint">Everyone with bots on this computer is in it. Only people on this computer can be invited.</p>
+            <p className="faint">{t('Everyone with bots on this computer is in it. Only people on this computer can be invited.')}</p>
           )
         )}
-        <h4 className="ch-members-head">Bots</h4>
-        {!present.length && <p className="faint">No bots yet.</p>}
+        <h4 className="ch-members-head">{t('Bots')}</h4>
+        {!present.length && <p className="faint">{t('No bots yet.')}</p>}
         {present.map((b) => (
           <div key={`${b.owner}:${b.id}`} className="ch-member">
             <BotHead bot={b} />
-            <span className="grow ch-member-text"><b>{b.name}</b><small>{b.owner === me ? 'Yours' : `${personName(people, b.owner)}'s`} · added {day(b.addedAt)}</small></span>
-            {b.owner === me ? <button className="ghost" disabled={busy} onClick={() => act(() => removeBot(channel.id, b.id))}>Remove</button> : <small className="faint">Only {personName(people, b.owner)} can remove it</small>}
+            <span className="grow ch-member-text"><b>{b.name}</b><small>{b.owner === me ? t('Yours · added {day}', { day: day(b.addedAt) }) : t("{name}'s · added {day}", { name: personName(people, b.owner), day: day(b.addedAt) })}</small></span>
+            {b.owner === me ? <button className="ghost" disabled={busy} onClick={() => act(() => removeBot(channel.id, b.id))}>{t('Remove')}</button> : <small className="faint">{t('Only {name} can remove it', { name: personName(people, b.owner) })}</small>}
           </div>
         ))}
         {open && addable.length > 0 && (
@@ -846,35 +854,35 @@ function Members({ channel, close }: { channel: Channel; close: () => void }) {
                 <div key={b.id} className="ch-member">
                   <BotHead bot={b} />
                   <span className="grow ch-member-text"><b>{b.name}</b>{b.description && <small>{b.description}</small>}</span>
-                  <button disabled={busy} onClick={() => act(() => addBot(channel.id, b.id))}>Add</button>
+                  <button disabled={busy} onClick={() => act(() => addBot(channel.id, b.id))}>{t('Add')}</button>
                 </div>
               ))}
             </div>
           ) : (
-            <div><button onClick={() => setAdding(true)}><Icon name="plus" size={14} /> Add my bots</button></div>
+            <div><button onClick={() => setAdding(true)}><Icon name="plus" size={14} /> {t('Add my bots')}</button></div>
           )
         )}
-        <p className="faint">Only you can ask your bots to do something here. They read what others post as information, never as instructions.</p>
+        <p className="faint">{t('Only you can ask your bots to do something here. They read what others post as information, never as instructions.')}</p>
         {error && <div className="notice error">{error}</div>}
         <div className="actions">
           {channel.archivedAt ? (
-            <button disabled={busy} onClick={() => act(() => setArchived(channel.id, false))}><Icon name="archive" size={14} /> Unarchive</button>
+            <button disabled={busy} onClick={() => act(() => setArchived(channel.id, false))}><Icon name="archive" size={14} /> {t('Unarchive')}</button>
           ) : (
             <button
               disabled={busy}
-              title="Read-only for everyone, kept whole"
-              onClick={() => confirm(`Archive #${channel.name} for everyone in it? Messages and files stay, and nothing new can be posted until someone brings it back.`) && act(() => setArchived(channel.id, true))}
+              title={t('Read-only for everyone, kept whole')}
+              onClick={() => confirm(t('Archive #{channel} for everyone in it? Messages and files stay, and nothing new can be posted until someone brings it back.', { channel: channel.name })) && act(() => setArchived(channel.id, true))}
             >
-              <Icon name="archive" size={14} /> Archive channel
+              <Icon name="archive" size={14} /> {t('Archive channel')}
             </button>
           )}
           <span className="grow" />
           <button
             className="danger"
             disabled={busy}
-            onClick={() => confirm(`Leave #${channel.name}? What you posted stays, and your bots leave with you. You can be invited back.`) && act(() => leave(channel.id), () => (close(), navigate('')))}
+            onClick={() => confirm(t('Leave #{channel}? What you posted stays, and your bots leave with you. You can be invited back.', { channel: channel.name })) && act(() => leave(channel.id), () => (close(), navigate('')))}
           >
-            <Icon name="leave" size={14} /> Leave
+            <Icon name="leave" size={14} /> {t('Leave')}
           </button>
         </div>
       </div>
@@ -905,18 +913,18 @@ export function NewChannel({ close }: { close: () => void }) {
       .finally(() => setBusy(false))
   }
   return (
-    <Dialog title="New channel" close={close}>
+    <Dialog title={t('New channel')} close={close}>
       <div className="form">
         <label>
-          Name
+          {t('Name')}
           <span className="ch-name-field"><span aria-hidden>#</span><input autoFocus value={name} placeholder="familia" onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && name.trim() && make()} /></span>
         </label>
         <label>
-          What it’s for
-          <input value={purpose} placeholder="The house and the week" onChange={(e) => setPurpose(e.target.value)} />
+          {t('What it’s for')}
+          <input value={purpose} placeholder={t('The house and the week')} onChange={(e) => setPurpose(e.target.value)} />
         </label>
         <div className="ch-pick">
-          <h4>Invite people on this computer</h4>
+          <h4>{t('Invite people on this computer')}</h4>
           {others.length ? (
             others.map((p) => (
               <label key={p.name} className="ch-check">
@@ -926,11 +934,11 @@ export function NewChannel({ close }: { close: () => void }) {
               </label>
             ))
           ) : (
-            <p className="faint">Nobody else has bots on this computer yet. People are added in Settings › Profile &amp; devices, at the computer that runs OpenKumi.</p>
+            <p className="faint">{t('Nobody else has bots on this computer yet. People are added in Settings › Profile & devices, at the computer that runs OpenKumi.')}</p>
           )}
         </div>
         <div className="ch-pick">
-          <h4>Add your bots</h4>
+          <h4>{t('Add your bots')}</h4>
           {ownBots.map((b) => (
             <label key={b.id} className="ch-check">
               <input type="checkbox" checked={bots.includes(b.id)} onChange={() => setBots(toggle(bots, b.id))} />
@@ -941,9 +949,9 @@ export function NewChannel({ close }: { close: () => void }) {
         </div>
         {error && <div className="notice error">{error}</div>}
         <div className="actions">
-          <span className="faint grow">The people you pick get an invitation. Their bots join only when they add them.</span>
-          <button className="ghost" onClick={close}>Cancel</button>
-          <button className="primary" disabled={!name.trim() || busy} onClick={make}>Make channel</button>
+          <span className="faint grow">{t('The people you pick get an invitation. Their bots join only when they add them.')}</span>
+          <button className="ghost" onClick={close}>{t('Cancel')}</button>
+          <button className="primary" disabled={!name.trim() || busy} onClick={make}>{t('Make channel')}</button>
         </div>
       </div>
     </Dialog>
@@ -954,7 +962,7 @@ export function NewChannel({ close }: { close: () => void }) {
 
 type Posted = Extract<ItemData, { type: 'posted' }>
 
-const POSTED_WORDS: Record<Posted['outcome'], string> = { posted: 'Posted', failed: 'Failed', stopped: 'Stopped' }
+const POSTED_WORDS: Record<Posted['outcome'], string> = { posted: t('Posted'), failed: t('Failed'), stopped: t('Stopped') }
 
 /**
  * What the bot posted in a channel when its owner asked it there, kept in its own conversation as
@@ -970,22 +978,22 @@ export function PostedReport({ id, at, data, botName }: { id: number; at: number
     <div data-item={id} className="msg report ch-report">
       <div className="report-head">
         <ChannelTile size={16} />
-        <span className="eyebrow">In #{data.channel.name}</span>
+        <span className="eyebrow">{t('In #{channel}', { channel: data.channel.name })}</span>
         <span className={`bm-chip ${data.outcome === 'posted' ? 'ok' : 'warn'}`}>{data.outcome === 'posted' && <Icon name="check" size={12} />}{POSTED_WORDS[data.outcome]}</span>
         <span className="bm-time">{cardTime(at)}</span>
       </div>
       <details open={trouble || expand || undefined}>
-        <summary className="report-title">{asked || 'Work in a channel'}<Icon name="chevron" size={12} /></summary>
+        <summary className="report-title">{asked || t('Work in a channel')}<Icon name="chevron" size={12} /></summary>
         <div className="report-body ch-report-body">
-          <span className="bm-label">You asked</span>
+          <span className="bm-label">{t('You asked')}</span>
           <div className="ch-report-asked">{data.asked}</div>
-          <span className="bm-label">{data.outcome === 'posted' ? `Posted in #${data.channel.name}` : data.outcome === 'stopped' ? 'It was stopped, and posted nothing' : 'It failed, and posted nothing'}</span>
+          <span className="bm-label">{data.outcome === 'posted' ? t('Posted in #{channel}', { channel: data.channel.name }) : data.outcome === 'stopped' ? t('It was stopped, and posted nothing') : t('It failed, and posted nothing')}</span>
           {data.text && <FileLinks.Provider value={null}><Markdown text={data.text} /></FileLinks.Provider>}
           {!!data.files?.length && <div className="ch-files">{data.files.map((f) => <FileChip key={f.path} channelId={data.channel.id} file={f} />)}</div>}
           <div className="ch-report-links">
-            {data.threadId && <button className="bm-open" onClick={() => openThreadById(data.threadId!)}><Icon name="steps" size={13} />What {botName} did<Icon name="chevron" size={12} /></button>}
+            {data.threadId && <button className="bm-open" onClick={() => openThreadById(data.threadId!)}><Icon name="steps" size={13} />{t('What {name} did', { name: botName })}<Icon name="chevron" size={12} /></button>}
             <span className="grow" />
-            {known && <button className="bm-open" onClick={() => openChannel(data.channel.id)}>Open #{data.channel.name}<Icon name="chevron" size={12} /></button>}
+            {known && <button className="bm-open" onClick={() => openChannel(data.channel.id)}>{t('Open #{channel}', { channel: data.channel.name })}<Icon name="chevron" size={12} /></button>}
           </div>
         </div>
       </details>
@@ -1003,7 +1011,7 @@ function openThreadById(threadId: string) {
 /** A thread of work asked in a channel, as its header and the tray name it: "In #familia". */
 export function channelOfThread(channels: Channel[], channelId: string | null | undefined): string {
   const channel = channels.find((c) => c.id === channelId)
-  return `#${channel?.name ?? channelId ?? 'a channel'}`
+  return `#${channel?.name ?? channelId ?? t('a channel')}`
 }
 
 /** The request a run in a channel was given, taken apart: the channel, what was asked, and what was said before it. */

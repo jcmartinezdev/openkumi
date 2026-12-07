@@ -5,6 +5,7 @@
 // which the conversation shows as the card was answered (Said.approval).
 import { useEffect, useRef, useState } from 'react'
 import type { Allowance, Approval, ApprovalAnswer, MailFound, MailServerAt, MailServersAt, NewPosts, PowerSettings, PowerSettingsView, Said, ServiceQuestion, Thread } from '@openkumi/shared'
+import { t } from '@openkumi/shared/i18n'
 import { ApiError, api, useStore } from './store'
 import type { VideoChanges } from './youtube'
 
@@ -73,24 +74,24 @@ export function usePowerIcon(power: string | undefined): string {
 
 /** How an answer reads in the conversation, after what it was: "you allowed it", "you said no". */
 export function answered(said: NonNullable<Said['approval']>): string {
-  if (said.answer === 'allowed') return 'you allowed it'
-  if (said.answer === 'drafted') return 'kept as a draft'
-  if (said.answer === 'declined') return 'you said no'
-  return 'you allowed it, but it failed'
+  if (said.answer === 'allowed') return t('you allowed it')
+  if (said.answer === 'drafted') return t('kept as a draft')
+  if (said.answer === 'declined') return t('you said no')
+  return t('you allowed it, but it failed')
 }
 
 /** The three choices of an action, as the owner reads them. */
 export const ALLOWANCES: readonly (readonly [Allowance, string])[] = [
-  ['own', 'On its own'],
-  ['ask', 'Ask me first'],
-  ['never', 'Never'],
+  ['own', t('On its own')],
+  ['ask', t('Ask me first')],
+  ['never', t('Never')],
 ]
 
 /** The three ways a mail the bot writes can go. */
 export const SENDING: readonly { id: NonNullable<PowerSettings['sending']>; name: string; about: (bot: string, app?: string) => string }[] = [
-  { id: 'drafts', name: 'Drafts only', about: (bot, app = 'Mail') => `${bot} writes the mail and leaves it in your Drafts folder. You read it and send it yourself, from ${app}.` },
-  { id: 'ask', name: 'Ask me each time', about: (bot) => `${bot} shows you the mail on a card. It goes when you press Send, here or on your phone.` },
-  { id: 'own', name: 'Send on its own', about: (bot) => `${bot} sends without asking, to the people you list. Mail to anyone else follows the choice under the list.` },
+  { id: 'drafts', name: t('Drafts only'), about: (bot, app = 'Mail') => t('{bot} writes the mail and leaves it in your Drafts folder. You read it and send it yourself, from {app}.', { bot, app }) },
+  { id: 'ask', name: t('Ask me each time'), about: (bot) => t('{bot} shows you the mail on a card. It goes when you press Send, here or on your phone.', { bot }) },
+  { id: 'own', name: t('Send on its own'), about: (bot) => t('{bot} sends without asking, to the people you list. Mail to anyone else follows the choice under the list.', { bot }) },
 ]
 
 /**
@@ -100,24 +101,25 @@ export const SENDING: readonly { id: NonNullable<PowerSettings['sending']>; name
  * Never, it becomes Ask me first.
  */
 export const NEW_POSTS: readonly { id: NewPosts; name: string; needs?: 'schedule' | 'publish'; about: (bot: string, app: string, allowed: Allowance) => string }[] = [
-  { id: 'drafts', name: 'Drafts', about: (bot, app) => `${bot} leaves each post in your ${app} drafts. You schedule or publish it yourself.` },
+  { id: 'drafts', name: t('Drafts'), about: (bot, app) => t('{bot} leaves each post in your {app} drafts. You schedule or publish it yourself.', { bot, app }) },
   {
     id: 'queue',
-    name: 'Your queue',
+    name: t('Your queue'),
     needs: 'schedule',
-    about: (bot, app, allowed) => (allowed === 'own' ? `Each post takes the next free slot in your ${app} queue, and goes out then.` : `${bot} shows you each post on a card first. Once you say yes, it takes the next free slot in your ${app} queue.`),
+    about: (bot, app, allowed) =>
+      allowed === 'own' ? t('Each post takes the next free slot in your {app} queue, and goes out then.', { app }) : t('{bot} shows you each post on a card first. Once you say yes, it takes the next free slot in your {app} queue.', { bot, app }),
   },
   {
     id: 'now',
-    name: 'Published right away',
+    name: t('Published right away'),
     needs: 'publish',
-    about: (bot, _app, allowed) => (allowed === 'own' ? `Each post goes out as soon as ${bot} writes it.` : `${bot} shows you each post on a card first. It goes out the moment you say yes.`),
+    about: (bot, _app, allowed) => (allowed === 'own' ? t('Each post goes out as soon as {bot} writes it.', { bot }) : t('{bot} shows you each post on a card first. It goes out the moment you say yes.', { bot })),
   },
 ]
 
 /** What the conversation says of something kept as a draft instead: a mail is there to send, a post to schedule or publish. */
 export const draftedLine = (said: Pick<NonNullable<Said['approval']>, 'powerName' | 'card'>) =>
-  !said.card || said.card.kind === 'mail' ? `In your Drafts in ${said.powerName}, for you to send.` : `In your drafts in ${said.powerName}.`
+  !said.card || said.card.kind === 'mail' ? t('In your Drafts in {app}, for you to send.', { app: said.powerName }) : t('In your drafts in {app}.', { app: said.powerName })
 
 const settingsPath = (botId: string, power: string) => `/api/bots/${encodeURIComponent(botId)}/superpowers/${encodeURIComponent(power)}/settings`
 
@@ -152,7 +154,7 @@ export function usePowerSettings(botId: string, power: string, fresh = false): {
     get(look)
       .catch((e: Error) => {
         if (!look) throw e
-        missed = `Couldn’t look at the account again, so this is what it had when last seen. ${e.message}`
+        missed = t('Couldn’t look at the account again, so this is what it had when last seen. {error}', { error: e.message })
         return get(false)
       })
       .then(
@@ -188,18 +190,18 @@ export function mailSource(found: MailFound, address: string): string {
   const domain = address.split('@').pop() ?? ''
   return {
     list: '',
-    mx: `${domain} has its mail at ${found.provider}`,
-    domain: `published by ${domain} itself`,
-    database: 'from Mozilla’s list of mail providers',
-    dns: `from the records of ${domain}`,
-    guess: 'server names that were guessed, and answered',
-    hand: 'set up by hand',
+    mx: t('{domain} has its mail at {provider}', { domain, provider: found.provider }),
+    domain: t('published by {domain} itself', { domain }),
+    database: t('from Mozilla’s list of mail providers'),
+    dns: t('from the records of {domain}', { domain }),
+    guess: t('server names that were guessed, and answered'),
+    hand: t('set up by hand'),
     none: '',
   }[found.source]
 }
 
 /** A mail server in a few words: its port, and that it is encrypted. */
-export const mailServerLabel = (server: MailServerAt) => `${server.port} · encrypted`
+export const mailServerLabel = (server: MailServerAt) => t('{port} · encrypted', { port: server.port })
 
 /** Activating was given up: an account kept for it goes. */
 export const giveUpPassword = (botId: string, power: string) => api('DELETE', `/api/bots/${encodeURIComponent(botId)}/superpowers/${encodeURIComponent(power)}/password`)

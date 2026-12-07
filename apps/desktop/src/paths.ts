@@ -72,3 +72,5 @@ export const RECORDING = !!process.env.OPENKUMI_DICTATION_RECORDING
 export const FAKE_MICROPHONE = app.commandLine.hasSwitch('use-fake-device-for-media-stream')
 /** Tests have the app say it catches sign-ins, which only an installed app really can. */
 export const CATCH_SIGN_INS = process.env.OPENKUMI_DESKTOP_CATCH_SIGN_INS === '1'
+/** The language ("en", "es") taken as the computer's, whatever it is set to: the app is in it unless another was chosen in Settings. For the tests and the screenshots. */
+export const LANGUAGE = process.env.OPENKUMI_LANGUAGE ?? ''

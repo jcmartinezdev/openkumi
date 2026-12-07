@@ -9,6 +9,7 @@ import { useBotId } from '@openkumi/client/bots'
 import { useStore } from '@openkumi/client/store'
 import { ABOUT_AUTOMATIC, LOOKS, dayAgo, lookWords, looksByDay, olderLooks, reviewHeading, reviewed, useProactive, verdictWords } from '@openkumi/client/proactive'
 import { clockOf } from '@openkumi/client/workspace'
+import { t, tx } from '@openkumi/client/i18n'
 import { Note, Row, Section, SettingsPage } from '../../../src/SettingsUi'
 import { useTheme } from '../../../src/theme'
 
@@ -30,7 +31,7 @@ export default function Looks() {
   const showMore = () => {
     setFetching(true)
     olderLooks(bot.id, looks.at(-1)!.id)
-      .then((next) => setOlder({ looks: [...(older?.looks ?? []), ...next.looks], more: next.more }), (e) => Alert.alert('Not fetched', (e as Error).message))
+      .then((next) => setOlder({ looks: [...(older?.looks ?? []), ...next.looks], more: next.more }), (e) => Alert.alert(t('Not fetched'), (e as Error).message))
       .finally(() => setFetching(false))
   }
   const days = looksByDay(looks)
@@ -40,7 +41,7 @@ export default function Looks() {
     <SettingsPage title={LOOKS} subtitle={bot.name}>
       {!!error && <Note tone="error">{error}</Note>}
       {days.map(({ day, looks: those }, i) => (
-        <Section key={day} title={day} footer={i === days.length - 1 ? 'Most looks end with nothing to say.' : undefined}>
+        <Section key={day} title={day} footer={i === days.length - 1 ? t('Most looks end with nothing to say.') : undefined}>
           {those.map((one) => {
             const words = lookWords(one)
             return (
@@ -53,16 +54,16 @@ export default function Looks() {
               />
             )
           })}
-          {i === days.length - 1 && more && <Row label={fetching ? 'Fetching…' : 'Show more'} tone="action" disabled={fetching} onPress={showMore} />}
+          {i === days.length - 1 && more && <Row label={fetching ? t('Fetching…') : t('Show more')} tone="action" disabled={fetching} onPress={showMore} />}
         </Section>
       ))}
       {!days.length && (
         <Section>
-          <Row label={data ? 'None yet' : 'Loading…'} detail={data ? `${bot.name} has not looked yet.` : undefined} />
+          <Row label={data ? tx('no looks', 'None yet') : t('Loading…')} detail={data ? t('{name} has not looked yet.', { name: bot.name }) : undefined} />
         </Section>
       )}
       {data && (
-        <Section title="Last weekly review" footer={ABOUT_AUTOMATIC(bot.name)}>
+        <Section title={t('Last weekly review')} footer={ABOUT_AUTOMATIC(bot.name)}>
           {heading ? (
             <>
               <Row label={heading.title} detail={heading.sub} />
@@ -80,7 +81,7 @@ export default function Looks() {
               ))}
             </>
           ) : (
-            <Row label="None yet" detail={reviewed(data) || undefined} />
+            <Row label={tx('no review', 'None yet')} detail={reviewed(data) || undefined} />
           )}
         </Section>
       )}

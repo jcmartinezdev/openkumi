@@ -4,6 +4,7 @@
 // picker and the phone's model sheet, so both offer the same choices by the same rules.
 import { useEffect, useSyncExternalStore } from 'react'
 import type { Bot, Effort, ModelInfo, ProviderInfo, RunsOn } from '@openkumi/shared'
+import { t } from '@openkumi/shared/i18n'
 import { api, onEnvironmentChange } from './store'
 
 const known = new Map<string, ModelInfo[]>()
@@ -45,7 +46,7 @@ export function useModels(provider: string, connected: boolean | undefined): Mod
   return useModelLists(connected ? [provider] : []).get(provider) ?? []
 }
 
-export const EFFORT_LABEL: Record<Exclude<Effort, ''>, string> = { minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra High', max: 'Max' }
+export const EFFORT_LABEL: Record<Exclude<Effort, ''>, string> = { minimal: t('Minimal'), low: t('Low'), medium: t('Medium'), high: t('High'), xhigh: t('Extra High'), max: t('Max') }
 /** The reasoning levels to offer for a model: its own when the provider says, else the three most models take. */
 export const effortsOf = (model: ModelInfo | undefined): Exclude<Effort, ''>[] => model?.efforts ?? ['low', 'medium', 'high']
 
@@ -82,6 +83,6 @@ export const modelOf = (on: Pick<RunsOn, 'model'>, models: ModelInfo[]): ModelIn
  */
 export function runsOnLabel(on: RunsOn, lists: Map<string, ModelInfo[]>, providers: ProviderInfo[]): string {
   const info = modelOf(on, lists.get(on.provider) ?? [])
-  const name = info && info.name !== 'Default' ? info.name : on.model || `${providers.find((p) => p.id === on.provider)?.name ?? on.provider} default`
+  const name = info && info.name !== 'Default' ? info.name : on.model || t('{provider} default', { provider: providers.find((p) => p.id === on.provider)?.name ?? on.provider })
   return on.effort ? `${name} · ${EFFORT_LABEL[on.effort]}` : name
 }

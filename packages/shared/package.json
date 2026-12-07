@@ -13,6 +13,7 @@
     "./alpha": "./src/alpha.ts",
     "./telemetry": "./src/telemetry.ts",
     "./people": "./src/people.ts",
-    "./update": "./src/update.ts"
+    "./update": "./src/update.ts",
+    "./i18n": "./src/i18n.ts"
   }
 }

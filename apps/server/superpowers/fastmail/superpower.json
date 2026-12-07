@@ -8,6 +8,16 @@
     "Draft replies, sort mail into folders, and update contacts and your own events",
     "Send mail, delete anything, or change a shared calendar, only after you approve it"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Lee y responde tu correo de Fastmail, revisa tu calendario y busca contactos.",
+      "can": [
+        "Buscar y leer tu correo, calendarios y contactos",
+        "Redactar respuestas, ordenar el correo en carpetas, y actualizar contactos y tus propios eventos",
+        "Enviar correo, eliminar cualquier cosa o cambiar un calendario compartido, solo si lo apruebas"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://api.fastmail.com/mcp",
     "botBrowserOnly": true,

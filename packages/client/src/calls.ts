@@ -8,6 +8,7 @@
 // the phone brings its own): each hands over a `Phone`. This is the part they share.
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { Bot, Call } from '@openkumi/shared'
+import { t } from '@openkumi/shared/i18n'
 import { ApiError, api, onEnvironmentChange, onState, useStore } from './store'
 import { type Voices, voiceName } from './voices'
 
@@ -110,12 +111,12 @@ export function useCallShown(): CallShown {
   const elsewhere = !mine && !!call && call.id !== calling.last
   const bot = bots.find((b) => b.id === (mine ? calling.botId : call?.botId))
   const status =
-    elsewhere ? 'On a call on another device'
-    : calling.phase === 'asking' ? 'Waiting for the microphone…'
-    : calling.phase === 'connecting' ? 'Calling…'
-    : call?.id === calling.id && call.working > 0 ? 'Working on it…'
-    : calling.muted ? 'Muted'
-    : 'On a call'
+    elsewhere ? t('On a call on another device')
+    : calling.phase === 'asking' ? t('Waiting for the microphone…')
+    : calling.phase === 'connecting' ? t('Calling…')
+    : call?.id === calling.id && call.working > 0 ? t('Working on it…')
+    : calling.muted ? t('Muted')
+    : t('On a call')
   return { calling, call, mine, elsewhere, bot, status }
 }
 
@@ -193,9 +194,9 @@ export async function call(botId: string) {
     line.addEventListener('connectionstatechange', () => {
       if (dropped()) return
       clearTimeout(mine.lost)
-      if (line.connectionState === 'failed') void fail('The connection for the call was lost.')
+      if (line.connectionState === 'failed') void fail(t('The connection for the call was lost.'))
       // A network that changes (Wi-Fi to mobile) often finds its way again by itself.
-      else if (line.connectionState === 'disconnected') mine.lost = setTimeout(() => void fail('The connection for the call was lost.'), 8000)
+      else if (line.connectionState === 'disconnected') mine.lost = setTimeout(() => void fail(t('The connection for the call was lost.')), 8000)
     })
     const offer = await line.createOffer({ offerToReceiveAudio: true })
     await line.setLocalDescription(offer)
@@ -316,9 +317,9 @@ export function useVoiceChoices(current: string): (readonly [string, string])[] 
   const known = useVoices()
   if (!known) return null
   return [
-    ['', known.usual ? `Usual (${voiceName(known.usual)})` : 'Usual'] as const,
+    ['', known.usual ? t('Usual ({voice})', { voice: voiceName(known.usual) }) : t('Usual')] as const,
     ...known.voices.map((voice) => [voice, voiceName(voice)] as const),
-    ...(current && !known.voices.includes(current) ? [[current, `${voiceName(current)} (no longer offered)`] as const] : []),
+    ...(current && !known.voices.includes(current) ? [[current, t('{voice} (no longer offered)', { voice: voiceName(current) })] as const] : []),
   ]
 }
 
@@ -370,7 +371,7 @@ const REACHED_WITHIN = 15_000
 export async function hearVoice(botId: string, voice: string) {
   if (!phone) return
   stopHearing()
-  if (calling.phase !== 'off') return tell({ ...QUIET, error: 'Hang up to hear another voice.' })
+  if (calling.phase !== 'off') return tell({ ...QUIET, error: t('Hang up to hear another voice.') })
   const mine: Heard = {}
   heard = mine
   /** Stopped, or replaced by another voice, while this one was being put on the line. */
@@ -392,10 +393,10 @@ export async function hearVoice(botId: string, voice: string) {
       mine.silence = phone!.play(event.streams?.[0])
     })
     const reached = new Promise<void>((resolve, reject) => {
-      const late = setTimeout(() => reject(new Error('The voice could not be reached.')), REACHED_WITHIN)
+      const late = setTimeout(() => reject(new Error(t('The voice could not be reached.'))), REACHED_WITHIN)
       line.addEventListener('connectionstatechange', () => {
         if (line.connectionState === 'connected') (clearTimeout(late), resolve())
-        else if (line.connectionState === 'failed' || line.connectionState === 'closed') (clearTimeout(late), reject(new Error('The voice could not be reached.')))
+        else if (line.connectionState === 'failed' || line.connectionState === 'closed') (clearTimeout(late), reject(new Error(t('The voice could not be reached.'))))
       })
     })
     // One that is given up on is not waited for by anyone.

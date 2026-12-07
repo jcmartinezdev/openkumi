@@ -8,6 +8,16 @@
     "Create issues and comments",
     "Change an issue's status, assignee or priority, only after you approve it"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Consulta incidencias y proyectos, crea otros nuevos y mantenlos al día.",
+      "can": [
+        "Leer las incidencias, los proyectos y los ciclos que tu cuenta puede ver",
+        "Crear incidencias y comentarios",
+        "Cambiar el estado, el responsable o la prioridad de una incidencia, solo si lo apruebas"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://mcp.linear.app/mcp"
   },

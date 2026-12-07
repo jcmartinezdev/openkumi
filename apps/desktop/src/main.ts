@@ -6,6 +6,7 @@
 //     environment it shows; its connection and the drawing of a bot's browser run on a worker thread.
 import { BrowserWindow, Menu, type MenuItemConstructorOptions, Notification, app, dialog, ipcMain, nativeTheme, shell } from 'electron'
 import type { DesktopState, EnvironmentReport, Link, Notice } from '@openkumi/shared/desktop'
+import { type Language, isLanguage, language, pickLanguage, startLanguage, t, tx } from '@openkumi/shared/i18n'
 import { shownName } from '@openkumi/shared/people'
 import fs from 'node:fs'
 import http from 'node:http'
@@ -13,16 +14,38 @@ import os from 'node:os'
 import path from 'node:path'
 import { checkNew, ordered, refusal, withFound } from '@openkumi/client/addresses'
 import { pair, parseAddress } from '@openkumi/client/pair'
+import { TRANSLATIONS as CLIENT_TRANSLATIONS } from '@openkumi/client/es'
 import { canDictate, cancelDictation, microphone, openMicrophoneSettings, startDictation, stopDictation } from './dictation.ts'
 import { askServer, askToUpdate, config, find, hello, nameOf, save, showing, statuses, turnedOn, updateOf } from './environments.ts'
+import { TRANSLATIONS } from './es.ts'
 import { local, managing, me, onLocalChange, onServerMessage, peopleHere, retryLocal, runningHere, serverOf, shows, startLocal, stopLocal, tell, workingIn, workingInApp } from './local.ts'
-import { ASSUME_YES, CATCH_SIGN_INS, FAKE_MICROPHONE, HIDDEN, PRELOAD } from './paths.ts'
+import { ASSUME_YES, CATCH_SIGN_INS, FAKE_MICROPHONE, HIDDEN, LANGUAGE, PRELOAD } from './paths.ts'
 import { addPerson, people, removePerson, renamePerson } from './people.ts'
 import { APP_URL, keepPage, serveInterface } from './protocol.ts'
 import { startUpdateRequests } from './updateAsked.ts'
 import { checkForUpdate, installUpdate, onUpdateChange, startUpdates, updateState } from './updates.ts'
 
 let win: BrowserWindow | null = null
+
+// ---- the language
+// The app is in the language chosen in Settings, or else in the first of the computer's it is
+// written in, else English. The menus change at once; the window loads again in it.
+
+/** The computer's languages, most wanted first; or the one OPENKUMI_LANGUAGE says to take for them (the tests, the screenshots). */
+const systemLanguages = () => (isLanguage(LANGUAGE) ? [LANGUAGE] : app.getPreferredSystemLanguages())
+
+/** Puts the app's own words (menus, dialogs, notifications) in its language. Called once the app is ready, and on a change. */
+function speak() {
+  startLanguage(config.language ?? pickLanguage(systemLanguages()), [CLIENT_TRANSLATIONS, TRANSLATIONS], systemLanguages())
+}
+
+function setLanguage(chosen: Language | null) {
+  if (chosen === null) delete config.language
+  else config.language = chosen
+  save()
+  speak()
+  announce()
+}
 
 // ---- sign-ins in this computer's own browser
 // A superpower's sign-in can happen in the browser on this computer, where the person's accounts
@@ -64,7 +87,7 @@ let waitingHere: { server: http.Server; address: string; timer: ReturnType<typeo
 const WAITS_FOR = 15 * 60_000
 
 const backPage = (allowed: boolean) =>
-  `<!doctype html><meta charset="utf-8"><title>OpenKumi</title><meta name="viewport" content="width=device-width"><body style="font: 16px/1.5 -apple-system, system-ui, sans-serif; margin: 12vh auto; max-width: 26em; padding: 0 1.5em; color: #18181b"><h1 style="font-size: 20px">${allowed ? 'Back to OpenKumi' : 'Not signed in'}</h1><p>${allowed ? 'You can close this tab. OpenKumi finishes signing in and shows you the rest.' : 'The sign-in was not completed. Go back to OpenKumi and start it again.'}</p></body>`
+  `<!doctype html><meta charset="utf-8"><title>OpenKumi</title><meta name="viewport" content="width=device-width"><body style="font: 16px/1.5 -apple-system, system-ui, sans-serif; margin: 12vh auto; max-width: 26em; padding: 0 1.5em; color: #18181b"><h1 style="font-size: 20px">${allowed ? t('Back to OpenKumi') : t('Not signed in')}</h1><p>${allowed ? t('You can close this tab. OpenKumi finishes signing in and shows you the rest.') : t('The sign-in was not completed. Go back to OpenKumi and start it again.')}</p></body>`
 
 function stopWaitingHere() {
   if (!waitingHere) return
@@ -255,6 +278,7 @@ function state(): DesktopState {
     connection: connection(),
     catchesSignIns,
     listensForSignIns: true,
+    language: { now: language(), chosen: !!config.language, system: systemLanguages() },
   }
 }
 
@@ -314,7 +338,7 @@ async function renameSomeone(name: unknown, to: unknown) {
 
 /** Takes someone off this computer, once the person at it has said so. The window goes back to the first person's bots if it showed theirs. */
 async function removeSomeone(name: unknown) {
-  if (!(await confirmed(`Remove ${shownName(String(name))}?`, 'Their server stops, and the computers and phones paired with it lose it. What it held is kept on this computer.', 'Remove'))) return people()
+  if (!(await confirmed(t('Remove {name}?', { name: shownName(String(name)) }), t('Their server stops, and the computers and phones paired with it lose it. What it held is kept on this computer.'), t('Remove')))) return people()
   const now = await removePerson(name)
   if (config.local.person === name) {
     config.local.person = undefined
@@ -336,7 +360,7 @@ async function retry() {
 /** Asks the person at the computer, in a dialog of the app itself. */
 async function confirmed(message: string, detail: string, action: string) {
   if (ASSUME_YES || !win) return true
-  const { response } = await dialog.showMessageBox(win, { type: 'question', buttons: [action, 'Cancel'], defaultId: 0, cancelId: 1, message, detail })
+  const { response } = await dialog.showMessageBox(win, { type: 'question', buttons: [action, t('Cancel')], defaultId: 0, cancelId: 1, message, detail })
   return response === 0
 }
 
@@ -353,9 +377,9 @@ async function setLocal(on: boolean, name = '') {
   }
   if (!config.local.enabled) return
   const detail = local.child
-    ? 'OpenKumi on this computer stops, and so do the bots that live here, until you turn it on again. Nothing is deleted.'
-    : 'This app stops using OpenKumi on this computer. It was started outside this app, so it keeps running.'
-  if (!(await confirmed('Turn off the local environment?', detail, 'Turn Off'))) return
+    ? t('OpenKumi on this computer stops, and so do the bots that live here, until you turn it on again. Nothing is deleted.')
+    : t('This app stops using OpenKumi on this computer. It was started outside this app, so it keeps running.')
+  if (!(await confirmed(t('Turn off the local environment?'), detail, t('Turn Off')))) return
   config.local.enabled = false
   changed()
   await stopLocal()
@@ -388,7 +412,7 @@ async function add(input: { address?: unknown; code?: unknown; name?: unknown })
 
 async function addAddress(id: string, address: unknown) {
   const environment = find(id)
-  if (!environment) throw new Error('That environment is not here any more.')
+  if (!environment) throw new Error(t('That environment is not here any more.'))
   const url = parseAddress(address)
   if (environment.addresses.some((a) => a.url === url)) return { checked: true }
   const { checked, serverId } = await checkNew(url, environment.token, environment)
@@ -405,8 +429,8 @@ function removeAddress(id: string, url: string) {
   if (!environment) return
   const typed = environment.addresses.find((a) => a.url === url && !a.found)
   // The server's own come back by themselves while it reports them.
-  if (!typed) throw new Error('That address is one the other computer reports itself, so it stays while it has it.')
-  if (environment.addresses.length === 1) throw new Error('This is its only address. Add another first, or remove the environment.')
+  if (!typed) throw new Error(t('That address is one the other computer reports itself, so it stays while it has it.'))
+  if (environment.addresses.length === 1) throw new Error(t('This is its only address. Add another first, or remove the environment.'))
   environment.addresses = environment.addresses.filter((a) => a !== typed)
   changed()
 }
@@ -433,7 +457,7 @@ function update(id: string, patch: { name?: unknown; enabled?: unknown }) {
 
 async function remove(id: string) {
   const environment = find(id)
-  if (!environment || !(await confirmed(`Remove “${environment.name}”?`, 'This app forgets the environment and the key it was given. Nothing on that computer is deleted.', 'Remove'))) return
+  if (!environment || !(await confirmed(t('Remove “{name}”?', { name: environment.name }), t('This app forgets the environment and the key it was given. Nothing on that computer is deleted.'), t('Remove')))) return
   config.environments = config.environments.filter((e) => e.id !== id)
   changed()
 }
@@ -455,11 +479,11 @@ async function outsideServer() {
 async function updateEnvironment(id: string, now: boolean) {
   if (id === 'local') {
     const server = await outsideServer()
-    if (!server) throw new Error(local.child ? 'OpenKumi on this computer is part of this app, and is updated with it.' : 'OpenKumi on this computer cannot be reached right now.')
-    return askServer({ ...server, name: 'OpenKumi on this computer', version: (await hello(server.url, 3000))?.version }, now)
+    if (!server) throw new Error(local.child ? t('OpenKumi on this computer is part of this app, and is updated with it.') : t('OpenKumi on this computer cannot be reached right now.'))
+    return askServer({ ...server, name: t('OpenKumi on this computer'), version: (await hello(server.url, 3000))?.version }, now)
   }
   const environment = find(id)
-  if (!environment) throw new Error('That environment is not here any more.')
+  if (!environment) throw new Error(t('That environment is not here any more.'))
   return askToUpdate(environment, now)
 }
 
@@ -493,8 +517,9 @@ let quitting = false
 async function restartForUpdate() {
   if (updateState().state !== 'ready') return
   const working = workingInApp()
-  const asked = working === null ? 'Bots may be working on this computer.' : working ? `${working === 1 ? '1 bot is' : `${working} bots are`} working on this computer.` : ''
-  if (asked && !(await confirmed(asked, 'Restarting stops them. What they have done so far is kept.', 'Restart'))) return
+  const asked =
+    working === null ? t('Bots may be working on this computer.') : working ? t('{count, plural, one {# bot is working on this computer.} other {# bots are working on this computer.}}', { count: working }) : ''
+  if (asked && !(await confirmed(asked, t('Restarting stops them. What they have done so far is kept.'), t('Restart')))) return
   await restartIntoUpdate()
 }
 
@@ -549,6 +574,7 @@ answer('desktop:update-environment', (id, now) => updateEnvironment(String(id), 
 answer('desktop:server-updates', () => serverUpdates())
 answer('desktop:check-for-update', () => checkForUpdate())
 answer('desktop:install-update', () => restartForUpdate())
+answer('desktop:set-language', (chosen) => setLanguage(isLanguage(chosen) ? chosen : null))
 answer('desktop:can-dictate', () => canDictate())
 answer('desktop:dictate-stop', () => stopDictation())
 answer('desktop:dictate-cancel', () => cancelDictation())
@@ -650,14 +676,66 @@ const goTo = (page: string) => void win?.webContents.executeJavaScript(`location
 
 function buildMenu() {
   const mac = process.platform === 'darwin'
-  const settings: MenuItemConstructorOptions = { label: 'Settings…', accelerator: 'CmdOrCtrl+,', click: () => goTo('general') }
+  const settings: MenuItemConstructorOptions = { label: t('Settings…'), accelerator: 'CmdOrCtrl+,', click: () => goTo('general') }
   // The window's search. Its keys are taken before the menu sees them (createWindow); a click comes here.
-  const search: MenuItemConstructorOptions = { label: 'Search…', accelerator: 'CmdOrCtrl+K', click: () => win?.webContents.send('desktop:palette') }
+  const search: MenuItemConstructorOptions = { label: t('Search…'), accelerator: 'CmdOrCtrl+K', click: () => win?.webContents.send('desktop:palette') }
   // What it finds is shown on the About page, so that is where this goes.
-  const updates: MenuItemConstructorOptions[] = updateState().state === 'unsupported' ? [] : [{ label: updateState().state === 'ready' ? 'Restart to Update…' : 'Check for Updates…', click: () => (goTo('about'), void checkForUpdate()) }]
+  const updates: MenuItemConstructorOptions[] =
+    updateState().state === 'unsupported' ? [] : [{ label: updateState().state === 'ready' ? t('Restart to Update…') : t('Check for Updates…'), click: () => (goTo('about'), void checkForUpdate()) }]
+  // Electron names the items it makes (the roles) in English whatever the language, so each is
+  // named here, as it is in English on a Mac. The Edit and Window menus are Electron's own, item by item.
+  const name = app.name
   const appMenu: MenuItemConstructorOptions[] = mac
-    ? [{ label: app.name, submenu: [{ role: 'about' }, ...updates, { type: 'separator' }, settings, { type: 'separator' }, { role: 'services' }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] }]
+    ? [
+        {
+          label: name,
+          submenu: [
+            { role: 'about', label: t('About {app}', { app: name }) },
+            ...updates,
+            { type: 'separator' },
+            settings,
+            { type: 'separator' },
+            { role: 'services', label: t('Services') },
+            { type: 'separator' },
+            { role: 'hide', label: t('Hide {app}', { app: name }) },
+            { role: 'hideOthers', label: t('Hide Others') },
+            { role: 'unhide', label: t('Show All') },
+            { type: 'separator' },
+            { role: 'quit', label: t('Quit {app}', { app: name }) },
+          ],
+        },
+      ]
     : []
+  const editMenu: MenuItemConstructorOptions = {
+    role: 'editMenu',
+    label: tx('menu', 'Edit'),
+    submenu: [
+      { role: 'undo', label: t('Undo') },
+      { role: 'redo', label: t('Redo') },
+      { type: 'separator' },
+      { role: 'cut', label: t('Cut') },
+      { role: 'copy', label: t('Copy') },
+      { role: 'paste', label: t('Paste') },
+      ...(mac
+        ? ([
+            { role: 'pasteAndMatchStyle', label: t('Paste and Match Style') },
+            { role: 'delete', label: t('Delete') },
+            { role: 'selectAll', label: t('Select All') },
+            { type: 'separator' },
+            { label: t('Speech'), submenu: [{ role: 'startSpeaking', label: t('Start Speaking') }, { role: 'stopSpeaking', label: t('Stop Speaking') }] },
+          ] satisfies MenuItemConstructorOptions[])
+        : ([{ role: 'delete', label: t('Delete') }, { type: 'separator' }, { role: 'selectAll', label: t('Select All') }] satisfies MenuItemConstructorOptions[])),
+    ],
+  }
+  const windowMenu: MenuItemConstructorOptions = {
+    role: 'windowMenu',
+    label: tx('menu', 'Window'),
+    submenu: [
+      { role: 'minimize', label: t('Minimize') },
+      { role: 'zoom', label: t('Zoom') },
+      ...(mac ? ([{ type: 'separator' }, { role: 'front', label: t('Bring All to Front') }] satisfies MenuItemConstructorOptions[]) : ([{ role: 'close', label: t('Close') }] satisfies MenuItemConstructorOptions[])),
+    ],
+  }
   // Whose bots to show: each person on this computer, then the other computers.
   const { people: here = [], person } = whoIsHere()
   const radio = (label: string, checked: boolean, click: () => void): MenuItemConstructorOptions => ({ label, type: 'radio', checked, click })
@@ -670,15 +748,27 @@ function buildMenu() {
     Menu.buildFromTemplate([
       ...appMenu,
       {
-        label: 'People',
-        submenu: [...groups.flatMap((group) => [...group, { type: 'separator' } as const]), { label: 'Manage Environments…', click: () => goTo('environments') }, ...(mac ? [] : [{ type: 'separator' } as const, settings, ...updates])],
+        label: t('People'),
+        submenu: [...groups.flatMap((group) => [...group, { type: 'separator' } as const]), { label: t('Manage Environments…'), click: () => goTo('environments') }, ...(mac ? [] : [{ type: 'separator' } as const, settings, ...updates])],
       },
-      { role: 'editMenu' },
+      editMenu,
       {
-        label: 'View',
-        submenu: [search, { type: 'separator' }, { role: 'reload' }, { role: 'forceReload' }, { role: 'toggleDevTools' }, { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }],
+        label: tx('menu', 'View'),
+        submenu: [
+          search,
+          { type: 'separator' },
+          { role: 'reload', label: t('Reload') },
+          { role: 'forceReload', label: t('Force Reload') },
+          { role: 'toggleDevTools', label: t('Toggle Developer Tools') },
+          { type: 'separator' },
+          { role: 'resetZoom', label: t('Actual Size') },
+          { role: 'zoomIn', label: t('Zoom In') },
+          { role: 'zoomOut', label: t('Zoom Out') },
+          { type: 'separator' },
+          { role: 'togglefullscreen', label: t('Toggle Full Screen') },
+        ],
       },
-      { role: 'windowMenu' },
+      windowMenu,
     ]),
   )
 }
@@ -706,6 +796,7 @@ else {
     // Tests run the app without a window, so it should not sit in the Dock either.
     if (HIDDEN) app.dock?.hide()
     serveInterface()
+    speak()
     buildMenu()
     // Before the servers start: a server here can be asked to update, which is the app's to do.
     startUpdateRequests({

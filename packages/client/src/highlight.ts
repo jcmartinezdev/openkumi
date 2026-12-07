@@ -1,6 +1,7 @@
 // Colours for code in a reply, worked out the same way in every app. The desktop window draws the
 // HTML that highlight.js makes; the phone, which cannot draw HTML, gets the same as runs of text.
 import hljs from 'highlight.js/lib/common'
+import { t } from '@openkumi/shared/i18n'
 
 /** Longer code is shown plain: highlighting it would hold up the reply for little gain. */
 const MAX = 60_000
@@ -28,7 +29,7 @@ const NAMES: Record<string, string> = {
   sh: 'Shell', bash: 'Bash', zsh: 'Zsh', shell: 'Shell', console: 'Terminal', json: 'JSON', html: 'HTML', xml: 'XML', css: 'CSS', scss: 'SCSS',
   sql: 'SQL', yaml: 'YAML', yml: 'YAML', md: 'Markdown', markdown: 'Markdown', go: 'Go', rust: 'Rust', rs: 'Rust', java: 'Java', kotlin: 'Kotlin',
   swift: 'Swift', c: 'C', cpp: 'C++', 'c++': 'C++', cs: 'C#', csharp: 'C#', rb: 'Ruby', ruby: 'Ruby', php: 'PHP', diff: 'Diff', toml: 'TOML', ini: 'INI',
-  dockerfile: 'Dockerfile', graphql: 'GraphQL', lua: 'Lua', r: 'R', perl: 'Perl', makefile: 'Makefile', text: 'Text', txt: 'Text', plaintext: 'Text',
+  dockerfile: 'Dockerfile', graphql: 'GraphQL', lua: 'Lua', r: 'R', perl: 'Perl', makefile: 'Makefile', text: t('Text'), txt: t('Text'), plaintext: t('Text'),
 }
 
 /** What to call the language a code block names, e.g. "TypeScript" for "ts". */

@@ -8,6 +8,16 @@
     "Build new forms",
     "Edit an existing form or assign one to someone, only after you approve it"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Crea formularios, y lee y resume lo que envió la gente.",
+      "can": [
+        "Encontrar tus formularios, y leer y resumir sus envíos",
+        "Crear formularios nuevos",
+        "Editar un formulario existente o asignárselo a alguien, solo si lo apruebas"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://mcp.jotform.com/"
   },

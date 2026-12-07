@@ -3,6 +3,7 @@
 // conversation, each saying whether it is at work, done, failed or stopped. After that, the turn
 // that started them keeps them as one line that unfolds.
 import type { Item, ItemData, Thread } from '@openkumi/shared'
+import { t } from '@openkumi/shared/i18n'
 
 export type SubagentState = 'running' | 'done' | 'failed' | 'stopped'
 
@@ -54,16 +55,36 @@ export function tally(states: (SubagentState | undefined)[]): Tally {
   return count
 }
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+/** What they all are: subagents, runs of automations, requests in channels, or some of each. */
+function kindOf(list: Pick<Thread, 'kind'>[]): 'subagent' | 'run' | 'channel' | 'mixed' {
+  const runs = list.filter((one) => one.kind === 'automation').length
+  const asked = list.filter((one) => one.kind === 'channel').length
+  if (!runs && !asked) return 'subagent'
+  if (runs === list.length) return 'run'
+  if (asked === list.length) return 'channel'
+  return 'mixed'
+}
 
 /** What they are, counted: "2 subagents", "1 automation run", "1 request in a channel", "3 subagents and runs". */
 export function noun(list: Pick<Thread, 'kind'>[]): string {
-  const runs = list.filter((t) => t.kind === 'automation').length
-  const asked = list.filter((t) => t.kind === 'channel').length
-  if (!runs && !asked) return plural(list.length, 'subagent')
-  if (runs === list.length) return plural(list.length, 'automation run')
-  if (asked === list.length) return plural(list.length, 'request in a channel', 'requests in channels')
-  return `${list.length} subagents and runs`
+  const count = list.length
+  switch (kindOf(list)) {
+    case 'subagent': return t('{count, plural, one {# subagent} other {# subagents}}', { count })
+    case 'run': return t('{count, plural, one {# automation run} other {# automation runs}}', { count })
+    case 'channel': return t('{count, plural, one {# request in a channel} other {# requests in channels}}', { count })
+    default: return t('{count} subagents and runs', { count })
+  }
+}
+
+/** The same, once they are all done: "2 subagents done". */
+function nounDone(list: Pick<Thread, 'kind'>[]): string {
+  const count = list.length
+  switch (kindOf(list)) {
+    case 'subagent': return t('{count, plural, one {# subagent done} other {# subagents done}}', { count })
+    case 'run': return t('{count, plural, one {# automation run done} other {# automation runs done}}', { count })
+    case 'channel': return t('{count, plural, one {# request in a channel done} other {# requests in channels done}}', { count })
+    default: return t('{count} subagents and runs done', { count })
+  }
 }
 
 /** The tray folds itself to one line once nothing in it works or failed: there is nothing to watch. */
@@ -81,10 +102,10 @@ export interface Part {
 /** "1 at work", "2 done", "1 failed", "1 stopped", in that order, each that there is. */
 function parts(count: Tally): Part[] {
   const out: Part[] = []
-  if (count.running) out.push({ text: `${count.running} at work`, tone: 'run' })
-  if (count.done) out.push({ text: `${count.done} done`, tone: 'plain' })
-  if (count.failed) out.push({ text: `${count.failed} failed`, tone: 'bad' })
-  if (count.stopped) out.push({ text: `${count.stopped} stopped`, tone: 'plain' })
+  if (count.running) out.push({ text: t('{count} at work', { count: count.running }), tone: 'run' })
+  if (count.done) out.push({ text: t('{count} done', { count: count.done }), tone: 'plain' })
+  if (count.failed) out.push({ text: t('{count} failed', { count: count.failed }), tone: 'bad' })
+  if (count.stopped) out.push({ text: t('{count} stopped', { count: count.stopped }), tone: 'plain' })
   return out
 }
 
@@ -97,8 +118,8 @@ export const countWords = (list: Thread[]): Part[] => parts(tally(list.map(state
  */
 export function trayWords(list: Thread[]): { title: string; detail: Part[] } {
   const count = tally(list.map(stateOf))
-  if (count.done === list.length) return { title: `${noun(list)} done`, detail: [] }
-  if (count.running === list.length) return { title: noun(list), detail: [{ text: 'at work', tone: 'run' }] }
+  if (count.done === list.length) return { title: nounDone(list), detail: [] }
+  if (count.running === list.length) return { title: noun(list), detail: [{ text: t('at work'), tone: 'run' }] }
   return { title: noun(list), detail: parts(count) }
 }
 
@@ -110,8 +131,12 @@ export function trayWords(list: Thread[]): { title: string; detail: Part[] } {
 export function lineWords(states: (SubagentState | undefined)[]): Part[] {
   if (states.some((s) => !s)) return []
   const count = tally(states)
-  if (count.done === states.length) return [{ text: states.length === 1 ? 'done' : states.length === 2 ? 'both done' : 'all done', tone: 'plain' }]
-  if (states.length === 1) return [{ text: states[0] === 'running' ? 'at work' : states[0]!, tone: states[0] === 'failed' ? 'bad' : states[0] === 'running' ? 'run' : 'plain' }]
+  if (count.done === states.length) return [{ text: states.length === 1 ? t('done') : states.length === 2 ? t('both done') : t('all done'), tone: 'plain' }]
+  if (states.length === 1) {
+    const state = states[0]!
+    const text = state === 'running' ? t('at work') : state === 'failed' ? t('failed') : state === 'stopped' ? t('stopped') : state
+    return [{ text, tone: state === 'failed' ? 'bad' : state === 'running' ? 'run' : 'plain' }]
+  }
   return parts(count)
 }
 
@@ -154,7 +179,7 @@ export function spawnedBy(call: Extract<ItemData, { type: 'function_call' }>, ou
     if (typeof made?.id !== 'string') return null
     if (typeof made.name === 'string' && made.name) return { id: made.id, title: made.name }
     const args = JSON.parse(call.arguments || '{}')
-    return { id: made.id, title: typeof args?.name === 'string' && args.name ? args.name : 'Subagent' }
+    return { id: made.id, title: typeof args?.name === 'string' && args.name ? args.name : t('Subagent') }
   } catch {
     return null
   }
@@ -184,7 +209,7 @@ export function waitingFor(items: Item[], threads: Thread[], thread: Thread): st
   if (!every && !ids.size) return null
   // Without ids it waits for the ones whose result it has not had (apps/server/src/agent.ts waitSubagents).
   const at = threads.filter((t) => t.parentId === thread.id && t.kind === 'subagent' && t.status === 'running' && (ids.has(t.id) || (every && !t.reported))).length
-  return at ? `Waiting for ${plural(at, 'subagent')}` : null
+  return at ? t('{count, plural, one {Waiting for # subagent} other {Waiting for # subagents}}', { count: at }) : null
 }
 
 /** How long one has been at work, from when it started (its last change, while it works): "0:48", "12:05", "1:02:05". */
@@ -197,4 +222,4 @@ export function elapsed(t: Pick<Thread, 'updatedAt'>, now = Date.now()): string 
 }
 
 /** The word a row of the tray ends with, once its work is over. */
-export const STATE_WORD: Record<Exclude<SubagentState, 'running'>, string> = { done: 'Done', failed: 'Failed', stopped: 'Stopped' }
+export const STATE_WORD: Record<Exclude<SubagentState, 'running'>, string> = { done: t('Done'), failed: t('Failed'), stopped: t('Stopped') }

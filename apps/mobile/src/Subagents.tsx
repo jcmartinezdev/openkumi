@@ -4,9 +4,10 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { ActionSheetIOS, ActivityIndicator, Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import type { Thread } from '@openkumi/shared'
-import { moment } from '@openkumi/client/automations'
+import { momentFromToday } from '@openkumi/client/automations'
 import { type Part, type Spawned, type SubagentState, STATE_WORD, elapsed, foldsByItself, hideable, lineWords, stateOf, trayWords } from '@openkumi/client/subagents'
 import { api, loadThread, useStore } from '@openkumi/client/store'
+import { t } from '@openkumi/client/i18n'
 import { Glyph } from './icons'
 import type { Theme } from './theme'
 
@@ -28,10 +29,10 @@ function useNow(ticking: boolean): number {
 /** How one is doing, at a glance: a spinner at work, a tick when done, "!" when it failed, a square when stopped. Undefined: not known. */
 export function Mark({ state, theme, size = 18 }: { state: SubagentState | undefined; theme: Theme; size?: number }) {
   const round = { width: size, height: size, borderRadius: size / 2 }
-  if (state === 'running') return <ActivityIndicator accessibilityLabel="At work" size="small" color={theme.run} style={round} />
-  if (state === 'done') return <View accessibilityLabel="Done" style={[styles.mark, round, { backgroundColor: theme.okTint }]}><Glyph name="check" size={size * 0.66} color={theme.ok} weight={3} /></View>
-  if (state === 'failed') return <View accessibilityLabel="Failed" style={[styles.mark, round, { backgroundColor: theme.errTint }]}><Text style={{ color: theme.err, fontSize: size * 0.64, fontWeight: '800' }}>!</Text></View>
-  if (state === 'stopped') return <View accessibilityLabel="Stopped" style={[styles.mark, round, { backgroundColor: theme.bubble }]}><View style={{ width: size * 0.38, height: size * 0.38, borderRadius: 1.5, backgroundColor: theme.muted }} /></View>
+  if (state === 'running') return <ActivityIndicator accessibilityLabel={t('At work')} size="small" color={theme.run} style={round} />
+  if (state === 'done') return <View accessibilityLabel={t('Done')} style={[styles.mark, round, { backgroundColor: theme.okTint }]}><Glyph name="check" size={size * 0.66} color={theme.ok} weight={3} /></View>
+  if (state === 'failed') return <View accessibilityLabel={t('Failed')} style={[styles.mark, round, { backgroundColor: theme.errTint }]}><Text style={{ color: theme.err, fontSize: size * 0.64, fontWeight: '800' }}>!</Text></View>
+  if (state === 'stopped') return <View accessibilityLabel={t('Stopped')} style={[styles.mark, round, { backgroundColor: theme.bubble }]}><View style={{ width: size * 0.38, height: size * 0.38, borderRadius: 1.5, backgroundColor: theme.muted }} /></View>
   return <View style={[styles.mark, round]}><Glyph name="agents" size={size * 0.78} color={theme.faint} /></View>
 }
 
@@ -50,26 +51,26 @@ function Parts({ parts, theme }: { parts: Part[]; theme: Theme }) {
 }
 
 /** One subagent or run: how it is doing, its name, its clock or how it ended; tap to look in. */
-function Row({ t, theme, now, end, open, stop }: { t: Thread; theme: Theme; now: number; end?: string; open: (id: string) => void; stop?: (t: Thread) => void }) {
-  const state = stateOf(t)
+function Row({ t: thread, theme, now, end, open, stop }: { t: Thread; theme: Theme; now: number; end?: string; open: (id: string) => void; stop?: (t: Thread) => void }) {
+  const state = stateOf(thread)
   const at = state === 'running'
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${t.title}, ${at ? `at work for ${elapsed(t, now)}` : STATE_WORD[state].toLowerCase()}`}
-      accessibilityHint={at && stop ? 'Touch and hold to stop it' : undefined}
-      accessibilityActions={at && stop ? [{ name: 'stop', label: 'Stop' }] : undefined}
-      onAccessibilityAction={() => stop?.(t)}
+      accessibilityLabel={at ? t('{title}, at work for {time}', { title: thread.title, time: elapsed(thread, now) }) : `${thread.title}, ${STATE_WORD[state].toLowerCase()}`}
+      accessibilityHint={at && stop ? t('Touch and hold to stop it') : undefined}
+      accessibilityActions={at && stop ? [{ name: 'stop', label: t('Stop') }] : undefined}
+      onAccessibilityAction={() => stop?.(thread)}
       style={({ pressed }) => [styles.row, pressed && { backgroundColor: theme.bubble }]}
-      onPress={() => open(t.id)}
-      onLongPress={at && stop ? () => stop(t) : undefined}
+      onPress={() => open(thread.id)}
+      onLongPress={at && stop ? () => stop(thread) : undefined}
     >
       <Mark state={state} theme={theme} />
-      {t.kind === 'automation' && <Glyph name="clock" size={13} color={theme.muted} />}
+      {thread.kind === 'automation' && <Glyph name="clock" size={13} color={theme.muted} />}
       {/* Work asked of the bot in a channel. */}
-      {t.kind === 'channel' && <Text style={{ color: theme.muted, fontSize: 13, fontWeight: '700' }}>#</Text>}
-      <Text style={[styles.rowTitle, { color: state === 'done' || state === 'stopped' ? theme.muted : theme.text }]} numberOfLines={1}>{t.title}</Text>
-      <Text style={[styles.rowEnd, { color: at ? theme.runText : state === 'failed' ? theme.err : theme.muted }]}>{at ? elapsed(t, now) : (end ?? STATE_WORD[state])}</Text>
+      {thread.kind === 'channel' && <Text style={{ color: theme.muted, fontSize: 13, fontWeight: '700' }}>#</Text>}
+      <Text style={[styles.rowTitle, { color: state === 'done' || state === 'stopped' ? theme.muted : theme.text }]} numberOfLines={1}>{thread.title}</Text>
+      <Text style={[styles.rowEnd, { color: at ? theme.runText : state === 'failed' ? theme.err : theme.muted }]}>{at ? elapsed(thread, now) : (end ?? STATE_WORD[state])}</Text>
       <Glyph name="chevron" size={14} color={theme.faint} />
     </Pressable>
   )
@@ -101,9 +102,9 @@ export function SubagentTray({ list, theme, scale, keyboard, open, onError }: { 
     if (keyboard) Keyboard.dismiss()
     setChosen({ key, open: keyboard || !unfolded })
   }
-  const stop = (t: Thread) =>
-    ActionSheetIOS.showActionSheetWithOptions({ title: t.title, options: ['Stop', 'Cancel'], destructiveButtonIndex: 0, cancelButtonIndex: 1 }, (choice) => {
-      if (choice === 0) api('POST', `/api/threads/${t.id}/stop`).catch((e) => onError((e as Error).message))
+  const stop = (thread: Thread) =>
+    ActionSheetIOS.showActionSheetWithOptions({ title: thread.title, options: [t('Stop'), t('Cancel')], destructiveButtonIndex: 0, cancelButtonIndex: 1 }, (choice) => {
+      if (choice === 0) api('POST', `/api/threads/${thread.id}/stop`).catch((e) => onError((e as Error).message))
     })
 
   return (
@@ -125,8 +126,8 @@ export function SubagentTray({ list, theme, scale, keyboard, open, onError }: { 
           <Text style={[styles.detail, { fontSize: 13 * scale }]} numberOfLines={1}><Parts parts={detail} theme={theme} /></Text>
         </Pressable>
         {hideable(list) && (
-          <Pressable accessibilityRole="button" accessibilityLabel={list.length === 1 ? 'Hide it' : 'Hide them'} hitSlop={6} disabled={hiding} style={[styles.hide, { borderColor: theme.border, opacity: hiding ? 0.5 : 1 }]} onPress={hide}>
-            <Text style={{ color: theme.muted, fontSize: 12.5 }}>Hide</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('{count, plural, one {Hide it} other {Hide them}}', { count: list.length })} hitSlop={6} disabled={hiding} style={[styles.hide, { borderColor: theme.border, opacity: hiding ? 0.5 : 1 }]} onPress={hide}>
+            <Text style={{ color: theme.muted, fontSize: 12.5 }}>{t('Hide')}</Text>
             <Glyph name="x" size={11} color={theme.muted} weight={2.4} />
           </Pressable>
         )}
@@ -162,7 +163,7 @@ export function SubagentLine({ spawned, theme, open }: { spawned: Spawned[]; the
         }}
       >
         <Text style={[styles.lineText, { color: theme.muted }]} numberOfLines={1}>
-          · {spawned.length} {spawned.length === 1 ? 'subagent' : 'subagents'}
+          · {t('{count, plural, one {# subagent} other {# subagents}}', { count: spawned.length })}
           {words.length > 0 && ' — '}
           <Parts parts={words} theme={theme} /> <Text style={{ color: theme.faint }}>{unfolded ? '⌃' : '⌄'}</Text>
         </Text>
@@ -170,11 +171,11 @@ export function SubagentLine({ spawned, theme, open }: { spawned: Spawned[]; the
       {unfolded && (
         <View style={[styles.past, { borderColor: theme.border }]}>
           {spawned.map((s, i) => {
-            const t = found[i]
+            const thread = found[i]
             return (
               <View key={s.id} style={i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.border }}>
-                {t ? (
-                  <Row t={t} theme={theme} now={Date.now()} end={stateOf(t) === 'done' ? moment(t.updatedAt).replace(/^today /, '') : undefined} open={open} />
+                {thread ? (
+                  <Row t={thread} theme={theme} now={Date.now()} end={stateOf(thread) === 'done' ? momentFromToday(thread.updatedAt) : undefined} open={open} />
                 ) : (
                   <Pressable accessibilityRole="button" accessibilityLabel={s.outcome && s.outcome !== 'running' ? `${s.title}, ${STATE_WORD[s.outcome].toLowerCase()}` : s.title} style={({ pressed }) => [styles.row, pressed && { backgroundColor: theme.bubble }]} onPress={() => open(s.id)}>
                     <Mark state={s.outcome} theme={theme} />

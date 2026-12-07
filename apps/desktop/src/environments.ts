@@ -8,6 +8,7 @@ import { type SavedAddress, isServer, ordered, probe, verdict } from '@openkumi/
 import type { ServerUpdate } from '@openkumi/shared'
 import { toldOfUpdate } from '@openkumi/shared/update'
 import type { EnvironmentReport } from '@openkumi/shared/desktop'
+import { type Language, isLanguage, t } from '@openkumi/shared/i18n'
 import { USER_DATA } from './paths.ts'
 
 export interface Environment {
@@ -32,6 +33,8 @@ interface Config {
   environments: Environment[]
   /** The environment the window shows: "local" or the id of a remote one. */
   current: string | null
+  /** The language chosen in Settings; without one, the app is in the computer's. */
+  language?: Language
 }
 
 const FILE = path.join(USER_DATA, 'desktop.json')
@@ -39,6 +42,7 @@ const FILE = path.join(USER_DATA, 'desktop.json')
 function read(): Config {
   try {
     const saved = JSON.parse(fs.readFileSync(FILE, 'utf8'))
+    const language = isLanguage(saved.language) ? { language: saved.language } : {}
     if (Array.isArray(saved.servers)) {
       // An earlier version kept one list of "servers", the local one among them.
       return {
@@ -49,7 +53,7 @@ function read(): Config {
     }
     if (saved.local && Array.isArray(saved.environments)) {
       const local = { enabled: !!saved.local.enabled, ...(typeof saved.local.person === 'string' ? { person: saved.local.person } : {}) }
-      return { local, environments: saved.environments.map(upgraded), current: saved.current ?? null }
+      return { local, environments: saved.environments.map(upgraded), current: saved.current ?? null, ...language }
     }
   } catch {
     // First run: nothing chosen yet.
@@ -69,7 +73,7 @@ export function save() {
 /** The environments that are turned on, by id, in the order they are offered. */
 export const turnedOn = () => [...(config.local.enabled ? ['local'] : []), ...config.environments.filter((e) => e.enabled).map((e) => e.id)]
 export const find = (id: string | null) => config.environments.find((e) => e.id === id)
-export const nameOf = (id: string) => (id === 'local' ? 'This computer' : (find(id)?.name ?? 'The environment'))
+export const nameOf = (id: string) => (id === 'local' ? t('This computer') : (find(id)?.name ?? t('The environment')))
 
 /** What the window should be showing: the one last chosen if it is still turned on, else the first that is. */
 export function showing(): string | null {
@@ -139,7 +143,7 @@ export async function statuses(updates = false): Promise<Record<string, Environm
 export async function askToUpdate(environment: Environment, now = false): Promise<string> {
   const answers = await Promise.all(ordered(environment.addresses).map((url) => probe(url, environment.token, environment.serverId)))
   const there = answers.find((answer) => answer.proven)
-  if (!there) throw new Error(`${environment.name} cannot be reached right now, or is too old to be updated from here. Update OpenKumi on that computer.`)
+  if (!there) throw new Error(t('{name} cannot be reached right now, or is too old to be updated from here. Update OpenKumi on that computer.', { name: environment.name }))
   return askServer({ url: there.url, token: environment.token, name: environment.name, version: there.version }, now)
 }
 
@@ -157,6 +161,6 @@ export async function askServer(server: { url: string; token: string; name: stri
     redirect: 'error',
   }).catch(() => null)
   const said = await res?.json().catch(() => null)
-  if (!res?.ok) throw new Error(res?.status === 404 ? `${name} runs a version from before OpenKumi could update itself. Update it on that computer.` : (said?.error ?? `${name} did not answer.`))
+  if (!res?.ok) throw new Error(res?.status === 404 ? t('{name} runs a version from before OpenKumi could update itself. Update it on that computer.', { name }) : (said?.error ?? t('{name} did not answer.', { name })))
   return toldOfUpdate(name, said, server.version, now)
 }

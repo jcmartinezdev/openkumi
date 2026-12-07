@@ -14,6 +14,9 @@
       "fallbackToCacheTimeout": 0
     },
     "orientation": "portrait",
+    "locales": {
+      "es": "./locales/es.json"
+    },
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
@@ -33,6 +36,8 @@
         "NSMicrophoneUsageDescription": "OpenKumi listens while you dictate a message to a bot, and while you are on a call with one. Dictation is written down on this iPhone and never leaves it as sound; on a call, your voice goes to the speech model that answers you.",
         "NSPhotoLibraryAddUsageDescription": "OpenKumi saves the pictures you choose to Photos. It cannot see the rest of your library.",
         "UIBackgroundModes": ["audio"],
+        "CFBundleLocalizations": ["en", "es"],
+        "CFBundleAllowMixedLocalizations": true,
         "ITSAppUsesNonExemptEncryption": false
       },
       "appleTeamId": "48U5Q483NS"

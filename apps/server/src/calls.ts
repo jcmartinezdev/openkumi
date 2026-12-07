@@ -36,7 +36,7 @@ import * as db from './db.ts'
 import { cleanEnv, end, start } from './providers/cli.ts'
 import { codexProgram, sealed } from './providers/codex.ts'
 import { callsInfo, getProvider, learnModels, modelName } from './providers/index.ts'
-import { settings } from './settings.ts'
+import { settings, theirLanguage } from './settings.ts'
 import { TIME_ZONE } from './automations.ts'
 import { track } from './telemetry.ts'
 import { passedOnAt } from './tools.ts'
@@ -194,7 +194,8 @@ function voiceInstructions(bot: Bot): string {
       (powered ? `What powers you is no secret, though. ${bot.name} is powered by ${powered}, and you can say so, as in "I'm ${bot.name}, your bot in OpenKumi, powered by ${powered}". ` : 'What powers you is no secret, though. ') +
       `Asked what is behind your voice on this call, say that the voice comes with ${shared ? 'the ChatGPT plan this computer is signed in to' : "the user's ChatGPT plan"}, and that you are still ${bot.name}.`,
     '# How you speak',
-    'The way one speaks on the phone: warm, natural and brief. A sentence or two at a time, unless they ask for more. Speak the language the user speaks.',
+    'The way one speaks on the phone: warm, natural and brief. A sentence or two at a time, unless they ask for more. Speak the language the user speaks.' +
+      (theirLanguage() ? ` They read OpenKumi in ${theirLanguage()}: start in it.` : ''),
     '# You can only talk. Everything else is delegated.',
     'On this call you have no memory, no notes, no files, no calendar, no mail, no web and no tools of your own. You cannot remember, save, note, look up, check, send, schedule or do anything yourself, and when the call ends you forget all of it. ' +
       `The one way any of that happens is to delegate it: what you delegate is carried out by you, ${bot.name}, in your written conversation with the user, with your real tools, memory and accounts.`,
@@ -590,7 +591,7 @@ function finish(session: Live, error?: string) {
 // does; the conversation only hears of it when there was something to do.
 
 /** What a bot says when the part of a call it was not given held nothing for it to do. */
-const NOTHING_FOUND = /^nothing to do\.?$/i
+const NOTHING_FOUND = /^(nothing to do|nada que hacer)\.?$/i
 
 const LOOK_BACK = (passed: string[], said: string) =>
   'A voice call between you and the user has just ended. On a call a voice speaks for you, and passes on to you what the user asks for. ' +
@@ -602,7 +603,7 @@ const LOOK_BACK = (passed: string[], said: string) =>
   'Where your voice tells the user what came of something that was passed on, that is done, and not to be done again. Do each thing that is left now, as far as it is clear what was meant: ' +
   'keep what is to be remembered where you will find it again (memory/ or AGENTS.md), set up what was to be scheduled. ' +
   'Do nothing that was not asked for there, and nothing that needs the user\'s go-ahead (a purchase, sending a message, deleting something): say what is waiting for them instead.\n\n' +
-  'If there is nothing of the kind, make your final message exactly "Nothing to do." Otherwise say in a sentence or two what you did, for the user to read.'
+  'If there is nothing of the kind, make your final message exactly "Nothing to do.", in English whatever language you write in. Otherwise say in a sentence or two what you did, for the user to read.'
 
 /** Has the bot go over what was said after the voice last handed it something, when the user said anything there. */
 function lookBack(session: Live) {

@@ -9,6 +9,7 @@
 // The server keeps what this is read from (Thread.told, readTo and flag; see agent.ts), so every
 // device shows the same, and reading on one clears it on the others.
 import type { Bot, BrowserState, Queued, Thread } from '@openkumi/shared'
+import { t, tx } from '@openkumi/shared/i18n'
 import { ApiError, api, assume, onEnvironmentChange, onState } from './store'
 
 export type AttentionMark = 'needs' | 'read' | 'working' | 'failed' | 'new'
@@ -20,7 +21,7 @@ export interface Attention {
 }
 
 /** What each mark is called, where it is said in words. */
-export const MARK_WORDS: Record<AttentionMark, string> = { needs: 'Needs you', read: 'Read this', working: 'Working', failed: 'Failed', new: 'New' }
+export const MARK_WORDS: Record<AttentionMark, string> = { needs: t('Needs you'), read: t('Read this'), working: t('Working'), failed: t('Failed'), new: tx('bot mark', 'New') }
 
 /** What the apps hold that the marks are read from. */
 export interface Standing {
@@ -46,7 +47,7 @@ export function attentionOf(botId: string, { threads, browsers, queue }: Standin
   if (asked?.request) return { mark: 'needs', reason: asked.request }
   if (main.flag?.kind === 'answer') return { mark: 'needs', reason: main.flag.reason }
   const held = main.held ? queue.filter((w) => w.threadId === main.id).length : 0
-  if (held) return { mark: 'needs', reason: held === 1 ? 'A message is held back for it' : `${held} messages are held back for it` }
+  if (held) return { mark: 'needs', reason: t('{count, plural, one {A message is held back for it} other {# messages are held back for it}}', { count: held }) }
   if (main.flag?.kind === 'read') return { mark: 'read', reason: main.flag.reason }
   for (const t of family.values()) if (t.status === 'running') return { mark: 'working', reason: '' }
   if (main.status === 'error') return { mark: 'failed', reason: '' }
@@ -63,8 +64,8 @@ export const wantsOwner = (mark: AttentionMark | null, hidden = false) => mark =
 
 /** What a notification says when a bot needs its owner, or has something for them to read now. None for any other mark. */
 export function noticeOf(bot: Pick<Bot, 'name'>, attention: Attention): { title: string; body: string } | null {
-  if (attention.mark === 'needs') return { title: `${bot.name} needs you`, body: attention.reason }
-  if (attention.mark === 'read') return { title: `${bot.name}: read this`, body: attention.reason }
+  if (attention.mark === 'needs') return { title: t('{bot} needs you', { bot: bot.name }), body: attention.reason }
+  if (attention.mark === 'read') return { title: t('{bot}: read this', { bot: bot.name }), body: attention.reason }
   return null
 }
 

@@ -8,6 +8,16 @@
     "Show how a measure changed over weeks or months, in plain words",
     "Log a measurement or symptom, only after you approve it"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Pregunta por tu peso, sueño, actividad y mediciones del corazón de Withings.",
+      "can": [
+        "Responder preguntas sobre tu peso, sueño, actividad, presión arterial y mediciones del corazón",
+        "Mostrar cómo cambió una medida en semanas o meses, en palabras sencillas",
+        "Registrar una medición o un síntoma, solo si lo apruebas"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://mcp.withings.com/mcp",
     "botBrowserOnly": true,

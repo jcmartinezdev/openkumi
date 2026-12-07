@@ -3,6 +3,7 @@
 // say how tall it is and which link was clicked. It takes the app's colours, and follows them.
 import { useEffect, useRef, useState } from 'react'
 import { PAGE_MAX_HEIGHT, pageDocument, pageHeight, readPageMessage, themeMessage } from '@openkumi/client/page'
+import { t } from '@openkumi/client/i18n'
 import { desktop } from './desktop'
 import { Icon } from './Icon'
 import { Dialog } from './Modals'
@@ -66,9 +67,9 @@ export function PageFrame({ title, html, height }: { title: string; html: string
       <div className="page-frame" style={{ height: shown }}>
         <Frame html={html} title={title} fit onHeight={setMeasured} />
       </div>
-      {measured !== null && measured > PAGE_MAX_HEIGHT && <div className="page-more">The page is taller than shown here. Open it full size to see all of it.</div>}
+      {measured !== null && measured > PAGE_MAX_HEIGHT && <div className="page-more">{t('The page is taller than shown here. Open it full size to see all of it.')}</div>}
       <div className="page-actions">
-        <button className="icon" title="Open full size" aria-label={`Open ${title} full size`} onClick={() => setFull(true)}>
+        <button className="icon" title={t('Open full size')} aria-label={t('Open {title} full size', { title })} onClick={() => setFull(true)}>
           <Icon name="expand" size={15} />
         </button>
       </div>

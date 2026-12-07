@@ -1,4 +1,5 @@
 // What a bot is doing, in a few plain words, from the tool call it made. Shown the same way in every app.
+import { t } from '@openkumi/shared/i18n'
 
 export function parse(json: string): Record<string, any> {
   try {
@@ -19,53 +20,63 @@ export const site = (url: unknown) => String(url ?? '').replace(/^https?:\/\/(ww
 export function describe(call: { name: string; arguments: string }): string {
   const a = parse(call.arguments)
   switch (call.name) {
-    case 'browser_navigate': return `Open ${site(a.url)}`
-    case 'browser_snapshot': return 'Look at the page'
-    case 'browser_click': return 'Click on the page'
-    case 'browser_type': return a.secret ? `Type the secret “${a.secret}”` : `Type “${String(a.text ?? '').slice(0, 60)}”`
-    case 'browser_select': return `Select “${a.option ?? ''}”`
-    case 'browser_press_key': return `Press ${a.key ?? ''}`
-    case 'browser_scroll': return `Scroll ${a.direction ?? ''}`
-    case 'browser_back': return 'Go back'
-    case 'browser_read': return 'Read the page'
-    case 'browser_eval': return 'Run a script in the page'
+    case 'browser_navigate': return t('Open {site}', { site: site(a.url) })
+    case 'browser_snapshot': return t('Look at the page')
+    case 'browser_click': return t('Click on the page')
+    case 'browser_type': return a.secret ? t('Type the secret “{secret}”', { secret: String(a.secret) }) : t('Type “{text}”', { text: String(a.text ?? '').slice(0, 60) })
+    case 'browser_select': return t('Select “{option}”', { option: String(a.option ?? '') })
+    case 'browser_press_key': return t('Press {key}', { key: String(a.key ?? '') })
+    case 'browser_scroll': return t('{direction, select, up {Scroll up} down {Scroll down} other {Scroll {direction}}}', { direction: String(a.direction ?? '') })
+    case 'browser_back': return t('Go back')
+    case 'browser_read': return t('Read the page')
+    case 'browser_eval': return t('Run a script in the page')
     // An address may name a secret where its value goes; what is said of it stops before that.
-    case 'web_fetch': return `${a.method && a.method !== 'GET' ? 'Send to' : 'Fetch'} ${site(String(a.url ?? '').split(/[?#]/)[0])}`
-    case 'browser_sign_in': return a.login ? `Sign in with the login “${a.login}”` : 'Sign in'
-    case 'ask_secret': return `Ask for ${a.what || 'a secret'}`
-    case 'ask_login': return `Ask for the login of ${a.what || a.site || 'a site'}`
-    case 'save_secret': return a.value ? `Keep ${a.what || 'a secret'} in its vault` : `Make up a password for ${a.site ?? 'a site'}`
-    case 'spawn_subagent': return `Start subagent “${a.name ?? ''}”`
-    case 'wait_subagents': return 'Wait for subagents'
-    case 'list_subagents': return 'Check on subagents'
-    case 'read_subagent': return 'Read a subagent’s progress'
-    case 'message_subagent': return 'Message a subagent'
-    case 'cancel_subagent': return 'Stop a subagent'
-    case 'browser_upload': return `Attach ${a.path ?? 'a file'}`
-    case 'list_automations': return 'Check automations'
-    case 'create_automation': return `${a.watch ? 'Watch' : 'Schedule'} “${a.title ?? ''}”`
-    case 'update_automation': return a.paused === true ? 'Pause an automation' : a.paused === false ? 'Resume an automation' : 'Change an automation'
-    case 'delete_automation': return 'Delete an automation'
-    case 'follow': return a.stop === true ? 'Stop following' : a.id ? 'Follow it until it’s done' : 'Check what it follows'
-    case 'create_bot': return `Create bot “${a.name ?? ''}”`
-    case 'update_bot': return `Change ${title(a.bot_id)}`
-    case 'message_bot': return `Write to ${title(a.bot_id)}`
-    case 'list_bots': return 'List bots'
-    case 'ask_user': return 'Ask you a question'
-    case 'notify_user': return a.kind === 'read' ? 'Mark this for you to read' : 'Say that it needs you'
-    case 'list_files': return `Look in ${a.path || 'its folder'}`
+    case 'web_fetch': {
+      const where = site(String(a.url ?? '').split(/[?#]/)[0])
+      return a.method && a.method !== 'GET' ? t('Send to {site}', { site: where }) : t('Fetch {site}', { site: where })
+    }
+    case 'browser_sign_in': return a.login ? t('Sign in with the login “{login}”', { login: String(a.login) }) : t('Sign in')
+    case 'ask_secret': return a.what ? t('Ask for {what}', { what: String(a.what) }) : t('Ask for a secret')
+    case 'ask_login': return a.what || a.site ? t('Ask for the login of {site}', { site: String(a.what || a.site) }) : t('Ask for the login of a site')
+    case 'save_secret':
+      if (a.value) return a.what ? t('Keep {what} in its vault', { what: String(a.what) }) : t('Keep a secret in its vault')
+      return a.site == null ? t('Make up a password for a site') : t('Make up a password for {site}', { site: String(a.site) })
+    case 'spawn_subagent': return t('Start subagent “{name}”', { name: String(a.name ?? '') })
+    case 'wait_subagents': return t('Wait for subagents')
+    case 'list_subagents': return t('Check on subagents')
+    case 'read_subagent': return t('Read a subagent’s progress')
+    case 'message_subagent': return t('Message a subagent')
+    case 'cancel_subagent': return t('Stop a subagent')
+    case 'browser_upload': return a.path == null ? t('Attach a file') : t('Attach {path}', { path: String(a.path) })
+    case 'list_automations': return t('Check automations')
+    case 'create_automation': return a.watch ? t('Watch “{title}”', { title: String(a.title ?? '') }) : t('Schedule “{title}”', { title: String(a.title ?? '') })
+    case 'update_automation': return a.paused === true ? t('Pause an automation') : a.paused === false ? t('Resume an automation') : t('Change an automation')
+    case 'delete_automation': return t('Delete an automation')
+    case 'follow': return a.stop === true ? t('Stop following') : a.id ? t('Follow it until it’s done') : t('Check what it follows')
+    case 'create_bot': return t('Create bot “{name}”', { name: String(a.name ?? '') })
+    case 'update_bot': return t('Change {bot}', { bot: title(a.bot_id) })
+    case 'message_bot': return t('Write to {bot}', { bot: title(a.bot_id) })
+    case 'list_bots': return t('List bots')
+    case 'ask_user': return t('Ask you a question')
+    case 'notify_user': return a.kind === 'read' ? t('Mark this for you to read') : t('Say that it needs you')
+    case 'list_files': return a.path ? t('Look in {path}', { path: String(a.path) }) : t('Look in its folder')
     case 'show_files': {
       const files: unknown[] = Array.isArray(a.files) ? a.files : []
-      return files.length === 1 ? `Show you ${files[0]}` : `Show you ${files.length || 'some'} files`
+      return files.length === 1 ? t('Show you {file}', { file: String(files[0]) }) : files.length ? t('Show you {count} files', { count: files.length }) : t('Show you some files')
     }
-    case 'read_file': return String(a.path ?? '').startsWith('superpowers/') ? `Read how to use ${title(String(a.path).split('/')[1])}` : `Read ${a.path ?? 'a file'}`
+    case 'read_file':
+      if (String(a.path ?? '').startsWith('superpowers/')) return t('Read how to use {power}', { power: title(String(a.path).split('/')[1]) })
+      return a.path == null ? t('Read a file') : t('Read {path}', { path: String(a.path) })
     case 'write_file':
     case 'edit_file':
       // The bot changing how it will behave from now on is worth saying plainly.
-      return a.path === 'AGENTS.md' ? 'Update its own instructions' : String(a.path ?? '').startsWith('memory/') ? `Save a note in ${a.path}` : `${call.name === 'edit_file' ? 'Edit' : 'Write'} ${a.path ?? 'a file'}`
-    case 'search_files': return `Search its files for “${a.query ?? ''}”`
-    case 'move_file': return `Move ${a.from ?? ''} to ${a.to ?? ''}`
-    case 'delete_file': return `Delete ${a.path ?? 'a file'}`
+      if (a.path === 'AGENTS.md') return t('Update its own instructions')
+      if (String(a.path ?? '').startsWith('memory/')) return t('Save a note in {path}', { path: String(a.path) })
+      if (call.name === 'edit_file') return a.path == null ? t('Edit a file') : t('Edit {path}', { path: String(a.path) })
+      return a.path == null ? t('Write a file') : t('Write {path}', { path: String(a.path) })
+    case 'search_files': return t('Search its files for “{query}”', { query: String(a.query ?? '') })
+    case 'move_file': return t('Move {from} to {to}', { from: String(a.from ?? ''), to: String(a.to ?? '') })
+    case 'delete_file': return a.path == null ? t('Delete a file') : t('Delete {path}', { path: String(a.path) })
     default: {
       // Tools from a superpower's service are named mcp__<superpower>__<tool>.
       const [, power, tool] = call.name.match(/^mcp__(.+?)__(.+)$/) ?? []

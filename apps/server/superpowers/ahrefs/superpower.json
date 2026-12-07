@@ -8,6 +8,16 @@
     "See any site's backlinks, top pages and organic competitors",
     "Read your own Ahrefs projects: rank tracking, site audits and web analytics"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Investiga palabras clave, backlinks y competidores con datos de Ahrefs.",
+      "can": [
+        "Buscar palabras clave, con su volumen, su dificultad y quién se posiciona con ellas",
+        "Ver los backlinks, las páginas principales y los competidores orgánicos de cualquier sitio",
+        "Leer tus propios proyectos de Ahrefs: seguimiento de posiciones, auditorías del sitio y analítica web"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://api.ahrefs.com/mcp/mcp",
     "botBrowserOnly": true,

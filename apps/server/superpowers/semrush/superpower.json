@@ -8,6 +8,16 @@
     "Compare a site with its competitors: rankings, ads and backlinks",
     "Read your Semrush projects, such as position tracking and site audits"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Consulta palabras clave, competidores, backlinks y tráfico con datos de Semrush.",
+      "can": [
+        "Buscar palabras clave, con su volumen, su dificultad y quién se posiciona con ellas",
+        "Comparar un sitio con sus competidores: posiciones, anuncios y backlinks",
+        "Leer tus proyectos de Semrush, como el seguimiento de posiciones y las auditorías del sitio"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://mcp.semrush.com/v2/mcp",
     "botBrowserOnly": true,

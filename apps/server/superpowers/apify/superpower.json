@@ -8,6 +8,16 @@
     "Collect data from websites, maps and reviews, and go through the results with you",
     "Start a run that spends your Apify usage, only after you approve it"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Recoge datos de sitios web con los scrapers listos para usar de Apify.",
+      "can": [
+        "Encontrar en Apify Store un scraper para la tarea, y ver cuánto cuesta",
+        "Recoger datos de sitios web, mapas y reseñas, y revisar los resultados contigo",
+        "Iniciar una ejecución que gaste tu uso de Apify, solo si lo apruebas"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://mcp.apify.com"
   },

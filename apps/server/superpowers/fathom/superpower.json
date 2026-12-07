@@ -8,6 +8,16 @@
     "Read a meeting's summary, action items and transcript",
     "Only read: the bot changes nothing in Fathom"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Pregunta por tus reuniones grabadas: qué se dijo, decidió y prometió.",
+      "can": [
+        "Encontrar tus reuniones por fecha, persona o tema",
+        "Leer el resumen, las tareas y la transcripción de una reunión",
+        "Solo lectura: el bot no cambia nada en Fathom"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://api.fathom.ai/mcp"
   },

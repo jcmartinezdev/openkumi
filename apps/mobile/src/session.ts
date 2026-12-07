@@ -13,6 +13,7 @@ import { forgetCopy, keepCopies, saveCopyNow } from '@openkumi/client/copies'
 import { pair, parseAddress } from '@openkumi/client/pair'
 import { follow, onLearn, receive, recheck, send, useApp, useStore, useTransport } from '@openkumi/client/store'
 import { shelf } from './shelf'
+import { t } from '@openkumi/client/i18n'
 
 export interface Server {
   name: string
@@ -93,12 +94,12 @@ export function useServerStatus(): { text: string; word: string; ok: boolean } {
   const newer = useStore((s) => s.newer)
   const failures = useStore((s) => s.failures)
   const version = useStore((s) => s.about.version)
-  if (refused) return { text: 'No longer lets this phone in', word: 'Refused', ok: false }
-  if (outdated) return { text: 'Runs an older OpenKumi', word: 'Needs update', ok: false }
-  if (newer) return { text: 'Runs a newer OpenKumi than this app', word: 'Update the app', ok: false }
-  if (connected) return { text: version ? `Connected · OpenKumi ${version}` : 'Connected', word: 'Connected', ok: true }
-  if (failures >= 2) return { text: 'Cannot be reached. Still trying…', word: 'Unreachable', ok: false }
-  const word = loaded ? 'Reconnecting…' : 'Connecting…'
+  if (refused) return { text: t('No longer lets this phone in'), word: t('Refused'), ok: false }
+  if (outdated) return { text: t('Runs an older OpenKumi'), word: t('Needs update'), ok: false }
+  if (newer) return { text: t('Runs a newer OpenKumi than this app'), word: t('Update the app'), ok: false }
+  if (connected) return { text: version ? t('Connected · OpenKumi {version}', { version }) : t('Connected'), word: t('Connected'), ok: true }
+  if (failures >= 2) return { text: t('Cannot be reached. Still trying…'), word: t('Unreachable'), ok: false }
+  const word = loaded ? t('Reconnecting…') : t('Connecting…')
   return { text: word, word, ok: false }
 }
 
@@ -203,12 +204,12 @@ export async function rename(name: string) {
  * server (or nothing answers yet: it is sent the key only once it has). Says whether it answered.
  */
 export async function addAddress(address: string): Promise<{ checked: boolean }> {
-  if (!server) throw new Error('This phone is not paired.')
+  if (!server) throw new Error(t('This phone is not paired.'))
   const url = parseAddress(address)
   if (server.addresses.some((a) => a.url === url)) return { checked: true }
   const { checked, serverId } = await checkNew(url, server.key, server)
   // Asking takes a moment, in which it may have been added already.
-  if (!server) throw new Error('This phone is not paired.')
+  if (!server) throw new Error(t('This phone is not paired.'))
   if (server.addresses.some((a) => a.url === url)) return { checked }
   await keep({ ...server, serverId: server.serverId ?? serverId, addresses: [...server.addresses, { url }] })
   return { checked }

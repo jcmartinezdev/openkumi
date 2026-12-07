@@ -2,6 +2,7 @@
 // interface (apps/web); the app behind it (apps/desktop) keeps the list of environments, runs the
 // one on this computer, and tells the window which environment to connect to.
 import type { Listener } from './dictation'
+import type { Language } from './i18n'
 import type { ServerUpdate } from './types'
 
 /** An OpenKumi server on another computer, reached over the network. */
@@ -138,6 +139,11 @@ export interface DesktopState {
    * as services that send it back only to the computer itself want (Google). Missing from older apps.
    */
   listensForSignIns?: boolean
+  /**
+   * The language the app is in (`now`), whether it was chosen in Settings rather than taken from
+   * the computer, and the languages the computer is set to, most wanted first. Missing from older apps.
+   */
+  language?: { now: Language; chosen: boolean; system: string[] }
 }
 
 export type EnvironmentStatus = 'connected' | 'unreachable' | 'refused' | 'outdated' | 'newer' | 'off'
@@ -224,6 +230,11 @@ export interface DesktopBridge {
   checkForUpdate?(): Promise<void>
   /** Quits, puts the downloaded version in place and opens it. The local environment is stopped first. Missing from older apps. */
   installUpdate?(): Promise<void>
+  /**
+   * Puts the app in a language, or back to the computer's (null): its menus at once, the window
+   * once it loads again. Missing from older apps.
+   */
+  setLanguage?(language: Language | null): Promise<void>
   /**
    * Gives the address of a page to show in a frame (a page a bot showed, wrapped for drawing).
    * The address is a site of its own, so the page cannot reach the window.

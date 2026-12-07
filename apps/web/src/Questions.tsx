@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Bot, Thread } from '@openkumi/shared'
 import { clearFlag } from '@openkumi/client/attention'
 import { askedIn, openQuestions, replied, sendAnswers, useAnswering } from '@openkumi/client/questions'
+import { t } from '@openkumi/client/i18n'
 import { Icon } from './Icon'
 
 /**
@@ -46,17 +47,17 @@ export function Questions({ bot, thread, connected, setError }: { bot: Bot; thre
   const go = (to: number) => (clearTimeout(onward.current), answering.go(to))
 
   return (
-    <div className="questions" role="group" aria-label={`${bot.name} asks`}>
+    <div className="questions" role="group" aria-label={t('{name} asks', { name: bot.name })}>
       <div className="questions-head">
-        <span className="eyebrow grow">{bot.name} needs you{question.header ? ` · ${question.header}` : ''}</span>
-        {several && <span className="faint" aria-label={`Question ${at + 1} of ${questions.length}`}>{at + 1} of {questions.length}</span>}
-        <button className="icon" title="Clear this without answering" aria-label="Clear this without answering" onClick={() => clearFlag(thread.id).catch((e) => setError(e.message))}>
+        <span className="eyebrow grow">{question.header ? t('{name} needs you · {header}', { name: bot.name, header: question.header }) : t('{name} needs you', { name: bot.name })}</span>
+        {several && <span className="faint" aria-label={t('Question {n} of {total}', { n: at + 1, total: questions.length })}>{t('{n} of {total}', { n: at + 1, total: questions.length })}</span>}
+        <button className="icon" title={t('Clear this without answering')} aria-label={t('Clear this without answering')} onClick={() => clearFlag(thread.id).catch((e) => setError(e.message))}>
           <Icon name="x" size={14} />
         </button>
       </div>
       <div className="question-text">{question.question}</div>
       {question.options.length > 0 && (
-        <div className="question-options" role={question.multiple ? 'group' : 'radiogroup'} aria-label={question.multiple ? 'Choose any that fit' : 'Choose one'}>
+        <div className="question-options" role={question.multiple ? 'group' : 'radiogroup'} aria-label={question.multiple ? t('Choose any that fit') : t('Choose one')}>
           {question.options.map((option) => {
             const on = reply.chosen.includes(option.label)
             return (
@@ -75,8 +76,8 @@ export function Questions({ bot, thread, connected, setError }: { bot: Bot; thre
         ref={own}
         className="question-own"
         value={reply.written}
-        placeholder={!question.options.length ? 'Your answer' : question.multiple ? 'Something else, too…' : 'Something else…'}
-        aria-label="An answer of your own"
+        placeholder={!question.options.length ? t('Your answer') : question.multiple ? t('Something else, too…') : t('Something else…')}
+        aria-label={t('An answer of your own')}
         // Writing instead, right after choosing, stays on this question.
         onFocus={() => clearTimeout(onward.current)}
         onChange={(e) => answering.write(e.target.value)}
@@ -89,12 +90,12 @@ export function Questions({ bot, thread, connected, setError }: { bot: Bot; thre
         }}
       />
       <div className="questions-foot">
-        <span className="faint grow">{question.multiple ? 'Choose any that fit.' : several ? '' : `Or write to ${bot.name} below.`}</span>
-        {at > 0 && <button onClick={() => go(at - 1)}>Back</button>}
-        {!last && <button className={replied(reply) ? 'primary' : ''} onClick={() => go(at + 1)}>{replied(reply) ? 'Next' : 'Skip'}</button>}
+        <span className="faint grow">{question.multiple ? t('Choose any that fit.') : several ? '' : t('Or write to {name} below.', { name: bot.name })}</span>
+        {at > 0 && <button onClick={() => go(at - 1)}>{t('Back')}</button>}
+        {!last && <button className={replied(reply) ? 'primary' : ''} onClick={() => go(at + 1)}>{replied(reply) ? t('Next') : t('Skip')}</button>}
         {last && (
-          <button className="primary" title={!connected ? 'Offline' : undefined} disabled={!answering.ready || sending || !connected} onClick={send}>
-            {several ? 'Send answers' : 'Send answer'}
+          <button className="primary" title={!connected ? t('Offline') : undefined} disabled={!answering.ready || sending || !connected} onClick={send}>
+            {several ? t('Send answers') : t('Send answer')}
           </button>
         )}
       </div>
@@ -110,7 +111,7 @@ export function Asked({ id, call }: { id: number; call: { arguments: string } })
   const asked = askedIn(call)
   return (
     <div data-item={id} className="msg asked">
-      <div className="asked-head"><Icon name="message" size={13} /><span className="eyebrow">Asked you</span></div>
+      <div className="asked-head"><Icon name="message" size={13} /><span className="eyebrow">{t('Asked you')}</span></div>
       {asked.map((question, i) => <div key={i} className="asked-question">{question}</div>)}
     </div>
   )

@@ -9,5 +9,16 @@
     "Run a game for a whole room on one screen, or out loud on a call",
     "Organise a murder mystery dinner: the story, a secret role for each guest, the clues"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Trivia, adivina el famoso, 20 preguntas y más, con tu bot de anfitrión.",
+      "can": [
+        "Organizar una noche de trivia sobre cualquier tema, con preguntas reales, reloj y marcador",
+        "Jugar a adivina el famoso, 20 preguntas y otros juegos de adivinanzas, adivines tú o el bot",
+        "Llevar un juego para toda una sala en una sola pantalla, o en voz alta en una llamada",
+        "Organizar una cena de misterio y asesinato: la historia, un papel secreto para cada invitado, las pistas"
+      ]
+    }
+  },
   "call": { "instructions": "call.md", "prepared": "files/games/for-the-call.md" }
 }

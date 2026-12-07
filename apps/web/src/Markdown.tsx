@@ -8,6 +8,7 @@ import { createContext, memo, useContext, useEffect, useMemo, useState } from 'r
 import { highlight, languageName, languageOf } from '@openkumi/client/highlight'
 import { fenceMath, workspaceLink } from '@openkumi/client/markdown'
 import { DIAGRAM_THEME } from '@openkumi/client/page'
+import { t } from '@openkumi/client/i18n'
 import { Icon } from './Icon'
 import { Dialog } from './Modals'
 import { PageFrame } from './PageFrame'
@@ -106,7 +107,7 @@ const Piece = memo(function Piece({ raw }: { raw: string }) {
   return <div className="md-piece" dangerouslySetInnerHTML={{ __html: html }} />
 })
 
-export function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) {
+export function CopyButton({ text, label = t('Copy') }: { text: string; label?: string }) {
   const [copied, setCopied] = useState(false)
   useEffect(() => {
     if (!copied) return
@@ -114,7 +115,7 @@ export function CopyButton({ text, label = 'Copy' }: { text: string; label?: str
     return () => clearTimeout(done)
   }, [copied])
   return (
-    <button className="icon small" title={copied ? 'Copied' : label} aria-label={copied ? 'Copied' : label} onClick={() => navigator.clipboard.writeText(text).then(() => setCopied(true), () => {})}>
+    <button className="icon small" title={copied ? t('Copied') : label} aria-label={copied ? t('Copied') : label} onClick={() => navigator.clipboard.writeText(text).then(() => setCopied(true), () => {})}>
       <Icon name={copied ? 'check' : 'copy'} size={14} />
     </button>
   )
@@ -138,13 +139,13 @@ function Code({ name, code, done }: { name: string; code: string; done: boolean 
         <span className="code-lang">{languageName(name)}</span>
         {page && (
           <button className="pill link" onClick={() => setPreview(!preview)}>
-            {preview ? 'Code' : 'Preview'}
+            {preview ? t('Code') : t('Preview')}
           </button>
         )}
-        <CopyButton text={code} label="Copy code" />
+        <CopyButton text={code} label={t('Copy code')} />
       </div>
       {preview ? (
-        <PageFrame title="Preview" html={code} height={320} />
+        <PageFrame title={t('Preview')} html={code} height={320} />
       ) : (
         <pre>{html === null ? <code>{code}</code> : <code className="hljs" dangerouslySetInnerHTML={{ __html: html }} />}</pre>
       )}
@@ -200,12 +201,12 @@ function Diagram({ code }: { code: string }) {
   return (
     <div className="code-block diagram">
       <div className="code-head">
-        <span className="code-lang">Diagram</span>
-        <button className="pill link" onClick={() => setSource(!source)}>{source ? 'Diagram' : 'Code'}</button>
-        <button className="icon small" title="Open full size" aria-label="Open the diagram full size" disabled={!svg} onClick={() => setFull(true)}>
+        <span className="code-lang">{t('Diagram')}</span>
+        <button className="pill link" onClick={() => setSource(!source)}>{source ? t('Diagram') : t('Code')}</button>
+        <button className="icon small" title={t('Open full size')} aria-label={t('Open the diagram full size')} disabled={!svg} onClick={() => setFull(true)}>
           <Icon name="expand" size={14} />
         </button>
-        <CopyButton text={code} label="Copy code" />
+        <CopyButton text={code} label={t('Copy code')} />
       </div>
       {source ? (
         <pre><code>{code}</code></pre>
@@ -215,7 +216,7 @@ function Diagram({ code }: { code: string }) {
         <div className="diagram-body waiting"><span className="spinner" /></div>
       )}
       {full && svg && (
-        <Dialog title="Diagram" close={() => setFull(false)} full>
+        <Dialog title={t('Diagram')} close={() => setFull(false)} full>
           <div className="diagram-full" dangerouslySetInnerHTML={{ __html: svg }} />
         </Dialog>
       )}

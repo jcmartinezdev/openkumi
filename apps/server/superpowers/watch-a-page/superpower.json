@@ -8,5 +8,16 @@
     "Tell you only when what you asked about changes, with the old and new values",
     "Put it in the cart when it is there, and hand you its browser at the checkout to pay",
     "Stop by itself once it has found what it was for, or on a date you choose"
-  ]
+  ],
+  "translations": {
+    "es": {
+      "tagline": "Te avisa cuando baja un precio, algo vuelve a estar disponible o se libera un lugar.",
+      "can": [
+        "Mirar una página una y otra vez, con sesión iniciada o no, y recordar lo que vio",
+        "Avisarte solo cuando cambie lo que preguntaste, con el valor anterior y el nuevo",
+        "Ponerlo en el carrito cuando esté, y pasarte su navegador en la caja para pagar",
+        "Parar por su cuenta cuando encuentre lo que buscaba, o en la fecha que elijas"
+      ]
+    }
+  }
 }

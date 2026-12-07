@@ -14,6 +14,7 @@ import { restore, useSession } from '../src/session'
 import { ToastHost } from '../src/Toast'
 import { useTelemetryQuestion } from '../src/Telemetry'
 import { useAppearance, useTheme } from '../src/theme'
+import { t } from '@openkumi/client/i18n'
 
 // What the app records about itself, for the server it is paired with to send if its owner agrees
 // (@openkumi/client/telemetry): that it was opened, and what goes wrong in it.
@@ -78,9 +79,9 @@ export default function Layout() {
         <Stack.Screen name="index" options={{ title: 'OpenKumi', headerTitle: () => <AppTitle /> }} />
         <Stack.Screen name="welcome" options={{ headerShown: false, gestureEnabled: false, animation: 'fade' }} />
         <Stack.Screen name="pair" />
-        <Stack.Screen name="scan" options={{ title: 'Scan the code', presentation: 'modal' }} />
+        <Stack.Screen name="scan" options={{ title: t('Scan the code'), presentation: 'modal' }} />
         <Stack.Screen name="chat/[id]" options={{ title: '' }} />
-        <Stack.Screen name="browser/[botId]" options={{ title: 'Browser' }} />
+        <Stack.Screen name="browser/[botId]" options={{ title: t('Browser') }} />
         {/* A call, over everything; pulled down it is put away, and the call goes on. */}
         <Stack.Screen name="call" options={{ presentation: 'modal', headerShown: false, contentStyle: { backgroundColor: theme.bg } }} />
         {/* A sheet over the chat that stops halfway, and goes up the whole way when pulled or scrolled. */}

@@ -8,5 +8,15 @@
     "Look up past weather back to 1940, and what a place is usually like on given dates",
     "Send you a morning forecast, or tell you only when rain, frost or wind is coming"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Pronósticos hora a hora, clima pasado, calidad del aire y alertas de lluvia, en cualquier lugar.",
+      "can": [
+        "Dar el pronóstico de cualquier lugar para los próximos 16 días, hora a hora",
+        "Consultar el clima pasado desde 1940, y cómo suele ser un lugar en ciertas fechas",
+        "Enviarte el pronóstico por la mañana, o avisarte solo cuando vengan lluvia, heladas o viento"
+      ]
+    }
+  },
   "site": "https://open-meteo.com/"
 }

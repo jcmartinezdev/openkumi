@@ -11,6 +11,7 @@ import * as ImagePicker from 'expo-image-picker'
 import type { Attachment } from '@openkumi/shared'
 import { type Pending, type Picked, PICTURE_SIDE, isPicture, keptAt, kindOf, sizeOf } from '@openkumi/client/attachments'
 import { request, useServerFile } from '@openkumi/client/store'
+import { t } from '@openkumi/client/i18n'
 import { Glyph } from './icons'
 import { type Saveable, canSave, offerSave, share } from './Save'
 import { useTheme } from './theme'
@@ -51,8 +52,8 @@ function document(asset: DocumentPicker.DocumentPickerAsset): Picked {
 
 /** Asks where the files should come from (Photos, the camera or Files), and hands over the ones picked. */
 export function chooseFiles(room: number, add: (picked: Picked[]) => void) {
-  if (room <= 0) return Alert.alert('That is as many as can go', 'One message can take ten files. Send these first, or take some out.')
-  ActionSheetIOS.showActionSheetWithOptions({ options: ['Photo Library', 'Take Photo', 'Choose Files', 'Cancel'], cancelButtonIndex: 3 }, async (choice) => {
+  if (room <= 0) return Alert.alert(t('That is as many as can go'), t('One message can take ten files. Send these first, or take some out.'))
+  ActionSheetIOS.showActionSheetWithOptions({ options: [t('Photo Library'), t('Take Photo'), t('Choose Files'), t('Cancel')], cancelButtonIndex: 3 }, async (choice) => {
     try {
       if (choice === 0) {
         const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: room, quality: 1 })
@@ -60,7 +61,7 @@ export function chooseFiles(room: number, add: (picked: Picked[]) => void) {
       } else if (choice === 1) {
         const { granted } = await ImagePicker.requestCameraPermissionsAsync()
         if (!granted) {
-          return Alert.alert('OpenKumi cannot use the camera', 'You can let it in the iPhone’s Settings.', [{ text: 'Not now', style: 'cancel' }, { text: 'Settings', onPress: () => void Linking.openSettings() }])
+          return Alert.alert(t('OpenKumi cannot use the camera'), t('You can let it in the iPhone’s Settings.'), [{ text: t('Not now'), style: 'cancel' }, { text: t('Settings'), onPress: () => void Linking.openSettings() }])
         }
         const result = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 1 })
         if (!result.canceled) add(result.assets.map((a) => photo(a.uri)))
@@ -69,7 +70,7 @@ export function chooseFiles(room: number, add: (picked: Picked[]) => void) {
         if (!result.canceled) add(result.assets.slice(0, room).map(document))
       }
     } catch (e) {
-      Alert.alert('The file could not be added', (e as Error).message)
+      Alert.alert(t('The file could not be added'), (e as Error).message)
     }
   })
 }
@@ -87,11 +88,11 @@ export function Tray({ files, remove }: { files: Pending[]; remove: (id: string)
           ) : (
             <View style={styles.doc}>
               <Text style={{ color: theme.text, fontSize: 11.5, lineHeight: 14 }} numberOfLines={2}>{f.name}</Text>
-              <Text style={{ color: f.error ? theme.err : theme.faint, fontSize: 10.5 }} numberOfLines={1}>{f.error ? 'Not sent' : kindOf(f.name, f.type)}</Text>
+              <Text style={{ color: f.error ? theme.err : theme.faint, fontSize: 10.5 }} numberOfLines={1}>{f.error ? t('Not sent') : kindOf(f.name, f.type)}</Text>
             </View>
           )}
           {!f.staged && !f.error && <View style={styles.wait}><ActivityIndicator color="#fff" /></View>}
-          <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${f.name}`} hitSlop={10} style={styles.x} onPress={() => remove(f.id)}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('Remove {name}', { name: f.name })} hitSlop={10} style={styles.x} onPress={() => remove(f.id)}>
             <Glyph name="x" size={10} color="#fff" weight={2.6} />
           </Pressable>
         </View>
@@ -117,7 +118,7 @@ export function SentFiles({ threadId, files, show, side = 'end' }: { threadId: s
   const open = (f: Attachment) => {
     if (!isText(f.type)) {
       if (canSave) return void share([saveable(f)])
-      return Alert.alert(f.name, 'This kind of file cannot be shown on the phone. On the computer, a copy can be saved from the conversation.')
+      return Alert.alert(f.name, t('This kind of file cannot be shown on the phone. On the computer, a copy can be saved from the conversation.'))
     }
     request('GET', keptAt(threadId, f.id)).then((res) => res.text()).then((text) => show(f.name, text), (e) => Alert.alert(f.name, (e as Error).message))
   }
@@ -138,7 +139,7 @@ export function SentFiles({ threadId, files, show, side = 'end' }: { threadId: s
       {!!others.length && (
         <View style={row}>
           {others.map((f) => (
-            <Pressable key={f.id} accessibilityRole="button" accessibilityLabel={isText(f.type) || !canSave ? `Open ${f.name}` : `Share ${f.name}`} onPress={() => open(f)} onLongPress={hold(f)} style={[styles.card, { borderColor: theme.border, backgroundColor: theme.raised }]}>
+            <Pressable key={f.id} accessibilityRole="button" accessibilityLabel={isText(f.type) || !canSave ? t('Open {name}', { name: f.name }) : t('Share {name}', { name: f.name })} onPress={() => open(f)} onLongPress={hold(f)} style={[styles.card, { borderColor: theme.border, backgroundColor: theme.raised }]}>
               <Text style={{ color: theme.text, fontSize: 14 }} numberOfLines={1}>{f.name}</Text>
               <Text style={{ color: theme.faint, fontSize: 12 }}>{kindOf(f.name, f.type)} · {sizeOf(f.size)}</Text>
             </Pressable>
@@ -161,12 +162,12 @@ function SentPicture({ threadId, file, view, hold }: { threadId: string; file: A
     return (
       <View style={[styles.card, { borderColor: theme.border, opacity: 0.6 }]}>
         <Text style={{ color: theme.text, fontSize: 14 }} numberOfLines={1}>{file.name}</Text>
-        <Text style={{ color: theme.faint, fontSize: 12 }}>Could not be loaded</Text>
+        <Text style={{ color: theme.faint, fontSize: 12 }}>{t('Could not be loaded')}</Text>
       </View>
     )
   }
   return (
-    <Pressable accessibilityRole="imagebutton" accessibilityLabel={`Open ${file.name}`} accessibilityHint={hold ? 'Press and hold to save or share it' : undefined} onPress={view} onLongPress={hold} style={[styles.picture, { borderColor: theme.border, backgroundColor: theme.bubble }]}>
+    <Pressable accessibilityRole="imagebutton" accessibilityLabel={t('Open {name}', { name: file.name })} accessibilityHint={hold ? t('Press and hold to save or share it') : undefined} onPress={view} onLongPress={hold} style={[styles.picture, { borderColor: theme.border, backgroundColor: theme.bubble }]}>
       {source && (
         <Image
           source={source}

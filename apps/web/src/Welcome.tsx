@@ -5,6 +5,7 @@ import { type CSSProperties, type ComponentProps, type RefObject, useEffect, use
 import type { Look } from '@openkumi/shared'
 import { ALPHA_NOTE, ISSUES_URL } from '@openkumi/shared/alpha'
 import { BODY_COLORS, describeLook, surprise } from '@openkumi/client/mascot'
+import { richText, t } from '@openkumi/client/i18n'
 import { note, screen } from '@openkumi/client/telemetry'
 import { typedName } from '@openkumi/shared/people'
 import { desktop, reason, useDesktop } from './desktop'
@@ -27,8 +28,8 @@ const CREW: Dress[] = [
 
 /** The ways to start. More can go here. */
 const STARTS: { key: 'local' | 'pair'; icon: ComponentProps<typeof Icon>['name']; title: string; detail: string }[] = [
-  { key: 'local', icon: 'cpu', title: 'Run them on this computer', detail: 'OpenKumi starts here, and your bots, their memory and their browsers stay on this computer.' },
-  { key: 'pair', icon: 'monitor', title: 'Connect to another computer', detail: 'Your bots run on it. Pair with the code it shows in its settings.' },
+  { key: 'local', icon: 'cpu', title: t('Run them on this computer'), detail: t('OpenKumi starts here, and your bots, their memory and their browsers stay on this computer.') },
+  { key: 'pair', icon: 'monitor', title: t('Connect to another computer'), detail: t('Your bots run on it. Pair with the code it shows in its settings.') },
 ]
 
 /** Bits of sparkle around the crew, placed as fractions of the space it stands in. */
@@ -286,18 +287,18 @@ export function Welcome() {
               </div>
             </div>
             {/* Otherwise nothing would say why they stand so still. */}
-            <p className="welcome-hint">{still ? 'This computer is set to reduce motion, so they keep still. Click one for a new outfit.' : 'Click one for a new outfit'}</p>
+            <p className="welcome-hint">{still ? t('This computer is set to reduce motion, so they keep still. Click one for a new outfit.') : t('Click one for a new outfit')}</p>
             <div className="welcome-words">
-              <p className="welcome-eyebrow">Welcome to OpenKumi <span className="alpha-badge">Alpha</span></p>
-              <h1>Your own crew<br />of AI bots</h1>
+              <p className="welcome-eyebrow">{richText('Welcome to OpenKumi <badge>Alpha</badge>', { badge: (s) => <span className="alpha-badge">{s}</span> })}</p>
+              <h1>{richText('Your own crew<br/>of AI bots', { br: () => <br /> })}</h1>
               <p className="welcome-lead">
-                They get things done for you, each with its own memory and its own browser. Run them on this computer, or on another one of yours and work with them from here.
+                {t('They get things done for you, each with its own memory and its own browser. Run them on this computer, or on another one of yours and work with them from here.')}
               </p>
             </div>
           </div>
 
           <section className="welcome-starts">
-            <h2>Get started</h2>
+            <h2>{t('Get started')}</h2>
             {error && <div className="notice error">{error}</div>}
             {STARTS.map((start) => (
               <button
@@ -316,7 +317,7 @@ export function Welcome() {
               </button>
             ))}
           </section>
-          <p className="welcome-alpha">{ALPHA_NOTE} <a href={ISSUES_URL} target="_blank" rel="noreferrer">Report a problem</a></p>
+          <p className="welcome-alpha">{t(ALPHA_NOTE)} <a href={ISSUES_URL} target="_blank" rel="noreferrer">{t('Report a problem')}</a></p>
         </div>
       </div>
     </div>
@@ -336,13 +337,13 @@ function Pairing({ back }: { back: () => void }) {
       <div className="gate-bar" />
       <div className="set-scroll">
         <div className="set-column welcome-pairing">
-          <button type="button" className="ghost welcome-back" onClick={back}><Icon name="back" size={14} /> Back</button>
+          <button type="button" className="ghost welcome-back" onClick={back}><Icon name="back" size={14} /> {t('Back')}</button>
           <div className="gate-head">
-            <h1>Connect to another computer</h1>
-            <p>Your bots run on it, and you work with them from here.</p>
+            <h1>{t('Connect to another computer')}</h1>
+            <p>{t('Your bots run on it, and you work with them from here.')}</p>
           </div>
           {error && <div className="notice error">{error}</div>}
-          <Section title="Pair with it">
+          <Section title={t('Pair with it')}>
             <AddEnvironment add={(input) => void change(() => desktop.add(input))} busy={busy} />
           </Section>
         </div>
@@ -370,19 +371,19 @@ function Naming({ suggested, back }: { suggested: string; back: () => void }) {
       <div className="gate-bar" />
       <div className="set-scroll">
         <div className="set-column welcome-pairing">
-          <button type="button" className="ghost welcome-back" onClick={back}><Icon name="back" size={14} /> Back</button>
+          <button type="button" className="ghost welcome-back" onClick={back}><Icon name="back" size={14} /> {t('Back')}</button>
           <div className="gate-head">
-            <h1>What should we call you?</h1>
-            <p>Your bots, and everything they keep, go under this name on this computer. Someone else here can have bots of their own beside yours later.</p>
+            <h1>{t('What should we call you?')}</h1>
+            <p>{t('Your bots, and everything they keep, go under this name on this computer. Someone else here can have bots of their own beside yours later.')}</p>
           </div>
           {error && <div className="notice error">{error}</div>}
-          <Section title="Your name here">
+          <Section title={t('Your name here')}>
             <Row
-              title="Name"
-              description="Small letters, digits and dashes. It can be changed later, in Settings under Environments."
-              control={<input className="set-input wide" spellCheck={false} autoCapitalize="off" autoFocus aria-label="Your name here" value={name} placeholder="such as ana" onChange={(e) => setName(typedName(e.target.value))} onKeyDown={(e) => e.key === 'Enter' && start()} />}
+              title={t('Name')}
+              description={t('Small letters, digits and dashes. It can be changed later, in Settings under Environments.')}
+              control={<input className="set-input wide" spellCheck={false} autoCapitalize="off" autoFocus aria-label={t('Your name here')} value={name} placeholder={t('such as ana')} onChange={(e) => setName(typedName(e.target.value))} onKeyDown={(e) => e.key === 'Enter' && start()} />}
             />
-            <Row title="" control={<button className="primary" disabled={busy || !ready} onClick={start}>{busy ? 'Starting…' : 'Start OpenKumi here'}</button>} />
+            <Row title="" control={<button className="primary" disabled={busy || !ready} onClick={start}>{busy ? t('Starting…') : t('Start OpenKumi here')}</button>} />
           </Section>
         </div>
       </div>

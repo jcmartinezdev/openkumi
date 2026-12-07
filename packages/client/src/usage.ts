@@ -2,15 +2,16 @@
 // adding it up the ways a page shows it, and the words and colours for it. The pages only draw.
 import { useEffect, useRef, useState } from 'react'
 import type { Bot, ProviderInfo, ProviderLimits, Usage, UsageRow } from '@openkumi/shared'
+import { locale, t } from '@openkumi/shared/i18n'
 import { moment } from './automations'
 import { ApiError, api, useStore } from './store'
 
 /** How far back a page can look, in days: one day is the last 24 hours, by the hour. */
 export const RANGES = [
-  [1, '24 hours'],
-  [7, '7 days'],
-  [30, '30 days'],
-  [90, '90 days'],
+  [1, t('24 hours')],
+  [7, t('7 days')],
+  [30, t('30 days')],
+  [90, t('90 days')],
 ] as const
 export type Range = (typeof RANGES)[number][0]
 
@@ -136,7 +137,7 @@ export function tokens(n: number): string {
 export function dollars(n: number): string {
   if (n > 0 && n < 0.005) return '<$0.01'
   if (n < 1000) return `$${n.toFixed(2)}`
-  return `$${Math.round(n).toLocaleString('en-US')}`
+  return `$${Math.round(n).toLocaleString(locale('en-US'))}`
 }
 
 /** A figure beside a chart's line, as short as it can be said: "5M", "$2.50", "$40". */
@@ -152,8 +153,9 @@ export function share(part: number, whole: number): string {
   return percent < 1 ? '<1%' : `${Math.round(percent)}%`
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+/** A day of the week in three letters, and a month: "Mon", "Sep". */
+const weekday = (d: Date) => d.toLocaleDateString(locale('en-US'), { weekday: 'short' })
+const month = (d: Date) => d.toLocaleDateString(locale('en-US'), { month: 'short' })
 
 /**
  * A stretch of time by name: "Mon 23 Nov" for a day, "14:00" for an hour (`long` adds its day).
@@ -164,35 +166,36 @@ export function stretch(start: string, step: Usage['step'], long = false): strin
   if (step === 'day') {
     // A date of the server's calendar, shown as that date wherever the app is.
     const [y, m, d] = start.split('-').map(Number)
-    return `${long ? `${DAYS[new Date(y, m - 1, d).getDay()]} ` : ''}${d} ${MONTHS[m - 1]}`
+    const day = new Date(y, m - 1, d)
+    return `${long ? `${weekday(day)} ` : ''}${d} ${month(day)}`
   }
   const at = new Date(start)
   const hour = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`
-  return long ? `${DAYS[at.getDay()]} ${hour}` : hour
+  return long ? `${weekday(at)} ${hour}` : hour
 }
 
 /** When an allowance starts over: "Starts over tomorrow 14:00". Empty when the provider does not say. */
-export const startsOver = (resetsAt: number | null, now = Date.now()) => (resetsAt ? (resetsAt > now ? `Starts over ${moment(resetsAt, now)}` : 'Starts over any moment') : '')
+export const startsOver = (resetsAt: number | null, now = Date.now()) => (resetsAt ? (resetsAt > now ? t('Starts over {when}', { when: moment(resetsAt, now) }) : t('Starts over any moment')) : '')
 
-const NAMES: Record<string, string> = { codex: 'Codex', 'claude-code': 'Claude Code', grok: 'Grok', local: 'Local models', 'openai-compatible': 'OpenAI-compatible API', [OTHERS]: 'Other' }
+const NAMES: Record<string, string> = { codex: 'Codex', 'claude-code': 'Claude Code', grok: 'Grok', local: t('Local models'), 'openai-compatible': t('OpenAI-compatible API'), [OTHERS]: t('Other') }
 
 /** What a provider is called, also one that is no longer there. */
 export const providerName = (id: string, providers: ProviderInfo[]) => providers.find((p) => p.id === id)?.name ?? NAMES[id] ?? id
 
 /** What a model is called: its own name, or for one its provider did not name, that it is the provider's usual one. */
-export const modelLabel = (model: string) => (model === 'default' ? 'Default model' : model)
+export const modelLabel = (model: string) => (model === 'default' ? t('Default model') : model)
 
 /** What a bot is called, also one that was deleted since. */
-export const botName = (id: string, bots: Bot[]) => bots.find((b) => b.id === id)?.name ?? `${id} (deleted)`
+export const botName = (id: string, bots: Bot[]) => bots.find((b) => b.id === id)?.name ?? t('{bot} (deleted)', { bot: id })
 
 /** Why some of what was used has no cost beside it. */
 export function unpricedNote(rows: UsageRow[], pricedAt: number | null): string {
   const without = rows.filter((row) => row.cost === null)
   if (!without.length) return ''
   const local = without.every((row) => row.provider === 'local')
-  if (local) return 'Models that run on your computer cost nothing by the token, so they have no cost here.'
-  if (pricedAt === null) return 'The list of prices could not be fetched, so only what Claude Code itself priced has a cost. It is tried again when you look here later.'
-  return 'Some of these models have no cost: they run on your computer, or the price list does not have them.'
+  if (local) return t('Models that run on your computer cost nothing by the token, so they have no cost here.')
+  if (pricedAt === null) return t('The list of prices could not be fetched, so only what Claude Code itself priced has a cost. It is tried again when you look here later.')
+  return t('Some of these models have no cost: they run on your computer, or the price list does not have them.')
 }
 
 // ---- fetching
@@ -235,7 +238,7 @@ export function useUsage(days: number): Fetched {
       (e: Error) => {
         if (mine !== asked.current) return
         // A server from before usage was counted has no such address.
-        setError(e instanceof ApiError && e.status === 404 ? 'The OpenKumi on that computer is an older version, which does not count usage yet. Update it to see it here.' : e.message)
+        setError(e instanceof ApiError && e.status === 404 ? t('The OpenKumi on that computer is an older version, which does not count usage yet. Update it to see it here.') : e.message)
       },
     )
     // The limits take longer (each provider's program is started), and the page does not wait for them.

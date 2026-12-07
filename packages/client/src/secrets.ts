@@ -3,6 +3,7 @@
 // login, which the bot signs in to a site with. The words are the same in every app.
 import { useEffect, useState } from 'react'
 import type { Secret, Secrets, VaultKeeper } from '@openkumi/shared'
+import { t } from '@openkumi/shared/i18n'
 import { moment } from './automations'
 import { parse } from './steps'
 import { api, useStore } from './store'
@@ -60,22 +61,24 @@ export const declineSecret = (callId: string) => api('POST', `/api/secret-reques
 
 /** Where the key that a person's secrets are encrypted with is kept, in words. */
 export const KEPT: Record<VaultKeeper, string> = {
-  keychain: 'the keychain of the Mac that runs OpenKumi',
-  keyring: 'the keyring of the computer that runs OpenKumi',
-  windows: 'a file that Windows opens only for your account on the computer that runs OpenKumi',
-  file: 'a file only your account can read on the computer that runs OpenKumi, outside the folder with your data',
+  keychain: t('the keychain of the Mac that runs OpenKumi'),
+  keyring: t('the keyring of the computer that runs OpenKumi'),
+  windows: t('a file that Windows opens only for your account on the computer that runs OpenKumi'),
+  file: t('a file only your account can read on the computer that runs OpenKumi, outside the folder with your data'),
 }
 
 /** How a bot's secrets are kept, said once above the list. */
 export const howKept = (kept: VaultKeeper | null) =>
-  `A secret is kept encrypted, and the bot uses it by name without ever seeing it. It is sent only to the sites it is for.${kept ? ` The key that opens them is in ${KEPT[kept]}.` : ''}`
+  kept
+    ? t('A secret is kept encrypted, and the bot uses it by name without ever seeing it. It is sent only to the sites it is for. The key that opens them is in {where}.', { where: KEPT[kept] })
+    : t('A secret is kept encrypted, and the bot uses it by name without ever seeing it. It is sent only to the sites it is for.')
 
 /** How a login's password is kept, said under its field. */
-export const howPasswordKept = (kept: VaultKeeper | null) => `It is kept encrypted, and entered only on its site.${kept ? ` The key that opens it is in ${KEPT[kept]}.` : ''}`
+export const howPasswordKept = (kept: VaultKeeper | null) =>
+  kept ? t('It is kept encrypted, and entered only on its site. The key that opens it is in {where}.', { where: KEPT[kept] }) : t('It is kept encrypted, and entered only on its site.')
 
 /** What a login is for, said above the logins. */
-export const howLogins = (botName: string) =>
-  `An account ${botName} signs in to by itself, whenever the site has signed it out. It is told the user name, never the password.`
+export const howLogins = (botName: string) => t('An account {bot} signs in to by itself, whenever the site has signed it out. It is told the user name, never the password.', { bot: botName })
 
 /** The logins among a bot's secrets, and the rest. */
 export const loginsOf = (secrets: Secret[]) => secrets.filter((s) => s.user)
@@ -86,8 +89,8 @@ export const siteName = (site: string) => site.replace(/^www\./, '')
 
 /** When a secret was last used, and who put it there, in a line. */
 export function secretStanding(secret: Secret, botName: string): string {
-  const by = secret.by === 'bot' ? `Kept by ${botName}` : 'Added by you'
-  return `${by} · ${secret.usedAt ? `last used ${moment(secret.usedAt)}` : 'not used yet'}`
+  const by = secret.by === 'bot' ? t('Kept by {name}', { name: botName }) : t('Added by you')
+  return `${by} · ${secret.usedAt ? t('last used {when}', { when: moment(secret.usedAt) }) : t('not used yet')}`
 }
 
 /**
@@ -129,7 +132,7 @@ export function secretAsk(call: { name?: string; arguments: string; call_id: str
     callId: call.call_id,
     name: String(a.name ?? ''),
     site: String(a.site ?? ''),
-    what: String(a.what ?? '') || (login ? 'A login' : 'A secret'),
+    what: String(a.what ?? '') || (login ? t('A login') : t('A secret')),
     where,
     replaces: a.replace === true,
     login,

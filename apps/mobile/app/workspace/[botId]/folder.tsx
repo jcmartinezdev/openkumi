@@ -6,6 +6,7 @@ import { Stack, useLocalSearchParams } from 'expo-router'
 import { useBotId } from '@openkumi/client/bots'
 import { useChanges, useFiles, useStore } from '@openkumi/client/store'
 import { childrenOf, isRecorded, nameOf } from '@openkumi/client/workspace'
+import { t } from '@openkumi/client/i18n'
 import { canSave } from '../../../src/Save'
 import { ICON_INSET, Row, Section, SettingsPage } from '../../../src/SettingsUi'
 import { CHOOSING_INSET, ChoosingBar, FileRow, useChoosing } from '../../../src/Workspace'
@@ -25,13 +26,13 @@ export default function Folder() {
   if (!bot) return null
   const all = choosing.chosen.size === files.length
   return (
-    <SettingsPage title={nameOf(path)} subtitle={`${bot.name}’s workspace`} buttons={canSave && (files.length || choosing.on) ? 1 : 0} bar={choosing.on && <ChoosingBar files={choosing.files} done={choosing.stop} />}>
+    <SettingsPage title={nameOf(path)} subtitle={t('{name}’s workspace', { name: bot.name })} buttons={canSave && (files.length || choosing.on) ? 1 : 0} bar={choosing.on && <ChoosingBar files={choosing.files} done={choosing.stop} />}>
       {canSave && (!!files.length || choosing.on) && (
         <Stack.Toolbar placement="right">
           {choosing.on ? (
-            <Stack.Toolbar.Button variant="done" onPress={choosing.stop}>Done</Stack.Toolbar.Button>
+            <Stack.Toolbar.Button variant="done" onPress={choosing.stop}>{t('Done')}</Stack.Toolbar.Button>
           ) : (
-            <Stack.Toolbar.Button onPress={() => choosing.start()}>Select</Stack.Toolbar.Button>
+            <Stack.Toolbar.Button onPress={() => choosing.start()}>{t('Select')}</Stack.Toolbar.Button>
           )}
         </Stack.Toolbar>
       )}
@@ -40,14 +41,14 @@ export default function Folder() {
         heading={
           choosing.on && (
             <View style={styles.heading}>
-              <Text style={[styles.count, { color: theme.muted }]}>{choosing.chosen.size ? `${choosing.chosen.size} of ${files.length} ${files.length === 1 ? 'file' : 'files'} selected` : 'Tap files to select them'}</Text>
+              <Text style={[styles.count, { color: theme.muted }]}>{choosing.chosen.size ? t('{count} of {total, plural, one {# file} other {# files}} selected', { count: choosing.chosen.size, total: files.length }) : t('Tap files to select them')}</Text>
               <Pressable accessibilityRole="button" hitSlop={8} onPress={all ? choosing.none : choosing.all}>
-                <Text style={[styles.all, { color: theme.fresh }]}>{all ? 'Deselect all' : 'Select all'}</Text>
+                <Text style={[styles.all, { color: theme.fresh }]}>{all ? t('Deselect all') : t('Select all')}</Text>
               </Pressable>
             </View>
           )
         }
-        footer={isRecorded(path) ? undefined : 'Changes to working files are not recorded.'}
+        footer={isRecorded(path) ? undefined : t('Changes to working files are not recorded.')}
       >
         {inside.map(({ entry, count }) => (
           <FileRow
@@ -61,7 +62,7 @@ export default function Folder() {
             hold={canSave && !entry.dir ? () => choosing.hold(entry.path) : undefined}
           />
         ))}
-        {entries && !inside.length && <Row label="Nothing here yet" />}
+        {entries && !inside.length && <Row label={t('Nothing here yet')} />}
       </Section>
     </SettingsPage>
   )

@@ -8,6 +8,7 @@ import type { Look } from '@openkumi/shared'
 import { useBotId } from '@openkumi/client/bots'
 import { api, useStore } from '@openkumi/client/store'
 import { BODY_COLORS, CLOTHES_COLORS, CREATURES, EXTRAS, HATS, SIGN_EMOJIS, describeLook, surprise } from '@openkumi/client/mascot'
+import { t } from '@openkumi/client/i18n'
 import { Mascot } from '../../../src/Mascot'
 import { Section, SettingsPage } from '../../../src/SettingsUi'
 import { useTheme } from '../../../src/theme'
@@ -35,14 +36,14 @@ export default function LookSettings() {
   const change = (patch: { look?: Partial<Look>; emoji?: string }) => {
     void Haptics.selectionAsync()
     setShown({ look: { ...dress.look, ...patch.look }, emoji: patch.emoji ?? dress.emoji })
-    api('PATCH', `/api/bots/${stored.id}`, patch).catch((e) => (setShown(null), Alert.alert('Not saved', (e as Error).message)))
+    api('PATCH', `/api/bots/${stored.id}`, patch).catch((e) => (setShown(null), Alert.alert(t('Not saved'), (e as Error).message)))
   }
   const pick = async () => {
     setPicking(true)
     try {
       change(await api<Dress>('POST', '/api/looks/pick', { botId: stored.id }))
     } catch (e) {
-      Alert.alert('No look chosen', (e as Error).message)
+      Alert.alert(t('No look chosen'), (e as Error).message)
     } finally {
       setPicking(false)
     }
@@ -87,24 +88,24 @@ export default function LookSettings() {
   )
 
   return (
-    <SettingsPage title="Look" subtitle={stored.name} buttons={2}>
+    <SettingsPage title={t('Look')} subtitle={stored.name} buttons={2}>
       <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button icon="sparkles" accessibilityLabel="Pick for me" disabled={picking} onPress={pick} />
-        <Stack.Toolbar.Button icon="dice" accessibilityLabel="Surprise me" disabled={picking} onPress={() => change(surprise())} />
+        <Stack.Toolbar.Button icon="sparkles" accessibilityLabel={t('Pick for me')} disabled={picking} onPress={pick} />
+        <Stack.Toolbar.Button icon="dice" accessibilityLabel={t('Surprise me')} disabled={picking} onPress={() => change(surprise())} />
       </Stack.Toolbar>
 
       <View style={styles.hero}>
         <Mascot look={dress.look} emoji={dress.emoji} size={150} live />
         <View style={styles.caption}>
           {(picking || stored.choosingLook) && <ActivityIndicator size="small" color={theme.muted} />}
-          <Text style={{ color: theme.muted, fontSize: 14 }}>{picking || stored.choosingLook ? `${stored.name} is choosing its look…` : describeLook(dress.look)}</Text>
+          <Text style={{ color: theme.muted, fontSize: 14 }}>{picking || stored.choosingLook ? t('{name} is choosing its look…', { name: stored.name }) : describeLook(dress.look)}</Text>
         </View>
       </View>
 
-      <Section title="Sign" bare>
+      <Section title={t('Sign')} bare>
         <Card>
           <TextInput
-            accessibilityLabel="Emoji on the sign"
+            accessibilityLabel={t('Emoji on the sign')}
             value={typed ?? dress.emoji}
             maxLength={8}
             selectTextOnFocus
@@ -120,11 +121,11 @@ export default function LookSettings() {
           ))}
         </Card>
       </Section>
-      {parts('Creature', 'creature', CREATURES)}
-      {colors('Colour', 'color', BODY_COLORS)}
-      {parts('Hat', 'hat', HATS)}
-      {parts('Extra', 'extra', EXTRAS)}
-      {colors('Clothes colour', 'clothes', CLOTHES_COLORS)}
+      {parts(t('Creature'), 'creature', CREATURES)}
+      {colors(t('Colour'), 'color', BODY_COLORS)}
+      {parts(t('Hat'), 'hat', HATS)}
+      {parts(t('Extra'), 'extra', EXTRAS)}
+      {colors(t('Clothes colour'), 'clothes', CLOTHES_COLORS)}
     </SettingsPage>
   )
 }

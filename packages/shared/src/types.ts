@@ -1,4 +1,5 @@
 // Types shared by the server and the web UI. Import with `import type` only.
+import type { Language } from './i18n'
 
 /** How hard a model should think. Empty leaves it to the model's own default. Which levels a model takes varies. */
 export type Effort = '' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
@@ -205,6 +206,8 @@ export interface Superpower {
   about: string
   /** What a bot with it is able to do, in plain words. */
   can: string[]
+  /** Its tagline and what it can do in other languages, by language ("es"), when its folder has them. Missing from older servers. */
+  translations?: Record<string, { tagline: string; can?: string[] }>
   /** It comes with instructions the bot reads when a task calls for them. */
   instructions: boolean
   /** The files a bot with it can read, by path in its folder, its instructions first. */
@@ -1303,6 +1306,12 @@ export interface Settings {
    * main assistant, which the apps list whatever this says.
    */
   hiddenBots: string[]
+  /**
+   * The language the person reads OpenKumi in ("en", "es"), which their bots write to them in:
+   * "" until an app has said. An app says it when it first finds it unsaid, and when the person
+   * picks a language in it. Missing from older servers.
+   */
+  language: Language | ''
 }
 
 export type BotSort = 'created' | 'recent' | 'manual'

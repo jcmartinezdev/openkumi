@@ -8,6 +8,16 @@
     "Add records, notes, tasks and comments, and put records on lists",
     "Change or merge existing records, only after you approve it"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Consulta y mantén tu CRM: personas, empresas, tratos, notas y tareas.",
+      "can": [
+        "Buscar en tus registros, listas, notas, correos y grabaciones de llamadas",
+        "Añadir registros, notas, tareas y comentarios, y poner registros en listas",
+        "Cambiar o combinar registros existentes, solo si lo apruebas"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://mcp.attio.com/mcp"
   },

@@ -8,6 +8,16 @@
     "Save new bookmarks and highlights, and suggest where loose bookmarks belong",
     "Move, retag or delete bookmarks, or change collections and tags, only after you approve it"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Encuentra, guarda y ordena tus marcadores y subrayados en Raindrop.io.",
+      "can": [
+        "Buscar en tus marcadores, colecciones, etiquetas y subrayados, y leer lo que dice una página guardada",
+        "Guardar marcadores y subrayados nuevos, y sugerir dónde van los marcadores sueltos",
+        "Mover, volver a etiquetar o eliminar marcadores, o cambiar colecciones y etiquetas, solo si lo apruebas"
+      ]
+    }
+  },
   "mcp": {
     "url": "https://api.raindrop.io/rest/v2/ai/mcp",
     "botBrowserOnly": true,

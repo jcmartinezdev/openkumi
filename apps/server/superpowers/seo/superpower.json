@@ -7,5 +7,15 @@
     "Audit a site the way Google and AI crawlers see it, and rank what to fix",
     "Check which AI crawlers your site lets in, and explain the choice",
     "Write and rewrite pages, and their structured data, to be found and quoted"
-  ]
+  ],
+  "translations": {
+    "es": {
+      "tagline": "Hace que un sitio aparezca en Google y que ChatGPT, Claude y Perplexity lo citen.",
+      "can": [
+        "Auditar un sitio como lo ven Google y los rastreadores de IA, y ordenar qué arreglar",
+        "Comprobar qué rastreadores de IA deja entrar tu sitio, y explicar la decisión",
+        "Escribir y reescribir páginas, y sus datos estructurados, para que las encuentren y las citen"
+      ]
+    }
+  }
 }

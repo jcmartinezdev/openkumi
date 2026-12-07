@@ -2,6 +2,7 @@
 // thread of a bot (its conversation, a subagent, a run of an automation) browses in a window of its own;
 // the owner watches one, and takes control of it to use the page themselves.
 import type { BrowserState, BrowserWindow, LoginOffer, Thread } from '@openkumi/shared'
+import { t } from '@openkumi/shared/i18n'
 import { api, mainThread, send } from './store'
 
 /** This view's own name for itself when it takes control of a window. A new one each time the app starts. */
@@ -27,8 +28,8 @@ export const answerLoginOffer = (botId: string, windowId: string, offer: LoginOf
 /** What the owner is asked about a sign-in they typed, in a line. */
 export const loginOfferText = (offer: LoginOffer, botName: string) =>
   offer.replaces
-    ? `Update ${botName}’s password for ${offer.site.replace(/^www\./, '')}?`
-    : `Save this login for ${botName}, so it can sign in to ${offer.site.replace(/^www\./, '')} by itself?`
+    ? t('Update {bot}’s password for {site}?', { bot: botName, site: offer.site.replace(/^www\./, '') })
+    : t('Save this login for {bot}, so it can sign in to {site} by itself?', { bot: botName, site: offer.site.replace(/^www\./, '') })
 
 /** The window a thread works in, if it has one. */
 export function windowOf(browser: BrowserState | undefined, threadId: string | undefined): BrowserWindow | undefined {
@@ -47,16 +48,16 @@ export const signInThread = (superpowerId: string) => `sign-in:${superpowerId}`
 
 /** Whose session a window is, in a few words. */
 export function sessionName(threads: Thread[], threadId: string | null | undefined): string {
-  if (threadId?.startsWith('sign-in:')) return 'Signing in'
-  const thread = threads.find((t) => t.id === threadId)
-  if (!thread || thread.kind === 'chat') return 'Conversation'
-  return thread.kind === 'automation' ? `Automation: ${thread.title}` : thread.title
+  if (threadId?.startsWith('sign-in:')) return t('Signing in')
+  const thread = threads.find((one) => one.id === threadId)
+  if (!thread || thread.kind === 'chat') return t('Conversation')
+  return thread.kind === 'automation' ? t('Automation: {title}', { title: thread.title }) : thread.title
 }
 
 /** "2 windows": one for each thread of the bot that is browsing. */
 export function windowCount(browser: BrowserState): string {
   const count = browser.windows?.length ?? browser.tabs.length
-  return `${count} ${count === 1 ? 'window' : 'windows'}`
+  return t('{count, plural, one {# window} other {# windows}}', { count })
 }
 
 /** The address of a page, short: its host, or what there is when it has none. */

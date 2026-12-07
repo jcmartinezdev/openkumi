@@ -8,6 +8,7 @@ import { useBotId } from '@openkumi/client/bots'
 import { moment } from '@openkumi/client/automations'
 import { api, useFiles, useStore } from '@openkumi/client/store'
 import { type DiffLine, authorOf, nameOf, parseDiff } from '@openkumi/client/workspace'
+import { t, tx } from '@openkumi/client/i18n'
 import { ICON_INSET, Note, Row, Section, SettingsPage } from '../../../src/SettingsUi'
 import { useTheme } from '../../../src/theme'
 
@@ -40,10 +41,10 @@ export default function Change() {
   const when = moment(change.time)
 
   const undo = () =>
-    Alert.alert(`Undo “${message}”?`, 'Only this change is taken out. Later changes stay.', [
-      { text: 'Cancel', style: 'cancel' },
+    Alert.alert(t('Undo “{message}”?', { message }), t('Only this change is taken out. Later changes stay.'), [
+      { text: t('Cancel'), style: 'cancel' },
       {
-        text: 'Undo',
+        text: t('Undo'),
         style: 'destructive',
         onPress: async () => {
           setBusy(true)
@@ -51,7 +52,7 @@ export default function Change() {
             await api('POST', `/api/bots/${encodeURIComponent(bot.id)}/history/${encodeURIComponent(id)}/undo`)
             router.back()
           } catch (e) {
-            Alert.alert('Not undone', (e as Error).message)
+            Alert.alert(t('Not undone'), (e as Error).message)
           }
           setBusy(false)
         },
@@ -59,10 +60,10 @@ export default function Change() {
     ])
 
   return (
-    <SettingsPage title="Change" subtitle={message}>
+    <SettingsPage title={tx('a recorded change to the workspace, as a page title', 'Change')} subtitle={message}>
       <Section>
-        <Row label="Made by" value={authorOf(change, bot.name)} />
-        <Row label="When" value={when.charAt(0).toUpperCase() + when.slice(1)} />
+        <Row label={tx('who made a workspace change', 'Made by')} value={authorOf(change, bot.name)} />
+        <Row label={t('When')} value={when.charAt(0).toUpperCase() + when.slice(1)} />
       </Section>
 
       {diff === null && (error ? <Note tone="error">{error}</Note> : <ActivityIndicator />)}
@@ -72,9 +73,9 @@ export default function Change() {
         </Section>
       ))}
 
-      <Section inset={ICON_INSET} footer={author === 'system' ? undefined : 'Undo asks first. It takes out only this change; what came after it stays.'}>
-        {only && <Row icon="file" label={`Open ${nameOf(only)}`} opens onPress={() => router.push({ pathname: '/workspace/[botId]/file', params: { botId: bot.id, path: only } })} />}
-        {author !== 'system' && <Row icon="undo" label="Undo this change…" tone="destructive" disabled={busy} onPress={undo} />}
+      <Section inset={ICON_INSET} footer={author === 'system' ? undefined : t('Undo asks first. It takes out only this change; what came after it stays.')}>
+        {only && <Row icon="file" label={t('Open {name}', { name: nameOf(only) })} opens onPress={() => router.push({ pathname: '/workspace/[botId]/file', params: { botId: bot.id, path: only } })} />}
+        {author !== 'system' && <Row icon="undo" label={t('Undo this change…')} tone="destructive" disabled={busy} onPress={undo} />}
       </Section>
     </SettingsPage>
   )

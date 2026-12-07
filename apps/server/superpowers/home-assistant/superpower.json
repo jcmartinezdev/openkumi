@@ -10,6 +10,18 @@
     "Watch for something at home, such as a door left open, and tell you only when there is news",
     "Unlock or open a door, garage or gate, which it is told to do only after you say yes"
   ],
+  "translations": {
+    "es": {
+      "tagline": "Pregunta cómo está todo en casa, y enciende y apaga luces, calefacción y más.",
+      "can": [
+        "Decirte cómo está todo en casa: qué luces están encendidas, qué está abierto, qué temperatura hace",
+        "Encender y apagar luces, interruptores y escenas, ajustar brillo, temperatura y volumen, poner la aspiradora",
+        "Añadir y tachar cosas en tus listas de tareas y de compras de Home Assistant",
+        "Vigilar algo en casa, como una puerta que quedó abierta, y avisarte solo cuando haya novedades",
+        "Desbloquear o abrir una puerta, un garaje o un portón, algo que solo se le pide después de que digas que sí"
+      ]
+    }
+  },
   "mcp": {
     "address": {
       "ask": "Where is your Home Assistant?",
