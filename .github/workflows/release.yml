@@ -7,6 +7,7 @@
 #     3. Publish the release: desktop app and server      (the GitHub release people download from)
 #     4. Release the iPhone app                           (over the air, or a build for TestFlight
 #                                                          and its public beta)
+#        Package managers: Homebrew, winget, AUR          (the release, sent to each: packaging/)
 #
 # Each step is a job below with that name, and a later one only runs when the ones before it
 # passed. Nothing else releases anything: not a merge, not a pull request. How to make the tag is
@@ -19,8 +20,10 @@
 #   MAC_CERTIFICATE_P12_BASE64, MAC_CERTIFICATE_PASSWORD   the Developer ID Application certificate
 #   APPLE_API_KEY_P8, APPLE_API_KEY_ID, APPLE_API_ISSUER   an App Store Connect key, for notarizing
 #   EXPO_TOKEN                                             for the iPhone app (docs/mobile-releases.md)
+#   HOMEBREW_TAP_DEPLOY_KEY, WINGET_TOKEN,                 for the package managers, one each
+#   AUR_SSH_PRIVATE_KEY                                    (packaging/README.md)
 # A release is refused without the first five: a Mac app that is not signed cannot be opened on
-# another computer. Without the last, everything but the iPhone app is released.
+# another computer. Without any of the others, everything but what it is for is released.
 name: 'Release: desktop app, server and iPhone app'
 
 on:
@@ -467,3 +470,220 @@ jobs:
             # processes it. Once it has, it goes to the public beta and to Apple's beta review.
             node scripts/testflight.mjs send "$VERSION" --wait 80
           fi
+
+  # ---- 4. the package managers, once the release is out (packaging/README.md)
+  # Each sends the release to one of them: the cask in the tap jcmartinezdev/homebrew-openkumi,
+  # a pull request to winget's list (microsoft/winget-pkgs), the AUR package openkumi-bin. The
+  # files are in packaging/, and packaging/render.sh puts this release's version and checksums
+  # (from its SHA256SUMS) in them. Each needs a secret of its own; without it, it says so in the
+  # run's summary and sends nothing. They depend on nothing but the release, not on each other
+  # nor on the iPhone app: when one fails, the release and the rest stand. Fix it and run that
+  # job again from the run's page.
+  homebrew:
+    name: '4. Package managers: Homebrew'
+    if: github.ref_type == 'tag'
+    needs: [check, publish-desktop-and-server]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - id: key
+        name: Is there a key for the tap?
+        env:
+          KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+        run: |
+          if [ -n "$KEY" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo ":warning: The HOMEBREW_TAP_DEPLOY_KEY secret is not set, so the Homebrew cask was not updated. See packaging/README.md." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/checkout@v5
+        if: steps.key.outputs.present == 'true'
+        with:
+          sparse-checkout: packaging
+      # The tap, with the deploy key that may write to it and nothing else.
+      - uses: actions/checkout@v5
+        if: steps.key.outputs.present == 'true'
+        with:
+          repository: jcmartinezdev/homebrew-openkumi
+          ssh-key: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+          path: tap
+      - name: Write the cask for this release and push it to the tap
+        if: steps.key.outputs.present == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          set -eu
+          gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --dir "$RUNNER_TEMP"
+          sh packaging/render.sh homebrew "$VERSION" "$RUNNER_TEMP/SHA256SUMS" tap
+          ruby -c tap/Casks/openkumi.rb
+          curl -fsSIL -o /dev/null "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/OpenKumi-mac-arm64.dmg"
+          cd tap
+          git add Casks/openkumi.rb
+          if git diff --cached --quiet; then
+            echo "The tap already had OpenKumi $VERSION." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit --quiet -m "openkumi $VERSION"
+          git push
+          echo ":white_check_mark: Homebrew has OpenKumi $VERSION: \`brew install --cask jcmartinezdev/openkumi/openkumi\`" >> "$GITHUB_STEP_SUMMARY"
+
+  # winget takes a pull request for each version, which its own checks and a moderator pass
+  # before it is merged. Komac makes it from the version before (it has to be in winget already:
+  # the first is sent by hand) with this release's installer, from the fork of winget-pkgs that
+  # belongs to the token's account.
+  winget:
+    name: '4. Package managers: winget'
+    if: github.ref_type == 'tag'
+    needs: [check, publish-desktop-and-server]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      KOMAC: 2.17.2
+      KOMAC_SHA256: b03b020eec98acfb0b53e284a6e21815b884be33de6785b97e7a120f0e748966
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: packaging
+      - id: go
+        name: Is there a token for winget, and is OpenKumi in it yet?
+        env:
+          TOKEN: ${{ secrets.WINGET_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The identifier as the manifests say it, whatever their files are called.
+          id=$(sed -n 's/^PackageIdentifier: //p' packaging/winget/*.yaml | sort -u)
+          if [ -z "$id" ] || [ "$(echo "$id" | wc -l)" -ne 1 ]; then
+            echo "::error::The manifests in packaging/winget do not agree on one PackageIdentifier."
+            exit 1
+          fi
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+          if [ -z "$TOKEN" ]; then
+            echo "go=false" >> "$GITHUB_OUTPUT"
+            echo ":warning: The WINGET_TOKEN secret is not set, so no pull request was made for winget. See packaging/README.md." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # Only GitHub saying there is no such folder means "not yet". Any other answer, or none,
+          # stops the job, rather than let a release pass without its pull request.
+          at="manifests/$(printf %.1s "$id" | tr 'A-Z' 'a-z')/$(echo "$id" | tr . /)"
+          code=$(curl -sS -o /dev/null -w '%{http_code}' --retry 3 --retry-connrefused \
+            -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' \
+            "https://api.github.com/repos/microsoft/winget-pkgs/contents/$at") || true
+          case $code in
+            200)
+              echo "go=true" >> "$GITHUB_OUTPUT" ;;
+            404)
+              echo "go=false" >> "$GITHUB_OUTPUT"
+              echo ":warning: $id is not in winget yet. Its first version is sent by hand (packaging/README.md); until that is merged, nothing is sent from here." >> "$GITHUB_STEP_SUMMARY" ;;
+            *)
+              echo "::error::Could not tell whether $id is in winget: GitHub answered ${code:-nothing}. Run this job again."
+              exit 1 ;;
+          esac
+      - name: Get Komac
+        if: steps.go.outputs.go == 'true'
+        run: |
+          set -eu
+          curl -fsSL -o "$RUNNER_TEMP/komac.tar.gz" "https://github.com/russellbanks/Komac/releases/download/v$KOMAC/komac-$KOMAC-x86_64-unknown-linux-gnu.tar.gz"
+          echo "$KOMAC_SHA256  $RUNNER_TEMP/komac.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/komac.tar.gz" -C "$RUNNER_TEMP" komac
+      - name: Open the pull request for this version
+        if: steps.go.outputs.go == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.WINGET_TOKEN }}
+          ID: ${{ steps.go.outputs.id }}
+          VERSION: ${{ needs.check.outputs.version }}
+          KOMAC_CREATED_WITH: OpenKumi's release workflow
+          KOMAC_CREATED_WITH_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -eu
+          "$RUNNER_TEMP/komac" update "$ID" --version "$VERSION" \
+            --urls "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/OpenKumi-win-x64.exe" \
+            --release-notes-url "https://openkumi.ai/changelog/$(echo "$VERSION" | tr . -)" \
+            --submit
+          echo ":white_check_mark: A pull request for $ID $VERSION is open at microsoft/winget-pkgs; winget has it once a moderator merges it." >> "$GITHUB_STEP_SUMMARY"
+
+  # The AUR keeps only the package's recipe (PKGBUILD); people's computers build it from the
+  # release. So it is built here first, on Arch, as they will: installed, its libraries looked
+  # for, and checked with namcap. Only then is it sent.
+  aur:
+    name: '4. Package managers: AUR'
+    if: github.ref_type == 'tag'
+    needs: [check, publish-desktop-and-server]
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    timeout-minutes: 30
+    steps:
+      - id: key
+        name: Is there a key for the AUR?
+        env:
+          KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        run: |
+          if [ -n "$KEY" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo ":warning: The AUR_SSH_PRIVATE_KEY secret is not set, so the AUR package was not updated. See packaging/README.md." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: What building and sending it takes
+        if: steps.key.outputs.present == 'true'
+        run: pacman -Syu --noconfirm --needed git openssh namcap desktop-file-utils
+      - uses: actions/checkout@v5
+        if: steps.key.outputs.present == 'true'
+        with:
+          sparse-checkout: packaging
+      - name: Build the package for this release, install it, and look it over
+        if: steps.key.outputs.present == 'true'
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          set -eu
+          curl -fsSL -o "$RUNNER_TEMP/SHA256SUMS" "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/SHA256SUMS"
+          sh packaging/render.sh aur "$VERSION" "$RUNNER_TEMP/SHA256SUMS" /build
+          # makepkg does not run as root.
+          useradd --create-home builder
+          echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder
+          chown -R builder /build
+          cd /build
+          runuser -u builder -- makepkg --printsrcinfo > .SRCINFO
+          runuser -u builder -- makepkg --syncdeps --noconfirm
+          pacman -U --noconfirm "./openkumi-bin-$VERSION-1-x86_64.pkg.tar.zst"
+          desktop-file-validate /usr/share/applications/openkumi.desktop
+          # Every library the app and what it carries are linked against is installed now.
+          missing=$(find /opt/openkumi -type f \( -name openkumi -o -name '*.so*' -o -name '*.node' \) -exec ldd {} + 2>/dev/null | grep 'not found' | sort -u || true)
+          if [ -n "$missing" ]; then
+            echo "::error::Installed, the app still lacks these libraries (add their packages to depends in packaging/aur/PKGBUILD):"
+            echo "$missing"
+            exit 1
+          fi
+          # namcap's warnings are for a person to read; they do not stop the release.
+          namcap PKGBUILD "openkumi-bin-$VERSION-1-x86_64.pkg.tar.zst" | tee "$RUNNER_TEMP/namcap.txt" || true
+          if [ -s "$RUNNER_TEMP/namcap.txt" ]; then
+            { echo "namcap on openkumi-bin $VERSION:"; echo '```'; cat "$RUNNER_TEMP/namcap.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Send it to the AUR
+        if: steps.key.outputs.present == 'true'
+        env:
+          KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          set -eu
+          ( umask 077 && printf '%s\n' "$KEY" > "$RUNNER_TEMP/aur_key" )
+          # The AUR's own key, as https://aur.archlinux.org lists it (SHA256:RFzBCUItH9LZS0cKB5UE6ceAYhBD5C8GeOBip8Z11+4).
+          echo 'aur.archlinux.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEuBKrPzbawxA/k2g6NcyV5jmqwJ2s+zpgZGZ7tpLIcN' > "$RUNNER_TEMP/aur_known_hosts"
+          export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/aur_key -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/aur_known_hosts -o StrictHostKeyChecking=yes"
+          # The first push makes the package: until then this is an empty repository.
+          git -c init.defaultBranch=master clone ssh://aur@aur.archlinux.org/openkumi-bin.git "$RUNNER_TEMP/aur"
+          files="PKGBUILD .SRCINFO openkumi.desktop LICENSE REUSE.toml"
+          (cd /build && cp $files "$RUNNER_TEMP/aur/")
+          cd "$RUNNER_TEMP/aur"
+          git add $files
+          if git diff --cached --quiet; then
+            echo "The AUR already had openkumi-bin $VERSION." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit --quiet -m "Update to $VERSION"
+          git push origin HEAD:master
+          echo ":white_check_mark: The AUR has openkumi-bin $VERSION: \`yay -S openkumi-bin\`" >> "$GITHUB_STEP_SUMMARY"
