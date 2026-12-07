@@ -14,7 +14,7 @@ import type { Plan } from '../approvals.ts'
 import type { ServiceTool } from '../mcp.ts'
 import type { ToolContext } from '../tools.ts'
 import * as account from './account.ts'
-import { Asks, type At, call } from './call.ts'
+import { Asks, type At, call, earlierNow, Withheld } from './call.ts'
 
 export { changed } from '../apple/calendar.ts'
 
@@ -37,18 +37,28 @@ const zone = () => dav.zone()
 /** The roles Google lets an account change a calendar's events with; the last sees private events without their details. */
 const WRITES = ['owner', 'writer', 'writerWithoutPrivateAccess']
 
+/** A calendar the account has, and whether Google said what the account may do in it (`known`): when it did not, what was known before stands. */
+export interface Found extends dav.CalendarInfo {
+  known: boolean
+}
+
+/**
+ * A second long ago, with nothing in it: what the account may do in a calendar comes with a look at
+ * its events, and a look at none of them is one Google cannot refuse over an event it keeps back.
+ */
+const NO_TIME = { startTime: '2000-01-01T00:00:00', endTime: '2000-01-01T00:00:01' }
+
 /** The account's calendars, and whether each can be changed. Looked at quietly: Google is not to ask the owner about what is in them. */
-export async function calendarsOf(at: At): Promise<dav.CalendarInfo[]> {
+export async function calendarsOf(at: At): Promise<Found[]> {
   const found = await call<{ calendars?: { id?: string; summary?: string }[] }>(at, 'list_calendars', {}, { quiet: true })
   const listed = (found?.calendars ?? []).filter((c) => typeof c.id === 'string' && c.id)
   return Promise.all(
     listed.map(async (c, i) => {
-      // What the account may do in a calendar comes with a look at its events; one that cannot be looked at is taken as read-only.
-      const role = await call<{ accessRole?: string }>(at, 'list_events', { calendarId: c.id, pageSize: 1 }, { quiet: true }).then(
-        (events) => events?.accessRole,
+      const role = await call<{ accessRole?: string }>(at, 'list_events', { calendarId: c.id, ...NO_TIME, pageSize: 1 }, { quiet: true }).then(
+        (events) => (typeof events?.accessRole === 'string' ? events.accessRole : undefined),
         () => undefined,
       )
-      return { id: c.id!, name: c.summary || c.id!, color: COLORS[i % COLORS.length], readOnly: !WRITES.includes(role ?? ''), events: true }
+      return { id: c.id!, name: c.summary || c.id!, color: COLORS[i % COLORS.length], readOnly: !WRITES.includes(role ?? ''), events: true, known: role !== undefined }
     }),
   )
 }
@@ -56,8 +66,16 @@ export async function calendarsOf(at: At): Promise<dav.CalendarInfo[]> {
 /** Signs in and looks, which is all a check of the account is. */
 export const check = async (at: At) => void (await call(at, 'list_calendars', {}, { quiet: true }))
 
-/** The settings, with the calendars the account has now (as Apple Calendar's are kept). */
-export const withCalendars = (settings: PowerSettings, found: dav.CalendarInfo[]): PowerSettings => withFound(settings, found)
+/**
+ * The settings, with the calendars the account has now (as Apple Calendar's are kept). One whose
+ * role Google did not give this time stays as it was: a look that failed takes away nothing the
+ * owner allowed. A new one is taken as read-only until Google says otherwise.
+ */
+export const withCalendars = (settings: PowerSettings, found: Found[]): PowerSettings =>
+  withFound(
+    settings,
+    found.map(({ known, ...c }) => (known ? c : { ...c, readOnly: settings.calendars?.find((b) => b.id === c.id)?.readOnly ?? true })),
+  )
 
 // ---- events, as Google gives them
 
@@ -108,6 +126,27 @@ function timesOf(e: GoogleEvent): { allDay: boolean; start: dav.EventTime; end: 
 }
 const guests = (e: GoogleEvent) => (e.attendees ?? []).filter((a) => !a.self && typeof a.email === 'string')
 
+/** A stretch of time the owner is busy in, as Google's free times leave it. */
+interface Busy {
+  start: Date
+  end: Date
+}
+/**
+ * A calendar Google would not list for the time asked, as it was read around what it keeps back:
+ * when the owner is busy there (null when Google does not say), the busy stretches looked into that
+ * Google kept back too (`held`), and those past the most that are looked into (`unlooked`).
+ */
+interface Kept {
+  calendar: CalendarChoice
+  busy: { stretches: Busy[]; upTo?: Date } | null
+  held: Busy[]
+  unlooked: Busy[]
+}
+/** The most busy stretches of one calendar looked into one by one, each a call to Google. */
+const LOOKS = 12
+/** Google no longer takes the bot's sign-in: the owner signs it in again. */
+class SignedOut extends Error {}
+
 const text = (value: string): CallToolResult => ({ content: [{ type: 'text', text: value }] })
 const str = (description: string) => ({ type: 'string', description })
 
@@ -126,7 +165,7 @@ export function tools(setup: Setup): ServiceTool[] {
     } catch (e) {
       if (e instanceof account.Refused) {
         setup.report({ state: 'needs-login', tools: 0 })
-        throw new Error(`${name} is not signed in any more. The user signs you in again, under Superpowers in your settings.`)
+        throw new SignedOut(`${name} is not signed in any more. The user signs you in again, under Superpowers in your settings.`)
       }
       throw e
     }
@@ -242,6 +281,115 @@ export function tools(setup: Setup): ServiceTool[] {
     return `- ${whenOf(times)} · ${e.summary || '(no title)'} — ${calendar.name}${where}${who}${from}${asked}${repeats} · id ${idOf(calendar, e.id ?? '')}${notes}`
   }
 
+  /** A calendar's events between two times; or, where Google keeps some back, what it lets be read around them (`kept`). */
+  async function listOrAround(calendar: CalendarChoice, start: Date, end: Date, wanted: string, signal?: AbortSignal): Promise<{ events: GoogleEvent[] } | { events: GoogleEvent[]; kept: Kept }> {
+    try {
+      const page = await google<{ events?: GoogleEvent[] }>('list_events', listing(calendar, start, end, wanted), { signal })
+      return { events: page?.events ?? [] }
+    } catch (e) {
+      if (!(e instanceof Withheld)) throw e
+    }
+    const busy = await busyIn(calendar, start, end, signal)
+    // Busy times are all the owner lets the bot see here anyway, or all Google says.
+    if (busyOnly || !busy) return { events: [], kept: { calendar, busy, held: busy?.stretches ?? [], unlooked: [] } }
+    // Each busy stretch looked into on its own: one without an event Google keeps back is read as usual. A few at a time, and
+    // what comes of them taken in order, so a question of Google's about one of them is the same one each time this is done.
+    const looked = busy.stretches.slice(0, LOOKS)
+    const events = new Map<string, GoogleEvent>()
+    const held: Busy[] = []
+    for (let i = 0; i < looked.length; i += 4) {
+      const batch = looked.slice(i, i + 4)
+      const pages = await Promise.allSettled(batch.map((b) => google<{ events?: GoogleEvent[] }>('list_events', listing(calendar, b.start, b.end, wanted), { signal })))
+      pages.forEach((page, j) => {
+        if (page.status === 'fulfilled') for (const event of page.value?.events ?? []) events.set(event.id ?? `${events.size}`, event)
+        else if (page.reason instanceof Withheld) held.push(batch[j])
+        else {
+          // Asked while an answered call beside it was still under way: what that call got goes with the question.
+          if (page.reason instanceof Asks) page.reason.earlier = earlierNow()
+          throw page.reason
+        }
+      })
+    }
+    return { events: [...events.values()], kept: { calendar, busy, held, unlooked: busy.stretches.slice(LOOKS) } }
+  }
+  const listing = (calendar: CalendarChoice, start: Date, end: Date, wanted: string) => ({
+    calendarId: calendar.id,
+    startTime: start.toISOString(),
+    endTime: end.toISOString(),
+    pageSize: 250,
+    orderBy: 'startTime',
+    ...(wanted ? { fullText: wanted } : {}),
+  })
+
+  /**
+   * When the owner is busy in a calendar between two times, from the free times Google suggests
+   * (a few at a time, so asked again from the last one), or null when Google does not say.
+   * `upTo`: where it stopped looking, when that is before the end.
+   */
+  async function busyIn(calendar: CalendarChoice, start: Date, end: Date, signal?: AbortSignal): Promise<{ stretches: Busy[]; upTo?: Date } | null> {
+    const stretches: Busy[] = []
+    let at = start
+    for (let round = 0; at < end; round++) {
+      if (round === 20) return { stretches, upTo: at }
+      let got: { timeSlots?: { start?: Moment; end?: Moment; startTime?: string; endTime?: string }[]; omittedAttendees?: string[] }
+      try {
+        got = await google('suggest_time', { attendeeEmails: [calendar.id], startTime: at.toISOString(), endTime: end.toISOString(), durationMinutes: 1 }, { signal })
+      } catch (e) {
+        // Signed out meanwhile is said as that: signing in again is then what helps.
+        if (e instanceof Asks || e instanceof SignedOut || signal?.aborted) throw e
+        return null
+      }
+      if (got?.omittedAttendees?.some((a) => String(a).toLowerCase() === calendar.id.toLowerCase())) return null
+      const free = (got?.timeSlots ?? [])
+        .map((slot) => ({ start: new Date(slot.start?.dateTime ?? slot.startTime ?? ''), end: new Date(slot.end?.dateTime ?? slot.endTime ?? '') }))
+        .filter((slot) => slot.start.getTime() < slot.end.getTime())
+        .sort((a, b) => a.start.getTime() - b.start.getTime())
+      if (!free.length) {
+        stretches.push({ start: at, end })
+        break
+      }
+      const was = at
+      for (const slot of free) {
+        if (slot.start > at) stretches.push({ start: at, end: slot.start < end ? slot.start : end })
+        if (slot.end > at) at = slot.end
+      }
+      // Google said nothing past where this look started: what is left is not known.
+      if (at <= was) return { stretches, upTo: at }
+    }
+    return { stretches }
+  }
+
+  const stretchWhen = (b: Busy) => whenOf({ allDay: false, start: { at: b.start.toISOString() }, end: { at: b.end.toISOString() } })
+  /** A calendar's busy times that stand for what Google kept back, as rows among its events. With a text to find, they are in the note instead: most of them are not about it. */
+  function busyRows(k: Kept, finding: boolean): { at: number; text: string }[] {
+    if (busyOnly) return k.held.map((b) => ({ at: b.start.getTime(), text: `- ${stretchWhen(b)} · busy` }))
+    if (finding) return []
+    return [
+      ...k.held.map((b) => ({ at: b.start.getTime(), text: `- ${stretchWhen(b)} · busy, with something Google will not show you — ${k.calendar.name}` })),
+      ...k.unlooked.map((b) => ({ at: b.start.getTime(), text: `- ${stretchWhen(b)} · busy (not looked into: ask for a shorter time to see what) — ${k.calendar.name}` })),
+    ]
+  }
+  /** What the bot is told about a calendar Google kept events of back: what that means, and that signing in again does not help. */
+  function keptNote(k: Kept, finding: boolean): string {
+    const why = `(Google's words: “restricted by DLP or grounding policies”). Most likely they were made by someone at an organisation whose rules keep its events from assistants. Signing in again or changing OpenKumi's settings does not change this: do not suggest it.`
+    if (!k.busy) return `Google would not list the events in “${k.calendar.name}” for this time, nor say when the user is busy there ${why}`
+    const later = k.busy.upTo ? ` Busy times after ${dayOf(k.busy.upTo)} ${new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: zone() }).format(k.busy.upTo)} were not looked at: ask for a shorter time.` : ''
+    // Only busy times are the bot's to see here anyway, and those Google gave in full.
+    if (busyOnly) return later.trim()
+    const times = (list: Busy[]) => `${list.slice(0, 20).map(stretchWhen).join('; ')}${list.length > 20 ? '; …' : ''}`
+    // None of the busy times looked into was kept back: what was is in those not looked into, or leaves the user free (all-day events, most likely).
+    const where = !k.held.length
+      ? k.unlooked.length
+        ? ' Where they are is not known: in the busy times not looked into, or among events that leave the user free.'
+        : ' The ones it keeps back leave the user free (most likely all-day events), so when they are is not known; what else is in the calendar was read as usual.'
+      : finding
+        ? ` It would not show what is at: ${times(k.held)}. Any of these could be what you are looking for.`
+        : ' Where they are is shown as busy; what else is in the calendar was read as usual, except events that leave the user free (most all-day ones).'
+    // In a search the busy times not looked into are not among the events either: they are named here.
+    const unlooked = finding && k.unlooked.length ? ` Not searched, too many to look into at once: ${times(k.unlooked)}. Ask for a shorter time to search there.` : ''
+    return `Google keeps some events in “${k.calendar.name}” from you and will not list them ${why}${where}${unlooked}${later}`
+  }
+
   const read = (own: string, description: string, parameters: Record<string, unknown>, work: (args: Record<string, any>, signal?: AbortSignal) => Promise<string>): ServiceTool => ({
     name: toolName(own),
     own,
@@ -291,15 +439,13 @@ export function tools(setup: Setup): ServiceTool[] {
         if (!which.length) return 'The user lets you see none of their calendars.'
         const wanted = typeof args.text === 'string' && !busyOnly ? args.text.trim() : ''
         const found: { calendar: CalendarChoice; event: GoogleEvent }[] = []
+        const kept: Kept[] = []
         // One calendar after the other: Google asks the user about each, and one question at a time is what they can answer.
         try {
           for (const calendar of which) {
-            const page = await google<{ events?: GoogleEvent[] }>(
-              'list_events',
-              { calendarId: calendar.id, startTime: start.toISOString(), endTime: end.toISOString(), pageSize: 250, orderBy: 'startTime', ...(wanted ? { fullText: wanted } : {}) },
-              { signal },
-            )
-            for (const event of page?.events ?? []) if (event.status !== 'cancelled') found.push({ calendar, event })
+            const page = await listOrAround(calendar, start, end, wanted, signal)
+            if ('kept' in page) kept.push(page.kept)
+            for (const event of page.events) if (event.status !== 'cancelled') found.push({ calendar, event })
           }
         } catch (e) {
           // Asked again once the user answered, it is for the same times, written out: "from now" is then not a later now, and the
@@ -307,12 +453,16 @@ export function tools(setup: Setup): ServiceTool[] {
           if (e instanceof Asks) e.again = { ...args, start: start.toISOString(), end: end.toISOString() }
           throw e
         }
-        const startOf = (e: GoogleEvent) => e.start?.dateTime ?? `${e.start?.date}T00:00:00Z`
-        found.sort((a, b) => new Date(startOf(a.event)).getTime() - new Date(startOf(b.event)).getTime())
+        const startOf = (e: GoogleEvent) => new Date(e.start?.dateTime ?? `${e.start?.date}T00:00:00Z`).getTime()
+        const rows = [
+          ...found.map(({ calendar, event }) => ({ at: startOf(event), text: line(calendar, event) })),
+          ...kept.flatMap((k) => busyRows(k, !!wanted)),
+        ].sort((a, b) => a.at - b.at)
         const head = `${busyOnly ? 'Busy' : 'Events'} from ${dayOf(start)} to ${dayOf(end)} (times in ${zone()}):`
-        if (!found.length) return `${head}\nNothing.`
-        const shown = found.slice(0, 300)
-        return [head, ...shown.map(({ calendar, event }) => line(calendar, event)), ...(found.length > shown.length ? [`… and ${found.length - shown.length} more: ask for a shorter time.`] : [])].join('\n')
+        const notes = kept.map((k) => keptNote(k, !!wanted)).filter(Boolean)
+        if (!rows.length) return [head, notes.length ? 'Nothing Google let you read.' : 'Nothing.', ...notes].join('\n')
+        const shown = rows.slice(0, 300)
+        return [head, ...shown.map((r) => r.text), ...(rows.length > shown.length ? [`… and ${rows.length - shown.length} more: ask for a shorter time.`] : []), ...notes].join('\n')
       },
     ),
   ]

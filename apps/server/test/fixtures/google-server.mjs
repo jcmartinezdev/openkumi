@@ -43,6 +43,15 @@ export async function startGoogle({ account = 'owner@gmail.com', client = { id: 
     lapsed: 0,
     /** It offers no "once" for reading: only an "always", or a refusal. */
     noOnce: false,
+    /**
+     * Organisers whose events Google keeps from assistants, as it does for a company whose rules say
+     * so: a list of events that holds one is refused outright, with no question, whatever was allowed.
+     */
+    withheld: new Set(),
+    /** Tools that fail, as when Google's side has trouble. */
+    failing: new Set(),
+    /** A tool whose next call finds the sign-in taken back, as when the owner does that while a bot is at work. */
+    revokeOn: null,
     /** A tool whose calls it sits on until told to go on (`{ tool, until }`), and whether one is waiting there now. */
     hold: null,
     holding: false,
@@ -240,7 +249,9 @@ export async function startGoogle({ account = 'owner@gmail.com', client = { id: 
       const from = args.startTime ? new Date(args.startTime).getTime() : 0
       const to = args.endTime ? new Date(args.endTime).getTime() : Infinity
       const at = (e) => new Date(e.start.dateTime ?? `${e.start.date}T00:00:00Z`).getTime()
-      const found = state.events.filter((e) => e.calendar === id && at(e) >= from && at(e) <= to)
+      const said = (e) => [e.summary, e.description, e.location].some((v) => v?.toLowerCase().includes(args.fullText.toLowerCase()))
+      const found = state.events.filter((e) => e.calendar === id && at(e) >= from && at(e) <= to && (!args.fullText || said(e)))
+      if (found.some((e) => e.organizer && state.withheld.has(e.organizer.email))) return failed('Cannot complete request because one or more events are restricted by DLP or grounding policies.')
       const others = found.filter((e) => !mine(e) && !state.allowed.owners.has(e.organizer.email))
       const shape = ({ calendar: _, ...e }) => e
       if (others.length && !state.allowed.tools.has('list_events') && !['ALLOW_ONCE', 'ALLOW_OWNER_ALWAYS', 'ALLOW_TOOL_ALWAYS'].includes(choice)) {
@@ -294,6 +305,28 @@ export async function startGoogle({ account = 'owner@gmail.com', client = { id: 
       }
       state.events = state.events.filter((e) => e !== event)
       return text({})
+    },
+    /** Free times of the calendars named, at least `durationMinutes` long: five at most, as Google gives them. Whole-day events leave one free. */
+    suggest_time(args) {
+      const from = new Date(args.startTime).getTime()
+      const to = new Date(args.endTime).getTime()
+      const named = args.attendeeEmails ?? []
+      const omitted = named.filter((a) => !state.calendars.some((c) => c.id === a))
+      const busy = state.events
+        .filter((e) => named.includes(e.calendar) && e.start.dateTime && e.status !== 'cancelled')
+        .map((e) => [new Date(e.start.dateTime).getTime(), new Date(e.end.dateTime).getTime()])
+        .filter(([start, end]) => end > from && start < to)
+        .sort((a, b) => a[0] - b[0])
+      const least = (args.durationMinutes ?? 30) * 60_000
+      const free = []
+      let at = from
+      for (const [start, end] of busy) {
+        if (start - at >= least) free.push([at, start])
+        at = Math.max(at, end)
+      }
+      if (to - at >= least) free.push([at, to])
+      const iso = (ms) => new Date(ms).toISOString()
+      return text({ timeSlots: free.slice(0, 5).map(([start, end]) => ({ startTime: iso(start), endTime: iso(end), durationMinutes: (end - start) / 60_000, start: { dateTime: iso(start) }, end: { dateTime: iso(end) } })), ...(omitted.length ? { omittedAttendees: omitted } : {}) })
     },
     respond_to_event(args) {
       const event = state.events.find((e) => e.id === args.eventId && e.calendar === args.calendarId)
@@ -556,6 +589,10 @@ export async function startGoogle({ account = 'owner@gmail.com', client = { id: 
     if (req.headers['mcp-protocol-version'] !== meta[VERSION] || meta[VERSION] !== REVISION || req.headers['mcp-method'] !== body.method || req.headers['mcp-name'] !== params.name)
       return send(400, { jsonrpc: '2.0', id: body.id, error: { code: -32020, message: 'Header mismatch' } })
     const token = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1]
+    if (state.revokeOn === params.name) {
+      state.revoked = true
+      state.revokeOn = null
+    }
     if (state.revoked || !state.keys.has(token)) return send(401, { jsonrpc: '2.0', id: body.id, result: failed('Request is missing required authentication credential.') })
     const tool = tools[params.name]
     if (body.method !== 'tools/call' || !tool) return reply({ error: { code: -32602, message: `Unknown tool ${params.name}` } })
@@ -571,7 +608,7 @@ export async function startGoogle({ account = 'owner@gmail.com', client = { id: 
       state.calls.push({ server: name, tool: params.name, args: params.arguments, can, choice, ended: 'denied' })
       return reply(failed('Action canceled. The user declined the confirmation request.'))
     }
-    const result = tool(params.arguments ?? {}, can, choice)
+    const result = state.failing.has(params.name) ? failed('Internal error encountered.') : tool(params.arguments ?? {}, can, choice)
     state.calls.push({ server: name, tool: params.name, args: params.arguments, can, choice, ended: result.error ? 'refused' : result.resultType === 'input_required' ? 'asked' : result.isError ? 'failed' : 'done' })
     reply(result)
   })
