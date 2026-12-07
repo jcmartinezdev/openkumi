@@ -485,7 +485,7 @@ function BotSignIn({ bot, power }: { bot: Bot; power: Superpower }) {
  * (T3 Code's pairing code): before it starts, and beside the page while it is open.
  */
 function SignInSteps({ bot, power, compact }: { bot: Bot; power: Superpower; compact?: boolean }) {
-  const steps = (power.signInSteps ?? []).map((step) => step.replaceAll('{bot}', bot.name))
+  const steps = (power.signInSteps ?? []).map((step) => step.split('{bot}').join(bot.name))
   if (steps.length === 0) return null
   return (
     <ol className={`password-steps sign-in-steps${compact ? ' compact' : ''}`} aria-label={`How to sign ${bot.name} in to ${power.name}`}>

@@ -91,7 +91,7 @@ export default function SignInSheet() {
           {power.signInSteps.map((step, i) => (
             <View key={i} style={styles.step}>
               <Text style={[styles.stepNumber, { color: theme.faint }]}>{i + 1}.</Text>
-              <Text style={[styles.stepText, { color: theme.muted }]}>{step.replace(/\{bot\}/g, bot.name)}</Text>
+              <Text style={[styles.stepText, { color: theme.muted }]}>{step.split('{bot}').join(bot.name)}</Text>
             </View>
           ))}
         </View>
