@@ -67,8 +67,11 @@ const REFUSALS = 3
 const ROUND = process.env.OPENKUMI_MOCK ? 50 : 5_000
 /** The longest pause after a call that failed. */
 const MOST_PAUSE = process.env.OPENKUMI_MOCK ? 200 : 60_000
-/** The bot is told that the work waits for the owner at most this often, however often it stops again. A test's is short. */
-const ASK_AGAIN = process.env.OPENKUMI_MOCK ? 1_500 : 5 * 60_000
+/**
+ * The bot is told that the work waits for the owner at most this often, however often it stops again. A test's is
+ * short, but long enough for a slow test machine to answer a wait and stop again within it (at 1.5 s it did not).
+ */
+const ASK_AGAIN = process.env.OPENKUMI_MOCK ? 6_000 : 5 * 60_000
 
 let jobs: Job[] | null = null
 const all = (): Job[] => {
