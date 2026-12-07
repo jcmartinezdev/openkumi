@@ -188,9 +188,11 @@ async function go(j: Job): Promise<void> {
         if (signal.aborted) return
         const going = at(waited, recipe.wait.going)
         if (going === undefined) throw new Refused(`it answered ${recipe.wait.tool} without saying whether it is still going`)
-        // It answered: however the look goes, it was not out of reach.
-        const reached = !!j.failingSince
-        j.failingSince = undefined
+        // It answered: however the look goes, it was not out of reach. Kept at once, so a restart meanwhile does not count it.
+        if (j.failingSince) {
+          j.failingSince = undefined
+          save()
+        }
         if (!yes(going)) {
           const status = oneLine(String(at(waited, recipe.wait.status) ?? ''), 40)
           const state = recipe.failed?.includes(status) ? 'failed' : recipe.stopped?.includes(status) ? 'interrupted' : 'done'
@@ -204,7 +206,7 @@ async function go(j: Job): Promise<void> {
         const state = needs ? 'needs_you' : 'following'
         const changed = (title && title !== j.title) || state !== j.state || !!j.note
         // Reached again: what failed before is forgotten, and so is a wait for the owner that is over.
-        const kept = reached || !!j.refusals || (!needs && !!j.asked)
+        const kept = !!j.refusals || (!needs && !!j.asked)
         Object.assign(j, { refusals: 0, ...(needs ? {} : { asked: false }) })
         if (changed) {
           Object.assign(j, { title: title || j.title, state, note: undefined })
