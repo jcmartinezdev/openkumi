@@ -7,6 +7,7 @@ import { SUMMARISE } from '../history.ts'
 import { CHOOSE_LOOK } from '../look.ts'
 import { LOOK, REVIEW } from '../proactive-prompts.ts'
 import { onSettingsChange, settings } from '../settings.ts'
+import { antigravity } from './antigravity.ts'
 import { claudeCode } from './claude-code.ts'
 import { codex } from './codex.ts'
 import { grok } from './grok.ts'
@@ -131,7 +132,7 @@ const mock: Provider = {
 }
 
 // The order is the order of preference when a new bot runs on neither what Settings names nor what the main assistant runs on.
-const providers: Provider[] = [codex, claudeCode, grok, localModels, openaiCompat, ...(process.env.OPENKUMI_MOCK ? [mock] : [])]
+const providers: Provider[] = [codex, claudeCode, grok, antigravity, localModels, openaiCompat, ...(process.env.OPENKUMI_MOCK ? [mock] : [])]
 
 export function getProvider(id: string): Provider {
   const p = providers.find((p) => p.id === id)
@@ -179,7 +180,7 @@ export async function askOnce(
 }
 
 /** The models of an engine that are its light ones, by what they are called. An engine not named here has none to tell apart. */
-const LIGHT: Record<string, RegExp> = { 'claude-code': /haiku/i, codex: /mini|nano/i, grok: /fast|mini/i }
+const LIGHT: Record<string, RegExp> = { 'claude-code': /haiku/i, codex: /mini|nano/i, grok: /fast|mini/i, antigravity: /hydrogen|flash|lite/i }
 
 /**
  * The model of a provider for small jobs done in the background (a look for a proactive update): its
@@ -225,9 +226,17 @@ export function modelName(bot: Pick<Bot, 'provider' | 'model'>, chosen = ''): st
   return /^default$/i.test(name) ? '' : name
 }
 
+/**
+ * Every provider, and whether it is on: offered for bots. One is on only when it was found and is
+ * ready (installed and signed in, or set up with its address), and the owner has not switched it
+ * off; it comes on by itself once it is found.
+ */
 export function providerInfos(): ProviderInfo[] {
   const off = settings().disabledProviders
-  return providers.map((p) => ({ ...p.info(), enabled: !off.includes(p.id) }))
+  return providers.map((p) => {
+    const info = p.info()
+    return { ...info, enabled: info.connected && !off.includes(p.id) }
+  })
 }
 
 /**
@@ -289,6 +298,6 @@ export const providersLooked = () => looked ?? refreshProviders()
 
 onSettingsChange((now, before) => {
   // A new program path has to be looked at; switching a provider on or off only has to be announced.
-  if (now.claudePath !== before.claudePath || now.codexPath !== before.codexPath || now.grokPath !== before.grokPath || now.localUrl !== before.localUrl) void refreshProviders()
+  if (now.claudePath !== before.claudePath || now.codexPath !== before.codexPath || now.grokPath !== before.grokPath || now.agyPath !== before.agyPath || now.localUrl !== before.localUrl) void refreshProviders()
   else if (now.disabledProviders.join() !== before.disabledProviders.join()) announceProviders()
 })

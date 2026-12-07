@@ -27,6 +27,8 @@ export function markOf(provider: Pick<ProviderInfo, 'id' | 'detail'>): Mark {
   if (provider.id === 'local' && provider.detail.startsWith('Ollama')) return { d: MARKS.ollama }
   // Grok's own mark is not in the open set, so it gets a plain one: a ring cut through by a stroke.
   if (provider.id === 'grok') return { d: 'M17.6 6.4a8 8 0 1 0 2.2 4.1M5.5 18.5 19 5', stroke: 2.2 }
+  // Nor is Antigravity's: it gets an arch, the shape of its own.
+  if (provider.id === 'antigravity') return { d: 'M3.5 20.5C7 18 7.5 4 12 4s5 14 8.5 16.5', stroke: 2.2 }
   // The rest are drawn like the app's other icons: a screen for local models, a bolt for the mock, a plug for any other.
   if (provider.id === 'local') return { d: 'M5 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM8 20h8M12 16v4', stroke: 1.8 }
   if (provider.id === 'mock') return { d: 'M13 3 4 14h7l-1 7 9-11h-7l1-7z', stroke: 1.8 }

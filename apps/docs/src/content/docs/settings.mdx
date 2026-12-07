@@ -26,7 +26,7 @@ pages under **This app** are the same whoever is picked.
 | **General** | **New bots**: what they run on, whether they have web search, whether their browser window is shown. **Order of the bots** (see [The order of your bots](/setup/bots/#the-order-of-your-bots)). **Confirm before deleting a conversation**. **Notify me when a bot needs me**. |
 | **Appearance** | theme (light, dark or the system's), message text size, a wide conversation |
 | **Chat** | whether **Enter sends the message**, suggestions in a new chat, how much detail a step shows |
-| **Providers** | Codex, Claude Code, Grok, local models and other models: whether each is connected, its program path or address, and **Use … for bots**. See [What bots run on](/setup/providers/). |
+| **Providers** | Codex, Claude Code, Grok, Antigravity, local models and other models: whether each is connected, its program path or address, and **Use … for bots** (on only for one that was found). See [What bots run on](/setup/providers/). |
 | **Bots** | every bot, and each bot's page: what it is for, its rules, model, web search, browser, voice, look, superpowers, [secrets](/secrets/), automations and workspace. **Bots can message each other**. See [Making and shaping a bot](/setup/bots/). |
 | **Superpowers** | every superpower, what each does, which bots have it, and webhooks. See [Superpowers](/superpowers/). |
 | **Master prompt** | what each bot is for, and everything a bot is told, to read. See [What every bot is told](/how-it-works/what-a-bot-is-told/). |
@@ -74,7 +74,7 @@ wins.
 | `OPENKUMI_LAN` | unset | `1` lets other computers on the network connect whatever Settings says (same as `--lan`) |
 | `OPENKUMI_HOME` | `~/.openkumi`; `~/.openkumi-dev` run from a clone of the repository | the folder everything is kept in: each person's data folder is `people/<name>/` in it |
 | `OPENKUMI_BROWSER_CHANNEL` | from Settings | the browser program: `chrome`, `msedge`, or `chromium` for the one that comes with OpenKumi |
-| `OPENKUMI_CLAUDE_BIN`, `OPENKUMI_CODEX_BIN`, `OPENKUMI_GROK_BIN` | from Settings, else found on `PATH` | where the `claude`, `codex` and `grok` programs are |
+| `OPENKUMI_CLAUDE_BIN`, `OPENKUMI_CODEX_BIN`, `OPENKUMI_GROK_BIN`, `OPENKUMI_AGY_BIN` | from Settings, else found on `PATH` | where the `claude`, `codex`, `grok` and `agy` programs are |
 | `OPENKUMI_TAILSCALE_BIN` | the Tailscale app, else `tailscale` on `PATH` | the Tailscale program, asked for this computer's name on Tailscale, for the webhook address it suggests |
 | `OPENKUMI_DEBUG` | from Settings | `1` logs everything an engine prints |
 | `OPENKUMI_RELEASES_URL` | this project's releases on GitHub | where a server installed alone, and its installer, look for versions |

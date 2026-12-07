@@ -21,6 +21,7 @@ const LIST = {
   'fake-model': { input_cost_per_token: 0.000001, cache_read_input_token_cost: 0.0000001, output_cost_per_token: 0.00001, mode: 'chat', max_input_tokens: 1000 },
   'some-picture-model': { input_cost_per_token: 0.5, output_cost_per_token: 0.5, mode: 'image_generation' },
   'xai/grok-9': { input_cost_per_token: 0.000002, output_cost_per_token: 0.000006, mode: 'chat' },
+  'gemini/gemini-test-pro': { input_cost_per_token: 0.000001, cache_read_input_token_cost: 0.0000001, output_cost_per_token: 0.00001, mode: 'chat' },
 }
 let fetched = 0
 const list = http.createServer((_, res) => {
@@ -35,7 +36,7 @@ const fixture = (name) => path.resolve('test/fixtures', name)
 
 async function start(home, env = {}) {
   const server = spawn(process.execPath, ['src/index.ts'], {
-    env: { ...process.env, OPENKUMI_HOME: home, OPENKUMI_PORT: String(PORT), OPENKUMI_MOCK: '1', OPENKUMI_TELEMETRY: '0', OPENKUMI_PRICES_URL: PRICES, OPENKUMI_CLAUDE_BIN: fixture('fake-claude.mjs'), OPENKUMI_CODEX_BIN: fixture('fake-codex.mjs'), ...env },
+    env: { ...process.env, OPENKUMI_HOME: home, OPENKUMI_PORT: String(PORT), OPENKUMI_MOCK: '1', OPENKUMI_TELEMETRY: '0', OPENKUMI_PRICES_URL: PRICES, OPENKUMI_CLAUDE_BIN: fixture('fake-claude.mjs'), OPENKUMI_CODEX_BIN: fixture('fake-codex.mjs'), OPENKUMI_AGY_BIN: fixture('fake-agy.mjs'), ...env },
     stdio: ['ignore', 'pipe', 'inherit'],
   })
   const exited = new Promise((resolve) => server.on('exit', resolve))
@@ -119,7 +120,7 @@ test('what each bot’s model used is counted by provider and model, with what i
 
     const began = Date.now()
     const bots = {}
-    for (const provider of ['mock', 'claude-code', 'codex']) {
+    for (const provider of ['mock', 'claude-code', 'codex', 'antigravity']) {
       bots[provider] = await server.api('POST', '/api/bots', { name: `On ${provider}`, provider, look: { creature: 'cat', color: 'sky', hat: 'none', extra: 'none', clothes: 'navy' } })
       // Twice: both engines count for the whole conversation, and the second turn must only add its own.
       for (const text of ['one', 'two']) await say(server, bots[provider], text)
@@ -139,6 +140,8 @@ test('what each bot’s model used is counted by provider and model, with what i
     assert.ok(days.every((at) => at >= 5), 'the hours the turns ran in are not in the last two days')
     for (const row of week.rows) assert.ok(days.includes(row.at), `something was counted under ${week.starts[row.at]}`)
     assert.deepEqual(table(week), [
+      // Antigravity says what each prompt used, its thinking among what it wrote, under the model it ran; the list has it under its maker's name.
+      ['antigravity', 'gemini-test-pro', 600, 200, 50, 0.00092],
       // Claude Code says what its turns would cost itself: a quarter of a dollar each.
       ['claude-code', 'claude-test-1', 200, 120, 20, 0.5],
       // Codex does not, so its tokens are priced from the list: 150 sent, 50 from the cache and 20 written, twice.
@@ -167,7 +170,7 @@ test('what each bot’s model used is counted by provider and model, with what i
     server = await start(home)
     await until(async () => (await server.api('GET', '/api/state')).providers.filter((p) => p.connected).length >= 3)
     await say(server, bots['claude-code'], 'three')
-    assert.deepEqual(table(await server.api('GET', '/api/usage?days=30'))[0], ['claude-code', 'claude-test-1', 300, 180, 30, 0.75])
+    assert.deepEqual(table(await server.api('GET', '/api/usage?days=30')).find((row) => row[0] === 'claude-code'), ['claude-code', 'claude-test-1', 300, 180, 30, 0.75])
     // The prices are kept: a day has not passed, so they were fetched once.
     assert.equal(fetched, 1)
     assert.ok(fs.existsSync(path.join(dataOf(home), 'prices.json')))
@@ -238,7 +241,7 @@ test('usage is laid out by the days of this computer’s calendar, and a model o
   const { parse } = await import('../src/prices.ts')
 
   // Only what is paid for by the token is kept of the list, and what is read from a cache costs as the rest when it has no price of its own.
-  assert.deepEqual(parse(LIST), { 'fake-model': [0.000001, 0.0000001, 0.00001], 'xai/grok-9': [0.000002, 0.000002, 0.000006] })
+  assert.deepEqual(parse(LIST), { 'fake-model': [0.000001, 0.0000001, 0.00001], 'xai/grok-9': [0.000002, 0.000002, 0.000006], 'gemini/gemini-test-pro': [0.000001, 0.0000001, 0.00001] })
   assert.deepEqual(parse('not a list'), {})
 
   // Noon today, on this computer's clock: the hour that holds it began on today's date however far the time zone is

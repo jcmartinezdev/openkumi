@@ -416,7 +416,8 @@ export function setSession(threadId: string, session: EngineSession | null) {
  * automations it does and the ones it made, its webhooks and what it used. All of it or none.
  *
  * The conversations engines keep of its threads are let go, but for Codex's: Claude Code and Grok
- * file theirs by the folder they worked in, which moved, and would not find them. The next turn of
+ * file theirs by the folder they worked in, which moved, and would not find them; Antigravity was
+ * started in a folder of the bot's, which moved too. The next turn of
  * each thread starts a new one from what was said, as when an engine loses its own.
  */
 export function moveBotRecords(from: string, to: string): () => void {

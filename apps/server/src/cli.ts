@@ -122,7 +122,7 @@ if (command === 'serve') {
       console.log(`  Data:      ${state.home}`)
       console.log(`  Network:   ${state.settings.lan || state.about.lanForced ? 'other computers on your network can reach it' : `only this computer can reach it (“${typed('lan on')}” lets others)`}`)
       const connected = state.providers.filter((p) => p.connected && p.enabled !== false)
-      console.log(`  Bots run on: ${connected.map((p) => p.name).join(', ') || 'nothing yet. Install and sign in to Claude Code, Codex or Grok, or start Ollama or LM Studio.'}`)
+      console.log(`  Bots run on: ${connected.map((p) => p.name).join(', ') || 'nothing yet. Install and sign in to Claude Code, Codex, Grok or Antigravity, or start Ollama or LM Studio.'}`)
       if (!chromeFound()) console.log('  Browser:   Google Chrome was not found. The bots need it to browse.')
       const { update: u } = state
       if (u.state === 'ready') console.log(`  Update:    ${u.staged ?? u.latest} is in place and starts once no bot is working${u.working ? ` (${bots(u.working)} now)` : ''}.`)

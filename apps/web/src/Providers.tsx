@@ -12,12 +12,13 @@ import { api, useStore } from './store'
 import { BotHead } from './Mascot'
 
 /** The setting that holds where each engine's program is. */
-const PATH_KEY: Record<string, 'codexPath' | 'claudePath' | 'grokPath'> = { codex: 'codexPath', 'claude-code': 'claudePath', grok: 'grokPath' }
+const PATH_KEY: Record<string, 'codexPath' | 'claudePath' | 'grokPath' | 'agyPath'> = { codex: 'codexPath', 'claude-code': 'claudePath', grok: 'grokPath', antigravity: 'agyPath' }
 /** What each provider is, in a line, for the top of its page. */
 const ABOUT: Record<string, string> = {
   codex: t('Runs on your ChatGPT plan, through the Codex program installed on this computer. You sign in there, not here.'),
   'claude-code': t('Runs on your Claude plan, through the Claude Code program installed on this computer. You sign in there, not here.'),
   grok: t('Runs on your Grok plan, through the Grok Build program installed on this computer. You sign in there, not here.'),
+  antigravity: t('Runs on your Google account’s plan (Gemini, and the other models your plan includes), through the Antigravity CLI installed on this computer. You sign in there, not here.'),
   local: t('Models that run on the computer running OpenKumi, through Ollama or LM Studio. Nothing is sent anywhere and nothing is paid for. Small models often cannot use tools well, so pick one made for tool use.'),
   'openai-compatible': t('Any service that speaks the OpenAI API, such as OpenAI itself or OpenRouter, with a key of your own.'),
   mock: t('Scripted replies, for testing OpenKumi without a model.'),
@@ -25,8 +26,9 @@ const ABOUT: Record<string, string> = {
 
 /** How a provider stands, in a few words: for the list and the top of its page. */
 function standing(provider: ProviderInfo): string {
-  if (provider.enabled === false) return t('Switched off')
+  // One that is not found is off for that reason, not because it was switched off.
   if (!provider.connected) return provider.detail
+  if (provider.enabled === false) return t('Switched off')
   // The server says how it is signed in, in English: only that part of it is kept.
   return provider.kind === 'cli' ? t('Signed in · {detail}', { detail: provider.detail.replace(/^Signed in with /, '') }) : provider.detail
 }
@@ -80,7 +82,8 @@ export function Providers({ selected }: { selected?: string }) {
                       <span className={`prov-standing ${p.connected && enabled ? '' : 'dim'}`}>{standing(p)}</span>
                     </span>
                   </a>
-                  <Switch label={t('Use {name} for bots', { name: p.name })} checked={enabled} onChange={(on) => off.set(on ? off.value.filter((id) => id !== p.id) : [...off.value, p.id])} />
+                  {/* Only one that was found can be switched on: it comes on by itself once it is. */}
+                  <Switch label={t('Use {name} for bots', { name: p.name })} checked={enabled} disabled={!p.connected} onChange={(on) => off.set(on ? off.value.filter((id) => id !== p.id) : [...off.value, p.id])} />
                 </div>
               )
             })}
@@ -118,7 +121,8 @@ function Detail({ provider }: { provider: ProviderInfo }) {
           {standing(provider)}
         </p>
         {!provider.connected && provider.hint && <p className="prov-hint">{provider.hint}</p>}
-        {!enabled && <p className="prov-hint">{t('It is not offered as something a bot can run on. Switch it on in the list to use it.')}</p>}
+        {provider.connected && !enabled && <p className="prov-hint">{t('It is not offered as something a bot can run on. Switch it on in the list to use it.')}</p>}
+        {!provider.connected && <p className="prov-hint">{provider.kind === 'cli' ? t('It is off until it is found and signed in, and comes on by itself then.') : t('It is off until it is found, and comes on by itself then.')}</p>}
         <p className="faint">{ABOUT[provider.id]}</p>
       </div>
 
@@ -148,7 +152,7 @@ function Detail({ provider }: { provider: ProviderInfo }) {
   )
 }
 
-function ProgramPath({ provider, setting }: { provider: ProviderInfo; setting: keyof Pick<Settings, 'codexPath' | 'claudePath' | 'grokPath'> }) {
+function ProgramPath({ provider, setting }: { provider: ProviderInfo; setting: keyof Pick<Settings, 'codexPath' | 'claudePath' | 'grokPath' | 'agyPath'> }) {
   const path = useSetting(setting)
   return (
     <div className="prov-block">

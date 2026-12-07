@@ -5,7 +5,7 @@
 // It is the same program for all of them, started with `--for <name>` (config.ts), and each is
 // kept running by a background service of its own (service.ts). Nothing is shared between two
 // people but the program and what the computer's account is signed in to: the bots of all of
-// them run on the same Claude Code, Codex and Grok sign-ins.
+// them run on the same Claude Code, Codex, Grok and Antigravity sign-ins.
 //
 // The first person is made when OpenKumi first starts (config.ts) and is the one meant when no
 // name is given, which is all a computer with one person ever needs.

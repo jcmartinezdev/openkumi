@@ -1258,10 +1258,11 @@ export interface Settings {
   defaultShowBrowser: boolean
   /** Providers switched off: they are not offered for bots. */
   disabledProviders: string[]
-  /** Where the Claude Code, Codex and Grok programs are, when they should not be looked up. */
+  /** Where the Claude Code, Codex, Grok and Antigravity programs are, when they should not be looked up. */
   claudePath: string
   codexPath: string
   grokPath: string
+  agyPath: string
   /** The address of a local model server, when it is not Ollama or LM Studio at their usual place. */
   localUrl: string
   /** How many model steps one turn may take before it is stopped. */
@@ -1434,13 +1435,16 @@ export interface About {
 export interface ProviderInfo {
   id: string
   name: string
-  /** 'cli' is an agent program installed on this computer (Claude Code, Codex) that OpenKumi drives. */
+  /** 'cli' is an agent program installed on this computer (Claude Code, Codex, Grok, Antigravity) that OpenKumi drives. */
   kind: 'apikey' | 'cli' | 'local'
   connected: boolean
   detail: string
   /** What to do to connect it, when it is not connected. */
   hint?: string
-  /** Switched off in Settings: not offered for bots. Missing means switched on. */
+  /**
+   * Offered for bots: it is connected, and not switched off in Settings. A provider that is not
+   * found is off until it is. Missing (a server from before) means switched on.
+   */
   enabled?: boolean
   /** For a program on this computer: where it was found, and which version it is. */
   path?: string

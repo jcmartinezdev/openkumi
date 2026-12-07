@@ -1,6 +1,6 @@
 ---
 title: What bots run on
-description: "Setting up Codex, Claude Code, Grok, local models and OpenAI-compatible APIs for your bots, and choosing which a bot uses."
+description: "Setting up Codex, Claude Code, Grok, Antigravity, local models and OpenAI-compatible APIs for your bots, and choosing which a bot uses."
 ---
 
 import { Aside, Steps, Tabs, TabItem } from '@astrojs/starlight/components'
@@ -10,7 +10,7 @@ import ProviderChain from '../../../components/diagrams/ProviderChain.astro'
 A bot needs a model to think with. OpenKumi does not sell one or hold an API key of its own: it
 uses what you already have, on the computer that runs the bots. There are two kinds.
 
-- **Engines**: the Codex, Claude Code and Grok programs, signed in with your own plan. OpenKumi
+- **Engines**: the Codex, Claude Code, Grok and Antigravity programs, signed in with your own plan. OpenKumi
   starts the program for each turn of a bot and lets it run the model, with the bot's tools in
   place of the program's own. Usage counts against your plan, as if you used the program yourself.
 - **Models OpenKumi asks itself**: a local model in Ollama or LM Studio, or any OpenAI-compatible
@@ -58,6 +58,17 @@ of you. Install the program, sign in in a terminal, then open **Settings → Pro
     its own for that (`private/grok/` inside the bot), and Grok's own list of trusted folders
     (`~/.grok/trusted_folders.toml`) gains an entry per bot.
   </TabItem>
+  <TabItem label="Antigravity (Google)">
+    <Steps>
+    1. Install the [Antigravity CLI](https://antigravity.google/download) from Google.
+    2. Run `agy` once in a terminal and sign in with your Google account.
+    3. **Settings → Providers** shows "Antigravity: Signed in · Google".
+    </Steps>
+    Antigravity is what a Google account runs Gemini on: free, or a Google AI Pro or Ultra plan.
+    Gemini CLI no longer serves those plans. The models a bot can choose are the ones your plan
+    includes, which on Pro and Ultra are Claude models as well as Gemini. OpenKumi starts it as
+    its Agent Client Protocol server (`agy acp`), the way Google lets other apps use it.
+  </TabItem>
   <TabItem label="Local models">
     <Steps>
     1. Start [Ollama](https://ollama.com) (port 11434) or [LM Studio](https://lmstudio.ai)'s
@@ -86,7 +97,7 @@ of you. Install the program, sign in in a terminal, then open **Settings → Pro
   your main assistant: a new bot, whether you make it or ask the main assistant for one, gets the
   main assistant's engine, model and reasoning effort. When the engine it names is not connected,
   a new bot runs as the main assistant does; when neither is, it gets the first one connected, in
-  this order: Codex, Claude Code, Grok, local models, an API.
+  this order: Codex, Claude Code, Grok, Antigravity, local models, an API.
 - **One bot**: its settings have **Runs on**, **Model** and, where the model has one,
   **Reasoning effort**. **Default** means the engine's own default model. The model button under
   the message box changes the same thing from the conversation, with a number key for each model.
@@ -99,9 +110,13 @@ told what was said most recently (with a summary of the older part, when there i
 
 ## Switching one off
 
-Each provider in **Settings → Providers** has a switch, **Use … for bots**. Off, it is not offered
-to bots, and a bot set to run on it stops with an error until you choose another. Codex switched
-off also turns calls off.
+Each provider in **Settings → Providers** has a switch, **Use … for bots**. Only a provider that was
+found is on: installed and signed in, or, for local models and an API, answering at its address. One
+that was not found is off, is not offered to bots, and its switch cannot be turned on; it comes on
+by itself once it is found. With only Claude Code signed in, Claude Code is the only one on.
+
+Switched off by you, a provider is not offered to bots even when it is ready, and a bot set to run
+on it stops with an error until you choose another. Codex switched off also turns calls off.
 
 ## When it says "not connected"
 
@@ -110,7 +125,7 @@ off also turns calls off.
 | It says | What to do |
 | --- | --- |
 | Not installed | Install the program on the computer that runs the bots, then **Check again**. |
-| Installed, not signed in | Run its sign-in in a terminal there (`codex login`, `claude`, `grok login`). |
+| Installed, not signed in | Run its sign-in in a terminal there (`codex login`, `claude`, `grok login`, `agy`). |
 | Not found | A **Program path** was set and nothing is there. Correct it, or clear it to have the program looked up. |
 | A launcher script OpenKumi cannot follow | On Windows, npm installs some programs as launcher scripts. Give the path of the program it starts under **Program path**. |
 | No local model server is running | Start Ollama or LM Studio, or enter its address. |
@@ -121,5 +136,5 @@ the log, for when something goes wrong.
 
 <Aside title="Where the programs are looked for">
   On the `PATH`, then in the usual places for each system. **Program path** in Settings, or
-  `OPENKUMI_CODEX_BIN`, `OPENKUMI_CLAUDE_BIN` and `OPENKUMI_GROK_BIN`, name one exactly.
+  `OPENKUMI_CODEX_BIN`, `OPENKUMI_CLAUDE_BIN`, `OPENKUMI_GROK_BIN` and `OPENKUMI_AGY_BIN`, name one exactly.
 </Aside>

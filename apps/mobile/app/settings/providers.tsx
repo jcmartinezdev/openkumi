@@ -13,8 +13,9 @@ import { useTheme } from '../../src/theme'
 
 /** How a provider stands, in a few words, as the computer says it. */
 function standing(provider: ProviderInfo): string {
-  if (provider.enabled === false) return t('Switched off')
+  // One that is not found is off for that reason, not because it was switched off.
   if (!provider.connected) return provider.hint ?? provider.detail
+  if (provider.enabled === false) return t('Switched off')
   return provider.kind === 'cli' ? t('Signed in · {account}', { account: provider.detail.replace(/^Signed in with /, '') }) : provider.detail
 }
 
@@ -41,7 +42,7 @@ export default function ProviderSettings() {
     <SettingsPage title={t('Providers')} subtitle={server?.name} refresh={{ busy: checking, run: check }}>
       <Section
         inset={ICON_INSET}
-        footer={t('Switched off, a provider is not offered for bots. Signing in, where a program is and API keys are set in OpenKumi on the computer, in Settings › Providers. Pull down to look again.')}
+        footer={t('Switched off, a provider is not offered for bots. One that is not found is off until it is. Signing in, where a program is and API keys are set in OpenKumi on the computer, in Settings › Providers. Pull down to look again.')}
       >
         {providers.map((p) => (
           <SwitchRow
@@ -50,6 +51,8 @@ export default function ProviderSettings() {
             label={p.name}
             detail={<Text style={{ color: p.connected && p.enabled !== false ? theme.faint : theme.run, fontSize: 13.5, lineHeight: 18 }}>{standing(p)}</Text>}
             value={p.enabled !== false}
+            // Only one that was found can be switched on: it comes on by itself once it is.
+            disabled={!p.connected}
             onChange={(on) => void turn(p, on)}
           />
         ))}

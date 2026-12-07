@@ -61,8 +61,8 @@ Make a bot for each job you hand out. For example:
 
 What makes it different:
 
-- **Runs on the plan you already have.** If Claude Code, Codex (your ChatGPT plan) or Grok Build is
-  installed and signed in, OpenKumi uses it. No API key to buy.
+- **Runs on the plan you already have.** If Claude Code, Codex (your ChatGPT plan), Grok Build or
+  Antigravity (your Google plan) is installed and signed in, OpenKumi uses it. No API key to buy.
 - **Or on free local models.** Start Ollama or LM Studio with a model that can call tools, and
   OpenKumi finds it. Any OpenAI-compatible API works too, with its key.
 - **No account, no cloud of ours.** Your bots and everything they keep stay on your computer.
@@ -118,6 +118,7 @@ When it opens, choose **Run them on this computer** and type your name.
 - [Claude Code](https://claude.com/claude-code): run `claude` once and sign in
 - Codex, with your ChatGPT plan: `codex login`
 - Grok Build: `grok login`
+- [Antigravity](https://antigravity.google/download), with your Google account: run `agy` once and sign in
 - [Ollama](https://ollama.com) or [LM Studio](https://lmstudio.ai), running a model that can call tools
 
 **3. Say hi to Kumi**, the bot that comes with OpenKumi. If it says **Connect a model to start
@@ -274,6 +275,7 @@ Whichever way you install it, the computer that runs the bots needs:
   - [Claude Code](https://claude.com/claude-code), signed in (`claude`)
   - Codex, signed in with your ChatGPT plan (`codex login`)
   - Grok Build, signed in (`grok login`)
+  - Antigravity, signed in with your Google account (`agy`)
   - [Ollama](https://ollama.com) or [LM Studio](https://lmstudio.ai), running, with a model that
     can call tools
   - an OpenAI-compatible API (OpenAI, OpenRouter and the like), with its key

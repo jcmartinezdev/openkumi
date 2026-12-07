@@ -49,6 +49,7 @@ const env = {
   OPENKUMI_CLAUDE_BIN: path.resolve(import.meta.dirname, '../../server/test/fixtures/fake-claude.mjs'),
   OPENKUMI_CODEX_BIN: path.resolve(import.meta.dirname, '../../server/test/fixtures/fake-codex.mjs'),
   OPENKUMI_GROK_BIN: path.resolve(import.meta.dirname, '../../server/test/fixtures/fake-grok.mjs'),
+  OPENKUMI_AGY_BIN: path.resolve(import.meta.dirname, '../../server/test/fixtures/fake-agy.mjs'),
   // And for Tailscale's, which says the computer is on a tailnet.
   OPENKUMI_TAILSCALE_BIN: path.resolve(import.meta.dirname, '../../server/test/fixtures/fake-tailscale.mjs'),
 }
@@ -3530,7 +3531,7 @@ test('logins: the owner signs in by hand and keeps what they typed, the bot’s 
   await until(async () => !(await up(LOCAL_PORT)), 15_000)
 })
 
-test('the model picker offers every provider and its models, and picking one moves the bot to it', async () => {
+test('the model picker offers every provider that is on and its models, and picking one moves the bot to it', async () => {
   fs.writeFileSync(`${tmp}/app/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local' }))
   const win = await launch()
   await showsBot(win, 'Kumi')
@@ -3541,10 +3542,10 @@ test('the model picker offers every provider and its models, and picking one mov
   }
   const rows = () => win.locator('.model-row .model-name').allInnerTexts()
 
-  // Every provider the environment has is down the side, connected or not.
+  // Every provider the environment found is down the side; one that was not found is not on, and not offered.
   await open()
   const tabs = await win.locator('.model-rail [role=tab]').evaluateAll((all) => all.map((tab) => tab.getAttribute('aria-label')))
-  assert.deepEqual(tabs, ['Favorites', 'Codex', 'Claude Code', 'Grok', 'Local models', 'OpenAI-compatible API', 'Mock (offline testing)'])
+  assert.deepEqual(tabs, ['Favorites', 'Codex', 'Claude Code', 'Grok', 'Antigravity', 'Mock (offline testing)'])
 
   // Each one shows the models it reports itself, by name. Picking one of another provider moves the bot there.
   await win.getByRole('tab', { name: 'Grok' }).click()
@@ -3625,16 +3626,18 @@ test('the model picker offers every provider and its models, and picking one mov
   await win.getByRole('tab', { name: 'Favorites' }).click()
   assert.deepEqual([await rows(), await win.locator('.model-row .model-of').allInnerTexts()], [['grok-test-fast'], ['Grok']])
 
-  // A provider that is not connected says what to do about it.
-  await win.getByRole('tab', { name: 'Local models' }).click()
-  assert.match(await win.locator('.model-empty').innerText(), /Install Ollama/)
-  await win.getByRole('button', { name: 'Open provider settings' }).click()
+  // The picker leads to where the others are set up.
+  await win.getByRole('button', { name: 'Manage providers' }).click()
   await win.locator('#provider-local').waitFor()
 
   // The providers page: all of them down the left with their version and how they stand...
   await win.locator('.prov-item .prov-version').first().waitFor()
   const listed = (await win.locator('.prov-item-text').allInnerTexts()).map((text) => text.replace(/\s*\n\s*/g, ' | '))
-  assert.deepEqual(listed.slice(0, 4), ['Codex | v0.9.0 | Signed in · ChatGPT', 'Claude Code | v2.0.0 | Signed in · test@example.com · Pro plan', 'Grok | v1.2.3 | Signed in · grok.com', 'Local models | Not running'])
+  assert.deepEqual(listed.slice(0, 5), ['Codex | v0.9.0 | Signed in · ChatGPT', 'Claude Code | v2.0.0 | Signed in · test@example.com · Pro plan', 'Grok | v1.2.3 | Signed in · grok.com', 'Antigravity | v1.9.0 | Signed in · Google', 'Local models | Not running'])
+  // ...one that was not found is off, and cannot be switched on until it is.
+  const notFound = win.getByRole('switch', { name: 'Use Local models for bots' })
+  assert.deepEqual([await notFound.isChecked(), await notFound.isDisabled()], [false, true])
+  assert.deepEqual([await win.getByRole('switch', { name: 'Use Antigravity for bots' }).isChecked(), await win.getByRole('switch', { name: 'Use Antigravity for bots' }).isDisabled()], [true, false])
   // ...and the one that is picked beside the list, with the models it reports and the bots on it.
   await win.locator('.prov-item a', { hasText: 'Claude Code' }).click()
   await win.locator('.prov-head h3', { hasText: 'Claude Code' }).waitFor()

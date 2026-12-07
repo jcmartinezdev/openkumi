@@ -1,6 +1,6 @@
 ---
-title: "Engines and models: Claude Code, Codex, Grok and local models"
-description: "What bots run on: how OpenKumi starts the Claude Code, Codex and Grok programs for a turn, what it switches off in them, and how it runs local models and APIs itself."
+title: "Engines and models: Claude Code, Codex, Grok, Antigravity and local models"
+description: "What bots run on: how OpenKumi starts the Claude Code, Codex, Grok and Antigravity programs for a turn, what it switches off in them, and how it runs local models and APIs itself."
 ---
 
 import { Aside } from '@astrojs/starlight/components'
@@ -17,7 +17,7 @@ bot runs on.
 
 ## A turn on an engine
 
-For each turn, OpenKumi starts the `claude`, `codex` or `grok` program installed on the computer,
+For each turn, OpenKumi starts the `claude`, `codex`, `grok` or `agy` program installed on the computer,
 gives it the bot's instructions and what was said since it last ran, and serves the bot's tools to
 it over MCP at an address that exists only for that turn.
 
@@ -32,6 +32,10 @@ it over MCP at an address that exists only for that turn.
 - **Grok** takes an MCP server only from a settings file in a folder it has been told to trust, so
   OpenKumi keeps a folder for that inside each bot (`private/grok/`), and Grok's own list of
   trusted folders (`~/.grok/trusted_folders.toml`) gains an entry per bot.
+- **Antigravity** runs as its Agent Client Protocol server (`agy acp`), the way Google lets other
+  apps use it, which takes one more message into a turn that is running. The bot's tools are given
+  to it with the conversation, and the bot's instructions are added to Antigravity's own: it has no
+  way to replace them. It runs in a folder of the bot's own (`private/antigravity/`).
 
 When the engine already holds the conversation from an earlier turn, it is sent only what is new.
 When it does not (a new conversation, or a bot moved from another engine), it is sent the most
@@ -47,12 +51,13 @@ OpenKumi's own loop:
 | --- | --- |
 | Claude Code | every built-in tool but web search (when the bot has it); your settings, instruction files, skills, slash commands and MCP servers. Only OpenKumi's tools are allowed, and permission prompts are off. |
 | Codex | the shell, file editing, image tools, its own agents, plugins, apps, browser and computer use, hooks and skills; its memories, which it would otherwise keep once for your account and carry from one bot to another, other people's bots among them; the MCP servers in your Codex config, by name; what you have Codex run when a turn ends. Its sandbox is read-only and it never asks for approval. |
+| Antigravity | nothing can be switched off from outside, so each of its own tools (commands, files, its browser, its subagents) is refused when it asks to run, as are the MCP servers you set up for it; only OpenKumi's tools, and its web search when the bot has it, go ahead. Files it would read or write through OpenKumi are refused too. Your own Antigravity instructions (`~/.gemini/GEMINI.md`) and skills are still read. |
 | Grok | every built-in tool but web search; its subagents, plan mode, memory and workflows. Its sandbox is read-only. Its skill list is not switched off, but with its tools off a skill there has nothing to act with. |
 
-- You sign in to each program yourself (`claude`, `codex login`, `grok login`); OpenKumi never sees
+- You sign in to each program yourself (`claude`, `codex login`, `grok login`, `agy`); OpenKumi never sees
   the credentials. Usage counts against that account.
-- Each program keeps its own record of the conversations it ran (under `~/.claude`, `~/.codex`
-  and `~/.grok`).
+- Each program keeps its own record of the conversations it ran (under `~/.claude`, `~/.codex`,
+  `~/.grok` and `~/.gemini`).
 - Codex's app server reads your own Codex config file. Your default model there is the one a bot on
   "Default" runs on.
 

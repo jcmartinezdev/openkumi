@@ -13,7 +13,7 @@
 // Nothing here is the user's: the app's data and the server's are in a temporary folder, and
 // the engines are scripted stand-ins (apps/server/test/fixtures). They are not handed to the
 // server by their path, as the tests do: they are installed the way the real ones are, as
-// `claude`, `codex` and `grok` on the PATH (on Windows as npm's launcher scripts), so that the
+// `claude`, `codex`, `grok` and `agy` on the PATH (on Windows as npm's launcher scripts), so that the
 // server has to find and start them as it would the real ones.
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -47,7 +47,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 const bin = path.join(tmp, 'bin')
 fs.mkdirSync(bin, { recursive: true })
-for (const name of ['claude', 'codex', 'grok']) {
+for (const name of ['claude', 'codex', 'grok', 'agy']) {
   const fixture = path.join(repo, 'apps', 'server', 'test', 'fixtures', `fake-${name}.mjs`)
   if (!WINDOWS) {
     fs.writeFileSync(path.join(bin, name), `#!/bin/sh\nexec "${process.execPath}" "${fixture}" "$@"\n`, { mode: 0o755 })
@@ -109,7 +109,7 @@ Object.assign(env, {
   OPENKUMI_MOCK: '1',
 })
 // Nothing may point the server at an engine: it has to find them.
-for (const name of ['ELECTRON_RUN_AS_NODE', 'OPENKUMI_DEV_URL', 'OPENKUMI_CLAUDE_BIN', 'OPENKUMI_CODEX_BIN', 'OPENKUMI_GROK_BIN', 'OPENKUMI_TAILSCALE_BIN']) delete env[name]
+for (const name of ['ELECTRON_RUN_AS_NODE', 'OPENKUMI_DEV_URL', 'OPENKUMI_CLAUDE_BIN', 'OPENKUMI_CODEX_BIN', 'OPENKUMI_GROK_BIN', 'OPENKUMI_AGY_BIN', 'OPENKUMI_TAILSCALE_BIN']) delete env[name]
 
 // ---- what is tried
 
@@ -168,8 +168,8 @@ const steps = [
     await win.keyboard.press('Control+Enter')
     await win.locator('.msg.assistant[data-item]', { hasText: 'Echo: Is anybody there?' }).waitFor({ timeout: 60_000 })
   }],
-  ['It finds Claude Code, Codex and Grok where they are installed', async () => {
-    const engines = ['claude-code', 'codex', 'grok']
+  ['It finds Claude Code, Codex, Grok and Antigravity where they are installed', async () => {
+    const engines = ['claude-code', 'codex', 'grok', 'antigravity']
     const found = await until('the engines to be looked for', async () => {
       const { providers } = await api('GET', '/api/state')
       const mine = providers.filter((p) => engines.includes(p.id))
@@ -178,7 +178,7 @@ const steps = [
     for (const engine of found) assert.ok(engine.connected, `${engine.name} was not found: ${engine.detail}`)
     console.log(found.map((p) => `      ${p.name}: ${p.detail}`).join('\n'))
   }],
-  ...['claude-code', 'codex', 'grok'].map((engine) => [`A bot on ${engine} answers, and was given its instructions whole`, async () => {
+  ...['claude-code', 'codex', 'grok', 'antigravity'].map((engine) => [`A bot on ${engine} answers, and was given its instructions whole`, async () => {
     const bot = await api('POST', '/api/bots', { name: `On ${engine}`, provider: engine, headless: has('--hidden') })
     assert.equal(await say(bot.id, 'Is anybody there?'), 'Echo (turn 1): Is anybody there?')
     // The stand-in says back what it was told to be. That is many lines, with quotes and

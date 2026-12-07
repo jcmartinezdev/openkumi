@@ -32,7 +32,7 @@ is what keeps a bot from granting itself anything.
 ## The life of one message
 
 Here is what happens between the moment you send a message and the bot's reply, for a bot on an
-engine (Codex, Claude Code or Grok).
+engine (Codex, Claude Code, Grok or Antigravity).
 
 <Sequence
   title="The life of one message, from the app to the bot's reply"
@@ -40,7 +40,7 @@ engine (Codex, Claude Code or Grok).
   actors={[
     { id: 'app', label: 'The app', sub: 'where you write', kind: 'ours' },
     { id: 'server', label: 'OpenKumi server', sub: 'queue, turns, tools', kind: 'ours' },
-    { id: 'engine', label: 'The engine', sub: 'claude, codex or grok' },
+    { id: 'engine', label: 'The engine', sub: 'claude, codex, grok or agy' },
     { id: 'plan', label: 'Your AI plan', sub: 'the model', kind: 'outside' },
   ]}
   steps={[

@@ -48,6 +48,7 @@ export const SEARCH: { page: PageId; id: string; title: string; also?: string; s
   { page: 'chat', id: 'expand-steps', title: t('Show the details of each step'), also: tx('search words', 'tool calls thoughts activity') },
   { page: 'providers', id: 'provider-codex', sub: 'codex', title: 'Codex', also: tx('search words', 'openai chatgpt plan program path sign in') },
   { page: 'providers', id: 'provider-grok', sub: 'grok', title: 'Grok', also: tx('search words', 'xai grok build plan program path sign in') },
+  { page: 'providers', id: 'provider-antigravity', sub: 'antigravity', title: 'Antigravity', also: tx('search words', 'google gemini agy ai pro ultra plan program path sign in') },
   { page: 'providers', id: 'provider-local', sub: 'local', title: t('Local models'), also: tx('search words', 'ollama lm studio offline private free') },
   { page: 'providers', id: 'provider-claude-code', sub: 'claude-code', title: 'Claude Code', also: tx('search words', 'anthropic claude plan program path sign in') },
   { page: 'providers', id: 'provider-openai-compatible', sub: 'openai-compatible', title: t('Other models'), also: tx('search words', 'api key base url ollama openrouter') },

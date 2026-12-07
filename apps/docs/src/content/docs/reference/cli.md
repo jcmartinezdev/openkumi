@@ -62,7 +62,7 @@ does not remove the version another is still running, and each looks every 15 se
 version another one put in place, to start it too.
 
 The service runs as you, not as the system, because the bots use your sign-ins to Claude Code,
-Codex and Grok. On Linux it asks to keep running after you log out; where the
+Codex, Grok and Antigravity. On Linux it asks to keep running after you log out; where the
 system does not allow that, `openkumi service install` says how an administrator can.
 
 ## Environment variables
@@ -71,7 +71,7 @@ system does not allow that, `openkumi service install` says how an administrator
 configuration](/settings/#environment-variables). `openkumi service install` writes
 `OPENKUMI_HOME`, `OPENKUMI_PORT`, `OPENKUMI_HOOKS_PORT` and `OPENKUMI_RELEASES_URL` into the
 service as they are set when you run it, with your `PATH` (and the usual places programs are
-installed), so the service finds Claude Code, Codex and Grok as your terminal does. Run it again
+installed), so the service finds Claude Code, Codex, Grok and Antigravity as your terminal does. Run it again
 after changing one of them.
 
 `OPENKUMI_PORT` and `OPENKUMI_HOOKS_PORT` are about the first person's server. Everyone else's

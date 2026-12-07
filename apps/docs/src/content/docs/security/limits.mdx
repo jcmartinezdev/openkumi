@@ -37,6 +37,10 @@ The engines are not run inside an operating-system sandbox. What keeps a bot in 
 tools for commands and files are switched off, that Codex and Grok run with a read-only sandbox of
 their own, and that every action goes through OpenKumi's tools, which check where they reach.
 
+Antigravity's own tools cannot be switched off from outside. OpenKumi refuses each of them when it
+asks to run, and refuses the files it would read or write through OpenKumi. A tool of Antigravity's
+own that runs without asking first is not stopped by this.
+
 ## Plain http on the home network
 
 On a home network the apps talk to the server over plain `http`. Pairing gives nothing away, but a
@@ -137,6 +141,6 @@ it, never your keys or other conversations.
 
 ## Engines and services keep their own records
 
-Claude Code, Codex and Grok keep their own records of the conversations they ran, and your AI plan,
+Claude Code, Codex, Grok and Antigravity keep their own records of the conversations they ran, and your AI plan,
 the apps of superpowers and the sites bots visit see what is sent to them, under their own terms.
 OpenKumi cannot delete what they keep.
