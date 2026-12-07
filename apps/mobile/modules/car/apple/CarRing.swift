@@ -1,11 +1,14 @@
 // The ringing heard in a car from the tap on a bot until the bot is on the line (Car.swift): the
 // call takes a few seconds to set up, and a screen that says "Calling…" in silence looks stuck.
 //
-// The car's sound is opened here the way the call itself opens it a moment later (react-native-webrtc:
-// to speak and to listen, as on a phone call), so the car changes over once, at the tap, and the
-// call finds it ready. It is only held for a call: when none comes of the tap, it is let go of,
-// and the radio comes back.
+// The car's sound is opened here the way the call itself opens it a moment later (to speak and to
+// listen, as on a phone call), so the car changes over once, at the tap, and the call finds it
+// ready. It is opened through the call's own keeper of the phone's sound (WebRTC's RTCAudioSession),
+// which counts who holds it: the ring holds it once and lets go once, and the sound only closes,
+// and the radio comes back, when the call does not hold it either. So a tap that comes to no call
+// gives the car back, and a call that is on is never cut across.
 import AVFoundation
+import WebRTC
 
 /// "Ring ring", then a pause, to be played over and over: the two notes heard on a telephone while it rings at the other end. A WAV file.
 func ringSound() -> Data {
@@ -40,70 +43,60 @@ func ringSound() -> Data {
 /// Rings in the car while a bot is being called. Asked from the main thread; the sound itself is
 /// opened and played away from it, since a car takes a moment to change over and the screen must not wait.
 final class Ring {
-  enum Now {
-    /// A bot is being called: it rings.
-    case ringing
-    /// The bot is on the line: the call has the car's sound.
-    case onCall
-    /// No call: the car's sound is let go of.
-    case nothing
-  }
-
   private let queue = DispatchQueue(label: "ai.openkumi.car.ring", qos: .userInitiated)
-  /// Only touched on `queue`.
+  /// Only touched on `queue`, as is whether the car's sound is held here.
   private var player: AVAudioPlayer?
+  private var holding = false
   private var ringing = false
-  /// The car's sound was opened here, and not let go of since.
-  private var held = false
   private var letGo: DispatchWorkItem?
 
-  func follow(_ now: Now) {
-    if now != .nothing {
-      letGo?.cancel()
-      letGo = nil
-    }
-    if now == .ringing { return start() }
-    stop()
-    if now == .nothing { release() }
-  }
-
-  private func start() {
-    guard !ringing else { return }
-    ringing = true
-    held = true
-    queue.async { [self] in
-      let session = AVAudioSession.sharedInstance()
-      // As the call opens it (WebRTC's own way of setting it up), so that it changes nothing when it does.
-      try? session.setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetoothHFP])
-      try? session.setActive(true)
-      if player == nil {
-        player = try? AVAudioPlayer(data: ringSound())
-        player?.numberOfLoops = -1
+  /// It rings from now, or stops.
+  func ring(_ on: Bool) {
+    if on == ringing { return }
+    ringing = on
+    letGo?.cancel()
+    letGo = nil
+    if on {
+      queue.async { [self] in
+        // Without the car's sound there is nothing to ring on, and playing would open it behind the keeper's back.
+        guard hold() else { return }
+        if player == nil {
+          player = try? AVAudioPlayer(data: ringSound())
+          player?.numberOfLoops = -1
+        }
+        player?.currentTime = 0
+        player?.play()
       }
-      player?.currentTime = 0
-      player?.play()
+    } else {
+      queue.async { [self] in player?.stop() }
+      // The sound is let go of a moment later: by then the call that came of it holds it itself, and
+      // the car does not change over twice. With no call, this is when the radio comes back.
+      let item = DispatchWorkItem { [weak self] in
+        guard let self else { return }
+        self.letGo = nil
+        self.queue.async { self.release() }
+      }
+      letGo = item
+      DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: item)
     }
   }
 
-  private func stop() {
-    guard ringing else { return }
-    ringing = false
-    queue.async { [self] in player?.stop() }
+  /// Opens the car's sound as the call does, and holds it once. Says whether it is held.
+  private func hold() -> Bool {
+    if holding { return true }
+    let session = RTCAudioSession.sharedInstance()
+    session.lockForConfiguration()
+    defer { session.unlockForConfiguration() }
+    holding = (try? session.setConfiguration(RTCAudioSessionConfiguration.webRTC(), active: true)) != nil
+    return holding
   }
 
-  /// Lets go of the car's sound, so that what played before (the radio, music) comes back. A call
-  /// that was on has let go of it itself by now, and this changes nothing; one that never got as far
-  /// as sound has not. A moment later rather than at once: a call that is ending is still closing its
-  /// sound, and is not to be cut across.
   private func release() {
-    guard held, letGo == nil else { return }
-    let item = DispatchWorkItem { [weak self] in
-      guard let self else { return }
-      self.letGo = nil
-      self.held = false
-      self.queue.async { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
-    }
-    letGo = item
-    DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: item)
+    guard holding else { return }
+    holding = false
+    let session = RTCAudioSession.sharedInstance()
+    session.lockForConfiguration()
+    defer { session.unlockForConfiguration() }
+    try? session.setActive(false)
   }
 }

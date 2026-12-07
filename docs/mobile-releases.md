@@ -148,7 +148,8 @@ car's microphone and loudspeakers. It is in every build since 0.0.9 (Apple allow
   bot is on the line. The app hears of the tap at the same time (`pick` in `apps/mobile/src/car.ts`)
   and answers it by its number once it has made the call or found that it cannot; from then on the
   car shows what it is handed again. The ring opens the car's sound the way the call does a moment
-  later, and lets go of it when no call comes of the tap. The bots' pictures are drawn by the app with Skia
+  later, through the call's own keeper of it (WebRTC's `RTCAudioSession`, which counts who holds
+  the sound), so it gives the car back when no call comes of the tap and never cuts across a call. The bots' pictures are drawn by the app with Skia
   (`mascotPicture` in `packages/client/src/mascot.ts`) and the emoji is put on their sign in Swift,
   since Skia's SVG draws none.
 - **Trying it.** Xcode 27 shows no CarPlay for a simulated iPhone. A real one can be tried on a

@@ -117,6 +117,8 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
   }
   private var ringing: Ringing?
   private var taps = 0
+  /// The tap whose call was ended from the car before the app had answered it: its answer may still come.
+  private var calledOff = 0
   /// Calls the tap off when the app never answers it.
   private var late: DispatchWorkItem?
   /// How long the app is given to answer a tap, in seconds: to start, when the car is the only
@@ -187,8 +189,8 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
     settling = false
     tapped = nil
     drop()
-    // A call made on the phone goes on without the car, and keeps the sound.
-    ring.follow(wanted.call == nil ? .nothing : .onCall)
+    // A call that goes on without the car (one made on the phone) holds the sound itself.
+    ring.ring(false)
     // The next car starts with the list alone, until the app says what else there is.
     wanted.call = nil
     wanted.alert = nil
@@ -214,6 +216,9 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
     // From here on what the app hands over says how the tapped bot's call stands. So does a call of
     // its own, or something it has to say, which comes before any call.
     if let ringing, ringing.tap == tap || screen.call != nil || screen.alert != nil { drop() }
+    // The call was ended on the car's screen while the app was making it, and the app, which is
+    // hanging up by now, answers the tap with it all the same: it does not come back for that moment.
+    if tap != 0, tap == calledOff { screen.call = nil }
     // The list from last time stays until the app knows better.
     if !(screen.wait && !answered) {
       answered = true
@@ -281,7 +286,8 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
   /// The call was ended from the car: with its End button, by taking its screen down, or because the
   /// app never answered the tap. A bot only shown as being called stops being so here; the app ends the rest.
   private func end(_ id: String) {
-    if ringing?.id == id {
+    if let ringing, ringing.id == id {
+      calledOff = ringing.tap
       drop()
       tapped = nil
       sound()
@@ -290,10 +296,9 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
     tell?("onAction", ["id": "hangUp", "of": id])
   }
 
-  /// It rings while the car shows a bot as being called, and the car's sound is let go of when no call is left.
+  /// It rings while the car shows a bot as being called.
   private func sound() {
-    guard connected, let calling else { return ring.follow(.nothing) }
-    ring.follow(calling.state == "calling" && wanted.alert == nil ? .ringing : .onCall)
+    ring.ring(connected && wanted.alert == nil && calling?.state == "calling")
   }
 
   private func fill() {
@@ -331,7 +336,8 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
       item.handler = { [weak self] _, done in
         done()
         guard let self else { return }
-        self.pick(row.id, name: row.title, image: self.picture(row.whole, emoji: row.emoji, side: Car.callSide))
+        // Its head, until the app has handed over the whole bot.
+        self.pick(row.id, name: row.title, image: self.picture(self.pictures[row.whole] == nil ? row.picture : row.whole, emoji: row.emoji, side: Car.callSide))
       }
       return item
     }
