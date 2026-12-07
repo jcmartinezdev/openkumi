@@ -146,6 +146,27 @@ function look(theme: Theme, appearance: Appearance, scale: number): MarkdownStyl
 const FLAGS = { hardSoftBreaks: true, latexMath: false }
 
 /**
+ * The text view's own words, in the app's language: its menu's (the iPhone's own Look Up, Translate
+ * and Share follow the phone's language) and what VoiceOver says. {n}, {content} and {speech} are
+ * filled in by the text view.
+ */
+const words = () => ({
+  menu: {
+    copy: { label: t('Copy') },
+    copyAsMarkdown: { label: t('Copy as Markdown') },
+    copyImageUrl: { label: t('Copy Image URL'), pluralLabels: { one: t('Copy Image URL'), other: t('Copy Image URLs') } },
+  },
+  spoken: {
+    list: { bulletPoint: t('Bullet point'), nestedBulletPoint: t('Nested bullet point'), orderedItem: t('List item {n}'), nestedOrderedItem: t('Nested list item {n}') },
+    blockquote: { quote: t('Quote'), nestedQuote: t('Nested quote') },
+    table: { row: t('Row {n}: {content}') },
+    math: { equation: t('Formula: {speech}') },
+    codeBlock: { wrap: t('Wrap lines'), unwrap: t('Stop wrapping lines') },
+    rotor: { headings: t('Headings'), links: t('Links'), images: t('Images') },
+  },
+})
+
+/**
  * Opens a file of the bot's workspace that a reply links to ("files/report.html"). Given by the
  * conversation the reply is in.
  */
@@ -157,6 +178,8 @@ export const Markdown = memo(function Markdown({ text, live = false }: { text: s
   const appearance = useAppearance()
   const scale = useTextScale()
   const style = useMemo(() => look(theme, appearance, scale), [theme, appearance, scale])
+  // The language is chosen before the app draws anything; changing it starts the app again.
+  const { menu, spoken } = useMemo(words, [])
   // Diagrams and formulas are drawn in a web view, once the reply is done; any other code is the text view's own.
   const renderers = useMemo<MarkdownRenderers>(
     () => ({
@@ -193,6 +216,8 @@ export const Markdown = memo(function Markdown({ text, live = false }: { text: s
       enableTaskListItemToggle={false}
       // The last paragraph keeps its margin, as the places replies sit in expect.
       allowTrailingMargin
+      selectionMenuConfig={menu}
+      accessibilityLabels={spoken}
     />
   )
 })
