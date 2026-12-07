@@ -113,6 +113,12 @@ const service = http.createServer(async (req, res) => {
       .end('<title>Sign up</title><form method="post" action="/posted"><input name="password" placeholder="Choose a password"><button>Go</button></form><textarea placeholder="Notes"></textarea>')
   }
   if (url.pathname === '/posted') return res.writeHead(200, { 'Content-Type': 'text/html' }).end('<title>Done</title><p>Signed up.</p>')
+  // A checkout: the card fields as shops write them, by the browser's own names for them or by their own.
+  if (url.pathname === '/pay') {
+    return res
+      .writeHead(200, { 'Content-Type': 'text/html' })
+      .end('<title>Checkout</title><input name="email" placeholder="Email"><input autocomplete="cc-number" placeholder="Number"><input name="cvc" placeholder="Code"><input placeholder="MM / YY"><input name="pin" type="password" placeholder="PIN">')
+  }
   res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(got))
 })
 /** The service's site as a secret names it, and the same computer under another name: another site. */
@@ -578,6 +584,22 @@ test('a password is made up, typed into a page of its site, and never seen by th
   const late = await toolIn(id, 'web_fetch', { url: `http://${site}/echo?late=old-value-before-rotation-01&now={{secret:rotated}}` })
   assert.ok(late.includes('"late":"[secret: rotated]"') && late.includes('"now":"[secret: rotated]"'), late)
   await api('DELETE', `/api/bots/${bot.id}/secrets/rotated`)
+  await api('POST', `/api/bots/${bot.id}/browser/stop`)
+})
+
+test('what the owner typed into a card field is never read back to the bot, only that it is filled in', async () => {
+  const id = await fresh()
+  const page = await toolIn(id, 'browser_navigate', { url: `http://${elsewhere}/pay` }, 60_000)
+  const field = (label) => Number(page.match(new RegExp(`\\[(\\d+)\\] input:\\w+ "${label}"`))[1])
+  for (const [label, text] of [['Email', 'alex@example.com'], ['Number', '4242 4242 4242 4242'], ['Code', '737'], ['MM / YY', '12 / 29'], ['PIN', '2468']]) {
+    await toolIn(id, 'browser_type', { ref: field(label), text })
+  }
+  const read = await toolIn(id, 'browser_snapshot', {})
+  assert.match(read, /input:text "Email" value="alex@example\.com"/)
+  for (const label of ['Number', 'Code', 'MM / YY']) assert.match(read, new RegExp(`input:text "${label}" \\(filled in\\)`))
+  assert.match(read, /input:password "PIN"/)
+  assert.doesNotMatch(read, /"PIN" (value|\(filled in\))/)
+  for (const typed of ['4242', '737', '12 / 29', '2468']) assert.ok(!read.includes(typed), `${typed} is not in:\n${read}`)
   await api('POST', `/api/bots/${bot.id}/browser/stop`)
 })
 

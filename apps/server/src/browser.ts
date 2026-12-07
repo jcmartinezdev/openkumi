@@ -899,7 +899,11 @@ function outline(max: number): string {
       let extra = ''
       if (tag === 'INPUT' || tag === 'TEXTAREA') {
         if (input.type === 'checkbox' || input.type === 'radio') extra += input.checked ? ' (checked)' : ''
-        else if (input.type !== 'password' && input.value) extra += ` value="${clean(input.value).slice(0, 80)}"`
+        // A card's number, code and date are the owner's, typed in while they had control: the bot
+        // learns that the field is filled, not what is in it, as with a password.
+        else if (input.value && (input.type === 'password' || /^cc-/i.test(input.autocomplete) || /card.?num|cc.?num|\bc[sv]c\b|\bcvv\d?\b|security.?code|card.?code|card.?exp|\bmm\s*\/\s*yy\b/i.test(`${input.name} ${input.id} ${input.placeholder} ${el.getAttribute('aria-label') ?? ''}`)))
+          extra += input.type === 'password' ? '' : ' (filled in)'
+        else if (input.value) extra += ` value="${clean(input.value).slice(0, 80)}"`
       }
       if (tag === 'SELECT') {
         const select = el as HTMLSelectElement
