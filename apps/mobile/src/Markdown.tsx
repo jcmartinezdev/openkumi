@@ -247,11 +247,13 @@ export const Markdown = memo(function Markdown({ text, live = false }: { text: s
     [openFile],
   )
   // Held, a link offers to open it (as a tap does) or copy where it goes. iOS's own menu would open
-  // a link to one of the bot's files outside the conversation.
-  const linkMenu = useMemo(
-    () => ({ '.': [{ text: t('Open link'), onPress: press }, { text: t('Copy link'), onPress: ({ url }: { url: string }) => void copy(url) }] }),
-    [press],
-  )
+  // a link to one of the bot's files outside the conversation. A link to a file, where there are no
+  // files to open, can only be copied. (Of the patterns a link matches, the longer one wins.)
+  const linkMenu = useMemo(() => {
+    const open = { text: t('Open link'), onPress: press }
+    const copyLink = { text: t('Copy link'), onPress: ({ url }: { url: string }) => void copy(url) }
+    return { '.': openFile ? [open, copyLink] : [copyLink], '^[A-Za-z][A-Za-z0-9+.-]*:': [open, copyLink] }
+  }, [press, openFile])
   return (
     <EnrichedMarkdownText
       flavor="github"
