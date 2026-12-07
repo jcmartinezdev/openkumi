@@ -87,7 +87,9 @@ final class Ring {
     let session = RTCAudioSession.sharedInstance()
     session.lockForConfiguration()
     defer { session.unlockForConfiguration() }
-    holding = (try? session.setConfiguration(RTCAudioSessionConfiguration.webRTC(), active: true)) != nil
+    // Set up first, then opened: only the opening is a hold to let go of, and it alone says whether there is one.
+    try? session.setConfiguration(RTCAudioSessionConfiguration.webRTC())
+    holding = (try? session.setActive(true)) != nil
     return holding
   }
 

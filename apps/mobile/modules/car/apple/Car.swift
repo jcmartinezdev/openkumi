@@ -263,6 +263,8 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
     guard connected, wanted.call == nil, wanted.alert == nil, ringing == nil else { return }
     taps += 1
     let tap = taps
+    // What the app answers an earlier tap with from here on is how things stand now, this tap's call included.
+    calledOff = 0
     ringing = Ringing(tap: tap, id: id, name: name, image: image)
     // The app hears of it now, or once it has started (`start`).
     if listening { tell?("onPick", ["id": id, "tap": tap]) } else { tapped = (id, tap) }
