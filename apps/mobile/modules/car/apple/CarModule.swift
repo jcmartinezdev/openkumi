@@ -7,7 +7,8 @@ public class CarModule: Module {
     Name("OpenKumiCar")
 
     // onConnected { connected }: a car's screen is there, or gone.
-    // onPick { id }: a row of the list was tapped.
+    // onPick { id, tap }: a row of the list was tapped. The car shows the bot as being called from
+    // then on, until `show` answers the tap by its number.
     // onAction { id: "hangUp" | "mute" | "unmute" | "dismiss", of }: a button of the call or of the alert `of` was.
     // onAction { id: "noScreen", of }: the car would not show the screen of the call with `of`.
     Events("onConnected", "onPick", "onAction")
@@ -22,15 +23,17 @@ public class CarModule: Module {
 
     // What follows runs on the main queue, where everything of the car's screen is done.
 
-    // The app listens from now on. { connected }: whether a car's screen is there. { tapped }: the
-    // bot tapped there before the app could hear it, or "".
+    // The app listens from now on. { connected }: whether a car's screen is there. { tapped, tap }: the
+    // bot tapped there before the app could hear it and which tap that was, or "" and 0.
     AsyncFunction("start") { () -> [String: Any] in
-      let (connected, tapped) = MainActor.assumeIsolated { Car.shared.start() }
-      return ["connected": connected, "tapped": tapped]
+      let (connected, tapped, tap) = MainActor.assumeIsolated { Car.shared.start() }
+      return ["connected": connected, "tapped": tapped, "tap": tap]
     }.runOnQueue(.main)
 
-    AsyncFunction("show") { (screen: CarScreen) in
-      MainActor.assumeIsolated { Car.shared.show(screen) }
+    // What the car shows now. `tap` is the tap the app has looked into by now, or 0: the bot tapped is
+    // shown as being called until then.
+    AsyncFunction("show") { (screen: CarScreen, tap: Int) in
+      MainActor.assumeIsolated { Car.shared.show(screen, tap: tap) }
     }.runOnQueue(.main)
 
     // Forgets the list kept for the next car, and the one shown: the phone has left the computer it was of.

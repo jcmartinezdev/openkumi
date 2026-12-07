@@ -13,6 +13,9 @@ Pod::Spec.new do |s|
   s.dependency 'ExpoModulesCore'
   # For the app's way of starting React Native, when the car is the only screen the app is on.
   s.dependency 'Expo'
+  # The call's keeper of the phone's sound, which the ring opens the car's sound through (CarRing.swift).
+  # The version is react-native-webrtc's.
+  s.dependency 'JitsiWebRTC'
   s.source_files = '*.swift'
-  s.frameworks = 'CarPlay', 'UIKit'
+  s.frameworks = 'CarPlay', 'UIKit', 'AVFoundation'
 end

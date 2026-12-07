@@ -6,15 +6,20 @@ import type { EmojiSpot } from '@openkumi/client/mascot'
 export type CarAction = { id: 'hangUp' | 'noScreen' | 'mute' | 'unmute' | 'dismiss'; of: string }
 
 interface Native {
-  /** The app hears what is tapped from now on. Says whether a car's screen is there, and the bot tapped there before the app could hear it ("" for none). */
-  start(): Promise<{ connected: boolean; tapped: string }>
-  show(screen: CarScreen): Promise<void>
+  /** The app hears what is tapped from now on. Says whether a car's screen is there, and the bot tapped there before the app could hear it ("" for none) with the number of that tap. */
+  start(): Promise<{ connected: boolean; tapped: string; tap: number }>
+  /**
+   * What the car shows now. A bot tapped there is shown as being called, ringing, from the tap on:
+   * `tap` is the tap the app has looked into by now (0 for none), after which the screen handed over
+   * says how the call stands.
+   */
+  show(screen: CarScreen, tap: number): Promise<void>
   /** Forgets the list kept for the next car, and the one shown: the phone has left the computer it was of. */
   forget(): Promise<void>
   /** A picture for rows and calls to name, and where the bot's emoji goes on it. */
   keep(name: string, png: string, emoji: EmojiSpot | null): Promise<void>
   addListener(name: 'onConnected', listener: (event: { connected: boolean }) => void): { remove(): void }
-  addListener(name: 'onPick', listener: (event: { id: string }) => void): { remove(): void }
+  addListener(name: 'onPick', listener: (event: { id: string; tap: number }) => void): { remove(): void }
   addListener(name: 'onAction', listener: (event: CarAction) => void): { remove(): void }
 }
 

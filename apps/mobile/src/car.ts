@@ -8,6 +8,11 @@
 // out anew (@openkumi/client/car) and handed over whole. It runs from when the app starts
 // (index.js), with or without the phone's own screens: in a car the phone is often locked, and the
 // app not open on it. Until it has started, the car shows the list it showed last time.
+//
+// One thing the car does without being handed it: a bot tapped there is shown as being called, and
+// rings, from the tap on. Making the call takes a moment (and a few seconds when the app has to
+// start first), and a list that stays as it was looks as if the tap was missed. The app answers
+// each tap once it has looked into it (`pick`); from then on the car shows what it is handed again.
 import { AppRegistry } from 'react-native'
 import { ImageFormat, Skia } from '@shopify/react-native-skia'
 import { permissions } from 'react-native-webrtc'
@@ -61,53 +66,87 @@ function draw(kind: 'head' | 'whole', bot: Bot) {
   }
 }
 
+/** Draws the bots whole, one at a time with room in between for whatever else the app has to do: a tap on the car's screen, say. */
+function drawWhole(bots: Bot[]) {
+  const next = bots.find((bot) => !drawn.has(pictureOf('whole', bot.look)))
+  if (!next) return
+  draw('whole', next)
+  setTimeout(() => drawWhole(bots), 0)
+}
+
 // ---- what the car shows
 
 /** What the car was last handed, so that it is only handed what differs. */
 let shown = ''
+/**
+ * Hands the car what it should show now. With `tap`, as the answer to that tap on a bot: the car has
+ * shown the bot as being called since, and goes by what it is handed from here on, so it is handed
+ * it even when nothing differs.
+ */
+function hand(tap = 0) {
+  if (!connected) return
+  const { server, ready, locked } = sessionNow()
+  const state = stateNow()
+  const next = carScreen({ server, ready, locked, state, calling: callingNow(), said })
+  const text = JSON.stringify(next)
+  if (!tap && text === shown) return
+  shown = text
+  if (next.rows.length) {
+    state.bots.forEach((bot) => draw('head', bot))
+    // Each bot whole as well, for the call's screen the car puts up at a tap. After the list, which is waited for.
+    setTimeout(() => drawWhole(state.bots), 0)
+  }
+  const on = next.call && state.bots.find((bot) => bot.id === next.call!.id)
+  if (on) draw('whole', on)
+  void car?.show(next, tap).catch(() => {})
+}
+
 let waiting = false
-/** Hands the car what it should show now. What the app knows changes many times a second while a bot writes: those are taken together. */
+/** Hands the car what it should show, a moment from now. What the app knows changes many times a second while a bot writes: those are taken together. */
 function show() {
   if (!connected || waiting) return
   waiting = true
   setTimeout(() => {
     waiting = false
-    if (!connected) return
-    const { server, ready, locked } = sessionNow()
-    const state = stateNow()
-    const next = carScreen({ server, ready, locked, state, calling: callingNow(), said })
-    const text = JSON.stringify(next)
-    if (text === shown) return
-    shown = text
-    if (next.rows.length) state.bots.forEach((bot) => draw('head', bot))
-    const on = next.call && state.bots.find((bot) => bot.id === next.call!.id)
-    if (on) draw('whole', on)
-    void car?.show(next).catch(() => {})
+    hand()
   }, 40)
 }
 
 // ---- what is tapped there
 
-/** Calls the bot whose row was tapped. */
-async function pick(botId: string) {
-  if (callingNow().phase !== 'off') return
-  // The phone asks whether the app may listen on its own screen, which nobody is looking at here:
-  // a call is only made once it may.
-  let microphone = 'granted'
+/** Counts the taps on a bot, and what calls one off (End on the car's screen, the car going): a tap still being looked into can tell it was overtaken. */
+let picks = 0
+
+/**
+ * Calls the bot whose row was tapped. The car shows it as being called from the tap on; when this
+ * has made the call, or found that it cannot, the car is told so (`tap` is the car's number for the
+ * tap) and shows what it is handed: the call, what there is to say, or the list again.
+ */
+async function pick(botId: string, tap: number) {
+  const mine = ++picks
   try {
-    microphone = await permissions.query({ name: 'microphone' })
-  } catch {
-    // Not known: the call finds out.
+    if (callingNow().phase !== 'off') return
+    // The phone asks whether the app may listen on its own screen, which nobody is looking at here:
+    // a call is only made once it may.
+    let microphone = 'granted'
+    try {
+      microphone = await permissions.query({ name: 'microphone' })
+    } catch {
+      // Not known: the call finds out.
+    }
+    // A bot tapped in the list from last time, while the app was starting, is called once the app
+    // knows it, and not if it turns out to be gone.
+    if (!(await known(botId))) return
+    // Asking took a moment, in which the call may have been ended on the car's screen, the car gone, or another call begun.
+    if (mine !== picks || !connected || callingNow().phase !== 'off') return
+    said = microphoneAlert(microphone)
+    if (said) return
+    fromCar = true
+    // The call is under way as soon as this returns, so the car is handed it below.
+    void call(botId)
+  } finally {
+    hand(tap)
   }
-  // A bot tapped in the list from last time, while the app was starting, is called once the app knows
-  // it (the call's screen shows its name and face from the start), and not if it turns out to be gone.
-  if (!(await known(botId))) return
-  // Asking took a moment, in which the car may have gone or a call begun.
-  if (!connected || callingNow().phase !== 'off') return
-  said = microphoneAlert(microphone)
-  if (said) return show()
-  fromCar = true
-  void call(botId)
 }
 
 /**
@@ -168,6 +207,7 @@ function setConnected(now: boolean) {
     show()
   } else {
     said = null
+    picks++
     // The call was for the drive: it does not go on from the phone's loudspeaker, in a pocket.
     if (fromCar && callingNow().phase !== 'off') void hangUp()
   }
@@ -175,11 +215,16 @@ function setConnected(now: boolean) {
 
 if (car) {
   car.addListener('onConnected', (event) => setConnected(event.connected))
-  car.addListener('onPick', (event) => void pick(event.id))
+  car.addListener('onPick', (event) => void pick(event.id, event.tap))
   car.addListener('onAction', (event) => {
-    if (event.id === 'hangUp') void hangUp()
+    // Ended on the car's screen, which may be before the call was made: a tap still being looked into makes none.
+    if (event.id === 'hangUp') {
+      picks++
+      void hangUp()
+    }
     // The car would not show the call's screen: a call made from it cannot go on without one. One made on the phone can.
     else if (event.id === 'noScreen') {
+      picks++
       if (fromCar) void hangUp()
     } else if (event.id === 'mute') mute(true)
     else if (event.id === 'unmute') mute(false)
@@ -204,8 +249,8 @@ if (car) {
     show()
   })
   // A car that was there before the app was, and a bot tapped there meanwhile: the app is told of what comes after.
-  car.start().then(({ connected, tapped }) => {
+  car.start().then(({ connected, tapped, tap }) => {
     setConnected(connected)
-    if (connected && tapped) void pick(tapped)
+    if (connected && tapped) void pick(tapped, tap)
   }, () => {})
 }

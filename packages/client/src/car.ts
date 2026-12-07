@@ -15,6 +15,8 @@ export interface CarRow {
   detail: string
   /** The name of the bot's head as a picture (`pictureOf`), with `emoji` on its sign. Until the car has it, the emoji alone is drawn. */
   picture: string
+  /** The same of the whole bot, which the call's screen shows from the tap on the row, before the app has said anything of the call. */
+  whole: string
   emoji: string
 }
 
@@ -130,6 +132,7 @@ export function carScreen({ server, ready, locked, state: s, calling, said }: Ca
       // A call made from another device: one made here takes its place. Not the one just hung up here, which the server is still ending.
       detail: !mine && s.connected && s.call && s.call.id !== calling.last && s.call.botId === bot.id ? 'On a call on another device' : '',
       picture: pictureOf('head', bot.look),
+      whole: pictureOf('whole', bot.look),
       emoji: bot.emoji,
     })),
     note: '',
