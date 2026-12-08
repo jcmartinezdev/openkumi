@@ -201,6 +201,8 @@ function Stage({ team, counted, placed, fresh, range, share }: { team: Team; cou
       for (const el of stage.querySelectorAll('.team-pop, .team-ring, .team-orbit, .team-sparkle')) el.remove()
       const s = at === null ? counted : tally(plan.moments.filter((m): m is (typeof plan.moments)[number] & TeamEvent => m.play <= at && m.kind !== 'joined' && m.kind !== 'left'))
       along_.clear()
+      // A line lit for a message or a call that a new start cut short goes back to how it was.
+      for (const el of lines.values()) el.classList.remove('on', 'calling')
       for (const key of lines.keys()) along_.set(key, s.lines[key] ?? 0)
       for (const key of lines.keys()) paintLine(key)
       busy.clear()
@@ -389,7 +391,7 @@ function Stage({ team, counted, placed, fresh, range, share }: { team: Team; cou
   // Whatever really happened since the last look moves now, while the page is live. After the
   // engine above: an answer with news also brings a new team, which starts a new engine first.
   useEffect(() => {
-    if (live.current.mode !== 'live' || !engine.current) return
+    if (live.current.mode !== 'live' || !engine.current || reduced()) return
     for (const event of fresh.slice(-12)) engine.current.happen(event, false)
   }, [fresh])
 

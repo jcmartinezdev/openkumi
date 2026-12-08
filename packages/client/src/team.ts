@@ -35,12 +35,14 @@ export interface FetchedTeam {
 
 /**
  * How the owner and their bots worked together over the last `days` days. Fetched when the page
- * opens, when the range changes, when the connection comes back and whenever a bot starts or
- * finishes working, which is when something new may have happened.
+ * opens, when the range changes, when the connection comes back, whenever a bot starts or finishes
+ * working, and when a call starts or ends (one with nothing to go over after it starts no work),
+ * which is when something new may have happened.
  */
 export function useTeam(days: number): FetchedTeam {
   const connected = useStore((s) => s.connected)
   const working = useStore((s) => s.threads.filter((thread) => thread.status === 'running').length)
+  const calling = useStore((s) => s.call?.id ?? '')
   const [state, setState] = useState<Omit<FetchedTeam, 'refresh'>>({ team: null, error: '', busy: false, fresh: [] })
   const [again, setAgain] = useState(0)
   /** Counts the requests, so that an answer to one made before the last is dropped. */
@@ -67,7 +69,7 @@ export function useTeam(days: number): FetchedTeam {
         setState((s) => ({ ...s, error, busy: false, fresh: [] }))
       },
     )
-  }, [days, connected, working, again])
+  }, [days, connected, working, calling, again])
 
   return { ...state, refresh: () => setAgain((n) => n + 1) }
 }
