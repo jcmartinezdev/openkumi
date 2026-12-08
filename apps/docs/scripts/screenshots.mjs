@@ -830,7 +830,8 @@ const SCENES = [
     await sized(SIZE.width, 1300, async () => {
       for (const [name, page] of [['settings-general', 'general'], ['settings-chat', 'chat'], ['settings-appearance', 'appearance'], ['settings-advanced', 'advanced'], ['settings-browser', 'browser']]) {
         await go(`/settings/${page}`)
-        await shoot(name, { el: win.locator('section.set-section').first(), also: [win.locator('section.set-section').last()], pad: 8 })
+        // Appearance: light or dark, and the themes, under it; elsewhere the first section and the last.
+        await shoot(name, { el: win.locator('section.set-section').first(), also: [win.locator('section.set-section').nth(page === 'appearance' ? 1 : -1)], pad: 8 })
       }
     })
     await go('/settings/prompt')

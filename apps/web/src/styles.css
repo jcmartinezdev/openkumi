@@ -28,6 +28,10 @@
   /* Settings: the page behind the cards, and the cards, a step lighter than the page in the dark. */
   --set-page: #0c0c0d;
   --set-card: #19191c;
+  /* What is picked, and a switch that is on. A colour theme puts its own over these (paint.ts). */
+  --accent: #6aa9ff;
+  --on-accent: #0c0c0d;
+  --switch: #4ade80;
   --mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
   --pane-width: 46%;
   color-scheme: dark;
@@ -61,6 +65,9 @@
     --card: #ffffff;
     --set-page: #f5f5f7;
     --set-card: #ffffff;
+    --accent: #2563eb;
+    --on-accent: #ffffff;
+    --switch: #16a34a;
     color-scheme: light;
   }
 }
@@ -90,8 +97,11 @@
   --card: #ffffff;
   --set-page: #f5f5f7;
   --set-card: #ffffff;
+  --accent: #2563eb;
+  --on-accent: #ffffff;
+  --switch: #16a34a;
   color-scheme: light;
-  }
+}
 
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
@@ -205,6 +215,8 @@ button.pill.link:hover { background: var(--active); }
 @keyframes bob { 0%, 100% { transform: translateY(0) rotate(-5deg); } 50% { transform: translateY(-2px) rotate(5deg); } }
 .empty-mascot { width: 128px; }
 @media (prefers-reduced-motion: reduce) { .mascot.live .m-body, .mascot.live .m-eyes, .avatar.bob { animation: none; } }
+/* Mascots move switched off in Settings › Appearance: still bots, as with less motion asked of the system. */
+:root[data-motion='off'] :is(.mascot.live .m-body, .mascot.live .m-eyes, .avatar.bob, .voice-mascot.talking, .team-bot .team-hop) { animation: none; }
 
 /* ---- choosing a look (LookEditor.tsx) */
 .look-editor { display: grid; gap: 14px; }
@@ -436,6 +448,8 @@ a.row { text-decoration: none; }
 .suggestions button:hover { color: var(--text); }
 
 .msg { overflow-wrap: anywhere; }
+/* What is said in a conversation is in the font picked for messages; the rest keeps the app's. */
+.scroller .md, .msg.user, .ch-bubble { font-family: var(--chat-font); }
 .msg.user { align-self: flex-end; max-width: 85%; padding: 8px 14px; border-radius: 16px; background: var(--user); white-space: pre-wrap; }
 .msg.task { padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border); white-space: pre-wrap; color: var(--muted); }
 .msg.task .watch-change { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
@@ -1187,7 +1201,7 @@ input.switch {
   background: var(--track); position: relative; cursor: pointer; transition: background 0.15s;
 }
 input.switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); transition: transform 0.15s; }
-input.switch:checked { background: var(--ok); }
+input.switch:checked { background: var(--switch); }
 input.switch:checked::after { transform: translateX(14px); }
 input.switch:disabled { opacity: 0.5; cursor: default; }
 
@@ -1454,7 +1468,99 @@ a.button.icon.set-back:hover { color: var(--text); }
   .set-control { flex: none; justify-content: flex-end; max-width: 60%; }
 }
 .set-reset { width: 20px; height: 20px; }
-.set-row.found { animation: found 1.8s ease-out; }
+
+/* ---- Settings › Appearance: light or dark, the theme, and how messages look (Themes.tsx) */
+
+/* A little OpenKumi window in a theme: it has the theme's colours on it as tokens. */
+.mode-thumb { position: relative; display: block; width: 100%; aspect-ratio: 16 / 10; border-radius: 10px; overflow: hidden; box-shadow: 0 0 0 1px var(--border); transition: box-shadow 0.15s; }
+.mini { position: absolute; inset: 0; display: flex; background: var(--bg); }
+.mode-thumb.both > .mini + .mini { clip-path: polygon(62% 0, 100% 0, 100% 100%, 38% 100%); }
+.mini-side { width: 30%; display: flex; flex-direction: column; gap: 3px; padding: 10% 4% 0; background: var(--side); border-right: 1px solid var(--border); }
+.mini-row { display: flex; align-items: center; gap: 4px; padding: 3px 4px; border-radius: 4px; }
+.mini-row.on { background: var(--active); }
+.mini-row i { width: 9px; height: 9px; flex: none; border-radius: 50%; }
+.mini-row b { flex: 1; height: 4px; border-radius: 2px; background: var(--faint); opacity: 0.55; }
+.mini-main { flex: 1; position: relative; display: flex; flex-direction: column; gap: 7px; padding: 11% 8% 0; }
+.mini-msg { display: flex; gap: 5px; }
+.mini-msg > i { width: 10px; height: 10px; flex: none; border-radius: 50%; background: #5ab8ff; }
+.mini-msg > span { flex: 1; display: grid; gap: 4px; padding-top: 2px; }
+.mini-msg b, .mini-bubble b { display: block; height: 4px; border-radius: 2px; background: var(--muted); opacity: 0.5; }
+.mini-bubble { align-self: flex-end; width: 46%; padding: 5px 7px; border-radius: 8px; background: var(--user); }
+.mini-composer { position: absolute; left: 8%; right: 8%; bottom: 9%; height: 19px; display: flex; align-items: center; justify-content: flex-end; padding: 0 3px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--raised); }
+.mini-composer i { width: 13px; height: 13px; border-radius: 50%; background: var(--primary); }
+
+.modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; padding: 16px 16px 14px; }
+button.mode { height: auto; display: flex; flex-direction: column; align-items: stretch; gap: 9px; padding: 0; border: none; background: none; }
+button.mode:hover:not(:disabled) { background: none; }
+.mode:hover:not(.on) .mode-thumb { box-shadow: 0 0 0 1px var(--border-strong); }
+.mode.on .mode-thumb { box-shadow: 0 0 0 2px var(--set-card), 0 0 0 4px var(--accent); }
+.mode-label { display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 13px; font-weight: 500; color: var(--muted); }
+.mode.on .mode-label { color: var(--text); }
+.mode-label .radio { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--border-strong); transition: border 0.12s; }
+.mode.on .mode-label .radio { border: 4.5px solid var(--accent); }
+
+.themes { padding: 16px; display: grid; gap: 10px; }
+.theme-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 14px; }
+.theme-caption { margin: 6px 0 0; font-size: 12px; font-weight: 500; color: var(--faint); }
+.theme-cell { position: relative; min-width: 0; }
+button.theme-tile { width: 100%; height: auto; display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 0; border: none; background: none; font-weight: 500; }
+button.theme-tile:hover:not(:disabled) { background: none; }
+.theme-swatch { display: flex; height: 82px; border-radius: 10px; overflow: hidden; box-shadow: 0 0 0 1px var(--border); transition: box-shadow 0.15s; }
+.theme-tile:hover:not(.on) .theme-swatch { box-shadow: 0 0 0 1px var(--border-strong); }
+.theme-tile.on .theme-swatch { box-shadow: 0 0 0 2px var(--set-card), 0 0 0 4px var(--accent); }
+.theme-tile:focus-visible { outline: none; }
+.theme-tile:focus-visible .theme-swatch { box-shadow: 0 0 0 2px var(--set-card), 0 0 0 4px var(--border-strong); }
+.theme-half { flex: 1; display: grid; place-items: center; }
+.theme-half .jelly { transition: transform 0.2s; }
+.theme-tile:hover .theme-half .jelly { transform: translateY(-2px); }
+.theme-name { display: flex; align-items: center; gap: 6px; min-height: 20px; padding: 0 2px; font-size: 13px; text-align: left; }
+.theme-name > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.theme-tick { flex: none; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--accent); color: var(--on-accent); }
+button.icon.theme-act { position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; background: var(--raised); border: 1px solid var(--border); color: var(--muted); opacity: 0; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); transition: opacity 0.12s; }
+.theme-cell:hover .theme-act, button.icon.theme-act:focus-visible { opacity: 1; }
+button.icon.theme-act:hover:not(:disabled) { background: var(--raised); color: var(--text); }
+@media (hover: none) { button.icon.theme-act { opacity: 1; } }
+
+.theme-editor .muted { margin-top: -6px; }
+.theme-ask { display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--set-page); }
+.theme-ask .avatar.head { width: 30px; height: 30px; margin-bottom: 6px; }
+.theme-ask input { flex: 1; min-width: 0; }
+.theme-editor .error { margin: -6px 0 0; font-size: 12.5px; color: var(--err); }
+.theme-or { display: flex; align-items: center; gap: 10px; font-size: 11.5px; color: var(--faint); }
+.theme-or::before, .theme-or::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+.theme-fields { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: 12px 14px; min-inline-size: 0; margin: 0; padding: 0; border: none; }
+.theme-fields:disabled { opacity: 0.55; }
+.theme-fields > :is(label, span) { font-size: 13px; color: var(--muted); }
+.theme-fields .segmented { justify-self: start; }
+.theme-colors { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.theme-color { position: relative; width: 22px; height: 22px; padding: 0; border: none; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.14); cursor: pointer; }
+button.theme-color:hover:not(:disabled) { opacity: 0.85; }
+.theme-color.on { box-shadow: 0 0 0 2px var(--raised), 0 0 0 4px var(--text); }
+.theme-color.any { overflow: hidden; background: conic-gradient(#ff7a7a, #ffd65c, #9be15d, #4fd6ad, #5ab8ff, #b48cff, #ff7eb6, #ff7a7a); }
+.theme-color.any.on { overflow: visible; }
+.theme-color.any input { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: none; opacity: 0; cursor: pointer; }
+.theme-previews { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.theme-previews figure { display: grid; gap: 6px; margin: 0; }
+.theme-previews figcaption { font-size: 11.5px; color: var(--faint); text-align: center; }
+
+.conversation-sample { display: flex; flex-direction: column; gap: 12px; padding: 18px 20px 14px; background: var(--bg); font-size: var(--chat-text, 14px); }
+.sample-reply { display: flex; align-items: flex-start; gap: 11px; }
+.sample-reply .avatar.head { width: 28px; height: 28px; margin-top: 2px; }
+.sample-reply b { font-size: 12px; font-weight: 600; }
+.sample-reply p { margin: 0; line-height: 1.55; font-family: var(--chat-font); }
+.conversation-sample .msg.user { max-width: 72%; margin: 0; }
+.sample-composer { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; border: 1px solid var(--border-strong); border-radius: 14px; background: var(--raised); color: var(--faint); font-size: 13px; }
+.sample-send { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--primary); color: var(--on-primary); }
+.fonts { display: inline-flex; gap: 6px; }
+button.font { width: 62px; height: 52px; flex-direction: column; gap: 2px; padding: 0; border-radius: 9px; color: var(--muted); font-weight: 400; }
+button.font b { font-size: 18px; font-weight: 500; line-height: 1.1; color: var(--text); }
+button.font span { font-size: 10.5px; }
+button.font.on { border-color: transparent; box-shadow: 0 0 0 2px var(--accent); color: var(--text); }
+@media (max-width: 640px) {
+  .modes, .theme-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .theme-fields { grid-template-columns: 1fr; gap: 6px; }
+}
+.set-row.found, .set-section.found > .set-group { animation: found 1.8s ease-out; }
 @keyframes found { from { background: color-mix(in srgb, var(--run) 20%, transparent); } }
 a.set-link { color: inherit; text-decoration: none; }
 a.set-link:hover { background: var(--hover); }
@@ -2237,8 +2343,7 @@ button.power-choice.on { border-color: color-mix(in srgb, var(--ok) 55%, var(--b
 .pair-qr { display: flex; align-items: center; gap: 16px; padding: 4px 0; }
 .qr { width: 148px; height: 148px; flex: none; border-radius: 8px; }
 
-/* ---- the model picker: providers down the side, their models beside them, the reasoning of the bot's model under it */
-:root { --accent: #4c82f7; }
+/* ---- the model picker: providers down the side, their models beside them, the reasoning of the bot's model under it (in --accent, set with the colours at the top) */
 /* The popup sits above the whole composer, lined up with its right edge, where the picker is. */
 .composer { position: relative; }
 .model-picker { display: flex; min-width: 0; max-width: 70%; }

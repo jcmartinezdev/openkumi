@@ -4,7 +4,8 @@ import { type ReactNode, useEffect, useMemo, useRef } from 'react'
 import { Animated, Easing, StyleSheet, Text, View } from 'react-native'
 import { Canvas, ImageSVG, Skia } from '@shopify/react-native-skia'
 import type { Bot, Look } from '@openkumi/shared'
-import { HEAD_SIGN, JELLY_TOP, SIGN, UNDECIDED, VIEWS, mascotSvg, signColors } from '@openkumi/client/mascot'
+import { HEAD_SIGN, JELLY_TOP, SIGN, UNDECIDED, VIEWS, drawJelly, mascotSvg, signColors } from '@openkumi/client/mascot'
+import { usePrefs } from './prefs'
 
 interface MascotProps {
   look: Look | undefined
@@ -24,14 +25,17 @@ export function Mascot({ look, emoji, size, crop = 'full', live = false }: Masco
   const height = view.height * scale
   const svg = useMemo(() => Skia.SVG.MakeFromString(mascotSvg(shape, emoji, { crop, bare: true })), [shape.creature, shape.color, shape.hat, shape.extra, shape.clothes, crop])
   const breath = useRef(new Animated.Value(0)).current
+  // Still, when the person switched mascots moving off (Settings › Appearance).
+  const motion = usePrefs().motion
+  const moving = live && motion
   useEffect(() => {
-    if (!live) return
+    if (!moving) return
     const half = (toValue: number) => Animated.timing(breath, { toValue, duration: 1800, easing: Easing.inOut(Easing.sin), useNativeDriver: true })
     const loop = Animated.loop(Animated.sequence([half(1), half(0)]))
     loop.start()
     return () => loop.stop()
-  }, [live])
-  const squish = live ? [{ scaleX: breath.interpolate({ inputRange: [0, 1], outputRange: [1, 1.03] }) }, { scaleY: breath.interpolate({ inputRange: [0, 1], outputRange: [1, 0.97] }) }] : []
+  }, [moving])
+  const squish = moving ? [{ scaleX: breath.interpolate({ inputRange: [0, 1], outputRange: [1, 1.03] }) }, { scaleY: breath.interpolate({ inputRange: [0, 1], outputRange: [1, 0.97] }) }] : []
   const box = SIGN.size * scale * 1.5
   return (
     <Animated.View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none" style={{ width: size, height, transformOrigin: 'bottom', transform: squish }}>
@@ -47,6 +51,20 @@ export function Mascot({ look, emoji, size, crop = 'full', live = false }: Masco
         </Text>
       )}
     </Animated.View>
+  )
+}
+
+/** A jelly drop in a colour theme's colour, with a face: the theme's swatch. */
+export function Jelly({ color, size }: { color: string; size: number }) {
+  const svg = useMemo(() => {
+    const { viewBox, body } = drawJelly(color)
+    return Skia.SVG.MakeFromString(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}">${body}</svg>`)
+  }, [color])
+  const height = (size * 162) / 148
+  return (
+    <Canvas style={{ width: size, height }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none">
+      {svg && <ImageSVG svg={svg} x={0} y={0} width={size} height={height} />}
+    </Canvas>
   )
 }
 

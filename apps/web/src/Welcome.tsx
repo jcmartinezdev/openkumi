@@ -11,6 +11,7 @@ import { typedName } from '@openkumi/shared/people'
 import { desktop, reason, useDesktop } from './desktop'
 import { Icon } from './Icon'
 import { Mascot } from './Mascot'
+import { usePrefs } from './prefs'
 import { AddEnvironment } from './Settings'
 import { Row, Section } from './settingsUi'
 
@@ -47,8 +48,15 @@ const STAR = 'm12 3.6 2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.2-4.1 
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 const watchMotion = (changed: () => void) => (reduced.addEventListener('change', changed), () => reduced.removeEventListener('change', changed))
-/** Whether the computer is set to reduce motion. The bots then keep still, and only change clothes. */
-const useStill = () => useSyncExternalStore(watchMotion, () => reduced.matches)
+/**
+ * Whether the bots keep still, and only change clothes: when the computer is set to reduce motion
+ * (`system`), or Mascots move is off in Settings › Appearance.
+ */
+function useStill() {
+  const system = useSyncExternalStore(watchMotion, () => reduced.matches)
+  const off = !usePrefs().motion
+  return { still: system || off, system }
+}
 
 /** Off the ground fast, slowing towards the top. */
 const rise = (t: number) => 1 - (1 - t) * (1 - t)
@@ -253,7 +261,7 @@ function useChange() {
 }
 
 export function Welcome() {
-  const still = useStill()
+  const { still, system } = useStill()
   const [pairing, setPairing] = useState(false)
   /** Asked what they are called, before OpenKumi starts here for the first time. */
   const [naming, setNaming] = useState(false)
@@ -287,7 +295,7 @@ export function Welcome() {
               </div>
             </div>
             {/* Otherwise nothing would say why they stand so still. */}
-            <p className="welcome-hint">{still ? t('This computer is set to reduce motion, so they keep still. Click one for a new outfit.') : t('Click one for a new outfit')}</p>
+            <p className="welcome-hint">{system ? t('This computer is set to reduce motion, so they keep still. Click one for a new outfit.') : t('Click one for a new outfit')}</p>
             <div className="welcome-words">
               <p className="welcome-eyebrow">{richText('Welcome to OpenKumi <badge>Alpha</badge>', { badge: (s) => <span className="alpha-badge">{s}</span> })}</p>
               <h1>{richText('Your own crew<br/>of AI bots', { br: () => <br /> })}</h1>

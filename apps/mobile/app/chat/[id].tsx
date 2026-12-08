@@ -42,11 +42,11 @@ import { BotReaction, ReplyFoot, Reacting } from '../../src/Reactions'
 import { Answered, Approvals } from '../../src/Approvals'
 import { UploadCard } from '../../src/Videos'
 import { FollowCard } from '../../src/Follows'
-import { useTextScale } from '../../src/prefs'
+import { useMessageFont, useTextScale } from '../../src/prefs'
 import { richText, t } from '@openkumi/client/i18n'
 import { ScreenTitle } from '../../src/ScreenTitle'
 import { PILL_ROOM, SyncNote } from '../../src/SyncNote'
-import { type Theme, useTheme } from '../../src/theme'
+import { BotColors, type Theme, useTheme } from '../../src/theme'
 import { Bobbing, BotHead, FaceHead, Mascot } from '../../src/Mascot'
 import { InTray, SubagentLine, SubagentTray } from '../../src/Subagents'
 
@@ -579,6 +579,7 @@ const ShowText = createContext<(name: string, text: string) => void>(() => {})
 function Said({ row, theme, scale }: { row: Row & { kind: 'user' }; theme: Theme; scale: number }) {
   const show = useContext(ShowText)
   const name = useContext(BotName)
+  const font = useMessageFont()
   return (
     <View style={styles.said}>
       {!!row.attachments?.length && (
@@ -597,7 +598,7 @@ function Said({ row, theme, scale }: { row: Row & { kind: 'user' }; theme: Theme
       )}
       {!!row.text && (
         <View style={[styles.user, { backgroundColor: theme.bubble }, !!row.reaction && styles.reacted]}>
-          <SelectableText style={{ color: theme.text, fontSize: 16 * scale, lineHeight: 22 * scale }}>{row.text}</SelectableText>
+          <SelectableText style={{ color: theme.text, fontSize: 16 * scale, lineHeight: 22 * scale, fontFamily: font }}>{row.text}</SelectableText>
           {/* What the bot put on it sits on its corner. */}
           {!!row.reaction && <BotReaction emoji={row.reaction} name={name} theme={theme} />}
         </View>
@@ -927,7 +928,21 @@ const Line = memo(function Line({ row, theme, scale }: { row: Row; theme: Theme;
   return <Text style={[styles.notice, { color: row.error ? theme.err : theme.faint }]}>{row.text}</Text>
 })
 
+/** A conversation, in its bot's own colour when the person has bots in their own colour. */
 export default function Chat() {
+  const { id } = useLocalSearchParams<{ id: string }>()
+  const named = id.startsWith('bot:') ? id.slice(4) : ''
+  const movedTo = useBotId(named)
+  const botId = useStore((s) => (named ? movedTo : s.threads.find((t) => t.id === id)?.botId))
+  const bot = useStore((s) => s.bots.find((b) => b.id === botId))
+  return (
+    <BotColors bot={bot}>
+      <Conversation />
+    </BotColors>
+  )
+}
+
+function Conversation() {
   const theme = useTheme()
   const router = useRouter()
   const insets = useSafeAreaInsets()

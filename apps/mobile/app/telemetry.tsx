@@ -34,7 +34,7 @@ export default function TelemetrySheet() {
       {!!error && <Text accessibilityRole="alert" style={[styles.small, { color: theme.err }]}>{error}</Text>}
       <View style={[styles.choice, { backgroundColor: theme.groupCard }]}>
         <Text style={[styles.choiceLabel, { color: theme.text }]}>{TELEMETRY_CHOICE}</Text>
-        <Switch accessibilityLabel={TELEMETRY_CHOICE} value={yes} onValueChange={setYes} trackColor={{ true: theme.ok }} />
+        <Switch accessibilityLabel={TELEMETRY_CHOICE} value={yes} onValueChange={setYes} trackColor={{ true: theme.switch }} />
       </View>
       <Pressable accessibilityRole="button" style={[styles.button, { backgroundColor: theme.primary }]} onPress={() => void save()}>
         <Text style={[styles.buttonText, { color: theme.onPrimary }]}>{t('Continue')}</Text>

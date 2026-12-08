@@ -13,7 +13,7 @@ import { fenceMath, workspaceLink } from '@openkumi/client/markdown'
 import { DIAGRAM_THEME } from '@openkumi/client/page'
 import { t } from '@openkumi/client/i18n'
 import { WebBlock } from './PageView'
-import { useTextScale } from './prefs'
+import { useMessageFont, useTextScale } from './prefs'
 import { SelectableText } from './SelectableText'
 import { type Theme, useAppearance, useTheme } from './theme'
 
@@ -130,8 +130,8 @@ function Diagram({ code, theme, appearance }: { code: string; theme: Theme; appe
 }
 
 /** How replies look, from the app's colours and the message text size chosen in Settings › Appearance (`scale`). */
-function look(theme: Theme, scale: number): MarkdownStyle {
-  const body = { color: theme.text, fontSize: 16 * scale, lineHeight: 23 * scale, marginTop: 0, marginBottom: 10 }
+function look(theme: Theme, scale: number, fontFamily: string | undefined): MarkdownStyle {
+  const body = { color: theme.text, fontSize: 16 * scale, lineHeight: 23 * scale, marginTop: 0, marginBottom: 10, ...(fontFamily ? { fontFamily } : {}) }
   const heading = (size: number, marginTop: number, marginBottom: number) => ({ ...body, fontSize: size * scale, lineHeight: Math.round(size * 1.35 * scale), fontWeight: '600', marginTop, marginBottom })
   return {
     paragraph: body,
@@ -219,7 +219,8 @@ export const Markdown = memo(function Markdown({ text, live = false }: { text: s
   const theme = useTheme()
   const appearance = useAppearance()
   const scale = useTextScale()
-  const style = useMemo(() => look(theme, scale), [theme, scale])
+  const font = useMessageFont()
+  const style = useMemo(() => look(theme, scale, font), [theme, scale, font])
   // The language is chosen before the app draws anything; changing it starts the app again.
   const { menu, spoken } = useMemo(words, [])
   // Code is drawn here, to be selected a line or a word at a time (the text view's own can only be

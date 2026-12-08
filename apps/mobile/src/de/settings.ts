@@ -351,4 +351,13 @@ export const de: Translations = {
   'Small': 'Klein',
   'Default': 'Standard',
   'Large': 'Groß',
+  // Settings › Appearance: light or dark, themes, how messages look
+  'Light or dark': 'Hell oder dunkel',
+  'Make your own themes in OpenKumi on your computer: they show up here too.': 'Erstelle eigene Designs in OpenKumi auf deinem Computer: Sie erscheinen auch hier.',
+  'Bots in their own colour': 'Bots in ihrer eigenen Farbe',
+  'A bot’s conversation takes its mascot’s colour.': 'Die Unterhaltung eines Bots übernimmt die Farbe seines Maskottchens.',
+  'Mascots move': 'Maskottchen bewegen sich',
+  'Bots squish and blink now and then.': 'Bots wackeln und blinzeln ab und zu.',
+  'Serif': 'Serifen',
+  'Mono': 'Monospace',
 }

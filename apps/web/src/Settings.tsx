@@ -26,6 +26,7 @@ import { Avatar, Switcher, useShowing } from './Switcher'
 import { PrivacyPage } from './Telemetry'
 import { UpdatesSection } from './Updates'
 import { BotHead } from './Mascot'
+import { ConversationSample, FontPicker, ModePicker, ThemeEditor, ThemePicker, newDraft, radioKeys, tabStop } from './Themes'
 import { SidebarFoot } from './Sidebar'
 
 /**
@@ -44,7 +45,7 @@ const theirs = (page: PageId) => NAV[0].pages.includes(page)
 const RESTORE: Partial<Record<PageId, { settings?: (keyof Settings)[]; prefs?: (keyof Prefs)[] }>> = {
   // The order chosen for the bots goes back; the owner's own order is kept for when it is chosen again.
   general: { settings: ['botSort', 'defaultProvider', 'defaultWebSearch', 'defaultShowBrowser'], prefs: ['confirmDelete', 'notifications'] },
-  appearance: { prefs: ['theme', 'textSize', 'wide'] },
+  appearance: { prefs: ['theme', 'palette', 'ownPalette', 'botColors', 'font', 'textSize', 'wide', 'motion'] },
   chat: { prefs: ['enterSends', 'suggestions', 'expandSteps'] },
   browser: { settings: ['browserChannel'], prefs: ['autoOpenBrowser'] },
   advanced: { settings: ['maxSteps', 'maxSubagents', 'maxDepth', 'instructionsLimit', 'historyLimit', 'debugEngines'] },
@@ -282,14 +283,48 @@ async function switchLanguage(choice: Language | null, serverKeeps: boolean) {
 function Appearance() {
   // Only a server that is there, and keeps the language, is told it.
   const serverKeeps = useStore((s) => s.connected && s.settings.language !== undefined)
-  const theme = usePref('theme')
   const textSize = usePref('textSize')
   const wide = usePref('wide')
+  const botColors = usePref('botColors')
+  const motion = usePref('motion')
+  const font = usePref('font')
   const chosen = chosenLanguage()
   const system = LANGUAGES.find((l) => l.id === systemLanguage())!.name
+  const [editing, setEditing] = useState<Parameters<typeof ThemeEditor>[0]['start'] | null>(null)
   return (
     <Page>
       <DeviceNote />
+      <Section id="mode" title={t('Light or dark')} note={t('Follow the system setting, or always use one.')}>
+        <ModePicker />
+      </Section>
+      <Section id="theme" title={t('Theme')} action={<button onClick={() => setEditing(newDraft())}><Icon name="plus" size={14} /> {t('New theme')}</button>}>
+        <ThemePicker edit={setEditing} />
+        <Row
+          id="bot-colors"
+          title={t('Bots in their own colour')}
+          description={t('A bot’s conversation takes its mascot’s colour for buttons and your messages. The theme still sets the rest.')}
+          reset={botColors.reset}
+          control={<Switch label={t('Bots in their own colour')} checked={botColors.value} onChange={botColors.set} />}
+        />
+      </Section>
+      <Section id="conversation" title={t('Conversation')}>
+        <ConversationSample />
+        <Row id="font" title={t('Font')} description={t('For messages. Menus and settings keep the app’s font.')} reset={font.reset} control={<FontPicker />} />
+        <Row
+          id="text-size"
+          title={t('Message text size')}
+          reset={textSize.reset}
+          control={
+            <div className="segmented" role="radiogroup" aria-label={t('Message text size')} onKeyDown={radioKeys}>
+              {([['small', t('Small')], ['default', t('Default')], ['large', t('Large')]] as const).map(([value, label]) => (
+                <button key={value} role="radio" aria-checked={textSize.value === value} tabIndex={tabStop(textSize.value === value, false)} className={textSize.value === value ? 'active' : ''} onClick={() => textSize.set(value)}>{label}</button>
+              ))}
+            </div>
+          }
+        />
+        <Row id="wide" title={t('Wide conversation')} description={t('Let messages use more of a wide window.')} reset={wide.reset} control={<Switch label={t('Wide conversation')} checked={wide.value} onChange={wide.set} />} />
+        <Row id="motion" title={t('Mascots move')} description={t('Bots blink now and then, and bob while they work.')} reset={motion.reset} control={<Switch label={t('Mascots move')} checked={motion.value} onChange={motion.set} />} />
+      </Section>
       <Section title={t('Language')}>
         <Row
           id="language"
@@ -299,13 +334,7 @@ function Appearance() {
           control={<Pick label={t('Language')} value={chosen ?? 'system'} options={[['system', t('System ({language})', { language: system })], ...LANGUAGES.map((l) => [l.id, l.name] as const)]} onChange={(v) => void switchLanguage(v === 'system' ? null : v, serverKeeps)} />}
         />
       </Section>
-      <Section title={t('Theme')}>
-        <Row id="theme" title={t('Theme')} description={t('Follow the system setting, or always use one.')} reset={theme.reset} control={<Pick label={t('Theme')} value={theme.value} options={[['system', t('System')], ['light', t('Light')], ['dark', t('Dark')]]} onChange={theme.set} />} />
-      </Section>
-      <Section title={t('Conversation')}>
-        <Row id="text-size" title={t('Message text size')} reset={textSize.reset} control={<Pick label={t('Message text size')} value={textSize.value} options={[['small', t('Small')], ['default', t('Default')], ['large', t('Large')]]} onChange={textSize.set} />} />
-        <Row id="wide" title={t('Wide conversation')} description={t('Let messages use more of a wide window.')} reset={wide.reset} control={<Switch label={t('Wide conversation')} checked={wide.value} onChange={wide.set} />} />
-      </Section>
+      {editing && <ThemeEditor start={editing} close={() => setEditing(null)} />}
     </Page>
   )
 }

@@ -12,6 +12,10 @@ import { shelf } from './shelf'
 import { passSignIn } from './signIn'
 import { checkConnection, follow, onLearn, recheck } from './store'
 import './styles.css'
+// The rounded font messages can be written in (Settings › Appearance); its files load only when it is picked.
+import '@fontsource-variable/nunito'
+// Puts the colour theme picked in Settings › Appearance on the window, before it is drawn.
+import './paint'
 
 const root = document.getElementById('root')!
 if (!inDesktopApp) {

@@ -7,7 +7,7 @@ import { answerApproval, answered, draftedLine, openApprovals, usePowerIcon } fr
 import { Glyph, SuperpowerIcon } from './icons'
 import { Sheet } from './PageView'
 import { useTextScale } from './prefs'
-import { THEMES, type Theme, useTheme } from './theme'
+import { type Theme, useAppearance, useTheme } from './theme'
 import { type VideoEdit, VideoEditor, VideoLine, VideoView, changedFrom, editOf, withEdit } from './Videos'
 import { richText, t } from '@openkumi/client/i18n'
 
@@ -18,9 +18,9 @@ function PowerMark({ power, name, size = 20 }: { power?: string; name: string; s
 }
 
 /** Someone's round mark: their initials, in a colour of their own that reads on a light or a dark card. */
-function Avatar({ who, size = 32, theme }: { who: string; size?: number; theme: Theme }) {
+function Avatar({ who, size = 32 }: { who: string; size?: number; theme: Theme }) {
   const hue = hueOf(who)
-  const dark = theme === THEMES.dark
+  const dark = useAppearance() === 'dark'
   return (
     <View style={{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: `hsla(${hue}, 70%, 55%, ${dark ? 0.28 : 0.2})` }}>
       <Text style={{ color: dark ? `hsl(${hue}, 70%, 82%)` : `hsl(${hue}, 45%, 32%)`, fontSize: size * 0.38, fontWeight: '600' }}>{initials(who)}</Text>
