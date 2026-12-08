@@ -1,0 +1,52 @@
+// The call's screen in a car (Car.swift puts it up): the bot, and in a few words how the call stands.
+// What is said is not shown: it is heard. Only CarPlay and UIKit, so it can be tried on its own.
+//
+// CarPlay draws this screen itself, from what it is handed. Two things in how it does are not
+// written down anywhere, and were seen by putting CarPlay's own drawing of it on a simulator's screen:
+// the bot's picture gets a height from the car's screen, not from the picture (see drawPicture's
+// `tight`), and a button's picture fills the whole button, cut to a capsule (see buttonPicture).
+import CarPlay
+import UIKit
+
+/// A call's screen in the state `now` ("calling", "listening", "working" or "muted"), able to go to
+/// any of the others. `act` hears a button's action: "hangUp", "mute" or "unmute".
+@MainActor
+func callScreen(name: String, state now: String, image: UIImage?, act: @escaping (String) -> Void) -> CPVoiceControlTemplate {
+  func state(_ id: String, _ titles: [String], buttons: [CPButton]) -> CPVoiceControlState {
+    let state = CPVoiceControlState(identifier: id, titleVariants: titles, image: image, repeats: false)
+    if #available(iOS 26.4, *) { state.actionButtons = buttons }
+    return state
+  }
+  /// A button with its own picture, or else the symbol, which CarPlay draws in its own colour on its glass.
+  func button(_ picture: UIImage?, _ symbol: String, _ title: String, _ action: String) -> CPButton {
+    let button = CPButton(image: picture ?? UIImage(systemName: symbol) ?? UIImage()) { _ in act(action) }
+    button.title = title
+    return button
+  }
+  // In the language the app is in (src/language.ts keeps it in the app's defaults): Spanish, or else English.
+  let spanish = UserDefaults.standard.string(forKey: "OpenKumiLanguageInUse") == "es"
+  func said(_ english: String, _ inSpanish: String) -> String { spanish ? inSpanish : english }
+  // As on an iPhone's call: hanging up is red, and the microphone button is glass until it is muted, then white.
+  // The handset a little larger than CarPlay draws a symbol, as CarPlay draws its own: it is a wide one.
+  let red = buttonPicture("phone.down.fill", color: .white, on: CallColors.end, height: 0.44)
+  let white = buttonPicture("mic.slash.fill", color: CallColors.onWhite, on: .white)
+  let end = { button(red, "phone.down.fill", said("End", "Colgar"), "hangUp") }
+  let mute = { button(nil, "mic.slash.fill", said("Mute", "Silenciar"), "mute") }
+  let unmute = { button(white, "mic.fill", said("Unmute", "Activar micrófono"), "unmute") }
+  let states = [
+    state("calling", [said("Calling \(name)…", "Llamando a \(name)…"), said("Calling…", "Llamando…")], buttons: [end()]),
+    state("listening", [said("\(name) is listening", "\(name) te escucha"), said("Listening", "Escuchando")], buttons: [mute(), end()]),
+    state("working", [said("\(name) is working on it…", "\(name) está en ello…"), said("Working on it…", "En ello…")], buttons: [mute(), end()]),
+    state("muted", [said("\(name) cannot hear you", "\(name) no te oye"), said("Muted", "Silenciado")], buttons: [unmute(), end()]),
+  ]
+  // The screen starts on the first of its states, so the one the call is in goes first.
+  return CPVoiceControlTemplate(voiceControlStates: states.filter { $0.identifier == now } + states.filter { $0.identifier != now })
+}
+
+/// The colours of an iPhone's call buttons.
+enum CallColors {
+  /// The red of hanging up (iOS's own red, as it is on a dark screen).
+  static let end = UIColor(red: 1, green: 0.27, blue: 0.23, alpha: 1)
+  /// A symbol on a white button.
+  static let onWhite = UIColor(white: 0.12, alpha: 1)
+}
