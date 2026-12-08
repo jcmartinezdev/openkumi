@@ -4136,6 +4136,9 @@ test('stats: you and your bots on the team view, live and replayed, with fun fac
   await showsBot(win, 'Kumi')
   const shot = (name) => process.env.OPENKUMI_TEST_SHOTS && win.screenshot({ path: path.join(process.env.OPENKUMI_TEST_SHOTS, `${name}.png`), fullPage: true })
   const api = (method, url, body) => ask(LOCAL_PORT, 'local-home', method, url, body)
+  // An earlier test switched messages between bots off: on for this one, and back as it was after.
+  const before = (await api('GET', '/api/state')).settings.botMessages
+  await api('PATCH', '/api/settings', { botMessages: true })
   const look = { creature: 'bunny', color: 'sky', hat: 'none', extra: 'none', clothes: 'navy' }
   const scout = await api('POST', '/api/bots', { name: 'Team Scout', provider: 'mock', look })
   const keeper = await api('POST', '/api/bots', { name: 'Team Keeper', provider: 'mock', look })
@@ -4190,6 +4193,7 @@ test('stats: you and your bots on the team view, live and replayed, with fun fac
   await win.locator('.usage').waitFor()
   assert.equal(await win.getByRole('button', { name: 'Usage', exact: true }).getAttribute('aria-pressed'), 'true')
 
+  await api('PATCH', '/api/settings', { botMessages: before })
   await app.close()
   await until(async () => !(await up(LOCAL_PORT)), 15_000)
 })
