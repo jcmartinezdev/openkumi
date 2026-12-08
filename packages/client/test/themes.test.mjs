@@ -46,17 +46,15 @@ test('text reads on the theme, and on its buttons, whichever theme and colour', 
   }
 })
 
-test('OpenKumi’s own colours are the desktop app’s stylesheet’s, light and dark', () => {
+test('OpenKumi’s own colours are the desktop app’s stylesheet’s, light and dark, set nowhere else', () => {
   const css = fs.readFileSync(path.resolve(import.meta.dirname, '../../../apps/web/src/styles.css'), 'utf8')
-  const block = (start) => {
-    const from = css.indexOf(start)
-    return css.slice(from, css.indexOf('}', from))
-  }
-  const value = (text, name) => text.match(new RegExp(`${name}:\\s*([^;]+);`))?.[1].trim()
-  const sheets = { dark: block(':root {'), light: block(":root[data-theme='light'] {") }
-  for (const mode of MODES) {
-    const own = themeColors(PALETTES[0], mode)
-    for (const key of KEYS) assert.equal(value(sheets[mode], cssName(key)), own[key], `${mode} ${cssName(key)}`)
+  // Each is set three times, in this order: dark on :root, then light when the system asks for it, then light when Settings does.
+  // One set again further down would win over all of them, and a theme's colours would not be the ones worn.
+  for (const key of KEYS) {
+    const name = cssName(key)
+    const found = [...css.matchAll(new RegExp(`(?<![\\w-])${name}:\\s*([^;]+);`, 'g'))].map((m) => m[1].trim())
+    const { light, dark } = { light: themeColors(PALETTES[0], 'light')[key], dark: themeColors(PALETTES[0], 'dark')[key] }
+    assert.deepEqual(found, [dark, light, light], name)
   }
 })
 

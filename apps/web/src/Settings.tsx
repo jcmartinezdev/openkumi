@@ -26,7 +26,7 @@ import { Avatar, Switcher, useShowing } from './Switcher'
 import { PrivacyPage } from './Telemetry'
 import { UpdatesSection } from './Updates'
 import { BotHead } from './Mascot'
-import { ConversationSample, FontPicker, ModePicker, ThemeEditor, ThemePicker, newDraft } from './Themes'
+import { ConversationSample, FontPicker, ModePicker, ThemeEditor, ThemePicker, newDraft, radioKeys, tabStop } from './Themes'
 import { SidebarFoot } from './Sidebar'
 
 /**
@@ -315,9 +315,9 @@ function Appearance() {
           title={t('Message text size')}
           reset={textSize.reset}
           control={
-            <div className="segmented" role="radiogroup" aria-label={t('Message text size')}>
+            <div className="segmented" role="radiogroup" aria-label={t('Message text size')} onKeyDown={radioKeys}>
               {([['small', t('Small')], ['default', t('Default')], ['large', t('Large')]] as const).map(([value, label]) => (
-                <button key={value} role="radio" aria-checked={textSize.value === value} className={textSize.value === value ? 'active' : ''} onClick={() => textSize.set(value)}>{label}</button>
+                <button key={value} role="radio" aria-checked={textSize.value === value} tabIndex={tabStop(textSize.value === value, false)} className={textSize.value === value ? 'active' : ''} onClick={() => textSize.set(value)}>{label}</button>
               ))}
             </div>
           }

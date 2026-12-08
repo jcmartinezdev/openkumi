@@ -4,6 +4,7 @@
 import type { CustomTheme } from '@openkumi/shared'
 import { mainBot } from './bots.ts'
 import { askOnce, getProvider, providerInfos } from './providers/index.ts'
+import { MOST_THEMES, cleanTheme, settings, updateSettings } from './settings.ts'
 
 export const PICK_THEME =
   'You pick a colour theme for a chat app from a few words its owner wrote about how they want it to feel. ' +
@@ -49,4 +50,23 @@ export async function pickTheme(input: Record<string, unknown>): Promise<ThemeCh
   const choice = readThemeChoice(answer)
   if (!choice) throw new Error('The model did not come up with a theme. Try again, or pick a colour yourself.')
   return choice
+}
+
+/**
+ * Keeps one of the person's themes, new or changed, among the others as the server has them: so two
+ * devices that each add one at the same moment keep both, which sending the whole list would not.
+ */
+export function putTheme(id: string, body: unknown): CustomTheme {
+  const theme = cleanTheme({ ...(body && typeof body === 'object' ? body : {}), id })
+  if (!theme) throw new Error('A theme needs a name and a colour as #rrggbb.')
+  const kept = settings().themes
+  if (!kept.some((other) => other.id === id) && kept.length >= MOST_THEMES) throw new Error(`You have ${MOST_THEMES} themes of your own already. Delete one to make another.`)
+  updateSettings({ themes: kept.some((other) => other.id === id) ? kept.map((other) => (other.id === id ? theme : other)) : [...kept, theme] })
+  return theme
+}
+
+/** Deletes one of the person's themes; one that is not there is already gone. */
+export function deleteTheme(id: string) {
+  const kept = settings().themes
+  if (kept.some((theme) => theme.id === id)) updateSettings({ themes: kept.filter((theme) => theme.id !== id) })
 }

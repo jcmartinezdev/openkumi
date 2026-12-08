@@ -1517,9 +1517,9 @@ button.theme-tile:hover:not(:disabled) { background: none; }
 .theme-name > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .theme-tick { flex: none; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--accent); color: var(--on-accent); }
 button.icon.theme-act { position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; background: var(--raised); border: 1px solid var(--border); color: var(--muted); opacity: 0; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); transition: opacity 0.12s; }
-.theme-cell:hover .theme-act, .theme-act:focus-visible { opacity: 1; }
+.theme-cell:hover .theme-act, button.icon.theme-act:focus-visible { opacity: 1; }
 button.icon.theme-act:hover:not(:disabled) { background: var(--raised); color: var(--text); }
-@media (hover: none) { .theme-act { opacity: 1; } }
+@media (hover: none) { button.icon.theme-act { opacity: 1; } }
 
 .theme-editor .muted { margin-top: -6px; }
 .theme-ask { display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--set-page); }
@@ -1528,7 +1528,8 @@ button.icon.theme-act:hover:not(:disabled) { background: var(--raised); color: v
 .theme-editor .error { margin: -6px 0 0; font-size: 12.5px; color: var(--err); }
 .theme-or { display: flex; align-items: center; gap: 10px; font-size: 11.5px; color: var(--faint); }
 .theme-or::before, .theme-or::after { content: ''; flex: 1; height: 1px; background: var(--border); }
-.theme-fields { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: 12px 14px; }
+.theme-fields { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: 12px 14px; min-inline-size: 0; margin: 0; padding: 0; border: none; }
+.theme-fields:disabled { opacity: 0.55; }
 .theme-fields > :is(label, span) { font-size: 13px; color: var(--muted); }
 .theme-fields .segmented { justify-self: start; }
 .theme-colors { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
@@ -1559,7 +1560,7 @@ button.font.on { border-color: transparent; box-shadow: 0 0 0 2px var(--accent);
   .modes, .theme-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .theme-fields { grid-template-columns: 1fr; gap: 6px; }
 }
-.set-row.found { animation: found 1.8s ease-out; }
+.set-row.found, .set-section.found > .set-group { animation: found 1.8s ease-out; }
 @keyframes found { from { background: color-mix(in srgb, var(--run) 20%, transparent); } }
 a.set-link { color: inherit; text-decoration: none; }
 a.set-link:hover { background: var(--hover); }
@@ -2342,8 +2343,7 @@ button.power-choice.on { border-color: color-mix(in srgb, var(--ok) 55%, var(--b
 .pair-qr { display: flex; align-items: center; gap: 16px; padding: 4px 0; }
 .qr { width: 148px; height: 148px; flex: none; border-radius: 8px; }
 
-/* ---- the model picker: providers down the side, their models beside them, the reasoning of the bot's model under it */
-:root { --accent: #4c82f7; }
+/* ---- the model picker: providers down the side, their models beside them, the reasoning of the bot's model under it (in --accent, set with the colours at the top) */
 /* The popup sits above the whole composer, lined up with its right edge, where the picker is. */
 .composer { position: relative; }
 .model-picker { display: flex; min-width: 0; max-width: 70%; }
