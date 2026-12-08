@@ -131,7 +131,7 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
     if let ringing { return (ringing.id, "calling") }
     return nil
   }
-  /// The side of the picture on the call's screen, in points.
+  /// The side of the picture on the call's screen, in points: the most CarPlay takes there.
   private static let callSide: CGFloat = 150
 
   /// What shows over the list.
@@ -314,8 +314,10 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
         item.handler = { [weak self] _, done in
           // The row needs no spinner: the call's screen comes up over the list.
           done()
-          // A list kept before a tap rang has no whole bots: the head it is, small, that once.
-          self?.pick(row.id, name: row.title, image: (row.whole ?? row.image).flatMap { UIImage(data: $0, scale: 3) })
+          // A list kept before a tap rang has no whole bots: the head it is, small, that once. The whole
+          // bot is kept square, as the app drew it: the room around it is left out here, as for any call.
+          let whole = row.whole.flatMap { UIImage(data: $0, scale: 3) }.flatMap { drawPicture($0, spot: nil, emoji: "", side: Car.callSide, tight: true) }
+          self?.pick(row.id, name: row.title, image: whole ?? row.image.flatMap { UIImage(data: $0, scale: 3) })
         }
         return item
       }
@@ -339,7 +341,7 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
         done()
         guard let self else { return }
         // Its head, until the app has handed over the whole bot.
-        self.pick(row.id, name: row.title, image: self.picture(self.pictures[row.whole] == nil ? row.picture : row.whole, emoji: row.emoji, side: Car.callSide))
+        self.pick(row.id, name: row.title, image: self.callPicture(self.pictures[row.whole] == nil ? row.picture : row.whole, emoji: row.emoji))
       }
       return item
     }
@@ -376,13 +378,18 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
   }
 
   /// A picture the app handed over with the emoji on its sign, or the emoji drawn as one, at the size the car wants.
-  private func picture(_ name: String, emoji: String, side: CGFloat) -> UIImage? {
+  private func picture(_ name: String, emoji: String, side: CGFloat, tight: Bool = false) -> UIImage? {
     let handed = pictures[name]
-    let key = "\(name)\u{1}\(emoji)\u{1}\(Int(side))"
+    let key = "\(name)\u{1}\(emoji)\u{1}\(Int(side))\(tight ? "\u{1}tight" : "")"
     if handed != nil, let drawn = sized[key] { return drawn }
-    let drawn = drawPicture(handed?.image, spot: handed?.spot, emoji: emoji, side: side)
+    let drawn = drawPicture(handed?.image, spot: handed?.spot, emoji: emoji, side: side, tight: tight)
     if handed != nil { sized[key] = drawn }
     return drawn
+  }
+
+  /// The same for the call's screen: the bot alone, without the room around it (see drawPicture).
+  private func callPicture(_ name: String, emoji: String) -> UIImage? {
+    picture(name, emoji: emoji, side: Car.callSide, tight: true)
   }
 
   // ---- the call and the alert, over the list
@@ -469,7 +476,7 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
     case .call:
       let template: CPVoiceControlTemplate
       if let call = wanted.call {
-        template = voiceTemplate(call.id, name: call.name, state: call.state, image: picture(call.picture, emoji: call.emoji, side: Car.callSide))
+        template = voiceTemplate(call.id, name: call.name, state: call.state, image: callPicture(call.picture, emoji: call.emoji))
       } else if let ringing {
         template = voiceTemplate(ringing.id, name: ringing.name, state: "calling", image: ringing.image)
       } else {
@@ -480,33 +487,11 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
     }
   }
 
-  /// The call's screen: the bot, and in a few words how the call stands. What is said is not shown: it is heard.
+  /// The call's screen (CarCallScreen.swift), its buttons told to the app, or to `end` for hanging up.
   private func voiceTemplate(_ id: String, name: String, state now: String, image: UIImage?) -> CPVoiceControlTemplate {
-    func state(_ id: String, _ titles: [String], buttons: [CPButton]) -> CPVoiceControlState {
-      let state = CPVoiceControlState(identifier: id, titleVariants: titles, image: image, repeats: false)
-      if #available(iOS 26.4, *) { state.actionButtons = buttons }
-      return state
+    callScreen(name: name, state: now, image: image) { [weak self] action in
+      if action == "hangUp" { self?.end(id) } else { self?.tell?("onAction", ["id": action, "of": id]) }
     }
-    func button(_ symbol: String, _ title: String, _ action: String) -> CPButton {
-      let button = CPButton(image: UIImage(systemName: symbol) ?? UIImage()) { [weak self] _ in
-        if action == "hangUp" { self?.end(id) } else { self?.tell?("onAction", ["id": action, "of": id]) }
-      }
-      button.title = title
-      return button
-    }
-    // In the language the app is in (src/language.ts keeps it in the app's defaults): Spanish, or else English.
-    let spanish = UserDefaults.standard.string(forKey: "OpenKumiLanguageInUse") == "es"
-    func said(_ english: String, _ inSpanish: String) -> String { spanish ? inSpanish : english }
-    let end = { button("phone.down.fill", said("End", "Colgar"), "hangUp") }
-    let mute = { button("mic.slash.fill", said("Mute", "Silenciar"), "mute") }
-    let states = [
-      state("calling", [said("Calling \(name)…", "Llamando a \(name)…"), said("Calling…", "Llamando…")], buttons: [end()]),
-      state("listening", [said("\(name) is listening", "\(name) te escucha"), said("Listening", "Escuchando")], buttons: [mute(), end()]),
-      state("working", [said("\(name) is working on it…", "\(name) está en ello…"), said("Working on it…", "En ello…")], buttons: [mute(), end()]),
-      state("muted", [said("\(name) cannot hear you", "\(name) no te oye"), said("Muted", "Silenciado")], buttons: [button("mic.fill", said("Unmute", "Activar micrófono"), "unmute"), end()]),
-    ]
-    // The screen starts on the first of its states, so the one the call is in goes first.
-    return CPVoiceControlTemplate(voiceControlStates: states.filter { $0.identifier == now } + states.filter { $0.identifier != now })
   }
 
   // ---- CPInterfaceControllerDelegate
