@@ -222,8 +222,8 @@ function line(item: Item): string | null {
   return null
 }
 
-/** A tool of an app whose name says it only looks something up (find-tasks, search_mail, t3_thread_read): it hands nothing over. */
-const READS = /(^|[-_])(get|list|find|search|read|query|fetch|inspect|look|check|count|describe|view|preview|download|wait|status)([-_]|$)/i
+/** A tool of an app whose name begins by saying it only looks something up (find-tasks, search_mail, get_draft): it hands nothing over. A name that only has such a word further on (add-item-to-list) may well write. */
+const READS = /^(get|list|find|search|read|query|fetch|inspect|look|check|count|describe|view|preview|download)([-_]|$)/i
 
 /**
  * Something the bot did that may have handed a matter over, as a look reads it: a to-do or an event
@@ -388,7 +388,7 @@ function lookAtFrom(written: unknown, now: number): number | null {
  * what a title or id names in the list as it then stands (`find`), and what is about the same
  * messages (`about`): either may be something the owner had it stop following.
  */
-function keep(bot: Bot, said: unknown, shown: Shown, dueNow: Set<string>, now: number): { find: (name: unknown) => db.ThingRow | undefined; about: (ids: number[]) => db.ThingRow | undefined; stopped: (ids: number[]) => boolean } {
+function keep(bot: Bot, said: unknown, shown: Shown, dueNow: Set<string>, now: number): { find: (name: unknown) => db.ThingRow | undefined; about: (ids: number[]) => db.ThingRow | undefined; stopped: (ids: number[]) => boolean; cleared: string[] } {
   const open = new Map(db.thingsOf(bot.id).map((row) => [row.id, row]))
   const removed = db.thingsOf(bot.id, 'removed')
   // Whether messages are all ones that something the owner had it stop following came from: what goes back to
@@ -439,11 +439,15 @@ function keep(bot: Bot, said: unknown, shown: Shown, dueNow: Set<string>, now: n
     touched.add(made.id)
   }
   // What this look was taken for and the model gave no new time is not looked at again by itself.
+  const cleared: string[] = []
   for (const id of dueNow) {
     const row = open.get(id)
     if (!row) continue
     const t = keptOf(row)
-    if (t.lookAt !== null && t.lookAt <= now) open.set(id, db.saveThing({ ...row, data: { ...t, lookAt: null }, updatedAt: touched.has(id) ? now : row.updatedAt }))
+    if (t.lookAt !== null && t.lookAt <= now) {
+      open.set(id, db.saveThing({ ...row, data: { ...t, lookAt: null }, updatedAt: touched.has(id) ? now : row.updatedAt }))
+      cleared.push(id)
+    }
   }
   // Too many: the oldest that no look is set for give way, then the oldest of all.
   const crowd = [...open.values()].sort((a, b) => Number(keptOf(a).lookAt !== null) - Number(keptOf(b).lookAt !== null) || a.updatedAt - b.updatedAt)
@@ -461,7 +465,7 @@ function keep(bot: Bot, said: unknown, shown: Shown, dueNow: Set<string>, now: n
     const shares = (row: db.ThingRow) => keptOf(row).because.some((id) => ids.includes(id))
     return [...open.values()].filter(shares).sort((a, b) => (keptOf(b).raisedAt ?? 0) - (keptOf(a).raisedAt ?? 0))[0] ?? [...closed.values()].find(shares) ?? removed.find(shares)
   }
-  return { find, about, stopped }
+  return { find, about, stopped, cleared }
 }
 
 // ---- a look
@@ -575,7 +579,7 @@ async function look(bot: Bot, kind: ProactiveLook['kind'], now = Date.now()): Pr
     return null
   }
 
-  const { find, about, stopped } = keep(bot, answer.things, shown, dueNow, now)
+  const { find, about, stopped, cleared } = keep(bot, answer.things, shown, dueNow, now)
   const read: Partial<Standing> = { threadId: thread?.id ?? '', upTo: shown.last }
   const say = answer.say && typeof answer.say === 'object' ? answer.say : null
   const text = typeof say?.text === 'string' ? say.text.trim().replace(/\n{3,}/g, '\n\n').slice(0, 800) : ''
@@ -629,6 +633,11 @@ async function look(bot: Bot, kind: ProactiveLook['kind'], now = Date.now()): Pr
   db.updateThread(conversation.id, { told: item.id, ...(conversation.title === db.UNTITLED ? { title: db.titleFrom(text) || db.UNTITLED } : {}) })
   const data = keptOf(row)
   db.saveThing({ ...row, data: { ...data, raisedAt: now, raised: [...data.raised, item.id] }, updatedAt: now })
+  // A look writes about one thing: what else came due with it was crowded out, not passed over, and comes up the next morning.
+  for (const id of cleared) {
+    const other = id === row.id ? undefined : db.getThing(id)
+    if (other?.status === 'open' && keptOf(other).lookAt === null) db.saveThing({ ...other, data: { ...other.data, lookAt: inHours(onDay(now, 1, 9)) } })
+  }
   return end('said', { text, itemId: item.id, model, searches }, { threadId: conversation.id, upTo: item.id })
 }
 

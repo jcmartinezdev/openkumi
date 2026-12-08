@@ -278,6 +278,7 @@ test('a look is shown what the bot handed over in its apps or to another bot, so
     const asked = await say('Remind me to renew the domain on Monday')
     await say('!tool mcp__todo-app__add-task {"content":"Renew the domain","due":"Monday"}')
     await say('!tool message_bot {"bot_id":"scheduler","message":"Put the domain renewal in the calendar for Monday"}')
+    await say('!tool mcp__todo-app__add-item-to-list {"list":"Errands","item":"Renew the domain"}')
     await say('!tool mcp__todo-app__find-tasks {"query":"domain"}')
     await say('!tool list_files {}')
     await look()
@@ -288,8 +289,9 @@ test('a look is shown what the bot handed over in its apps or to another bot, so
     const answered = shown.indexOf('Bot: Tool result: Error: there is no tool named "mcp__todo-app__add-task"')
     assert.ok(told > 0 && did > told && answered > did, shown)
     assert.match(shown, /Bot did \(message_bot\): \{"bot_id":"scheduler","message":"Put the domain renewal in the calendar for Monday"\}/)
-    // What only looks something up hands nothing over, in an app or of OpenKumi's own.
+    // What only looks something up hands nothing over, in an app or of OpenKumi's own; a name with such a word further on may write.
     assert.doesNotMatch(shown, /Bot did \((todo-app: find-tasks|list_files)\)/)
+    assert.match(shown, /Bot did \(todo-app: add-item-to-list\): \{"list":"Errands","item":"Renew the domain"\}/)
 
     // The next look still has it, with the little it is shown of what came before.
     await look()
@@ -320,6 +322,33 @@ test('a look is shown what the bot handed over in its apps or to another bot, so
     assert.equal(last.lastLook.outcome, 'said')
     assert.deepEqual(last.things, [])
     assert.equal((await after.conversation()).items.at(-1).data.proactive.thing, car.id)
+    await again.stop()
+  })
+})
+
+test('what came due with what a look writes about is not dropped: it comes up the next morning', async () => {
+  await withHome(async (home) => {
+    const first = await start(home)
+    const { say, look } = await main(first.api)
+    const car = await say('Enyaq or Model Y, I will think about it')
+    const boat = await say('And whether to sell the boat, later')
+    const later = new Date(Date.now() + 2 * 86_400_000)
+    const lookAt = `${later.getFullYear()}-${String(later.getMonth() + 1).padStart(2, '0')}-${String(later.getDate()).padStart(2, '0')}T12:00`
+    await say(`!proactive ${JSON.stringify({ things: [{ title: 'The car', because: [car.id], look_at: lookAt }, { title: 'The boat', because: [boat.id], look_at: lookAt }], say: null })}`)
+    assert.deepEqual((await look()).things.map((t) => t.title).sort(), ['The boat', 'The car'])
+    await first.stop()
+    // Both come due at once, and a look writes about one of them only.
+    inDatabase(home, (db) => db.prepare(`UPDATE proactive_things SET data = json_set(data, '$.lookAt', ?)`).run(Date.now() - 60_000))
+    const again = await start(home)
+    const after = await main(again.api)
+    await after.say(`!proactive ${JSON.stringify({ things: [], say: { text: 'You were weighing the Enyaq and the Model Y. Want me to pull lease offers?', because: [car.id], thing: 'The car' } })}`)
+    const state = await after.look()
+    assert.equal(state.lastLook.outcome, 'said')
+    const of = (title) => state.things.find((t) => t.title === title)
+    assert.equal(of('The car').lookAt, null)
+    const next = new Date(of('The boat').lookAt)
+    const tomorrow = new Date(Date.now() + 86_400_000)
+    assert.deepEqual([next.getDate(), next.getHours(), next.getMinutes()], [tomorrow.getDate(), 9, 0])
     await again.stop()
   })
 })

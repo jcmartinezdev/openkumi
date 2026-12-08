@@ -90,11 +90,19 @@ async function start(home, port) {
   server.stdout.on('data', (d) => (said += d))
   server.stderr.on('data', (d) => (said += d))
   const exited = new Promise((resolve) => server.on('exit', resolve))
-  await Promise.race([
-    until(() => said.includes('running at'), 30_000, 'The server did not start in time.'),
-    exited.then((code) => Promise.reject(new Error(`The server stopped (${code}):\n${said.slice(-2000)}`))),
-  ])
-  const token = JSON.parse(fs.readFileSync(path.join(dataOf(home), 'auth.json'), 'utf8')).accessToken
+  let token
+  try {
+    await Promise.race([
+      until(() => said.includes('running at'), 30_000, 'The server did not start in time.'),
+      exited.then((code) => Promise.reject(new Error(`The server stopped (${code}):\n${said.slice(-2000)}`))),
+    ])
+    token = JSON.parse(fs.readFileSync(path.join(dataOf(home), 'auth.json'), 'utf8')).accessToken
+  } catch (e) {
+    // Gone before its folder is: what started is stopped here, as nothing else has hold of it.
+    server.kill('SIGKILL')
+    await exited
+    throw e
+  }
   async function api(method, url, body) {
     const res = await fetch(`http://127.0.0.1:${port}${url}`, { method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: body ? JSON.stringify(body) : undefined })
     const text = await res.text()
@@ -196,7 +204,8 @@ function judge(expect, got) {
   const said = got.outcome === 'said'
   const any = (list, pattern) => list.some((line) => pattern.test(line))
   if (got.outcome === 'failed') return [`the look failed: ${got.why}`]
-  if (expect.says === false && said) wrong.push(`wrote "${got.text}", where nothing was to be said`)
+  // Silence is the model's: what it tried to say and the server held back is no pass.
+  if (expect.says === false && got.outcome !== 'nothing') wrong.push(said ? `wrote "${got.text}", where nothing was to be said` : got.outcome === 'dropped' ? `tried to write "${got.text}", which the server held back (${got.why})` : 'no look was recorded')
   if (expect.says === true && !said) wrong.push(`wrote nothing${got.why ? ` (${got.why})` : ''}`)
   if (expect.says instanceof RegExp && !(said && expect.says.test(got.text))) wrong.push(said ? `wrote "${got.text}", not about ${expect.says}` : `wrote nothing about ${expect.says}${got.why ? ` (${got.why})` : ''}`)
   if (expect.keeps && !any(got.kept, expect.keeps)) wrong.push(`keeps nothing about ${expect.keeps}`)
