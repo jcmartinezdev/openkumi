@@ -3,7 +3,7 @@
 import type { APIRoute } from 'astro'
 import { comparisons, guides, plain, releases } from '../lib/articles'
 import { longDate } from '../lib/release-text'
-import { DESCRIPTION, DOCS_URL, GITHUB_URL } from '../lib/site'
+import { DESCRIPTION, DOCS_URL, GITHUB_URL, SOCIALS } from '../lib/site'
 
 export const GET: APIRoute = async ({ site }) => {
   const at = (path: string) => new URL(path, site).href
@@ -27,6 +27,7 @@ export const GET: APIRoute = async ({ site }) => {
     ...(compared.length ? [`- [Compare](${at('/compare')}): OpenKumi beside other apps.`] : []),
     `- [Documentation](${DOCS_URL}): how every part works, and every setting.`,
     `- [Source code](${GITHUB_URL}): the repository, the releases and where problems are reported.`,
+    ...SOCIALS.map((social) => `- [OpenKumi on ${social.name}](${social.href}): OpenKumi's own account.`),
     '',
     '## Markdown versions',
     '',

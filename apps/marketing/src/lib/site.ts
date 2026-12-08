@@ -5,6 +5,17 @@ export const DESCRIPTION =
   'OpenKumi is a free, open-source desktop app for AI bots that live on your computer, each with its own memory, its own signed-in browser and only the powers you give it. Runs on the Claude, ChatGPT or Grok plan you already have.'
 
 export const GITHUB_URL = 'https://github.com/jcmartinezdev/openkumi'
+/** OpenKumi's handle on X, for the shared-link cards (`twitter:site`). */
+export const X_HANDLE = '@openkumi'
+/**
+ * Where OpenKumi posts, in the footer as a row of icons beside GitHub, and told to search engines
+ * as the same OpenKumi (`sameAs`, pages/index.astro). `icon` is the drawing's name (components/Icon.astro).
+ */
+export const SOCIALS = [
+  { name: 'YouTube', href: 'https://www.youtube.com/@openkumi', icon: 'youtube' },
+  { name: 'X', href: 'https://x.com/openkumi', icon: 'x' },
+  { name: 'LinkedIn', href: 'https://www.linkedin.com/company/openkumi/', icon: 'linkedin' },
+] as const
 /** The documentation, a site of its own (apps/docs). */
 export const DOCS_URL = 'https://docs.openkumi.ai'
 /** The newest release: every installer, for people who want another than the one the button gives. */
