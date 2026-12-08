@@ -50,6 +50,10 @@ function politely(part: string): Kind | null {
   return kind
 }
 
+/** Where what was said is split into parts: at stops, at words that put one thing after another, and at an "and" before asking to hang up. */
+const SPLIT =
+  /[.,;:!?¡¿…\n]+|\s(?:and then|then|y luego|y después)\s|\s(?:and|y)\s(?=(?:(?:please|por favor)\s+)?(?:hang up|end (?:the |this )?call|cuelga|colgar|termina la llamada)(?:\s+(?:the call|this call|la llamada|now|ya|ahora|please|por favor))*[^\p{L}]*$)/iu
+
 /**
  * Whether what the caller said (and the voice handed over) is a goodbye: `ends` when it ends with
  * one, set apart from what comes before it by a stop or an "and then" (the call is to end), `only` when
@@ -61,8 +65,8 @@ export function goodbye(said: string, name: string): { ends: boolean; only: bool
   const words = letters(name).split(' ').filter(Boolean)
   const named = words.length ? new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])${words.join('[^\\p{L}\\p{M}\\p{N}]+')}(?![\\p{L}\\p{M}\\p{N}])`, 'giu') : null
   const parts = (named ? said.normalize('NFKC').replace(named, ' ') : said)
-    // "…and then hang up" sets a goodbye apart as a stop does. A bare "and" does not: "the words hello and goodbye".
-    .split(/[.,;:!?¡¿…\n]+|\s(?:and then|then|y luego|y después|luego)\s/i)
+    // "…and then hang up" sets a goodbye apart as a stop does. A bare "and" only before asking to hang up, at the end: not in "the words hello and goodbye".
+    .split(SPLIT)
     .map(letters)
     .filter(Boolean)
   let ends = false
