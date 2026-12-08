@@ -4,12 +4,14 @@
 // loads the window again.
 import type { DesktopBridge } from '@openkumi/shared/desktop'
 import { type Language, language, pickLanguage, startLanguage } from '@openkumi/shared/i18n'
-import { TRANSLATIONS as CLIENT_TRANSLATIONS } from '@openkumi/client/es'
-import { TRANSLATIONS } from './es'
+import { TRANSLATIONS as CLIENT_SPANISH } from '@openkumi/client/es'
+import { TRANSLATIONS as CLIENT_GERMAN } from '@openkumi/client/de'
+import { TRANSLATIONS as SPANISH } from './es'
+import { TRANSLATIONS as GERMAN } from './de'
 
 const bridge = (window as { openkumiDesktop?: DesktopBridge }).openkumiDesktop
 const given = bridge?.initial.language
-startLanguage(given?.now ?? pickLanguage(navigator.languages), [CLIENT_TRANSLATIONS, TRANSLATIONS], given?.system ?? navigator.languages)
+startLanguage(given?.now ?? pickLanguage(navigator.languages), [CLIENT_SPANISH, CLIENT_GERMAN, SPANISH, GERMAN], given?.system ?? navigator.languages)
 // Screen readers say the window's words in it.
 document.documentElement.lang = language()
 

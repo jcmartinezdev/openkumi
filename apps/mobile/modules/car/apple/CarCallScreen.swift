@@ -23,21 +23,27 @@ func callScreen(name: String, state now: String, image: UIImage?, act: @escaping
     button.title = title
     return button
   }
-  // In the language the app is in (src/language.ts keeps it in the app's defaults): Spanish, or else English.
-  let spanish = UserDefaults.standard.string(forKey: "OpenKumiLanguageInUse") == "es"
-  func said(_ english: String, _ inSpanish: String) -> String { spanish ? inSpanish : english }
+  // In the language the app is in (src/language.ts keeps it in the app's defaults): Spanish, German, or else English.
+  let language = UserDefaults.standard.string(forKey: "OpenKumiLanguageInUse")
+  func said(_ english: String, es: String, de: String) -> String {
+    switch language {
+    case "es": return es
+    case "de": return de
+    default: return english
+    }
+  }
   // As on an iPhone's call: hanging up is red, and the microphone button is glass until it is muted, then white.
   // The handset a little larger than CarPlay draws a symbol, as CarPlay draws its own: it is a wide one.
   let red = buttonPicture("phone.down.fill", color: .white, on: CallColors.end, height: 0.44)
   let white = buttonPicture("mic.slash.fill", color: CallColors.onWhite, on: .white)
-  let end = { button(red, "phone.down.fill", said("End", "Colgar"), "hangUp") }
-  let mute = { button(nil, "mic.slash.fill", said("Mute", "Silenciar"), "mute") }
-  let unmute = { button(white, "mic.fill", said("Unmute", "Activar micrófono"), "unmute") }
+  let end = { button(red, "phone.down.fill", said("End", es: "Colgar", de: "Auflegen"), "hangUp") }
+  let mute = { button(nil, "mic.slash.fill", said("Mute", es: "Silenciar", de: "Stumm"), "mute") }
+  let unmute = { button(white, "mic.fill", said("Unmute", es: "Activar micrófono", de: "Ton an"), "unmute") }
   let states = [
-    state("calling", [said("Calling \(name)…", "Llamando a \(name)…"), said("Calling…", "Llamando…")], buttons: [end()]),
-    state("listening", [said("\(name) is listening", "\(name) te escucha"), said("Listening", "Escuchando")], buttons: [mute(), end()]),
-    state("working", [said("\(name) is working on it…", "\(name) está en ello…"), said("Working on it…", "En ello…")], buttons: [mute(), end()]),
-    state("muted", [said("\(name) cannot hear you", "\(name) no te oye"), said("Muted", "Silenciado")], buttons: [unmute(), end()]),
+    state("calling", [said("Calling \(name)…", es: "Llamando a \(name)…", de: "\(name) wird angerufen…"), said("Calling…", es: "Llamando…", de: "Anruf…")], buttons: [end()]),
+    state("listening", [said("\(name) is listening", es: "\(name) te escucha", de: "\(name) hört zu"), said("Listening", es: "Escuchando", de: "Hört zu")], buttons: [mute(), end()]),
+    state("working", [said("\(name) is working on it…", es: "\(name) está en ello…", de: "\(name) ist dran…"), said("Working on it…", es: "En ello…", de: "Bin dran…")], buttons: [mute(), end()]),
+    state("muted", [said("\(name) cannot hear you", es: "\(name) no te oye", de: "\(name) hört dich nicht"), said("Muted", es: "Silenciado", de: "Stumm")], buttons: [unmute(), end()]),
   ]
   // The screen starts on the first of its states, so the one the call is in goes first.
   return CPVoiceControlTemplate(voiceControlStates: states.filter { $0.identifier == now } + states.filter { $0.identifier != now })

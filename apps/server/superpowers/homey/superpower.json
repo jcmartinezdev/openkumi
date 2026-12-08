@@ -16,6 +16,14 @@
         "Encender y atenuar luces, ajustar la calefacción, iniciar un Flow o poner un Mood cuando lo pidas",
         "Desbloquear una puerta, abrir un garaje o un portón, o apagar una alarma, solo si lo apruebas"
       ]
+    },
+    "de": {
+      "tagline": "Dein Smart Home prüfen und steuern: Licht, Heizung, Sensoren, Flows und Moods.",
+      "can": [
+        "Dir sagen, was zu Hause an, offen oder abgeschlossen ist oder wie warm es ist",
+        "Lichter schalten und dimmen, die Heizung einstellen, einen Flow starten oder einen Mood aktivieren, wenn du darum bittest",
+        "Eine Tür aufschließen, ein Garagentor oder Tor öffnen oder eine Alarmanlage ausschalten, erst nach deiner Freigabe"
+      ]
     }
   },
   "mcp": {

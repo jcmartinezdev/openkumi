@@ -16,6 +16,14 @@
         "Escribir publicaciones como borradores, y guardar ideas para después",
         "Poner en cola, programar, publicar o eliminar una publicación, solo si lo apruebas"
       ]
+    },
+    "de": {
+      "tagline": "Deine Social-Media-Posts entwerfen und planen, und sehen, wie sie ankamen.",
+      "can": [
+        "Deine Kanäle, deine Warteschlange und Entwürfe sehen und wie deine Posts ankamen",
+        "Posts als Entwürfe schreiben und Ideen für später speichern",
+        "Einen Post einreihen, planen, veröffentlichen oder löschen, erst nach deiner Freigabe"
+      ]
     }
   },
   "mcp": {

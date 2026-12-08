@@ -16,6 +16,14 @@
         "Crear diseños a partir de una descripción o de tus plantillas de marca, y editarlos, cambiarles el tamaño y exportarlos",
         "Comentar un diseño, o publicar una plantilla de marca para tu equipo, hasta donde lo permitas"
       ]
+    },
+    "de": {
+      "tagline": "Designs aus einer Beschreibung erstellen und deine eigenen finden, bearbeiten und exportieren.",
+      "can": [
+        "Deine Designs finden und lesen, was darin steht, und die Kommentare dazu",
+        "Designs aus einer Beschreibung oder deinen Markenvorlagen erstellen und sie bearbeiten, in der Größe ändern und exportieren",
+        "Ein Design kommentieren oder eine Markenvorlage für dein Team veröffentlichen, so weit du es erlaubst"
+      ]
     }
   },
   "mcp": {

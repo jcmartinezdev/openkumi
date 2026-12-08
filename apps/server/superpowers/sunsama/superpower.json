@@ -16,6 +16,14 @@
         "Añadir, planificar y asignar tiempo a tareas, e iniciar o detener temporizadores",
         "Eliminar tareas, o mover una reunión con otras personas, solo si lo apruebas"
       ]
+    },
+    "de": {
+      "tagline": "Deine Tage in Sunsama planen: Aufgaben, Zeitblöcke und Wochenziele.",
+      "can": [
+        "Deinen Plan für jeden Tag sehen, deinen Backlog und deine Wochenziele",
+        "Aufgaben hinzufügen, planen und in Zeitblöcke legen und Timer starten oder stoppen",
+        "Aufgaben löschen oder ein Meeting mit anderen verschieben, erst nach deiner Freigabe"
+      ]
     }
   },
   "mcp": {

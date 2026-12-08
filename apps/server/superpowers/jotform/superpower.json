@@ -16,6 +16,14 @@
         "Crear formularios nuevos",
         "Editar un formulario existente o asignárselo a alguien, solo si lo apruebas"
       ]
+    },
+    "de": {
+      "tagline": "Formulare erstellen und die Einsendungen lesen und zusammenfassen.",
+      "can": [
+        "Deine Formulare finden und ihre Einsendungen lesen und zusammenfassen",
+        "Neue Formulare erstellen",
+        "Ein bestehendes Formular bearbeiten oder jemandem zuweisen, erst nach deiner Freigabe"
+      ]
     }
   },
   "mcp": {

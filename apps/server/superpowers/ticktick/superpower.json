@@ -16,6 +16,14 @@
         "Añadir tareas, marcar hábitos y registrar tiempo de concentración",
         "Mover o eliminar tareas, o completar otras que no nombraste, solo si lo apruebas"
       ]
+    },
+    "de": {
+      "tagline": "Deine Listen, Gewohnheiten und Fokuszeit in TickTick führen.",
+      "can": [
+        "Sehen, was fällig ist, was überfällig ist und was du erledigt hast, über alle deine Listen",
+        "Aufgaben hinzufügen, Gewohnheiten abhaken und Fokuszeit erfassen",
+        "Aufgaben verschieben oder löschen oder welche erledigen, die du nicht genannt hast, erst nach deiner Freigabe"
+      ]
     }
   },
   "mcp": {

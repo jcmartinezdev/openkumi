@@ -16,6 +16,14 @@
         "Leer el resumen, las tareas y la transcripción de una grabación, con quién habló y cuándo",
         "Solo lectura: no puede cambiar ni eliminar nada en Plaud"
       ]
+    },
+    "de": {
+      "tagline": "Nach deinen Plaud-Aufnahmen fragen: was gesagt, beschlossen und versprochen wurde.",
+      "can": [
+        "Deine Aufnahmen nach Wörtern und Daten durchsuchen",
+        "Zusammenfassung, Aufgaben und Transkript einer Aufnahme lesen, und wer wann gesprochen hat",
+        "Nur lesen: Der Bot kann in Plaud nichts ändern oder löschen"
+      ]
     }
   },
   "mcp": {

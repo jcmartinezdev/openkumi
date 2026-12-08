@@ -19,6 +19,14 @@
         "Añadir tareas, con fechas de vencimiento, prioridades y recordatorios",
         "Completar, reprogramar o eliminar tareas, hasta donde lo permitas"
       ]
+    },
+    "de": {
+      "tagline": "Deine To-do-Liste führen: Aufgaben hinzufügen, den Tag planen und sehen, was fällig ist.",
+      "can": [
+        "Deine Aufgaben, Projekte und Labels lesen, und was wann fällig ist",
+        "Aufgaben hinzufügen, mit Fälligkeitsdatum, Priorität und Erinnerungen",
+        "Aufgaben erledigen, verschieben oder löschen, so weit du es erlaubst"
+      ]
     }
   },
   "mcp": {

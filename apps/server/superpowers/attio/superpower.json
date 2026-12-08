@@ -16,6 +16,14 @@
         "Añadir registros, notas, tareas y comentarios, y poner registros en listas",
         "Cambiar o combinar registros existentes, solo si lo apruebas"
       ]
+    },
+    "de": {
+      "tagline": "Dein CRM nachschlagen und pflegen: Personen, Firmen, Deals, Notizen und Aufgaben.",
+      "can": [
+        "Deine Einträge, Listen, Notizen, E-Mails und Anrufaufzeichnungen durchsuchen",
+        "Einträge, Notizen, Aufgaben und Kommentare hinzufügen und Einträge auf Listen setzen",
+        "Bestehende Einträge ändern oder zusammenführen, erst nach deiner Freigabe"
+      ]
     }
   },
   "mcp": {

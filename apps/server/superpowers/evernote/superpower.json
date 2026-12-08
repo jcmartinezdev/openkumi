@@ -16,6 +16,14 @@
         "Escribir notas y tareas nuevas, y añadir libretas y etiquetas",
         "Editar, mover o eliminar una nota o una tarea existente, solo si lo apruebas"
       ]
+    },
+    "de": {
+      "tagline": "Notizen, Notizbücher und Aufgaben in deinem Evernote finden und schreiben.",
+      "can": [
+        "Deine Notizen nach Wörtern oder nach Bedeutung durchsuchen und mit ihren Anhängen lesen",
+        "Neue Notizen und Aufgaben schreiben und Notizbücher und Tags hinzufügen",
+        "Eine bestehende Notiz oder Aufgabe bearbeiten, verschieben oder löschen, erst nach deiner Freigabe"
+      ]
     }
   },
   "mcp": {

@@ -18,6 +18,15 @@
         "Ponerlo en el carrito cuando esté, y pasarte su navegador en la caja para pagar",
         "Parar por su cuenta cuando encuentre lo que buscaba, o en la fecha que elijas"
       ]
+    },
+    "de": {
+      "tagline": "Sagt dir Bescheid, wenn ein Preis fällt, etwas wieder vorrätig ist oder ein Termin frei wird.",
+      "can": [
+        "Eine Seite immer wieder ansehen, angemeldet oder nicht, und sich merken, was dort stand",
+        "Dir nur Bescheid geben, wenn sich ändert, wonach du gefragt hast, mit altem und neuem Wert",
+        "Den Artikel in den Warenkorb legen, sobald er da ist, und dir an der Kasse den Browser des Bots übergeben, damit du bezahlst",
+        "Von selbst aufhören, sobald gefunden ist, worum es ging, oder an einem Datum, das du wählst"
+      ]
     }
   }
 }

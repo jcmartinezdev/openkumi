@@ -16,6 +16,14 @@
         "Redactar pasos de secuencias y correos para que los revises",
         "Enriquecer contactos, enviar un correo o añadir personas a una secuencia, solo si lo apruebas"
       ]
+    },
+    "de": {
+      "tagline": "Geschäftskontakte und Firmen finden und in Apollo an deiner Akquise arbeiten.",
+      "can": [
+        "Personen und Firmen finden und deine Kontakte, Sequenzen und Berichte lesen",
+        "Schritte für Sequenzen und E-Mails entwerfen, die du dann prüfst",
+        "Kontakte anreichern, eine E-Mail senden oder Personen zu einer Sequenz hinzufügen, erst nach deiner Freigabe"
+      ]
     }
   },
   "mcp": {

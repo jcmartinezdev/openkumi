@@ -16,6 +16,14 @@
         "Averiguar por qué una página no está en Google, y cuándo la revisó Google por última vez",
         "Revisar tus sitemaps, y comparar tus páginas y países en los meses que quieras"
       ]
+    },
+    "de": {
+      "tagline": "Sehen, wie deine Websites bei Google abschneiden: Suchanfragen, Klicks, Rankings und was nicht indexiert ist.",
+      "can": [
+        "Dir sagen, welche Suchanfragen Leute auf deine Website bringen und wie sich das verändert hat",
+        "Herausfinden, warum eine Seite nicht bei Google ist und wann Google sie zuletzt besucht hat",
+        "Deine Sitemaps prüfen und deine Seiten und Länder über beliebige Monate vergleichen"
+      ]
     }
   },
   "builtin": {

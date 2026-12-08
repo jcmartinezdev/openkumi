@@ -16,6 +16,14 @@
         "Crear formularios nuevos y cambiar borradores, sin publicar para que los revises",
         "Publicar un formulario, cambiar contactos o eliminar cualquier cosa, solo si lo apruebas"
       ]
+    },
+    "de": {
+      "tagline": "Lesen und zusammenfassen, was Leute geantwortet haben, und Formulare in Typeform erstellen.",
+      "can": [
+        "Deine Formulare finden und ihre Antworten lesen und zusammenfassen",
+        "Neue Formulare erstellen und Entwürfe ändern, unveröffentlicht, damit du sie prüfst",
+        "Ein Formular veröffentlichen, Kontakte ändern oder etwas löschen, erst nach deiner Freigabe"
+      ]
     }
   },
   "mcp": {

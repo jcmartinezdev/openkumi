@@ -16,6 +16,14 @@
         "Redactar campañas y automatizaciones para que las revises, desactivadas",
         "Programar una campaña, cambiar suscriptores o eliminar cualquier cosa, solo si lo apruebas"
       ]
+    },
+    "de": {
+      "tagline": "Sehen, wie deine E-Mail-Kampagnen und Automatisierungen laufen, und neue entwerfen.",
+      "can": [
+        "Sehen, wie deine Kampagnen und Automatisierungen laufen und wer in welcher Gruppe ist",
+        "Kampagnen und Automatisierungen zum Prüfen entwerfen, noch ausgeschaltet",
+        "Eine Kampagne planen, Abonnenten ändern oder etwas löschen, erst nach deiner Freigabe"
+      ]
     }
   },
   "mcp": {

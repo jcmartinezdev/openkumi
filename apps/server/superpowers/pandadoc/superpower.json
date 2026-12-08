@@ -16,6 +16,14 @@
         "Redactar documentos nuevos a partir de tus plantillas, y completar sus campos",
         "Enviar un documento para firmar o cambiar su estado, solo si lo apruebas"
       ]
+    },
+    "de": {
+      "tagline": "Angebote, Kostenvoranschläge und Verträge entwerfen und bis zur Unterschrift verfolgen.",
+      "can": [
+        "Deine Dokumente und Vorlagen finden und ihren Inhalt, Status und Verlauf lesen",
+        "Neue Dokumente aus deinen Vorlagen entwerfen und ihre Felder ausfüllen",
+        "Ein Dokument zur Unterschrift senden oder seinen Status ändern, erst nach deiner Freigabe"
+      ]
     }
   },
   "mcp": {

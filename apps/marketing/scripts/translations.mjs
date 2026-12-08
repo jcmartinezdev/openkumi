@@ -11,7 +11,7 @@ import { namesIn, parse } from '../../../packages/shared/src/i18n.ts'
 
 const here = path.resolve(import.meta.dirname, '..')
 const src = path.join(here, 'src')
-const LANGUAGES = ['es']
+const LANGUAGES = ['es', 'de']
 
 function files(dir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {

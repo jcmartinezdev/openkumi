@@ -16,6 +16,14 @@
         "Redactar envíos para que los revises, programes y envíes en Kit",
         "Añadir, etiquetar o dar de baja suscriptores, o publicar cualquier cosa, solo si lo apruebas"
       ]
+    },
+    "de": {
+      "tagline": "Sehen, wie dein Newsletter wächst und ankommt, und Broadcasts in Kit entwerfen.",
+      "can": [
+        "Sehen, wie deine Liste wächst und wie jeder Broadcast ankam",
+        "Broadcasts entwerfen, die du dann in Kit prüfst, planst und sendest",
+        "Abonnenten hinzufügen, taggen oder austragen oder etwas veröffentlichen, erst nach deiner Freigabe"
+      ]
     }
   },
   "mcp": {

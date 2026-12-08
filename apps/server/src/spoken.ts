@@ -10,20 +10,24 @@ export const same = (a: string, b: string) => letters(a) === letters(b)
 /** Asking for the call to end, as `letters` writes it. */
 const HANG_UPS = [
   'hang up', 'hang up the call', 'hang up the phone', 'you can hang up', 'can you hang up', 'end the call', 'end this call', 'end call', 'you can end the call',
-  'cuelga', 'cuelga la llamada', 'colgar', 'puedes colgar', 'ya puedes colgar', 'termina la llamada', 'leg auf',
+  'cuelga', 'cuelga la llamada', 'colgar', 'puedes colgar', 'ya puedes colgar', 'termina la llamada',
+  'leg auf', 'leg jetzt auf', 'leg bitte auf', 'auflegen', 'beende den anruf', 'beende bitte den anruf', 'beende das gespräch', 'anruf beenden', 'gespräch beenden',
 ]
 /** Goodbyes, and asking for the call to end, in the languages OpenKumi is in and a few more. */
 const GOODBYES = [
   'bye', 'bye bye', 'goodbye', 'good bye', 'bye now', 'bye for now', 'see you', 'see you later', 'see ya', 'talk to you later', 'talk later', 'talk soon',
   'talk to you soon', 'see you soon', 'see you tomorrow', 'catch you later', 'take care', 'have a good one', 'have a good day', 'have a nice day', 'good night', 'goodnight',
   'adiós', 'adios', 'chao', 'chau', 'hasta luego', 'hasta pronto', 'hasta mañana', 'nos vemos', 'nos hablamos', 'buenas noches', 'cuídate',
-  'tschüss', 'tschüs', 'auf wiedersehen', 'bis später', 'bis dann', 'au revoir', 'bonne nuit', 'ciao', 'arrivederci', 'tchau', 'até logo', 'até mais',
+  'tschüss', 'tschüs', 'tschau', 'auf wiedersehen', 'auf wiederhören', 'bis später', 'bis dann', 'bis bald', 'bis morgen', 'bis gleich', 'gute nacht', 'mach s gut', 'machs gut',
+  'schönen tag noch', 'schönen abend noch', 'einen schönen tag', 'einen schönen abend',
+  'au revoir', 'bonne nuit', 'ciao', 'arrivederci', 'tchau', 'até logo', 'até mais',
   ...HANG_UPS,
 ]
 /** Saying that is all, which ends a call when it is all that is said. */
 const WRAP_UPS = [
   'that s all', 'that is all', 'that s all for now', 'that s it', 'that s it for now', 'nothing else', 'that will be all', 'i m done', 'we re done', 'i have to go', 'i gotta go', 'gotta go',
-  'eso es todo', 'eso es todo por ahora', 'nada más', 'nada mas', 'me tengo que ir', 'das war s', 'das wär s',
+  'eso es todo', 'eso es todo por ahora', 'nada más', 'nada mas', 'me tengo que ir',
+  'das war s', 'das wars', 'das wär s', 'das wärs', 'das war s fürs erste', 'das ist alles', 'das wäre alles', 'sonst nichts', 'nichts weiter', 'ich muss los', 'ich muss jetzt los',
 ]
 /** What goes with a goodbye and asks for nothing. */
 const COURTESIES = [
@@ -31,7 +35,9 @@ const COURTESIES = [
   'thanks so much', 'many thanks', 'cheers', 'no', 'nope', 'yes', 'yeah', 'sure', 'well', 'so', 'then', 'now', 'for now', 'please', 'and',
   'can you', 'could you', 'would you', 'will you', 'you can', 'por favor', 'puedes', 'podrías', 'podrias',
   'vale', 'bueno', 'perfecto', 'genial', 'gracias', 'muchas gracias', 'listo', 'bien', 'muy bien', 'sí', 'si', 'entonces', 'pues', 'y', 'ya', 'ahora',
-  'danke', 'gut', 'merci', 'grazie', 'obrigado', 'obrigada',
+  'danke', 'danke schön', 'dankeschön', 'danke sehr', 'vielen dank', 'gut', 'sehr gut', 'alles klar', 'super', 'prima', 'perfekt', 'toll', 'genau', 'ja', 'nein', 'bitte',
+  'und', 'dann', 'also', 'jetzt', 'na gut', 'kannst du', 'könntest du', 'du kannst',
+  'merci', 'grazie', 'obrigado', 'obrigada',
 ]
 type Kind = 'bye' | 'done' | ''
 const PHRASES = [
@@ -69,7 +75,7 @@ function asksToHangUp(part: string): boolean {
 }
 
 /** Words that join asking to hang up to the end of a request: "check my calendar and hang up". A goodbye they join is not one: "the words hello and goodbye". */
-const JOINS = ['and', 'y', 'luego']
+const JOINS = ['and', 'y', 'luego', 'und']
 
 /** Whether a request ends with asking for the call to end, joined to it. */
 function joinedHangUp(part: string): boolean {
@@ -78,7 +84,7 @@ function joinedHangUp(part: string): boolean {
 }
 
 /** Where what was said is split into parts: at stops, and at words that put one thing after another ("and then hang up"). */
-const SPLIT = /[.,;:!?¡¿…\n]+|\s(?:and then|then|y luego|y después)\s/i
+const SPLIT = /[.,;:!?¡¿…\n]+|\s(?:and then|then|y luego|y después|und dann|und danach)\s/i
 
 /**
  * Whether what the caller said (and the voice handed over) is a goodbye: `ends` when it ends with
@@ -111,7 +117,7 @@ export function goodbye(said: string, name: string): { ends: boolean; only: bool
 }
 
 /** How the voice says it is hanging up, besides a goodbye. */
-const HANGING_UP = ['hanging up', 'i ll hang up', 'i will hang up', 'cuelgo', 'colgando', 'voy a colgar']
+const HANGING_UP = ['hanging up', 'i ll hang up', 'i will hang up', 'cuelgo', 'colgando', 'voy a colgar', 'ich lege auf', 'ich leg auf', 'ich lege jetzt auf']
 
 /** Whether there is a goodbye anywhere in what was said ("Bye, thanks for calling!"), as the voice answers one. */
 export function saysGoodbye(said: string): boolean {

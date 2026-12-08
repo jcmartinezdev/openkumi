@@ -16,6 +16,14 @@
         "Crear páginas y añadir entradas a bases de datos",
         "Cambiar o archivar una página existente, solo si lo apruebas"
       ]
+    },
+    "de": {
+      "tagline": "Deinen Workspace durchsuchen, Seiten und Datenbanken lesen und neue schreiben.",
+      "can": [
+        "Die Seiten und Datenbanken durchsuchen und lesen, die du mit dem Bot teilst",
+        "Seiten erstellen und Einträge zu Datenbanken hinzufügen",
+        "Eine bestehende Seite ändern oder archivieren, erst nach deiner Freigabe"
+      ]
     }
   },
   "mcp": {

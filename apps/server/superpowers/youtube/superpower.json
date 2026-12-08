@@ -16,6 +16,14 @@
         "Cambiar el título, la descripción y la miniatura de un video, y quién puede verlo",
         "Leer y responder comentarios, y contarte cómo le va al canal"
       ]
+    },
+    "de": {
+      "tagline": "Videos und Shorts auf deinen Kanal hochladen, Kommentare beantworten und sehen, wie er läuft.",
+      "can": [
+        "Videos und Shorts aus den Dateien des Bots hochladen, mit Thumbnail, Untertiteln und Playlist, sofort oder zu einer Zeit, die du wählst",
+        "Titel, Beschreibung und Thumbnail eines Videos ändern und wer es sehen kann",
+        "Kommentare lesen und beantworten und dir sagen, wie der Kanal läuft"
+      ]
     }
   },
   "builtin": {

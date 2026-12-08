@@ -16,6 +16,14 @@
         "Recoger datos de sitios web, mapas y reseñas, y revisar los resultados contigo",
         "Iniciar una ejecución que gaste tu uso de Apify, solo si lo apruebas"
       ]
+    },
+    "de": {
+      "tagline": "Daten von Websites sammeln, mit den fertigen Scrapern von Apify.",
+      "can": [
+        "Im Apify Store einen Scraper für die Aufgabe finden und lesen, was er kostet",
+        "Daten von Websites, Karten und Bewertungen sammeln und die Ergebnisse mit dir durchgehen",
+        "Einen Durchlauf starten, der dein Apify-Kontingent verbraucht, erst nach deiner Freigabe"
+      ]
     }
   },
   "mcp": {

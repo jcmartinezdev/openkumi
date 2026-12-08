@@ -16,6 +16,14 @@
         "Escribir en tus notas diarias, añadir tareas y crear documentos nuevos",
         "Cambiar lo que escribiste, o eliminar un documento o una tarea, solo si lo apruebas"
       ]
+    },
+    "de": {
+      "tagline": "In deinen Craft-Dokumenten, Tagesnotizen und Aufgaben suchen, lesen und schreiben.",
+      "can": [
+        "Deine Dokumente, Tagesnotizen und Aufgaben durchsuchen und lesen",
+        "In deine Tagesnotizen schreiben, Aufgaben hinzufügen und neue Dokumente erstellen",
+        "Ändern, was du geschrieben hast, oder ein Dokument oder eine Aufgabe löschen, erst nach deiner Freigabe"
+      ]
     }
   },
   "mcp": {

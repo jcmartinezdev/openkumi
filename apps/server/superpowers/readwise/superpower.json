@@ -16,6 +16,14 @@
         "Guardar artículos en Reader, y añadir subrayados, notas y etiquetas",
         "Cambiar o eliminar un subrayado, o cambiar muchos documentos a la vez, solo si lo apruebas"
       ]
+    },
+    "de": {
+      "tagline": "Deine Markierungen und deine Reader-Bibliothek durchsuchen und speichern, was du liest.",
+      "can": [
+        "Deine Markierungen, Notizen und gespeicherten Dokumente durchsuchen",
+        "Artikel in Reader speichern und Markierungen, Notizen und Tags hinzufügen",
+        "Eine Markierung ändern oder löschen oder viele Dokumente auf einmal ändern, erst nach deiner Freigabe"
+      ]
     }
   },
   "mcp": {

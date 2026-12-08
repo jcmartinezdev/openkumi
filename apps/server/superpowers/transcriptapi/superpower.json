@@ -16,6 +16,14 @@
         "Buscar en YouTube, y listar los videos de un canal o de una lista de reproducción",
         "Gastar tus créditos de TranscriptAPI: uno por la mayoría de las consultas, ninguno por los datos básicos de un video"
       ]
+    },
+    "de": {
+      "tagline": "Lesen, was in YouTube-Videos gesagt wird, und YouTube und seine Kanäle durchsuchen.",
+      "can": [
+        "Lesen, was in einem YouTube-Video gesagt wird, mit dem Zeitpunkt jeder Zeile",
+        "YouTube durchsuchen und die Videos eines Kanals oder einer Playlist auflisten",
+        "Deine TranscriptAPI-Credits ausgeben: einen für die meisten Abfragen, keinen für die Grunddaten eines Videos"
+      ]
     }
   },
   "mcp": {

@@ -16,6 +16,14 @@
         "Compararlos con tu producto: dónde ganas, dónde pierdes y lo que falta",
         "Avisarte cuando un competidor cambie sus precios o lance algo nuevo"
       ]
+    },
+    "de": {
+      "tagline": "Datierte Profile deiner Konkurrenten, ein Vergleich und was sich geändert hat.",
+      "can": [
+        "Deine direkten und indirekten Konkurrenten finden und zu jedem ein Profil mit Quellen anlegen",
+        "Deine Konkurrenten mit deinem Produkt vergleichen: wo du vorn liegst, wo du verlierst und wo Lücken sind",
+        "Dir Bescheid geben, wenn ein Konkurrent seine Preise ändert oder etwas Neues herausbringt"
+      ]
     }
   }
 }

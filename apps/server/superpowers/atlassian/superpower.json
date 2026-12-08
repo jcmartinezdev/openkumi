@@ -16,6 +16,14 @@
         "Crear incidencias, comentarios y páginas nuevas",
         "Cambiar el estado o los campos de una incidencia, o editar una página existente, solo si lo apruebas"
       ]
+    },
+    "de": {
+      "tagline": "In Jira und Confluence arbeiten: Vorgänge finden und anlegen, Seiten lesen und schreiben.",
+      "can": [
+        "Die Jira-Vorgänge und Confluence-Seiten durchsuchen und lesen, die dein Konto sehen kann",
+        "Vorgänge, Kommentare und neue Seiten erstellen",
+        "Status oder Felder eines Vorgangs ändern oder eine bestehende Seite bearbeiten, erst nach deiner Freigabe"
+      ]
     }
   },
   "mcp": {
