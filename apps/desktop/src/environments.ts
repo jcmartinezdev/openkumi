@@ -115,11 +115,13 @@ export async function updateOf(url: string, token: string): Promise<ServerUpdate
 
 /**
  * Whether OpenKumi at a server's address opens at login there (GET /api/login-item), asked with its
- * key: only ever at an address that has shown it is the server. Undefined from a server too old to say.
+ * key: only ever at an address that has shown it is the server. Null from a server too old to say,
+ * which has no such address; undefined when it did not answer just then.
  */
-export async function loginItemOf(url: string, token: string): Promise<ServerLoginItem | undefined> {
+export async function loginItemOf(url: string, token: string): Promise<ServerLoginItem | null | undefined> {
   try {
     const res = await fetch(`${url}/api/login-item`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(8000), redirect: 'error' })
+    if (res.status === 404) return null
     const said = res.ok ? await res.json() : null
     return typeof said?.how === 'string' ? said : undefined
   } catch {

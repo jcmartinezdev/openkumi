@@ -965,7 +965,15 @@ test('files go with a message: picked or taken out in the composer, pictures mad
   /** The names of the files waiting to go with a message, out of the bot's sight. */
   const waiting = () => {
     const dir = `${dataOf('local-home')}/bots/${bot.id}/private/attachments/waiting`
-    return fs.existsSync(dir) ? fs.readdirSync(dir).flatMap((id) => fs.readdirSync(`${dir}/${id}`)).sort() : []
+    // A folder the server is taking away just as it is listed is not waiting any more.
+    const inside = (id) => {
+      try {
+        return fs.readdirSync(`${dir}/${id}`)
+      } catch {
+        return []
+      }
+    }
+    return fs.existsSync(dir) ? fs.readdirSync(dir).flatMap(inside).sort() : []
   }
   await win.evaluate((id) => (location.hash = `/${id}`), bot.id)
   await win.locator('.composer textarea').waitFor()

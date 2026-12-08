@@ -279,11 +279,12 @@ export function Welcome() {
   useWatching(crew, still || pairing || naming)
   useEffect(() => screen('welcome'), [])
   useEffect(() => {
-    if (!login) return
+    // Not while an answer is on its way: it goes on from the step it was given on.
+    if (!login || busy) return
     const escape = (e: KeyboardEvent) => e.key === 'Escape' && setLogin(false)
     addEventListener('keydown', escape)
     return () => removeEventListener('keydown', escape)
-  }, [login])
+  }, [login, busy])
   // Once OpenKumi is turned on here, or another computer is paired, the window moves on by itself.
   if (pairing) return <Pairing back={() => setPairing(false)} />
   if (naming) return <Naming suggested={nobodyYet ?? ''} back={() => setNaming(false)} />
@@ -305,7 +306,7 @@ export function Welcome() {
       <div className="gate-bar" />
       <div className="welcome-scroll">
         <div className="welcome-page">
-          {login && <button type="button" className="ghost welcome-back login-back" onClick={() => setLogin(false)}><Icon name="back" size={14} /> {t('Back')}</button>}
+          {login && <button type="button" className="ghost welcome-back login-back" disabled={busy} onClick={() => setLogin(false)}><Icon name="back" size={14} /> {t('Back')}</button>}
           <div className="welcome-hero">
             <div className="welcome-stage">
               {/* A soft light behind them, in two of the bots' colours. */}

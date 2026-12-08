@@ -191,8 +191,11 @@ export interface EnvironmentReport {
   canUpdate?: boolean
   /** What it said of its updates (GET /api/update), when it was asked (`serverUpdates`) and is connected. */
   update?: ServerUpdate
-  /** Whether OpenKumi there opens at login (GET /api/login-item), when it is connected and new enough to say. */
-  loginItem?: ServerLoginItem
+  /**
+   * Whether OpenKumi there opens at login (GET /api/login-item), when it is connected: null when it
+   * runs a version too old to say, missing when it did not answer the question just then.
+   */
+  loginItem?: ServerLoginItem | null
 }
 
 /** A notification about one bot: that it needs its owner, or has something for them to read now. */

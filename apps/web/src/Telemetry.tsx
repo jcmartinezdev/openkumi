@@ -2,7 +2,7 @@
 // the question, asked once of a server that has not been asked, and the Privacy page of the
 // settings, where the answer can be changed and everything that was sent can be read.
 // The iPhone has the same two (apps/mobile/src/Telemetry.tsx); keep them alike.
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react'
 import type { TelemetryEvent, TelemetryReport } from '@openkumi/shared'
 import { PRIVACY_POLICY_URL, TELEMETRY_ASK, TELEMETRY_CHOICE, TELEMETRY_HOW, TELEMETRY_NEVER, TELEMETRY_SENT, TELEMETRY_TITLE, TELEMETRY_URL } from '@openkumi/shared/telemetry'
 import { locale, richText, t, tx } from '@openkumi/client/i18n'
@@ -13,6 +13,19 @@ import { api, saveSettings, useStore } from './store'
 
 /** The servers the question was closed on without an answer: it is not put again until the app is next opened. */
 const later = new Set<string>()
+/** Told when the question is closed, for what waits for it (LoginItem.tsx). */
+const closings = new Set<() => void>()
+let timesClosed = 0
+const onClosing = (fn: () => void) => (closings.add(fn), () => void closings.delete(fn))
+
+/** Whether the question is up now: the server has not been asked, and it was not closed meanwhile. */
+export function useTelemetryAsking(): boolean {
+  const can = useStore((s) => s.about.telemetry?.can)
+  const answer = useStore((s) => s.settings.telemetry)
+  const server = useStore((s) => s.database)
+  useSyncExternalStore(onClosing, () => timesClosed)
+  return !!can && answer === null && !later.has(server)
+}
 
 /**
  * Asks whether the server may send, the first time the app meets one that has not been asked.
@@ -28,7 +41,12 @@ export function TelemetryQuestion() {
   const [error, setError] = useState('')
   useEffect(() => setClosed(later.has(server)), [server])
   if (!can || answer !== null || closed || later.has(server)) return null
-  const close = () => (later.add(server), setClosed(true))
+  const close = () => {
+    later.add(server)
+    timesClosed++
+    closings.forEach((fn) => fn())
+    setClosed(true)
+  }
   const save = () => saveSettings({ telemetry: yes }).catch((e) => setError(e.message))
   return (
     <Dialog title={t(TELEMETRY_TITLE)} close={close}>

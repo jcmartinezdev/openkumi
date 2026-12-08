@@ -11,7 +11,7 @@ import { desktop, reason, useDesktop } from './desktop'
 import { Icon } from './Icon'
 import { Dialog } from './Modals'
 import { Row, Switch } from './settingsUi'
-import { useStore } from './store'
+import { useTelemetryAsking } from './Telemetry'
 
 /** What it means that a Mac does not log in by itself after a restart: it opens only once someone does. */
 const waitsForLogin = (item: LoginItem) =>
@@ -56,20 +56,28 @@ export function LoginChoices({ item, choose, busy }: { item: LoginItem; choose: 
 export function LoginQuestion() {
   const app = useDesktop()
   const item = app.loginItem
-  // The question the server has for its owner goes first (Telemetry.tsx).
-  const serverAsks = useStore((s) => !!s.about.telemetry?.can && s.settings.telemetry === null)
+  // The question the server has for its owner goes first, while it is up (Telemetry.tsx).
+  const serverAsks = useTelemetryAsking()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  /** An answer was given and did not go through: the question stays, with why, though it counts as asked. */
+  const [held, setHeld] = useState(false)
   const { local } = app
-  if (!item?.can || item.asked || item.on || serverAsks || !desktop.setLoginItem) return null
-  if (!local.enabled || !local.startedHere || local.state !== 'running') return null
+  if (!item?.can || !desktop.setLoginItem) return null
+  if (!held && (item.asked || item.on || serverAsks || !local.enabled || !local.startedHere || local.state !== 'running')) return null
   const choose = (on: boolean) => {
     setBusy(true)
     setError('')
-    desktop.setLoginItem!(on).catch((e) => (setError(reason(e)), setBusy(false)))
+    setHeld(true)
+    desktop.setLoginItem!(on).then(
+      () => setHeld(false),
+      (e) => (setError(reason(e)), setBusy(false)),
+    )
   }
+  // Closed, it is the answer that changes nothing; one that failed before is let go.
+  const close = () => (held ? setHeld(false) : choose(false))
   return (
-    <Dialog title={t('Keep your crew working after a restart?')} close={() => choose(false)}>
+    <Dialog title={t('Keep your crew working after a restart?')} close={close}>
       <div className="form login-question">
         <p>{t('Your bots run on {computer}, and only while OpenKumi is open on it.', { computer: item.computer })}</p>
         {error && <div className="notice error">{error}</div>}
@@ -144,7 +152,8 @@ export function RemoteLoginRow({ environment, report, refresh }: { environment: 
   }
   let description = t('When someone logs in to {name}, OpenKumi opens there, and your bots carry on.', { name })
   let status: string | undefined
-  if (!said) status = t('{name} runs an older OpenKumi. Update it to change this from here.', { name })
+  if (said === null) status = t('{name} runs an older OpenKumi. Update it to change this from here.', { name })
+  else if (!said) status = t('{name} didn’t answer just now. Look again in a moment.', { name })
   else if (said.how === 'service') description = t('OpenKumi runs as a service there, so it starts whenever someone logs in to {name}.', { name })
   else if (said.how === 'installed') status = t('OpenKumi was started by hand there. “openkumi service install” on {name} keeps it running, also after a restart.', { name })
   else if (said.how === 'source' || item?.can === false) status = t('OpenKumi there runs from its code, so it can’t open at login.')

@@ -40,9 +40,22 @@ export function openedAtLogin(): boolean {
 const AUTOSTART = path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'autostart', 'openkumi.desktop')
 /** The program to open: the AppImage itself, not the copy of it unpacked for this start. */
 const program = () => process.env.APPIMAGE || process.execPath
-/** An argument as an Exec line takes it: in double quotes, with what the quotes would read as their own escaped. */
-const quoted = (arg: string) => `"${arg.replace(/(["`$\\])/g, '\\$1')}"`
-const ENTRY = () => `[Desktop Entry]\nType=Application\nName=OpenKumi\nExec=${quoted(program())} ${AT_LOGIN}\nX-GNOME-Autostart-enabled=true\n`
+/**
+ * An argument as an Exec line takes it: in double quotes, with what the quotes would read as their
+ * own escaped, and a % doubled, which would otherwise start a field code.
+ */
+const quoted = (arg: string) => `"${arg.replace(/(["`$\\])/g, '\\$1')}"`.replace(/%/g, '%%')
+/** The Exec line is a string of the file too, whose own escaping of a backslash comes on top of the quotes'. */
+const ENTRY = () => `[Desktop Entry]\nType=Application\nName=OpenKumi\nExec=${`${quoted(program())} ${AT_LOGIN}`.replace(/\\/g, '\\\\')}\nX-GNOME-Autostart-enabled=true\n`
+/** Whether the entry is there and not switched off: a desktop's own settings switch it off in the file rather than remove it. */
+function autostartOn() {
+  try {
+    const entry = fs.readFileSync(AUTOSTART, 'utf8')
+    return !/^\s*Hidden\s*=\s*true\s*$/im.test(entry) && !/^\s*X-GNOME-Autostart-enabled\s*=\s*false\s*$/im.test(entry)
+  } catch {
+    return false
+  }
+}
 
 // ---- how it stands
 
@@ -88,11 +101,13 @@ function read(): LoginItem {
     return { can: true, on, asked, computer: facts.computer, ...(blocked ? { blocked } : {}), ...(needsLogin ? { needsLogin } : {}), ...(fileVault ? { fileVault } : {}) }
   }
   if (!can()) return { can: false, on: false, asked, computer: facts.computer }
-  if (linux) return { can: true, on: fs.existsSync(AUTOSTART), asked, computer: facts.computer }
+  if (linux) return { can: true, on: autostartOn(), asked, computer: facts.computer }
   const settings = app.getLoginItemSettings(windows ? { args: [AT_LOGIN] } : undefined)
   // Switched off in System Settings, a Mac asks for it to be allowed there again.
   const blocked = mac && settings.status === 'requires-approval'
-  return { can: true, on: settings.openAtLogin && !blocked, asked, ...facts, ...(blocked ? { blocked } : {}) }
+  // Windows keeps its entry when it is switched off in Task Manager, and only says it will not open it.
+  const on = windows ? settings.executableWillLaunchAtLogin : settings.openAtLogin && !blocked
+  return { can: true, on, asked, ...facts, ...(blocked ? { blocked } : {}) }
 }
 
 /** How it stood when last read: the window is told it with every change of the app's state, and the system is not asked each time. */

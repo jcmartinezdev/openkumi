@@ -177,6 +177,7 @@ export const es: Translations = {
   'When someone logs in to {name}, OpenKumi opens there, and your bots carry on.':
     'Cuando alguien inicia sesión en {name}, OpenKumi se abre allí, y tus bots siguen trabajando.',
   '{name} runs an older OpenKumi. Update it to change this from here.': '{name} usa un OpenKumi anterior. Actualízalo para cambiar esto desde aquí.',
+  '{name} didn’t answer just now. Look again in a moment.': '{name} no respondió hace un momento. Vuelve a mirar en un rato.',
   'OpenKumi runs as a service there, so it starts whenever someone logs in to {name}.':
     'OpenKumi funciona allí como servicio, así que se inicia cada vez que alguien inicia sesión en {name}.',
   'OpenKumi was started by hand there. “openkumi service install” on {name} keeps it running, also after a restart.':
