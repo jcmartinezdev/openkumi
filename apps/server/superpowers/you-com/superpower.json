@@ -16,6 +16,14 @@
         "Leer una página web o un PDF como texto, cuando el bot no pueda leerlo bien por sí solo",
         "Gastar tu crédito de You.com: alrededor de medio centavo de dólar por búsqueda"
       ]
+    },
+    "de": {
+      "tagline": "Mit You.com im Web suchen und Seiten und PDFs als reinen Text lesen.",
+      "can": [
+        "Im Web nach aktuellen Ergebnissen suchen, eingegrenzt nach Datum, Website, Sprache oder Land",
+        "Eine Webseite oder ein PDF als Text lesen, wenn der Bot es allein nicht gut lesen kann",
+        "Dein You.com-Guthaben ausgeben: etwa einen halben US-Cent pro Suche"
+      ]
     }
   },
   "mcp": {

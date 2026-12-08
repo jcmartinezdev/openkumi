@@ -16,6 +16,14 @@
         "Crear videos cortos a partir de una descripción o una foto",
         "Empezar un video u otra generación cara, solo si lo apruebas"
       ]
+    },
+    "de": {
+      "tagline": "Bilder und kurze Videos aus einer Beschreibung erstellen, mit deinen Runway-Credits.",
+      "can": [
+        "Bilder aus einer Beschreibung erstellen, oder aus einem Bild oder einer Produktseite, die du angibst",
+        "Kurze Videos aus einer Beschreibung oder einem Bild erstellen",
+        "Ein Video oder eine andere teure Generierung starten, erst nach deiner Freigabe"
+      ]
     }
   },
   "mcp": {

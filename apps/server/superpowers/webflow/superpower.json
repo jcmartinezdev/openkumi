@@ -16,6 +16,14 @@
         "Escribir elementos del CMS, páginas y ajustes de SEO, sin publicar para que los revises",
         "Publicar un sitio o elementos, o eliminar cualquier cosa, solo si lo apruebas"
       ]
+    },
+    "de": {
+      "tagline": "An deinen Webflow-Websites arbeiten: Seiten, CMS-Einträge, SEO und Formulareinsendungen.",
+      "can": [
+        "Deine Websites, Seiten, CMS-Einträge und Formulareinsendungen lesen",
+        "CMS-Einträge, Seiten und SEO-Einstellungen schreiben, unveröffentlicht, damit du sie prüfst",
+        "Eine Website oder Einträge veröffentlichen oder etwas löschen, erst nach deiner Freigabe"
+      ]
     }
   },
   "mcp": {

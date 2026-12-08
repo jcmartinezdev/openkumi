@@ -16,6 +16,14 @@
         "Sacar informes del trabajo de tu equipo y de la satisfacción de tus clientes, en los planes Plus y Pro",
         "Buscar en tus artículos de Docs, si añades una clave de API de Docs al iniciar sesión"
       ]
+    },
+    "de": {
+      "tagline": "Deine Unterhaltungen mit Kunden, Berichte und Docs-Artikel in Help Scout durchsuchen.",
+      "can": [
+        "Deine Unterhaltungen durchsuchen und ihre Threads, Tags und Kunden lesen",
+        "Berichte über die Arbeit deines Teams und die Zufriedenheit deiner Kunden abrufen, in den Plänen Plus und Pro",
+        "Deine Docs-Artikel durchsuchen, wenn du beim Anmelden einen API-Schlüssel für Docs angibst"
+      ]
     }
   },
   "mcp": {

@@ -50,7 +50,8 @@
     "./proactive": "./src/proactive.ts",
     "./youtube": "./src/youtube.ts",
     "./i18n": "./src/i18n.ts",
-    "./es": "./src/es.ts"
+    "./es": "./src/es.ts",
+    "./de": "./src/de.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

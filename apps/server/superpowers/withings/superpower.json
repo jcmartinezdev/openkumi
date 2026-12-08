@@ -16,6 +16,14 @@
         "Mostrar cómo cambió una medida en semanas o meses, en palabras sencillas",
         "Registrar una medición o un síntoma, solo si lo apruebas"
       ]
+    },
+    "de": {
+      "tagline": "Nach deinem Gewicht, Schlaf, deiner Aktivität und deinen Herzwerten von Withings fragen.",
+      "can": [
+        "Fragen zu deinem Gewicht, Schlaf, deiner Aktivität, deinem Blutdruck und deinen Herzwerten beantworten",
+        "In einfachen Worten zeigen, wie sich ein Messwert über Wochen oder Monate verändert hat",
+        "Eine Messung oder ein Symptom eintragen, erst nach deiner Freigabe"
+      ]
     }
   },
   "mcp": {

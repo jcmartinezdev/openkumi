@@ -16,6 +16,14 @@
         "Crear incidencias y comentarios",
         "Cambiar el estado, el responsable o la prioridad de una incidencia, solo si lo apruebas"
       ]
+    },
+    "de": {
+      "tagline": "Issues und Projekte nachschlagen, neue anlegen und sie aktuell halten.",
+      "can": [
+        "Die Issues, Projekte und Cycles lesen, die dein Konto sehen kann",
+        "Issues und Kommentare anlegen",
+        "Status, zuständige Person oder Priorität eines Issues ändern, erst nach deiner Freigabe"
+      ]
     }
   },
   "mcp": {

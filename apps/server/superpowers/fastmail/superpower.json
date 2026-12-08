@@ -16,6 +16,14 @@
         "Redactar respuestas, ordenar el correo en carpetas, y actualizar contactos y tus propios eventos",
         "Enviar correo, eliminar cualquier cosa o cambiar un calendario compartido, solo si lo apruebas"
       ]
+    },
+    "de": {
+      "tagline": "Dein Fastmail lesen und beantworten, deinen Kalender prüfen und Kontakte finden.",
+      "can": [
+        "Deine E-Mails, Kalender und Kontakte durchsuchen und lesen",
+        "Antworten entwerfen, E-Mails in Ordner sortieren und Kontakte und deine eigenen Termine aktualisieren",
+        "E-Mails senden, etwas löschen oder einen geteilten Kalender ändern, erst nach deiner Freigabe"
+      ]
     }
   },
   "mcp": {

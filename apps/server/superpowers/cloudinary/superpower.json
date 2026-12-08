@@ -16,6 +16,14 @@
         "Subir desde un enlace, etiquetar y organizar recursos, y crear versiones redimensionadas o convertidas",
         "Eliminar, renombrar o mover recursos, o compartir una colección, solo si lo apruebas"
       ]
+    },
+    "de": {
+      "tagline": "Die Bilder und Videos in deinem Cloudinary finden, hochladen, skalieren und ordnen.",
+      "can": [
+        "Deine Medienbibliothek nach Ordner, Tag, Typ oder Datum durchsuchen",
+        "Von einem Link hochladen, Assets taggen und ordnen und Versionen in anderer Größe oder anderem Format erstellen",
+        "Assets löschen, umbenennen oder verschieben oder eine Sammlung teilen, erst nach deiner Freigabe"
+      ]
     }
   },
   "mcp": {

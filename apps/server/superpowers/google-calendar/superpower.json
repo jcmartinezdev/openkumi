@@ -16,6 +16,14 @@
         "Añadir eventos, con alertas y las personas que invites",
         "Mover, cambiar o eliminar eventos y responder invitaciones, hasta donde lo permitas"
       ]
+    },
+    "de": {
+      "tagline": "Sehen, was in deinen Google-Kalendern ansteht, Termine hinzufügen und verschieben.",
+      "can": [
+        "Deine Termine in den Kalendern sehen, die du wählst, oder nur, wann du beschäftigt bist",
+        "Termine hinzufügen, mit Benachrichtigungen und den Personen, die du einlädst",
+        "Termine verschieben, ändern oder löschen und auf Einladungen antworten, so weit du es erlaubst"
+      ]
     }
   },
   "builtin": {

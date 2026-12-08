@@ -39,7 +39,7 @@ export const SEARCH: { page: PageId; id: string; title: string; also?: string; s
   { page: 'general', id: 'bot-order', title: t('Order of the bots'), also: tx('search words', 'sort sidebar list arrange drag last message recent created manual') },
   { page: 'general', id: 'confirm-delete', title: t('Confirm before deleting a conversation'), also: tx('search words', 'chat') },
   { page: 'general', id: 'notifications', title: t('Notify me when a bot needs me'), also: tx('search words', 'notification alert banner needs you read this attention dock badge new unread') },
-  { page: 'appearance', id: 'language', title: t('Language'), also: tx('search words', 'idioma español english spanish translation') },
+  { page: 'appearance', id: 'language', title: t('Language'), also: tx('search words', 'idioma español english spanish sprache deutsch german translation') },
   { page: 'appearance', id: 'mode', title: t('Light or dark'), also: tx('search words', 'dark light mode') },
   { page: 'appearance', id: 'theme', title: t('Theme'), also: tx('search words', 'colour color accent palette') },
   { page: 'appearance', id: 'bot-colors', title: t('Bots in their own colour'), also: tx('search words', 'mascot colour color conversation') },

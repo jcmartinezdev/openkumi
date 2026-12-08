@@ -16,6 +16,14 @@
         "Leer las notas y la transcripción de una reunión, y quién estuvo en ella",
         "Solo lectura: no puede cambiar ni eliminar nada en tl;dv"
       ]
+    },
+    "de": {
+      "tagline": "Nach deinen aufgezeichneten Meetings fragen: Notizen, Transkripte und wer dabei war.",
+      "can": [
+        "Deine Meetings nach Thema, Person oder Datum finden",
+        "Notizen und Transkript eines Meetings lesen, und wer dabei war",
+        "Nur lesen: Der Bot kann in tl;dv nichts ändern oder löschen"
+      ]
     }
   },
   "mcp": {

@@ -16,6 +16,14 @@
         "Ordenar qué arreglar según cuánto debería ayudar y cuánto trabajo lleva",
         "Reescribir los textos y mostrar la versión nueva en la propia página, junto a la anterior"
       ]
+    },
+    "de": {
+      "tagline": "Prüft eine Live-Seite darauf, was Besucher vom Anmelden abhält, und schreibt sie neu.",
+      "can": [
+        "Eine Live-Seite prüfen: den ersten Bildschirm, Belege, Einwände und was im Weg steht",
+        "Ordnen, was zu beheben ist, danach, wie viel es bringen dürfte und wie viel Arbeit es ist",
+        "Die Texte neu schreiben und die neue Version direkt auf der Seite zeigen, neben der alten"
+      ]
     }
   }
 }

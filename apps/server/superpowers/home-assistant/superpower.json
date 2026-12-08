@@ -20,6 +20,16 @@
         "Vigilar algo en casa, como una puerta que quedó abierta, y avisarte solo cuando haya novedades",
         "Desbloquear o abrir una puerta, un garaje o un portón, algo que solo se le pide después de que digas que sí"
       ]
+    },
+    "de": {
+      "tagline": "Fragen, wie es zu Hause aussieht, und Licht, Heizung und mehr ein- und ausschalten.",
+      "can": [
+        "Dir sagen, wie es zu Hause steht: welche Lichter an sind, was offen ist, wie warm es ist",
+        "Lichter, Schalter und Szenen ein- und ausschalten, Helligkeit, Temperatur und Lautstärke einstellen, den Saugroboter starten",
+        "Deine To-do- und Einkaufslisten in Home Assistant ergänzen und abhaken",
+        "Etwas zu Hause beobachten, etwa eine offen gelassene Tür, und dir nur Bescheid geben, wenn es etwas Neues gibt",
+        "Eine Tür, eine Garage oder ein Tor entriegeln oder öffnen, und zwar erst, nachdem du Ja gesagt hast"
+      ]
     }
   },
   "mcp": {

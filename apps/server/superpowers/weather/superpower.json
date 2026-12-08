@@ -16,6 +16,14 @@
         "Consultar el clima pasado desde 1940, y cómo suele ser un lugar en ciertas fechas",
         "Enviarte el pronóstico por la mañana, o avisarte solo cuando vengan lluvia, heladas o viento"
       ]
+    },
+    "de": {
+      "tagline": "Vorhersagen Stunde für Stunde, vergangenes Wetter, Luftqualität und Regenwarnungen, für jeden Ort.",
+      "can": [
+        "Die Vorhersage für jeden Ort geben, bis zu 16 Tage im Voraus, Stunde für Stunde",
+        "Vergangenes Wetter bis 1940 zurück nachschlagen und wie es an einem Ort zu bestimmten Daten meist ist",
+        "Dir morgens die Vorhersage schicken oder nur Bescheid geben, wenn Regen, Frost oder Wind kommt"
+      ]
     }
   },
   "site": "https://open-meteo.com/"

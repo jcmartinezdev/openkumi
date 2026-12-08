@@ -16,6 +16,14 @@
         "Leer los logs de peticiones y el tráfico, y lo que llegó por tus formularios",
         "Desplegar, cambiar ajustes o eliminar cualquier cosa, solo si lo apruebas"
       ]
+    },
+    "de": {
+      "tagline": "Deine Netlify-Deploys, Request-Logs und Formulareinsendungen prüfen.",
+      "can": [
+        "Deine Projekte und ihre Deploys sehen und warum ein Deploy fehlgeschlagen ist",
+        "Request-Logs und Traffic lesen und was über deine Formulare hereinkam",
+        "Deployen, Einstellungen ändern oder etwas löschen, erst nach deiner Freigabe"
+      ]
     }
   },
   "mcp": {

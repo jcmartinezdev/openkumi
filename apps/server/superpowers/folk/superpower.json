@@ -16,6 +16,14 @@
         "Añadir contactos, notas, tareas e interacciones, y redactar campañas de correo",
         "Cambiar contactos, enriquecerlos o enviar una campaña, solo si lo apruebas"
       ]
+    },
+    "de": {
+      "tagline": "Deine Kontakte und Deals in folk pflegen: Personen, Firmen, Notizen und Follow-ups.",
+      "can": [
+        "Deine Personen, Firmen, Deals und Notizen durchsuchen",
+        "Kontakte, Notizen, Aufgaben und Interaktionen hinzufügen und E-Mail-Kampagnen entwerfen",
+        "Kontakte ändern oder anreichern oder eine Kampagne senden, erst nach deiner Freigabe"
+      ]
     }
   },
   "mcp": {

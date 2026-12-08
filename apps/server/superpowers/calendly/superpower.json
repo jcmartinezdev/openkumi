@@ -16,6 +16,14 @@
         "Crear enlaces de reserva de un solo uso, y leer resúmenes de tus reuniones grabadas",
         "Reservar o cancelar una reunión, o cambiar tu disponibilidad, solo si lo apruebas"
       ]
+    },
+    "de": {
+      "tagline": "Freie Zeiten finden, Buchungslinks erstellen und deine Calendly-Meetings im Blick behalten.",
+      "can": [
+        "Deine Meetings sehen, wer sie gebucht hat und wann du frei bist",
+        "Einmal-Buchungslinks erstellen und Zusammenfassungen deiner aufgezeichneten Meetings lesen",
+        "Ein Meeting buchen oder absagen oder deine Verfügbarkeit ändern, erst nach deiner Freigabe"
+      ]
     }
   },
   "mcp": {

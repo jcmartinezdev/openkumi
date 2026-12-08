@@ -16,6 +16,14 @@
         "Encontrar los fines de semana largos, y qué días libres harían uno",
         "Planificar viajes, reuniones y automatizaciones según los festivos de aquí y del extranjero"
       ]
+    },
+    "de": {
+      "tagline": "Feiertage und lange Wochenenden in rund 200 Ländern, Region für Region.",
+      "can": [
+        "Die Feiertage eines Landes oder einer Region auflisten, für jedes Jahr",
+        "Die langen Wochenenden finden und die Brückentage, die eins daraus machen würden",
+        "Reisen, Meetings und Automatisierungen um Feiertage hier und im Ausland herum planen"
+      ]
     }
   },
   "site": "https://date.nager.at/"

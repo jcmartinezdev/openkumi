@@ -16,6 +16,14 @@
         "Escribir correos desde tu dirección: guardados como borradores, enviados cuando digas que sí, o enviados a las personas que indiques",
         "Marcar, destacar, etiquetar y archivar correo, y eliminarlo cuando digas que sí"
       ]
+    },
+    "de": {
+      "tagline": "Dein Gmail lesen, sortieren und beantworten, mit deiner eigenen Adresse.",
+      "can": [
+        "Deine E-Mails finden und lesen, unter den Labels, die du wählst, und so weit zurück, wie du sagst",
+        "E-Mails von deiner Adresse schreiben: als Entwurf gespeichert, gesendet, sobald du Ja sagst, oder an die Personen gesendet, die du festlegst",
+        "E-Mails als gelesen markieren, mit Stern versehen, Labels zuweisen und archivieren, und löschen, sobald du Ja sagst"
+      ]
     }
   },
   "builtin": {

@@ -19,6 +19,14 @@
         "Escribir correos desde tu dirección: guardados como borradores, enviados cuando digas que sí, o enviados a las personas que indiques",
         "Marcar, poner bandera, mover y eliminar correo, hasta donde lo permitas"
       ]
+    },
+    "de": {
+      "tagline": "Die E-Mails jedes Postfachs lesen, sortieren und beantworten, mit deiner eigenen Adresse.",
+      "can": [
+        "Deine E-Mails finden und lesen, in den Ordnern, die du wählst, und so weit zurück, wie du sagst",
+        "E-Mails von deiner Adresse schreiben: als Entwurf gespeichert, gesendet, sobald du Ja sagst, oder an die Personen gesendet, die du festlegst",
+        "E-Mails als gelesen markieren, mit Fähnchen versehen, verschieben und löschen, so weit du es erlaubst"
+      ]
     }
   },
   "builtin": {

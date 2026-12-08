@@ -16,6 +16,14 @@
         "Leer las notas y los asistentes de una reunión, y su transcripción en los planes de pago de Granola",
         "Solo lectura: no puede cambiar ni eliminar nada en Granola"
       ]
+    },
+    "de": {
+      "tagline": "Nach deinen Meetings fragen: was gesagt, beschlossen und versprochen wurde.",
+      "can": [
+        "Deine Meetings nach Datum, Person oder Thema finden",
+        "Notizen und Teilnehmer eines Meetings lesen, und in den bezahlten Granola-Plänen auch das Transkript",
+        "Nur lesen: Der Bot kann in Granola nichts ändern oder löschen"
+      ]
     }
   },
   "mcp": {

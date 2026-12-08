@@ -16,6 +16,14 @@
         "Comprobar qué rastreadores de IA deja entrar tu sitio, y explicar la decisión",
         "Escribir y reescribir páginas, y sus datos estructurados, para que las encuentren y las citen"
       ]
+    },
+    "de": {
+      "tagline": "Sorgt dafür, dass eine Website bei Google gefunden und in Antworten von ChatGPT, Claude und Perplexity zitiert wird.",
+      "can": [
+        "Eine Website so prüfen, wie Google und KI-Crawler sie sehen, und ordnen, was zu beheben ist",
+        "Prüfen, welche KI-Crawler deine Website hereinlässt, und die Entscheidung erklären",
+        "Seiten und ihre strukturierten Daten schreiben und überarbeiten, damit sie gefunden und zitiert werden"
+      ]
     }
   }
 }

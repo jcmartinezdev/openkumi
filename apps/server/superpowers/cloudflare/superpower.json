@@ -16,6 +16,14 @@
         "Leer los logs de Workers y las cifras de tráfico, y buscar en la documentación de Cloudflare",
         "Desplegar, cambiar DNS o ajustes, o eliminar cualquier cosa, solo si lo apruebas"
       ]
+    },
+    "de": {
+      "tagline": "Fragen zu deinem Cloudflare-Konto stellen: Workers, DNS, Speicher, Logs und Traffic.",
+      "can": [
+        "Deine Workers, Pages, DNS-Einträge, Speicher und Einstellungen nachschlagen",
+        "Workers-Logs und Traffic-Zahlen lesen und die Dokumentation von Cloudflare durchsuchen",
+        "Deployen, DNS oder Einstellungen ändern oder etwas löschen, erst nach deiner Freigabe"
+      ]
     }
   },
   "mcp": {

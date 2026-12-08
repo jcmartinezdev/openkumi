@@ -16,6 +16,14 @@
         "Iniciar un hilo en uno de tus proyectos cuando lo pidas, y enviarle mensajes o detenerlo",
         "Seguir un hilo hasta que el agente termine, sin un modelo en marcha mientras tanto, y contarte lo que hizo"
       ]
+    },
+    "de": {
+      "tagline": "Programmierarbeit an die Agenten in T3 Code auf diesem Computer übergeben und verfolgen, wie es läuft.",
+      "can": [
+        "Deine T3-Code-Projekte und -Threads lesen und durchsuchen, was darin gesagt wurde",
+        "Einen Thread in einem deiner Projekte starten, wenn du darum bittest, und ihm schreiben oder ihn stoppen",
+        "Einem Thread folgen, bis der Agent fertig ist, ohne dass derweil ein Modell läuft, und dir sagen, was er getan hat"
+      ]
     }
   },
   "mcp": {

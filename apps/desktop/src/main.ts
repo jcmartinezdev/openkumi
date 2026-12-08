@@ -14,10 +14,12 @@ import os from 'node:os'
 import path from 'node:path'
 import { checkNew, ordered, refusal, withFound } from '@openkumi/client/addresses'
 import { pair, parseAddress } from '@openkumi/client/pair'
-import { TRANSLATIONS as CLIENT_TRANSLATIONS } from '@openkumi/client/es'
+import { TRANSLATIONS as CLIENT_SPANISH } from '@openkumi/client/es'
+import { TRANSLATIONS as CLIENT_GERMAN } from '@openkumi/client/de'
 import { canDictate, cancelDictation, microphone, openMicrophoneSettings, startDictation, stopDictation } from './dictation.ts'
 import { askServer, askToUpdate, config, find, hello, nameOf, save, showing, statuses, turnedOn, updateOf } from './environments.ts'
-import { TRANSLATIONS } from './es.ts'
+import { TRANSLATIONS as GERMAN } from './de.ts'
+import { TRANSLATIONS as SPANISH } from './es.ts'
 import { local, managing, me, onLocalChange, onServerMessage, peopleHere, retryLocal, runningHere, serverOf, shows, startLocal, stopLocal, tell, workingIn, workingInApp } from './local.ts'
 import { ASSUME_YES, CATCH_SIGN_INS, FAKE_MICROPHONE, HIDDEN, LANGUAGE, PRELOAD } from './paths.ts'
 import { addPerson, people, removePerson, renamePerson } from './people.ts'
@@ -36,7 +38,7 @@ const systemLanguages = () => (isLanguage(LANGUAGE) ? [LANGUAGE] : app.getPrefer
 
 /** Puts the app's own words (menus, dialogs, notifications) in its language. Called once the app is ready, and on a change. */
 function speak() {
-  startLanguage(config.language ?? pickLanguage(systemLanguages()), [CLIENT_TRANSLATIONS, TRANSLATIONS], systemLanguages())
+  startLanguage(config.language ?? pickLanguage(systemLanguages()), [CLIENT_SPANISH, CLIENT_GERMAN, SPANISH, GERMAN], systemLanguages())
 }
 
 function setLanguage(chosen: Language | null) {

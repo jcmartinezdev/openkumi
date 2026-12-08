@@ -11,6 +11,8 @@ process.env.OPENKUMI_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-lang
 const { settings, theirLanguage, updateSettings } = await import('../src/settings.ts')
 const { scaffold, starterInLanguage } = await import('../src/workspace.ts')
 const { workspaceDir } = await import('../src/config.ts')
+// The languages the apps are in (the server keeps its own list, which has to follow this one).
+const { LANGUAGES } = await import('../../../packages/shared/src/i18n.ts')
 after(() => fs.rmSync(process.env.OPENKUMI_HOME, { recursive: true, force: true }))
 
 const agents = (id) => fs.readFileSync(path.join(workspaceDir(id), 'AGENTS.md'), 'utf8')
@@ -25,6 +27,15 @@ test('the language is unsaid until an app says it, and only a language the apps 
   assert.equal(theirLanguage(), 'Spanish', 'bots are told it by its English name')
   updateSettings({ language: '' })
   assert.equal(theirLanguage(), '')
+})
+
+test('every language the apps are in is kept, and told to bots by its English name', () => {
+  for (const { id, english } of LANGUAGES) {
+    updateSettings({ language: id })
+    assert.equal(settings().language, id)
+    assert.equal(theirLanguage(), english)
+  }
+  updateSettings({ language: '' })
 })
 
 test('a bot starts its instructions in the language its owner reads, and ones OpenKumi wrote before follow it once it is said', async () => {
@@ -62,11 +73,26 @@ test('a bot starts its instructions in the language its owner reads, and ones Op
   await starterInLanguage('kumi')
   assert.match(agents('chef'), /^# Chef\n\nA general-purpose assistant: direct, concise, and careful with facts\.\n\n## How I work\n/)
   assert.match(agents('kumi'), /^# Kumi\n\nA capable general-purpose assistant\. Concise, and researches before answering when facts matter\.\n\n## How I work\n/)
+
+  // From Spanish to German, too: OpenKumi's words in one language go over to the other.
+  updateSettings({ language: 'es' })
+  await starterInLanguage('chef')
+  updateSettings({ language: 'de' })
+  for (const id of ['kumi', 'chef', 'mine', 'touched', 'travel']) await starterInLanguage(id)
+  assert.match(agents('kumi'), /^# Kumi\n\nEin fähiger Assistent für alles\. Knapp, und recherchiert vor dem Antworten, wenn es auf Fakten ankommt\.\n\n## Wie ich arbeite\n[\s\S]*## Über meinen Nutzer\n/)
+  assert.match(agents('chef'), /^# Chef\n\nEin Assistent für alles: direkt, knapp und sorgfältig mit Fakten\.\n\n## Wie ich arbeite\n/)
+  assert.match(agents('mine'), /^# Mine\n\nPlans my meals\.\n\n## Wie ich arbeite\n/)
+  assert.match(agents('travel'), /^# Travel\n\nEin Assistent für alles: direkt, knapp und sorgfältig mit Fakten\.\n\n## Wie ich arbeite\n/)
+  assert.equal(agents('touched'), touched)
+  await scaffold('trainer', 'Trainer', '')
+  assert.match(agents('trainer'), /^# Trainer\n\nEin Assistent für alles: direkt, knapp und sorgfältig mit Fakten\.\n\n## Wie ich arbeite\n/)
+  updateSettings({ language: '' })
 })
 
-test('every superpower in Spanish has a line for each line of what it can do', () => {
+test('every superpower is in every language the apps are in, with a line for each line of what it can do', () => {
   const dir = path.resolve(import.meta.dirname, '../superpowers')
   const off = []
+  const missing = []
   for (const id of fs.readdirSync(dir)) {
     const file = path.join(dir, id, 'superpower.json')
     if (!fs.existsSync(file)) continue
@@ -75,6 +101,8 @@ test('every superpower in Spanish has a line for each line of what it can do', (
       // One line short or long, the catalog shows the English lines rather than the wrong ones.
       if (typeof said.tagline !== 'string' || !said.tagline.trim() || said.can?.length !== power.can.length) off.push(`${id} (${language})`)
     }
+    for (const { id: language } of LANGUAGES) if (language !== 'en' && !power.translations?.[language]) missing.push(`${id} (${language})`)
   }
   assert.deepEqual(off, [])
+  assert.deepEqual(missing, [], 'superpowers with no tagline in a language the apps are in')
 })

@@ -16,6 +16,14 @@
         "Crear tareas, comentarios, documentos y recordatorios, y registrar tiempo",
         "Cambiar, mover o eliminar una tarea existente, solo si lo apruebas"
       ]
+    },
+    "de": {
+      "tagline": "Aufgaben, Docs und Kommentare in ClickUp finden, anlegen und aktualisieren.",
+      "can": [
+        "Deinen Workspace durchsuchen und Aufgaben, Listen, Docs und Kommentare lesen",
+        "Aufgaben, Kommentare, Docs und Erinnerungen erstellen und Zeit erfassen",
+        "Eine bestehende Aufgabe ändern, verschieben oder löschen, erst nach deiner Freigabe"
+      ]
     }
   },
   "mcp": {
