@@ -22,38 +22,16 @@ import { ProviderIcon } from './ProviderIcon'
 import { Page } from './settingsUi'
 import { useStore } from './store'
 
-function savedRange(): Range {
-  try {
-    const kept = Number(localStorage.getItem('openkumi.usageRange'))
-    return RANGES.some(([days]) => days === kept) ? (kept as Range) : 30
-  } catch {
-    return 30
-  }
-}
-
-export function Usage({ openNav }: { openNav: () => void }) {
-  const [range, setRange] = useState<Range>(savedRange)
+/** Stats › Usage. `head` is Stats' header, with what this side adds to it. */
+export function Usage({ range, head }: { range: Range; head: (extra: ReactNode) => ReactNode }) {
   const { usage, limits, error, busy, refresh } = useUsage(range)
-  const pick = (days: Range) => {
-    setRange(days)
-    try {
-      localStorage.setItem('openkumi.usageRange', String(days))
-    } catch {}
-  }
   return (
     <div className="parts">
-      <header>
-        <button className="icon menu" aria-label={t('Menu')} onClick={openNav}><Icon name="menu" size={18} /></button>
-        <div className="heading"><span className="title">{t('Usage')}</span></div>
-        <div className="segmented" role="group" aria-label={t('Time shown')}>
-          {RANGES.map(([days, label]) => (
-            <button key={days} className={days === range ? 'active' : ''} aria-pressed={days === range} onClick={() => pick(days)}>{t(label)}</button>
-          ))}
-        </div>
+      {head(
         <button className="icon" title={t('Look again')} aria-label={t('Look again')} disabled={busy} onClick={refresh}>
           {busy ? <span className="spinner" aria-hidden /> : <Icon name="reload" size={15} />}
-        </button>
-      </header>
+        </button>,
+      )}
       <div className="automations-body">
         <Page>
           {error && <div className="notice error" role="alert">{error}</div>}

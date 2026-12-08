@@ -3783,7 +3783,7 @@ test('hidden bots: pinned at the foot under Hidden, folded on this computer, wha
   assert.equal(await head.locator('.hidden-count').innerText(), '1')
   assert.deepEqual(await tucked(), [])
   const [list, fold, foot] = await Promise.all([win.locator('.sidebar .side-scroll').boundingBox(), head.boundingBox(), win.locator('.sidebar .side-foot').boundingBox()])
-  assert.ok(list.y + list.height <= fold.y && fold.y + fold.height <= foot.y, 'Hidden sits between the list and the line of Automations, Usage and Settings')
+  assert.ok(list.y + list.height <= fold.y && fold.y + fold.height <= foot.y, 'Hidden sits between the list and the line of Automations, Stats and Settings')
 
   // The main assistant is always listed.
   await row('Kumi').click({ button: 'right' })
@@ -4067,10 +4067,12 @@ test('usage: what the bots’ models used by provider, model and bot, what it wo
     await until(async () => (await api('GET', `/api/threads/${thread.id}`)).thread.status === 'idle')
   }
 
-  await win.locator('.sidebar').getByRole('link', { name: 'Usage' }).click()
+  // Usage is the second side of Stats, which opens on the team.
+  await win.locator('.sidebar').getByRole('link', { name: 'Stats' }).click()
+  await win.getByRole('button', { name: 'Usage', exact: true }).click()
   const row = (name) => win.locator('.usage-list-row', { hasText: name })
   await row('Counter Codex').waitFor()
-  assert.equal(await win.locator('.sidebar a[aria-current="page"]').getAttribute('aria-label'), 'Usage')
+  assert.equal(await win.locator('.sidebar a[aria-current="page"]').getAttribute('aria-label'), 'Stats')
   // By bot: its tokens, and what they would cost. Claude Code's cost is its own; Codex's is from the list of prices.
   assert.match(await row('Counter Claude').innerText(), /100 sent, 60% from cache · 10 written[\s\S]*110[\s\S]*\$0\.25/)
   assert.match(await row('Counter Codex').innerText(), /200 sent, 25% from cache · 20 written[\s\S]*220[\s\S]*<\$0\.01/)
@@ -4113,15 +4115,80 @@ test('usage: what the bots’ models used by provider, model and bot, what it wo
   await win.locator('.usage-table th', { hasText: 'Hour' }).waitFor()
   await shot('usage-table')
 
-  // The settings keep the sidebar's line of icons where it was, Settings lit; Usage there goes back.
+  // The settings keep the sidebar's line of icons where it was, Settings lit; Stats there goes back.
   await win.locator('.sidebar .side-foot').getByRole('button', { name: 'Settings' }).click()
   const foot = win.locator('.set-nav .side-foot')
   await foot.waitFor()
   assert.equal(await foot.locator('[aria-current="page"]').getAttribute('aria-label'), 'Settings')
   assert.equal((await foot.boundingBox()).y, (await win.locator('.sidebar .side-foot').boundingBox()).y)
-  await foot.getByRole('link', { name: 'Usage' }).click()
+  await foot.getByRole('link', { name: 'Stats' }).click()
   await win.locator('.set-view').waitFor({ state: 'detached' })
-  assert.equal(await win.locator('.sidebar a[aria-current="page"]').getAttribute('aria-label'), 'Usage')
+  assert.equal(await win.locator('.sidebar a[aria-current="page"]').getAttribute('aria-label'), 'Stats')
+
+  await app.close()
+  await until(async () => !(await up(LOCAL_PORT)), 15_000)
+})
+
+test('stats: you and your bots on the team view, live and replayed, with fun facts and a picture to share', async () => {
+  fs.mkdirSync(`${tmp}/app`, { recursive: true })
+  fs.writeFileSync(`${tmp}/app/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local' }))
+  const win = await launch()
+  await showsBot(win, 'Kumi')
+  const shot = (name) => process.env.OPENKUMI_TEST_SHOTS && win.screenshot({ path: path.join(process.env.OPENKUMI_TEST_SHOTS, `${name}.png`), fullPage: true })
+  const api = (method, url, body) => ask(LOCAL_PORT, 'local-home', method, url, body)
+  const look = { creature: 'bunny', color: 'sky', hat: 'none', extra: 'none', clothes: 'navy' }
+  const scout = await api('POST', '/api/bots', { name: 'Team Scout', provider: 'mock', look })
+  const keeper = await api('POST', '/api/bots', { name: 'Team Keeper', provider: 'mock', look })
+  // The owner writes to Scout, which writes to Keeper; Keeper reads it in its own turn.
+  const thread = await api('POST', `/api/bots/${scout.id}/messages`, { text: `!tool message_bot ${JSON.stringify({ bot_id: keeper.id, message: 'Keep this for later.' })}` })
+  await until(async () => (await api('GET', `/api/threads/${thread.id}`)).thread.status === 'idle')
+  await until(async () => !(await api('GET', '/api/state')).threads.some((t) => t.status === 'running'))
+
+  // The chart at the foot of the sidebar opens Stats on the team.
+  await win.locator('.sidebar').getByRole('link', { name: 'Stats' }).click()
+  await win.locator('.team-stage').waitFor()
+  assert.equal(await win.getByRole('button', { name: 'Team View' }).getAttribute('aria-pressed'), 'true')
+  assert.equal(await win.locator('.sidebar a[aria-current="page"]').getAttribute('aria-label'), 'Stats')
+  for (const id of [scout.id, keeper.id, '-you']) await win.locator(`.team-bot[data-bot="${id}"]`).waitFor()
+  // A line joins the owner and Scout, and Scout and Keeper; there is none between the owner and Keeper.
+  const line = (a, b) => win.locator(`.team-line[data-pair="${[a, b].sort().join(' ')}"]`)
+  await until(async () => !(await line(scout.id, keeper.id).getAttribute('class')).includes('hidden'))
+  await until(async () => !(await line('-you', scout.id).getAttribute('class')).includes('hidden'))
+  assert.equal(await line('-you', keeper.id).count(), 0)
+  assert.match(await win.locator('.usage-tile', { hasText: 'Messages between bots' }).innerText(), /Messages between bots\s+[1-9]/)
+  assert.match(await win.locator('.team-badge').innerText(), /Live/)
+  await win.locator('.team-fact', { hasText: 'Best friends' }).waitFor()
+  // Pointing at a bot says what it did; nothing anyone wrote is on the page.
+  await win.locator(`.team-bot[data-bot="${scout.id}"] .team-hop`).hover()
+  assert.match(await win.locator('.team-tip').innerText(), /Team Scout[\s\S]*Messages from you\s+1[\s\S]*Messages to other bots\s+1[\s\S]*Works most with Team Keeper/)
+  assert.ok(!(await win.locator('.team').innerText()).includes('Keep this for later'))
+  await shot('stats-team')
+
+  // The replay tells the stretch of time from its start, and goes back to live.
+  await win.locator('.team-foot').getByRole('button', { name: 'Replay' }).click()
+  assert.match(await win.locator('.team-badge').innerText(), /Replay/)
+  await win.locator('.team-strip').waitFor()
+  await win.getByRole('button', { name: '4×' }).click()
+  assert.equal(await win.getByRole('button', { name: '4×' }).getAttribute('aria-pressed'), 'true')
+  await win.getByRole('button', { name: 'Back to live' }).click()
+  assert.match(await win.locator('.team-badge').innerText(), /Live/)
+
+  // A picture to share, drawn here: the owner's names of things, never their words.
+  await win.locator('.team-top').getByRole('button', { name: 'Share' }).click()
+  const picture = win.getByRole('dialog', { name: 'Share your team' }).locator('canvas')
+  await picture.waitFor()
+  await until(async () => (await picture.evaluate((c) => c.toDataURL('image/png').length)) > 50_000)
+  await shot('stats-share')
+  await win.keyboard.press('Escape')
+
+  // The other side is Usage, at an address of its own; Usage's address from before still opens it.
+  await win.getByRole('button', { name: 'Usage', exact: true }).click()
+  await win.locator('.usage').waitFor()
+  await win.evaluate(() => (location.hash = '#/-stats'))
+  await win.locator('.team-stage').waitFor()
+  await win.evaluate(() => (location.hash = '#/-usage'))
+  await win.locator('.usage').waitFor()
+  assert.equal(await win.getByRole('button', { name: 'Usage', exact: true }).getAttribute('aria-pressed'), 'true')
 
   await app.close()
   await until(async () => !(await up(LOCAL_PORT)), 15_000)
@@ -4481,7 +4548,7 @@ test('updates window: the arrow at the foot of the sidebar shows once another co
     await showsBot(win, 'Kumi')
     // The places that are not a bot's are icons on one line at the foot of the sidebar.
     const foot = win.locator('.sidebar .side-foot')
-    await foot.getByRole('link', { name: 'Usage' }).waitFor()
+    await foot.getByRole('link', { name: 'Stats' }).waitFor()
     await foot.getByRole('button', { name: /^Settings/ }).waitFor()
 
     // Asked how it stands, the other computer says a newer version is out: the arrow shows, saying what for.

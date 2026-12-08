@@ -988,6 +988,67 @@ export function usageSince(from: number): Used[] {
 /** The hour of the first thing ever counted, or null when nothing has been. */
 export const firstUsage = () => (db.prepare('SELECT MIN(hour) AS hour FROM usage').get() as { hour: number | null }).hour
 
+// ---- how the owner and the bots worked together (team.ts)
+
+/** One record of a conversation that says who did something, read without what was written. */
+export interface TeamItem {
+  at: number
+  /** The bot whose conversation it is in. */
+  bot: string
+  type: string
+  source: string | null
+  role: string | null
+  /** The tool a function_call called. */
+  name: string | null
+  /** The bot a `sent` message went to, by the id and the name it had then. */
+  toId: string | null
+  toName: string | null
+  ask: number | null
+}
+
+/**
+ * The id of the first item written at `from` or later. Items are written in order, so it is found
+ * by halving, without reading the ones before it.
+ */
+function firstItemAt(from: number): number {
+  const ends = db.prepare('SELECT MIN(id) AS lo, MAX(id) AS hi FROM items').get() as { lo: number | null; hi: number | null }
+  if (ends.hi === null) return 0
+  const next = db.prepare('SELECT id, created_at FROM items WHERE id >= ? ORDER BY id LIMIT 1')
+  let lo = ends.lo!
+  let hi = ends.hi + 1
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2)
+    const row = next.get(mid) as { id: number; created_at: number } | undefined
+    if (!row || row.created_at >= from) hi = mid
+    else lo = row.id + 1
+  }
+  return lo
+}
+
+/**
+ * The records since `from` that say someone did something: messages the owner wrote, messages bots
+ * sent each other, calls, and the tools bots called. Only who and when is read, never what was said.
+ */
+export function teamItems(from: number): TeamItem[] {
+  return db
+    .prepare(
+      `SELECT i.created_at AS at, t.bot_id AS bot, json_extract(i.data, '$.type') AS type, json_extract(i.data, '$.source') AS source,
+         json_extract(i.data, '$.role') AS role, json_extract(i.data, '$.name') AS name, json_extract(i.data, '$.to.id') AS toId,
+         json_extract(i.data, '$.to.name') AS toName, json_extract(i.data, '$.replyWanted') AS ask
+       FROM items i JOIN threads t ON t.id = i.thread_id
+       WHERE i.id >= ? AND i.created_at >= ? AND json_extract(i.data, '$.type') IN ('message', 'sent', 'call', 'function_call', 'web_search_call')
+       ORDER BY i.id`,
+    )
+    .all(firstItemAt(from), from) as unknown as TeamItem[]
+}
+
+/** The automation runs and subagents begun since `from`, oldest first. */
+export function teamThreads(from: number): { at: number; bot: string; kind: 'automation' | 'subagent'; title: string }[] {
+  return db
+    .prepare(`SELECT created_at AS at, bot_id AS bot, kind, title FROM threads WHERE kind IN ('automation', 'subagent') AND created_at >= ? ORDER BY created_at`)
+    .all(from) as any[]
+}
+
 /** Where an engine's count for one of its conversations stood when it was last heard of, or null when it never was. */
 export function getCounted<T>(session: string): T | null {
   const r = db.prepare('SELECT counts FROM engine_counts WHERE session = ?').get(session) as { counts: string } | undefined

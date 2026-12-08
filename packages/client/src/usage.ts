@@ -216,9 +216,10 @@ export interface Fetched {
 /**
  * What was used over the last `days` days, and how much of each plan is used. Fetched when the
  * page opens, when the range changes, when the connection comes back and when a bot finishes
- * working, which is when there is something new to count.
+ * working, which is when there is something new to count. Without `withLimits` the plans are not
+ * asked about, which starts each provider's program.
  */
-export function useUsage(days: number): Fetched {
+export function useUsage(days: number, withLimits = true): Fetched {
   const connected = useStore((s) => s.connected)
   const working = useStore((s) => s.threads.filter((t) => t.status === 'running').length)
   const [usage, setUsage] = useState<Usage | null>(null)
@@ -244,10 +245,12 @@ export function useUsage(days: number): Fetched {
       },
     )
     // The limits take longer (each provider's program is started), and the page does not wait for them.
-    const allowed = api<ProviderLimits[]>('GET', `/api/usage/limits${fresh ? '?fresh' : ''}`).then(
-      (answer) => mine === asked.current && Array.isArray(answer) && setLimits(answer),
-      () => mine === asked.current && setLimits((had) => had ?? []),
-    )
+    const allowed = withLimits
+      ? api<ProviderLimits[]>('GET', `/api/usage/limits${fresh ? '?fresh' : ''}`).then(
+          (answer) => mine === asked.current && Array.isArray(answer) && setLimits(answer),
+          () => mine === asked.current && setLimits((had) => had ?? []),
+        )
+      : null
     void Promise.all([counted, allowed]).then(() => mine === asked.current && setBusy(false))
   }
   useEffect(() => {

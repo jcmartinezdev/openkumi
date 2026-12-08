@@ -7,7 +7,8 @@ import { es as bot_page } from './bot-page'
 import { es as conversation } from './conversation'
 import { es as catalog } from './catalog'
 import { es as theWindow } from './window'
+import { es as stats } from './stats'
 
-const parts: Translations[] = [power_settings, settings, bot_page, conversation, catalog, theWindow]
+const parts: Translations[] = [power_settings, settings, bot_page, conversation, catalog, theWindow, stats]
 
 export const TRANSLATIONS = { es: Object.assign({}, ...parts) as Translations }

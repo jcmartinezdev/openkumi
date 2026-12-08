@@ -59,7 +59,7 @@ export function watch(key: string, canvas: HTMLCanvasElement, onSize: (size: Pag
 
 // ---- routing: #/<botId> for a bot's conversation, #/<botId>/<threadId>[/<itemId>] for a subagent's
 // thread or an earlier conversation (and a message in it), #/automations[/<id> or /new[/<botId>]]
-// for the automations, #/-usage for what the models used, #/-channel/<id>[/files] for a channel,
+// for the automations, #/-stats[/usage] for Stats (the team, or what the models used), #/-channel/<id>[/files] for a channel,
 // #/settings/<page>/… for the settings
 
 export interface Route {
@@ -71,25 +71,29 @@ export interface Route {
   settings: string[] | null
   /** The automations are showing: [] for all of them, or [an automation's id], or ['new'] and maybe the bot it is for. Null otherwise. */
   automations: string[] | null
-  /** What the models used is showing. */
-  usage: boolean
+  /** Stats is showing: the team, or what the models used. Null otherwise. */
+  stats: StatsTab | null
   /** A channel is showing: its id, and whether its files are, rather than its messages, with the file picked there. Null otherwise. */
   channel: { id: string; files: boolean; path: string } | null
 }
 
-/** Where the usage page is. */
+/** The two sides of Stats: how the owner and the bots work together, and what their models used. */
+export type StatsTab = 'team' | 'usage'
+/** Where Stats is: the team at its address, what the models used one further. Usage had an address of its own before. */
+const STATS = '-stats'
 const USAGE = '-usage'
-export const USAGE_ADDRESS = `#/${USAGE}`
-/** Where channels are: like the usage page, an address no bot can have. */
+export const statsAddress = (tab: StatsTab = 'team') => `#/${STATS}${tab === 'usage' ? '/usage' : ''}`
+/** Where channels are: like Stats, an address no bot can have. */
 const CHANNEL = '-channel'
 
 function parseHash(): Route {
   const parts = location.hash.replace(/^#\/?/, '').split('/').map((p) => decodeURIComponent(p))
-  const none = { botId: '', threadId: '', itemId: 0, settings: null, automations: null, usage: false, channel: null }
+  const none = { botId: '', threadId: '', itemId: 0, settings: null, automations: null, stats: null, channel: null }
   if (parts[0] === 'settings') return { ...none, settings: parts.slice(1).filter(Boolean) }
   if (parts[0] === 'automations') return { ...none, automations: parts.slice(1, parts[1] === 'new' ? 3 : 2).filter(Boolean) }
-  // An address no bot can have: a bot's is the name of its folder, which never begins with a dash, and bots there already may be called "usage".
-  if (parts[0] === USAGE) return { ...none, usage: true }
+  // An address no bot can have: a bot's is the name of its folder, which never begins with a dash, and bots there already may be called "stats".
+  if (parts[0] === STATS) return { ...none, stats: parts[1] === 'usage' ? 'usage' : 'team' }
+  if (parts[0] === USAGE) return { ...none, stats: 'usage' }
   if (parts[0] === CHANNEL && parts[1]) return { ...none, channel: { id: parts[1], files: parts[2] === 'files', path: parts[2] === 'files' ? parts.slice(3).join('/') : '' } }
   return { ...none, botId: parts[0] ?? '', threadId: parts[1] ?? '', itemId: Number(parts[2]) || 0 }
 }

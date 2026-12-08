@@ -21,7 +21,7 @@ import { withCommand } from './shortcuts'
 import { BotMark, ago } from './Sidebar'
 import { Tile } from './Superpowers'
 import { Avatar } from './Switcher'
-import { USAGE_ADDRESS, api, mainThread, openAutomations, openChannel, openSettings, useStore, useSuperpowers } from './store'
+import { api, statsAddress, mainThread, openAutomations, openChannel, openSettings, useStore, useSuperpowers } from './store'
 
 /** A level opened from the first: all about one bot, a bot's earlier conversations, or whose bots to show. */
 type Level = { kind: 'bot'; botId: string } | { kind: 'earlier'; botId: string } | { kind: 'people' }
@@ -226,7 +226,8 @@ export function Palette({ close, current, browserOpen, openBrowser, openChat, ne
     }))
     return [
       { key: 'place:automations', group: 'places', kind: 'place', title: t('Automations'), keywords: t('scheduled tasks schedule watch webhooks triggers runs'), lead: icon('clock'), meta: on ? <span className="palette-meta">{t('{count} on', { count: on })}</span> : undefined, run: () => openAutomations() },
-      { key: 'place:usage', group: 'places', kind: 'place', title: t('Usage'), keywords: t('tokens cost limits plan spend models'), lead: icon('chart'), run: () => void (location.hash = USAGE_ADDRESS) },
+      { key: 'place:stats', group: 'places', kind: 'place', title: t('Stats'), keywords: t('team view bots together messages automations fun facts share'), lead: icon('chart'), run: () => void (location.hash = statsAddress()) },
+      { key: 'place:usage', group: 'places', kind: 'place', title: t('Usage'), keywords: t('tokens cost limits plan spend models'), lead: icon('chart'), run: () => void (location.hash = statsAddress('usage')) },
       { key: 'place:settings', group: 'places', kind: 'place', title: t('Settings'), keywords: t('preferences options'), lead: icon('sliders'), meta: <kbd>{withCommand(',')}</kbd>, run: () => openSettings() },
       ...channelPlaces,
     ]

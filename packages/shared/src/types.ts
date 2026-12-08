@@ -1492,6 +1492,48 @@ export interface Usage {
   pricedAt: number | null
 }
 
+/**
+ * How the owner and their bots worked together over a stretch of time, for Stats › Team View: who
+ * wrote to whom and when, the automations that ran, the helpers bots sent out, the owner's calls,
+ * the questions bots put to the owner, and the superpowers each bot used. Only who, when and how
+ * much: nothing anyone wrote is in it.
+ */
+export interface Team {
+  /** Where the time it covers begins and ends. */
+  from: number
+  to: number
+  /** The bots there are now, and the deleted ones that took part, by the name they last had. */
+  bots: TeamBot[]
+  /** What happened, oldest first. */
+  events: TeamEvent[]
+  /** How often each bot used each superpower (and its browser and the web), added up. `name` is the superpower's, when it is one. */
+  powers: { bot: string; power: string; name?: string; uses: number }[]
+}
+
+export interface TeamBot {
+  id: string
+  name: string
+  emoji: string
+  look: Look
+  /** When it was made. */
+  joined: number
+  /** Deleted since: it is shown as it was. */
+  gone?: boolean
+}
+
+/**
+ * One thing that happened. `message` is one bot writing to another (`ask` when it wanted a reply),
+ * `mine` the owner writing to a bot, `question` a bot asking the owner something, `call` the
+ * owner calling a bot, `run` one of a bot's automations running, `helper` a bot sending out a helper.
+ */
+export type TeamEvent =
+  | { at: number; kind: 'message'; from: string; to: string; ask: boolean }
+  | { at: number; kind: 'mine'; to: string }
+  | { at: number; kind: 'question'; from: string }
+  | { at: number; kind: 'call'; bot: string }
+  | { at: number; kind: 'run'; bot: string; title: string }
+  | { at: number; kind: 'helper'; bot: string }
+
 /** One allowance of a plan: how much of it is used up, and when it starts over. */
 export interface UsageLimit {
   /** What it covers, for people: "5-hour session", "Week", "Week, Opus only". */
