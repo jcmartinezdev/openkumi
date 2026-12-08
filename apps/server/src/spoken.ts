@@ -52,14 +52,17 @@ function politely(part: string): Kind | null {
 
 /**
  * Whether what the caller said (and the voice handed over) is a goodbye: `ends` when it ends with
- * one, set apart from what comes before it (the call is to end), `only` when that is all there is
- * to it (nothing is asked of the bot). The bot's name, said with it, is part of the goodbye.
+ * one, set apart from what comes before it by a stop or an "and" (the call is to end), `only` when
+ * that is all there is to it (nothing is asked of the bot). The bot's name, said with it, is part
+ * of the goodbye.
  */
 export function goodbye(said: string, name: string): { ends: boolean; only: boolean } {
-  const named = letters(name)
-  const parts = said
-    .split(/[.,;:!?¡¿…\n]+/)
-    .map((part) => (named ? ` ${letters(part)} `.split(` ${named} `).join(' ') : letters(part)).replace(/\s+/g, ' ').trim())
+  // The name first, as said: it may have an "and" in it.
+  const named = name.trim() ? new RegExp(`(?<![\\p{L}\\p{N}])${name.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'giu') : null
+  const parts = (named ? said.replace(named, ' ') : said)
+    // "…, and then hang up" sets a goodbye apart as a stop does.
+    .split(/[.,;:!?¡¿…\n]+|\s(?:and then|and|then|y luego|y después|y)\s/i)
+    .map(letters)
     .filter(Boolean)
   let ends = false
   let wrapped = false

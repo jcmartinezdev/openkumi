@@ -627,7 +627,8 @@ function leave(session: Live) {
   session.leaving = setInterval(() => {
     const now = Date.now()
     if (now - started > GOODBYE_WITHIN) return finish(session)
-    const quiet = !session.speaking && (session.spokeAt >= since ? now - session.spokeAt > LAST_WORD_HEARD : now - since > GOODBYE_BEGINS_WITHIN)
+    // Once told to say goodbye, it is waited for to have said something (which is its goodbye), however long that takes.
+    const quiet = !session.speaking && (session.spokeAt >= since ? now - session.spokeAt > LAST_WORD_HEARD : !told && now - since > GOODBYE_BEGINS_WITHIN)
     if (!quiet) return
     if (told || session.voice.saidBye >= started - SAID_BYE_BEFORE) return finish(session)
     told = true
