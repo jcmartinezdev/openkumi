@@ -439,15 +439,14 @@ function keep(bot: Bot, said: unknown, shown: Shown, dueNow: Set<string>, now: n
     touched.add(made.id)
   }
   // What this look was taken for and the model gave no new time is not looked at again by itself.
+  // What came due and is left with no time to look again (cleared here, or by the model giving it none), for look() to bring back.
   const cleared: string[] = []
   for (const id of dueNow) {
     const row = open.get(id)
     if (!row) continue
     const t = keptOf(row)
-    if (t.lookAt !== null && t.lookAt <= now) {
-      open.set(id, db.saveThing({ ...row, data: { ...t, lookAt: null }, updatedAt: touched.has(id) ? now : row.updatedAt }))
-      cleared.push(id)
-    }
+    if (t.lookAt !== null && t.lookAt <= now) open.set(id, db.saveThing({ ...row, data: { ...t, lookAt: null }, updatedAt: touched.has(id) ? now : row.updatedAt }))
+    if (keptOf(open.get(id)!).lookAt === null) cleared.push(id)
   }
   // Too many: the oldest that no look is set for give way, then the oldest of all.
   const crowd = [...open.values()].sort((a, b) => Number(keptOf(a).lookAt !== null) - Number(keptOf(b).lookAt !== null) || a.updatedAt - b.updatedAt)
