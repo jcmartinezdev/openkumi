@@ -68,10 +68,13 @@ test('who wrote to whom is added up by line, by bot and by day', () => {
   assert.equal(s.lines[team.pairOf(Y, 'kumi')], 3, 'two messages and a call')
   assert.equal(s.lines[team.pairOf('chef', Y)], 1, 'a question')
   assert.deepEqual([s.asked.inbox, s.asked.scout, s.asked.kumi], [1, 1, undefined])
-  assert.deepEqual(s.byAutomation, { 'inbox\nMorning inbox': 2 })
+  assert.deepEqual({ ...s.byAutomation }, { 'inbox\nMorning inbox': 2 })
   assert.equal(team.busyness(s, 'kumi'), 2 + 1 + 2 + 1, 'sent, got, the owner’s messages and the call')
   assert.equal(team.busyness(s, Y), 5)
   assert.deepEqual(team.most({ a: 1, b: 3, c: 3 }), ['b', 3], 'the most, and the first by name among equals')
+  // A bot's id is made from its name, and a bot may be called Constructor.
+  const odd = team.tally([{ at: 1, kind: 'mine', to: 'constructor' }, { at: 2, kind: 'message', from: 'constructor', to: 'kumi', ask: false }])
+  assert.equal(team.busyness(odd, 'constructor'), 2)
   assert.equal(team.most({}), null)
 })
 

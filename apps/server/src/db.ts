@@ -1004,6 +1004,8 @@ export interface TeamItem {
   toId: string | null
   toName: string | null
   ask: number | null
+  /** The owner's answer to an approval card, posted as theirs: not a message they wrote. */
+  approval: number
 }
 
 /**
@@ -1034,7 +1036,8 @@ export function teamItems(from: number): TeamItem[] {
     .prepare(
       `SELECT i.created_at AS at, t.bot_id AS bot, json_extract(i.data, '$.type') AS type, json_extract(i.data, '$.source') AS source,
          json_extract(i.data, '$.role') AS role, json_extract(i.data, '$.name') AS name, json_extract(i.data, '$.to.id') AS toId,
-         json_extract(i.data, '$.to.name') AS toName, json_extract(i.data, '$.replyWanted') AS ask
+         json_extract(i.data, '$.to.name') AS toName, json_extract(i.data, '$.replyWanted') AS ask,
+         json_extract(i.data, '$.approval') IS NOT NULL AS approval
        FROM items i JOIN threads t ON t.id = i.thread_id
        WHERE i.id >= ? AND i.created_at >= ? AND json_extract(i.data, '$.type') IN ('message', 'sent', 'call', 'function_call', 'web_search_call')
        ORDER BY i.id`,

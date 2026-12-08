@@ -10,13 +10,12 @@ import { Segments, SettingsPage } from '../../src/SettingsUi'
 import { TeamView } from '../../src/TeamView'
 import { UsageView } from '../../src/UsageView'
 
-/** The side and the time last looked at, for as long as the app runs. */
+/** The time last looked at, for as long as the app runs. Stats always opens on the team. */
 let rememberedRange: Range = 30
-let rememberedSide: 'team' | 'usage' = 'team'
 
 export default function StatsScreen() {
   const { server } = useSession()
-  const [side, setSide] = useState(rememberedSide)
+  const [side, setSide] = useState<'team' | 'usage'>('team')
   const [range, setRange] = useState<Range>(rememberedRange)
   // The plans are only asked about on Usage: asking starts each provider's program.
   const usage = useUsage(range, side === 'usage')
@@ -30,7 +29,7 @@ export default function StatsScreen() {
 
   return (
     <SettingsPage title={t('Stats')} subtitle={server?.name} refresh={{ busy: pulled && busy, run: () => (setPulled(true), side === 'usage' ? usage.refresh() : team.refresh()) }}>
-      <Segments label={t('What Stats shows')} value={side} options={[['team', t('Team View')], ['usage', t('Usage')]] as const} onChange={(picked) => setSide((rememberedSide = picked))} />
+      <Segments label={t('What Stats shows')} value={side} options={[['team', t('Team View')], ['usage', t('Usage')]] as const} onChange={setSide} />
       <Segments
         label={t('Time shown')}
         value={String(range)}

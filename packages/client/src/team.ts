@@ -119,23 +119,19 @@ export interface Tally {
   runs: Record<string, number>
   byAutomation: Record<string, number>
   helpers: Record<string, number>
-  /** Messages and calls each day, by the date. */
-  days: Record<string, number>
   totals: { messages: number; mine: number; calls: number; questions: number; runs: number; helpers: number }
 }
 
 const bump = (to: Record<string, number>, key: string, by = 1) => (to[key] = (to[key] ?? 0) + by)
-const dateOf = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' })
+/** A record keyed by ids, with nothing inherited: a bot may be called "constructor". */
+const counts = (): Record<string, number> => Object.create(null)
 
 /** Everything in `events`, added up. */
 export function tally(events: Iterable<TeamEvent>): Tally {
-  const s: Tally = { lines: {}, sent: {}, got: {}, asked: {}, mine: {}, calls: {}, questions: {}, runs: {}, byAutomation: {}, helpers: {}, days: {}, totals: { messages: 0, mine: 0, calls: 0, questions: 0, runs: 0, helpers: 0 } }
+  const s: Tally = { lines: counts(), sent: counts(), got: counts(), asked: counts(), mine: counts(), calls: counts(), questions: counts(), runs: counts(), byAutomation: counts(), helpers: counts(), totals: { messages: 0, mine: 0, calls: 0, questions: 0, runs: 0, helpers: 0 } }
   for (const event of events) {
     const ends = endsOf(event)
-    if (ends) {
-      bump(s.lines, pairOf(...ends))
-      bump(s.days, dateOf.format(event.at))
-    }
+    if (ends) bump(s.lines, pairOf(...ends))
     switch (event.kind) {
       case 'message':
         s.totals.messages++
@@ -425,7 +421,7 @@ export function facts(team: Team, s: Tally): Fact[] {
       faces: [explorer.bot],
     })
   }
-  const uses: Record<string, number> = {}
+  const uses = counts()
   for (const p of team.powers) if (!BUILT_IN.includes(p.power)) bump(uses, p.power, p.uses)
   const power = most(uses)
   if (power) {

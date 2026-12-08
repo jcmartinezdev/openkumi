@@ -1,7 +1,7 @@
 // A picture of your team to share from the phone: the same picture the computer saves
 // (apps/web/src/TeamPicture.tsx), drawn with Skia off the screen and handed to the share sheet
 // (Save Image, Messages, AirDrop…). Names and numbers only, never what anyone wrote.
-import { Alert } from 'react-native'
+import { ActionSheetIOS, Alert } from 'react-native'
 import { ImageFormat, PaintStyle, Skia, StrokeCap, TileMode, matchFont } from '@shopify/react-native-skia'
 import { Directory, File, Paths } from 'expo-file-system'
 import type { Team } from '@openkumi/shared'
@@ -24,12 +24,20 @@ const fill = (colour: string, alpha = 1) => {
   return paint
 }
 
+/** Asks whether the bots' names go in the picture, as the computer's Show the bots' names does, and shares it. */
+export function askToShare(what: { team: Team; counted: Tally; facts: Fact[] }) {
+  ActionSheetIOS.showActionSheetWithOptions(
+    { options: [t('Share with the bots’ names'), t('Share without names'), t('Cancel')], cancelButtonIndex: 2, title: t('Share your team') },
+    (picked) => picked < 2 && void shareTeam({ ...what, names: picked === 0 }),
+  )
+}
+
 /** Draws the picture and opens the share sheet with it. */
-export async function shareTeam({ team, counted, facts }: { team: Team; counted: Tally; facts: Fact[] }) {
+async function shareTeam({ team, counted, facts, names }: { team: Team; counted: Tally; facts: Fact[]; names: boolean }) {
   if (!saving) return Alert.alert(t('Could not share'), t('This build of the app cannot share pictures yet. Update it from TestFlight.'))
   let folder: Directory | null = null
   try {
-    const bytes = draw(team, counted, facts)
+    const bytes = draw(team, counted, facts, names)
     folder = new Directory(Paths.cache, 'outgoing', `team-${Date.now()}`)
     folder.create({ intermediates: true })
     const file = new File(folder, t('My team.png'))
@@ -45,7 +53,7 @@ export async function shareTeam({ team, counted, facts }: { team: Team; counted:
   }
 }
 
-function draw(team: Team, counted: Tally, facts: Fact[]): Uint8Array {
+function draw(team: Team, counted: Tally, facts: Fact[], names: boolean): Uint8Array {
   const surface = Skia.Surface.Make(WIDTH, HEIGHT)
   if (!surface) throw new Error(t('The picture could not be drawn.'))
   const canvas = surface.getCanvas()
@@ -103,7 +111,7 @@ function draw(team: Team, counted: Tally, facts: Fact[]): Uint8Array {
     canvas.drawText(bot.emoji, (SIGN.x - VIEWS.full.x) * scale - w / 2, (SIGN.y - VIEWS.full.y) * scale + size * 0.36, fill('#000000'), sized ?? emoji)
     if (bot.gone) canvas.restore()
     canvas.restore()
-    plate(bot.name, spot.x, spot.y + h * 0.44 + 4)
+    if (names) plate(bot.name, spot.x, spot.y + h * 0.44 + 4)
   }
   const you = placed.spots[YOU]
   const glow = Skia.Paint()
@@ -129,9 +137,10 @@ function draw(team: Team, counted: Tally, facts: Fact[]): Uint8Array {
   canvas.restore()
 
   // A few fun facts, and the totals.
+  // Without the bots' names, the facts that name bots (or an automation, in its owner's words) are left out too.
   const mine: Record<string, string> = { 'go-to': t('My go-to bot'), friends: t('Best friends'), superpower: t('Favourite superpower'), automation: t('Hardest-working automation') }
   let y = 880
-  for (const key of Object.keys(mine)) {
+  for (const key of names ? Object.keys(mine) : ['superpower']) {
     const fact = facts.find((f) => f.key === key)
     if (!fact) continue
     canvas.drawText(mine[key], 64, y, fill('#ffffff', 0.7), font(24, '500'))

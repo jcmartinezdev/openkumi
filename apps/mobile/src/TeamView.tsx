@@ -18,7 +18,7 @@ import { t } from '@openkumi/client/i18n'
 import { Glyph, PathGlyph } from './icons'
 import { BotHead, Mascot } from './Mascot'
 import { Note, Section, Segments } from './SettingsUi'
-import { shareTeam } from './teamPicture'
+import { askToShare } from './teamPicture'
 import { useAppearance, useTheme } from './theme'
 
 const PERSON = 'M8 8a4 4 0 1 0 8 0 4 4 0 1 0-8 0M4.5 20.5a7.5 7.5 0 0 1 15 0'
@@ -161,7 +161,9 @@ function Stage({ team, counted, placed, fresh, range, facts }: { team: Team; cou
   const main = mainOf(team)?.id
   const hops = useRef(new Map<string, Animated.Value>()).current
   const hopOf = (id: string) => hops.get(id) ?? (hops.set(id, new Animated.Value(0)), hops.get(id)!)
-  const state = useRef({ mode, playing, speed, at: 0, next: 1, cursor: 0, inAir: 0 })
+  // `gen` counts the times the picture was set afresh: a flight from before one is let go of, and arrives nowhere.
+  const state = useRef({ mode, playing, speed, at: 0, next: 1, cursor: 0, inAir: 0, gen: 0 })
+  const inFlight = useRef(new Set<Animated.Value>()).current
   state.current.mode = mode
   state.current.playing = playing
   state.current.speed = speed
@@ -176,7 +178,13 @@ function Stage({ team, counted, placed, fresh, range, facts }: { team: Team; cou
   const countsOf = (s: Tally) => Object.fromEntries([...Object.keys(placed.spots)].map((id) => [id, busyness(s, id)]))
   /** Lines, counts and who is there, as at `at` of the replay, or as the whole stretch has them. */
   const settle = (at: number | null) => {
+    state.current.gen++
+    for (const progress of inFlight) progress.stopAnimation()
+    inFlight.clear()
     state.current.inAir = 0
+    // Where the replay goes on from, in what is to be played now (it is worked out again when new things arrive).
+    state.current.cursor = at === null ? plan.moments.length : plan.moments.findIndex((m) => m.play > at)
+    if (state.current.cursor < 0) state.current.cursor = plan.moments.length
     setFlights([])
     setPops([])
     setOrbits([])
@@ -209,8 +217,12 @@ function Stage({ team, counted, placed, fresh, range, facts }: { team: Team; cou
     const points = Array.from({ length: STEPS + 1 }, (_, i) => along(from, line.c, to, i / STEPS))
     const progress = new Animated.Value(0)
     const id = state.current.next++
+    const gen = state.current.gen
+    inFlight.add(progress)
     setFlights((had) => [...had, { id, kind: event.kind, xs: points.map((p) => p.x), ys: points.map((p) => p.y), progress }])
     Animated.timing(progress, { toValue: 1, duration: 1300, easing: Easing.inOut(Easing.quad), useNativeDriver: true }).start(() => {
+      inFlight.delete(progress)
+      if (gen !== state.current.gen) return
       state.current.inAir--
       setFlights((had) => had.filter((f) => f.id !== id))
       arrive(key, ends[1], counts, ends)
@@ -291,8 +303,6 @@ function Stage({ team, counted, placed, fresh, range, facts }: { team: Team; cou
 
   const seek = (at: number) => {
     state.current.at = at
-    state.current.cursor = plan.moments.findIndex((m) => m.play > at)
-    if (state.current.cursor < 0) state.current.cursor = plan.moments.length
     setStretch(Math.min(plan.stretches.length - 1, Math.floor(at / plan.each)))
     settle(at)
   }
@@ -337,7 +347,7 @@ function Stage({ team, counted, placed, fresh, range, facts }: { team: Team; cou
             <Text style={[styles.badgeText, { color: mode === 'live' ? theme.okText : theme.muted }]}>{mode === 'live' ? t('Live') : t('Replay')}</Text>
           </View>
           <View style={{ flex: 1 }} />
-          <Pressable accessibilityRole="button" accessibilityLabel={t('Share')} onPress={() => void shareTeam({ team, counted, facts })} style={[styles.share, { backgroundColor: theme.primary }]}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('Share')} onPress={() => askToShare({ team, counted, facts })} style={[styles.share, { backgroundColor: theme.primary }]}>
             <Glyph name="share" size={15} color={theme.onPrimary} />
             <Text style={[styles.shareText, { color: theme.onPrimary }]}>{t('Share')}</Text>
           </Pressable>

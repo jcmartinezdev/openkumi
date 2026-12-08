@@ -10,8 +10,6 @@ import { lookFrom } from './look.ts'
 import { superpowerName } from './superpowers.ts'
 
 const DAY = 24 * 60 * 60_000
-/** The most events sent: the latest ones. A page shows a month or three, which is far fewer for nearly everyone. */
-const MOST = 20_000
 
 const dayOf = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' })
 
@@ -54,7 +52,7 @@ export function team(days: number, now = Date.now()): Team {
   for (const item of db.teamItems(from)) {
     const bot = who(item.bot, null, item.at)
     if (item.type === 'sent' && item.toId) events.push({ at: item.at, kind: 'message', from: bot, to: who(item.toId, item.toName, item.at), ask: !!item.ask })
-    else if (item.type === 'message' && item.role === 'user' && item.source === 'user') events.push({ at: item.at, kind: 'mine', to: bot })
+    else if (item.type === 'message' && item.role === 'user' && item.source === 'user' && !item.approval) events.push({ at: item.at, kind: 'mine', to: bot })
     else if (item.type === 'call') events.push({ at: item.at, kind: 'call', bot })
     else if (item.type === 'function_call' && item.name === 'ask_user') events.push({ at: item.at, kind: 'question', from: bot })
     const power = powerOf(item)
@@ -98,7 +96,7 @@ export function team(days: number, now = Date.now()): Team {
     from,
     to: now,
     bots: team,
-    events: events.slice(-MOST),
+    events,
     powers: [...used].map(([key, uses]) => {
       const [bot, power] = key.split('\n')
       const name = superpowerName(power)

@@ -45,4 +45,7 @@ export const es = {
   'between my bots': 'entre mis bots',
   'automation runs': 'ejecuciones de automatizaciones',
   'Made with OpenKumi': 'Hecho con OpenKumi',
+  'Share with the bots’ names': 'Compartir con los nombres de los bots',
+  'Share without names': 'Compartir sin nombres',
+  'Share your team': 'Comparte tu equipo',
 }

@@ -166,12 +166,6 @@ function Stage({ team, counted, placed, fresh, range, share }: { team: Team; cou
   live.current.speed = speed
   const engine = useRef<{ happen: (event: TeamEvent, counts: boolean) => void } | null>(null)
 
-  // Whatever really happened since the last look moves now, while the page is live.
-  useEffect(() => {
-    if (live.current.mode !== 'live' || !engine.current) return
-    for (const event of fresh.slice(-12)) engine.current.happen(event, false)
-  }, [fresh])
-
   useEffect(() => {
     const stage = box.current
     const group = flights.current
@@ -391,6 +385,13 @@ function Stage({ team, counted, placed, fresh, range, share }: { team: Team; cou
       engine.current = null
     }
   }, [team, counted, placed, plan, moving, main])
+
+  // Whatever really happened since the last look moves now, while the page is live. After the
+  // engine above: an answer with news also brings a new team, which starts a new engine first.
+  useEffect(() => {
+    if (live.current.mode !== 'live' || !engine.current) return
+    for (const event of fresh.slice(-12)) engine.current.happen(event, false)
+  }, [fresh])
 
   const startReplay = () => {
     live.current.seekTo = 0

@@ -184,9 +184,10 @@ async function draw(canvas: HTMLCanvasElement, { team, counted, placed, facts, n
   ctx.restore()
 
   // A few fun facts, and the totals.
-  // The picture speaks for its owner: "my", where the page says "your".
+  // The picture speaks for its owner: "my", where the page says "your". Without the bots' names, the
+  // facts that name bots (or an automation, in its owner's words) are left out too.
   const mine: Record<string, string> = { 'go-to': t('My go-to bot'), friends: t('Best friends'), superpower: t('Favourite superpower'), automation: t('Hardest-working automation') }
-  const shown = Object.keys(mine).map((key) => facts.find((fact) => fact.key === key)).filter((fact): fact is Fact => !!fact)
+  const shown = (names ? Object.keys(mine) : ['superpower']).map((key) => facts.find((fact) => fact.key === key)).filter((fact): fact is Fact => !!fact)
   let y = 880
   for (const fact of shown) {
     ctx.font = `500 24px ${FONT}`

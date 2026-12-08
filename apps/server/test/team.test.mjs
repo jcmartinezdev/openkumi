@@ -7,6 +7,7 @@ import fs from 'node:fs'
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { after, test } from 'node:test'
 
 const dataOf = (home) => path.join(home, 'people', JSON.parse(fs.readFileSync(path.join(home, 'people.json'), 'utf8'))[0].name)
@@ -81,6 +82,11 @@ test('the team: who wrote to whom and how often, what ran, and nothing anyone wr
   const run = await api('POST', '/api/automations', { botId: writer.id, title: 'Morning draft', prompt: '!say Drafted.', trigger: { kind: 'time', schedule: { type: 'daily', time: '09:00', days: [] } } })
   await api('POST', `/api/automations/${run.id}/run`)
   await quiet()
+
+  // An answer to an approval card is posted as the owner's, but it is not a message they wrote.
+  const db = new DatabaseSync(path.join(dataOf(home), 'openkumi.db'))
+  db.prepare('INSERT INTO items (thread_id, data, created_at) VALUES (?, ?, ?)').run(id, JSON.stringify({ type: 'message', role: 'user', source: 'user', text: 'Approved.', approval: { answer: 'yes' } }), Date.now())
+  db.close()
 
   const got = await api('GET', '/api/team?days=7')
   const of = (kind) => got.events.filter((e) => e.kind === kind)
