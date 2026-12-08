@@ -1,7 +1,8 @@
 // The one list of the site's pages for search engines. An article says when it last changed
 // (the date in its file, never the day the site was built), and a list of articles says when its
-// newest did.
+// newest did. A page in every language is listed in each (src/i18n).
 import type { APIRoute } from 'astro'
+import { LANGUAGES, inEveryLanguage, localized } from '../i18n'
 import { changed, comparisons, guides, isoDay, releases } from '../lib/articles'
 import { superpowers } from '../lib/superpowers'
 
@@ -11,7 +12,8 @@ export const GET: APIRoute = async ({ site }) => {
     { at: '/guides', articles: await guides() },
     { at: '/compare', articles: await comparisons() },
   ]
-  const pages: { at: string; day?: string }[] = ['/', '/integrations', ...superpowers.map((power) => `/integrations/${power.id}`), '/your-data', '/open-source', '/privacy', '/imprint'].map((at) => ({ at }))
+  const english = ['/', '/integrations', ...superpowers.map((power) => `/integrations/${power.id}`), '/your-data', '/open-source', '/privacy', '/imprint']
+  const pages: { at: string; day?: string }[] = [...english, ...LANGUAGES.filter(({ id }) => id !== 'en').flatMap(({ id }) => english.filter(inEveryLanguage).map((at) => localized(id, at)))].map((at) => ({ at }))
   // A section with nothing in it yet has no page.
   for (const { at, articles } of sections.filter((section) => section.articles.length)) {
     const days = articles.map((article) => isoDay(changed(article)))

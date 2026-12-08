@@ -3,24 +3,29 @@
 // What it says of privacy, sign-ins and calls is kept to what the docs say (apps/docs: security/,
 // secrets.mdx, calls.mdx); change the two together.
 import { Image } from 'astro:assets'
-import '../styles/home.css'
-import Layout from '../layouts/Layout.astro'
-import Bot from '../components/Bot.astro'
-import ProviderMark from '../components/ProviderMark.astro'
-import conversation from '../assets/screenshots/conversation-light.png'
-import { releases } from '../lib/articles'
-import { CREW } from '../lib/crew'
-import { DOWNLOADS, DOWNLOAD_URL, FILM, GITHUB_URL, INSTALL_COMMAND, IPHONE_BETA_URL, ISSUES_URL, RELEASES_URL, SITE_NAME, SOCIALS } from '../lib/site'
-import { superpowers } from '../lib/superpowers'
+import '../../styles/home.css'
+import Layout from '../../layouts/Layout.astro'
+import Bot from '../../components/Bot.astro'
+import ProviderMark from '../../components/ProviderMark.astro'
+import conversation from '../../assets/screenshots/conversation-light.png'
+import { releases } from '../../lib/articles'
+import { CREW } from '../../lib/crew'
+import { DOWNLOADS, DOWNLOAD_URL, FILM, GITHUB_URL, INSTALL_COMMAND, IPHONE_BETA_URL, ISSUES_URL, RELEASES_URL, SITE_NAME, SOCIALS } from '../../lib/site'
+import { superpowers } from '../../lib/superpowers'
+import { everyLanguage, words, type Language } from '../../i18n'
+
+export const getStaticPaths = everyLanguage
+const { lang } = Astro.props as { lang: Language }
+const { t, rich, link } = words(lang)
 
 // What a bot can run on: in the ribbon, and to press in "Pick the brain".
 const providers = [
-  { id: 'claude-code', name: 'Claude Code', plan: 'your Claude plan', line: 'Your Claude plan. No API key.', tag: 'Your plan' },
-  { id: 'codex', name: 'Codex', plan: 'your ChatGPT plan', line: 'Your ChatGPT plan. No API key.', tag: 'Your plan' },
-  { id: 'grok', name: 'Grok', plan: 'your Grok plan', line: 'Your Grok plan. No API key.', tag: 'Your plan' },
-  { id: 'local', detail: 'Ollama', name: 'Ollama', plan: 'free, on your computer', line: 'Free. The model runs on your computer.', tag: 'Local' },
-  { id: 'local', name: 'LM Studio', plan: 'free, on your computer', line: 'Free. The model runs on your computer.', tag: 'Local' },
-  { id: 'openai-compatible', name: 'An OpenAI-compatible API', plan: 'OpenRouter and more', line: 'OpenRouter and the rest, with a key of your own.', tag: 'Your key' },
+  { id: 'claude-code', name: 'Claude Code', plan: t('your Claude plan'), line: t('Your Claude plan. No API key.'), tag: t('Your plan') },
+  { id: 'codex', name: 'Codex', plan: t('your ChatGPT plan'), line: t('Your ChatGPT plan. No API key.'), tag: t('Your plan') },
+  { id: 'grok', name: 'Grok', plan: t('your Grok plan'), line: t('Your Grok plan. No API key.'), tag: t('Your plan') },
+  { id: 'local', detail: 'Ollama', name: 'Ollama', plan: t('free, on your computer'), line: t('Free. The model runs on your computer.'), tag: t('Local') },
+  { id: 'local', name: 'LM Studio', plan: t('free, on your computer'), line: t('Free. The model runs on your computer.'), tag: t('Local') },
+  { id: 'openai-compatible', name: t('An OpenAI-compatible API'), plan: t('OpenRouter and more'), line: t('OpenRouter and the rest, with a key of your own.'), tag: t('Your key') },
 ]
 
 // The newest release, said under the download.
@@ -35,7 +40,7 @@ const featured = ['notion', 'gmail', 'linear', 'todoist', 'google-calendar', 'ca
 const organization = { '@type': 'Organization', name: SITE_NAME, url: Astro.site, logo: new URL('/icon-512.png', Astro.site), sameAs: [GITHUB_URL, ...SOCIALS.map((social) => social.href)] }
 ---
 
-<Layout schema={[organization]}>
+<Layout schema={[organization]} lang={lang}>
   <div class="home">
     <div class="fx" aria-hidden="true"></div>
 
@@ -48,40 +53,40 @@ const organization = { '@type': 'Organization', name: SITE_NAME, url: Astro.site
     <span class="deco" style="left:44px;top:560px;width:40px;--r:20deg;--d:-4s" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M20 3 L24 16 L37 20 L24 24 L20 37 L16 24 L3 20 L16 16Z" fill="#ffd65c" stroke="#17171c" stroke-width="2.8" stroke-linejoin="round"/></svg></span>
     <span class="deco" style="right:52px;top:590px;width:44px;--r:-15deg;--d:-2.6s" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M20 3 L24 16 L37 20 L24 24 L20 37 L16 24 L3 20 L16 16Z" fill="#ffa552" stroke="#17171c" stroke-width="2.8" stroke-linejoin="round"/></svg></span>
 
-    <span class="pill"><b>Alpha</b>Open source · Runs on your computer</span>
-    <h1>Your own <span class="crew">crew</span><br>of <span class="under">AI bots.<svg viewBox="0 0 400 26" preserveAspectRatio="none" aria-hidden="true"><path d="M6 15 Q28 0 52 14 T100 14 T148 14 T196 14 T244 14 T292 14 T340 14 T394 10"/></svg></span></h1>
-    <p class="lede">OpenKumi is a free app that runs AI bots on your own computer. Give each one a job, like your inbox, the week’s dinners or a trip, and talk to it from your laptop, your phone or your car. Bots run on the Claude, ChatGPT or Grok plan you already have, or on a free local model.</p>
+    <span class="pill"><b>{t('Alpha')}</b>{t('Open source · Runs on your computer')}</span>
+    <h1>{rich('Your own <crew>crew</crew><br/>of <under>AI bots.</under>', { crew: (inside: unknown) => <span class="crew">{inside}</span>, br: () => <br />, under: (inside: unknown) => <span class="under">{inside}<svg viewBox="0 0 400 26" preserveAspectRatio="none" aria-hidden="true"><path d="M6 15 Q28 0 52 14 T100 14 T148 14 T196 14 T244 14 T292 14 T340 14 T394 10"/></svg></span> })}</h1>
+    <p class="lede">{t('OpenKumi is a free app that runs AI bots on your own computer. Give each one a job, like your inbox, the week’s dinners or a trip, and talk to it from your laptop, your phone or your car. Bots run on the Claude, ChatGPT or Grok plan you already have, or on a free local model.')}</p>
     <div class="ctas">
       <a class="button primary" href={DOWNLOAD_URL} data-download>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9s-2-.9-3.4-.9c-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.4-.8s2 .8 3.4.8 2.3-1.3 3.1-2.5c1-1.4 1.4-2.8 1.4-2.9 0 0-2.8-1-2.8-4.1zM13.9 5c.7-.9 1.2-2 1-3.2-1 0-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.1 1.2.1 2.4-.6 3.1-1.5z"/></svg>
-        <span data-download-label>Download for Mac</span>
+        <span data-download-label>{t('Download for Mac')}</span>
       </a>
       <a class="button" id="film" href={FILM.mp4} data-play-film>
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#ffd65c" stroke="#17171c" stroke-width="2"/><path fill="#17171c" d="M10 7.8v8.4a.6.6 0 0 0 .9.5l6.4-4.2a.6.6 0 0 0 0-1l-6.4-4.2a.6.6 0 0 0-.9.5z"/></svg>
-        Watch the film <small>{FILM.length}</small>
+        {rich('Watch the film <small>{length}</small>', { length: FILM.length, small: (inside: unknown) => <small>{inside}</small> })}
       </a>
     </div>
-    <p class="fine">Free and open source (MIT). No account to make. Also for <a href="#download">Windows, Linux and iPhone</a>.</p>
-    {latest && <p class="fine news"><span class="v">New in {latest.data.version}</span><a href={`/changelog/${latest.id}`}>{latest.data.title}</a></p>}
+    <p class="fine">{rich('Free and open source (MIT). No account to make. Also for <a>Windows, Linux and iPhone</a>.', { a: (inside: unknown) => <a href="#download">{inside}</a> })}</p>
+    {latest && <p class="fine news"><span class="v">{t('New in {version}', { version: latest.data.version })}</span><a href={`/changelog/${latest.id}`} lang="en">{latest.data.title}</a></p>}
 
     <div class="shelf-wrap">
-      <div class="hint" aria-hidden="true">Poke them
+      <div class="hint" aria-hidden="true">{t('Poke them')}
         <svg viewBox="0 0 52 56"><path d="M40 4 C46 24 34 40 12 46" fill="none" stroke="#17171c" stroke-width="3.6" stroke-linecap="round"/><path d="M24 36 L10 46 L26 52" fill="none" stroke="#17171c" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </div>
       <div class="bubble"></div>
       <div class="crew-row eyes">
-        <button class="bot" type="button" disabled data-bot="researcher" aria-label={`${CREW.researcher.name}. ${CREW.researcher.says}`} data-name={CREW.researcher.name} data-says={CREW.researcher.says} data-emoji={CREW.researcher.emoji}><Bot name="researcher" live /><b class="name">Researcher</b></button>
-        <button class="bot" type="button" disabled data-bot="inbox" aria-label={`${CREW.inbox.name}. ${CREW.inbox.says}`} data-name={CREW.inbox.name} data-says={CREW.inbox.says} data-emoji={CREW.inbox.emoji}><Bot name="inbox" live /><b class="name">Inbox</b></button>
-        <button class="bot" type="button" disabled data-bot="chef" aria-label={`${CREW.chef.name}. ${CREW.chef.says}`} data-name={CREW.chef.name} data-says={CREW.chef.says} data-emoji={CREW.chef.emoji}><Bot name="chef" live /><b class="name">Chef</b></button>
-        <button class="bot big" type="button" disabled data-bot="kumi" aria-label={`${CREW.kumi.name}. ${CREW.kumi.says}`} data-name={CREW.kumi.name} data-says={CREW.kumi.says} data-emoji={CREW.kumi.emoji}><Bot name="kumi" live /><b class="name">Kumi</b></button>
-        <button class="bot" type="button" disabled data-bot="travel" aria-label={`${CREW.travel.name}. ${CREW.travel.says}`} data-name={CREW.travel.name} data-says={CREW.travel.says} data-emoji={CREW.travel.emoji}><Bot name="travel" live /><b class="name">Travel</b></button>
-        <button class="bot" type="button" disabled data-bot="money" aria-label={`${CREW.money.name}. ${CREW.money.says}`} data-name={CREW.money.name} data-says={CREW.money.says} data-emoji={CREW.money.emoji}><Bot name="money" live /><b class="name">Money</b></button>
-        <button class="bot" type="button" disabled data-bot="coach" aria-label={`${CREW.coach.name}. ${CREW.coach.says}`} data-name={CREW.coach.name} data-says={CREW.coach.says} data-emoji={CREW.coach.emoji}><Bot name="coach" live /><b class="name">Coach</b></button>
-        <button class="bot" type="button" disabled data-bot="ideas" aria-label={`${CREW.ideas.name}. ${CREW.ideas.says}`} data-name={CREW.ideas.name} data-says={CREW.ideas.says} data-emoji={CREW.ideas.emoji}><Bot name="ideas" live /><b class="name">Ideas</b></button>
+        <button class="bot" type="button" disabled data-bot="researcher" aria-label={`${CREW.researcher.name}. ${t(CREW.researcher.says)}`} data-name={CREW.researcher.name} data-says={t(CREW.researcher.says)} data-emoji={CREW.researcher.emoji}><Bot name="researcher" live /><b class="name">Researcher</b></button>
+        <button class="bot" type="button" disabled data-bot="inbox" aria-label={`${CREW.inbox.name}. ${t(CREW.inbox.says)}`} data-name={CREW.inbox.name} data-says={t(CREW.inbox.says)} data-emoji={CREW.inbox.emoji}><Bot name="inbox" live /><b class="name">Inbox</b></button>
+        <button class="bot" type="button" disabled data-bot="chef" aria-label={`${CREW.chef.name}. ${t(CREW.chef.says)}`} data-name={CREW.chef.name} data-says={t(CREW.chef.says)} data-emoji={CREW.chef.emoji}><Bot name="chef" live /><b class="name">Chef</b></button>
+        <button class="bot big" type="button" disabled data-bot="kumi" aria-label={`${CREW.kumi.name}. ${t(CREW.kumi.says)}`} data-name={CREW.kumi.name} data-says={t(CREW.kumi.says)} data-emoji={CREW.kumi.emoji}><Bot name="kumi" live /><b class="name">Kumi</b></button>
+        <button class="bot" type="button" disabled data-bot="travel" aria-label={`${CREW.travel.name}. ${t(CREW.travel.says)}`} data-name={CREW.travel.name} data-says={t(CREW.travel.says)} data-emoji={CREW.travel.emoji}><Bot name="travel" live /><b class="name">Travel</b></button>
+        <button class="bot" type="button" disabled data-bot="money" aria-label={`${CREW.money.name}. ${t(CREW.money.says)}`} data-name={CREW.money.name} data-says={t(CREW.money.says)} data-emoji={CREW.money.emoji}><Bot name="money" live /><b class="name">Money</b></button>
+        <button class="bot" type="button" disabled data-bot="coach" aria-label={`${CREW.coach.name}. ${t(CREW.coach.says)}`} data-name={CREW.coach.name} data-says={t(CREW.coach.says)} data-emoji={CREW.coach.emoji}><Bot name="coach" live /><b class="name">Coach</b></button>
+        <button class="bot" type="button" disabled data-bot="ideas" aria-label={`${CREW.ideas.name}. ${t(CREW.ideas.says)}`} data-name={CREW.ideas.name} data-says={t(CREW.ideas.says)} data-emoji={CREW.ideas.emoji}><Bot name="ideas" live /><b class="name">Ideas</b></button>
       </div>
       <div class="shelf"></div>
-      <div class="hero-shot stk"><Image src={conversation} widths={[800, 1200, 1600, 2200]} sizes="(max-width: 1240px) 94vw, 1100px" alt="The OpenKumi window: a sidebar of bots, each shown by its mascot’s head, and Researcher comparing three cities with the help of three subagents." loading="eager" fetchpriority="high" /></div>
-      <p class="proof">This is the app itself: Researcher split a trip into three city checks, then picked Lisbon. <a href={GITHUB_URL}>Read the code on GitHub →</a></p>
+      <div class="hero-shot stk"><Image src={conversation} widths={[800, 1200, 1600, 2200]} sizes="(max-width: 1240px) 94vw, 1100px" alt={t('The OpenKumi window: a sidebar of bots, each shown by its mascot’s head, and Researcher comparing three cities with the help of three subagents.')} loading="eager" fetchpriority="high" /></div>
+      <p class="proof">{rich('This is the app itself: Researcher split a trip into three city checks, then picked Lisbon. <a>Read the code on GitHub →</a>', { a: (inside: unknown) => <a href={GITHUB_URL}>{inside}</a> })}</p>
     </div>
   </section>
 
@@ -89,28 +94,28 @@ const organization = { '@type': 'Organization', name: SITE_NAME, url: Astro.site
   <section class="plain" id="features">
     <div class="wrap two">
       <div class="rv">
-        <span class="eyebrow">Superpowers</span>
-        <h2>Give each bot <span class="under">superpowers.<svg viewBox="0 0 400 26" preserveAspectRatio="none" aria-hidden="true"><path d="M6 15 Q40 0 80 14 T160 14 T240 14 T320 14 T394 10"/></svg></span></h2>
-        <p class="sub">A superpower plugs a bot into an app you already use: your mail, your calendar, your notes, your tasks, your home.</p>
+        <span class="eyebrow">{t('Superpowers')}</span>
+        <h2>{rich('Give each bot <under>superpowers.</under>', { under: (inside: unknown) => <span class="under">{inside}<svg viewBox="0 0 400 26" preserveAspectRatio="none" aria-hidden="true"><path d="M6 15 Q40 0 80 14 T160 14 T240 14 T320 14 T394 10"/></svg></span> })}</h2>
+        <p class="sub">{t('A superpower plugs a bot into an app you already use: your mail, your calendar, your notes, your tasks, your home.')}</p>
         <ul class="ticks">
-          <li><b>One bot at a time.</b> Inbox gets your mail. Chef doesn’t.</li>
-          <li><b>You set the rules.</b> For the actions that change things, you choose: on its own, ask first, or never.</li>
-          <li><b>The list keeps growing.</b> New ones arrive all the time.</li>
+          <li>{rich('<b>One bot at a time.</b> Inbox gets your mail. Chef doesn’t.', { b: (inside: unknown) => <b>{inside}</b> })}</li>
+          <li>{rich('<b>You set the rules.</b> For the actions that change things, you choose: on its own, ask first, or never.', { b: (inside: unknown) => <b>{inside}</b> })}</li>
+          <li>{rich('<b>The list keeps growing.</b> New ones arrive all the time.', { b: (inside: unknown) => <b>{inside}</b> })}</li>
         </ul>
-        <a class="button" href="/integrations">See all superpowers →</a>
+        <a class="button" href={link('/integrations')}>{t('See all superpowers →')}</a>
       </div>
       <div class="board stk rv" style="--rd:.12s">
         <div class="tiles">
           {featured.map((power, i) => (
             <span class="pw"><span class="tile" style={`--i:${i};--r:${[-5, 4, -3, 6, -4, 3, 5, -6, 4, -3, 5][i % 11]}deg`}><img src={power.icon} alt="" width="66" height="66" loading="lazy" /></span>{power.name}</span>
           ))}
-          <span class="pw"><span class="tile more" style="--i:11;--r:-5deg">＋</span>and many more</span>
+          <span class="pw"><span class="tile more" style="--i:11;--r:-5deg">＋</span>{t('and many more')}</span>
         </div>
-        <span class="grant"><i class="switch"></i>Gmail is on for Inbox, and nobody else</span>
-        <div class="approve">
-          <div class="ap-top"><Bot name="inbox" head /><span><b>Inbox</b> wants to send a mail</span><em>Needs you</em></div>
-          <div class="ap-mail"><small>To</small>Dana Whitfield<br><small>Subject</small>Re: Thursday’s workshop</div>
-          <div class="ap-btns"><button type="button" class="yes" disabled data-say="Sent. One yes was all it took.">Send</button><button type="button" disabled data-say="Not sent. Nothing went out.">Don’t send</button><span class="ap-done" role="status" tabindex="-1"></span></div>
+        <span class="grant"><i class="switch"></i>{t('Gmail is on for Inbox, and nobody else')}</span>
+        <div class="approve" data-answered={t('Answered')}>
+          <div class="ap-top"><Bot name="inbox" head /><span>{rich('<b>{bot}</b> wants to send a mail', { bot: 'Inbox', b: (inside: unknown) => <b>{inside}</b> })}</span><em>{t('Needs you')}</em></div>
+          <div class="ap-mail"><small>{t('To')}</small>Dana Whitfield<br><small>{t('Subject')}</small>{t('Re: Thursday’s workshop')}</div>
+          <div class="ap-btns"><button type="button" class="yes" disabled data-say={t('Sent. One yes was all it took.')}>{t('Send')}</button><button type="button" disabled data-say={t('Not sent. Nothing went out.')}>{t('Don’t send')}</button><span class="ap-done" role="status" tabindex="-1"></span></div>
         </div>
         <Bot name="inbox" live class="eyes" />
       </div>
@@ -118,41 +123,41 @@ const organization = { '@type': 'Organization', name: SITE_NAME, url: Astro.site
     <div class="wrap">
       <div class="bento trio">
         <article class="card stk c4 rv" id="automations" style="--bg:var(--tang);--tilt:-0.6deg">
-          <h3>Works while you’re away</h3>
-          <p>At set times, when a page changes, or when Linear calls. Then it tells you what came of it.</p>
+          <h3>{t('Works while you’re away')}</h3>
+          <p>{t('At set times, when a page changes, or when Linear calls. Then it tells you what came of it.')}</p>
           <div class="report seq">
-            <div class="rp" data-at="300"><b>7:00</b><Bot name="inbox" head /><span>3 mails worth reading, 12 archived</span></div>
-            <div class="rp" data-at="1100"><b>14:20</b><Bot name="travel" head /><span>The Lisbon fare dropped to €168</span></div>
-            <div class="rp quiet" data-at="1900"><b>18:00</b><Bot name="money" head /><span>Nothing new</span></div>
+            <div class="rp" data-at="300"><b>7:00</b><Bot name="inbox" head /><span>{t('3 mails worth reading, 12 archived')}</span></div>
+            <div class="rp" data-at="1100"><b>14:20</b><Bot name="travel" head /><span>{t('The Lisbon fare dropped to €168')}</span></div>
+            <div class="rp quiet" data-at="1900"><b>18:00</b><Bot name="money" head /><span>{t('Nothing new')}</span></div>
           </div>
         </article>
         <article class="card stk c4 rv" style="--bg:var(--lemon);--tilt:0.5deg;--rd:.08s">
-          <h3>A memory of its own</h3>
-          <p>It writes down how you like things done, in files you can read. With git, every change can be undone.</p>
+          <h3>{t('A memory of its own')}</h3>
+          <p>{t('It writes down how you like things done, in files you can read. With git, every change can be undone.')}</p>
             <div class="paper">
-              <div class="paper-top"><Bot name="chef" head />Chef’s memory<span class="undo">↺ Undo</span></div>
+              <div class="paper-top"><Bot name="chef" head />{t('{bot}’s memory', { bot: 'Chef' })}<span class="undo">{t('↺ Undo')}</span></div>
               <ul>
-                <li>No mushrooms. Ever.</li>
-                <li>Shopping happens on Saturday.</li>
-                <li class="new"><span id="jelly-type" data-line="Likes dinner done in 30 minutes.">Likes dinner done in 30 minutes.</span><span class="caret"></span></li>
+                <li>{t('No mushrooms. Ever.')}</li>
+                <li>{t('Shopping happens on Saturday.')}</li>
+                <li class="new"><span id="jelly-type" data-line={t('Likes dinner done in 30 minutes.')}>{t('Likes dinner done in 30 minutes.')}</span><span class="caret"></span></li>
               </ul>
             </div>
         </article>
         <article class="card stk c4 rv" style="--bg:var(--sky);--tilt:-0.4deg;--rd:.16s">
-          <h3>Big jobs get split</h3>
-          <p>Subagents work on the parts at the same time, and the bot brings the answers together.</p>
+          <h3>{t('Big jobs get split')}</h3>
+          <p>{t('Subagents work on the parts at the same time, and the bot brings the answers together.')}</p>
           <div class="subs" aria-hidden="true">
-            <div style="--t:1.6s">Lisbon<i></i><em>✓</em></div>
-            <div style="--t:2.4s">Porto<i></i><em>✓</em></div>
-            <div style="--t:1.2s">Seville<i></i><em>✓</em></div>
+            <div style="--t:1.6s">{t('Lisbon')}<i></i><em>✓</em></div>
+            <div style="--t:2.4s">{t('Porto')}<i></i><em>✓</em></div>
+            <div style="--t:1.2s">{t('Seville')}<i></i><em>✓</em></div>
           </div>
-          <div class="pickline">Brought together: Lisbon is the pick, Porto is the bargain.</div>
+          <div class="pickline">{t('Brought together: Lisbon is the pick, Porto is the bargain.')}</div>
         </article>
       </div>
       <div class="also rv">
-        <span style="--tilt:-1.5deg">🔎 Finds anything you ever told it</span>
-        <span style="--tilt:1deg">🔔 A mark when a bot needs you</span>
-        <span style="--tilt:-1deg">🎨 A face of its own, picked by you or the bot</span>
+        <span style="--tilt:-1.5deg">{t('🔎 Finds anything you ever told it')}</span>
+        <span style="--tilt:1deg">{t('🔔 A mark when a bot needs you')}</span>
+        <span style="--tilt:-1deg">{t('🎨 A face of its own, picked by you or the bot')}</span>
       </div>
     </div>
   </section>
@@ -161,47 +166,47 @@ const organization = { '@type': 'Organization', name: SITE_NAME, url: Astro.site
   <section class="band any" id="anywhere" style="--bg:var(--peri)">
     <div class="wrap">
       <div class="sec-head rv">
-        <span class="eyebrow">Wherever you are</span>
-        <h2>Laptop, phone, car.<br>Same crew.</h2>
-        <p class="sub">Each bot keeps one conversation, and it follows you around. Here Researcher is comparing three cities: started at the desk, picked up on the phone, finished out loud in the car.</p>
+        <span class="eyebrow">{t('Wherever you are')}</span>
+        <h2>{rich('Laptop, phone, car.<br/>Same crew.', { br: () => <br /> })}</h2>
+        <p class="sub">{t('Each bot keeps one conversation, and it follows you around. Here Researcher is comparing three cities: started at the desk, picked up on the phone, finished out loud in the car.')}</p>
       </div>
       <div class="devices rv" style="--rd:.1s">
         <figure class="dev">
           <div class="lid"><Image src={conversation} widths={[600, 1100]} sizes="(max-width: 900px) 90vw, 524px" alt="" /></div>
           <div class="base"></div>
-          <figcaption><b>Your computer</b>Mac, Windows or Linux</figcaption>
+          <figcaption>{rich('<b>Your computer</b>Mac, Windows or Linux', { b: (inside: unknown) => <b>{inside}</b> })}</figcaption>
         </figure>
         <span class="link" aria-hidden="true"></span>
         <figure class="dev">
           <div class="iph"><div class="iph-in">
-            <div class="iph-top"><Bot name="researcher" head />Researcher<em>Synced</em></div>
+            <div class="iph-top"><Bot name="researcher" head />Researcher<em>{t('Synced')}</em></div>
             <div class="chat seq">
-              <div class="msg me" data-at="500">Which of the three is warmest in March?</div>
-              <div class="msg" data-at="1600">Seville: 23° and the driest. Porto is the cheapest.</div>
-              <div class="msg me" data-at="3400">Write that up for the team</div>
-              <div class="msg" data-at="4500">Done. The note is in my files.</div>
+              <div class="msg me" data-at="500">{t('Which of the three is warmest in March?')}</div>
+              <div class="msg" data-at="1600">{t('Seville: 23° and the driest. Porto is the cheapest.')}</div>
+              <div class="msg me" data-at="3400">{t('Write that up for the team')}</div>
+              <div class="msg" data-at="4500">{t('Done. The note is in my files.')}</div>
             </div>
-            <div class="iph-box">Message Researcher<i>🎙</i></div>
+            <div class="iph-box">{t('Message {bot}', { bot: 'Researcher' })}<i>🎙</i></div>
           </div></div>
-          <figcaption><b>Your iPhone</b>A beta on TestFlight, paired with a one-time code</figcaption>
+          <figcaption>{rich('<b>Your iPhone</b>A beta on TestFlight, paired with a one-time code', { b: (inside: unknown) => <b>{inside}</b> })}</figcaption>
         </figure>
         <span class="link" aria-hidden="true"></span>
         <figure class="dev">
           <div class="dash"><div class="dash-in">
-            <div class="dash-top"><span>On a call</span><span>0:42</span></div>
+            <div class="dash-top"><span>{t('On a call')}</span><span>0:42</span></div>
             <div class="who"><Bot name="researcher" head /></div>
             <b>Researcher</b>
             <div class="wave" id="jelly-wave"></div>
             <span class="hang" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="#fff" d="M12 9c-2 0-3.900.300-5.700.900-.500.200-.800.600-.800 1.100v2.300c0 .500-.300 1-.800 1.200l-1.900.900c-.500.200-1.100.100-1.500-.300l-.800-.900C.200 13.800 0 13.200.100 12.700c.200-.900.700-1.700 1.400-2.300C4.400 8 8.100 6.800 12 6.800s7.600 1.200 10.500 3.600c.700.600 1.200 1.400 1.400 2.300.100.500-.100 1.100-.400 1.500l-.800.900c-.400.400-1 .500-1.500.300l-1.900-.900c-.500-.200-.800-.700-.800-1.200V11c0-.500-.300-.900-.800-1.100C15.900 9.300 14 9 12 9z"/></svg></span>
           </div></div>
           <div class="car-foot"></div>
-          <figcaption><b>Your car</b>Call a bot with CarPlay, from the iPhone app (iOS 26.4 or later)</figcaption>
+          <figcaption>{rich('<b>Your car</b>Call a bot with CarPlay, from the iPhone app (iOS 26.4 or later)', { b: (inside: unknown) => <b>{inside}</b> })}</figcaption>
         </figure>
       </div>
       <div class="also rv">
-        <span style="--tilt:-1.5deg">⌨️ Type, or dictate on the device (macOS 26 or iOS 26)</span>
-        <span style="--tilt:1deg">📞 Call it and cut in. Calls need Codex signed in with a ChatGPT plan</span>
-        <span style="--tilt:-1deg">🏠 Bots stay on a computer that’s on. Away from home, you reach it over your own https address</span>
+        <span style="--tilt:-1.5deg">{t('⌨️ Type, or dictate on the device (macOS 26 or iOS 26)')}</span>
+        <span style="--tilt:1deg">{t('📞 Call it and cut in. Calls need Codex signed in with a ChatGPT plan')}</span>
+        <span style="--tilt:-1deg">{t('🏠 Bots stay on a computer that’s on. Away from home, you reach it over your own https address')}</span>
       </div>
     </div>
   </section>
@@ -210,35 +215,35 @@ const organization = { '@type': 'Organization', name: SITE_NAME, url: Astro.site
   <section class="plain" id="household">
     <div class="wrap">
       <div class="sec-head rv">
-        <span class="eyebrow">For the whole house</span>
-        <h2>One computer.<br>Everybody’s <span class="under">crew.<svg viewBox="0 0 400 26" preserveAspectRatio="none" aria-hidden="true"><path d="M6 15 Q40 0 80 14 T160 14 T240 14 T320 14 T394 10"/></svg></span></h2>
-        <p class="sub">Add your partner, your family, your housemates. Everyone gets bots of their own, and a channel is where you and your bots work on something together.</p>
+        <span class="eyebrow">{t('For the whole house')}</span>
+        <h2>{rich('One computer.<br/>Everybody’s <under>crew.</under>', { br: () => <br />, under: (inside: unknown) => <span class="under">{inside}<svg viewBox="0 0 400 26" preserveAspectRatio="none" aria-hidden="true"><path d="M6 15 Q40 0 80 14 T160 14 T240 14 T320 14 T394 10"/></svg></span> })}</h2>
+        <p class="sub">{t('Add your partner, your family, your housemates. Everyone gets bots of their own, and a channel is where you and your bots work on something together.')}</p>
       </div>
       <div class="bento">
         <article class="card stk c4 rv" style="--bg:var(--berry);--tilt:-0.6deg">
-          <h3>A crew for each person</h3>
-          <p>Each person gets a profile with their own bots, conversations, settings and paired devices. Everyone’s bots run on what this computer is signed in to.</p>
+          <h3>{t('A crew for each person')}</h3>
+          <p>{t('Each person gets a profile with their own bots, conversations, settings and paired devices. Everyone’s bots run on what this computer is signed in to.')}</p>
           <div class="persons">
             <div class="person on"><i class="av">A</i>Alex<span class="heads"><Bot name="kumi" head /><Bot name="chef" head /><Bot name="inbox" head /></span></div>
             <div class="person"><i class="av" style="--c:var(--lemon)">S</i>Sam<span class="heads"><Bot name="travel" head /><Bot name="coach" head /><Bot name="money" head /></span></div>
-            <div class="person add">＋ Add someone</div>
+            <div class="person add">{t('＋ Add someone')}</div>
           </div>
         </article>
         <article class="chan stk c8 rv" style="--rd:.1s">
-          <header><b># family-week</b><em class="newtag">New</em><span>Alex, Sam and their bots</span><span class="faces"><i class="av">A</i><i class="av" style="--c:var(--lemon)">S</i><Bot name="chef" head /><Bot name="travel" head /></span></header>
+          <header><b>{t('# family-week')}</b><em class="newtag">{t('New')}</em><span>{t('Alex, Sam and their bots')}</span><span class="faces"><i class="av">A</i><i class="av" style="--c:var(--lemon)">S</i><Bot name="chef" head /><Bot name="travel" head /></span></header>
           <div class="feed seq">
-            <div class="row" data-at="400"><i class="av">A</i><div><b>Alex</b><p><span class="at">@Chef</span> post this week’s dinners here</p></div></div>
-            <div class="row" data-at="1700"><Bot name="chef" head /><div><b>Chef<small>Alex’s bot</small></b><p>Mon lemon traybake · Tue pea risotto · Wed tacos · Thu lentil soup · Fri pizza night</p><span class="file">📄 menu.md</span></div></div>
-            <div class="row" data-at="3600"><i class="av" style="--c:var(--lemon)">S</i><div><b>Sam</b><p>Lovely. <span class="at">@Travel</span> add Saturday’s train times</p></div></div>
-            <div class="row" data-at="5000"><Bot name="travel" head /><div><b>Travel<small>Sam’s bot</small></b><p>Out at 09:12, back at 18:40. The tickets are in the channel’s files.</p><span class="file">🎫 tickets.pdf<em>version 2 · History</em></span></div></div>
+            <div class="row" data-at="400"><i class="av">A</i><div><b>Alex</b><p>{rich('<at>@Chef</at> post this week’s dinners here', { at: (inside: unknown) => <span class="at">{inside}</span> })}</p></div></div>
+            <div class="row" data-at="1700"><Bot name="chef" head /><div><b>Chef<small>{t('{person}’s bot', { person: 'Alex' })}</small></b><p>{t('Mon lemon traybake · Tue pea risotto · Wed tacos · Thu lentil soup · Fri pizza night')}</p><span class="file">📄 menu.md</span></div></div>
+            <div class="row" data-at="3600"><i class="av" style="--c:var(--lemon)">S</i><div><b>Sam</b><p>{rich('Lovely. <at>@Travel</at> add Saturday’s train times', { at: (inside: unknown) => <span class="at">{inside}</span> })}</p></div></div>
+            <div class="row" data-at="5000"><Bot name="travel" head /><div><b>Travel<small>{t('{person}’s bot', { person: 'Sam' })}</small></b><p>{t('Out at 09:12, back at 18:40. The tickets are in the channel’s files.')}</p><span class="file">🎫 tickets.pdf<em>{t('version 2 · History')}</em></span></div></div>
           </div>
-          <footer>@<span class="pick">Chef</span><span class="pick">Inbox</span><span class="pick off">Travel · Sam’s</span><small>Only you can ask your bots to act. Everyone in the channel reads what they post.</small></footer>
+          <footer>@<span class="pick">Chef</span><span class="pick">Inbox</span><span class="pick off">{t('{bot} · {person}’s', { bot: 'Travel', person: 'Sam' })}</span><small>{t('Only you can ask your bots to act. Everyone in the channel reads what they post.')}</small></footer>
         </article>
       </div>
       <div class="also rv">
-        <span style="--tilt:-1.5deg">🙋 A bot works only for its owner</span>
-        <span style="--tilt:1deg">🗂️ Shared files keep every version</span>
-        <span style="--tilt:-1deg">📦 Done with a channel? Archive it. Its history stays</span>
+        <span style="--tilt:-1.5deg">{t('🙋 A bot works only for its owner')}</span>
+        <span style="--tilt:1deg">{t('🗂️ Shared files keep every version')}</span>
+        <span style="--tilt:-1deg">{t('📦 Done with a channel? Archive it. Its history stays')}</span>
       </div>
     </div>
   </section>
@@ -247,14 +252,14 @@ const organization = { '@type': 'Organization', name: SITE_NAME, url: Astro.site
   <section class="band keys" id="browser" style="--bg:var(--lemon)">
     <div class="wrap">
       <div class="sec-head rv">
-        <span class="eyebrow">Browser and keys</span>
-        <h2>A browser of its own.<br>A safe for its keys.</h2>
-        <p class="sub">Every bot has its own Chrome, a password manager for the logins you save, and an encrypted vault for keys.</p>
+        <span class="eyebrow">{t('Browser and keys')}</span>
+        <h2>{rich('A browser of its own.<br/>A safe for its keys.', { br: () => <br /> })}</h2>
+        <p class="sub">{t('Every bot has its own Chrome, a password manager for the logins you save, and an encrypted vault for keys.')}</p>
       </div>
       <div class="bento">
         <article class="card stk c4 rv" style="--bg:var(--sky);--tilt:-0.6deg">
-          <h3>A browser that stays signed in</h3>
-          <p>Its own Chrome profile, never yours. Watch it work beside the chat and take over when you like.</p>
+          <h3>{t('A browser that stays signed in')}</h3>
+          <p>{t('Its own Chrome profile, never yours. Watch it work beside the chat and take over when you like.')}</p>
           <div class="mini" aria-hidden="true">
             <div class="mini-bar"><i></i><i></i><i></i><span>flights.example/lisbon</span></div>
             <div class="rows">
@@ -263,34 +268,34 @@ const organization = { '@type': 'Organization', name: SITE_NAME, url: Astro.site
               <div style="--w:44%"><b>€172</b></div>
             </div>
             <svg class="cursor" viewBox="0 0 24 24"><path d="M4 2 L4 19 L8.800 14.800 L11.800 21.500 L14.600 20.300 L11.600 13.700 L18 13.500Z" fill="#fff" stroke="#17171c" stroke-width="1.8" stroke-linejoin="round"/></svg>
-            <div class="mini-foot"><Bot name="travel" head />Working…<em>Take control</em></div>
+            <div class="mini-foot"><Bot name="travel" head />{t('Working…')}<em>{t('Take control')}</em></div>
           </div>
         </article>
         <article class="card stk c4 rv" id="logins" style="--bg:var(--berry);--tilt:0.5deg;--rd:.08s">
-          <h3>Saved logins</h3>
-          <p>Save a login once. When a site signs the bot out, OpenKumi fills the form in again, and the model never gets the password. For a code, a CAPTCHA or a passkey, the bot still needs you.</p>
+          <h3>{t('Saved logins')}</h3>
+          <p>{t('Save a login once. When a site signs the bot out, OpenKumi fills the form in again, and the model never gets the password. For a code, a CAPTCHA or a passkey, the bot still needs you.')}</p>
           <div class="mini seq" aria-hidden="true">
             <div class="mini-bar"><i></i><i></i><i></i><span>shop.example/sign-in</span></div>
             <div class="lg-body">
-              <label>Email</label>
+              <label>{t('Email')}</label>
               <div class="fld"><span data-at="600">alex@example.com</span></div>
-              <label>Password</label>
+              <label>{t('Password')}</label>
               <div class="fld"><span class="dots" data-at="1500">••••••••••</span></div>
-              <div class="lg-btn">Sign in<span data-at="2700">✓ Signed in</span></div>
+              <div class="lg-btn">{t('Sign in')}<span data-at="2700">{t('✓ Signed in')}</span></div>
             </div>
-            <div class="lg-foot">🔑 Filled in by OpenKumi, from the saved login.</div>
+            <div class="lg-foot">{t('🔑 Filled in by OpenKumi, from the saved login.')}</div>
           </div>
         </article>
         <article class="card stk c4 rv" style="--bg:var(--peri);--tilt:-0.4deg;--rd:.16s">
-          <h3>A vault for secrets</h3>
-          <p>Type a key into the bot’s own card. It is encrypted, kept out of the chat, and sent only to the address you allow.</p>
+          <h3>{t('A vault for secrets')}</h3>
+          <p>{t('Type a key into the bot’s own card. It is encrypted, kept out of the chat, and sent only to the address you allow.')}</p>
           <div class="mini seq" aria-hidden="true">
-            <div class="ask-top"><Bot name="researcher" head /><div>Researcher needs a key<small>for plausible.io</small></div></div>
+            <div class="ask-top"><Bot name="researcher" head /><div>{rich('{bot} needs a key<small>for {site}</small>', { bot: 'Researcher', site: 'plausible.io', small: (inside: unknown) => <small>{inside}</small> })}</div></div>
             <div class="lg-body">
               <div class="fld"><span class="dots" data-at="700">••••••••••••</span><i class="lock" data-at="1700">🔒</i></div>
-              <div class="note" data-at="1700">Saved in Researcher’s vault.</div>
+              <div class="note" data-at="1700">{t('Saved in {bot}’s vault.', { bot: 'Researcher' })}</div>
               <code class="use" data-at="3000"><b>{'{{secret:plausible-key}}'}</b></code>
-              <div class="note" data-at="3000">The bot uses the key by name. It goes to plausible.io and nowhere else.</div>
+              <div class="note" data-at="3000">{t('The bot uses the key by name. It goes to {site} and nowhere else.', { site: 'plausible.io' })}</div>
             </div>
           </div>
         </article>
@@ -300,7 +305,7 @@ const organization = { '@type': 'Organization', name: SITE_NAME, url: Astro.site
 
   <!-- ---- runs on -->
   <section class="ribbons">
-    <p class="rib-title rv">Runs on the plan you already pay for, or free on your own computer <button type="button" class="rib-pause" hidden>Pause</button></p>
+    <p class="rib-title rv">{t('Runs on the plan you already pay for, or free on your own computer')} <button type="button" class="rib-pause" hidden data-play={t('Play')} data-pause={t('Pause')}>{t('Pause')}</button></p>
     <div class="rib r1"><div class="track">
       {[0, 1].map((again) => providers.map((provider) => (
         <>
@@ -314,34 +319,34 @@ const organization = { '@type': 'Organization', name: SITE_NAME, url: Astro.site
   <section class="band" id="models" style="--bg:var(--mint)">
     <div class="wrap">
       <div class="sec-head rv">
-        <span class="eyebrow">Private by design</span>
-        <h2>Your computer.<br>Your models.</h2>
-        <p class="sub">There is no OpenKumi account and no OpenKumi cloud. Your conversations and your bots’ files are stored on your computer. The model you picked gets the conversation, and an app or a site gets what your bot does there.</p>
+        <span class="eyebrow">{t('Private by design')}</span>
+        <h2>{rich('Your computer.<br/>Your models.', { br: () => <br /> })}</h2>
+        <p class="sub">{t('There is no OpenKumi account and no OpenKumi cloud. Your conversations and your bots’ files are stored on your computer. The model you picked gets the conversation, and an app or a site gets what your bot does there.')}</p>
       </div>
       <div class="bento">
         <article class="card stk c6 rv" style="--bg:#fff;--tilt:-0.5deg">
-          <h3>Pick the brain, bot by bot</h3>
-          <p>The plan you already have, a free model on your own computer, or an OpenAI-compatible API. Change it whenever you like.</p>
+          <h3>{t('Pick the brain, bot by bot')}</h3>
+          <p>{t('The plan you already have, a free model on your own computer, or an OpenAI-compatible API. Change it whenever you like.')}</p>
           <div class="engines" id="jelly-engines">
             {providers.map((provider, i) => <button type="button" class="chip" disabled aria-pressed={i === 0 ? 'true' : 'false'} data-name={provider.name} data-line={provider.line} data-tag={provider.tag}>{provider.name}</button>)}
           </div>
           <div class="plug">
             <Bot name="chef" live />
-            <div class="read" id="jelly-read" aria-live="polite"><small>Chef runs on</small><b>{providers[0].name}</b><span>{providers[0].line}</span><em>{providers[0].tag}</em></div>
+            <div class="read" id="jelly-read" aria-live="polite"><small>{t('{bot} runs on', { bot: 'Chef' })}</small><b>{providers[0].name}</b><span>{providers[0].line}</span><em>{providers[0].tag}</em></div>
           </div>
-          <p class="hintline">Press one to see what it runs on.</p>
+          <p class="hintline">{t('Press one to see what it runs on.')}</p>
         </article>
         <article class="card stk c6 rv" style="--bg:var(--cloud);--tilt:0.7deg;--rd:.1s">
           <div class="split yours">
             <div class="txt">
-              <h3>It lives on your computer</h3>
-              <p>Plain files and a database in <code>~/.openkumi</code>. No OpenKumi server keeps a copy.</p>
+              <h3>{t('It lives on your computer')}</h3>
+              <p>{rich('Plain files and a database in <code>~/.openkumi</code>. No OpenKumi server keeps a copy.', { code: (inside: unknown) => <code>{inside}</code> })}</p>
             </div>
             <div class="folder" aria-hidden="true">
-              <span class="stamp">No account</span>
+              <span class="stamp">{t('No account')}</span>
               <div class="back"></div>
               <div class="sheet" style="--x:14px;--r:-7deg">bot.md<br>···<br>···</div>
-              <div class="sheet" style="--x:106px;--r:6deg;--d:-2.1s">notes<br>···<br>···</div>
+              <div class="sheet" style="--x:106px;--r:6deg;--d:-2.1s">{t('notes')}<br>···<br>···</div>
               <div class="front">~/.openkumi</div>
             </div>
           </div>
@@ -349,26 +354,26 @@ const organization = { '@type': 'Organization', name: SITE_NAME, url: Astro.site
         <article class="card stk c6 rv" style="--bg:var(--tang);--tilt:-0.6deg">
           <div class="split harn">
             <div class="txt">
-              <h3>Its own harness</h3>
-              <p>On a local model or an OpenAI-compatible API, OpenKumi runs the loop itself. On Claude Code, Codex or Grok, their program runs it with OpenKumi’s tools. Either way the bot has the same browser, memory, superpowers and subagents.</p>
+              <h3>{t('Its own harness')}</h3>
+              <p>{t('On a local model or an OpenAI-compatible API, OpenKumi runs the loop itself. On Claude Code, Codex or Grok, their program runs it with OpenKumi’s tools. Either way the bot has the same browser, memory, superpowers and subagents.')}</p>
             </div>
             <div class="loop" aria-hidden="true">
               <div class="ring"><span style="left:50%;top:0">🌐</span><span style="left:100%;top:50%">🧠</span><span style="left:50%;top:100%">⚡</span><span style="left:0;top:50%">🧩</span></div>
-              <div class="core">model</div>
+              <div class="core">{t('model')}</div>
             </div>
           </div>
         </article>
         <article class="card stk c6 rv" style="--bg:var(--lemon);--tilt:0.6deg;--rd:.1s">
-          <h3>Free models, on your own machine</h3>
-          <p>Start Ollama or LM Studio with a model that can call tools, and OpenKumi finds it. The thinking happens on your computer too.</p>
+          <h3>{t('Free models, on your own machine')}</h3>
+          <p>{t('Start Ollama or LM Studio with a model that can call tools, and OpenKumi finds it. The thinking happens on your computer too.')}</p>
           <div class="found seq">
-            <div data-at="500"><i>🦙</i>Ollama<em>Found ✓</em></div>
-            <div data-at="1400"><i>🖥️</i>LM Studio<em>Found ✓</em></div>
+            <div data-at="500"><i>🦙</i>Ollama<em>{t('Found ✓')}</em></div>
+            <div data-at="1400"><i>🖥️</i>LM Studio<em>{t('Found ✓')}</em></div>
           </div>
-          <p class="plainline">No key, and nothing to pay.</p>
+          <p class="plainline">{t('No key, and nothing to pay.')}</p>
         </article>
       </div>
-      <p class="smallprint rv">A call uses OpenAI’s voice, so on a call your voice, the last few messages, the bot’s answers and anything the bot wrote down for the call go to OpenAI. OpenKumi asks before it tells its makers anything, and then only how it is used and where it breaks, never what you write. <a href="/your-data">Where your data goes →</a></p>
+      <p class="smallprint rv">{t('A call uses OpenAI’s voice, so on a call your voice, the last few messages, the bot’s answers and anything the bot wrote down for the call go to OpenAI. OpenKumi asks before it tells its makers anything, and then only how it is used and where it breaks, never what you write.')} <a href={link('/your-data')}>{t('Where your data goes →')}</a></p>
     </div>
   </section>
 
@@ -376,68 +381,68 @@ const organization = { '@type': 'Organization', name: SITE_NAME, url: Astro.site
   <section class="plain start">
     <div class="wrap">
       <div class="sec-head rv">
-        <span class="eyebrow">Three steps</span>
-        <h2>Start with one bot.</h2>
+        <span class="eyebrow">{t('Three steps')}</span>
+        <h2>{t('Start with one bot.')}</h2>
       </div>
       <div class="bento">
         <article class="card stk c4 rv" style="--bg:#fff;--tilt:-0.5deg">
           <span class="num" style="--c:var(--sky)">1</span>
-          <h3>Download OpenKumi</h3>
-          <p>Free, for Mac, Windows and Linux. There is no account to make.</p>
+          <h3>{t('Download OpenKumi')}</h3>
+          <p>{t('Free, for Mac, Windows and Linux. There is no account to make.')}</p>
         </article>
         <article class="card stk c4 rv" style="--bg:#fff;--tilt:0.5deg;--rd:.08s">
           <span class="num" style="--c:var(--lemon)">2</span>
-          <h3>Connect a model</h3>
-          <p>Install and sign in to Claude Code, Codex or Grok, or start Ollama or LM Studio with a model that can call tools. An API works too, with its address and key.</p>
+          <h3>{t('Connect a model')}</h3>
+          <p>{t('Install and sign in to Claude Code, Codex or Grok, or start Ollama or LM Studio with a model that can call tools. An API works too, with its address and key.')}</p>
         </article>
         <article class="card stk c4 rv" style="--bg:#fff;--tilt:-0.4deg;--rd:.16s">
           <span class="num" style="--c:var(--berry)">3</span>
-          <h3>Say hi to Kumi</h3>
-          <p>Your first bot. Ask it anything, or ask it to make you a bot for your inbox, your dinners or your next trip.</p>
+          <h3>{t('Say hi to Kumi')}</h3>
+          <p>{t('Your first bot. Ask it anything, or ask it to make you a bot for your inbox, your dinners or your next trip.')}</p>
         </article>
       </div>
       <div class="server rv">
-        <p><b>A computer with no screen?</b> A Mac mini in a cupboard or a Linux machine needs no app. This line in its terminal installs OpenKumi there, keeps it running and keeps it up to date. It is for a Mac with Apple silicon or Linux only, not Windows.</p>
+        <p>{rich('<b>A computer with no screen?</b> A Mac mini in a cupboard or a Linux machine needs no app. This line in its terminal installs OpenKumi there, keeps it running and keeps it up to date. It is for a Mac with Apple silicon or Linux only, not Windows.', { b: (inside: unknown) => <b>{inside}</b> })}</p>
         <div class="command">
           <pre><code>{INSTALL_COMMAND}</code></pre>
-          <button type="button" class="button" disabled data-copy={INSTALL_COMMAND}>Copy</button>
+          <button type="button" class="button" disabled data-copy={INSTALL_COMMAND}>{t('Copy')}</button>
         </div>
       </div>
-      <p class="needs rv"><b>What the app needs:</b> a Mac with Apple silicon, a Windows 10 or later PC, or Linux, and Google Chrome, which the bots browse with.</p>
+      <p class="needs rv">{rich('<b>What the app needs:</b> a Mac with Apple silicon, a Windows 10 or later PC, or Linux, and Google Chrome, which the bots browse with.', { b: (inside: unknown) => <b>{inside}</b> })}</p>
     </div>
   </section>
 
   <!-- ---- questions -->
   <section class="faq" id="faq">
     <div class="wrap">
-      <h2 class="rv">Questions</h2>
-      <details class="rv" open><summary>Is OpenKumi ready?</summary><p>Not yet: OpenKumi is an alpha. It is early, it changes from one version to the next, and some things will not work yet. When something goes wrong, tell us in an issue on GitHub.</p></details>
-      <details class="rv"><summary>Is it free?</summary><p>Yes. OpenKumi is <a href="/open-source">open source under the MIT License</a>. Your bots run on a subscription you already have (Claude, ChatGPT or Grok), on free local models, or on an OpenAI-compatible API you pay for yourself. The limits of your plan still apply.</p></details>
-      <details class="rv"><summary>Do I need an API key?</summary><p>No. If Claude Code, Codex or Grok is installed and signed in on the computer, OpenKumi uses it. Local models through Ollama or LM Studio are found on their own. A key only comes in if you choose an OpenAI-compatible API.</p></details>
-      <details class="rv"><summary>Where does my data live?</summary><p>On the computer that runs your bots, in plain files and a database in ~/.openkumi. There is no OpenKumi account, and no OpenKumi server keeps a copy. What you write to a bot goes to the model that bot runs on, and what a bot does with a superpower or in its browser goes to that app or site. Those services keep their own records, as Claude Code, Codex and Grok do of the conversations they ran. On a call, your voice, the last few messages, the bot’s answers and anything the bot wrote down for the call also go to OpenAI, whose voice the call uses.</p></details>
-      <details class="rv"><summary>Could a bot do something I did not want?</summary><p>Yes, within what you gave it: a bot can be misled by what it reads, and then do what its superpowers and sign-ins allow. So a bot has only the superpowers you switch on, and cannot give itself more. For the actions that change things, you choose whether it acts on its own, asks first, or never does. When a bot edits its own instructions, you see the change and, with git installed, can undo it.</p></details>
+      <h2 class="rv">{t('Questions')}</h2>
+      <details class="rv" open><summary>{t('Is OpenKumi ready?')}</summary><p>{t('Not yet: OpenKumi is an alpha. It is early, it changes from one version to the next, and some things will not work yet. When something goes wrong, tell us in an issue on GitHub.')}</p></details>
+      <details class="rv"><summary>{t('Is it free?')}</summary><p>{rich('Yes. OpenKumi is <a>open source under the MIT License</a>. Your bots run on a subscription you already have (Claude, ChatGPT or Grok), on free local models, or on an OpenAI-compatible API you pay for yourself. The limits of your plan still apply.', { a: (inside: unknown) => <a href={link('/open-source')}>{inside}</a> })}</p></details>
+      <details class="rv"><summary>{t('Do I need an API key?')}</summary><p>{t('No. If Claude Code, Codex or Grok is installed and signed in on the computer, OpenKumi uses it. Local models through Ollama or LM Studio are found on their own. A key only comes in if you choose an OpenAI-compatible API.')}</p></details>
+      <details class="rv"><summary>{t('Where does my data live?')}</summary><p>{t('On the computer that runs your bots, in plain files and a database in ~/.openkumi. There is no OpenKumi account, and no OpenKumi server keeps a copy. What you write to a bot goes to the model that bot runs on, and what a bot does with a superpower or in its browser goes to that app or site. Those services keep their own records, as Claude Code, Codex and Grok do of the conversations they ran. On a call, your voice, the last few messages, the bot’s answers and anything the bot wrote down for the call also go to OpenAI, whose voice the call uses.')}</p></details>
+      <details class="rv"><summary>{t('Could a bot do something I did not want?')}</summary><p>{t('Yes, within what you gave it: a bot can be misled by what it reads, and then do what its superpowers and sign-ins allow. So a bot has only the superpowers you switch on, and cannot give itself more. For the actions that change things, you choose whether it acts on its own, asks first, or never does. When a bot edits its own instructions, you see the change and, with git installed, can undo it.')}</p></details>
     </div>
   </section>
 
   <!-- ---- download -->
   <section class="closing" id="download">
     <div class="rv">
-      <h2>Your crew is waiting.</h2>
-      <p class="sub">Free and open source. No account to make.</p>
+      <h2>{t('Your crew is waiting.')}</h2>
+      <p class="sub">{t('Free and open source. No account to make.')}</p>
       <div class="ctas">
         <a class="button primary" href={DOWNLOAD_URL} data-download>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.900.9s-2-.9-3.400-.9c-1.700 0-3.300 1-4.200 2.600-1.800 3.100-.500 7.700 1.300 10.200.900 1.200 1.900 2.600 3.200 2.600 1.300-.100 1.800-.800 3.400-.800s2 .800 3.400.800 2.300-1.300 3.100-2.500c1-1.400 1.400-2.800 1.400-2.900 0 0-2.800-1-2.800-4.100zM13.900 5c.700-.900 1.200-2 1-3.200-1 0-2.300.700-3 1.600-.700.800-1.200 2-1.100 3.100 1.200.100 2.400-.600 3.100-1.500z"/></svg>
-          <span data-download-label>Download for Mac</span>
+          <span data-download-label>{t('Download for Mac')}</span>
         </a>
       </div>
-      <div class="others">Also for{' '}
+      <div class="others">{t('Also for')}{' '}
         {DOWNLOADS.flatMap((system) => system.files.map((item, i) => (
-          <a href={item.href} data-system={system.id} data-first={i === 0 ? '' : undefined} hidden={system.id === 'mac'}>{i === 0 ? system.name : `${system.name} ${item.label}`}</a>
+          <a href={item.href} data-system={system.id} data-first={i === 0 ? '' : undefined} hidden={system.id === 'mac'}>{i === 0 ? system.name : `${system.name} ${t(item.label)}`}</a>
         )))}
-        <a href={IPHONE_BETA_URL} data-system="iphone">iPhone · TestFlight beta</a>
+        <a href={IPHONE_BETA_URL} data-system="iphone">{t('iPhone · TestFlight beta')}</a>
       </div>
-      <p class="alpha-note"><b>Alpha</b>It is early, and it changes from one version to the next. When something goes wrong, <a href={ISSUES_URL}>tell us on GitHub</a>.</p>
-      <p class="untried">The Windows and Linux apps are installed and tried automatically with every release, but nobody has used them day to day yet. Every file, with its checksum, is in the <a href={RELEASES_URL}>newest release</a>.</p>
+      <p class="alpha-note"><b>{t('Alpha')}</b>{rich('It is early, and it changes from one version to the next. When something goes wrong, <a>tell us on GitHub</a>.', { a: (inside: unknown) => <a href={ISSUES_URL}>{inside}</a> })}</p>
+      <p class="untried">{rich('The Windows and Linux apps are installed and tried automatically with every release, but nobody has used them day to day yet. Every file, with its checksum, is in the <a>newest release</a>.', { a: (inside: unknown) => <a href={RELEASES_URL}>{inside}</a> })}</p>
     </div>
     <div class="peek eyes" aria-hidden="true">
       <Bot name="inbox" style="--pd:-1s" />
@@ -449,18 +454,18 @@ const organization = { '@type': 'Organization', name: SITE_NAME, url: Astro.site
   </section>
 
     <!-- ---- the film, over the page -->
-    <dialog class="film" id="film-player" aria-label="OpenKumi in under a minute">
-      <form method="dialog"><button class="button" aria-label="Close the film">Close ✕</button></form>
-      <video poster={FILM.poster} controls muted playsinline preload="none" width="1920" height="1080" aria-label="A short film about OpenKumi, without sound: the crew of bots, a conversation with subagents, a bot browsing, a call, automations, superpowers, bots working together, the phone, and the plans it runs on.">
+    <dialog class="film" id="film-player" aria-label={t('OpenKumi in under a minute')}>
+      <form method="dialog"><button class="button" aria-label={t('Close the film')}>{t('Close ✕')}</button></form>
+      <video poster={FILM.poster} controls muted playsinline preload="none" width="1920" height="1080" aria-label={t('A short film about OpenKumi, without sound: the crew of bots, a conversation with subagents, a bot browsing, a call, automations, superpowers, bots working together, the phone, and the plans it runs on.')}>
         <source src={FILM.webm} type='video/webm; codecs="av01.0.08M.08"' />
         <source src={FILM.mp4} type="video/mp4" />
       </video>
-      <p>No sound needed: everything is on screen.</p>
+      <p>{t('No sound needed: everything is on screen.')}</p>
     </dialog>
   </div>
 </Layout>
 
-<script is:inline define:vars={{ downloads: DOWNLOADS }}>
+<script is:inline define:vars={{ downloads: DOWNLOADS, said: { ...Object.fromEntries(DOWNLOADS.map((system) => [system.id, t('Download for {system}', { system: system.name })])), copy: t('Copy'), copied: t('Copied'), selected: t('Selected') } }}>
   // The main buttons give a Mac's installer, which is what most visitors need. On Windows or
   // Linux they give that system's instead, and the Mac's takes its place among the others.
   const agent = navigator.userAgent
@@ -470,7 +475,7 @@ const organization = { '@type': 'Organization', name: SITE_NAME, url: Astro.site
   if (system && mine !== 'mac') {
     for (const button of document.querySelectorAll('[data-download]')) {
       button.href = system.files[0].href
-      button.querySelector('[data-download-label]').textContent = `Download for ${system.name}`
+      button.querySelector('[data-download-label]').textContent = said[system.id]
       button.querySelector('svg')?.remove()
     }
     // The one the main button now gives is left out of the others; a second installer for the same system stays.
@@ -485,8 +490,8 @@ const organization = { '@type': 'Organization', name: SITE_NAME, url: Astro.site
       const copied = await navigator.clipboard.writeText(button.dataset.copy).then(() => true, () => false)
       // Where the page may not write to the clipboard, the line is selected, ready to be copied by hand.
       if (!copied) getSelection()?.selectAllChildren(button.parentElement.querySelector('code'))
-      button.textContent = copied ? 'Copied' : 'Selected'
-      setTimeout(() => (button.textContent = 'Copy'), 1600)
+      button.textContent = copied ? said.copied : said.selected
+      setTimeout(() => (button.textContent = said.copy), 1600)
     })
   }
 
@@ -646,7 +651,7 @@ const organization = { '@type': 'Organization', name: SITE_NAME, url: Astro.site
   if (!calm) {
     pause.hidden = false
     pause.addEventListener('click', () => {
-      pause.textContent = one('.rib')!.classList.toggle('paused') ? 'Play' : 'Pause'
+      pause.textContent = (one('.rib')!.classList.toggle('paused') ? pause.dataset.play : pause.dataset.pause) ?? ''
     })
   }
 
@@ -669,7 +674,7 @@ const organization = { '@type': 'Organization', name: SITE_NAME, url: Astro.site
     const button = (event.target as Element).closest<HTMLButtonElement>('button')
     if (!button) return
     one('.ap-done', approve)!.textContent = button.dataset.say ?? ''
-    one('.ap-top em', approve)!.textContent = 'Answered'
+    one('.ap-top em', approve)!.textContent = approve.dataset.answered ?? ''
     approve.classList.add('done')
     // The button that was pressed is gone: the keyboard stays with the answer.
     one('.ap-done', approve)!.focus()

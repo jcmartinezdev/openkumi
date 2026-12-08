@@ -1,43 +1,49 @@
 ---
 // Where your data goes, in plain words and one picture: what stays on the computer that runs
 // your bots, what leaves it and to whom, and what can still go wrong. The privacy policy
-// (pages/privacy) is the legal form of the same, and the docs' security pages have every detail.
-import '../../styles/home.css'
-import Layout from '../../layouts/Layout.astro'
-import Bot from '../../components/Bot.astro'
-import { CHOSEN, LIMITS, STAYS, UPKEEP } from '../../lib/outside'
-import { DOCS_URL, GITHUB_URL } from '../../lib/site'
+// (pages/privacy) is the legal form of the same, and the docs' security pages have every detail;
+// both are in English only, and so are the links to them from the other languages.
+import '../../../styles/home.css'
+import Layout from '../../../layouts/Layout.astro'
+import Bot from '../../../components/Bot.astro'
+import { everyLanguage, words, type Language } from '../../../i18n'
+import { CHOSEN, LIMITS, STAYS, UPKEEP } from '../../../lib/outside'
+import { DOCS_URL, GITHUB_URL } from '../../../lib/site'
+
+export const getStaticPaths = everyLanguage
+const { lang } = Astro.props as { lang: Language }
+const { t, rich, link } = words(lang)
 
 const OUTSIDE = `${DOCS_URL}/security/outside/`
 const LIMITS_URL = `${DOCS_URL}/security/limits/`
 const TELEMETRY = `${DOCS_URL}/telemetry/`
 ---
 
-<Layout title="Where your data goes · OpenKumi" description="OpenKumi has no account and no cloud of its own. What stays on the computer that runs your bots, what leaves it and to whom, and what can still go wrong.">
+<Layout lang={lang} title={t('Where your data goes · OpenKumi')} description={t('OpenKumi has no account and no cloud of its own. What stays on the computer that runs your bots, what leaves it and to whom, and what can still go wrong.')}>
   <div class="home data">
     <section class="top">
-      <span class="eyebrow">Privacy</span>
-      <h1>Where your data <span class="under">goes.<svg viewBox="0 0 400 26" preserveAspectRatio="none" aria-hidden="true"><path d="M6 15 Q40 0 80 14 T160 14 T240 14 T320 14 T394 10"></path></svg></span></h1>
-      <p class="lede">OpenKumi has no account and no cloud of its own. Your bots live on your computer, and what leaves it goes to services you chose. This page shows where, and what can still go wrong.</p>
-      <p class="fine">The legal form of this is the <a href="/privacy">privacy policy</a>. Every detail is in <a href={OUTSIDE}>the docs</a>.</p>
+      <span class="eyebrow">{t('Privacy')}</span>
+      <h1>{rich('Where your data <under>goes.</under>', { under: (inside: unknown) => <span class="under">{inside}<svg viewBox="0 0 400 26" preserveAspectRatio="none" aria-hidden="true"><path d="M6 15 Q40 0 80 14 T160 14 T240 14 T320 14 T394 10"></path></svg></span> })}</h1>
+      <p class="lede">{t('OpenKumi has no account and no cloud of its own. Your bots live on your computer, and what leaves it goes to services you chose. This page shows where, and what can still go wrong.')}</p>
+      <p class="fine">{rich('The legal form of this is the <policy>privacy policy</policy>. Every detail is in <docs>the docs</docs>.', { policy: (inside: unknown) => <a href="/privacy">{inside}</a>, docs: (inside: unknown) => <a href={OUTSIDE}>{inside}</a> })}</p>
     </section>
 
     <section class="band" style="--bg:var(--peri)">
       <div class="wrap">
         <div class="computer stk">
           <div>
-            <span class="eyebrow">Stays here</span>
-            <h2>Your computer</h2>
-            <p>Everything your bots are and know is in one folder, <code>~/.openkumi</code>, on the computer that runs them. No OpenKumi server keeps a copy.</p>
+            <span class="eyebrow">{t('Stays here')}</span>
+            <h2>{t('Your computer')}</h2>
+            <p>{rich('Everything your bots are and know is in one folder, <code>~/.openkumi</code>, on the computer that runs them. No OpenKumi server keeps a copy.', { code: (inside: unknown) => <code>{inside}</code> })}</p>
             <ul class="ticks">
-              <li>Your bots, their memory and their files</li>
-              <li>Every conversation</li>
-              <li>Your settings, and the keys of the phones and computers you paired. Those show your bots and conversations, over your home network or the https address you set up, Tailscale’s if you use it</li>
-              <li>Each bot’s vault of keys and logins, encrypted</li>
+              <li>{t('Your bots, their memory and their files')}</li>
+              <li>{t('Every conversation')}</li>
+              <li>{t('Your settings, and the keys of the phones and computers you paired. Those show your bots and conversations, over your home network or the https address you set up, Tailscale’s if you use it')}</li>
+              <li>{t('Each bot’s vault of keys and logins, encrypted')}</li>
             </ul>
           </div>
           <div class="folder" aria-hidden="true">
-            <span class="stamp">No account</span>
+            <span class="stamp">{t('No account')}</span>
             <div class="back"></div>
             <div class="sheet" style="--x:14px;--r:-7deg">bot.md<br />···<br />···</div>
             <div class="sheet" style="--x:106px;--r:6deg;--d:-2.1s">notes<br />···<br />···</div>
@@ -45,22 +51,22 @@ const TELEMETRY = `${DOCS_URL}/telemetry/`
           </div>
         </div>
 
-        <div class="arrow" aria-hidden="true"><span></span>What leaves it, because you set a bot up to use it<span></span></div>
+        <div class="arrow" aria-hidden="true"><span></span>{t('What leaves it, because you set a bot up to use it')}<span></span></div>
 
         <ul class="leaves">
           {
             CHOSEN.map((item) => (
               <li class="stk" style={`--c:${item.color}`}>
-                <h3>{item.to}</h3>
-                <p>{item.what}</p>
-                <em>{item.account}</em>
+                <h3>{t(item.to)}</h3>
+                <p>{t(item.what)}</p>
+                <em>{t(item.account)}</em>
               </li>
             ))
           }
         </ul>
 
         <div class="also">
-          {STAYS.map((item, i) => <span style={`--tilt:${[-1.5, 1, -1, 1.5][i % 4]}deg`}>🏠 {item}</span>)}
+          {STAYS.map((item, i) => <span style={`--tilt:${[-1.5, 1, -1, 1.5][i % 4]}deg`}>🏠 {t(item)}</span>)}
         </div>
       </div>
     </section>
@@ -68,22 +74,22 @@ const TELEMETRY = `${DOCS_URL}/telemetry/`
     <section class="plain">
       <div class="wrap pair">
         <article class="card stk" style="--bg:var(--mint)">
-          <span class="eyebrow">To OpenKumi’s makers</span>
-          <h3>Nothing, unless you say yes</h3>
-          <p>The first time you use OpenKumi it asks whether it may send usage and error reports. Nothing is sent before you answer, and nothing ever if you say no.</p>
-          <p>If you agree: which features are used and how often, how many tokens each model used, and where OpenKumi’s own code went wrong. Never a message, a file, or the name of a bot.</p>
-          <p class="more"><a href={TELEMETRY}>Every report, listed →</a></p>
+          <span class="eyebrow">{t('To OpenKumi’s makers')}</span>
+          <h3>{t('Nothing, unless you say yes')}</h3>
+          <p>{t('The first time you use OpenKumi it asks whether it may send usage and error reports. Nothing is sent before you answer, and nothing ever if you say no.')}</p>
+          <p>{t('If you agree: which features are used and how often, how many tokens each model used, and where OpenKumi’s own code went wrong. Never a message, a file, or the name of a bot.')}</p>
+          <p class="more"><a href={TELEMETRY}>{t('Every report, listed →')}</a></p>
           <Bot name="kumi" live class="peeker" />
         </article>
         <article class="card stk" style="--bg:#fff">
-          <span class="eyebrow">To keep OpenKumi working</span>
-          <h3>Four small errands</h3>
+          <span class="eyebrow">{t('To keep OpenKumi working')}</span>
+          <h3>{t('Four small errands')}</h3>
           <dl>
             {
               UPKEEP.map((item) => (
                 <>
                   <dt>{item.to}</dt>
-                  <dd>{item.what}</dd>
+                  <dd>{t(item.what)}</dd>
                 </>
               ))
             }
@@ -95,32 +101,32 @@ const TELEMETRY = `${DOCS_URL}/telemetry/`
     <section class="band" style="--bg:var(--lemon)">
       <div class="wrap">
         <div class="sec-head">
-          <span class="eyebrow">Said plainly</span>
-          <h2>What can still go wrong</h2>
-          <p class="sub">Keeping everything on your computer does not make it safe by itself. These are the limits worth knowing before you hand a bot your mail.</p>
+          <span class="eyebrow">{t('Said plainly')}</span>
+          <h2>{t('What can still go wrong')}</h2>
+          <p class="sub">{t('Keeping everything on your computer does not make it safe by itself. These are the limits worth knowing before you hand a bot your mail.')}</p>
         </div>
         <ul class="limits">
           {
             LIMITS.map((item) => (
               <li class="stk" style={`--c:${item.color}`}>
-                <h3>{item.title}</h3>
-                <p>{item.text}</p>
-                <p class="todo"><b>What to do:</b> {item.todo}</p>
+                <h3>{t(item.title)}</h3>
+                <p>{t(item.text)}</p>
+                <p class="todo">{rich('<b>What to do:</b> {todo}', { b: (inside: unknown) => <b>{inside}</b>, todo: t(item.todo) })}</p>
               </li>
             ))
           }
         </ul>
-        <p class="smallprint"><a href={LIMITS_URL}>All the limits, in the docs →</a></p>
+        <p class="smallprint"><a href={LIMITS_URL}>{t('All the limits, in the docs →')}</a></p>
       </div>
     </section>
 
     <section class="end">
-      <h2>Read it for yourself.</h2>
-      <p>OpenKumi is <a href="/open-source">open source</a>: everything on this page can be checked in the code.</p>
+      <h2>{t('Read it for yourself.')}</h2>
+      <p>{rich('OpenKumi is <a>open source</a>: everything on this page can be checked in the code.', { a: (inside: unknown) => <a href={link('/open-source')}>{inside}</a> })}</p>
       <div class="ctas">
-        <a class="button primary" href={GITHUB_URL}>Read the code on GitHub</a>
-        <a class="button" href="/privacy">Privacy policy</a>
-        <a class="button" href="/#download">Download</a>
+        <a class="button primary" href={GITHUB_URL}>{t('Read the code on GitHub')}</a>
+        <a class="button" href="/privacy">{t('Privacy policy')}</a>
+        <a class="button" href={link('/#download')}>{t('Download')}</a>
       </div>
     </section>
   </div>

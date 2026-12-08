@@ -3,72 +3,81 @@
 // at work, in a product of your own and for a contributor, what is on GitHub, and the usual
 // questions. The words are in lib/open-source.ts, which the Markdown version (open-source.md.ts)
 // is made from too.
-import '../../styles/home.css'
-import Layout from '../../layouts/Layout.astro'
-import Bot from '../../components/Bot.astro'
-import { inline, plain } from '../../lib/articles'
-import { ANSWER, DESCRIPTION, FAQ, NOT_OURS, PARTS, PLACES, SOURCE_COMMANDS, SOURCE_MORE, SOURCE_NOTES, TERMS, TERMS_NOTE, TITLE, USES } from '../../lib/open-source'
-import { GITHUB_URL, LICENSE_URL, SITE_NAME } from '../../lib/site'
+import '../../../styles/home.css'
+import Layout from '../../../layouts/Layout.astro'
+import Bot from '../../../components/Bot.astro'
+import { inline, plain } from '../../../lib/articles'
+import { ADDRESSES, ANSWER, DESCRIPTION, FAQ, linkLabel, NOT_OURS, PARTS, PLACES, SOURCE_COMMANDS, SOURCE_MORE, SOURCE_NOTES, TERMS, TERMS_NOTE, TITLE, USES } from '../../../lib/open-source'
+import { GITHUB_URL, LICENSE_URL, SITE_NAME } from '../../../lib/site'
+import { everyLanguage, words, type Language } from '../../../i18n'
 
-const address = new URL('/open-source', Astro.site)
+export const getStaticPaths = everyLanguage
+const { lang } = Astro.props as { lang: Language }
+const { t, rich, link } = words(lang)
+
+const address = new URL(link('/open-source'), Astro.site)
+/** A text from lib/open-source.ts in the page's language, its Markdown made into HTML. */
+const html = (text: string) => inline(t(text, ADDRESSES))
+const repository = GITHUB_URL.replace(/^https:\/\//, '')
 ---
 
 <Layout
-  title={TITLE}
-  description={DESCRIPTION}
-  markdown="/open-source.md"
+  lang={lang}
+  title={t(TITLE)}
+  description={t(DESCRIPTION)}
+  markdown={`${link('/open-source')}.md`}
   schema={[
-    { '@type': 'WebPage', name: TITLE, description: DESCRIPTION, url: address, about: { '@type': 'SoftwareApplication', name: SITE_NAME, license: 'https://opensource.org/license/mit', codeRepository: GITHUB_URL } },
-    { '@type': 'FAQPage', mainEntity: FAQ.map((item) => ({ '@type': 'Question', name: item.question, acceptedAnswer: { '@type': 'Answer', text: plain(item.answer) } })) },
+    { '@type': 'WebPage', name: t(TITLE), description: t(DESCRIPTION), url: address, about: { '@type': 'SoftwareApplication', name: SITE_NAME, license: 'https://opensource.org/license/mit', codeRepository: GITHUB_URL } },
+    { '@type': 'FAQPage', mainEntity: FAQ.map((item) => ({ '@type': 'Question', name: t(item.question), acceptedAnswer: { '@type': 'Answer', text: plain(t(item.answer, ADDRESSES)) } })) },
   ]}
 >
   <div class="home open">
     <section class="top">
-      <span class="eyebrow">Open source</span>
-      <h1>{SITE_NAME} is <span class="under">open source.<svg viewBox="0 0 400 26" preserveAspectRatio="none" aria-hidden="true"><path d="M6 15 Q40 0 80 14 T160 14 T240 14 T320 14 T394 10"></path></svg></span></h1>
-      <p class="lede"><b>Here’s what that means for you.</b> {ANSWER}</p>
+      <span class="eyebrow">{t('Open source')}</span>
+      <h1>{rich('{name} is <under>open source.</under>', { name: SITE_NAME, under: (inside: unknown) => <span class="under">{inside}<svg viewBox="0 0 400 26" preserveAspectRatio="none" aria-hidden="true"><path d="M6 15 Q40 0 80 14 T160 14 T240 14 T320 14 T394 10"></path></svg></span> })}</h1>
+      <p class="lede"><b>{t('Here’s what that means for you.')}</b> {t(ANSWER)}</p>
       <div class="ctas">
-        <a class="button primary" href={GITHUB_URL}>Read the code on GitHub</a>
-        <a class="button" href={LICENSE_URL}>Read the license</a>
+        <a class="button primary" href={GITHUB_URL}>{t('Read the code on GitHub')}</a>
+        <a class="button" href={LICENSE_URL}>{t('Read the license')}</a>
       </div>
-      <p class="fine">Under the MIT License, at <a href={GITHUB_URL}>github.com/jcmartinezdev/openkumi</a>.</p>
+      <p class="fine">{rich('Under the MIT License, at <a>{repository}</a>.', { repository, a: (inside: unknown) => <a href={GITHUB_URL}>{inside}</a> })}</p>
     </section>
 
     <section class="band" style="--bg:var(--lemon)">
       <div class="wrap">
         <div class="sec-head">
-          <span class="eyebrow">In plain words</span>
-          <h2>What the MIT License says</h2>
+          <span class="eyebrow">{t('In plain words')}</span>
+          <h2>{t('What the MIT License says')}</h2>
         </div>
         <ul class="terms">
           {
             TERMS.map((term) => (
               <li class="stk" style={`--c:${term.color}`}>
-                <h3>{term.title}</h3>
-                <p set:html={inline(term.text)} />
+                <h3>{t(term.title)}</h3>
+                <p set:html={html(term.text)} />
               </li>
             ))
           }
         </ul>
-        <p class="smallprint" set:html={inline(TERMS_NOTE)} />
+        <p class="smallprint" set:html={html(TERMS_NOTE)} />
       </div>
     </section>
 
     <section class="plain">
       <div class="wrap">
         <div class="sec-head">
-          <span class="eyebrow">For you</span>
-          <h2>What it means for you</h2>
+          <span class="eyebrow">{t('For you')}</span>
+          <h2>{t('What it means for you')}</h2>
         </div>
         <div class="uses">
           {
             USES.map((use) => (
               <article class="for stk" style={`--c:${use.color}`}>
-                <span class="tag">{use.who}</span>
-                <h3>{use.title}</h3>
-                {use.text.map((line) => <p set:html={inline(line)} />)}
-                {use.ticks && <ul class="ticks">{use.ticks.map((tick) => <li set:html={inline(tick)} />)}</ul>}
-                <p class="more"><a href={use.link.href}>{use.link.label} →</a></p>
+                <span class="tag">{t(use.who)}</span>
+                <h3>{t(use.title)}</h3>
+                {use.text.map((line) => <p set:html={html(line)} />)}
+                {use.ticks && <ul class="ticks">{use.ticks.map((tick) => <li set:html={html(tick)} />)}</ul>}
+                <p class="more"><a href={link(use.link.href)}>{linkLabel(lang, use.link)} →</a></p>
               </article>
             ))
           }
@@ -79,9 +88,9 @@ const address = new URL('/open-source', Astro.site)
     <section class="band" style="--bg:var(--peri)">
       <div class="wrap">
         <div class="sec-head">
-          <span class="eyebrow">On GitHub</span>
-          <h2>What is in the code</h2>
-          <p class="sub">All of {SITE_NAME} is in one repository, <a href={GITHUB_URL}>github.com/jcmartinezdev/openkumi</a>.</p>
+          <span class="eyebrow">{t('On GitHub')}</span>
+          <h2>{t('What is in the code')}</h2>
+          <p class="sub">{rich('All of {name} is in one repository, <a>{repository}</a>.', { name: SITE_NAME, repository, a: (inside: unknown) => <a href={GITHUB_URL}>{inside}</a> })}</p>
         </div>
         <div class="repo">
           <div class="parts stk">
@@ -90,7 +99,7 @@ const address = new URL('/open-source', Astro.site)
                 PARTS.map((part) => (
                   <>
                     <dt><code>{part.folder}</code></dt>
-                    <dd>{part.what}</dd>
+                    <dd>{t(part.what)}</dd>
                   </>
                 ))
               }
@@ -100,8 +109,8 @@ const address = new URL('/open-source', Astro.site)
             {
               PLACES.map((place) => (
                 <li class="stk" style={`--c:${place.color}`}>
-                  <h3><a href={place.href}>{place.name} ↗</a></h3>
-                  <p set:html={inline(place.text)} />
+                  <h3><a href={place.href}>{t(place.name)} ↗</a></h3>
+                  <p set:html={html(place.text)} />
                 </li>
               ))
             }
@@ -109,33 +118,33 @@ const address = new URL('/open-source', Astro.site)
         </div>
         <div class="source stk">
           <div>
-            <h3>Run it from the source</h3>
-            <p>You do not need to build {SITE_NAME} to use it: the installers are the same code. To read it, change it or try a change:</p>
+            <h3>{t('Run it from the source')}</h3>
+            <p>{t('You do not need to build {name} to use it: the installers are the same code. To read it, change it or try a change:', { name: SITE_NAME })}</p>
             <pre><code>{SOURCE_COMMANDS.join('\n')}</code></pre>
           </div>
           <div>
-            <ul class="ticks">{SOURCE_NOTES.map((note) => <li set:html={inline(note)} />)}</ul>
-            <p class="more"><a href={SOURCE_MORE.href}>{SOURCE_MORE.label} →</a></p>
+            <ul class="ticks">{SOURCE_NOTES.map((note) => <li set:html={html(note)} />)}</ul>
+            <p class="more"><a href={SOURCE_MORE.href}>{linkLabel(lang, SOURCE_MORE)} →</a></p>
           </div>
         </div>
-        <p class="smallprint" set:html={inline(NOT_OURS)} />
+        <p class="smallprint" set:html={html(NOT_OURS)} />
       </div>
     </section>
 
     <section class="faq" id="questions">
       <div class="wrap">
-        <h2>Questions</h2>
-        {FAQ.map((item, index) => <details open={index === 0}><summary>{item.question}</summary><p set:html={inline(item.answer)} /></details>)}
+        <h2>{t('Questions')}</h2>
+        {FAQ.map((item, index) => <details open={index === 0}><summary>{t(item.question)}</summary><p set:html={html(item.answer)} /></details>)}
       </div>
     </section>
 
     <section class="end">
-      <h2>Read it for yourself.</h2>
-      <p>Every line of {SITE_NAME} is on GitHub, under the MIT License.</p>
+      <h2>{t('Read it for yourself.')}</h2>
+      <p>{t('Every line of {name} is on GitHub, under the MIT License.', { name: SITE_NAME })}</p>
       <div class="ctas">
-        <a class="button primary" href={GITHUB_URL}>Read the code on GitHub</a>
-        <a class="button" href="/your-data">Where your data goes</a>
-        <a class="button" href="/#download">Download</a>
+        <a class="button primary" href={GITHUB_URL}>{t('Read the code on GitHub')}</a>
+        <a class="button" href={link('/your-data')}>{t('Where your data goes')}</a>
+        <a class="button" href={link('/#download')}>{t('Download')}</a>
       </div>
       <Bot name="kumi" live class="waver" />
     </section>

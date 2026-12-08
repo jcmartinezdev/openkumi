@@ -26,6 +26,7 @@ export const GET: APIRoute = async ({ site }) => {
     ...(guided.length ? [`- [Guides](${at('/guides')}): setting a bot up for a job, step by step.`] : []),
     ...(compared.length ? [`- [Compare](${at('/compare')}): OpenKumi beside other apps.`] : []),
     `- [Documentation](${DOCS_URL}): how every part works, and every setting.`,
+    `- [OpenKumi en español](${at('/es')}): the front page, the integrations, where your data goes and the open-source page are also in Spanish, under /es (the open-source page as Markdown too: ${at('/es/open-source.md')}). The rest of the site is in English.`,
     `- [Source code](${GITHUB_URL}): the repository, the releases and where problems are reported.`,
     ...SOCIALS.map((social) => `- [OpenKumi on ${social.name}](${social.href}): OpenKumi's own account.`),
     '',

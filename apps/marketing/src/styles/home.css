@@ -2255,6 +2255,10 @@
 .home .hero h1 {
   font-size: clamp(50px, 10.8vw, 138px);
 }
+/* Other languages say it in longer words ("Tu propio equipo"): a size smaller, so it still fits a phone. */
+.home .hero h1:not(:lang(en)) {
+  font-size: clamp(40px, 10vw, 132px);
+}
 .home .lede {
   width: auto;
   max-width: 848px;

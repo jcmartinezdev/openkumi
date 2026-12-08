@@ -1,10 +1,12 @@
 // Looks over the built site (dist/) for what a build alone does not catch: every article has
 // its page, its Markdown version, a line in the sitemap and one in llms.txt; every page says
 // what it is in a description short enough for search results; and no link on the site leads
-// to a page that is not there.
+// to a page that is not there. A page in every language is there in each, says where the others
+// are, and every text it shows has its translation (scripts/translations.mjs).
 //   npm run check -w @openkumi/marketing     (builds first)
 import fs from 'node:fs'
 import path from 'node:path'
+import { translationProblems } from './translations.mjs'
 
 const here = path.resolve(import.meta.dirname, '..')
 const dist = path.join(here, 'dist')
@@ -38,7 +40,7 @@ for (const section of ['changelog', 'guides', 'compare']) {
 }
 
 // The pages that are not articles and have a Markdown version all the same.
-for (const at of ['/open-source']) {
+for (const at of ['/open-source', '/es/open-source']) {
   if (!exists(`${at}.md`) || !read(`${at}.md`).startsWith('# ')) wrong.push(`${at} has no Markdown version that starts with its title`)
   if (!listed.has(SITE + at)) wrong.push(`${at} is not in the sitemap`)
   if (!llms.includes(`${SITE}${at}.md`)) wrong.push(`${at} is not in llms.txt`)
@@ -80,6 +82,28 @@ for (const file of pages) {
     if (!addresses.has(to) && !exists(to)) wrong.push(`/${file} links to ${href}, which is not there`)
   }
 }
+
+// The pages in every language (src/i18n): each is there in all of them, and says where the others are.
+const LANGUAGES = ['en', 'es']
+const inEvery = ['index.html', 'integrations/index.html', 'your-data/index.html', 'open-source/index.html', ...pages.filter((file) => /^integrations\/[^/]+\/index\.html$/.test(file))]
+for (const file of inEvery) {
+  const at = `/${file}`.replace(/\/?index\.html$/, '')
+  for (const lang of LANGUAGES) {
+    const own = lang === 'en' ? file : `${lang}/${file}`
+    if (!exists(own)) {
+      wrong.push(`/${own.replace(/\/?index\.html$/, '')} is missing: ${at || '/'} is in every language`)
+      continue
+    }
+    const html = read(own)
+    if (!html.includes(`<html lang="${lang}"`)) wrong.push(`/${own}: its <html> does not say it is in ${lang}`)
+    if (!html.includes(`hreflang="x-default" href="${SITE}${at || '/'}"`)) wrong.push(`/${own} does not name its English as the default (x-default)`)
+    for (const other of LANGUAGES) {
+      const there = other === 'en' ? at || '/' : `/${other}${at}`
+      if (!html.includes(`hreflang="${other}" href="${SITE}${there === '/' ? '/' : there}"`)) wrong.push(`/${own} does not say where it is in ${other} (${there})`)
+    }
+  }
+}
+wrong.push(...(await translationProblems()))
 
 if (wrong.length) {
   console.error(`The built website has ${wrong.length} thing${wrong.length === 1 ? '' : 's'} wrong:\n${[...new Set(wrong)].map((line) => `  - ${line}`).join('\n')}`)
