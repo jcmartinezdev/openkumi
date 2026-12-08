@@ -213,6 +213,7 @@ export const EVENTS = {
     carries: {
       seconds: { is: 'count', what: 'How long it lasted.' },
       failed: { is: 'flag', what: 'Whether it ended because something went wrong.' },
+      botHungUp: { is: 'flag', what: 'Whether the bot hung up, after it was told goodbye.' },
     },
   },
   'browser taken over': { when: 'When you take control of a bot’s browser window.', carries: {} },

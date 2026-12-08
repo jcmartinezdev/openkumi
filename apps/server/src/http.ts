@@ -750,6 +750,8 @@ const called = async <T>(act: () => Promise<T>): Promise<T> => {
 route('POST', '/api/bots/:id/call', ([id], body) => called(() => calls.startCall(needBot(id).id, body.sdp)))
 // The app on the call says it is still there, every few seconds: a call whose app is gone is ended.
 route('POST', '/api/calls/:id/alive', ([id]) => (calls.alive(id) ? undefined : fail(404, 'That call is over.')))
+// The call's sound has got through to the app: the voice speaks first.
+route('POST', '/api/calls/:id/through', ([id]) => (calls.through(id) ? undefined : fail(404, 'That call is over.')))
 route('DELETE', '/api/calls/:id', ([id]) => calls.endCall(id))
 route('GET', '/api/calls/voices', () => called(() => calls.voices()))
 // A voice is tried out like a call in small: the app's half of a connection goes in, the other half comes back,

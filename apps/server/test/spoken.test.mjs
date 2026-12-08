@@ -1,0 +1,43 @@
+// Telling a goodbye from a request in what a caller said (src/spoken.ts): a hand-over that is only
+// a goodbye hangs up and goes to nobody; one that ends with a goodbye hangs up and goes to the bot.
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { goodbye, same, saysGoodbye } from '../src/spoken.ts'
+
+test('a goodbye, alone or after what was asked, in English, Spanish and a few more', () => {
+  const only = { ends: true, only: true }
+  const after = { ends: true, only: false }
+  const none = { ends: false, only: false }
+  // As Codex wrote down what was said, odd spaces and all.
+  assert.deepEqual(goodbye("Okay, thanks .That's all for now. Bye", 'Kumi'), only)
+  assert.deepEqual(goodbye('Bye, Kumi!', 'Kumi'), only)
+  assert.deepEqual(goodbye('Kumi, hang up the call please.', 'Kumi'), only)
+  assert.deepEqual(goodbye('okay thanks bye bye', 'Kumi'), only)
+  assert.deepEqual(goodbye('You can end the call now.', 'Kumi'), only)
+  assert.deepEqual(goodbye('Vale, gracias, eso es todo. ¡Adiós!', 'Kumi'), only)
+  assert.deepEqual(goodbye('Ya puedes colgar.', 'Kumi'), only)
+  assert.deepEqual(goodbye('Danke, tschüss!', 'Kumi'), only)
+  // "That's all" ends a call when it is all that is said, and a bot with a name of two words is one name.
+  assert.deepEqual(goodbye("No, that's all, thanks, Night Owl.", 'Night Owl'), only)
+  // What was asked with a goodbye goes to the bot, and the call ends.
+  assert.deepEqual(goodbye('Remind me to call mom at five. Thanks, bye!', 'Kumi'), after)
+  assert.deepEqual(goodbye('Apúntame leche. Gracias, ¡hasta luego!', 'Kumi'), after)
+  // A goodbye inside a request is not one; nor is "that's all" after one, nor thanks alone.
+  assert.deepEqual(goodbye('Tell Ana I said goodbye', 'Kumi'), none)
+  assert.deepEqual(goodbye("Add milk to the list. That's all.", 'Kumi'), none)
+  assert.deepEqual(goodbye('Thanks!', 'Kumi'), none)
+  assert.deepEqual(goodbye("What's the weather tomorrow?", 'Kumi'), none)
+  assert.deepEqual(goodbye('', 'Kumi'), none)
+})
+
+test('two things said are the same by their letters, whatever the marks between them', () => {
+  assert.ok(same('Okay, thanks!', 'okay thanks'))
+  assert.ok(!same('राम को याद रखना', 'रीम को याद रखना'))
+})
+
+test('the voice answering a goodbye with one, however it puts it', () => {
+  for (const said of ['Bye.', 'Bye, thanks for calling.', 'Goodbye!', "Bye! Got it, I'll hang up.", 'Okay, hanging up now.', 'Take care!', '¡Adiós! Que tengas buen día.', 'Vale, cuelgo.']) {
+    assert.ok(saysGoodbye(said), said)
+  }
+  for (const said of ['Hi! What would you like to do?', 'Let me check.', 'Byers Street is two miles away.']) assert.ok(!saysGoodbye(said), said)
+})

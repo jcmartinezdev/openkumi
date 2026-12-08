@@ -6,9 +6,13 @@
 //
 // The system forgets the choice whenever the way out changes or the connection sets the sound up
 // again, so it is made again each time that happens for as long as the call lasts.
+//
+// When a call the person was on is over, whoever ended it, a short sound says so (`end`), where the
+// call was heard: in a car, or with the phone in a pocket, nothing else would.
 import AVFoundation
 import ExpoModulesCore
 import UIKit
+import WebRTC
 
 public class CallAudioModule: Module {
   /// A call is on.
@@ -18,6 +22,10 @@ public class CallAudioModule: Module {
   private var watch: NSObjectProtocol?
   /// What is kept here is read from the app's thread and from the one the system reports on.
   private let queue = DispatchQueue(label: "ai.openkumi.call-audio")
+  /// Counts the calls begun: the sound that says one is over does not end the next.
+  private var calls = 0
+  /// The sound that says a call is over, kept while it plays.
+  private var player: AVAudioPlayer?
 
   public func definition() -> ModuleDefinition {
     Name("OpenKumiCallAudio")
@@ -27,6 +35,7 @@ public class CallAudioModule: Module {
 
     Function("start") { (loud: Bool) in
       self.queue.async {
+        self.calls += 1
         self.loud = loud
         self.on = true
         if self.watch == nil {
@@ -47,6 +56,14 @@ public class CallAudioModule: Module {
 
     Function("stop") {
       self.queue.async { self.stop() }
+    }
+
+    // The call the person was on is over: as `stop`, after a short sound that says so.
+    Function("end") {
+      // The phone's sound is held here and now, before the connection lets go of it, so that it does
+      // not close and open again for the sound (in a car, the radio would cut in for a moment).
+      let held = CallAudioModule.hold()
+      self.queue.async { self.sayOver(held) }
     }
 
     OnDestroy {
@@ -75,6 +92,41 @@ public class CallAudioModule: Module {
     let atEar = !loud && !other
     DispatchQueue.main.async { UIDevice.current.isProximityMonitoringEnabled = atEar }
     sendEvent("onRoute", ["other": other, "name": other ? (outputs.first?.portName ?? "") : ""])
+  }
+
+  /// Plays the sound that says the call is over, where the call was heard, then lets go as `stop` does.
+  private func sayOver(_ held: Bool) {
+    let call = calls
+    // Without the phone's sound there is nothing to play it on, and playing would open it behind the keeper's back.
+    let sound = held ? try? AVAudioPlayer(data: hangUpSound()) : nil
+    player = sound
+    let after = sound?.play() == true ? (sound?.duration ?? 0) + 0.15 : 0
+    queue.asyncAfter(deadline: .now() + after) { [self] in
+      if player === sound { player = nil }
+      // A call begun meanwhile has the sound now, and is left as it is.
+      if calls == call { stop() }
+      if held { CallAudioModule.letGo() }
+    }
+  }
+
+  /// Holds the phone's sound once, through the call's own keeper of it (WebRTC's RTCAudioSession,
+  /// which counts who holds it: modules/car/apple/CarRing.swift does the same), so that it stays open
+  /// while the connection lets go. Says whether it is held.
+  private static func hold() -> Bool {
+    let session = RTCAudioSession.sharedInstance()
+    session.lockForConfiguration()
+    defer { session.unlockForConfiguration() }
+    // Open as the call left it; or, if the connection has let go of it already, opened as the call opens it.
+    if !session.isActive { try? session.setConfiguration(RTCAudioSessionConfiguration.webRTC()) }
+    return (try? session.setActive(true)) != nil
+  }
+
+  /// Lets go of the hold: once nobody holds the sound, it closes, and the radio or music comes back.
+  private static func letGo() {
+    let session = RTCAudioSession.sharedInstance()
+    session.lockForConfiguration()
+    defer { session.unlockForConfiguration() }
+    try? session.setActive(false)
   }
 
   private func stop() {

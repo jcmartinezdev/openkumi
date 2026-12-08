@@ -6,7 +6,7 @@ import { useSyncExternalStore } from 'react'
 import { Alert } from 'react-native'
 import { type MediaStream, RTCPeerConnection, mediaDevices } from 'react-native-webrtc'
 import type { CallsInfo } from '@openkumi/shared'
-import { type Calling, Denied, type Phone, call, hangUp, hearVoice, usePhone } from '@openkumi/client/calls'
+import { type Calling, Denied, type Phone, call, hearVoice, usePhone } from '@openkumi/client/calls'
 import { t } from '@openkumi/client/i18n'
 import { type Route, callAudio } from '../modules/call-audio'
 
@@ -58,10 +58,11 @@ usePhone({
     return opened
   },
   line: () => new RTCPeerConnection() as unknown as ReturnType<Phone['line']>,
-  // The voice plays by itself once it is on the line. What is left to do is to say where it comes out.
+  // The voice plays by itself once it is on the line. What is left to do is to say where it comes out,
+  // and, when the call is over, to say that.
   play() {
     callAudio?.start(sound.loud)
-    return () => callAudio?.stop()
+    return (over) => (over && callAudio?.end ? callAudio.end() : callAudio?.stop())
   },
 })
 
@@ -77,10 +78,8 @@ export function hear(botId: string, voice: string) {
  */
 export async function startCall(botId: string, { calls, calling, show }: { calls: CallsInfo | undefined; calling: Calling; show: () => void }) {
   if (!calls?.available) return Alert.alert(t('Calls are not set up'), calls?.reason || t('The OpenKumi this bot runs on is too old for calls. Update it first.'))
-  if (calling.phase !== 'off') {
-    if (calling.botId === botId) return show()
-    await hangUp()
-  }
+  // A call with this bot is shown. One with another is hung up by the new call (`call`), without the sound that says a call is over.
+  if (calling.phase !== 'off' && calling.botId === botId) return show()
   // Every call starts on the loudspeaker, whatever the one before ended on.
   set({ loud: true })
   void call(botId)
