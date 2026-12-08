@@ -1,6 +1,13 @@
 ---
+// The one page for an address that is not there, whatever its language: the host serves it for all.
+// It is written in English, and says the same in another language when the address was in one
+// (/es/…), from the words it carries.
 import Layout from '../layouts/Layout.astro'
 import Mascot from '../components/Mascot.astro'
+import { words } from '../i18n'
+
+const { t } = words('es')
+const es = { tab: t('Page not found · OpenKumi'), title: t('This page wandered off.'), text: t('Even the crew could not find it. Let’s get you back.'), back: t('Back to OpenKumi') }
 ---
 
 <Layout title="Page not found · OpenKumi" noindex>
@@ -11,6 +18,19 @@ import Mascot from '../components/Mascot.astro'
     <a class="button primary" href="/">Back to OpenKumi</a>
   </section>
 </Layout>
+
+<script is:inline define:vars={{ es }}>
+  if (/^\/es(\/|$)/.test(location.pathname)) {
+    // Only the message is in Spanish: the header and footer around it stay English, and say so.
+    document.title = es.tab
+    document.querySelector('title').lang = 'es'
+    const lost = document.querySelector('.lost')
+    lost.lang = 'es'
+    lost.querySelector('h1').textContent = es.title
+    lost.querySelector('p').textContent = es.text
+    Object.assign(lost.querySelector('a'), { textContent: es.back, href: '/es' })
+  }
+</script>
 
 <style>
   .lost {

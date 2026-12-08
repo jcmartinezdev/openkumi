@@ -6,8 +6,9 @@ import '../styles/global.css'
 import { Image } from 'astro:assets'
 import Icon from '../components/Icon.astro'
 import Mascot from '../components/Mascot.astro'
+import { english, inEveryLanguage, LANGUAGES, localized, TILE, words, type Language } from '../i18n'
 import { comparisons, guides, isoDay, releases } from '../lib/articles'
-import { longDate, releaseSlug } from '../lib/release-text'
+import { releaseSlug } from '../lib/release-text'
 import { DESCRIPTION, DOCS_URL, DOWNLOADS, GITHUB_URL, GUIDES_ITEM, IPHONE_BETA_URL, ISSUES_URL, LICENSE_URL, NEW_FOR_DAYS, PRODUCT_MENU, RESOURCES_MENU, SITE_NAME, SOCIALS, TAGLINE, X_HANDLE, type MenuItem } from '../lib/site'
 
 interface Props {
@@ -22,11 +23,26 @@ interface Props {
   markdown?: string
   /** What the page is, said to search engines as schema.org data. */
   schema?: Record<string, unknown>[]
+  /** The language the page is in: English unless it is one of the pages in every language (src/i18n). */
+  lang?: Language
 }
 
-const { title = `${SITE_NAME}: ${TAGLINE}`, description = DESCRIPTION, noindex = false, card = '/social-card.png', article, markdown, schema = [] } = Astro.props
+const { lang = 'en', noindex = false, card = '/social-card.png', article, markdown, schema = [] } = Astro.props
+const { t, rich, link, date } = words(lang)
+const title = Astro.props.title ?? `${SITE_NAME}: ${t(TAGLINE)}`
+const description = Astro.props.description ?? t(DESCRIPTION)
 const canonical = new URL(Astro.url.pathname, Astro.site)
 const socialCard = new URL(card, Astro.site)
+
+// The page in each language: this one where it is in every language (and in its own), else that language's front page.
+const path = english(Astro.url.pathname)
+const everywhere = inEveryLanguage(path)
+const named = new Intl.DisplayNames([lang], { type: 'language' })
+const languages = LANGUAGES.map((language) => ({ ...language, href: localized(language.id, everywhere || language.id === lang ? path : '/'), here: language.id === lang, said: named.of(language.id)!.replace(/^./, (c) => c.toLocaleUpperCase(lang)) }))
+const current = languages.find((language) => language.here)!
+/** A link from a page in another language to one that is in English only: its line says so. */
+const englishOnly = (href: string) => lang !== 'en' && (href === DOCS_URL || (href.startsWith('/') && !inEveryLanguage(href.replace(/[?#].*$/, '') || '/')))
+const line = (item: MenuItem) => (englishOnly(item.href) ? t('{line} (in English)', { line: t(item.line) }) : t(item.line))
 
 // The menu shows the newest release, and the guides and comparisons once there are any.
 const [latest] = await releases()
@@ -38,16 +54,19 @@ const compared = compareList.slice(0, 4)
 const newUntil = latest && isoDay(new Date(latest.data.publishedAt.getTime() + NEW_FOR_DAYS * 86_400_000))
 const outside = (href: string) => /^https?:/.test(href)
 const mac = DOWNLOADS[0].files[0].href
+const vs = (rival: string) => t('OpenKumi vs {rival}', { rival })
 ---
 
 <!doctype html>
-<html lang="en">
+<html lang={lang}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
     {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonical} />}
+    {!noindex && everywhere && languages.map((language) => <link rel="alternate" hreflang={language.id} href={new URL(language.href, Astro.site)} />)}
+    {!noindex && everywhere && <link rel="alternate" hreflang="x-default" href={new URL(path, Astro.site)} />}
     {markdown && <link rel="alternate" type="text/markdown" href={new URL(markdown, Astro.site)} />}
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="/favicon.png" type="image/png" sizes="64x64" />
@@ -61,7 +80,7 @@ const mac = DOWNLOADS[0].files[0].href
     <meta property="og:image" content={socialCard} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    {card === '/social-card.png' && <meta property="og:image:alt" content="OpenKumi's mascot, a blue jelly bear in headphones, beside the words: Your own crew of AI bots." />}
+    {card === '/social-card.png' && <meta property="og:image:alt" content={t('OpenKumi’s mascot, a blue jelly bear in headphones, beside the words: Your own crew of AI bots.')} />}
     {article && <meta property="article:published_time" content={article.published.toISOString()} />}
     {article && <meta property="article:modified_time" content={article.modified.toISOString()} />}
     <meta name="twitter:card" content="summary_large_image" />
@@ -72,102 +91,132 @@ const mac = DOWNLOADS[0].files[0].href
     {schema.map((thing) => <script type="application/ld+json" set:html={JSON.stringify({ '@context': 'https://schema.org', ...thing }).replace(/</g, '\\u003c')} />)}
   </head>
   <body>
-    <a class="skip" href="#main">Skip to content</a>
+    <a class="skip" href="#main">{t('Skip to content')}</a>
     <header class="top">
       <div class="container bar">
-        <a class="brand" href="/" aria-label={`${SITE_NAME} home`}>
+        <a class="brand" href={link('/')} aria-label={t('{name} home', { name: SITE_NAME })}>
           <Mascot id="logo" crop="fit" class="logo" />
           <span>{SITE_NAME}</span>
-          <span class="alpha">Alpha</span>
+          <span class="alpha">{t('Alpha')}</span>
         </a>
         <!-- Each list is a <details>, so it opens without the script too. With it, a list opens under
              the pointer, and closes on Escape, on a click elsewhere and when a link is followed. -->
-        <nav class="links" aria-label="Main">
+        <nav class="links" aria-label={t('Main')}>
           <details class="dd" name="menu" data-dd>
-            <summary>Product<Icon name="chev" /></summary>
+            <summary>{t('Product')}<Icon name="chev" /></summary>
             <div class="panel wide">
               {
                 PRODUCT_MENU.map((group) => (
                   <div class="col">
-                    <h2>{group.title}</h2>
+                    <h2>{t(group.title)}</h2>
                     {group.items.map((item) => (
-                      <a class="item" href={item.href}>
+                      <a class="item" href={link(item.href)}>
                         <span class="tile" style={`--c:${item.color}`}><Icon name={item.icon} /></span>
-                        <span><b>{item.label}</b><small>{item.line}</small></span>
+                        <span><b>{t(item.label)}</b><small>{line(item)}</small></span>
                       </a>
                     ))}
                   </div>
                 ))
               }
               <div class="feature" style="--c:var(--sky-soft)">
-                <h2>Get OpenKumi</h2>
-                <p>Free and open source. For Mac, Windows and Linux, with the iPhone app in public beta.</p>
-                <a class="go" href={mac}><Icon name="down" />Download for Mac</a>
-                <p class="others"><a href="/#download">Windows</a><a href="/#download">Linux</a><a href={IPHONE_BETA_URL}>iPhone beta</a></p>
+                <h2>{t('Get OpenKumi')}</h2>
+                <p>{t('Free and open source. For Mac, Windows and Linux, with the iPhone app in public beta.')}</p>
+                <a class="go" href={mac}><Icon name="down" />{t('Download for Mac')}</a>
+                <p class="others"><a href={link('/#download')}>Windows</a><a href={link('/#download')}>Linux</a><a href={IPHONE_BETA_URL}>{t('iPhone beta')}</a></p>
               </div>
             </div>
           </details>
-          <a href="/integrations">Integrations</a>
+          <a href={link('/integrations')}>{t('Integrations')}</a>
           <details class="dd" name="menu" data-dd>
-            <summary>Resources<Icon name="chev" /></summary>
+            <summary>{t('Resources')}<Icon name="chev" /></summary>
             <div class:list={['panel', 'wide', { two: !compared.length }]}>
               <div class="col">
-                <h2>Learn</h2>
+                <h2>{t('Learn')}</h2>
                 {resources.map((item) => (
-                  <a class="item" href={item.href}>
+                  <a class="item" href={link(item.href)}>
                     <span class="tile" style={`--c:${item.color}`}><Icon name={item.icon} /></span>
-                    <span><b>{item.label}{outside(item.href) && <i aria-hidden="true"> ↗</i>}</b><small>{item.line}</small></span>
+                    <span><b>{t(item.label)}{outside(item.href) && <i aria-hidden="true"> ↗</i>}</b><small>{line(item)}</small></span>
                   </a>
                 ))}
               </div>
               {
                 compared.length > 0 && (
                   <div class="col">
-                    <h2>Compare</h2>
-                    {compared.map((page) => <a class="item plain" href={`/compare/${page.id}`}><b>{page.data.rival ? `OpenKumi vs ${page.data.rival.name}` : page.data.title}</b></a>)}
-                    <a class="all" href="/compare">All comparisons →</a>
+                    <h2>{t('Compare')}</h2>
+                    {compared.map((page) => <a class="item plain" href={`/compare/${page.id}`}><b>{page.data.rival ? vs(page.data.rival.name) : page.data.title}</b></a>)}
+                    <a class="all" href="/compare">{t('All comparisons →')}</a>
                   </div>
                 )
               }
               {
                 latest && (
                   <a class="feature release" style="--c:var(--lemon-soft)" href={`/changelog/${releaseSlug(latest.data.version)}`}>
-                    <p class="when"><span class="version">{latest.data.version}</span>{longDate(latest.data.publishedAt)}</p>
-                    <h2>{latest.data.title}</h2>
+                    <p class="when"><span class="version">{latest.data.version}</span>{date(latest.data.publishedAt)}</p>
+                    <h2 lang="en">{latest.data.title}</h2>
                     <Image class="shot" src={latest.data.cover} alt="" width={460} loading="lazy" />
-                    <span class="all">Read the release →</span>
+                    <span class="all">{lang === 'en' ? t('Read the release →') : t('Read the release, in English →')}</span>
                   </a>
                 )
               }
             </div>
           </details>
-          <a href="/changelog">Changelog{newUntil && <span class="new" data-new-until={newUntil} hidden><span class="sr">, new release</span></span>}</a>
+          <a href="/changelog">{t('Changelog')}{newUntil && <span class="new" data-new-until={newUntil} hidden><span class="sr">{t(', new release')}</span></span>}</a>
         </nav>
-        <a class="get" href="/#download">Download</a>
-        <a class="github" href={GITHUB_URL} aria-label="OpenKumi on GitHub"><Icon name="github" /><span>GitHub</span></a>
+        <!-- The languages the site is in, each by its own name. Read the same page in another, or its
+             front page where this one is in English only. -->
+        <details class="dd lang" name="menu" data-dd>
+          <summary aria-label={t('Language: {name}', { name: current.name })}><Icon name="globe" class="globe" />{lang.toUpperCase()}<Icon name="chev" /></summary>
+          <div class="langs">
+            <h2>{t('Language')}</h2>
+            {
+              languages.map((language) => (
+                <a class:list={['item', { on: language.here }]} href={language.href} hreflang={language.id} lang={language.id} aria-current={language.here ? 'page' : undefined}>
+                  <span class="tile code" style={`--c:${TILE[language.id]}`} aria-hidden="true">{language.id.toUpperCase()}</span>
+                  <span><b>{language.name}</b><small lang={lang}>{language.here ? t('This page') : everywhere ? language.said : t('{language}, its front page', { language: language.said })}</small></span>
+                  {language.here ? <Icon name="check" class="tick" /> : <span />}
+                </a>
+              ))
+            }
+            <p class="note">{t('The app and your bots speak these languages too.')}</p>
+          </div>
+        </details>
+        <a class="get" href={link('/#download')}>{t('Download')}</a>
+        <a class="github" href={GITHUB_URL} aria-label={t('{name} on GitHub', { name: SITE_NAME })}><Icon name="github" /><span>GitHub</span></a>
         <!-- On a narrow screen, where the links above do not fit: one menu, with the same lists folded in it. -->
         <details class="menu" data-menu>
-          <summary aria-label="Menu"><Icon name="menu" class="open" /><Icon name="close" class="close" /></summary>
-          <nav class="menu-panel" aria-label="Menu">
+          <summary aria-label={t('Menu')}><Icon name="menu" class="open" /><Icon name="close" class="close" /></summary>
+          <nav class="menu-panel" aria-label={t('Menu')}>
             <details name="menu-part" open>
-              <summary>Product<Icon name="chev" /></summary>
+              <summary>{t('Product')}<Icon name="chev" /></summary>
               {
                 PRODUCT_MENU.map((group) => (
                   <>
-                    <h2>{group.title}</h2>
-                    {group.items.map((item) => <a class="item" href={item.href}><span class="tile" style={`--c:${item.color}`}><Icon name={item.icon} /></span><b>{item.label}</b></a>)}
+                    <h2>{t(group.title)}</h2>
+                    {group.items.map((item) => <a class="item" href={link(item.href)}><span class="tile" style={`--c:${item.color}`}><Icon name={item.icon} /></span><b>{t(item.label)}</b></a>)}
                   </>
                 ))
               }
             </details>
-            <a class="row" href="/integrations">Integrations</a>
+            <a class="row" href={link('/integrations')}>{t('Integrations')}</a>
             <details name="menu-part">
-              <summary>Resources<Icon name="chev" /></summary>
-              {resources.map((item) => <a class="item" href={item.href}><span class="tile" style={`--c:${item.color}`}><Icon name={item.icon} /></span><b>{item.label}</b></a>)}
-              {compared.length > 0 && <a class="item" href="/compare"><span class="tile" style="--c:var(--lemon)"><Icon name="scale" /></span><b>Compare</b></a>}
+              <summary>{t('Resources')}<Icon name="chev" /></summary>
+              {resources.map((item) => <a class="item" href={link(item.href)}><span class="tile" style={`--c:${item.color}`}><Icon name={item.icon} /></span><b>{t(item.label)}</b></a>)}
+              {compared.length > 0 && <a class="item" href="/compare"><span class="tile" style="--c:var(--lemon)"><Icon name="scale" /></span><b>{t('Compare')}</b></a>}
             </details>
-            <a class="row" href="/changelog">Changelog{latest && <span class="version">{latest.data.version}</span>}</a>
-            <a class="button primary" href="/#download">Download</a>
+            <a class="row" href="/changelog">{t('Changelog')}{latest && <span class="version">{latest.data.version}</span>}</a>
+            <details name="menu-part" class="lang-part">
+              <summary><span class="named"><Icon name="globe" class="globe" />{t('Language')}</span><span class="now">{current.name}<Icon name="chev" /></span></summary>
+              {
+                languages.map((language) => (
+                  <a class:list={['item', 'three', { on: language.here }]} href={language.href} hreflang={language.id} lang={language.id} aria-current={language.here ? 'page' : undefined}>
+                    <span class="tile code" style={`--c:${TILE[language.id]}`} aria-hidden="true">{language.id.toUpperCase()}</span>
+                    <span><b>{language.name}</b><small lang={lang}>{language.here ? t('This page') : everywhere ? language.said : t('{language}, its front page', { language: language.said })}</small></span>
+                    {language.here ? <Icon name="check" class="tick" /> : <span />}
+                  </a>
+                ))
+              }
+            </details>
+            <a class="button primary" href={link('/#download')}>{t('Download')}</a>
             <a class="button" href={GITHUB_URL}><Icon name="github" />GitHub</a>
           </nav>
         </details>
@@ -181,47 +230,47 @@ const mac = DOWNLOADS[0].files[0].href
     <footer class="foot">
       <div class="container foot-grid">
         <div class="about">
-          <a class="brand" href="/">
+          <a class="brand" href={link('/')}>
             <Mascot id="logo-foot" crop="fit" class="logo" />
             <span>{SITE_NAME}</span>
-            <span class="alpha">Alpha</span>
+            <span class="alpha">{t('Alpha')}</span>
           </a>
-          <p><a href="/open-source">Free and open source</a> under the <a href={LICENSE_URL}>MIT License</a>. © 2026 Juan Cruz Martinez.</p>
+          <p>{rich('<free>Free and open source</free> under the <license>MIT License</license>. © 2026 Juan Cruz Martinez.', { free: (inside: unknown) => <a href={link('/open-source')}>{inside}</a>, license: (inside: unknown) => <a href={LICENSE_URL}>{inside}</a> })}</p>
           <div class="socials">
-            <a href={GITHUB_URL} aria-label={`${SITE_NAME} on GitHub`} title="GitHub"><Icon name="github" /></a>
-            {SOCIALS.map((social) => <a href={social.href} aria-label={`${SITE_NAME} on ${social.name}`} title={social.name}><Icon name={social.icon} /></a>)}
+            <a href={GITHUB_URL} aria-label={t('{name} on GitHub', { name: SITE_NAME })} title="GitHub"><Icon name="github" /></a>
+            {SOCIALS.map((social) => <a href={social.href} aria-label={t('{name} on {place}', { name: SITE_NAME, place: social.name })} title={social.name}><Icon name={social.icon} /></a>)}
           </div>
         </div>
-        <nav aria-label="Product">
-          <h2>Product</h2>
-          <a href="/#features">Features</a>
-          <a href="/integrations">Integrations</a>
-          <a href="/your-data">Where your data goes</a>
-          <a href="/open-source">Open source</a>
-          <a href="/#download">Download</a>
+        <nav aria-label={t('Product')}>
+          <h2>{t('Product')}</h2>
+          <a href={link('/#features')}>{t('Features')}</a>
+          <a href={link('/integrations')}>{t('Integrations')}</a>
+          <a href={link('/your-data')}>{t('Where your data goes')}</a>
+          <a href={link('/open-source')}>{t('Open source')}</a>
+          <a href={link('/#download')}>{t('Download')}</a>
         </nav>
-        <nav aria-label="Resources">
-          <h2>Resources</h2>
-          {guideList.length > 0 && <a href="/guides">Guides</a>}
-          <a href="/changelog">Changelog</a>
-          <a href={DOCS_URL}>Docs</a>
-          <a href="/#faq">FAQ</a>
+        <nav aria-label={t('Resources')}>
+          <h2>{t('Resources')}</h2>
+          {guideList.length > 0 && <a href="/guides">{t('Guides')}</a>}
+          <a href="/changelog">{t('Changelog')}</a>
+          <a href={DOCS_URL}>{t('Docs')}</a>
+          <a href={link('/#faq')}>{t('FAQ')}</a>
         </nav>
         {
           compareList.length > 0 && (
-            <nav aria-label="Compare">
-              <h2>Compare</h2>
-              {compareList.slice(0, 5).map((page) => <a href={`/compare/${page.id}`}>{page.data.rival ? `vs ${page.data.rival.name}` : page.data.title}</a>)}
-              <a href="/compare">All comparisons</a>
+            <nav aria-label={t('Compare')}>
+              <h2>{t('Compare')}</h2>
+              {compareList.slice(0, 5).map((page) => <a href={`/compare/${page.id}`}>{page.data.rival ? t('vs {rival}', { rival: page.data.rival.name }) : page.data.title}</a>)}
+              <a href="/compare">{t('All comparisons')}</a>
             </nav>
           )
         }
-        <nav aria-label="About">
-          <h2>About</h2>
+        <nav aria-label={t('About')}>
+          <h2>{t('About')}</h2>
           <a href={GITHUB_URL}>GitHub</a>
-          <a href={ISSUES_URL}>Report a problem</a>
-          <a href="/privacy">Privacy policy</a>
-          <a href="/imprint">Imprint</a>
+          <a href={ISSUES_URL}>{t('Report a problem')}</a>
+          <a href="/privacy">{t('Privacy policy')}</a>
+          <a href="/imprint">{t('Imprint')}</a>
         </nav>
       </div>
     </footer>
@@ -271,7 +320,7 @@ const mac = DOWNLOADS[0].files[0].href
           if (hovers.matches && event.detail > 0 && list.open) event.preventDefault()
         })
         list.addEventListener('click', (event) => {
-          if (event.target.closest('.panel a')) list.open = false
+          if (event.target.closest('.panel a, .langs a')) list.open = false
         })
       }
       // The dot beside Changelog, for a week after a release.
@@ -380,6 +429,79 @@ const mac = DOWNLOADS[0].files[0].href
   }
   .new[hidden] {
     display: none;
+  }
+
+  /* The languages: a sticker under its button, at the right of the bar. */
+  .lang {
+    position: relative;
+  }
+  .lang > summary {
+    gap: 6px;
+    padding: 0 11px;
+    font-size: 14.5px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+  .lang > summary :global(.globe) {
+    width: 19px;
+    height: 19px;
+    stroke-width: 2;
+  }
+  .lang[open] > summary :global(.globe) {
+    transform: none;
+  }
+  .langs {
+    position: absolute;
+    top: calc(100% + 10px);
+    right: -6px;
+    z-index: 70;
+    display: grid;
+    gap: 2px;
+    width: 268px;
+    padding: 10px;
+    border: 2.5px solid var(--ink);
+    border-radius: 20px;
+    background: #fff;
+    box-shadow: var(--shadow-lg);
+  }
+  .lang[open] > .langs {
+    animation: drop 0.18s ease-out;
+  }
+  .langs h2 {
+    margin: 6px 10px;
+    color: var(--faint);
+    font: 800 11.5px/1 var(--body);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .langs .item,
+  .menu-panel .item.three {
+    grid-template-columns: 36px 1fr 20px;
+    padding: 8px 10px;
+  }
+  .item.on,
+  .item.on:hover {
+    background: var(--lemon-soft);
+  }
+  .tile.code {
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
+    font: 800 13px/1 var(--display);
+    letter-spacing: -0.01em;
+  }
+  .item :global(.tick) {
+    width: 18px;
+    height: 18px;
+    stroke-width: 2.6;
+  }
+  .langs .note {
+    margin: 6px 10px 4px;
+    padding-top: 10px;
+    border-top: 1.5px solid var(--border);
+    color: var(--muted);
+    font-size: 12.5px;
+    line-height: 1.4;
   }
 
   /* A list of the bar: a sticker under the bar, as wide as what is in it. It hangs from the bar
@@ -715,6 +837,34 @@ const mac = DOWNLOADS[0].files[0].href
     width: 18px;
     height: 18px;
   }
+  /* The languages in the menu: the name of the one in use beside the word, like a setting. */
+  .lang-part .named,
+  .lang-part .now {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .lang-part .now {
+    gap: 8px;
+    color: var(--muted);
+    font: 600 15.5px/1 var(--body);
+    letter-spacing: 0;
+  }
+  .menu-panel .lang-part summary :global(.globe) {
+    width: 20px;
+    height: 20px;
+    stroke-width: 2.2;
+    transform: none;
+  }
+  .menu-panel .tile.code {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    font-size: 12.5px;
+  }
+  .menu-panel .item small {
+    font-size: 13px;
+  }
   .menu-panel .button {
     margin-top: 14px;
   }
@@ -724,10 +874,21 @@ const mac = DOWNLOADS[0].files[0].href
   .menu-panel .button.primary {
     color: #fff;
   }
-  /* Below this the name, its alpha badge, four links and two buttons no longer fit on one line:
-     the links go into the menu, GitHub with them. */
-  @media (max-width: 940px) {
+  /* Where the bar gets short, GitHub is its mark alone (its link still says its name to a screen
+     reader); below that the name, its alpha badge, four links, the languages and two buttons no
+     longer fit on one line, in the longest of the languages: the links go into the menu, the
+     languages and GitHub with them. */
+  @media (max-width: 1180px) {
+    .github {
+      padding: 8px 10px;
+    }
+    .github span {
+      display: none;
+    }
+  }
+  @media (max-width: 1080px) {
     .links,
+    .lang,
     .github {
       display: none;
     }
@@ -756,7 +917,8 @@ const mac = DOWNLOADS[0].files[0].href
     .get {
       transition: none;
     }
-    .dd[open] > .panel {
+    .dd[open] > .panel,
+    .lang[open] > .langs {
       animation: none;
     }
   }

@@ -1,8 +1,12 @@
-// Where the website's links go.
+// Where the website's links go. Its words are written in English and marked with `msg`, to be put
+// through `t` where they are shown (src/i18n).
+import { msg } from '../i18n'
+
 export const SITE_NAME = 'OpenKumi'
-export const TAGLINE = 'Your own crew of AI bots'
-export const DESCRIPTION =
-  'OpenKumi is a free, open-source desktop app for AI bots that live on your computer, each with its own memory, its own signed-in browser and only the powers you give it. Runs on the Claude, ChatGPT or Grok plan you already have.'
+export const TAGLINE = msg('Your own crew of AI bots')
+export const DESCRIPTION = msg(
+  'OpenKumi is a free, open-source desktop app for AI bots that live on your computer, each with its own memory, its own signed-in browser and only the powers you give it. Runs on the Claude, ChatGPT or Grok plan you already have.',
+)
 
 export const GITHUB_URL = 'https://github.com/jcmartinezdev/openkumi'
 /** OpenKumi's handle on X, for the shared-link cards (`twitter:site`). */
@@ -53,21 +57,21 @@ export const DOWNLOADS = [
   {
     id: 'mac',
     name: 'Mac',
-    needs: 'Apple silicon, macOS 12 or later',
+    needs: msg('Apple silicon, macOS 12 or later'),
     usedByPeople: true,
     files: [{ label: 'Apple silicon', href: file('OpenKumi-mac-arm64.dmg') }],
   },
   {
     id: 'windows',
     name: 'Windows',
-    needs: 'Windows 10 or later',
+    needs: msg('Windows 10 or later'),
     usedByPeople: false,
-    files: [{ label: '64-bit', href: file('OpenKumi-win-x64.exe') }],
+    files: [{ label: msg('64-bit'), href: file('OpenKumi-win-x64.exe') }],
   },
   {
     id: 'linux',
     name: 'Linux',
-    needs: 'An AppImage, which runs as it is',
+    needs: msg('An AppImage, which runs as it is'),
     usedByPeople: false,
     files: [
       { label: 'x64', href: file('OpenKumi-linux-x86_64.AppImage') },
@@ -97,21 +101,21 @@ export interface MenuItem {
  */
 export const PRODUCT_MENU: { title: string; items: MenuItem[] }[] = [
   {
-    title: 'What your bots can do',
+    title: msg('What your bots can do'),
     items: [
-      { href: '/#features', label: 'Superpowers', line: 'Mail, calendar, your home and a lot more apps', icon: 'bolt', color: 'var(--lemon)' },
-      { href: '/#automations', label: 'Works while you’re away', line: 'At set times, or when something happens', icon: 'clock', color: 'var(--tang)' },
-      { href: '/#browser', label: 'A browser of its own', line: 'Each bot stays signed in to the sites it uses', icon: 'browser', color: 'var(--sky)' },
-      { href: '/#logins', label: 'Logins and keys', line: 'Saved logins and a vault, kept from the AI', icon: 'key', color: 'var(--berry)' },
+      { href: '/#features', label: msg('Superpowers'), line: msg('Mail, calendar, your home and a lot more apps'), icon: 'bolt', color: 'var(--lemon)' },
+      { href: '/#automations', label: msg('Works while you’re away'), line: msg('At set times, or when something happens'), icon: 'clock', color: 'var(--tang)' },
+      { href: '/#browser', label: msg('A browser of its own'), line: msg('Each bot stays signed in to the sites it uses'), icon: 'browser', color: 'var(--sky)' },
+      { href: '/#logins', label: msg('Logins and keys'), line: msg('Saved logins and a vault, kept from the AI'), icon: 'key', color: 'var(--berry)' },
     ],
   },
   {
-    title: 'Where and how',
+    title: msg('Where and how'),
     items: [
-      { href: '/#anywhere', label: 'Laptop, phone and car', line: 'Write or call from wherever you are', icon: 'phone', color: 'var(--peri)' },
-      { href: '/#household', label: 'Everyone at home', line: 'Bots for each person, and channels to share', icon: 'house', color: 'var(--berry)' },
-      { href: '/#models', label: 'Your plan, your models', line: 'Claude, ChatGPT, Grok, or a model on your computer', icon: 'chip', color: 'var(--cloud)' },
-      { href: '/your-data', label: 'Where your data goes', line: 'What stays on your computer and what leaves it', icon: 'shield', color: 'var(--mint)' },
+      { href: '/#anywhere', label: msg('Laptop, phone and car'), line: msg('Write or call from wherever you are'), icon: 'phone', color: 'var(--peri)' },
+      { href: '/#household', label: msg('Everyone at home'), line: msg('Bots for each person, and channels to share'), icon: 'house', color: 'var(--berry)' },
+      { href: '/#models', label: msg('Your plan, your models'), line: msg('Claude, ChatGPT, Grok, or a model on your computer'), icon: 'chip', color: 'var(--cloud)' },
+      { href: '/your-data', label: msg('Where your data goes'), line: msg('What stays on your computer and what leaves it'), icon: 'shield', color: 'var(--mint)' },
     ],
   },
 ]
@@ -121,12 +125,12 @@ export const PRODUCT_MENU: { title: string; items: MenuItem[] }[] = [
  * (layouts/Layout.astro), so the menu never leads to an empty page.
  */
 export const RESOURCES_MENU: MenuItem[] = [
-  { href: DOCS_URL, label: 'Docs', line: 'How every part works, and every setting', icon: 'docs', color: 'var(--sky)' },
-  { href: '/#faq', label: 'FAQ', line: 'Short answers to the usual questions', icon: 'help', color: 'var(--lemon)' },
-  { href: '/open-source', label: 'Open source', line: 'The license, the code, and what you may do', icon: 'scale', color: 'var(--mint)' },
-  { href: ISSUES_URL, label: 'Report a problem', line: 'On GitHub, where it is fixed in the open', icon: 'bug', color: 'var(--berry)' },
+  { href: DOCS_URL, label: msg('Docs'), line: msg('How every part works, and every setting'), icon: 'docs', color: 'var(--sky)' },
+  { href: '/#faq', label: msg('FAQ'), line: msg('Short answers to the usual questions'), icon: 'help', color: 'var(--lemon)' },
+  { href: '/open-source', label: msg('Open source'), line: msg('The license, the code, and what you may do'), icon: 'scale', color: 'var(--mint)' },
+  { href: ISSUES_URL, label: msg('Report a problem'), line: msg('On GitHub, where it is fixed in the open'), icon: 'bug', color: 'var(--berry)' },
 ]
-export const GUIDES_ITEM: MenuItem = { href: '/guides', label: 'Guides', line: 'Set a bot up for a job, step by step', icon: 'book', color: 'var(--mint)' }
+export const GUIDES_ITEM: MenuItem = { href: '/guides', label: msg('Guides'), line: msg('Set a bot up for a job, step by step'), icon: 'book', color: 'var(--mint)' }
 
 /** For how many days after a release the menu marks the changelog as having something new. */
 export const NEW_FOR_DAYS = 7

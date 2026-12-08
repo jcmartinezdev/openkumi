@@ -1,28 +1,44 @@
 ---
 // One superpower: its page in the app (README.md), what it can do, how it connects, and others like it.
-// In a folder of its own, so it is built as integrations/<id>/index.html and served at /integrations/<id>.
-import Layout from '../../../layouts/Layout.astro'
-import { guides } from '../../../lib/articles'
-import { DOCS_URL } from '../../../lib/site'
-import { superpowers, type Superpower } from '../../../lib/superpowers'
+// In a folder of its own, so it is built as integrations/<id>/index.html and served at /integrations/<id>
+// (/es/integrations/<id> in Spanish). Its README is in English in every language, as in the app.
+import Layout from '../../../../layouts/Layout.astro'
+import { everyLanguage, words, type Language } from '../../../../i18n'
+import { guides } from '../../../../lib/articles'
+import { DOCS_URL } from '../../../../lib/site'
+import { eventName, groupName, inLanguage, superpowers, type Superpower } from '../../../../lib/superpowers'
 
+/** Every superpower in every language. */
 export function getStaticPaths() {
-  return superpowers.map((power) => ({ params: { id: power.id }, props: { power } }))
+  return everyLanguage().flatMap(({ params, props }) => superpowers.map((power) => ({ params: { ...params, id: power.id }, props: { ...props, power } })))
 }
 
-const { power } = Astro.props as { power: Superpower }
+const { lang, power: english } = Astro.props as { lang: Language; power: Superpower }
+const { t, rich, link } = words(lang)
+// As it reads in the page's language: its tagline and what it can do.
+const power = inLanguage(english, lang)
 const { Content } = power
 // Others in its first group, so the visitor can go on looking.
 const group = power.categories[0]
-const related = superpowers.filter((other) => other !== power && group && other.categories.includes(group)).slice(0, 4)
-// The guides that use it (their `superpowers` field).
+const related = superpowers.filter((other) => other.id !== power.id && group && other.categories.includes(group)).slice(0, 4).map((other) => inLanguage(other, lang))
+// The guides that use it (their `superpowers` field). They are in English only.
 const using = (await guides()).filter((guide) => guide.data.superpowers.includes(power.id))
 const siteName = power.site && new URL(power.site).host.replace(/^www\./, '')
+// Said in English in every language, as in the app, and marked so on a page in another.
+const inEnglish = lang === 'en' ? undefined : 'en'
+// What its app can call a bot about, in the page's language; one with no translation yet is marked as English.
+const named = power.hooks.map((name) => eventName(name, lang))
+const events = named.map((name) => name.charAt(0).toLocaleLowerCase(lang) + name.slice(1)).join(', ')
+const eventsInEnglish = lang !== 'en' && named.some((name, i) => name === power.hooks[i]) ? 'en' : undefined
 ---
 
-<Layout title={`${power.name} for your AI bots · OpenKumi`} description={`${power.tagline} A superpower an OpenKumi bot can have${power.app ? `, signed in to ${power.name} with an account of its own` : ', with nothing to sign in to'}.`}>
+<Layout
+  lang={lang}
+  title={t('{name} for your AI bots · OpenKumi', { name: power.name })}
+  description={power.app ? t('{tagline} A superpower an OpenKumi bot can have, signed in to {name} with an account of its own.', { tagline: power.tagline, name: power.name }) : t('{tagline} A superpower an OpenKumi bot can have, with nothing to sign in to.', { tagline: power.tagline })}
+>
   <article class="container page">
-    <nav class="crumbs" aria-label="Breadcrumb"><a href="/integrations">Integrations</a><span aria-hidden="true">/</span><span aria-current="page">{power.name}</span></nav>
+    <nav class="crumbs" aria-label={t('Breadcrumb')}><a href={link('/integrations')}>{t('Integrations')}</a><span aria-hidden="true">/</span><span aria-current="page">{power.name}</span></nav>
 
     <header class="title">
       {power.icon ? <img src={power.icon} alt="" width="72" height="72" /> : <span class="letter">{power.name[0]}</span>}
@@ -30,77 +46,83 @@ const siteName = power.site && new URL(power.site).host.replace(/^www\./, '')
         <h1>{power.name}</h1>
         <p>{power.tagline}</p>
         <div class="tags">
-          <span class:list={['kind', { app: power.app }]}>{power.app ? 'App' : 'Know-how'}</span>
-          {power.categories.map((name) => <a href={`/integrations?group=${encodeURIComponent(name)}`}>{name}</a>)}
+          <span class:list={['kind', { app: power.app }]}>{power.app ? t('App') : t('Know-how')}</span>
+          {power.categories.map((name) => <a href={link(`/integrations?group=${encodeURIComponent(name)}`)}>{groupName(name, lang)}</a>)}
         </div>
       </div>
     </header>
 
     <div class="body">
       <div class="main">
-        {Content && <div class="prose"><Content /></div>}
-        <h2>What it can do</h2>
+        {Content && lang !== 'en' && <p class="in-english">{t('This part is in English, as it is in the app.')}</p>}
+        {Content && <div class="prose" lang={inEnglish}><Content /></div>}
+        <h2>{t('What it can do')}</h2>
         <ul class="checks">{power.can.map((line) => <li>{line}</li>)}</ul>
         {
           using.length > 0 && (
             <>
-              <h2>Guides that use {power.name}</h2>
-              <ul class="guides">{using.map((guide) => <li><a href={`/guides/${guide.id}`}>{guide.data.title}</a></li>)}</ul>
+              <h2>{t('Guides that use {name}', { name: power.name })}</h2>
+              <ul class="guides" lang={inEnglish}>{using.map((guide) => <li><a href={`/guides/${guide.id}`}>{guide.data.title}</a></li>)}</ul>
             </>
           )
         }
       </div>
 
-      <aside class="side" aria-label="At a glance">
+      <aside class="side" aria-label={t('At a glance')}>
         <dl>
           <div>
-            <dt>How it connects</dt>
+            <dt>{t('How it connects')}</dt>
             <dd>
               {power.local
-                ? <>Through {power.name} itself, open on the same computer as your bots. Switching it on signs the bot in, with the access you choose there.</>
+                ? t('Through {name} itself, open on the same computer as your bots. Switching it on signs the bot in, with the access you choose there.', { name: power.name })
                 : power.own
-                  ? <>Through your own {power.name}, at the address you give when you switch it on. The bot signs in there with an account of its own.</>
+                  ? t('Through your own {name}, at the address you give when you switch it on. The bot signs in there with an account of its own.', { name: power.name })
                 : power.app
-                  ? <>Through {power.name}’s own service ({power.service}). Switching it on signs the bot in with an account of its own.</>
-                  : 'Nothing to sign in to: switch it on for a bot and ask.'}
+                  ? t('Through {name}’s own service ({service}). Switching it on signs the bot in with an account of its own.', { name: power.name, service: power.service })
+                  : t('Nothing to sign in to: switch it on for a bot and ask.')}
             </dd>
           </div>
           {
             power.hooks.length > 0 && (
               <div>
-                <dt>Webhooks</dt>
+                <dt>{t('Webhooks')}</dt>
                 <dd>
-                  {power.name} can start an automation when something happens there: {power.hooks.map((name) => name.charAt(0).toLowerCase() + name.slice(1)).join(', ')}. <a href={`${DOCS_URL}/webhooks/`}>Setting it up</a>
+                  {rich('{name} can start an automation when something happens there: <events>{list}</events>. <a>Setting it up</a>', {
+                    name: power.name,
+                    list: events,
+                    events: (inside: unknown) => <span lang={eventsInEnglish}>{inside}</span>,
+                    a: (inside: unknown) => <a href={`${DOCS_URL}/webhooks/`}>{inside}</a>,
+                  })}
                 </dd>
               </div>
             )
           }
           <div>
-            <dt>Who can use it</dt>
-            <dd>Only the bots you switch it on for. A bot cannot switch it on for itself.</dd>
+            <dt>{t('Who can use it')}</dt>
+            <dd>{t('Only the bots you switch it on for. A bot cannot switch it on for itself.')}</dd>
           </div>
           {
             power.site && (
               <div>
-                <dt>{power.app ? 'The app' : 'Where it comes from'}</dt>
+                <dt>{power.app ? t('The app') : t('Where it comes from')}</dt>
                 <dd><a href={power.site} rel="noopener">{siteName} ↗</a></dd>
               </div>
             )
           }
         </dl>
-        <a class="button primary" href="/#download">Get OpenKumi</a>
-        <a class="docs" href={`${DOCS_URL}/superpowers/`}>How superpowers work</a>
+        <a class="button primary" href={link('/#download')}>{t('Get OpenKumi')}</a>
+        <a class="docs" href={`${DOCS_URL}/superpowers/`}>{t('How superpowers work')}</a>
       </aside>
     </div>
 
     {
       related.length > 0 && (
         <section class="related" aria-labelledby="related-title">
-          <h2 id="related-title">More in {group}</h2>
+          <h2 id="related-title">{t('More in {group}', { group: groupName(group, lang) })}</h2>
           <ul>
             {related.map((other) => (
               <li>
-                <a href={`/integrations/${other.id}`}>
+                <a href={link(`/integrations/${other.id}`)}>
                   {other.icon ? <img src={other.icon} alt="" width="36" height="36" /> : <span class="letter small">{other.name[0]}</span>}
                   <span>
                     <strong>{other.name}</strong>
@@ -110,7 +132,7 @@ const siteName = power.site && new URL(power.site).host.replace(/^www\./, '')
               </li>
             ))}
           </ul>
-          <a class="all" href="/integrations">All {superpowers.length} superpowers</a>
+          <a class="all" href={link('/integrations')}>{t('All {count} superpowers', { count: superpowers.length })}</a>
         </section>
       )
     }
@@ -219,6 +241,11 @@ const siteName = power.site && new URL(power.site).host.replace(/^www\./, '')
   .main h2 {
     margin: 40px 0 16px;
     font-size: 24px;
+  }
+  .in-english {
+    margin: 0 0 14px;
+    color: var(--faint);
+    font-size: 14px;
   }
   .prose {
     font-size: 18px;

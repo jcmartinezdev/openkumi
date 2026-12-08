@@ -88,6 +88,23 @@ export function rich<T>(text: string, values: Record<string, unknown>, which?: s
   return render(parsed(words[key] ?? text), values) as (string | T)[]
 }
 
+/**
+ * `t`, `tx` and `rich` for one language, whatever the language in use is: for the website, which
+ * is made in all its languages at once. `translations` are that language's.
+ */
+export function translator(lang: Language, translations: Translations) {
+  const own = lang === 'en' ? {} : translations
+  const rules = typeof Intl.PluralRules === 'function' ? new Intl.PluralRules(lang) : null
+  const numbers = new Intl.NumberFormat(lang === 'en' ? 'en-GB' : lang)
+  const way: Way = { plural: (n) => (rules ? rules.select(n) : n === 1 ? 'one' : 'other'), number: (n) => numbers.format(n) }
+  const lookUp = (key: string, text: string) => parsed(own[key] ?? text)
+  return {
+    t: (text: string, values?: Values): string => render(lookUp(text, text), values ?? {}, undefined, way).map(String).join(''),
+    tx: (which: string, text: string, values?: Values): string => render(lookUp(`${which}::${text}`, text), values ?? {}, undefined, way).map(String).join(''),
+    rich: <T>(text: string, values: Record<string, unknown>, which?: string): (string | T)[] => render(lookUp(which ? `${which}::${text}` : text, text), values, undefined, way) as (string | T)[],
+  }
+}
+
 export type Values = Record<string, string | number | boolean | null | undefined>
 
 // ---- reading a text
@@ -235,7 +252,14 @@ const pluralOf = (n: number) => {
 }
 const number = (n: number) => new Intl.NumberFormat(locale('en-GB')).format(n)
 
-function render(nodes: Node[], values: Record<string, unknown>, count?: number): unknown[] {
+/** Which form of a word a number takes, and how a number is written: the language in use's, or a `translator`'s. */
+interface Way {
+  plural: (n: number) => string
+  number: (n: number) => string
+}
+const inUse: Way = { plural: (n) => pluralOf(n), number: (n) => number(n) }
+
+function render(nodes: Node[], values: Record<string, unknown>, count?: number, way: Way = inUse): unknown[] {
   const out: unknown[] = []
   const push = (part: unknown) => {
     if (typeof part === 'string' && typeof out[out.length - 1] === 'string') out[out.length - 1] += part
@@ -243,9 +267,9 @@ function render(nodes: Node[], values: Record<string, unknown>, count?: number):
   }
   for (const node of nodes) {
     if (typeof node === 'string') push(node)
-    else if ('hash' in node) push(count === undefined ? '#' : number(count))
+    else if ('hash' in node) push(count === undefined ? '#' : way.number(count))
     else if ('tag' in node) {
-      const inside = render(node.children, values, count)
+      const inside = render(node.children, values, count, way)
       const draw = values[node.tag]
       if (typeof draw === 'function') push(draw(inside))
       // Without a way to draw it, a tagged part is its words alone (as in `t`).
@@ -254,15 +278,15 @@ function render(nodes: Node[], values: Record<string, unknown>, count?: number):
       const value = values[node.arg]
       if (node.choose === 'plural') {
         const n = Number(value)
-        const branch = node.branches[`=${n}`] ?? node.branches[Number.isFinite(n) ? pluralOf(n) : 'other'] ?? node.branches.other
-        render(branch, values, n).forEach(push)
+        const branch = node.branches[`=${n}`] ?? node.branches[Number.isFinite(n) ? way.plural(n) : 'other'] ?? node.branches.other
+        render(branch, values, n, way).forEach(push)
       } else {
-        render(node.branches[String(value)] ?? node.branches.other, values, count).forEach(push)
+        render(node.branches[String(value)] ?? node.branches.other, values, count, way).forEach(push)
       }
     } else {
       const value = values[node.arg]
       if (value === undefined) push(`{${node.arg}}`)
-      else push(node.format === 'number' && typeof value === 'number' ? number(value) : typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? String(value) : value)
+      else push(node.format === 'number' && typeof value === 'number' ? way.number(value) : typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? String(value) : value)
     }
   }
   return out

@@ -4,6 +4,10 @@
 // everywhere else.
 import type { MarkdownInstance } from 'astro'
 import order from '../../../server/superpowers/categories.json'
+import { words, type Language } from '../i18n'
+
+/** What a superpower says of itself in another language: its folder has it under `translations`. */
+type Said = { tagline?: string; can?: string[] }
 
 interface Manifest {
   name: string
@@ -14,6 +18,7 @@ interface Manifest {
   mcp?: { url?: string; address?: { example: string } }
   site?: string
   hooks?: { events: { id: string; name: string }[] }
+  translations?: Partial<Record<Language, Said>>
 }
 
 export interface Superpower {
@@ -36,8 +41,10 @@ export interface Superpower {
   hooks: string[]
   /** The icon, as a data: address for an <img>. */
   icon: string | null
-  /** Its page in the app (README.md), which says what to ask it and how it is set up; one may have none, as in the app. */
+  /** Its page in the app (README.md), which says what to ask it and how it is set up; one may have none, as in the app. It is in English only, as in the app. */
   Content: MarkdownInstance<Record<string, never>>['Content'] | null
+  /** Its tagline and what it can do in the other languages, from its folder. */
+  translations: Partial<Record<Language, Said>>
 }
 
 const manifests = import.meta.glob<Manifest>('../../../server/superpowers/*/superpower.json', { eager: true, import: 'default' })
@@ -62,6 +69,7 @@ export const superpowers: Superpower[] = Object.entries(manifests)
       hooks: m.hooks?.events.map((e) => e.name) ?? [],
       icon: icon ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(icon)}` : null,
       Content: readmes[`${folder}README.md`]?.Content ?? null,
+      translations: m.translations ?? {},
     }
   })
   .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
@@ -73,3 +81,46 @@ export const groups = (order as string[])
 
 export const apps = superpowers.filter((p) => p.app)
 export const knowHow = superpowers.filter((p) => !p.app)
+
+/**
+ * A superpower as it reads in `lang`: its tagline and what it can do as its folder has them in that
+ * language, else in English, as the app's catalog shows it (catalogInLanguage in
+ * packages/client/src/superpowers.ts). Its groups keep their English names, which are their
+ * addresses (?group=Work); `groupName` says them.
+ */
+export function inLanguage(power: Superpower, lang: Language): Superpower {
+  const own = lang === 'en' ? undefined : power.translations[lang]
+  return { ...power, tagline: own?.tagline ?? power.tagline, can: own?.can ?? power.can }
+}
+
+/**
+ * What an app can call a bot's webhook about (`hooks` in its superpower.json), by its name in
+ * `lang`; one not said here keeps its English name.
+ */
+export function eventName(name: string, lang: Language): string {
+  const { tx } = words(lang)
+  switch (name) {
+    case 'An issue is created': return tx('webhook event', 'An issue is created')
+    case 'An issue is changed': return tx('webhook event', 'An issue is changed')
+    case 'An issue is removed': return tx('webhook event', 'An issue is removed')
+    case 'A comment is written': return tx('webhook event', 'A comment is written')
+    default: return name
+  }
+}
+
+/** A group of the catalog by its name in `lang`, as the app says it (groupName in packages/client/src/superpowers.ts); one a superpower makes up of its own keeps its name. */
+export function groupName(name: string, lang: Language): string {
+  const { tx } = words(lang)
+  switch (name) {
+    case 'Productivity': return tx('catalog group', 'Productivity')
+    case 'Work': return tx('catalog group', 'Work')
+    case 'Creative': return tx('catalog group', 'Creative')
+    case 'Marketing': return tx('catalog group', 'Marketing')
+    case 'Travel': return tx('catalog group', 'Travel')
+    case 'Everyday': return tx('catalog group', 'Everyday')
+    case 'Home': return tx('catalog group', 'Home')
+    case 'Fun': return tx('catalog group', 'Fun')
+    case 'Other': return tx('catalog group', 'Other')
+    default: return name
+  }
+}

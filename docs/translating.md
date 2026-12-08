@@ -75,6 +75,29 @@ such as the prompt of an automation it sets up, is translated like any other.
 `npm test` checks that every text has its Spanish, keeping the same values and tags, and that no
 Spanish is left for a text that is gone (`packages/client/test/translations.test.mjs`).
 
+## The website
+
+openkumi.ai is in English and Spanish too, written the same way: English text through `t`, `tx` or
+`rich` from `words(lang)` (apps/marketing/src/i18n), English kept in a variable marked with `msg`, and
+the Spanish in apps/marketing/src/i18n/es/, a file for each page. A text with a link or a word in
+bold in it goes through `rich`, with the tags drawn in the page's template, so the page's own styles
+reach them.
+
+The pages in every language are those under apps/marketing/src/pages/[...lang]/: the front page, the
+integrations, where your data goes and the open-source page. Each is made once for each language:
+the English at its address (/your-data), the Spanish under /es (/es/your-data). `link()` sends a link
+to the same page in the reader's language. The rest of the site is in English only, on purpose:
+the changelog, the guides, the comparisons, the privacy policy and the imprint, and also each
+superpower's README on its page, as in the app. A link to one of those from a Spanish page says that
+it is in English where it reads naturally.
+
+The language list in the header shows every language in `LANGUAGES`. A new language there needs its
+folder under src/i18n/, its tile colour (`TILE`) and its addresses in the site's check.
+
+`npm run check -w @openkumi/marketing` checks that every text has its translation with the same
+values and tags (`node apps/marketing/scripts/translations.mjs` checks only that, without building),
+and that each page is there in every language and says where the others are.
+
 ## The Spanish
 
 Neutral Spanish, the kind read the same in Mexico, Argentina and Spain, said to "tú". Plain and
