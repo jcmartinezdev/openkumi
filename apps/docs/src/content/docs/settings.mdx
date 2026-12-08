@@ -24,7 +24,7 @@ pages under **This app** are the same whoever is picked.
 | --- | --- |
 | **Profile & devices** | whose bots these are: their name (**Rename**), the **Display name** the others on this computer see in [channels](/channels/), **Let other devices connect**, **Pair a device**, the paired devices, and **Remove** for someone else on this computer. See [Other computers and your phone](/environments/). |
 | **General** | **New bots**: what they run on, whether they have web search, whether their browser window is shown. **Order of the bots** (see [The order of your bots](/setup/bots/#the-order-of-your-bots)). **Confirm before deleting a conversation**. **Notify me when a bot needs me**. |
-| **Appearance** | theme (light, dark or the system's), message text size, a wide conversation |
+| **Appearance** | [language](#language) (the computer's, English or Español), theme (light, dark or the system's), message text size, a wide conversation |
 | **Chat** | whether **Enter sends the message**, suggestions in a new chat, how much detail a step shows |
 | **Providers** | Codex, Claude Code, Grok, Antigravity, local models and other models: whether each is connected, its program path or address, and **Use … for bots** (on only for one that was found). See [What bots run on](/setup/providers/). |
 | **Bots** | every bot, and each bot's page: what it is for, its rules, model, web search, browser, voice, look, superpowers, [secrets](/secrets/), automations and workspace. **Bots can message each other**. See [Making and shaping a bot](/setup/bots/). |
@@ -48,6 +48,25 @@ several people have bots on one computer, each one's server has settings of its 
 </div>
 
 <Screenshot name="settings-browser" alt="Settings, Browser: the program, Google Chrome; Show the browser when a bot starts browsing; and Running now: no browser is running." caption="Browser" />
+
+### Language
+
+The desktop app and the iPhone app are in English and in Spanish. Each follows the language of the
+computer or the phone it is on, or the one picked in **Settings → Appearance → Language**: the
+window loads again in it, and the iPhone app starts again.
+
+Your bots write to you in that language, unless you write to them in another one: then they answer
+in yours. The server keeps the language you read OpenKumi in. The first app that connects after it
+is installed or updated tells it its own, and picking a language in an app tells it again, so where
+two devices differ, the last one picked counts. Bots are told it in every conversation, in
+[proactive updates](/proactive-updates/) and on [calls](/calls/). A new bot's instructions start
+in it, and a bot whose instructions are still the ones OpenKumi wrote for it gets them in the new
+language. Instructions you or the bot changed stay as they are.
+
+Some things are still in English whatever the language: skills, most of
+[what every bot is told](/how-it-works/what-a-bot-is-told/), messages the server writes itself, the
+READMEs of superpowers and these docs. The website has its main pages in Spanish too, at
+[openkumi.ai/es](https://openkumi.ai/es).
 
 ### The limits in Advanced
 
