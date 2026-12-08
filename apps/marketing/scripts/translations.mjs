@@ -61,10 +61,11 @@ export function lookups() {
         at = first.end + (/^\s*,\s*/.exec(code.slice(first.end))?.[0].length ?? 0)
       }
       const text = literal(code, at)
-      if (text) {
+      // Only a text that is the whole argument: `t('Download' + ' now')` is a text put together.
+      if (text && /^\s*[,)]/.test(code.slice(text.end))) {
         const key = which ? `${which}::${text.text}` : text.text
         if (!found.has(key)) found.set(key, where(call.index))
-      } else if (code[at] === '`' || /^[\w.[\]]+\s*\+/.test(code.slice(at, at + 80))) loose.push(`${where(call.index)} ${code.slice(at, at + 60)}`)
+      } else if (text || code[at] === '`' || /^[\w.[\]]+\s*\+/.test(code.slice(at, at + 80))) loose.push(`${where(call.index)} ${code.slice(at, at + 60)}`)
     }
   }
   return { found, loose }
@@ -90,6 +91,10 @@ export async function translationProblems() {
         words.set(key, { value, file: name })
       }
     }
+    // The words a page gets are those its language's index.ts gathers: a file it leaves out is never read.
+    const index = fs.readFileSync(path.join(folder, 'index.ts'), 'utf8')
+    const gathered = [...index.matchAll(/import \{ \w+ as (\w+) \} from '\.\/([\w-]+)'/g)].filter(([, name]) => index.includes(`...${name}`)).map(([, , file]) => `${file}.ts`)
+    for (const file of new Set([...words.values()].map((said) => said.file))) if (!gathered.includes(file)) wrong.push(`src/i18n/${lang}/${file} is not gathered in src/i18n/${lang}/index.ts, so no page gets its words`)
     for (const [key, where] of found) {
       const said = words.get(key)
       if (!said) {
