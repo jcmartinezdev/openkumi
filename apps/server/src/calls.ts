@@ -68,6 +68,8 @@ const GOODBYE_BEGINS_WITHIN = 2000
 const LAST_WORD_HEARD = 1000
 /** The longest the voice is given to say its goodbye. */
 const GOODBYE_WITHIN = 12_000
+/** A goodbye the voice said this long before it hung up counts: what the caller said takes longer to be written down than the answer to it. */
+const SAID_BYE_BEFORE = 10_000
 
 /** Thrown for what the owner can put right: no Codex, a bot that is gone. */
 export class CallError extends Error {}
@@ -211,7 +213,7 @@ function voiceInstructions(bot: Bot): string {
       (theirLanguage() ? ` They read OpenKumi in ${theirLanguage()}: start in it.` : ''),
     '# Starting and ending the call',
     'You speak first. You are told when the call has connected, and then you say hi and ask one short question to get going.\n' +
-      'You can hang up. When the user says goodbye to you, or asks you to hang up or end the call, say a short goodbye, once, and delegate what they said: that hangs up, once you have finished speaking. ' +
+      'You can hang up. When the user says goodbye to you, or asks you to hang up or end the call, delegate what they said, and say a short goodbye instead of saying that you are on it: that hangs up, once you have finished speaking. ' +
       'Work that is still under way carries on after the call: what comes of it will be in your written conversation with the user.',
     '# You can only talk. Everything else is delegated.',
     'On this call you have no memory, no notes, no files, no calendar, no mail, no web and no tools of your own. You cannot remember, save, note, look up, check, send, schedule or do anything yourself, and when the call ends you forget all of it. ' +
@@ -318,11 +320,11 @@ interface Live {
   speaking: boolean
   /** When the voice last finished saying something. */
   spokeAt: number
-  /** What the voice said last, and when it began to say it; and when it began what it is saying now. */
-  voice: { said: string; began: number; begins: number }
+  /** What the voice said last, and when it began to say it; when it began what it is saying now; and when it last finished saying goodbye. */
+  voice: { said: string; began: number; begins: number; saidBye: number }
   /** When the caller began what they are saying now, or 0 when they are not speaking. */
   hearing: number
-  /** When the caller began their last line, if it was nothing but a goodbye. */
+  /** When the caller began their last line, if it ended with a goodbye. */
   byeAt: number
   /** Greeting the caller: how many times the voice was told to, when it last was, and when it is to be told (again). Done once anyone on the line has spoken. */
   greeting: { tries: number; at: number; done: boolean; next?: NodeJS.Timeout }
@@ -368,7 +370,7 @@ export async function startCall(botId: string, offer: unknown): Promise<{ call: 
     asked: 0,
     speaking: false,
     spokeAt: 0,
-    voice: { said: '', began: 0, begins: 0 },
+    voice: { said: '', began: 0, begins: 0, saidBye: 0 },
     hearing: 0,
     byeAt: 0,
     greeting: { tries: 0, at: 0, done: false },
@@ -558,9 +560,9 @@ function say(session: Live, text: string) {
 // over is never its own words but the caller's (found by trying, 2026-12, Codex 0.172.0: Codex's
 // voice gives nothing with a hand-over, and Codex fills in what the caller said last). So a
 // hand-over is taken for a goodbye by the caller's words (spoken.ts `goodbye`). It does not always
-// hand one over (once in five tries it only said "Bye."), so a goodbye from the caller, with
-// nothing else, that the voice answers with one hangs up as well (`farewell`). Either way the
-// server ends the call once the voice has said its goodbye and the app has heard the last of it.
+// hand one over (once in five tries it only said "Bye."), so a goodbye from the caller that the
+// voice answers with one hangs up as well (`farewell`). Either way the server ends the call once
+// the voice has said its goodbye (it is told to, if it has not) and the app has heard the last of it.
 
 /** What the voice is told when the call has connected. */
 const GREETING =
@@ -599,26 +601,38 @@ function greeted(session: Live) {
 }
 
 /**
- * The caller said goodbye, and nothing else, and the voice said goodbye after them: the call ends,
- * whether or not the voice handed the goodbye over, which it does not always do. Either can be
- * written down first: what the caller said takes longer to be.
+ * The caller said goodbye and the voice said goodbye after them: the call ends, whether or not the
+ * voice handed the goodbye over, which it does not always do. (What the caller asked for with it
+ * and the voice did not hand over, the bot goes over after the call.) Either can be written down
+ * first: what the caller said takes longer to be.
  */
 function farewell(session: Live, line: CallLine, began: number) {
-  if (line.role === 'user') session.byeAt = goodbye(line.text, getBot(session.call.botId)?.name ?? '').only ? began : 0
-  else session.voice = { ...session.voice, said: line.text, began }
+  if (line.role === 'user') session.byeAt = goodbye(line.text, getBot(session.call.botId)?.name ?? '').ends ? began : 0
+  else session.voice = { ...session.voice, said: line.text, began, saidBye: saysGoodbye(line.text) ? Date.now() : session.voice.saidBye }
   const { byeAt, voice } = session
   if (byeAt && voice.began >= byeAt && saysGoodbye(voice.said)) leave(session)
 }
 
-/** The voice hung up: the call ends once it has said its goodbye. */
+/** What the voice is told when it hung up without saying goodbye. */
+const SAY_GOODBYE = 'The user is hanging up, and the call ends as soon as you have spoken: say a short goodbye to them now, in a few words.'
+
+/** The voice hung up: the call ends once it has said its goodbye, and is told to say one if it has not. */
 function leave(session: Live) {
   if (session.leaving || session.over) return
   greeted(session)
-  const since = Date.now()
+  const started = Date.now()
+  /** From when the voice is waited for to stop speaking. */
+  let since = started
+  let told = false
   session.leaving = setInterval(() => {
     const now = Date.now()
-    const said = session.spokeAt >= since ? now - session.spokeAt > LAST_WORD_HEARD : now - since > GOODBYE_BEGINS_WITHIN
-    if (now - since > GOODBYE_WITHIN || (!session.speaking && said)) finish(session)
+    if (now - started > GOODBYE_WITHIN) return finish(session)
+    const quiet = !session.speaking && (session.spokeAt >= since ? now - session.spokeAt > LAST_WORD_HEARD : now - since > GOODBYE_BEGINS_WITHIN)
+    if (!quiet) return
+    if (told || session.voice.saidBye >= started - SAID_BYE_BEFORE) return finish(session)
+    told = true
+    since = now
+    session.codex.ask('thread/realtime/appendSpeech', { threadId: session.thread, text: SAY_GOODBYE }).catch(() => {})
   }, 200)
 }
 
@@ -751,7 +765,9 @@ function lookBack(session: Live) {
   const { at, request, words } = session.handed
   // What the user said to have the last thing handed over is written down a moment after it, so it is among these: it is left out.
   const unheard = session.lines.slice(at).filter((line) => !(request && line.role === 'user' && (same(line.text, request) || same(line.text, words))))
-  if (!unheard.some((line) => line.role === 'user')) return
+  // A goodbye is nothing to go over.
+  const name = getBot(session.call.botId)?.name ?? ''
+  if (!unheard.some((line) => line.role === 'user' && !goodbye(line.text, name).only)) return
   const conversation = agent.conversation(session.call.botId)
   const said = unheard.map((line) => `${line.role === 'user' ? 'User' : 'You'}: ${line.text}`).join('\n').slice(-6000)
   // Marked as reported, so that it is not passed to the conversation when there was nothing to do.

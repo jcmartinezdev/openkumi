@@ -25,6 +25,7 @@ const WRAP_UPS = [
 const COURTESIES = [
   'ok', 'okay', 'alright', 'all right', 'right', 'great', 'perfect', 'cool', 'good', 'very good', 'sounds good', 'thanks', 'thank you', 'thanks a lot', 'thank you very much',
   'thanks so much', 'many thanks', 'cheers', 'no', 'nope', 'yes', 'yeah', 'sure', 'well', 'so', 'then', 'now', 'for now', 'please', 'and',
+  'can you', 'could you', 'would you', 'will you', 'you can', 'por favor', 'puedes', 'podrías', 'podrias',
   'vale', 'bueno', 'perfecto', 'genial', 'gracias', 'muchas gracias', 'listo', 'bien', 'muy bien', 'sí', 'si', 'entonces', 'pues', 'y', 'danke', 'gut', 'merci', 'grazie', 'obrigado', 'obrigada',
 ]
 type Kind = 'bye' | 'done' | ''

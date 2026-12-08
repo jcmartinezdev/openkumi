@@ -17,6 +17,9 @@ test('a goodbye, alone or after what was asked, in English, Spanish and a few mo
   assert.deepEqual(goodbye('Vale, gracias, eso es todo. ¡Adiós!', 'Kumi'), only)
   assert.deepEqual(goodbye('Ya puedes colgar.', 'Kumi'), only)
   assert.deepEqual(goodbye('Danke, tschüss!', 'Kumi'), only)
+  assert.deepEqual(goodbye('Could you hang up?', 'Kumi'), only)
+  assert.deepEqual(goodbye('Can you end the call, please?', 'Kumi'), only)
+  assert.deepEqual(goodbye('¿Puedes colgar, por favor?', 'Kumi'), only)
   // "That's all" ends a call when it is all that is said, and a bot with a name of two words is one name.
   assert.deepEqual(goodbye("No, that's all, thanks, Night Owl.", 'Night Owl'), only)
   // What was asked with a goodbye goes to the bot, and the call ends.
@@ -27,6 +30,7 @@ test('a goodbye, alone or after what was asked, in English, Spanish and a few mo
   assert.deepEqual(goodbye("Add milk to the list. That's all.", 'Kumi'), none)
   assert.deepEqual(goodbye('Thanks!', 'Kumi'), none)
   assert.deepEqual(goodbye("What's the weather tomorrow?", 'Kumi'), none)
+  assert.deepEqual(goodbye('Could you check my calendar?', 'Kumi'), none)
   assert.deepEqual(goodbye('', 'Kumi'), none)
 })
 

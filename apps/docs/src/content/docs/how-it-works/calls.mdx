@@ -100,10 +100,13 @@ goodbye, it says goodbye and hands over what you said. What it hands over is alw
 words, never words of its own, so the server tells a goodbye by them: "Okay, thanks, that's all.
 Bye!" is one, in English, Spanish and the common goodbyes of a few more languages. A goodbye and
 nothing else is not passed to the bot; something asked with one ("Remind me at five. Thanks,
-bye!") is. The voice does not always hand a goodbye over, so the call also ends when you said
-nothing but goodbye and the voice said goodbye after you. Either way the server waits for the
-voice to finish speaking, and a second more for the last of it to reach you, before it ends the
-call (twelve seconds at most). Nothing the bot finishes after that is read out.
+bye!") is. The voice does not always hand a goodbye over, so the call also ends when you ended
+with a goodbye and the voice said goodbye after you; anything you asked for with it that was never
+handed over is gone over after the call. Either way the server waits for the voice to finish
+speaking, and a second more for the last of it to reach you, before it ends the call (twelve
+seconds at most). A voice that hung up without a goodbye is told to say one first. Nothing the bot
+finishes after that is read out, and a call on which you said nothing but goodbye after the last
+thing handed over is not gone over.
 
 Whoever ends it, the app plays a short sound (two notes going down) where the call was heard. On
 the iPhone it holds the phone's sound open for it, so that in a car the radio comes back after the

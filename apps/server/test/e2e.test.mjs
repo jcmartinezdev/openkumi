@@ -3722,7 +3722,7 @@ test('calls: the voice speaks first once the call has got through, and hangs up 
     const first = await api('POST', `/api/bots/${greeter.id}/call`, { sdp: offer() })
     const [instructions] = startedWith(first.sdp).initialItems
     assert.match(instructions.text, /# Starting and ending the call\n\nYou speak first\. You are told when the call has connected, and then you say hi and ask one short question to get going\./)
-    assert.match(instructions.text, /You can hang up\. When the user says goodbye to you, or asks you to hang up or end the call, say a short goodbye, once, and delegate what they said: that hangs up, once you have finished speaking\./)
+    assert.match(instructions.text, /You can hang up\. When the user says goodbye to you, or asks you to hang up or end the call, delegate what they said, and say a short goodbye instead of saying that you are on it: that hangs up, once you have finished speaking\./)
     // The app says the call's sound has got through: the voice is told then to greet the caller, and does.
     assert.deepEqual(await api('POST', `/api/calls/${first.call.id}/through`), { ok: true })
     await until(() => greetings(first.call.id).length)
@@ -3741,14 +3741,16 @@ test('calls: the voice speaks first once the call has got through, and hangs up 
 
     // A caller who speaks first is answered, not greeted. Told goodbye, the voice hands over what the caller said (as
     // Codex's voice does: never words of its own), and a goodbye alone is not the bot's to answer: the call ends once
-    // the voice has said its goodbye, as one the owner hung up does.
+    // the voice has said its goodbye, as one the owner hung up does. This voice said none, so it is told to.
     const goodbye = "Okay, thanks .That's all for now. Bye"
     const bye = await api('POST', `/api/bots/${greeter.id}/call`, { sdp: offer('a=chat:Hi, it is me', 'a=wait:3000', `a=says:${goodbye}`) })
     const ended = Date.now()
     await until(async () => (await api('GET', '/api/state')).call === null)
     assert.ok(Date.now() - ended >= 3000)
     assert.deepEqual(greetings(bye.call.id), [])
-    assert.deepEqual(words(bye.call.id), ['user: Hi, it is me', 'assistant: You said: Hi, it is me', `user: ${goodbye}`, 'assistant: On it.'])
+    assert.deepEqual(words(bye.call.id).slice(0, 4), ['user: Hi, it is me', 'assistant: You said: Hi, it is me', `user: ${goodbye}`, 'assistant: On it.'])
+    assert.match(words(bye.call.id)[4], /^assistant: Spoken: The user is hanging up, and the call ends as soon as you have spoken: say a short goodbye/)
+    assert.equal(words(bye.call.id).length, 5)
     const last = events.filter((e) => e.type === 'call').at(-1)
     assert.deepEqual([last.call, last.error], [null, undefined], 'it ended as a call ends that was hung up, with nothing gone wrong')
     const items = await settle(thread)
@@ -3756,11 +3758,19 @@ test('calls: the voice speaks first once the call has got through, and hangs up 
     const record = items.findLast((d) => d.type === 'call')
     assert.deepEqual(record.lines.map((line) => `${line.role}: ${line.text}`), words(bye.call.id))
 
-    // The voice does not always hand the goodbye over. When the caller said nothing but goodbye and the voice said
-    // goodbye after them, the call ends all the same.
+    // The voice does not always hand the goodbye over. When the caller said goodbye and the voice said goodbye after
+    // them, the call ends all the same; it was not told to say one again.
     const unhanded = await api('POST', `/api/bots/${greeter.id}/call`, { sdp: offer('a=chat:Hello', 'a=chat:Okay, bye now!') })
     await until(async () => (await api('GET', '/api/state')).call === null)
-    assert.deepEqual(words(unhanded.call.id).slice(-1), ['assistant: You said: Okay, bye now!'])
+    assert.deepEqual(words(unhanded.call.id).slice(-2), ['user: Okay, bye now!', 'assistant: You said: Okay, bye now!'])
+    // A call on which nothing was said but a goodbye has nothing for the bot to go over after it.
+    const afterCalls = async () => (await api('GET', '/api/state')).threads.filter((t) => t.title === 'After the call' && t.botId === greeter.id).length
+    const gone = await afterCalls()
+    const short = await api('POST', `/api/bots/${greeter.id}/call`, { sdp: offer('a=says:Bye, Greeter!') })
+    await until(async () => (await api('GET', '/api/state')).call === null)
+    assert.deepEqual(words(short.call.id).slice(0, 2), ['user: Bye, Greeter!', 'assistant: On it.'])
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    assert.equal(await afterCalls(), gone)
 
     // What was asked with a goodbye is the bot's, and the call ends all the same: what the bot answers is in the
     // conversation, and the voice, having said goodbye, does not say it.
@@ -3769,7 +3779,7 @@ test('calls: the voice speaks first once the call has got through, and hangs up 
     const after = await settle(thread)
     assert.deepEqual(after.filter((d) => d.via === 'call').map((d) => d.text), ['!say Noted for five. Thanks, bye!'])
     assert.ok(after.some((d) => d.role === 'assistant' && d.text === 'Noted for five. Thanks, bye!'))
-    assert.ok(!words(asked.call.id).some((line) => line.startsWith('assistant: Spoken:')))
+    assert.ok(!words(asked.call.id).some((line) => line.startsWith('assistant: Spoken: What came back')))
   } finally {
     watcher.close()
     await api('DELETE', `/api/bots/${greeter.id}`).catch(() => {})
