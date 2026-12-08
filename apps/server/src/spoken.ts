@@ -52,16 +52,17 @@ function politely(part: string): Kind | null {
 
 /**
  * Whether what the caller said (and the voice handed over) is a goodbye: `ends` when it ends with
- * one, set apart from what comes before it by a stop or an "and" (the call is to end), `only` when
+ * one, set apart from what comes before it by a stop or an "and then" (the call is to end), `only` when
  * that is all there is to it (nothing is asked of the bot). The bot's name, said with it, is part
  * of the goodbye.
  */
 export function goodbye(said: string, name: string): { ends: boolean; only: boolean } {
-  // The name first, as said: it may have an "and" in it.
-  const named = name.trim() ? new RegExp(`(?<![\\p{L}\\p{N}])${name.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'giu') : null
-  const parts = (named ? said.replace(named, ' ') : said)
-    // "…, and then hang up" sets a goodbye apart as a stop does.
-    .split(/[.,;:!?¡¿…\n]+|\s(?:and then|and|then|y luego|y después|y)\s/i)
+  // The name first, word by word whatever is between them ("Night-Owl"), and before what was said is split: it may have a "then" in it.
+  const words = letters(name).split(' ').filter(Boolean)
+  const named = words.length ? new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])${words.join('[^\\p{L}\\p{M}\\p{N}]+')}(?![\\p{L}\\p{M}\\p{N}])`, 'giu') : null
+  const parts = (named ? said.normalize('NFKC').replace(named, ' ') : said)
+    // "…and then hang up" sets a goodbye apart as a stop does. A bare "and" does not: "the words hello and goodbye".
+    .split(/[.,;:!?¡¿…\n]+|\s(?:and then|then|y luego|y después|luego)\s/i)
     .map(letters)
     .filter(Boolean)
   let ends = false
