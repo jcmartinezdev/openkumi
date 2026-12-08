@@ -26,6 +26,7 @@
     "./subagents": "./src/subagents.ts",
     "./asks": "./src/asks.ts",
     "./mascot": "./src/mascot.ts",
+    "./themes": "./src/themes.ts",
     "./browser": "./src/browser.ts",
     "./attachments": "./src/attachments.ts",
     "./workspace": "./src/workspace.ts",

@@ -2,7 +2,7 @@
 // Only values that differ from the defaults are written, so the file stays small and hand-editable.
 import fs from 'node:fs'
 import path from 'node:path'
-import type { Settings } from '@openkumi/shared'
+import type { CustomTheme, Settings } from '@openkumi/shared'
 import type { Language } from '@openkumi/shared/i18n'
 import { HOME, emit } from './config.ts'
 
@@ -32,6 +32,7 @@ export const DEFAULTS: Settings = {
   botOrder: [],
   hiddenBots: [],
   language: '',
+  themes: [],
 }
 
 const FILE = path.join(HOME, 'settings.json')
@@ -50,6 +51,28 @@ const whole = (min: number, max: number) => (v: unknown) =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : undefined
 /** Ids as bots have them (bots.ts), each once. */
 const ids = (v: unknown) => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(x)))].slice(0, 1000) : undefined)
+
+/** The person's own colour themes, each with an id of its own, a name and a colour; at most 50. */
+function themes(v: unknown): CustomTheme[] | undefined {
+  if (!Array.isArray(v)) return undefined
+  const seen = new Set<string>()
+  const out: CustomTheme[] = []
+  for (const item of v) {
+    if (!item || typeof item !== 'object') continue
+    const { id, name, color, background, buttons } = item as Record<string, unknown>
+    if (typeof id !== 'string' || !/^[a-z0-9-]{1,40}$/.test(id) || seen.has(id)) continue
+    if (typeof name !== 'string' || !name.trim() || typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color)) continue
+    seen.add(id)
+    out.push({
+      id,
+      name: name.trim().slice(0, 40),
+      color: color.toLowerCase(),
+      background: background === 'plain' || background === 'more' ? background : 'touch',
+      buttons: buttons === 'plain' ? 'plain' : 'accent',
+    })
+  }
+  return out.slice(0, 50)
+}
 
 /** What each setting accepts. A value that does not fit is ignored rather than stored. */
 const ACCEPT: { [K in keyof Settings]: (v: unknown) => Settings[K] | undefined } = {
@@ -80,6 +103,7 @@ const ACCEPT: { [K in keyof Settings]: (v: unknown) => Settings[K] | undefined }
   botOrder: ids,
   hiddenBots: ids,
   language: oneOf('', ...Object.keys(LANGUAGES)) as (v: unknown) => Settings['language'] | undefined,
+  themes,
 }
 
 function clean(input: Record<string, unknown>): Partial<Settings> {

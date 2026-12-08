@@ -1,9 +1,34 @@
 // Preferences that belong to one device rather than to an environment: how the app looks and
 // behaves on this computer. They are kept by the app here; app-wide settings live in the environment.
 import { useSyncExternalStore } from 'react'
+import type { CustomTheme } from '@openkumi/shared'
+
+/** The fonts messages can be written in. Menus and settings keep the app's own. */
+export const FONTS = {
+  default: "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif",
+  // Chromium knows no ui-rounded, and the system's own rounded font has no name it can find: Nunito comes with the app (main.tsx).
+  rounded: "'Nunito Variable', ui-rounded, system-ui, sans-serif",
+  serif: "ui-serif, 'New York', Charter, Georgia, serif",
+  mono: "ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace",
+} as const
+export type Font = keyof typeof FONTS
 
 export interface Prefs {
+  /** Light or dark, or as the system is. */
   theme: 'system' | 'light' | 'dark'
+  /** The colour theme this device wears: a built-in one's id, or one of the person's own (packages/client/src/themes.ts). */
+  palette: string
+  /**
+   * A copy of the person's own theme when that is the one worn, so it is worn at once on starting,
+   * and with an environment that does not keep it (another person's, or an older one).
+   */
+  ownPalette: CustomTheme | null
+  /** A bot's conversation takes its mascot's colour for buttons and the owner's messages. */
+  botColors: boolean
+  /** The font messages are written in. */
+  font: Font
+  /** Mascots blink and squish, and bob while they work. */
+  motion: boolean
   textSize: 'small' | 'default' | 'large'
   /** A wider column for the conversation. */
   wide: boolean
@@ -30,6 +55,11 @@ export interface Prefs {
 
 export const PREF_DEFAULTS: Prefs = {
   theme: 'system',
+  palette: 'openkumi',
+  ownPalette: null,
+  botColors: false,
+  font: 'default',
+  motion: true,
   textSize: 'default',
   wide: false,
   enterSends: true,
@@ -52,7 +82,11 @@ function load(): Prefs {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? localStorage.getItem('openbot.prefs') ?? '{}')
     // Only known keys of the right type are taken, so an old or damaged entry cannot break the app.
     const known = Object.fromEntries(Object.entries(saved).filter(([k, v]) => k in PREF_DEFAULTS && typeof v === typeof PREF_DEFAULTS[k as keyof Prefs]))
-    return { ...PREF_DEFAULTS, ...known }
+    const prefs = { ...PREF_DEFAULTS, ...known }
+    if (!(prefs.font in FONTS)) prefs.font = PREF_DEFAULTS.font
+    const own = prefs.ownPalette as Partial<CustomTheme> | null
+    if (own && (typeof own.id !== 'string' || typeof own.name !== 'string' || typeof own.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(own.color))) prefs.ownPalette = null
+    return prefs
   } catch {
     return { ...PREF_DEFAULTS }
   }
@@ -68,6 +102,9 @@ function apply() {
   else root.dataset.theme = prefs.theme
   root.style.setProperty('--chat-text', { small: '13px', default: '14px', large: '16px' }[prefs.textSize])
   root.style.setProperty('--chat-width', prefs.wide ? '940px' : '740px')
+  root.style.setProperty('--chat-font', FONTS[prefs.font])
+  if (prefs.motion) delete root.dataset.motion
+  else root.dataset.motion = 'off'
 }
 apply()
 

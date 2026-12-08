@@ -14,7 +14,8 @@ import { Gate } from './Gate'
 import { Icon } from './Icon'
 import { NewBot } from './Modals'
 import { Palette } from './Palette'
-import { usePrefs } from './prefs'
+import { botTokens } from './paint'
+import { useAppearance, usePrefs } from './prefs'
 import { SettingsView } from './Settings'
 import { isCommand, useBotNumbers } from './shortcuts'
 import { Sidebar } from './Sidebar'
@@ -48,7 +49,9 @@ export function App() {
   const route = current.settings ? lastChat.current : current
   // A page that shows in the conversation's place: the automations, what the models used, or a channel.
   const page = !!route.automations || !!route.stats || !!route.channel
-  const autoPip = usePrefs().autoOpenBrowser
+  const prefs = usePrefs()
+  const autoPip = prefs.autoOpenBrowser
+  const mode = useAppearance()
   const bots = useStore((s) => s.bots)
   const threads = useStore((s) => s.threads)
   const loaded = useStore((s) => s.loaded)
@@ -207,7 +210,11 @@ export function App() {
       {navOpen && <div className="scrim" onClick={() => setNavOpen(false)} />}
       <main
         className={`chat ${pane && !pane.full ? 'with-pane' : ''}`}
-        style={pane && !pane.full && paneWidth ? ({ '--pane-width': `${paneWidth}px` } as React.CSSProperties) : undefined}
+        style={{
+          ...(pane && !pane.full && paneWidth ? { '--pane-width': `${paneWidth}px` } : undefined),
+          // A bot's conversation in its mascot's colour, when the person has bots in their own colour.
+          ...(bot && !route.automations && !route.stats && !route.channel ? botTokens(bot, mode, prefs.botColors) : undefined),
+        } as React.CSSProperties}
       >
         {route.automations ? (
           <Automations path={route.automations} openNav={() => setNavOpen(true)} />

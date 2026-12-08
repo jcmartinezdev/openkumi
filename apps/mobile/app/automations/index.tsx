@@ -111,7 +111,7 @@ function AutomationRow({ automation, attention = false }: { automation: Automati
       <Switch
         accessibilityLabel={t('{title} is on', { title: automation.title })}
         value={automation.enabled}
-        trackColor={{ true: theme.ok }}
+        trackColor={{ true: theme.switch }}
         onValueChange={(enabled) => api('PATCH', `/api/automations/${automation.id}`, { enabled }).catch((e) => Alert.alert(t('Not saved'), (e as Error).message))}
       />
     </Row>

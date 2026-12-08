@@ -1313,9 +1313,29 @@ export interface Settings {
    * picks a language in it. Missing from older servers.
    */
   language: Language | ''
+  /**
+   * The colour themes the person made (Settings › Appearance › Theme), offered on every device
+   * beside the built-in ones. Which theme a device wears is its own choice. Missing from older servers.
+   */
+  themes: CustomTheme[]
 }
 
 export type BotSort = 'created' | 'recent' | 'manual'
+
+/**
+ * A colour theme of the person's own: a colour, how much of it the backgrounds take, and whether
+ * buttons are in it or black and white. Each app works the rest out, light and dark
+ * (packages/client/src/themes.ts).
+ */
+export interface CustomTheme {
+  /** Made by the app that made the theme, as "mine-" and a few letters and digits. */
+  id: string
+  name: string
+  /** As "#rrggbb". */
+  color: string
+  background: 'plain' | 'touch' | 'more'
+  buttons: 'accent' | 'plain'
+}
 
 /** One thing a server sent to OpenKumi's makers, as it was sent. */
 export interface TelemetryEvent {

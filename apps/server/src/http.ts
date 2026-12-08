@@ -38,6 +38,7 @@ import * as telemetry from './telemetry.ts'
 import { VERSION, updateInfo, updateNow } from './update.ts'
 import * as usage from './usage.ts'
 import * as team from './team.ts'
+import { pickTheme } from './themes.ts'
 import * as ws from './workspace.ts'
 import * as channels from './channels.ts'
 import { startFor as startChannelRuns } from './channel-runs.ts'
@@ -290,6 +291,8 @@ route('DELETE', '/api/threads', () => {
 // ---- bots
 route('POST', '/api/bots', (_, body) => createBot(body))
 route('POST', '/api/looks/pick', (_, body) => pickLook(body))
+// A colour theme from a few words of its owner's (Settings › Appearance), for an app to save if they keep it.
+route('POST', '/api/themes/pick', (_, body) => pickTheme(body))
 route('PATCH', '/api/bots/:id', ([id], body) => updateBot(needBot(id).id, body))
 // A new id for a bot, from what its owner typed (move.ts). The one it had goes on reaching it.
 route('POST', '/api/bots/:id/move', ([id], body) => moveBot(needBot(id).id, body.id).catch((e) => fail(400, e.message)))

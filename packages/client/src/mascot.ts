@@ -270,6 +270,26 @@ export function drawMascot(look: Look, emoji: string, { crop = 'full', id = 'mas
   return { viewBox: `${view.x} ${view.y} ${view.width} ${view.height}`, body }
 }
 
+/**
+ * A jelly drop: a mascot's body alone, in any "#rrggbb" colour, with its face or without, as a
+ * colour theme's swatch shows it. The face's ink is white on a body too dark for the usual one.
+ */
+export function drawJelly(color: string, { id = 'jelly', face = true }: { id?: string; face?: boolean } = {}): { viewBox: string; body: string } {
+  const dark = rgb(color).reduce((sum, v, i) => sum + v * [0.299, 0.587, 0.114][i], 0) < 70
+  const ink = dark ? '#f4f4f5' : INK
+  const body =
+    `<defs><radialGradient id="${id}" cx="0.38" cy="0.3" r="0.85"><stop offset="0" stop-color="${mix(color, WHITE, 0.42)}"/><stop offset="0.55" stop-color="${color}"/><stop offset="1" stop-color="${mix(color, BLACK, 0.24)}"/></radialGradient></defs>` +
+    `<path d="M100 ${JELLY_TOP} C144 ${JELLY_TOP} 170 80 170 126 C170 172 142 198 100 198 C58 198 30 172 30 126 C30 80 56 ${JELLY_TOP} 100 ${JELLY_TOP}Z" fill="url(#${id})"/>` +
+    `<ellipse cx="70" cy="76" rx="20" ry="11" transform="rotate(-35 70 76)" fill="#ffffff" opacity="0.55"/><circle cx="54" cy="98" r="4.5" fill="#ffffff" opacity="0.45"/>` +
+    `<path d="M156 146 C150 170 132 186 110 191" stroke="#ffffff" stroke-opacity="0.22" stroke-width="4" stroke-linecap="round" fill="none"/>` +
+    (face
+      ? `<ellipse cx="62" cy="120" rx="9" ry="5.5" fill="#ff5c86" opacity="0.32"/><ellipse cx="138" cy="120" rx="9" ry="5.5" fill="#ff5c86" opacity="0.32"/>` +
+        `<ellipse cx="80" cy="106" rx="7" ry="9" fill="${ink}"/><ellipse cx="120" cy="106" rx="7" ry="9" fill="${ink}"/>` +
+        `<path d="M92 119 Q100 127 108 119" stroke="${ink}" stroke-width="3.2" stroke-linecap="round" fill="none"/>`
+      : '')
+  return { viewBox: '26 40 148 162', body }
+}
+
 /** The mascot as a whole SVG document, for an app that draws SVG from a string. It has no size of its own, so it fills whatever box it is drawn in. */
 export function mascotSvg(look: Look, emoji: string, options?: MascotOptions): string {
   const { viewBox, body } = drawMascot(look, emoji, options)

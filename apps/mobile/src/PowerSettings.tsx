@@ -79,7 +79,7 @@ function SwitchSetting({ label, detail, value, set }: { label: string; detail?: 
   const [shown, show] = useShown(value)
   return (
     <Row label={label} detail={detail}>
-      <Switch accessibilityLabel={label} value={shown} onValueChange={(on) => show(on, set(on))} trackColor={{ true: theme.ok }} />
+      <Switch accessibilityLabel={label} value={shown} onValueChange={(on) => show(on, set(on))} trackColor={{ true: theme.switch }} />
     </Row>
   )
 }

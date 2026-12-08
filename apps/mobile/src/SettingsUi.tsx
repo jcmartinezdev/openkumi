@@ -154,7 +154,7 @@ export function SwitchRow({ value, onChange, disabled, ...row }: Omit<RowProps, 
   const theme = useTheme()
   return (
     <Row {...row} disabled={disabled}>
-      <Switch accessibilityLabel={row.label} value={value} onValueChange={onChange} disabled={disabled} trackColor={{ true: theme.ok }} />
+      <Switch accessibilityLabel={row.label} value={value} onValueChange={onChange} disabled={disabled} trackColor={{ true: theme.switch }} />
     </Row>
   )
 }
