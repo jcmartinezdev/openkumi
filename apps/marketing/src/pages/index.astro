@@ -10,7 +10,7 @@ import ProviderMark from '../components/ProviderMark.astro'
 import conversation from '../assets/screenshots/conversation-light.png'
 import { releases } from '../lib/articles'
 import { CREW } from '../lib/crew'
-import { DOWNLOADS, DOWNLOAD_URL, FILM, GITHUB_URL, INSTALL_COMMAND, IPHONE_BETA_URL, ISSUES_URL, RELEASES_URL } from '../lib/site'
+import { DOWNLOADS, DOWNLOAD_URL, FILM, GITHUB_URL, INSTALL_COMMAND, IPHONE_BETA_URL, ISSUES_URL, RELEASES_URL, SITE_NAME, SOCIALS } from '../lib/site'
 import { superpowers } from '../lib/superpowers'
 
 // What a bot can run on: in the ribbon, and to press in "Pick the brain".
@@ -30,9 +30,12 @@ const [latest] = await releases()
 const featured = ['notion', 'gmail', 'linear', 'todoist', 'google-calendar', 'canva', 'zapier', 'home-assistant', 'trello', 'apple-calendar', 'icloud-mail']
   .map((id) => superpowers.find((power) => power.id === id))
   .filter((power) => power !== undefined)
+
+// Told to search engines: OpenKumi, and where else it is, so they know those accounts are its own.
+const organization = { '@type': 'Organization', name: SITE_NAME, url: Astro.site, logo: new URL('/icon-512.png', Astro.site), sameAs: [GITHUB_URL, ...SOCIALS.map((social) => social.href)] }
 ---
 
-<Layout>
+<Layout schema={[organization]}>
   <div class="home">
     <div class="fx" aria-hidden="true"></div>
 
