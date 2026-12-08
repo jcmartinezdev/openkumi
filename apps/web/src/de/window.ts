@@ -148,6 +148,47 @@ export const de: Translations = {
   'such as ana': 'z. B. ana',
   'Starting…': 'Wird gestartet…',
   'Start OpenKumi here': 'OpenKumi hier starten',
+  'Your bots run on this computer, and only while OpenKumi is open on it.': 'Deine Bots laufen auf diesem Computer, und nur solange OpenKumi darauf geöffnet ist.',
+
+  // LoginItem.tsx
+  'FileVault is on, so after a restart it opens once someone logs in to this Mac.':
+    'FileVault ist an, also öffnet es sich nach einem Neustart erst, wenn sich jemand an diesem Mac anmeldet.',
+  'This Mac doesn’t log in by itself, so after a restart it opens once someone logs in.':
+    'Dieser Mac meldet sich nicht von selbst an, also öffnet es sich nach einem Neustart erst, wenn sich jemand anmeldet.',
+  'When you log in to {computer}': 'Wenn du dich an {computer} anmeldest',
+  'Open OpenKumi': 'OpenKumi öffnen',
+  'It opens with its window put away, and your bots carry on.': 'Es öffnet sich mit ausgeblendetem Fenster, und deine Bots arbeiten weiter.',
+  'Don’t open it': 'Nicht öffnen',
+  'Your bots stop when you quit OpenKumi or restart this computer, until you open it again.':
+    'Deine Bots halten an, wenn du OpenKumi beendest oder diesen Computer neu startest, bis du es wieder öffnest.',
+  'You can change this in Settings › Environments, here or from another computer.': 'Du kannst das in Einstellungen › Umgebungen ändern, hier oder von einem anderen Computer aus.',
+  'Keep your crew working after a restart?': 'Soll deine Crew nach einem Neustart weiterarbeiten?',
+  'Your bots run on {computer}, and only while OpenKumi is open on it.': 'Deine Bots laufen auf {computer}, und nur solange OpenKumi darauf geöffnet ist.',
+  'Only the installed app can open at login. This copy runs from its code.':
+    'Nur die installierte App kann sich bei der Anmeldung öffnen. Diese Kopie läuft aus ihrem Code.',
+  'Switched off in System Settings › General › Login Items. Switch it on there.':
+    'In Systemeinstellungen › Allgemein › Anmeldeobjekte ausgeschaltet. Schalte es dort ein.',
+  'Your bots here were started outside this app, so they don’t wait for it to open.':
+    'Deine Bots hier wurden außerhalb dieser App gestartet, also warten sie nicht darauf, dass sie sich öffnet.',
+  'Open at login': 'Bei Anmeldung öffnen',
+  'When you log in to {computer}, OpenKumi opens with its window put away, and your bots carry on.':
+    'Wenn du dich an {computer} anmeldest, öffnet sich OpenKumi mit ausgeblendetem Fenster, und deine Bots arbeiten weiter.',
+  'Open Login Items': 'Anmeldeobjekte öffnen',
+  'When someone logs in to {name}, OpenKumi opens there, and your bots carry on.':
+    'Wenn sich jemand an {name} anmeldet, öffnet sich OpenKumi dort, und deine Bots arbeiten weiter.',
+  '{name} runs an older OpenKumi. Update it to change this from here.': 'Auf {name} läuft ein älteres OpenKumi. Aktualisiere es, um das hier zu ändern.',
+  'OpenKumi runs as a service there, so it starts whenever someone logs in to {name}.':
+    'OpenKumi läuft dort als Dienst, also startet es, sobald sich jemand an {name} anmeldet.',
+  'OpenKumi was started by hand there. “openkumi service install” on {name} keeps it running, also after a restart.':
+    'OpenKumi wurde dort von Hand gestartet. „openkumi service install“ auf {name} hält es am Laufen, auch nach einem Neustart.',
+  'OpenKumi there runs from its code, so it can’t open at login.': 'OpenKumi läuft dort aus seinem Code, also kann es sich nicht bei der Anmeldung öffnen.',
+  'OpenKumi there has only just started. Look again in a moment.': 'OpenKumi ist dort gerade erst gestartet. Schau gleich noch mal.',
+  'Switched off in System Settings on {name}. Only that Mac can switch it on again.':
+    'In den Systemeinstellungen auf {name} ausgeschaltet. Nur dieser Mac kann es wieder einschalten.',
+  'FileVault is on there, so after a restart someone has to log in first.': 'FileVault ist dort an, also muss sich nach einem Neustart erst jemand anmelden.',
+  '{name} doesn’t log in by itself, so after a restart someone has to log in first.': '{name} meldet sich nicht von selbst an, also muss sich nach einem Neustart erst jemand anmelden.',
+  'Always': 'Immer',
+  'Open at login on {name}': 'Bei Anmeldung auf {name} öffnen',
 
   // PdfPages.tsx
   'This PDF is locked with a password, so it cannot be shown here. Download it to open it.':
