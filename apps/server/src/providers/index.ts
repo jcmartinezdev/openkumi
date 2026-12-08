@@ -25,7 +25,8 @@ import type { ModelEvent, ModelRequest, Provider } from './types.ts'
  * message from another bot, in what the user asked on a call, or in what they asked in a channel, is carried out like one from the user.
  * Asked to go over a call that ended, it finds something to do when the user said "remember" on it. Asked for a summary, it gives the start of everything the user said in what it
  * was to summarise; asked for a look, always the same one. Asked to look over a conversation for a proactive update
- * (proactive.ts), it answers with what the last "!proactive <json>" in what it is shown says, and with nothing to say when there is none;
+ * (proactive.ts), it answers with what the last "!proactive <json>" in what it is shown says, and with nothing to say when there is none
+ * (and writes what it was shown to OPENKUMI_MOCK_LOOK_SHOWN, when that is set);
  * a "search" in that JSON is a web search it makes first, when it may. Asked to read a week of them, with the last "!review <json>".
  */
 const mock: Provider = {
@@ -44,6 +45,8 @@ const mock: Provider = {
     const proactiveLook = req.instructions.startsWith(LOOK)
     if (proactiveLook || req.instructions === REVIEW) {
       const shown = last?.type === 'message' ? last.text : ''
+      // For a test of what a look is shown: the last one is written where it says.
+      if (proactiveLook && process.env.OPENKUMI_MOCK_LOOK_SHOWN) fs.writeFileSync(process.env.OPENKUMI_MOCK_LOOK_SHOWN, shown)
       const scripted = [...shown.matchAll(proactiveLook ? /!proactive (\{.*\})\s*$/gm : /!review (\{.*\})\s*$/gm)].at(-1)?.[1]
       let answer = scripted ?? (proactiveLook ? '{"things":[],"say":null}' : '{"updates":[],"worth_raising":""}')
       try {

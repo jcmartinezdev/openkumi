@@ -10,7 +10,8 @@
     "pair": "node src/pair.ts",
     "dev": "node --watch-path=src src/index.ts",
     "typecheck": "tsc --noEmit",
-    "test": "node --test --test-timeout=180000 test/"
+    "test": "node --test --test-timeout=180000 test/",
+    "eval:proactive": "node evals/proactive.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/client": "^2.4.0",
