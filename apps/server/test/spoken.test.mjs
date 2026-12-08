@@ -35,6 +35,10 @@ test('a goodbye, alone or after what was asked, in English, Spanish and a few mo
   assert.deepEqual(goodbye('Apunta pan y luego cuelga', 'Kumi'), after)
   assert.deepEqual(goodbye('Check my calendar and hang up', 'Kumi'), after)
   assert.deepEqual(goodbye('Apunta pan y cuelga la llamada', 'Kumi'), after)
+  assert.deepEqual(goodbye('Check my calendar and hang up, please', 'Kumi'), after)
+  assert.deepEqual(goodbye('Check my calendar and hang up the phone', 'Kumi'), after)
+  assert.deepEqual(goodbye('Apunta pan y cuelga ya', 'Kumi'), after)
+  assert.deepEqual(goodbye('Apunta pan luego cuelga', 'Kumi'), after)
   assert.deepEqual(goodbye('Thanks and bye', 'Kumi'), only)
   // A goodbye inside a request is not one; nor is "that's all" after one, nor thanks alone.
   assert.deepEqual(goodbye('Tell Ana I said goodbye', 'Kumi'), none)

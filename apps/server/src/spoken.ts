@@ -7,14 +7,18 @@ export const letters = (text: string) => text.normalize('NFKC').toLowerCase().re
 /** Whether two things said are the same, by their letters and digits alone. */
 export const same = (a: string, b: string) => letters(a) === letters(b)
 
-/** Goodbyes, and asking for the call to end, in the languages OpenKumi is in and a few more, as `letters` writes them. */
+/** Asking for the call to end, as `letters` writes it. */
+const HANG_UPS = [
+  'hang up', 'hang up the call', 'hang up the phone', 'you can hang up', 'can you hang up', 'end the call', 'end this call', 'end call', 'you can end the call',
+  'cuelga', 'cuelga la llamada', 'colgar', 'puedes colgar', 'ya puedes colgar', 'termina la llamada', 'leg auf',
+]
+/** Goodbyes, and asking for the call to end, in the languages OpenKumi is in and a few more. */
 const GOODBYES = [
   'bye', 'bye bye', 'goodbye', 'good bye', 'bye now', 'bye for now', 'see you', 'see you later', 'see ya', 'talk to you later', 'talk later', 'talk soon',
   'talk to you soon', 'see you soon', 'see you tomorrow', 'catch you later', 'take care', 'have a good one', 'have a good day', 'have a nice day', 'good night', 'goodnight',
-  'hang up', 'hang up the call', 'hang up the phone', 'you can hang up', 'can you hang up', 'end the call', 'end this call', 'end call', 'you can end the call',
-  'adiós', 'adios', 'chao', 'chau', 'hasta luego', 'hasta pronto', 'hasta mañana', 'nos vemos', 'nos hablamos', 'buenas noches', 'cuídate', 'cuelga', 'cuelga la llamada',
-  'puedes colgar', 'ya puedes colgar', 'termina la llamada',
-  'tschüss', 'tschüs', 'auf wiedersehen', 'bis später', 'bis dann', 'leg auf', 'au revoir', 'bonne nuit', 'ciao', 'arrivederci', 'tchau', 'até logo', 'até mais',
+  'adiós', 'adios', 'chao', 'chau', 'hasta luego', 'hasta pronto', 'hasta mañana', 'nos vemos', 'nos hablamos', 'buenas noches', 'cuídate',
+  'tschüss', 'tschüs', 'auf wiedersehen', 'bis später', 'bis dann', 'au revoir', 'bonne nuit', 'ciao', 'arrivederci', 'tchau', 'até logo', 'até mais',
+  ...HANG_UPS,
 ]
 /** Saying that is all, which ends a call when it is all that is said. */
 const WRAP_UPS = [
@@ -26,13 +30,14 @@ const COURTESIES = [
   'ok', 'okay', 'alright', 'all right', 'right', 'great', 'perfect', 'cool', 'good', 'very good', 'sounds good', 'thanks', 'thank you', 'thanks a lot', 'thank you very much',
   'thanks so much', 'many thanks', 'cheers', 'no', 'nope', 'yes', 'yeah', 'sure', 'well', 'so', 'then', 'now', 'for now', 'please', 'and',
   'can you', 'could you', 'would you', 'will you', 'you can', 'por favor', 'puedes', 'podrías', 'podrias',
-  'vale', 'bueno', 'perfecto', 'genial', 'gracias', 'muchas gracias', 'listo', 'bien', 'muy bien', 'sí', 'si', 'entonces', 'pues', 'y', 'danke', 'gut', 'merci', 'grazie', 'obrigado', 'obrigada',
+  'vale', 'bueno', 'perfecto', 'genial', 'gracias', 'muchas gracias', 'listo', 'bien', 'muy bien', 'sí', 'si', 'entonces', 'pues', 'y', 'ya', 'ahora',
+  'danke', 'gut', 'merci', 'grazie', 'obrigado', 'obrigada',
 ]
 type Kind = 'bye' | 'done' | ''
 const PHRASES = [
-  ...GOODBYES.map((words) => ({ words, kind: 'bye' as Kind })),
-  ...WRAP_UPS.map((words) => ({ words, kind: 'done' as Kind })),
-  ...COURTESIES.map((words) => ({ words, kind: '' as Kind })),
+  ...GOODBYES.map((words) => ({ words, kind: 'bye' as Kind, hangUp: HANG_UPS.includes(words) })),
+  ...WRAP_UPS.map((words) => ({ words, kind: 'done' as Kind, hangUp: false })),
+  ...COURTESIES.map((words) => ({ words, kind: '' as Kind, hangUp: false })),
 ]
   // The longest first: "bye for now" before "bye".
   .sort((a, b) => b.words.length - a.words.length)
@@ -50,13 +55,34 @@ function politely(part: string): Kind | null {
   return kind
 }
 
-/** Where what was said is split into parts: at stops, at words that put one thing after another, and at an "and" before asking to hang up. */
-const SPLIT =
-  /[.,;:!?¡¿…\n]+|\s(?:and then|then|y luego|y después)\s|\s(?:and|y)\s(?=(?:(?:please|por favor)\s+)?(?:hang up|end (?:the |this )?call|cuelga|colgar|termina la llamada)(?:\s+(?:the call|this call|la llamada|now|ya|ahora|please|por favor))*[^\p{L}]*$)/iu
+/** Whether a part of what was said asks for the call to end, with nothing but courtesies besides: "hang up the phone", "cuelga ya". */
+function asksToHangUp(part: string): boolean {
+  let left = part
+  let asked = false
+  while (left) {
+    const phrase = PHRASES.find(({ words, kind, hangUp }) => (hangUp || kind === '') && (left === words || left.startsWith(`${words} `)))
+    if (!phrase) return false
+    asked ||= phrase.hangUp
+    left = left.slice(phrase.words.length).trim()
+  }
+  return asked
+}
+
+/** Words that join asking to hang up to the end of a request: "check my calendar and hang up". A goodbye they join is not one: "the words hello and goodbye". */
+const JOINS = ['and', 'y', 'luego']
+
+/** Whether a request ends with asking for the call to end, joined to it. */
+function joinedHangUp(part: string): boolean {
+  const words = part.split(' ')
+  return words.some((word, i) => i > 0 && JOINS.includes(word) && asksToHangUp(words.slice(i + 1).join(' ')))
+}
+
+/** Where what was said is split into parts: at stops, and at words that put one thing after another ("and then hang up"). */
+const SPLIT = /[.,;:!?¡¿…\n]+|\s(?:and then|then|y luego|y después)\s/i
 
 /**
  * Whether what the caller said (and the voice handed over) is a goodbye: `ends` when it ends with
- * one, set apart from what comes before it by a stop or an "and then" (the call is to end), `only` when
+ * one, set apart from what comes before it by a stop or an "and then", or asking to hang up joined to a request with "and" (the call is to end), `only` when
  * that is all there is to it (nothing is asked of the bot). The bot's name, said with it, is part
  * of the goodbye.
  */
@@ -65,7 +91,6 @@ export function goodbye(said: string, name: string): { ends: boolean; only: bool
   const words = letters(name).split(' ').filter(Boolean)
   const named = words.length ? new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])${words.join('[^\\p{L}\\p{M}\\p{N}]+')}(?![\\p{L}\\p{M}\\p{N}])`, 'giu') : null
   const parts = (named ? said.normalize('NFKC').replace(named, ' ') : said)
-    // "…and then hang up" sets a goodbye apart as a stop does. A bare "and" only before asking to hang up, at the end: not in "the words hello and goodbye".
     .split(SPLIT)
     .map(letters)
     .filter(Boolean)
@@ -74,7 +99,10 @@ export function goodbye(said: string, name: string): { ends: boolean; only: bool
   let left = parts.length
   for (; left > 0; left--) {
     const kind = politely(parts[left - 1])
-    if (kind === null) break
+    if (kind === null) {
+      ends ||= joinedHangUp(parts[left - 1])
+      break
+    }
     ends ||= kind === 'bye'
     wrapped ||= kind === 'done'
   }
