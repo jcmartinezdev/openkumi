@@ -925,7 +925,90 @@ const SCENES = [
     await shoot('browser-ask')
     await api('POST', `/api/threads/${told.id}/stop`)
   }],
+  // Last of all, as it writes a month of how Alex and the bots worked together into the database:
+  // none of the scenes before it see that history.
+  [['team', 'team-share'], async () => {
+    teamHistory()
+    await go('/-stats')
+    await sized(1280, 1180, async () => {
+      await shoot('team', { el: '.team-card', pad: 8, settle: () => win.locator('.team-fact').first().waitFor() })
+      await win.locator('.team-top').getByRole('button', { name: 'Share' }).click()
+      const picture = win.locator('.team-share-picture')
+      await until(async () => (await picture.evaluate((c) => c.toDataURL('image/png').length)) > 50_000, 'the picture to be drawn')
+      await shoot('team-share', { el: win.locator('.dialog'), pad: 0 })
+      await win.keyboard.press('Escape')
+    })
+  }],
 ]
+
+/**
+ * A month of how Alex and the bots worked together, for Team View: what Alex wrote to each bot, the
+ * bots' messages to each other, their questions for Alex, calls, the tools they used, automation
+ * runs and subagents. Written straight into the database, in an earlier conversation of each bot's,
+ * on a fixed seed, so the pictures come out the same each time.
+ */
+function teamHistory() {
+  const db = new DatabaseSync(path.join(dataOf(home), 'openkumi.db'))
+  const B = { kumi: bots.kumi, travel: bots.travel, inbox: bots.inbox, chef: bots.chef, researcher: bots.researcher }
+  const now = Date.now()
+  const DAY = 24 * HOUR
+  let seed = 11
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  const pick = (n) => Math.floor(rnd() * n)
+  const thread = db.prepare("INSERT INTO threads (id, bot_id, parent_id, title, kind, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'idle', ?, ?)")
+  const insert = db.prepare('INSERT INTO items (thread_id, data, created_at) VALUES (?, ?, ?)')
+  let n = 0
+  const newId = () => `thr_team${String(++n).padStart(5, '0')}`
+  const earlier = {}
+  for (const [k, bot] of Object.entries(B)) {
+    earlier[k] = newId()
+    thread.run(earlier[k], bot.id, null, 'Earlier', 'chat', now - 31 * DAY, now - 3 * DAY)
+    db.prepare('UPDATE threads SET archived_at = ? WHERE id = ?').run(now - 3 * DAY, earlier[k])
+  }
+  const item = (k, data, at) => insert.run(earlier[k], JSON.stringify(data), Math.round(at))
+  const mine = (k, at) => item(k, { type: 'message', role: 'user', source: 'user', text: '…' }, at)
+  const sent = (from, to, at, ask = false) => item(from, { type: 'sent', to: { id: B[to].id, name: B[to].name }, text: '…', replyWanted: ask, key: `m_team${++n}` }, at)
+  const tool = (k, name, at) => item(k, { type: 'function_call', name, arguments: '{}', call_id: `c_team${++n}` }, at)
+  const run = (k, title, at) => thread.run(newId(), B[k].id, null, title, 'automation', Math.round(at), Math.round(at + 40_000))
+  const helper = (k, at) => thread.run(newId(), B[k].id, earlier[k], 'A look', 'subagent', Math.round(at), Math.round(at + 90_000))
+  for (let d = 30; d >= 3; d--) {
+    const day = now - d * DAY
+    const at = (h) => day - (now % DAY) + h * HOUR + pick(50) * 60_000
+    const weekend = [0, 6].includes(new Date(day).getDay())
+    for (let i = 0; i < (weekend ? 2 : 4) + pick(3); i++) mine('kumi', at(8 + pick(12)))
+    for (let i = 0; i < 1 + pick(3); i++) mine('inbox', at(8 + pick(10)))
+    if (rnd() < 0.6) mine('chef', at(18 + pick(3)))
+    if (rnd() < 0.45) mine('travel', at(12 + pick(8)))
+    if (rnd() < 0.5) mine('researcher', at(9 + pick(8)))
+    // Inbox asks Kumi to put things in the calendar; Kumi passes things on; Travel asks Researcher.
+    for (let i = 0; i < 1 + pick(3); i++) {
+      const h = 9 + pick(9)
+      sent('inbox', 'kumi', at(h), true)
+      sent('kumi', 'inbox', at(h) + 120_000)
+    }
+    if (rnd() < 0.55) sent('kumi', 'travel', at(10 + pick(8)))
+    if (rnd() < 0.5) sent('kumi', 'chef', at(17))
+    if (rnd() < 0.4) {
+      sent('travel', 'researcher', at(14), true)
+      sent('researcher', 'travel', at(14) + 300_000)
+    }
+    if (rnd() < 0.35) sent('chef', 'inbox', at(19))
+    if (rnd() < 0.3) sent('researcher', 'kumi', at(16))
+    if (rnd() < 0.45) tool('kumi', 'ask_user', at(11))
+    if (rnd() < 0.3) tool('travel', 'ask_user', at(15))
+    if (rnd() < 0.25) item('kumi', { type: 'call', seconds: 80, lines: [] }, at(8))
+    for (let i = 0; i < 3 + pick(4); i++) tool('inbox', 'mcp__gmail__search_mail', at(8 + pick(10)))
+    for (let i = 0; i < 2 + pick(3); i++) tool('kumi', 'mcp__google-calendar__find_events', at(9 + pick(9)))
+    for (let i = 0; i < 4 + pick(8); i++) tool('travel', 'browser_navigate', at(13 + pick(5)))
+    for (let i = 0; i < 2 + pick(4); i++) item('researcher', { type: 'web_search_call' }, at(10 + pick(8)))
+    for (const h of [7, 11, 15, 19]) if (!weekend || h === 11) run('inbox', 'Morning inbox', at(h))
+    if (new Date(day).getDay() === 1) run('researcher', 'Weekly reading', at(8))
+    if (new Date(day).getDay() === 0) run('chef', 'Plan the week’s dinners', at(17))
+    if (rnd() < 0.5) run('travel', 'Flight price check', at(9))
+    for (let i = 0; i < pick(3); i++) helper('researcher', at(10 + pick(6)))
+  }
+  db.close()
+}
 
 /** Starts the other computer, open to the home network as one that lets devices connect is. */
 async function startMini() {

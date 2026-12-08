@@ -87,6 +87,7 @@ function Tiles({ team, counted, usage }: { team: Team; counted: Tally; usage: Re
       <div className="usage-tile team-models">
         <span className="usage-tile-label">{t('Models used')}</span>
         <span className="usage-tile-value">{usage ? t('{count} tokens', { count: tokens(all) }) : '–'}</span>
+        {usage && !all && <span className="usage-tile-detail">{t('none in this time')}</span>}
         {all > 0 && (
           <>
             <span className="team-split" aria-hidden>{byProvider.map((group) => <span key={group.key} style={{ flexGrow: group.tokens, background: colorOf(group.key, appearance()) }} />)}</span>

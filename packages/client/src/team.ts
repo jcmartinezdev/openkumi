@@ -13,8 +13,13 @@ import { ApiError, api, useStore } from './store'
 
 /** The owner, where the picture has a bot's id. No bot's id begins with a dash. */
 export const YOU = '-you'
-/** The size of the drawing everything is placed on. */
+/** The size of the drawing everything is placed on: wide on a computer, tall on a phone. */
 export const STAGE = { width: 1000, height: 600 }
+export const SHAPES = {
+  wide: { ...STAGE, centre: { x: 500, y: 300 }, ring: { rx: 405, ry: 212 }, main: { x: 500, y: 244 }, owner: { x: 500, y: 396 } },
+  tall: { width: 600, height: 760, centre: { x: 300, y: 386 }, ring: { rx: 222, ry: 312 }, main: { x: 300, y: 318 }, owner: { x: 300, y: 462 } },
+}
+export type Shape = keyof typeof SHAPES
 
 // ---- fetching
 
@@ -24,6 +29,8 @@ export interface FetchedTeam {
   busy: boolean
   /** What happened since the last answer, for a page to show as it arrives. */
   fresh: TeamEvent[]
+  /** Asks again. */
+  refresh: () => void
 }
 
 /**
@@ -34,7 +41,8 @@ export interface FetchedTeam {
 export function useTeam(days: number): FetchedTeam {
   const connected = useStore((s) => s.connected)
   const working = useStore((s) => s.threads.filter((thread) => thread.status === 'running').length)
-  const [state, setState] = useState<FetchedTeam>({ team: null, error: '', busy: false, fresh: [] })
+  const [state, setState] = useState<Omit<FetchedTeam, 'refresh'>>({ team: null, error: '', busy: false, fresh: [] })
+  const [again, setAgain] = useState(0)
   /** Counts the requests, so that an answer to one made before the last is dropped. */
   const asked = useRef(0)
   const shown = useRef<{ days: number; to: number } | null>(null)
@@ -59,9 +67,9 @@ export function useTeam(days: number): FetchedTeam {
         setState((s) => ({ ...s, error, busy: false, fresh: [] }))
       },
     )
-  }, [days, connected, working])
+  }, [days, connected, working, again])
 
-  return state
+  return { ...state, refresh: () => setAgain((n) => n + 1) }
 }
 
 // ---- who is who
@@ -178,15 +186,14 @@ export interface Spot {
 }
 
 export interface Layout {
+  /** The drawing's size. */
+  width: number
+  height: number
   spots: Record<string, Spot>
   /** The lines to draw, each with its bend: a curve through `c`, from the first of the pair to the second. */
   lines: Record<string, { a: string; b: string; c: { x: number; y: number } }>
 }
 
-const CENTRE = { x: 500, y: 300 }
-const RING = { rx: 405, ry: 212 }
-const MAIN = { x: 500, y: 244 }
-const OWNER = { x: 500, y: 396 }
 /** How wide the owner is drawn. */
 export const YOU_SIZE = 62
 
@@ -196,7 +203,8 @@ export const YOU_SIZE = 62
  * `keep` is the ring's order as it was shown: while the same bots are on it, they stay where they
  * are, so nobody jumps about when something new happens.
  */
-export function layout(team: Team, s: Tally, keep?: string[]): Layout & { order: string[] } {
+export function layout(team: Team, s: Tally, keep?: string[], shape: Shape = 'wide'): Layout & { order: string[] } {
+  const { width, height, centre: CENTRE, ring: RING, main: MAIN, owner: OWNER } = SHAPES[shape]
   const main = mainOf(team)?.id
   const others = team.bots.filter((bot) => bot.id !== main)
   const weight = (a: string, b: string) => s.lines[pairOf(a, b)] ?? 0
@@ -231,9 +239,9 @@ export function layout(team: Team, s: Tally, keep?: string[]): Layout & { order:
     if (!spots[a] || !spots[b]) continue
     const hub = [a, b].find((id) => id === main || id === YOU)
     const other = hub === a ? b : a
-    lines[key] = { a, b, c: bendOf(spots[a], spots[b], hub ? { from: spots[hub], to: spots[other], owner: hub === YOU, middle: other === main || other === YOU } : null) }
+    lines[key] = { a, b, c: bendOf(CENTRE, spots[a], spots[b], hub ? { from: spots[hub], to: spots[other], owner: hub === YOU, middle: other === main || other === YOU } : null) }
   }
-  return { spots, lines, order }
+  return { width, height, spots, lines, order }
 }
 
 /**
@@ -241,7 +249,7 @@ export function layout(team: Team, s: Tally, keep?: string[]): Layout & { order:
  * other way from the main assistant's, so the two sets keep apart; the one between the owner and
  * the main assistant is straight; a line between two bots on the ring bows outwards, around the middle.
  */
-function bendOf(p: Spot, q: Spot, hub: { from: Spot; to: Spot; owner: boolean; middle: boolean } | null) {
+function bendOf(CENTRE: { x: number; y: number }, p: Spot, q: Spot, hub: { from: Spot; to: Spot; owner: boolean; middle: boolean } | null) {
   const mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }
   if (!hub) return { x: mid.x + (mid.x - CENTRE.x) * 0.32, y: mid.y + (mid.y - CENTRE.y) * 0.32 }
   if (hub.middle) return mid

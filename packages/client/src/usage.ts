@@ -255,7 +255,7 @@ export function useUsage(days: number, withLimits = true): Fetched {
   }
   useEffect(() => {
     if (connected) fetchAll(false)
-  }, [days, connected, working])
+  }, [days, connected, working, withLimits])
 
   return { usage, limits, error, busy, refresh: () => fetchAll(true) }
 }

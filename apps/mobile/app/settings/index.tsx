@@ -75,7 +75,7 @@ export default function Settings() {
           <Row icon="cpu" label={t('Providers')} value={t('{count} connected', { count: connected })} opens onPress={() => router.push('/settings/providers')} />
           <Row icon="sliders" label={t('New bots')} opens onPress={() => router.push('/settings/new-bots')} />
           <Row icon="clock" label={t('Automations')} value={automations.length ? String(automations.length) : tx('no automations', 'None')} opens onPress={() => router.push('/automations')} />
-          <Row icon="chart" label={t('Usage')} opens onPress={() => router.push('/settings/usage')} />
+          <Row icon="chart" label={t('Stats')} opens onPress={() => router.push('/settings/stats')} />
           <Row icon="eye" label={t('Privacy')} value={telemetry === true ? t('Sends usage') : telemetry === false ? t('Sends nothing') : undefined} opens onPress={() => router.push('/settings/privacy')} />
         </Section>
       )}

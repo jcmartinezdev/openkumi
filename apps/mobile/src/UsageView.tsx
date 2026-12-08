@@ -1,7 +1,8 @@
-// What the bots' models used, on the phone: how many tokens by provider, model and bot, what they
-// would have cost as API calls, and how much of each plan is used up. The same numbers as the
-// computer's Usage page (apps/web/src/Usage.tsx): the server counts them, and what is fetched,
-// added up and worded is shared (@openkumi/client/usage). This file draws it for a narrow screen.
+// Stats › Usage on the phone: how many tokens the bots' models used by provider, model and bot,
+// what they would have cost as API calls, and how much of each plan is used up. The same numbers as
+// the computer's (apps/web/src/Usage.tsx): the server counts them, and what is fetched, added up and
+// worded is shared (@openkumi/client/usage). This file draws it for a narrow screen; the Stats
+// screen (app/settings/stats.tsx) fetches it and holds the time shown.
 //
 // The chart keeps to the same rules as the computer's: a colour belongs to a provider and never
 // to its rank, parts of a column are divided by a gap and not an outline, text is never in a
@@ -16,36 +17,17 @@ import {
   type Group, type Measure, RANGES, type Range, type Sum,
   botName, colorOf, columns, costOf, dollars, groupBy, lineLabel, modelLabel, pressure, providerName, scale, share, startsOver, stretch, tokens, total, unpricedNote, useUsage,
 } from '@openkumi/client/usage'
-import { Glyph, ProviderIcon } from '../../src/icons'
-import { useSession } from '../../src/session'
-import { Avatar, Note, Row, Section, Segments, SettingsPage } from '../../src/SettingsUi'
-import { useAppearance, useTheme } from '../../src/theme'
+import { Glyph, ProviderIcon } from './icons'
+import { Avatar, Note, Row, Section, Segments } from './SettingsUi'
+import { useAppearance, useTheme } from './theme'
 
-/** The time last looked at, for as long as the app runs. */
-let remembered: Range = 30
-
-export default function UsageScreen() {
-  const { server } = useSession()
-  const [range, setRange] = useState<Range>(remembered)
-  const { usage, limits, error, busy, refresh } = useUsage(range)
-  // The page fetches again by itself when a bot has finished; only a pull shows the spinner.
-  const [pulled, setPulled] = useState(false)
-  useEffect(() => {
-    if (!busy) setPulled(false)
-  }, [busy])
-  const name = server?.name ?? t('the server')
-
+/** What the models used, as fetched for Stats (`useUsage`), on the server called `name`. */
+export function UsageView({ fetched: { usage, limits, error, busy }, name }: { fetched: ReturnType<typeof useUsage>; name: string }) {
   return (
-    <SettingsPage title={t('Usage')} subtitle={server?.name} refresh={{ busy: pulled && busy, run: () => (setPulled(true), refresh()) }}>
-      <Segments
-        label={t('Time shown')}
-        value={String(range)}
-        options={RANGES.map(([days, label]) => [String(days), label] as const)}
-        onChange={(days) => setRange((remembered = Number(days) as Range))}
-      />
+    <>
       {!!error && <Note tone="error">{error}</Note>}
       {usage ? <Shown usage={usage} limits={limits} name={name} stale={busy} /> : !error && <Note>{t('Adding it up…')}</Note>}
-    </SettingsPage>
+    </>
   )
 }
 
