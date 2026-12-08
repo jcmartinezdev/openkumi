@@ -314,8 +314,8 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
         item.handler = { [weak self] _, done in
           // The row needs no spinner: the call's screen comes up over the list.
           done()
-          // A list kept before a tap rang has no whole bots: the head it is, small, that once. One kept
-          // before the call's screen showed bots without the room around them has them with it: left out here.
+          // A list kept before a tap rang has no whole bots: the head it is, small, that once. The whole
+          // bot is kept square, as the app drew it: the room around it is left out here, as for any call.
           let whole = row.whole.flatMap { UIImage(data: $0, scale: 3) }.flatMap { drawPicture($0, spot: nil, emoji: "", side: Car.callSide, tight: true) }
           self?.pick(row.id, name: row.title, image: whole ?? row.image.flatMap { UIImage(data: $0, scale: 3) })
         }
@@ -373,7 +373,7 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
     let size = CPListItem.maximumImageSize
     let side = min(size.width, size.height)
     KeptList.keep(key: key, rows: shown.map { row in
-      (row.id, row.title, picture(row.picture, emoji: row.emoji, side: side), pictures[row.whole] == nil ? nil : callPicture(row.whole, emoji: row.emoji))
+      (row.id, row.title, picture(row.picture, emoji: row.emoji, side: side), pictures[row.whole] == nil ? nil : picture(row.whole, emoji: row.emoji, side: Car.callSide))
     })
   }
 
