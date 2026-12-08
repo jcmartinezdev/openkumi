@@ -72,6 +72,11 @@ export const de: Translations = {
   '{name} cannot be reached right now, or is too old to be updated from here. Update OpenKumi on that computer.': '{name} ist gerade nicht erreichbar oder zu alt, um von hier aus aktualisiert zu werden. Aktualisiere OpenKumi direkt auf dem Computer.',
   '{name} runs a version from before OpenKumi could update itself. Update it on that computer.': 'Auf {name} läuft eine Version aus der Zeit, bevor OpenKumi sich selbst aktualisieren konnte. Aktualisiere es direkt auf dem Computer.',
   '{name} did not answer.': '{name} hat nicht geantwortet.',
+  '{name} runs an older OpenKumi. Update it to change this from here.': 'Auf {name} läuft ein älteres OpenKumi. Aktualisiere es, um das hier zu ändern.',
+  // loginItem.ts
+  'Only the installed OpenKumi can open at login. This copy runs from its code.': 'Nur das installierte OpenKumi kann sich bei der Anmeldung öffnen. Diese Kopie läuft aus ihrem Code.',
+  'The computer did not let OpenKumi open at login.': 'Der Computer hat OpenKumi nicht erlaubt, sich bei der Anmeldung zu öffnen.',
+  'The computer did not let OpenKumi stop opening at login.': 'Der Computer hat OpenKumi nicht erlaubt, sich nicht mehr bei der Anmeldung zu öffnen.',
   // local.ts
   'OpenKumi is running on this computer, but its access code could not be read.': 'OpenKumi läuft auf diesem Computer, aber sein Zugangscode konnte nicht gelesen werden.',
   'Something on this computer answers at port {port} as OpenKumi, but could not show that it is. It was not given the access code.': 'Etwas auf diesem Computer antwortet auf Port {port} als OpenKumi, konnte aber nicht beweisen, dass es OpenKumi ist. Es hat den Zugangscode nicht bekommen.',

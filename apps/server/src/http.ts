@@ -35,6 +35,7 @@ import * as proactive from './proactive.ts'
 import { handleToolEndpoint } from './tool-endpoint.ts'
 import { PROTOCOL } from './protocol.ts'
 import * as telemetry from './telemetry.ts'
+import { loginItemInfo, setLoginItem } from './loginItem.ts'
 import { VERSION, updateInfo, updateNow } from './update.ts'
 import * as usage from './usage.ts'
 import * as team from './team.ts'
@@ -223,6 +224,11 @@ route('GET', '/api/team', (_, __, { url }) => team.team(Math.min(366, Math.max(1
 route('GET', '/api/update', () => updateInfo())
 // Fetches the newest version and starts it: at once with `now`, else when no bot is working.
 route('POST', '/api/update', (_, body) => updateNow(body.now === true).catch((e) => fail(409, e.message)))
+
+// ---- whether OpenKumi opens when someone logs in to this computer (loginItem.ts)
+// So that its bots carry on after a restart. Another computer paired with this one changes it from its own Settings.
+route('GET', '/api/login-item', () => loginItemInfo())
+route('POST', '/api/login-item', (_, body) => setLoginItem(body.on === true).catch((e) => fail(409, e.message)))
 // How other computers get in: whether they can reach this one, where, and which ones are paired.
 route('GET', '/api/access', () => ({ on: lanOn(), port: PORT, addresses: homeAddresses(), computers: listComputers() }))
 // Where the other devices can reach this server on the local network, for them to keep. A device

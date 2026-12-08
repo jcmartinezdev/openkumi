@@ -70,6 +70,11 @@ export const ASSUME_YES = !!process.env.OPENKUMI_DESKTOP_YES
 export const RECORDING = !!process.env.OPENKUMI_DICTATION_RECORDING
 /** Tests call with Chromium's made-up microphone, which the system has no say about. */
 export const FAKE_MICROPHONE = app.commandLine.hasSwitch('use-fake-device-for-media-stream')
+/**
+ * Tests keep whether the app opens at login in this file, instead of in the computer's own login
+ * items: an app run from the source never touches those.
+ */
+export const FAKE_LOGIN_ITEM = process.env.OPENKUMI_FAKE_LOGIN_ITEM ?? ''
 /** Tests have the app say it catches sign-ins, which only an installed app really can. */
 export const CATCH_SIGN_INS = process.env.OPENKUMI_DESKTOP_CATCH_SIGN_INS === '1'
 /** The language ("en", "es") taken as the computer's, whatever it is set to: the app is in it unless another was chosen in Settings. For the tests and the screenshots. */

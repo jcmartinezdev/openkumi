@@ -119,9 +119,11 @@ interface RowProps {
   control?: ReactNode
   /** Anything that needs the full width, shown under the row. */
   children?: ReactNode
+  /** A row about the one above it, set in under it. */
+  sub?: boolean
 }
 
-export function Row({ id, title, description, status, reset, control, children }: RowProps) {
+export function Row({ id, title, description, status, reset, control, children, sub }: RowProps) {
   const row = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!id || wanted !== id) return
@@ -130,7 +132,7 @@ export function Row({ id, title, description, status, reset, control, children }
     row.current?.classList.add('found')
   }, [id])
   return (
-    <div className="set-row" id={id} ref={row}>
+    <div className={`set-row ${sub ? 'sub' : ''}`} id={id} ref={row}>
       <div className="set-row-main">
         <div className="set-row-text">
           <h3>

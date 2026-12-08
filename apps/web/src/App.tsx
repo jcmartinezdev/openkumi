@@ -19,6 +19,7 @@ import { useAppearance, usePrefs } from './prefs'
 import { SettingsView } from './Settings'
 import { isCommand, useBotNumbers } from './shortcuts'
 import { Sidebar } from './Sidebar'
+import { LoginQuestion } from './LoginItem'
 import { TelemetryQuestion } from './Telemetry'
 import { Automations } from './Automations'
 import { Stats } from './Stats'
@@ -302,6 +303,8 @@ export function App() {
       )}
       {/* The one question a server has for its owner, put once (see Telemetry.tsx). */}
       {!modal && <TelemetryQuestion />}
+      {/* And the one this computer has, put once where the welcome did not ask it (see LoginItem.tsx). */}
+      {!modal && <LoginQuestion />}
       {/* A call goes on whatever the window shows. */}
       <CallPanel />
       {sync && <div className="toast" role="status"><span className="spinner" aria-hidden />{t(SYNC_WORDS[sync])}</div>}

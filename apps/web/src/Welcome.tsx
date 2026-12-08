@@ -1,6 +1,8 @@
 // The first screen, while the app has no environment at all: a few bots say hello, and under them
 // are the ways to start, running them on this computer or pairing with another one that runs them.
-// The iPhone has the same welcome (apps/mobile/app/welcome.tsx); keep the two alike.
+// Running them here asks one more thing first: whether OpenKumi opens when someone logs in to this
+// computer (LoginItem.tsx). The iPhone has the same welcome (apps/mobile/app/welcome.tsx); keep the
+// two alike, though only a computer can run the bots, and so only it asks that.
 import { type CSSProperties, type ComponentProps, type RefObject, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { Look } from '@openkumi/shared'
 import { ALPHA_NOTE, ISSUES_URL } from '@openkumi/shared/alpha'
@@ -11,6 +13,7 @@ import { typedName } from '@openkumi/shared/people'
 import { desktop, reason, useDesktop } from './desktop'
 import { Icon } from './Icon'
 import { Mascot } from './Mascot'
+import { LoginChoices } from './LoginItem'
 import { usePrefs } from './prefs'
 import { AddEnvironment } from './Settings'
 import { Row, Section } from './settingsUi'
@@ -265,23 +268,45 @@ export function Welcome() {
   const [pairing, setPairing] = useState(false)
   /** Asked what they are called, before OpenKumi starts here for the first time. */
   const [naming, setNaming] = useState(false)
+  /** Asked whether OpenKumi opens at login here, before it starts here for the first time. */
+  const [login, setLogin] = useState(false)
+  const app = useDesktop()
   /** What the first person here would be called, while nobody has bots on this computer yet. */
-  const { nobodyYet } = useDesktop().local
+  const { nobodyYet } = app.local
+  const item = app.loginItem
   const { busy, error, change } = useChange()
   const crew = useRef<HTMLDivElement>(null)
   useWatching(crew, still || pairing || naming)
   useEffect(() => screen('welcome'), [])
+  useEffect(() => {
+    // Not while an answer is on its way: it goes on from the step it was given on.
+    if (!login || busy) return
+    const escape = (e: KeyboardEvent) => e.key === 'Escape' && setLogin(false)
+    addEventListener('keydown', escape)
+    return () => removeEventListener('keydown', escape)
+  }, [login, busy])
   // Once OpenKumi is turned on here, or another computer is paired, the window moves on by itself.
   if (pairing) return <Pairing back={() => setPairing(false)} />
   if (naming) return <Naming suggested={nobodyYet ?? ''} back={() => setNaming(false)} />
   /** Bots belong to a person: the first one here says what they are called before anything starts. */
   const startHere = () => (nobodyYet === undefined ? void change(() => desktop.setLocal(true)) : setNaming(true))
+  /** Whether OpenKumi opens at login is asked first, once, where the app can do it. */
+  const runHere = () => (item?.can && !item.asked && desktop.setLoginItem ? setLogin(true) : startHere())
+  /** Then on as before: their name, when nobody has bots here yet, or OpenKumi starts. */
+  const answerLogin = (on: boolean) =>
+    void change(async () => {
+      await desktop.setLoginItem!(on)
+      setLogin(false)
+      if (nobodyYet !== undefined) setNaming(true)
+      else await desktop.setLocal(true)
+    })
 
   return (
     <div className="gate welcome">
       <div className="gate-bar" />
       <div className="welcome-scroll">
         <div className="welcome-page">
+          {login && <button type="button" className="ghost welcome-back login-back" disabled={busy} onClick={() => setLogin(false)}><Icon name="back" size={14} /> {t('Back')}</button>}
           <div className="welcome-hero">
             <div className="welcome-stage">
               {/* A soft light behind them, in two of the bots' colours. */}
@@ -296,35 +321,51 @@ export function Welcome() {
             </div>
             {/* Otherwise nothing would say why they stand so still. */}
             <p className="welcome-hint">{system ? t('This computer is set to reduce motion, so they keep still. Click one for a new outfit.') : t('Click one for a new outfit')}</p>
-            <div className="welcome-words">
-              <p className="welcome-eyebrow">{richText('Welcome to OpenKumi <badge>Alpha</badge>', { badge: (s) => <span className="alpha-badge">{s}</span> })}</p>
-              <h1>{richText('Your own crew<br/>of AI bots', { br: () => <br /> })}</h1>
-              <p className="welcome-lead">
-                {t('They get things done for you, each with its own memory and its own browser. Run them on this computer, or on another one of yours and work with them from here.')}
-              </p>
-            </div>
+            {login && item ? (
+              // The same crew, asked about this computer: which one is said, as each computer keeps its own answer.
+              <div className="welcome-words" key="login" data-step="login">
+                <p className="welcome-eyebrow welcome-computer"><Icon name="cpu" size={15} />{item.computer}</p>
+                <h1>{t('Keep your crew working after a restart?')}</h1>
+                <p className="welcome-lead">{t('Your bots run on this computer, and only while OpenKumi is open on it.')}</p>
+              </div>
+            ) : (
+              <div className="welcome-words">
+                <p className="welcome-eyebrow">{richText('Welcome to OpenKumi <badge>Alpha</badge>', { badge: (s) => <span className="alpha-badge">{s}</span> })}</p>
+                <h1>{richText('Your own crew<br/>of AI bots', { br: () => <br /> })}</h1>
+                <p className="welcome-lead">
+                  {t('They get things done for you, each with its own memory and its own browser. Run them on this computer, or on another one of yours and work with them from here.')}
+                </p>
+              </div>
+            )}
           </div>
 
-          <section className="welcome-starts">
-            <h2>{t('Get started')}</h2>
-            {error && <div className="notice error">{error}</div>}
-            {STARTS.map((start) => (
-              <button
-                key={start.key}
-                type="button"
-                className="welcome-start"
-                disabled={busy}
-                onClick={() => (note({ event: 'welcome answered', choice: start.key }), start.key === 'pair' ? setPairing(true) : startHere())}
-              >
-                <span className="welcome-start-icon"><Icon name={start.icon} size={22} /></span>
-                <span className="grow">
-                  <strong>{start.title}</strong>
-                  <span>{start.detail}</span>
-                </span>
-                <Icon name="chevron" size={16} />
-              </button>
-            ))}
-          </section>
+          {login && item ? (
+            <>
+              {error && <div className="notice error">{error}</div>}
+              <LoginChoices item={item} choose={answerLogin} busy={busy} />
+            </>
+          ) : (
+            <section className="welcome-starts">
+              <h2>{t('Get started')}</h2>
+              {error && <div className="notice error">{error}</div>}
+              {STARTS.map((start) => (
+                <button
+                  key={start.key}
+                  type="button"
+                  className="welcome-start"
+                  disabled={busy}
+                  onClick={() => (note({ event: 'welcome answered', choice: start.key }), start.key === 'pair' ? setPairing(true) : runHere())}
+                >
+                  <span className="welcome-start-icon"><Icon name={start.icon} size={22} /></span>
+                  <span className="grow">
+                    <strong>{start.title}</strong>
+                    <span>{start.detail}</span>
+                  </span>
+                  <Icon name="chevron" size={16} />
+                </button>
+              ))}
+            </section>
+          )}
           <p className="welcome-alpha">{t(ALPHA_NOTE)} <a href={ISSUES_URL} target="_blank" rel="noreferrer">{t('Report a problem')}</a></p>
         </div>
       </div>

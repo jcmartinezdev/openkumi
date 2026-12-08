@@ -22,6 +22,18 @@ reaching it away from home, and keeping that safe.
   shown it is the real thing, and leaves it running when you quit.
 - **Other computers.** Other computers that run OpenKumi, each paired with this one. Each has a
   switch, one or more addresses, and can be renamed or removed.
+- **Open at login**, under the local environment and under each other computer. Your bots only
+  work while OpenKumi is open, so this is what keeps them working after a restart. On, OpenKumi
+  opens when someone logs in to that computer: on a Mac with its window hidden (the Dock brings it
+  back), on Windows and Linux minimised. There, closing the window quits OpenKumi and stops your
+  bots, so leave it minimised.
+  Each computer has its own: the welcome asks on the computer that runs the bots, and a computer
+  that already ran your bots asks once, the next time OpenKumi opens on it. Another computer's
+  switch is changed from here through its server, once that computer runs a version that has it.
+
+  A Mac that does not log in by itself after a restart opens OpenKumi only once someone logs in,
+  and the switch says so. With FileVault on, a Mac never logs in by itself. A server installed
+  alone as a service (`openkumi service install`) starts at login by itself, and shows **Always**.
 
 The window shows one person's bots at a time. The switcher at the top of the sidebar, and at the
 top of Settings, says whose they are and on which computer, and picks another: anyone with bots on

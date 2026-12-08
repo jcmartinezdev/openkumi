@@ -94,6 +94,11 @@ test('apps and servers compare one number, not their versions', async () => {
     const refused = await server.api('POST', '/api/update', {})
     assert.equal(refused.status, 409)
     assert.match(refused.error, /runs from its source/)
+    // Nor has it anything that would start it when someone logs in to the computer, which a paired computer is told.
+    assert.deepEqual(await server.api('GET', '/api/login-item'), { status: 200, how: 'source' })
+    const atLogin = await server.api('POST', '/api/login-item', { on: true })
+    assert.equal(atLogin.status, 409)
+    assert.match(atLogin.error, /only the installed app can open at login/)
   } finally {
     await server.stop()
   }

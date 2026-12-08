@@ -1,6 +1,6 @@
 // The settings: a full-window view with its sections down the left and one page of settings on the
 // right. App-wide settings are kept by the environment; settings marked "this device" stay in the app.
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react'
 import type { Bot, PairedComputer, ProviderInfo, Settings } from '@openkumi/shared'
 import type { EnvironmentReport, EnvironmentStatus, LocalEnvironment, RemoteEnvironment } from '@openkumi/shared/desktop'
 import { shownName, typedName } from '@openkumi/shared/people'
@@ -11,6 +11,7 @@ import { BOT_SORTS, botById, useBotOrder } from '@openkumi/client/bots'
 import { pairingLink } from '@openkumi/client/pair'
 import { setDisplayName, useHasChannels, usePeople } from '@openkumi/client/channels'
 import { type BotSub, BotPage, SUBS, TABS } from './BotPage'
+import { LoginRow, RemoteLoginRow } from './LoginItem'
 import { MasterPrompt } from './MasterPrompt'
 import { PAGES, type PageId, type SettingFound, findSettings, goToSetting } from './settingsSearch'
 import { Providers } from './Providers'
@@ -560,6 +561,8 @@ export function EnvironmentList({ adding: addingFirst = false }: { adding?: bool
             </>
           }
         />
+        {/* Only a computer that runs bots has them to start at login. */}
+        {local.enabled && <LoginRow startedHere={local.startedHere} />}
       </Section>
 
       <Section title={t('Other computers')} action={<button className="ghost" onClick={() => setAdding(!adding)}><Icon name="plus" size={14} /> {t('Add environment')}</button>}>
@@ -571,60 +574,63 @@ export function EnvironmentList({ adding: addingFirst = false }: { adding?: bool
           const via = app.current === environment.id ? inUse : ordered(environment.addresses).find((url) => report?.addresses[url] === 'ok')
           const count = environment.addresses.length
           return (
-            <Row
-              key={environment.id}
-              id={i === 0 ? 'remote-environments' : undefined}
-              title={
-                renaming === environment.id ? (
-                  <Field label={t('Name')} value={environment.name} onCommit={(name) => change(() => desktop.update(environment.id, { name })).then(() => setRenaming(null))} />
-                ) : (
-                  <><Icon name="monitor" size={15} />{environment.name}{showing(environment.id)}</>
-                )
-              }
-              description={
-                <>
-                  {!environment.enabled ? REMOTE_STATUS.off : report ? REMOTE_STATUS[report.status] : t('Checking…')}
-                  {environment.enabled && report?.version && report.status !== 'connected' && <> ({report.version})</>}
-                  {environment.enabled && via && <> · {richText('via {kind} · {address}', { kind: t(KIND_NAMES[kindOf(via)]), address: <span className="mono">{shown(via)}</span> })}</>}
-                </>
-              }
-              control={
-                <>
-                  <button className="ghost" aria-expanded={opened === environment.id} onClick={() => setOpened(opened === environment.id ? null : environment.id)}>
-                    {t('{count, plural, one {# address} other {# addresses}}', { count })}
-                  </button>
-                  {environment.enabled && report?.canUpdate && desktop.updateEnvironment && (
-                    <button
-                      disabled={busy}
-                      onClick={() =>
-                        change(async () => {
-                          setTold('')
-                          setTold(await desktop.updateEnvironment!(environment.id))
-                          // It needs a moment to start again; then the list is asked afresh.
-                          setTimeout(() => setAsked((n) => n + 1), 8000)
-                        })
-                      }
-                    >
-                      {t('Update it')}
+            <Fragment key={environment.id}>
+              <Row
+                id={i === 0 ? 'remote-environments' : undefined}
+                title={
+                  renaming === environment.id ? (
+                    <Field label={t('Name')} value={environment.name} onCommit={(name) => change(() => desktop.update(environment.id, { name })).then(() => setRenaming(null))} />
+                  ) : (
+                    <><Icon name="monitor" size={15} />{environment.name}{showing(environment.id)}</>
+                  )
+                }
+                description={
+                  <>
+                    {!environment.enabled ? REMOTE_STATUS.off : report ? REMOTE_STATUS[report.status] : t('Checking…')}
+                    {environment.enabled && report?.version && report.status !== 'connected' && <> ({report.version})</>}
+                    {environment.enabled && via && <> · {richText('via {kind} · {address}', { kind: t(KIND_NAMES[kindOf(via)]), address: <span className="mono">{shown(via)}</span> })}</>}
+                  </>
+                }
+                control={
+                  <>
+                    <button className="ghost" aria-expanded={opened === environment.id} onClick={() => setOpened(opened === environment.id ? null : environment.id)}>
+                      {t('{count, plural, one {# address} other {# addresses}}', { count })}
                     </button>
-                  )}
-                  {environment.enabled && report?.status === 'newer' && app.update && app.update.state !== 'unsupported' && <button onClick={() => (void desktop.checkForUpdate?.(), openSettings('about'))}>{t('Update this app')}</button>}
-                  {environment.enabled && app.current !== environment.id && <button onClick={() => change(() => desktop.open(environment.id))}>{t('Open')}</button>}
-                  <Switch label={t('Use {name}', { name: environment.name })} checked={environment.enabled} disabled={busy} onChange={(enabled) => change(() => desktop.update(environment.id, { enabled }))} />
-                  <details className="set-menu">
-                    <summary className="icon" title={t('More')} aria-label={t('More for {name}', { name: environment.name })}><Icon name="more" /></summary>
-                    <div className="set-menu-items">
-                      <button onClick={(e) => (e.currentTarget.closest('details')!.removeAttribute('open'), setRenaming(environment.id))}>{t('Rename')}</button>
-                      <button onClick={(e) => (e.currentTarget.closest('details')!.removeAttribute('open'), setOpened(environment.id), setTyping(environment.id))}>{t('Add address…')}</button>
-                      <button className="danger" onClick={() => change(() => desktop.remove(environment.id))}>{t('Remove')}</button>
-                    </div>
-                  </details>
-                </>
-              }
-            >
-              {/* Only the environment the window shows is connected to: for the others, an address that answers is not in use. */}
-              {opened === environment.id && <Addresses environment={environment} report={report} inUse={app.current === environment.id ? inUse : null} busy={busy} change={change} typing={typing === environment.id} typed={() => setTyping(null)} />}
-            </Row>
+                    {environment.enabled && report?.canUpdate && desktop.updateEnvironment && (
+                      <button
+                        disabled={busy}
+                        onClick={() =>
+                          change(async () => {
+                            setTold('')
+                            setTold(await desktop.updateEnvironment!(environment.id))
+                            // It needs a moment to start again; then the list is asked afresh.
+                            setTimeout(() => setAsked((n) => n + 1), 8000)
+                          })
+                        }
+                      >
+                        {t('Update it')}
+                      </button>
+                    )}
+                    {environment.enabled && report?.status === 'newer' && app.update && app.update.state !== 'unsupported' && <button onClick={() => (void desktop.checkForUpdate?.(), openSettings('about'))}>{t('Update this app')}</button>}
+                    {environment.enabled && app.current !== environment.id && <button onClick={() => change(() => desktop.open(environment.id))}>{t('Open')}</button>}
+                    <Switch label={t('Use {name}', { name: environment.name })} checked={environment.enabled} disabled={busy} onChange={(enabled) => change(() => desktop.update(environment.id, { enabled }))} />
+                    <details className="set-menu">
+                      <summary className="icon" title={t('More')} aria-label={t('More for {name}', { name: environment.name })}><Icon name="more" /></summary>
+                      <div className="set-menu-items">
+                        <button onClick={(e) => (e.currentTarget.closest('details')!.removeAttribute('open'), setRenaming(environment.id))}>{t('Rename')}</button>
+                        <button onClick={(e) => (e.currentTarget.closest('details')!.removeAttribute('open'), setOpened(environment.id), setTyping(environment.id))}>{t('Add address…')}</button>
+                        <button className="danger" onClick={() => change(() => desktop.remove(environment.id))}>{t('Remove')}</button>
+                      </div>
+                    </details>
+                  </>
+                }
+              >
+                {/* Only the environment the window shows is connected to: for the others, an address that answers is not in use. */}
+                {opened === environment.id && <Addresses environment={environment} report={report} inUse={app.current === environment.id ? inUse : null} busy={busy} change={change} typing={typing === environment.id} typed={() => setTyping(null)} />}
+              </Row>
+              {/* Each computer opens at login or not on its own: this one's is changed through its server. */}
+              {environment.enabled && report?.status === 'connected' && desktop.setEnvironmentLoginItem && <RemoteLoginRow environment={environment} report={report} refresh={() => setAsked((n) => n + 1)} />}
+            </Fragment>
           )
         })}
         {!app.environments.length && !adding && <Row id="remote-environments" title={t('No remote environments')} description={t('Add one to work with OpenKumi running on another computer on your network.')} />}
