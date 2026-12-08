@@ -5,7 +5,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { type SavedAddress, isServer, ordered, probe, verdict } from '@openkumi/client/addresses'
-import type { ServerUpdate } from '@openkumi/shared'
+import type { ServerLoginItem, ServerUpdate } from '@openkumi/shared'
 import { toldOfUpdate } from '@openkumi/shared/update'
 import type { EnvironmentReport } from '@openkumi/shared/desktop'
 import { type Language, isLanguage, t } from '@openkumi/shared/i18n'
@@ -35,6 +35,8 @@ interface Config {
   current: string | null
   /** The language chosen in Settings; without one, the app is in the computer's. */
   language?: Language
+  /** Whether to open at login was answered on this computer (loginItem.ts), so it is not asked again. */
+  loginItemAsked?: boolean
 }
 
 const FILE = path.join(USER_DATA, 'desktop.json')
@@ -53,7 +55,7 @@ function read(): Config {
     }
     if (saved.local && Array.isArray(saved.environments)) {
       const local = { enabled: !!saved.local.enabled, ...(typeof saved.local.person === 'string' ? { person: saved.local.person } : {}) }
-      return { local, environments: saved.environments.map(upgraded), current: saved.current ?? null, ...language }
+      return { local, environments: saved.environments.map(upgraded), current: saved.current ?? null, ...language, ...(saved.loginItemAsked === true ? { loginItemAsked: true } : {}) }
     }
   } catch {
     // First run: nothing chosen yet.
@@ -112,9 +114,46 @@ export async function updateOf(url: string, token: string): Promise<ServerUpdate
 }
 
 /**
+ * Whether OpenKumi at a server's address opens at login there (GET /api/login-item), asked with its
+ * key: only ever at an address that has shown it is the server. Undefined from a server too old to say.
+ */
+export async function loginItemOf(url: string, token: string): Promise<ServerLoginItem | undefined> {
+  try {
+    const res = await fetch(`${url}/api/login-item`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(8000), redirect: 'error' })
+    const said = res.ok ? await res.json() : null
+    return typeof said?.how === 'string' ? said : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Has OpenKumi on another computer open at login there, or not: its server passes it to the app it
+ * runs in. Each address is asked who it is first, and the key only goes to one that showed it is
+ * the environment. Gives back how it stands then.
+ */
+export async function setLoginItemOf(environment: Environment, on: boolean): Promise<ServerLoginItem> {
+  const answers = await Promise.all(ordered(environment.addresses).map((url) => probe(url, environment.token, environment.serverId)))
+  const there = answers.find((answer) => answer.answer === 'ok')
+  const name = environment.name
+  if (!there) throw new Error(t('{name} cannot be reached right now.', { name }))
+  const res = await fetch(`${there.url}/api/login-item`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${environment.token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ on }),
+    signal: AbortSignal.timeout(30_000),
+    redirect: 'error',
+  }).catch(() => null)
+  const said = await res?.json().catch(() => null)
+  if (!res?.ok) throw new Error(res?.status === 404 ? t('{name} runs an older OpenKumi. Update it to change this from here.', { name }) : (said?.error ?? t('{name} did not answer.', { name })))
+  return said
+}
+
+/**
  * How each remote environment stands right now, and what each of its addresses said. Every address
- * is asked who it is, without being sent the key (see packages/client/src/addresses.ts). With
- * `updates`, one that is connected is then asked, with its key, what it says of its updates.
+ * is asked who it is, without being sent the key (see packages/client/src/addresses.ts). One that
+ * is connected is then asked, with its key, whether it opens at login there; and with `updates`,
+ * what it says of its updates.
  */
 export async function statuses(updates = false): Promise<Record<string, EnvironmentReport>> {
   // The list as it is now: one may be added or removed while they are asked.
@@ -129,6 +168,9 @@ export async function statuses(updates = false): Promise<Record<string, Environm
       // One too old for this app is asked too, once it has shown it is the server: how it updates decides whether it is offered.
       const there = updates && answers.find((answer) => answer.answer === 'ok' || (answer.answer === 'outdated' && answer.proven))
       if (there) report.update = await updateOf(there.url, environment.token)
+      // One that is connected says whether it opens at login there.
+      const ok = status === 'connected' && answers.find((answer) => answer.answer === 'ok')
+      if (ok) report.loginItem = await loginItemOf(ok.url, environment.token)
       return report
     }),
   )

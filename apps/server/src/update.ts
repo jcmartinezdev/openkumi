@@ -40,8 +40,8 @@ export const RESTART = 75
 /** Which of the published archives runs on this computer. */
 export const TARGET = `${process.platform}-${process.arch}`
 
-/** The desktop app this server runs inside, when it does: the channel between the two. */
-const APP = (process as { parentPort?: { postMessage(message: FromServer): void; on(event: 'message', fn: (event: { data: ToServer }) => void): void } }).parentPort
+/** The desktop app this server runs inside, when it does: the channel between the two (also used by loginItem.ts). */
+export const APP = (process as { parentPort?: { postMessage(message: FromServer): void; on(event: 'message', fn: (event: { data: ToServer }) => void): void } }).parentPort
 
 /** How this server runs: inside the desktop app, installed on its own, or from the repository. */
 export const HOW: ServerUpdate['how'] = APP ? 'app' : RUNTIME ? 'installed' : 'source'

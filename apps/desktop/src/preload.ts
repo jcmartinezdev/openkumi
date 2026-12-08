@@ -67,6 +67,9 @@ const bridge: DesktopBridge | null = initial && {
   checkForUpdate: () => ipcRenderer.invoke('desktop:check-for-update'),
   installUpdate: () => ipcRenderer.invoke('desktop:install-update'),
   setLanguage: (language) => ipcRenderer.invoke('desktop:set-language', language),
+  setLoginItem: (on) => ipcRenderer.invoke('desktop:set-login-item', on),
+  setEnvironmentLoginItem: (id, on) => ipcRenderer.invoke('desktop:set-environment-login-item', id, on),
+  openLoginItems: () => ipcRenderer.invoke('desktop:open-login-items'),
   showPage: (html) => ipcRenderer.invoke('desktop:page', html),
   dictation: {
     available: () => ipcRenderer.invoke('desktop:can-dictate'),

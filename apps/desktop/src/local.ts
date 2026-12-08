@@ -49,14 +49,15 @@ function set(patch: Partial<typeof local>) {
 
 // ---- what the servers this app runs say to it
 // Each says how many of its bots are at work, whenever that changes, and passes on a request to
-// update, which is the app's to do (updateAsked.ts).
+// update (updateAsked.ts) or to open at login (loginItem.ts), which are the app's to do.
 
 /** How many bots are at work in each server this app runs, as it said last. */
 const counts = new Map<UtilityProcess, number>()
-let heard: (child: UtilityProcess, message: FromServer | { type: 'gone' }) => void = () => {}
+const hearers = new Set<(child: UtilityProcess, message: FromServer | { type: 'gone' }) => void>()
+const heard = (child: UtilityProcess, message: FromServer | { type: 'gone' }) => hearers.forEach((fn) => fn(child, message))
 /** `fn` is given what each server this app runs says to it, and `gone` for one that has ended. */
 export function onServerMessage(fn: (child: UtilityProcess, message: FromServer | { type: 'gone' }) => void) {
-  heard = fn
+  hearers.add(fn)
 }
 
 /** Hears what a server this app started says, for as long as it runs. */

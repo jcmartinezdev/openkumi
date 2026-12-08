@@ -17,9 +17,10 @@ import { pair, parseAddress } from '@openkumi/client/pair'
 import { TRANSLATIONS as CLIENT_SPANISH } from '@openkumi/client/es'
 import { TRANSLATIONS as CLIENT_GERMAN } from '@openkumi/client/de'
 import { canDictate, cancelDictation, microphone, openMicrophoneSettings, startDictation, stopDictation } from './dictation.ts'
-import { askServer, askToUpdate, config, find, hello, nameOf, save, showing, statuses, turnedOn, updateOf } from './environments.ts'
+import { askServer, askToUpdate, config, find, hello, nameOf, save, setLoginItemOf, showing, statuses, turnedOn, updateOf } from './environments.ts'
 import { TRANSLATIONS as GERMAN } from './de.ts'
 import { TRANSLATIONS as SPANISH } from './es.ts'
+import { lookAtLoginItem, loginItem, onLoginItemChange, openLoginItems, openedAtLogin, setLoginItem, startLoginItems } from './loginItem.ts'
 import { local, managing, me, onLocalChange, onServerMessage, peopleHere, retryLocal, runningHere, serverOf, shows, startLocal, stopLocal, tell, workingIn, workingInApp } from './local.ts'
 import { ASSUME_YES, CATCH_SIGN_INS, FAKE_MICROPHONE, HIDDEN, LANGUAGE, PRELOAD } from './paths.ts'
 import { addPerson, people, removePerson, renamePerson } from './people.ts'
@@ -281,6 +282,7 @@ function state(): DesktopState {
     catchesSignIns,
     listensForSignIns: true,
     language: { now: language(), chosen: !!config.language, system: systemLanguages() },
+    loginItem: loginItem(),
   }
 }
 
@@ -293,6 +295,7 @@ function announce() {
 // The person picked may be found, or lost, with any change to the servers here.
 onLocalChange(() => (announce(), void findTheirs()))
 onUpdateChange(announce)
+onLoginItemChange(announce)
 
 /** Saves a change to the environments and tells the window. */
 function changed() {
@@ -489,6 +492,13 @@ async function updateEnvironment(id: string, now: boolean) {
   return askToUpdate(environment, now)
 }
 
+/** Has OpenKumi on another computer open at login there, or not (DesktopBridge.setEnvironmentLoginItem). */
+function setEnvironmentLoginItem(id: string, on: boolean) {
+  const environment = find(id)
+  if (!environment) throw new Error(t('That environment is not here any more.'))
+  return setLoginItemOf(environment, on)
+}
+
 /** How every server this app does not run stands with its updates (DesktopBridge.serverUpdates). */
 async function serverUpdates(): Promise<Record<string, EnvironmentReport>> {
   const outside = config.local.enabled && local.state === 'running' && !local.child
@@ -577,6 +587,9 @@ answer('desktop:server-updates', () => serverUpdates())
 answer('desktop:check-for-update', () => checkForUpdate())
 answer('desktop:install-update', () => restartForUpdate())
 answer('desktop:set-language', (chosen) => setLanguage(isLanguage(chosen) ? chosen : null))
+answer('desktop:set-login-item', (on) => setLoginItem(on === true))
+answer('desktop:set-environment-login-item', (id, on) => setEnvironmentLoginItem(String(id), on === true))
+answer('desktop:open-login-items', () => openLoginItems())
 answer('desktop:can-dictate', () => canDictate())
 answer('desktop:dictate-stop', () => stopDictation())
 answer('desktop:dictate-cancel', () => cancelDictation())
@@ -597,7 +610,12 @@ answer('desktop:page', (html) => {
 
 // ---- the window
 
-function createWindow() {
+/**
+ * Opens the window. `putAway` when the app was opened at login: the window is made, since it is
+ * what works out what the bots have for their owner, but it is not shown. On a Mac it is as if it
+ * had been closed, and comes back from the Dock; elsewhere, with no Dock to wait in, it starts minimised.
+ */
+function createWindow(putAway = false) {
   const mac = process.platform === 'darwin'
   win = new BrowserWindow({
     width: 1320,
@@ -613,7 +631,7 @@ function createWindow() {
     webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, backgroundThrottling: !HIDDEN },
   })
   const created = win
-  if (!HIDDEN) created.once('ready-to-show', () => created.show())
+  if (!HIDDEN) created.once('ready-to-show', () => (!putAway ? created.show() : mac ? undefined : created.minimize()))
   // On a Mac, closing the window leaves the app in the Dock, with the bots at work. The window is
   // then only put away: it is what works out what the bots have for their owner, so the count on
   // the icon and the notifications go on. It comes back from the Dock, or from a notification.
@@ -811,11 +829,15 @@ else {
       onMessage: onServerMessage,
       restart: () => void restartIntoUpdate(),
     })
+    // Before the servers start too: each is told whether the app opens at login, and can be asked to change that.
+    startLoginItems({ servers: runningHere, tell, onMessage: onServerMessage })
     // The local environment runs whenever it is turned on, whichever environment the window shows.
     // It starts alongside the window, not after it; the window is told when it is ready.
     if (config.local.enabled) void startLocal().catch(() => {})
-    createWindow()
+    createWindow(openedAtLogin())
     startUpdates()
+    // Whether the app opens at login can be changed in the computer's settings too: looked at again whenever the window comes to the front.
+    app.on('browser-window-focus', () => void lookAtLoginItem())
     app.on('activate', () => {
       // A window that was put away comes back.
       if (win) win.show()

@@ -1,4 +1,5 @@
 // Types shared by the server and the web UI. Import with `import type` only.
+import type { LoginItem } from './desktop'
 import type { Language } from './i18n'
 
 /** How hard a model should think. Empty leaves it to the model's own default. Which levels a model takes varies. */
@@ -1375,6 +1376,19 @@ export type AppEvent =
 
 /** What kind of thing was picked in the desktop app's search (⌘K): never which one. */
 export type PalettePick = 'bot' | 'action' | 'place' | 'command' | 'setting' | 'superpower' | 'automation' | 'conversation' | 'message' | 'person'
+
+/**
+ * Whether OpenKumi opens when someone logs in to the computer a server runs on (GET /api/login-item).
+ * - `app`: the server runs inside the desktop app there, which can be opened at login (`item`,
+ *   once the app has said so, a moment after the server starts);
+ * - `service`: it was installed on its own as a service, which starts at login by itself;
+ * - `installed`: it was installed on its own and started by hand;
+ * - `source`: it runs from the repository.
+ */
+export interface ServerLoginItem {
+  how: 'app' | 'service' | 'installed' | 'source'
+  item?: LoginItem
+}
 
 /** How a server stands with its own updates (apps/server/src/update.ts). */
 export interface ServerUpdate {

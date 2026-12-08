@@ -171,6 +171,11 @@ test('the local environment can be turned on and off, and remote environments ad
   reachable('remote-home')
   const remote = spawn(process.execPath, [SERVER], { env: { ...process.env, OPENKUMI_HOME: `${tmp}/remote-home`, OPENKUMI_PORT: String(REMOTE_PORT), OPENKUMI_MOCK: '1' }, stdio: 'ignore' })
   const remoteRow = (win) => win.locator('.set-row', { has: win.locator('h3:has-text("Other Mac")') })
+  // Whether the app opens at login is kept in a file here, in place of this computer's own login items.
+  const loginFile = `${tmp}/login-item.json`
+  env.OPENKUMI_FAKE_LOGIN_ITEM = loginFile
+  const opensAtLogin = () => JSON.parse(fs.readFileSync(loginFile, 'utf8')).on
+  const asked = () => JSON.parse(fs.readFileSync(`${tmp}/app/desktop.json`, 'utf8')).loginItemAsked === true
 
   try {
     await until(() => up(REMOTE_PORT))
@@ -205,11 +210,27 @@ test('the local environment can be turned on and off, and remote environments ad
     // From here on the window must stay the same page: changing environments does not reload it.
     await win.evaluate(() => (window.sameWindow = true))
 
+    // Running them here first asks whether OpenKumi opens when someone logs in to this computer,
+    // which is named: each computer keeps its own answer. Back goes back to the ways to start.
+    await start('Run them on this computer').click()
+    const choice = (title) => win.locator('.login-choices .welcome-start', { hasText: title })
+    await choice('Open OpenKumi').waitFor()
+    assert.equal(await win.locator('.welcome-words h1').innerText(), 'Keep your crew working after a restart?')
+    assert.ok((await win.locator('.welcome-computer').innerText()).trim(), 'the computer is named')
+    assert.deepEqual(await win.locator('.login-choices .welcome-start strong').allInnerTexts(), ['Open OpenKumi', 'Don’t open it'])
+    await win.click('.login-back')
+    await start('Run them on this computer').click()
+    assert.equal(await up(LOCAL_PORT), false, 'nothing starts before it is answered')
+    assert.equal(fs.existsSync(loginFile), false)
+    // Answered, it is set at once, and not asked again on this computer.
+    await choice('Open OpenKumi').click()
+
     // Bots belong to a person, and nobody has bots on this computer yet: whoever runs them here
     // first says what they are called, and is offered the name of their account on the computer.
-    await start('Run them on this computer').click()
     const named = win.locator('input[aria-label="Your name here"]')
     await named.waitFor()
+    assert.equal(opensAtLogin(), true)
+    assert.equal(asked(), true)
     assert.match(await named.inputValue(), /^[a-z0-9][a-z0-9-]*$/)
     assert.equal(await up(LOCAL_PORT), false, 'nothing starts before they have answered')
     // Typed as people write a name, it becomes one a folder can have.
@@ -238,9 +259,23 @@ test('the local environment can be turned on and off, and remote environments ad
     })
     assert.equal(ran, false)
 
-    // Settings > Environments: pair with a remote one. A wrong code is explained; the right one is accepted.
+    // Settings > Environments: under the local environment, whether it opens at login here, switched there too.
     await settings(win)
     assert.match(await win.locator('#local-environment').innerText(), /Local environment\s*Showing now\s*OpenKumi runs on this computer\./)
+    const loginSwitch = win.locator('#login-item .switch')
+    assert.match(await win.locator('#login-item').innerText(), /Open at login\s*When you log in to .+, OpenKumi opens with its window put away/)
+    assert.equal(await loginSwitch.isChecked(), true)
+    await loginSwitch.click()
+    await until(() => opensAtLogin() === false)
+    await until(async () => !(await loginSwitch.isChecked()))
+    // A computer paired with this one asks its server, which has the app do it: the window follows.
+    const there = await ask(LOCAL_PORT, 'local-home', 'GET', '/api/login-item')
+    assert.deepEqual([there.how, there.item.on, there.item.can, there.item.asked], ['app', false, true, true])
+    assert.equal((await ask(LOCAL_PORT, 'local-home', 'POST', '/api/login-item', { on: true })).item.on, true)
+    assert.equal(opensAtLogin(), true)
+    await until(() => loginSwitch.isChecked())
+
+    // Pair with a remote one. A wrong code is explained; the right one is accepted.
     await win.click('.set-section-head button:has-text("Add environment")')
     const { code } = await ask(REMOTE_PORT, 'remote-home', 'POST', '/api/pairing')
     await win.fill('input[aria-label="Address of the other computer"]', `${address}:${REMOTE_PORT}`)
@@ -253,6 +288,9 @@ test('the local environment can be turned on and off, and remote environments ad
     await win.click('button:has-text("Pair and add")')
     await remoteRow(win).waitFor()
     await remoteRow(win).locator(`p:has-text("Connected · via Home network · ${address}:${REMOTE_PORT}")`).waitFor()
+    // Under it, whether OpenKumi opens at login there: this one runs from its code, so it cannot.
+    await win.locator('.set-row.sub', { hasText: 'OpenKumi there runs from its code, so it can’t open at login.' }).waitFor()
+    assert.equal(await win.locator('.set-row.sub .switch').last().isDisabled(), true)
     assert.deepEqual(await menu().then((m) => m.slice(0, 2)), ['*Juan Cruz', 'Other Mac'], 'adding an environment does not leave the one that is showing')
 
     // The key this computer was given is kept in a file only the owner can read. It is a key of
@@ -305,14 +343,28 @@ test('the local environment can be turned on and off, and remote environments ad
     await until(async () => !(await up(LOCAL_PORT)), 15_000)
     assert.equal(await win.evaluate(() => window.sameWindow), true, 'the window was never reloaded along the way')
 
-    // Quitting stops the server the app started; the next start brings back what was on.
+    // Quitting stops the server the app started; the next start brings back what was on. (Answered
+    // already, the welcome does not ask about opening at login again.)
     await start('Run them on this computer').click()
     await showsBot(win, 'Kumi')
     await app.close()
     await until(async () => !(await up(LOCAL_PORT)), 15_000)
     assert.equal(await up(REMOTE_PORT), true, 'another environment is never touched')
+    // A computer whose bots ran before the welcome asked is asked once, the next time the app opens.
+    const kept = JSON.parse(fs.readFileSync(`${tmp}/app/desktop.json`, 'utf8'))
+    delete kept.loginItemAsked
+    fs.writeFileSync(`${tmp}/app/desktop.json`, JSON.stringify(kept))
+    fs.writeFileSync(loginFile, JSON.stringify({ on: false, needsLogin: true, fileVault: true }))
     win = await launch()
     await showsBot(win, 'Kumi')
+    const question = win.locator('.dialog', { hasText: 'Keep your crew working after a restart?' })
+    await question.waitFor()
+    // A Mac that does not log in by itself after a restart is said to wait for someone to.
+    assert.match(await question.innerText(), /FileVault is on, so after a restart it opens once someone logs in to this Mac\./)
+    await question.locator('.welcome-start', { hasText: 'Don’t open it' }).click()
+    await question.waitFor({ state: 'detached' })
+    assert.equal(asked(), true)
+    assert.equal(opensAtLogin(), false)
     await app.close()
     await until(async () => !(await up(LOCAL_PORT)), 15_000)
 
@@ -340,6 +392,7 @@ test('the local environment can be turned on and off, and remote environments ad
   } finally {
     await app?.close().catch(() => {})
     remote.kill()
+    delete env.OPENKUMI_FAKE_LOGIN_ITEM
   }
 })
 

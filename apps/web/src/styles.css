@@ -308,6 +308,20 @@ button.welcome-start:hover:not(:disabled) { background: linear-gradient(var(--ho
 .welcome-alpha { margin-top: -16px; text-align: center; font-size: 12.5px; line-height: 1.5; color: var(--muted); text-wrap: pretty; }
 .welcome-alpha a { color: var(--text); }
 .welcome-back { align-self: flex-start; margin: -12px 0 -18px 4px; }
+/* Whether OpenKumi opens at login (LoginItem.tsx): asked in the welcome, under the same crew, and once on a computer set up before. */
+.welcome-back.login-back { position: fixed; top: 56px; left: 16px; margin: 0; z-index: 1; }
+.welcome-computer { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.welcome-computer .ic { color: var(--text); }
+.welcome-words[data-step], .login-choices { animation: rise 0.2s; }
+.welcome-words[data-step] h1 { text-wrap: balance; }
+.login-note { display: flex !important; align-items: flex-start; gap: 5px; margin-top: 6px; font-size: 12px !important; color: var(--faint) !important; }
+.login-note .ic { margin-top: 2px; }
+.login-later { margin-top: 4px; text-align: center; font-size: 12.5px; color: var(--faint); }
+.login-question > p { color: var(--muted); }
+.login-question .login-choices h2 { padding: 0 2px; }
+.login-question button.welcome-start { padding: 12px; border-radius: 14px; }
+.login-question .welcome-start-icon { width: 38px; height: 38px; border-radius: 10px; }
+.login-question .welcome-start strong { font-size: 14px; }
 .toast {
   position: fixed; top: calc(12px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 30;
   background: var(--raised); border: 1px solid var(--border-strong); box-shadow: var(--shadow);
@@ -1452,6 +1466,11 @@ a.button.icon.set-back:hover { color: var(--text); }
 .set-row h3 { display: flex; align-items: center; gap: 6px; min-height: 20px; margin: 0; font-size: 14px; font-weight: 500; }
 .set-row p { max-width: 42rem; font-size: 12px; line-height: 1.5; color: var(--muted); text-wrap: pretty; overflow-wrap: anywhere; }
 .set-row .set-status { color: var(--faint); }
+/* A row about the one above it (Row's `sub`), set in under it, with the line between the two set in as far. */
+.set-row.sub { padding-left: 44px; }
+.set-group > .set-row.sub::before { left: 44px; }
+.set-row.sub::after { content: ''; position: absolute; left: 24px; top: 0; width: 11px; height: 21px; border-left: 1.5px solid var(--border-strong); border-bottom: 1.5px solid var(--border-strong); border-bottom-left-radius: 6px; pointer-events: none; }
+.set-row.sub h3 { font-size: 13.5px; }
 .set-control { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .set-control:empty { display: none; }
 /* What a whole section is about, at the foot of its card, with a button beside it when there is one. */

@@ -3,7 +3,7 @@
 // one on this computer, and tells the window which environment to connect to.
 import type { Listener } from './dictation'
 import type { Language } from './i18n'
-import type { ServerUpdate } from './types'
+import type { ServerLoginItem, ServerUpdate } from './types'
 
 /** An OpenKumi server on another computer, reached over the network. */
 export interface RemoteEnvironment {
@@ -78,6 +78,30 @@ export interface Link {
   person?: string
 }
 
+/**
+ * Whether the app opens when someone logs in to the computer it is on (apps/desktop/src/loginItem.ts).
+ * Its servers start with it, so this is what keeps the bots there working after a restart. Each
+ * computer has its own: asked in the welcome, on the computer that runs the bots, and changed in
+ * Settings › Environments, there or from another computer paired with it.
+ */
+export interface LoginItem {
+  /** Whether it can be changed: not in a copy run from the repository, nor on a system the app has no way to do it on. */
+  can: boolean
+  on: boolean
+  /** On a Mac: switched off in System Settings › Login Items, where alone it can be switched on again. */
+  blocked?: boolean
+  /**
+   * On a Mac: after a restart nobody is logged in until someone types the password, so the app
+   * opens only then. `fileVault` when that is why: with FileVault on, a Mac never logs in by itself.
+   */
+  needsLogin?: boolean
+  fileVault?: boolean
+  /** The question was answered on this computer, in the welcome or once afterwards. */
+  asked: boolean
+  /** What this computer is called, as its owner named it (a Mac's Computer Name). */
+  computer: string
+}
+
 /** How the app stands with its own updates (apps/desktop/src/updates.ts). */
 export interface AppUpdate {
   /**
@@ -105,8 +129,10 @@ export interface AppUpdate {
  * - `working`: how many of its bots are at work, said again whenever that changes;
  * - `update`: it was asked over the network to update (POST /api/update), which is the app's to
  *   do. The app answers with `updated` once it has looked for its new version and fetched it.
+ * - `login-item`: it was asked over the network to have the app open at login, or not
+ *   (POST /api/login-item). The app answers with a `login-item` of the same `id`.
  */
-export type FromServer = { type: 'ready'; port: number } | { type: 'working'; working: number } | { type: 'update'; id: number; now: boolean }
+export type FromServer = { type: 'ready'; port: number } | { type: 'working'; working: number } | { type: 'update'; id: number; now: boolean } | { type: 'login-item'; id: number; on: boolean }
 
 /**
  * What the app tells each server it runs (apps/desktop/src/updateAsked.ts).
@@ -114,8 +140,13 @@ export type FromServer = { type: 'ready'; port: number } | { type: 'working'; wo
  *   `asked` once it was asked to restart into it, and `elsewhere`, the bots at work in the app's
  *   other servers, which that restart would stop too;
  * - `updated`: the answer to an `update` of the same `id`, sent after the `app-update` it ended with.
+ * - `login-item`: whether the app opens at login, told when the server starts and whenever it
+ *   changes; with the `id` of the `login-item` it answers, and the `error` that stopped it, if any.
  */
-export type ToServer = { type: 'app-update'; update: AppUpdate; asked: boolean; elsewhere: number } | { type: 'updated'; id: number }
+export type ToServer =
+  | { type: 'app-update'; update: AppUpdate; asked: boolean; elsewhere: number }
+  | { type: 'updated'; id: number }
+  | { type: 'login-item'; item: LoginItem; id?: number; error?: string }
 
 export interface DesktopState {
   version: string
@@ -144,6 +175,8 @@ export interface DesktopState {
    * the computer, and the languages the computer is set to, most wanted first. Missing from older apps.
    */
   language?: { now: Language; chosen: boolean; system: string[] }
+  /** Whether the app opens when someone logs in to this computer. Missing from older apps. */
+  loginItem?: LoginItem
 }
 
 export type EnvironmentStatus = 'connected' | 'unreachable' | 'refused' | 'outdated' | 'newer' | 'off'
@@ -158,6 +191,8 @@ export interface EnvironmentReport {
   canUpdate?: boolean
   /** What it said of its updates (GET /api/update), when it was asked (`serverUpdates`) and is connected. */
   update?: ServerUpdate
+  /** Whether OpenKumi there opens at login (GET /api/login-item), when it is connected and new enough to say. */
+  loginItem?: ServerLoginItem
 }
 
 /** A notification about one bot: that it needs its owner, or has something for them to read now. */
@@ -226,6 +261,19 @@ export interface DesktopBridge {
    * (`update`). Missing from older apps.
    */
   serverUpdates?(): Promise<Record<string, EnvironmentReport>>
+  /**
+   * Has the app open when someone logs in to this computer, or not, and notes that the question was
+   * answered here. Resolves with how it stands then. Missing from older apps.
+   */
+  setLoginItem?(on: boolean): Promise<LoginItem>
+  /**
+   * The same for OpenKumi on another computer, a remote environment by its id: its server has the
+   * app it runs in do it. Its key only goes to an address that has shown it is that environment.
+   * Missing from older apps.
+   */
+  setEnvironmentLoginItem?(id: string, on: boolean): Promise<ServerLoginItem>
+  /** Opens System Settings at Login Items, where a Mac switches what opens at login. Missing from older apps. */
+  openLoginItems?(): Promise<void>
   /** Looks for a newer version of this app now. Missing from older apps. */
   checkForUpdate?(): Promise<void>
   /** Quits, puts the downloaded version in place and opens it. The local environment is stopped first. Missing from older apps. */
