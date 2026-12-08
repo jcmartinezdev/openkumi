@@ -16,6 +16,14 @@
         "Encontrar y leer los artículos de tu centro de ayuda, y escribir otros nuevos como borradores",
         "Añadir una nota interna, o publicar o cambiar un artículo, solo si lo apruebas"
       ]
+    },
+    "de": {
+      "tagline": "Deine Unterhaltungen mit Kunden, Kontakte und Hilfeartikel in Intercom durchsehen.",
+      "can": [
+        "Deine Unterhaltungen und Tickets durchsuchen und deine Kontakte und Firmen lesen",
+        "Die Artikel deines Help Centers finden und lesen und neue als Entwürfe schreiben",
+        "Eine interne Notiz hinzufügen oder einen Artikel veröffentlichen oder ändern, erst nach deiner Freigabe"
+      ]
     }
   },
   "mcp": {

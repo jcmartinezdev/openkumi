@@ -16,6 +16,14 @@
         "Añadir eventos, con alertas y las personas que invites",
         "Mover, cambiar o eliminar eventos, hasta donde lo permitas"
       ]
+    },
+    "de": {
+      "tagline": "Sehen, was in deinen iCloud-Kalendern ansteht, Ereignisse hinzufügen und verschieben.",
+      "can": [
+        "Deine Ereignisse in den Kalendern sehen, die du wählst, oder nur, wann du beschäftigt bist",
+        "Ereignisse hinzufügen, mit Hinweisen und den Personen, die du einlädst",
+        "Ereignisse verschieben, ändern oder löschen, so weit du es erlaubst"
+      ]
     }
   },
   "builtin": { "kind": "calendar", "url": "https://caldav.icloud.com" },

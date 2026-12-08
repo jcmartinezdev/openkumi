@@ -16,6 +16,14 @@
         "Encontrar la causa raíz de una incidencia, con Seer de Sentry en los planes que lo incluyen",
         "Resolver, asignar o comentar una incidencia, o cambiar alertas, solo si lo apruebas"
       ]
+    },
+    "de": {
+      "tagline": "Fehlern und Verlangsamungen in deinen Apps nachgehen und Issues sichten.",
+      "can": [
+        "Issues, Fehler, Traces, Logs und Replays durchsuchen und Stack Traces lesen",
+        "Die Ursache eines Issues mit Seer von Sentry finden, sofern dein Plan das enthält",
+        "Ein Issue als gelöst markieren, zuweisen oder kommentieren oder Alerts ändern, erst nach deiner Freigabe"
+      ]
     }
   },
   "mcp": {

@@ -16,6 +16,14 @@
         "Crear insights y paneles, y leer errores, grabaciones y encuestas",
         "Cambiar un feature flag, lanzar un experimento o una encuesta, o eliminar cualquier cosa, solo si lo apruebas"
       ]
+    },
+    "de": {
+      "tagline": "Nach deinem Produkt fragen: Nutzung, Funnels, Fehler, Aufzeichnungen und Flags.",
+      "can": [
+        "Fragen zu deinem Produkt beantworten, mit Insights, Funnels und SQL",
+        "Insights und Dashboards erstellen und Fehler, Aufzeichnungen und Umfragen lesen",
+        "Ein Feature-Flag ändern, ein Experiment oder eine Umfrage starten oder etwas löschen, erst nach deiner Freigabe"
+      ]
     }
   },
   "mcp": {

@@ -8,8 +8,10 @@
 import { DevSettings, Settings } from 'react-native'
 import * as Updates from 'expo-updates'
 import { type Language, isLanguage, pickLanguage, startLanguage } from '@openkumi/shared/i18n'
-import { TRANSLATIONS as CLIENT_TRANSLATIONS } from '@openkumi/client/es'
-import { TRANSLATIONS } from './es'
+import { TRANSLATIONS as CLIENT_SPANISH } from '@openkumi/client/es'
+import { TRANSLATIONS as CLIENT_GERMAN } from '@openkumi/client/de'
+import { TRANSLATIONS as SPANISH } from './es'
+import { TRANSLATIONS as GERMAN } from './de'
 
 const CHOSEN = 'OpenKumiLanguage'
 const IN_USE = 'OpenKumiLanguageInUse'
@@ -37,7 +39,7 @@ function saved(): Language | null {
 const system = phoneLanguages()
 const chosen = saved()
 const inUse = chosen ?? pickLanguage(system)
-startLanguage(inUse, [CLIENT_TRANSLATIONS, TRANSLATIONS], system)
+startLanguage(inUse, [CLIENT_SPANISH, CLIENT_GERMAN, SPANISH, GERMAN], system)
 try {
   if (Settings.get(IN_USE) !== inUse) Settings.set({ [IN_USE]: inUse })
 } catch {

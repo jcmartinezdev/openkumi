@@ -1,8 +1,8 @@
 # Translating OpenKumi
 
-The desktop app and the iPhone app are in English and Spanish. Each is in the language chosen in
-Settings › Appearance, or else in the first of the computer's or phone's languages it is written
-in, else English. A change of language starts the app again in it.
+The desktop app and the iPhone app are in English, Spanish and German. Each is in the language
+chosen in Settings › Appearance, or else in the first of the computer's or phone's languages it is
+written in, else English. A change of language starts the app again in it.
 
 The text is written in English, in the code, and looked up as it is. The engine is
 `packages/shared/src/i18n.ts`; the apps import it from `@openkumi/client/i18n`.
@@ -42,17 +42,18 @@ Not translated: names (OpenKumi, Kumi, Codex, Claude Code, Google, Notion…), w
 bot or the server to read (prompts, the words of the protocol), what goes to the logs, telemetry
 event names, file names such as AGENTS.md, and keyboard keys.
 
-Then add the Spanish, beside the code it is for:
+Then add its translation in each language, beside the code it is for. `<lang>` is the language's
+id: `es` for Spanish, `de` for German.
 
-| Text in | Its Spanish in |
+| Text in | Its translation in |
 | --- | --- |
-| apps/web/src | apps/web/src/es/ (a file for each part of the window) |
-| apps/mobile | apps/mobile/src/es/ |
-| packages/client, packages/shared | packages/client/src/es.ts |
-| apps/desktop/src (menus, dialogs) | apps/desktop/src/es.ts |
-| a superpower's tagline and what it can do | its superpower.json, under `translations.es` |
-| the iPhone's questions for permission (camera, microphone…) | apps/mobile/locales/es.json |
-| the car's call screen, drawn in Swift | `said(…)` in apps/mobile/modules/car/apple/Car.swift |
+| apps/web/src | apps/web/src/`<lang>`/ (a file for each part of the window) |
+| apps/mobile | apps/mobile/src/`<lang>`/ |
+| packages/client, packages/shared | packages/client/src/`<lang>`.ts |
+| apps/desktop/src (menus, dialogs) | apps/desktop/src/`<lang>`.ts |
+| a superpower's tagline and what it can do | its superpower.json, under `translations.<lang>` |
+| the iPhone's questions for permission (camera, microphone…) | apps/mobile/locales/`<lang>`.json |
+| the car's call screen, drawn in Swift | `said(…)` in apps/mobile/modules/car/apple/CarCallScreen.swift |
 
 The last two are part of the iPhone app's build: a change to them comes with a new build from
 TestFlight, not over the air.
@@ -72,31 +73,60 @@ language was said (Kumi's, on a first start) is written again in it
 (`starterInLanguage` in apps/server/src/workspace.ts). Text an app writes as the person's own words,
 such as the prompt of an automation it sets up, is translated like any other.
 
-`npm test` checks that every text has its Spanish, keeping the same values and tags, and that no
-Spanish is left for a text that is gone (`packages/client/test/translations.test.mjs`).
+`npm test` checks that every text has its translation in every language, keeping the same values
+and tags, and that no translation is left for a text that is gone
+(`packages/client/test/translations.test.mjs`); and that every superpower has its tagline in every
+language (apps/server/test/language.test.mjs).
 
 ## The website
 
-openkumi.ai is in English and Spanish too, written the same way: English text through `t`, `tx` or
-`rich` from `words(lang)` (apps/marketing/src/i18n), English kept in a variable marked with `msg`, and
-the Spanish in apps/marketing/src/i18n/es/, a file for each page. A text with a link or a word in
-bold in it goes through `rich`, with the tags drawn in the page's template, so the page's own styles
-reach them.
+openkumi.ai is in English, Spanish and German too, written the same way: English text through `t`,
+`tx` or `rich` from `words(lang)` (apps/marketing/src/i18n), English kept in a variable marked with
+`msg`, and each language's words in apps/marketing/src/i18n/`<lang>`/, a file for each page. A text
+with a link or a word in bold in it goes through `rich`, with the tags drawn in the page's template,
+so the page's own styles reach them.
 
 The pages in every language are those under apps/marketing/src/pages/[...lang]/: the front page, the
 integrations, where your data goes and the open-source page. Each is made once for each language:
-the English at its address (/your-data), the Spanish under /es (/es/your-data). `link()` sends a link
-to the same page in the reader's language. The rest of the site is in English only, on purpose:
+the English at its address (/your-data), each other language under its id (/es/your-data,
+/de/your-data). `link()` sends a link to the same page in the reader's language. The rest of the site is in English only, on purpose:
 the changelog, the guides, the comparisons, the privacy policy and the imprint, and also each
-superpower's README on its page, as in the app. A link to one of those from a Spanish page says that
-it is in English where it reads naturally.
+superpower's README on its page, as in the app. A link to one of those from a page in another
+language says that it is in English where it reads naturally.
 
-The language list in the header shows every language in `LANGUAGES`. A new language there needs its
-folder under src/i18n/, its tile colour (`TILE`) and its addresses in the site's check.
+The language list in the header shows every language in `LANGUAGES`.
 
 `npm run check -w @openkumi/marketing` checks that every text has its translation with the same
 values and tags (`node apps/marketing/scripts/translations.mjs` checks only that, without building),
 and that each page is there in every language and says where the others are.
+
+## Adding a language
+
+A language is added in all these places at once; the tests say when one is missing.
+
+- **The engine**: `Language` and `LANGUAGES` in packages/shared/src/i18n.ts (its id, its own name,
+  its English name), and its country in `REGIONS`, for its dates and numbers when the computer names
+  none.
+- **The apps' words**: apps/web/src/`<lang>`/ (with an index.ts that gathers the files),
+  apps/mobile/src/`<lang>`/ (likewise), packages/client/src/`<lang>`.ts (and its `./<lang>` export in
+  packages/client/package.json), apps/desktop/src/`<lang>`.ts. Each app hands them to
+  `startLanguage`: apps/web/src/language.ts, apps/mobile/src/language.ts, apps/desktop/src/main.ts.
+  The tests (packages/client/test/translations.test.mjs) take the languages from `LANGUAGES`.
+- **The superpowers**: `translations.<lang>` in every superpower.json under apps/server/superpowers.
+- **The iPhone's build**: apps/mobile/locales/`<lang>`.json, its line under `locales` in
+  apps/mobile/app.json and its id in `CFBundleLocalizations` there; the car's call screen, `said(…)`
+  in apps/mobile/modules/car/apple/CarCallScreen.swift. These come with a new TestFlight build.
+- **The server**: its English name in `LANGUAGES` in apps/server/src/settings.ts (the server ships
+  without the shared package); its AGENTS.md starter and OpenKumi's own purposes in `STARTERS` and
+  `OWN_PURPOSES` in apps/server/src/workspace.ts; how a run says it has nothing to report
+  (`NOTHING_SAID`, apps/server/src/automations.ts) and a call's look back that there is nothing to do
+  (`NOTHING_FOUND`, apps/server/src/calls.ts); its goodbyes, ways to ask to hang up and courtesies in
+  apps/server/src/spoken.ts, with cases in apps/server/test/spoken.test.mjs.
+- **The website**: apps/marketing/src/i18n/`<lang>`/ (with its index.ts), `WORDS` and a tile colour in
+  `TILE` in apps/marketing/src/i18n/index.ts, its id in `LANGUAGES` in scripts/translations.mjs and
+  scripts/check-site.mjs, and a line for it in src/pages/llms.txt.ts.
+- **These notes**: its style and the words it keeps to, below, and the docs that list the languages
+  (apps/docs: settings, calls).
 
 ## The Spanish
 
@@ -157,3 +187,69 @@ The words it keeps to:
 | Restore defaults | Restablecer valores predeterminados |
 
 A date or a time is never spelled out by hand: `locale()` writes it the Spanish way.
+
+## The German
+
+German said to "du" (written small, as modern apps do: du, dich, dein), never "Sie". Plain and
+short, as the English is: everyday words, no officialese, no long chains of nouns where a verb
+does. Established computer words stay as people say them (App, Bot, Chat, Browser, Prompt, Update,
+Login, Thread, Skill); otherwise the German word. Nouns are capitalised, as German has them; apart
+from that, titles are written as sentences ("Neue Nachricht"). Buttons and menu items are an
+infinitive ("Speichern", "Bot löschen"), not an order ("Speichere"). Quotes are „ “, and "…" stays
+one character. Where German runs much longer than the English, on a button or a short label, take
+the shorter of two good words.
+
+The words it keeps to:
+
+| English | German |
+| --- | --- |
+| bot | Bot (Bots), der Bot |
+| superpower | Superkraft (Superkräfte) |
+| automation | Automatisierung |
+| a run (of an automation) | Durchlauf |
+| watch (an automation that watches) | beobachten |
+| schedule | planen |
+| conversation · chat · message | Unterhaltung · Chat · Nachricht |
+| subagent | Subagent |
+| workspace · files · memory · notes | Arbeitsbereich · Dateien · Gedächtnis · Notizen |
+| instructions | Anweisungen |
+| master prompt | Hauptprompt |
+| Settings | Einstellungen |
+| Appearance · Theme | Darstellung · Design |
+| System · Light · Dark | System · Hell · Dunkel |
+| computer · this computer | Computer · dieser Computer |
+| phone | Telefon (or "iPhone" where the English says it) |
+| device · pair | Gerät · koppeln |
+| environment | Umgebung |
+| provider · model · engine | Anbieter · Modell · Engine |
+| sign in · sign out · signed in | anmelden · abmelden · angemeldet |
+| activate · active | aktivieren · aktiv |
+| approve · approval | freigeben · Freigabe |
+| Needs you · Read this · New (marks on a bot) | Braucht dich · Lies das · Neu |
+| hidden (bots) | ausgeblendet |
+| channel · person · people · owner | Kanal · Person · Personen · Besitzer |
+| secret · vault · login (a saved one) | Geheimnis · Tresor · Login |
+| update (of the app) | Update |
+| proactive updates | proaktive Meldungen |
+| usage · plan limits | Nutzung · Limits des Plans |
+| Stats · Team View | Statistik · Team |
+| voice · call | Stimme · Anruf (to call: anrufen) |
+| dictation | Diktieren |
+| browser · take control · hand back | Browser · Steuerung übernehmen · Steuerung zurückgeben |
+| report | Bericht |
+| follow (a thread) | folgen |
+| queue · Send now | Warteschlange · Jetzt senden |
+| reaction | Reaktion |
+| hand-over | Übergabe |
+| alpha | Alpha |
+| Add · Remove · Delete | Hinzufügen · Entfernen · Löschen |
+| Save · Cancel · Done · Close | Speichern · Abbrechen · Fertig · Schließen |
+| Edit · Copy · Copied | Bearbeiten · Kopieren · Kopiert |
+| Try again · Retry | Erneut versuchen |
+| Back · Next · Continue | Zurück · Weiter · Weiter |
+| Open · Show · Hide | Öffnen · Anzeigen · Ausblenden |
+| Stop · Pause · Resume | Stoppen · Pausieren · Fortsetzen |
+| Search | Suchen |
+| Restore defaults | Standardwerte wiederherstellen |
+
+A date or a time is never spelled out by hand: `locale()` writes it the German way.

@@ -16,6 +16,14 @@
         "Leer los logs, los asesores de seguridad y rendimiento, y las edge functions de tus proyectos",
         "Cambiar datos, aplicar una migración o desplegar una función, solo si lo apruebas"
       ]
+    },
+    "de": {
+      "tagline": "Deine Supabase-Projekte ansehen: Tabellen, Daten, Logs, Advisors und Edge Functions.",
+      "can": [
+        "Fragen zu deinen Tabellen, Daten und Migrationen beantworten, mit SQL, das nur liest",
+        "Logs, Advisors für Sicherheit und Performance und Edge Functions deiner Projekte lesen",
+        "Daten ändern, eine Migration anwenden oder eine Function deployen, erst nach deiner Freigabe"
+      ]
     }
   },
   "mcp": {

@@ -526,14 +526,26 @@ _Aquí van las instrucciones de siempre. Las amplío a medida que aprendo cómo 
 _Aquí van los datos y las preferencias que duran._
 `,
   },
+  de: {
+    purpose: 'Ein Assistent für alles: direkt, knapp und sorgfältig mit Fakten.',
+    headings: `## Wie ich arbeite
+
+_Hier stehen meine festen Anweisungen. Ich ergänze sie, sobald ich lerne, wie mein Nutzer die Dinge haben will._
+
+## Über meinen Nutzer
+
+_Hier stehen Fakten und Vorlieben, die bleiben._
+`,
+  },
 }
 
 /** What OpenKumi itself says a bot is for, in each language: a bot's when it was given nothing, and Kumi's, as index.ts gives it on a first start. */
 const OWN_PURPOSES: Record<Language, string>[] = [
-  { en: STARTERS.en.purpose, es: STARTERS.es.purpose },
+  { en: STARTERS.en.purpose, es: STARTERS.es.purpose, de: STARTERS.de.purpose },
   {
     en: 'A capable general-purpose assistant. Concise, and researches before answering when facts matter.',
     es: 'Un asistente capaz para todo. Conciso, y que investiga antes de responder cuando importan los datos.',
+    de: 'Ein fähiger Assistent für alles. Knapp, und recherchiert vor dem Antworten, wenn es auf Fakten ankommt.',
   },
 ]
 

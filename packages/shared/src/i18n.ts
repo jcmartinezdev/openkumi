@@ -1,8 +1,8 @@
 // The apps' words in the language of whoever uses them. The text is written in English, in the
-// code, and is looked up as it is: `t('Settings')` is "Settings" in English and "Ajustes" in
-// Spanish. Each app hands over its translations once, as it starts and before anything it shows is
-// worked out (`startLanguage`); a change of language starts the app again, so text worked out once,
-// when a file is first loaded, is always in the language in use.
+// code, and is looked up as it is: `t('Settings')` is "Settings" in English, "Ajustes" in Spanish
+// and "Einstellungen" in German. Each app hands over its translations once, as it starts and before
+// anything it shows is worked out (`startLanguage`); a change of language starts the app again, so
+// text worked out once, when a file is first loaded, is always in the language in use.
 //
 // A text can name values to put in it, and say how a word changes with a number, in the shape
 // translators know as ICU messages:
@@ -15,14 +15,15 @@
 // that are drawn differently (a word in bold, a link) are named like tags: `<b>Settings</b>`; the
 // apps draw them with `richText` (@openkumi/client/i18n). The same English for two things that are
 // different in another language takes a few words on which it is (`tx`). How to add text, and the
-// words the Spanish keeps to, are in docs/translating.md.
+// words each language keeps to, are in docs/translating.md.
 
-export type Language = 'en' | 'es'
+export type Language = 'en' | 'es' | 'de'
 
 /** The languages the apps are in, each named in its own words, and in English (for what the bots are told). */
 export const LANGUAGES: readonly { id: Language; name: string; english: string }[] = [
   { id: 'en', name: 'English', english: 'English' },
   { id: 'es', name: 'Español', english: 'Spanish' },
+  { id: 'de', name: 'Deutsch', english: 'German' },
 ]
 
 export const isLanguage = (id: unknown): id is Language => LANGUAGES.some((l) => l.id === id)
@@ -40,20 +41,23 @@ export function pickLanguage(tags: readonly (string | null | undefined)[]): Lang
 }
 
 let current: Language = 'en'
-/** The tag dates and numbers are written with in a language other than English, e.g. "es-MX". */
+/** The tag dates and numbers are written with in a language other than English, e.g. "es-MX" or "de-DE". */
 let region = ''
 let words: Translations = {}
 
+/** The country a language's dates and numbers are written for when the computer or phone names none. */
+const REGIONS: Partial<Record<Language, string>> = { es: 'es-ES', de: 'de-DE' }
+
 /**
  * Sets the language, with what the app's text is in it. `tags` are the languages the computer or
- * phone is set to, most wanted first: Spanish takes the country of the first Spanish one ("es-MX"),
- * for its dates and numbers.
+ * phone is set to, most wanted first: a language takes the country of the first tag in it ("es-MX",
+ * "de-AT"), for its dates and numbers.
  */
 export function startLanguage(language: Language, translations: Partial<Record<Language, Translations>>[], tags: readonly string[] = []) {
   current = language
   words = language === 'en' ? {} : Object.assign({}, ...translations.map((t) => t[language] ?? {}))
   const own = tags.find((tag) => tag.toLowerCase().split(/[-_]/)[0] === language)?.replace(/_/g, '-')
-  region = own && own.includes('-') ? own : language === 'es' ? 'es-ES' : language
+  region = own && own.includes('-') ? own : (REGIONS[language] ?? language)
   cache.clear()
 }
 
@@ -238,7 +242,7 @@ export function parse(text: string): Node[] {
 /**
  * Which form of a word a number takes in the language in use: "one" or "other", and in Spanish
  * "many" for millions. The iPhone's JavaScript has no Intl.PluralRules, so where it is missing
- * the rule of English and Spanish is used: one for exactly 1, else other.
+ * the rule of English, Spanish and German is used: one for exactly 1, else other.
  */
 const plurals = new Map<string, (n: number) => string>()
 const pluralOf = (n: number) => {

@@ -16,6 +16,14 @@
         "Leer la transcripción completa de una reunión",
         "Solo lectura: no puede cambiar ni eliminar nada en Otter"
       ]
+    },
+    "de": {
+      "tagline": "Deine Otter-Aufnahmen durchsuchen und lesen, was gesagt wurde.",
+      "can": [
+        "Deine Meetings und Gespräche nach Thema, Person oder Datum durchsuchen",
+        "Das vollständige Transkript eines Meetings lesen",
+        "Nur lesen: Der Bot kann in Otter nichts ändern oder löschen"
+      ]
     }
   },
   "mcp": {

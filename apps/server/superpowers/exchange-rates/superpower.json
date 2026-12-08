@@ -16,6 +16,14 @@
         "Mostrar cómo se movió un tipo de cambio en semanas o años, en un gráfico",
         "Avisarte cuando un tipo de cambio supere o baje del nivel que elijas"
       ]
+    },
+    "de": {
+      "tagline": "Heutige und frühere Wechselkurse für 300 Währungen, Umrechnungen und Kursalarme.",
+      "can": [
+        "Jeden Betrag umrechnen, zum heutigen Kurs oder zu einem früheren Datum",
+        "Als Diagramm zeigen, wie sich ein Kurs über Wochen oder Jahre bewegt hat",
+        "Dir Bescheid geben, wenn ein Kurs eine von dir gewählte Marke über- oder unterschreitet"
+      ]
     }
   },
   "site": "https://frankfurter.dev/"

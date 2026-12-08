@@ -16,6 +16,14 @@
         "Convertir un artículo, un lanzamiento o una charla en una semana de publicaciones",
         "Llevar un calendario de publicaciones, y pasarlas a Typefully cuando esté activo"
       ]
+    },
+    "de": {
+      "tagline": "Posts und Threads für X, LinkedIn, Bluesky, Threads, Instagram und Mastodon.",
+      "can": [
+        "Posts und Threads schreiben, die zu den Grenzen und Gewohnheiten jeder Plattform passen",
+        "Aus einem Artikel, einem Launch oder einem Vortrag eine Woche voller Posts machen",
+        "Einen Kalender für Posts führen und sie in Typefully stellen, wenn Typefully aktiv ist"
+      ]
     }
   }
 }

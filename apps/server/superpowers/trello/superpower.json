@@ -16,6 +16,14 @@
         "Añadir tarjetas, checklists, comentarios y enlaces web, y añadir cosas a tu Bandeja de entrada",
         "Mover, cambiar o archivar tarjetas y listas, solo si lo apruebas"
       ]
+    },
+    "de": {
+      "tagline": "Karten auf deinen Trello-Boards finden, hinzufügen und verschieben.",
+      "can": [
+        "Deine Boards durchsuchen und Karten, Checklisten, Kommentare und deinen Planer lesen",
+        "Karten, Checklisten, Kommentare und Weblinks hinzufügen und Dinge in deinen Eingang legen",
+        "Karten und Listen verschieben, ändern oder archivieren, erst nach deiner Freigabe"
+      ]
     }
   },
   "mcp": {

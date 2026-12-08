@@ -16,6 +16,14 @@
         "Comparar gastos, encontrar pagos recurrentes y prever tu flujo de caja y tu patrimonio",
         "Solo lectura: no puede cambiar ni eliminar nada en PocketSmith"
       ]
+    },
+    "de": {
+      "tagline": "Nach deinem Geld fragen: Ausgaben, Budgets, Nettovermögen und was ansteht.",
+      "can": [
+        "Deine Konten, Buchungen, Kategorien und Budgets lesen",
+        "Ausgaben vergleichen, wiederkehrende Kosten finden und deinen Cashflow und dein Nettovermögen vorhersagen",
+        "Nur lesen: Der Bot kann in PocketSmith nichts ändern oder löschen"
+      ]
     }
   },
   "mcp": {

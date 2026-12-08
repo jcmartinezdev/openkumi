@@ -16,6 +16,14 @@
         "Leer el resumen, las tareas y la transcripción de una reunión",
         "Solo lectura: el bot no cambia nada en Fathom"
       ]
+    },
+    "de": {
+      "tagline": "Nach deinen aufgezeichneten Meetings fragen: was gesagt, beschlossen und versprochen wurde.",
+      "can": [
+        "Deine Meetings nach Datum, Person oder Thema finden",
+        "Zusammenfassung, Aufgaben und Transkript eines Meetings lesen",
+        "Nur lesen: Der Bot ändert nichts in Fathom"
+      ]
     }
   },
   "mcp": {

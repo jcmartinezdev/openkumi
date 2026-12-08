@@ -16,6 +16,14 @@
         "Ver tu cola, lo que ya publicaste y tus cuentas conectadas",
         "Programar publicaciones o publicarlas, hasta donde lo permitas"
       ]
+    },
+    "de": {
+      "tagline": "Posts und Threads für X, LinkedIn, Threads, Bluesky und Mastodon entwerfen.",
+      "can": [
+        "Entwürfe und Threads schreiben und sie bearbeiten oder taggen",
+        "Deine Warteschlange, deine veröffentlichten Posts und deine verbundenen Konten sehen",
+        "Posts planen oder veröffentlichen, so weit du es erlaubst"
+      ]
     }
   },
   "mcp": {

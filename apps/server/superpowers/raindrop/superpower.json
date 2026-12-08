@@ -16,6 +16,14 @@
         "Guardar marcadores y subrayados nuevos, y sugerir dónde van los marcadores sueltos",
         "Mover, volver a etiquetar o eliminar marcadores, o cambiar colecciones y etiquetas, solo si lo apruebas"
       ]
+    },
+    "de": {
+      "tagline": "Deine Lesezeichen und Markierungen in Raindrop.io finden, speichern und aufräumen.",
+      "can": [
+        "Deine Lesezeichen, Sammlungen, Tags und Markierungen durchsuchen und lesen, was auf einer gespeicherten Seite steht",
+        "Neue Lesezeichen und Markierungen speichern und vorschlagen, wohin lose Lesezeichen gehören",
+        "Lesezeichen verschieben, neu taggen oder löschen oder Sammlungen und Tags ändern, erst nach deiner Freigabe"
+      ]
     }
   },
   "mcp": {

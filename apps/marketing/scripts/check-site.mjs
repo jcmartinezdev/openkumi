@@ -11,6 +11,8 @@ import { translationProblems } from './translations.mjs'
 const here = path.resolve(import.meta.dirname, '..')
 const dist = path.join(here, 'dist')
 const SITE = 'https://openkumi.ai'
+/** The languages the site is in (src/i18n): English at the root, each other under its own address (/es, /de). */
+const LANGUAGES = ['en', 'es', 'de']
 const wrong = []
 const read = (file) => fs.readFileSync(path.join(dist, file), 'utf8')
 const exists = (file) => fs.existsSync(path.join(dist, file))
@@ -40,7 +42,7 @@ for (const section of ['changelog', 'guides', 'compare']) {
 }
 
 // The pages that are not articles and have a Markdown version all the same.
-for (const at of ['/open-source', '/es/open-source']) {
+for (const at of LANGUAGES.map((lang) => (lang === 'en' ? '/open-source' : `/${lang}/open-source`))) {
   if (!exists(`${at}.md`) || !read(`${at}.md`).startsWith('# ')) wrong.push(`${at} has no Markdown version that starts with its title`)
   if (!listed.has(SITE + at)) wrong.push(`${at} is not in the sitemap`)
   if (!llms.includes(`${SITE}${at}.md`)) wrong.push(`${at} is not in llms.txt`)
@@ -84,7 +86,6 @@ for (const file of pages) {
 }
 
 // The pages in every language (src/i18n): each is there in all of them, and says where the others are.
-const LANGUAGES = ['en', 'es']
 const inEvery = ['index.html', 'integrations/index.html', 'your-data/index.html', 'open-source/index.html', ...pages.filter((file) => /^integrations\/[^/]+\/index\.html$/.test(file))]
 for (const file of inEvery) {
   const at = `/${file}`.replace(/\/?index\.html$/, '')

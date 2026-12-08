@@ -16,6 +16,14 @@
         "Crear tableros nuevos, y añadir diagramas, notas, imágenes y comentarios",
         "Cambiar o quitar lo que ya hay en un tablero, o compartir uno, solo si lo apruebas"
       ]
+    },
+    "de": {
+      "tagline": "Deine Boards lesen und Diagramme, Notizen und Frames darauf zeichnen.",
+      "can": [
+        "Deine Boards finden und lesen, was darauf ist",
+        "Neue Boards erstellen und Diagramme, Notizen, Bilder und Kommentare hinzufügen",
+        "Ändern oder entfernen, was schon auf einem Board ist, oder ein Board teilen, erst nach deiner Freigabe"
+      ]
     }
   },
   "mcp": {

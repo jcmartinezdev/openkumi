@@ -16,6 +16,14 @@
         "Escribir borradores con tu estilo, poner recordatorios, y marcar correo como hecho, leído o destacado",
         "Enviar correo, compartir un hilo o invitar a personas a una reunión, solo si lo apruebas"
       ]
+    },
+    "de": {
+      "tagline": "Deine E-Mails und deinen Kalender über Superhuman Mail durchsuchen, sortieren und Entwürfe schreiben.",
+      "can": [
+        "Deine E-Mails und deinen Kalender durchsuchen und lesen, über alle Konten in deinem Superhuman Mail",
+        "Entwürfe in deinem Stil schreiben, Erinnerungen setzen und E-Mails als erledigt oder gelesen markieren oder mit Stern versehen",
+        "E-Mails senden, einen Thread teilen oder Leute zu einem Meeting einladen, erst nach deiner Freigabe"
+      ]
     }
   },
   "mcp": {

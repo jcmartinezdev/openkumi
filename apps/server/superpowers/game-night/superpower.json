@@ -18,6 +18,15 @@
         "Llevar un juego para toda una sala en una sola pantalla, o en voz alta en una llamada",
         "Organizar una cena de misterio y asesinato: la historia, un papel secreto para cada invitado, las pistas"
       ]
+    },
+    "de": {
+      "tagline": "Quiz, Promi-Raten, 20 Fragen und mehr, moderiert von deinem Bot.",
+      "can": [
+        "Einen Quizabend zu jedem Thema moderieren, mit echten Fragen, einer Uhr und einem Punktestand",
+        "Promi-Raten, 20 Fragen und andere Ratespiele spielen, egal wer rät",
+        "Ein Spiel für einen ganzen Raum auf einem Bildschirm leiten, oder laut bei einem Anruf",
+        "Ein Krimidinner ausrichten: die Geschichte, eine geheime Rolle für jeden Gast, die Hinweise"
+      ]
     }
   },
   "call": { "instructions": "call.md", "prepared": "files/games/for-the-call.md" }

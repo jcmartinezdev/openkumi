@@ -16,6 +16,14 @@
         "Redactar cada publicación y cada correo, según las reglas de cada canal",
         "Recordarte cada paso en su día, y recopilar cómo fue"
       ]
+    },
+    "de": {
+      "tagline": "Ein Launch-Plan mit Terminen für Product Hunt, Hacker News, Reddit und mehr, jeder Post schon entworfen.",
+      "can": [
+        "Einen Launch mit Terminen planen, von den Wochen davor bis zur Woche danach",
+        "Jeden Post und jede E-Mail entwerfen, nach den Regeln jedes Kanals",
+        "Dich am Tag selbst an jeden Schritt erinnern und sammeln, wie es gelaufen ist"
+      ]
     }
   }
 }
