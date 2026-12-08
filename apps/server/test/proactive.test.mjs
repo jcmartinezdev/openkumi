@@ -270,6 +270,60 @@ test('what a look says is passed on only when it goes back to something the owne
   })
 })
 
+test('a look is shown what the bot handed over in its apps or to another bot, so that it can leave that to them, and what has come due', async () => {
+  await withHome(async (home) => {
+    const shownTo = path.join(home, 'look-shown.txt')
+    const { api, stop } = await start(home, { OPENKUMI_MOCK_LOOK_SHOWN: shownTo })
+    const { say, look } = await main(api)
+    const asked = await say('Remind me to renew the domain on Monday')
+    await say('!tool mcp__todo-app__add-task {"content":"Renew the domain","due":"Monday"}')
+    await say('!tool message_bot {"bot_id":"scheduler","message":"Put the domain renewal in the calendar for Monday"}')
+    await say('!tool mcp__todo-app__find-tasks {"query":"domain"}')
+    await say('!tool list_files {}')
+    await look()
+    const shown = fs.readFileSync(shownTo, 'utf8')
+    // In its place in the conversation, after what set it off, with what the app answered.
+    const told = shown.indexOf('User: !tool mcp__todo-app__add-task')
+    const did = shown.search(/\(\w{3} \d{4}-\d\d-\d\d \d\d:\d\d\) Bot did \(todo-app: add-task\): \{"content":"Renew the domain","due":"Monday"\} → Error: there is no tool named "mcp__todo-app__add-task"\./)
+    const answered = shown.indexOf('Bot: Tool result: Error: there is no tool named "mcp__todo-app__add-task"')
+    assert.ok(told > 0 && did > told && answered > did, shown)
+    assert.match(shown, /Bot did \(message_bot\): \{"bot_id":"scheduler","message":"Put the domain renewal in the calendar for Monday"\}/)
+    // What only looks something up hands nothing over, in an app or of OpenKumi's own.
+    assert.doesNotMatch(shown, /Bot did \((todo-app: find-tasks|list_files)\)/)
+
+    // The next look still has it, with the little it is shown of what came before.
+    await look()
+    const next = fs.readFileSync(shownTo, 'utf8')
+    assert.match(next.split('# The conversation, just before the last look')[1] ?? '', /Bot did \(message_bot\)/)
+
+    // Something kept whose time to look again has come is marked so: a light model does not work that out from the times.
+    const later = new Date(Date.now() + 2 * 86_400_000)
+    const lookAt = `${later.getFullYear()}-${String(later.getMonth() + 1).padStart(2, '0')}-${String(later.getDate()).padStart(2, '0')}T12:00`
+    await say(`!proactive ${JSON.stringify({ things: [{ title: 'The car', note: 'Enyaq or Model Y, left open', because: [asked.id], look_at: lookAt }], say: null })}`)
+    await look()
+    // What a look keeps, the next one is shown.
+    const car = (await look()).things.find((t) => t.title === 'The car')
+    assert.match(fs.readFileSync(shownTo, 'utf8'), /^- id \S+: The car · Enyaq or Model Y, left open · look again \w{3} \d{4}-\d\d-\d\d 12:00 · from message/m)
+    // A model that names it again with an empty note takes nothing back of what was noted.
+    await say(`!proactive ${JSON.stringify({ things: [{ id: car.id, note: '' }], say: null })}`)
+    assert.equal((await look()).things.find((t) => t.id === car.id).note, 'Enyaq or Model Y, left open')
+    await stop()
+    inDatabase(home, (db) => db.prepare(`UPDATE proactive_things SET data = json_set(data, '$.lookAt', ?)`).run(Date.now() - 60_000))
+    const again = await start(home, { OPENKUMI_MOCK_LOOK_SHOWN: shownTo })
+    await again.api('POST', `/api/bots/${(await again.api('GET', '/api/state')).bots[0].id}/proactive/look`)
+    assert.match(fs.readFileSync(shownTo, 'utf8'), /^- id \S+: The car · Enyaq or Model Y, left open · its time to look again has come: now · from message/m)
+
+    // Closed in the same answer that says the last of it: the update is about that one, and nothing new is kept for it.
+    const after = await main(again.api)
+    await after.say(`!proactive ${JSON.stringify({ things: [{ id: car.id, note: 'Told him the lease offers', done: true }], say: { text: 'The Enyaq lease is €399 a month. Want me to book a test drive?', because: [asked.id], thing: car.id } })}`)
+    const last = await after.look()
+    assert.equal(last.lastLook.outcome, 'said')
+    assert.deepEqual(last.things, [])
+    assert.equal((await after.conversation()).items.at(-1).data.proactive.thing, car.id)
+    await again.stop()
+  })
+})
+
 test('a look may search the web when the bot may, and then names the pages; a day takes only so many updates', async () => {
   await withHome(async (home) => {
     const { api, stop } = await start(home)

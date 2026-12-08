@@ -5,9 +5,10 @@
 // Nothing here is an automation. A few times a day (the pace), and whenever something it keeps an
 // eye on comes due, OpenKumi takes a look for the bot: one question to the light model of the bot's
 // provider, with no tools of the bot's (it can change nothing), and its provider's own web search
-// when the bot has that switched on. The model is shown what was said since the last look, the
-// bot's notes, and the list of things being kept an eye on, which it keeps up: that list is how
-// something said weeks ago comes back on the day it matters. Most looks end with nothing to say.
+// when the bot has that switched on. The model is shown what was said since the last look (with
+// what the bot handed over meanwhile, to a to-do list, a calendar or another bot: that needs no word
+// from it), the bot's notes, and the list of things being kept an eye on, which it keeps up: that
+// list is how something said weeks ago comes back on the day it matters. Most looks end with nothing to say.
 // When one has something, the server checks it (it must go back to a message of the conversation,
 // the conversation must not have moved on, and a day takes only so many) and puts it in the
 // conversation as the bot's own message, marked as written unasked. The bot is told of it with
@@ -62,7 +63,7 @@ const MOST_THINGS = 30
 /** How long a look's model is given. */
 const PATIENCE = 4 * MINUTE
 /** How much of the conversation, and of the notes, a look is shown, in characters. */
-const SHOWN = { conversation: 40_000, message: 1500, report: 600, notes: 12_000, note: 3000, agents: 6000 }
+const SHOWN = { conversation: 40_000, message: 1500, report: 600, call: 300, answer: 150, notes: 12_000, note: 3000, agents: 6000 }
 
 /** Where a bot's looks stand, kept between them (db.getProactive). */
 interface Standing {
@@ -221,6 +222,23 @@ function line(item: Item): string | null {
   return null
 }
 
+/** A tool of an app whose name says it only looks something up (find-tasks, search_mail, t3_thread_read): it hands nothing over. */
+const READS = /(^|[-_])(get|list|find|search|read|query|fetch|inspect|look|check|count|describe|view|preview|download|wait|status)([-_]|$)/i
+
+/**
+ * Something the bot did that may have handed a matter over, as a look reads it: a to-do or an event
+ * it added in one of its apps, a message to another bot, an automation set up. With no number, as
+ * nothing is to go back to it; what the app answered is information only. Null for a tool that only reads.
+ */
+function handOverLine({ item, output }: { item: Item; output: string }): string | null {
+  const { data } = item
+  if (data.type !== 'function_call') return null
+  const [, app, tool] = /^mcp__(.+?)__(.+)$/.exec(data.name) ?? [null, '', data.name]
+  if (app && READS.test(tool)) return null
+  const answered = oneLine(output, SHOWN.answer)
+  return `(${when(item.createdAt)}) Bot did (${app ? `${app}: ${tool}` : tool}): ${oneLine(data.arguments, SHOWN.call)}${answered ? ` → ${answered}` : ''}`
+}
+
 /** The bot's notes: its own instructions and what it keeps in memory/, the newest notes first, as much as fits. */
 function notes(botId: string): string {
   const parts: string[] = []
@@ -283,10 +301,17 @@ function gather(bot: Bot, thread: Thread | undefined, state: Standing, things: d
   const since = thread && state.threadId === thread.id ? state.upTo : 0
   const last = thread ? db.lastItem(thread.id) : 0
   // What was said since the last look, newest kept when there is too much, and a little of what came before to read it by.
-  const fresh = thread ? db.messagesOf(thread.id, { after: since, limit: 400 }) : []
-  const before = thread && since ? db.messagesOf(thread.id, { before: since + 1, limit: 8 }) : []
-  const said = (items: Item[]) => {
-    const lines = items.map(line).filter((l): l is string => !!l)
+  // With them, what the bot did in its apps meanwhile: what it handed over (a to-do, an event, another bot) is taken care of there.
+  const withDone = (messages: Item[], range: { after: number; before?: number }) => {
+    const done = thread ? db.handOversOf(thread.id, { ...range, limit: 200 }) : []
+    return [...messages.map((item) => ({ id: item.id, text: line(item) })), ...done.map((d) => ({ id: d.item.id, text: handOverLine(d) }))].sort((a, b) => a.id - b.id).map((l) => l.text)
+  }
+  const freshMessages = thread ? db.messagesOf(thread.id, { after: since, limit: 400 }) : []
+  const fresh = withDone(freshMessages, { after: freshMessages.length === 400 ? freshMessages[0].id - 1 : since })
+  const beforeMessages = thread && since ? db.messagesOf(thread.id, { before: since + 1, limit: 8 }) : []
+  const before = beforeMessages.length ? withDone(beforeMessages, { after: beforeMessages[0].id - 1, before: since + 1 }) : []
+  const said = (shown: (string | null)[]) => {
+    const lines = shown.filter((l): l is string => !!l)
     let room = SHOWN.conversation
     const kept: string[] = []
     for (const l of lines.reverse()) {
@@ -299,7 +324,9 @@ function gather(bot: Bot, thread: Thread | undefined, state: Standing, things: d
   const freshLines = said(fresh)
   const kept = things.map((row) => {
     const t = keptOf(row)
-    const parts = [t.note, t.due && `due ${t.due}`, t.lookAt && `look again ${when(t.lookAt)}`, t.raisedAt && `you wrote to the user about it ${when(t.raisedAt)}`, t.because.length ? `from message ${t.because.join(', ')}` : 'from your notes']
+    // What this look was taken for says so: a light model does not work that out from the times.
+    const look = t.lookAt === null ? '' : t.lookAt <= now ? 'its time to look again has come: now' : `look again ${when(t.lookAt)}`
+    const parts = [t.note, t.due && `due ${t.due}`, look, t.raisedAt && `you wrote to the user about it ${when(t.raisedAt)}`, t.because.length ? `from message ${t.because.join(', ')}` : 'from your notes']
     return `- id ${row.id}: ${t.title}${parts.filter(Boolean).map((p) => ` · ${p}`).join('')}`
   })
   const conversations = db.conversationsOf(bot.id).map((t) => t.id)
@@ -373,6 +400,8 @@ function keep(bot: Bot, said: unknown, shown: Shown, dueNow: Set<string>, now: n
   const called = (rows: Iterable<db.ThingRow>, title: string) => [...rows].find((row) => keptOf(row).title.toLowerCase() === title.toLowerCase())
   const byTitle = (title: string) => called(open.values(), title)
   const touched = new Set<string>()
+  // What this look closes may be what its update is about: the model closes it in the same answer that says the last of it.
+  const closed = new Map<string, db.ThingRow>()
   for (const entry of (Array.isArray(said) ? said : []).slice(0, 12)) {
     if (!entry || typeof entry !== 'object') continue
     const title = oneLine(entry.title, 80)
@@ -386,7 +415,8 @@ function keep(bot: Bot, said: unknown, shown: Shown, dueNow: Set<string>, now: n
       const next: Kept = {
         ...before,
         title: title || before.title,
-        note: typeof entry.note === 'string' ? oneLine(entry.note, 200) : before.note,
+        // An empty note is the model saying nothing more of it, not taking back what it had noted.
+        note: oneLine(entry.note, 200) || before.note,
         due: localTime(due) === null ? '' : due,
         lookAt: entry.look_at === undefined ? before.lookAt : lookAtFrom(entry.look_at, now),
         because: because.length ? [...new Set([...before.because, ...because])].slice(0, 6) : before.because,
@@ -394,7 +424,7 @@ function keep(bot: Bot, said: unknown, shown: Shown, dueNow: Set<string>, now: n
       touched.add(row.id)
       const saved = db.saveThing({ ...row, status: entry.done === true ? 'done' : 'open', data: next, updatedAt: now })
       if (saved.status === 'open') open.set(row.id, saved)
-      else open.delete(row.id)
+      else (open.delete(row.id), closed.set(row.id, saved))
       continue
     }
     // A new one: it needs a name, and something of the owner's to go back to that is not only what a stopped one came from.
@@ -424,12 +454,12 @@ function keep(bot: Bot, said: unknown, shown: Shown, dueNow: Set<string>, now: n
   const find = (name: unknown) => {
     if (typeof name !== 'string' || !name.trim()) return undefined
     const title = oneLine(name, 80)
-    return open.get(name.trim()) ?? byTitle(title) ?? removed.find((row) => row.id === name.trim()) ?? called(removed, title)
+    return open.get(name.trim()) ?? byTitle(title) ?? closed.get(name.trim()) ?? called(closed.values(), title) ?? removed.find((row) => row.id === name.trim()) ?? called(removed, title)
   }
   // The one written about last comes first: that is the one a reworded update would be about.
   const about = (ids: number[]) => {
     const shares = (row: db.ThingRow) => keptOf(row).because.some((id) => ids.includes(id))
-    return [...open.values()].filter(shares).sort((a, b) => (keptOf(b).raisedAt ?? 0) - (keptOf(a).raisedAt ?? 0))[0] ?? removed.find(shares)
+    return [...open.values()].filter(shares).sort((a, b) => (keptOf(b).raisedAt ?? 0) - (keptOf(a).raisedAt ?? 0))[0] ?? [...closed.values()].find(shares) ?? removed.find(shares)
   }
   return { find, about, stopped }
 }

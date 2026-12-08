@@ -25,6 +25,20 @@ of whoever runs the tests. The person's data folder inside it is `dataOf(home)` 
 need it. To test a packaged app instead of the source:
 `OPENKUMI_DESKTOP_APP="release/mac-arm64/OpenKumi.app/Contents/MacOS/OpenKumi" npm test -w @openkumi/desktop`.
 
+The tests cannot say whether a model judges well, only what the server does with its answers. For
+the proactive updates' look (`apps/server/src/proactive-prompts.ts`) there are scenarios that a
+real model is given, run by hand before and after changing that prompt, never in CI:
+
+```sh
+npm run eval:proactive                          # every scenario, 3 runs each, on Claude Code (Haiku)
+npm run eval:proactive -- --only car --runs 5   # some of them, more often
+npm run eval:proactive -- --engine codex
+```
+
+Each run is a server of its own in a folder thrown away after, with the scenario loaded into its
+data and Look now pressed. It needs the engine signed in on this computer and uses a little of its
+plan. The scenarios, and how to write one, are in `apps/server/evals/proactive-scenarios.mjs`.
+
 Bots belong to a person, and each person on a computer has a server of their own
 (`apps/server/src/people.ts`). From the source, `npm run server` runs everyone's, and the people
 are looked after with the same command as on a server installed alone:
