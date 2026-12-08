@@ -20,7 +20,7 @@ import { isCommand, useBotNumbers } from './shortcuts'
 import { Sidebar } from './Sidebar'
 import { TelemetryQuestion } from './Telemetry'
 import { Automations } from './Automations'
-import { Usage } from './Usage'
+import { Stats } from './Stats'
 import { UpdatesDialog } from './Updates'
 import { type Route, loadThread, mainThread, navigate, openSettings, useRoute, useStore } from './store'
 
@@ -47,7 +47,7 @@ export function App() {
   if (!current.settings) lastChat.current = current
   const route = current.settings ? lastChat.current : current
   // A page that shows in the conversation's place: the automations, what the models used, or a channel.
-  const page = !!route.automations || route.usage || !!route.channel
+  const page = !!route.automations || !!route.stats || !!route.channel
   const autoPip = usePrefs().autoOpenBrowser
   const bots = useStore((s) => s.bots)
   const threads = useStore((s) => s.threads)
@@ -78,7 +78,7 @@ export function App() {
   const [autoStart, setAutoStart] = useState<string | null>(null)
   const [modal, setModal] = useState<Modal>(null)
   // Which screen is showing, by its name and never by what it shows, for the app's own telemetry.
-  const showing = current.settings ? `settings/${current.settings[0] ?? 'general'}` : current.automations ? 'automations' : current.usage ? 'usage' : current.channel ? 'channel' : 'chat'
+  const showing = current.settings ? `settings/${current.settings[0] ?? 'general'}` : current.automations ? 'automations' : current.stats ? current.stats : current.channel ? 'channel' : 'chat'
   useEffect(() => {
     if (loaded) screen(showing)
   }, [loaded, showing])
@@ -108,7 +108,7 @@ export function App() {
   const numbers = useBotNumbers(order.map((b) => b.id), loaded && !refused && !unfit, (botId) => (setSearching(false), reveal(botId)))
   // The sidebar is a slide-out drawer on narrow screens.
   const [navOpen, setNavOpen] = useState(false)
-  useEffect(() => setNavOpen(false), [route.botId, route.threadId, route.usage, route.channel?.id])
+  useEffect(() => setNavOpen(false), [route.botId, route.threadId, route.stats, route.channel?.id])
 
   // A bot's address shows its conversation; a longer one shows a subagent's thread or an earlier conversation.
   // An address from before the bot's id changed names it by the one it had, until it is changed (useRoute).
@@ -196,7 +196,7 @@ export function App() {
         bot={page ? undefined : bot}
         thread={page ? undefined : thread}
         automationsOpen={!!route.automations}
-        usageOpen={route.usage}
+        statsOpen={!!route.stats}
         channelId={route.channel?.id}
         openModal={(m) => (setNavOpen(false), setModal(m))}
         openSearch={() => setSearching(true)}
@@ -211,8 +211,8 @@ export function App() {
       >
         {route.automations ? (
           <Automations path={route.automations} openNav={() => setNavOpen(true)} />
-        ) : route.usage ? (
-          <Usage openNav={() => setNavOpen(true)} />
+        ) : route.stats ? (
+          <Stats tab={route.stats} openNav={() => setNavOpen(true)} />
         ) : route.channel ? (
           <ChannelView key={route.channel.id} id={route.channel.id} files={route.channel.files} path={route.channel.path} openNav={() => setNavOpen(true)} covered={!!current.settings} />
         ) : bot ? (

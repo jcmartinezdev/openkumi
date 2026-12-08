@@ -5,7 +5,8 @@ import { es as conversation } from './conversation'
 import { es as settings } from './settings'
 import { es as superpowers } from './superpowers'
 import { es as screens } from './screens'
+import { es as stats } from './stats'
 
-const parts: Translations[] = [conversation, settings, superpowers, screens]
+const parts: Translations[] = [conversation, settings, superpowers, screens, stats]
 
 export const TRANSLATIONS = { es: Object.assign({}, ...parts) as Translations }

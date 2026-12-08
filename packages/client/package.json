@@ -36,6 +36,7 @@
     "./voices": "./src/voices.ts",
     "./telemetry": "./src/telemetry.ts",
     "./usage": "./src/usage.ts",
+    "./team": "./src/team.ts",
     "./bots": "./src/bots.ts",
     "./attention": "./src/attention.ts",
     "./reactions": "./src/reactions.ts",

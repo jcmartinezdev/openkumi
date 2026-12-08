@@ -9,7 +9,7 @@ import type { Channel } from '@openkumi/shared'
 import { ChannelTile } from './Channel'
 import type { Modal } from './App'
 import { Icon } from './Icon'
-import { USAGE_ADDRESS, channelAddress, mainThread, openChannel, openSettings, recentSubagents, rootOf, useStore } from './store'
+import { channelAddress, statsAddress, mainThread, openChannel, openSettings, recentSubagents, rootOf, useStore } from './store'
 import { BotHead } from './Mascot'
 import { getPrefs, setPrefs, usePrefs } from './prefs'
 import { mac, withCommand } from './shortcuts'
@@ -61,7 +61,7 @@ interface Props {
   /** The automations are showing. */
   automationsOpen: boolean
   /** What the models used is showing. */
-  usageOpen: boolean
+  statsOpen: boolean
   /** The channel showing, if one is. */
   channelId?: string
   openModal: (m: Modal) => void
@@ -172,7 +172,7 @@ interface Dragging {
  * The bots their owner hid, ones they use through their other bots, are pinned at the foot under
  * Hidden, folded away unless it is opened (on this device).
  */
-export function Sidebar({ bot, thread, automationsOpen, usageOpen, channelId, openModal, openSearch, numbers, open, close }: Props) {
+export function Sidebar({ bot, thread, automationsOpen, statsOpen, channelId, openModal, openSearch, numbers, open, close }: Props) {
   const { listed: bots, hidden, sort, choosable, hidable, choose, move, hide } = useBotOrder()
   // The main assistant, the first bot as the server sends them, is always listed.
   const mainBotId = useStore((s) => s.bots[0]?.id)
@@ -383,7 +383,7 @@ export function Sidebar({ bot, thread, automationsOpen, usageOpen, channelId, op
           close={closeMenu}
         />
       )}
-      <SidebarFoot place={automationsOpen ? 'automations' : usageOpen ? 'usage' : undefined} openUpdates={() => openModal({ kind: 'updates' })} close={close} />
+      <SidebarFoot place={automationsOpen ? 'automations' : statsOpen ? 'stats' : undefined} openUpdates={() => openModal({ kind: 'updates' })} close={close} />
     </nav>
   )
 }
@@ -495,7 +495,7 @@ function ArchivedChannels({ current, close }: { current?: string; close: () => v
  * The places that are not a bot's, as icons on one line, and the arrow once something has a newer
  * version. At the foot of the sidebar, and of the settings' sections so it stays where it was.
  */
-export function SidebarFoot({ place, openUpdates, close }: { place?: 'automations' | 'usage' | 'settings'; openUpdates: () => void; close?: () => void }) {
+export function SidebarFoot({ place, openUpdates, close }: { place?: 'automations' | 'stats' | 'settings'; openUpdates: () => void; close?: () => void }) {
   const automationCount = useStore((s) => s.automations.filter((a) => a.enabled).length)
   const runsGoing = useStore((s) => s.threads.some((t) => t.kind === 'automation' && t.status === 'running'))
   const connected = useStore((s) => s.providers.some((p) => p.connected))
@@ -512,7 +512,7 @@ export function SidebarFoot({ place, openUpdates, close }: { place?: 'automation
         </span>
         {automationCount > 0 && <span className="time">{automationCount}</span>}
       </a>
-      <a {...at('usage')} href={USAGE_ADDRESS} aria-label={t('Usage')} title={t('Usage')} onClick={close}>
+      <a {...at('stats')} href={statsAddress()} aria-label={t('Stats')} title={t('Stats')} onClick={close}>
         <Icon name="chart" />
       </a>
       {/* In the settings already, it stays on the page that is open, unless a model is still to be connected. */}

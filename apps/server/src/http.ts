@@ -37,6 +37,7 @@ import { PROTOCOL } from './protocol.ts'
 import * as telemetry from './telemetry.ts'
 import { VERSION, updateInfo, updateNow } from './update.ts'
 import * as usage from './usage.ts'
+import * as team from './team.ts'
 import * as ws from './workspace.ts'
 import * as channels from './channels.ts'
 import { startFor as startChannelRuns } from './channel-runs.ts'
@@ -212,6 +213,8 @@ route('POST', '/api/telemetry/events', (_, body) => (telemetry.fromApp(body.app,
 route('GET', '/api/usage', (_, __, { url }) => usage.usage(Math.min(366, Math.max(1, count(url, 'days') ?? 7))))
 // How much of each provider's plan is used. Asking starts their programs, so an answer is kept for a minute unless `fresh`.
 route('GET', '/api/usage/limits', (_, __, { url }) => usage.limits(url.searchParams.has('fresh')))
+// How the owner and the bots worked together over the last days (30, when none is given): who wrote to whom, when, and how much (team.ts).
+route('GET', '/api/team', (_, __, { url }) => team.team(Math.min(366, Math.max(1, count(url, 'days') ?? 30))))
 
 // ---- this server's own updates (update.ts)
 // These two, and /api/hello, are what an app asks of a server it cannot otherwise work with, so

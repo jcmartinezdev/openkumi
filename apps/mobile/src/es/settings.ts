@@ -119,7 +119,7 @@ export const es: Translations = {
   'This phone has a key of its own, kept in its keychain. The computer can shut it out at any time, in Settings › Profile & devices.': 'Este teléfono tiene su propia clave, guardada en su llavero. La computadora puede bloquearlo en cualquier momento, en Ajustes › Perfil y dispositivos.',
   'Unpair this phone': 'Desvincular este teléfono',
 
-  // app/settings/usage.tsx
+  // src/UsageView.tsx (Stats › Usage)
   'Time shown': 'Periodo mostrado',
   'Adding it up…': 'Sumando…',
   'What your bots’ models used on {name}. The cost is what the same tokens would have cost as API calls at list prices: a way to compare, not what your plans charge you.': 'Lo que usaron los modelos de tus bots en {name}. El costo es lo que habrían costado los mismos tokens como llamadas a la API a precios de lista: una forma de comparar, no lo que te cobran tus planes.',
