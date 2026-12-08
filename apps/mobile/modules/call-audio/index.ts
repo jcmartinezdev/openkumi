@@ -14,6 +14,8 @@ interface Native {
   setLoud(loud: boolean): void
   /** The call is over. */
   stop(): void
+  /** The call the person was on is over: as `stop`, after a short sound that says so, where the call was heard. Missing from an app built before it had one. */
+  end?(): void
   addListener(name: 'onRoute', listener: (route: Route) => void): { remove(): void }
 }
 

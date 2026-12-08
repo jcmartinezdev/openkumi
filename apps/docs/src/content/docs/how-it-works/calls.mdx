@@ -53,6 +53,11 @@ use, see [Calls](/calls/).
 3. Codex sets the call up with OpenAI on your ChatGPT sign-in, and hands back OpenAI's half, which
    the server passes to the app. From then on the app and OpenAI talk directly. The whole set-up
    has 25 seconds to finish.
+4. Once the connection is through, the app tells the server, and the server has the voice greet
+   you: it speaks first. The speech model only hears what it is told once your side's sound reaches
+   it, so it is told again a few seconds later if it has not begun, up to three times, and not at
+   all once either of you has spoken. (An app too old to say when the connection is through has
+   the voice told two and a half seconds after the call is answered.)
 
 There is one call at a time; starting another ends the first.
 
@@ -89,6 +94,23 @@ meanwhile is said or sent to the speech model.
 The app tells the server it is still there every ten seconds. The server ends the call after five
 minutes in which nothing was said and the bot is not at work on anything asked, when it has not
 heard from the app for 40 seconds, when the bot is deleted, or when the app hangs up.
+
+The voice can hang up too. Its only tool is handing things over, so that is how it does it: told
+goodbye, it says goodbye and hands over what you said. What it hands over is always your own last
+words, never words of its own, so the server tells a goodbye by them: "Okay, thanks, that's all.
+Bye!" is one, in English, Spanish and the common goodbyes of a few more languages. A goodbye and
+nothing else is not passed to the bot; something asked with one ("Remind me at five. Thanks,
+bye!") is. The voice does not always hand a goodbye over, so the call also ends when you ended
+with a goodbye and the voice said goodbye after you; anything you asked for with it that was never
+handed over is gone over after the call. Either way the server waits for the voice to finish
+speaking, and a second more for the last of it to reach you, before it ends the call (twelve
+seconds at most). A voice that hung up without a goodbye is told to say one first. Nothing the bot
+finishes after that is read out, and a call on which you said nothing but goodbye after the last
+thing handed over is not gone over.
+
+Whoever ends it, the app plays a short sound (two notes going down) where the call was heard. On
+the iPhone it holds the phone's sound open for it, so that in a car the radio comes back after the
+sound and not before.
 
 When the call ends, the conversation gets its record (how long, and what was said). If you said
 something after the last thing the voice handed over, the bot goes over it in a subagent called

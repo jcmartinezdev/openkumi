@@ -149,7 +149,10 @@ car's microphone and loudspeakers. It is in every build since 0.0.9 (Apple allow
   and answers it by its number once it has made the call or found that it cannot; from then on the
   car shows what it is handed again. The ring opens the car's sound the way the call does a moment
   later, through the call's own keeper of it (WebRTC's `RTCAudioSession`, which counts who holds
-  the sound), so it gives the car back when no call comes of the tap and never cuts across a call. The bots' pictures are drawn by the app with Skia
+  the sound), so it gives the car back when no call comes of the tap and never cuts across a call.
+  When a call the person was on ends, whoever ended it, a short sound says so: two notes going
+  down (`HangUpSound.swift` in `apps/mobile/modules/call-audio`, played by `end` there, which holds
+  the phone's sound through the same keeper until it has played, then lets go). The bots' pictures are drawn by the app with Skia
   (`mascotPicture` in `packages/client/src/mascot.ts`) and the emoji is put on their sign in Swift,
   since Skia's SVG draws none.
 - **Trying it.** Xcode 27 shows no CarPlay for a simulated iPhone. A real one can be tried on a
@@ -161,7 +164,9 @@ and End, need iOS 26.4), hear a call through the car, check that music or radio 
 the call ends, that the call goes on while a map is looked at, and that the app opens in the car
 with the phone locked. And of the ringing: that the call's screen comes at the tap, that the ring
 is heard through the car and stops when the bot is on the line, and that the radio comes back when
-a tap comes to no call (End while it rings, or the microphone not allowed yet).
+a tap comes to no call (End while it rings, or the microphone not allowed yet). And of the end of a
+call: that the sound is heard through the car whether you or the bot hung up, and that the radio
+comes back after it, once.
 
 ## Versions
 

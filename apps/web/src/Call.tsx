@@ -31,12 +31,39 @@ if (inDesktopApp && typeof RTCPeerConnection !== 'undefined') {
       const voice = new Audio()
       voice.srcObject = sound as MediaStream
       void voice.play().catch(() => {})
-      return () => {
+      return (over) => {
         voice.pause()
         voice.srcObject = null
+        if (over) sayOver()
       }
     },
   })
+}
+
+/** The sound that says a call is over: two short notes going down, as the iPhone plays (apps/mobile/modules/call-audio/apple/HangUpSound.swift). */
+function sayOver() {
+  try {
+    const sound = new AudioContext()
+    const note = 0.16
+    const gap = 0.06
+    ;[660, 440].forEach((pitch, n) => {
+      const at = sound.currentTime + 0.02 + n * (note + gap)
+      const tone = sound.createOscillator()
+      const level = sound.createGain()
+      tone.frequency.value = pitch
+      // In and out over a moment, or it clicks, and fading a little as it sounds, as the phone's does.
+      level.gain.setValueAtTime(0, at)
+      level.gain.linearRampToValueAtTime(0.3, at + 0.015)
+      level.gain.linearRampToValueAtTime(0.18, at + note - 0.015)
+      level.gain.linearRampToValueAtTime(0, at + note)
+      tone.connect(level).connect(sound.destination)
+      tone.start(at)
+      tone.stop(at + note)
+    })
+    setTimeout(() => void sound.close().catch(() => {}), 1000)
+  } catch {
+    // No sound to play it with.
+  }
 }
 
 /** In a bot's conversation: calls it, or hangs up when this window is on a call with it. */

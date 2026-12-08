@@ -8,7 +8,7 @@
 // It also stands in for the voice of a call (thread/realtime/*). The "sound" of a test call is in
 // the offer it is started with, a line each: "a=says:<words>" is the caller saying something to
 // the voice, which hands it over; "a=chat:<words>" is small talk the voice answers itself;
-// "a=refuse:<why>" has the call refused. What it is given to say, it says. Its answer to the
+// "a=wait:<ms>" is a silence; "a=refuse:<why>" has the call refused. What it is given to say, it says. Its answer to the
 // offer carries what the call was started with, for a test to read. An offer made by a real
 // window gets an answer the window accepts instead (from a peer it never reaches), and the call's
 // "sound" is then read from OPENKUMI_FAKE_CALL, its lines divided by "|" ("chat:Hello|says:…").
@@ -159,7 +159,8 @@ async function startCall(id, params) {
   for (const line of lines) {
     await sleep(40)
     if (!onCall) return
-    if (line.startsWith('a=chat:')) {
+    if (line.startsWith('a=wait:')) await sleep(Number(line.slice(7)))
+    else if (line.startsWith('a=chat:')) {
       heard('user', line.slice(7))
       heard('assistant', `You said: ${line.slice(7)}`)
       said.push({ role: 'user', text: line.slice(7) }, { role: 'assistant', text: `You said: ${line.slice(7)}` })

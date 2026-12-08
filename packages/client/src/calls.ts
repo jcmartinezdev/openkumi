@@ -37,8 +37,12 @@ export interface Phone {
   microphone(): Promise<Sound>
   /** A new connection. */
   line(): Line
-  /** Plays the other side's voice, and gives the way to stop. A device that plays it by itself has nothing to do. */
-  play(sound: unknown): () => void
+  /**
+   * Plays the other side's voice, and gives the way to stop. A device that plays it by itself has
+   * nothing to do. Stopped with `over` when the call the person was on has ended (rather than given
+   * way to another): the device says so with a short sound, as a phone does when the other side hangs up.
+   */
+  play(sound: unknown): (over?: boolean) => void
 }
 
 /** Thrown by `Phone.microphone` when the app may not use the microphone. */
@@ -131,7 +135,9 @@ export const canCall = () => !!phone
 interface Held {
   sound?: Sound
   line?: Line
-  silence?: () => void
+  silence?: (over?: boolean) => void
+  /** The server was told that the call's sound got through. */
+  through?: boolean
   beat?: ReturnType<typeof setInterval>
   lost?: ReturnType<typeof setTimeout>
   /** The server's events have told of this call: from then on, when they stop telling of it, it is over. */
@@ -139,14 +145,14 @@ interface Held {
 }
 let held: Held | null = null
 
-/** Lets go of the microphone and the connection. */
-function release() {
+/** Lets go of the microphone and the connection. With `over`, the device says the call has ended. */
+function release(over = false) {
   const was = held
   held = null
   if (!was) return
   clearInterval(was.beat)
   clearTimeout(was.lost)
-  was.silence?.()
+  was.silence?.(over)
   was.sound?.getTracks().forEach((track) => track.stop())
   try {
     was.line?.close()
@@ -155,9 +161,13 @@ function release() {
   }
 }
 
-/** The call is over on this side. `error` is why, when the person did not hang up. */
-function over(error = '', denied = false) {
-  release()
+/**
+ * The call is over on this side. `error` is why, when the person did not hang up. A call the person
+ * was talking on ends with a sound that says so, whoever ended it, unless another is about to take
+ * its place (`replaced`).
+ */
+function over(error = '', denied = false, replaced = false) {
+  release(calling.phase === 'live' && !replaced)
   set({ ...OFF, error, denied, last: calling.id || calling.last })
 }
 
@@ -170,7 +180,7 @@ export async function call(botId: string) {
   const move = ++moves
   // A voice being tried out gives way to a call.
   stopHearing()
-  if (calling.phase !== 'off') await end()
+  if (calling.phase !== 'off') await end('', true)
   // Overtaken while the call before was being hung up: by a newer call, which goes ahead in its place, or by the
   // person hanging up. Taking the place regardless would leave the other's microphone open with nothing to close it.
   if (move !== moves) return
@@ -194,6 +204,11 @@ export async function call(botId: string) {
     line.addEventListener('connectionstatechange', () => {
       if (dropped()) return
       clearTimeout(mine.lost)
+      // The bot speaks first, once what it says can be heard here: the server is told when that is. (One too old to hear of it has the bot speak after a moment.)
+      if (line.connectionState === 'connected' && !mine.through && calling.id) {
+        mine.through = true
+        api('POST', `/api/calls/${calling.id}/through`).catch(() => {})
+      }
       if (line.connectionState === 'failed') void fail(t('The connection for the call was lost.'))
       // A network that changes (Wi-Fi to mobile) often finds its way again by itself.
       else if (line.connectionState === 'disconnected') mine.lost = setTimeout(() => void fail(t('The connection for the call was lost.')), 8000)
@@ -224,10 +239,10 @@ export async function call(botId: string) {
 /** Ends the call from this side because something went wrong with it. */
 const fail = (error: string) => end(error)
 
-/** Ends the call this app is on, on this side and on the server. */
-async function end(error = '') {
+/** Ends the call this app is on, on this side and on the server. `replaced`: another call takes its place. */
+async function end(error = '', replaced = false) {
   const id = calling.id
-  over(error)
+  over(error, false, replaced)
   if (id) await api('DELETE', `/api/calls/${id}`).catch(() => {})
 }
 
