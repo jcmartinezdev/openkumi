@@ -24,7 +24,10 @@ test('a goodbye, alone or after what was asked, in English, Spanish, German and 
   assert.deepEqual(goodbye('Du kannst jetzt auflegen.', 'Kumi'), only)
   assert.deepEqual(goodbye('Kannst du bitte auflegen?', 'Kumi'), only)
   assert.deepEqual(goodbye('Kumi, leg bitte auf.', 'Kumi'), only)
-  assert.deepEqual(goodbye('Alles klar, bis morgen!', 'Kumi'), only)
+  assert.deepEqual(goodbye('Alles klar, bis bald!', 'Kumi'), only)
+  assert.deepEqual(goodbye('Tschüss, bis morgen!', 'Kumi'), only)
+  assert.deepEqual(goodbye('Kannst du bitte den Anruf beenden?', 'Kumi'), only)
+  assert.deepEqual(goodbye('Kannst du bitte das Gespräch beenden?', 'Kumi'), only)
   assert.deepEqual(goodbye('Das ist alles, danke.', 'Kumi'), only)
   assert.deepEqual(goodbye('Ich muss los. Auf Wiederhören!', 'Kumi'), only)
   // "That's all" ends a call when it is all that is said, and a bot with a name of two words is one name.
@@ -63,6 +66,8 @@ test('a goodbye, alone or after what was asked, in English, Spanish, German and 
   assert.deepEqual(goodbye('Tell Ana to hang up and call me back', 'Kumi'), none)
   assert.deepEqual(goodbye('Schreib die Wörter Hallo und Tschüss auf', 'Kumi'), none)
   assert.deepEqual(goodbye('Bis morgen um neun bitte an den Termin erinnern', 'Kumi'), none)
+  // The answer to „Bis wann?“, as often as a goodbye.
+  assert.deepEqual(goodbye('Bis morgen.', 'Kumi'), none)
   assert.deepEqual(goodbye('Danke!', 'Kumi'), none)
   assert.deepEqual(goodbye('', 'Kumi'), none)
 })

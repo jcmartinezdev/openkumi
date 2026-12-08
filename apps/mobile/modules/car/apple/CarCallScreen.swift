@@ -38,7 +38,7 @@ func callScreen(name: String, state now: String, image: UIImage?, act: @escaping
   let white = buttonPicture("mic.slash.fill", color: CallColors.onWhite, on: .white)
   let end = { button(red, "phone.down.fill", said("End", es: "Colgar", de: "Auflegen"), "hangUp") }
   let mute = { button(nil, "mic.slash.fill", said("Mute", es: "Silenciar", de: "Stumm"), "mute") }
-  let unmute = { button(white, "mic.fill", said("Unmute", es: "Activar micrófono", de: "Ton an"), "unmute") }
+  let unmute = { button(white, "mic.fill", said("Unmute", es: "Activar micrófono", de: "Mikrofon an"), "unmute") }
   let states = [
     state("calling", [said("Calling \(name)…", es: "Llamando a \(name)…", de: "\(name) wird angerufen…"), said("Calling…", es: "Llamando…", de: "Anruf…")], buttons: [end()]),
     state("listening", [said("\(name) is listening", es: "\(name) te escucha", de: "\(name) hört zu"), said("Listening", es: "Escuchando", de: "Hört zu")], buttons: [mute(), end()]),

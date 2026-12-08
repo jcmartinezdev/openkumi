@@ -11,14 +11,18 @@ export const same = (a: string, b: string) => letters(a) === letters(b)
 const HANG_UPS = [
   'hang up', 'hang up the call', 'hang up the phone', 'you can hang up', 'can you hang up', 'end the call', 'end this call', 'end call', 'you can end the call',
   'cuelga', 'cuelga la llamada', 'colgar', 'puedes colgar', 'ya puedes colgar', 'termina la llamada',
-  'leg auf', 'leg jetzt auf', 'leg bitte auf', 'auflegen', 'beende den anruf', 'beende bitte den anruf', 'beende das gespräch', 'anruf beenden', 'gespräch beenden',
+  'leg auf', 'leg jetzt auf', 'leg bitte auf', 'auflegen', 'beende den anruf', 'beende bitte den anruf', 'beende das gespräch', 'anruf beenden', 'gespräch beenden', 'den anruf beenden', 'das gespräch beenden',
 ]
-/** Goodbyes, and asking for the call to end, in the languages OpenKumi is in and a few more. */
+/**
+ * Goodbyes, and asking for the call to end, in the languages OpenKumi is in and a few more. Not
+ * "bis morgen": alone, it is as often the answer to "bis wann?" as a goodbye; with one, it is a
+ * courtesy (below).
+ */
 const GOODBYES = [
   'bye', 'bye bye', 'goodbye', 'good bye', 'bye now', 'bye for now', 'see you', 'see you later', 'see ya', 'talk to you later', 'talk later', 'talk soon',
   'talk to you soon', 'see you soon', 'see you tomorrow', 'catch you later', 'take care', 'have a good one', 'have a good day', 'have a nice day', 'good night', 'goodnight',
   'adiós', 'adios', 'chao', 'chau', 'hasta luego', 'hasta pronto', 'hasta mañana', 'nos vemos', 'nos hablamos', 'buenas noches', 'cuídate',
-  'tschüss', 'tschüs', 'tschau', 'auf wiedersehen', 'auf wiederhören', 'bis später', 'bis dann', 'bis bald', 'bis morgen', 'bis gleich', 'gute nacht', 'mach s gut', 'machs gut',
+  'tschüss', 'tschüs', 'tschau', 'auf wiedersehen', 'auf wiederhören', 'bis später', 'bis dann', 'bis bald', 'bis gleich', 'gute nacht', 'mach s gut', 'machs gut',
   'schönen tag noch', 'schönen abend noch', 'einen schönen tag', 'einen schönen abend',
   'au revoir', 'bonne nuit', 'ciao', 'arrivederci', 'tchau', 'até logo', 'até mais',
   ...HANG_UPS,
@@ -36,7 +40,7 @@ const COURTESIES = [
   'can you', 'could you', 'would you', 'will you', 'you can', 'por favor', 'puedes', 'podrías', 'podrias',
   'vale', 'bueno', 'perfecto', 'genial', 'gracias', 'muchas gracias', 'listo', 'bien', 'muy bien', 'sí', 'si', 'entonces', 'pues', 'y', 'ya', 'ahora',
   'danke', 'danke schön', 'dankeschön', 'danke sehr', 'vielen dank', 'gut', 'sehr gut', 'alles klar', 'super', 'prima', 'perfekt', 'toll', 'genau', 'ja', 'nein', 'bitte',
-  'und', 'dann', 'also', 'jetzt', 'na gut', 'kannst du', 'könntest du', 'du kannst',
+  'und', 'dann', 'also', 'jetzt', 'na gut', 'kannst du', 'könntest du', 'du kannst', 'bis morgen',
   'merci', 'grazie', 'obrigado', 'obrigada',
 ]
 type Kind = 'bye' | 'done' | ''
