@@ -93,7 +93,7 @@ Open **Settings → Appearance** and pick **Español** under **Language**. The w
 :::know
 - English and Spanish so far. The Spanish is neutral, and says "tú".
 - Still in English: skills, most of what a bot is told, some messages OpenKumi writes itself, the superpowers' READMEs and the docs. On the website, the changelog, the guides and the comparisons stay in English.
-- A language picked while the computer that runs your bots can't be reached changes the app, but your bots aren't told later. Pick it again once that computer answers.
+- A language picked while the computer that runs your bots can't be reached changes the app, but your bots aren't told later. Once that computer answers, pick another language and then yours again: picking the one already chosen does nothing.
 - On the iPhone, Spanish comes with the new TestFlight build.
 :::
 
