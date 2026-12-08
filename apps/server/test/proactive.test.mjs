@@ -348,7 +348,8 @@ test('what came due with what a look writes about is not dropped: it comes up th
     const of = (title) => state.things.find((t) => t.title === title)
     assert.equal(of('The car').lookAt, null)
     const next = new Date(of('The boat').lookAt)
-    const tomorrow = new Date()
+    // The day after the look, not after now: the test may run across midnight.
+    const tomorrow = new Date(state.lastLook.at)
     tomorrow.setDate(tomorrow.getDate() + 1)
     assert.deepEqual([next.getDate(), next.getHours(), next.getMinutes()], [tomorrow.getDate(), 9, 0])
     assert.equal(of('The boat').note, 'Sell it or keep it')
