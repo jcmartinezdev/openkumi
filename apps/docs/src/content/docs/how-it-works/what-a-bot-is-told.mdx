@@ -69,4 +69,6 @@ The conversation is not part of what a bot is told; it is sent as the conversati
 engine, the engine keeps it and is sent only what is new; on OpenKumi's own loop, it is trimmed to
 fit (see [One conversation per bot](/how-it-works/conversation/)). Memory notes are not loaded
 whole, only their list. Your own settings for Claude Code, Codex and Grok (instruction files,
-skills, plugins, MCP servers) are left out of a bot's turn.
+skills, plugins, MCP servers) are left out of a bot's turn. Antigravity cannot be started without
+yours: it still reads your own instructions file (`~/.gemini/GEMINI.md`) and skills, and its bot's
+instructions are added to its own rather than put in their place.

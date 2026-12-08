@@ -92,7 +92,7 @@ export const es: Translations = {
   // app/settings/providers.tsx
   'Switched off': 'Desactivado',
   'Signed in · {account}': 'Con sesión iniciada · {account}',
-  'Switched off, a provider is not offered for bots. Signing in, where a program is and API keys are set in OpenKumi on the computer, in Settings › Providers. Pull down to look again.': 'Desactivado, un proveedor no se ofrece a los bots. El inicio de sesión, dónde está cada programa y las claves de API se configuran en OpenKumi en la computadora, en Ajustes › Proveedores. Desliza hacia abajo para volver a comprobar.',
+  'Switched off, a provider is not offered for bots. One that is not found is off until it is. Signing in, where a program is and API keys are set in OpenKumi on the computer, in Settings › Providers. Pull down to look again.': 'Desactivado, un proveedor no se ofrece a los bots. Uno que no se encuentra está desactivado hasta que se encuentre. El inicio de sesión, dónde está cada programa y las claves de API se configuran en OpenKumi en la computadora, en Ajustes › Proveedores. Desliza hacia abajo para volver a comprobar.',
 
   // app/settings/server.tsx
   'Unpair this phone?': '¿Desvincular este teléfono?',

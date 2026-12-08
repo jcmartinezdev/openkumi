@@ -73,6 +73,7 @@ const waitingIn = async (threadId) => (await api('GET', '/api/state')).queue.fil
 const spoken = (items) => items.filter((d) => d.type === 'message').map((d) => d.text)
 
 const lastText = (items) => items.findLast((d) => d.type === 'message' && d.role === 'assistant')?.text
+const lastNotice = (items) => items.findLast((d) => d.type === 'notice')?.text
 /** Starts a bot's conversation afresh and gives its id, so that a test begins with nothing said. */
 const fresh = async (botId = bot.id) => (await api('POST', `/api/bots/${botId}/fresh`)).id
 const botPath = (...parts) => path.join(dataOf(home), 'bots', bot.id, ...parts)
@@ -167,6 +168,7 @@ before(async () => {
       OPENKUMI_CODEX_BIN: path.resolve('test/fixtures/fake-codex.mjs'),
       CODEX_HOME: codexHome,
       OPENKUMI_GROK_BIN: path.resolve('test/fixtures/fake-grok.mjs'),
+      OPENKUMI_AGY_BIN: path.resolve('test/fixtures/fake-agy.mjs'),
       // And for Tailscale's, which says this computer is on a tailnet.
       OPENKUMI_TAILSCALE_BIN: path.resolve('test/fixtures/fake-tailscale.mjs'),
     },
@@ -1944,26 +1946,29 @@ test('a computer shared with others: a bot is told it works for the user alone, 
   assert.ok(!(await told()).includes('# Other people on this computer'), 'nor once they are gone again')
 })
 
-test('engines: Claude Code, Codex and Grok are shown as connected and run a bot\'s turns', async () => {
+test('engines: Claude Code, Codex, Grok and Antigravity are shown as connected and run a bot\'s turns', async () => {
   await api('POST', '/api/providers/check')
   const providers = Object.fromEntries((await api('GET', '/api/state')).providers.map((p) => [p.id, p]))
   assert.deepEqual(
-    [providers['claude-code'], providers.codex, providers.grok].map((p) => [p.kind, p.connected, p.detail]),
-    [['cli', true, 'test@example.com · Pro plan'], ['cli', true, 'Signed in with ChatGPT'], ['cli', true, 'Signed in with grok.com']],
+    [providers['claude-code'], providers.codex, providers.grok, providers.antigravity].map((p) => [p.kind, p.connected, p.detail, p.enabled]),
+    [['cli', true, 'test@example.com · Pro plan', true], ['cli', true, 'Signed in with ChatGPT', true], ['cli', true, 'Signed in with grok.com', true], ['cli', true, 'Signed in with Google', true]],
   )
+  // Only what was found is on: an API with no address given is off, and cannot be chosen for a bot.
+  assert.deepEqual([providers['openai-compatible'].connected, providers['openai-compatible'].enabled], [false, false])
   // Each engine says which models it offers, by the names and versions it gives them itself. The
   // one it uses by default leads the list; an earlier model of a kind that has a newer one is marked.
   const offered = async (id) => (await api('GET', `/api/providers/${id}/models`)).map((m) => [m.id, m.name, ...(m.older ? ['older'] : [])])
   assert.deepEqual(await offered('grok'), [['default', 'grok-test'], ['grok-test-fast', 'grok-test-fast']])
+  assert.deepEqual(await offered('antigravity'), [['default', 'Gemini Test Pro'], ['gemini-test-flash', 'Gemini Test Flash'], ['claude-test-5-5', 'Claude Test 5.5']])
   assert.deepEqual(await offered('claude-code'), [['default', 'Claude Opus 9'], ['sonnet', 'Claude Sonnet 9'], ['haiku', 'Claude Haiku 9'], ['claude-sonnet-8', 'Claude Sonnet 8', 'older']])
   // ...and how hard each can be asked to think.
   const claude = await api('GET', '/api/providers/claude-code/models')
   assert.deepEqual(claude.map((m) => m.efforts), [['low', 'medium', 'high', 'xhigh', 'max'], ['low', 'medium', 'high', 'xhigh', 'max'], [], ['low', 'medium', 'high']])
   assert.equal(claude[0].description, 'For complex work')
   // Each says which version of its program is installed, and where.
-  assert.deepEqual([providers['claude-code'], providers.codex, providers.grok].map((p) => [p.version, path.basename(p.path)]), [['2.0.0', 'fake-claude.mjs'], ['0.9.0', 'fake-codex.mjs'], ['1.2.3', 'fake-grok.mjs']])
+  assert.deepEqual([providers['claude-code'], providers.codex, providers.grok, providers.antigravity].map((p) => [p.version, path.basename(p.path)]), [['2.0.0', 'fake-claude.mjs'], ['0.9.0', 'fake-codex.mjs'], ['1.2.3', 'fake-grok.mjs'], ['1.9.0', 'fake-agy.mjs']])
 
-  for (const engine of ['claude-code', 'codex', 'grok']) {
+  for (const engine of ['claude-code', 'codex', 'grok', 'antigravity']) {
     const runner = await api('POST', '/api/bots', { name: `On ${engine}`, provider: engine, purpose: 'Likes brevity.' })
     const id = await fresh(runner.id)
     const reply = async (text) => lastText(await say(id, text))
@@ -1975,7 +1980,7 @@ test('engines: Claude Code, Codex and Grok are shown as connected and run a bot\
     // It gets the bot's own instructions, and reaches the bot's tools; calls are recorded like any other.
     const system = await reply('!system')
     assert.match(system, /# Your instructions \(AGENTS\.md\)[\s\S]*Likes brevity\./, engine)
-    assert.equal(system.includes('Your tools come from OpenKumi'), engine === 'codex', `${engine}: only Codex is told not to use tools of its own`)
+    assert.equal(system.includes('Your tools come from OpenKumi'), engine === 'codex' || engine === 'antigravity', `${engine}: only Codex and Antigravity, which show tools of their own, are told not to use them`)
     const items = await say(id, '!tool write_file {"path":"memory/from-engine.md","content":"hi"}')
     assert.equal(lastText(items), 'Tool result: Saved memory/from-engine.md.', engine)
     const call = items.findLast((d) => d.type === 'function_call')
@@ -1994,6 +1999,35 @@ test('engines: Claude Code, Codex and Grok are shown as connected and run a bot\
       // It is started in a folder of its own, out of the bot's reach, and what it was given there is cleared afterwards.
       assert.equal(fs.realpathSync(started.cwd), fs.realpathSync(path.join(dataOf(home), 'bots', runner.id, 'private', 'grok', 'run-1')))
       assert.deepEqual(fs.readdirSync(path.join(started.cwd, '.grok')), [])
+    } else if (engine === 'antigravity') {
+      // It runs as its Agent Client Protocol server, a process for each conversation (which a server of tools given with it needs), in a folder of the bot's own out of its reach.
+      assert.deepEqual([started.args, started.method, started.servers], [['acp', '--process-per-session'], 'session/resume', [['http', 'openkumi']]])
+      // The owner's settings start it in a mode of its own; it is set to the one that asks before its own tools run.
+      assert.equal(started.chosen.mode, 'default')
+      assert.equal(fs.realpathSync(started.cwd), fs.realpathSync(path.join(dataOf(home), 'bots', runner.id, 'private', 'antigravity')))
+      assert.deepEqual(started.client, { fs: { readTextFile: true, writeTextFile: true }, terminal: false })
+      // Its own tools ask before they run, and are refused (once: an answer for always would be kept in the owner's own settings), as are a tool of
+      // another server named like web search and files it would read or write through OpenKumi; its web search goes ahead when the bot has it.
+      assert.deepEqual(JSON.parse(await reply('!native')), { command: 'reject', alwaysOnly: 'cancelled', other: 'reject', search: 'allow', lookalike: 'reject', read: 'refused', write: 'refused' })
+      await api('PATCH', `/api/bots/${runner.id}`, { webSearch: false })
+      assert.equal(JSON.parse(await reply('!native')).search, 'reject')
+      // The model chosen for the bot is the one it runs, at the reasoning level chosen, where the model takes it.
+      await api('PATCH', `/api/bots/${runner.id}`, { model: 'gemini-test-flash', effort: 'low' })
+      assert.deepEqual(JSON.parse(await reply('!args')).chosen, { model: 'gemini-test-flash', thinking: 'low', mode: 'default' })
+      // The conversation keeps the model it was set to: back on "Default", it is set back to the usual one.
+      await api('PATCH', `/api/bots/${runner.id}`, { model: '' })
+      assert.equal(JSON.parse(await reply('!args')).chosen.model, 'gemini-test-pro')
+      // A turn that failed before what was said reached it (a model it will not take) leaves no
+      // conversation of its own behind: the next turn is told that message too.
+      await api('PATCH', `/api/bots/${runner.id}`, { model: 'no-such-model' })
+      const broken = await fresh(runner.id)
+      assert.match(lastNotice(await say(broken, 'the code word is heron')), /Unknown model no-such-model/)
+      await api('PATCH', `/api/bots/${runner.id}`, { model: '' })
+      assert.match(lastText(await say(broken, 'what was it?')), /^Echo \(turn 1\): [\s\S]*the code word is heron[\s\S]*what was it\?$/)
+      // So does a prompt it refused, though it said something of the conversation first.
+      const refused = await fresh(runner.id)
+      assert.match(lastNotice(await say(refused, '!refuse')), /The prompt was refused/)
+      assert.match(lastText(await say(refused, 'and now?')), /^Echo \(turn 1\): [\s\S]*!refuse[\s\S]*and now\?$/)
     } else {
       assert.equal(started.config.sandbox_mode, 'read-only')
       assert.equal(started.config['skills.include_instructions'], false)
@@ -2042,6 +2076,13 @@ test('engines: a message sent now is given to an engine as it works, or cuts its
   assert.match(late.at(-1), /^Echo \(turn \d\): (!tool wait_subagents \{\} \[told as it worked: just in time\]|just in time)$|^Tool result: [\s\S]*\[told as it worked: just in time\]$/)
   assert.equal(late.filter((text) => text === 'just in time').length, 1)
 
+  // Antigravity is not told as it works (nothing says when it took a message): its turn is cut short,
+  // and it reads the message next, in the same conversation of its own.
+  const google = await api('POST', '/api/bots', { name: 'Cut short on Google', provider: 'antigravity' })
+  const onGoogle = spoken(await sendNow(await fresh(google.id), '!slow first', 'and this'))
+  assert.deepEqual(onGoogle.slice(0, 2), ['!slow first', 'and this'])
+  assert.match(onGoogle[2], CUT)
+
   // Grok cannot be told as it works: its turn is cut short the same way.
   const grok = await api('POST', '/api/bots', { name: 'Cut short', provider: 'grok' })
   const thread = await fresh(grok.id)
@@ -2058,7 +2099,7 @@ test('engines: a message sent now is given to an engine as it works, or cuts its
   assert.match(items.findLast((d) => d.type === 'function_call_output').output, /^Stopped waiting: the user sent a message for you to read now\. The subagents carry on\./)
   assert.match(lastText(items), /^Echo \(turn \d\): (\[You were at work[^\]]*\]\n\n)?now this$/)
   await api('POST', `/api/threads/${waiting}/stop`)
-  for (const made of [steered, claude, grok, waiter]) await api('DELETE', `/api/bots/${made.id}`)
+  for (const made of [steered, claude, google, grok, waiter]) await api('DELETE', `/api/bots/${made.id}`)
 })
 
 test('engines: a thread can move to another engine, and the tool address only works during a turn', async () => {

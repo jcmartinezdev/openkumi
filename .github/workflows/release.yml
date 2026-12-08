@@ -253,7 +253,7 @@ jobs:
       # An app can be put together without a fault and still not open, or open and not find a
       # program that is installed. So what was just built is installed the way people install
       # it, opened, and used: its window, the server it starts, a bot on each kind of engine
-      # (stand-ins for Claude Code, Codex and Grok, installed as the real ones are) and a bot's
+      # (stand-ins for Claude Code, Codex, Grok and Antigravity, installed as the real ones are) and a bot's
       # browser. What it does is in apps/desktop/scripts/try.mjs.
       - name: Install it from the .dmg, open it, and talk to a bot on each engine
         if: runner.os == 'macOS'

@@ -19,7 +19,7 @@ There is no OpenKumi service in the cloud.
 | **The server** | runs the bots: their queues, turns, tools, browsers, automations, webhooks and calls. Serves an API and a stream of events; has no pages. One for each person with bots on the computer; the [channels](/channels/) those people share are kept beside their folders, and each one's server reads and writes them. | the computer that runs your bots: inside the desktop app as a process of its own, or installed alone | `apps/server` (Node, run straight from TypeScript) |
 | **The desktop app** | the window you use. Starts the local server when the local environment is on; holds the list of environments and their keys. | Mac, Windows, Linux | `apps/desktop` (Electron) and `apps/web` (the interface, React) |
 | **The iPhone app** | chat, browsers, settings and automations, from anywhere | your phone | `apps/mobile` (Expo, React Native) |
-| **Engines** | Codex, Claude Code and Grok: run the model on your plan, one process for each turn of a bot | the computer that runs your bots, signed in as you | your own installed programs |
+| **Engines** | Codex, Claude Code, Grok and Antigravity: run the model on your plan, one process for each turn of a bot | the computer that runs your bots, signed in as you | your own installed programs |
 | **The bots' browsers** | Chrome, one profile per bot, a window per thread | the computer that runs your bots | `apps/server/src/browser.ts` (Playwright) |
 | **The data folder** | bots as folders, the database, keys and settings | `~/.openkumi/people/<name>/` on the computer that runs your bots, one for each person there | see [Where everything lives](/how-it-works/where-everything-lives/) |
 | **Superpowers** | apps and know-how a bot can be given | folders that ship with the server; the apps' own MCP servers elsewhere | `apps/server/superpowers` |
@@ -67,7 +67,7 @@ When the server starts, it:
 3. makes **Kumi** if there are no bots yet;
 4. starts serving the apps, then the automations, then the webhook door (if a webhook is set up);
 5. lets each bot go on with the messages that were waiting for it when it last stopped;
-6. finds out in the background whether Codex, Claude Code and Grok are installed and signed in.
+6. finds out in the background whether Codex, Claude Code, Grok and Antigravity are installed and signed in.
 
 When it stops, it hangs up a call, stops replies being written (keeping what they had), closes the
 browsers and the apps' connections, and then the database.

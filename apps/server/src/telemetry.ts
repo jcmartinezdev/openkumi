@@ -411,14 +411,14 @@ export function fromApp(sender: unknown, events: unknown) {
 }
 
 /**
- * A model as it is sent: the name its maker gives it, as Claude Code, Codex and Grok report it. A
+ * A model as it is sent: the name its maker gives it, as Claude Code, Codex, Grok and Antigravity report it. A
  * local model, or one reached at an address the owner gave, is called whatever its owner called
  * it, so of those only "local" and "other" are said. So is anything that does not look like a
  * model's plain name (one at a cloud provider can be named with the account it is in).
  */
 export function modelSent(provider: string, reported: string): string {
   if (provider === 'local') return 'local'
-  if (!['codex', 'claude-code', 'grok'].includes(provider)) return 'other'
+  if (!['codex', 'claude-code', 'grok', 'antigravity'].includes(provider)) return 'other'
   return /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(reported) ? reported : reported ? 'other' : 'default'
 }
 

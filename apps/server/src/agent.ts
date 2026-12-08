@@ -148,7 +148,8 @@ function instructions(bot: Bot, thread: Thread, problems: Record<string, string>
     channels: channelIndex(bot.id),
     channel_run: thread.kind === 'channel',
     channel_name: thread.kind === 'channel' ? channelName(thread.channelId) : '',
-    codex: on.provider === 'codex',
+    // Codex and Antigravity show the model tools of their own, which a bot cannot use: it is told to use OpenKumi's.
+    own_tools: on.provider === 'codex' || on.provider === 'antigravity',
     rules: bot.rules,
     time_zone: TIME_ZONE,
     instructions_limit: String(settings().instructionsLimit),

@@ -28,8 +28,9 @@ interface Own {
 
 /** `opened` opens the picker each time it goes up (the window's search asks for it). */
 export function ModelPicker({ bot: stored, own, opened = 0 }: { bot: Bot; own?: Own; opened?: number }) {
-  // Providers that are switched off in Settings are not offered at all.
-  const providers = useStore((s) => s.providers).filter((p) => p.enabled !== false)
+  // Only providers that are on are offered: found, and not switched off in Settings. The one the bot
+  // is on stays when it was not found, so that it says what is the matter with it.
+  const providers = useStore((s) => s.providers).filter((p) => p.enabled !== false || (!p.connected && (p.id === stored.provider || p.id === own?.value?.provider)))
   const favorites = usePrefs().favoriteModels
   const [open, setOpen] = useState(false)
   // Only when it goes up: a picker that comes back (after dictation, say) does not open by itself.
@@ -37,7 +38,7 @@ export function ModelPicker({ bot: stored, own, opened = 0 }: { bot: Bot; own?: 
   useEffect(() => void (opened !== asked.current && ((asked.current = opened), setOpen(true))), [opened])
   /** An automation that runs on what its bot runs on: no model in the list is its own. */
   const follows = !!own && !own.value
-  const [tab, setTab] = useState<string>(own?.value?.provider ?? stored.provider)
+  const [chosenTab, setTab] = useState<string>(own?.value?.provider ?? stored.provider)
   const [query, setQuery] = useState('')
   /** The row lit by the arrow keys or the pointer. Null until one of them is used: then the bot's own model is lit. */
   const [active, setActive] = useState<number | null>(null)
@@ -53,6 +54,8 @@ export function ModelPicker({ bot: stored, own, opened = 0 }: { bot: Bot; own?: 
   // A model picked for an automation that followed its bot starts at that model's own level of reasoning, not the bot's.
   const bot: Bot = own ? { ...stored, ...(own.value ?? { effort: '' }) } : { ...stored, ...picked }
 
+  // A provider that is no longer listed (it was switched off, or the bot left it) gives way to the first that is.
+  const tab = chosenTab === 'favorites' || providers.some((p) => p.id === chosenTab) ? chosenTab : (providers[0]?.id ?? '')
   const current = providers.find((p) => p.id === bot.provider)
   const ready = providers.filter((p) => p.connected)
   // Closed, only the bot's own provider is needed (for the button). Open, all of them.

@@ -42,12 +42,15 @@ export default function ModelSheet() {
   const follows = !!form && !own
   // A model picked for an automation that followed its bot starts at that model's own level of reasoning, not the bot's.
   const stored = found && form ? { ...found, ...(own ?? { effort: '' as Effort }) } : found
-  // Providers that are switched off in Settings are not offered at all.
-  const providers = useStore((s) => s.providers).filter((p) => p.enabled !== false)
+  // Only providers that are on are offered: found, and not switched off in Settings. The one the bot
+  // is on stays when it was not found, so that it says what is the matter with it.
+  const providers = useStore((s) => s.providers).filter((p) => p.enabled !== false || (!p.connected && (p.id === stored?.provider || p.id === found?.provider)))
   const favorites = useFavorites()
   /** What was just picked, shown at once instead of when the server has said so. */
   const [picked, setPicked] = useState<Partial<Bot> | null>(null)
-  const [tab, setTab] = useState(() => (providers.some((p) => p.id === stored?.provider) ? stored!.provider : (providers[0]?.id ?? '')))
+  const [chosenTab, setTab] = useState(() => (providers.some((p) => p.id === stored?.provider) ? stored!.provider : (providers[0]?.id ?? '')))
+  // A provider that is no longer listed (the bot left it) gives way to the first that is.
+  const tab = chosenTab === 'favorites' || providers.some((p) => p.id === chosenTab) ? chosenTab : (providers[0]?.id ?? '')
   /** Picks for the automation: a model with its reasoning, or null to follow its bot again. */
   const pick = (next: RunsOn | null) => (void Haptics.selectionAsync(), setOwn(next), held?.change(next ? JSON.stringify(next) : ''))
   const [query, setQuery] = useState('')

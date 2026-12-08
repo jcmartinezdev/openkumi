@@ -26,6 +26,7 @@ Whichever way you install it, the computer that runs the bots needs:
   - Codex, signed in with your ChatGPT plan (`codex login`)
   - [Claude Code](https://claude.com/claude-code), signed in (run `claude` once)
   - Grok Build, signed in (`grok login`)
+  - Antigravity, signed in with your Google account (`agy`)
   - [Ollama](https://ollama.com) or [LM Studio](https://lmstudio.ai), running, with a model that can call tools
   - an OpenAI-compatible API (OpenAI, OpenRouter and the like), with its key
 - **git**, optional. With it, every change a bot makes to its own instructions and notes is kept
@@ -100,7 +101,7 @@ curl -fsSL https://openkumi.ai/install.sh | sh -s -- --no-service
 ```
 
 The server runs as you, not as the system, because the bots use your sign-ins to Claude Code,
-Codex and Grok. Then let your other devices in:
+Codex, Grok and Antigravity. Then let your other devices in:
 
 ```sh
 openkumi status     # whether it runs, which version, what the bots can run on

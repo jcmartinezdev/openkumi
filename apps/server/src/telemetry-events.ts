@@ -22,7 +22,7 @@ export interface Spec {
   from?: 'app'
 }
 
-export const ENGINES = ['codex', 'claude-code', 'grok', 'local', 'openai-compatible', 'other'] as const
+export const ENGINES = ['codex', 'claude-code', 'grok', 'antigravity', 'local', 'openai-compatible', 'other'] as const
 /** What starts an automation: the clock, a change in something it watches, or a webhook. */
 const TRIGGERS = ['time', 'watch', 'hook'] as const
 

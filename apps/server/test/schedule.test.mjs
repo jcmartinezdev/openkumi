@@ -25,6 +25,7 @@ async function withServer(home, fn) {
       OPENKUMI_CLAUDE_BIN: fixture('fake-claude.mjs'),
       OPENKUMI_CODEX_BIN: fixture('fake-codex.mjs'),
       OPENKUMI_GROK_BIN: fixture('fake-grok.mjs'),
+      OPENKUMI_AGY_BIN: fixture('fake-agy.mjs'),
     },
     stdio: ['ignore', 'pipe', 'inherit'],
   })

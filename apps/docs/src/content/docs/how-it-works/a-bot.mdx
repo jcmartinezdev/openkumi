@@ -32,7 +32,7 @@ is what keeps a bot from granting itself anything.
 ## The life of one message
 
 Here is what happens between the moment you send a message and the bot's reply, for a bot on an
-engine (Codex, Claude Code or Grok).
+engine (Codex, Claude Code, Grok or Antigravity).
 
 <Sequence
   title="The life of one message, from the app to the bot's reply"
@@ -40,7 +40,7 @@ engine (Codex, Claude Code or Grok).
   actors={[
     { id: 'app', label: 'The app', sub: 'where you write', kind: 'ours' },
     { id: 'server', label: 'OpenKumi server', sub: 'queue, turns, tools', kind: 'ours' },
-    { id: 'engine', label: 'The engine', sub: 'claude, codex or grok' },
+    { id: 'engine', label: 'The engine', sub: 'claude, codex, grok or agy' },
     { id: 'plan', label: 'Your AI plan', sub: 'the model', kind: 'outside' },
   ]}
   steps={[
@@ -58,7 +58,7 @@ engine (Codex, Claude Code or Grok).
     { from: 'server', to: 'app', text: 'every step and word, live', reply: true },
     { note: ['The turn is over: its tools address stops working.', 'The next waiting message goes in.'], over: ['server', 'engine'] },
   ]}
-  caption="Steps 5 to 9 repeat for as many tools as the bot uses in the turn. The tools always run in the server, never in the engine."
+  caption="Steps 5 to 9 repeat for as many tools as the bot uses in the turn. The bot's tools always run in the server, never in the engine."
 />
 
 1. **Your message goes into the bot's queue.** Everything said to a bot waits there first: what you
@@ -68,12 +68,15 @@ engine (Codex, Claude Code or Grok).
    with who the other bots are, your rules, its own `AGENTS.md`, the list of its notes and its
    superpowers. See [What every bot is told](/how-it-works/what-a-bot-is-told/).
 3. **The engine is started** for this turn, with its own tools for running commands and touching
-   files switched off and your personal setup left out. It is given the bot's tools instead, at an
-   address that exists only for this turn. When the engine already knows the conversation from an
+   files switched off and your personal setup left out (Antigravity's cannot be switched off, so
+   they are refused when they ask, and some of your own setup stays: see
+   [Engines and models](/how-it-works/engines/#what-is-switched-off)). It is given the bot's tools
+   instead, at an address that exists only for this turn. When the engine already knows the conversation from an
    earlier turn, it is only sent what is new.
 4. **The model works.** The engine sends the prompt to your plan with your own sign-in, and the
    model answers with text or a tool to call.
-5. **Tools run in the server.** Each tool call comes back to the server, which runs it with the
+5. **Tools run in the server.** Each call to one of the bot's tools comes back to the server (a tool
+   of Antigravity's own that it runs without asking does not), which runs it with the
    bot's workspace, browser or accounts, records it in the conversation, and sends the result
    back. The bot can use many tools in a turn; each one shows as a step in the app.
 6. **The reply streams** to every app connected, word by word, as it is written.

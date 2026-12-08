@@ -33,9 +33,18 @@ of those.) A bot holds no key, so it still cannot use another OpenKumi server it
 
 ## No operating-system sandbox
 
-The engines are not run inside an operating-system sandbox. What keeps a bot in is that their own
-tools for commands and files are switched off, that Codex and Grok run with a read-only sandbox of
-their own, and that every action goes through OpenKumi's tools, which check where they reach.
+The engines are not run inside an operating-system sandbox. What keeps a bot on Claude Code, Codex
+or Grok in is that their own tools for commands and files are switched off, that Codex and Grok run
+with a read-only sandbox of their own, and that every action goes through OpenKumi's tools, which
+check where they reach.
+
+Antigravity's own tools cannot be switched off from outside. When Antigravity offers its `default`
+mode, in which it asks before its own tools run, OpenKumi selects it; it refuses each of them
+when it asks, and refuses the files it would read or write through OpenKumi. A tool that runs
+without asking first is not stopped by this: one it never asks about, or one your own Antigravity
+settings let run unasked (its permission rules and tool permission setting, in
+`~/.gemini/antigravity-cli/settings.json`). Those settings can let a bot run commands, change files
+or use your own MCP servers, so keep them asking if bots run on Antigravity.
 
 ## Plain http on the home network
 
@@ -137,6 +146,6 @@ it, never your keys or other conversations.
 
 ## Engines and services keep their own records
 
-Claude Code, Codex and Grok keep their own records of the conversations they ran, and your AI plan,
+Claude Code, Codex, Grok and Antigravity keep their own records of the conversations they ran, and your AI plan,
 the apps of superpowers and the sites bots visit see what is sent to them, under their own terms.
 OpenKumi cannot delete what they keep.

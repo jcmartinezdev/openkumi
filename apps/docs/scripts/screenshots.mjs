@@ -74,6 +74,7 @@ const env = {
   // Only Claude Code is there, whatever else is installed here.
   OPENKUMI_CODEX_BIN: path.join(tmp, 'none'),
   OPENKUMI_GROK_BIN: path.join(tmp, 'none'),
+  OPENKUMI_AGY_BIN: path.join(tmp, 'none'),
 }
 delete env.ELECTRON_RUN_AS_NODE
 delete env.OPENKUMI_DEV_URL
