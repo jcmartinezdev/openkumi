@@ -159,7 +159,7 @@ function load(home, botId, threadId, scenario, now) {
         const row = db.prepare('SELECT data FROM items WHERE id = ?').get(item)
         db.prepare('UPDATE items SET data = ? WHERE id = ?').run(JSON.stringify({ ...JSON.parse(row.data), proactive: { because, thing: id } }), item)
       }
-      const kept = { title: k.title, note: k.note ?? '', due: k.due ? dateOf(k.due === 'today' ? now : at(k.due, now)) : '', lookAt: k.look ? at(k.look, now) : null, because, fromNotes: !because.length, raisedAt, raised }
+      const kept = { title: fill(k.title, now), note: fill(k.note ?? '', now), due: k.due ? dateOf(k.due === 'today' ? now : at(k.due, now)) : '', lookAt: k.look ? at(k.look, now) : null, because, fromNotes: !because.length, raisedAt, raised }
       const since = Math.min(now - HOUR, ...because.map((n) => times[ids.indexOf(n)]).filter(Number.isFinite))
       db.prepare('INSERT INTO proactive_things (id, bot_id, status, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)').run(id, botId, 'open', JSON.stringify(kept), since, since)
     }

@@ -1108,12 +1108,12 @@ export function messagesOf(threadId: string, { after = 0, before = Number.MAX_SA
  * the start of what came back (empty when nothing did). Oldest first: the newest `limit` of them when there are more.
  */
 export function handOversOf(threadId: string, { after = 0, before = Number.MAX_SAFE_INTEGER, limit }: { after?: number; before?: number; limit: number }): { item: Item; output: string }[] {
-  // What came back follows its call closely: after the other calls of the same step at most.
+  // What came back is the first answer to its call after it in the same thread (other threads go on meanwhile).
   return (
     db
       .prepare(
-        `SELECT i.*, (SELECT substr(json_extract(o.data, '$.output'), 1, 400) FROM items o WHERE o.thread_id = i.thread_id AND o.id > i.id AND o.id < i.id + 200
-             AND json_extract(o.data, '$.type') = 'function_call_output' AND json_extract(o.data, '$.call_id') = json_extract(i.data, '$.call_id') LIMIT 1) AS output
+        `SELECT i.*, (SELECT substr(json_extract(o.data, '$.output'), 1, 400) FROM items o WHERE o.thread_id = i.thread_id AND o.id > i.id
+             AND json_extract(o.data, '$.type') = 'function_call_output' AND json_extract(o.data, '$.call_id') = json_extract(i.data, '$.call_id') ORDER BY o.id LIMIT 1) AS output
            FROM items i WHERE thread_id = ? AND id > ? AND id < ? AND json_extract(i.data, '$.type') = 'function_call'
              AND (json_extract(i.data, '$.name') IN ('message_bot', 'create_automation', 'update_automation') OR json_extract(i.data, '$.name') LIKE 'mcp\\_\\_%' ESCAPE '\\')
            ORDER BY id DESC LIMIT ?`,
