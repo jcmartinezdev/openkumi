@@ -101,8 +101,8 @@ const guides = defineCollection({
             }),
           )
           .length(3),
-        /** The bot that does the job, as the guide makes it. Left out, Kumi. */
-        bot: z.object({ name: z.string(), emoji: z.string(), look: look.optional() }).default({ name: 'Kumi', emoji: '🤖' }),
+        /** The bot that does the job, as the guide makes it, with the look it has there: without one it would be drawn as Kumi. Left out, Kumi. */
+        bot: z.object({ name: z.string(), emoji: z.string(), look }).optional(),
       }),
     }),
 })

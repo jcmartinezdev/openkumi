@@ -48,7 +48,7 @@ export const DRAWING_NAMES = Object.keys(DRAWINGS)
 /** What is wrong with a thing a guide names, or null when it can be drawn. */
 export function thingProblem(thing: string): string | null {
   const [name = '', text] = splitThing(thing)
-  if (!DRAWINGS[name]) return `there is no drawing called "${name}". There are: ${DRAWING_NAMES.join(', ')}`
+  if (!Object.hasOwn(DRAWINGS, name)) return `there is no drawing called "${name}". There are: ${DRAWING_NAMES.join(', ')}`
   if (WITH_WORDS.includes(name) && !text) return `"${name}" needs its words after a colon, as in ${name}:${name === 'tag' ? 'EU 42' : '24'}`
   if (!WITH_WORDS.includes(name) && text !== undefined) return `"${name}" carries no words: only ${WITH_WORDS.join(' and ')} do`
   if (text && text.length > MOST_WORDS) return `"${text}" is too long to fit on the ${name}: ${MOST_WORDS} characters at most`

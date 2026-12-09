@@ -152,7 +152,7 @@ job is done.
 card:
   says: "Two gifts aren't ordered yet: Tom's helmet and Sam's pottery class."   # 20 to 80 characters
   things: [gift, "calendar:24", car]        # three, the largest first
-  bot:                                      # left out, it is Kumi
+  bot:                                      # left out, it is Kumi; another bot needs all three
     name: Holiday Helper
     emoji: 🎄
     look: { creature: bear, color: cloud, hat: beanie, extra: scarf, clothes: red }   # as in the guide's pictures

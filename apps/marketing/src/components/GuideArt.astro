@@ -15,14 +15,16 @@ interface Props {
 }
 const { card, id, class: className } = Astro.props
 const [first, second, third] = card.things
+/** Kumi is drawn as OpenKumi's own mascot, so it has no look of its own. */
+const bot = card.bot ?? { name: 'Kumi', emoji: '🤖', look: undefined }
 ---
 
 <div class:list={['guide-art', className]} aria-hidden="true">
   <Drawing thing={first} class="t0" />
   <Drawing thing={second} class="t1" />
   <Drawing thing={third} class="t2" />
-  <Mascot id={id} look={card.bot.look} emoji={card.bot.emoji} crop="fit" class="bot" />
-  <p class="says"><small>{card.bot.name}</small>{card.says}</p>
+  <Mascot id={id} look={bot.look} emoji={bot.emoji} crop="fit" class="bot" />
+  <p class="says"><small>{bot.name}</small>{card.says}</p>
 </div>
 
 <style>
