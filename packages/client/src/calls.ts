@@ -140,6 +140,8 @@ interface Held {
   through?: boolean
   beat?: ReturnType<typeof setInterval>
   lost?: ReturnType<typeof setTimeout>
+  /** Gives up on a call that does not come about (`COMES_ABOUT_WITHIN`). */
+  slow?: ReturnType<typeof setTimeout>
   /** The server's events have told of this call: from then on, when they stop telling of it, it is over. */
   told?: boolean
 }
@@ -152,6 +154,7 @@ function release(over = false) {
   if (!was) return
   clearInterval(was.beat)
   clearTimeout(was.lost)
+  clearTimeout(was.slow)
   was.silence?.(over)
   was.sound?.getTracks().forEach((track) => track.stop())
   try {
@@ -174,6 +177,14 @@ function over(error = '', denied = false, replaced = false) {
 /** Counts the calls started and the hang-ups, so that a call that had to wait before it starts can tell it was overtaken. */
 let moves = 0
 
+/**
+ * How long a call is given to come about once the microphone is open, in milliseconds: the server
+ * answers in a second or two. One that has not by then is given up on, with why, rather than left
+ * calling (and, in a car, ringing) for as long as the server cannot be reached. After that the
+ * connection itself says when it cannot find its way.
+ */
+const COMES_ABOUT_WITHIN = 20_000
+
 /** Calls a bot. A call this app is already on is hung up first. */
 export async function call(botId: string) {
   if (!phone) return
@@ -193,6 +204,7 @@ export async function call(botId: string) {
     mine.sound = await phone.microphone()
     if (dropped()) return void mine.sound.getTracks().forEach((track) => track.stop())
     set({ phase: 'connecting' })
+    mine.slow = setTimeout(() => !dropped() && void fail(t('The call did not connect in time.')), COMES_ABOUT_WITHIN)
     const line = (mine.line = phone.line())
     for (const track of mine.sound.getTracks()) line.addTrack(track, mine.sound)
     // The speech model sends what happens on the call over this; the app has no use for it, but a call is not set up without it.
@@ -221,6 +233,7 @@ export async function call(botId: string) {
     set({ id: answered.call.id })
     await line.setRemoteDescription({ type: 'answer', sdp: answered.sdp })
     if (dropped()) return
+    clearTimeout(mine.slow)
     set({ phase: 'live', since: Date.now() })
     // The server ends a call whose app it no longer hears from.
     mine.beat = setInterval(() => {

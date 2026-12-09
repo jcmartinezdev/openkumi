@@ -1,10 +1,11 @@
 // The call's screen in a car (Car.swift puts it up): the bot, and in a few words how the call stands.
 // What is said is not shown: it is heard. Only CarPlay and UIKit, so it can be tried on its own.
 //
-// CarPlay draws this screen itself, from what it is handed. Two things in how it does are not
+// CarPlay draws this screen itself, from what it is handed. Three things in how it does are not
 // written down anywhere, and were seen by putting CarPlay's own drawing of it on a simulator's screen:
 // the bot's picture gets a height from the car's screen, not from the picture (see drawPicture's
-// `tight`), and a button's picture fills the whole button, cut to a capsule (see buttonPicture).
+// `tight`), a button's picture fills the whole button, cut to a capsule (see buttonPicture), and a
+// screen handed no Back button of its own gets a close button from CarPlay in its corner.
 import CarPlay
 import UIKit
 
@@ -46,7 +47,14 @@ func callScreen(name: String, state now: String, image: UIImage?, act: @escaping
     state("muted", [said("\(name) cannot hear you", es: "\(name) no te oye", de: "\(name) hört dich nicht"), said("Muted", es: "Silenciado", de: "Stumm")], buttons: [unmute(), end()]),
   ]
   // The screen starts on the first of its states, so the one the call is in goes first.
-  return CPVoiceControlTemplate(voiceControlStates: states.filter { $0.identifier == now } + states.filter { $0.identifier != now })
+  let screen = CPVoiceControlTemplate(voiceControlStates: states.filter { $0.identifier == now } + states.filter { $0.identifier != now })
+  // A call has one way out, the red button. CarPlay puts a close button of its own in the screen's
+  // corner unless the screen brings a Back button, and shows no Back button on a screen that is put
+  // over another, as this one is: so with one, there is neither. (Should a car show it after all, it hangs up.)
+  if #available(iOS 26.4, *) {
+    screen.backButton = CPBarButton(title: said("End", es: "Colgar", de: "Auflegen")) { _ in act("hangUp") }
+  }
+  return screen
 }
 
 /// The colours of an iPhone's call buttons.

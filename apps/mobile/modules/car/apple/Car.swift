@@ -14,6 +14,11 @@
 // A tap on a bot is answered here, at once: the call's screen comes up saying the bot is being
 // called, and it rings (CarRing.swift). The app hears of the tap at the same time, and what it then
 // hands over says how the call stands; until it does, the screen stays as the tap left it.
+//
+// Ending a call is done here at once as well, whatever stage the call is at: the ringing stops and
+// the list is back, without waiting for the app, which is told and hangs up. What the app still
+// says of that call until it has heard is not shown (`ends`). And nothing is shown as being called
+// for ever: a call that has not come about after a while is ended from here (`longest`).
 import CarPlay
 import ExpoModulesCore
 import UIKit
@@ -117,13 +122,19 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
   }
   private var ringing: Ringing?
   private var taps = 0
-  /// The tap whose call was ended from the car before the app had answered it: its answer may still come.
-  private var calledOff = 0
+  /// How many calls were ended from the car. The app says with each screen it hands over how many of
+  /// them it has heard of: one that tells of a call from before the last of them is behind, and its call is not shown.
+  private var ends = 0
   /// Calls the tap off when the app never answers it.
   private var late: DispatchWorkItem?
   /// How long the app is given to answer a tap, in seconds: to start, when the car is the only
   /// screen it is on, and to learn from the computer whether the bot is still there (ten seconds at most).
   private static let patience = 20.0
+  /// Ends a call that is shown as being called for too long.
+  private var stuck: DispatchWorkItem?
+  /// How long a bot is shown as being called, and rings, at most, in seconds. The app gives up on a
+  /// call sooner than this, and says why; this is for when it does not.
+  private static let longest = 45.0
   private let ring = Ring()
   /// The call the car shows: the app's own, or else that of the bot just tapped.
   private var calling: (id: String, state: String)? {
@@ -189,11 +200,11 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
     settling = false
     tapped = nil
     drop()
-    // A call that goes on without the car (one made on the phone) holds the sound itself.
-    ring.ring(false)
     // The next car starts with the list alone, until the app says what else there is.
     wanted.call = nil
     wanted.alert = nil
+    // A call that goes on without the car (one made on the phone) holds the sound itself.
+    sound()
     tell?("onConnected", ["connected": false])
   }
 
@@ -212,13 +223,14 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
   }
 
   /// What the app wants shown now. `tap` is the tap it has looked into by now (`pick`), or 0.
-  func show(_ screen: CarScreen, tap: Int) {
+  /// `heard` is how many calls ended from the car the app had heard of when it worked this out.
+  func show(_ screen: CarScreen, tap: Int, heard: Int) {
+    // A call was ended on the car's screen, and the app, which has not heard yet, or is only now
+    // hanging up, tells of it all the same: it does not come back for that moment.
+    if heard < ends { screen.call = nil }
     // From here on what the app hands over says how the tapped bot's call stands. So does a call of
     // its own, or something it has to say, which comes before any call.
     if let ringing, ringing.tap == tap || screen.call != nil || screen.alert != nil { drop() }
-    // The call was ended on the car's screen while the app was making it, and the app, which is
-    // hanging up by now, answers the tap with it all the same: it does not come back for that moment.
-    if tap != 0, tap == calledOff { screen.call = nil }
     // The list from last time stays until the app knows better.
     if !(screen.wait && !answered) {
       answered = true
@@ -248,12 +260,13 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
     settle()
   }
 
-  /// The app hears what is tapped from now on. Says whether a car is there, and which bot was tapped before the app could hear it.
-  func start() -> (connected: Bool, tapped: String, tap: Int) {
+  /// The app hears what is tapped from now on. Says whether a car is there, which bot was tapped
+  /// before the app could hear it, and how many calls were ended from the car so far (`ends`).
+  func start() -> (connected: Bool, tapped: String, tap: Int, ends: Int) {
     listening = true
     let waiting = tapped
     tapped = nil
-    return (connected, waiting?.id ?? "", waiting?.tap ?? 0)
+    return (connected, waiting?.id ?? "", waiting?.tap ?? 0, ends)
   }
 
   /// A bot was tapped: the car shows it as being called, and rings, from now. The app looks into
@@ -263,8 +276,6 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
     guard connected, wanted.call == nil, wanted.alert == nil, ringing == nil else { return }
     taps += 1
     let tap = taps
-    // What the app answers an earlier tap with from here on is how things stand now, this tap's call included.
-    calledOff = 0
     ringing = Ringing(tap: tap, id: id, name: name, image: image)
     // The app hears of it now, or once it has started (`start`).
     if listening { tell?("onPick", ["id": id, "tap": tap]) } else { tapped = (id, tap) }
@@ -285,22 +296,38 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
     late = nil
   }
 
-  /// The call was ended from the car: with its End button, by taking its screen down, or because the
-  /// app never answered the tap. A bot only shown as being called stops being so here; the app ends the rest.
+  /// The call was ended from the car: with its End button, by taking its screen down, or because it
+  /// was shown as being called for too long. It is over on the car's screen here and now, whatever
+  /// stage it was at and whether or not the app answers: the ringing stops and the list is back. The
+  /// app is told, and hangs up; `end` is which ending this was, for it to say it has heard.
   private func end(_ id: String) {
+    ends += 1
     if let ringing, ringing.id == id {
-      calledOff = ringing.tap
       drop()
       tapped = nil
-      sound()
-      settle()
     }
-    tell?("onAction", ["id": "hangUp", "of": id])
+    if wanted.call?.id == id { wanted.call = nil }
+    sound()
+    settle()
+    tell?("onAction", ["id": "hangUp", "of": id, "end": ends])
   }
 
-  /// It rings while the car shows a bot as being called.
+  /// It rings while the car shows a bot as being called, and not for ever (`longest`).
   private func sound() {
-    ring.ring(connected && wanted.alert == nil && calling?.state == "calling")
+    let on = connected && wanted.alert == nil && calling?.state == "calling"
+    ring.ring(on)
+    if !on {
+      stuck?.cancel()
+      stuck = nil
+    } else if stuck == nil {
+      let item = DispatchWorkItem { [weak self] in
+        guard let self else { return }
+        self.stuck = nil
+        if let call = self.calling, call.state == "calling" { self.end(call.id) }
+      }
+      stuck = item
+      DispatchQueue.main.asyncAfter(deadline: .now() + Car.longest, execute: item)
+    }
   }
 
   private func fill() {
@@ -487,7 +514,7 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
     }
   }
 
-  /// The call's screen (CarCallScreen.swift), its buttons told to the app, or to `end` for hanging up.
+  /// The call's screen (CarCallScreen.swift), its buttons told to the app. Hanging up is done here (`end`).
   private func voiceTemplate(_ id: String, name: String, state now: String, image: UIImage?) -> CPVoiceControlTemplate {
     callScreen(name: name, state: now, image: image) { [weak self] action in
       if action == "hangUp" { self?.end(id) } else { self?.tell?("onAction", ["id": action, "of": id]) }
@@ -496,10 +523,10 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
 
   // ---- CPInterfaceControllerDelegate
 
-  /// The call's screen was taken down from the car (its back button, say), not by the app: the call
-  /// ends with it, since a call may only go on while its screen shows. Looking at a map meanwhile is
-  /// not that: the screen is still up when the app is come back to, and the call goes on. Which of
-  /// the two it is shows a moment later.
+  /// The call's screen was taken down from the car (with the car's own Back button, say), not by the
+  /// app: the call ends with it, since a call may only go on while its screen shows. Looking at a map
+  /// meanwhile is not that: the screen is still up when the app is come back to, and the call goes
+  /// on. Which of the two it is shows a moment later.
   func templateDidDisappear(_ aTemplate: CPTemplate, animated: Bool) {
     guard !settling, aTemplate === voice else { return }
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in

@@ -215,6 +215,7 @@ export const de: Translations = {
   'Muted': 'Stumm',
   'On a call': 'Im Anruf',
   'The connection for the call was lost.': 'Die Verbindung für den Anruf ist abgebrochen.',
+  'The call did not connect in time.': 'Der Anruf kam nicht rechtzeitig zustande.',
   'Usual ({voice})': 'Standard ({voice})',
   'Usual': 'Standard',
   '{voice} (no longer offered)': '{voice} (nicht mehr verfügbar)',

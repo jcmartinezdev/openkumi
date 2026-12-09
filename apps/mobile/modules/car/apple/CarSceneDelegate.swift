@@ -16,6 +16,8 @@ import UIKit
 public class CarSceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
   public func templateApplicationScene(_ templateApplicationScene: CPTemplateApplicationScene, didConnect interfaceController: CPInterfaceController) {
     Car.shared.inFront = true
+    // In a car the app is in front while the phone's own screen is off, which stops its timers (CarTimers.swift).
+    Timers.keep()
     // The car's screen first, with the list from last time: starting the app takes a moment, and
     // the car shows nothing (black) until it is handed something.
     Car.shared.connect(interfaceController)
