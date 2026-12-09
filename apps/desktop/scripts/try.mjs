@@ -155,6 +155,17 @@ const steps = [
   }],
   ['It starts its own server, in the version it came with', async () => {
     await win.locator('.welcome-start', { hasText: 'Run them on this computer' }).click()
+    // Installed, it asks whether it opens at login on this computer. Not on one that only tries it: the
+    // answer still goes to the computer's own login items, and is kept.
+    await win.locator('.login-choices .welcome-start', { hasText: 'Don’t open it' }).click()
+    const kept = () => {
+      try {
+        return JSON.parse(fs.readFileSync(path.join(env.OPENKUMI_DESKTOP_DATA, 'desktop.json'), 'utf8')).loginItemAsked === true
+      } catch {
+        return false
+      }
+    }
+    await until('the answer to be kept', kept)
     // Nobody has bots on this computer yet, so it asks what the first person is called, and offers their account's name.
     await win.getByRole('button', { name: 'Start OpenKumi here' }).click()
     await win.locator('.sidebar .item', { hasText: 'Kumi' }).first().waitFor({ timeout: 90_000 })

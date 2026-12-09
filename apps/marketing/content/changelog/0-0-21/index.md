@@ -127,7 +127,7 @@ Open **Settings → Environments** and switch on **Open at login** under this co
 ::::
 
 :::before[If your computer or iPhone is in German, each computer asks about opening at login, and the iPhone app comes through TestFlight]
-- **If your computer or iPhone is set to German**, the app opens in German after the update, and your bots start writing to you in German. A bot whose instructions are still the ones OpenKumi wrote for it gets them in German too. To stay in English, pick **English** under **Settings → Appearance → Language**.
+- **If your computer or iPhone is set to German**, the app opens in German after the update. Your bots go on writing to you in the language they were told before, English, until you pick **Deutsch** under **Settings → Appearance → Language**: then they write to you in German, and a bot whose instructions are still the ones OpenKumi wrote for it gets them in German too. To keep the app in English, pick **English** there.
 - **Each computer that runs your bots asks once**, the next time OpenKumi opens on it, whether it should open when you log in there. Closing the question counts as no, and **Settings → Environments** changes it later.
 - **On the iPhone**, this version changes the app itself, for German. So it comes as a new build in TestFlight's public beta once Apple's beta review passes it, instead of an update over the air. Until you install it, the app you have keeps working with 0.0.21 on your computer, without themes and German.
 :::
