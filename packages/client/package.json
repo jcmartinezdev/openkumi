@@ -40,6 +40,7 @@
     "./team": "./src/team.ts",
     "./bots": "./src/bots.ts",
     "./attention": "./src/attention.ts",
+    "./today": "./src/today.ts",
     "./reactions": "./src/reactions.ts",
     "./questions": "./src/questions.ts",
     "./actionCards": "./src/actionCards.ts",

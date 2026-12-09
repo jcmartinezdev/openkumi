@@ -400,6 +400,11 @@ test('what a bot has for its owner: a conversation knows what is new and how far
   await say(id, 'hello')
   let t = await thread()
   assert.deepEqual([t.told, t.readTo, t.flag], [await lastItem(), 0, null], 'the last thing the bot said, and nothing read')
+  // How it opens goes with the conversation, for a line beside the bot in a list; no more of a long reply than fits there.
+  assert.equal(t.last, 'Echo: hello')
+  await say(id, `  ${'long '.repeat(100)}`)
+  t = await thread()
+  assert.deepEqual([t.last.length, t.last.slice(0, 16), t.last.at(-1)], [300, 'Echo: long long ', '…'])
   await api('POST', `/api/threads/${id}/seen`, { upTo: t.told })
   const read = await thread()
   assert.deepEqual([read.readTo, read.updatedAt], [t.told, t.updatedAt], 'reading is not something that happens in the conversation')
@@ -498,6 +503,7 @@ test('what a bot has for its owner: a conversation knows what is new and how far
   assert.match(offered, /\bread_file\b/)
   assert.doesNotMatch(offered, /notify_user|\bask_user/)
   assert.deepEqual([child.told, child.flag], [0, null])
+  assert.equal(child.last, undefined, 'only a bot’s conversation says what the bot last told its owner')
 
   // A conversation that is set aside takes what was raised in it along.
   await until(async () => (await settle(id)).some((d) => d.source === 'subagent' && d.text.includes('"Offered"')) && /Offered/.test(lastText(await settle(id))))

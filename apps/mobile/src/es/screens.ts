@@ -20,7 +20,9 @@ export const es: Translations = {
   'Automations': 'Automatizaciones',
   'None yet': 'Nada todavía',
   'Next {when}': 'Próxima: {when}',
-  '{count, plural, one {# paused or done} other {# paused or done}}': '{count, plural, one {# pausada o terminada} other {# pausadas o terminadas}}',
+  'Your bots': 'Tus bots',
+  'Want a bot for something?': '¿Quieres un bot para algo?',
+  'Ask {bot}, for example: “Make me a bot for my finances.”': 'Pídeselo a {bot}, por ejemplo: “Hazme un bot para mis finanzas.”',
   'Channel {name}{mark, select, mention {, mentions you} count {, {count} unread} other {}}': 'Canal {name}{mark, select, mention {, te menciona} count {, {count} sin leer} other {}}',
   'That did not work': 'No funcionó',
   'Channels': 'Canales',
@@ -59,6 +61,17 @@ export const es: Translations = {
   'Bots you use through your other bots': 'Bots que usas a través de tus otros bots',
   'hidden bots::Hidden': 'Ocultos',
   'There are no bots on this server yet. Create one in the app on your computer.': 'Todavía no hay bots en este servidor. Crea uno en la app de tu computadora.',
+
+  // src/Today.tsx
+  'Nothing is waiting for you': 'No hay nada esperándote',
+  'Waiting for you': 'Te esperan',
+  'Up next': 'A continuación',
+  'All automations': 'Todas las automatizaciones',
+  '{when}: {automation}, {bot}': '{when}: {automation}, {bot}',
+  'Nothing scheduled': 'Nada programado',
+  'Ask a bot to do something every day': 'Pídele a un bot que haga algo cada día',
+  'Opens the conversation, where it is shown whole': 'Abre la conversación, donde se muestra completo',
+  'Look first': 'Ver primero',
 
   // app/_layout.tsx
   'Scan the code': 'Escanear el código',

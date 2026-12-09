@@ -892,6 +892,12 @@ export interface Thread {
    * new to read. Missing from older servers, like the two below.
    */
   told?: number
+  /**
+   * A bot's current conversation: how what it last said (the item `told`) opens, as the bot wrote
+   * it (Markdown), or the title of the page it showed. Enough for a line beside the bot in a list;
+   * '' when it has said nothing yet. Missing from older servers.
+   */
+  last?: string
   /** A bot's conversation: how far its owner has read, on any device. The id of an item, 0 when they have read nothing. */
   readTo?: number
   /** A bot's conversation: what the bot raised to reach its owner, until that is dealt with. */
