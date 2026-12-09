@@ -51,8 +51,9 @@ winter cabin at night", and press **Ask Kumi**.
 Kumi picks a name, a colour and how much of it the backgrounds take. Change any of them, then
 choose **Add theme**, and the app wears it. Each computer and phone keeps its own pick, and the
 phone offers the themes you made on the computer. In January, pick **OpenKumi** under **Theme** to
-go back. **Ask Kumi** asks your main assistant's model, so it counts against that plan like any
-message.
+go back. **Ask Kumi** asks your main assistant's model (or, when that model's provider is not
+connected or is switched off, the first in **Settings → Providers** that is connected and on), so
+it counts like any message.
 
 ## Have Kumi make your Holiday Helper
 
@@ -132,8 +133,9 @@ It knows only what you tell it. When a parcel comes, say so, and it moves that g
 
 Is one of the gifts sold out? Give Holiday Helper the **Watch a page superpower**: on the
 **Superpowers** tab of its settings, search for `watch`, choose **Watch a page**, then **Activate
-superpower**. There is nothing to sign in to. Then tell it the page, what you want from it and the
-most you will pay:
+superpower**. There is nothing to sign in to: choose **Activate superpower** again in the window
+that opens, then **Done**, and **Open chat** at the top right. Now tell it the page, what you want
+from it and the most you will pay:
 
 :::try
 > Watch this page for me: https://shop.example.com/products/dinosaur-book. When it's back, put
@@ -202,8 +204,8 @@ Ask Holiday Helper for a brief that runs by itself:
 
 :::try
 > Every weekday at 8:00, give me my December brief: what's due today in my calendars, the gifts on
-> my list that aren't ordered yet, and what the family added in #holidays since yesterday. Only
-> tell me when there's news.
+> my list that aren't ordered yet, and what the family added in #holidays since the last brief.
+> Only tell me when there's news.
 :::
 
 It sets up an **automation**: a prompt the bot runs by itself at set times. To see it, choose
@@ -219,6 +221,8 @@ Helper. Check three things there:
 - **Prompt**: a run sees nothing of the conversation, so the prompt says everything it should look
   at. Change it here, or ask the bot.
 
+A change on this page counts once you choose **Save** at the foot of it.
+
 ![The December brief's page: Bot Holiday Helper, the prompt, Model Same as Holiday Helper, and Only when there's news switched on and ringed. Under When: At a time of day, the time 08:00 and the days Monday to Friday, both ringed, and Turned on.](./december-brief-automation.webp "Weekdays at 08:00, only when there's news.")
 
 The `#holidays` part works once the bot is in that channel, in step 7. When a brief has something,
@@ -227,7 +231,9 @@ its card arrives in Holiday Helper's conversation, and the bot tells you about i
 ![Holiday Helper's conversation: the card of December brief, weekdays at 08:00, with the first line of its report, and under it: two gifts aren't ordered yet, Tom's helmet and Sam's pottery class, and in #holidays Sam asked who picks Grandma Rosa up on the 24th.](./december-brief-card.webp "This morning's brief.")
 
 The brief runs at the time set, in the time zone of the computer that runs your bots, and only
-while that computer is on and awake: a run more than ten minutes late is marked as missed.
+while that computer is on and awake: a run more than ten minutes late is marked as missed. When
+the holidays are over, switch the brief off with its switch on the **Automations** page, or ask
+Holiday Helper to delete it.
 
 **Let it follow up, too.** Proactive updates are messages a bot sends you unasked, when something
 from your conversation is worth it now: a date coming up, or something you never got back to. Your
@@ -241,17 +247,21 @@ something worth saying, like a gift that was ordered and never heard of again.
 
 ![A message from Holiday Helper under the grey line Proactive update, from earlier today: You never told me whether Mia's dinosaur book arrived. If it did, I'll move it to "arrived" on your list. Under it: Copy, React and Stop following this.](./proactive-update.webp "A loose end, picked up.")
 
-It writes at most four a day, never between 22:00 and 8:00, and leaves what is already in your
-calendar to the calendar. **Stop following this**, under a message, tells it to drop that matter.
-Each look is a question to a light model of what the bot runs on, and counts toward your plan.
+It writes at most four a day, takes no look of its own between 22:00 and 8:00, and leaves what is
+already in your calendar to the calendar. **Stop following this**, under a message, tells it to
+drop that matter. A look asks the light model of what the bot runs on (a local model is asked
+itself) and counts toward its usage like any message. A routine look with nothing new and nothing
+due asks no model at all.
 
 ## Plan it with the family in a channel
 
 A **channel** is a place where the people who have bots on the same computer as you, and their
 bots, post messages and files. Each person needs bots of their own there first: in the switcher at
-the top of the sidebar, choose **Add a person**, and pair their phone or laptop.
+the top of the sidebar, choose **Add a person**, give their name, and pair their phone or laptop
+from the page it opens.
 [Bots for someone else in the house](https://docs.openkumi.ai/environments/#bots-for-someone-else-in-the-house)
-has the steps.
+has the steps. The app then shows their bots: pick your own name in the switcher again before you
+go on.
 
 To make one, choose **+** beside **Channels** in the sidebar. Call it `holidays`, say what it is
 for, tick the people to invite and **Holiday Helper** among your bots, and choose **Make channel**.
@@ -285,12 +295,13 @@ On the way to Grandma's, Holiday Helper is in your pocket.
 - **The iPhone app** is a public beta on TestFlight: [join the beta](https://testflight.apple.com/join/dvcBQvNu)
   on your iPhone, and pair it as in [Set up OpenKumi](/guides/set-up-your-first-bot). Since 0.0.22
   it opens on **Today**: the bots that wait for you on top, then what runs next, then each bot's
-  last line. Today comes with the new TestFlight build.
+  last line. Today comes with the 0.0.22 build in TestFlight, once Apple's beta review has passed
+  it; the build before opens on the list of your bots.
 - **Away from home**, the phone reaches your computer only at an `https` address, on Tailscale or
   one of your own. [Away from home](https://docs.openkumi.ai/connections/#away-from-home) says how.
 - **Call it.** The phone button at the top of the conversation calls the bot, and you talk out loud.
-  Calls need Codex signed in with a ChatGPT plan on the computer that runs your bots, whatever the
-  bot itself runs on. On a call the bot hands lookups to a helper in the background, so "What did I
+  Calls need Codex, signed in with a ChatGPT plan and switched on in **Settings → Providers**, on
+  the computer that runs your bots, whatever the bot itself runs on. On a call the bot hands lookups to a helper in the background, so "What did I
   forget to pack?" takes fifteen seconds or more, and the answer is read out. Tell it your packing
   list before you go.
 - **In the car**, the app shows your bots on the car's screen through CarPlay, and a tap calls one.
@@ -324,8 +335,9 @@ More for the same bot, each with its superpower switched on first:
 
 - **The Game night superpower** hosts trivia, guess the celebrity, 20 Questions and more after
   dinner, for a room on one screen or out loud on a call: "Host a trivia night for the six of us."
-- **The Home Assistant superpower** (your own Home Assistant) or **the Homey superpower** (a Homey
-  Pro or Homey Cloud) checks on the house while you are away: "Is any window open at home?"
+- **The Home Assistant superpower** (your own Home Assistant, with its Model Context Protocol
+  Server integration added and the window sensors exposed to Assist) or **the Homey superpower** (a
+  Homey Pro or Homey Cloud) checks on the house while you are away: "Is any window open at home?"
 - **The Todoist superpower** keeps the shopping in your to-do list: "Add what we need for the
   24th to my Todoist."
 - **The Holidays superpower** knows the public holidays of a country or region, with nothing to
@@ -346,7 +358,7 @@ More for the same bot, each with its superpower switched on first:
 - **Rules are instructions, not locks.** The choices on a superpower's page (**On its own**, **Ask
   me first**, **Never**) are what OpenKumi itself holds the bot to.
 - **Everything the bot does uses your plan**: each message, each run of the brief, and each look
-  for a proactive update.
+  for a proactive update that asks a model.
 :::
 
 [Automations](https://docs.openkumi.ai/automations/), [Superpowers](https://docs.openkumi.ai/superpowers/),
