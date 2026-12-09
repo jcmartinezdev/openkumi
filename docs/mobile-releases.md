@@ -157,10 +157,10 @@ car's microphone and loudspeakers. It is in every build since 0.0.9 (Apple allow
   screen has one way out, the red button: CarPlay adds a close button of its own to a screen that
   brings no Back button, so this one brings one, which CarPlay does not show on a screen put over
   another (`CarCallScreen.swift`). The car's own Back button still takes the screen down, which
-  ends the call the same way. Nothing rings for ever: the app gives up on a call the computer has
-  not answered after twenty seconds and the car says why (`COMES_ABOUT_WITHIN` in
-  `packages/client/src/calls.ts`), and the Swift side ends one it has shown as being called for
-  forty-five (`longest`).
+  ends the call the same way. Nothing rings for ever: the server gives up on a call Codex has not
+  answered after twenty-five seconds, the app on one the server has not answered after thirty-five
+  (`COMES_ABOUT_WITHIN` in `packages/client/src/calls.ts`), and the car says why either time; the
+  Swift side ends one it has shown as being called for a minute (`longest`).
 - **Timers with the phone locked.** React Native runs the app's timers (every `setTimeout`) in
   step with the phone's screen as it is drawn, for as long as the app counts as in front. On a
   car's screen it does count as in front while the phone is locked and its own screen is off, so
@@ -169,7 +169,10 @@ car's microphone and loudspeakers. It is in every build since 0.0.9 (Apple allow
   worked (asking the computer again, the sign of life every ten seconds during a call).
   `CarTimers.swift` puts React Native's keeper of timers (`RCTTiming`, reached by name) on its other
   way, by the clock, whenever the phone's own screen does not show the app, from the first time a
-  car is connected. `apps/mobile/src/car.ts` no longer waits on a timer to tell the car anything.
+  car is connected. It tells the keeper only on the thread its timers are made on, since telling it
+  from another while a timer is being made can leave it stopped, and each timer made looks whether
+  the keeper is still right. `apps/mobile/src/car.ts` no longer waits on a timer to tell the car
+  anything.
   When a later React Native names things differently, `Timers.keep` does nothing, and this has to be
   looked at again.
   When a call the person was on ends, whoever ended it, a short sound says so: two notes going

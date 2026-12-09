@@ -178,12 +178,14 @@ function over(error = '', denied = false, replaced = false) {
 let moves = 0
 
 /**
- * How long a call is given to come about once the microphone is open, in milliseconds: the server
- * answers in a second or two. One that has not by then is given up on, with why, rather than left
- * calling (and, in a car, ringing) for as long as the server cannot be reached. After that the
+ * How long a call is given to come about once the microphone is open, in milliseconds. The server
+ * answers in a second or two as a rule, and gives up itself, with its own word of why, after
+ * twenty-five (`ANSWER_WITHIN` in apps/server/src/calls.ts): this is longer than that, so it only
+ * ends a call whose server says nothing at all. Such a call is given up on, with why, rather than
+ * left calling (and, in a car, ringing) for as long as the server cannot be reached. After that the
  * connection itself says when it cannot find its way.
  */
-const COMES_ABOUT_WITHIN = 20_000
+const COMES_ABOUT_WITHIN = 35_000
 
 /** Calls a bot. A call this app is already on is hung up first. */
 export async function call(botId: string) {

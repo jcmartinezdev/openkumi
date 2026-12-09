@@ -221,6 +221,9 @@ function setConnected(now: boolean) {
     // A car starts from nothing each time.
     shown = ''
     show()
+    // With the phone locked the app's timers only run once their keeper has been seen making one
+    // since the car came (modules/car/apple/CarTimers.swift): so one is made, for those waiting from before.
+    setTimeout(() => {}, 0)
   } else {
     said = null
     picks++

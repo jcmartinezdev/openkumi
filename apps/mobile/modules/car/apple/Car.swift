@@ -133,8 +133,9 @@ final class Car: NSObject, CPInterfaceControllerDelegate {
   /// Ends a call that is shown as being called for too long.
   private var stuck: DispatchWorkItem?
   /// How long a bot is shown as being called, and rings, at most, in seconds. The app gives up on a
-  /// call sooner than this, and says why; this is for when it does not.
-  private static let longest = 45.0
+  /// call sooner than this, and says why (after `patience` at most to answer the tap, and 35 seconds
+  /// for the computer to answer the call); this is for when it does not.
+  private static let longest = 60.0
   private let ring = Ring()
   /// The call the car shows: the app's own, or else that of the bot just tapped.
   private var calling: (id: String, state: String)? {

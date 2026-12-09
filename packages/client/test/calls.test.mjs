@@ -66,7 +66,7 @@ const settle = async () => {
   for (let i = 0; i < 20; i++) await new Promise((done) => setImmediate(done))
 }
 
-test('a call the server does not answer is given up on after twenty seconds, with why', async () => {
+test('a call the server does not answer is given up on after thirty-five seconds, with why', async () => {
   let answered
   answer = () => new Promise((resolve) => (answered = resolve))
   void calls.call('kumi')
@@ -74,7 +74,7 @@ test('a call the server does not answer is given up on after twenty seconds, wit
   assert.equal(calls.callingNow().phase, 'connecting')
   assert.deepEqual(asked, ['POST /api/bots/kumi/call'])
 
-  mock.timers.tick(19_000)
+  mock.timers.tick(34_000)
   await settle()
   assert.equal(calls.callingNow().phase, 'connecting', 'not before its time')
 
@@ -93,12 +93,19 @@ test('a call the server does not answer is given up on after twenty seconds, wit
   mock.timers.reset()
 })
 
-test('a call that comes about in time is left alone', async () => {
-  answer = async () => ({ call: { id: 'made' }, sdp: 'answer' })
+test('a call the server answers late, but within its own twenty-five seconds, is made and left alone', async () => {
+  let answered
+  answer = () => new Promise((resolve) => (answered = resolve))
   void calls.call('kumi')
+  await settle()
+  mock.timers.tick(24_000)
+  await settle()
+  assert.equal(calls.callingNow().phase, 'connecting')
+  answered({ call: { id: 'made' }, sdp: 'answer' })
   await settle()
   assert.equal(calls.callingNow().phase, 'live')
 
+  // Past where it would have been given up on, had it not come about.
   mock.timers.tick(25_000)
   await settle()
   assert.equal(calls.callingNow().phase, 'live')
@@ -121,7 +128,7 @@ test('hanging up ends a call at once while it is still being made, and it is not
   assert.equal(calls.callingNow().phase, 'off')
   assert.deepEqual(phone, { stopped: 1, closed: 1 })
 
-  mock.timers.tick(30_000)
+  mock.timers.tick(40_000)
   await settle()
   assert.equal(calls.callingNow().error, '', 'no word of a call that was hung up')
   mock.timers.reset()
