@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { StatusBar } from 'expo-status-bar'
 import * as SecureStore from 'expo-secure-store'
 import { note, screen, wentWrong } from '@openkumi/client/telemetry'
+import { deviceLanguage } from '@openkumi/shared/i18n'
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useRouter, useSegments } from 'expo-router'
 // Read first, so the app is light or dark as this phone was set to from the start.
 import '../src/prefs'
@@ -14,17 +15,20 @@ import { restore, useSession } from '../src/session'
 import { ToastHost } from '../src/Toast'
 import { useTelemetryQuestion } from '../src/Telemetry'
 import { useAppearance, useTheme } from '../src/theme'
-import { t } from '@openkumi/client/i18n'
+import { language, t } from '@openkumi/client/i18n'
+import { phoneTags } from '../src/language'
 
 // What the app records about itself, for the server it is paired with to send if its owner agrees
-// (@openkumi/client/telemetry): that it was opened, and what goes wrong in it.
+// (@openkumi/client/telemetry): that it was opened, in which language on a phone set to which, and
+// what goes wrong in it.
 const OPENED = 'openkumi.opened'
+const opened = (first: boolean) => note({ event: 'app opened', first, language: language(), device_language: deviceLanguage(phoneTags()) })
 SecureStore.getItemAsync(OPENED)
   .then((before) => {
-    note({ event: 'app opened', first: !before })
+    opened(!before)
     if (!before) void SecureStore.setItemAsync(OPENED, '1')
   })
-  .catch(() => note({ event: 'app opened', first: false }))
+  .catch(() => opened(false))
 const handle = ErrorUtils.getGlobalHandler()
 ErrorUtils.setGlobalHandler((error, fatal) => {
   wentWrong(error)

@@ -24,6 +24,22 @@
         "Seiten erstellen und Einträge zu Datenbanken hinzufügen",
         "Eine bestehende Seite ändern oder archivieren, erst nach deiner Freigabe"
       ]
+    },
+    "fr": {
+      "tagline": "Rechercher dans votre espace de travail, lire des pages et des bases de données, et en créer.",
+      "can": [
+        "Rechercher et lire les pages et bases de données que vous partagez avec le bot",
+        "Créer des pages et ajouter des entrées aux bases de données",
+        "Modifier ou archiver une page existante, uniquement après votre approbation"
+      ]
+    },
+    "pt": {
+      "tagline": "Busque no seu espaço de trabalho, leia páginas e bancos de dados, e escreva páginas novas.",
+      "can": [
+        "Buscar e ler as páginas e os bancos de dados que você compartilhar com o bot",
+        "Criar páginas e adicionar entradas a bancos de dados",
+        "Alterar ou arquivar uma página existente, só depois que você aprovar"
+      ]
     }
   },
   "mcp": {

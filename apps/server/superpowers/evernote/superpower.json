@@ -24,6 +24,22 @@
         "Neue Notizen und Aufgaben schreiben und Notizbücher und Tags hinzufügen",
         "Eine bestehende Notiz oder Aufgabe bearbeiten, verschieben oder löschen, erst nach deiner Freigabe"
       ]
+    },
+    "fr": {
+      "tagline": "Trouver et écrire des notes, des carnets et des tâches dans votre Evernote.",
+      "can": [
+        "Rechercher dans vos notes par mots ou par sens, et les lire avec leurs pièces jointes",
+        "Écrire de nouvelles notes et tâches, et ajouter des carnets et des tags",
+        "Modifier, déplacer ou supprimer une note ou une tâche existante, uniquement après votre approbation"
+      ]
+    },
+    "pt": {
+      "tagline": "Encontre e escreva notas, cadernos e tarefas no seu Evernote.",
+      "can": [
+        "Buscar nas suas notas por palavras ou por significado, e lê-las com os anexos",
+        "Escrever notas e tarefas novas, e adicionar cadernos e tags",
+        "Editar, mover ou excluir uma nota ou tarefa existente, só depois que você aprovar"
+      ]
     }
   },
   "mcp": {

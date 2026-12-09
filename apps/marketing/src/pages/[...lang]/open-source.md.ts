@@ -1,5 +1,5 @@
 // What it means that OpenKumi is open source, as plain Markdown at /open-source.md (and in each
-// language, at /es/open-source.md, /de/open-source.md): the same words as the page
+// language, at /es/open-source.md, /fr/open-source.md…): the same words as the page
 // (lib/open-source.ts), with links from the site's root made whole.
 import type { APIRoute } from 'astro'
 import { everyLanguage, words, type Language } from '../../i18n'

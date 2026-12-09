@@ -24,6 +24,22 @@
         "Zusammenfassung, Aufgaben und Transkript einer Aufnahme lesen, und wer wann gesprochen hat",
         "Nur lesen: Der Bot kann in Plaud nichts ändern oder löschen"
       ]
+    },
+    "fr": {
+      "tagline": "Poser des questions sur vos enregistrements Plaud : ce qui a été dit, décidé et promis.",
+      "can": [
+        "Rechercher dans vos enregistrements par mots et par dates",
+        "Lire le résumé, les actions à mener et la transcription d’un enregistrement, avec qui a parlé quand",
+        "Lecture seule : le bot ne peut rien modifier ni supprimer dans Plaud"
+      ]
+    },
+    "pt": {
+      "tagline": "Pergunte sobre suas gravações do Plaud: o que foi dito, decidido e prometido.",
+      "can": [
+        "Buscar nas suas gravações por palavras e datas",
+        "Ler o resumo, os próximos passos e a transcrição de uma gravação, com quem falou e quando",
+        "Somente leitura: não pode alterar nem excluir nada no Plaud"
+      ]
     }
   },
   "mcp": {

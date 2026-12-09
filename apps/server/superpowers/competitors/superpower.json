@@ -24,6 +24,22 @@
         "Deine Konkurrenten mit deinem Produkt vergleichen: wo du vorn liegst, wo du verlierst und wo Lücken sind",
         "Dir Bescheid geben, wenn ein Konkurrent seine Preise ändert oder etwas Neues herausbringt"
       ]
+    },
+    "fr": {
+      "tagline": "Des profils datés de vos concurrents, une comparaison, et ce qui a changé.",
+      "can": [
+        "Trouver vos concurrents directs et indirects, et dresser le profil de chacun, sources à l’appui",
+        "Les comparer à votre produit : où vous gagnez, où vous perdez, et ce qui manque",
+        "Vous prévenir quand un concurrent change ses prix ou sort quelque chose de nouveau"
+      ]
+    },
+    "pt": {
+      "tagline": "Perfis dos seus concorrentes com data, uma comparação e o que mudou.",
+      "can": [
+        "Encontrar seus concorrentes diretos e indiretos, e montar um perfil de cada um, com fontes",
+        "Compará-los com seu produto: onde você ganha, onde perde e o que falta",
+        "Avisar você quando um concorrente mudar os preços ou lançar algo novo"
+      ]
     }
   }
 }

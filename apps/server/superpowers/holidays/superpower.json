@@ -24,6 +24,22 @@
         "Die langen Wochenenden finden und die Brückentage, die eins daraus machen würden",
         "Reisen, Meetings und Automatisierungen um Feiertage hier und im Ausland herum planen"
       ]
+    },
+    "fr": {
+      "tagline": "Jours fériés et week-ends prolongés dans environ 200 pays, région par région.",
+      "can": [
+        "Lister les jours fériés d’un pays ou d’une région, pour n’importe quelle année",
+        "Trouver les week-ends prolongés, et les jours de congé qui permettraient de faire le pont",
+        "Planifier voyages, réunions et automatisations en tenant compte des jours fériés, ici et à l’étranger"
+      ]
+    },
+    "pt": {
+      "tagline": "Feriados e feriadões em cerca de 200 países, região por região.",
+      "can": [
+        "Listar os feriados de um país ou região, de qualquer ano",
+        "Encontrar os feriadões e os dias de folga que emendariam um feriado",
+        "Planejar viagens, reuniões e automações levando em conta os feriados daqui e do exterior"
+      ]
     }
   },
   "site": "https://date.nager.at/"

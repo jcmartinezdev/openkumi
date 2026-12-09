@@ -24,6 +24,22 @@
         "Karten, Checklisten, Kommentare und Weblinks hinzufügen und Dinge in deinen Eingang legen",
         "Karten und Listen verschieben, ändern oder archivieren, erst nach deiner Freigabe"
       ]
+    },
+    "fr": {
+      "tagline": "Trouver, ajouter et déplacer des cartes sur vos tableaux Trello.",
+      "can": [
+        "Rechercher dans vos tableaux et lire les cartes, checklists, commentaires et votre Planificateur",
+        "Ajouter des cartes, des checklists, des commentaires et des liens web, et des éléments à votre Boîte de réception",
+        "Déplacer, modifier ou archiver des cartes et des listes, uniquement après votre approbation"
+      ]
+    },
+    "pt": {
+      "tagline": "Encontre, adicione e mova cartões nos seus quadros do Trello.",
+      "can": [
+        "Buscar nos seus quadros e ler cartões, checklists, comentários e seu Planejador",
+        "Adicionar cartões, checklists, comentários e links, e adicionar itens à sua Caixa de entrada",
+        "Mover, alterar ou arquivar cartões e listas, só depois que você aprovar"
+      ]
     }
   },
   "mcp": {

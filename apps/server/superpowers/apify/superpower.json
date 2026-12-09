@@ -24,6 +24,22 @@
         "Daten von Websites, Karten und Bewertungen sammeln und die Ergebnisse mit dir durchgehen",
         "Einen Durchlauf starten, der dein Apify-Kontingent verbraucht, erst nach deiner Freigabe"
       ]
+    },
+    "fr": {
+      "tagline": "Collecter des données sur des sites web avec les scrapers prêts à l’emploi d’Apify.",
+      "can": [
+        "Trouver dans l’Apify Store le scraper qu’il faut, et lire ce qu’il coûte",
+        "Collecter des données de sites web, de cartes et d’avis, et parcourir les résultats avec vous",
+        "Lancer une exécution qui consomme votre crédit Apify, uniquement après votre approbation"
+      ]
+    },
+    "pt": {
+      "tagline": "Colete dados de sites com os scrapers prontos da Apify.",
+      "can": [
+        "Encontrar na Apify Store um scraper para a tarefa e ver quanto ele custa",
+        "Coletar dados de sites, mapas e avaliações, e analisar os resultados com você",
+        "Iniciar uma execução que consome seu saldo da Apify, só depois que você aprovar"
+      ]
     }
   },
   "mcp": {

@@ -24,6 +24,22 @@
         "Aufgaben hinzufügen, Gewohnheiten abhaken und Fokuszeit erfassen",
         "Aufgaben verschieben oder löschen oder welche erledigen, die du nicht genannt hast, erst nach deiner Freigabe"
       ]
+    },
+    "fr": {
+      "tagline": "Tenir vos listes, vos habitudes et votre temps de concentration dans TickTick.",
+      "can": [
+        "Voir ce qui est à faire, ce qui est en retard et ce que vous avez terminé, dans toutes vos listes",
+        "Ajouter des tâches, cocher des habitudes et noter du temps de concentration",
+        "Déplacer ou supprimer des tâches, ou terminer des tâches que vous n’avez pas nommées, uniquement après votre approbation"
+      ]
+    },
+    "pt": {
+      "tagline": "Cuide das suas listas, hábitos e tempo de foco no TickTick.",
+      "can": [
+        "Ver o que vence, o que está atrasado e o que você concluiu, em todas as suas listas",
+        "Adicionar tarefas, marcar hábitos e registrar tempo de foco",
+        "Mover ou excluir tarefas, ou concluir outras que você não mencionou, só depois que você aprovar"
+      ]
     }
   },
   "mcp": {

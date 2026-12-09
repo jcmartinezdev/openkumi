@@ -24,6 +24,22 @@
         "Ordnen, was zu beheben ist, danach, wie viel es bringen dürfte und wie viel Arbeit es ist",
         "Die Texte neu schreiben und die neue Version direkt auf der Seite zeigen, neben der alten"
       ]
+    },
+    "fr": {
+      "tagline": "Repère sur une page en ligne ce qui empêche les visiteurs de s’inscrire, et la réécrit.",
+      "can": [
+        "Passer en revue une page en ligne : le premier écran, les preuves, les objections et ce qui fait obstacle",
+        "Classer ce qu’il faut corriger selon le gain attendu et le travail que cela demande",
+        "Réécrire les textes et montrer la nouvelle version sur la page même, à côté de l’ancienne"
+      ]
+    },
+    "pt": {
+      "tagline": "Analisa uma página no ar para ver o que impede os visitantes de se cadastrar, e a reescreve.",
+      "can": [
+        "Analisar uma página no ar: a primeira tela, as provas, as objeções e o que atrapalha",
+        "Ordenar o que corrigir pelo quanto deve ajudar e pelo trabalho que dá",
+        "Reescrever os textos e mostrar a nova versão na própria página, ao lado da antiga"
+      ]
     }
   }
 }

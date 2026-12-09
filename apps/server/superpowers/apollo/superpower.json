@@ -24,6 +24,22 @@
         "Schritte für Sequenzen und E-Mails entwerfen, die du dann prüfst",
         "Kontakte anreichern, eine E-Mail senden oder Personen zu einer Sequenz hinzufügen, erst nach deiner Freigabe"
       ]
+    },
+    "fr": {
+      "tagline": "Trouver des contacts pro et des entreprises, et faire avancer votre prospection dans Apollo.",
+      "can": [
+        "Trouver des personnes et des entreprises, et lire vos contacts, séquences et rapports",
+        "Rédiger des étapes de séquence et des e-mails, que vous vérifiez ensuite",
+        "Enrichir des contacts, envoyer un e-mail ou ajouter des personnes à une séquence, uniquement après votre approbation"
+      ]
+    },
+    "pt": {
+      "tagline": "Encontre contatos comerciais e empresas, e cuide da sua prospecção no Apollo.",
+      "can": [
+        "Encontrar pessoas e empresas, e ler seus contatos, sequências e relatórios",
+        "Redigir etapas de sequências e e-mails para você revisar",
+        "Enriquecer contatos, enviar um e-mail ou adicionar pessoas a uma sequência, só depois que você aprovar"
+      ]
     }
   },
   "mcp": {

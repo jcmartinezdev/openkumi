@@ -94,6 +94,7 @@ startTelemetry({
       paired: listComputers().length,
       lan: settings().lan,
       public_address: !!settings().hookAddress,
+      language: settings().language || 'unset',
     }
   },
 })

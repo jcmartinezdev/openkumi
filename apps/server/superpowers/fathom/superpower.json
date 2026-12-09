@@ -24,6 +24,22 @@
         "Zusammenfassung, Aufgaben und Transkript eines Meetings lesen",
         "Nur lesen: Der Bot ändert nichts in Fathom"
       ]
+    },
+    "fr": {
+      "tagline": "Poser des questions sur vos réunions enregistrées : ce qui a été dit, décidé et promis.",
+      "can": [
+        "Trouver vos réunions par date, personne ou sujet",
+        "Lire le résumé, les actions à mener et la transcription d’une réunion",
+        "Lecture seule : le bot ne modifie rien dans Fathom"
+      ]
+    },
+    "pt": {
+      "tagline": "Pergunte sobre suas reuniões gravadas: o que foi dito, decidido e prometido.",
+      "can": [
+        "Encontrar suas reuniões por data, pessoa ou assunto",
+        "Ler o resumo, os próximos passos e a transcrição de uma reunião",
+        "Somente leitura: o bot não altera nada no Fathom"
+      ]
     }
   },
   "mcp": {

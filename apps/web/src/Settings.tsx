@@ -20,6 +20,7 @@ import { Icon } from './Icon'
 import { PREF_DEFAULTS, type Prefs, setPrefs, usePrefs } from './prefs'
 import { LANGUAGES, type Language, locale, richText, t } from '@openkumi/client/i18n'
 import { chooseLanguage, chosenLanguage, systemLanguage } from './language'
+import { handNow, note } from '@openkumi/client/telemetry'
 import { CopyButton, Field, Page, Pick, Row, Section, Switch, onServer, usePref, useSetting } from './settingsUi'
 import { api, closeSettings, navigate, openSettings, saveSettings, useStore } from './store'
 import { SuperpowerCatalog, SuperpowerPage } from './Superpowers'
@@ -278,6 +279,9 @@ function General() {
 async function switchLanguage(choice: Language | null, serverKeeps: boolean) {
   // A slow answer does not hold the switch up: the computer's own language never waits on the server.
   if (serverKeeps) await Promise.race([saveSettings({ language: choice ?? systemLanguage() }).catch(() => {}), new Promise((done) => setTimeout(done, 3000))])
+  // Recorded, and handed to the server before the app starts again, for its makers to see which languages people pick.
+  note({ event: 'language changed', from: chosenLanguage() ?? 'device', to: choice ?? 'device' })
+  await Promise.race([handNow().catch(() => {}), new Promise((done) => setTimeout(done, 1500))])
   await chooseLanguage(choice)
 }
 

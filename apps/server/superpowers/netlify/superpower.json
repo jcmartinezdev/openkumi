@@ -24,6 +24,22 @@
         "Request-Logs und Traffic lesen und was über deine Formulare hereinkam",
         "Deployen, Einstellungen ändern oder etwas löschen, erst nach deiner Freigabe"
       ]
+    },
+    "fr": {
+      "tagline": "Vérifier vos déploiements Netlify, vos logs de requêtes et les formulaires reçus.",
+      "can": [
+        "Voir vos projets et leurs déploiements, et pourquoi un déploiement a échoué",
+        "Lire les logs de requêtes et le trafic, et ce qui est arrivé par vos formulaires",
+        "Déployer, modifier les paramètres ou supprimer quoi que ce soit, uniquement après votre approbation"
+      ]
+    },
+    "pt": {
+      "tagline": "Confira seus deploys do Netlify, os logs de requisições e os envios de formulários.",
+      "can": [
+        "Ver seus projetos e os deploys deles, e por que um deploy falhou",
+        "Ler logs de requisições e o tráfego, e o que chegou pelos seus formulários",
+        "Fazer deploy, alterar configurações ou excluir qualquer coisa, só depois que você aprovar"
+      ]
     }
   },
   "mcp": {

@@ -24,6 +24,22 @@
         "Neue Lesezeichen und Markierungen speichern und vorschlagen, wohin lose Lesezeichen gehören",
         "Lesezeichen verschieben, neu taggen oder löschen oder Sammlungen und Tags ändern, erst nach deiner Freigabe"
       ]
+    },
+    "fr": {
+      "tagline": "Trouver, enregistrer et ranger vos favoris et surlignages dans Raindrop.io.",
+      "can": [
+        "Rechercher dans vos favoris, collections, tags et surlignages, et lire ce que dit une page enregistrée",
+        "Enregistrer de nouveaux favoris et surlignages, et proposer où ranger les favoris en vrac",
+        "Déplacer, retaguer ou supprimer des favoris, ou modifier des collections et des tags, uniquement après votre approbation"
+      ]
+    },
+    "pt": {
+      "tagline": "Encontre, salve e organize seus favoritos e destaques no Raindrop.io.",
+      "can": [
+        "Buscar nos seus favoritos, coleções, tags e destaques, e ler o que diz uma página salva",
+        "Salvar novos favoritos e destaques, e sugerir onde guardar os favoritos soltos",
+        "Mover, trocar as tags ou excluir favoritos, ou alterar coleções e tags, só depois que você aprovar"
+      ]
     }
   },
   "mcp": {

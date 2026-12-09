@@ -24,6 +24,22 @@
         "Berichte über die Arbeit deines Teams und die Zufriedenheit deiner Kunden abrufen, in den Plänen Plus und Pro",
         "Deine Docs-Artikel durchsuchen, wenn du beim Anmelden einen API-Schlüssel für Docs angibst"
       ]
+    },
+    "fr": {
+      "tagline": "Rechercher dans vos conversations clients, vos rapports et vos articles Docs sur Help Scout.",
+      "can": [
+        "Rechercher dans vos conversations et lire leurs fils, tags et clients",
+        "Obtenir des rapports sur le travail de votre équipe et la satisfaction de vos clients, avec les forfaits Plus et Pro",
+        "Rechercher dans vos articles Docs, si vous ajoutez une clé d’API Docs au moment de la connexion"
+      ]
+    },
+    "pt": {
+      "tagline": "Busque nas suas conversas com clientes, relatórios e artigos do Docs no Help Scout.",
+      "can": [
+        "Buscar nas suas conversas e ler as threads, as tags e os clientes delas",
+        "Gerar relatórios sobre o trabalho da sua equipe e a satisfação dos clientes, nos planos Plus e Pro",
+        "Buscar nos seus artigos do Docs, se você adicionar uma chave de API do Docs ao conectar a conta"
+      ]
     }
   },
   "mcp": {

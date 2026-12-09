@@ -24,6 +24,22 @@
         "Kampagnen und E-Mail-Vorlagen entwerfen, die du dann in Klaviyo prüfst",
         "Profile, Listen oder Segmente ändern oder etwas senden, erst nach deiner Freigabe"
       ]
+    },
+    "fr": {
+      "tagline": "Voir comment marche votre marketing par e-mail et SMS, et rédiger des campagnes.",
+      "can": [
+        "Lire les résultats de vos campagnes et de vos flows, ainsi que vos listes, segments et profils",
+        "Rédiger des campagnes et des modèles d’e-mail, que vous vérifiez ensuite dans Klaviyo",
+        "Modifier des profils, des listes ou des segments, ou envoyer quoi que ce soit, uniquement après votre approbation"
+      ]
+    },
+    "pt": {
+      "tagline": "Veja como vai seu marketing por e-mail e SMS, e redija campanhas.",
+      "can": [
+        "Ler o desempenho das suas campanhas e fluxos, e suas listas, segmentos e perfis",
+        "Redigir campanhas e modelos de e-mail para você revisar no Klaviyo",
+        "Alterar perfis, listas ou segmentos, ou enviar qualquer coisa, só depois que você aprovar"
+      ]
     }
   },
   "mcp": {

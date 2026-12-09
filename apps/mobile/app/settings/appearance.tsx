@@ -6,11 +6,12 @@ import * as Haptics from 'expo-haptics'
 import type { Bot } from '@openkumi/shared'
 import { PALETTES, type Palette, paletteFrom, swatchColor } from '@openkumi/client/themes'
 import { FONT_FAMILY, FONT_LABEL, type Prefs, TEXT_SIZE_LABEL, THEME_LABEL, setPref, setPrefs, textScaleOf, usePrefs } from '../../src/prefs'
-import { Section, Segments, SettingsPage, SwitchRow } from '../../src/SettingsUi'
+import { Row, Section, Segments, SettingsPage, SwitchRow } from '../../src/SettingsUi'
 import { BotColors, type Theme, themeOf, useAppearance, useOwnThemes, useTheme, useWornPalette } from '../../src/theme'
 import { Jelly } from '../../src/Mascot'
 import { LANGUAGES, type Language, t } from '@openkumi/client/i18n'
 import { chooseLanguage, chosenLanguage, phoneLanguage } from '../../src/language'
+import { handNow, note } from '@openkumi/client/telemetry'
 import { saveSettings, useStore } from '@openkumi/client/store'
 
 /**
@@ -20,6 +21,9 @@ import { saveSettings, useStore } from '@openkumi/client/store'
 async function switchLanguage(choice: Language | null, serverKeeps: boolean) {
   // A slow answer does not hold the switch up: the phone's own language never waits on the server.
   if (serverKeeps) await Promise.race([saveSettings({ language: choice ?? phoneLanguage() }).catch(() => {}), new Promise((done) => setTimeout(done, 3000))])
+  // Recorded, and handed to the server before the app starts again, for its makers to see which languages people pick.
+  note({ event: 'language changed', from: chosenLanguage() ?? 'device', to: choice ?? 'device' })
+  await Promise.race([handNow().catch(() => {}), new Promise((done) => setTimeout(done, 1500))])
   await chooseLanguage(choice)
 }
 
@@ -101,15 +105,16 @@ export default function AppearanceSettings() {
         <SwitchRow label={t('Mascots move')} detail={t('Bots squish and blink now and then.')} value={prefs.motion} onChange={(on) => pick('motion', on)} />
       </Section>
 
+      {/* A list, as there are more languages than a row of segments has room for. */}
       <Section title={t('Language')} footer={t('Phone follows the iPhone’s language. The app starts again in the one you pick.')}>
-        <View style={styles.sample}>
-          <Segments
-            label={t('Language')}
-            value={chosenLanguage() ?? 'phone'}
-            options={[['phone', t('Phone ({language})', { language: LANGUAGES.find((l) => l.id === phoneLanguage())!.name })], ...LANGUAGES.map((l) => [l.id, l.name] as const)]}
-            onChange={(choice: Language | 'phone') => choice !== (chosenLanguage() ?? 'phone') && (void Haptics.selectionAsync(), void switchLanguage(choice === 'phone' ? null : choice, serverKeeps))}
+        {[['phone', t('Phone ({language})', { language: LANGUAGES.find((l) => l.id === phoneLanguage())!.name })] as const, ...LANGUAGES.map((l) => [l.id, l.name] as const)].map(([choice, name]) => (
+          <Row
+            key={choice}
+            label={name}
+            checked={choice === (chosenLanguage() ?? 'phone')}
+            onPress={() => choice !== (chosenLanguage() ?? 'phone') && (void Haptics.selectionAsync(), void switchLanguage(choice === 'phone' ? null : choice, serverKeeps))}
           />
-        </View>
+        ))}
       </Section>
     </SettingsPage>
   )

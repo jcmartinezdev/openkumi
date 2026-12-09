@@ -28,6 +28,8 @@ export const GET: APIRoute = async ({ site }) => {
     `- [Documentation](${DOCS_URL}): how every part works, and every setting.`,
     `- [OpenKumi en español](${at('/es')}): the front page, the integrations, where your data goes and the open-source page are also in Spanish, under /es (the open-source page as Markdown too: ${at('/es/open-source.md')}). The rest of the site is in English.`,
     `- [OpenKumi auf Deutsch](${at('/de')}): the front page, the integrations, where your data goes and the open-source page are also in German, under /de (the open-source page as Markdown too: ${at('/de/open-source.md')}). The rest of the site is in English.`,
+    `- [OpenKumi en français](${at('/fr')}): the front page, the integrations, where your data goes and the open-source page are also in French, under /fr (the open-source page as Markdown too: ${at('/fr/open-source.md')}). The rest of the site is in English.`,
+    `- [OpenKumi em português](${at('/pt')}): the front page, the integrations, where your data goes and the open-source page are also in Brazilian Portuguese, under /pt (the open-source page as Markdown too: ${at('/pt/open-source.md')}). The rest of the site is in English.`,
     `- [Source code](${GITHUB_URL}): the repository, the releases and where problems are reported.`,
     ...SOCIALS.map((social) => `- [OpenKumi on ${social.name}](${social.href}): OpenKumi's own account.`),
     '',

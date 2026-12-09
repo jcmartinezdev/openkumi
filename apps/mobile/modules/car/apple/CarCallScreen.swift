@@ -9,6 +9,22 @@
 import CarPlay
 import UIKit
 
+/// The call screen's words in each language the app is in besides English, by the English; "{name}"
+/// is the bot's. docs/translating.md lists the languages; one missing here is said in English.
+let carWords: [String: [String: String]] = [
+  "End": ["es": "Colgar", "de": "Auflegen", "fr": "Raccrocher", "pt": "Encerrar"],
+  "Mute": ["es": "Silenciar", "de": "Stumm", "fr": "Silence", "pt": "Silenciar"],
+  "Unmute": ["es": "Activar micrófono", "de": "Mikrofon an", "fr": "Activer le micro", "pt": "Ativar microfone"],
+  "Calling {name}…": ["es": "Llamando a {name}…", "de": "{name} wird angerufen…", "fr": "Appel à {name}…", "pt": "Ligando para {name}…"],
+  "Calling…": ["es": "Llamando…", "de": "Anruf…", "fr": "Appel…", "pt": "Ligando…"],
+  "{name} is listening": ["es": "{name} te escucha", "de": "{name} hört zu", "fr": "{name} vous écoute", "pt": "{name} está ouvindo"],
+  "Listening": ["es": "Escuchando", "de": "Hört zu", "fr": "À l’écoute", "pt": "Ouvindo"],
+  "{name} is working on it…": ["es": "{name} está en ello…", "de": "{name} ist dran…", "fr": "{name} s’en occupe…", "pt": "{name} está cuidando disso…"],
+  "Working on it…": ["es": "En ello…", "de": "Bin dran…", "fr": "En cours…", "pt": "Cuidando disso…"],
+  "{name} cannot hear you": ["es": "{name} no te oye", "de": "{name} hört dich nicht", "fr": "{name} ne vous entend pas", "pt": "{name} não está ouvindo você"],
+  "Muted": ["es": "Silenciado", "de": "Stumm", "fr": "Micro coupé", "pt": "Silenciado"],
+]
+
 /// A call's screen in the state `now` ("calling", "listening", "working" or "muted"), able to go to
 /// any of the others. `act` hears a button's action: "hangUp", "mute" or "unmute".
 @MainActor
@@ -24,27 +40,24 @@ func callScreen(name: String, state now: String, image: UIImage?, act: @escaping
     button.title = title
     return button
   }
-  // In the language the app is in (src/language.ts keeps it in the app's defaults): Spanish, German, or else English.
-  let language = UserDefaults.standard.string(forKey: "OpenKumiLanguageInUse")
-  func said(_ english: String, es: String, de: String) -> String {
-    switch language {
-    case "es": return es
-    case "de": return de
-    default: return english
-    }
+  // In the language the app is in (src/language.ts keeps it in the app's defaults), else English.
+  let language = UserDefaults.standard.string(forKey: "OpenKumiLanguageInUse") ?? "en"
+  func said(_ english: String) -> String {
+    let text = carWords[english]?[language] ?? english
+    return text.replacingOccurrences(of: "{name}", with: name)
   }
   // As on an iPhone's call: hanging up is red, and the microphone button is glass until it is muted, then white.
   // The handset a little larger than CarPlay draws a symbol, as CarPlay draws its own: it is a wide one.
   let red = buttonPicture("phone.down.fill", color: .white, on: CallColors.end, height: 0.44)
   let white = buttonPicture("mic.slash.fill", color: CallColors.onWhite, on: .white)
-  let end = { button(red, "phone.down.fill", said("End", es: "Colgar", de: "Auflegen"), "hangUp") }
-  let mute = { button(nil, "mic.slash.fill", said("Mute", es: "Silenciar", de: "Stumm"), "mute") }
-  let unmute = { button(white, "mic.fill", said("Unmute", es: "Activar micrófono", de: "Mikrofon an"), "unmute") }
+  let end = { button(red, "phone.down.fill", said("End"), "hangUp") }
+  let mute = { button(nil, "mic.slash.fill", said("Mute"), "mute") }
+  let unmute = { button(white, "mic.fill", said("Unmute"), "unmute") }
   let states = [
-    state("calling", [said("Calling \(name)…", es: "Llamando a \(name)…", de: "\(name) wird angerufen…"), said("Calling…", es: "Llamando…", de: "Anruf…")], buttons: [end()]),
-    state("listening", [said("\(name) is listening", es: "\(name) te escucha", de: "\(name) hört zu"), said("Listening", es: "Escuchando", de: "Hört zu")], buttons: [mute(), end()]),
-    state("working", [said("\(name) is working on it…", es: "\(name) está en ello…", de: "\(name) ist dran…"), said("Working on it…", es: "En ello…", de: "Bin dran…")], buttons: [mute(), end()]),
-    state("muted", [said("\(name) cannot hear you", es: "\(name) no te oye", de: "\(name) hört dich nicht"), said("Muted", es: "Silenciado", de: "Stumm")], buttons: [unmute(), end()]),
+    state("calling", [said("Calling {name}…"), said("Calling…")], buttons: [end()]),
+    state("listening", [said("{name} is listening"), said("Listening")], buttons: [mute(), end()]),
+    state("working", [said("{name} is working on it…"), said("Working on it…")], buttons: [mute(), end()]),
+    state("muted", [said("{name} cannot hear you"), said("Muted")], buttons: [unmute(), end()]),
   ]
   // The screen starts on the first of its states, so the one the call is in goes first.
   let screen = CPVoiceControlTemplate(voiceControlStates: states.filter { $0.identifier == now } + states.filter { $0.identifier != now })
@@ -52,7 +65,7 @@ func callScreen(name: String, state now: String, image: UIImage?, act: @escaping
   // corner unless the screen brings a Back button, and shows no Back button on a screen that is put
   // over another, as this one is: so with one, there is neither. (Should a car show it after all, it hangs up.)
   if #available(iOS 26.4, *) {
-    screen.backButton = CPBarButton(title: said("End", es: "Colgar", de: "Auflegen")) { _ in act("hangUp") }
+    screen.backButton = CPBarButton(title: said("End")) { _ in act("hangUp") }
   }
   return screen
 }

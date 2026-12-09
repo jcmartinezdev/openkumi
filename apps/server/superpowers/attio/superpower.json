@@ -24,6 +24,22 @@
         "Einträge, Notizen, Aufgaben und Kommentare hinzufügen und Einträge auf Listen setzen",
         "Bestehende Einträge ändern oder zusammenführen, erst nach deiner Freigabe"
       ]
+    },
+    "fr": {
+      "tagline": "Consulter et tenir à jour votre CRM : personnes, entreprises, affaires, notes et tâches.",
+      "can": [
+        "Rechercher dans vos fiches, listes, notes, e-mails et enregistrements d’appels",
+        "Ajouter des fiches, des notes, des tâches et des commentaires, et mettre des fiches dans des listes",
+        "Modifier ou fusionner des fiches existantes, uniquement après votre approbation"
+      ]
+    },
+    "pt": {
+      "tagline": "Consulte e mantenha em dia seu CRM: pessoas, empresas, negócios, notas e tarefas.",
+      "can": [
+        "Buscar nos seus registros, listas, notas, e-mails e gravações de chamadas",
+        "Adicionar registros, notas, tarefas e comentários, e colocar registros em listas",
+        "Alterar ou mesclar registros existentes, só depois que você aprovar"
+      ]
     }
   },
   "mcp": {

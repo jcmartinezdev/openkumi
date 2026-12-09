@@ -107,6 +107,7 @@ Once a day, and when the server starts on a day it has not sent one.
 | `paired` | A whole number | How many other computers and phones are paired. |
 | `lan` | Yes or no | Whether other computers on the network may connect. |
 | `public_address` | Yes or no | Whether an address for webhooks has been set. The address itself is not sent. |
+| `language` | One of `unset`, `en`, `es`, `de`, `fr`, `pt` | The language the bots write to their person in, as an app told the server: “unset” until one has. |
 
 ### app connected
 
@@ -324,6 +325,17 @@ When an app is opened, once it has reached a server.
 | Name | What it can be | What it says |
 | --- | --- | --- |
 | `first` | Yes or no | Whether it is the first time the app was opened on that computer or phone. |
+| `language` | One of `en`, `es`, `de`, `fr`, `pt` | The language the app is shown in. |
+| `device_language` | One of `en`, `es`, `de`, `fr`, `pt-BR`, `pt-PT`, `pt`, `it`, `nl`, `pl`, `cs`, `sk`, `uk`, `ru`, `be`, `tr`, `el`, `sv`, `da`, `no`, `fi`, `is`, `hu`, `ro`, `bg`, `hr`, `sr`, `sl`, `bs`, `mk`, `sq`, `et`, `lv`, `lt`, `ca`, `eu`, `gl`, `ga`, `cy`, `he`, `ar`, `fa`, `ur`, `hi`, `bn`, `pa`, `gu`, `mr`, `ta`, `te`, `kn`, `ml`, `si`, `ne`, `id`, `ms`, `fil`, `th`, `vi`, `km`, `lo`, `my`, `ja`, `ko`, `zh-Hans`, `zh-Hant`, `mn`, `kk`, `uz`, `az`, `ka`, `hy`, `sw`, `am`, `af`, `zu`, `yo`, `ha`, `other` | The first language the computer or phone is set to: the language alone, such as “fr”, with the country or script only for Portuguese and Chinese. One not on the list is sent as “other”. |
+
+### language changed
+
+When a language is picked in the app’s settings.
+
+| Name | What it can be | What it says |
+| --- | --- | --- |
+| `from` | One of `en`, `es`, `de`, `fr`, `pt`, `device` | The language it was in before, or “device” when it followed the computer’s or phone’s. |
+| `to` | One of `en`, `es`, `de`, `fr`, `pt`, `device` | The language picked, or “device” to follow the computer’s or phone’s. |
 
 ### welcome answered
 

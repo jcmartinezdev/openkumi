@@ -24,6 +24,22 @@
         "Notizen und Transkript eines Meetings lesen, und wer dabei war",
         "Nur lesen: Der Bot kann in tl;dv nichts ändern oder löschen"
       ]
+    },
+    "fr": {
+      "tagline": "Poser des questions sur vos réunions enregistrées : notes, transcriptions et participants.",
+      "can": [
+        "Trouver vos réunions par sujet, personne ou date",
+        "Lire les notes et la transcription d’une réunion, et qui y était",
+        "Lecture seule : le bot ne peut rien modifier ni supprimer dans tl;dv"
+      ]
+    },
+    "pt": {
+      "tagline": "Pergunte sobre suas reuniões gravadas: notas, transcrições e quem estava lá.",
+      "can": [
+        "Encontrar suas reuniões por assunto, pessoa ou data",
+        "Ler as notas e a transcrição de uma reunião, e quem participou dela",
+        "Somente leitura: não pode alterar nem excluir nada no tl;dv"
+      ]
     }
   },
   "mcp": {

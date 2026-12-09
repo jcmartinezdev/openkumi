@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { goodbye, same, saysGoodbye } from '../src/spoken.ts'
 
-test('a goodbye, alone or after what was asked, in English, Spanish, German and a few more', () => {
+test('a goodbye, alone or after what was asked, in English, Spanish, German, French, Portuguese and a few more', () => {
   const only = { ends: true, only: true }
   const after = { ends: true, only: false }
   const none = { ends: false, only: false }
@@ -30,6 +30,18 @@ test('a goodbye, alone or after what was asked, in English, Spanish, German and 
   assert.deepEqual(goodbye('Kannst du bitte das Gespräch beenden?', 'Kumi'), only)
   assert.deepEqual(goodbye('Das ist alles, danke.', 'Kumi'), only)
   assert.deepEqual(goodbye('Ich muss los. Auf Wiederhören!', 'Kumi'), only)
+  assert.deepEqual(goodbye('Merci, au revoir !', 'Kumi'), only)
+  assert.deepEqual(goodbye('D’accord, merci, c’est tout. Bonne journée Kumi !', 'Kumi'), only)
+  assert.deepEqual(goodbye('Vous pouvez raccrocher.', 'Kumi'), only)
+  assert.deepEqual(goodbye('Tu peux raccrocher, s’il te plaît ?', 'Kumi'), only)
+  assert.deepEqual(goodbye('Pouvez-vous mettre fin à l’appel ?', 'Kumi'), only)
+  assert.deepEqual(goodbye('Au revoir, à demain !', 'Kumi'), only)
+  assert.deepEqual(goodbye('Obrigado, tchau!', 'Kumi'), only)
+  assert.deepEqual(goodbye('Valeu, é só isso. Até mais!', 'Kumi'), only)
+  assert.deepEqual(goodbye('Pode encerrar a chamada, por favor.', 'Kumi'), only)
+  assert.deepEqual(goodbye('Você pode desligar a ligação?', 'Kumi'), only)
+  assert.deepEqual(goodbye('Beleza, fica com Deus, tchau!', 'Kumi'), only)
+  assert.deepEqual(goodbye('Tchau, até amanhã!', 'Kumi'), only)
   // "That's all" ends a call when it is all that is said, and a bot with a name of two words is one name.
   assert.deepEqual(goodbye("No, that's all, thanks, Night Owl.", 'Night Owl'), only)
   assert.deepEqual(goodbye('Bye, Salt and Pepper!', 'Salt and Pepper'), only)
@@ -53,6 +65,12 @@ test('a goodbye, alone or after what was asked, in English, Spanish, German and 
   assert.deepEqual(goodbye('Notier Brot und leg auf', 'Kumi'), after)
   assert.deepEqual(goodbye('Notier Brot und dann leg auf', 'Kumi'), after)
   assert.deepEqual(goodbye('Schau in meinen Kalender und beende den Anruf', 'Kumi'), after)
+  assert.deepEqual(goodbye('Rappelez-moi d’acheter du lait. Merci, au revoir !', 'Kumi'), after)
+  assert.deepEqual(goodbye('Notez le pain et raccrochez', 'Kumi'), after)
+  assert.deepEqual(goodbye('Notez le pain et puis raccrochez', 'Kumi'), after)
+  assert.deepEqual(goodbye('Me lembra de comprar leite. Valeu, tchau!', 'Kumi'), after)
+  assert.deepEqual(goodbye('Anota pão e encerra a chamada', 'Kumi'), after)
+  assert.deepEqual(goodbye('Anota pão e depois desliga a ligação', 'Kumi'), after)
   assert.deepEqual(goodbye('Thanks and bye', 'Kumi'), only)
   // A goodbye inside a request is not one; nor is "that's all" after one, nor thanks alone.
   assert.deepEqual(goodbye('Tell Ana I said goodbye', 'Kumi'), none)
@@ -68,6 +86,31 @@ test('a goodbye, alone or after what was asked, in English, Spanish, German and 
   assert.deepEqual(goodbye('Bis morgen um neun bitte an den Termin erinnern', 'Kumi'), none)
   // The answer to „Bis wann?“, as often as a goodbye.
   assert.deepEqual(goodbye('Bis morgen.', 'Kumi'), none)
+  // And of « On le décale à quand ? », and of “Até quando?”.
+  assert.deepEqual(goodbye('À demain.', 'Kumi'), none)
+  assert.deepEqual(goodbye('Merci, à demain !', 'Kumi'), none)
+  assert.deepEqual(goodbye('Até amanhã.', 'Kumi'), none)
+  assert.deepEqual(goodbye('Écrivez les mots bonjour et au revoir', 'Kumi'), none)
+  assert.deepEqual(goodbye('Escreve as palavras oi e tchau', 'Kumi'), none)
+  // A hello, as often as a goodbye.
+  assert.deepEqual(goodbye('Salut Kumi !', 'Kumi'), none)
+  assert.deepEqual(goodbye('Bonsoir !', 'Kumi'), none)
+  assert.deepEqual(goodbye('Boa noite!', 'Kumi'), none)
+  // "Desliga" alone is as much "turn it off" as "hang up".
+  assert.deepEqual(goodbye('Desliga.', 'Kumi'), none)
+  // Asked not to hang up.
+  assert.deepEqual(goodbye('Não desligue o telefone.', 'Kumi'), none)
+  assert.deepEqual(goodbye('Confere a agenda e não desliga a chamada', 'Kumi'), none)
+  assert.deepEqual(goodbye('Não pode desligar a ligação', 'Kumi'), none)
+  assert.deepEqual(goodbye('Não precisa parar tudo e desligar a ligação.', 'Kumi'), none)
+  assert.deepEqual(goodbye('Não precisa parar tudo e depois desligar a ligação', 'Kumi'), none)
+  assert.deepEqual(goodbye('Confere a agenda e então desliga a chamada', 'Kumi'), { ends: true, only: false })
+  assert.deepEqual(goodbye('Confere a agenda e não pode desligar a chamada', 'Kumi'), none)
+  assert.deepEqual(goodbye('Você pode terminar a chamada?', 'Kumi'), { ends: true, only: true })
+  // Said apart, the "no" answers something else, and the call may end.
+  assert.deepEqual(goodbye('Não, obrigado. Pode desligar a ligação.', 'Kumi'), { ends: true, only: true })
+  assert.deepEqual(goodbye('Pode desligar a luz da sala?', 'Kumi'), none)
+  assert.deepEqual(goodbye('Liga a TV e desliga o rádio', 'Kumi'), none)
   assert.deepEqual(goodbye('Danke!', 'Kumi'), none)
   assert.deepEqual(goodbye('', 'Kumi'), none)
 })
@@ -78,7 +121,7 @@ test('two things said are the same by their letters, whatever the marks between 
 })
 
 test('the voice answering a goodbye with one, however it puts it', () => {
-  for (const said of ['Bye.', 'Bye, thanks for calling.', 'Goodbye!', "Bye! Got it, I'll hang up.", 'Okay, hanging up now.', 'Take care!', '¡Adiós! Que tengas buen día.', 'Vale, cuelgo.', 'Tschüss! Schönen Tag noch.', 'Alles klar, ich lege auf.']) {
+  for (const said of ['Bye.', 'Bye, thanks for calling.', 'Goodbye!', "Bye! Got it, I'll hang up.", 'Okay, hanging up now.', 'Take care!', '¡Adiós! Que tengas buen día.', 'Vale, cuelgo.', 'Tschüss! Schönen Tag noch.', 'Alles klar, ich lege auf.', 'Au revoir ! Bonne journée.', 'D’accord, je raccroche.', 'Tchau! Até mais.', 'Certo, vou desligar.']) {
     assert.ok(saysGoodbye(said), said)
   }
   for (const said of ['Hi! What would you like to do?', 'Let me check.', 'Byers Street is two miles away.']) assert.ok(!saysGoodbye(said), said)

@@ -11,8 +11,8 @@ import { translationProblems } from './translations.mjs'
 const here = path.resolve(import.meta.dirname, '..')
 const dist = path.join(here, 'dist')
 const SITE = 'https://openkumi.ai'
-/** The languages the site is in (src/i18n): English at the root, each other under its own address (/es, /de). */
-const LANGUAGES = ['en', 'es', 'de']
+/** The languages the site is in (src/i18n): English at the root, each other under its own address (/es, /de, /fr, /pt). */
+const LANGUAGES = ['en', 'es', 'de', 'fr', 'pt']
 const wrong = []
 const read = (file) => fs.readFileSync(path.join(dist, file), 'utf8')
 const exists = (file) => fs.existsSync(path.join(dist, file))

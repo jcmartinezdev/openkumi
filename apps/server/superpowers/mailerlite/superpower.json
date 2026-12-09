@@ -24,6 +24,22 @@
         "Kampagnen und Automatisierungen zum Prüfen entwerfen, noch ausgeschaltet",
         "Eine Kampagne planen, Abonnenten ändern oder etwas löschen, erst nach deiner Freigabe"
       ]
+    },
+    "fr": {
+      "tagline": "Voir comment marchent vos campagnes d’e-mails et vos automatisations, et en rédiger de nouvelles.",
+      "can": [
+        "Voir comment marchent vos campagnes et vos automatisations, et qui est dans chaque groupe",
+        "Rédiger des campagnes et des automatisations à vérifier, laissées désactivées",
+        "Planifier une campagne, modifier des abonnés ou supprimer quoi que ce soit, uniquement après votre approbation"
+      ]
+    },
+    "pt": {
+      "tagline": "Veja como vão suas campanhas de e-mail e automações, e redija novas.",
+      "can": [
+        "Ver como vão suas campanhas e automações, e quem está em cada grupo",
+        "Redigir campanhas e automações, ainda desativadas, para você revisar",
+        "Agendar uma campanha, alterar inscritos ou excluir qualquer coisa, só depois que você aprovar"
+      ]
     }
   },
   "mcp": {

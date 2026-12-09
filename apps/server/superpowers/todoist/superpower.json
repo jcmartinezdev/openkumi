@@ -27,6 +27,22 @@
         "Aufgaben hinzufügen, mit Fälligkeitsdatum, Priorität und Erinnerungen",
         "Aufgaben erledigen, verschieben oder löschen, so weit du es erlaubst"
       ]
+    },
+    "fr": {
+      "tagline": "Tenir votre liste de tâches : ajouter des tâches, planifier la journée et voir ce qui est à faire.",
+      "can": [
+        "Lire vos tâches, projets et étiquettes, et ce qui est à faire quand",
+        "Ajouter des tâches, avec échéances, priorités et rappels",
+        "Terminer, replanifier ou supprimer des tâches, dans la mesure où vous l’autorisez"
+      ]
+    },
+    "pt": {
+      "tagline": "Cuide da sua lista de tarefas: adicione tarefas, planeje o dia e veja o que vence.",
+      "can": [
+        "Ler suas tarefas, projetos e etiquetas, e o que vence quando",
+        "Adicionar tarefas, com prazos, prioridades e lembretes",
+        "Concluir, reagendar ou excluir tarefas, até onde você permitir"
+      ]
     }
   },
   "mcp": {

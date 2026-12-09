@@ -30,6 +30,26 @@
         "Etwas zu Hause beobachten, etwa eine offen gelassene Tür, und dir nur Bescheid geben, wenn es etwas Neues gibt",
         "Eine Tür, eine Garage oder ein Tor entriegeln oder öffnen, und zwar erst, nachdem du Ja gesagt hast"
       ]
+    },
+    "fr": {
+      "tagline": "Demander comment ça va à la maison, et allumer ou éteindre lumières, chauffage et plus encore.",
+      "can": [
+        "Vous dire où en est la maison : quelles lumières sont allumées, ce qui est ouvert, quelle température il fait",
+        "Allumer et éteindre lumières, interrupteurs et scènes, régler luminosité, température et volume, lancer l’aspirateur",
+        "Compléter et cocher vos listes de tâches et de courses Home Assistant",
+        "Surveiller quelque chose à la maison, comme une porte restée ouverte, et vous prévenir seulement quand il y a du nouveau",
+        "Déverrouiller ou ouvrir une porte, un garage ou un portail, uniquement une fois que vous avez dit oui"
+      ]
+    },
+    "pt": {
+      "tagline": "Pergunte como estão as coisas em casa, e ligue e desligue luzes, aquecimento e mais.",
+      "can": [
+        "Contar como estão as coisas em casa: que luzes estão acesas, o que está aberto, qual é a temperatura",
+        "Ligar e desligar luzes, interruptores e cenas, ajustar brilho, temperatura e volume, ligar o aspirador",
+        "Adicionar e riscar itens nas suas listas de tarefas e de compras do Home Assistant",
+        "Monitorar algo em casa, como uma porta que ficou aberta, e avisar você só quando houver novidade",
+        "Destrancar ou abrir uma porta, a garagem ou um portão, algo que o bot só manda fazer depois que você disser que sim"
+      ]
     }
   },
   "mcp": {

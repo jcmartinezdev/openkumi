@@ -38,7 +38,8 @@ const socialCard = new URL(card, Astro.site)
 const path = english(Astro.url.pathname)
 const everywhere = inEveryLanguage(path)
 const named = new Intl.DisplayNames([lang], { type: 'language' })
-const languages = LANGUAGES.map((language) => ({ ...language, href: localized(language.id, everywhere || language.id === lang ? path : '/'), here: language.id === lang, said: named.of(language.id)!.replace(/^./, (c) => c.toLocaleUpperCase(lang)) }))
+// The Portuguese is Brazil's, and its name says so ("Brazilian Portuguese", "portugués de Brasil").
+const languages = LANGUAGES.map((language) => ({ ...language, href: localized(language.id, everywhere || language.id === lang ? path : '/'), here: language.id === lang, said: named.of(language.id === 'pt' ? 'pt-BR' : language.id)!.replace(/^./, (c) => c.toLocaleUpperCase(lang)) }))
 const current = languages.find((language) => language.here)!
 /** A link from a page in another language to one that is in English only: its line says so. */
 const englishOnly = (href: string) => lang !== 'en' && (href === DOCS_URL || (href.startsWith('/') && !inEveryLanguage(href.replace(/[?#].*$/, '') || '/')))

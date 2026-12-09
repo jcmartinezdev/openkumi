@@ -24,6 +24,22 @@
         "Ausgaben vergleichen, wiederkehrende Kosten finden und deinen Cashflow und dein Nettovermögen vorhersagen",
         "Nur lesen: Der Bot kann in PocketSmith nichts ändern oder löschen"
       ]
+    },
+    "fr": {
+      "tagline": "Poser des questions sur votre argent : dépenses, budgets, patrimoine net et échéances à venir.",
+      "can": [
+        "Lire vos comptes, transactions, catégories et budgets",
+        "Comparer les dépenses, repérer les frais récurrents et prévoir votre trésorerie et votre patrimoine net",
+        "Lecture seule : le bot ne peut rien modifier ni supprimer dans PocketSmith"
+      ]
+    },
+    "pt": {
+      "tagline": "Pergunte sobre seu dinheiro: gastos, orçamentos, patrimônio e o que vem por aí.",
+      "can": [
+        "Ler suas contas, transações, categorias e orçamentos",
+        "Comparar gastos, encontrar custos recorrentes e prever seu fluxo de caixa e seu patrimônio",
+        "Somente leitura: não pode alterar nem excluir nada no PocketSmith"
+      ]
     }
   },
   "mcp": {

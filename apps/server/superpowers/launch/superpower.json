@@ -24,6 +24,22 @@
         "Jeden Post und jede E-Mail entwerfen, nach den Regeln jedes Kanals",
         "Dich am Tag selbst an jeden Schritt erinnern und sammeln, wie es gelaufen ist"
       ]
+    },
+    "fr": {
+      "tagline": "Un plan de lancement daté pour Product Hunt, Hacker News, Reddit et d’autres, chaque post déjà rédigé.",
+      "can": [
+        "Planifier un lancement avec des dates, des semaines qui le précèdent à la semaine qui suit",
+        "Rédiger chaque post et chaque e-mail, selon les règles de chaque canal",
+        "Vous rappeler chaque étape le jour venu, et faire le bilan du lancement"
+      ]
+    },
+    "pt": {
+      "tagline": "Um plano de lançamento com datas para Product Hunt, Hacker News, Reddit e mais, com cada post já escrito.",
+      "can": [
+        "Planejar um lançamento com datas, das semanas anteriores até a semana seguinte",
+        "Redigir cada post e cada e-mail, seguindo as regras de cada canal",
+        "Lembrar você de cada etapa no dia certo e, depois, reunir os resultados"
+      ]
     }
   }
 }

@@ -24,6 +24,22 @@
         "Broadcasts entwerfen, die du dann in Kit prüfst, planst und sendest",
         "Abonnenten hinzufügen, taggen oder austragen oder etwas veröffentlichen, erst nach deiner Freigabe"
       ]
+    },
+    "fr": {
+      "tagline": "Voir comment votre newsletter progresse et se porte, et rédiger des broadcasts dans Kit.",
+      "can": [
+        "Voir comment votre liste grandit, et comment chaque broadcast a marché",
+        "Rédiger des broadcasts que vous vérifiez, planifiez et envoyez ensuite dans Kit",
+        "Ajouter, taguer ou désinscrire des abonnés, ou publier quoi que ce soit, uniquement après votre approbation"
+      ]
+    },
+    "pt": {
+      "tagline": "Veja como sua newsletter cresce e se sai, e redija disparos no Kit.",
+      "can": [
+        "Ver como sua lista cresce e como se saiu cada disparo",
+        "Redigir disparos para você revisar, agendar e enviar no Kit",
+        "Adicionar, marcar com tags ou descadastrar inscritos, ou publicar qualquer coisa, só depois que você aprovar"
+      ]
     }
   },
   "mcp": {

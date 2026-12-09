@@ -24,6 +24,22 @@
         "Logs, Advisors für Sicherheit und Performance und Edge Functions deiner Projekte lesen",
         "Daten ändern, eine Migration anwenden oder eine Function deployen, erst nach deiner Freigabe"
       ]
+    },
+    "fr": {
+      "tagline": "Examiner vos projets Supabase : tables, données, logs, advisors et edge functions.",
+      "can": [
+        "Répondre aux questions sur vos tables, vos données et vos migrations, avec du SQL qui ne fait que lire",
+        "Lire les logs, les advisors de sécurité et de performance, et les edge functions de vos projets",
+        "Modifier des données, appliquer une migration ou déployer une fonction, uniquement après votre approbation"
+      ]
+    },
+    "pt": {
+      "tagline": "Investigue seus projetos do Supabase: tabelas, dados, logs, advisors e edge functions.",
+      "can": [
+        "Responder perguntas sobre suas tabelas, dados e migrações com SQL somente leitura",
+        "Ler os logs, os advisors de segurança e desempenho e as edge functions dos seus projetos",
+        "Alterar dados, aplicar uma migração ou fazer deploy de uma função, só depois que você aprovar"
+      ]
     }
   },
   "mcp": {

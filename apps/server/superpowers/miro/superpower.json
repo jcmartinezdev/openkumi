@@ -24,6 +24,22 @@
         "Neue Boards erstellen und Diagramme, Notizen, Bilder und Kommentare hinzufügen",
         "Ändern oder entfernen, was schon auf einem Board ist, oder ein Board teilen, erst nach deiner Freigabe"
       ]
+    },
+    "fr": {
+      "tagline": "Lire vos tableaux, et y dessiner des diagrammes, des notes et des cadres.",
+      "can": [
+        "Trouver vos tableaux et lire ce qu’il y a dessus",
+        "Créer de nouveaux tableaux, et y ajouter des diagrammes, des notes, des images et des commentaires",
+        "Modifier ou retirer ce qui est déjà sur un tableau, ou en partager un, uniquement après votre approbation"
+      ]
+    },
+    "pt": {
+      "tagline": "Leia seus quadros e desenhe diagramas, notas e frames neles.",
+      "can": [
+        "Encontrar seus quadros e ler o que há neles",
+        "Criar quadros novos e adicionar diagramas, notas, imagens e comentários",
+        "Alterar ou remover o que já está num quadro, ou compartilhar um, só depois que você aprovar"
+      ]
     }
   },
   "mcp": {

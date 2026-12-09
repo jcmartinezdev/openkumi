@@ -24,6 +24,22 @@
         "Kontakte, Notizen, Aufgaben und Interaktionen hinzufügen und E-Mail-Kampagnen entwerfen",
         "Kontakte ändern oder anreichern oder eine Kampagne senden, erst nach deiner Freigabe"
       ]
+    },
+    "fr": {
+      "tagline": "Tenir vos contacts et vos affaires dans folk : personnes, entreprises, notes et relances.",
+      "can": [
+        "Rechercher parmi vos personnes, entreprises, affaires et notes",
+        "Ajouter des contacts, des notes, des tâches et des interactions, et rédiger des campagnes d’e-mails",
+        "Modifier ou enrichir des contacts, ou envoyer une campagne, uniquement après votre approbation"
+      ]
+    },
+    "pt": {
+      "tagline": "Organize seus contatos e negócios no folk: pessoas, empresas, notas e follow-ups.",
+      "can": [
+        "Buscar pessoas, empresas, negócios e notas",
+        "Adicionar contatos, notas, tarefas e interações, e redigir campanhas de e-mail",
+        "Alterar contatos, enriquecê-los ou enviar uma campanha, só depois que você aprovar"
+      ]
     }
   },
   "mcp": {

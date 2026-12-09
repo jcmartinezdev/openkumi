@@ -24,6 +24,22 @@
         "In diesen Apps Dinge senden, erstellen und aktualisieren, so weit du es erlaubst",
         "Die Zapier-Aktionen wählen, die der Bot braucht, und festlegen, welches deiner verbundenen Konten jede App nutzt"
       ]
+    },
+    "fr": {
+      "tagline": "Accéder à des milliers d’apps, comme Slack, Outlook et Google Sheets, via votre Zapier.",
+      "can": [
+        "Consulter des informations dans les apps que vous avez connectées à Zapier, comme Slack, Outlook ou Google Sheets",
+        "Envoyer, créer et mettre à jour des éléments dans ces apps, dans la mesure où vous l’autorisez",
+        "Choisir les actions Zapier dont le bot a besoin, et le compte connecté que chaque app utilise"
+      ]
+    },
+    "pt": {
+      "tagline": "Acesse milhares de apps, como Slack, Outlook e Google Sheets, pelo seu Zapier.",
+      "can": [
+        "Consultar coisas nos apps que você conectou ao Zapier, como Slack, Outlook ou Google Sheets",
+        "Enviar, criar e atualizar coisas nesses apps, até onde você permitir",
+        "Escolher as ações do Zapier de que precisa e qual das suas contas conectadas cada app usa"
+      ]
     }
   },
   "mcp": {

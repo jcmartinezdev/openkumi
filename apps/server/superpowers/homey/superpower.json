@@ -24,6 +24,22 @@
         "Lichter schalten und dimmen, die Heizung einstellen, einen Flow starten oder einen Mood aktivieren, wenn du darum bittest",
         "Eine Tür aufschließen, ein Garagentor oder Tor öffnen oder eine Alarmanlage ausschalten, erst nach deiner Freigabe"
       ]
+    },
+    "fr": {
+      "tagline": "Surveiller et piloter votre maison connectée : lumières, chauffage, capteurs, Flows et Moods.",
+      "can": [
+        "Vous dire ce qui est allumé, ouvert ou verrouillé à la maison, ou quelle température il y fait",
+        "Allumer, éteindre et tamiser les lumières, régler le chauffage, lancer un Flow ou activer un Mood quand vous le demandez",
+        "Déverrouiller une porte, ouvrir une porte de garage ou un portail, ou couper une alarme, uniquement après votre approbation"
+      ]
+    },
+    "pt": {
+      "tagline": "Confira e controle sua casa inteligente: luzes, aquecimento, sensores, Flows e Moods.",
+      "can": [
+        "Dizer o que está ligado, aberto ou trancado, ou qual é a temperatura em casa",
+        "Ligar, desligar e dimerizar luzes, ajustar o aquecimento, iniciar um Flow ou ativar um Mood quando você pedir",
+        "Destrancar uma porta, abrir a garagem ou um portão, ou desligar um alarme, só depois que você aprovar"
+      ]
     }
   },
   "mcp": {

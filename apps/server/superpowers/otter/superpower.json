@@ -24,6 +24,22 @@
         "Das vollständige Transkript eines Meetings lesen",
         "Nur lesen: Der Bot kann in Otter nichts ändern oder löschen"
       ]
+    },
+    "fr": {
+      "tagline": "Rechercher dans vos enregistrements Otter et lire ce qui a été dit.",
+      "can": [
+        "Rechercher dans vos réunions et conversations par sujet, personne ou date",
+        "Lire la transcription complète d’une réunion",
+        "Lecture seule : le bot ne peut rien modifier ni supprimer dans Otter"
+      ]
+    },
+    "pt": {
+      "tagline": "Busque nas suas gravações do Otter e leia o que foi dito.",
+      "can": [
+        "Buscar nas suas reuniões e conversas por assunto, pessoa ou data",
+        "Ler a transcrição completa de uma reunião",
+        "Somente leitura: não pode alterar nem excluir nada no Otter"
+      ]
     }
   },
   "mcp": {

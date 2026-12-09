@@ -24,6 +24,22 @@
         "Herausfinden, warum eine Seite nicht bei Google ist und wann Google sie zuletzt besucht hat",
         "Deine Sitemaps prüfen und deine Seiten und Länder über beliebige Monate vergleichen"
       ]
+    },
+    "fr": {
+      "tagline": "Voir comment vos sites se portent sur Google : recherches, clics, positions, et ce qui n’est pas indexé.",
+      "can": [
+        "Vous dire quelles recherches amènent des gens sur votre site, et comment cela a évolué",
+        "Comprendre pourquoi une page n’est pas sur Google, et quand Google l’a consultée pour la dernière fois",
+        "Vérifier vos sitemaps, et comparer vos pages et vos pays sur les mois de votre choix"
+      ]
+    },
+    "pt": {
+      "tagline": "Veja como seus sites estão se saindo no Google: buscas, cliques, posições e o que não está indexado.",
+      "can": [
+        "Dizer quais buscas trazem pessoas ao seu site e como isso mudou",
+        "Descobrir por que uma página não está no Google e quando o Google a visitou pela última vez",
+        "Verificar seus sitemaps e comparar suas páginas e países nos meses que você quiser"
+      ]
     }
   },
   "builtin": {

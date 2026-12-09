@@ -205,7 +205,7 @@ export const de: Translations = {
   '{name} says': '{name} gibt es an',
   'Always yes': 'Immer ja',
   'Always no': 'Immer nein',
-  'Channel': 'Kanal',
+  'YouTube::Channel': 'Kanal',
   'To use another channel, sign in again on your computer and pick it on Google’s page.': 'Um einen anderen Kanal zu nutzen, melde dich auf deinem Computer neu an und wähle ihn auf der Seite von Google.',
   'subscribers hidden': 'Abonnenten ausgeblendet',
   '{count, plural, one {{shown} subscriber} other {{shown} subscribers}}': '{count, plural, one {{shown} Abonnent} other {{shown} Abonnenten}}',

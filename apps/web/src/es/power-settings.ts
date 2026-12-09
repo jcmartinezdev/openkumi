@@ -67,7 +67,7 @@ export const es: Translations = {
   'Open the automation': 'Abrir la automatización',
   'Make an automation': 'Crear una automatización',
   'no playlist::None': 'Ninguna',
-  'Channel': 'Canal',
+  'YouTube::Channel': 'Canal',
   'To use another channel, sign in again and pick it on Google’s page.': 'Para usar otro canal, vuelve a iniciar sesión y elígelo en la página de Google.',
   'subscribers hidden': 'suscriptores ocultos',
   '{count, plural, one {{n} subscriber} other {{n} subscribers}}': '{count, plural, one {{n} suscriptor} other {{n} suscriptores}}',

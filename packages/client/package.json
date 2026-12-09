@@ -53,7 +53,9 @@
     "./serverUpdate": "./src/serverUpdate.ts",
     "./i18n": "./src/i18n.ts",
     "./es": "./src/es.ts",
-    "./de": "./src/de.ts"
+    "./de": "./src/de.ts",
+    "./fr": "./src/fr.ts",
+    "./pt": "./src/pt.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

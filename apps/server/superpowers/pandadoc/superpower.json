@@ -24,6 +24,22 @@
         "Neue Dokumente aus deinen Vorlagen entwerfen und ihre Felder ausfüllen",
         "Ein Dokument zur Unterschrift senden oder seinen Status ändern, erst nach deiner Freigabe"
       ]
+    },
+    "fr": {
+      "tagline": "Rédiger des propositions, des devis et des contrats, et les suivre jusqu’à la signature.",
+      "can": [
+        "Trouver vos documents et vos modèles, et lire leur contenu, leur statut et leur historique",
+        "Rédiger de nouveaux documents à partir de vos modèles, et remplir leurs champs",
+        "Envoyer un document pour signature ou changer son statut, uniquement après votre approbation"
+      ]
+    },
+    "pt": {
+      "tagline": "Redija propostas, orçamentos e contratos, e acompanhe tudo até a assinatura.",
+      "can": [
+        "Encontrar seus documentos e modelos, e ler o conteúdo, o status e o histórico deles",
+        "Redigir documentos novos a partir dos seus modelos e preencher os campos",
+        "Enviar um documento para assinatura ou alterar o status dele, só depois que você aprovar"
+      ]
     }
   },
   "mcp": {

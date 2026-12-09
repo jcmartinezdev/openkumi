@@ -487,7 +487,7 @@ function Editor({ automation, botId }: { automation?: Automation; botId?: string
         {caller?.hooks && (
           <>
             <Row
-              title={t('Runs on')}
+              title={tx('webhook automation', 'Runs on')}
               description={`${draft.events.length ? t('Only what is switched on.') : t('Everything {app} calls about.', { app: caller.name })} ${t('A run is told what happened by id alone, and reads the rest in {app} itself. Calls that come within five minutes of a run are answered together, in the next.', { app: caller.name })}`}
             />
             {caller.hooks.events.map((event) => (

@@ -24,6 +24,22 @@
         "Artikel in Reader speichern und Markierungen, Notizen und Tags hinzufügen",
         "Eine Markierung ändern oder löschen oder viele Dokumente auf einmal ändern, erst nach deiner Freigabe"
       ]
+    },
+    "fr": {
+      "tagline": "Rechercher dans vos surlignages et votre bibliothèque Reader, et enregistrer ce que vous lisez.",
+      "can": [
+        "Rechercher dans vos surlignages, notes et documents enregistrés",
+        "Enregistrer des articles dans Reader, et ajouter des surlignages, des notes et des tags",
+        "Modifier ou supprimer un surlignage, ou modifier de nombreux documents d’un coup, uniquement après votre approbation"
+      ]
+    },
+    "pt": {
+      "tagline": "Busque nos seus destaques e na sua biblioteca do Reader, e salve o que você lê.",
+      "can": [
+        "Buscar nos seus destaques, notas e documentos salvos",
+        "Salvar artigos no Reader e adicionar destaques, notas e tags",
+        "Alterar ou excluir um destaque, ou alterar muitos documentos de uma vez, só depois que você aprovar"
+      ]
     }
   },
   "mcp": {

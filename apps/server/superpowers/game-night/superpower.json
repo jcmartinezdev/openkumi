@@ -27,6 +27,24 @@
         "Ein Spiel für einen ganzen Raum auf einem Bildschirm leiten, oder laut bei einem Anruf",
         "Ein Krimidinner ausrichten: die Geschichte, eine geheime Rolle für jeden Gast, die Hinweise"
       ]
+    },
+    "fr": {
+      "tagline": "Quiz, célébrités à deviner, 20 questions et bien plus, animés par votre bot.",
+      "can": [
+        "Animer une soirée quiz sur n’importe quel thème, avec de vraies questions, un chrono et un tableau des scores",
+        "Jouer à deviner une célébrité, aux 20 questions et à d’autres jeux de devinettes, dans un sens comme dans l’autre",
+        "Mener une partie pour tout un groupe, sur un seul écran, ou à voix haute pendant un appel",
+        "Organiser une murder party : l’histoire, un rôle secret pour chaque invité, les indices"
+      ]
+    },
+    "pt": {
+      "tagline": "Quiz, adivinhe o famoso, 20 perguntas e mais, com seu bot como anfitrião.",
+      "can": [
+        "Organizar uma noite de quiz sobre qualquer assunto, com perguntas de verdade, cronômetro e placar",
+        "Jogar adivinhe o famoso, 20 perguntas e outros jogos de adivinhação, seja você ou o bot quem adivinha",
+        "Conduzir um jogo para uma sala inteira em uma só tela, ou em voz alta numa chamada",
+        "Organizar um jantar de mistério com assassinato: a história, um papel secreto para cada convidado, as pistas"
+      ]
     }
   },
   "call": { "instructions": "call.md", "prepared": "files/games/for-the-call.md" }

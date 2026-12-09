@@ -3,11 +3,13 @@ import './language'
 import { createRoot } from 'react-dom/client'
 import type { DesktopState } from '@openkumi/shared/desktop'
 import { keepCopies, keepOnlyCopies, saveCopyNow } from '@openkumi/client/copies'
-import { t } from '@openkumi/client/i18n'
+import { language, t } from '@openkumi/client/i18n'
 import { note, wentWrong } from '@openkumi/client/telemetry'
+import { deviceLanguage } from '@openkumi/shared/i18n'
 import { App } from './App'
 import { watchAttention } from './attention'
 import { desktop, desktopState, inDesktopApp, onDesktopState } from './desktop'
+import { systemTags } from './language'
 import { shelf } from './shelf'
 import { passSignIn } from './signIn'
 import { checkConnection, follow, onLearn, recheck } from './store'
@@ -59,7 +61,8 @@ if (!inDesktopApp) {
     tidy(state)
   })
   // What the app records about itself, for the server it reaches to send if its owner agrees
-  // (@openkumi/client/telemetry): that it was opened, and what goes wrong in this window.
+  // (@openkumi/client/telemetry): that it was opened, in which language on a computer set to which,
+  // and what goes wrong in this window.
   let first = false
   try {
     first = !localStorage.getItem('openkumi.opened')
@@ -67,7 +70,7 @@ if (!inDesktopApp) {
   } catch {
     // Nowhere to note it: every opening would look like the first, so none is called that.
   }
-  note({ event: 'app opened', first })
+  note({ event: 'app opened', first, language: language(), device_language: deviceLanguage(systemTags()) })
   addEventListener('error', (e) => wentWrong(e.error))
   addEventListener('unhandledrejection', (e) => wentWrong(e.reason))
   // A superpower's sign-in in this computer's own browser comes back by way of the app.

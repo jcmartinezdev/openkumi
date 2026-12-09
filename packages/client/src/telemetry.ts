@@ -17,7 +17,9 @@ let taken = false
 /** Records that something happened in the app. */
 export function note(happened: AppEvent) {
   // With no server yet (the welcome), it waits: the one that is reached may take it.
-  if ((reached && !taken) || waiting.length >= 100) return
+  if (reached && !taken) return
+  // Full, the oldest gives way: what just happened may be about to be handed over (a change of language, before the app starts again).
+  if (waiting.length >= 100) waiting.shift()
   const { event, ...carries } = happened
   waiting.push({ event, at: new Date().toISOString(), carries })
   soon()
@@ -49,6 +51,19 @@ function soon() {
     timer = undefined
     void hand()
   }, 2000)
+}
+
+/**
+ * Hands what waits to the server at once, rather than in a moment: for an app about to start again
+ * (a change of language), which would lose it otherwise.
+ */
+export async function handNow() {
+  clearTimeout(timer)
+  timer = undefined
+  // At most 100 wait, and a server takes 50 at a time: the newest go first, as the app may start
+  // again before the rest are taken (each carries its own time, so the order is not lost).
+  waiting = [...waiting.slice(-50), ...waiting.slice(0, -50)]
+  for (let i = 0; i < 2 && waiting.length; i++) await hand()
 }
 
 async function hand() {

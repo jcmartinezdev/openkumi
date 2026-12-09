@@ -24,6 +24,22 @@
         "Aufgaben, Kommentare, Docs und Erinnerungen erstellen und Zeit erfassen",
         "Eine bestehende Aufgabe ändern, verschieben oder löschen, erst nach deiner Freigabe"
       ]
+    },
+    "fr": {
+      "tagline": "Trouver, créer et mettre à jour des tâches, des docs et des commentaires dans ClickUp.",
+      "can": [
+        "Rechercher dans votre Workspace et lire les tâches, listes, docs et commentaires",
+        "Créer des tâches, des commentaires, des docs et des rappels, et suivre le temps passé",
+        "Modifier, déplacer ou supprimer une tâche existante, uniquement après votre approbation"
+      ]
+    },
+    "pt": {
+      "tagline": "Encontre, crie e atualize tarefas, documentos e comentários no ClickUp.",
+      "can": [
+        "Buscar no seu espaço de trabalho e ler tarefas, listas, documentos e comentários",
+        "Criar tarefas, comentários, documentos e lembretes, e registrar tempo",
+        "Alterar, mover ou excluir uma tarefa existente, só depois que você aprovar"
+      ]
     }
   },
   "mcp": {

@@ -24,6 +24,22 @@
         "YouTube durchsuchen und die Videos eines Kanals oder einer Playlist auflisten",
         "Deine TranscriptAPI-Credits ausgeben: einen für die meisten Abfragen, keinen für die Grunddaten eines Videos"
       ]
+    },
+    "fr": {
+      "tagline": "Lire ce qui est dit dans des vidéos YouTube, et chercher sur YouTube et dans ses chaînes.",
+      "can": [
+        "Lire ce qui est dit dans une vidéo YouTube, avec le moment de chaque ligne",
+        "Chercher sur YouTube, et lister les vidéos d’une chaîne ou d’une playlist",
+        "Dépenser vos crédits TranscriptAPI : un pour la plupart des appels, aucun pour les infos de base d’une vidéo"
+      ]
+    },
+    "pt": {
+      "tagline": "Leia o que é dito em vídeos do YouTube, e busque no YouTube e nos canais dele.",
+      "can": [
+        "Ler o que é dito em um vídeo do YouTube, com o momento de cada fala",
+        "Buscar no YouTube e listar os vídeos de um canal ou de uma playlist",
+        "Gastar seus créditos da TranscriptAPI: um na maioria das consultas, nenhum pelos dados básicos de um vídeo"
+      ]
     }
   },
   "mcp": {

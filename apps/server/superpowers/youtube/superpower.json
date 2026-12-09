@@ -24,6 +24,22 @@
         "Titel, Beschreibung und Thumbnail eines Videos ändern und wer es sehen kann",
         "Kommentare lesen und beantworten und dir sagen, wie der Kanal läuft"
       ]
+    },
+    "fr": {
+      "tagline": "Publier des vidéos et des Shorts sur votre chaîne, répondre aux commentaires, suivre ses résultats.",
+      "can": [
+        "Mettre en ligne des vidéos et des Shorts depuis ses fichiers, avec miniature, sous-titres et playlist, tout de suite ou à l’heure que vous choisissez",
+        "Modifier le titre, la description et la miniature d’une vidéo, et qui peut la voir",
+        "Lire les commentaires et y répondre, et vous dire comment marche la chaîne"
+      ]
+    },
+    "pt": {
+      "tagline": "Envie vídeos e Shorts ao seu canal, responda comentários e veja como o canal está indo.",
+      "can": [
+        "Enviar vídeos e Shorts a partir dos arquivos do bot, com miniatura, legendas e playlist, agora ou no horário que você escolher",
+        "Alterar o título, a descrição e a miniatura de um vídeo, e quem pode vê-lo",
+        "Ler e responder comentários, e contar a você como o canal está indo"
+      ]
     }
   },
   "builtin": {

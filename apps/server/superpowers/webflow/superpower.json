@@ -24,6 +24,22 @@
         "CMS-Einträge, Seiten und SEO-Einstellungen schreiben, unveröffentlicht, damit du sie prüfst",
         "Eine Website oder Einträge veröffentlichen oder etwas löschen, erst nach deiner Freigabe"
       ]
+    },
+    "fr": {
+      "tagline": "Travailler sur vos sites Webflow : pages, éléments CMS, SEO et formulaires reçus.",
+      "can": [
+        "Lire vos sites, pages, éléments CMS et formulaires reçus",
+        "Écrire des éléments CMS, des pages et des réglages SEO, laissés non publiés pour que vous les vérifiiez",
+        "Publier un site ou des éléments, ou supprimer quoi que ce soit, uniquement après votre approbation"
+      ]
+    },
+    "pt": {
+      "tagline": "Trabalhe nos seus sites do Webflow: páginas, itens do CMS, SEO e envios de formulários.",
+      "can": [
+        "Ler seus sites, páginas, itens do CMS e envios de formulários",
+        "Escrever itens do CMS, páginas e configurações de SEO, sem publicar, para você revisar",
+        "Publicar um site ou itens, ou excluir qualquer coisa, só depois que você aprovar"
+      ]
     }
   },
   "mcp": {

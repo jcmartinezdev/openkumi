@@ -24,6 +24,22 @@
         "Antworten entwerfen, E-Mails in Ordner sortieren und Kontakte und deine eigenen Termine aktualisieren",
         "E-Mails senden, etwas löschen oder einen geteilten Kalender ändern, erst nach deiner Freigabe"
       ]
+    },
+    "fr": {
+      "tagline": "Lire vos e-mails Fastmail et y répondre, consulter votre calendrier et trouver des contacts.",
+      "can": [
+        "Rechercher et lire vos e-mails, calendriers et contacts",
+        "Rédiger des réponses, trier les e-mails dans des dossiers, et mettre à jour les contacts et vos propres événements",
+        "Envoyer des e-mails, supprimer quoi que ce soit ou modifier un calendrier partagé, uniquement après votre approbation"
+      ]
+    },
+    "pt": {
+      "tagline": "Leia e responda seus e-mails do Fastmail, confira seu calendário e encontre contatos.",
+      "can": [
+        "Buscar e ler seus e-mails, calendários e contatos",
+        "Redigir respostas, organizar e-mails em pastas e atualizar contatos e seus próprios eventos",
+        "Enviar e-mails, excluir qualquer coisa ou alterar um calendário compartilhado, só depois que você aprovar"
+      ]
     }
   },
   "mcp": {

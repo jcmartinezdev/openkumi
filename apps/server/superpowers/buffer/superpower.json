@@ -24,6 +24,22 @@
         "Posts als Entwürfe schreiben und Ideen für später speichern",
         "Einen Post einreihen, planen, veröffentlichen oder löschen, erst nach deiner Freigabe"
       ]
+    },
+    "fr": {
+      "tagline": "Rédiger et planifier vos posts sur les réseaux sociaux, et voir comment ils ont marché.",
+      "can": [
+        "Voir vos canaux, votre file d’attente et vos brouillons, et comment vos posts ont marché",
+        "Écrire des posts en brouillon, et garder des idées pour plus tard",
+        "Mettre un post en file d’attente, le planifier, le publier ou le supprimer, uniquement après votre approbation"
+      ]
+    },
+    "pt": {
+      "tagline": "Escreva e planeje seus posts nas redes sociais e veja como eles se saíram.",
+      "can": [
+        "Ver seus canais, sua fila e seus rascunhos, e como seus posts se saíram",
+        "Escrever posts como rascunhos e guardar ideias para depois",
+        "Colocar na fila, agendar, publicar ou excluir um post, só depois que você aprovar"
+      ]
     }
   },
   "mcp": {
