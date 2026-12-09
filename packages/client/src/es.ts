@@ -215,6 +215,7 @@ export const es: Translations = {
   'Muted': 'Silenciado',
   'On a call': 'En una llamada',
   'The connection for the call was lost.': 'Se perdió la conexión de la llamada.',
+  'The call did not connect in time.': 'La llamada no se conectó a tiempo.',
   'Usual ({voice})': 'Habitual ({voice})',
   'Usual': 'Habitual',
   '{voice} (no longer offered)': '{voice} (ya no está disponible)',

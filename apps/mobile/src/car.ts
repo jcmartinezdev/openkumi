@@ -13,6 +13,15 @@
 // rings, from the tap on. Making the call takes a moment (and a few seconds when the app has to
 // start first), and a list that stays as it was looks as if the tap was missed. The app answers
 // each tap once it has looked into it (`pick`); from then on the car shows what it is handed again.
+//
+// And another: a call ended on the car's screen is over there at once, ringing and all, before the
+// app has hung up. The app is told, hangs up, and says with each screen how many such endings it has
+// heard of (`heard`), so that the car can tell what it is handed from before one.
+//
+// Nothing here waits on a timer to tell the car something. With the phone locked, as it is in a
+// car, timers were found to stand still while the app is on the car's screen
+// (modules/car/apple/CarTimers.swift keeps them going now), and a car that is not told the call has
+// ended goes on ringing.
 import { AppRegistry } from 'react-native'
 import { ImageFormat, Skia } from '@shopify/react-native-skia'
 import { permissions } from 'react-native-webrtc'
@@ -98,24 +107,31 @@ function hand(tap = 0) {
   }
   const on = next.call && state.bots.find((bot) => bot.id === next.call!.id)
   if (on) draw('whole', on)
-  void car?.show(next, tap).catch(() => {})
+  void car?.show(next, tap, heard).catch(() => {})
 }
 
 let waiting = false
-/** Hands the car what it should show, a moment from now. What the app knows changes many times a second while a bot writes: those are taken together. */
+/**
+ * Hands the car what it should show, once whatever is changing it now is done: several changes made
+ * in one go are taken together. Not after a set time: see the top of this file. What the app knows
+ * changes many times a second while a bot writes, but what the car shows of it rarely does, and only
+ * that is handed over (`shown`).
+ */
 function show() {
   if (!connected || waiting) return
   waiting = true
-  setTimeout(() => {
+  void Promise.resolve().then(() => {
     waiting = false
     hand()
-  }, 40)
+  })
 }
 
 // ---- what is tapped there
 
 /** Counts the taps on a bot, and what calls one off (End on the car's screen, the car going): a tap still being looked into can tell it was overtaken. */
 let picks = 0
+/** How many calls ended on the car's screen the app has heard of: the car counts them, and is told this with each screen. */
+let heard = 0
 
 /**
  * Calls the bot whose row was tapped. The car shows it as being called from the tap on; when this
@@ -205,6 +221,9 @@ function setConnected(now: boolean) {
     // A car starts from nothing each time.
     shown = ''
     show()
+    // With the phone locked the app's timers only run once their keeper has been seen making one
+    // since the car came (modules/car/apple/CarTimers.swift): so one is made, for those waiting from before.
+    setTimeout(() => {}, 0)
   } else {
     said = null
     picks++
@@ -217,10 +236,15 @@ if (car) {
   car.addListener('onConnected', (event) => setConnected(event.connected))
   car.addListener('onPick', (event) => void pick(event.id, event.tap))
   car.addListener('onAction', (event) => {
-    // Ended on the car's screen, which may be before the call was made: a tap still being looked into makes none.
+    // Ended on the car's screen, which may be before the call was made: a tap still being looked into
+    // makes none. The call is over on this side as soon as hanging up is begun, which the car is told at once.
     if (event.id === 'hangUp') {
       picks++
+      heard = Math.max(heard, event.end)
       void hangUp()
+      // Told even when nothing else differs, so that the car knows it was heard.
+      shown = ''
+      hand()
     }
     // The car would not show the call's screen: a call made from it cannot go on without one. One made on the phone can.
     else if (event.id === 'noScreen') {
@@ -249,7 +273,9 @@ if (car) {
     show()
   })
   // A car that was there before the app was, and a bot tapped there meanwhile: the app is told of what comes after.
-  car.start().then(({ connected, tapped, tap }) => {
+  car.start().then(({ connected, tapped, tap, ends }) => {
+    // Endings from before the app could hear of them are behind it all the same.
+    heard = Math.max(heard, ends)
     setConnected(connected)
     if (connected && tapped) void pick(tapped, tap)
   }, () => {})
