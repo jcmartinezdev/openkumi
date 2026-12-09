@@ -4,6 +4,7 @@ import { createContext, memo, useContext, useEffect, useMemo, useRef, useState }
 import { ActionSheetIOS, ActivityIndicator, Alert, AppState, Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { LegendList, type LegendListRef } from '@legendapp/list/react-native'
 import { Stack, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router'
+import { useHeaderHeight } from 'expo-router/react-navigation'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { Attachment, Bot, BotRef, CallLine, Follow, Item, OwnWords, ProactiveMark, Said, Thread, Upload } from '@openkumi/shared'
 import { followNoteWords } from '@openkumi/client/follows'
@@ -45,7 +46,7 @@ import { FollowCard } from '../../src/Follows'
 import { useMessageFont, useTextScale } from '../../src/prefs'
 import { richText, t } from '@openkumi/client/i18n'
 import { ScreenTitle } from '../../src/ScreenTitle'
-import { BarHead, NamePill } from '../../src/BotTop'
+import { BarHead, NAME_ROOM, NamePill, TopFade } from '../../src/BotTop'
 import { PILL_ROOM, SyncNote } from '../../src/SyncNote'
 import { BotColors, type Theme, useTheme } from '../../src/theme'
 import { Bobbing, BotHead, FaceHead, Mascot } from '../../src/Mascot'
@@ -1167,6 +1168,12 @@ function Conversation() {
     router.push({ pathname: '/bot/[botId]', params: { botId: bot.id } })
   }
 
+  // A bot's own conversation runs under the bar and the name, which float over it (src/BotTop.tsx):
+  // where the bar ends, and how far down the top of the conversation is kept clear for them both.
+  const bar = useHeaderHeight()
+  const [nameRoom, setNameRoom] = useState(NAME_ROOM)
+  const clear = forBot ? bar + nameRoom : 0
+
   const tail = (
     <View style={{ paddingBottom: 12 }}>
       {!!partial?.text && <View style={styles.bot}><Markdown text={partial.text} live /></View>}
@@ -1177,12 +1184,22 @@ function Conversation() {
   )
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={insets.top + 44 + callBarRoom}>
+    // Its offset is where the screen starts: under the bar, unless the bar is see-through.
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={forBot ? 0 : insets.top + 44 + callBarRoom}>
       {/* A bot's conversation has the bot at the top, as Messages has the person you write to, and one button a side
           (src/BotTop.tsx). A subagent's thread says whose it is beside the back button, as on the computer. */}
       {forBot ? (
-        // The title is still the name, for the menu of the back button on the screens over this one.
-        <Stack.Screen options={{ title: bot?.name ?? '', headerTitle: () => (bot ? <BarHead bot={bot} working={running} onPress={openCard} /> : null) }} />
+        // The title is still the name, for the menu of the back button on the screens over this one. The bar
+        // is see-through, on TopFade rather than iOS's own blur, which would stop at the bar and leave the name out.
+        <Stack.Screen
+          options={{
+            title: bot?.name ?? '',
+            headerTitle: () => (bot ? <BarHead bot={bot} working={running} onPress={openCard} /> : null),
+            headerTransparent: true,
+            headerStyle: { backgroundColor: 'transparent' },
+            scrollEdgeEffects: { top: 'hidden' },
+          }}
+        />
       ) : (
         <ScreenTitle title={thread?.title ?? ''} subtitle={thread?.kind === 'channel' ? t('{name} · In #{channel}', { name: bot?.name ?? '', channel: channelName ?? thread.channelId ?? '' }) : bot?.name} buttons={1} />
       )}
@@ -1200,11 +1217,9 @@ function Conversation() {
           )}
         </Stack.Toolbar>
       )}
-      {forBot && bot && <NamePill name={bot.name} onPress={openCard} />}
-      {/* What floats at the top of the chat (the word on syncing, the bot's browser) floats under the name. */}
       <View style={{ flex: 1 }}>
       {bot && (!thread || items?.length === 0) ? (
-        <View style={styles.empty}>
+        <View style={[styles.empty, { paddingTop: clear }]}>
           <Mascot look={bot.look} emoji={bot.emoji} size={130} live />
           <Text style={{ color: theme.text, fontSize: 20, fontWeight: '600' }}>{bot.name}</Text>
           {bot.choosingLook && <Text style={{ color: theme.faint, fontSize: 14 }}>{t('Choosing its look…')}</Text>}
@@ -1253,7 +1268,8 @@ function Conversation() {
             ) : parent ? <Text style={[styles.notice, { color: theme.faint }]}>{thread?.kind === 'automation' ? t('A run of an automation') : parent.parentId ? t('A subagent of “{title}”', { title: parent.title }) : t('A subagent of this bot’s conversation')}</Text> : undefined
           }
           ListFooterComponent={tail}
-          contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12 }}
+          contentContainerStyle={{ paddingHorizontal: 16, paddingTop: clear + 12 }}
+          scrollIndicatorInsets={{ top: clear }}
           keyboardDismissMode="interactive"
         />
         </WordsSeen.Provider>
@@ -1267,15 +1283,20 @@ function Conversation() {
         </ShowText.Provider>
         </FileLinks.Provider>
       )}
-      <SyncNote sync={sync} floating />
-      {/* The bot's browser, small, while one of its threads browses: under the word on syncing, while it shows. */}
-      {bot && (
-        <BrowserPip
-          botId={bot.id}
-          top={sync ? PILL_ROOM + 8 : undefined}
-          open={(threadId, take) => router.push({ pathname: '/browser/[botId]', params: { botId: bot.id, threadId, ...(take ? { take: '1' } : {}) } })}
-        />
-      )}
+      {forBot && <TopFade bar={bar} clear={clear} />}
+      {forBot && bot && <NamePill name={bot.name} top={bar} onHeight={setNameRoom} onPress={openCard} />}
+      {/* What floats at the top of the chat (the word on syncing, the bot's browser) floats under the name. */}
+      <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { top: clear }]}>
+        <SyncNote sync={sync} floating />
+        {/* The bot's browser, small, while one of its threads browses: under the word on syncing, while it shows. */}
+        {bot && (
+          <BrowserPip
+            botId={bot.id}
+            top={sync ? PILL_ROOM + 8 : undefined}
+            open={(threadId, take) => router.push({ pathname: '/browser/[botId]', params: { botId: bot.id, threadId, ...(take ? { take: '1' } : {}) } })}
+          />
+        )}
+      </View>
       </View>
       {file && /\.html?$/i.test(file.path) && <PageSheet title={fileName} html={file.content} close={() => setFile(null)} />}
       {file && !/\.html?$/i.test(file.path) && (
