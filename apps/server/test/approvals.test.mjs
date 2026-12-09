@@ -95,6 +95,10 @@ before(async () => {
   const typefully = path.join(powers, 'typefully', 'superpower.json')
   const shipped = JSON.parse(fs.readFileSync(typefully, 'utf8'))
   fs.writeFileSync(typefully, JSON.stringify({ ...shipped, mcp: { command: process.execPath, args: [path.resolve('test/fixtures/mcp-typefully.mjs'), typefullyLog], reads: shipped.mcp.reads } }))
+  // PostHog as it ships, at a stand-in for its service that lists its tools as PostHog does with split_writes on.
+  const posthog = path.join(powers, 'posthog', 'superpower.json')
+  const posthogShipped = JSON.parse(fs.readFileSync(posthog, 'utf8'))
+  fs.writeFileSync(posthog, JSON.stringify({ ...posthogShipped, mcp: { command: process.execPath, args: [path.resolve('test/fixtures/mcp-posthog.mjs')], reads: posthogShipped.mcp.reads } }))
   // A service whose one tool is an action the owner decides about.
   fs.mkdirSync(path.join(powers, 'echo-acts'))
   fs.writeFileSync(
@@ -247,6 +251,37 @@ test('an action of a service the owner set to “Ask me first” waits on a card
   await api('POST', `/api/threads/${now}/approvals/${unsorted.id}`, { answer: 'decline' })
   await settle(now)
   await api('PUT', `/api/bots/${bot.id}/superpowers/echo-unsorted`, { on: false })
+})
+
+test('PostHog: a query is run freely, and a change waits for the owner, as they set it', async () => {
+  // PostHog lists the two tools only when asked to split them; otherwise its one tool would be asked about for every read.
+  assert.match(JSON.parse(fs.readFileSync(path.resolve('superpowers/posthog/superpower.json'), 'utf8')).mcp.url, /[?&]split_writes=true(&|$)/)
+  await api('PUT', `/api/bots/${bot.id}/superpowers/posthog`, { on: true })
+  assert.deepEqual((await settingsOf('posthog')).settings.actions, { change: 'ask' })
+  assert.match(await told(), /What the user lets you do: Change things: only once the user says yes/)
+
+  // What only reads is run at once, with no card.
+  assert.equal(await tool('mcp__posthog__exec-read', { command: 'call execute-sql {"query":"select 1"}' }), 'exec-read ran: call execute-sql {"query":"select 1"}')
+  const chat = await conversation()
+  assert.deepEqual((await threadOf(chat)).approvals, [])
+
+  // A change waits on a card that shows the call, and is made once the owner says yes.
+  const change = 'call feature-flag-update {"id":7,"active":false}'
+  assert.match(await tool('mcp__posthog__exec-write', { command: change }), /^Nothing was done yet/)
+  const [approval] = (await threadOf(chat)).approvals
+  assert.equal(approval.card.question, 'Change things in PostHog?')
+  assert.deepEqual(approval.card.lines, [{ label: 'command', value: change }])
+  assert.equal((await api('POST', `/api/threads/${chat}/approvals/${approval.id}`, { answer: 'allow' })).outcome, `exec-write ran: ${change}`)
+  await settle(chat)
+
+  // On its own, a change is simply made; never, the bot can still read but has no way to change anything.
+  await setSettings('posthog', { actions: { change: 'own' } })
+  assert.equal(await tool('mcp__posthog__exec-write', { command: change }), `exec-write ran: ${change}`)
+  await setSettings('posthog', { actions: { change: 'never' } })
+  const tools = await told('!tools')
+  assert.match(tools, /mcp__posthog__exec-read/)
+  assert.doesNotMatch(tools, /mcp__posthog__exec-write/)
+  await api('PUT', `/api/bots/${bot.id}/superpowers/posthog`, { on: false })
 })
 
 test('Typefully: a new post goes where the owner set, and scheduling or publishing it, whichever tool does it, is asked about as they set it', async () => {

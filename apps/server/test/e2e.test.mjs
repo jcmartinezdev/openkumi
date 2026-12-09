@@ -1881,6 +1881,26 @@ test('superpowers: a sign-in saved before a service could have an address of the
   }
 })
 
+test('superpowers: a sign-in still works when its service is asked for another option at the same address, as PostHog was for split_writes', async () => {
+  const vault = await startOAuthServer()
+  addPower('loft', { name: 'Loft', mcp: { url: `${vault.url}?mode=cli&split_writes=true` } })
+  try {
+    // Saved as a sign-in is, with where the service was when the bot signed in: then without the new option.
+    fs.mkdirSync(botPath('private', 'superpowers'), { recursive: true })
+    fs.writeFileSync(botPath('private', 'superpowers', 'loft.json'), JSON.stringify({ url: `${vault.url}?mode=cli`, client: { client_id: 'client-9', redirect_uris: [] }, tokens: { access_token: 'token-9', token_type: 'Bearer', refresh_token: 'refresh' } }))
+    const had = (await api('GET', '/api/state')).bots.find((b) => b.id === bot.id).superpowers
+    fs.writeFileSync(botPath('superpowers.json'), JSON.stringify({ on: [...had, 'loft'] }))
+    await api('POST', `/api/bots/${bot.id}/superpowers/check`)
+    await until(async () => (await api('GET', '/api/state')).superpowerStatus[bot.id]?.loft?.state === 'connected', 10_000)
+    assert.equal(await tool('mcp__loft__whoami', {}), 'signed in with token-9')
+    assert.equal(vault.seen.registered, 0)
+  } finally {
+    await api('PUT', `/api/bots/${bot.id}/superpowers/loft`, { on: false }).catch(() => {})
+    removePower('loft')
+    await vault.close()
+  }
+})
+
 test('a bot cannot reach OpenKumi itself or files on the computer through its browser or web_fetch', async () => {
   // A bot has no business talking to the server that runs it, with or without the access code.
   const own = `http://localhost:${PORT}/api/state`
