@@ -66,8 +66,10 @@ function WaitingCard({ waiting, label, connected, open }: { waiting: Waiting; la
   const yes = () => {
     if (!approval || !ready) return
     setBusy(true)
-    // Once it is done the card goes by itself: the bot waits for nothing any more.
+    // Once it is answered the card goes by itself: the bot waits for nothing any more. A yes that
+    // could not be carried out is answered too, so it is said here; the conversation has it as well.
     answerApproval(thread, approval, 'allow')
+      .then(({ answer, outcome }) => answer === 'failed' && Alert.alert(t('That did not work'), outcome))
       .catch((e) => Alert.alert(t('That did not work'), (e as Error).message))
       .finally(() => setBusy(false))
   }

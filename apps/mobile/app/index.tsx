@@ -296,6 +296,8 @@ export default function Home() {
     // A bot alone in the list has nowhere to go: holding it only opens its menu.
     const sortable = manual && !tucked && listed.length > 1
     const attention = attentionOf(bot.id, standing)
+    const line = rowLine(attention, mainThread(threads, bot.id))
+    const said = line.tone === 'plain' || (line.tone === 'new' && !attention.reason) ? line.text : ''
     // For VoiceOver, which cannot drag: a place up or down; and what the menu would hide or show.
     const actions = [
       ...(sortable ? [...(place > 0 ? [{ name: 'up', label: t('Move up') }] : []), ...(place < listed.length - 1 ? [{ name: 'down', label: t('Move down') }] : [])] : []),
@@ -306,6 +308,8 @@ export default function Home() {
         ref={(view) => void (view ? rows.set(bot.id, view) : rows.delete(bot.id))}
         accessibilityRole="button"
         accessibilityLabel={labelOf(bot, attention, tucked)}
+        // The last thing it said, read out after its name: the label has the rest (the mark, and what that is about).
+        accessibilityValue={said ? { text: said } : undefined}
         accessibilityHint={sortable ? t('Hold, then drag, to move it in the list. Hold and let go for its menu') : t('Hold for its menu')}
         accessibilityActions={actions.length ? actions : undefined}
         onAccessibilityAction={(e) => {
