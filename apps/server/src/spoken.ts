@@ -113,8 +113,12 @@ function joinedHangUp(part: string): boolean {
   return words.some((word, i) => i > 0 && JOINS.includes(word) && !words.slice(0, i).some((w) => NOT.includes(w)) && asksToHangUp(words.slice(i + 1).join(' ')))
 }
 
-/** Where what was said is split into parts: at stops, and at words that put one thing after another ("and then hang up"). */
-const SPLIT = /[.,;:!?¡¿…\n]+|\s(?:and then|then|y luego|y después|und dann|und danach|et puis|et ensuite|e depois|e então)\s/i
+/**
+ * Where what was said is split into parts: at stops, and at words that put one thing after another
+ * ("and then hang up"). Not Portuguese "e depois": a "não" before it says no to what follows too
+ * ("não precisa parar tudo e depois desligar"), which the joins (JOINS) keep in sight.
+ */
+const SPLIT = /[.,;:!?¡¿…\n]+|\s(?:and then|then|y luego|y después|und dann|und danach|et puis|et ensuite)\s/i
 
 /**
  * Whether what the caller said (and the voice handed over) is a goodbye: `ends` when it ends with

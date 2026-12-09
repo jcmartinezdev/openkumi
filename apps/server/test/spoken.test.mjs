@@ -103,6 +103,8 @@ test('a goodbye, alone or after what was asked, in English, Spanish, German, Fre
   assert.deepEqual(goodbye('Confere a agenda e não desliga a chamada', 'Kumi'), none)
   assert.deepEqual(goodbye('Não pode desligar a ligação', 'Kumi'), none)
   assert.deepEqual(goodbye('Não precisa parar tudo e desligar a ligação.', 'Kumi'), none)
+  assert.deepEqual(goodbye('Não precisa parar tudo e depois desligar a ligação', 'Kumi'), none)
+  assert.deepEqual(goodbye('Confere a agenda e então desliga a chamada', 'Kumi'), { ends: true, only: false })
   assert.deepEqual(goodbye('Confere a agenda e não pode desligar a chamada', 'Kumi'), none)
   assert.deepEqual(goodbye('Você pode terminar a chamada?', 'Kumi'), { ends: true, only: true })
   // Said apart, the "no" answers something else, and the call may end.
