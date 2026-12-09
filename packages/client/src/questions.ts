@@ -90,7 +90,8 @@ export function answerText(questions: Question[], replies: (Reply | undefined)[]
 /**
  * The answers again, read back from the message they went as (answerText), one for each question;
  * null when the message is not the answers to these questions (the owner wrote something else).
- * The lines that are the question's options, in their order, were chosen; what follows them was written.
+ * One choice is an option or words of one's own, never both. Of several, the lines that are the
+ * question's options, in their order, were chosen; what follows them was written.
  */
 export function readAnswers(text: string, questions: Question[]): Reply[] | null {
   if (!questions.length) return null
@@ -102,11 +103,11 @@ export function readAnswers(text: string, questions: Question[]): Reply[] | null
     rest = rest.slice(head.length)
     const next = questions[at + 1]
     const end = next ? rest.indexOf(`\n\n${next.question}\n→ `) : rest.length
-    // After the last, no other question's answers.
-    if (end < 0 || (!next && /\n\n[^\n]+\n→ /.test(rest))) return null
+    if (end < 0) return null
     const lines = rest.slice(0, end).split('\n→ ')
     rest = rest.slice(end + 2)
-    if (lines.length === 1 && lines[0] === '(no answer)') {
+    // Nothing answered at all cannot be sent: one question alone with "(no answer)" was written so.
+    if (lines.length === 1 && lines[0] === '(no answer)' && questions.length > 1) {
       replies.push({ chosen: [], written: '' })
       continue
     }
@@ -114,7 +115,8 @@ export function readAnswers(text: string, questions: Question[]): Reply[] | null
     const labels = q.options.map((option) => option.label)
     const chosen: string[] = []
     const written: string[] = []
-    for (const one of lines) (!written.length && labels.indexOf(one) > labels.indexOf(chosen.at(-1) ?? '') ? chosen : written).push(one)
+    if (q.multiple) for (const one of lines) (!written.length && labels.indexOf(one) > labels.indexOf(chosen.at(-1) ?? '') ? chosen : written).push(one)
+    else (lines.length === 1 && labels.includes(lines[0]) ? chosen : written).push(...lines)
     replies.push({ chosen, written: written.join('\n→ ') })
   }
   return replies
@@ -162,8 +164,8 @@ export function questionsIn(items: Item[], open: Question[], running = false): Q
       const questions = askedIn(data)
       if (questions.length) pending.push({ id, questions })
     } else if (data.type === 'message' && data.role === 'user' && data.source === 'user' && !data.approval) {
-      // The latest askings first: one asked again in another turn took the place of what came before.
-      const from = pending.findIndex((_, at) => {
+      // The latest askings first: one asked again in another turn took the place of what came before. Answers go without files.
+      const from = data.attachments?.length ? -1 : pending.findIndex((_, at) => {
         const questions = pending.slice(at).flatMap((p) => p.questions)
         const replies = readAnswers(data.text, questions)
         if (replies) answers.set(id, { questions, replies })
@@ -262,11 +264,12 @@ export function useAsking(thread: Thread | undefined, connected: boolean, onErro
   const since = thread?.flag?.at ?? 0
   const answering = useAnswering(questions, since)
   const [sending, setSending] = useState(false)
-  /** Which question the composer writes to, by its place. */
+  /** Which question the composer writes to, by its place. One with nothing to choose from is answered there from when it is in front. */
   const [writing, setWriting] = useState<number | null>(null)
+  const writtenOnly = (at: number) => (questions[at] && !questions[at].options.length ? at : null)
   useEffect(() => {
     setSending(false)
-    setWriting(null)
+    setWriting(writtenOnly(0))
   }, [since])
   const send = () => {
     if (!thread || !answering?.ready || sending || !connected) return
@@ -277,7 +280,7 @@ export function useAsking(thread: Thread | undefined, connected: boolean, onErro
       .catch((e) => (onError((e as Error).message), setSending(false)))
   }
   const go = (to: number) => {
-    setWriting(null)
+    setWriting(writtenOnly(to))
     answering?.go(to)
   }
   return {
@@ -291,10 +294,7 @@ export function useAsking(thread: Thread | undefined, connected: boolean, onErro
     next: () => {
       if (!answering) return
       if (answering.last) return send()
-      // A question only answered in writing goes on in the composer.
-      const to = answering.at + 1
-      answering.go(to)
-      setWriting(questions[to].options.length ? null : to)
+      go(answering.at + 1)
     },
   }
 }

@@ -706,7 +706,7 @@ function Items({ items, running, openFile, bot, reactable, open }: { items: Item
       // The owner's answer to something the bot asked them to allow: the card as they answered it, not their own words.
       else if (data.approval) blocks.push(<Answered key={id} id={id} at={createdAt} said={data.approval} botId={bot.id} />)
       // The owner's answers to what the bot asked them: the questions with what they chose, not the message they went as.
-      else if (asked.answers.has(id)) blocks.push(<AskedRecord key={id} id={id} {...asked.answers.get(id)!} at={createdAt} />)
+      else if (asked.answers.has(id)) blocks.push(<AskedRecord key={id} id={id} {...asked.answers.get(id)!} at={createdAt} reaction={reactionsOn(reactions, id).bot} name={name} />)
       else if (data.source === 'bot') blocks.push(<BotMessage key={id} id={id} at={createdAt} from={data.bot ?? { id: '', name: t('Another bot') }} name={name} text={data.text} replyWanted={!!data.replyWanted} replied={replied} messageKey={data.key} files={data.attachments} keptIn={threadId} userSaid={data.userSaid} />)
       else if (data.source === 'subagent' || data.source === 'automation') blocks.push(<Report key={id} id={id} at={createdAt} text={data.text} />)
       // OpenKumi waking the bot about work it follows: a line, since the work's card says the rest.
@@ -1040,6 +1040,8 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
   // What the bot asked, to answer on the card at the conversation's end; the composer writes an answer of one's own to it.
   const asking = useAsking(main ? thread : undefined, connected, setError)
   const writing = asking.writing ? asking.answering : null
+  /** What the composer wrote can go: words for this question, or, on the last, something answered to send. */
+  const answerable = !!writing && connected && !asking.sending && (!!writing.reply.written.trim() || (writing.last && writing.ready))
   /** The reader is far from the end, where the card is. */
   const [away, setAway] = useState(false)
   useEffect(() => {
@@ -1285,8 +1287,6 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
             </div>
           )}
           {items && <InTray.Provider value={inTray}><Items items={items} running={running} openFile={openFile} bot={bot} reactable={reactable} open={asking.questions} /></InTray.Provider>}
-          {/* What the bot asked, to answer by choosing: the last thing in the conversation until it is answered, written to, or cleared. */}
-          {main && thread && <Questions bot={bot} thread={thread} asking={asking} connected={connected} setError={setError} writeOwn={() => input.current?.focus()} />}
           {partial?.reasoning && (
             <div className="activity">
               <details className="step">
@@ -1298,6 +1298,8 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
           {partial?.text && <div className="msg assistant"><Markdown text={partial.text} live /></div>}
           {running && !partial?.text && !partial?.reasoning && <div className="working"><BotHead bot={bot} sign={false} className="bob" /> {(thread && items && waitingFor(items, threads, thread)) || t('Working')}</div>}
           {thread && <Waiting thread={thread} bot={bot} setError={setError} />}
+          {/* What the bot asked, to answer by choosing: after what the bot is saying and what waits for it: the last thing in the conversation until it is answered, written to, or cleared. */}
+          {main && thread && <Questions bot={bot} thread={thread} asking={asking} connected={connected} setError={setError} writeOwn={() => input.current?.focus()} />}
           {error && <div className="notice error">{error}</div>}
         </div>
         </FileLinks.Provider>
@@ -1341,7 +1343,7 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
               // While it listens, the words are the microphone's to write.
               readOnly={speaking}
               placeholder={writing ? t('Your own answer…') : speaking ? t('Listening…') : !connected ? t('Offline. You can send once the connection is back.') : thread?.kind === 'subagent' ? t('Message this subagent') : thread?.kind === 'automation' || thread?.kind === 'channel' ? t('Message this run') : t('Message {name}', { name: bot.name })}
-              aria-label={t('Message')}
+              aria-label={writing ? t('Your own answer…') : t('Message')}
               onChange={(e) => (writing ? writing.write(e.target.value) : setDraft(e.target.value))}
               // Files pasted (a screenshot, a picture copied from a page, a file copied in Finder)
               // are attached. What also comes as both text and markup, as cells copied from a
@@ -1365,8 +1367,8 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
                   asking.setWriting(false)
                 } else if (e.key === 'Enter' && sends && !e.nativeEvent.isComposing) {
                   e.preventDefault()
-                  // An answer of one's own goes on to the next question, or, after the last, with the others.
-                  if (writing) return asking.next()
+                  // An answer of one's own goes on to the next question, or, after the last, with the others: when the button would.
+                  if (writing) return void (answerable && asking.next())
                   // While it listens, the last words go in first.
                   if (speaking) dictating.finish((text) => submit(text))
                   else submit()
@@ -1399,7 +1401,7 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
                   className="send"
                   title={!connected ? t('Offline') : !writing.last ? t('Next') : asking.questions.length > 1 ? t('Send answers') : t('Send answer')}
                   aria-label={!writing.last ? t('Next') : asking.questions.length > 1 ? t('Send answers') : t('Send answer')}
-                  disabled={!connected || asking.sending || (!writing.reply.written.trim() && !(writing.last && writing.ready))}
+                  disabled={!answerable}
                   onPointerDown={(e) => e.preventDefault()}
                   onClick={asking.next}
                 >

@@ -4,6 +4,7 @@ import { clearFlag } from '@openkumi/client/attention'
 import { type AskedState, type Asking, type Reply, answerWords, replied } from '@openkumi/client/questions'
 import { locale, richText, t } from '@openkumi/client/i18n'
 import { Icon } from './Icon'
+import { BotReaction } from './Reactions'
 
 /**
  * What the bot asked with ask_user, as the last thing in the conversation for as long as it waits
@@ -16,7 +17,8 @@ export function Questions({ bot, thread, asking, connected, setError, writeOwn }
   const { questions, answering, sending } = asking
   // Going on to the next question by itself, a moment after one answer was chosen, so that the choice is seen.
   const onward = useRef<ReturnType<typeof setTimeout>>(undefined)
-  useEffect(() => () => clearTimeout(onward.current), [])
+  // Not into other questions that took these ones' place meanwhile.
+  useEffect(() => () => clearTimeout(onward.current), [questions])
   if (!answering) return null
   const { at, question, reply, last } = answering
   const several = questions.length > 1
@@ -116,12 +118,12 @@ export function WritingAnswer({ asking }: { asking: Asking }) {
  * stands where their answer is), or saying it was not answered. Folded, each question takes a line;
  * unfolded, the whole question and every option it offered, those chosen checked.
  */
-export function AskedRecord({ id, questions, replies, state, at }: { id: number; questions: Question[]; replies?: Reply[]; state?: AskedState; at?: number }) {
+export function AskedRecord({ id, questions, replies, state, at, reaction, name = '' }: { id: number; questions: Question[]; replies?: Reply[]; state?: AskedState; at?: number; /** What the bot put on the answers. */ reaction?: string; name?: string }) {
   const [open, setOpen] = useState(false)
   const answered = !!replies
   const label = answered ? t('You answered') : state === 'unanswered' ? t('Asked you · not answered') : t('Asked you')
   return (
-    <div data-item={id} className={`msg asked ${answered ? 'answered' : ''} ${open ? 'open' : ''}`}>
+    <div data-item={id} className={`msg asked ${answered ? 'answered' : ''} ${open ? 'open' : ''} ${reaction ? 'reacted' : ''}`}>
       <button className="asked-head" aria-expanded={open} onClick={() => setOpen(!open)}>
         <Icon name={answered ? 'check' : 'message'} size={13} />
         <span className="eyebrow grow">{label}</span>
@@ -153,6 +155,7 @@ export function AskedRecord({ id, questions, replies, state, at }: { id: number;
           </div>
         )
       })}
+      {reaction && <BotReaction emoji={reaction} name={name} />}
     </div>
   )
 }

@@ -110,10 +110,16 @@ test('the answers are read back from the message they went as, and nothing else 
   const own = [{ chosen: [], written: 'The cheapest\nany day' }, { chosen: ['Meal'], written: 'Window seat' }]
   assert.deepEqual(readAnswers(answerText([flight, extras], [own[0], { chosen: ['Meal'], written: 'Window seat' }]), [flight, extras]), own)
   assert.deepEqual(readAnswers(answerText([company], [{ chosen: [], written: 'Ana' }]), [company]), [{ chosen: [], written: 'Ana' }])
+  // The last answer may take blank lines and arrows of its own; one of a single choice is an option or words, never both.
+  const loose = [{ chosen: [], written: 'Morning: direct\n\nAfternoon:\n→ via Madrid' }]
+  assert.deepEqual(readAnswers(answerText([flight], loose), [flight]), loose)
+  const lookalike = [{ chosen: [], written: 'Lufthansa, 9:40\n→ Iberia, 11:15' }]
+  assert.deepEqual(readAnswers(answerText([flight], lookalike), [flight]), lookalike)
+  // One question alone is never sent unanswered: "(no answer)" there is what was written.
+  assert.deepEqual(readAnswers(answerText([company], [{ chosen: [], written: '(no answer)' }]), [company]), [{ chosen: [], written: '(no answer)' }])
 
   assert.equal(readAnswers('Lufthansa please', [flight]), null, 'what the owner wrote themselves')
   assert.equal(readAnswers(answerText([flight], [replies[0]]), [flight, extras]), null, 'the answers to other questions')
-  assert.equal(readAnswers(answerText([flight, extras], replies), [flight]), null, 'more than was asked')
   assert.equal(readAnswers('anything', []), null)
 })
 
@@ -169,4 +175,11 @@ test('the conversation pairs what was asked with its answer, and knows what was 
   const failed = [item({ type: 'function_call', name: 'ask_user', call_id: 'c1', arguments: '{}' }), item({ type: 'function_call_output', call_id: 'c1', output: 'Error: Give questions' }), writes('Allowed', { approval: { id: 'a1', answer: 'yes' } })]
   found = questionsIn(failed, [])
   assert.equal(found.answers.size + found.hidden.size + found.unanswered.size, 0)
+
+  // Files went with it: a message of the owner's own, though its words look like answers.
+  n = 0
+  const withFiles = [...ask('c1', flight), writes(answerText([flight], [{ chosen: ['Iberia, 11:15'], written: '' }]), { attachments: [{ id: 'f1', name: 'ticket.pdf' }] })]
+  found = questionsIn(withFiles, [])
+  assert.equal(found.answers.size, 0)
+  assert.equal(found.unanswered.get(1).state, 'unanswered')
 })

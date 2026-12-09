@@ -77,7 +77,7 @@ type Row =
   /** A call that ended: how long it lasted, and what was said on it. */
   | { key: string; kind: 'call'; seconds: number; lines: CallLine[]; at: number }
   /** What the bot asked its owner with ask_user: with what they answered (where the answer is, `at` its time), or what became of it. */
-  | { key: string; kind: 'asked'; questions: Question[]; replies?: Reply[]; state?: AskedState; at?: number }
+  | { key: string; kind: 'asked'; questions: Question[]; replies?: Reply[]; state?: AskedState; at?: number; /** The bot's emoji on the answers. */ reaction?: string }
   /** The bot asked for a secret: its owner types it here while the bot waits, and reads afterwards what became of it. */
   | { key: string; kind: 'secret'; ask: SecretAsk }
   /** The owner's answer to something the bot asked them to allow: the card as answered, or a line. */
@@ -150,7 +150,7 @@ function rows(items: Item[], running: boolean, open: Question[]): Row[] {
       if (!shownAsUpload(d.approval)) out.push({ key, kind: 'answered', said: d.approval, at: item.createdAt })
     }
     // The owner's answers to what the bot asked them: the questions with what they chose, not the message they went as.
-    else if (d.type === 'message' && d.role === 'user' && asked.answers.has(item.id)) out.push({ key, kind: 'asked', ...asked.answers.get(item.id)!, at: item.createdAt })
+    else if (d.type === 'message' && d.role === 'user' && asked.answers.has(item.id)) out.push({ key, kind: 'asked', ...asked.answers.get(item.id)!, at: item.createdAt, reaction: reactionsOn(reactions, item.id).bot })
     else if (d.type === 'message' && d.role === 'user' && d.source === 'bot') out.push({ key, kind: 'between', at: item.createdAt, from: d.bot ?? { id: '', name: t('Another bot') }, text: d.text, replyWanted: !!d.replyWanted, answered: !!d.key && replied.has(d.key), messageKey: d.key, attachments: d.attachments, threadId: item.threadId, userSaid: d.userSaid })
     else if (d.type === 'message') {
       const on = reactionsOn(reactions, item.id)
@@ -902,6 +902,17 @@ function Shown({ row }: { row: Row & { kind: 'shown' } }) {
   return <View style={styles.shown}><SentFiles threadId={row.threadId} files={row.attachments} show={show} side="start" /></View>
 }
 
+/** What the bot asked its owner, as the conversation keeps it, with the bot's emoji on the answers. */
+function Asked({ row, theme, scale }: { row: Row & { kind: 'asked' }; theme: Theme; scale: number }) {
+  const name = useContext(BotName)
+  return (
+    <View style={!!row.reaction && styles.reacted}>
+      <AskedRecord questions={row.questions} replies={row.replies} state={row.state} at={row.at} theme={theme} scale={scale} />
+      {!!row.reaction && <BotReaction emoji={row.reaction} name={name} theme={theme} />}
+    </View>
+  )
+}
+
 const Line = memo(function Line({ row, theme, scale }: { row: Row; theme: Theme; scale: number }) {
   if (row.kind === 'user') return <Said row={row as Row & { kind: 'user' }} theme={theme} scale={scale} />
   if (row.kind === 'between') return <Between row={row} theme={theme} scale={scale} />
@@ -930,7 +941,7 @@ const Line = memo(function Line({ row, theme, scale }: { row: Row; theme: Theme;
   if (row.kind === 'report') return <ReportCard row={row} theme={theme} scale={scale} />
   if (row.kind === 'posted') return <PostedCard row={row} theme={theme} scale={scale} />
   if (row.kind === 'call') return <CallCard row={row} theme={theme} scale={scale} />
-  if (row.kind === 'asked') return <AskedRecord questions={row.questions} replies={row.replies} state={row.state} at={row.at} theme={theme} scale={scale} />
+  if (row.kind === 'asked') return <Asked row={row} theme={theme} scale={scale} />
   if (row.kind === 'secret') return <SecretCard row={row} theme={theme} scale={scale} />
   if (row.kind === 'answered') return <AnsweredRow row={row} theme={theme} scale={scale} />
   if (row.kind === 'upload') return <UploadRow row={row} theme={theme} scale={scale} />
@@ -1198,11 +1209,11 @@ function Conversation() {
 
   const tail = (
     <View style={{ paddingBottom: 12 }}>
-      {/* What the bot asked, to answer by choosing: the last thing in the chat until it is answered, written to, or cleared. */}
-      {bot && thread && <Questions bot={bot} thread={thread} asking={asking} connected={connected} onError={setError} writeOwn={() => input.current?.focus()} />}
       {!!partial?.text && <View style={styles.bot}><Markdown text={partial.text} live /></View>}
       {running && !partial?.text && <View style={styles.working}>{bot ? <Bobbing><BotHead bot={bot} size={24} sign={false} /></Bobbing> : <ActivityIndicator size="small" color={theme.muted} />}<Text style={{ color: theme.muted, fontSize: 14 }}>{(thread && items && waitingFor(items, threads, thread)) || t('Working')}</Text></View>}
       {thread && bot && <Waiting thread={thread} bot={bot} theme={theme} onError={setError} />}
+      {/* What the bot asked, to answer by choosing: after what the bot is saying and what waits for it: the last thing in the chat until it is answered, written to, or cleared. */}
+      {bot && thread && <Questions bot={bot} thread={thread} asking={asking} connected={connected} onError={setError} writeOwn={() => input.current?.focus()} />}
       {!!error && <Text accessibilityRole="alert" style={[styles.notice, { color: theme.err }]}>{error}</Text>}
     </View>
   )
@@ -1300,6 +1311,8 @@ function Conversation() {
           contentContainerStyle={{ paddingHorizontal: 16, paddingTop: clear + 12 }}
           scrollIndicatorInsets={{ top: clear }}
           keyboardDismissMode="interactive"
+          // With the keyboard up for an answer of one's own, a tap on the card counts the first time.
+          keyboardShouldPersistTaps="handled"
         />
         </WordsSeen.Provider>
         </Reacting.Provider>

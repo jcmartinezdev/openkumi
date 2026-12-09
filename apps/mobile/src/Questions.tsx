@@ -21,7 +21,8 @@ export function Questions({ bot, thread, asking, connected, onError, writeOwn }:
   const { questions, answering, sending } = asking
   // Going on to the next question by itself, a moment after one answer was chosen, so that the choice is seen.
   const onward = useRef<ReturnType<typeof setTimeout>>(undefined)
-  useEffect(() => () => clearTimeout(onward.current), [])
+  // Not into other questions that took these ones' place meanwhile.
+  useEffect(() => () => clearTimeout(onward.current), [questions])
   if (!answering) return null
   const { at, question, reply, last } = answering
   const several = questions.length > 1
