@@ -5,6 +5,8 @@
 import { defineCollection } from 'astro:content'
 import { file, glob } from 'astro/loaders'
 import { z } from 'astro/zod'
+import type { BodyColor, ClothesColor, Creature, Extra, Hat } from '@openkumi/shared'
+import { thingProblem } from './lib/drawings'
 
 /** One article per folder: content/<section>/<slug>/index.md, addressed by the folder's name. */
 const folders = (section: string) => glob({ base: `./content/${section}`, pattern: '*/index.md', generateId: ({ entry }) => entry.split('/')[0]! })
@@ -62,6 +64,15 @@ const changelog = defineCollection({
     }),
 })
 
+/** A bot's look, in the parts its mascot is drawn from, as in the app. */
+const look = z.object({
+  creature: z.enum(['bear', 'cat', 'bunny', 'blob', 'bug'] as const satisfies readonly Creature[]),
+  color: z.enum(['berry', 'coral', 'tangerine', 'lemon', 'lime', 'mint', 'sky', 'periwinkle', 'grape', 'cocoa', 'slate', 'cloud'] as const satisfies readonly BodyColor[]),
+  hat: z.enum(['none', 'party', 'beanie', 'top', 'crown', 'chef', 'cap', 'grad', 'wizard', 'hardhat', 'headphones', 'headband', 'flower'] as const satisfies readonly Hat[]).default('none'),
+  extra: z.enum(['none', 'glasses', 'bowtie', 'scarf'] as const satisfies readonly Extra[]).default('none'),
+  clothes: z.enum(['navy', 'red', 'orange', 'yellow', 'forest', 'teal', 'purple', 'pink', 'white', 'charcoal'] as const satisfies readonly ClothesColor[]).default('navy'),
+})
+
 const guides = defineCollection({
   loader: folders('guides'),
   schema: ({ image }) =>
@@ -77,6 +88,22 @@ const guides = defineCollection({
       /** What the reader ends up with, shown first. */
       cover: image().optional(),
       coverAlt: z.string().optional(),
+      /** The guide's picture in /guides, drawn (components/GuideArt.astro). */
+      card: z.object({
+        /** What the bot says when the job is done: its own words from the guide's pictures, where they fit. */
+        says: z.string().min(20).max(80),
+        /** Three drawings of the job (src/lib/drawings.ts), the largest first. */
+        things: z
+          .array(
+            z.string().superRefine((thing, ctx) => {
+              const problem = thingProblem(thing)
+              if (problem) ctx.addIssue({ code: 'custom', message: problem })
+            }),
+          )
+          .length(3),
+        /** The bot that does the job, as the guide makes it. Left out, Kumi. */
+        bot: z.object({ name: z.string(), emoji: z.string(), look: look.optional() }).default({ name: 'Kumi', emoji: '🤖' }),
+      }),
     }),
 })
 

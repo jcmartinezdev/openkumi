@@ -1,99 +1,448 @@
 ---
-// Every guide, by kind. The page is only made once there is a guide to list: until then /guides
-// does not exist, and nothing links to it (layouts/Layout.astro, pages/sitemap.xml.ts).
+// Every guide. The first guide to read is a block of its own at the top, as the changelog shows
+// its latest release; every other one is a card in one grid, which its kind's chip filters, so a
+// kind with one guide leaves no hole. A card's picture is drawn (components/GuideArt.astro): a
+// screenshot says nothing at that size, and the guide itself has them.
+// The page is only made once there is a guide to list: until then /guides does not exist, and
+// nothing links to it (layouts/Layout.astro, pages/sitemap.xml.ts).
 import '../../../styles/article.css'
-import { Image } from 'astro:assets'
+import { render } from 'astro:content'
 import Layout from '../../../layouts/Layout.astro'
 import Byline from '../../../components/Byline.astro'
+import GuideArt from '../../../components/GuideArt.astro'
 import Icon from '../../../components/Icon.astro'
+import Mascot from '../../../components/Mascot.astro'
 import ReadOn from '../../../components/ReadOn.astro'
-import { GUIDE_TYPES, guides } from '../../../lib/articles'
-import { TILE_COLORS } from '../../../markdown/boxes'
-import { SITE_NAME } from '../../../lib/site'
+import { GUIDE_LOOKS, GUIDE_TYPES, guides, type GuideType } from '../../../lib/articles'
+import { ISSUES_URL, SITE_NAME } from '../../../lib/site'
+import { superpowers } from '../../../lib/superpowers'
 
 export async function getStaticPaths() {
   return (await guides()).length ? [{ params: { list: undefined } }] : []
 }
 
-const all = await guides()
-const kinds = (Object.keys(GUIDE_TYPES) as (keyof typeof GUIDE_TYPES)[]).map((key) => ({ key, name: GUIDE_TYPES[key], list: all.filter((guide) => guide.data.guideType === key) })).filter((kind) => kind.list.length)
+const all = await Promise.all(
+  (await guides()).map(async (guide) => ({
+    guide,
+    steps: (await render(guide)).headings.filter((heading) => heading.depth === 2).length,
+    pictures: (guide.body ?? '').match(/!\[/g)?.length ?? 0,
+  })),
+)
+/** The newest guide to start with, or the newest guide when none is one. */
+const start = all.find(({ guide }) => guide.data.guideType === 'start') ?? all[0]!
+const jobs = all.filter((item) => item !== start)
+const kinds = (Object.keys(GUIDE_TYPES) as GuideType[]).filter((kind) => jobs.some(({ guide }) => guide.data.guideType === kind))
+/** The superpowers a guide uses, with their icons. */
+const powers = (ids: string[]) => ids.map((id) => superpowers.find((power) => power.id === id)!).filter((power) => power.icon)
+const sum = (count: (item: (typeof all)[number]) => number) => all.reduce((total, item) => total + count(item), 0)
+const suggest = `${ISSUES_URL}/new?title=${encodeURIComponent('Guide idea: ')}`
 const description = `Step-by-step guides to setting an ${SITE_NAME} bot up for a job: what you need, what to switch on and what to say, with pictures from the app.`
 ---
 
 <Layout title={`Guides: set your ${SITE_NAME} bots up for a job`} description={description} card="/social-guides.png">
   <div class="article guides">
     <div class="container">
-      <header class="hero">
-        <span class="eyebrow" style="background:var(--mint)"><Icon name="book" />Guides</span>
-        <h1>Set a bot up for a <span class="sticker">job.</span></h1>
-        <p class="lede">What you need, what to switch on and what to say, one job at a time, with pictures from the app.</p>
-        <Byline />
-      </header>
+      <section class="hero">
+        <div>
+          <span class="eyebrow" style="background:var(--mint)"><Icon name="book" />Guides</span>
+          <h1>Set a bot up for a <span class="sticker">job.</span></h1>
+          <p class="lede">What you need, what to switch on and what to say, one job at a time, with pictures from the app.</p>
+          <Byline />
+        </div>
+        <aside class="kumi-card">
+          <Mascot id="hello" crop="fit" live class="k" />
+          <b>Hi, I’m Kumi.</b>
+          <p>Each guide is one job, start to finish, and I show every click. New here? Start with the first one below.</p>
+          <dl>
+            <div><dt>guide{all.length === 1 ? '' : 's'}</dt><dd>{all.length}</dd></div>
+            <div><dt>steps</dt><dd>{sum((item) => item.steps)}</dd></div>
+            <div><dt>pictures</dt><dd>{sum((item) => item.pictures)}</dd></div>
+          </dl>
+        </aside>
+      </section>
+
+      <a class="start" id={kinds.includes(start.guide.data.guideType) ? undefined : start.guide.data.guideType} href={`/guides/${start.guide.id}`}>
+        <div class="text">
+          <p class="meta">
+            <span class="flag">Start here</span><span>{GUIDE_TYPES[start.guide.data.guideType]}</span>
+            {start.guide.data.minutes && <span><Icon name="clock" />{start.guide.data.minutes} min</span>}
+            <span>{start.steps} steps</span>
+          </p>
+          <h2>{start.guide.data.title}</h2>
+          <p>{start.guide.data.seoDescription}</p>
+          {
+            start.guide.data.needs.length > 0 && (
+              <>
+                <h3>You’ll need</h3>
+                <ul>{start.guide.data.needs.map((need) => <li><span class="tick"><Icon name="check" /></span>{need}</li>)}</ul>
+              </>
+            )
+          }
+          <span class="button primary">Start the guide<Icon name="arrow" /></span>
+        </div>
+        <div class="pic"><GuideArt card={start.guide.data.card} id={`art-${start.guide.id}`} /></div>
+      </a>
+
       {
-        kinds.map((kind, k) => (
-          <section class="kind" id={kind.key}>
-            <h2>{kind.name}</h2>
-            <ul>
-              {kind.list.map((guide) => (
-                <li>
-                  <a class="card" href={`/guides/${guide.id}`} style={`--c:${TILE_COLORS[k % TILE_COLORS.length]}`}>
-                    {guide.data.cover && <Image src={guide.data.cover} alt="" width={520} loading="lazy" />}
-                    <h3>{guide.data.title}</h3>
-                    <p>{guide.data.seoDescription}</p>
-                    {guide.data.minutes && <span class="chip">{guide.data.minutes} min</span>}
+        jobs.length > 0 && (
+          <section class="jobs" id={kinds.length === 1 ? kinds[0] : undefined}>
+            <div class="jobs-head">
+              <h2>Then pick a job</h2>
+              <p>Each one ends with a bot doing it for you.</p>
+            </div>
+            {kinds.length > 1 && (
+              <form class="filters" aria-label="Show">
+                <label>
+                  <input type="radio" name="kind" value="all" checked />
+                  <span>All <b>{jobs.length}</b></span>
+                </label>
+                {kinds.map((kind) => (
+                  <label style={`--c:${GUIDE_LOOKS[kind].color}`}>
+                    <input type="radio" name="kind" value={kind} id={kind} />
+                    <span>
+                      <Icon name={GUIDE_LOOKS[kind].icon} />
+                      {GUIDE_TYPES[kind]} <b>{jobs.filter(({ guide }) => guide.data.guideType === kind).length}</b>
+                    </span>
+                  </label>
+                ))}
+              </form>
+            )}
+            <ul class="grid">
+              {jobs.map(({ guide, steps }) => (
+                <li data-kind={guide.data.guideType}>
+                  <a class="job" href={`/guides/${guide.id}`} style={`--c:${GUIDE_LOOKS[guide.data.guideType].color};--s:${GUIDE_LOOKS[guide.data.guideType].soft}`}>
+                    <GuideArt card={guide.data.card} id={`art-${guide.id}`} />
+                    <div class="body">
+                      <span class="tag">
+                        <Icon name={GUIDE_LOOKS[guide.data.guideType].icon} />
+                        {GUIDE_TYPES[guide.data.guideType]}
+                      </span>
+                      <h3>{guide.data.title}</h3>
+                      <p>{guide.data.seoDescription}</p>
+                      <p class="foot">
+                        {guide.data.minutes && (
+                          <span>
+                            <Icon name="clock" />
+                            {guide.data.minutes} min
+                          </span>
+                        )}
+                        <span>{steps} steps</span>
+                        {guide.data.superpowers.length > 0 && (
+                          <span class="powers">
+                            {powers(guide.data.superpowers).map((power) => (
+                              <img src={power.icon!} alt={power.name} title={power.name} width="26" height="26" />
+                            ))}
+                          </span>
+                        )}
+                      </p>
+                    </div>
                   </a>
                 </li>
               ))}
+              <li>
+                <a class="ask" href={suggest}>
+                  <Mascot id="ask" crop="fit" live class="m" />
+                  <h3>What should a bot do for you next?</h3>
+                  <p>Tell us the job, and Kumi writes the guide, with every click.</p>
+                  <span class="link">Suggest a guide ↗</span>
+                </a>
+              </li>
             </ul>
           </section>
-        ))
+        )
       }
     </div>
   </div>
   <ReadOn />
 </Layout>
 
+<script is:inline>
+  // A link to /guides#automation, as a guide's own page has, shows that kind's guides.
+  const show = () => {
+    const kind = document.getElementById(decodeURIComponent(location.hash.slice(1)))
+    if (kind instanceof HTMLInputElement && kind.name === 'kind') kind.checked = true
+  }
+  show()
+  addEventListener('hashchange', show)
+</script>
+
 <style>
   .hero {
     display: grid;
-    justify-items: start;
-    gap: 18px;
-    padding: 56px 0 24px;
+    grid-template-columns: 1fr 330px;
+    gap: 40px;
+    align-items: end;
+    padding: 56px 0 44px;
   }
   .hero h1 {
-    font-size: clamp(44px, 7.5vw, 80px);
-    line-height: 0.98;
-    letter-spacing: -0.05em;
+    margin: 20px 0 0;
+    font-size: clamp(46px, 8vw, 88px);
+    line-height: 0.95;
+    letter-spacing: -0.055em;
   }
   .lede {
     max-width: 640px;
+    margin: 22px 0 18px;
     color: var(--muted);
     font-size: clamp(17px, 2.2vw, 20px);
     line-height: 1.5;
   }
-  .kind {
-    margin-top: 56px;
+  .kumi-card {
+    position: relative;
+    padding: 20px;
+    border: 2.5px solid var(--ink);
+    border-radius: 22px;
+    background: #fff;
+    box-shadow: var(--shadow-lg);
+  }
+  .kumi-card :global(.k) {
+    position: absolute;
+    top: -52px;
+    right: 18px;
+    width: 82px;
+    transform: rotate(8deg);
+  }
+  .kumi-card b {
+    display: block;
+    font: 800 18px/1.2 var(--display);
+    letter-spacing: -0.02em;
+  }
+  .kumi-card p {
+    margin: 6px 0 12px;
+    color: var(--muted);
+    font-size: 14.5px;
+    line-height: 1.45;
+  }
+  .kumi-card dl {
+    display: flex;
+    gap: 22px;
+    margin: 0;
+    padding-top: 12px;
+    border-top: 1.5px solid var(--border);
+  }
+  .kumi-card dl div {
+    display: flex;
+    flex-direction: column-reverse;
+  }
+  .kumi-card dt {
+    color: var(--muted);
+    font-size: 12.5px;
+  }
+  .kumi-card dd {
+    margin: 0;
+    font: 800 24px/1.1 var(--display);
+    letter-spacing: -0.03em;
+  }
+
+  /* The guide to start with. */
+  .start {
+    display: grid;
+    grid-template-columns: 1fr 1.1fr;
+    overflow: hidden;
+    border: 2.5px solid var(--ink);
+    border-radius: 26px;
+    background: var(--lemon);
+    box-shadow: var(--shadow-lg);
+    text-decoration: none;
+    scroll-margin-top: 92px;
+    transition: transform 0.25s var(--spring), box-shadow 0.25s ease;
+  }
+  .start:hover {
+    transform: translate(-2px, -3px);
+    box-shadow: 10px 11px 0 var(--ink);
+  }
+  .start .text {
+    display: grid;
+    align-content: start;
+    justify-items: start;
+    gap: 14px;
+    padding: 34px;
+  }
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    font-size: 14.5px;
+    font-weight: 700;
+  }
+  .meta span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .meta :global(.icon) {
+    width: 16px;
+    height: 16px;
+  }
+  .flag {
+    padding: 5px 9px;
+    border-radius: 999px;
+    background: var(--ink);
+    color: #fff;
+    font-size: 11.5px;
+    letter-spacing: 0.06em;
+    line-height: 1;
+    text-transform: uppercase;
+  }
+  .start h2 {
+    font-size: clamp(30px, 4vw, 42px);
+    line-height: 1.02;
+  }
+  .start p {
+    font-size: 17px;
+    line-height: 1.55;
+  }
+  .start h3 {
+    margin-top: 4px;
+    font: 700 12.5px/1 var(--body);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .start ul {
+    display: grid;
+    gap: 8px;
+    margin: 0 0 8px;
+    padding: 0;
+    list-style: none;
+  }
+  .start li {
+    display: grid;
+    grid-template-columns: 26px 1fr;
+    gap: 10px;
+    align-items: center;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+  .tick {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border: 2px solid var(--ink);
+    border-radius: 8px;
+    background: #fff;
+  }
+  .tick :global(.icon) {
+    width: 14px;
+    height: 14px;
+    stroke-width: 2.8;
+  }
+  .start .button :global(.icon) {
+    width: 16px;
+    height: 16px;
+  }
+  .start .pic {
+    display: grid;
+    align-content: center;
+    border-left: 2.5px solid var(--ink);
+    background-color: var(--lemon-soft);
+    background-image: radial-gradient(rgb(23 23 28 / 0.13) 1.3px, transparent 1.5px);
+    background-size: 15px 15px;
+  }
+  .start .pic :global(.guide-art) {
+    background: none;
+  }
+
+  /* Every other guide. */
+  .jobs {
+    margin-top: 88px;
     scroll-margin-top: 92px;
   }
-  .kind > h2 {
-    margin-bottom: 18px;
-    font-size: 30px;
+  .jobs-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px 18px;
+    margin-bottom: 22px;
   }
-  .kind ul {
+  .jobs-head h2 {
+    font-size: clamp(32px, 4.4vw, 44px);
+  }
+  .jobs-head p {
+    color: var(--muted);
+    font-size: 17px;
+  }
+  .filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 26px;
+  }
+  .filters label {
+    position: relative;
+  }
+  .filters input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+    scroll-margin-top: 140px;
+  }
+  .filters span {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 40px;
+    padding: 0 16px;
+    border: 2px solid var(--ink);
+    border-radius: 999px;
+    background: #fff;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform 0.15s var(--spring);
+  }
+  .filters span :global(.icon) {
+    width: 17px;
+    height: 17px;
+  }
+  .filters b {
+    display: inline-grid;
+    place-items: center;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--bg-sunk);
+    font-size: 12.5px;
+  }
+  .filters label:hover span {
+    transform: translateY(-2px);
+  }
+  .filters input:checked + span {
+    background: var(--c, var(--ink));
+    box-shadow: 3px 3px 0 var(--ink);
+  }
+  .filters label:first-child input:checked + span {
+    color: #fff;
+  }
+  .filters label:first-child input:checked + span b {
+    background: rgb(255 255 255 / 0.2);
+  }
+  .filters input:focus-visible + span {
+    outline: 3px solid var(--link);
+    outline-offset: 3px;
+  }
+  .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-    gap: 20px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 24px;
     margin: 0;
     padding: 0;
     list-style: none;
   }
-  .card {
-    display: grid;
-    align-content: start;
-    justify-items: start;
-    gap: 10px;
+  .jobs:has(input[value='start']:checked) li[data-kind]:not([data-kind='start']),
+  .jobs:has(input[value='setup']:checked) li[data-kind]:not([data-kind='setup']),
+  .jobs:has(input[value='automation']:checked) li[data-kind]:not([data-kind='automation']),
+  .jobs:has(input[value='superpower']:checked) li[data-kind]:not([data-kind='superpower']) {
+    display: none;
+  }
+  .job {
+    display: flex;
+    flex-direction: column;
     height: 100%;
-    padding: 18px;
+    overflow: hidden;
     border: 2.5px solid var(--ink);
     border-radius: 22px;
     background: #fff;
@@ -101,26 +450,153 @@ const description = `Step-by-step guides to setting an ${SITE_NAME} bot up for a
     text-decoration: none;
     transition: transform 0.2s var(--spring), box-shadow 0.2s ease;
   }
-  .card:hover {
+  .job:hover {
     transform: translate(-2px, -3px);
     box-shadow: 7px 8px 0 var(--ink);
   }
-  .card :global(img) {
-    width: 100%;
-    height: 150px;
-    border: 2px solid var(--ink);
-    border-radius: 12px;
-    background: var(--c);
-    object-fit: cover;
-    object-position: left top;
+  .job :global(.guide-art) {
+    border-bottom: 2.5px solid var(--ink);
   }
-  .card h3 {
-    font-size: 22px;
+  .body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 18px 20px;
+  }
+  .tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px 4px 8px;
+    border-radius: 999px;
+    background: var(--s);
+    font-size: 12.5px;
+    font-weight: 700;
+  }
+  .tag :global(.icon) {
+    width: 14px;
+    height: 14px;
+  }
+  .job h3 {
+    font-size: 21px;
     line-height: 1.12;
   }
-  .card p {
+  .job p {
     color: var(--muted);
     font-size: 15px;
     line-height: 1.5;
+  }
+  .job .foot {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    width: 100%;
+    margin-top: auto;
+    padding-top: 12px;
+    border-top: 1.5px solid var(--border);
+    font-size: 13.5px;
+    font-weight: 600;
+  }
+  .foot span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .foot :global(.icon) {
+    width: 15px;
+    height: 15px;
+  }
+  .foot .powers {
+    margin-left: auto;
+  }
+  .powers img {
+    width: 26px;
+    height: 26px;
+    padding: 3px;
+    border: 1.5px solid var(--ink);
+    border-radius: 8px;
+    background: #fff;
+  }
+  .powers img + img {
+    margin-left: -6px;
+  }
+  .ask {
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    gap: 10px;
+    height: 100%;
+    min-height: 300px;
+    padding: 28px;
+    border: 2.5px dashed var(--ink);
+    border-radius: 22px;
+    text-align: center;
+    text-decoration: none;
+    transition: background 0.2s ease;
+  }
+  .ask:hover {
+    background: #fff;
+  }
+  .ask :global(.m) {
+    width: 78px;
+    margin-bottom: 6px;
+  }
+  .ask h3 {
+    font-size: 21px;
+    line-height: 1.12;
+  }
+  .ask p {
+    color: var(--muted);
+    font-size: 15px;
+  }
+  .ask .link {
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  @media (max-width: 980px) {
+    .grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (max-width: 860px) {
+    .hero {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .kumi-card {
+      max-width: 420px;
+      margin-top: 40px;
+    }
+    .start {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .start .text {
+      padding: 26px 22px;
+    }
+    .start .pic {
+      border-top: 2.5px solid var(--ink);
+      border-left: 0;
+    }
+  }
+  @media (max-width: 640px) {
+    .grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .jobs {
+      margin-top: 64px;
+    }
+    .ask {
+      min-height: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .start,
+    .job,
+    .filters span {
+      transition: none;
+    }
   }
 </style>

@@ -17,6 +17,9 @@ needs:
   - A laptop and an iPhone on the same home network
 cover: ./laptop-answer.webp
 coverAlt: OpenKumi on a laptop, showing the bots of the Mac mini. Kumi has answered the question about Hacker News with a table of five stories.
+card:
+  says: "Hi, I'm Kumi! Ask me anything, from your laptop or your iPhone."
+  things: [laptop, phone, computer]
 ---
 
 Rather watch it first? Here is the whole setup in under two minutes, on the computer that runs the

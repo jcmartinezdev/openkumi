@@ -19,6 +19,9 @@ superpowers:
   - watch-a-page
 cover: ./kumi-order-done.webp
 coverAlt: "Kumi's conversation: the run of the watch says Ready to pay, one pair of Trail Runner 2 in EU 42 in the cart, and Kumi's message under it: Your order went through, Northwind order #1001, for €129.00. I've stopped the watch."
+card:
+  says: "Ready to pay: one pair in EU 42 is in the cart. Your turn."
+  things: [sneaker, "tag:EU 42", cart]
 ---
 
 Something you want is sold out. You could check the page every morning, or sign up for the

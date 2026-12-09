@@ -1,0 +1,27 @@
+---
+// One of the things drawn on a guide's card (lib/drawings.ts), by name.
+import { drawing } from '../lib/drawings'
+
+interface Props {
+  /** `gift`, or `tag:EU 42` for one that carries words. */
+  thing: string
+  class?: string
+}
+const { thing, class: className } = Astro.props
+---
+
+<span class:list={['drawing', className]} aria-hidden="true"
+  ><svg viewBox="0 0 100 100" fill="none" stroke="var(--ink)" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" set:html={drawing(thing)} /></span
+>
+
+<style>
+  .drawing {
+    display: block;
+  }
+  .drawing svg {
+    width: 100%;
+    height: auto;
+    overflow: visible;
+    filter: drop-shadow(3px 3px 0 var(--ink));
+  }
+</style>
