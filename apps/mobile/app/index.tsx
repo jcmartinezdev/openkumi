@@ -387,6 +387,8 @@ export default function Home() {
       <TodayTitle greeting={greeting(greetingName(me?.display ?? '', meName))} />
       <SyncNote sync={sync} />
       <SortableList
+        // The list places its rows by one height: at another text size it starts over with the new one.
+        key={rowHeight}
         items={listed}
         rowHeight={rowHeight}
         sortable={manual}

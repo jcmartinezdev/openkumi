@@ -160,7 +160,7 @@ export function NextStrip({ coming, bots, open }: { coming: Coming[]; bots: Bot[
           <Text maxFontSizeMultiplier={STRIP_LARGEST} style={[styles.stripWhat, { color: theme.muted }]} numberOfLines={1}>{first.automation.title}</Text>
           {more > 0 && (
             <View style={[styles.stripMore, { backgroundColor: theme.border }]}>
-              <Text style={{ color: theme.muted, fontSize: 12, fontWeight: '600' }}>+{more}</Text>
+              <Text maxFontSizeMultiplier={1.2} style={{ color: theme.muted, fontSize: 12, fontWeight: '600' }}>+{more}</Text>
             </View>
           )}
         </>
@@ -201,8 +201,9 @@ export const styles = StyleSheet.create({
   groupName: { flex: 1, fontSize: 15.5, fontWeight: '600' },
   strip: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 44, marginHorizontal: 16, marginTop: 6, marginBottom: 6, paddingLeft: 14, paddingRight: 11, paddingVertical: 8, borderRadius: 15 },
   stripLabel: { fontSize: 13, fontWeight: '600' },
-  stripTime: { fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'], marginRight: 1 },
-  stripWhat: { flex: 1, fontSize: 14 },
+  // A long day ("Tomorrow 08:00", in large text) gives way before the automation's name does.
+  stripTime: { flexShrink: 1, fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'], marginRight: 1 },
+  stripWhat: { flex: 1, minWidth: 96, fontSize: 14 },
   stripMore: { height: 20, minWidth: 28, paddingHorizontal: 7, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   // The small spinner is 20 points across; a little smaller sits better beside the words.
   spinner: { transform: [{ scale: 0.7 }], marginLeft: -3 },
