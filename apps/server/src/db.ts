@@ -218,6 +218,7 @@ function toThread(r: any): Thread {
     settled: !!r.settled,
     held: !!r.held,
     told: r.told ?? 0,
+    ...lastOf(r.id, r.kind, r.parent_id, r.archived_at, r.told ?? 0),
     readTo: r.read_to ?? 0,
     flag: r.flag ? JSON.parse(r.flag) : null,
     approvals: r.approvals ? JSON.parse(r.approvals) : [],
@@ -225,6 +226,24 @@ function toThread(r: any): Thread {
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   }
+}
+
+/** How much of what a bot last said goes with its conversation (Thread.last): room for a line or two. */
+const LAST = 300
+
+/**
+ * The opening of what a bot last said to its owner (the item `told`), for a bot's current
+ * conversation; nothing for any other thread. Read from the item each time rather than kept beside
+ * the thread, so it is never what the item said before something was taken out of it (a secret).
+ */
+function lastOf(id: string, kind: Thread['kind'], parentId: string | null, archivedAt: number | null, told: number): { last?: string } {
+  if (kind !== 'chat' || parentId || archivedAt || !told) return {}
+  // No more of a long reply, or of a page, is read than there is room for.
+  const r = db
+    .prepare(`SELECT substr(CASE json_extract(data, '$.type') WHEN 'page' THEN json_extract(data, '$.title') ELSE json_extract(data, '$.text') END, 1, 2000) AS said FROM items WHERE id = ? AND thread_id = ?`)
+    .get(told, id) as { said: string | null } | undefined
+  const said = String(r?.said ?? '').trim()
+  return { last: said.length > LAST ? said.slice(0, LAST - 1) + '…' : said }
 }
 
 function toItem(r: any): Item {
@@ -374,7 +393,10 @@ export function markThread(id: string, patch: Partial<Pick<Thread, 'readTo' | 'f
   return t && write({ ...t, ...patch })
 }
 
-function write(next: Thread): Thread {
+function write(given: Thread): Thread {
+  // What the bot last said goes by what `told` is now, not by what it was when the thread was read.
+  const { last: _, ...rest } = given
+  const next: Thread = { ...rest, ...lastOf(given.id, given.kind, given.parentId, given.archivedAt, given.told ?? 0) }
   db.prepare('UPDATE threads SET title = ?, status = ?, reported = ?, nothing_new = ?, stopped = ?, settled = ?, archived_at = ?, held = ?, told = ?, read_to = ?, flag = ?, approvals = ?, updated_at = ? WHERE id = ?').run(
     next.title, next.status, next.reported ? 1 : 0, next.nothingNew ? 1 : 0, next.stopped ? 1 : 0, next.settled ? 1 : 0, next.archivedAt, next.held ? 1 : 0, next.told ?? 0, next.readTo ?? 0, next.flag ? JSON.stringify(next.flag) : null,
     next.approvals?.length ? JSON.stringify(next.approvals) : null, next.updatedAt, next.id,

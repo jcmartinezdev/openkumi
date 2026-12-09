@@ -28,6 +28,8 @@ interface Props<T extends { id: string }> {
   liftedStyle?: StyleProp<ViewStyle>
   /** Shown in place of the rows when there are none. */
   empty?: ReactNode
+  /** What scrolls along over the rows, and under them. */
+  header?: ReactNode
   footer?: ReactNode
   contentContainerStyle?: StyleProp<ViewStyle>
 }
@@ -56,7 +58,7 @@ const SPEED = 9
 /** How far a finger that holds a row may slip before the row is being moved. */
 const SLIP = 8
 
-export function SortableList<T extends { id: string }>({ items, rowHeight, sortable, onMove, onHeld, renderRow, liftedStyle, empty, footer, contentContainerStyle }: Props<T>) {
+export function SortableList<T extends { id: string }>({ items, rowHeight, sortable, onMove, onHeld, renderRow, liftedStyle, empty, header, footer, contentContainerStyle }: Props<T>) {
   const scroll = useRef<ScrollViewInstance>(null)
   /** How far down each row is drawn, and the place each is at or on its way to. */
   const tops = useRef(new Map<string, Animated.Value>()).current
@@ -212,6 +214,7 @@ export function SortableList<T extends { id: string }>({ items, rowHeight, sorta
       onLayout={(e) => void (view.height = e.nativeEvent.layout.height)}
       onContentSizeChange={(_width, height) => void (view.content = height)}
     >
+      {header}
       {items.length ? (
         <View style={{ height: items.length * rowHeight }} {...pan.panHandlers}>
           {items.map((item, place) => (

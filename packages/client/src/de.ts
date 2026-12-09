@@ -724,6 +724,16 @@ export const de: Translations = {
   'catalog group::Home': 'Zuhause',
   'catalog group::Fun': 'Spaß',
   'catalog group::Other': 'Sonstiges',
+  // today.ts
+  'Good morning, {name}': 'Guten Morgen, {name}',
+  'Good morning': 'Guten Morgen',
+  'Good afternoon, {name}': 'Guten Tag, {name}',
+  'Good afternoon': 'Guten Tag',
+  'Good evening, {name}': 'Guten Abend, {name}',
+  'Good evening': 'Guten Abend',
+  'an automation is running::Now': 'Jetzt',
+  'Working…': 'Arbeitet…',
+  'Stopped with an error': 'Mit einem Fehler abgebrochen',
 }
 
 export const TRANSLATIONS = { de }

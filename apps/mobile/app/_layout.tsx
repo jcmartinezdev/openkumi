@@ -75,8 +75,8 @@ export default function Layout() {
           return { headerStyle: { backgroundColor: background }, headerTintColor: theme.text, headerShadowVisible: false, contentStyle: { backgroundColor: background, paddingTop: callBar ? CALL_BAR : 0 }, headerBackButtonDisplayMode: 'minimal', statusBarStyle }
         }}
       >
-        {/* The title is still the name, for the menu of the back button; what shows is the name and that it is an alpha. */}
-        <Stack.Screen name="index" options={{ title: 'OpenKumi', headerTitle: () => <AppTitle /> }} />
+        {/* The name and that it is an alpha, until the server has answered; then the day and a greeting take its place (src/Today.tsx). The menu of the back button names the screen either way. */}
+        <Stack.Screen name="index" options={{ title: 'OpenKumi', headerBackTitle: 'OpenKumi', headerTitle: () => <AppTitle /> }} />
         <Stack.Screen name="welcome" options={{ headerShown: false, gestureEnabled: false, animation: 'fade' }} />
         <Stack.Screen name="pair" />
         <Stack.Screen name="scan" options={{ title: t('Scan the code'), presentation: 'modal' }} />
