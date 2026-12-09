@@ -360,4 +360,13 @@ export const de: Translations = {
   'Bots squish and blink now and then.': 'Bots wackeln und blinzeln ab und zu.',
   'Serif': 'Serifen',
   'Mono': 'Monospace',
+
+  // src/serverUpdate.tsx (the server's updates, on its page and on About)
+  'Updates': 'Updates',
+  'Update to {version}': 'Auf {version} aktualisieren',
+  'Start it now': 'Jetzt starten',
+  'Start now': 'Jetzt starten',
+  'Start the new version now?': 'Neue Version jetzt starten?',
+  '{count, plural, one {# bot is} other {# bots are}} working on {name}. Starting the new version now stops them; what they have done so far is kept.':
+    '{count, plural, one {# Bot arbeitet} other {# Bots arbeiten}} auf {name}. Startest du die neue Version jetzt, wird die Arbeit gestoppt; was bisher erledigt ist, bleibt erhalten.',
 }

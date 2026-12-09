@@ -48,38 +48,19 @@ export const de: Translations = {
   'Close picture in picture': 'Bild-in-Bild schließen',
 
   // Updates.tsx
-  'just now': 'gerade eben',
-  '{minutes} min ago': 'vor {minutes} Min.',
-  '{hours} h ago': 'vor {hours} Std.',
-  '{days} days ago': 'vor {days} Tagen',
-  'OpenKumi {version} is downloaded there, and the app restarts into it once {count, plural, one {# bot is} other {# bots are}} done working.':
-    'OpenKumi {version} ist dort heruntergeladen, und die App startet damit neu, sobald {count, plural, one {# Bot fertig ist} other {# Bots fertig sind}}.',
-  'OpenKumi {version} is downloaded there. The app is restarting into it.': 'OpenKumi {version} ist dort heruntergeladen. Die App startet gerade damit neu.',
-  'OpenKumi {version} is in place, and starts once {count, plural, one {# bot is} other {# bots are}} done working.':
-    'OpenKumi {version} ist installiert und startet, sobald {count, plural, one {# Bot fertig ist} other {# Bots fertig sind}}.',
-  'OpenKumi {version} is in place and is starting.': 'OpenKumi {version} ist installiert und startet gerade.',
   'It was started outside this app, so it is updated on its own. {how}': 'Es wurde außerhalb dieser App gestartet und wird deshalb separat aktualisiert. {how}',
   '{name} did not answer.': '{name} hat nicht geantwortet.',
-  'This is the newest version. Looked {when}.': 'Das ist die neueste Version, {when} geprüft.',
   'Looks for a newer version by itself, and downloads it in the background.': 'Sucht selbst nach einer neueren Version und lädt sie im Hintergrund herunter.',
-  'Looking for a newer version…': 'Suche nach einer neueren Version…',
   'Downloading OpenKumi {version}… {progress}%': 'OpenKumi {version} wird heruntergeladen… {progress} %',
   'OpenKumi {version} is downloaded. It takes this version’s place when you restart the app, or the next time you quit it.':
     'OpenKumi {version} ist heruntergeladen. Es ersetzt diese Version, wenn du die App neu startest oder das nächste Mal beendest.',
   'This copy of the app does not update itself: it runs from the repository, or was installed in a way the system looks after.':
     'Diese Kopie der App aktualisiert sich nicht selbst: sie läuft aus dem Repository oder wurde so installiert, dass sich das System darum kümmert.',
-  'It is part of the desktop app on that computer, and is updated with the app.': 'Es ist dort Teil der Desktop-App und wird mit ihr aktualisiert.',
-  'It runs from its source, and is updated there with git.': 'Es läuft aus seinem Quellcode und wird dort mit git aktualisiert.',
-  'It was installed on its own, and keeps itself up to date.': 'Es wurde eigenständig installiert und hält sich selbst aktuell.',
-  'It is part of the desktop app on that computer. Updating it has that app restart into the new version once no bot there is working.':
-    'Es ist dort Teil der Desktop-App. Beim Aktualisieren startet diese App mit der neuen Version neu, sobald dort kein Bot mehr arbeitet.',
   'This app': 'Diese App',
   'Restart to update': 'Zum Aktualisieren neu starten',
   'Check for updates': 'Nach Updates suchen',
   'This computer': 'Dieser Computer',
   'The environment': 'Die Umgebung',
-  'Downloading OpenKumi {version}…': 'OpenKumi {version} wird heruntergeladen…',
-  'OpenKumi {version} is out.': 'OpenKumi {version} ist da.',
   'Updates': 'Updates',
   'OpenKumi on this computer': 'OpenKumi auf diesem Computer',
   '{count, plural, one {# bot is} other {# bots are}} working {where, select, app {on that computer} other {there}}. Starting the new version now stops them; what they have done so far is kept. Start it now?':
@@ -100,8 +81,6 @@ export const de: Translations = {
   'Runs an OpenKumi this app cannot work with, and that cannot be updated from here. Update it on that computer.':
     'Läuft mit einem OpenKumi, mit dem diese App nicht arbeiten kann und das sich von hier aus nicht aktualisieren lässt. Aktualisiere es auf dem Computer dort.',
   'Did not say how it stands with its updates.': 'Hat nicht gesagt, wie es um seine Updates steht.',
-  'It was installed on its own. Updating fetches the new version and starts it once no bot there is working.':
-    'Es wurde eigenständig installiert. Beim Aktualisieren wird die neue Version geholt und gestartet, sobald dort kein Bot mehr arbeitet.',
   'Update: {what}': 'Aktualisieren: {what}',
   '{count, plural, one {# bot is} other {# bots are}} working on {name}. Starting the new version now stops them; what they have done so far is kept. Start it now?':
     '{count, plural, one {# Bot arbeitet} other {# Bots arbeiten}} auf {name}. Startest du die neue Version jetzt, wird die Arbeit gestoppt; was bisher erledigt ist, bleibt erhalten. Jetzt starten?',

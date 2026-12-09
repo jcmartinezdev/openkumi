@@ -11,7 +11,8 @@ import { Glyph } from '../../src/icons'
 import { useBotModel } from '../../src/ModelChip'
 import { THEME_LABEL, usePrefs } from '../../src/prefs'
 import { useServerStatus, useSession } from '../../src/session'
-import { Avatar, Field, ICON_INSET, Row, Section, SettingsPage, SwitchRow } from '../../src/SettingsUi'
+import { Avatar, Field, ICON_INSET, Row, Section, SettingsPage, SwitchRow, Tag } from '../../src/SettingsUi'
+import { useUpdateOffered } from '../../src/serverUpdate'
 import { useTheme } from '../../src/theme'
 
 export default function Settings() {
@@ -19,6 +20,8 @@ export default function Settings() {
   const router = useRouter()
   const { server } = useSession()
   const status = useServerStatus()
+  // A newer OpenKumi for the server, waiting to be asked for on its page.
+  const updateOffered = useUpdateOffered()
   const prefs = usePrefs()
   const loaded = useStore((s) => s.loaded)
   const bots = useStore((s) => s.bots)
@@ -46,6 +49,7 @@ export default function Settings() {
           }
           label={name}
           detail={status.text}
+          trailing={updateOffered && <Tag tone="fresh">{t('Update')}</Tag>}
           opens
           onPress={() => router.push('/settings/server')}
         />

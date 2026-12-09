@@ -8,32 +8,12 @@ import type { ServerUpdate } from '@openkumi/shared'
 import type { AppUpdate, DesktopState, EnvironmentReport } from '@openkumi/shared/desktop'
 import { toldOfUpdate } from '@openkumi/shared/update'
 import { t } from '@openkumi/client/i18n'
+import { ago, howUpdated, newer, readyNote, updateStatus } from '@openkumi/client/serverUpdate'
 import { desktop, reason, useDesktop } from './desktop'
 import { Icon } from './Icon'
 import { Dialog } from './Modals'
 import { Row, Section, Switch, useSetting } from './settingsUi'
 import { api, useStore } from './store'
-
-const ago = (at: number) => {
-  const minutes = Math.round((Date.now() - at) / 60_000)
-  return minutes < 1
-    ? t('just now')
-    : minutes < 60
-      ? t('{minutes} min ago', { minutes })
-      : minutes < 48 * 60
-        ? t('{hours} h ago', { hours: Math.round(minutes / 60) })
-        : t('{days} days ago', { days: Math.round(minutes / 1440) })
-}
-
-/** A server's new version is in place (`inApp`: downloaded, for the app it is part of), and starts once `working` bots are done, or now. */
-const readyNote = (inApp: boolean, version: string | null | undefined, working: number | undefined) =>
-  inApp
-    ? working
-      ? t('OpenKumi {version} is downloaded there, and the app restarts into it once {count, plural, one {# bot is} other {# bots are}} done working.', { version: String(version), count: working })
-      : t('OpenKumi {version} is downloaded there. The app is restarting into it.', { version: String(version) })
-    : working
-      ? t('OpenKumi {version} is in place, and starts once {count, plural, one {# bot is} other {# bots are}} done working.', { version: String(version), count: working })
-      : t('OpenKumi {version} is in place and is starting.', { version: String(version) })
 
 /** How a server came to be run, when it is OpenKumi on this computer started outside this app, before how it is updated. */
 const startedOutside = (how: string) => t('It was started outside this app, so it is updated on its own. {how}', { how })
@@ -47,13 +27,6 @@ function inTime<T>(answer: Promise<T>, name: string, ms = 120_000): Promise<T> {
   let late: ReturnType<typeof setTimeout> | undefined
   const gaveUp = new Promise<never>((_, reject) => (late = setTimeout(() => reject(new Error(t('{name} did not answer.', { name }))), ms)))
   return Promise.race([answer, gaveUp]).finally(() => clearTimeout(late))
-}
-
-/** Whether version `a` comes after `b` (plain x.y.z versions). */
-const newer = (a: string, b: string) => {
-  const [x, y] = [a, b].map((v) => v.split('-')[0].split('.').map(Number))
-  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0)
-  return false
 }
 
 /**
@@ -73,14 +46,6 @@ const APP_STATE: Record<AppUpdate['state'], (update: AppUpdate) => string> = {
   failed: (u) => u.error,
   unsupported: () => t('This copy of the app does not update itself: it runs from the repository, or was installed in a way the system looks after.'),
 }
-
-const HOW: Record<ServerUpdate['how'], string> = {
-  app: t('It is part of the desktop app on that computer, and is updated with the app.'),
-  source: t('It runs from its source, and is updated there with git.'),
-  installed: t('It was installed on its own, and keeps itself up to date.'),
-}
-/** A server inside a desktop app that updates itself: asking it to update has that app restart into its new version. */
-const IN_APP = t('It is part of the desktop app on that computer. Updating it has that app restart into the new version once no bot there is working.')
 
 /** How this app stands with its own updates, and the button for what there is to do about it. */
 export function AppUpdateRow() {
@@ -133,20 +98,7 @@ export function UpdatesSection() {
   // Older servers do not say; of those, only one installed alone could be asked.
   const askable = update.updatable ?? update.how === 'installed'
   const inApp = update.how === 'app'
-  const serverStatus =
-    update.state === 'checking'
-      ? t('Looking for a newer version…')
-      : update.state === 'downloading'
-        ? t('Downloading OpenKumi {version}…', { version: String(update.latest) })
-        : update.state === 'ready'
-          ? readyNote(inApp, update.staged ?? update.latest, update.working)
-          : update.state === 'failed'
-            ? update.error
-            : out
-              ? t('OpenKumi {version} is out.', { version: String(update.latest) })
-              : update.checkedAt
-                ? t('This is the newest version. Looked {when}.', { when: ago(update.checkedAt) })
-                : undefined
+  const serverStatus = updateStatus(update, about.version)
 
   return (
     <Section title={t('Updates')}>
@@ -157,7 +109,7 @@ export function UpdatesSection() {
           <Row
             id="server-update"
             title={<>{here ? t('OpenKumi on this computer') : name}<span className="set-version">{about.version}</span></>}
-            description={here ? startedOutside(inApp && askable ? IN_APP : HOW[update.how]) : inApp && askable ? IN_APP : HOW[update.how]}
+            description={here ? startedOutside(howUpdated(update)) : howUpdated(update)}
             status={error || serverStatus}
             control={
               askable &&
@@ -292,7 +244,7 @@ function serverItem(id: string, name: string, report: EnvironmentReport | undefi
   const inApp = update.how === 'app'
   const out = !!update.latest && !!report.version && newer(update.latest, report.version)
   // One installed alone with a newer version waiting was set not to update by itself.
-  const how = inApp && askable ? IN_APP : out && update.how === 'installed' ? t('It was installed on its own. Updating fetches the new version and starts it once no bot there is working.') : HOW[update.how]
+  const how = howUpdated(update, report.version)
   const about = id === 'local' ? startedOutside(how) : how
   const next = out ? update.latest! : undefined
   switch (update.state) {

@@ -9,6 +9,7 @@ import { useStore } from '@openkumi/client/store'
 import { t } from '@openkumi/client/i18n'
 import { addAddress, forget, hostOf, removeAddress, rename, useServerStatus, useSession } from '../../src/session'
 import { Field, Row, Section, SettingsPage, Tag } from '../../src/SettingsUi'
+import { useUpdateRows } from '../../src/serverUpdate'
 
 export default function ServerSettings() {
   const router = useRouter()
@@ -17,6 +18,7 @@ export default function ServerSettings() {
   const about = useStore((s) => s.about)
   const inUse = useStore((s) => s.address)
   const [note, setNote] = useState('')
+  const updates = useUpdateRows(server?.name ?? t('The server'))
   if (!server) return null
   const host = hostOf(server)
 
@@ -52,9 +54,14 @@ export default function ServerSettings() {
       <Section title={t('Connection')}>
         <Row label={t('Status')} value={status.word} />
         {!!inUse && <Row label={t('Through')} detail={new URL(inUse).host} value={t(KIND_NAMES[kindOf(inUse)])} />}
-        {!!about.version && <Row label="OpenKumi" value={about.version} />}
         {!!about.timeZone && <Row label={t('Time zone')} value={about.timeZone} />}
       </Section>
+
+      {updates && (
+        <Section title={t('Updates')} footer={updates.footer}>
+          {updates.rows}
+        </Section>
+      )}
 
       <Section
         title={t('Addresses')}

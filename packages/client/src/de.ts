@@ -735,6 +735,28 @@ export const de: Translations = {
   'an automation is running::Now': 'Jetzt',
   'Working…': 'Arbeitet…',
   'Stopped with an error': 'Mit einem Fehler abgebrochen',
+
+  // serverUpdate.ts
+  'It was installed on its own. Updating fetches the new version and starts it once no bot there is working.':
+    'Es wurde eigenständig installiert. Beim Aktualisieren wird die neue Version geholt und gestartet, sobald dort kein Bot mehr arbeitet.',
+  '{minutes} min ago': 'vor {minutes} Min.',
+  '{hours} h ago': 'vor {hours} Std.',
+  '{days} days ago': 'vor {days} Tagen',
+  'OpenKumi {version} is downloaded there, and the app restarts into it once {count, plural, one {# bot is} other {# bots are}} done working.':
+    'OpenKumi {version} ist dort heruntergeladen, und die App startet damit neu, sobald {count, plural, one {# Bot fertig ist} other {# Bots fertig sind}}.',
+  'OpenKumi {version} is downloaded there. The app is restarting into it.': 'OpenKumi {version} ist dort heruntergeladen. Die App startet gerade damit neu.',
+  'OpenKumi {version} is in place, and starts once {count, plural, one {# bot is} other {# bots are}} done working.':
+    'OpenKumi {version} ist installiert und startet, sobald {count, plural, one {# Bot fertig ist} other {# Bots fertig sind}}.',
+  'OpenKumi {version} is in place and is starting.': 'OpenKumi {version} ist installiert und startet gerade.',
+  'It is part of the desktop app on that computer, and is updated with the app.': 'Es ist dort Teil der Desktop-App und wird mit ihr aktualisiert.',
+  'It runs from its source, and is updated there with git.': 'Es läuft aus seinem Quellcode und wird dort mit git aktualisiert.',
+  'It was installed on its own, and keeps itself up to date.': 'Es wurde eigenständig installiert und hält sich selbst aktuell.',
+  'It is part of the desktop app on that computer. Updating it has that app restart into the new version once no bot there is working.':
+    'Es ist dort Teil der Desktop-App. Beim Aktualisieren startet diese App mit der neuen Version neu, sobald dort kein Bot mehr arbeitet.',
+  'Looking for a newer version…': 'Suche nach einer neueren Version…',
+  'Downloading OpenKumi {version}…': 'OpenKumi {version} wird heruntergeladen…',
+  'OpenKumi {version} is out.': 'OpenKumi {version} ist da.',
+  'This is the newest version. Looked {when}.': 'Das ist die neueste Version, {when} geprüft.',
 }
 
 export const TRANSLATIONS = { de }

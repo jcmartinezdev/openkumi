@@ -2,7 +2,7 @@
 // the server's events. Shared by the desktop app's window and the phone app; each brings its own
 // connection (see connection.ts) and hands it over with `useTransport`.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import type { AppInfo, AppState, CallLine, Channel, ChannelMessage, ClientEvent, FileEntry, HistoryEntry, Item, Partial, PersonCard, ServerEvent, Settings, Superpower, Thread } from '@openkumi/shared'
+import type { AppInfo, AppState, CallLine, Channel, ChannelMessage, ClientEvent, FileEntry, HistoryEntry, Item, Partial, PersonCard, ServerEvent, ServerUpdate, Settings, Superpower, Thread } from '@openkumi/shared'
 import type { Link } from '@openkumi/shared/desktop'
 import { language, t } from '@openkumi/shared/i18n'
 import { reach } from './addresses'
@@ -53,6 +53,12 @@ export interface State extends AppState {
   outdated: boolean
   /** The server is too new for this app to work with: the app has to be updated. */
   newer: boolean
+  /**
+   * Where the server, too old for this app, showed it is the environment's: it can still be asked
+   * there how it stands with its updates, and to update (`olderServer`). Null when it is not too
+   * old, or too old to show who it is.
+   */
+  olderAt: string | null
   /** The address the connection uses, once one has shown it is the environment's server. */
   address: string | null
   /** The channels this environment's person is in or is asked to join, the newest activity first. Empty from a server from before channels. */
@@ -106,6 +112,7 @@ const EMPTY: State = {
   refused: false,
   outdated: false,
   newer: false,
+  olderAt: null,
   address: null,
   channels: [],
   people: [],
@@ -194,6 +201,33 @@ export async function serverFile(path: string): Promise<{ uri: string; headers: 
 export async function api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
   const res = body ? await request(method, path, JSON.stringify(body), 'application/json') : await request(method, path)
   return res.json().catch(() => ({}))
+}
+
+/**
+ * Asks the environment's server, which runs an OpenKumi this app cannot work with, how it stands
+ * with its updates (GET), or to update (POST, at once with `now`). Only there, where it has shown
+ * it is the server (`olderAt`): those two never change, whatever version answers (protocol.ts).
+ */
+export async function olderServer(method: 'GET' | 'POST', now = false): Promise<ServerUpdate> {
+  const url = state.olderAt
+  if (!link || !url) throw new Error(t('No environment is connected.'))
+  const stop = new AbortController()
+  // Inside a desktop app, the server answers a POST once that app has fetched its new version.
+  const late = setTimeout(() => stop.abort(), method === 'POST' ? 120_000 : 10_000)
+  try {
+    const res = await fetch(`${url}/api/update`, {
+      method,
+      headers: { Authorization: `Bearer ${link.token}`, ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {}) },
+      body: method === 'POST' ? JSON.stringify(now ? { now } : {}) : undefined,
+      signal: stop.signal,
+      redirect: 'error',
+    })
+    const said = await res.json().catch(() => ({}))
+    if (!res.ok) throw new ApiError(res.status, said.error ?? t('Request failed ({status})', { status: res.status }))
+    return said
+  } finally {
+    clearTimeout(late)
+  }
 }
 
 /** The changes to the settings that the server has not answered yet, and the last one made. */
@@ -629,7 +663,8 @@ async function find() {
     const refused = answers.some((probe) => probe.answer === 'refused')
     const outdated = !refused && answers.some((probe) => probe.answer === 'outdated')
     const newer = !refused && !outdated && answers.some((probe) => probe.answer === 'newer')
-    set({ refused, outdated, newer, failures: state.failures + 1 })
+    const older = outdated ? answers.find((probe) => probe.answer === 'outdated' && probe.proven) : undefined
+    set({ refused, outdated, newer, olderAt: older?.url ?? null, failures: state.failures + 1 })
     again = setTimeout(find, refused || outdated || newer ? 5000 : 2000)
   } finally {
     finding = false
@@ -744,7 +779,7 @@ async function opened() {
   if (superpowers) catalogFor = mine
   const catalog = superpowers ? { ...catalogOf(superpowers, superpowerCategories ?? []), superpowersLoaded: true } : {}
   // Nothing is being fetched of any thread now: the ones held catch up as views show them.
-  const live = { connected: true, loaded: true, syncing: false, catchingUp: catchingUpNow(), failures: 0, refused: false, outdated: false, newer: false, ...catalog, ...(sameCall ? {} : { callLines: [], callSaying: EMPTY.callSaying }) }
+  const live = { connected: true, loaded: true, syncing: false, catchingUp: catchingUpNow(), failures: 0, refused: false, outdated: false, newer: false, olderAt: null, ...catalog, ...(sameCall ? {} : { callLines: [], callSaying: EMPTY.callSaying }) }
   if (removed) {
     // Only what changed: laid over the threads held. What is held of each chat stays, and the
     // chats catch up on what was said meanwhile as views show them (see openThread).

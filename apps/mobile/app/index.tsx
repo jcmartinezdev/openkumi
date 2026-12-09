@@ -31,6 +31,7 @@ import { type Theme, useTheme } from '../src/theme'
 import { BotHead } from '../src/Mascot'
 import { MarkPill, TodayTitle, UpNext, WaitingBots, dotColor } from '../src/Today'
 import { HashTile } from '../src/Channels'
+import { OlderServer } from '../src/OlderServer'
 import { type HeldFrame, type HeldItem, HeldMenu } from '../src/HeldMenu'
 import { t, tx } from '@openkumi/client/i18n'
 
@@ -217,8 +218,15 @@ export default function Home() {
         {/* Back to the name and that it is an alpha, when the greeting stood here before (a server that was reached, then updated out of reach). */}
         <Stack.Screen options={{ title: 'OpenKumi', headerTitle: () => <AppTitle /> }} />
         {header}
-        {!refused && <ActivityIndicator color={theme.muted} />}
-        <Text accessibilityRole="alert" style={[styles.lead, { color: theme.muted }]}>{lead}</Text>
+        {/* One too old for this app can still be asked to update, from here. */}
+        {outdated && !refused ? (
+          <OlderServer name={name} lead={lead} />
+        ) : (
+          <>
+            {!refused && <ActivityIndicator color={theme.muted} />}
+            <Text accessibilityRole="alert" style={[styles.lead, { color: theme.muted }]}>{lead}</Text>
+          </>
+        )}
         {refused && (
           <Pressable accessibilityRole="button" style={[styles.unpair, { borderColor: theme.border }]} onPress={unpair}>
             <Text style={{ color: theme.err, fontSize: 16, fontWeight: '600' }}>{t('Unpair this phone')}</Text>
