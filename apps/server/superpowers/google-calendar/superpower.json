@@ -24,6 +24,22 @@
         "Termine hinzufügen, mit Benachrichtigungen und den Personen, die du einlädst",
         "Termine verschieben, ändern oder löschen und auf Einladungen antworten, so weit du es erlaubst"
       ]
+    },
+    "fr": {
+      "tagline": "Voir ce qui vous attend dans vos agendas Google, ajouter des événements et les déplacer.",
+      "can": [
+        "Voir vos événements dans les agendas que vous choisissez, ou seulement vos créneaux occupés",
+        "Ajouter des événements, avec des notifications et les personnes que vous invitez",
+        "Déplacer, modifier ou supprimer des événements et répondre aux invitations, dans la mesure où vous l’autorisez"
+      ]
+    },
+    "pt": {
+      "tagline": "Veja o que vem pela frente nos seus calendários do Google, adicione e remarque eventos.",
+      "can": [
+        "Ver seus eventos nos calendários que você escolher, ou só os seus horários ocupados",
+        "Adicionar eventos, com alertas e as pessoas que você convidar",
+        "Mover, alterar ou excluir eventos e responder a convites, até onde você permitir"
+      ]
     }
   },
   "builtin": {

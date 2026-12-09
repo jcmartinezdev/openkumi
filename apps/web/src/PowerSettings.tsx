@@ -346,7 +346,7 @@ function YouTubeSettings({ bot, power, view, change }: { bot: Bot; power: Superp
   return (
     <>
       {channel && (
-        <Section title={t('Channel')} note={t('To use another channel, sign in again and pick it on Google’s page.')}>
+        <Section title={tx('YouTube', 'Channel')} note={t('To use another channel, sign in again and pick it on Google’s page.')}>
           <Row
             title={
               <>

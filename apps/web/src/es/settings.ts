@@ -236,7 +236,7 @@ export const es: Translations = {
   'search words::sort sidebar list arrange drag last message recent created manual': 'ordenar barra lateral lista organizar arrastrar último mensaje reciente creación manual',
   'search words::chat': 'chat borrar',
   'search words::notification alert banner needs you read this attention dock badge new unread': 'notificación alerta aviso te necesita lee esto atención dock insignia nuevo sin leer',
-  'search words::idioma español english spanish sprache deutsch german translation': 'idioma español inglés alemán english spanish german deutsch language traducción',
+  'search words::language idioma español english spanish sprache deutsch german langue français french português portuguese translation': 'idioma español inglés alemán francés portugués english spanish german french portuguese deutsch français português language traducción',
   'search words::dark light mode': 'oscuro claro modo',
   'search words::font': 'fuente letra',
   'search words::width': 'ancho anchura',

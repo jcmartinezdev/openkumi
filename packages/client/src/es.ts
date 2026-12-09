@@ -702,7 +702,7 @@ export const es: Translations = {
   'OpenKumi is new, and the people who make it cannot see how it is used or where it breaks. If you agree, the computer that runs your bots tells them.': 'OpenKumi es nuevo, y quienes lo hacen no pueden ver cómo se usa ni dónde falla. Si aceptas, la computadora donde funcionan tus bots se lo cuenta.',
   'Which features are used, and how often.': 'Qué funciones se usan, y con qué frecuencia.',
   'Where in OpenKumi’s own code something went wrong.': 'En qué parte del propio código de OpenKumi algo salió mal.',
-  'The version of OpenKumi, and the kind of computer it runs on.': 'La versión de OpenKumi, y el tipo de computadora en la que funciona.',
+  'The version of OpenKumi, the kind of computer it runs on, and the language it is set to.': 'La versión de OpenKumi, el tipo de computadora en la que funciona y el idioma en que está configurada.',
   'What you or your bots write, say or read.': 'Lo que tú o tus bots escriben, dicen o leen.',
   'The names of your bots, files and automations.': 'Los nombres de tus bots, archivos y automatizaciones.',
   'Addresses, sign-ins, or anything from a bot’s browser.': 'Direcciones, inicios de sesión, ni nada del navegador de un bot.',

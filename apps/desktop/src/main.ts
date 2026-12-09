@@ -16,10 +16,14 @@ import { checkNew, ordered, refusal, withFound } from '@openkumi/client/addresse
 import { pair, parseAddress } from '@openkumi/client/pair'
 import { TRANSLATIONS as CLIENT_SPANISH } from '@openkumi/client/es'
 import { TRANSLATIONS as CLIENT_GERMAN } from '@openkumi/client/de'
+import { TRANSLATIONS as CLIENT_FRENCH } from '@openkumi/client/fr'
+import { TRANSLATIONS as CLIENT_PORTUGUESE } from '@openkumi/client/pt'
 import { canDictate, cancelDictation, microphone, openMicrophoneSettings, startDictation, stopDictation } from './dictation.ts'
 import { askServer, askToUpdate, config, find, hello, nameOf, save, setLoginItemOf, showing, statuses, turnedOn, updateOf } from './environments.ts'
 import { TRANSLATIONS as GERMAN } from './de.ts'
 import { TRANSLATIONS as SPANISH } from './es.ts'
+import { TRANSLATIONS as FRENCH } from './fr.ts'
+import { TRANSLATIONS as PORTUGUESE } from './pt.ts'
 import { lookAtLoginItem, loginItem, onLoginItemChange, openLoginItems, openedAtLogin, setLoginItem, startLoginItems } from './loginItem.ts'
 import { local, managing, me, onLocalChange, onServerMessage, peopleHere, retryLocal, runningHere, serverOf, shows, startLocal, stopLocal, tell, workingIn, workingInApp } from './local.ts'
 import { ASSUME_YES, CATCH_SIGN_INS, FAKE_MICROPHONE, HIDDEN, LANGUAGE, PRELOAD } from './paths.ts'
@@ -39,7 +43,7 @@ const systemLanguages = () => (isLanguage(LANGUAGE) ? [LANGUAGE] : app.getPrefer
 
 /** Puts the app's own words (menus, dialogs, notifications) in its language. Called once the app is ready, and on a change. */
 function speak() {
-  startLanguage(config.language ?? pickLanguage(systemLanguages()), [CLIENT_SPANISH, CLIENT_GERMAN, SPANISH, GERMAN], systemLanguages())
+  startLanguage(config.language ?? pickLanguage(systemLanguages()), [CLIENT_SPANISH, CLIENT_GERMAN, CLIENT_FRENCH, CLIENT_PORTUGUESE, SPANISH, GERMAN, FRENCH, PORTUGUESE], systemLanguages())
 }
 
 function setLanguage(chosen: Language | null) {

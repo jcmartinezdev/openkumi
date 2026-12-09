@@ -24,6 +24,22 @@
         "Prüfen, welche KI-Crawler deine Website hereinlässt, und die Entscheidung erklären",
         "Seiten und ihre strukturierten Daten schreiben und überarbeiten, damit sie gefunden und zitiert werden"
       ]
+    },
+    "fr": {
+      "tagline": "Aide un site à être trouvé sur Google et cité dans les réponses de ChatGPT, Claude et Perplexity.",
+      "can": [
+        "Auditer un site comme le voient Google et les robots d’IA, et classer ce qu’il faut corriger",
+        "Vérifier quels robots d’IA votre site laisse entrer, et expliquer ce choix",
+        "Écrire et réécrire des pages, et leurs données structurées, pour qu’elles soient trouvées et citées"
+      ]
+    },
+    "pt": {
+      "tagline": "Faz um site ser encontrado no Google e citado nas respostas do ChatGPT, do Claude e do Perplexity.",
+      "can": [
+        "Auditar um site como o Google e os rastreadores de IA o veem, e ordenar o que corrigir",
+        "Verificar quais rastreadores de IA seu site deixa entrar e explicar a escolha",
+        "Escrever e reescrever páginas, e seus dados estruturados, para serem encontradas e citadas"
+      ]
     }
   }
 }

@@ -97,7 +97,7 @@ export const de: Translations = {
   'OpenKumi makes this call itself and starts a run only when what comes back changed.': 'OpenKumi macht diesen Aufruf selbst und startet nur dann einen Durchlauf, wenn sich die Antwort geändert hat.',
   'To watch something else in {app}, ask {bot}.': 'Um etwas anderes in {app} zu beobachten, frag {bot}.',
   'To watch something else in {app}, ask the bot.': 'Um etwas anderes in {app} zu beobachten, frag den Bot.',
-  'Runs on': 'Läuft mit',
+  'webhook automation::Runs on': 'Läuft mit',
   'Only what is switched on.': 'Nur bei dem, was eingeschaltet ist.',
   'Everything {app} calls about.': 'Bei allem, wozu sich {app} meldet.',
   'A run is told what happened by id alone, and reads the rest in {app} itself. Calls that come within five minutes of a run are answered together, in the next.':

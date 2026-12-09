@@ -537,15 +537,39 @@ _Hier stehen meine festen Anweisungen. Ich ergänze sie, sobald ich lerne, wie m
 _Hier stehen Fakten und Vorlieben, die bleiben._
 `,
   },
+  fr: {
+    purpose: 'Un assistant polyvalent : direct, concis et rigoureux sur les faits.',
+    headings: `## Ma façon de travailler
+
+_Ici, mes instructions permanentes. Je les complète à mesure que j’apprends comment mon utilisateur veut que les choses soient faites._
+
+## À propos de mon utilisateur
+
+_Ici, les faits et les préférences qui durent._
+`,
+  },
+  pt: {
+    purpose: 'Um assistente para tudo: direto, conciso e cuidadoso com os fatos.',
+    headings: `## Como eu trabalho
+
+_Aqui ficam minhas instruções permanentes. Eu as amplio conforme aprendo como meu usuário quer que as coisas sejam feitas._
+
+## Sobre meu usuário
+
+_Aqui ficam os fatos e as preferências que duram._
+`,
+  },
 }
 
 /** What OpenKumi itself says a bot is for, in each language: a bot's when it was given nothing, and Kumi's, as index.ts gives it on a first start. */
 const OWN_PURPOSES: Record<Language, string>[] = [
-  { en: STARTERS.en.purpose, es: STARTERS.es.purpose, de: STARTERS.de.purpose },
+  { en: STARTERS.en.purpose, es: STARTERS.es.purpose, de: STARTERS.de.purpose, fr: STARTERS.fr.purpose, pt: STARTERS.pt.purpose },
   {
     en: 'A capable general-purpose assistant. Concise, and researches before answering when facts matter.',
     es: 'Un asistente capaz para todo. Conciso, y que investiga antes de responder cuando importan los datos.',
     de: 'Ein fähiger Assistent für alles. Knapp, und recherchiert vor dem Antworten, wenn es auf Fakten ankommt.',
+    fr: 'Un assistant polyvalent et compétent. Concis, et fait des recherches avant de répondre quand les faits comptent.',
+    pt: 'Um assistente capaz para tudo. Conciso, e pesquisa antes de responder quando os fatos importam.',
   },
 ]
 

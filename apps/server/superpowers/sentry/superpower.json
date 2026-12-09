@@ -24,6 +24,22 @@
         "Die Ursache eines Issues mit Seer von Sentry finden, sofern dein Plan das enthält",
         "Ein Issue als gelöst markieren, zuweisen oder kommentieren oder Alerts ändern, erst nach deiner Freigabe"
       ]
+    },
+    "fr": {
+      "tagline": "Examiner les erreurs et les lenteurs de vos apps, et trier les issues.",
+      "can": [
+        "Rechercher dans les issues, erreurs, traces, logs et replays, et lire les stack traces",
+        "Trouver la cause profonde d’une issue, avec Seer de Sentry sur les forfaits qui l’incluent",
+        "Résoudre, assigner ou commenter une issue, ou modifier des alertes, uniquement après votre approbation"
+      ]
+    },
+    "pt": {
+      "tagline": "Investigue erros e lentidão nos seus apps, e faça a triagem de issues.",
+      "can": [
+        "Buscar issues, erros, traces, logs e replays, e ler stack traces",
+        "Encontrar a causa raiz de uma issue, com o Seer do Sentry nos planos que o incluem",
+        "Resolver, atribuir ou comentar uma issue, ou alterar alertas, só depois que você aprovar"
+      ]
     }
   },
   "mcp": {

@@ -138,6 +138,8 @@ test('nothing is sent until the owner agrees, and then only what is listed', () 
     assert.equal(summary.bots, 1)
     // The first bot, which the server made: on the tests' own engine, which is none of the ones named.
     assert.deepEqual(summary.engines, ['other'])
+    // No app has said the language its person reads OpenKumi in.
+    assert.equal(summary.language, 'unset')
     const made = received.filter((e) => e.event === 'bot created').map((e) => e.properties.by)
     assert.deepEqual(made, ['server', 'user'])
 
@@ -322,7 +324,10 @@ test('what an app records about itself is sent by the server, checked like anyth
     await server.api('POST', '/api/telemetry/events', {
       app: { app: 'iphone', version: '1.2.3', os: 'ios' },
       events: [
-        { event: 'app opened', at: earlier, carries: { first: true, note: 'something else' } },
+        { event: 'app opened', at: earlier, carries: { first: true, note: 'something else', language: 'fr', device_language: 'pt-BR' } },
+        // A language not on the list goes as "other"; one the apps are not in, not at all.
+        { event: 'app opened', carries: { first: false, language: 'xx', device_language: 'tlh' } },
+        { event: 'language changed', carries: { from: 'device', to: 'pt' } },
         { event: 'screen opened', at: earlier, carries: { screen: 'chat/[id]' } },
         // A screen that is not on the list, named after something a person might have written.
         { event: 'screen opened', carries: { screen: 'chat/holiday-plans' } },
@@ -340,7 +345,9 @@ test('what an app records about itself is sent by the server, checked like anyth
     const fromApp = received.filter((e) => e.properties.app === 'iphone').map(({ event, timestamp, properties: { $process_person_profile, $lib, version, how, os, arch, ...carried } }) => [event, timestamp === earlier, carried])
     const app = { app: 'iphone', app_version: '1.2.3', app_os: 'ios' }
     assert.deepEqual(fromApp, [
-      ['app opened', true, { first: true, ...app }],
+      ['app opened', true, { first: true, language: 'fr', device_language: 'pt-BR', ...app }],
+      ['app opened', false, { first: false, device_language: 'other', ...app }],
+      ['language changed', false, { from: 'device', to: 'pt', ...app }],
       ['screen opened', true, { screen: 'chat/[id]', ...app }],
       ['screen opened', false, { screen: 'other', ...app }],
       ['app error', false, { type: 'TypeError', position: 'main.jsbundle:1:2345', ...app }],

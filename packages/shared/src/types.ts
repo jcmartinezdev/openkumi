@@ -1372,7 +1372,8 @@ export interface AppInfo {
  * (apps/server/src/telemetry-events.ts) and leaves out anything else; a test holds the two together.
  */
 export type AppEvent =
-  | { event: 'app opened'; first: boolean }
+  | { event: 'app opened'; first: boolean; language: Language; device_language: string }
+  | { event: 'language changed'; from: Language | 'device'; to: Language | 'device' }
   | { event: 'welcome answered'; choice: 'local' | 'pair' }
   | { event: 'screen opened'; screen: string }
   | { event: 'dictation started' }

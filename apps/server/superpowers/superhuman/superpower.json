@@ -24,6 +24,22 @@
         "Entwürfe in deinem Stil schreiben, Erinnerungen setzen und E-Mails als erledigt oder gelesen markieren oder mit Stern versehen",
         "E-Mails senden, einen Thread teilen oder Leute zu einem Meeting einladen, erst nach deiner Freigabe"
       ]
+    },
+    "fr": {
+      "tagline": "Rechercher, rédiger et trier vos e-mails et votre calendrier avec Superhuman Mail.",
+      "can": [
+        "Rechercher et lire vos e-mails et votre calendrier, sur tous les comptes de votre Superhuman Mail",
+        "Écrire des brouillons dans votre style, créer des rappels, et marquer des e-mails comme traités, lus ou suivis",
+        "Envoyer des e-mails, partager un fil ou inviter des personnes à une réunion, uniquement après votre approbation"
+      ]
+    },
+    "pt": {
+      "tagline": "Busque, redija e organize seus e-mails e seu calendário pelo Superhuman Mail.",
+      "can": [
+        "Buscar e ler seus e-mails e seu calendário, em todas as contas do seu Superhuman Mail",
+        "Escrever rascunhos com o seu estilo, criar lembretes e marcar e-mails como concluídos, lidos ou com estrela",
+        "Enviar e-mails, compartilhar uma thread ou convidar pessoas para uma reunião, só depois que você aprovar"
+      ]
     }
   },
   "mcp": {

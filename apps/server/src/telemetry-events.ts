@@ -26,6 +26,21 @@ export const ENGINES = ['codex', 'claude-code', 'grok', 'antigravity', 'local', 
 /** What starts an automation: the clock, a change in something it watches, or a webhook. */
 const TRIGGERS = ['time', 'watch', 'hook'] as const
 
+/** The languages the apps are in (LANGUAGES in packages/shared/src/i18n.ts; a test keeps them the same). */
+export const APP_LANGUAGES = ['en', 'es', 'de', 'fr', 'pt'] as const
+
+/**
+ * The languages a computer or phone may be set to, as an app sends the first of its own: the
+ * language alone, with the country or script only where it decides which translation people need
+ * (Brazil's Portuguese or Portugal's, simplified or traditional Chinese). Any other is "other".
+ */
+export const DEVICE_LANGUAGES = [
+  'en', 'es', 'de', 'fr', 'pt-BR', 'pt-PT', 'pt', 'it', 'nl', 'pl', 'cs', 'sk', 'uk', 'ru', 'be', 'tr', 'el', 'sv', 'da', 'no', 'fi', 'is',
+  'hu', 'ro', 'bg', 'hr', 'sr', 'sl', 'bs', 'mk', 'sq', 'et', 'lv', 'lt', 'ca', 'eu', 'gl', 'ga', 'cy', 'he', 'ar', 'fa', 'ur', 'hi', 'bn',
+  'pa', 'gu', 'mr', 'ta', 'te', 'kn', 'ml', 'si', 'ne', 'id', 'ms', 'fil', 'th', 'vi', 'km', 'lo', 'my', 'ja', 'ko', 'zh-Hans', 'zh-Hant',
+  'mn', 'kk', 'uz', 'az', 'ka', 'hy', 'sw', 'am', 'af', 'zu', 'yo', 'ha', 'other',
+] as const
+
 /**
  * The screens of the two apps, by the names they have in the code: the desktop app's welcome,
  * chat, automations, browser and pages of settings, and the phone app's routes (apps/mobile/app,
@@ -77,6 +92,7 @@ export const EVENTS = {
       paired: { is: 'count', what: 'How many other computers and phones are paired.' },
       lan: { is: 'flag', what: 'Whether other computers on the network may connect.' },
       public_address: { is: 'flag', what: 'Whether an address for webhooks has been set. The address itself is not sent.' },
+      language: { is: ['unset', ...APP_LANGUAGES], what: 'The language the bots write to their person in, as an app told the server: “unset” until one has.' },
     },
   },
   'app connected': {
@@ -222,6 +238,16 @@ export const EVENTS = {
     when: 'When an app is opened, once it has reached a server.',
     carries: {
       first: { is: 'flag', what: 'Whether it is the first time the app was opened on that computer or phone.' },
+      language: { is: APP_LANGUAGES, what: 'The language the app is shown in.' },
+      device_language: { is: DEVICE_LANGUAGES, what: 'The first language the computer or phone is set to: the language alone, such as “fr”, with the country or script only for Portuguese and Chinese. One not on the list is sent as “other”.' },
+    },
+  },
+  'language changed': {
+    from: 'app',
+    when: 'When a language is picked in the app’s settings.',
+    carries: {
+      from: { is: [...APP_LANGUAGES, 'device'], what: 'The language it was in before, or “device” when it followed the computer’s or phone’s.' },
+      to: { is: [...APP_LANGUAGES, 'device'], what: 'The language picked, or “device” to follow the computer’s or phone’s.' },
     },
   },
   'welcome answered': {

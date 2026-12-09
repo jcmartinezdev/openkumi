@@ -24,6 +24,22 @@
         "Backlinks, Top-Seiten und organische Konkurrenten jeder Website sehen",
         "Deine eigenen Ahrefs-Projekte lesen: Rank-Tracking, Site-Audits und Web-Analytics"
       ]
+    },
+    "fr": {
+      "tagline": "Rechercher des mots-clés, des backlinks et des concurrents avec les données d’Ahrefs.",
+      "can": [
+        "Trouver des mots-clés, avec leur volume, leur difficulté et qui se positionne dessus",
+        "Voir les backlinks, les meilleures pages et les concurrents organiques de n’importe quel site",
+        "Lire vos propres projets Ahrefs : suivi de positions, audits de site et statistiques web"
+      ]
+    },
+    "pt": {
+      "tagline": "Pesquise palavras-chave, backlinks e concorrentes com dados do Ahrefs.",
+      "can": [
+        "Encontrar palavras-chave, com volume, dificuldade e quem ranqueia para elas",
+        "Ver os backlinks, as páginas principais e os concorrentes orgânicos de qualquer site",
+        "Ler seus próprios projetos no Ahrefs: monitoramento de posições, auditorias de site e análise de tráfego"
+      ]
     }
   },
   "mcp": {

@@ -24,6 +24,22 @@
         "In deine Tagesnotizen schreiben, Aufgaben hinzufügen und neue Dokumente erstellen",
         "Ändern, was du geschrieben hast, oder ein Dokument oder eine Aufgabe löschen, erst nach deiner Freigabe"
       ]
+    },
+    "fr": {
+      "tagline": "Rechercher, lire et écrire dans vos documents, notes quotidiennes et tâches Craft.",
+      "can": [
+        "Rechercher et lire vos documents, notes quotidiennes et tâches",
+        "Écrire dans vos notes quotidiennes, ajouter des tâches et créer de nouveaux documents",
+        "Modifier ce que vous avez écrit, ou supprimer un document ou une tâche, uniquement après votre approbation"
+      ]
+    },
+    "pt": {
+      "tagline": "Busque, leia e escreva nos seus documentos, notas diárias e tarefas do Craft.",
+      "can": [
+        "Buscar e ler seus documentos, notas diárias e tarefas",
+        "Escrever nas suas notas diárias, adicionar tarefas e criar documentos novos",
+        "Alterar o que você escreveu, ou excluir um documento ou uma tarefa, só depois que você aprovar"
+      ]
     }
   },
   "mcp": {

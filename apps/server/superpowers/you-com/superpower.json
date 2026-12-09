@@ -24,6 +24,22 @@
         "Eine Webseite oder ein PDF als Text lesen, wenn der Bot es allein nicht gut lesen kann",
         "Dein You.com-Guthaben ausgeben: etwa einen halben US-Cent pro Suche"
       ]
+    },
+    "fr": {
+      "tagline": "Chercher sur le web avec You.com, et lire des pages et des PDF en texte brut.",
+      "can": [
+        "Chercher sur le web des résultats récents, filtrés par date, site, langue ou pays",
+        "Lire une page web ou un PDF en texte, quand le bot n’arrive pas à bien le lire seul",
+        "Dépenser votre crédit You.com : environ un demi-cent américain par recherche"
+      ]
+    },
+    "pt": {
+      "tagline": "Busque na web com o You.com, e leia páginas e PDFs como texto simples.",
+      "can": [
+        "Buscar na web resultados atuais, filtrados por data, site, idioma ou país",
+        "Ler uma página web ou um PDF como texto, quando o bot não consegue lê-los bem sozinho",
+        "Gastar seu crédito do You.com: cerca de meio centavo de dólar por busca"
+      ]
     }
   },
   "mcp": {

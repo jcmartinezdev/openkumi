@@ -24,6 +24,22 @@
         "Von einem Link hochladen, Assets taggen und ordnen und Versionen in anderer Größe oder anderem Format erstellen",
         "Assets löschen, umbenennen oder verschieben oder eine Sammlung teilen, erst nach deiner Freigabe"
       ]
+    },
+    "fr": {
+      "tagline": "Trouver, importer, redimensionner et ranger les images et vidéos de votre Cloudinary.",
+      "can": [
+        "Rechercher dans votre médiathèque par dossier, tag, type ou date",
+        "Importer depuis un lien, taguer et ranger les ressources, et en créer des versions redimensionnées ou converties",
+        "Supprimer, renommer ou déplacer des ressources, ou partager une collection, uniquement après votre approbation"
+      ]
+    },
+    "pt": {
+      "tagline": "Encontre, envie, redimensione e organize as imagens e os vídeos do seu Cloudinary.",
+      "can": [
+        "Buscar na sua biblioteca de mídia por pasta, tag, tipo ou data",
+        "Enviar a partir de um link, adicionar tags e organizar arquivos, e criar versões redimensionadas ou convertidas",
+        "Excluir, renomear ou mover arquivos, ou compartilhar uma coleção, só depois que você aprovar"
+      ]
     }
   },
   "mcp": {

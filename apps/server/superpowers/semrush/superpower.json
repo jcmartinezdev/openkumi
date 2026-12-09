@@ -24,6 +24,22 @@
         "Eine Website mit ihren Konkurrenten vergleichen: Rankings, Anzeigen und Backlinks",
         "Deine Semrush-Projekte lesen, etwa Position Tracking und Site Audit"
       ]
+    },
+    "fr": {
+      "tagline": "Consulter mots-clés, concurrents, backlinks et trafic avec les données de Semrush.",
+      "can": [
+        "Trouver des mots-clés, avec leur volume, leur difficulté et qui se positionne dessus",
+        "Comparer un site à ses concurrents : positions, annonces et backlinks",
+        "Lire vos projets Semrush, comme le suivi de position et l’audit de site"
+      ]
+    },
+    "pt": {
+      "tagline": "Consulte palavras-chave, concorrentes, backlinks e tráfego com dados do Semrush.",
+      "can": [
+        "Encontrar palavras-chave, com volume, dificuldade e quem ranqueia para elas",
+        "Comparar um site com seus concorrentes: posições, anúncios e backlinks",
+        "Ler seus projetos do Semrush, como o monitoramento de posições e as auditorias de site"
+      ]
     }
   },
   "mcp": {

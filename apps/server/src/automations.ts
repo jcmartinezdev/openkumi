@@ -26,25 +26,26 @@ const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 /**
  * What a run says when it has nothing to pass on; such a run is not reported. A bot is told to say
- * it in English whatever language it writes in, and may say it in Spanish or German all the same.
+ * it in English whatever language it writes in, and may say it in Spanish, German, French or
+ * Portuguese all the same.
  */
-const NOTHING_SAID = 'nothing to report|nada (que|para) (informar|reportar)|nichts zu (berichten|melden)'
+const NOTHING_SAID = 'nothing to report|nada (que|para) (informar|reportar)|nichts zu (berichten|melden)|rien à (signaler|rapporter)|nada (a|para) (relatar|reportar|informar)'
 const NOTHING = new RegExp(`^(${NOTHING_SAID})\\.?$`, 'i')
-/** The same, as the last line of what a run said, once what dresses it up is taken off. */
-const NOTHING_LAST = new RegExp(`^(${NOTHING_SAID})[.!]?$`, 'i')
+/** The same, as the last line of what a run said, once what dresses it up is taken off (French puts a space before "!"). */
+const NOTHING_LAST = new RegExp(`^(${NOTHING_SAID})\\s?[.!]?$`, 'i')
 
 /**
  * Whether a run that completed found nothing to pass on. For an automation that tells only when
  * there's news, the words may come dressed up a little, as models write them: in bold or in quotes
- * (German ones too), with other closing punctuation, or none. They may also come last, on a line of
- * their own, after the run said what it looked at ("The inbox is empty.\n\nNothing to report."):
- * that is the run's verdict. Anything said after them is passed on: it may be news.
+ * (German and French ones too), with other closing punctuation, or none. They may also come last,
+ * on a line of their own, after the run said what it looked at ("The inbox is empty.\n\nNothing to
+ * report."): that is the run's verdict. Anything said after them is passed on: it may be news.
  */
 function nothingToReport(body: string, onlyNews: boolean): boolean {
   const said = body.trim()
   if (NOTHING.test(said)) return true
   const last = said.split('\n').pop()!
-  return onlyNews && NOTHING_LAST.test(last.replace(/^[#*_`"'“‘„‚\s]+|[*_`"'”’“‘\s]+$/g, '').replace(/\s+/g, ' '))
+  return onlyNews && NOTHING_LAST.test(last.replace(/^[#*_`"'“‘„‚«\s]+|[*_`"'”’“‘»\s]+$/g, '').replace(/\s+/g, ' '))
 }
 
 export const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone

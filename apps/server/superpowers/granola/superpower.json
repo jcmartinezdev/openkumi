@@ -24,6 +24,22 @@
         "Notizen und Teilnehmer eines Meetings lesen, und in den bezahlten Granola-Plänen auch das Transkript",
         "Nur lesen: Der Bot kann in Granola nichts ändern oder löschen"
       ]
+    },
+    "fr": {
+      "tagline": "Poser des questions sur vos réunions : ce qui a été dit, décidé et promis.",
+      "can": [
+        "Trouver vos réunions par date, personne ou sujet",
+        "Lire les notes et les participants d’une réunion, et sa transcription avec les forfaits Granola payants",
+        "Lecture seule : le bot ne peut rien modifier ni supprimer dans Granola"
+      ]
+    },
+    "pt": {
+      "tagline": "Pergunte sobre suas reuniões: o que foi dito, decidido e prometido.",
+      "can": [
+        "Encontrar suas reuniões por data, pessoa ou assunto",
+        "Ler as notas e os participantes de uma reunião, e a transcrição nos planos pagos do Granola",
+        "Somente leitura: não pode alterar nem excluir nada no Granola"
+      ]
     }
   },
   "mcp": {

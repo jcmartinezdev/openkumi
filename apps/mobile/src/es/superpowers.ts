@@ -205,7 +205,7 @@ export const es: Translations = {
   '{name} says': 'Lo dice {name}',
   'Always yes': 'Siempre sí',
   'Always no': 'Siempre no',
-  'Channel': 'Canal',
+  'YouTube::Channel': 'Canal',
   'To use another channel, sign in again on your computer and pick it on Google’s page.': 'Para usar otro canal, vuelve a iniciar sesión en tu computadora y elígelo en la página de Google.',
   'subscribers hidden': 'suscriptores ocultos',
   '{count, plural, one {{shown} subscriber} other {{shown} subscribers}}': '{count, plural, one {{shown} suscriptor} other {{shown} suscriptores}}',

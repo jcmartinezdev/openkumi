@@ -24,6 +24,22 @@
         "In einfachen Worten zeigen, wie sich ein Messwert über Wochen oder Monate verändert hat",
         "Eine Messung oder ein Symptom eintragen, erst nach deiner Freigabe"
       ]
+    },
+    "fr": {
+      "tagline": "Interroger vos données Withings : poids, sommeil, activité et mesures cardiaques.",
+      "can": [
+        "Répondre aux questions sur votre poids, votre sommeil, votre activité, votre tension et vos mesures cardiaques",
+        "Montrer en mots simples comment une mesure a évolué sur des semaines ou des mois",
+        "Enregistrer une mesure ou un symptôme, uniquement après votre approbation"
+      ]
+    },
+    "pt": {
+      "tagline": "Pergunte sobre seu peso, sono, atividade e medições cardíacas da Withings.",
+      "can": [
+        "Responder perguntas sobre seu peso, sono, atividade, pressão arterial e medições cardíacas",
+        "Mostrar como uma medida mudou ao longo de semanas ou meses, em palavras simples",
+        "Registrar uma medição ou um sintoma, só depois que você aprovar"
+      ]
     }
   },
   "mcp": {

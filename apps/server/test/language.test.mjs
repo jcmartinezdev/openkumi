@@ -20,7 +20,7 @@ const agents = (id) => fs.readFileSync(path.join(workspaceDir(id), 'AGENTS.md'),
 test('the language is unsaid until an app says it, and only a language the apps are in is kept', () => {
   assert.equal(settings().language, '')
   assert.equal(theirLanguage(), '')
-  updateSettings({ language: 'fr' })
+  updateSettings({ language: 'it' })
   assert.equal(settings().language, '', 'not one the apps are in')
   updateSettings({ language: 'es' })
   assert.equal(settings().language, 'es')
@@ -86,6 +86,20 @@ test('a bot starts its instructions in the language its owner reads, and ones Op
   assert.equal(agents('touched'), touched)
   await scaffold('trainer', 'Trainer', '')
   assert.match(agents('trainer'), /^# Trainer\n\nEin Assistent für alles: direkt, knapp und sorgfältig mit Fakten\.\n\n## Wie ich arbeite\n/)
+
+  // From German to French, and on to Portuguese.
+  updateSettings({ language: 'fr' })
+  for (const id of ['kumi', 'chef', 'mine', 'touched', 'trainer']) await starterInLanguage(id)
+  assert.match(agents('kumi'), /^# Kumi\n\nUn assistant polyvalent et compétent\. Concis, et fait des recherches avant de répondre quand les faits comptent\.\n\n## Ma façon de travailler\n[\s\S]*## À propos de mon utilisateur\n/)
+  assert.match(agents('chef'), /^# Chef\n\nUn assistant polyvalent\u00a0: direct, concis et rigoureux sur les faits\.\n\n## Ma façon de travailler\n/)
+  assert.match(agents('mine'), /^# Mine\n\nPlans my meals\.\n\n## Ma façon de travailler\n/)
+  assert.equal(agents('touched'), touched)
+  updateSettings({ language: 'pt' })
+  for (const id of ['kumi', 'chef', 'trainer']) await starterInLanguage(id)
+  assert.match(agents('kumi'), /^# Kumi\n\nUm assistente capaz para tudo\. Conciso, e pesquisa antes de responder quando os fatos importam\.\n\n## Como eu trabalho\n[\s\S]*## Sobre meu usuário\n/)
+  assert.match(agents('trainer'), /^# Trainer\n\nUm assistente para tudo: direto, conciso e cuidadoso com os fatos\.\n\n## Como eu trabalho\n/)
+  await scaffold('runner', 'Runner', '')
+  assert.match(agents('runner'), /^# Runner\n\nUm assistente para tudo: direto, conciso e cuidadoso com os fatos\.\n\n## Como eu trabalho\n/)
   updateSettings({ language: '' })
 })
 

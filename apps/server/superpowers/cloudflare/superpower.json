@@ -24,6 +24,22 @@
         "Workers-Logs und Traffic-Zahlen lesen und die Dokumentation von Cloudflare durchsuchen",
         "Deployen, DNS oder Einstellungen ändern oder etwas löschen, erst nach deiner Freigabe"
       ]
+    },
+    "fr": {
+      "tagline": "Poser des questions sur votre compte Cloudflare : Workers, DNS, stockage, logs et trafic.",
+      "can": [
+        "Consulter vos Workers, vos Pages, vos enregistrements DNS, votre stockage et vos paramètres",
+        "Lire les logs des Workers et les chiffres de trafic, et chercher dans la documentation de Cloudflare",
+        "Déployer, modifier le DNS ou les paramètres, ou supprimer quoi que ce soit, uniquement après votre approbation"
+      ]
+    },
+    "pt": {
+      "tagline": "Pergunte sobre sua conta da Cloudflare: Workers, DNS, armazenamento, logs e tráfego.",
+      "can": [
+        "Consultar seus Workers, Pages, registros DNS, armazenamento e configurações",
+        "Ler os logs dos Workers e os números de tráfego, e buscar na documentação da Cloudflare",
+        "Fazer deploy, alterar DNS ou configurações, ou excluir qualquer coisa, só depois que você aprovar"
+      ]
     }
   },
   "mcp": {

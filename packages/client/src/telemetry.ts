@@ -51,6 +51,16 @@ function soon() {
   }, 2000)
 }
 
+/**
+ * Hands what waits to the server at once, rather than in a moment: for an app about to start again
+ * (a change of language), which would lose it otherwise.
+ */
+export async function handNow() {
+  clearTimeout(timer)
+  timer = undefined
+  await hand()
+}
+
 async function hand() {
   if (!reached || !taken || !waiting.length) return
   const batch = waiting.splice(0, 50)

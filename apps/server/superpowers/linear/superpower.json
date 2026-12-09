@@ -24,6 +24,22 @@
         "Issues und Kommentare anlegen",
         "Status, zuständige Person oder Priorität eines Issues ändern, erst nach deiner Freigabe"
       ]
+    },
+    "fr": {
+      "tagline": "Consulter des tickets et des projets, en créer de nouveaux et les tenir à jour.",
+      "can": [
+        "Lire les tickets, projets et cycles que votre compte peut voir",
+        "Créer des tickets et des commentaires",
+        "Changer le statut, la personne assignée ou la priorité d’un ticket, uniquement après votre approbation"
+      ]
+    },
+    "pt": {
+      "tagline": "Consulte issues e projetos, crie novos e mantenha tudo em dia.",
+      "can": [
+        "Ler as issues, os projetos e os ciclos que sua conta pode ver",
+        "Criar issues e comentários",
+        "Alterar o status, o responsável ou a prioridade de uma issue, só depois que você aprovar"
+      ]
     }
   },
   "mcp": {

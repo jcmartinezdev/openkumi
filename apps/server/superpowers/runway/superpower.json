@@ -24,6 +24,22 @@
         "Kurze Videos aus einer Beschreibung oder einem Bild erstellen",
         "Ein Video oder eine andere teure Generierung starten, erst nach deiner Freigabe"
       ]
+    },
+    "fr": {
+      "tagline": "Créer des images et de courtes vidéos à partir d’une description, avec vos crédits Runway.",
+      "can": [
+        "Créer des images à partir d’une description, ou d’une photo ou d’une page produit que vous lui donnez",
+        "Créer de courtes vidéos à partir d’une description ou d’une image",
+        "Lancer une vidéo ou une autre génération coûteuse, uniquement après votre approbation"
+      ]
+    },
+    "pt": {
+      "tagline": "Crie imagens e vídeos curtos a partir de uma descrição, com seus créditos do Runway.",
+      "can": [
+        "Criar imagens a partir de uma descrição, ou de uma foto ou página de produto que você enviar",
+        "Criar vídeos curtos a partir de uma descrição ou de uma foto",
+        "Iniciar um vídeo ou outra geração cara, só depois que você aprovar"
+      ]
     }
   },
   "mcp": {

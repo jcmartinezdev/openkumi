@@ -24,6 +24,22 @@
         "Vorgänge, Kommentare und neue Seiten erstellen",
         "Status oder Felder eines Vorgangs ändern oder eine bestehende Seite bearbeiten, erst nach deiner Freigabe"
       ]
+    },
+    "fr": {
+      "tagline": "Travailler dans Jira et Confluence : trouver et créer des tickets, lire et écrire des pages.",
+      "can": [
+        "Rechercher et lire les tickets Jira et les pages Confluence que votre compte peut voir",
+        "Créer des tickets, des commentaires et de nouvelles pages",
+        "Changer le statut ou les champs d’un ticket, ou modifier une page existante, uniquement après votre approbation"
+      ]
+    },
+    "pt": {
+      "tagline": "Trabalhe no Jira e no Confluence: encontre e crie issues, leia e escreva páginas.",
+      "can": [
+        "Buscar e ler as issues do Jira e as páginas do Confluence que sua conta pode ver",
+        "Criar issues, comentários e páginas novas",
+        "Alterar o status ou os campos de uma issue, ou editar uma página existente, só depois que você aprovar"
+      ]
     }
   },
   "mcp": {

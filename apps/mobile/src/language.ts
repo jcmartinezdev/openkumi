@@ -10,8 +10,12 @@ import * as Updates from 'expo-updates'
 import { type Language, isLanguage, pickLanguage, startLanguage } from '@openkumi/shared/i18n'
 import { TRANSLATIONS as CLIENT_SPANISH } from '@openkumi/client/es'
 import { TRANSLATIONS as CLIENT_GERMAN } from '@openkumi/client/de'
+import { TRANSLATIONS as CLIENT_FRENCH } from '@openkumi/client/fr'
+import { TRANSLATIONS as CLIENT_PORTUGUESE } from '@openkumi/client/pt'
 import { TRANSLATIONS as SPANISH } from './es'
 import { TRANSLATIONS as GERMAN } from './de'
+import { TRANSLATIONS as FRENCH } from './fr'
+import { TRANSLATIONS as PORTUGUESE } from './pt'
 
 const CHOSEN = 'OpenKumiLanguage'
 const IN_USE = 'OpenKumiLanguageInUse'
@@ -39,7 +43,7 @@ function saved(): Language | null {
 const system = phoneLanguages()
 const chosen = saved()
 const inUse = chosen ?? pickLanguage(system)
-startLanguage(inUse, [CLIENT_SPANISH, CLIENT_GERMAN, SPANISH, GERMAN], system)
+startLanguage(inUse, [CLIENT_SPANISH, CLIENT_GERMAN, CLIENT_FRENCH, CLIENT_PORTUGUESE, SPANISH, GERMAN, FRENCH, PORTUGUESE], system)
 try {
   if (Settings.get(IN_USE) !== inUse) Settings.set({ [IN_USE]: inUse })
 } catch {
@@ -48,6 +52,9 @@ try {
 
 /** The language chosen in Settings, or null while the app follows the phone's. */
 export const chosenLanguage = () => chosen
+
+/** The languages the phone is set to, most wanted first, as it names them. */
+export const phoneTags = (): readonly string[] => system
 
 /** The language the phone is set to, as far as the app is written in it. */
 export const phoneLanguage = () => pickLanguage(system)

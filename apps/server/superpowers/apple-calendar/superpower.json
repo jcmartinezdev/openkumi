@@ -24,6 +24,22 @@
         "Ereignisse hinzufügen, mit Hinweisen und den Personen, die du einlädst",
         "Ereignisse verschieben, ändern oder löschen, so weit du es erlaubst"
       ]
+    },
+    "fr": {
+      "tagline": "Voir ce qui vous attend dans vos calendriers iCloud, ajouter des événements et les déplacer.",
+      "can": [
+        "Voir vos événements dans les calendriers que vous choisissez, ou seulement vos créneaux occupés",
+        "Ajouter des événements, avec des alertes et les personnes que vous invitez",
+        "Déplacer, modifier ou supprimer des événements, dans la mesure où vous l’autorisez"
+      ]
+    },
+    "pt": {
+      "tagline": "Veja o que vem pela frente nos seus calendários do iCloud, adicione e remarque eventos.",
+      "can": [
+        "Ver seus eventos nos calendários que você escolher, ou só os seus horários ocupados",
+        "Adicionar eventos, com alertas e as pessoas que você convidar",
+        "Mover, alterar ou excluir eventos, até onde você permitir"
+      ]
     }
   },
   "builtin": { "kind": "calendar", "url": "https://caldav.icloud.com" },

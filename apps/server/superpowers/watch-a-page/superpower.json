@@ -27,6 +27,24 @@
         "Den Artikel in den Warenkorb legen, sobald er da ist, und dir an der Kasse den Browser des Bots übergeben, damit du bezahlst",
         "Von selbst aufhören, sobald gefunden ist, worum es ging, oder an einem Datum, das du wählst"
       ]
+    },
+    "fr": {
+      "tagline": "Vous prévient quand un prix baisse, qu’un article revient en stock ou qu’un créneau se libère.",
+      "can": [
+        "Regarder une page encore et encore, connecté ou non, et se souvenir de ce qu’il y a vu",
+        "Vous prévenir seulement quand ce que vous avez demandé change, avec l’ancienne et la nouvelle valeur",
+        "Mettre l’article dans le panier dès qu’il est là, et vous passer son navigateur à la caisse pour que vous payiez",
+        "S’arrêter de lui-même une fois qu’il a trouvé ce qu’il cherchait, ou à une date que vous choisissez"
+      ]
+    },
+    "pt": {
+      "tagline": "Avisa você quando um preço cai, algo volta ao estoque ou surge uma vaga.",
+      "can": [
+        "Olhar uma página várias vezes, com ou sem login, e lembrar o que viu",
+        "Avisar você só quando mudar o que você perguntou, com o valor antigo e o novo",
+        "Colocar no carrinho quando estiver disponível e passar o navegador para você no checkout, para pagar",
+        "Parar sozinho quando encontrar o que procurava, ou na data que você escolher"
+      ]
     }
   }
 }

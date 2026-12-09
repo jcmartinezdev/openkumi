@@ -24,6 +24,22 @@
         "Neue Inhalte, Produkte und Bilder hinzufügen",
         "Ändern, was live ist, veröffentlichen, deinen Kontakten schreiben oder etwas löschen, erst nach deiner Freigabe"
       ]
+    },
+    "fr": {
+      "tagline": "Gérer votre site Wix : son contenu, sa boutique, ses réservations et ses contacts.",
+      "can": [
+        "Lire vos sites et leur contenu, leurs produits, leurs réservations et leurs contacts",
+        "Ajouter du contenu, des produits et des images",
+        "Modifier ce qui est en ligne, publier, écrire à vos contacts ou supprimer quoi que ce soit, uniquement après votre approbation"
+      ]
+    },
+    "pt": {
+      "tagline": "Gerencie seu site do Wix: conteúdo, loja, agendamentos e contatos.",
+      "can": [
+        "Ler seus sites e o conteúdo, os produtos, os agendamentos e os contatos deles",
+        "Adicionar novos conteúdos, produtos e imagens",
+        "Alterar o que está no ar, publicar, mandar mensagens aos seus contatos ou excluir qualquer coisa, só depois que você aprovar"
+      ]
     }
   },
   "mcp": {

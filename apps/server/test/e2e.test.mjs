@@ -2748,6 +2748,12 @@ test('automations: one that tells only when there’s news keeps a run that foun
   run = await ran('!say Posteingang geprüft, er ist leer.\n\nNichts zu berichten.')
   assert.equal(run.nothingNew, true)
   await quiet(0)
+  run = await ran('!say Boîte de réception vérifiée, elle est vide.\n\n« Rien à signaler ! »')
+  assert.equal(run.nothingNew, true)
+  await quiet(0)
+  run = await ran('!say Conferi a caixa de entrada.\n\n**Nada a relatar.**')
+  assert.equal(run.nothingNew, true)
+  await quiet(0)
 
   // News is passed on, also when it comes after the words.
   run = await ran('!say A letter from the school: the trip is on Friday.')

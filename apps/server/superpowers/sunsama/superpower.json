@@ -24,6 +24,22 @@
         "Aufgaben hinzufügen, planen und in Zeitblöcke legen und Timer starten oder stoppen",
         "Aufgaben löschen oder ein Meeting mit anderen verschieben, erst nach deiner Freigabe"
       ]
+    },
+    "fr": {
+      "tagline": "Planifier vos journées dans Sunsama : tâches, plages horaires et objectifs de la semaine.",
+      "can": [
+        "Voir votre plan pour n’importe quel jour, votre backlog et vos objectifs de la semaine",
+        "Ajouter et planifier des tâches, les caler dans des plages horaires, et lancer ou arrêter des minuteurs",
+        "Supprimer des tâches, ou déplacer une réunion avec d’autres personnes, uniquement après votre approbation"
+      ]
+    },
+    "pt": {
+      "tagline": "Planeje seus dias no Sunsama: tarefas, blocos de tempo e objetivos semanais.",
+      "can": [
+        "Ver seu plano para qualquer dia, suas pendências e seus objetivos semanais",
+        "Adicionar, planejar e reservar tempo para tarefas, e iniciar ou parar cronômetros",
+        "Excluir tarefas ou mover uma reunião com outras pessoas, só depois que você aprovar"
+      ]
     }
   },
   "mcp": {

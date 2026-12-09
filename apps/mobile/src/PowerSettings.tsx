@@ -11,7 +11,7 @@ import { ActionSheetIOS, Image, Linking, StyleSheet, Switch, Text, View } from '
 import { useRouter } from 'expo-router'
 import type { Allowance, Bot, CalendarChoice, PowerSettingsView, Superpower, VideoPrivacy } from '@openkumi/shared'
 import { ALLOWANCES, NEW_POSTS, SENDING, passwordName, usePowerSettings } from '@openkumi/client/approvals'
-import { locale, t } from '@openkumi/client/i18n'
+import { locale, t, tx } from '@openkumi/client/i18n'
 import { Glyph } from './icons'
 import { ICON_INSET, Field, Note, Row, Section, Segments, Slot } from './SettingsUi'
 import { useTheme } from './theme'
@@ -317,7 +317,7 @@ function YouTubeSettings({ bot, power, view, change }: { bot: Bot; power: Superp
   return (
     <>
       {channel && (
-        <Section title={t('Channel')} footer={t('To use another channel, sign in again on your computer and pick it on Google’s page.')}>
+        <Section title={tx('YouTube', 'Channel')} footer={t('To use another channel, sign in again on your computer and pick it on Google’s page.')}>
           <Row
             leading={<ChannelPicture uri={channel.picture} title={channel.title} />}
             label={channel.title}

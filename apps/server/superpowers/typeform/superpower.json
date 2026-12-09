@@ -24,6 +24,22 @@
         "Neue Formulare erstellen und Entwürfe ändern, unveröffentlicht, damit du sie prüfst",
         "Ein Formular veröffentlichen, Kontakte ändern oder etwas löschen, erst nach deiner Freigabe"
       ]
+    },
+    "fr": {
+      "tagline": "Lire et résumer ce que les gens ont répondu, et créer des formulaires dans Typeform.",
+      "can": [
+        "Trouver vos formulaires, et lire et résumer leurs réponses",
+        "Créer de nouveaux formulaires et modifier des brouillons, laissés non publiés pour que vous les vérifiiez",
+        "Publier un formulaire, modifier des contacts ou supprimer quoi que ce soit, uniquement après votre approbation"
+      ]
+    },
+    "pt": {
+      "tagline": "Leia e resuma o que as pessoas responderam, e crie formulários no Typeform.",
+      "can": [
+        "Encontrar seus formulários, e ler e resumir as respostas",
+        "Criar formulários novos e alterar rascunhos, sem publicar, para você revisar",
+        "Publicar um formulário, alterar contatos ou excluir qualquer coisa, só depois que você aprovar"
+      ]
     }
   },
   "mcp": {

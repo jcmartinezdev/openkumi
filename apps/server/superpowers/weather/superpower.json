@@ -24,6 +24,22 @@
         "Vergangenes Wetter bis 1940 zurück nachschlagen und wie es an einem Ort zu bestimmten Daten meist ist",
         "Dir morgens die Vorhersage schicken oder nur Bescheid geben, wenn Regen, Frost oder Wind kommt"
       ]
+    },
+    "fr": {
+      "tagline": "Prévisions heure par heure, météo passée, qualité de l’air et alertes pluie, partout dans le monde.",
+      "can": [
+        "Donner les prévisions pour n’importe quel lieu, jusqu’à 16 jours à l’avance, heure par heure",
+        "Consulter la météo passée jusqu’en 1940, et le temps qu’il fait d’habitude à un endroit à certaines dates",
+        "Vous envoyer les prévisions le matin, ou vous prévenir seulement quand arrivent pluie, gel ou vent"
+      ]
+    },
+    "pt": {
+      "tagline": "Previsão hora a hora, clima do passado, qualidade do ar e alertas de chuva, para qualquer lugar.",
+      "can": [
+        "Dar a previsão de qualquer lugar, até 16 dias à frente, hora a hora",
+        "Consultar o clima do passado desde 1940, e como o tempo costuma ser num lugar em certas datas",
+        "Mandar a previsão para você de manhã, ou avisar só quando vier chuva, geada ou vento"
+      ]
     }
   },
   "site": "https://open-meteo.com/"

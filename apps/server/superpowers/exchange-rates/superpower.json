@@ -24,6 +24,22 @@
         "Als Diagramm zeigen, wie sich ein Kurs über Wochen oder Jahre bewegt hat",
         "Dir Bescheid geben, wenn ein Kurs eine von dir gewählte Marke über- oder unterschreitet"
       ]
+    },
+    "fr": {
+      "tagline": "Taux de change du jour et passés pour 300 devises, conversions et alertes de taux.",
+      "can": [
+        "Convertir n’importe quel montant, au taux du jour ou à une date passée",
+        "Montrer en graphique comment un taux a évolué sur des semaines ou des années",
+        "Vous prévenir quand un taux passe au-dessus ou en dessous d’un seuil que vous choisissez"
+      ]
+    },
+    "pt": {
+      "tagline": "Cotações de hoje e do passado para 300 moedas, conversões e alertas de cotação.",
+      "can": [
+        "Converter qualquer valor, pela cotação de hoje ou de uma data passada",
+        "Mostrar num gráfico como uma cotação variou ao longo de semanas ou anos",
+        "Avisar você quando uma cotação ficar acima ou abaixo de um nível que você escolher"
+      ]
     }
   },
   "site": "https://frankfurter.dev/"

@@ -24,6 +24,22 @@
         "Einmal-Buchungslinks erstellen und Zusammenfassungen deiner aufgezeichneten Meetings lesen",
         "Ein Meeting buchen oder absagen oder deine Verfügbarkeit ändern, erst nach deiner Freigabe"
       ]
+    },
+    "fr": {
+      "tagline": "Trouver des créneaux libres, créer des liens de réservation et suivre vos rendez-vous Calendly.",
+      "can": [
+        "Voir vos rendez-vous, qui les a réservés, et quand vous êtes libre",
+        "Créer des liens de réservation à usage unique, et lire les résumés de vos réunions enregistrées",
+        "Réserver ou annuler un rendez-vous, ou changer vos disponibilités, uniquement après votre approbation"
+      ]
+    },
+    "pt": {
+      "tagline": "Encontre horários livres, crie links de agendamento e acompanhe suas reuniões do Calendly.",
+      "can": [
+        "Ver suas reuniões, quem as marcou e quando você está livre",
+        "Criar links de agendamento de uso único e ler resumos das suas reuniões gravadas",
+        "Marcar ou cancelar uma reunião, ou alterar sua disponibilidade, só depois que você aprovar"
+      ]
     }
   },
   "mcp": {

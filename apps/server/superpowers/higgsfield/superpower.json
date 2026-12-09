@@ -24,6 +24,22 @@
         "Deine Credits prüfen und finden, was du früher erstellt hast",
         "Credits für etwas Teures ausgeben, erst nachdem du die Kosten freigegeben hast"
       ]
+    },
+    "fr": {
+      "tagline": "Créer des images, des vidéos et des voix off avec les modèles de Higgsfield, sur vos crédits.",
+      "can": [
+        "Créer des images, des vidéos et des voix off, augmenter la résolution de photos et de clips ou en retirer l’arrière-plan",
+        "Vérifier vos crédits et retrouver ce que vous avez créé auparavant",
+        "Dépenser des crédits pour tout ce qui coûte cher, uniquement après que vous avez approuvé le coût"
+      ]
+    },
+    "pt": {
+      "tagline": "Crie imagens, vídeos e locuções com os modelos do Higgsfield, usando seus créditos.",
+      "can": [
+        "Criar imagens, vídeos e locuções, e aumentar a resolução de fotos e clipes ou remover fundos",
+        "Ver seus créditos e encontrar o que você criou antes",
+        "Gastar créditos em algo caro, só depois que você aprovar o custo"
+      ]
     }
   },
   "mcp": {

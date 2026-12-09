@@ -24,6 +24,22 @@
         "Die Artikel deines Help Centers finden und lesen und neue als Entwürfe schreiben",
         "Eine interne Notiz hinzufügen oder einen Artikel veröffentlichen oder ändern, erst nach deiner Freigabe"
       ]
+    },
+    "fr": {
+      "tagline": "Parcourir vos conversations clients, vos contacts et vos articles d’aide dans Intercom.",
+      "can": [
+        "Rechercher dans vos conversations et vos tickets, et lire vos contacts et vos entreprises",
+        "Trouver et lire les articles de votre Help Center, et en écrire de nouveaux en brouillon",
+        "Ajouter une note interne, ou publier ou modifier un article, uniquement après votre approbation"
+      ]
+    },
+    "pt": {
+      "tagline": "Consulte suas conversas com clientes, contatos e artigos de ajuda no Intercom.",
+      "can": [
+        "Buscar nas suas conversas e tickets, e ler seus contatos e empresas",
+        "Encontrar e ler os artigos da sua central de ajuda, e escrever novos como rascunho",
+        "Adicionar uma nota interna, ou publicar ou alterar um artigo, só depois que você aprovar"
+      ]
     }
   },
   "mcp": {

@@ -24,6 +24,22 @@
         "Neue Formulare erstellen",
         "Ein bestehendes Formular bearbeiten oder jemandem zuweisen, erst nach deiner Freigabe"
       ]
+    },
+    "fr": {
+      "tagline": "Créer des formulaires, et lire et résumer ce que les gens ont envoyé.",
+      "can": [
+        "Trouver vos formulaires, et lire et résumer leurs réponses",
+        "Créer de nouveaux formulaires",
+        "Modifier un formulaire existant ou l’attribuer à quelqu’un, uniquement après votre approbation"
+      ]
+    },
+    "pt": {
+      "tagline": "Crie formulários, e leia e resuma o que as pessoas enviaram.",
+      "can": [
+        "Encontrar seus formulários, e ler e resumir as respostas enviadas",
+        "Criar formulários novos",
+        "Editar um formulário existente ou atribuí-lo a alguém, só depois que você aprovar"
+      ]
     }
   },
   "mcp": {

@@ -42,7 +42,7 @@ const FILE = path.join(HOME, 'settings.json')
  * is LANGUAGES in packages/shared/src/i18n.ts; the server keeps this one, as it ships without that
  * package's code (test/shipped.test.mjs). A language added there is missing here until it is added.
  */
-const LANGUAGES: Record<Language, string> = { en: 'English', es: 'Spanish', de: 'German' }
+const LANGUAGES: Record<Language, string> = { en: 'English', es: 'Spanish', de: 'German', fr: 'French', pt: 'Brazilian Portuguese' }
 
 const bool = (v: unknown) => (typeof v === 'boolean' ? v : undefined)
 const text = (max: number) => (v: unknown) => (typeof v === 'string' ? v.trim().slice(0, max) : undefined)

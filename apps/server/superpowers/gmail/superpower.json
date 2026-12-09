@@ -24,6 +24,22 @@
         "E-Mails von deiner Adresse schreiben: als Entwurf gespeichert, gesendet, sobald du Ja sagst, oder an die Personen gesendet, die du festlegst",
         "E-Mails als gelesen markieren, mit Stern versehen, Labels zuweisen und archivieren, und löschen, sobald du Ja sagst"
       ]
+    },
+    "fr": {
+      "tagline": "Lire et trier vos e-mails Gmail, et y répondre, avec votre propre adresse.",
+      "can": [
+        "Trouver et lire vos e-mails, sous les libellés que vous choisissez et aussi loin en arrière que vous le dites",
+        "Écrire des e-mails depuis votre adresse : laissés en brouillon, envoyés dès que vous dites oui, ou envoyés aux personnes que vous indiquez",
+        "Marquer comme lus, ajouter une étoile, appliquer des libellés et archiver des e-mails, et les supprimer dès que vous dites oui"
+      ]
+    },
+    "pt": {
+      "tagline": "Leia, organize e responda seu Gmail, com o seu próprio endereço.",
+      "can": [
+        "Encontrar e ler seus e-mails, nos marcadores que você escolher e desde a data que você indicar",
+        "Escrever e-mails do seu endereço: guardados como rascunho, enviados quando você disser que sim, ou enviados às pessoas que você indicar",
+        "Marcar, adicionar estrela, aplicar marcadores e arquivar e-mails, e excluí-los quando você disser que sim"
+      ]
     }
   },
   "builtin": {

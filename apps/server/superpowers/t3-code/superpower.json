@@ -24,6 +24,22 @@
         "Einen Thread in einem deiner Projekte starten, wenn du darum bittest, und ihm schreiben oder ihn stoppen",
         "Einem Thread folgen, bis der Agent fertig ist, ohne dass derweil ein Modell läuft, und dir sagen, was er getan hat"
       ]
+    },
+    "fr": {
+      "tagline": "Confier du travail de code aux agents de T3 Code sur cet ordinateur, et suivre où il en est.",
+      "can": [
+        "Lire vos projets et threads T3 Code, et rechercher ce qui s’y est dit",
+        "Lancer un thread dans l’un de vos projets quand vous le demandez, et lui écrire ou l’arrêter",
+        "Suivre un thread jusqu’à ce que l’agent ait fini, sans faire tourner de modèle entre-temps, et vous dire ce qu’il a fait"
+      ]
+    },
+    "pt": {
+      "tagline": "Passe trabalho de programação para os agentes do T3 Code neste computador e acompanhe o andamento.",
+      "can": [
+        "Ler seus projetos e threads do T3 Code, e buscar o que foi dito neles",
+        "Iniciar uma thread em um dos seus projetos quando você pedir, e mandar mensagens a ela ou pará-la",
+        "Acompanhar uma thread até o agente terminar, sem nenhum modelo rodando enquanto isso, e contar a você o que ele fez"
+      ]
     }
   },
   "mcp": {

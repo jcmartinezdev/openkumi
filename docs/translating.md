@@ -1,8 +1,9 @@
 # Translating OpenKumi
 
-The desktop app and the iPhone app are in English, Spanish and German. Each is in the language
-chosen in Settings › Appearance, or else in the first of the computer's or phone's languages it is
-written in, else English. A change of language starts the app again in it.
+The desktop app and the iPhone app are in English, Spanish, German, French and Brazilian
+Portuguese. Each is in the language chosen in Settings › Appearance, or else in the first of the
+computer's or phone's languages it is written in, else English. A change of language starts the
+app again in it.
 
 The text is written in English, in the code, and looked up as it is. The engine is
 `packages/shared/src/i18n.ts`; the apps import it from `@openkumi/client/i18n`.
@@ -43,7 +44,7 @@ bot or the server to read (prompts, the words of the protocol), what goes to the
 event names, file names such as AGENTS.md, and keyboard keys.
 
 Then add its translation in each language, beside the code it is for. `<lang>` is the language's
-id: `es` for Spanish, `de` for German.
+id: `es` for Spanish, `de` for German, `fr` for French, `pt` for Brazilian Portuguese.
 
 | Text in | Its translation in |
 | --- | --- |
@@ -80,7 +81,7 @@ language (apps/server/test/language.test.mjs).
 
 ## The website
 
-openkumi.ai is in English, Spanish and German too, written the same way: English text through `t`,
+openkumi.ai is in the same languages, written the same way: English text through `t`,
 `tx` or `rich` from `words(lang)` (apps/marketing/src/i18n), English kept in a variable marked with
 `msg`, and each language's words in apps/marketing/src/i18n/`<lang>`/, a file for each page. A text
 with a link or a word in bold in it goes through `rich`, with the tags drawn in the page's template,
@@ -89,7 +90,7 @@ so the page's own styles reach them.
 The pages in every language are those under apps/marketing/src/pages/[...lang]/: the front page, the
 integrations, where your data goes and the open-source page. Each is made once for each language:
 the English at its address (/your-data), each other language under its id (/es/your-data,
-/de/your-data). `link()` sends a link to the same page in the reader's language. The rest of the site is in English only, on purpose:
+/pt/your-data). `link()` sends a link to the same page in the reader's language. The rest of the site is in English only, on purpose:
 the changelog, the guides, the comparisons, the privacy policy and the imprint, and also each
 superpower's README on its page, as in the app. A link to one of those from a page in another
 language says that it is in English where it reads naturally.
@@ -253,3 +254,142 @@ The words it keeps to:
 | Restore defaults | Standardwerte wiederherstellen |
 
 A date or a time is never spelled out by hand: `locale()` writes it the German way.
+
+## The French
+
+French said to "vous" (vous, votre, vos), never "tu", as French software is. Plain and short, as
+the English is: everyday words, no officialese. Established computer words stay as people say them
+(app, bot, chat, prompt, thread, skill, login); otherwise the French word. Titles are written as
+sentences ("Nouveau message"). Buttons and menu items are an infinitive ("Enregistrer", "Supprimer
+le bot"), not an order. Quotes are « » with a no-break space inside (« comme ceci »), and a
+no-break space (U+00A0) goes before : ; ! ? and », so they never start a line. "…" stays one
+character. Where French runs much longer than the English, on a button or a short label, take the
+shorter of two good words.
+
+The words it keeps to:
+
+| English | French |
+| --- | --- |
+| bot | bot (bots), le bot |
+| superpower | superpouvoir (superpouvoirs) |
+| automation | automatisation |
+| a run (of an automation) | exécution |
+| watch (an automation that watches) | surveiller |
+| schedule | planifier |
+| conversation · chat · message | conversation · chat · message |
+| subagent | sous-agent |
+| workspace · files · memory · notes | espace de travail · fichiers · mémoire · notes |
+| instructions | instructions |
+| master prompt | prompt principal |
+| Settings | Réglages |
+| Appearance · Theme | Apparence · Thème |
+| System · Light · Dark | Système · Clair · Sombre |
+| computer · this computer | ordinateur · cet ordinateur |
+| phone | téléphone (or "iPhone" where the English says it) |
+| device · pair | appareil · associer |
+| environment | environnement |
+| provider · model · engine | fournisseur · modèle · moteur |
+| sign in · sign out · signed in | se connecter · se déconnecter · connecté |
+| activate · active | activer · actif |
+| approve · approval | approuver · approbation |
+| Needs you · Read this · New (marks on a bot) | Besoin de vous · À lire · Nouveau |
+| hidden (bots) | masqués |
+| channel · person · people · owner | canal · personne · personnes · propriétaire |
+| secret · vault · login (a saved one) | secret · coffre-fort · identifiant |
+| update (of the app) | mise à jour |
+| proactive updates | messages proactifs |
+| usage · plan limits | utilisation · limites du forfait |
+| Stats · Team View | Statistiques · Équipe |
+| voice · call | voix · appel (to call: appeler) |
+| dictation | dictée |
+| browser · take control · hand back | navigateur · prendre le contrôle · rendre le contrôle |
+| report | rapport |
+| follow (a thread) | suivre |
+| queue · Send now | file d’attente · Envoyer maintenant |
+| reaction | réaction |
+| hand-over | passation |
+| alpha | alpha |
+| Add · Remove · Delete | Ajouter · Retirer · Supprimer |
+| Save · Cancel · Done · Close | Enregistrer · Annuler · Terminé · Fermer |
+| Edit · Copy · Copied · Undo | Modifier · Copier · Copié · Défaire |
+| Try again · Retry | Réessayer |
+| Back · Next · Continue | Retour · Suivant · Continuer |
+| Open · Show · Hide | Ouvrir · Afficher · Masquer |
+| Stop · Pause · Resume | Arrêter · Mettre en pause · Reprendre |
+| Search | Rechercher |
+| Restore defaults | Rétablir les valeurs par défaut |
+| upload (a file, a video) · uploaded | envoyer · mis en ligne |
+| YouTube channel | chaîne (an OpenKumi channel is a canal) |
+| calendar (Google's, Apple's) | agenda |
+| id | ID (identifiant is a saved login) |
+
+A date or a time is never spelled out by hand: `locale()` writes it the French way.
+
+## The Portuguese
+
+Brazilian Portuguese, said to "você", never "tu" or "o senhor". Phones set to Portugal's Portuguese
+get it too; it is named "Português (Brasil)" in the language list so nobody is surprised. Plain and
+short, as the English is: everyday words, the way Brazilian apps talk. Established computer words
+stay as people say them (app, bot, chat, prompt, login, thread, skill); otherwise the Portuguese
+word. Titles are written as sentences ("Nova mensagem"). Buttons and menu items are an infinitive
+("Salvar", "Excluir bot"). Quotes are “ ” as in the English, and "…" stays one character.
+
+The words it keeps to:
+
+| English | Portuguese |
+| --- | --- |
+| bot | bot (bots), o bot |
+| superpower | superpoder (superpoderes) |
+| automation | automação |
+| a run (of an automation) | execução |
+| watch (an automation that watches) | monitorar |
+| schedule | agendar |
+| conversation · chat · message | conversa · chat · mensagem |
+| subagent | subagente |
+| workspace · files · memory · notes | espaço de trabalho · arquivos · memória · notas |
+| instructions | instruções |
+| master prompt | prompt principal |
+| Settings | Ajustes |
+| Appearance · Theme | Aparência · Tema |
+| System · Light · Dark | Sistema · Claro · Escuro |
+| computer · this computer | computador · este computador |
+| phone | celular (or "iPhone" where the English says it) |
+| device · pair | dispositivo · parear |
+| environment | ambiente |
+| provider · model · engine | provedor · modelo · motor |
+| sign in · sign out · signed in | entrar · sair · conectado |
+| activate · active | ativar · ativo |
+| approve · approval | aprovar · aprovação |
+| Needs you · Read this · New (marks on a bot) | Precisa de você · Leia isto · Novo |
+| hidden (bots) | ocultos |
+| channel · person · people · owner | canal · pessoa · pessoas · dono |
+| secret · vault · login (a saved one) | segredo · cofre · login |
+| update (of the app) | atualização |
+| proactive updates | avisos proativos |
+| usage · plan limits | uso · limites do plano |
+| Stats · Team View | Estatísticas · Equipe |
+| voice · call | voz · chamada (to call: ligar) |
+| dictation | ditado |
+| browser · take control · hand back | navegador · assumir o controle · devolver o controle |
+| report | relatório |
+| follow (a thread) | acompanhar |
+| queue · Send now | fila · Enviar agora |
+| reaction | reação |
+| hand-over | repasse |
+| alpha | alfa |
+| Add · Remove · Delete | Adicionar · Remover · Excluir |
+| Save · Cancel · Done · Close | Salvar · Cancelar · Concluído · Fechar |
+| Edit · Copy · Copied | Editar · Copiar · Copiado |
+| Try again · Retry | Tentar novamente |
+| Back · Next · Continue | Voltar · Avançar · Continuar |
+| Open · Show · Hide | Abrir · Mostrar · Ocultar |
+| Stop · Pause · Resume | Parar · Pausar · Retomar |
+| Search | Buscar |
+| Restore defaults | Restaurar padrões |
+| upload (a file, a video) · uploaded | enviar · enviado |
+| a bot's look (its mascot) | visual (Appearance is Aparência) |
+| run (software on a computer) | rodar (an automation's run is execução) |
+| unpair | desparear |
+| join (a channel) · posted | participar · publicado |
+
+A date or a time is never spelled out by hand: `locale()` writes it the Brazilian way.

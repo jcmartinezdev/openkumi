@@ -747,7 +747,7 @@ function finish(session: Live, error?: string) {
 // does; the conversation only hears of it when there was something to do.
 
 /** What a bot says when the part of a call it was not given held nothing for it to do. */
-const NOTHING_FOUND = /^(nothing to do|nada que hacer|nichts zu tun)\.?$/i
+const NOTHING_FOUND = /^(nothing to do|nada que hacer|nichts zu tun|rien à faire|nada (a|para) fazer)\.?$/i
 
 const LOOK_BACK = (passed: string[], said: string) =>
   'A voice call between you and the user has just ended. On a call a voice speaks for you, and passes on to you what the user asks for. ' +

@@ -1,23 +1,25 @@
 // The website in more than one language. Text is written in English where it is shown and looked up
 // as it is, as in the apps (docs/translating.md): `t('Download')` is "Descargar" on a Spanish page
 // and "Herunterladen" on a German one. Each language's words are in a folder of their own (es/,
-// de/), one file for each page or part.
+// de/, fr/, pt/), one file for each page or part.
 //
 // A page that is in every language is one file under pages/[...lang]/, made once for each: the
 // English at its address (/your-data), the others under their language's (/es/your-data,
-// /de/your-data). The rest of the site (the changelog, the guides, the comparisons, the privacy
+// /fr/your-data). The rest of the site (the changelog, the guides, the comparisons, the privacy
 // policy and the imprint) is in English only, and a link to it goes to the English from any page.
 import { LANGUAGES, translator, type Language } from '@openkumi/shared/i18n'
 import { de } from './de'
 import { es } from './es'
+import { fr } from './fr'
+import { pt } from './pt'
 
 export type { Language }
 export { LANGUAGES }
 
-const WORDS: Record<Language, Record<string, string>> = { en: {}, es, de }
+const WORDS: Record<Language, Record<string, string>> = { en: {}, es, de, fr, pt }
 
 /** The tile each language has in the menus, in one of the site's colours. */
-export const TILE: Record<Language, string> = { en: 'var(--sky)', es: 'var(--tang)', de: 'var(--mint)' }
+export const TILE: Record<Language, string> = { en: 'var(--sky)', es: 'var(--tang)', de: 'var(--mint)', fr: 'var(--berry)', pt: 'var(--lemon)' }
 
 /** The pages that are in every language, by their English address. */
 const IN_EVERY_LANGUAGE = [/^\/$/, /^\/integrations(\/[^/]+)?$/, /^\/your-data$/, /^\/open-source$/]

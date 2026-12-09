@@ -24,6 +24,22 @@
         "Deine Warteschlange, deine veröffentlichten Posts und deine verbundenen Konten sehen",
         "Posts planen oder veröffentlichen, so weit du es erlaubst"
       ]
+    },
+    "fr": {
+      "tagline": "Rédiger des posts et des threads pour X, LinkedIn, Threads, Bluesky et Mastodon.",
+      "can": [
+        "Écrire des brouillons et des threads, et les modifier ou les taguer",
+        "Voir votre file d’attente, vos posts publiés et vos comptes connectés",
+        "Planifier ou publier des posts, dans la mesure où vous l’autorisez"
+      ]
+    },
+    "pt": {
+      "tagline": "Redija posts e threads para X, LinkedIn, Threads, Bluesky e Mastodon.",
+      "can": [
+        "Escrever rascunhos e threads, e editá-los ou marcá-los com tags",
+        "Ver sua fila, seus posts publicados e suas contas conectadas",
+        "Agendar ou publicar posts, até onde você permitir"
+      ]
     }
   },
   "mcp": {
