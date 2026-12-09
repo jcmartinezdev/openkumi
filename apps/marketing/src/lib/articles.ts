@@ -51,6 +51,14 @@ export function counts(release: Release): string {
 }
 
 export const GUIDE_TYPES = { start: 'Getting started', setup: 'Setting up', automation: 'Automation', superpower: 'Superpowers' } as const
+export type GuideType = keyof typeof GUIDE_TYPES
+/** Each kind's colour, its soft colour for labels, and its icon (components/Icon.astro), in /guides. */
+export const GUIDE_LOOKS: Record<GuideType, { color: string; soft: string; icon: string }> = {
+  start: { color: 'var(--lemon)', soft: 'var(--lemon-soft)', icon: 'spark' },
+  setup: { color: 'var(--sky)', soft: 'var(--sky-soft)', icon: 'wrench' },
+  automation: { color: 'var(--berry)', soft: 'var(--berry-soft)', icon: 'clock' },
+  superpower: { color: 'var(--mint)', soft: 'var(--mint-soft)', icon: 'bolt' },
+}
 
 /** Every guide, newest first. One that names a superpower the app does not have stops the build. */
 export const guides = once(async (): Promise<Guide[]> => {

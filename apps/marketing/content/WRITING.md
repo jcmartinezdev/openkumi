@@ -141,8 +141,29 @@ or will notice something, the first time they open the new version.
 One job from start to finish ("Have a bot sort your inbox every morning"), with a clear end: what
 the reader has when they are done. Fields: `title`, `description`, `seoDescription`,
 `publishedAt`, `guideType` (`start`, `setup`, `automation`, `superpower`), `needs` (what to have
-first, a line each), `minutes`, `superpowers` (folder names, so their pages link back), and
-`cover` with `coverAlt` (what the reader ends up with).
+first, a line each), `minutes`, `superpowers` (folder names, so their pages link back),
+`cover` with `coverAlt` (what the reader ends up with, at the top of the guide), and `card`.
+
+`card` is the guide's picture in `/guides`. It is drawn, not a screenshot, which says nothing at
+the size of a card: three things of the job, and the bot that does it saying what it says when the
+job is done.
+
+```yaml
+card:
+  says: "Two gifts aren't ordered yet: Tom's helmet and Sam's pottery class."   # 20 to 80 characters
+  things: [gift, "calendar:24", car]        # three, the largest first
+  bot:                                      # left out, it is Kumi; another bot needs all three
+    name: Holiday Helper
+    emoji: 🎄
+    look: { creature: bear, color: cloud, hat: beanie, extra: scarf, clothes: red }   # as in the guide's pictures
+```
+
+- `says` is the bot's own words from the guide's pictures where they fit, shortened if need be.
+- The things that can be drawn are `laptop`, `phone`, `computer`, `gift`, `calendar`, `car`,
+  `sneaker`, `cart`, `tag`, `envelope`, `video`, `sun`, `house` and `chip`. `tag` and `calendar`
+  carry up to six characters after a colon: `tag:EU 42`, `calendar:24`. A new one is drawn in
+  `src/lib/drawings.ts`, in the same look.
+- The newest `start` guide is shown first, large, under "Start here".
 
 - Each `##` is a step, numbered by the page. Say what to press, in the app's own words, checked
   against the app as it is now: never from memory.

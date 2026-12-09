@@ -24,6 +24,13 @@ superpowers:
   - icloud-mail
 cover: ./december-brief-card.webp
 coverAlt: "Holiday Helper's conversation: it put three events in the Family calendar, posted in #holidays, and under the card of its December brief, run on weekdays at 08:00, it says two gifts aren't ordered yet, Tom's helmet and Sam's pottery class, and that Sam asked in #holidays who picks Grandma Rosa up on the 24th."
+card:
+  says: "Two gifts aren't ordered yet: Tom's helmet and Sam's pottery class."
+  things: [gift, "calendar:24", car]
+  bot:
+    name: Holiday Helper
+    emoji: 🎄
+    look: { creature: bear, color: cloud, hat: beanie, extra: scarf, clothes: red }
 ---
 
 Hi, Kumi here. December has 31 days and far more small things to remember than that. I remember
