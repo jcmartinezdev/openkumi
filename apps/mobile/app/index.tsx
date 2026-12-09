@@ -118,7 +118,7 @@ export default function Home() {
           ))}
         </Stack.Toolbar.Menu>
       )}
-      <Stack.Toolbar.Button icon="gearshape" accessibilityLabel={t('Settings')} onPress={() => router.push('/settings')} />
+      <Stack.Toolbar.Button icon="gearshape" accessibilityLabel={t('Settings')} onPress={() => router.push('/settings')}>{t('Settings')}</Stack.Toolbar.Button>
     </Stack.Toolbar>
   )
   // ---- channels: shown where someone else has bots on this computer too, or once there is one

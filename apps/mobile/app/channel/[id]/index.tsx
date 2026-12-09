@@ -284,8 +284,8 @@ export default function ChannelScreen() {
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={insets.top + 44}>
       <ScreenTitle title={`# ${channel.name}`} subtitle={archived ? t('Archived') : whoIsIn(channel, me, people)} buttons={2} />
       <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button icon="folder" accessibilityLabel={t('Files')} onPress={() => router.push({ pathname: '/channel/[id]/files', params: { id: channel.id } })} />
-        <Stack.Toolbar.Button icon="person.2" accessibilityLabel={t('Members')} onPress={() => router.push({ pathname: '/channel/[id]/members', params: { id: channel.id } })} />
+        <Stack.Toolbar.Button icon="folder" accessibilityLabel={t('Files')} onPress={() => router.push({ pathname: '/channel/[id]/files', params: { id: channel.id } })}>{t('Files')}</Stack.Toolbar.Button>
+        <Stack.Toolbar.Button icon="person.2" accessibilityLabel={t('Members')} onPress={() => router.push({ pathname: '/channel/[id]/members', params: { id: channel.id } })}>{t('Members')}</Stack.Toolbar.Button>
       </Stack.Toolbar>
       {!messages ? (
         <View style={styles.center}><ActivityIndicator color={theme.muted} /></View>
