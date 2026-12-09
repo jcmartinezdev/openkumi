@@ -16,6 +16,7 @@ const HANG_UPS = [
   'coupe l appel', 'coupez l appel', 'couper l appel',
   // Not "desliga" alone: it is as much "turn it off" (the lights, the TV) as "hang up".
   'encerra a chamada', 'encerre a chamada', 'encerrar a chamada', 'encerra a ligação', 'encerre a ligação', 'encerrar a ligação', 'termina a chamada', 'termine a chamada',
+  'terminar a chamada', 'termina a ligação', 'termine a ligação', 'terminar a ligação',
   'desliga a chamada', 'desligue a chamada', 'desligar a chamada', 'desliga a ligação', 'desligue a ligação', 'desligar a ligação', 'desliga o telefone', 'desligue o telefone',
 ]
 /**
@@ -108,7 +109,8 @@ const JOINS = ['and', 'y', 'luego', 'und', 'et', 'puis', 'e', 'depois']
 /** Whether a request ends with asking for the call to end, joined to it. */
 function joinedHangUp(part: string): boolean {
   const words = part.split(' ')
-  return words.some((word, i) => i > 0 && JOINS.includes(word) && asksToHangUp(words.slice(i + 1).join(' ')))
+  // A "não" before the join says no to what follows it too: "não precisa parar tudo e desligar a ligação".
+  return words.some((word, i) => i > 0 && JOINS.includes(word) && !words.slice(0, i).some((w) => NOT.includes(w)) && asksToHangUp(words.slice(i + 1).join(' ')))
 }
 
 /** Where what was said is split into parts: at stops, and at words that put one thing after another ("and then hang up"). */

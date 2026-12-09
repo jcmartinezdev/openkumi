@@ -60,7 +60,9 @@ function soon() {
 export async function handNow() {
   clearTimeout(timer)
   timer = undefined
-  // At most 100 wait, and a server takes 50 at a time.
+  // At most 100 wait, and a server takes 50 at a time: the newest go first, as the app may start
+  // again before the rest are taken (each carries its own time, so the order is not lost).
+  waiting = [...waiting.slice(-50), ...waiting.slice(0, -50)]
   for (let i = 0; i < 2 && waiting.length; i++) await hand()
 }
 
