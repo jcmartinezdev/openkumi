@@ -1,6 +1,6 @@
 {
   "name": "@openkumi/marketing",
-  "version": "0.0.20",
+  "version": "0.0.21",
   "description": "openkumi.ai, the OpenKumi website.",
   "private": true,
   "type": "module",
