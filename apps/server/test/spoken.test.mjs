@@ -98,6 +98,9 @@ test('a goodbye, alone or after what was asked, in English, Spanish, German, Fre
   assert.deepEqual(goodbye('Boa noite!', 'Kumi'), none)
   // "Desliga" alone is as much "turn it off" as "hang up".
   assert.deepEqual(goodbye('Desliga.', 'Kumi'), none)
+  // Asked not to hang up.
+  assert.deepEqual(goodbye('Não desligue o telefone.', 'Kumi'), none)
+  assert.deepEqual(goodbye('Confere a agenda e não desliga a chamada', 'Kumi'), none)
   assert.deepEqual(goodbye('Pode desligar a luz da sala?', 'Kumi'), none)
   assert.deepEqual(goodbye('Liga a TV e desliga o rádio', 'Kumi'), none)
   assert.deepEqual(goodbye('Danke!', 'Kumi'), none)

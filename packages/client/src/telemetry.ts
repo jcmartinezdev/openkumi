@@ -58,7 +58,8 @@ function soon() {
 export async function handNow() {
   clearTimeout(timer)
   timer = undefined
-  await hand()
+  // At most 100 wait, and a server takes 50 at a time.
+  for (let i = 0; i < 2 && waiting.length; i++) await hand()
 }
 
 async function hand() {

@@ -702,7 +702,7 @@ export const fr: Translations = {
   'OpenKumi is new, and the people who make it cannot see how it is used or where it breaks. If you agree, the computer that runs your bots tells them.': 'OpenKumi est nouveau, et ceux qui le font ne voient pas comment il est utilisé ni où il casse. Si vous êtes d’accord, l’ordinateur sur lequel tournent vos bots le leur dit.',
   'Which features are used, and how often.': 'Quelles fonctionnalités sont utilisées, et à quelle fréquence.',
   'Where in OpenKumi’s own code something went wrong.': 'À quel endroit du code d’OpenKumi lui-même quelque chose s’est mal passé.',
-  'The version of OpenKumi, the kind of computer it runs on, and the language it is set to.': 'La version d’OpenKumi, le type d’ordinateur sur lequel il tourne et la langue sur laquelle il est réglé.',
+  'The version of OpenKumi, the kind of computer it runs on, and which languages the apps, your computer or phone and your bots use.': 'La version d’OpenKumi, le type d’ordinateur sur lequel il tourne, et les langues qu’utilisent les apps, votre ordinateur ou téléphone et vos bots.',
   'What you or your bots write, say or read.': 'Ce que vous ou vos bots écrivez, dites ou lisez.',
   'The names of your bots, files and automations.': 'Les noms de vos bots, fichiers et automatisations.',
   'Addresses, sign-ins, or anything from a bot’s browser.': 'Les adresses, les identifiants de connexion, ou tout ce qui vient du navigateur d’un bot.',
