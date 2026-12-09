@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native'
 import type { ServerUpdate } from '@openkumi/shared'
-import { ApiError, olderServer, useStore } from '@openkumi/client/store'
+import { ApiError, olderServer, serverIsStarting, useStore } from '@openkumi/client/store'
 import { askable, startingNote, updateStatus } from '@openkumi/client/serverUpdate'
 import { t } from '@openkumi/client/i18n'
 import { confirmStartNow } from './serverUpdate'
@@ -44,6 +44,13 @@ export function OlderServer({ name, lead }: { name: string; lead: string }) {
     }
   }, [olderAt])
 
+  // Gone with its new version in place: starting it. The first screen keeps saying so once no
+  // address answers, and this screen gives way to it.
+  const startingTo = away && said?.state === 'ready' ? (said.staged ?? said.latest) : undefined
+  useEffect(() => {
+    if (startingTo !== undefined) serverIsStarting(startingTo)
+  }, [startingTo])
+
   const ask = async (now: boolean) => {
     setError('')
     setAsking(true)
@@ -51,6 +58,8 @@ export function OlderServer({ name, lead }: { name: string; lead: string }) {
       const update = await olderServer('POST', now)
       setSaid(update)
       if (update.state === 'failed') setError(update.error)
+      // Nothing to wait for: it goes away in a moment, to come back as the new version.
+      if (update.state === 'ready' && (now || !update.working)) serverIsStarting(update.staged ?? update.latest)
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -79,6 +88,7 @@ export function OlderServer({ name, lead }: { name: string; lead: string }) {
             <Text style={[styles.label, { color: theme.text }]}>{t('Start it now')}</Text>
           </Pressable>
         )}
+        {!!error && <Text accessibilityRole="alert" style={[styles.note, { color: theme.err }]}>{error}</Text>}
       </>
     )
   }
@@ -88,8 +98,8 @@ export function OlderServer({ name, lead }: { name: string; lead: string }) {
       <Text style={[styles.lead, { color: theme.muted }]}>{t('{name} runs an older OpenKumi than this app can work with.', { name })}</Text>
       <Pressable
         accessibilityRole="button"
-        disabled={asking}
-        style={({ pressed }) => [styles.button, { backgroundColor: theme.primary }, (pressed || asking) && { opacity: 0.6 }]}
+        disabled={asking || away}
+        style={({ pressed }) => [styles.button, { backgroundColor: theme.primary }, (pressed || asking || away) && { opacity: 0.6 }]}
         onPress={() => void ask(false)}
       >
         {asking ? <ActivityIndicator color={theme.onPrimary} /> : <Text style={[styles.label, { color: theme.onPrimary }]}>{t('Update {name}', { name })}</Text>}

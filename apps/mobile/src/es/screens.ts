@@ -325,6 +325,9 @@ export const es: Translations = {
   'Sent': 'Se envía',
   'Never sent': 'Nunca se envía',
 
+  // src/SyncNote.tsx, while the server starts the new version it was told to
+  'Starting OpenKumi {version}…': 'Iniciando OpenKumi {version}…',
+
   // src/OlderServer.tsx (app/index.tsx, a server too old for this app)
   '{name} runs an older OpenKumi than this app can work with.': '{name} usa un OpenKumi más antiguo del que esta app admite.',
   'Update {name}': 'Actualizar {name}',

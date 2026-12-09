@@ -4,6 +4,9 @@
 // does not move when it comes and goes.
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
 import { SYNC_WORDS, type Sync } from '@openkumi/client/sync'
+import { STARTING_FOR } from '@openkumi/client/serverUpdate'
+import { useStore } from '@openkumi/client/store'
+import { t } from '@openkumi/client/i18n'
 import { useTheme } from './theme'
 
 /** How far down a chat the pill reaches, for what floats beside it to keep clear of it. */
@@ -11,8 +14,10 @@ export const PILL_ROOM = 8 + 30
 
 export function SyncNote({ sync, floating = false }: { sync: Sync | null; floating?: boolean }) {
   const theme = useTheme()
+  const starting = useStore((s) => s.serverStarting)
   if (!sync) return null
-  const word = SYNC_WORDS[sync]
+  // Away because it was told from here to start its new version: that is why.
+  const word = sync === 'reconnecting' && starting && Date.now() - starting.at < STARTING_FOR ? t('Starting OpenKumi {version}…', { version: String(starting.version) }) : SYNC_WORDS[sync]
   return (
     <View
       pointerEvents="none"

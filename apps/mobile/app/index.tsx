@@ -20,6 +20,7 @@ import { mainThread, useStore } from '@openkumi/client/store'
 import { type Attention, MARK_WORDS, attentionOf } from '@openkumi/client/attention'
 import { BOT_SORTS, useBotOrder } from '@openkumi/client/bots'
 import { useSync } from '@openkumi/client/sync'
+import { STARTING_FOR, startingNote } from '@openkumi/client/serverUpdate'
 import { type Waiting, dayLine, greeting, greetingName, rowLine, upNext, waitingBots } from '@openkumi/client/today'
 import { AppTitle } from '../src/Alpha'
 import { Glyph } from '../src/icons'
@@ -92,6 +93,7 @@ export default function Home() {
   const sync = useSync()
   const refused = useStore((s) => s.refused)
   const outdated = useStore((s) => s.outdated)
+  const serverStarting = useStore((s) => s.serverStarting)
   const newer = useStore((s) => s.newer)
   const failures = useStore((s) => s.failures)
   const automations = useStore((s) => s.automations)
@@ -210,7 +212,10 @@ export default function Home() {
         ? t('{name} runs an older OpenKumi than this app can work with. Update it there ({command}, or by updating the desktop app that runs it); the phone connects by itself once it is.', { name, command: '“openkumi update”' })
         : newer
           ? t('{name} runs a newer OpenKumi than this app can work with. Update the app on this phone.', { name })
-          : failures >= 2
+          : // Asked to update from here, it is starting its new version: for a few minutes, not answering is that.
+            serverStarting && Date.now() - serverStarting.at < STARTING_FOR
+            ? startingNote(name, serverStarting.version)
+            : failures >= 2
             ? t('{name} cannot be reached. Check that this phone is on the same network, or, away from home, that it has an https address for it under Settings. Still trying…', { name })
             : t('Connecting…')
     return (

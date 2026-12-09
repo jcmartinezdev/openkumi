@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { AppInfo, AppState, CallLine, Channel, ChannelMessage, ClientEvent, FileEntry, HistoryEntry, Item, Partial, PersonCard, ServerEvent, ServerUpdate, Settings, Superpower, Thread } from '@openkumi/shared'
 import type { Link } from '@openkumi/shared/desktop'
 import { language, t } from '@openkumi/shared/i18n'
-import { reach } from './addresses'
+import { probe, reach } from './addresses'
 import { catalogInLanguage } from './superpowers'
 import type { Command, Report } from './connection'
 import { type PdfReading, pdfTextUrl } from './workspace'
@@ -59,6 +59,12 @@ export interface State extends AppState {
    * old, or too old to show who it is.
    */
   olderAt: string | null
+  /**
+   * The new version the server was told from here to start (or, too old for this app, was seen
+   * starting), and when: while it restarts, what it said last of its bots is no longer so, and an
+   * app says it is starting rather than that it cannot be reached. Forgotten once connected.
+   */
+  serverStarting: { version: string | null; at: number } | null
   /** The address the connection uses, once one has shown it is the environment's server. */
   address: string | null
   /** The channels this environment's person is in or is asked to join, the newest activity first. Empty from a server from before channels. */
@@ -113,6 +119,7 @@ const EMPTY: State = {
   outdated: false,
   newer: false,
   olderAt: null,
+  serverStarting: null,
   address: null,
   channels: [],
   people: [],
@@ -205,19 +212,25 @@ export async function api<T = any>(method: string, path: string, body?: unknown)
 
 /**
  * Asks the environment's server, which runs an OpenKumi this app cannot work with, how it stands
- * with its updates (GET), or to update (POST, at once with `now`). Only there, where it has shown
- * it is the server (`olderAt`): those two never change, whatever version answers (protocol.ts).
+ * with its updates (GET), or to update (POST, at once with `now`). Those two never change, whatever
+ * version answers (protocol.ts). Only at `olderAt`, and only once it has shown again, just now,
+ * that it is the server there: the phone may be on another network since, where something else
+ * has that address.
  */
 export async function olderServer(method: 'GET' | 'POST', now = false): Promise<ServerUpdate> {
   const url = state.olderAt
   if (!link || !url) throw new Error(t('No environment is connected.'))
+  const asked = epoch
+  const { token, serverId } = link
+  const there = await probe(url, token, serverId)
+  if (asked !== epoch || !link || link.token !== token || !there.proven) throw new Error(t('The environment cannot be reached right now.'))
   const stop = new AbortController()
   // Inside a desktop app, the server answers a POST once that app has fetched its new version.
   const late = setTimeout(() => stop.abort(), method === 'POST' ? 120_000 : 10_000)
   try {
     const res = await fetch(`${url}/api/update`, {
       method,
-      headers: { Authorization: `Bearer ${link.token}`, ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {}) },
+      headers: { Authorization: `Bearer ${token}`, ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {}) },
       body: method === 'POST' ? JSON.stringify(now ? { now } : {}) : undefined,
       signal: stop.signal,
       redirect: 'error',
@@ -229,6 +242,14 @@ export async function olderServer(method: 'GET' | 'POST', now = false): Promise<
     clearTimeout(late)
   }
 }
+
+/** The server is starting its new `version` (see `serverStarting`). */
+export function serverIsStarting(version: string | null) {
+  set({ serverStarting: { version, at: Date.now() } })
+}
+
+/** How the server stands with its updates before it has said: an app shows nothing of it until it has (a copy kept on the device has only its version). */
+export const UPDATE_UNHEARD = EMPTY.update
 
 /** The changes to the settings that the server has not answered yet, and the last one made. */
 const saving = new Set<object>()
@@ -779,7 +800,7 @@ async function opened() {
   if (superpowers) catalogFor = mine
   const catalog = superpowers ? { ...catalogOf(superpowers, superpowerCategories ?? []), superpowersLoaded: true } : {}
   // Nothing is being fetched of any thread now: the ones held catch up as views show them.
-  const live = { connected: true, loaded: true, syncing: false, catchingUp: catchingUpNow(), failures: 0, refused: false, outdated: false, newer: false, olderAt: null, ...catalog, ...(sameCall ? {} : { callLines: [], callSaying: EMPTY.callSaying }) }
+  const live = { connected: true, loaded: true, syncing: false, catchingUp: catchingUpNow(), failures: 0, refused: false, outdated: false, newer: false, olderAt: null, serverStarting: null, ...catalog, ...(sameCall ? {} : { callLines: [], callSaying: EMPTY.callSaying }) }
   if (removed) {
     // Only what changed: laid over the threads held. What is held of each chat stays, and the
     // chats catch up on what was said meanwhile as views show them (see openThread).

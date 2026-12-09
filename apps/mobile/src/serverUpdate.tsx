@@ -5,7 +5,7 @@
 import { type ReactNode, useState } from 'react'
 import { Alert, StyleSheet, Text } from 'react-native'
 import type { ServerUpdate } from '@openkumi/shared'
-import { api, useStore } from '@openkumi/client/store'
+import { UPDATE_UNHEARD, api, serverIsStarting, useStore } from '@openkumi/client/store'
 import { askable, howUpdated, newer, offered, startingNote, updateStatus } from '@openkumi/client/serverUpdate'
 import { t } from '@openkumi/client/i18n'
 import { Row } from './SettingsUi'
@@ -22,26 +22,25 @@ export function useUpdateOffered(): boolean {
 /**
  * Asks the server to update when someone says so, at once with `now`. A question that fails is
  * said where the update stands; how it gets on otherwise comes from the server as it goes.
- * `hurried`: it was told to start its new version now, and has it in place.
  */
 export function useAskToUpdate(name: string) {
   const [asking, setAsking] = useState(false)
   const [error, setError] = useState('')
-  const [hurried, setHurried] = useState(false)
   const ask = async (now: boolean) => {
     setError('')
     setAsking(true)
     try {
       const said = await api<ServerUpdate>('POST', '/api/update', now ? { now } : {})
       if (said.state === 'failed') setError(said.error)
-      setHurried(now && said.state === 'ready')
+      // It goes away in a moment, its bots stopped: what it says of them until then is no longer so.
+      if (now && said.state === 'ready') serverIsStarting(said.staged ?? said.latest)
     } catch (e) {
       setError((e as Error).message)
     } finally {
       setAsking(false)
     }
   }
-  return { asking, error, hurried, ask, startNow: (working: number) => confirmStartNow(name, working, () => void ask(true)) }
+  return { asking, error, ask, startNow: (working: number) => confirmStartNow(name, working, () => void ask(true)) }
 }
 
 /** Starting the new version now stops the `working` bots at work on server `name`: asked first, and `start` once they say so. */
@@ -59,19 +58,22 @@ export function confirmStartNow(name: string, working: number, start: () => void
 /**
  * The rows of a section about the server's updates, and the note under them: which OpenKumi it
  * runs and how its update stands, then what can be asked of it. Null until the server has said
- * which version it runs.
+ * which version it runs; only that version until it has said how its update stands (a copy kept
+ * on the device has the version alone).
  */
-export function useUpdateRows(name: string): { rows: ReactNode[]; footer: string } | null {
+export function useUpdateRows(name: string): { rows: ReactNode[]; footer?: string } | null {
   const theme = useTheme()
   const update = useStore((s) => s.update)
   const version = useStore((s) => s.about.version)
   const connected = useStore((s) => s.connected)
-  const { asking, error, hurried, ask, startNow } = useAskToUpdate(name)
+  const serverStarting = useStore((s) => s.serverStarting)
+  const { asking, error, ask, startNow } = useAskToUpdate(name)
   if (!version) return null
+  if (update === UPDATE_UNHEARD) return { rows: [<Row key="version" label="OpenKumi" value={version} />] }
 
-  // Gone with its new version in place, and nothing left to wait for: it is starting it. Until it
-  // is back, what it said last is no longer so, and nothing is asked of it.
-  const starting = !connected && update.state === 'ready' && (hurried || !update.working)
+  // Told to start its new version, and gone: it is starting it. Until it is back, what it said
+  // last of its bots is no longer so, and nothing is asked of it.
+  const starting = !connected && update.state === 'ready' && !!serverStarting
   const rows: ReactNode[] = [
     <Row
       key="version"

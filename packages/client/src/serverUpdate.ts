@@ -62,6 +62,9 @@ export function howUpdated(update: ServerUpdate, version?: string): string {
   }
 }
 
+/** How long after it was told to start its new version a server that does not answer is taken to be starting it. */
+export const STARTING_FOR = 3 * 60_000
+
 /** Server `name` is starting its new `version`, and cannot be reached for that moment. */
 export const startingNote = (name: string, version: string | null | undefined) =>
   t('{name} is starting OpenKumi {version}. It connects by itself in a moment.', { name, version: String(version) })

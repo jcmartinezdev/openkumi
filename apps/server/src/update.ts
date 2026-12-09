@@ -273,6 +273,8 @@ export function update(install: boolean): Promise<ServerUpdate> {
 /** Starts the new version, once it is in place and nothing would be cut off by that (or it was asked not to wait). */
 function settle() {
   if (state.state !== 'ready' || !restart || (working() > 0 && !hurried)) return
+  // The apps heard last that it waits for bots: now it does not, and it is gone a moment later.
+  emit({ type: 'update', update: updateInfo() })
   console.log(`  Starting OpenKumi ${staged() ?? state.latest} in place of ${VERSION}.`)
   restart()
   restart = null
