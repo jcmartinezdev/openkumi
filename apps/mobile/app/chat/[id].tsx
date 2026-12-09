@@ -1,18 +1,18 @@
 // A bot's conversation (or the thread of one of its subagents): what was said, what the bot did,
 // its reply as it is written, and a place to answer.
 import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { ActionSheetIOS, ActivityIndicator, Alert, AppState, Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { ActionSheetIOS, ActivityIndicator, Alert, AppState, Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, type TextInputInstance, View } from 'react-native'
 import { LegendList, type LegendListRef } from '@legendapp/list/react-native'
 import { Stack, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router'
 import { useHeaderHeight } from 'expo-router/react-navigation'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import type { Attachment, Bot, BotRef, CallLine, Follow, Item, OwnWords, ProactiveMark, Said, Thread, Upload } from '@openkumi/shared'
+import type { Attachment, Bot, BotRef, CallLine, Follow, Item, OwnWords, ProactiveMark, Question, Said, Thread, Upload } from '@openkumi/shared'
 import { followNoteWords } from '@openkumi/client/follows'
 import { useBotId } from '@openkumi/client/bots'
 import { note } from '@openkumi/client/telemetry'
 import { MAX, addFiles, ready, removeFile, sent, usePending } from '@openkumi/client/attachments'
 import { clearFlag, markRead, unread } from '@openkumi/client/attention'
-import { askedIn, openQuestions } from '@openkumi/client/questions'
+import { type AskedState, type Reply, openQuestions, questionsIn, useAsking } from '@openkumi/client/questions'
 import { canReact, reactionsOf, reactionsOn } from '@openkumi/client/reactions'
 import { PROACTIVE_UPDATE, goesBackTo, stopFollowing, writtenAt } from '@openkumi/client/proactive'
 import { openApprovals, usePowerIcon } from '@openkumi/client/approvals'
@@ -38,7 +38,7 @@ import { startCall } from '../../src/calls'
 import { ListeningBar, MicButton, listener, useDictationChecks } from '../../src/Dictation'
 import { ModelChip } from '../../src/ModelChip'
 import { PageSheet, PageView, Sheet } from '../../src/PageView'
-import { Asked, Questions } from '../../src/Questions'
+import { AskedRecord, Questions, WritingAnswer } from '../../src/Questions'
 import { BotReaction, ReplyFoot, Reacting } from '../../src/Reactions'
 import { Answered, Approvals } from '../../src/Approvals'
 import { UploadCard } from '../../src/Videos'
@@ -76,8 +76,8 @@ type Row =
   | { key: string; kind: 'report'; report: Report; at: number }
   /** A call that ended: how long it lasted, and what was said on it. */
   | { key: string; kind: 'call'; seconds: number; lines: CallLine[]; at: number }
-  /** What the bot asked its owner with ask_user, in its questions' words. */
-  | { key: string; kind: 'asked'; questions: string[] }
+  /** What the bot asked its owner with ask_user: with what they answered (where the answer is, `at` its time), or what became of it. */
+  | { key: string; kind: 'asked'; questions: Question[]; replies?: Reply[]; state?: AskedState; at?: number }
   /** The bot asked for a secret: its owner types it here while the bot waits, and reads afterwards what became of it. */
   | { key: string; kind: 'secret'; ask: SecretAsk }
   /** The owner's answer to something the bot asked them to allow: the card as answered, or a line. */
@@ -107,7 +107,7 @@ const channelBrief = (text: string): string | null => {
   return channel && asked !== undefined ? t('Asked in #{channel}: {asked}', { channel, asked }) : null
 }
 
-function rows(items: Item[], running: boolean): Row[] {
+function rows(items: Item[], running: boolean, open: Question[]): Row[] {
   const failed = new Set(items.flatMap(({ data: d }) => (d.type === 'function_call_output' && d.output.startsWith('Error:') ? [d.call_id] : [])))
   /** The calls that came back. */
   const done = new Set(items.flatMap(({ data: d }) => (d.type === 'function_call_output' ? [d.call_id] : [])))
@@ -131,6 +131,8 @@ function rows(items: Item[], running: boolean): Row[] {
   }
   // What this bot asked another and what came back are one row, where the answer is.
   const { asks, within, replied } = asksIn(items)
+  // Likewise what it asked its owner (ask_user) and what they answered; what still waits is the card at the end.
+  const asked = questionsIn(items, open, running)
   for (const item of items) {
     const d = item.data
     const key = String(item.id)
@@ -147,6 +149,8 @@ function rows(items: Item[], running: boolean): Row[] {
     else if (d.type === 'message' && d.role === 'user' && d.approval) {
       if (!shownAsUpload(d.approval)) out.push({ key, kind: 'answered', said: d.approval, at: item.createdAt })
     }
+    // The owner's answers to what the bot asked them: the questions with what they chose, not the message they went as.
+    else if (d.type === 'message' && d.role === 'user' && asked.answers.has(item.id)) out.push({ key, kind: 'asked', ...asked.answers.get(item.id)!, at: item.createdAt })
     else if (d.type === 'message' && d.role === 'user' && d.source === 'bot') out.push({ key, kind: 'between', at: item.createdAt, from: d.bot ?? { id: '', name: t('Another bot') }, text: d.text, replyWanted: !!d.replyWanted, answered: !!d.key && replied.has(d.key), messageKey: d.key, attachments: d.attachments, threadId: item.threadId, userSaid: d.userSaid })
     else if (d.type === 'message') {
       const on = reactionsOn(reactions, item.id)
@@ -160,7 +164,11 @@ function rows(items: Item[], running: boolean): Row[] {
     }
     else if (d.type === 'sent') out.push({ key, kind: 'between', at: item.createdAt, to: d.to, text: d.text, replyWanted: d.replyWanted, answers: !!d.answers, messageKey: d.key, attachments: d.attachments, threadId: d.threadId, withWords: !!d.userSaid })
     // What the bot asked its owner is said to them, like a reply: it stands in the conversation, not among the steps. A call that failed asked nothing.
-    else if (d.type === 'function_call' && d.name === 'ask_user' && done.has(d.call_id) && !failed.has(d.call_id) && askedIn(d).length) out.push({ key, kind: 'asked', questions: askedIn(d) })
+    // Answered, it is drawn with the answer; while it waits, it is the card at the end.
+    else if (d.type === 'function_call' && d.name === 'ask_user' && (asked.hidden.has(item.id) || asked.unanswered.has(item.id))) {
+      const left = asked.unanswered.get(item.id)
+      if (left) out.push({ key, kind: 'asked', ...left })
+    }
     // A bot asking for a secret is answered in a card; one that could not be asked is a step like any that failed.
     else if (d.type === 'function_call' && isSecretAsk(d.name) && !failed.has(d.call_id)) out.push({ key, kind: 'secret', ask: secretAsk(d, outputs.get(d.call_id), running) })
     // A page stands for the call that showed it, files for the call that showed them, a message to another bot for the call that sent it, and an emoji on the owner's message for the call that put it there; the call is only listed when it failed.
@@ -922,7 +930,7 @@ const Line = memo(function Line({ row, theme, scale }: { row: Row; theme: Theme;
   if (row.kind === 'report') return <ReportCard row={row} theme={theme} scale={scale} />
   if (row.kind === 'posted') return <PostedCard row={row} theme={theme} scale={scale} />
   if (row.kind === 'call') return <CallCard row={row} theme={theme} scale={scale} />
-  if (row.kind === 'asked') return <Asked questions={row.questions} theme={theme} scale={scale} />
+  if (row.kind === 'asked') return <AskedRecord questions={row.questions} replies={row.replies} state={row.state} at={row.at} theme={theme} scale={scale} />
   if (row.kind === 'secret') return <SecretCard row={row} theme={theme} scale={scale} />
   if (row.kind === 'answered') return <AnsweredRow row={row} theme={theme} scale={scale} />
   if (row.kind === 'upload') return <UploadRow row={row} theme={theme} scale={scale} />
@@ -980,7 +988,13 @@ function Conversation() {
   const [error, setError] = useState('')
   const [sending, setSending] = useState(false)
   const list = useRef<LegendListRef>(null)
+  const input = useRef<TextInputInstance>(null)
   const keyboard = useKeyboardUp()
+  // What the bot asked, to answer on the card at the chat's end; the composer writes an answer of one's own to it.
+  const asking = useAsking(thread, connected, setError)
+  const writing = asking.writing ? asking.answering : null
+  /** The reader is far from the end, where the card is. */
+  const [away, setAway] = useState(false)
 
   useEffect(() => {
     // Shows what is kept of the chat at once, then brings it up to date; again when the connection comes back.
@@ -1015,7 +1029,7 @@ function Conversation() {
 
   // Whether the bot is at work decides what a card it asked a secret with shows: a field while it waits, and what became of it after.
   const atWork = thread?.status === 'running'
-  const shown = useMemo(() => rows(items ?? [], atWork), [items, atWork])
+  const shown = useMemo(() => rows(items ?? [], atWork, asking.questions), [items, atWork, asking.questions])
   // Where the owner's emoji on a reply goes, and whether they can put one there: in the bot's own conversation, on a server that keeps them.
   const reactable = useStore((s) => canReact(thread, s.about))
   const reacting = useMemo(() => ({ threadId: thread?.id ?? '', can: reactable }), [thread?.id, reactable])
@@ -1174,8 +1188,18 @@ function Conversation() {
   const [nameRoom, setNameRoom] = useState(NAME_ROOM)
   const clear = forBot ? bar + nameRoom : 0
 
+  // An answer of one's own, sent from the composer: on to the next question, the keyboard down to show its options; after the last, the answers go.
+  const answerOn = () => {
+    if (!writing) return
+    const to = asking.questions[writing.at + 1]
+    if (!to || to.options.length) Keyboard.dismiss()
+    asking.next()
+  }
+
   const tail = (
     <View style={{ paddingBottom: 12 }}>
+      {/* What the bot asked, to answer by choosing: the last thing in the chat until it is answered, written to, or cleared. */}
+      {bot && thread && <Questions bot={bot} thread={thread} asking={asking} connected={connected} onError={setError} writeOwn={() => input.current?.focus()} />}
       {!!partial?.text && <View style={styles.bot}><Markdown text={partial.text} live /></View>}
       {running && !partial?.text && <View style={styles.working}>{bot ? <Bobbing><BotHead bot={bot} size={24} sign={false} /></Bobbing> : <ActivityIndicator size="small" color={theme.muted} />}<Text style={{ color: theme.muted, fontSize: 14 }}>{(thread && items && waitingFor(items, threads, thread)) || t('Working')}</Text></View>}
       {thread && bot && <Waiting thread={thread} bot={bot} theme={theme} onError={setError} />}
@@ -1268,6 +1292,11 @@ function Conversation() {
             ) : parent ? <Text style={[styles.notice, { color: theme.faint }]}>{thread?.kind === 'automation' ? t('A run of an automation') : parent.parentId ? t('A subagent of “{title}”', { title: parent.title }) : t('A subagent of this bot’s conversation')}</Text> : undefined
           }
           ListFooterComponent={tail}
+          onScroll={(e) => {
+            const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent
+            const far = contentSize.height - contentOffset.y - layoutMeasurement.height > 200
+            if (far !== away) setAway(far)
+          }}
           contentContainerStyle={{ paddingHorizontal: 16, paddingTop: clear + 12 }}
           scrollIndicatorInsets={{ top: clear }}
           keyboardDismissMode="interactive"
@@ -1288,6 +1317,15 @@ function Conversation() {
       {/* What floats at the top of the chat (the word on syncing, the bot's browser) floats under the name. */}
       <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { top: clear }]}>
         <SyncNote sync={sync} floating />
+        {/* The card with what the bot asked is in the chat: a way back to it, from further up. */}
+        {bot && asking.answering && away && (
+          <Pressable accessibilityRole="button" style={[styles.toQuestions, { backgroundColor: theme.card, borderColor: theme.runText }]} onPress={() => void list.current?.scrollToEnd({ animated: true })}>
+            <Glyph name="down" size={14} color={theme.runText} weight={2.4} />
+            <Text style={{ color: theme.text, fontSize: 14, fontWeight: '600' }} numberOfLines={1}>
+              {asking.questions.length > 1 ? t('Answer {name} · {count} questions', { name: bot.name, count: asking.questions.length }) : t('Answer {name}', { name: bot.name })}
+            </Text>
+          </Pressable>
+        )}
         {/* The bot's browser, small, while one of its threads browses: under the word on syncing, while it shows. */}
         {bot && (
           <BrowserPip
@@ -1308,8 +1346,7 @@ function Conversation() {
       )}
       {/* A card with the message on top and, under it, what the bot runs on and the send button. Above the keyboard it sits close to it. */}
       <View style={[styles.dock, { paddingBottom: keyboard ? 8 : Math.max(insets.bottom, 10) }]}>
-        {/* What the bot asked, to answer by choosing; or only what it said it cannot go on without. Either stays until its owner writes, or clears it here. */}
-        {bot && thread && openQuestions(thread).length > 0 && <Questions bot={bot} thread={thread} connected={connected} keyboard={keyboard} onError={setError} />}
+        {/* Only what the bot said it cannot go on without, when it asked nothing to choose from. It stays until its owner writes, or clears it here. */}
         {/* What the bot waits for the owner's yes to: one card at a time, until nothing waits. */}
         {bot && thread && openApprovals(thread).length > 0 && <Approvals bot={bot} thread={thread} connected={connected} keyboard={keyboard} onError={setError} />}
         {bot && thread?.flag?.kind === 'answer' && !thread.flag.approval && !thread.parentId && !thread.archivedAt && !openQuestions(thread).length && (
@@ -1324,17 +1361,19 @@ function Conversation() {
         )}
         {/* The subagents at work beneath it, or done and not taken in yet. */}
         <SubagentTray list={tray} theme={theme} scale={scale} keyboard={keyboard} open={openRun} onError={setError} />
-        <View style={[styles.composer, { backgroundColor: theme.raised, borderColor: theme.border }]}>
+        <View style={[styles.composer, { backgroundColor: theme.raised, borderColor: writing ? theme.runText : theme.border }]}>
           <Tray files={files} remove={(file) => removeFile(id, file)} />
+          <WritingAnswer asking={asking} theme={theme} />
           <TextInput
-            accessibilityLabel={t('Message')}
-            style={[styles.input, { color: theme.text }]}
-            value={text}
-            onChangeText={setText}
+            ref={input}
+            accessibilityLabel={writing ? t('Your own answer…') : t('Message')}
+            style={[styles.input, { color: theme.text }, writing && { paddingTop: 8 }]}
+            value={writing ? writing.reply.written : text}
+            onChangeText={writing ? writing.write : setText}
             onSelectionChange={(e) => (selection.current = e.nativeEvent.selection)}
             // While it listens, the words are the microphone's to write.
             editable={!speaking}
-            placeholder={speaking ? t('Listening…') : !connected ? t('Offline. You can send once the connection is back.') : thread?.kind === 'subagent' ? t('Message this subagent') : bot ? t('Message {name}', { name: bot.name }) : t('Message')}
+            placeholder={writing ? t('Your own answer…') : speaking ? t('Listening…') : !connected ? t('Offline. You can send once the connection is back.') : thread?.kind === 'subagent' ? t('Message this subagent') : bot ? t('Message {name}', { name: bot.name }) : t('Message')}
             placeholderTextColor={theme.faint}
             multiline
           />
@@ -1343,7 +1382,7 @@ function Conversation() {
               <ListeningBar dictating={dictating} listener={listener} />
             ) : (
               <>
-                {bot && (
+                {bot && !writing && (
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={t('Add photos and files')}
@@ -1357,14 +1396,24 @@ function Conversation() {
                 <View style={{ flex: 1 }} />
                 {bot && <ModelChip bot={bot} onPress={() => (Keyboard.dismiss(), router.push({ pathname: '/model/[botId]', params: { botId: bot.id } }))} />}
                 {/* On a call the microphone is the call's. */}
-                {bot && listener && calling.phase === 'off' && <MicButton onPress={startDictating} />}
+                {bot && listener && calling.phase === 'off' && !writing && <MicButton onPress={startDictating} />}
                 {running && (
                   <Pressable accessibilityRole="button" accessibilityLabel={t('Stop')} style={[styles.send, { backgroundColor: theme.bubble }]} onPress={() => api('POST', `/api/threads/${thread!.id}/stop`).catch((e) => setError(e.message))}>
                     <View style={{ width: 12, height: 12, borderRadius: 2.5, backgroundColor: theme.text }} />
                   </Pressable>
                 )}
-                {/* What is sent while the bot works waits its turn, so there is something to send then too. */}
-                {(!running || !!text.trim() || sendable) && (
+                {/* An answer of one's own goes on to the next question, or, after the last, with the others. */}
+                {writing ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={!writing.last ? t('Next') : asking.questions.length > 1 ? t('Send answers') : t('Send answer')}
+                    disabled={!connected || asking.sending || (!writing.reply.written.trim() && !(writing.last && writing.ready))}
+                    style={[styles.send, { backgroundColor: theme.primary, opacity: !connected || asking.sending || (!writing.reply.written.trim() && !(writing.last && writing.ready)) ? 0.35 : 1 }]}
+                    onPress={answerOn}
+                  >
+                    <Glyph name="up" size={19} color={theme.onPrimary} weight={2.4} />
+                  </Pressable>
+                ) : /* What is sent while the bot works waits its turn, so there is something to send then too. */ (!running || !!text.trim() || sendable) && (
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={!connected ? t('Send, once the connection is back') : uploading ? t('Send, once the files are added') : t('Send')}
@@ -1445,6 +1494,7 @@ const styles = StyleSheet.create({
   pill: { height: 30, paddingHorizontal: 12, borderWidth: StyleSheet.hairlineWidth, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   takeBack: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
   dock: { paddingHorizontal: 10, paddingTop: 6 },
+  toQuestions: { position: 'absolute', bottom: 10, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 7, maxWidth: '90%', height: 36, paddingLeft: 12, paddingRight: 15, borderWidth: 1, borderRadius: 18, shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
   needsYou: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8, paddingVertical: 8, paddingLeft: 12, paddingRight: 8, borderRadius: 14 },
   composer: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 26 },
   input: { minHeight: 44, maxHeight: 160, paddingHorizontal: 18, paddingTop: 14, paddingBottom: 4, fontSize: 17, lineHeight: 22 },
