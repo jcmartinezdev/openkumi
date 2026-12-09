@@ -89,6 +89,8 @@ function needService(id: string): Service {
  * opens it, and passes it on (apps/desktop/src/main.ts).
  */
 const APP_RETURN = 'openkumi://sign-in/callback'
+/** Where a service is, as a sign-in is bound to it: its address without the options asked of it there. */
+const placeOf = (url: string) => (URL.canParse(url) ? `${new URL(url).origin}${new URL(url).pathname}` : url)
 /** Which browser a sign-in happens in: the owner's own ('app'), or the bot's ('bot'). */
 type Via = 'app' | 'bot'
 
@@ -280,8 +282,8 @@ class Credentials implements OAuthClientProvider {
   discoveryState = () => (this.loop ? this.loop.discovery : this.load().discovery)
   saveDiscoveryState = (discovery: OAuthDiscoveryState) => (this.loop ? void (this.loop.discovery = discovery) : this.save({ discovery, url: this.url }))
 
-  /** What was saved was for another address than `url`. */
-  savedFor = (url: string) => (this.load().url ?? url) !== url
+  /** What was saved was for another address than `url`. Options asked of the service at the same address (PostHog's ?split_writes) are no other address. */
+  savedFor = (url: string) => placeOf(this.load().url ?? url) !== placeOf(url)
 
   codeVerifier() {
     const verifier = this.loop ? this.loop.verifier : this.load().verifier

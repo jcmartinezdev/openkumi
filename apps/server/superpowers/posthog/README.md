@@ -10,5 +10,7 @@ project is hosted, US Cloud or EU Cloud, on PostHog's own page: your PostHog add
 `us.` or `eu.`. It works on every PostHog plan, and what the bot runs counts toward your usage as
 usual.
 
-The bot reads freely and can make insights and dashboards. It asks before it changes a feature
-flag, launches an experiment or survey, sends anything, or deletes anything.
+The bot looks things up and runs queries on its own. It asks before it changes anything in your
+PostHog: saving an insight or dashboard, changing a feature flag, starting an experiment or
+survey, or deleting anything. Switching to another of your projects asks too, though it changes
+nothing there. You can let it make changes on its own, or never, in its settings.

@@ -2,48 +2,58 @@
   "name": "PostHog",
   "categories": ["Work", "Marketing"],
   "tagline": "Ask about your product: usage, funnels, errors, recordings and flags.",
-  "summary": "Query the user's PostHog projects: insights, trends, funnels, SQL, dashboards, errors, session recordings, feature flags, experiments and surveys. Flags, experiments and surveys are changed or launched, and anything deleted or sent, only after the user approves.",
+  "summary": "Query the user's PostHog projects: insights, trends, funnels, SQL, dashboards, errors, session recordings, feature flags, experiments and surveys. Changes of any kind (saving an insight or dashboard, a feature flag, an experiment or survey, deleting anything) as far as the user allows it.",
   "can": [
     "Answer questions about your product with insights, funnels and SQL",
-    "Make insights and dashboards, and read errors, recordings and surveys",
-    "Change a feature flag, launch an experiment or survey, or delete anything, only after you approve it"
+    "Read your dashboards, errors, session recordings, flags, experiments and surveys",
+    "Save insights and dashboards, change a feature flag, or launch an experiment or survey, as far as you allow it"
   ],
   "translations": {
     "es": {
       "tagline": "Pregunta por tu producto: uso, embudos, errores, grabaciones y feature flags.",
       "can": [
         "Responder preguntas sobre tu producto con insights, embudos y SQL",
-        "Crear insights y paneles, y leer errores, grabaciones y encuestas",
-        "Cambiar un feature flag, lanzar un experimento o una encuesta, o eliminar cualquier cosa, solo si lo apruebas"
+        "Leer tus paneles, errores, grabaciones de sesiones, feature flags, experimentos y encuestas",
+        "Guardar insights y paneles, cambiar un feature flag, o lanzar un experimento o una encuesta, hasta donde lo permitas"
       ]
     },
     "de": {
       "tagline": "Nach deinem Produkt fragen: Nutzung, Funnels, Fehler, Aufzeichnungen und Flags.",
       "can": [
         "Fragen zu deinem Produkt beantworten, mit Insights, Funnels und SQL",
-        "Insights und Dashboards erstellen und Fehler, Aufzeichnungen und Umfragen lesen",
-        "Ein Feature-Flag ändern, ein Experiment oder eine Umfrage starten oder etwas löschen, erst nach deiner Freigabe"
+        "Deine Dashboards, Fehler, Sitzungsaufzeichnungen, Flags, Experimente und Umfragen lesen",
+        "Insights und Dashboards speichern, ein Feature-Flag ändern oder ein Experiment oder eine Umfrage starten, so weit du es erlaubst"
       ]
     },
     "fr": {
-      "tagline": "Poser des questions sur votre produit : utilisation, entonnoirs, erreurs, enregistrements et flags.",
+      "tagline": "Poser des questions sur votre produit : utilisation, entonnoirs, erreurs, enregistrements et flags.",
       "can": [
         "Répondre aux questions sur votre produit avec des insights, des entonnoirs et du SQL",
-        "Créer des insights et des tableaux de bord, et lire les erreurs, les enregistrements et les sondages",
-        "Changer un feature flag, lancer une expérience ou un sondage, ou supprimer quoi que ce soit, uniquement après votre approbation"
+        "Lire vos tableaux de bord, erreurs, enregistrements de sessions, flags, expériences et sondages",
+        "Enregistrer des insights et des tableaux de bord, changer un feature flag, ou lancer une expérience ou un sondage, dans la mesure où vous l’autorisez"
       ]
     },
     "pt": {
       "tagline": "Pergunte sobre seu produto: uso, funis, erros, gravações e feature flags.",
       "can": [
         "Responder perguntas sobre seu produto com insights, funis e SQL",
-        "Criar insights e painéis, e ler erros, gravações e pesquisas",
-        "Alterar uma feature flag, lançar um experimento ou uma pesquisa, ou excluir qualquer coisa, só depois que você aprovar"
+        "Ler seus painéis, erros, gravações de sessões, feature flags, experimentos e pesquisas",
+        "Salvar insights e painéis, alterar uma feature flag, ou lançar um experimento ou uma pesquisa, até onde você permitir"
       ]
     }
   },
   "mcp": {
-    "url": "https://mcp.posthog.com/mcp?mode=cli"
+    "url": "https://mcp.posthog.com/mcp?mode=cli&split_writes=true",
+    "reads": ["exec-read"]
   },
-  "site": "https://posthog.com/"
+  "site": "https://posthog.com/",
+  "actions": [
+    {
+      "id": "change",
+      "name": "Change things",
+      "about": "Save an insight or dashboard, change or roll out a feature flag, start or stop an experiment or survey, publish a workflow, or delete anything. Looking things up and running queries are never asked about.",
+      "default": "ask",
+      "tools": ["exec-write"]
+    }
+  ]
 }
