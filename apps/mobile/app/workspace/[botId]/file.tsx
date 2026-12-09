@@ -178,7 +178,7 @@ export default function FileScreen() {
     <>
       <ScreenTitle title={nameOf(path)} subtitle={`${folderOf(path) || t('workspace')} · ${bot.name}`} buttons={(text ? 1 : 0) + (sharing ? 1 : 0) + 1} />
       <Stack.Toolbar placement="right">
-        {sharing && <Stack.Toolbar.Button icon="square.and.arrow.up" accessibilityLabel={t('Share')} onPress={() => void share([saveable])} />}
+        {sharing && <Stack.Toolbar.Button icon="square.and.arrow.up" accessibilityLabel={t('Share')} onPress={() => void share([saveable])}>{t('Share')}</Stack.Toolbar.Button>}
         {text &&
           (editing ? (
             <Stack.Toolbar.Button variant="done" disabled={busy} onPress={dirty ? save : () => setEditing(false)}>{dirty ? t('Save') : t('Done')}</Stack.Toolbar.Button>
@@ -186,6 +186,7 @@ export default function FileScreen() {
             <Stack.Toolbar.Button onPress={() => setEditing(true)}>{t('Edit')}</Stack.Toolbar.Button>
           ))}
         <Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel={t('More')}>
+          <Stack.Toolbar.Label>{t('More')}</Stack.Toolbar.Label>
           {sharing && isPhoto(path) && (
             <Stack.Toolbar.MenuAction icon="square.and.arrow.down" onPress={() => void saveToPhotos([saveable])}>{t('Save to Photos')}</Stack.Toolbar.MenuAction>
           )}

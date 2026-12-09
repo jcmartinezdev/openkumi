@@ -45,6 +45,7 @@ import { FollowCard } from '../../src/Follows'
 import { useMessageFont, useTextScale } from '../../src/prefs'
 import { richText, t } from '@openkumi/client/i18n'
 import { ScreenTitle } from '../../src/ScreenTitle'
+import { BarHead, NamePill } from '../../src/BotTop'
 import { PILL_ROOM, SyncNote } from '../../src/SyncNote'
 import { BotColors, type Theme, useTheme } from '../../src/theme'
 import { Bobbing, BotHead, FaceHead, Mascot } from '../../src/Mascot'
@@ -1157,8 +1158,14 @@ function Conversation() {
     setSending(false)
   }
 
-  // Sets the conversation so far aside (it is kept, and found again in the app on the computer) and begins an empty one.
-  const startFresh = () => bot && api('POST', `/api/bots/${bot.id}/fresh`).then(() => setError(''), (e) => setError(e.message))
+  // The bot's card: calling it, its browser, starting fresh, its settings and its pages.
+  // Dictation stops, with what was said kept in the draft: the card can start a call, which needs the microphone.
+  const openCard = () => {
+    if (!bot) return
+    Keyboard.dismiss()
+    if (speaking) dictating.finish()
+    router.push({ pathname: '/bot/[botId]', params: { botId: bot.id } })
+  }
 
   const tail = (
     <View style={{ paddingBottom: 12 }}>
@@ -1171,24 +1178,31 @@ function Conversation() {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={insets.top + 44 + callBarRoom}>
-      {/* A subagent's thread says whose it is, as on the computer; a bot's conversation says when the bot is at work. */}
-      <ScreenTitle title={(forBot ? bot?.name : thread?.title) ?? ''} subtitle={forBot ? (running ? t('Working…') : undefined) : thread?.kind === 'channel' ? t('{name} · In #{channel}', { name: bot?.name ?? '', channel: channelName ?? thread.channelId ?? '' }) : bot?.name} buttons={forBot ? 3 : 1} />
+      {/* A bot's conversation has the bot at the top, as Messages has the person you write to, and one button a side
+          (src/BotTop.tsx). A subagent's thread says whose it is beside the back button, as on the computer. */}
+      {forBot ? (
+        // The title is still the name, for the menu of the back button on the screens over this one.
+        <Stack.Screen options={{ title: bot?.name ?? '', headerTitle: () => (bot ? <BarHead bot={bot} working={running} onPress={openCard} /> : null) }} />
+      ) : (
+        <ScreenTitle title={thread?.title ?? ''} subtitle={thread?.kind === 'channel' ? t('{name} · In #{channel}', { name: bot?.name ?? '', channel: channelName ?? thread.channelId ?? '' }) : bot?.name} buttons={1} />
+      )}
+      {/* Each button has its word as well as its icon: iOS shows the word if it ever has to fold the button into a menu of its own. */}
       {bot && (
         <Stack.Toolbar placement="right">
-          {forBot && <Stack.Toolbar.Button icon={onCall ? 'phone.fill' : 'phone'} accessibilityLabel={onCall ? t('Show the call with {name}', { name: bot.name }) : t('Call {name}', { name: bot.name })} onPress={callBot} />}
-          <Stack.Toolbar.Button icon="globe" accessibilityLabel={t('{name}’s browser', { name: bot.name })} onPress={() => router.push({ pathname: '/browser/[botId]', params: { botId: bot.id, threadId: thread?.id ?? '' } })} />
-          {forBot && (
-            <Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel={t('More')}>
-              <Stack.Toolbar.MenuAction icon="square.and.pencil" subtitle={t('Sets this conversation aside. The bot keeps what it learned.')} disabled={running || !items?.length} onPress={startFresh}>
-                {t('Start fresh')}
-              </Stack.Toolbar.MenuAction>
-              <Stack.Toolbar.MenuAction icon="gearshape" onPress={() => router.push({ pathname: '/settings/bot/[botId]', params: { botId: bot.id } })}>
-                {t('Bot settings')}
-              </Stack.Toolbar.MenuAction>
-            </Stack.Toolbar.Menu>
+          {forBot ? (
+            <Stack.Toolbar.Button icon={onCall ? 'phone.fill' : 'phone'} accessibilityLabel={onCall ? t('Show the call with {name}', { name: bot.name }) : t('Call {name}', { name: bot.name })} onPress={callBot}>
+              {onCall ? t('Show the call') : t('Call')}
+            </Stack.Toolbar.Button>
+          ) : (
+            <Stack.Toolbar.Button icon="globe" accessibilityLabel={t('{name}’s browser', { name: bot.name })} onPress={() => router.push({ pathname: '/browser/[botId]', params: { botId: bot.id, threadId: thread?.id ?? '' } })}>
+              {t('Browser')}
+            </Stack.Toolbar.Button>
           )}
         </Stack.Toolbar>
       )}
+      {forBot && bot && <NamePill name={bot.name} onPress={openCard} />}
+      {/* What floats at the top of the chat (the word on syncing, the bot's browser) floats under the name. */}
+      <View style={{ flex: 1 }}>
       {bot && (!thread || items?.length === 0) ? (
         <View style={styles.empty}>
           <Mascot look={bot.look} emoji={bot.emoji} size={130} live />
@@ -1262,6 +1276,7 @@ function Conversation() {
           open={(threadId, take) => router.push({ pathname: '/browser/[botId]', params: { botId: bot.id, threadId, ...(take ? { take: '1' } : {}) } })}
         />
       )}
+      </View>
       {file && /\.html?$/i.test(file.path) && <PageSheet title={fileName} html={file.content} close={() => setFile(null)} />}
       {file && !/\.html?$/i.test(file.path) && (
         <Sheet title={fileName} visible close={() => setFile(null)}>

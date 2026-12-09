@@ -35,7 +35,9 @@ export default function Automations() {
   return (
     <SettingsPage title={t('Automations')} subtitle={ofBot?.name ?? server?.name} buttons={1}>
       <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button icon="plus" accessibilityLabel={t('New automation')} disabled={!all.length} onPress={() => router.push({ pathname: '/automations/[id]', params: { id: 'new', ...(only ? { botId: only } : {}) } })} />
+        <Stack.Toolbar.Button icon="plus" accessibilityLabel={t('New automation')} disabled={!all.length} onPress={() => router.push({ pathname: '/automations/[id]', params: { id: 'new', ...(only ? { botId: only } : {}) } })}>
+          {t('New automation')}
+        </Stack.Toolbar.Button>
       </Stack.Toolbar>
 
       {automations.length > 0 && <Note>{overview(automations).join(' · ')}</Note>}

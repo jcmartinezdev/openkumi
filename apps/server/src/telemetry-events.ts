@@ -34,7 +34,7 @@ const TRIGGERS = ['time', 'watch', 'hook'] as const
 export const SCREENS = [
   'welcome', 'chat', 'channel', 'automations', 'usage', 'team', 'browser',
   ...['profile', 'general', 'appearance', 'chat', 'providers', 'bots', 'superpowers', 'prompt', 'browser', 'environments', 'advanced', 'privacy', 'about'].map((page) => `settings/${page}`),
-  'home', 'pair', 'scan', 'telemetry', 'picture', 'call', 'chat/[id]', 'channel/[id]', 'channel/[id]/files', 'channel/[id]/members', 'channel/new', 'browser/[botId]', 'model/[botId]', 'automations/[id]', 'automations/prompt',
+  'home', 'pair', 'scan', 'telemetry', 'picture', 'call', 'chat/[id]', 'channel/[id]', 'channel/[id]/files', 'channel/[id]/members', 'channel/new', 'browser/[botId]', 'bot/[botId]', 'model/[botId]', 'automations/[id]', 'automations/prompt',
   'settings', 'settings/server', 'settings/new-bots', 'settings/usage', 'settings/stats', 'settings/bot/[botId]', 'settings/look/[botId]', 'settings/voice/[botId]', 'settings/secrets/[botId]/[name]',
   'settings/secrets/[botId]', 'settings/logins/[botId]', 'settings/channels/[botId]', 'settings/things/[botId]', 'settings/things/[botId]/[id]', 'settings/looks/[botId]',
   'superpowers/[botId]', 'superpowers/[botId]/[id]', 'superpowers/[botId]/[id]/file', 'superpowers/[botId]/[id]/files', 'superpowers/[botId]/[id]/problem', 'superpowers/[botId]/[id]/sign-in', 'superpowers/[botId]/[id]/folders', 'superpowers/[botId]/[id]/reading',

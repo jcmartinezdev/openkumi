@@ -84,6 +84,8 @@ export default function Layout() {
         <Stack.Screen name="browser/[botId]" options={{ title: t('Browser') }} />
         {/* A call, over everything; pulled down it is put away, and the call goes on. */}
         <Stack.Screen name="call" options={{ presentation: 'modal', headerShown: false, contentStyle: { backgroundColor: theme.bg } }} />
+        {/* A bot's card, from its head or name at the top of its conversation: as tall as it is. */}
+        <Stack.Screen name="bot/[botId]" options={{ presentation: 'formSheet', headerShown: false, sheetAllowedDetents: 'fitToContents', sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: theme.group } }} />
         {/* A sheet over the chat that stops halfway, and goes up the whole way when pulled or scrolled. */}
         <Stack.Screen name="model/[botId]" options={{ presentation: 'formSheet', headerShown: false, sheetAllowedDetents: [0.62, 1], sheetGrabberVisible: true, contentStyle: { backgroundColor: theme.card } }} />
         {/* Where a bot signs in to a superpower's app, and why one could not be reached: sheets over the superpower's page. */}

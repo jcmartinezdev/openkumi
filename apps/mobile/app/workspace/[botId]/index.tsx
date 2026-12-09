@@ -39,6 +39,7 @@ export default function Workspace() {
     <SettingsPage title={t('Workspace')} subtitle={bot.name} buttons={1}>
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Menu icon="plus" accessibilityLabel={t('Add')}>
+          <Stack.Toolbar.Label>{t('Add')}</Stack.Toolbar.Label>
           <Stack.Toolbar.MenuAction icon="square.and.pencil" subtitle={t('A note in its memory')} onPress={newNote}>{t('New note')}</Stack.Toolbar.MenuAction>
           <Stack.Toolbar.MenuAction icon="square.and.arrow.down" subtitle={t('From Photos, the camera or Files')} onPress={addFile}>{t('Add a file')}</Stack.Toolbar.MenuAction>
         </Stack.Toolbar.Menu>

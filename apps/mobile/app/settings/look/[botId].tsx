@@ -90,8 +90,8 @@ export default function LookSettings() {
   return (
     <SettingsPage title={t('Look')} subtitle={stored.name} buttons={2}>
       <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button icon="sparkles" accessibilityLabel={t('Pick for me')} disabled={picking} onPress={pick} />
-        <Stack.Toolbar.Button icon="dice" accessibilityLabel={t('Surprise me')} disabled={picking} onPress={() => change(surprise())} />
+        <Stack.Toolbar.Button icon="sparkles" accessibilityLabel={t('Pick for me')} disabled={picking} onPress={pick}>{t('Pick for me')}</Stack.Toolbar.Button>
+        <Stack.Toolbar.Button icon="dice" accessibilityLabel={t('Surprise me')} disabled={picking} onPress={() => change(surprise())}>{t('Surprise me')}</Stack.Toolbar.Button>
       </Stack.Toolbar>
 
       <View style={styles.hero}>
