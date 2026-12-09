@@ -5,7 +5,7 @@ import path from 'node:path'
 import * as agent from './agent.ts'
 import { createBot, importLegacyBots, listBots, moveOffChatGPTSignIn, settleMainEngine } from './bots.ts'
 import { stopAllBrowsers } from './browser.ts'
-import { endCalls } from './calls.ts'
+import { currentCall, endCalls } from './calls.ts'
 import { workspaceDir } from './config.ts'
 import { closeAll } from './mcp.ts'
 import * as db from './db.ts'
@@ -120,8 +120,9 @@ process.on('SIGTERM', () => shutdown())
 // Its terminal was closed: that ends it either way, and this way it has closed its data and its bots' browsers first.
 process.on('SIGHUP', () => shutdown())
 
-// A server installed on its own keeps itself up to date (update.ts).
-startUpdates({ working: agent.working, restart: () => void shutdown(RESTART) })
+// A server installed on its own keeps itself up to date (update.ts). A call counts as work: a new
+// version started then would cut it off, though its bot may be doing nothing but listen.
+startUpdates({ working: () => agent.working() + (currentCall() ? 1 : 0), restart: () => void shutdown(RESTART) })
 
 // A failed tool or a browser that went away must not take the whole server down.
 process.on('unhandledRejection', (e) => {

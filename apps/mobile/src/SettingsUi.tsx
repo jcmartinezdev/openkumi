@@ -267,12 +267,12 @@ export function Segments<T extends string>({ label, value, options, onChange, of
   )
 }
 
-/** A word or two in a small green capsule, at the end of a row: what is so of it now, such as In use. */
-export function Tag({ children }: { children: string }) {
+/** A word or two in a small capsule at the end of a row: green for what is so of it now (In use), blue for something new to do (Update). */
+export function Tag({ children, tone = 'ok' }: { children: string; tone?: 'ok' | 'fresh' }) {
   const theme = useTheme()
   return (
-    <View style={[styles.tag, { backgroundColor: theme.okTint }]}>
-      <Text style={[styles.tagText, { color: theme.okText }]} numberOfLines={1}>{children}</Text>
+    <View style={[styles.tag, { backgroundColor: tone === 'fresh' ? theme.freshTint : theme.okTint }]}>
+      <Text style={[styles.tagText, { color: tone === 'fresh' ? theme.freshText : theme.okText }]} numberOfLines={1}>{children}</Text>
     </View>
   )
 }

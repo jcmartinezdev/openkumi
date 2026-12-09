@@ -50,6 +50,7 @@
     "./channels": "./src/channels.ts",
     "./proactive": "./src/proactive.ts",
     "./youtube": "./src/youtube.ts",
+    "./serverUpdate": "./src/serverUpdate.ts",
     "./i18n": "./src/i18n.ts",
     "./es": "./src/es.ts",
     "./de": "./src/de.ts"

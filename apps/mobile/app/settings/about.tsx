@@ -6,6 +6,7 @@ import { PRIVACY_POLICY_URL } from '@openkumi/shared/telemetry'
 import { useStore } from '@openkumi/client/store'
 import { locale, t } from '@openkumi/client/i18n'
 import { useAppUpdate } from '../../src/appUpdates'
+import { useUpdateRows } from '../../src/serverUpdate'
 import { useSession } from '../../src/session'
 import { Row, Section, SettingsPage } from '../../src/SettingsUi'
 
@@ -13,6 +14,8 @@ export default function About() {
   const { server } = useSession()
   const about = useStore((s) => s.about)
   const update = useAppUpdate()
+  // The server's own, beside the version it runs, as on its page.
+  const serverUpdate = useUpdateRows(server?.name ?? t('The server'))
   return (
     <SettingsPage title={t('About')}>
       <Section title={t('Alpha')} footer={ALPHA_NOTE}>
@@ -35,8 +38,8 @@ export default function About() {
       </Section>
 
       {!!about.version && (
-        <Section title={server?.name}>
-          <Row label="OpenKumi" value={about.version} />
+        <Section title={server?.name} footer={serverUpdate?.footer}>
+          {serverUpdate?.rows}
           <Row label={t('Runs with')} value={t('Node.js {version} on {platform}', { version: about.node.replace(/^v/, ''), platform: about.platform })} />
           {!!about.timeZone && <Row label={t('Time zone')} value={about.timeZone} />}
         </Section>

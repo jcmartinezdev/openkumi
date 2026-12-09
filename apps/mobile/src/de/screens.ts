@@ -324,4 +324,13 @@ export const de: Translations = {
   // src/Telemetry.tsx
   'Sent': 'Wird gesendet',
   'Never sent': 'Wird nie gesendet',
+
+  // src/SyncNote.tsx, while the server starts the new version it was told to
+  'Starting OpenKumi {version}…': 'OpenKumi {version} startet…',
+
+  // src/OlderServer.tsx (app/index.tsx, a server too old for this app)
+  '{name} runs an older OpenKumi than this app can work with.': 'Auf {name} läuft ein älteres OpenKumi, als diese App unterstützt.',
+  'Update {name}': '{name} aktualisieren',
+  'It fetches the newest OpenKumi and starts it once no bot there is working. The phone connects by itself after.':
+    'Es holt das neueste OpenKumi und startet es, sobald dort kein Bot mehr arbeitet. Danach verbindet sich das Telefon von selbst.',
 }

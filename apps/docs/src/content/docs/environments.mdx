@@ -233,9 +233,16 @@ The phone app is paired with one environment at a time. The key it is given is k
 keychain, and the server lists the phone among the paired computers so you can remove it. The phone reaches the server the same way as a computer, at each of
 its addresses in turn; its Settings list them and which one is in use, and one can be added there.
 
+The phone updates the server it is paired with, as a computer does, when that server can update
+itself (one installed alone, or one inside a desktop app that updates itself): when a newer
+OpenKumi is out, the server's row in its Settings is marked **Update**, and **Update to** the new
+version is on the server's page and on **About**. The server waits until its bots are done, a
+call included, and has **Start it now** while it waits. When the server is too old for the phone
+app, the app's first screen has **Update** with the server's name.
+
 Some things are only done on a computer: making bots (ask a bot instead), the master prompt,
-the browser and advanced settings, signing in to providers, pairing other devices, updating
-OpenKumi on another computer, and the search behind ⌘K.
+the browser and advanced settings, signing in to providers, pairing other devices, and the
+search behind ⌘K.
 
 <Aside title="Getting the iPhone app">
   It is a public beta on TestFlight, Apple's app for trying apps before they reach the App Store.
