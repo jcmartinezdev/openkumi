@@ -44,6 +44,10 @@ AI search, Social posts, Launch, Landing pages, Competitors, Game night. These u
 reaches with `web_fetch`, or show it how to use its own browser, files, pages and automations for a
 kind of job.
 
+**Programs on this computer**, with nothing to sign in to: Video editing and Remotion
+([below](#video-editing-and-remotion)). OpenKumi downloads the program each one runs the first time
+it is activated on a computer, and runs it boxed in to the bot's files.
+
 **Game night** turns a bot into a game host: trivia night, guess the celebrity, 20 Questions, two
 truths and a lie, guess the movie, describe it, draw it, and a murder mystery dinner. You play on
 your own in the conversation, with friends around one screen, or out loud on a call. It brings
@@ -349,6 +353,37 @@ do that in YouTube Studio. With **When a comment arrives** on the superpower's p
 by itself when a new comment comes in. On the phone, the cards play the video and can be answered,
 and the settings are on the superpower's page.
 
+## Video editing and Remotion
+
+**Video editing** lets a bot work on the videos, sounds and pictures in its files with ffmpeg:
+cut, join, resize for Shorts, crop, add music, captions or a logo, set the loudness YouTube plays
+at, make GIFs, take the sound out. **Remotion** lets it make videos from code: it writes the video
+as React components in a project in its files, starting from a starter of two compositions, one
+sized for Shorts and one for YouTube, and renders it to MP4, WebM, MOV or GIF.
+
+- **It looks at what it made.** `look_at_video` puts frames of a video on one sheet, and Remotion
+  renders single frames before the whole video and shows four frames of each render. With Claude
+  Code and Codex the bot sees them with the tool's answer; with the other engines it cannot, and
+  they are saved in its files instead. `video_info` says how long a file is, how loud, and where it
+  is silent, black or frozen.
+- **The programs are downloaded, not shipped.** The first time one is activated on a computer,
+  OpenKumi downloads ffmpeg 9.1 (about 60 MB) from ffmpeg.martin-riedl.de, or Remotion (about 650
+  MB with the browser it renders in) from npm and Remotion's own site, checks each file against
+  the checksum written in OpenKumi, and keeps it in `~/.openkumi/tools/` for everyone's bots on the
+  computer. A tool that needs it before it is there waits for it.
+- **Boxed in.** Each run is held in by the system: macOS's sandbox, or bubblewrap on Linux (install
+  it first: `sudo apt install bubblewrap`). ffmpeg reads only the bot's workspace and writes only
+  the file it makes; a render reads only its project and writes only the video. Neither reaches the
+  network (a render reaches this computer's own, where its browser and page talk), starts other
+  programs, or reads the rest of your home folder. So whatever a video uses has to be in the bot's
+  files first, which `web_download` saves from the web. Neither is available on Windows yet. See
+  [What a bot can reach](/security/bots/#programs-it-runs).
+- **Remotion's license.** Remotion is not open source: it is free for individuals and for
+  companies and teams of up to three people, and a larger company needs one of
+  [its licenses](https://www.remotion.dev/docs/license) to make videos with it.
+
+With YouTube the bot uploads what it made, and with Runway or Higgsfield it adds clips they make.
+
 ## T3 Code
 
 The T3 Code superpower lets a bot hand coding work to the agents in [T3 Code](https://t3.codes/)
@@ -562,7 +597,9 @@ is what services that go by IndieAuth, such as Home Assistant, expect.
 `tools` that are that action, by the service's own names. A tool in no action that says it only
 reads is always there; any other tool of a superpower that has actions is asked about each time. Apple Calendar and iCloud Mail have `builtin` instead of `mcp` (OpenKumi speaks to the
 service itself, and its tools say which action each call is) and `password`, which describes the
-app-specific password they are activated with.
+app-specific password they are activated with. Video editing and Remotion have `kit` (`ffmpeg` or
+`remotion`): their tools are OpenKumi's own, and run the program OpenKumi downloads for them
+(`apps/server/src/video/`).
 
 <Aside type="caution" title="A superpower acts as the bot">
   A superpower's instructions are followed with the bot's own browser and accounts, so each is

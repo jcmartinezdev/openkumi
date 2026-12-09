@@ -1,0 +1,50 @@
+{
+  "name": "Video editing",
+  "categories": [
+    "Creative",
+    "Marketing"
+  ],
+  "tagline": "Cut, join and resize your videos, add music and captions, and check how they look.",
+  "summary": "Edit the video, sound and picture files in the bot's workspace with ffmpeg: cut, join, resize for Shorts, crop, speed up, add music or captions, change the format, make a GIF, take the sound out; measure how loud a video is and find silent, black or frozen stretches; and look at frames of a video to check it. ffmpeg runs on this computer, boxed in to the bot's workspace, with no network.",
+  "can": [
+    "Cut, join, resize and crop the videos you send it, or make a Short of one",
+    "Add music, captions or a logo, and make the sound as loud as YouTube plays it",
+    "Look at frames of a video to check it, and tell you its length, size and loudness"
+  ],
+  "translations": {
+    "es": {
+      "tagline": "Corta, une y redimensiona tus videos, añade música y subtítulos, y revisa cómo quedan.",
+      "can": [
+        "Cortar, unir, redimensionar y recortar los videos que le mandes, o hacer un Short con uno",
+        "Añadir música, subtítulos o un logo, y dejar el sonido tan alto como lo reproduce YouTube",
+        "Mirar fotogramas de un video para revisarlo, y decirte su duración, tamaño y volumen"
+      ]
+    },
+    "de": {
+      "tagline": "Deine Videos schneiden, zusammenfügen und skalieren, Musik und Untertitel hinzufügen und prüfen, wie sie aussehen.",
+      "can": [
+        "Die Videos, die du schickst, schneiden, zusammenfügen, skalieren und zuschneiden, oder einen Short daraus machen",
+        "Musik, Untertitel oder ein Logo hinzufügen und den Ton so laut machen, wie YouTube ihn abspielt",
+        "Einzelbilder eines Videos ansehen, um es zu prüfen, und dir Länge, Größe und Lautstärke sagen"
+      ]
+    },
+    "fr": {
+      "tagline": "Couper, assembler et redimensionner vos vidéos, ajouter musique et sous-titres, et vérifier le résultat.",
+      "can": [
+        "Couper, assembler, redimensionner et recadrer les vidéos que vous lui envoyez, ou en faire un Short",
+        "Ajouter de la musique, des sous-titres ou un logo, et régler le son au volume de YouTube",
+        "Regarder des images d’une vidéo pour la vérifier, et vous dire sa durée, sa taille et son volume"
+      ]
+    },
+    "pt": {
+      "tagline": "Corte, junte e redimensione seus vídeos, adicione música e legendas e veja como ficaram.",
+      "can": [
+        "Cortar, juntar, redimensionar e recortar os vídeos que você enviar, ou fazer um Short com um deles",
+        "Adicionar música, legendas ou um logo, e deixar o som no volume em que o YouTube toca",
+        "Olhar quadros de um vídeo para conferir, e dizer a você a duração, o tamanho e o volume"
+      ]
+    }
+  },
+  "kit": "ffmpeg",
+  "site": "https://ffmpeg.org/"
+}

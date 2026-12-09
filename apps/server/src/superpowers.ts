@@ -23,6 +23,7 @@ import { HOME, ROOT, botDir, emit, privateDir, readSecrets, writeSecret } from '
 import { remove as removeHook } from './hooks.ts'
 import * as mcp from './mcp.ts'
 import { track } from './telemetry.ts'
+import { KIT_TOOLS, type Kit, kitNote, kitProblem, startKit } from './video/kits.ts'
 
 /** Where a superpower's tools come from: a service on the web, or a program run on this computer. */
 export interface Service {
@@ -179,6 +180,11 @@ interface Manifest {
    * really is: writing, scheduling or publishing, whatever tool it goes through.
    */
   posts?: 'typefully'
+  /**
+   * Its tools are OpenKumi's own and run a program it downloads to this computer the first time
+   * the superpower is activated here (video/kits.ts): ffmpeg, or Remotion. Nothing to sign in to.
+   */
+  kit?: Kit
 }
 
 /** The superpowers that ship with OpenKumi. Tests bring a set of their own. */
@@ -402,6 +408,12 @@ export function builtinOf(id: string): Manifest['builtin'] | null {
   return null
 }
 
+/** The program a superpower's tools run, which OpenKumi downloads for it, when it has one. */
+export function kitOf(id: string): Kit | null {
+  const kit = manifest(id)?.kit
+  return kit === 'ffmpeg' || kit === 'remotion' ? kit : null
+}
+
 /** Whether a superpower works in Google, and so is activated by signing in with a Google Account (google/account.ts). */
 export const worksInGoogle = (id: string) => {
   const b = builtinOf(id)
@@ -549,6 +561,10 @@ export async function setSuperpower(botId: string, id: string, on: boolean) {
   if (!m) throw new Error('No such superpower')
   // One that takes a password, or a Google Account, is activated once its account is kept; one with a sign-in page, by signing in.
   if (on && needsSignIn(id) && !((passwordOf(id) || worksInGoogle(id)) && accounts.accountOf(botId, id))) throw new Error(`${m.name} becomes active once the bot is signed in to it.`)
+  // One whose tools run a program needs that program, and a box to run it in, on this computer.
+  const kit = kitOf(id)
+  const unfit = on && kit ? kitProblem(kit) : null
+  if (unfit) throw new Error(`${m.name} cannot be used on this computer. ${unfit}`)
   const now = enabledSuperpowers(botId)
   if (on === now.includes(id)) return
   record(botId, on ? [...now, id] : now.filter((other) => other !== id))
@@ -556,6 +572,8 @@ export async function setSuperpower(botId: string, id: string, on: boolean) {
   if (on) {
     accounts.activated(botId, id)
     mcp.wake(botId, id)
+    // Its program is fetched now, so that it is there by the time the bot first needs it.
+    if (kit) startKit(kit)
   } else {
     await mcp.forget(botId, id)
     // Its account and its settings go with it: activated again, it starts afresh.
@@ -600,11 +618,19 @@ export function superpowerIndex(botId: string, problems: Record<string, string>)
     const how = [
       hasInstructions(id) && `Instructions: superpowers/${id}/instructions.md.`,
       (m.mcp || builtinOf(id)) && `Its tools' names start with mcp__${id}__.`,
+      kitLine(id),
       allowancesFor(botId, id),
       problems[id] && `Not available right now: ${problems[id]}.`,
     ].filter(Boolean)
     return `- ${m.name}: ${m.summary}${how.length ? ` ${how.join(' ')}` : ''}`
   })
+}
+
+/** For a superpower whose tools run a program: what its tools are, and how the program stands when it is not there yet. */
+function kitLine(id: string): string | false {
+  const kit = kitOf(id)
+  if (!kit || kitProblem(kit)) return false
+  return [`Its tools: ${KIT_TOOLS[kit].join(', ')}.`, kitNote(kit)].filter(Boolean).join(' ')
 }
 
 /** What a call is told about one of a bot's superpowers: the voice's instructions, and where the bot writes down what it makes ready. */

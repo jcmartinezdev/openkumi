@@ -92,7 +92,10 @@ async function run({ message, uuid }) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: call[1], arguments: JSON.parse(call[2] || '{}') } }),
     })
-    reply = `Tool result: ${(await res.json()).result.content[0].text.slice(0, 600)}`
+    // The pictures a tool gave back come after its text; how many is said after it.
+    const content = (await res.json()).result.content
+    const pictures = content.filter((block) => block.type === 'image' && block.data && block.mimeType).length
+    reply = `Tool result: ${content[0].text.slice(0, 600)}${pictures ? ` [${pictures} picture${pictures > 1 ? 's' : ''}]` : ''}`
   } else if (system().startsWith('You dress up the mascot')) {
     // Asked to choose a bot's look, which it is given no tools for.
     const tools = Object.keys(JSON.parse(flag('--mcp-config')).mcpServers)

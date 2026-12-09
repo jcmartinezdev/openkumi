@@ -38,13 +38,15 @@ import { ChannelTile, PostedReport, channelOfThread, channelRequest } from './Ch
 type Call = Extract<ItemData, { type: 'function_call' }>
 
 const FILE_TOOLS = new Set(['list_files', 'read_file', 'write_file', 'edit_file', 'search_files', 'move_file', 'delete_file'])
+/** The tools of the video superpowers, which are OpenKumi's own rather than a service's. */
+const VIDEO_TOOLS = new Set(['video_info', 'ffmpeg', 'look_at_video', 'remotion_new', 'remotion_still', 'remotion_render'])
 const toolIcon = (name: string) =>
-  name.startsWith('browser_') || name === 'web_fetch' ? 'globe'
+  name.startsWith('browser_') || name === 'web_fetch' || name === 'web_download' ? 'globe'
   : name.endsWith('_secret') || name === 'ask_login' ? 'key'
   : name.includes('subagent') ? 'agents'
   : name.endsWith('_automation') || name === 'list_automations' ? 'clock'
   : FILE_TOOLS.has(name) ? 'file'
-  : name.startsWith('mcp__') ? 'sparkles'
+  : name.startsWith('mcp__') || VIDEO_TOOLS.has(name) ? 'sparkles'
   : 'bolt'
 
 /** Opens a file of the bot's workspace in its settings; set by the chat that is showing. */

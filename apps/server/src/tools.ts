@@ -1,11 +1,15 @@
 // Function tools the model can call. Each returns a string that goes back to the model.
 import crypto from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
+import { Readable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 import type { Bot, ItemData, Thread } from '@openkumi/shared'
 import * as agent from './agent.ts'
 import { createBot, findBot, getBot, idFrom, listBots, updateBot } from './bots.ts'
 import { moveBot } from './move.ts'
 import { browserFor, byRef, isWebPage, snapshot } from './browser.ts'
-import { serverPorts } from './config.ts'
+import { emit, serverPorts } from './config.ts'
 import { settings } from './settings.ts'
 import { engineFor } from './models.ts'
 import { serviceTools, superpowerOfTool } from './mcp.ts'
@@ -21,6 +25,7 @@ import { htmlText } from './watch.ts'
 import { followTool, followable } from './follow.ts'
 import { channelTools } from './channel-tools.ts'
 import * as ws from './workspace.ts'
+import { kitTools } from './video/index.ts'
 
 export interface ToolContext {
   thread: Thread
@@ -30,6 +35,19 @@ export interface ToolContext {
   hurry: AbortSignal
   /** The call being carried out, as it is in the conversation: what the owner answers there (a secret typed into its card) finds the tool by it. */
   callId?: string
+  /**
+   * Gives a picture back with the tool's text: frames of a video it made, say. Only a model that
+   * `seesPictures` is shown it; the text says where it is saved for any other.
+   */
+  picture?: (picture: Picture) => void
+  /** The model is shown the pictures a tool gives back: the engine it runs in passes them on. */
+  seesPictures?: boolean
+}
+
+/** A picture a tool gives back with its text, in base64. */
+export interface Picture {
+  data: string
+  mimeType: 'image/jpeg' | 'image/png'
 }
 
 export interface Tool {
@@ -1181,7 +1199,63 @@ const webTools: Tool[] = [
       return `HTTP ${res.status} ${address}\n\n${text.trim()}`
     },
   },
+  {
+    name: 'web_download',
+    description:
+      'Save a file from the web into your workspace, as it is: a picture, a video, a sound, a font, a PDF, anything a link leads to. ' +
+      'Use it to bring in what you then work on (a clip or music for a video, say); to read a page, use web_fetch. At most 2 GB.',
+    parameters: params(
+      {
+        url: str('The file’s absolute http(s) address'),
+        path: str('Where it goes in your workspace, e.g. files/videos/launch/public/music.mp3. A file already there is replaced.'),
+      },
+      ['url', 'path'],
+    ),
+    run: async (a, ctx) => {
+      const target = ws.resolve(ctx.bot.id, a.path)
+      if (target.readOnly || !target.rel) throw new Error('Name where in your workspace the file goes, such as files/downloads/photo.jpg.')
+      if (fs.existsSync(target.abs) && fs.statSync(target.abs).isDirectory()) throw new Error(`${target.rel} is a folder: name a file in it.`)
+      const signal = AbortSignal.any([ctx.signal, AbortSignal.timeout(20 * 60_000)])
+      let address = String(a.url ?? '')
+      let res: Response
+      // Redirects are followed by hand, so that none of them leads to OpenKumi itself.
+      for (let hops = 0; ; hops++) {
+        const url = new URL(address)
+        if (!/^https?:$/.test(url.protocol)) throw new Error('Only http and https addresses can be downloaded.')
+        if (isOwnServer(url)) throw new Error('That address is OpenKumi itself, which is not available to you.')
+        res = await fetch(url, { signal, redirect: 'manual', headers: { 'User-Agent': 'Mozilla/5.0 (compatible; OpenKumi/0.1)' } })
+        const next = res.status >= 300 && res.status < 400 ? res.headers.get('location') : null
+        if (!next) break
+        if (hops >= 8) throw new Error('Too many redirects.')
+        address = new URL(next, url).href
+      }
+      if (!res.ok || !res.body) throw new Error(`${new URL(address).host} answered ${res.status}.`)
+      if (Number(res.headers.get('content-length') ?? 0) > MOST_DOWNLOADED) throw new Error('That file is larger than 2 GB.')
+      fs.mkdirSync(path.dirname(target.abs), { recursive: true })
+      const partial = path.join(path.dirname(target.abs), `.download-${crypto.randomBytes(6).toString('hex')}`)
+      let bytes = 0
+      const counting = async function* (source: AsyncIterable<Uint8Array>) {
+        for await (const chunk of source) {
+          bytes += chunk.length
+          if (bytes > MOST_DOWNLOADED) throw new Error('That file is larger than 2 GB.')
+          yield chunk
+        }
+      }
+      try {
+        await pipeline(Readable.fromWeb(res.body as never), counting, fs.createWriteStream(partial))
+        fs.renameSync(partial, target.abs)
+      } finally {
+        fs.rmSync(partial, { force: true })
+      }
+      emit({ type: 'files.changed', botId: ctx.bot.id })
+      const kind = (res.headers.get('content-type') ?? '').split(';')[0].trim()
+      return `Saved ${target.rel}: ${ws.bytes(bytes)}${kind ? `, ${kind}` : ''}.`
+    },
+  },
 ]
+
+/** The largest file web_download saves. */
+const MOST_DOWNLOADED = 2 * 1024 ** 3
 
 /** How ask_secret and save_secret take a name and a site: as they will be kept, so that the card the owner sees says what is kept. */
 function named(a: Record<string, any>): { name: string; site: string; what: string } {
@@ -1400,7 +1474,9 @@ export async function toolsFor(thread: Thread): Promise<{ tools: Tool[]; problem
   const powers = followable(thread.botId)
   const following = powers.length ? [followTool(powers)] : []
   const own = [...botTools, ...fileTools, ...historyTools, ...(canSpawn ? [spawnTool, ...subagentTools] : []), ...automationTools, ...following, ...browsing, ...webTools, ...secretTools, pageTool, showFilesTool, ...reaching, ...channelTools(thread)]
-  return { tools: [...own, ...services.tools], problems: services.problems }
+  // Superpowers whose tools run a program OpenKumi downloads (video/): ffmpeg, Remotion.
+  const kits = kitTools(thread.botId)
+  return { tools: [...own, ...kits.tools, ...services.tools], problems: { ...services.problems, ...kits.problems } }
 }
 
 /**
@@ -1423,6 +1499,16 @@ export function asRecorded<T extends { name: string; arguments: string }>(tools:
 }
 
 export async function runTool(tools: Tool[], call: Extract<ItemData, { type: 'function_call' }>, ctx: ToolContext): Promise<string> {
+  return (await runToolShowing(tools, call, ctx)).output
+}
+
+/** Carries out a call, and gives its text and the pictures it gave back (see ToolContext.picture), at most four. */
+export async function runToolShowing(tools: Tool[], call: Extract<ItemData, { type: 'function_call' }>, ctx: ToolContext): Promise<{ output: string; pictures: Picture[] }> {
+  const pictures: Picture[] = []
+  return { output: await carryOut(tools, call, { ...ctx, picture: (p) => pictures.length < 4 && pictures.push(p) }), pictures }
+}
+
+async function carryOut(tools: Tool[], call: Extract<ItemData, { type: 'function_call' }>, ctx: ToolContext): Promise<string> {
   const tool = tools.find((t) => t.name === call.name)
   if (!tool) return `Error: there is no tool named "${call.name}".`
   let args: Record<string, any>

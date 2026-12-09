@@ -393,6 +393,7 @@ export const codex: Provider = {
   info: () => info,
   // It reads pictures only: a PDF is refused as "unsupported image data".
   sees: { pictures: true },
+  toolPictures: true,
   // Left to itself, Codex runs the first model of its list: that one leads here, as the default.
   models: async () => {
     const [usual, ...rest] = listed()

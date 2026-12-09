@@ -1,0 +1,90 @@
+// Renders a bot's Remotion project, boxed in (see remotion.ts and sandbox.ts): run with Node,
+// given a job as a JSON file, and saying how it goes as lines of JSON on its output. It reads the
+// project and the Remotion kit, and writes only into its run's folder, which the server then
+// empties into the bot's workspace. The project's code runs in the browser Remotion renders in.
+//
+//   job: { kit, project, entry, composition, props, mode: 'still' | 'video', frames, scale,
+//          codec, range, look, browser, out }
+import fs from 'node:fs'
+import { createRequire } from 'node:module'
+import path from 'node:path'
+
+const job = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'))
+const require = createRequire(path.join(job.kit, 'package.json'))
+const { bundle } = require('@remotion/bundler')
+const { getCompositions, openBrowser, renderMedia, renderStill, selectComposition } = require('@remotion/renderer')
+
+const say = (message) => process.stdout.write(JSON.stringify(message) + '\n')
+const EXTENSIONS = { h264: 'mp4', h265: 'mp4', vp9: 'webm', prores: 'mov', gif: 'gif' }
+
+/** The frames to show of a composition: `count` of them, spread over it, never its very first and last. */
+const spread = (count, from, to) => Array.from({ length: count }, (_, i) => Math.min(to, Math.max(from, Math.round(from + ((i + 0.5) * (to - from + 1)) / count))))
+
+let browser
+try {
+  say({ type: 'step', step: 'bundling' })
+  const serveUrl = await bundle({
+    entryPoint: job.entry,
+    rootDir: job.project,
+    publicDir: path.join(job.project, 'public'),
+    outDir: path.join(job.out, 'bundle'),
+    enableCaching: false,
+    // Packages come from the kit and nowhere else: the project's own files, and what the kit has.
+    webpackOverride: (config) => ({ ...config, resolve: { ...config.resolve, modules: [path.join(job.kit, 'node_modules')] } }),
+  })
+  browser = await openBrowser('chrome', { browserExecutable: job.browser, logLevel: 'error' })
+  const inputProps = job.props ?? {}
+  const found = await getCompositions(serveUrl, { inputProps, puppeteerInstance: browser, browserExecutable: job.browser, logLevel: 'error' })
+  if (!found.some((c) => c.id === job.composition)) {
+    throw new Error(`There is no composition "${job.composition}" in the project. It has: ${found.map((c) => c.id).join(', ') || 'none'}.`)
+  }
+  const composition = await selectComposition({ serveUrl, id: job.composition, inputProps, puppeteerInstance: browser, browserExecutable: job.browser, logLevel: 'error' })
+  const last = composition.durationInFrames - 1
+  const stills = async (frames, scale, name) => {
+    const made = []
+    for (const frame of frames) {
+      if (frame < 0 || frame > last) throw new Error(`Frame ${frame} is not in "${composition.id}", whose frames are 0 to ${last}.`)
+      const output = path.join(job.out, `${name}-${frame}.jpg`)
+      await renderStill({ composition, serveUrl, output, frame, imageFormat: 'jpeg', jpegQuality: 85, scale, inputProps, puppeteerInstance: browser, browserExecutable: job.browser, logLevel: 'error' })
+      made.push({ frame, file: output })
+    }
+    return made
+  }
+  const about = { id: composition.id, width: composition.width, height: composition.height, fps: composition.fps, durationInFrames: composition.durationInFrames }
+  if (job.mode === 'still') {
+    const frames = job.frames?.length ? job.frames : [Math.floor(last / 2)]
+    say({ type: 'done', composition: about, stills: await stills(frames, job.scale, 'still') })
+  } else {
+    const range = job.range ?? null
+    const output = path.join(job.out, `${composition.id}.${EXTENSIONS[job.codec] ?? 'mp4'}`)
+    let shown = -1
+    await renderMedia({
+      composition,
+      serveUrl,
+      codec: job.codec,
+      outputLocation: output,
+      inputProps,
+      puppeteerInstance: browser,
+      browserExecutable: job.browser,
+      scale: job.scale,
+      frameRange: range,
+      x264Preset: job.draft ? 'veryfast' : undefined,
+      logLevel: 'error',
+      onProgress: ({ progress }) => {
+        const now = Math.floor(progress * 10)
+        if (now > shown) {
+          shown = now
+          say({ type: 'progress', progress })
+        }
+      },
+    })
+    const [from, to] = range ?? [0, last]
+    const looks = job.look ? await stills(spread(job.look, from, to), Math.min(job.scale, 0.5), 'look') : []
+    say({ type: 'done', composition: about, output, stills: looks })
+  }
+} catch (e) {
+  say({ type: 'error', message: String(e?.stack ?? e?.message ?? e) })
+  process.exitCode = 1
+} finally {
+  await browser?.close({ silent: true }).catch(() => {})
+}

@@ -1,0 +1,25 @@
+{
+  "name": "openkumi-remotion-kit",
+  "private": true,
+  "description": "What a Remotion superpower renders with, installed by OpenKumi from this file and its lockfile (apps/server/src/video/kits.ts).",
+  "dependencies": {
+    "@remotion/animation-utils": "4.0.547",
+    "@remotion/bundler": "4.0.547",
+    "@remotion/captions": "4.0.547",
+    "@remotion/fonts": "4.0.547",
+    "@remotion/gif": "4.0.547",
+    "@remotion/layout-utils": "4.0.547",
+    "@remotion/lottie": "4.0.547",
+    "@remotion/media": "4.0.547",
+    "@remotion/media-utils": "4.0.547",
+    "@remotion/noise": "4.0.547",
+    "@remotion/paths": "4.0.547",
+    "@remotion/renderer": "4.0.547",
+    "@remotion/shapes": "4.0.547",
+    "@remotion/transitions": "4.0.547",
+    "lottie-web": "5.13.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.547"
+  }
+}
