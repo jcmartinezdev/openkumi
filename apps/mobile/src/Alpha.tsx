@@ -9,7 +9,8 @@ export function AlphaBadge() {
   const theme = useTheme()
   return (
     <View style={[styles.badge, { backgroundColor: `${theme.run}24` }]} accessible accessibilityLabel={t('Alpha')}>
-      <Text style={[styles.word, { color: theme.runText }]}>{t('ALPHA')}</Text>
+      {/* The capsule is one height: the word grows with the phone's text size only as far as it fits. */}
+      <Text maxFontSizeMultiplier={1.25} style={[styles.word, { color: theme.runText }]}>{t('ALPHA')}</Text>
     </View>
   )
 }

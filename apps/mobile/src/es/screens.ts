@@ -3,9 +3,6 @@ import type { Translations } from '@openkumi/shared/i18n'
 
 export const es: Translations = {
   // app/index.tsx
-  'The oldest bot first': 'El bot más antiguo primero',
-  'The one you last talked with first': 'Primero con el que hablaste por última vez',
-  'Hold a bot, then drag it into place': 'Mantén pulsado un bot y arrástralo a su sitio',
   'now': 'ahora',
   '{minutes}m': '{minutes} min',
   '{hours}h': '{hours} h',
@@ -15,12 +12,10 @@ export const es: Translations = {
   'Cancel': 'Cancelar',
   'Unpair': 'Desvincular',
   'Not saved': 'No se guardó',
-  'Order of the bots': 'Orden de los bots',
   'Settings': 'Ajustes',
   'Automations': 'Automatizaciones',
   'None yet': 'Nada todavía',
   'Next {when}': 'Próxima: {when}',
-  'Your bots': 'Tus bots',
   'Want a bot for something?': '¿Quieres un bot para algo?',
   'Ask {bot}, for example: “Make me a bot for my finances.”': 'Pídeselo a {bot}, por ejemplo: “Hazme un bot para mis finanzas.”',
   'Channel {name}{mark, select, mention {, mentions you} count {, {count} unread} other {}}': 'Canal {name}{mark, select, mention {, te menciona} count {, {count} sin leer} other {}}',
@@ -63,13 +58,11 @@ export const es: Translations = {
   'There are no bots on this server yet. Create one in the app on your computer.': 'Todavía no hay bots en este servidor. Crea uno en la app de tu computadora.',
 
   // src/Today.tsx
-  'Nothing is waiting for you': 'No hay nada esperándote',
   'Waiting for you': 'Te esperan',
-  'Up next': 'A continuación',
-  'All automations': 'Todas las automatizaciones',
-  '{when}: {automation}, {bot}': '{when}: {automation}, {bot}',
+  'the automation that runs next::Next': 'Próxima',
+  'Automations. {when}: {automation}, {bot}': 'Automatizaciones. {when}: {automation}, {bot}',
+  'Automations. {when}: {automation}, {bot}, and {count} more': 'Automatizaciones. {when}: {automation}, {bot}, y {count} más',
   'Nothing scheduled': 'Nada programado',
-  'Ask a bot to do something every day': 'Pídele a un bot que haga algo cada día',
   'Opens the conversation, where it is shown whole': 'Abre la conversación, donde se muestra completo',
   'Look first': 'Ver primero',
 

@@ -1,8 +1,8 @@
 // The phone's first screen in what it says: a greeting, the bots that wait for their owner, the
-// automations coming up, and a line beside each bot. What a bot waits with comes out of the list
+// automation that runs next, and beside each bot the last thing it said. What a bot waits with comes out of the list
 // and stands on top, so the screen opens on what there is to do rather than on who there is.
 import type { Approval, Automation, Bot, Thread } from '@openkumi/shared'
-import { locale, t, tx } from '@openkumi/shared/i18n'
+import { t, tx } from '@openkumi/shared/i18n'
 import { openApprovals } from './approvals'
 import { type Attention, type Standing, attentionOf } from './attention'
 import { momentFromToday } from './automations'
@@ -27,9 +27,6 @@ export function greeting(name: string, now = new Date()): string {
   if (hour >= 12 && hour < 18) return name ? t('Good afternoon, {name}', { name }) : t('Good afternoon')
   return name ? t('Good evening, {name}', { name }) : t('Good evening')
 }
-
-/** The day over the greeting: "Wednesday 9 December". */
-export const dayLine = (now = new Date()) => upper(now.toLocaleDateString(locale('en-GB'), { weekday: 'long', day: 'numeric', month: 'long' }))
 
 /** A bot that waits for its owner, or has something for them to read now. */
 export interface Waiting {
@@ -74,14 +71,17 @@ export interface Coming {
   when: string
 }
 
-/** The automations at work and the ones that run next, soonest first: the few the screen has room for. */
-export function upNext(automations: Automation[], now = Date.now(), most = 6): Coming[] {
+/**
+ * The automations at work and the ones that run next, soonest first. The screen names the first
+ * and counts the rest.
+ */
+export function upNext(automations: Automation[], now = Date.now()): Coming[] {
   const running = automations.filter((a) => a.lastStatus === 'running')
   const next = automations.filter((a) => a.enabled && a.nextRunAt && a.lastStatus !== 'running').sort((a, b) => a.nextRunAt! - b.nextRunAt!)
   return [
     ...running.map((automation) => ({ automation, running: true, when: tx('an automation is running', 'Now') })),
     ...next.map((automation) => ({ automation, running: false, when: upper(momentFromToday(automation.nextRunAt!, now)) })),
-  ].slice(0, most)
+  ]
 }
 
 /** What a bot's row says under its name, and how it is said. */
@@ -92,8 +92,8 @@ export interface RowLine {
 }
 
 /**
- * The line beside a bot: why it needs its owner or what there is to read, in its own few words;
- * that it is at work, or failed; otherwise the first line of the last thing it said. Empty when it
+ * What a bot's row says under its name: why it needs its owner or what there is to read, in its
+ * own few words; that it is at work, or failed; otherwise the first line of the last thing it said. Empty when it
  * has said nothing, and with a server from before conversations said how they left off.
  */
 export function rowLine(attention: Attention, thread: Thread | undefined): RowLine {

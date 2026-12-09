@@ -3,9 +3,6 @@ import type { Translations } from '@openkumi/shared/i18n'
 
 export const pt: Translations = {
   // app/index.tsx
-  'The oldest bot first': 'Bot mais antigo primeiro',
-  'The one you last talked with first': 'Conversa mais recente primeiro',
-  'Hold a bot, then drag it into place': 'Toque e segure um bot, depois arraste-o para o lugar',
   'now': 'agora',
   '{minutes}m': '{minutes} min',
   '{hours}h': '{hours} h',
@@ -15,12 +12,10 @@ export const pt: Translations = {
   'Cancel': 'Cancelar',
   'Unpair': 'Desparear',
   'Not saved': 'Não foi salvo',
-  'Order of the bots': 'Ordem dos bots',
   'Settings': 'Ajustes',
   'Automations': 'Automações',
   'None yet': 'Nada ainda',
   'Next {when}': 'Próxima: {when}',
-  'Your bots': 'Seus bots',
   'Want a bot for something?': 'Quer um bot para alguma coisa?',
   'Ask {bot}, for example: “Make me a bot for my finances.”': 'Peça a {bot}, por exemplo: “Crie um bot para as minhas finanças.”',
   'Channel {name}{mark, select, mention {, mentions you} count {, {count} unread} other {}}': 'Canal {name}{mark, select, mention {, menciona você} count {, {count} não lidas} other {}}',
@@ -63,13 +58,11 @@ export const pt: Translations = {
   'There are no bots on this server yet. Create one in the app on your computer.': 'Ainda não há bots neste servidor. Crie um no app do seu computador.',
 
   // src/Today.tsx
-  'Nothing is waiting for you': 'Nada esperando por você',
   'Waiting for you': 'Esperando por você',
-  'Up next': 'A seguir',
-  'All automations': 'Todas as automações',
-  '{when}: {automation}, {bot}': '{when}: {automation}, {bot}',
+  'the automation that runs next::Next': 'Próxima',
+  'Automations. {when}: {automation}, {bot}': 'Automações. {when}: {automation}, {bot}',
+  'Automations. {when}: {automation}, {bot}, and {count} more': 'Automações. {when}: {automation}, {bot}, e mais {count}',
   'Nothing scheduled': 'Nada agendado',
-  'Ask a bot to do something every day': 'Peça a um bot para fazer algo todo dia',
   'Opens the conversation, where it is shown whole': 'Abre a conversa, onde aparece por inteiro',
   'Look first': 'Ver antes',
 

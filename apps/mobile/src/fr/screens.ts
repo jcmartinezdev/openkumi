@@ -3,9 +3,6 @@ import type { Translations } from '@openkumi/shared/i18n'
 
 export const fr: Translations = {
   // app/index.tsx
-  'The oldest bot first': 'Le bot le plus ancien d’abord',
-  'The one you last talked with first': 'D’abord celui à qui vous avez parlé en dernier',
-  'Hold a bot, then drag it into place': 'Maintenez un bot appuyé, puis faites-le glisser à sa place',
   'now': 'à l’instant',
   '{minutes}m': '{minutes} min',
   '{hours}h': '{hours} h',
@@ -15,12 +12,10 @@ export const fr: Translations = {
   'Cancel': 'Annuler',
   'Unpair': 'Dissocier',
   'Not saved': 'Non enregistré',
-  'Order of the bots': 'Ordre des bots',
   'Settings': 'Réglages',
   'Automations': 'Automatisations',
   'None yet': 'Pas encore',
   'Next {when}': 'Prochaine : {when}',
-  'Your bots': 'Vos bots',
   'Want a bot for something?': 'Besoin d’un bot pour quelque chose ?',
   'Ask {bot}, for example: “Make me a bot for my finances.”': 'Demandez à {bot}, par exemple : « Créez-moi un bot pour mes finances. »',
   'Channel {name}{mark, select, mention {, mentions you} count {, {count} unread} other {}}': 'Canal {name}{mark, select, mention {, vous mentionne} count {, {count, plural, one {# non lu} other {# non lus}}} other {}}',
@@ -63,13 +58,11 @@ export const fr: Translations = {
   'There are no bots on this server yet. Create one in the app on your computer.': 'Il n’y a pas encore de bot sur ce serveur. Créez-en un dans l’app de votre ordinateur.',
 
   // src/Today.tsx
-  'Nothing is waiting for you': 'Rien ne vous attend',
   'Waiting for you': 'Vous attendent',
-  'Up next': 'À venir',
-  'All automations': 'Toutes les automatisations',
-  '{when}: {automation}, {bot}': '{when} : {automation}, {bot}',
+  'the automation that runs next::Next': 'Prochaine',
+  'Automations. {when}: {automation}, {bot}': 'Automatisations. {when} : {automation}, {bot}',
+  'Automations. {when}: {automation}, {bot}, and {count} more': 'Automatisations. {when} : {automation}, {bot}, et {count} de plus',
   'Nothing scheduled': 'Rien de planifié',
-  'Ask a bot to do something every day': 'Demandez à un bot de faire quelque chose chaque jour',
   'Opens the conversation, where it is shown whole': 'Ouvre la conversation, où la demande s’affiche en entier',
   'Look first': 'Voir d’abord',
 

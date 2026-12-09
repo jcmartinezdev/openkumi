@@ -4,6 +4,7 @@
 import { Alert, StyleSheet, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import type { Bot } from '@openkumi/shared'
+import { BOT_SORTS, useBotOrder } from '@openkumi/client/bots'
 import { saveSettings, useStore } from '@openkumi/client/store'
 import { setDisplayName, useHasChannels, useMe, usePeople } from '@openkumi/client/channels'
 import { t, tx } from '@openkumi/client/i18n'
@@ -36,6 +37,8 @@ export default function Settings() {
   const me = useMe()
   const hasChannels = useHasChannels()
   const display = people.find((p) => p.name === me)?.display ?? ''
+  // How the first screen lists the bots: a choice once there is more than one, on a server that keeps it.
+  const order = useBotOrder()
 
   return (
     <SettingsPage title={t('Settings')}>
@@ -70,6 +73,7 @@ export default function Settings() {
           footer={bots.length ? t('A bot can write into another bot’s conversation, to pass it work or ask it for something. You see the message in both.') : t('There are no bots on this server yet. Create one in the app on your computer, or ask a bot to make one.')}
         >
           {bots.map((bot, i) => <BotRow key={bot.id} bot={bot} main={i === 0 && bots.length > 1} />)}
+          {order.choosable && bots.length > 1 && <Row label={t('Order of the bots')} lineInset={16} value={BOT_SORTS.find(([sort]) => sort === order.sort)?.[1]} opens onPress={() => router.push('/settings/order')} />}
           {bots.length > 0 && <SwitchRow label={t('Bots can message each other')} lineInset={16} value={botMessages} onChange={(on) => void saveSettings({ botMessages: on }).catch((e) => Alert.alert(t('Not saved'), (e as Error).message))} />}
         </Section>
       )}
