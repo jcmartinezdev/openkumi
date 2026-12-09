@@ -17,7 +17,9 @@ let taken = false
 /** Records that something happened in the app. */
 export function note(happened: AppEvent) {
   // With no server yet (the welcome), it waits: the one that is reached may take it.
-  if ((reached && !taken) || waiting.length >= 100) return
+  if (reached && !taken) return
+  // Full, the oldest gives way: what just happened may be about to be handed over (a change of language, before the app starts again).
+  if (waiting.length >= 100) waiting.shift()
   const { event, ...carries } = happened
   waiting.push({ event, at: new Date().toISOString(), carries })
   soon()

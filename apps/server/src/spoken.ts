@@ -69,18 +69,18 @@ const PHRASES = [
   // The longest first: "bye for now" before "bye".
   .sort((a, b) => b.words.length - a.words.length)
 
-/** Portuguese says "no" right before the verb: "não desligue o telefone" asks the call to go on. */
+/** Portuguese says "no" before the verb: "não desligue", "não pode desligar" ask the call to go on. */
 const NOT = ['não', 'nao']
 
 /** What a part of what was said is, when it is nothing but goodbyes and courtesies: 'bye' with a goodbye in it, 'done' with only a wrap-up, '' with neither; null when there is more to it. */
 function politely(part: string): Kind | null {
   let left = part
   let kind: Kind = ''
-  let before = ''
+  let negated = false
   while (left) {
     const phrase = PHRASES.find(({ words }) => left === words || left.startsWith(`${words} `))
-    if (!phrase || (phrase.hangUp && NOT.includes(before))) return null
-    before = phrase.words
+    if (!phrase || (phrase.hangUp && negated)) return null
+    negated ||= NOT.includes(phrase.words)
     if (phrase.kind === 'bye' || !kind) kind = phrase.kind
     left = left.slice(phrase.words.length).trim()
   }
@@ -91,11 +91,11 @@ function politely(part: string): Kind | null {
 function asksToHangUp(part: string): boolean {
   let left = part
   let asked = false
-  let before = ''
+  let negated = false
   while (left) {
     const phrase = PHRASES.find(({ words, kind, hangUp }) => (hangUp || kind === '') && (left === words || left.startsWith(`${words} `)))
-    if (!phrase || (phrase.hangUp && NOT.includes(before))) return false
-    before = phrase.words
+    if (!phrase || (phrase.hangUp && negated)) return false
+    negated ||= NOT.includes(phrase.words)
     asked ||= phrase.hangUp
     left = left.slice(phrase.words.length).trim()
   }
