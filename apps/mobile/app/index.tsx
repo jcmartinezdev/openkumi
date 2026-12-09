@@ -20,7 +20,7 @@ import { mainThread, useStore } from '@openkumi/client/store'
 import { type Attention, MARK_WORDS, attentionOf } from '@openkumi/client/attention'
 import { BOT_SORTS, useBotOrder } from '@openkumi/client/bots'
 import { useSync } from '@openkumi/client/sync'
-import { STARTING_FOR, startingNote } from '@openkumi/client/serverUpdate'
+import { startingNote } from '@openkumi/client/serverUpdate'
 import { type Waiting, dayLine, greeting, greetingName, rowLine, upNext, waitingBots } from '@openkumi/client/today'
 import { AppTitle } from '../src/Alpha'
 import { Glyph } from '../src/icons'
@@ -213,7 +213,7 @@ export default function Home() {
         : newer
           ? t('{name} runs a newer OpenKumi than this app can work with. Update the app on this phone.', { name })
           : // Asked to update from here, it is starting its new version: for a few minutes, not answering is that.
-            serverStarting && Date.now() - serverStarting.at < STARTING_FOR
+            serverStarting
             ? startingNote(name, serverStarting.version)
             : failures >= 2
             ? t('{name} cannot be reached. Check that this phone is on the same network, or, away from home, that it has an https address for it under Settings. Still trying…', { name })

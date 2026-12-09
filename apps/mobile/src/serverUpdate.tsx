@@ -32,8 +32,8 @@ export function useAskToUpdate(name: string) {
     try {
       const said = await api<ServerUpdate>('POST', '/api/update', now ? { now } : {})
       if (said.state === 'failed') setError(said.error)
-      // It goes away in a moment, its bots stopped: what it says of them until then is no longer so.
-      if (now && said.state === 'ready') serverIsStarting(said.staged ?? said.latest)
+      // Nothing to wait for, or its bots stopped: it goes away in a moment, to come back as the new version.
+      if (said.state === 'ready' && (now || !said.working)) serverIsStarting(said.staged ?? said.latest)
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -71,8 +71,8 @@ export function useUpdateRows(name: string): { rows: ReactNode[]; footer?: strin
   if (!version) return null
   if (update === UPDATE_UNHEARD) return { rows: [<Row key="version" label="OpenKumi" value={version} />] }
 
-  // Told to start its new version, and gone: it is starting it. Until it is back, what it said
-  // last of its bots is no longer so, and nothing is asked of it.
+  // Away, what it said last may no longer be so, and nothing is asked of it; told to start its new
+  // version, it is starting it.
   const starting = !connected && update.state === 'ready' && !!serverStarting
   const rows: ReactNode[] = [
     <Row
@@ -82,11 +82,11 @@ export function useUpdateRows(name: string): { rows: ReactNode[]; footer?: strin
       detail={
         error ? (
           <Text accessibilityRole="alert" style={[styles.detail, { color: theme.err }]}>{error}</Text>
+        ) : connected ? (
+          updateStatus(update, version)
         ) : starting ? (
           startingNote(name, update.staged ?? update.latest)
-        ) : (
-          updateStatus(update, version)
-        )
+        ) : undefined
       }
     />,
   ]

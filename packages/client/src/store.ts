@@ -6,6 +6,7 @@ import type { AppInfo, AppState, CallLine, Channel, ChannelMessage, ClientEvent,
 import type { Link } from '@openkumi/shared/desktop'
 import { language, t } from '@openkumi/shared/i18n'
 import { probe, reach } from './addresses'
+import { STARTING_FOR } from './serverUpdate'
 import { catalogInLanguage } from './superpowers'
 import type { Command, Report } from './connection'
 import { type PdfReading, pdfTextUrl } from './workspace'
@@ -61,10 +62,11 @@ export interface State extends AppState {
   olderAt: string | null
   /**
    * The new version the server was told from here to start (or, too old for this app, was seen
-   * starting), and when: while it restarts, what it said last of its bots is no longer so, and an
-   * app says it is starting rather than that it cannot be reached. Forgotten once connected.
+   * starting): while it restarts, what it said last of its bots is no longer so, and an app says
+   * it is starting rather than that it cannot be reached. Forgotten once connected, or after
+   * STARTING_FOR, when not answering is no longer that.
    */
-  serverStarting: { version: string | null; at: number } | null
+  serverStarting: { version: string | null } | null
   /** The address the connection uses, once one has shown it is the environment's server. */
   address: string | null
   /** The channels this environment's person is in or is asked to join, the newest activity first. Empty from a server from before channels. */
@@ -245,7 +247,9 @@ export async function olderServer(method: 'GET' | 'POST', now = false): Promise<
 
 /** The server is starting its new `version` (see `serverStarting`). */
 export function serverIsStarting(version: string | null) {
-  set({ serverStarting: { version, at: Date.now() } })
+  const mark = { version }
+  set({ serverStarting: mark })
+  setTimeout(() => state.serverStarting === mark && set({ serverStarting: null }), STARTING_FOR)
 }
 
 /** How the server stands with its updates before it has said: an app shows nothing of it until it has (a copy kept on the device has only its version). */
