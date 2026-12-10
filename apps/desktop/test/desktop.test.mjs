@@ -2532,6 +2532,11 @@ test('what is said to a busy bot waits in view, to be taken back, sent now or le
   await send(asking)
   const answered = win.locator('.msg.ask.is-answered', { hasText: 'is planned' })
   await answered.waitFor({ timeout: 30_000 })
+  // Answered, it folds to its header and the answer's first line in plain words, with no footer; a click opens it whole.
+  assert.equal(await answered.locator('.bm-preview').innerText(), 'Lisbon is planned')
+  assert.equal(await answered.locator('.bm-q, .bm-body, .bm-foot').count(), 0)
+  await shot('between-folded')
+  await answered.locator('.bm-fold').click()
   assert.equal(await answered.locator('.bm-body strong').innerText(), 'Lisbon', 'its answer is drawn as a reply is')
   assert.equal(await answered.locator('.bm-what b').innerText(), 'Other')
   assert.equal(await answered.locator('.bm-chip').innerText(), 'Answered')
@@ -2553,6 +2558,13 @@ test('what is said to a busy bot waits in view, to be taken back, sent now or le
   await answer.locator('.bm-chip', { hasText: 'Read' }).waitFor({ timeout: 20_000 })
   assert.equal(await answer.locator('.bm-body strong').innerText(), 'Lisbon')
   await shot('between-own-words')
+  // Opened again from that end, the folded card comes open, the question in view.
+  await win.locator('.msg.between.from', { hasText: 'is planned' }).locator('.bm-open').click()
+  // The question is what that end points at: it is in view and marked.
+  await answered.locator('.bm-q.found').waitFor({ timeout: 20_000 })
+  // Show less folds it again.
+  await answered.locator('.bm-more', { hasText: 'Show less' }).click()
+  await answered.locator('.bm-preview').waitFor()
   await win.locator('.sidebar .row.bot', { hasText: 'Busy' }).click()
   await win.locator('.msg.ask.is-answered', { hasText: 'is planned' }).waitFor({ timeout: 20_000 })
 

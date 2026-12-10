@@ -638,7 +638,7 @@ function CardChip({ state, theme }: { state: CardState; theme: Theme }) {
  * head and name, what the card is, how it stands and when; what it holds; a footer. The header and
  * the arrow open the other end, in that bot's conversation.
  */
-function BotCard({ other, what, state, at, open, foot, theme, scale, children }: { other: BotRef; what: string; state: CardState; at: number; open: () => void; foot?: React.ReactNode; theme: Theme; scale: number; children: React.ReactNode }) {
+function BotCard({ other, what, state, at, open, foot, folded = false, theme, scale, children }: { other: BotRef; what: string; state: CardState; at: number; open: () => void; foot?: React.ReactNode; /** Only its header and a line: no footer. */ folded?: boolean; theme: Theme; scale: number; children: React.ReactNode }) {
   const bot = useStore((s) => s.bots).find((b) => b.id === other.id)
   return (
     <View style={[styles.card, { borderColor: theme.border, backgroundColor: theme.card }]}>
@@ -659,13 +659,15 @@ function BotCard({ other, what, state, at, open, foot, theme, scale, children }:
         {at > 0 && <Text style={{ color: theme.faint, fontSize: 12, fontVariant: ['tabular-nums'] }}>{cardTime(at)}</Text>}
       </Pressable>
       {children}
-      <View style={[styles.cardFoot, { borderTopColor: theme.border }]}>
-        {foot}
-        <View style={{ flex: 1 }} />
-        <Pressable accessibilityRole="button" accessibilityLabel={t('In {name}’s conversation', { name: other.name })} hitSlop={10} onPress={open}>
-          <Glyph name="chevron" size={15} color={theme.faint} />
-        </Pressable>
-      </View>
+      {!folded && (
+        <View style={[styles.cardFoot, { borderTopColor: theme.border }]}>
+          {foot}
+          <View style={{ flex: 1 }} />
+          <Pressable accessibilityRole="button" accessibilityLabel={t('In {name}’s conversation', { name: other.name })} hitSlop={10} onPress={open}>
+            <Glyph name="chevron" size={15} color={theme.faint} />
+          </Pressable>
+        </View>
+      )}
     </View>
   )
 }
@@ -673,9 +675,13 @@ function BotCard({ other, what, state, at, open, foot, theme, scale, children }:
 /**
  * How tall each card's words came out in this conversation and whether they were opened, by its
  * line: the list draws a card afresh each time it comes back into view, and it comes back as it
- * was, not whole first and cut a moment later, which would change its height under the list.
+ * was, not whole first and cut a moment later, which would change its height under the list. A
+ * question's card keeps here whether it was unfolded; it has no height to keep.
  */
-const WordsSeen = createContext(new Map<string, { height: number; whole: boolean }>())
+const WordsSeen = createContext(new Map<string, { height?: number; whole: boolean }>())
+
+/** The message this conversation was opened for (the other end of a message between bots), by its id. */
+const Sought = createContext<string | undefined>(undefined)
 
 /** Words a bot wrote, cut to a few lines when they run long, with a way to read them all. They are selected where they are, as a reply's are. */
 function CardWords({ line, text, theirs, theme, scale }: { /** The row's key. */ line: string; text: string; /** Another bot's: a link to a file in it is to that bot's workspace, so it opens nothing here. */ theirs: boolean; theme: Theme; scale: number }) {
@@ -766,6 +772,17 @@ function AskCard({ row, theme, scale }: { row: Row & { kind: 'ask' }; theme: The
   // Its conversation being at work does not say it is at work on this: the server is asked.
   const state = askState(ask, threads, queue, useAnswering(ask.key, mayBeAnswering(ask, threads), question?.threadId))
   const [whole, setWhole] = useState(false)
+  // Answered, the card folds to its header and the answer's first line: the bot that asked says what came of it right
+  // after, so the whole of it is only a tap away. It stays as it is left, and one this conversation was opened for opens.
+  const seen = useContext(WordsSeen)
+  const sought = useContext(Sought)
+  const [opened, setOpened] = useState(() => seen.get(row.key)?.whole ?? false)
+  const unfold = (next: boolean) => (seen.set(row.key, { whole: next }), setOpened(next))
+  // Sought, it opens once (also when the answer it is sought by comes after the card was drawn); after that it stays as it is left.
+  if (!seen.has(row.key) && !!sought && [ask.at, question?.id].some((id) => String(id) === sought)) unfold(true)
+  const preview = answer ? reportPreview(answer.text) : ''
+  const folds = !!preview
+  const folded = folds && !opened
   // The question as that bot got it; for an answer without its question here, that bot's record of the answer.
   const other = (): Row & { kind: 'between' } => ({ key: row.key, kind: 'between', at: 0, text: '', replyWanted: false, ...(ask.key ? { to: ask.bot, messageKey: ask.key } : { from: ask.bot, messageKey: answer?.key }) })
   const what = question ? cardWhat({ sent: true, me: asker, question: true }) : cardWhat({ sent: false, me: asker, reply: true })
@@ -776,8 +793,14 @@ function AskCard({ row, theme, scale }: { row: Row & { kind: 'ask' }; theme: The
     </>
   )
   return (
-    <BotCard other={ask.bot} what={what} state={ASK_CARD[state]} at={answer?.at ?? question?.at ?? 0} open={() => open(other())} foot={foot} theme={theme} scale={scale}>
-      {question && (
+    <BotCard other={ask.bot} what={what} state={ASK_CARD[state]} at={answer?.at ?? question?.at ?? 0} open={() => open(other())} foot={foot} folded={folded} theme={theme} scale={scale}>
+      {folded && (
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: false }} accessibilityLabel={preview} onPress={() => unfold(true)} style={styles.cardFold}>
+          <Text style={{ flex: 1, color: theme.muted, fontSize: 14 * scale, lineHeight: 20 * scale }} numberOfLines={1}>{preview}</Text>
+          <Glyph name="down" size={13} color={theme.faint} weight={2.2} />
+        </Pressable>
+      )}
+      {question && !folded && (
         <View style={[styles.cardQuestion, { borderBottomColor: theme.border }]}>
           <Text style={{ color: theme.faint, fontSize: 12.5 }}>{t('{name} asked', { name: asker })}</Text>
           {/* A long question is cut to a few lines; a tap shows all of it, and cuts it again. */}
@@ -787,12 +810,17 @@ function AskCard({ row, theme, scale }: { row: Row & { kind: 'ask' }; theme: The
           {!!question.files?.length && <SentFiles threadId={question.threadId} files={question.files} show={show} side="start" />}
         </View>
       )}
-      {(ask.key && hasWork(state)) || answer ? (
+      {!folded && ((ask.key && hasWork(state)) || answer) ? (
         <View style={styles.cardBody}>
           {ask.key && hasWork(state) && <AskWork askKey={ask.key} name={ask.bot.name} live={state === 'working'} upTo={answer?.id ?? 0} theme={theme} />}
           {/* A link to a file in the other bot's answer is to its workspace, not this bot's: it does not open one here. */}
           {answer && <View style={styles.mdEnd}><FileLinks.Provider value={null}><Markdown text={answer.text} /></FileLinks.Provider></View>}
           {!!answer?.files?.length && <SentFiles threadId={row.threadId} files={answer.files} show={show} side="start" />}
+          {folds && (
+            <Pressable accessibilityRole="button" accessibilityState={{ expanded: true }} hitSlop={8} onPress={() => unfold(false)}>
+              <Text style={{ color: theme.muted, fontSize: 13.5, fontWeight: '500' }}>{t('Show less ⌃')}</Text>
+            </Pressable>
+          )}
         </View>
       ) : null}
     </BotCard>
@@ -1053,7 +1081,7 @@ function Conversation() {
   const reactable = useStore((s) => canReact(thread, s.about))
   const reacting = useMemo(() => ({ threadId: thread?.id ?? '', can: reactable }), [thread?.id, reactable])
   // Another conversation starts with none of its cards seen.
-  const wordsSeen = useMemo(() => new Map<string, { height: number; whole: boolean }>(), [thread?.id])
+  const wordsSeen = useMemo(() => new Map<string, { height?: number; whole: boolean }>(), [thread?.id])
 
   // Opened for one message (the other end of a message between bots, or what a bot keeps an eye on comes from): it is
   // brought into view once it is there. One further back than what is held is fetched first, everything back to it.
@@ -1280,6 +1308,7 @@ function Conversation() {
         <GoTo.Provider value={goTo}>
         <Reacting.Provider value={reacting}>
         <WordsSeen.Provider value={wordsSeen}>
+        <Sought.Provider value={item}>
         <LegendList
           ref={list}
           data={shown}
@@ -1322,6 +1351,7 @@ function Conversation() {
           // With the keyboard up for an answer of one's own, a tap on the card counts the first time.
           keyboardShouldPersistTaps="handled"
         />
+        </Sought.Provider>
         </WordsSeen.Provider>
         </Reacting.Provider>
         </GoTo.Provider>
@@ -1502,6 +1532,7 @@ const styles = StyleSheet.create({
   cardHead: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingLeft: 12, paddingRight: 10, paddingVertical: 9, borderBottomWidth: StyleSheet.hairlineWidth },
   cardQuestion: { paddingHorizontal: 14, paddingVertical: 10, gap: 2, borderBottomWidth: StyleSheet.hairlineWidth },
   cardBody: { paddingHorizontal: 14, paddingTop: 10, paddingBottom: 12, gap: 10 },
+  cardFold: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 9 },
   cardFoot: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 38, paddingLeft: 14, paddingRight: 12, borderTopWidth: StyleSheet.hairlineWidth },
   /** The last paragraph's own space under it: the card's edge gives enough. */
   mdEnd: { marginBottom: -10 },

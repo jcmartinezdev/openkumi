@@ -519,6 +519,9 @@ const SCENES = [
   [['between-bots'], async () => {
     await open(bots.kumi)
     await scroll('end')
+    // Answered, the card is folded: opened, it shows the question, the steps and the answer.
+    const fold = win.locator('.msg.ask .bm-fold')
+    if (await fold.count()) await click(fold)
     await shoot('between-bots', { settle: () => scroll('end'), el: '.msg.ask', also: [win.locator('.msg.assistant').last()], pad: 14 })
   }],
   [['history'], async () => {
