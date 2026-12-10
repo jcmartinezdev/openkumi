@@ -5,13 +5,13 @@
 // its browser and the page server talk. The project's code runs in that browser.
 import fs from 'node:fs'
 import path from 'node:path'
-import { emit } from '../config.ts'
+import { emit, serverPorts } from '../config.ts'
 import { superpowerDir } from '../superpowers.ts'
 import type { Tool, ToolContext } from '../tools.ts'
 import * as ws from '../workspace.ts'
-import { clock, moveOut, workspaceOutput } from './editing.ts'
+import { clock, workspaceOutput } from './editing.ts'
 import { browserIn, ensureKit } from './kits.ts'
-import { lastLines, madeIn, runBoxed, runFolder } from './run.ts'
+import { lastLines, madeIn, publish, readMade, runBoxed, runFolder } from './run.ts'
 
 const MINUTE = 60_000
 const RENDER = path.join(import.meta.dirname, 'remotion-render.mjs')
@@ -40,11 +40,17 @@ function nodeProgram(): { exe: string; read: string } {
 }
 
 interface Said {
-  type: 'step' | 'progress' | 'done' | 'error'
+  type: 'done' | 'error'
   message?: string
   composition?: { id: string; width: number; height: number; fps: number; durationInFrames: number }
   output?: string
   stills?: { frame: number; file: string }[]
+}
+
+/** The ports of this computer where OpenKumi listens: everyone's servers and their webhooks. A render reaches none of them. */
+function openKumiPorts(): number[] {
+  const hooks = Number(process.env.OPENKUMI_HOOKS_PORT)
+  return [...new Set([...serverPorts().flatMap((port) => [port, port + 1]), ...(Number.isInteger(hooks) && hooks > 0 ? [hooks] : [])])]
 }
 
 /** Runs the render script on a job, boxed in, and gives what it said when it was done. */
@@ -56,7 +62,8 @@ async function render(job: Record<string, unknown>, project: string, ctx: ToolCo
   fs.writeFileSync(file, JSON.stringify({ ...job, kit, project, browser, out }))
   let said: Said | undefined
   const ran = await runBoxed(node.exe, [RENDER, file], {
-    box: { read: [project, kit, RENDER, node.read], write: [out], run: [node.exe, kit], network: 'loopback' },
+    box: { read: [project, kit, RENDER, node.read], write: [out], run: [node.exe, kit], network: 'loopback', closedPorts: openKumiPorts() },
+    render: true,
     cwd: out,
     env: { HOME: out, TMPDIR: out, LANG: 'en_US.UTF-8', ELECTRON_RUN_AS_NODE: '1' },
     signal: ctx.signal,
@@ -99,7 +106,7 @@ const frameList = (value: unknown): number[] | undefined => {
   if (value == null) return undefined
   const list = (Array.isArray(value) ? value : [value]).map(Number)
   if (!list.length || list.length > 4 || list.some((n) => !Number.isInteger(n) || n < 0)) throw new Error('Give one to four frame numbers, counting from 0.')
-  return list
+  return [...new Set(list)]
 }
 
 const propsOf = (value: unknown): Record<string, unknown> => {
@@ -113,9 +120,9 @@ const propsOf = (value: unknown): Record<string, unknown> => {
 const seenNote = (ctx: ToolContext) =>
   ctx.seesPictures ? 'They are in the pictures that come with this answer.' : 'You cannot be shown pictures here; show_files shows them to the user.'
 
-/** Shows the model what was rendered, smaller, as pictures with the answer. */
-function showStills(stills: { file: string }[], ctx: ToolContext) {
-  for (const still of stills) ctx.picture?.({ data: fs.readFileSync(still.file).toString('base64'), mimeType: 'image/jpeg' })
+/** Shows the model what was rendered, as pictures with the answer. */
+function showStills(out: string, stills: { file: string }[], ctx: ToolContext) {
+  for (const still of stills) ctx.picture?.({ data: readMade(out, still.file).toString('base64'), mimeType: 'image/jpeg' })
 }
 
 const remotionNew: Tool = {
@@ -159,9 +166,9 @@ const remotionStill: Tool = {
       const said = await render({ mode: 'still', entry: project.entry, composition: String(a.composition ?? ''), frames: frameList(a.frames), props: propsOf(a.props), scale: 1 }, project.abs, ctx, out, 5 * MINUTE)
       const c = said.composition!
       const stills = said.stills ?? []
-      showStills(stills, ctx)
-      moveOut(ctx.bot.id, stills.map((s) => ({ from: s.file, to: path.join(project.abs, 'out', `${c.id}-${s.frame}.jpg`) })))
+      showStills(out, stills, ctx)
       const saved = stills.map((s) => `${project.rel}/out/${c.id}-${s.frame}.jpg`)
+      publish(ctx.bot.id, out, stills.map((s, i) => ({ from: s.file, to: saved[i] })))
       return `${c.id}: ${c.width}×${c.height}, ${c.fps} fps, ${c.durationInFrames} frames (${clock(c.durationInFrames / c.fps)}). Frame${stills.length > 1 ? 's' : ''} ${stills.map((s) => s.frame).join(', ')}, saved as ${saved.join(', ')}. ${seenNote(ctx)}`
     } finally {
       fs.rmSync(out, { recursive: true, force: true })
@@ -205,9 +212,9 @@ const remotionRender: Tool = {
       const said = await render({ mode: 'video', entry: project.entry, composition, props: propsOf(a.props), codec, draft: !!a.draft, scale: a.draft ? 0.5 : 1, range, look: 4 }, project.abs, ctx, out, 25 * MINUTE)
       const c = said.composition!
       const stills = said.stills ?? []
-      showStills(stills, ctx)
+      showStills(out, stills, ctx)
       if (!said.output) throw new Error('The render finished without a video.')
-      moveOut(ctx.bot.id, [{ from: said.output, to: output.abs }])
+      publish(ctx.bot.id, out, [{ from: said.output, to: output.rel }])
       const frames = range ? range[1] - range[0] + 1 : c.durationInFrames
       const size = a.draft ? `${Math.round(c.width / 2)}×${Math.round(c.height / 2)}` : `${c.width}×${c.height}`
       return (

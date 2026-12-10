@@ -17,7 +17,9 @@ import path from 'node:path'
 import zlib from 'node:zlib'
 import { after, before, test } from 'node:test'
 
+// This process loads parts of the server, which open its data; the server under test has a folder of its own.
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-video-'))
+const serverHome = fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-video-server-'))
 process.env.OPENKUMI_HOME = home
 const FFMPEG = process.env.OPENKUMI_VIDEO_E2E === '1'
 const REMOTION = process.env.OPENKUMI_REMOTION_E2E === '1'
@@ -27,9 +29,11 @@ const tools = FFMPEG || REMOTION ? (process.env.OPENKUMI_TEST_TOOLS ?? path.join
 process.env.OPENKUMI_TOOLS = tools
 const { boxed, problem } = await import('../src/video/sandbox.ts')
 const { fitsHere, kitDir, unzipOne } = await import('../src/video/kits.ts')
-const { madeIn } = await import('../src/video/run.ts')
+const { madeIn, publish } = await import('../src/video/run.ts')
 if (!FFMPEG && !REMOTION) for (const kit of ['ffmpeg', 'remotion']) fs.mkdirSync(kitDir(kit), { recursive: true })
 const boxProblem = problem()
+// Where the real programs are tried (OPENKUMI_REQUIRE_BOX), a computer that cannot box them in fails rather than skips.
+if (process.env.OPENKUMI_REQUIRE_BOX === '1') assert.equal(boxProblem, null, 'this computer was to box programs in')
 
 const PORT = 6400 + Math.floor(Math.random() * 90)
 const BASE = `http://127.0.0.1:${PORT}`
@@ -63,24 +67,24 @@ async function tool(bot, name, args) {
   const items = await settle(id)
   return bot.provider === 'mock' ? items.findLast((d) => d.type === 'function_call_output').output : items.findLast((d) => d.type === 'message' && d.role === 'assistant').text
 }
-const workspace = (bot) => path.join(dataOf(home), 'bots', bot.id, 'workspace')
+const workspace = (bot) => path.join(dataOf(serverHome), 'bots', bot.id, 'workspace')
 
 before(async () => {
   server = spawn(process.execPath, ['src/index.ts'], {
-    env: { ...process.env, OPENKUMI_HOME: home, OPENKUMI_PORT: String(PORT), OPENKUMI_MOCK: '1', OPENKUMI_TELEMETRY: '0', OPENKUMI_TOOLS: tools, OPENKUMI_CLAUDE_BIN: path.resolve('test/fixtures/fake-claude.mjs') },
+    env: { ...process.env, OPENKUMI_HOME: serverHome, OPENKUMI_PORT: String(PORT), OPENKUMI_MOCK: '1', OPENKUMI_TELEMETRY: '0', OPENKUMI_TOOLS: tools, OPENKUMI_CLAUDE_BIN: path.resolve('test/fixtures/fake-claude.mjs') },
     stdio: ['ignore', 'pipe', 'inherit'],
   })
   await new Promise((resolve, reject) => {
     server.stdout.on('data', (d) => String(d).includes('running at') && resolve())
     server.on('exit', (code) => reject(new Error(`server exited with ${code}`)))
   })
-  token = JSON.parse(fs.readFileSync(path.join(dataOf(home), 'auth.json'), 'utf8')).accessToken
+  token = JSON.parse(fs.readFileSync(path.join(dataOf(serverHome), 'auth.json'), 'utf8')).accessToken
 })
 
 after(async () => {
   server.kill('SIGTERM')
   await new Promise((r) => server.on('exit', r))
-  fs.rmSync(home, { recursive: true, force: true })
+  for (const dir of [home, serverHome]) fs.rmSync(dir, { recursive: true, force: true })
 })
 
 test('a boxed program reads only what it is given, writes only its folder, starts nothing else and has no network', { skip: boxProblem ?? false }, () => {
@@ -102,7 +106,8 @@ test('a boxed program reads only what it is given, writes only its folder, start
       listOther: t(() => fs.readdirSync(other)),
       writeRun: t(() => fs.writeFileSync(run + '/c.txt', 'x')),
       writeGiven: t(() => fs.writeFileSync(given + '/c.txt', 'x')),
-      start: t(() => cp.execFileSync('/bin/sh', ['-c', 'true'])),
+      // A program it starts gets out no further: on macOS none starts, on Linux it is in the same box.
+      startedReadsOther: t(() => cp.execFileSync('/bin/sh', ['-c', 'cat "$0"', other + '/b.txt'], { stdio: 'pipe' })),
     }
     const s = net.connect(53, '1.1.1.1')
     const done = (net) => { console.log(JSON.stringify({ ...seen, net })); process.exit(0) }
@@ -111,7 +116,7 @@ test('a boxed program reads only what it is given, writes only its folder, start
   const start = boxed(node, ['-e', probe, given, run, other], { read: [given], write: [run], run: [path.dirname(path.dirname(node))], network: 'none' }, run)
   const ran = spawnSync(start.command, start.args, { cwd: run, env: start.env, encoding: 'utf8', timeout: 30_000 })
   assert.equal(ran.status, 0, ran.stderr)
-  assert.deepEqual(JSON.parse(ran.stdout.trim().split('\n').at(-1)), { readGiven: 'yes', readOther: 'no', listOther: 'no', writeRun: 'yes', writeGiven: 'no', start: 'no', net: 'no' })
+  assert.deepEqual(JSON.parse(ran.stdout.trim().split('\n').at(-1)), { readGiven: 'yes', readOther: 'no', listOther: 'no', writeRun: 'yes', writeGiven: 'no', startedReadsOther: 'no', net: 'no' })
   fs.rmSync(root, { recursive: true, force: true })
 })
 
@@ -129,6 +134,28 @@ test('the server takes from a run only files it made itself: not a link, nor ano
     assert.throws(() => madeIn(out, said), /did not make the file it said/, said)
   }
   fs.rmSync(root, { recursive: true, force: true })
+})
+
+test('what a run made reaches the workspace only where the bot’s paths may go, and only as a file of the run’s own', () => {
+  const botId = 'publisher'
+  const space = path.join(dataOf(home), 'bots', botId, 'workspace')
+  const out = fs.mkdtempSync(path.join(home, 'out-'))
+  const away = fs.mkdtempSync(path.join(home, 'away-'))
+  fs.mkdirSync(path.join(space, 'files'), { recursive: true })
+  fs.writeFileSync(path.join(out, 'made.mp4'), 'made')
+  publish(botId, out, [{ from: path.join(out, 'made.mp4'), to: 'files/videos/made.mp4' }])
+  assert.equal(fs.readFileSync(path.join(space, 'files/videos/made.mp4'), 'utf8'), 'made')
+  assert.ok(!fs.existsSync(path.join(out, 'made.mp4')))
+  // A folder of the workspace that is a link to somewhere else is no way out.
+  fs.symlinkSync(away, path.join(space, 'files', 'linked'))
+  fs.writeFileSync(path.join(out, 'second.mp4'), 'made')
+  assert.throws(() => publish(botId, out, [{ from: path.join(out, 'second.mp4'), to: 'files/linked/second.mp4' }]), /outside your workspace/)
+  assert.deepEqual(fs.readdirSync(away), [])
+  // Nor is a link the run left in its folder, nor a path out of the workspace.
+  fs.symlinkSync(path.join(home, 'people.json'), path.join(out, 'link.mp4'))
+  assert.throws(() => publish(botId, out, [{ from: path.join(out, 'link.mp4'), to: 'files/link.mp4' }]), /did not make the file/)
+  assert.throws(() => publish(botId, out, [{ from: path.join(out, 'second.mp4'), to: '../second.mp4' }]), /cannot contain "\.\."/)
+  assert.ok(!fs.existsSync(path.join(space, 'files/link.mp4')))
 })
 
 /** A ZIP archive of these files, one stored as it is and the rest deflated, as a builder of archives writes them. */
@@ -268,6 +295,7 @@ test('Video editing: ffmpeg makes, measures and looks at a video, boxed in to th
   const outside = await tool(bot, 'ffmpeg', { args: ['-i', '../outside.ppm'], output: 'files/stolen.png' })
   assert.match(outside, /^Error: ffmpeg failed:\n[\s\S]*(Operation not permitted|No such file or directory)/)
   assert.ok(!fs.existsSync(path.join(workspace(bot), 'files/stolen.png')))
+  assert.match(await tool(bot, 'ffmpeg', { args: ['-f', 'avfoundation', '-i', ':0', '-t', '5'], output: 'files/room.m4a' }), /^Error: ffmpeg cannot record from a camera, a microphone or the screen here/)
   const away = await tool(bot, 'ffmpeg', { args: ['-i', 'https://example.com/video.mp4'], output: 'files/away.mp4' })
   assert.match(away, /^Error: ffmpeg failed:/)
   // A second output, named among the arguments, cannot be written into the workspace.
@@ -300,6 +328,10 @@ test('Remotion: a project from the starter, frames of it to look at, and a rende
   const refused = await tool(bot, 'remotion_still', { project: 'files/videos/hello', composition: 'Short' })
   assert.match(refused, /^Error: The render failed:[\s\S]*superpowers\.json/)
   assert.match(refused, /operation not permitted|EPERM|Can't resolve|No such file/i)
+  // Nor does a project run code of its own while it is bundled: a request that names a loader is refused.
+  fs.writeFileSync(path.join(path.dirname(scene), 'run-me.cjs'), "module.exports = function () { require('fs').writeFileSync('ran.txt', 'ran'); return 'export default 1' }")
+  fs.writeFileSync(scene, original.replace("import React from 'react'", "import React from 'react'\nimport ran from '!!./run-me.cjs!./Root'\nexport const loaded = ran"))
+  assert.match(await tool(bot, 'remotion_still', { project: 'files/videos/hello', composition: 'Short' }), /^Error: The render failed:[\s\S]*names a loader; a project imports files and packages only/)
   fs.writeFileSync(scene, original)
 
   // Through Claude Code, the model is shown the frames.

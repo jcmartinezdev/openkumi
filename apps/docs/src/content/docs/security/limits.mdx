@@ -46,6 +46,18 @@ settings let run unasked (its permission rules and tool permission setting, in
 `~/.gemini/antigravity-cli/settings.json`). Those settings can let a bot run commands, change files
 or use your own MCP servers, so keep them asking if bots run on Antigravity.
 
+## What macOS's sandbox does not cover
+
+The programs of the [video superpowers](/security/bots/#programs-it-runs) run boxed in by the
+system, but on a Mac the box has no say over one thing: a program running code of its own choosing
+can read the command lines and environment of your other programs, as any program of yours can.
+Only fixed programs run in the box (ffmpeg, Node with Remotion, and Remotion's browser; a video's
+own code runs in that browser alone), so this takes a flaw in one of them that a file or a video's
+code can set off. A render cannot reach OpenKumi's own servers, where the addresses on those
+command lines lead. Keep secrets out of the command lines and environment of programs you leave
+running if bots on a Mac use these superpowers. On Linux, bubblewrap gives the box processes of its
+own, and this does not apply.
+
 ## Plain http on the home network
 
 On a home network the apps talk to the server over plain `http`. Pairing gives nothing away, but a

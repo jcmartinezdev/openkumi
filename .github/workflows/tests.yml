@@ -99,6 +99,7 @@ jobs:
         env:
           OPENKUMI_VIDEO_E2E: '1'
           OPENKUMI_REMOTION_E2E: '1'
+          OPENKUMI_REQUIRE_BOX: '1'
 
   # The website is built on Vercel when a change lands. Building it here first means an article
   # with a wrong field, or a page that links nowhere, is found before that.

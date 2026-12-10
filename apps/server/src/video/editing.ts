@@ -4,11 +4,11 @@
 // where the bot said. So the bot can give ffmpeg any arguments it likes.
 import fs from 'node:fs'
 import path from 'node:path'
-import { emit, workspaceDir } from '../config.ts'
+import { workspaceDir } from '../config.ts'
 import type { Tool, ToolContext } from '../tools.ts'
 import * as ws from '../workspace.ts'
 import { ensureKit } from './kits.ts'
-import { type Ran, lastLines, madeIn, runBoxed, runFolder } from './run.ts'
+import { type Ran, lastLines, publish, readMade, runBoxed, runFolder } from './run.ts'
 
 const MINUTE = 60_000
 
@@ -29,20 +29,6 @@ export function workspaceOutput(botId: string, given: unknown): { abs: string; r
   if (target.readOnly || !target.rel) throw new Error('Name where in your workspace it goes, such as files/videos/short.mp4.')
   if (fs.existsSync(target.abs) && fs.statSync(target.abs).isDirectory()) throw new Error(`${target.rel} is a folder: name a file in it.`)
   return { abs: target.abs, rel: target.rel }
-}
-
-/** Moves what a run made into a folder of the workspace, and tells the apps the files changed. */
-export function moveOut(botId: string, files: { from: string; to: string }[]) {
-  for (const { from, to } of files) {
-    fs.mkdirSync(path.dirname(to), { recursive: true })
-    try {
-      fs.renameSync(from, to)
-    } catch {
-      fs.copyFileSync(from, to)
-      fs.rmSync(from)
-    }
-  }
-  if (files.length) emit({ type: 'files.changed', botId })
 }
 
 /** Runs ffmpeg or ffprobe from the kit, on the bot's workspace, writing only into `out`. */
@@ -180,6 +166,8 @@ const videoInfo: Tool = {
 
 /** Options the tool sets itself, which the bot's arguments are not to repeat. */
 const OWN = new Set(['-y', '-n', '-nostdin', '-stdin'])
+/** ffmpeg's ways of recording from a camera, microphone or screen, which the box keeps it from too; said plainly here. */
+const CAPTURE = new Set(['avfoundation', 'x11grab', 'kmsgrab', 'fbdev', 'v4l2', 'video4linux2', 'alsa', 'pulse', 'jack', 'oss', 'sndio', 'openal', 'dshow', 'gdigrab'])
 
 const ffmpegTool: Tool = {
   name: 'ffmpeg',
@@ -200,6 +188,7 @@ const ffmpegTool: Tool = {
     const args = Array.isArray(a.args) ? a.args.map((arg: unknown) => String(arg ?? '')) : []
     if (!args.length) throw new Error('Give ffmpeg its arguments, such as ["-i", "files/inbox/clip.mov", "-t", "10"].')
     if (args.length > 300 || args.some((arg) => arg.length > 20_000)) throw new Error('Those arguments are too long.')
+    if (args.some((arg, i) => args[i - 1] === '-f' && CAPTURE.has(arg.toLowerCase()))) throw new Error('ffmpeg cannot record from a camera, a microphone or the screen here: it works on files.')
     const absolute = args.find((arg) => /^(\/|~|[A-Za-z]:\\)/.test(arg))
     if (absolute) throw new Error(`"${absolute}" is not a path in your workspace: give paths relative to it, such as files/inbox/clip.mov.`)
     const output = workspaceOutput(ctx.bot.id, a.output)
@@ -212,9 +201,8 @@ const ffmpegTool: Tool = {
       if (ran.code !== 0) throw new Error(`ffmpeg failed:\n${lastLines(ran.stderr) || `it ended with ${ran.code}`}`)
       const files = fs.readdirSync(out)
       if (!files.length) throw new Error(`ffmpeg finished but made nothing.\n${lastLines(ran.stderr, 10)}`)
-      const folder = path.dirname(output.abs)
-      moveOut(ctx.bot.id, files.map((name) => ({ from: madeIn(out, path.join(out, name)), to: path.join(folder, name) })))
       const relFolder = path.posix.dirname(output.rel)
+      publish(ctx.bot.id, out, files.map((name) => ({ from: path.join(out, name), to: path.posix.join(relFolder, name) })))
       if (files.length > 1 || !fs.existsSync(output.abs)) return `Made ${files.length} files in ${relFolder}: ${files.slice(0, 20).join(', ')}${files.length > 20 ? ', …' : ''}.`
       return `Made it.\n${described(output.rel, await probe(output.rel, ctx), fs.statSync(output.abs).size)}`
     } finally {
@@ -272,7 +260,7 @@ const lookAtVideo: Tool = {
         const ran = await program('ffmpeg', ['-nostdin', '-hide_banner', '-loglevel', 'error', '-framerate', '1', '-i', path.join(out, 'f%02d.jpg'), '-vf', `tile=${columns}x${rows}:padding=6:margin=6:color=white`, '-frames:v', '1', '-q:v', '3', sheet], ctx, out, 2 * MINUTE)
         if (ran.code !== 0) throw new Error(`The frames could not be put on one sheet: ${lastLines(ran.stderr, 3)}`)
       }
-      const data = fs.readFileSync(madeIn(out, sheet))
+      const data = readMade(out, sheet)
       const saved = ws.write(ctx.bot.id, `files/looks/${path.basename(file.rel, path.extname(file.rel))}-frames.jpg`, data)
       ctx.picture?.({ data: data.toString('base64'), mimeType: 'image/jpeg' })
       const at = still ? `${file.rel}, ${picture.width}×${picture.height}` : `${count} frames of ${file.rel}, at ${times.map(clock).join(', ')}`

@@ -7,12 +7,17 @@
 //     system's own files, never the rest of the home folder, other disks or other programs' temp;
 //   - it writes only to the one folder of its run, which the server empties into the workspace;
 //   - it reaches no network, or for a render only this computer itself, where its browser and its
-//     page server talk to each other. OpenKumi's own server there asks every caller for its key;
-//   - nothing it starts gets out: on macOS it starts no program but the ones it is given and
-//     sends no Apple Events; on Linux whatever it starts is in the same box.
+//     page server talk to each other, and never OpenKumi's own servers there;
+//   - nothing it starts gets out: on macOS it starts no program and loads no code but the ones it
+//     is given and the system's, and asks the system for no service beyond a short list (no other
+//     app, no sound, camera or screen, no clipboard); on Linux whatever it starts is in the same box.
 //
-// On macOS that is sandbox-exec with a profile made for the run; on Linux, bubblewrap. Elsewhere
-// there is no box yet, and then nothing runs: problem() says why.
+// On macOS that is sandbox-exec with a profile made for the run, which allows nothing it does not
+// list; on Linux, bubblewrap, with namespaces of its own. Elsewhere there is no box yet, and then
+// nothing runs: problem() says why. One thing macOS's sandbox has no say over: a program running
+// code of its own choosing can read the command lines of the person's other programs. Only fixed
+// programs run in the box (a project's code runs in the render's browser alone), and a render
+// cannot reach OpenKumi, where the addresses on those command lines lead.
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -27,6 +32,8 @@ export interface Box {
   run: string[]
   /** No network at all, or only this computer's own addresses. */
   network: 'none' | 'loopback'
+  /** Ports of this computer it may not reach even so: OpenKumi's own servers. */
+  closedPorts?: number[]
 }
 
 const SANDBOX_EXEC = '/usr/bin/sandbox-exec'
@@ -103,30 +110,79 @@ export function problem(): string | null {
 /** Text as a sandbox profile writes it. */
 const quoted = (text: string) => JSON.stringify(text)
 
-/** The macOS profile for a run: everything the system allows, then the home folder, other disks, temp and the network taken away, then what the run is given put back. The last rule that matches is the one that counts. */
+/** What every program needs to read on macOS: the system, its libraries and fonts, and Homebrew's programs, where Node may come from. Nothing of anyone's own. */
+const MAC_SYSTEM = ['/System', '/usr', '/bin', '/sbin', '/Library/Fonts', '/Library/Frameworks', '/private/etc', '/private/var/db/timezone', '/opt/homebrew', '/dev']
+
+/** The system services a program may ask for: logging, fonts, user and group names, and the like. No other app, no sound, camera or screen, no opening of apps, no clipboard. */
+const MAC_SERVICES = [
+  'com.apple.logd',
+  'com.apple.system.logger',
+  'com.apple.system.notification_center',
+  'com.apple.system.opendirectoryd.libinfo',
+  'com.apple.system.opendirectoryd.membership',
+  'com.apple.bsd.dirhelper',
+  'com.apple.FontObjectsServer',
+  'com.apple.fonts',
+  'com.apple.SecurityServer',
+  'com.apple.securityd.xpc',
+  'com.apple.distributed_notifications@Uv3',
+  'com.apple.PowerManagement.control',
+]
+
+/** What a program may ask of the system's settings: about the computer, never about other programs (their arguments and environment). */
+const MAC_SYSCTLS = [
+  ...['hw.activecpu', 'hw.byteorder', 'hw.cacheconfig', 'hw.cachelinesize_compat', 'hw.cpufamily', 'hw.cpufrequency', 'hw.cputype', 'hw.l1dcachesize_compat', 'hw.l1icachesize_compat', 'hw.l2cachesize_compat', 'hw.l3cachesize_compat', 'hw.logicalcpu', 'hw.logicalcpu_max', 'hw.machine', 'hw.memsize', 'hw.ncpu', 'hw.nperflevels', 'hw.packages', 'hw.pagesize', 'hw.pagesize_compat', 'hw.physicalcpu', 'hw.physicalcpu_max', 'hw.tbfrequency_compat', 'hw.vectorunit', 'kern.argmax', 'kern.hostname', 'kern.maxfiles', 'kern.maxfilesperproc', 'kern.maxproc', 'kern.ngroups', 'kern.osproductversion', 'kern.osrelease', 'kern.ostype', 'kern.osvariant_status', 'kern.osversion', 'kern.secure_kernel', 'kern.tcsm_available', 'kern.tcsm_enable', 'kern.usrstack64', 'kern.version', 'machdep.cpu.brand_string', 'machdep.ptrauth_enabled', 'security.mac.lockdown_mode_state', 'sysctl.proc_cputype', 'vm.loadavg'].map((name) => `(sysctl-name ${quoted(name)})`),
+  ...['hw.optional.', 'hw.perflevel', 'machdep.cpu.'].map((prefix) => `(sysctl-name-prefix ${quoted(prefix)})`),
+]
+
+/**
+ * The macOS profile for a run. Nothing is allowed but what is listed (after Chrome's own sandbox
+ * and Anthropic's sandbox-runtime): reading the system and what the run is given, writing its
+ * folder, starting and loading code only from the programs it is given and the system, a few
+ * system services, and, for a render, this computer's own addresses.
+ */
 function profile(box: Box): string {
-  const home = real(os.homedir())
-  const closed = [home, '/Volumes', '/private/tmp', '/private/var/folders', '/Users']
-  const readable = [...box.read, ...box.write, ...box.run].map(real)
+  const readable = [...MAC_SYSTEM, ...box.read, ...box.write, ...box.run].map(real)
   const subpaths = (paths: string[]) => paths.map((p) => `(subpath ${quoted(p)})`).join(' ')
   return [
     '(version 1)',
-    '(allow default)',
-    // No other program, and no talking to other apps: a program it starts, or one it asks to, would not be boxed in.
-    '(deny process-exec*)',
-    `(allow process-exec* ${subpaths(box.run.map(real))})`,
-    '(deny appleevent-send)',
-    // Nor reading what the person copied.
-    '(deny mach-lookup (global-name "com.apple.pasteboard.1"))',
-    '(deny network*)',
+    '(deny default (with message "openkumi-box"))',
+    '(allow process-fork)',
+    `(allow process-exec ${subpaths(box.run.map(real))})`,
+    '(allow process-info* (target self))',
+    '(allow process-info* (target same-sandbox))',
+    '(allow signal (target same-sandbox))',
+    '(allow mach-priv-task-port (target same-sandbox))',
+    '(allow user-preference-read)',
+    `(allow mach-lookup ${MAC_SERVICES.map((name) => `(global-name ${quoted(name)})`).join(' ')})`,
+    // A render's browser hands its own processes their ports through a service of its own, which Chrome checks is asked for by its children.
+    ...(box.network === 'loopback' ? ['(allow mach-register mach-lookup (global-name-prefix "org.chromium.Chromium.MachPortRendezvousServer."))'] : []),
+    '(allow ipc-posix-shm ipc-posix-sem)',
+    '(allow iokit-open (iokit-registry-entry-class "IOSurfaceRootUserClient") (iokit-registry-entry-class "RootDomainUserClient") (iokit-user-client-class "IOSurfaceSendRight"))',
+    '(allow iokit-get-properties)',
+    '(allow system-socket (require-all (socket-domain AF_SYSTEM) (socket-protocol 2)))',
+    `(allow sysctl-read ${MAC_SYSCTLS.join(' ')})`,
+    '(allow sysctl-write (sysctl-name "kern.tcsm_enable"))',
     ...(box.network === 'loopback'
-      ? ['(allow network-bind (local ip "localhost:*"))', '(allow network-inbound (local ip "localhost:*"))', '(allow network-outbound (remote ip "localhost:*"))']
+      ? [
+          '(allow network-bind (local ip "*:*"))',
+          '(allow network-inbound (local ip "*:*"))',
+          '(allow network-outbound (remote ip "localhost:*"))',
+          '(allow system-socket (socket-domain AF_UNIX))',
+          // Which addresses this computer has, to serve the page on one of its own.
+          '(allow sysctl-read (sysctl-name-prefix "net.routetable."))',
+          ...(box.closedPorts ?? []).map((port) => `(deny network-outbound (remote ip ${quoted(`localhost:${port}`)}))`),
+        ]
       : []),
-    // What is in a file, and its extended attributes; where files are and how large stays visible, as it does to anyone on the computer.
-    `(deny file-read-data file-read-xattr ${subpaths(closed)})`,
-    `(allow file-read-data file-read-xattr ${subpaths(readable)})`,
-    '(deny file-write*)',
+    // Where folders are, to find a path; what is in them, and in files, only where it may read.
+    '(allow file-read* (literal "/"))',
+    '(allow file-read-metadata (vnode-type DIRECTORY) (vnode-type SYMLINK))',
+    `(allow file-read* ${subpaths(readable)})`,
+    `(allow file-ioctl (literal "/dev/null") (literal "/dev/zero") (literal "/dev/random") (literal "/dev/urandom") (literal "/dev/dtracehelper"))`,
     `(allow file-write* ${subpaths(box.write.map(real))} (literal "/dev/null") (literal "/dev/zero") (literal "/dev/dtracehelper") (regex #"^/dev/fd/"))`,
+    // Code is loaded only from the system and the programs it is given, never from what it wrote or reads.
+    `(deny file-map-executable)`,
+    `(allow file-map-executable ${subpaths(['/System', '/usr/lib', '/opt/homebrew', ...box.run].map(real))})`,
     '',
   ].join('\n')
 }

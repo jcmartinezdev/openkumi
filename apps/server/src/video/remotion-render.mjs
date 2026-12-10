@@ -15,6 +15,22 @@ const { bundle } = require('@remotion/bundler')
 const { getCompositions, openBrowser, renderMedia, renderStill, selectComposition } = require('@remotion/renderer')
 
 const say = (message) => process.stdout.write(JSON.stringify(message) + '\n')
+const modules = path.join(job.kit, 'node_modules')
+
+/**
+ * The project's files are bundled as they are, never run here: a request that names a loader
+ * ("!!./run-me.js!./data.txt") is refused, and loaders come from the kit alone. The project's
+ * code runs in the browser only.
+ */
+const filesOnly = {
+  apply(compiler) {
+    compiler.hooks.normalModuleFactory.tap('OpenKumi', (factory) => {
+      factory.hooks.beforeResolve.tap('OpenKumi', (data) => {
+        if (String(data.request).includes('!')) throw new Error(`"${data.request}" names a loader; a project imports files and packages only.`)
+      })
+    })
+  },
+}
 const EXTENSIONS = { h264: 'mp4', h265: 'mp4', vp9: 'webm', prores: 'mov', gif: 'gif' }
 
 /** The frames to show of a composition: `count` of them, spread over it, never its very first and last. */
@@ -22,7 +38,6 @@ const spread = (count, from, to) => Array.from({ length: count }, (_, i) => Math
 
 let browser
 try {
-  say({ type: 'step', step: 'bundling' })
   const serveUrl = await bundle({
     entryPoint: job.entry,
     rootDir: job.project,
@@ -30,7 +45,12 @@ try {
     outDir: path.join(job.out, 'bundle'),
     enableCaching: false,
     // Packages come from the kit and nowhere else: the project's own files, and what the kit has.
-    webpackOverride: (config) => ({ ...config, resolve: { ...config.resolve, modules: [path.join(job.kit, 'node_modules')] } }),
+    webpackOverride: (config) => ({
+      ...config,
+      resolve: { ...config.resolve, modules: [modules] },
+      resolveLoader: { ...config.resolveLoader, modules: [modules] },
+      plugins: [...(config.plugins ?? []), filesOnly],
+    }),
   })
   browser = await openBrowser('chrome', { browserExecutable: job.browser, logLevel: 'error' })
   const inputProps = job.props ?? {}
@@ -57,7 +77,6 @@ try {
   } else {
     const range = job.range ?? null
     const output = path.join(job.out, `${composition.id}.${EXTENSIONS[job.codec] ?? 'mp4'}`)
-    let shown = -1
     await renderMedia({
       composition,
       serveUrl,
@@ -70,13 +89,6 @@ try {
       frameRange: range,
       x264Preset: job.draft ? 'veryfast' : undefined,
       logLevel: 'error',
-      onProgress: ({ progress }) => {
-        const now = Math.floor(progress * 10)
-        if (now > shown) {
-          shown = now
-          say({ type: 'progress', progress })
-        }
-      },
     })
     const [from, to] = range ?? [0, last]
     const looks = job.look ? await stills(spread(job.look, from, to), Math.min(job.scale, 0.5), 'look') : []

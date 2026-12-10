@@ -1,41 +1,55 @@
 // Running one boxed program for a bot's tool (sandbox.ts): in a folder of its own, which is the
 // only place it can write and which is cleared after; two at a time on this computer, since each
-// takes every core it can; stopped when the bot's turn is, or when it runs too long.
+// takes every core it can, and one render at a time, so that no render can reach another's page;
+// stopped when the bot's turn is, or when it runs too long. What it made reaches the workspace
+// only through publish(), which takes nothing on the run's word.
 import { spawn } from 'node:child_process'
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { HOME } from '../config.ts'
+import { HOME, emit } from '../config.ts'
+import * as ws from '../workspace.ts'
 import { type Box, boxed } from './sandbox.ts'
 
-const AT_ONCE = 2
-let running = 0
-const queue: (() => void)[] = []
-
-/** Waits for a turn to run, unless the call is stopped first. */
-async function slot(signal: AbortSignal): Promise<() => void> {
-  if (running >= AT_ONCE) {
-    await new Promise<void>((resolve, reject) => {
-      const go = () => {
-        signal.removeEventListener('abort', stop)
-        resolve()
-      }
-      const stop = () => {
-        queue.splice(queue.indexOf(go), 1)
-        reject(new Error('stopped'))
-      }
-      queue.push(go)
-      signal.addEventListener('abort', stop, { once: true })
-    })
+/** Turns to run, `size` at a time, taken in order. */
+class Turns {
+  private running = 0
+  private readonly waiting: (() => void)[] = []
+  private readonly size: number
+  constructor(size: number) {
+    this.size = size
   }
-  running++
-  let freed = false
-  return () => {
-    if (freed) return
-    freed = true
-    running--
-    queue.shift()?.()
+
+  /** Waits for a turn, unless the call is stopped first; gives what ends it. */
+  async take(signal: AbortSignal): Promise<() => void> {
+    if (signal.aborted) throw new Error('stopped')
+    if (this.running >= this.size) {
+      await new Promise<void>((resolve, reject) => {
+        const go = () => {
+          signal.removeEventListener('abort', stop)
+          resolve()
+        }
+        const stop = () => {
+          this.waiting.splice(this.waiting.indexOf(go), 1)
+          reject(new Error('stopped'))
+        }
+        this.waiting.push(go)
+        signal.addEventListener('abort', stop, { once: true })
+      })
+    }
+    this.running++
+    let freed = false
+    return () => {
+      if (freed) return
+      freed = true
+      this.running--
+      this.waiting.shift()?.()
+    }
   }
 }
+
+const programs = new Turns(2)
+const renders = new Turns(1)
 
 /** A folder for one run, the only one its program can write to. Those a server that stopped left behind are cleared. */
 export function runFolder(): string {
@@ -63,10 +77,14 @@ export interface Ran {
 export async function runBoxed(
   command: string,
   args: string[],
-  options: { box: Box; cwd: string; env?: Record<string, string>; signal: AbortSignal; timeoutMs: number; onLine?: (line: string) => void },
+  options: { box: Box; cwd: string; env?: Record<string, string>; signal: AbortSignal; timeoutMs: number; onLine?: (line: string) => void; render?: boolean },
 ): Promise<Ran> {
-  const free = await slot(options.signal)
+  const alone = options.render ? await renders.take(options.signal) : () => {}
+  let free = () => {}
   try {
+    free = await programs.take(options.signal)
+    // Stopped while it waited for its turn: it does not start at all.
+    if (options.signal.aborted) throw new Error('stopped')
     const start = boxed(command, args, options.box, options.cwd, options.env)
     return await new Promise<Ran>((resolve, reject) => {
       // Its own process group, so that what it starts (a render's browser) stops with it.
@@ -108,6 +126,8 @@ export async function runBoxed(
       child.on('close', (code) => {
         clearTimeout(timer)
         options.signal.removeEventListener('abort', stop)
+        // Whatever it started goes with it, so nothing of it is still at work when what it made is taken.
+        kill()
         if (pending && options.onLine) options.onLine(pending)
         if (options.signal.aborted) reject(new Error('stopped'))
         else resolve({ code, stdout, stderr, timedOut })
@@ -115,6 +135,7 @@ export async function runBoxed(
     })
   } finally {
     free()
+    alone()
   }
 }
 
@@ -136,4 +157,57 @@ export function madeIn(out: string, file: string): string {
   const stat = fs.lstatSync(at, { throwIfNoEntry: false })
   if (path.dirname(at) !== path.resolve(out) || !stat?.isFile() || stat.nlink !== 1) throw new Error('The run did not make the file it said it made.')
   return at
+}
+
+/** Whether what is open is a file of its own: not a folder or a device, and no second name for a file elsewhere. */
+const ownFile = (fd: number) => {
+  const stat = fs.fstatSync(fd)
+  return stat.isFile() && stat.nlink === 1
+}
+
+/** What is in a file a run made, read without following a link put in its place. */
+export function readMade(out: string, file: string): Buffer {
+  const fd = fs.openSync(madeIn(out, file), fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW)
+  try {
+    if (!ownFile(fd)) throw new Error('The run did not make the file it said it made.')
+    return fs.readFileSync(fd)
+  } finally {
+    fs.closeSync(fd)
+  }
+}
+
+/**
+ * Puts files a run made where the bot said in its workspace: each place is checked as every path
+ * of the bot's is (no "..", no link leading out), and each file is moved in under a name of its
+ * own beside it, looked at there, and only then given its name. A file the run swapped for a link,
+ * or for another name of a file elsewhere, is thrown away instead.
+ */
+export function publish(botId: string, out: string, files: { from: string; to: string }[]) {
+  for (const { from, to } of files) {
+    const source = madeIn(out, from)
+    const target = ws.resolve(botId, to)
+    if (target.readOnly || !target.rel) throw new Error(`${to} is not a place in your workspace.`)
+    fs.mkdirSync(path.dirname(target.abs), { recursive: true })
+    const partial = path.join(ws.resolve(botId, path.posix.dirname(target.rel)).abs, `.made-${crypto.randomBytes(6).toString('hex')}`)
+    try {
+      fs.renameSync(source, partial)
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EXDEV') throw e
+      // Another disk: copied from what is open, into a file made new for it.
+      const fd = fs.openSync(source, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW)
+      try {
+        if (!ownFile(fd)) throw new Error('The run did not make the file it said it made.')
+        fs.writeFileSync(partial, fs.readFileSync(fd), { flag: 'wx' })
+      } finally {
+        fs.closeSync(fd)
+      }
+    }
+    const stat = fs.lstatSync(partial)
+    if (!stat.isFile() || stat.nlink !== 1) {
+      fs.rmSync(partial, { force: true })
+      throw new Error('The run did not make the file it said it made.')
+    }
+    fs.renameSync(partial, target.abs)
+  }
+  if (files.length) emit({ type: 'files.changed', botId })
 }
