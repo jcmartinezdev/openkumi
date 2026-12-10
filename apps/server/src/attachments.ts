@@ -59,6 +59,8 @@ const PICTURES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
 export const isPicture = (type: string) => PICTURES.has(type)
 /** Sound and video: the apps play them, so their files say what they are. */
 export const isMedia = (type: string) => type.startsWith('audio/') || type.startsWith('video/')
+/** What a folder shows in the apps' galleries: its photos and videos, not drawings (SVG) or anything else. */
+export const inGallery = (type: string) => (type.startsWith('image/') && type !== 'image/svg+xml') || type.startsWith('video/')
 const isPdf = (type: string) => type === 'application/pdf'
 
 /** How many files may go with one message, the owner's or a bot's. */
@@ -68,6 +70,9 @@ const MAX_PICTURE = 3_750_000
 const MAX_PDF = 20_000_000
 /** The most the files a bot sends another with one message may weigh together: what one file of the owner's may. */
 const MAX_SENT = 100_000_000
+/** How many files a bot may show its owner at once, and what they may weigh together: a day's class photos and a video or two. */
+const MAX_SHOWN = 200
+const MAX_SHOWN_WEIGHT = 2_000_000_000
 
 /** Where a bot's conversations keep the files sent in them, each in a folder of its own: <thread>/<file id>/<name>. */
 export const keptIn = (botId: string) => path.join(privateDir(botId), 'attachments')
@@ -108,31 +113,65 @@ export interface Outgoing {
 
 /** How what is wrong with the files is said: of a message to another bot, or of files shown to the owner. */
 const SAID = {
-  send: { verb: 'send', at: 'with one message', mine: 'only files in your own workspace can go with a message' },
-  show: { verb: 'show', at: 'at once', mine: 'only files in your own workspace can be shown' },
+  send: { verb: 'send', at: 'with one message', mine: 'only files in your own workspace can go with a message', most: MAX_FILES, weight: MAX_SENT },
+  show: { verb: 'show', at: 'at once', mine: 'only files in your own workspace can be shown', most: MAX_SHOWN, weight: MAX_SHOWN_WEIGHT },
 }
 
 /**
  * Checks the files a bot wants to send with a message to another bot, or to show its owner
- * (`to`): its own, by their paths in its workspace.
+ * (`to`): its own, by their paths in its workspace. To show, a folder stands for the photos and
+ * videos directly in it, by name; what is in the folders inside it is left out.
  */
 export function outgoing(botId: string, given: unknown, to: keyof typeof SAID = 'send'): Outgoing[] {
   const said = SAID[to]
   if (given === undefined || given === null) return []
   if (!Array.isArray(given) || !given.every((file) => typeof file === 'string')) throw new Error('files must be a list of paths in your workspace.')
-  if (given.length > MAX_FILES) throw new Error(`At most ${MAX_FILES} files can go ${said.at}.`)
-  const files = (given as string[]).map((file) => {
+  if (given.length > said.most) throw new Error(`At most ${said.most} files can go ${said.at}.`)
+  const files: Outgoing[] = []
+  // To show, a file named as well as in a folder named is shown once; counted as they come, so a folder far too full is refused before it is all looked through.
+  const seen = new Set<string>()
+  const add = (file: Outgoing) => {
+    if (to === 'show' && seen.has(file.abs)) return
+    seen.add(file.abs)
+    files.push(file)
+    if (files.length > said.most) throw new Error(`At most ${said.most} files can be ${to === 'send' ? 'sent' : 'shown'} at once.`)
+  }
+  for (const file of given as string[]) {
     const target = resolve(botId, file)
     if (target.readOnly) throw new Error(`${target.rel} is not yours to ${said.verb}: ${said.mine}.`)
     const info = fs.statSync(target.abs, { throwIfNoEntry: false })
     if (!info) throw new Error(`No file at ${target.rel || '(workspace)'}`)
-    if (info.isDirectory()) throw new Error(`${target.rel || 'Your workspace'} is a folder. Name the files to ${said.verb}, one by one.`)
+    if (info.isDirectory()) {
+      if (to !== 'show') throw new Error(`${target.rel || 'Your workspace'} is a folder. Name the files to ${said.verb}, one by one.`)
+      galleryIn(botId, target.rel, add)
+      continue
+    }
     if (!info.isFile()) throw new Error(`${target.rel} is not a file that can be ${to === 'send' ? 'sent' : 'shown'}.`)
-    return { path: target.rel, abs: target.abs, size: info.size }
-  })
+    add({ path: target.rel, abs: target.abs, size: info.size })
+  }
   const weight = files.reduce((sum, file) => sum + file.size, 0)
-  if (weight > MAX_SENT) throw new Error(`These files are too large to ${said.verb} together (${bytes(weight)}; at most ${bytes(MAX_SENT)} ${said.at}).`)
+  if (weight > said.weight) throw new Error(`These files are too large to ${said.verb} together (${bytes(weight)}; at most ${bytes(said.weight)} ${said.at}).`)
   return files
+}
+
+/** Hands on the photos and videos directly in a folder of the bot's, by name ("IMG_2" before "IMG_10"). Hidden files and folders inside it are left out. */
+function galleryIn(botId: string, rel: string, add: (file: Outgoing) => void) {
+  const dir = resolve(botId, rel)
+  let found = 0
+  for (const name of fs.readdirSync(dir.abs).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))) {
+    if (name.startsWith('.') || !inGallery(typeOf(name))) continue
+    let target: ReturnType<typeof resolve>
+    try {
+      target = resolve(botId, rel ? `${rel}/${name}` : name)
+    } catch {
+      continue
+    }
+    const info = fs.statSync(target.abs, { throwIfNoEntry: false })
+    if (!info?.isFile()) continue
+    found++
+    add({ path: target.rel, abs: target.abs, size: info.size })
+  }
+  if (!found) throw new Error(`There are no photos or videos directly in ${rel || 'your workspace'}. A folder shows the ones directly in it; name other files one by one.`)
 }
 
 /**
@@ -142,7 +181,8 @@ export function outgoing(botId: string, given: unknown, to: keyof typeof SAID = 
 export function stageCopy(botId: string, file: Outgoing): Staged {
   const { id, file: copy } = room(botId, path.basename(file.abs))
   try {
-    fs.copyFileSync(file.abs, copy)
+    // A clone where the disk can make one (a Mac's): the copy then takes no room until one of them changes.
+    fs.copyFileSync(file.abs, copy, fs.constants.COPYFILE_FICLONE)
   } catch {
     fs.rmSync(path.dirname(copy), { recursive: true, force: true })
     // In the sender's own words for the file: the error itself names where the copy was going.
@@ -167,10 +207,10 @@ export function unstage(botId: string, id: string) {
 }
 
 /** Checks that the files a message names are waiting to be sent, before anything is done with them. */
-export function checkWaiting(botId: string, given: unknown): string[] {
+export function checkWaiting(botId: string, given: unknown, most = MAX_FILES): string[] {
   if (given === undefined || given === null) return []
   if (!Array.isArray(given) || !given.every((id) => typeof id === 'string')) throw new Error('attachments must be a list of file ids.')
-  if (given.length > MAX_FILES) throw new Error(`At most ${MAX_FILES} files can go with one message.`)
+  if (given.length > most) throw new Error(`At most ${most} files can go with one message.`)
   const ids = [...new Set(given as string[])]
   for (const id of ids) {
     if (!ID.test(id) || !only(path.join(waiting(botId), id))) throw new Error('A file is no longer waiting to be sent. Add it again.')
@@ -183,8 +223,8 @@ export function checkWaiting(botId: string, given: unknown): string[] {
  * The bot gets its copies when it reads the message (see handOver), which may be a while if it is
  * busy, so they have no path yet.
  */
-export function attach(botId: string, threadId: string, ids: string[]): Attachment[] {
-  return checkWaiting(botId, ids).map((id) => {
+export function attach(botId: string, threadId: string, ids: string[], most = MAX_FILES): Attachment[] {
+  return checkWaiting(botId, ids, most).map((id) => {
     const from = only(path.join(waiting(botId), id))!
     const dir = path.join(keptIn(botId), threadId, id)
     fs.mkdirSync(dir, { recursive: true })
@@ -209,7 +249,7 @@ export function keepShown(botId: string, threadId: string, files: Outgoing[]): A
     for (const copy of copies) unstage(botId, copy.id)
     throw e
   }
-  return attach(botId, threadId, copies.map((copy) => copy.id)).map((a, n) => ({ ...a, path: files[n].path }))
+  return attach(botId, threadId, copies.map((copy) => copy.id), MAX_SHOWN).map((a, n) => ({ ...a, path: files[n].path }))
 }
 
 /** Puts the bot's copies of a message's files in files/inbox/. A file that has its copy already is left as it is. */

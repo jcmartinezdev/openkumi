@@ -28,6 +28,7 @@ import * as builtin from './builtin.ts'
 import * as uploads from './google/uploads.ts'
 import * as follows from './follow.ts'
 import * as media from './media.ts'
+import { previewOf } from './previews.ts'
 import * as automations from './automations.ts'
 import * as calls from './calls.ts'
 import * as hooks from './hooks.ts'
@@ -728,6 +729,25 @@ route('GET', '/api/threads/:id/attachments/:file', ([id, file], _, { res }) => {
   })
   fs.createReadStream(found).pipe(res)
   return SENT
+})
+// A small picture of a photo or video a conversation keeps, for a gallery's tile (previews.ts). 404 where none can be made: the app then shows the photo itself.
+route('GET', '/api/threads/:id/attachments/:file/preview', async ([id, file], _, { res }) => {
+  const thread = needThread(id)
+  const found = kept(thread.botId, thread.id, file) ?? fail(404, 'No such file')
+  const preview = (await previewOf(thread.botId, thread.id, file, found)) ?? fail(404, 'No preview')
+  res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': fs.statSync(preview).size, 'Cache-Control': 'private, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' })
+  fs.createReadStream(preview).pipe(res)
+  return SENT
+})
+// An address that plays a video (or sound) a conversation keeps, for a player that cannot send the access code (media.ts).
+route('POST', '/api/threads/:id/attachments/:file/media', ([id, file]) => {
+  const thread = needThread(id)
+  const found = kept(thread.botId, thread.id, file) ?? fail(404, 'No such file')
+  try {
+    return { address: media.addressOf(found, path.basename(found)) }
+  } catch (e: any) {
+    fail(400, e.message)
+  }
 })
 // ---- what a bot has for its owner (agent.ts): how far they have read, and what the bot raised for them
 // An app says so when a conversation is in front of the owner, up to the last item it shows.

@@ -97,6 +97,9 @@ export const fr: Translations = {
   // updates.ts
   'The newest version could not be looked up. Is this computer online?': 'Impossible de vérifier la dernière version. Cet ordinateur est-il connecté à Internet ?',
   'No newer version has been published yet.': 'Aucune version plus récente n’a encore été publiée.',
+  // main.ts: a folder for a gallery's files
+  'Choose a folder for the files': 'Choisissez un dossier pour les fichiers',
+  'Save Here': 'Enregistrer ici',
 }
 
 export const TRANSLATIONS = { fr }

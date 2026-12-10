@@ -22,13 +22,18 @@ const given = new Map<string, { abs: string; dev: number; ino: number; size: num
 /** An address that plays one of a bot's sound or video files, for a player that cannot send the access code. */
 export function addressFor(botId: string, path: string): string {
   const { abs, rel } = ws.resolve(botId, path)
+  return addressOf(abs, rel || path)
+}
+
+/** An address that plays a sound or video file the server has (`abs`), such as one a conversation keeps. `named` is what it is called in an error. */
+export function addressOf(abs: string, named: string): string {
   let real: string
   let stat: fs.Stats
   try {
     real = fs.realpathSync(abs)
     stat = fs.statSync(real)
   } catch {
-    throw new Error(`No file at ${rel || path}`)
+    throw new Error(`No file at ${named}`)
   }
   if (!stat.isFile() || !isMedia(typeOf(abs))) throw new Error('Only sound and video play from an address of their own.')
   const now = Date.now()

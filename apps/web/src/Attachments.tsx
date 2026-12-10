@@ -98,9 +98,11 @@ onEnvironmentChange(() => {
   pictures.clear()
 })
 
-function usePicture(key: string): { url: string | null; gone: boolean } {
+/** A picture of the server's, as an address in this window: fetched with the environment's key, once. None for an empty `key`. */
+export function usePicture(key: string): { url: string | null; gone: boolean } {
   const [state, setState] = useState<{ key: string; url: string | null; gone: boolean }>({ key, url: null, gone: false })
   useEffect(() => {
+    if (!key) return
     let url = pictures.get(key)
     if (!url) {
       url = request('GET', key)
