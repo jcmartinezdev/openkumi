@@ -2686,7 +2686,8 @@ test('what a bot has for its owner: a mark beside each bot, gone once its conver
   await composer.press('Enter')
   await card.locator('.question-text', { hasText: 'Who travels with you?' }).waitFor()
   assert.equal(await card.locator('.question-option:not(.own)').count(), 0)
-  assert.match(await win.locator('.composer-answering').innerText(), /^Your answer · 3 of 3$/)
+  // With no name of its own, the question says what is answered.
+  assert.match(await win.locator('.composer-answering').innerText(), /^Your answer · Who travels with you\?, 3 of 3$/)
   assert.equal(await composer.inputValue(), '')
   assert.equal(await card.locator('.question-done').count(), 2)
   // Back at a question, the composer writes a message again, with what was in it; what was answered is kept.
@@ -2708,6 +2709,7 @@ test('what a bot has for its owner: a mark beside each bot, gone once its conver
   // Unfolded, every option, those chosen checked.
   await record.locator('.asked-head').click()
   assert.deepEqual(await record.locator('.asked-options li.on').allInnerTexts(), ['Iberia, 11:15', 'Checked bag', 'Meal'])
+  assert.equal(await record.getByRole('listitem', { name: 'Iberia, 11:15, your answer' }).count(), 1)
   assert.equal(await record.locator('.asked-options li').count(), 5)
   await row('Asker').locator('.pill').waitFor({ state: 'detached', timeout: 10_000 })
   await composer.fill('')

@@ -1334,7 +1334,8 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
           )}
           <div className="composer">
             <DictationFailed dictating={dictating} />
-            <Tray files={files} remove={(id) => removeFile(draftKey, id)} />
+            {/* The files of the message being written wait, out of sight: an answer goes without them. */}
+            {!writing && <Tray files={files} remove={(id) => removeFile(draftKey, id)} />}
             <WritingAnswer asking={asking} />
             <textarea
               ref={input}

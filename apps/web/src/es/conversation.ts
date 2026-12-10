@@ -247,7 +247,6 @@ export const es: Translations = {
   '{n} of {total}': '{n} de {total}',
   'Choose any that fit': 'Elige las que encajen',
   'Choose one': 'Elige una',
-  'Your answer': 'Tu respuesta',
   'Something else, too…': 'Otra cosa, además…',
   'Something else…': 'Otra cosa…',
   'Choose any that fit.': 'Elige las que encajen.',
@@ -268,10 +267,10 @@ export const es: Translations = {
   'Write your answer': 'Escribe tu respuesta',
   'Your answer · {header}': 'Tu respuesta · {header}',
   'Write a message instead': 'Escribir un mensaje en su lugar',
+  '{option}, your answer': '{option}, tu respuesta',
   'You answered': 'Respondiste',
   'Asked you · not answered': 'Te preguntó · sin responder',
   'Your answer · {header}, {n} of {total}': 'Tu respuesta · {header}, {n} de {total}',
-  'Your answer · {n} of {total}': 'Tu respuesta · {n} de {total}',
 
   // Reactions.tsx
   '{name} reacted': '{name} reaccionó',

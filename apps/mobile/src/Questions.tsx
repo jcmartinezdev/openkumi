@@ -133,14 +133,15 @@ function Option({ label, about, on, box, theme, scale, onPress }: { label: strin
 export function WritingAnswer({ asking, theme }: { asking: Asking; theme: Theme }) {
   const { answering, questions } = asking
   if (!answering || !asking.writing) return null
-  const { header } = answering.question
+  // What it answers, by the question's name, or its words when it has none.
+  const header = answering.question.header || answering.question.question
   const number = answering.at + 1
   const total = questions.length
   return (
     <View style={[styles.writing, { borderBottomColor: theme.border }]}>
       <Glyph name="compose" size={13} color={theme.runText} />
       <Text style={{ flex: 1, color: theme.runText, fontSize: 13, fontWeight: '600' }} numberOfLines={1}>
-        {total > 1 ? (header ? t('Your answer · {header}, {number} of {total}', { header, number, total }) : t('Your answer · {number} of {total}', { number, total })) : header ? t('Your answer · {header}', { header }) : t('Your answer')}
+        {total > 1 ? t('Your answer · {header}, {number} of {total}', { header, number, total }) : t('Your answer · {header}', { header })}
       </Text>
       <Pressable accessibilityRole="button" accessibilityLabel={t('Write a message instead')} hitSlop={10} onPress={() => asking.setWriting(false)}>
         <Glyph name="x" size={13} color={theme.muted} weight={2} />
@@ -158,8 +159,10 @@ export function AskedRecord({ questions, replies, state, at, theme, scale }: { q
   const [open, setOpen] = useState(false)
   const answered = !!replies
   const label = answered ? t('You answered') : state === 'unanswered' ? t('Asked you · not answered') : t('Asked you')
+  // Read out as a whole, with each answer in words, folded or not: the checks drawn when unfolded say nothing to VoiceOver.
+  const spoken = [label, ...questions.map((question, i) => [question.question, !answered ? '' : replied(replies?.[i]) ? answerWords(question, replies?.[i]) : t('Skipped')].filter(Boolean).join(' '))].join('. ')
   return (
-    <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={[styles.asked, { borderColor: theme.border }]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={spoken} accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={[styles.asked, { borderColor: theme.border }]}>
       <View style={styles.askedHead}>
         {answered && <Glyph name="check" size={12} color={theme.ok} weight={2.4} />}
         <Text style={[styles.eyebrow, { flex: 1, color: answered ? theme.ok : theme.faint }]} numberOfLines={1}>{label}</Text>

@@ -243,7 +243,6 @@ export const de: Translations = {
   'Question {number} of {total}': 'Frage {number} von {total}',
   '{number} of {total}': '{number} von {total}',
   'Choose any that fit.': 'Wähle alle, die passen.',
-  'Your answer': 'Deine Antwort',
   'Something else, too…': 'Und noch etwas…',
   'Something else…': 'Etwas anderes…',
   'Back': 'Zurück',
@@ -263,10 +262,10 @@ export const de: Translations = {
   'Write your answer': 'Schreib deine Antwort',
   'Your answer · {header}': 'Deine Antwort · {header}',
   'Write a message instead': 'Stattdessen eine Nachricht schreiben',
+  '{option}, your answer': '{option}, deine Antwort',
   'You answered': 'Du hast geantwortet',
   'Asked you · not answered': 'Hat dich gefragt · nicht beantwortet',
   'Your answer · {header}, {number} of {total}': 'Deine Antwort · {header}, {number} von {total}',
-  'Your answer · {number} of {total}': 'Deine Antwort · {number} von {total}',
 
   // src/Dictation.tsx
   'Dictate': 'Diktieren',

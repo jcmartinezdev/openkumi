@@ -1375,7 +1375,8 @@ function Conversation() {
         {/* The subagents at work beneath it, or done and not taken in yet. */}
         <SubagentTray list={tray} theme={theme} scale={scale} keyboard={keyboard} open={openRun} onError={setError} />
         <View style={[styles.composer, { backgroundColor: theme.raised, borderColor: writing ? theme.runText : theme.border }]}>
-          <Tray files={files} remove={(file) => removeFile(id, file)} />
+          {/* The files of the message being written wait, out of sight: an answer goes without them. */}
+          {!writing && <Tray files={files} remove={(file) => removeFile(id, file)} />}
           <WritingAnswer asking={asking} theme={theme} />
           <TextInput
             ref={input}

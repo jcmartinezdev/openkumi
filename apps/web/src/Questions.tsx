@@ -60,7 +60,7 @@ export function Questions({ bot, thread, asking, connected, setError, writeOwn }
       })}
       <div className="question-text">{question.question}</div>
       {question.multiple && <div className="faint question-hint">{t('Choose any that fit.')}</div>}
-      <div className="question-options" role={question.multiple ? 'group' : 'radiogroup'} aria-label={question.multiple ? t('Choose any that fit') : t('Choose one')}>
+      <div className="question-options" role={!question.options.length ? undefined : question.multiple ? 'group' : 'radiogroup'} aria-label={!question.options.length ? undefined : question.multiple ? t('Choose any that fit') : t('Choose one')}>
         {question.options.map((option) => {
           const on = reply.chosen.includes(option.label)
           return (
@@ -97,14 +97,15 @@ export function Questions({ bot, thread, asking, connected, setError, writeOwn }
 export function WritingAnswer({ asking }: { asking: Asking }) {
   const { answering, questions } = asking
   if (!answering || !asking.writing) return null
-  const { header } = answering.question
+  // What it answers, by the question's name, or its words when it has none.
+  const header = answering.question.header || answering.question.question
   const n = answering.at + 1
   const total = questions.length
   return (
     <div className="composer-answering">
       <Icon name="compose" size={13} />
       <span className="grow">
-        {total > 1 ? (header ? t('Your answer · {header}, {n} of {total}', { header, n, total }) : t('Your answer · {n} of {total}', { n, total })) : header ? t('Your answer · {header}', { header }) : t('Your answer')}
+        {total > 1 ? t('Your answer · {header}, {n} of {total}', { header, n, total }) : t('Your answer · {header}', { header })}
       </span>
       <button className="icon" title={t('Write a message instead')} aria-label={t('Write a message instead')} onClick={() => asking.setWriting(false)}>
         <Icon name="x" size={13} />
@@ -142,7 +143,7 @@ export function AskedRecord({ id, questions, replies, state, at, reaction, name 
                 {question.options.map((option) => {
                   const on = !!reply?.chosen.includes(option.label)
                   return (
-                    <li key={option.label} className={on ? 'on' : ''}>
+                    <li key={option.label} className={on ? 'on' : ''} aria-label={on ? t('{option}, your answer', { option: option.label }) : undefined}>
                       <span className={`question-mark ${question.multiple ? 'box' : ''}`}>{on && <Icon name="check" size={10} />}</span>
                       {option.label}
                     </li>
