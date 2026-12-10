@@ -70,10 +70,15 @@ export function Questions({ bot, thread, asking, connected, onError, writeOwn }:
       })}
       <Text style={{ color: theme.text, fontSize: 16 * scale, lineHeight: 22 * scale, fontWeight: '600' }}>{question.question}</Text>
       {question.multiple && <Text style={{ color: theme.muted, fontSize: 13, marginTop: -2 }}>{t('Choose any that fit.')}</Text>}
-      <View style={styles.options} accessibilityRole={question.multiple ? undefined : 'radiogroup'}>
-        {question.options.map((option) => (
-          <Option key={option.label} label={option.label} about={option.description} on={reply.chosen.includes(option.label)} box={question.multiple} theme={theme} scale={scale} onPress={() => pick(option.label)} />
-        ))}
+      <View style={styles.options}>
+        {/* The options as a group of their own; an answer of one's own is not one of them. */}
+        {question.options.length > 0 && (
+          <View style={styles.options} accessibilityRole={question.multiple ? undefined : 'radiogroup'}>
+            {question.options.map((option) => (
+              <Option key={option.label} label={option.label} about={option.description} on={reply.chosen.includes(option.label)} box={question.multiple} theme={theme} scale={scale} onPress={() => pick(option.label)} />
+            ))}
+          </View>
+        )}
         {/* An answer of one's own, written in the composer under the chat. */}
         <Pressable
           accessibilityRole="button"

@@ -866,7 +866,8 @@ button.sent-file:hover { border-color: var(--border-strong); }
 .questions-head .faint { flex: none; font-variant-numeric: tabular-nums; }
 .questions-head button.icon { width: 24px; height: 24px; margin-right: -4px; }
 .question-text { font-size: 14.5px; font-weight: 600; line-height: 1.4; text-wrap: pretty; overflow-wrap: anywhere; }
-.question-options { display: flex; flex-direction: column; gap: 4px; margin: 0 -2px; padding: 2px; }
+.question-options, .question-choices { display: flex; flex-direction: column; gap: 4px; }
+.question-options { margin: 0 -2px; padding: 2px; }
 button.question-option {
   display: grid; grid-template-columns: 18px minmax(0, 1fr); column-gap: 10px; row-gap: 1px; align-items: center; justify-content: stretch; flex: none;
   height: auto; min-height: 36px; padding: 7px 12px 7px 10px; border-radius: 10px; background: var(--bg); text-align: left; white-space: normal; font-weight: 400; font-size: 13.5px; line-height: 1.4;

@@ -60,7 +60,10 @@ export function Questions({ bot, thread, asking, connected, setError, writeOwn }
       })}
       <div className="question-text">{question.question}</div>
       {question.multiple && <div className="faint question-hint">{t('Choose any that fit.')}</div>}
-      <div className="question-options" role={!question.options.length ? undefined : question.multiple ? 'group' : 'radiogroup'} aria-label={!question.options.length ? undefined : question.multiple ? t('Choose any that fit') : t('Choose one')}>
+      <div className="question-options">
+        {/* The options as a group of their own; an answer of one's own is not one of them. */}
+        {question.options.length > 0 && (
+        <div className="question-choices" role={question.multiple ? 'group' : 'radiogroup'} aria-label={question.multiple ? t('Choose any that fit') : t('Choose one')}>
         {question.options.map((option) => {
           const on = reply.chosen.includes(option.label)
           return (
@@ -71,6 +74,8 @@ export function Questions({ bot, thread, asking, connected, setError, writeOwn }
             </button>
           )
         })}
+        </div>
+        )}
         {/* An answer of one's own, written in the composer under the conversation. */}
         <button className={`question-option own ${asking.writing ? 'on' : ''} ${written ? 'written' : ''}`} aria-pressed={asking.writing} onClick={own}>
           <span className="question-mark pen"><Icon name="compose" size={12} /></span>
