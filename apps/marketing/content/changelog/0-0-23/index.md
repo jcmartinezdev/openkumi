@@ -2,14 +2,14 @@
 version: 0.0.23
 title: Your bots can now make and edit videos
 description: >-
-  OpenKumi 0.0.23 gives bots two superpowers for video. With Video editing a bot cuts, joins and resizes the videos in its files with ffmpeg, and adds music, captions or a logo; with Remotion it makes videos from code, such as animated titles, explainers and Shorts. Both run on your computer, boxed in by the system, and the bot looks at frames of what it made before it shows you. A bot's questions now wait at the end of its conversation, where your answers then stay, the iPhone app opens on your chats, and a bot asks before it changes anything in PostHog.
+  OpenKumi 0.0.23 gives bots two superpowers for video. With Video editing a bot cuts, joins and resizes the videos in its files with ffmpeg, and adds music, captions or a logo; with Remotion it makes videos from code, such as animated titles, explainers and Shorts. Both run on your computer, boxed in by the system, and the bot can look at frames of what it made before it shows you. A bot's questions now wait at the end of its conversation, where your answers then stay, the iPhone app opens on your chats, and a bot asks before it changes anything in PostHog.
 seoDescription: OpenKumi 0.0.23 lets bots make and edit videos with ffmpeg and Remotion, boxed in on your computer, and puts their questions in the conversation.
 publishedAt: 2026-12-10
 intro: >-
-  Hi, Kumi here. We make videos now. Give one of us Video editing, and we cut your clips together, put the music under them and make the Short; give us Remotion, and we animate one from nothing. We look at the frames before we show you, so we catch the title that runs off the edge ourselves. When we have to ask you something, the question now waits at the end of our conversation, and your answer stays where you gave it. And on the iPhone, you land on your chats with us.
+  Hi, Kumi here. We make videos now. Give one of us Video editing, and we cut your clips together, put the music under them and make the Short; give us Remotion, and we animate one from nothing. We can look at the frames before we show you, so we catch the title that runs off the edge ourselves. When we have to ask you something, the question now waits at the end of our conversation, and your answer stays where you gave it. And on the iPhone, you land on your chats with us.
 summary:
   - "**Bots make and edit videos** with two new superpowers, Video editing and Remotion, on your computer and boxed in."
-  - "**They look at what they made** before they show you, and fix what is wrong."
+  - "**They can look at what they made** before they show you, and fix what is wrong."
   - "**A bot's questions wait in the conversation**, and your answers stay where you gave them."
   - "**The iPhone opens on your chats**, each with the last thing its bot said."
   - "**PostHog asks before a bot changes anything**, and lets it read freely."
@@ -54,9 +54,9 @@ A bot could write the script for a video, but not make one: it had no program to
 
 ![Studio's conversation in the desktop app. Asked for a 6-second vertical Short announcing "OpenKumi can make videos now", Studio writes the scene, looks at frames of the Short, and says that "OPENKUMI" is too tight to the edges and the end fade dims the whole frame to grey. After four more steps it says the frames look good now, renders the Short, and shows the file, openkumi-can-make-videos.mp4, 449 KB. Its last message says what the Short shows, the two things it fixed, and that the project is in files/videos/openkumi-short.](./video-conversation.webp "A bot on Remotion makes a Short, catches two mistakes in its frames, and fixes them before it renders.")
 
-Before it shows you a video, the bot looks at it. Remotion shows it single frames before it renders the whole video, and four frames of what it rendered; Video editing puts frames of any video on one sheet, and says how long a video is, how loud, and where it is silent, black or frozen. So a bot whose title runs too close to the edges, or whose fade turns the whole frame grey, sees it and fixes it before it renders the video.
+A bot can look at what it made before it shows you. Remotion shows it single frames before it renders the whole video, and four frames of what it rendered; Video editing puts frames of any video on one sheet, and says how long a video is, how loud, and where it is silent, black or frozen. With Claude Code and Codex the bot sees those frames, and it is told to check them, so a title that runs too close to the edges, or a fade that turns the whole frame grey, can be caught and fixed before it renders the video.
 
-Both run on your computer, boxed in by the system: by macOS's own sandbox, or by bubblewrap on Linux. ffmpeg reads only the bot's files and a render only its project, each writes only what it makes, and neither reaches the network, starts other programs or reads the rest of your home folder. So a bot can have them do anything with its own files, and nothing else on your computer. What a video uses has to be in the bot's files first, and every bot can now save a file from the web there, a clip, a song or a font, where before it could only read a page.
+Both run on your computer, boxed in by the system: by macOS's own sandbox, or by bubblewrap on Linux. Besides the system's own folders (its programs, libraries and fonts), ffmpeg reads only the bot's files and a render only its project; each writes only what it makes, and neither reaches the network, starts other programs or reads the rest of your home folder. So a bot can have them do anything with its own files, and nothing else on your computer. What a video uses has to be in the bot's files first, and every bot can now save a file from the web there, a clip, a song or a font, where before it could only read a page.
 
 :::try
 Activate **Remotion** for a bot in the desktop app, then ask it:
@@ -66,7 +66,7 @@ Activate **Remotion** for a bot in the desktop app, then ask it:
 
 :::know
 - The first time one of them is activated on a computer, OpenKumi downloads its program, checks it against the checksum written in OpenKumi, and keeps it for every bot there: ffmpeg is about 60 MB, Remotion with the browser it renders in about 650 MB.
-- Mac and Linux only. On Linux, install bubblewrap first (`sudo apt install bubblewrap`). Neither can be activated on Windows yet.
+- Mac and Linux only. On Linux, install bubblewrap first (`sudo apt install bubblewrap`), and Remotion needs glibc 2.35 or later, as in Ubuntu 22.04. Neither can be activated on Windows yet.
 - The bot sees the frames with Claude Code and Codex. With the other engines it saves them in its files, for you to look at.
 - It can't hear a video. It measures how loud it is and finds the silences, but can't tell whether the music fits.
 - Remotion is not open source. It is free for individuals and for companies and teams of up to three people; a larger company needs one of [Remotion's licenses](https://www.remotion.dev/docs/license). OpenKumi doesn't ship Remotion: your computer downloads it from its makers.
