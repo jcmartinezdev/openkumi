@@ -1,0 +1,331 @@
+// Where a message is written on the computer: lines of text, `code` within a line, and blocks of code
+// that ``` begins, drawn as code while they are written (in colour, Tab to indent, Enter for a new
+// line in them). What it holds is the Markdown text of the message (@openkumi/client/composer), which
+// is what is sent and what the conversation keeps as its draft; the blocks are only how it is shown.
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react'
+import { Extension, type JSONContent, mergeAttributes } from '@tiptap/core'
+import Code from '@tiptap/extension-code'
+import CodeBlock from '@tiptap/extension-code-block'
+import Document from '@tiptap/extension-document'
+import Paragraph from '@tiptap/extension-paragraph'
+import Text from '@tiptap/extension-text'
+import { Placeholder, UndoRedo } from '@tiptap/extensions'
+import { splitBlock } from '@tiptap/pm/commands'
+import { Fragment, type Node, type Schema, Slice } from '@tiptap/pm/model'
+import { EditorState, Plugin, PluginKey, Selection, TextSelection } from '@tiptap/pm/state'
+import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
+import { EditorContent, useEditor } from '@tiptap/react'
+import { type Block, blocksOf, closesCode, layoutOf, opensCode } from '@openkumi/client/composer'
+import { highlightRuns, languageName } from '@openkumi/client/highlight'
+
+export interface EditorHandle {
+  focus(): void
+  /** Where the cursor or the selection is, as places in the text. */
+  selection(): { start: number; end: number }
+  /** Puts the cursor at a place in the text, and keeps it in view. */
+  place(at: number): void
+}
+
+interface Props {
+  /** The message, as Markdown text. */
+  value: string
+  onChange(value: string): void
+  /** Enter (or ⌘/Ctrl+Enter) asks for the message to go. */
+  onSubmit(): void
+  /** Files pasted in (a screenshot, a file copied in Finder). Without it, only text is pasted. */
+  onFiles?(files: FileList): void
+  /** A key before the composer acts on it (Escape, a menu's arrows): true when it was taken care of. */
+  onKey?(event: KeyboardEvent): boolean
+  /** Enter sends; with Shift it makes a new line. Off, Enter makes a new line and ⌘/Ctrl+Enter sends. */
+  enterSends: boolean
+  placeholder: string
+  label: string
+  readOnly?: boolean
+}
+
+/** Code is drawn as code: monospace, with its language named, and not spell-checked. */
+const CodeBlockShown = CodeBlock.extend({
+  renderHTML({ node, HTMLAttributes }) {
+    const language = (node.attrs.language as string | null) ?? ''
+    return ['pre', mergeAttributes(this.options.HTMLAttributes, HTMLAttributes, { spellcheck: 'false', 'data-language': languageName(language) || null }), ['code', {}, 0]]
+  },
+}).configure({ enableTabIndentation: true, tabSize: 2, languageClassPrefix: null, HTMLAttributes: { class: 'composer-code' } })
+
+/** Code coloured as it is in replies, kept for the blocks that have not changed. */
+const colours = new PluginKey<DecorationSet>('code colours')
+const coloured = new Map<string, { from: number; to: number; kind: string }[]>()
+function colour(doc: Node): DecorationSet {
+  const marks: Decoration[] = []
+  doc.forEach((node, offset) => {
+    // Very long code stays plain: colouring it again at every key would hold up the typing.
+    if (node.type.name !== 'codeBlock' || !node.textContent || node.textContent.length > 20_000) return
+    const language = (node.attrs.language as string | null) ?? ''
+    const key = `${language}\n${node.textContent}`
+    let runs = coloured.get(key)
+    if (!runs) {
+      runs = []
+      let at = 0
+      for (const run of highlightRuns(node.textContent, language) ?? []) {
+        if (run.kind) runs.push({ from: at, to: at + run.text.length, kind: run.kind })
+        at += run.text.length
+      }
+      if (coloured.size > 200) coloured.clear()
+      coloured.set(key, runs)
+    }
+    for (const run of runs) marks.push(Decoration.inline(offset + 1 + run.from, offset + 1 + run.to, { class: `hljs-${run.kind}` }))
+  })
+  return DecorationSet.create(doc, marks)
+}
+const CodeColours = Extension.create({
+  name: 'codeColours',
+  addProseMirrorPlugins: () => [
+    new Plugin({
+      key: colours,
+      state: {
+        init: (_, state) => colour(state.doc),
+        apply: (tr, old) => (tr.docChanged ? colour(tr.doc) : old),
+      },
+      props: { decorations: (state) => colours.getState(state) },
+    }),
+  ],
+})
+
+/** The composer's content for the message's blocks. */
+function docOf(schema: Schema, blocks: Block[]): Node {
+  const { paragraph, codeBlock, doc } = schema.nodes
+  const code = schema.marks.code
+  return doc.create(
+    null,
+    blocks.map((block) =>
+      block.kind === 'code'
+        ? codeBlock.create({ language: block.language || null }, block.text ? schema.text(block.text) : null)
+        : paragraph.create(null, block.runs.filter((r) => r.text).map((r) => schema.text(r.text, r.code ? [code.create()] : []))),
+    ),
+  )
+}
+
+/** The same, before there is a schema to make it with. */
+const jsonOf = (blocks: Block[]): JSONContent => ({
+  type: 'doc',
+  content: blocks.map((block) =>
+    block.kind === 'code'
+      ? { type: 'codeBlock', attrs: { language: block.language || null }, content: block.text ? [{ type: 'text', text: block.text }] : [] }
+      : { type: 'paragraph', content: block.runs.filter((r) => r.text).map((r) => ({ type: 'text', text: r.text, ...(r.code ? { marks: [{ type: 'code' }] } : {}) })) },
+  ),
+})
+
+/** The message's blocks, from the composer's content (or a part of it). */
+function blocksIn(nodes: Fragment): Block[] {
+  const blocks: Block[] = []
+  nodes.forEach((node) => {
+    if (node.type.name === 'codeBlock') return void blocks.push({ kind: 'code', language: (node.attrs.language as string | null) ?? '', text: node.textContent })
+    const runs: Block & { kind: 'line' } = { kind: 'line', runs: [] }
+    node.forEach((child) => runs.runs.push({ text: child.text ?? '', code: child.marks.some((m) => m.type.name === 'code') }))
+    blocks.push(runs)
+  })
+  return blocks
+}
+
+/** The places in the text each block's content takes, by where the block starts in the composer. */
+function placesOf(doc: Node) {
+  const { text, at } = layoutOf(blocksIn(doc.content))
+  const starts: number[] = []
+  doc.forEach((_, offset) => void starts.push(offset + 1))
+  return { text, at, starts }
+}
+
+/** A place in the text, for a position in the composer. */
+function textAt(doc: Node, pos: number): number {
+  const { at, starts } = placesOf(doc)
+  let b = starts.length - 1
+  while (b > 0 && starts[b] > pos) b--
+  const places = at[b]
+  return places[Math.max(0, Math.min(places.length - 1, pos - starts[b]))]
+}
+
+/** A position in the composer, for a place in the text. */
+function posAt(doc: Node, place: number): number {
+  const { at, starts } = placesOf(doc)
+  for (let b = 0; b < at.length; b++) {
+    const places = at[b]
+    if (place > places[places.length - 1] && b < at.length - 1) continue
+    let i = 0
+    while (i + 1 < places.length && places[i + 1] <= place) i++
+    return starts[b] + i
+  }
+  return doc.content.size
+}
+
+/** Text put in where the cursor is: as it is inside code, else read into lines and blocks of code. */
+function paste(view: EditorView, raw: string) {
+  const text = raw.replace(/\r\n?/g, '\n')
+  const { state } = view
+  const { $from, $to } = state.selection
+  if ($from.parent.type.name === 'codeBlock' && $from.sameParent($to)) return view.dispatch(state.tr.insertText(text).scrollIntoView())
+  const blocks = blocksOf(text)
+  const only = blocks[0]
+  if (blocks.length === 1 && only.kind === 'line' && !only.runs.some((r) => r.code)) return view.dispatch(state.tr.insertText(text).scrollIntoView())
+  const nodes = docOf(state.schema, blocks).content
+  // Lines join the line they are pasted into at either end; a block of code stands on its own.
+  const open = (node: Node | null) => (node?.type.name === 'paragraph' ? 1 : 0)
+  view.dispatch(state.tr.replaceSelection(new Slice(nodes, open(nodes.firstChild), open(nodes.lastChild))).scrollIntoView())
+}
+
+/** Enter in the composer: a block of code begun or left, a new line, or the message sent. */
+function enter(view: EditorView, event: KeyboardEvent, props: Props): boolean {
+  const { state } = view
+  const { $from, empty } = state.selection
+  if (event.metaKey || event.ctrlKey) return props.onSubmit(), true
+  // Touch keyboards have no Shift+Enter, so there Enter makes a new line and the button sends.
+  const sends = matchMedia('(hover: hover) and (pointer: fine)').matches && props.enterSends && !event.shiftKey
+  // While words are spoken in, Enter can only send (once they are in).
+  if (!view.editable) return sends && props.onSubmit(), true
+  const block = $from.parent
+  if (block.type.name === 'codeBlock') {
+    const text = block.textContent
+    const lineStart = text.lastIndexOf('\n', $from.parentOffset - 1) + 1
+    // ``` typed on the last line of a block closes it: the next line is text again.
+    if (empty && $from.parentOffset === text.length && closesCode(text.slice(lineStart))) {
+      const start = $from.start()
+      const after = $from.after()
+      const { paragraph } = state.schema.nodes
+      if (lineStart === 0) {
+        const tr = state.tr.replaceWith($from.before(), after, paragraph.create())
+        return view.dispatch(tr.setSelection(TextSelection.create(tr.doc, $from.before() + 1)).scrollIntoView()), true
+      }
+      const tr = state.tr.delete(start + lineStart - 1, start + text.length)
+      const at = tr.mapping.map(after)
+      tr.insert(at, paragraph.create())
+      return view.dispatch(tr.setSelection(TextSelection.create(tr.doc, at + 1)).scrollIntoView()), true
+    }
+    // Shift+Enter is a new line in code too; Enter's own handling leaves the block after two empty lines.
+    if (event.shiftKey) return view.dispatch(state.tr.insertText('\n').scrollIntoView()), true
+    return false
+  }
+  // ``` (and a language) alone on a line begins a block of code.
+  const language = empty && $from.parentOffset === block.content.size ? opensCode(block.textContent) : null
+  if (language !== null && !block.content.content.some((n) => n.marks.length)) {
+    const tr = state.tr.replaceWith($from.before(), $from.after(), state.schema.nodes.codeBlock.create({ language: language || null }))
+    return view.dispatch(tr.setSelection(TextSelection.create(tr.doc, $from.before() + 1)).scrollIntoView()), true
+  }
+  if (sends) return props.onSubmit(), true
+  return splitBlock(state, view.dispatch)
+}
+
+export const MessageEditor = forwardRef<EditorHandle, Props>(function MessageEditor(props, ref) {
+  // The latest props, for the editor's handlers, which are set up once.
+  const now = useRef(props)
+  now.current = props
+  /** The text the composer last said it holds, to tell its own changes from those made outside it. */
+  const told = useRef(props.value)
+
+  const editor = useEditor({
+    extensions: [
+      Document,
+      Paragraph,
+      Text,
+      Code,
+      CodeBlockShown,
+      CodeColours,
+      UndoRedo,
+      Placeholder.configure({ placeholder: () => now.current.placeholder, showOnlyWhenEditable: false }),
+    ],
+    content: jsonOf(blocksOf(props.value)),
+    editable: !props.readOnly,
+    // The composer's own clipboard text is the message's Markdown (below).
+    enableCoreExtensions: { clipboardTextSerializer: false },
+    editorProps: {
+      // It keeps the keyboard while it cannot be typed in (words are being spoken in), so Escape and Enter still reach it.
+      attributes: () => ({ class: 'composer-input', role: 'textbox', 'aria-multiline': 'true', 'aria-label': now.current.label, tabindex: '0' }),
+      // Keys are seen here, before the editor's own handling, which does not run while it cannot be typed in.
+      handleDOMEvents: {
+        keydown: (view, event) => {
+          const taken = now.current.onKey?.(event) || (event.key === 'Enter' && !event.isComposing && enter(view, event, now.current))
+          if (taken) event.preventDefault()
+          return taken
+        },
+      },
+      handlePaste: (view, event) => {
+        const data = event.clipboardData
+        if (!data) return false
+        // Files pasted are attached. What also comes as both text and markup, as cells copied
+        // from a spreadsheet do with a picture of themselves, is pasted as the text.
+        const { onFiles } = now.current
+        if (onFiles && data.files.length && !(data.types.includes('text/plain') && data.types.includes('text/html'))) {
+          onFiles(data.files)
+          return true
+        }
+        const text = data.getData('text/plain')
+        if (!text) return false
+        paste(view, text)
+        return true
+      },
+      // Files dropped are the conversation's to take (Chat), not text for the composer.
+      handleDrop: (_, event) => !!event.dataTransfer?.files.length,
+      clipboardTextSerializer: (slice) => {
+        const only = slice.content.childCount === 1 ? slice.content.firstChild : null
+        // Part of one block of code is copied as the code it is.
+        if (only?.type.name === 'codeBlock' && slice.openStart > 0) return only.textContent
+        return layoutOf(blocksIn(slice.content)).text
+      },
+    },
+    // A draft taken up again goes on where it ends.
+    onMount: ({ editor }) => void editor.view.dispatch(editor.state.tr.setSelection(Selection.atEnd(editor.state.doc)).setMeta('addToHistory', false)),
+    onUpdate: ({ editor }) => {
+      const text = placesOf(editor.state.doc).text
+      if (text === told.current) return
+      told.current = text
+      now.current.onChange(text)
+    },
+  })
+
+  // Text changed outside the composer (sent, spoken into, another conversation's draft): shown anew,
+  // with nothing to undo back into what was there.
+  useLayoutEffect(() => {
+    if (!editor || props.value === told.current) return
+    told.current = props.value
+    const shown = reset(editor.view, props.value)
+    if (shown !== props.value) {
+      told.current = shown
+      now.current.onChange(shown)
+    }
+  }, [editor, props.value])
+
+  useEffect(() => {
+    if (editor && editor.isEditable === !!props.readOnly) editor.setEditable(!props.readOnly, false)
+  }, [editor, props.readOnly])
+  // A new placeholder or name is drawn at once, not with the next key pressed.
+  useEffect(() => {
+    if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta('addToHistory', false))
+  }, [editor, props.placeholder, props.label])
+
+  useImperativeHandle(ref, () => ({
+    // At once, as a text field is: the editor's own focus waits a frame, and would take the keyboard back from whatever had it by then.
+    focus: () => {
+      try {
+        if (editor && !editor.isDestroyed) editor.view.focus()
+      } catch {
+        // Not on the page yet.
+      }
+    },
+    selection: () => {
+      if (!editor) return { start: props.value.length, end: props.value.length }
+      const { from, to } = editor.state.selection
+      return { start: textAt(editor.state.doc, from), end: textAt(editor.state.doc, to) }
+    },
+    place: (at) => {
+      if (!editor) return
+      const { state } = editor.view
+      editor.view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, posAt(state.doc, at))).scrollIntoView())
+    },
+  }), [editor, props.value])
+
+  return <EditorContent editor={editor} className="composer-editor" />
+})
+
+/** Shows a message's text in the composer, as if it had just been opened, and gives the text as the composer holds it. */
+function reset(view: EditorView, text: string): string {
+  const doc = docOf(view.state.schema, blocksOf(text))
+  view.updateState(EditorState.create({ schema: view.state.schema, doc, plugins: view.state.plugins, selection: Selection.atEnd(doc) }))
+  return placesOf(doc).text
+}

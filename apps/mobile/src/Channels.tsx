@@ -3,7 +3,7 @@
 // their bots post; it has no model and is not a bot. People are a coloured circle with their
 // initial, as on the computer; bots are their heads. A bot's post is a card that says whose bot it
 // is and who asked it. Only a bot's owner can ask it, so the @ sheet greys everyone else's.
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { Directory, File, Paths } from 'expo-file-system'
 import type { Channel, ChannelFile, ChannelFileVersion, ChannelMessage, PersonCard } from '@openkumi/shared'
@@ -13,7 +13,7 @@ import { type FileKind, kindOfFile } from '@openkumi/client/workspace'
 import { cardTime } from '@openkumi/client/asks'
 import { Glyph } from './icons'
 import { BotHead } from './Mascot'
-import { FileLinks, Markdown } from './Markdown'
+import { FileLinks, Markdown, type Mention, mentionLink } from './Markdown'
 import { SelectableText } from './SelectableText'
 import { LocalView, PhoneCard, PhoneTable } from './FilePreview'
 import { Sheet } from './PageView'
@@ -62,21 +62,21 @@ export function whoIsIn(channel: Channel, me: string, people: PersonCard[]): str
 
 // ---- messages
 
-/** What a person wrote, with the people and bots it mentions drawn apart: a mention of the reader stands out more. */
-export function MentionText({ channel, message, people, me, theme, scale }: { channel: Channel; message: Pick<ChannelMessage, 'text' | 'mentions'>; people: PersonCard[]; me: string; theme: Theme; scale: number }) {
-  return (
-    <SelectableText style={{ color: theme.text, fontSize: 16 * scale, lineHeight: 22 * scale }}>
-      {withMentions(channel, message, people).map((part, i) => {
+/** What a person wrote, as Markdown, with the people and bots it mentions drawn apart: a mention of the reader stands out more. */
+export function MentionText({ channel, message, people, me }: { channel: Channel; message: Pick<ChannelMessage, 'text' | 'mentions'>; people: PersonCard[]; me: string }) {
+  const { text, named } = useMemo(() => {
+    const named: Mention[] = []
+    const text = withMentions(channel, message, people)
+      .map((part) => {
         if (!part.mention) return part.text
-        const mine = part.mention.kind === 'person' ? part.mention.person === me : part.mention.owner === me
-        return (
-          <Text key={i} style={{ color: theme.freshText, fontWeight: '600', backgroundColor: mine ? theme.freshTint : undefined }}>
-            {part.text}
-          </Text>
-        )
-      })}
-    </SelectableText>
-  )
+        const mention = { text: part.text, mine: part.mention.kind === 'person' ? part.mention.person === me : part.mention.owner === me }
+        named.push(mention)
+        return mentionLink(named.length - 1, mention)
+      })
+      .join('')
+    return { text, named }
+  }, [channel, message, people, me])
+  return <Markdown text={text} own mentions={named} />
 }
 
 /** A file that went with a message: its kind, name and where it is among the channel's files. Pressed, it is shown. */
@@ -122,7 +122,7 @@ export function PersonPost({ channel, message, people, me, scale, open }: { chan
         {files}
         {!!message.text && (
           <View style={[styles.bubble, styles.mineBubble, { backgroundColor: theme.bubble }]}>
-            <MentionText channel={channel} message={message} people={people} me={me} theme={theme} scale={scale} />
+            <MentionText channel={channel} message={message} people={people} me={me} />
           </View>
         )}
         <Text style={[styles.time, { color: theme.faint }]}>{cardTime(message.at)}</Text>
@@ -138,7 +138,7 @@ export function PersonPost({ channel, message, people, me, scale, open }: { chan
         </Text>
         {!!message.text && (
           <View style={[styles.bubble, styles.theirBubble, { backgroundColor: theme.bubble }]}>
-            <MentionText channel={channel} message={message} people={people} me={me} theme={theme} scale={scale} />
+            <MentionText channel={channel} message={message} people={people} me={me} />
           </View>
         )}
         {files}

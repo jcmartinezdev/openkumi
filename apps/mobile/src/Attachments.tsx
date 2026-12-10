@@ -75,6 +75,22 @@ export function chooseFiles(room: number, add: (picked: Picked[]) => void) {
   })
 }
 
+/**
+ * Pictures pasted into a message (a screenshot, a photo copied in Photos, a GIF), as files the phone
+ * wrote for them (expo-paste-input). Photos are made smaller as picked ones are; a GIF stays as it is.
+ */
+export function pasteFiles(room: number, uris: readonly string[], add: (picked: Picked[]) => void) {
+  if (!uris.length) return
+  if (room <= 0) return void Alert.alert(t('That is as many as can go'), t('One message can take ten files. Send these first, or take some out.'))
+  add(
+    uris.slice(0, room).map((uri) => {
+      if (!/\.gif$/i.test(uri)) return photo(uri)
+      const name = `${photoName()}.gif`
+      return { name, type: 'image/gif', preview: uri, read: async () => ({ body: await bytesOf(uri), name }) }
+    }),
+  )
+}
+
 /** What waits in the composer to go with the message, with a way to take each out. */
 export function Tray({ files, remove }: { files: Pending[]; remove: (id: string) => void }) {
   const theme = useTheme()

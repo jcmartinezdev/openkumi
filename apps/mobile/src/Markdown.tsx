@@ -67,12 +67,12 @@ function SideScroll({ children, contentContainerStyle }: { children: ReactNode; 
   )
 }
 
-/** A block of code, coloured once it is whole (`plain` while it is still being written). */
-const Code = memo(function Code({ lang, code, theme, appearance, scale, plain }: { lang: string; code: string; theme: Theme; appearance: Appearance; scale: number; plain?: boolean }) {
+/** A block of code, coloured once it is whole (`plain` while it is still being written); `inset` in a bubble, a step back from it. */
+const Code = memo(function Code({ lang, code, theme, appearance, scale, plain, inset }: { lang: string; code: string; theme: Theme; appearance: Appearance; scale: number; plain?: boolean; inset?: boolean }) {
   const runs = useMemo(() => (plain ? null : highlightRuns(code, lang)), [code, lang, plain])
   const colors = CODE_COLORS[appearance]
   return (
-    <View style={[styles.code, { backgroundColor: theme.side, borderColor: theme.border }]}>
+    <View style={[styles.code, { backgroundColor: inset ? theme.bg : theme.side, borderColor: theme.border }]}>
       <View style={[styles.codeHead, { borderBottomColor: theme.border }]}>
         <Text style={{ flex: 1, color: theme.faint, fontSize: 12 }} numberOfLines={1}>{languageName(lang)}</Text>
         <CopyButton text={code} theme={theme} />
@@ -129,9 +129,13 @@ function Diagram({ code, theme, appearance }: { code: string; theme: Theme; appe
   )
 }
 
-/** How replies look, from the app's colours and the message text size chosen in Settings › Appearance (`scale`). */
-function look(theme: Theme, scale: number, fontFamily: string | undefined): MarkdownStyle {
-  const body = { color: theme.text, fontSize: 16 * scale, lineHeight: 23 * scale, marginTop: 0, marginBottom: 10, ...(fontFamily ? { fontFamily } : {}) }
+/**
+ * How replies look, from the app's colours and the message text size chosen in Settings › Appearance
+ * (`scale`). What a person wrote (`own`) sits in a bubble, a little tighter, with its code a step back
+ * from the bubble, and the people and bots it names in colour.
+ */
+function look(theme: Theme, scale: number, fontFamily: string | undefined, own: boolean): MarkdownStyle {
+  const body = { color: theme.text, fontSize: 16 * scale, lineHeight: (own ? 22 : 23) * scale, marginTop: 0, marginBottom: own ? 8 : 10, ...(fontFamily ? { fontFamily } : {}) }
   const heading = (size: number, marginTop: number, marginBottom: number) => ({ ...body, fontSize: size * scale, lineHeight: Math.round(size * 1.35 * scale), fontWeight: '600', marginTop, marginBottom })
   return {
     paragraph: body,
@@ -144,7 +148,11 @@ function look(theme: Theme, scale: number, fontFamily: string | undefined): Mark
     strong: { color: theme.text, fontWeight: 'bold' },
     em: { color: theme.text, fontStyle: 'italic' },
     link: { color: theme.text, underline: true },
-    code: { fontFamily: MONO, fontSize: 14 * scale, color: theme.text, backgroundColor: theme.bubble, borderColor: 'transparent' },
+    linkVariants: {
+      [MENTION]: { color: theme.freshText, underline: false },
+      [MENTION_ME]: { color: theme.freshText, underline: false, backgroundColor: theme.freshTint },
+    },
+    code: { fontFamily: MONO, fontSize: 14 * scale, color: theme.text, backgroundColor: own ? theme.bg : theme.bubble, borderColor: 'transparent' },
     // Code in a list item, which the text view draws itself (any other code is a Code block).
     codeBlock: {
       ...body,
@@ -154,7 +162,7 @@ function look(theme: Theme, scale: number, fontFamily: string | undefined): Mark
       marginTop: 6,
       marginBottom: 12,
       padding: 12,
-      backgroundColor: theme.side,
+      backgroundColor: own ? theme.bg : theme.side,
       borderColor: theme.border,
       borderWidth: StyleSheet.hairlineWidth,
       borderRadius: 10,
@@ -214,13 +222,31 @@ const words = () => ({
  */
 export const FileLinks = createContext<((path: string) => void) | null>(null)
 
-/** `live` is for a reply that is still being written. */
-export const Markdown = memo(function Markdown({ text, live = false }: { text: string; live?: boolean }) {
+/** A person or bot a message names (@Ana); `mine` when it is the reader, or one of the reader's bots. */
+export interface Mention {
+  text: string
+  mine?: boolean
+}
+/** Mentions are links of their own kind, drawn in colour, that lead nowhere. */
+const MENTION = '^openkumi-mention:'
+const MENTION_ME = '^openkumi-mention:me:'
+/** A mention, written as Markdown: a link to its place in the list, its words kept as they are. */
+export const mentionLink = (n: number, mention: Mention) => `[${mention.text.replace(/[\\[\]*_`~<>]/g, '\\$&')}](openkumi-mention:${mention.mine ? 'me:' : ''}${n})`
+const mentionAt = (url: string) => Number(/(\d+)$/.exec(url)?.[1] ?? -1)
+
+const NONE: Mention[] = []
+
+/**
+ * `live` is for a reply that is still being written; `own` for what a person wrote (the owner's
+ * messages, posts in a channel), drawn in their bubble, with the people and bots it names
+ * (`mentions`, which stand in `text` as `mentionLink`s).
+ */
+export const Markdown = memo(function Markdown({ text, live = false, own = false, mentions = NONE }: { text: string; live?: boolean; own?: boolean; mentions?: Mention[] }) {
   const theme = useTheme()
   const appearance = useAppearance()
   const scale = useTextScale()
   const font = useMessageFont()
-  const style = useMemo(() => look(theme, scale, font), [theme, scale, font])
+  const style = useMemo(() => look(theme, scale, font, own), [theme, scale, font, own])
   // The language is chosen before the app draws anything; changing it starts the app again.
   const { menu, spoken } = useMemo(words, [])
   // Code is drawn here, to be selected a line or a word at a time (the text view's own can only be
@@ -231,16 +257,17 @@ export const Markdown = memo(function Markdown({ text, live = false }: { text: s
         const lang = language.toLowerCase()
         if (!live && lang === 'mermaid') return <Diagram code={code} theme={theme} appearance={appearance} />
         if (!live && lang === 'math') return <View style={{ marginVertical: 4 }}><WebBlock html={formulaPage(code)} height={60} /></View>
-        return <Code lang={lang} code={code} theme={theme} appearance={appearance} scale={scale} plain={live} />
+        return <Code lang={lang} code={code} theme={theme} appearance={appearance} scale={scale} plain={live} inset={own} />
       },
     }),
-    [live, theme, appearance, scale],
+    [live, theme, appearance, scale, own],
   )
   const openFile = useContext(FileLinks)
   // A link to one of the bot's files opens it here; any other link opens in Safari. A link to a
   // file where there are no files to open (a superpower's own) has nowhere to go, and stays text.
   const press = useCallback(
     ({ url }: { url: string }) => {
+      if (url.startsWith('openkumi-mention:')) return
       const path = openFile ? workspaceLink(url) : null
       if (path) openFile!(path)
       else if (/^[a-z][a-z0-9+.-]*:/i.test(url)) void Linking.openURL(url)
@@ -253,8 +280,10 @@ export const Markdown = memo(function Markdown({ text, live = false }: { text: s
   const linkMenu = useMemo(() => {
     const open = { text: t('Open link'), onPress: press }
     const copyLink = { text: t('Copy link'), onPress: ({ url }: { url: string }) => void copy(url) }
-    return { '.': openFile ? [open, copyLink] : [copyLink], '^[A-Za-z][A-Za-z0-9+.-]*:': [open, copyLink] }
-  }, [press, openFile])
+    // A mention leads nowhere: held, it offers its name to copy.
+    const copyName = { text: t('Copy'), onPress: ({ url }: { url: string }) => void copy(mentions[mentionAt(url)]?.text ?? '') }
+    return { '.': openFile ? [open, copyLink] : [copyLink], '^[A-Za-z][A-Za-z0-9+.-]*:': [open, copyLink], [MENTION]: [copyName] }
+  }, [press, openFile, mentions])
   return (
     <EnrichedMarkdownText
       flavor="github"
@@ -266,8 +295,8 @@ export const Markdown = memo(function Markdown({ text, live = false }: { text: s
       linkContextMenuItems={linkMenu}
       // A reply's "- [ ]" is what the bot wrote, not a list to tick here.
       enableTaskListItemToggle={false}
-      // The last paragraph keeps its margin, as the places replies sit in expect.
-      allowTrailingMargin
+      // The last paragraph keeps its margin, as the places replies sit in expect; a bubble ends with its words.
+      allowTrailingMargin={!own}
       selectionMenuConfig={menu}
       accessibilityLabels={spoken}
     />
