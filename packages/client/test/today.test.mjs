@@ -39,7 +39,6 @@ test('the greeting follows the clock, and uses a name only when it is one', () =
   assert.equal(today.greeting('Juan', at(21)), 'Good evening, Juan')
   assert.equal(today.greeting('Juan', at(2)), 'Good evening, Juan', 'the small hours are still the evening')
   assert.equal(today.greeting('', at(9)), 'Good morning')
-  assert.equal(today.dayLine(at(9)), 'Wednesday 9 December')
 
   // The first word of the name they chose; the name of their account alone is not one.
   assert.equal(today.greetingName('Juan Cruz', 'jcmartinezdev'), 'Juan')
@@ -103,7 +102,6 @@ test('up next: what is running first, then the soonest, and only what is switche
     ['noon', '12:00', false],
     ['tomorrow', 'Tomorrow 07:00', false],
   ])
-  assert.deepEqual(today.upNext(list, now, 2).map((c) => c.automation.id), ['running', 'soon'])
   assert.deepEqual(today.upNext([], now), [])
 })
 

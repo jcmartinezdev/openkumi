@@ -1,17 +1,18 @@
-// The top of the first screen (app/index.tsx): the day and a greeting where the title goes, the
-// bots that wait for their owner, and the automations coming up. What the words are is worked out
-// in @openkumi/client/today; here is how they are drawn.
+// The top of the first screen (app/index.tsx): a greeting where the title goes, the bots that wait
+// for their owner, and one strip for the automation that runs next. What the words are is worked
+// out in @openkumi/client/today; here is how they are drawn.
 // One or two bots that wait get a card each, and what a bot waits for a yes to is answered right
 // on its card. More than that fold into one card, a line each, so the list of bots stays in reach.
+// With none that waits nothing stands there: the screen is the list of bots.
 import { useState } from 'react'
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { Stack } from 'expo-router'
 import type { Bot } from '@openkumi/shared'
 import { yesLabel } from '@openkumi/client/actionCards'
 import { answerApproval } from '@openkumi/client/approvals'
 import { type AttentionMark, MARK_WORDS } from '@openkumi/client/attention'
 import { type Coming, WHOLE_CARDS, type Waiting } from '@openkumi/client/today'
-import { t } from '@openkumi/client/i18n'
+import { t, tx } from '@openkumi/client/i18n'
 import { AlphaBadge } from './Alpha'
 import { Glyph } from './icons'
 import { BotHead } from './Mascot'
@@ -28,10 +29,10 @@ export function MarkPill({ mark, theme, small = false }: { mark: 'needs' | 'read
 }
 
 /**
- * The day and the greeting, where the screen's title goes: on the left of the bar, beside its
- * buttons. That OpenKumi is an alpha is said beside the day. `buttons` is how many the bar has.
+ * The greeting, where the screen's title goes: on the left of the bar, beside its one button. That
+ * OpenKumi is an alpha is said beside it.
  */
-export function TodayTitle({ day, greeting, buttons }: { day: string; greeting: string; buttons: number }) {
+export function TodayTitle({ greeting }: { greeting: string }) {
   const theme = useTheme()
   const { width } = useWindowDimensions()
   return (
@@ -40,12 +41,10 @@ export function TodayTitle({ day, greeting, buttons }: { day: string; greeting: 
       <Stack.Screen options={{ title: '', headerTitle: () => null }} />
       <Stack.Toolbar placement="left">
         <Stack.Toolbar.View hidesSharedBackground>
-          <View accessible accessibilityRole="header" accessibilityLabel={`${greeting}. ${day}. ${t('OpenKumi, alpha')}`} style={[styles.title, { maxWidth: width - 48 - 44 * buttons }]}>
-            <View style={styles.dayLine}>
-              <Text style={[styles.day, { color: theme.faint }]} numberOfLines={1}>{day}</Text>
-              <AlphaBadge />
-            </View>
-            <Text style={[styles.greeting, { color: theme.text }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{greeting}</Text>
+          <View accessible accessibilityRole="header" accessibilityLabel={`${greeting}. ${t('OpenKumi, alpha')}`} style={[styles.title, { maxWidth: width - 48 - 44 }]}>
+            {/* A bar is one line high: its words grow with the phone's text size only as far as they fit it. */}
+            <Text maxFontSizeMultiplier={1.25} style={[styles.greeting, { color: theme.text }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{greeting}</Text>
+            <AlphaBadge />
           </View>
         </Stack.Toolbar.View>
       </Stack.Toolbar>
@@ -98,19 +97,12 @@ function WaitingCard({ waiting, label, connected, open }: { waiting: Waiting; la
 }
 
 /**
- * The bots that wait for their owner, over the list of bots. `label` is what a bot's row would be
- * read out as, and `open` opens its conversation.
+ * The bots that wait for their owner, over the list of bots; nothing when none does. `label` is
+ * what a bot's row would be read out as, and `open` opens its conversation.
  */
 export function WaitingBots({ waiting, connected, label, open }: { waiting: Waiting[]; connected: boolean; label: (waiting: Waiting) => string; open: (bot: Bot) => void }) {
   const theme = useTheme()
-  if (!waiting.length) {
-    return (
-      <View style={styles.quiet} accessible accessibilityRole="text">
-        <Glyph name="check" size={16} color={theme.faint} weight={2.2} />
-        <Text style={{ color: theme.muted, fontSize: 15 }}>{t('Nothing is waiting for you')}</Text>
-      </View>
-    )
-  }
+  if (!waiting.length) return null
   if (waiting.length <= WHOLE_CARDS) {
     return <View style={styles.cards}>{waiting.map((w) => <WaitingCard key={w.bot.id} waiting={w} label={label(w)} connected={connected} open={() => open(w.bot)} />)}</View>
   }
@@ -139,68 +131,60 @@ export function WaitingBots({ waiting, connected, label, open }: { waiting: Wait
   )
 }
 
+/** How much larger than usual the strip's words grow with the phone's text size: as far as its one line has room for. */
+const STRIP_LARGEST = 1.4
+
 /**
- * The automations that are running or run next, each a tile to its page, and the way to all of
- * them. With none to come it says so, and is still the way there.
+ * The automations, as one strip over the list of bots: the one that is running or runs next, by
+ * name, and how many more there are to come. It is the way to all of them, also when none is
+ * scheduled.
  */
-export function UpNext({ coming, bots, open }: { coming: Coming[]; bots: Bot[]; open: (automationId?: string) => void }) {
+export function NextStrip({ coming, bots, open }: { coming: Coming[]; bots: Bot[]; open: () => void }) {
   const theme = useTheme()
+  const first = coming[0]
+  const more = coming.length - 1
+  const bot = first && bots.find((b) => b.id === first.automation.botId)
+  const said = first && { when: first.when, automation: first.automation.title, bot: bot?.name ?? '' }
+  const label = !said
+    ? `${t('Automations')}. ${t('Nothing scheduled')}`
+    : more > 0
+      ? t('Automations. {when}: {automation}, {bot}, and {count} more', { ...said, count: more })
+      : t('Automations. {when}: {automation}, {bot}', said)
   return (
-    <>
-      <View style={styles.sectionHead}>
-        <Text accessibilityRole="header" style={[styles.sectionTitle, { color: theme.muted }]}>{t('Up next')}</Text>
-        <Pressable accessibilityRole="button" hitSlop={10} onPress={() => open()} style={styles.more}>
-          <Text style={{ color: theme.faint, fontSize: 13, fontWeight: '500' }}>{t('All automations')}</Text>
-          <Glyph name="chevron" size={12} color={theme.faint} weight={2.2} />
-        </Pressable>
-      </View>
-      {coming.length ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-          {coming.map(({ automation, running, when }) => {
-            const bot = bots.find((b) => b.id === automation.botId)
-            return (
-              <Pressable
-                key={automation.id}
-                accessibilityRole="button"
-                accessibilityLabel={t('{when}: {automation}, {bot}', { when, automation: automation.title, bot: bot?.name ?? '' })}
-                onPress={() => open(automation.id)}
-                style={({ pressed }) => [styles.chip, { borderColor: theme.border }, pressed && { backgroundColor: theme.side }]}
-              >
-                <View style={styles.chipWhen}>
-                  {running && <ActivityIndicator size="small" color={theme.muted} style={styles.spinner} />}
-                  <Text style={[styles.chipTime, { color: theme.text }]} numberOfLines={1}>{when}</Text>
-                </View>
-                <View style={styles.chipWhat}>
-                  <BotHead bot={bot} size={18} sign={false} />
-                  <Text style={{ color: theme.muted, fontSize: 13, maxWidth: 170 }} numberOfLines={1}>{automation.title}</Text>
-                </View>
-              </Pressable>
-            )
-          })}
-        </ScrollView>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={open} style={({ pressed }) => [styles.strip, { backgroundColor: theme.side }, pressed && { opacity: 0.6 }]}>
+      {first ? (
+        <>
+          <Text maxFontSizeMultiplier={STRIP_LARGEST} style={[styles.stripLabel, { color: theme.faint }]} numberOfLines={1}>{first.running ? first.when : tx('the automation that runs next', 'Next')}</Text>
+          {first.running ? <ActivityIndicator size="small" color={theme.muted} style={styles.spinner} /> : <Text maxFontSizeMultiplier={STRIP_LARGEST} style={[styles.stripTime, { color: theme.text }]} numberOfLines={1}>{first.when}</Text>}
+          <BotHead bot={bot} size={18} sign={false} />
+          <Text maxFontSizeMultiplier={STRIP_LARGEST} style={[styles.stripWhat, { color: theme.muted }]} numberOfLines={1}>{first.automation.title}</Text>
+          {more > 0 && (
+            <View style={[styles.stripMore, { backgroundColor: theme.border }]}>
+              <Text maxFontSizeMultiplier={1.2} style={{ color: theme.muted, fontSize: 12, fontWeight: '600' }}>+{more}</Text>
+            </View>
+          )}
+        </>
       ) : (
-        <Pressable accessibilityRole="button" onPress={() => open()} style={({ pressed }) => [styles.none, { backgroundColor: theme.side }, pressed && { opacity: 0.6 }]}>
-          <Text style={{ color: theme.text, fontSize: 15, fontWeight: '600' }}>{t('Nothing scheduled')}</Text>
-          <Text style={{ color: theme.muted, fontSize: 13 }}>{t('Ask a bot to do something every day')}</Text>
-        </Pressable>
+        <>
+          <Text maxFontSizeMultiplier={STRIP_LARGEST} style={[styles.stripLabel, { color: theme.faint }]} numberOfLines={1}>{t('Automations')}</Text>
+          <Text maxFontSizeMultiplier={STRIP_LARGEST} style={[styles.stripWhat, { color: theme.muted }]} numberOfLines={1}>{t('Nothing scheduled')}</Text>
+        </>
       )}
-    </>
+      <Glyph name="chevron" size={13} color={theme.faint} weight={2.2} />
+    </Pressable>
   )
 }
 
-/** The colour of the dot before a row's time, for the marks that have one. */
+/** The colour a row says its mark in (its dot, and its time), for the marks that have one. */
 export const dotColor = (mark: AttentionMark | null, theme: Theme) => (mark === 'needs' ? theme.run : mark === 'read' || mark === 'new' ? theme.fresh : mark === 'failed' ? theme.err : null)
 
 export const styles = StyleSheet.create({
-  title: { justifyContent: 'center', paddingHorizontal: 4 },
-  dayLine: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  day: { fontSize: 12.5, lineHeight: 16, fontWeight: '600', flexShrink: 1 },
-  greeting: { fontSize: 22, lineHeight: 27, fontWeight: '700', letterSpacing: -0.3 },
+  title: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4 },
+  greeting: { fontSize: 22, lineHeight: 27, fontWeight: '700', letterSpacing: -0.3, flexShrink: 1 },
   pill: { height: 24, paddingHorizontal: 10, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   smallPill: { height: 20, paddingHorizontal: 8, borderRadius: 10 },
   pillText: { fontSize: 12.5, fontWeight: '600' },
-  quiet: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 16, paddingTop: 2, paddingBottom: 4 },
-  cards: { gap: 10, paddingHorizontal: 16, paddingTop: 4 },
+  cards: { gap: 10, paddingHorizontal: 16, paddingTop: 4, paddingBottom: 4 },
   card: { borderRadius: 20, paddingLeft: 12, paddingRight: 14, paddingTop: 12, paddingBottom: 14 },
   cardTop: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   cardName: { flex: 1, fontSize: 15.5, fontWeight: '600' },
@@ -208,20 +192,19 @@ export const styles = StyleSheet.create({
   buttons: { flexDirection: 'row', gap: 8, marginTop: 12, marginLeft: 2 },
   button: { flex: 1, height: 38, borderRadius: 11, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 },
   buttonText: { fontSize: 14.5, fontWeight: '600' },
-  sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 },
+  sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 4, paddingBottom: 6 },
   sectionTitle: { fontSize: 13, fontWeight: '600' },
-  more: { flexDirection: 'row', alignItems: 'center', gap: 2 },
-  group: { marginHorizontal: 16, borderRadius: 20, paddingLeft: 10, paddingRight: 12, paddingVertical: 3 },
+  group: { marginHorizontal: 16, marginBottom: 4, borderRadius: 20, paddingLeft: 10, paddingRight: 12, paddingVertical: 3 },
   groupRow: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 58 },
   groupWords: { flex: 1, gap: 1 },
   groupTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   groupName: { flex: 1, fontSize: 15.5, fontWeight: '600' },
-  chips: { gap: 8, paddingHorizontal: 16 },
-  chip: { minWidth: 124, borderRadius: 15, borderWidth: StyleSheet.hairlineWidth, paddingLeft: 11, paddingRight: 13, paddingVertical: 9, gap: 4 },
-  chipWhen: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  chipTime: { fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  chipWhat: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  strip: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 44, marginHorizontal: 16, marginTop: 6, marginBottom: 6, paddingLeft: 14, paddingRight: 11, paddingVertical: 8, borderRadius: 15 },
+  stripLabel: { fontSize: 13, fontWeight: '600' },
+  // A long day ("Tomorrow 08:00", in large text) gives way before the automation's name does.
+  stripTime: { flexShrink: 1, fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'], marginRight: 1 },
+  stripWhat: { flex: 1, minWidth: 96, fontSize: 14 },
+  stripMore: { height: 20, minWidth: 28, paddingHorizontal: 7, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   // The small spinner is 20 points across; a little smaller sits better beside the words.
   spinner: { transform: [{ scale: 0.7 }], marginLeft: -3 },
-  none: { marginHorizontal: 16, borderRadius: 15, paddingHorizontal: 13, paddingVertical: 10, gap: 2 },
 })

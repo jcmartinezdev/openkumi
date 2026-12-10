@@ -3,9 +3,6 @@ import type { Translations } from '@openkumi/shared/i18n'
 
 export const de: Translations = {
   // app/index.tsx
-  'The oldest bot first': 'Ältester Bot zuerst',
-  'The one you last talked with first': 'Zuletzt genutzter Bot zuerst',
-  'Hold a bot, then drag it into place': 'Halte einen Bot gedrückt und zieh ihn an seinen Platz',
   'now': 'jetzt',
   '{minutes}m': '{minutes} Min.',
   '{hours}h': '{hours} Std.',
@@ -15,12 +12,10 @@ export const de: Translations = {
   'Cancel': 'Abbrechen',
   'Unpair': 'Entkoppeln',
   'Not saved': 'Nicht gespeichert',
-  'Order of the bots': 'Reihenfolge der Bots',
   'Settings': 'Einstellungen',
   'Automations': 'Automatisierungen',
   'None yet': 'Noch keine',
   'Next {when}': 'Nächstes Mal {when}',
-  'Your bots': 'Deine Bots',
   'Want a bot for something?': 'Brauchst du einen Bot für etwas?',
   'Ask {bot}, for example: “Make me a bot for my finances.”': 'Frag {bot}, zum Beispiel: „Mach mir einen Bot für meine Finanzen.“',
   'Channel {name}{mark, select, mention {, mentions you} count {, {count} unread} other {}}': 'Kanal {name}{mark, select, mention {, erwähnt dich} count {, {count} ungelesen} other {}}',
@@ -63,13 +58,11 @@ export const de: Translations = {
   'There are no bots on this server yet. Create one in the app on your computer.': 'Auf diesem Server gibt es noch keine Bots. Erstelle einen in der App auf deinem Computer.',
 
   // src/Today.tsx
-  'Nothing is waiting for you': 'Nichts wartet auf dich',
   'Waiting for you': 'Warten auf dich',
-  'Up next': 'Als Nächstes',
-  'All automations': 'Alle Automatisierungen',
-  '{when}: {automation}, {bot}': '{when}: {automation}, {bot}',
+  'the automation that runs next::Next': 'Nächste',
+  'Automations. {when}: {automation}, {bot}': 'Automatisierungen. {when}: {automation}, {bot}',
+  'Automations. {when}: {automation}, {bot}, and {count} more': 'Automatisierungen. {when}: {automation}, {bot}, und {count} weitere',
   'Nothing scheduled': 'Nichts geplant',
-  'Ask a bot to do something every day': 'Bitte einen Bot, jeden Tag etwas zu erledigen',
   'Opens the conversation, where it is shown whole': 'Öffnet die Unterhaltung, wo es ganz zu sehen ist',
   'Look first': 'Erst ansehen',
 

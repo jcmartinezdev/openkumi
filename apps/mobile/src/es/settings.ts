@@ -59,6 +59,14 @@ export const es: Translations = {
   'Privacy policy': 'Política de privacidad',
   'Opens OpenKumi’s privacy policy': 'Abre la política de privacidad de OpenKumi',
 
+  // app/settings/order.tsx
+  'The oldest bot first': 'El bot más antiguo primero',
+  'The one you last talked with first': 'Primero con el que hablaste por última vez',
+  'Hold a bot, then drag it into place': 'Mantén pulsado un bot y arrástralo a su sitio',
+  'Order of the bots': 'Orden de los bots',
+  'How this phone lists your bots, and the sidebar on your computer with it. In your own order, hold a bot in the list, then drag it to where you want it.':
+    'Cómo este teléfono ordena tus bots, y con él la barra lateral de tu computadora. En tu propio orden, mantén pulsado un bot en la lista y arrástralo adonde quieras.',
+
   // app/settings/new-bots.tsx
   'the main assistant': 'el asistente principal',
   'Run on': 'Funciona con',
