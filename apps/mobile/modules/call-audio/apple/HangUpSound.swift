@@ -1,27 +1,35 @@
-// The sound that says a call is over (CallAudioModule.swift `end`): two short notes going down, the
-// way a phone tells you the other side has hung up. Made here rather than kept as a file, as the
-// car's ring is (modules/car/apple/CarRing.swift).
+// The sound that says a call is over (CallAudioModule.swift `end`): three soft notes going down,
+// G, E, C, plucked, the way a tune ends. Low and soft, since higher plain beeps were shrill in a
+// car. Made here rather than kept as a file, as the car's ring is (modules/car/apple/CarRing.swift).
+// The computer makes the same sound the same way (`sayOver` in apps/web/src/Call.tsx).
 import Foundation
 
-/// Two short notes going down, played once. A WAV file.
+/// Three soft notes going down, played once. A WAV file.
 func hangUpSound() -> Data {
   let rate = 24_000.0
-  // In seconds: each note, and the quiet after it.
-  let note = 0.16, gap = 0.06
+  // In seconds: from one note to the next, and how long each rings on (they overlap).
+  let step = 0.12, ring = 0.55
   // A note comes in and goes out over a moment, or it clicks.
-  let edge = 0.015
-  let pitches = [660.0, 440.0]
-  var samples = [Int16](repeating: 0, count: Int(Double(pitches.count) * (note + gap) * rate))
+  let attack = 0.004, release = 0.05
+  let pitches = [392.0, 329.6, 261.6]
+  // What a note is made of: a multiple of its pitch, how loud that is, and in how many seconds it
+  // dies away. The higher ones die first, as on a plucked string, and give the low notes enough
+  // to be heard on a phone's small speaker.
+  let parts: [(times: Double, level: Double, life: Double)] = [(1, 1, 0.26), (2, 0.3, 0.13), (3, 0.1, 0.07), (4, 0.04, 0.04)]
+  let length = Int(ring * rate)
+  let starts = pitches.indices.map { Int(Double($0) * step * rate) }
+  var sound = [Double](repeating: 0, count: starts.last! + length)
   for (n, pitch) in pitches.enumerated() {
-    let first = Int(Double(n) * (note + gap) * rate)
-    for i in 0..<Int(note * rate) {
+    for i in 0..<length {
       let t = Double(i) / rate
-      // And it fades a little as it sounds, as a struck note does.
-      let level = (0.5 - 0.5 * cos(.pi * min(1, t / edge, (note - t) / edge))) * (1 - 0.4 * t / note)
+      let edge = 0.5 - 0.5 * cos(.pi * min(1, t / attack, (ring - t) / release))
+      var value = 0.0
+      for part in parts { value += part.level * exp(-t / part.life) * sin(2 * .pi * pitch * part.times * t) }
       // As loud as the car's ring: there to be heard, not to startle.
-      samples[first + i] = Int16(sin(2 * .pi * pitch * t) * level * 0.3 * 32767)
+      sound[starts[n] + i] += value * edge * 0.225
     }
   }
+  let samples = sound.map { Int16(max(-1, min(1, $0)) * 32767) }
   var wav = Data()
   func text(_ value: String) { wav.append(contentsOf: Array(value.utf8)) }
   func number<T: FixedWidthInteger>(_ value: T) { withUnsafeBytes(of: value.littleEndian) { wav.append(contentsOf: $0) } }

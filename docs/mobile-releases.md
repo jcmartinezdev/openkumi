@@ -175,8 +175,8 @@ car's microphone and loudspeakers. It is in every build since 0.0.9 (Apple allow
   anything.
   When a later React Native names things differently, `Timers.keep` does nothing, and this has to be
   looked at again.
-  When a call the person was on ends, whoever ended it, a short sound says so: two notes going
-  down (`HangUpSound.swift` in `apps/mobile/modules/call-audio`, played by `end` there, which holds
+  When a call the person was on ends, whoever ended it, a short sound says so: three soft
+  notes going down (`HangUpSound.swift` in `apps/mobile/modules/call-audio`, played by `end` there, which holds
   the phone's sound through the same keeper until it has played, then lets go). The bots' pictures are drawn by the app with Skia
   (`mascotPicture` in `packages/client/src/mascot.ts`) and the emoji is put on their sign in Swift,
   since Skia's SVG draws none.
