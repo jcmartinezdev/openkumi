@@ -283,7 +283,7 @@ function CardChip({ state }: { state: CardState }) {
  * name and what the card is (what this bot sent it, or what came from it), how it stands and when;
  * then what it holds; then a footer that opens the other end, in that bot's conversation.
  */
-function BotCard({ id, className, other, what, state, at, open, foot, error, children }: {
+function BotCard({ id, className, other, what, state, at, open, foot, folded = false, error, children }: {
   id: number
   className: string
   /** The other bot: the one written to, or the one that wrote. */
@@ -293,6 +293,8 @@ function BotCard({ id, className, other, what, state, at, open, foot, error, chi
   at: number
   open: () => void
   foot?: ReactNode
+  /** Only its header and a line: no footer. */
+  folded?: boolean
   error: string
   children: ReactNode
 }) {
@@ -307,11 +309,13 @@ function BotCard({ id, className, other, what, state, at, open, foot, error, chi
       </div>
       {children}
       {error && <div className="bm-error">{error}</div>}
-      <div className="bm-foot">
-        {foot}
-        <span className="grow" />
-        <button className="bm-open" title={t('Show it in {name}’s conversation', { name: other.name })} onClick={open}>{t('In {name}’s conversation', { name: other.name })}<Icon name="chevron" size={12} /></button>
-      </div>
+      {!folded && (
+        <div className="bm-foot">
+          {foot}
+          <span className="grow" />
+          <button className="bm-open" title={t('Show it in {name}’s conversation', { name: other.name })} onClick={open}>{t('In {name}’s conversation', { name: other.name })}<Icon name="chevron" size={12} /></button>
+        </div>
+      )}
     </div>
   )
 }
@@ -452,6 +456,18 @@ function AskBlock({ ask, name, keptIn }: { ask: Ask; name: string; keptIn: strin
   const { open, error } = useOtherEnd(ask.key ?? answer?.key, ask.bot, !!ask.key)
   // A long question is cut to a few lines; a click shows all of it, and cuts it again.
   const [whole, setWhole] = useState(false)
+  // Answered, the card folds to its header and the answer's first line: the bot that asked says what came of it right
+  // after, so the whole of it is only a click away. It stays as it is left; asked for by either message, it opens.
+  const sought = useContext(Sought)
+  const [opened, setOpened] = useState(false)
+  const [met, setMet] = useState(0)
+  if (sought && sought !== met && (sought === ask.at || sought === question?.id)) {
+    setMet(sought)
+    setOpened(true)
+  }
+  const preview = answer ? reportPreview(answer.text) : ''
+  const folds = !!preview
+  const folded = folds && !opened
   const what = question ? cardWhat({ sent: true, me: name, question: true }) : cardWhat({ sent: false, me: name, reply: true })
   const foot = (
     <>
@@ -460,8 +476,14 @@ function AskBlock({ ask, name, keptIn }: { ask: Ask; name: string; keptIn: strin
     </>
   )
   return (
-    <BotCard id={ask.at} className={`ask is-${state}`} other={ask.bot} what={what} state={ASK_CARD[state]} at={answer?.at ?? question?.at ?? 0} open={open} error={error} foot={foot}>
-      {question && (
+    <BotCard id={ask.at} className={`ask is-${state}${folded ? ' folded' : ''}`} other={ask.bot} what={what} state={ASK_CARD[state]} at={answer?.at ?? question?.at ?? 0} open={open} error={error} foot={foot} folded={folded}>
+      {folded && (
+        <button className="bm-fold" aria-expanded={false} onClick={() => setOpened(true)}>
+          <span className="bm-preview">{preview}</span>
+          <Icon name="chevron" size={12} />
+        </button>
+      )}
+      {question && !folded && (
         <div className="bm-q" data-item={question.id !== ask.at ? question.id : undefined}>
           <span className="bm-label">{t('{name} asked', { name })}</span>
           <div
@@ -478,15 +500,21 @@ function AskBlock({ ask, name, keptIn }: { ask: Ask; name: string; keptIn: strin
         </div>
       )}
       {/* A link to a file in the other bot's answer or steps is to its workspace, not this bot's: it does not open one here. */}
-      <FileLinks.Provider value={null}>
+      {!folded && <FileLinks.Provider value={null}>
         {ask.key && hasWork(state) && <div className="bm-work"><AskWork askKey={ask.key} name={ask.bot.name} live={state === 'working'} upTo={answer?.id ?? 0} /></div>}
         {answer && (
           <div className="bm-body">
             <Markdown text={answer.text} />
             {!!answer.files?.length && <SentFiles threadId={keptIn} files={answer.files} />}
+            {folds && (
+              <button className="bm-more whole" aria-expanded onClick={() => setOpened(false)}>
+                {t('Show less')}
+                <Icon name="chevron" size={12} />
+              </button>
+            )}
           </div>
         )}
-      </FileLinks.Provider>
+      </FileLinks.Provider>}
     </BotCard>
   )
 }
@@ -844,6 +872,9 @@ function StopFollowing({ botId, thing, stopped }: { botId: string; thing: string
 
 /** The ids of what is in the tray of the conversation shown: a turn's line waits until its own are all out of it. */
 const InTray = createContext<ReadonlySet<string>>(new Set())
+
+/** The message this conversation was opened for (found by searching, or the other end of a message between bots), by its id; 0 for none. */
+const Sought = createContext(0)
 
 /** How one is doing, at a glance: a spinner at work, a tick when done, "!" when it failed, a square when stopped. Undefined: not known. */
 function SubagentMark({ state }: { state: SubagentState | undefined }) {
@@ -1296,7 +1327,7 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
               )}
             </div>
           )}
-          {items && <InTray.Provider value={inTray}><Items items={items} running={running} openFile={openFile} bot={bot} reactable={reactable} open={asking.questions} /></InTray.Provider>}
+          {items && <InTray.Provider value={inTray}><Sought.Provider value={focus}><Items items={items} running={running} openFile={openFile} bot={bot} reactable={reactable} open={asking.questions} /></Sought.Provider></InTray.Provider>}
           {partial?.reasoning && (
             <div className="activity">
               <details className="step">
