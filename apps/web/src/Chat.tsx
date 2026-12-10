@@ -461,9 +461,9 @@ function AskBlock({ ask, name, keptIn }: { ask: Ask; name: string; keptIn: strin
   const sought = useContext(Sought)
   const [opened, setOpened] = useState(false)
   const [met, setMet] = useState(0)
-  if (sought && sought !== met && (sought === ask.at || sought === question?.id)) {
+  if (sought !== met) {
     setMet(sought)
-    setOpened(true)
+    if (sought && (sought === ask.at || sought === question?.id)) setOpened(true)
   }
   const preview = answer ? reportPreview(answer.text) : ''
   const folds = !!preview
@@ -476,7 +476,7 @@ function AskBlock({ ask, name, keptIn }: { ask: Ask; name: string; keptIn: strin
     </>
   )
   return (
-    <BotCard id={ask.at} className={`ask is-${state}${folded ? ' folded' : ''}`} other={ask.bot} what={what} state={ASK_CARD[state]} at={answer?.at ?? question?.at ?? 0} open={open} error={error} foot={foot} folded={folded}>
+    <BotCard id={ask.at} className={`ask is-${state}`} other={ask.bot} what={what} state={ASK_CARD[state]} at={answer?.at ?? question?.at ?? 0} open={open} error={error} foot={foot} folded={folded}>
       {folded && (
         <button className="bm-fold" aria-expanded={false} onClick={() => setOpened(true)}>
           <span className="bm-preview">{preview}</span>

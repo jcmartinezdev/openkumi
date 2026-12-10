@@ -2560,8 +2560,8 @@ test('what is said to a busy bot waits in view, to be taken back, sent now or le
   await shot('between-own-words')
   // Opened again from that end, the folded card comes open, the question in view.
   await win.locator('.msg.between.from', { hasText: 'is planned' }).locator('.bm-open').click()
-  await win.locator('.msg.ask.is-answered.found', { hasText: 'is planned' }).waitFor({ timeout: 20_000 })
-  await answered.locator('.bm-q-text', { hasText: 'is planned' }).waitFor()
+  // The question is what that end points at: it is in view and marked.
+  await answered.locator('.bm-q.found').waitFor({ timeout: 20_000 })
   // Show less folds it again.
   await answered.locator('.bm-more', { hasText: 'Show less' }).click()
   await answered.locator('.bm-preview').waitFor()
