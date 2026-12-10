@@ -40,27 +40,44 @@ if (inDesktopApp && typeof RTCPeerConnection !== 'undefined') {
   })
 }
 
-/** The sound that says a call is over: two short notes going down, as the iPhone plays (apps/mobile/modules/call-audio/apple/HangUpSound.swift). */
+/**
+ * The sound that says a call is over: three soft notes going down, G, E, C, plucked. Made sample by
+ * sample just as the iPhone makes it (apps/mobile/modules/call-audio/apple/HangUpSound.swift, where
+ * what each number is for is told), so that both sound the same.
+ */
 function sayOver() {
   try {
     const sound = new AudioContext()
-    const note = 0.16
-    const gap = 0.06
-    ;[660, 440].forEach((pitch, n) => {
-      const at = sound.currentTime + 0.02 + n * (note + gap)
-      const tone = sound.createOscillator()
-      const level = sound.createGain()
-      tone.frequency.value = pitch
-      // In and out over a moment, or it clicks, and fading a little as it sounds, as the phone's does.
-      level.gain.setValueAtTime(0, at)
-      level.gain.linearRampToValueAtTime(0.3, at + 0.015)
-      level.gain.linearRampToValueAtTime(0.18, at + note - 0.015)
-      level.gain.linearRampToValueAtTime(0, at + note)
-      tone.connect(level).connect(sound.destination)
-      tone.start(at)
-      tone.stop(at + note)
+    const rate = 24_000
+    const step = 0.12
+    const ring = 0.55
+    const attack = 0.004
+    const release = 0.05
+    const pitches = [392, 329.6, 261.6]
+    const parts = [
+      { times: 1, level: 1, life: 0.26 },
+      { times: 2, level: 0.3, life: 0.13 },
+      { times: 3, level: 0.1, life: 0.07 },
+      { times: 4, level: 0.04, life: 0.04 },
+    ]
+    const length = Math.floor(ring * rate)
+    const starts = pitches.map((_, n) => Math.floor(n * step * rate))
+    const notes = sound.createBuffer(1, starts[starts.length - 1] + length, rate)
+    const samples = notes.getChannelData(0)
+    pitches.forEach((pitch, n) => {
+      for (let i = 0; i < length; i++) {
+        const t = i / rate
+        const edge = 0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, t / attack, (ring - t) / release))
+        let value = 0
+        for (const part of parts) value += part.level * Math.exp(-t / part.life) * Math.sin(2 * Math.PI * pitch * part.times * t)
+        samples[starts[n] + i] += value * edge * 0.225
+      }
     })
-    setTimeout(() => void sound.close().catch(() => {}), 1000)
+    const play = sound.createBufferSource()
+    play.buffer = notes
+    play.connect(sound.destination)
+    play.start(sound.currentTime + 0.02)
+    setTimeout(() => void sound.close().catch(() => {}), (notes.duration + 0.5) * 1000)
   } catch {
     // No sound to play it with.
   }
