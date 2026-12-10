@@ -5,7 +5,9 @@
 // its browser and the page server talk. The project's code runs in that browser.
 import fs from 'node:fs'
 import path from 'node:path'
-import { BASE, emit, serverPorts } from '../config.ts'
+import net from 'node:net'
+import os from 'node:os'
+import { BASE, emit } from '../config.ts'
 import { superpowerDir } from '../superpowers.ts'
 import type { Tool, ToolContext } from '../tools.ts'
 import * as ws from '../workspace.ts'
@@ -44,6 +46,26 @@ export function nodeProgram(given = process.execPath): { exe: string; read: stri
   return { exe, read }
 }
 
+/** A folder a render may read and load code from for its Node, unless it is the home folder or holds OpenKumi's data (a Node in ~/bin, say): then the Node alone. */
+function codeOf(node: { exe: string; read: string }): string[] {
+  const inside = (parent: string, child: string) => child === parent || child.startsWith(parent + path.sep)
+  const real = (p: string) => (fs.existsSync(p) ? fs.realpathSync(p) : path.resolve(p))
+  const folder = real(node.read)
+  return inside(folder, real(os.homedir())) || inside(folder, real(BASE)) ? [] : [folder]
+}
+
+/** A port of this computer that is free now, for a render's page server or browser. */
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const probe = net.createServer()
+    probe.once('error', reject)
+    probe.listen(0, '127.0.0.1', () => {
+      const { port } = probe.address() as net.AddressInfo
+      probe.close(() => resolve(port))
+    })
+  })
+}
+
 interface Said {
   type: 'done' | 'error'
   message?: string
@@ -52,22 +74,20 @@ interface Said {
   stills?: { frame: number; file: string }[]
 }
 
-/** The ports of this computer where OpenKumi listens: everyone's servers and their webhooks. A render reaches none of them. */
-function openKumiPorts(): number[] {
-  const hooks = Number(process.env.OPENKUMI_HOOKS_PORT)
-  return [...new Set([...serverPorts().flatMap((port) => [port, port + 1]), ...(Number.isInteger(hooks) && hooks > 0 ? [hooks] : [])])]
-}
-
 /** Runs the render script on a job, boxed in, and gives what it said when it was done. */
 async function render(job: Record<string, unknown>, project: string, ctx: ToolContext, out: string, timeoutMs: number): Promise<Said> {
   const kit = await ensureKit('remotion')
   const node = nodeProgram()
   const browser = browserIn(kit)
   const file = path.join(out, 'job.json')
-  fs.writeFileSync(file, JSON.stringify({ ...job, kit, project, browser, out }))
+  // The two ports it talks on, its page server's and its browser's: the only ones of this computer it reaches.
+  const port = await freePort()
+  let devtools = await freePort()
+  while (devtools === port) devtools = await freePort()
+  fs.writeFileSync(file, JSON.stringify({ ...job, kit, project, browser, out, port, devtools }))
   let said: Said | undefined
   const ran = await runBoxed(node.exe, [RENDER, file], {
-    box: { read: [project, kit, RENDER, LOOPBACK], write: [out], run: [node.exe, kit], code: [node.read], network: 'loopback', closedPorts: openKumiPorts(), closed: [BASE] },
+    box: { read: [project, kit, RENDER, LOOPBACK], write: [out], run: [node.exe, kit], code: codeOf(node), network: { loopback: [port, devtools] }, closed: [BASE] },
     render: true,
     cwd: out,
     env: { HOME: out, TMPDIR: out, LANG: 'en_US.UTF-8', ELECTRON_RUN_AS_NODE: '1' },

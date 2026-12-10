@@ -12,13 +12,13 @@ Codex; with other engines it saves them for you to look at. With the YouTube sup
 upload what it made, with Video editing it can cut it together with your own clips, and with
 Runway or Higgsfield it can add clips they make.
 
-The first time you activate it on a computer, OpenKumi downloads Remotion from npm, each package
-checked against the versions it names, and Remotion downloads the browser it renders in: about
+The first time you activate it on a computer, OpenKumi downloads Remotion from npm and the browser
+it renders in from Remotion's own site, each checked against the version OpenKumi names: about
 650 MB together. Every bot on the computer then uses that copy.
 
 Rendering runs boxed in by the system, by macOS's sandbox or by bubblewrap on Linux: it reads only
-the video's project and Remotion, writes only the video, and reaches no network but your computer's
-own, where Remotion's browser and its page talk. So whatever a video uses, pictures, music and
+the video's project and Remotion, writes only the video, and reaches no network, only the two ports
+of your computer where Remotion's browser and its page talk. So whatever a video uses, pictures, music and
 fonts, has to be in the project's public/ folder; the bot downloads it there first. On Linux,
 install bubblewrap first (`sudo apt install bubblewrap` on Ubuntu and Debian). It is not available
 on Windows yet.

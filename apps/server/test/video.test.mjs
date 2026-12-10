@@ -120,23 +120,30 @@ test('a boxed program reads only what it is given, writes only its folder, start
   fs.rmSync(root, { recursive: true, force: true })
 })
 
-test('a render’s servers listen on this computer’s loopback alone, so the network cannot reach them', { skip: process.platform === 'darwin' ? (boxProblem ?? false) : 'on Linux a render has a network of its own' }, async () => {
+test('a render talks on its own two ports of this computer and no other, and its servers cannot be reached from the network', { skip: process.platform === 'darwin' ? (boxProblem ?? false) : 'on Linux a render has a network of its own' }, async () => {
   const lan = Object.values(os.networkInterfaces()).flat().find((a) => a && a.family === 'IPv4' && !a.internal)?.address
-  if (!lan) return
   const run = fs.mkdtempSync(path.join(home, 'listen-'))
   const node = fs.realpathSync(process.execPath)
   const loopback = path.resolve('src/video/loopback.mjs')
+  // Something else on this computer, as OpenKumi itself or another render's page would be.
+  const other = (await import('node:http')).createServer((q, s) => s.end('other')).listen(0, '127.0.0.1')
+  await new Promise((resolve) => other.once('listening', resolve))
   const port = 47000 + Math.floor(Math.random() * 900)
-  const start = boxed(node, ['--import', loopback, '-e', `require('http').createServer((q, s) => s.end('served')).listen(${port}, '::', () => console.log('up'))`], { read: [loopback], write: [run], run: [node], code: [path.dirname(path.dirname(node))], network: 'loopback' }, run)
+  const script = `
+    require('http').createServer((q, s) => s.end('served')).listen(${port}, '::', async () => {
+      const reach = (p) => fetch('http://127.0.0.1:' + p + '/').then((r) => r.text(), (e) => 'refused')
+      console.log(JSON.stringify({ own: await fetch('http://[::1]:${port}/').then((r) => r.text(), () => 'refused'), other: await reach(${other.address().port}) }))
+    })`
+  const start = boxed(node, ['--import', loopback, '-e', script], { read: [loopback], write: [run], run: [node], code: [path.dirname(path.dirname(node))], network: { loopback: [port] } }, run)
   const server = spawn(start.command, start.args, { cwd: run, env: start.env, stdio: ['ignore', 'pipe', 'inherit'] })
   try {
-    await new Promise((resolve) => server.stdout.once('data', resolve))
-    const reach = (host) => fetch(`http://${host}:${port}/`, { signal: AbortSignal.timeout(3000) }).then((r) => r.text(), (e) => `refused (${e.cause?.code ?? e.name})`)
-    // Asked for every address ("::"), it listens on IPv6's loopback.
-    assert.equal(await reach('[::1]'), 'served')
-    assert.match(await reach(lan), /^refused/)
+    const said = await new Promise((resolve) => server.stdout.once('data', (d) => resolve(JSON.parse(String(d)))))
+    assert.deepEqual(said, { own: 'served', other: 'refused' })
+    // Asked for every address ("::"), it listens on IPv6's loopback: the network does not reach it.
+    if (lan) assert.match(await fetch(`http://${lan}:${port}/`, { signal: AbortSignal.timeout(3000) }).then((r) => r.text(), () => 'refused'), /^refused/)
   } finally {
     server.kill('SIGKILL')
+    other.close()
   }
 })
 
@@ -158,7 +165,7 @@ test('the desktop app’s own Node, Electron run as Node, starts in a render’s
   const { nodeProgram } = await import('../src/video/remotion.ts')
   const node = nodeProgram(exe)
   const run = fs.mkdtempSync(path.join(home, 'electron-'))
-  const start = boxed(node.exe, ['-e', 'console.log(process.versions.node)'], { read: [], write: [run], run: [node.exe], code: [node.read], network: 'loopback' }, run, { HOME: run, TMPDIR: run, ...env })
+  const start = boxed(node.exe, ['-e', 'console.log(process.versions.node)'], { read: [], write: [run], run: [node.exe], code: [node.read], network: { loopback: [] } }, run, { HOME: run, TMPDIR: run, ...env })
   const ran = spawnSync(start.command, start.args, { cwd: run, env: start.env, encoding: 'utf8', timeout: 60_000 })
   assert.equal(ran.status, 0, said(ran))
   assert.equal(ran.stdout.trim(), outside.stdout.trim())

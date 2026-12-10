@@ -374,7 +374,7 @@ sized for Shorts and one for YouTube, and renders it to MP4, WebM, MOV or GIF.
 - **Boxed in.** Each run is held in by the system: macOS's sandbox, or bubblewrap on Linux (install
   it first: `sudo apt install bubblewrap`). ffmpeg reads only the bot's workspace and writes only
   the file it makes; a render reads only its project and writes only the video. Neither reaches the
-  network (a render reaches this computer's own, where its browser and page talk), starts other
+  network (a render reaches only the ports of this computer where its own browser and page talk), starts other
   programs, or reads the rest of your home folder. So whatever a video uses has to be in the bot's
   files first, which `web_download` saves from the web. Neither is available on Windows yet. See
   [What a bot can reach](/security/bots/#programs-it-runs).

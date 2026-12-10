@@ -51,7 +51,7 @@ const NAMES: Record<Kit, string> = { ffmpeg: 'ffmpeg', remotion: 'Remotion' }
 const here = `${process.platform}-${process.arch}`
 
 /** Where a kit is once it is whole. */
-export const kitDir = (kit: Kit) => path.join(TOOLS, kit === 'ffmpeg' ? `ffmpeg-${FFMPEG_VERSION}` : `remotion-${REMOTION_VERSION}`)
+export const kitDir = (kit: Kit) => path.join(TOOLS, kit === 'ffmpeg' ? `ffmpeg-${FFMPEG_VERSION}` : `remotion-${REMOTION_VERSION}-chrome-${CHROME_VERSION}`)
 
 /** Why a kit cannot be used on this computer at all, or null. */
 export function kitProblem(kit: Kit): string | null {

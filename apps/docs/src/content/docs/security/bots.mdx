@@ -63,9 +63,9 @@ told:
   libraries), but not the rest of your home folder, other disks or other programs' temporary files.
 - **It writes only into a folder of its own,** which OpenKumi empties into the workspace where the
   bot said, and then deletes.
-- **It reaches no network.** A render reaches only this computer's own addresses, where its
-  browser and the page it renders talk, and never OpenKumi's own servers there. One render runs at
-  a time, so no render can reach another's page.
+- **It reaches no network.** A render reaches only the two ports of this computer where its own
+  browser and the page it renders talk: not OpenKumi, not another render, nothing else there. Its
+  page listens on this computer alone, so the network cannot reach it either.
 - **Nothing it starts gets out.** On a Mac it starts no program and loads no code but its own and
   the system's, and asks the system for nothing beyond a short list: no other app, no sound,
   camera, microphone or screen, no clipboard. On Linux whatever it starts is in the same box.

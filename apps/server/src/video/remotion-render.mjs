@@ -4,14 +4,27 @@
 // empties into the bot's workspace. The project's code runs in the browser Remotion renders in.
 //
 //   job: { kit, project, entry, composition, props, mode: 'still' | 'video', frames, scale,
-//          codec, range, look, browser, out }
+//          codec, range, look, browser, out, port, devtools }
+//
+// It talks on two ports of this computer, which the server chose and its box allows: the page
+// server's (`port`) and the browser's own (`devtools`).
 // Before anything listens: every server here listens on this computer's loopback alone.
 import './loopback.mjs'
+import childProcess from 'node:child_process'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 
 const job = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'))
+
+// The browser listens for the renderer on the port the server chose, one of the two its box lets
+// it talk on. Remotion asks the browser for any free port and will not let that be changed, so
+// its request is changed as the browser is started.
+const spawn = childProcess.spawn
+childProcess.spawn = function (command, args, options) {
+  const given = Array.isArray(args) ? args.map((arg) => (arg === '--remote-debugging-port=0' ? `--remote-debugging-port=${job.devtools}` : arg)) : args
+  return spawn.call(this, command, given, options)
+}
 const require = createRequire(path.join(job.kit, 'package.json'))
 const { bundle } = require('@remotion/bundler')
 const { getCompositions, openBrowser, renderMedia, renderStill, selectComposition } = require('@remotion/renderer')
@@ -54,20 +67,31 @@ try {
       plugins: [...(config.plugins ?? []), filesOnly],
     }),
   })
-  browser = await openBrowser('chrome', { browserExecutable: job.browser, logLevel: 'error' })
+  browser = await openBrowser('chrome', {
+    browserExecutable: job.browser,
+    logLevel: 'error',
+    chromiumOptions: {
+      flags: {
+        // The page opens no network sockets of its own (WebRTC), which would listen on the computer's network addresses.
+        'force-webrtc-ip-handling-policy': 'disable_non_proxied_udp',
+        'webrtc-ip-handling-policy': 'disable_non_proxied_udp',
+      },
+    },
+  })
   const inputProps = job.props ?? {}
-  const found = await getCompositions(serveUrl, { inputProps, puppeteerInstance: browser, browserExecutable: job.browser, logLevel: 'error' })
+  const port = job.port
+  const found = await getCompositions(serveUrl, { inputProps, puppeteerInstance: browser, browserExecutable: job.browser, logLevel: 'error', port })
   if (!found.some((c) => c.id === job.composition)) {
     throw new Error(`There is no composition "${job.composition}" in the project. It has: ${found.map((c) => c.id).join(', ') || 'none'}.`)
   }
-  const composition = await selectComposition({ serveUrl, id: job.composition, inputProps, puppeteerInstance: browser, browserExecutable: job.browser, logLevel: 'error' })
+  const composition = await selectComposition({ serveUrl, id: job.composition, inputProps, puppeteerInstance: browser, browserExecutable: job.browser, logLevel: 'error', port })
   const last = composition.durationInFrames - 1
   const stills = async (frames, scale, name) => {
     const made = []
     for (const frame of frames) {
       if (frame < 0 || frame > last) throw new Error(`Frame ${frame} is not in "${composition.id}", whose frames are 0 to ${last}.`)
       const output = path.join(job.out, `${name}-${frame}.jpg`)
-      await renderStill({ composition, serveUrl, output, frame, imageFormat: 'jpeg', jpegQuality: 85, scale, inputProps, puppeteerInstance: browser, browserExecutable: job.browser, logLevel: 'error' })
+      await renderStill({ composition, serveUrl, output, frame, imageFormat: 'jpeg', jpegQuality: 85, scale, inputProps, puppeteerInstance: browser, browserExecutable: job.browser, logLevel: 'error', port })
       made.push({ frame, file: output })
     }
     return made
@@ -91,6 +115,7 @@ try {
       frameRange: range,
       x264Preset: job.draft ? 'veryfast' : undefined,
       logLevel: 'error',
+      port,
     })
     const [from, to] = range ?? [0, last]
     const looks = job.look ? await stills(spread(job.look, from, to), Math.min(job.scale, 0.5), 'look') : []

@@ -6,8 +6,8 @@
 //   - it reads only the folders it is given (the bot's workspace, the program itself) and the
 //     system's own files, never the rest of the home folder, other disks or other programs' temp;
 //   - it writes only to the one folder of its run, which the server empties into the workspace;
-//   - it reaches no network, or for a render only this computer itself, where its browser and its
-//     page server talk to each other, and never OpenKumi's own servers there;
+//   - it reaches no network, or for a render only the two ports of this computer where its own
+//     browser and page server talk to each other, so nothing else there (OpenKumi, other renders);
 //   - nothing it starts gets out: on macOS it starts no program and loads no code but the ones it
 //     is given and the system's, and asks the system for no service beyond a short list (no other
 //     app, no sound, camera or screen, no clipboard); on Linux whatever it starts is in the same box.
@@ -17,7 +17,10 @@
 // nothing runs: problem() says why. One thing macOS's sandbox has no say over: a program running
 // code of its own choosing can read the command lines of the person's other programs. Only fixed
 // programs run in the box (a project's code runs in the render's browser alone), and a render
-// cannot reach OpenKumi, where the addresses on those command lines lead.
+// reaches only its own ports, not OpenKumi, where the addresses on those command lines lead. Nor
+// does the profile keep a program from listening on the computer's network addresses: a render
+// does not, because its servers listen on loopback (loopback.mjs) and its browser opens no
+// network sockets of its own (WebRTC is held to a proxy it does not have).
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -34,10 +37,8 @@ export interface Box {
   code?: string[]
   /** Folders it may never read, even inside the system's: OpenKumi's own data. What it is given in them is read even so. */
   closed?: string[]
-  /** No network at all, or only this computer's own addresses. */
-  network: 'none' | 'loopback'
-  /** Ports of this computer it may not reach even so: OpenKumi's own servers. */
-  closedPorts?: number[]
+  /** No network at all, or only these ports of this computer's own addresses (a render's page server and browser). */
+  network: 'none' | { loopback: number[] }
 }
 
 const SANDBOX_EXEC = '/usr/bin/sandbox-exec'
@@ -146,7 +147,8 @@ const MAC_SYSCTLS = [
  * system services, and, for a render, this computer's own addresses.
  */
 function profile(box: Box): string {
-  const given = [...box.read, ...box.write, ...box.run, ...(box.code ?? [])].map(real)
+  const given = [...box.read, ...box.write, ...box.run].map(real)
+  const code = (box.code ?? []).map(real)
   const subpaths = (paths: string[]) => paths.map((p) => `(subpath ${quoted(p)})`).join(' ')
   return [
     '(version 1)',
@@ -160,35 +162,35 @@ function profile(box: Box): string {
     '(allow user-preference-read)',
     `(allow mach-lookup ${MAC_SERVICES.map((name) => `(global-name ${quoted(name)})`).join(' ')})`,
     // A render's browser hands its own processes their ports through a service of its own, which Chrome checks is asked for by its children.
-    ...(box.network === 'loopback' ? ['(allow mach-register mach-lookup (global-name-prefix "org.chromium.Chromium.MachPortRendezvousServer."))'] : []),
+    ...(box.network !== 'none' ? ['(allow mach-register mach-lookup (global-name-prefix "org.chromium.Chromium.MachPortRendezvousServer."))'] : []),
     '(allow ipc-posix-shm ipc-posix-sem)',
     '(allow iokit-open (iokit-registry-entry-class "IOSurfaceRootUserClient") (iokit-registry-entry-class "RootDomainUserClient") (iokit-user-client-class "IOSurfaceSendRight"))',
     '(allow iokit-get-properties)',
     '(allow system-socket (require-all (socket-domain AF_SYSTEM) (socket-protocol 2)))',
     `(allow sysctl-read ${MAC_SYSCTLS.join(' ')})`,
     '(allow sysctl-write (sysctl-name "kern.tcsm_enable"))',
-    ...(box.network === 'loopback'
+    ...(box.network !== 'none'
       ? [
+          // Listening: macOS's "localhost" here also matches every address, so this alone does not keep a listener off the network (see above).
           '(allow network-bind (local ip "localhost:*"))',
           '(allow network-inbound (local ip "localhost:*"))',
-          '(allow network-outbound (remote ip "localhost:*"))',
+          `(allow network-outbound ${box.network.loopback.map((port) => `(remote ip ${quoted(`localhost:${port}`)})`).join(' ')})`,
           '(allow system-socket (socket-domain AF_UNIX))',
           // Which addresses this computer has, to serve the page on one of its own.
           '(allow sysctl-read (sysctl-name-prefix "net.routetable."))',
-          ...(box.closedPorts ?? []).map((port) => `(deny network-outbound (remote ip ${quoted(`localhost:${port}`)}))`),
         ]
       : []),
     // Where folders are, to find a path; what is in them, and in files, only where it may read.
     '(allow file-read* (literal "/"))',
     '(allow file-read-metadata (vnode-type DIRECTORY) (vnode-type SYMLINK))',
-    `(allow file-read* ${subpaths(MAC_SYSTEM.map(real))})`,
+    `(allow file-read* ${subpaths([...MAC_SYSTEM.map(real), ...code])})`,
     ...(box.closed?.length ? [`(deny file-read* ${subpaths(box.closed.map(real))})`] : []),
     `(allow file-read* ${subpaths(given)})`,
     `(allow file-ioctl (literal "/dev/null") (literal "/dev/zero") (literal "/dev/random") (literal "/dev/urandom") (literal "/dev/dtracehelper"))`,
     `(allow file-write* ${subpaths(box.write.map(real))} (literal "/dev/null") (literal "/dev/zero") (literal "/dev/dtracehelper") (regex #"^/dev/fd/"))`,
     // Code is loaded only from the system and the programs it is given, never from what it wrote or reads.
     `(deny file-map-executable)`,
-    `(allow file-map-executable ${subpaths(['/System', '/usr/lib', '/usr/local', '/opt/homebrew', ...box.run, ...(box.code ?? [])].map(real))})`,
+    `(allow file-map-executable ${subpaths([...['/System', '/usr/lib', '/usr/local', '/opt/homebrew', ...box.run].map(real), ...code])})`,
     '',
   ].join('\n')
 }
@@ -201,10 +203,12 @@ function bwrapArgs(box: Box, cwd: string): string[] {
   const args = ['--die-with-parent', '--new-session', '--unshare-all', '--cap-drop', 'ALL', '--clearenv']
   for (const dir of SYSTEM) args.push('--ro-bind-try', dir, dir)
   args.push('--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp', '--tmpfs', '/run')
+  const code = (box.code ?? []).map(real)
+  for (const p of code) args.push('--ro-bind-try', p, p)
   // OpenKumi's own data, should it be inside one of those folders, is covered with an empty one.
-  for (const p of (box.closed ?? []).map(real)) if (fs.existsSync(p) && SYSTEM.some((dir) => p === dir || p.startsWith(dir + '/'))) args.push('--tmpfs', p)
+  for (const p of (box.closed ?? []).map(real)) if (fs.existsSync(p) && [...SYSTEM, ...code].some((dir) => p === dir || p.startsWith(dir + '/'))) args.push('--tmpfs', p)
   // The run's own folders come after those empty ones, so one inside them (the app's own files, run from a mounted image) is there.
-  for (const p of [...box.read, ...box.run, ...(box.code ?? [])].map(real)) args.push('--ro-bind-try', p, p)
+  for (const p of [...box.read, ...box.run].map(real)) args.push('--ro-bind-try', p, p)
   for (const p of box.write.map(real)) args.push('--bind', p, p)
   args.push('--chdir', real(cwd))
   return args

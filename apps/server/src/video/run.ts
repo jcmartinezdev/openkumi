@@ -1,14 +1,13 @@
 // Running one boxed program for a bot's tool (sandbox.ts): in a folder of its own, which is the
 // only place it can write and which is cleared after; two at a time on this computer, since each
-// takes every core it can, and one render at a time on the computer, whoever's server it is, so
-// that no render can reach another's page;
+// takes every core it can, and one render at a time;
 // stopped when the bot's turn is, or when it runs too long. What it made reaches the workspace
 // only through publish(), which takes nothing on the run's word.
 import { spawn } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { HOME, TOOLS, emit } from '../config.ts'
+import { HOME, emit } from '../config.ts'
 import * as ws from '../workspace.ts'
 import { type Box, boxed } from './sandbox.ts'
 
@@ -52,51 +51,7 @@ class Turns {
 
 const programs = new Turns(2)
 
-/** Whether a process is still there. */
-const alive = (pid: number) => {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch (e) {
-    return (e as NodeJS.ErrnoException).code === 'EPERM'
-  }
-}
-
-/**
- * The computer's one turn to render, held in a file beside the programs, since every person's
- * server here renders: a render can reach the computer's own addresses, so no two run at once.
- * A turn whose server is gone is free.
- */
-async function renderTurn(signal: AbortSignal): Promise<() => void> {
-  const file = path.join(TOOLS, '.render-turn')
-  fs.mkdirSync(TOOLS, { recursive: true })
-  for (;;) {
-    if (signal.aborted) throw new Error('stopped')
-    try {
-      fs.writeFileSync(file, String(process.pid), { flag: 'wx' })
-      return () => {
-        try {
-          if (fs.readFileSync(file, 'utf8') === String(process.pid)) fs.rmSync(file)
-        } catch {
-          // Already gone.
-        }
-      }
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e
-    }
-    let holder = 0
-    try {
-      holder = Number(fs.readFileSync(file, 'utf8'))
-    } catch {
-      continue
-    }
-    if (!holder || (holder !== process.pid && !alive(holder))) {
-      fs.rmSync(file, { force: true })
-      continue
-    }
-    await new Promise((resolve) => setTimeout(resolve, 500))
-  }
-}
+const renders = new Turns(1)
 
 /** A folder for one run, the only one its program can write to. Those a server that stopped left behind are cleared. */
 export function runFolder(): string {
@@ -126,7 +81,7 @@ export async function runBoxed(
   args: string[],
   options: { box: Box; cwd: string; env?: Record<string, string>; signal: AbortSignal; timeoutMs: number; onLine?: (line: string) => void; render?: boolean },
 ): Promise<Ran> {
-  const alone = options.render ? await renderTurn(options.signal) : () => {}
+  const alone = options.render ? await renders.take(options.signal) : () => {}
   let free = () => {}
   try {
     free = await programs.take(options.signal)
@@ -212,9 +167,12 @@ const ownFile = (fd: number) => {
   return stat.isFile() && stat.nlink === 1
 }
 
+/** How a file a run made is opened: never through a link, and never waiting on something that is not a file. */
+const OPEN_MADE = fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK
+
 /** What is in a file a run made, read without following a link put in its place. */
 export function readMade(out: string, file: string): Buffer {
-  const fd = fs.openSync(madeIn(out, file), fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW)
+  const fd = fs.openSync(madeIn(out, file), OPEN_MADE)
   try {
     if (!ownFile(fd)) throw new Error('The run did not make the file it said it made.')
     return fs.readFileSync(fd)
@@ -241,15 +199,21 @@ export function publish(botId: string, out: string, files: { from: string; to: s
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'EXDEV') throw e
       // Another disk: copied from what is open, a piece at a time, into a file made new for it.
-      const fd = fs.openSync(source, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW)
-      const into = fs.openSync(partial, 'wx')
+      const fd = fs.openSync(source, OPEN_MADE)
+      let into: number | undefined
       try {
         if (!ownFile(fd)) throw new Error('The run did not make the file it said it made.')
+        into = fs.openSync(partial, 'wx')
         const piece = Buffer.alloc(1 << 20)
-        for (let read: number; (read = fs.readSync(fd, piece, 0, piece.length, null)) > 0; ) fs.writeSync(into, piece, 0, read)
+        for (let read: number; (read = fs.readSync(fd, piece, 0, piece.length, null)) > 0; ) {
+          for (let written = 0; written < read; ) written += fs.writeSync(into, piece, written, read - written)
+        }
+      } catch (copying) {
+        if (into !== undefined) fs.rmSync(partial, { force: true })
+        throw copying
       } finally {
         fs.closeSync(fd)
-        fs.closeSync(into)
+        if (into !== undefined) fs.closeSync(into)
       }
     }
     const stat = fs.lstatSync(partial)
