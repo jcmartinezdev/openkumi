@@ -3003,10 +3003,13 @@ test('automations: made on their page, listed under their bot, run, and each run
   const shot = (name) => process.env.OPENKUMI_TEST_SHOTS && win.screenshot({ path: path.join(process.env.OPENKUMI_TEST_SHOTS, `${name}.png`) })
 
   // They have a place of their own in the sidebar, which says who may do what.
-  await win.locator('.sidebar').getByRole('link', { name: /^Automations/ }).click()
+  await win.locator('.side-foot').getByRole('link', { name: /^Automations/ }).click()
   await win.locator('.heading', { hasText: 'Automations' }).waitFor()
   assert.match(await win.locator('.set-intro').first().innerText(), /🤖 Kumi, your first bot, is the main assistant/)
   await win.locator('.set-row', { hasText: 'No automations yet' }).waitFor()
+  // The strip under whose bots these are says so too, and is the way to them.
+  const next = win.locator('.side-next')
+  assert.match(await next.innerText(), /^Automations\s+Nothing scheduled$/)
 
   // A new one: a bot, a prompt, and a time on chosen days.
   await win.getByRole('button', { name: 'New automation' }).click()
@@ -3028,6 +3031,36 @@ test('automations: made on their page, listed under their bot, run, and each run
   assert.match(await win.locator('.set-intro').last().innerText(), /your first bot, is the main assistant/)
   const [automation] = await ask(LOCAL_PORT, 'local-home', 'GET', '/api/automations')
   assert.deepEqual([automation.botId, automation.createdBy, automation.trigger], [helper.id, 'user', { kind: 'time', schedule: { type: 'daily', time: '07:30', days: [1, 3, 5] } }])
+
+  // The strip names it, as the phone's first screen does. One that runs more often than once an hour is only counted, with an eye.
+  // When ("07:30", "Tomorrow 07:30"), then the bot's head, which for a bot without a look is its emoji.
+  await until(async () => /^Next\s+(?:\S.*\s)?07:30\s+(?:\S+\s+)?Morning brief$/.test(await next.innerText()), 10_000)
+  const often = await ask(LOCAL_PORT, 'local-home', 'POST', '/api/automations', { botId: helper.id, title: 'Often', prompt: 'x', trigger: { kind: 'time', schedule: { type: 'interval', minutes: 10 } } })
+  await until(async () => /Morning brief\s+1$/.test(await next.innerText()), 10_000)
+  await shot('automation-strip')
+  // Its menu stops naming one there, which still runs.
+  await next.click({ button: 'right' })
+  await win.getByRole('menuitem', { name: /^Hide this automation/ }).click()
+  await until(async () => /^Automations\s+2$/.test(await next.innerText()), 10_000)
+  assert.equal((await ask(LOCAL_PORT, 'local-home', 'GET', '/api/automations')).find((a) => a.id === automation.id).onHome, false)
+  await ask(LOCAL_PORT, 'local-home', 'PATCH', `/api/automations/${automation.id}`, { onHome: null })
+  // On its page the switch says so. One kept off by hand, made daily and switched on, follows the rule again.
+  // Renamed with it, so that the window is known to have it before its page opens.
+  await ask(LOCAL_PORT, 'local-home', 'PATCH', `/api/automations/${often.id}`, { onHome: false, title: 'Often, kept off' })
+  await win.locator('.automation-row', { hasText: 'Often, kept off' }).waitFor()
+  await win.evaluate((id) => (location.hash = `/automations/${id}`), often.id)
+  const home = win.getByRole('switch', { name: 'Show on Home' })
+  assert.equal(await home.isChecked(), false)
+  await win.getByLabel('Starts', { exact: true }).selectOption('daily')
+  assert.equal(await home.isChecked(), false, 'kept off by hand, whatever starts it')
+  await home.click()
+  await win.getByRole('button', { name: 'Save', exact: true }).click()
+  await win.getByRole('button', { name: 'Saved', exact: true }).waitFor()
+  const daily = (await ask(LOCAL_PORT, 'local-home', 'GET', '/api/automations')).find((a) => a.id === often.id)
+  assert.deepEqual([daily.trigger.schedule.type, daily.onHome], ['daily', null])
+  await ask(LOCAL_PORT, 'local-home', 'DELETE', `/api/automations/${often.id}`)
+  await win.evaluate(() => (location.hash = '/automations'))
+  await until(async () => /Morning brief$/.test(await next.innerText()), 10_000)
 
   // The bot's settings have a tab of its own automations, counted on the tab, with the same line, not a section of the Bot tab; New automation there is for that bot.
   await win.evaluate((id) => (location.hash = `/settings/bots/${id}`), helper.id)
@@ -3150,7 +3183,7 @@ test('automations: made on their page, listed under their bot, run, and each run
   assert.match(await watching.innerText(), /When Shelf changes\s+Looks /)
   await watching.locator('.automation-open').click()
   await win.locator('.set-row', { hasText: 'Last look' }).locator('p', { hasText: /^First look, .*1 item now/ }).waitFor()
-  assert.match(await win.locator('.set-row', { hasText: 'Watches' }).innerText(), /Shelf: list items, with \{"shelf":"top"\}\. OpenKumi makes this call itself/)
+  assert.match(await win.locator('.set-row', { hasText: /^Watches/ }).innerText(), /Shelf: list items, with \{"shelf":"top"\}\. OpenKumi makes this call itself/)
   assert.equal(await win.getByLabel('Starts', { exact: true }).inputValue(), 'app')
   assert.equal(await win.getByLabel('Tracked fields', { exact: true }).inputValue(), 'id')
   await shot('automation-watch')

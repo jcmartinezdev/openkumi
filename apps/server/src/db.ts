@@ -164,6 +164,9 @@ if (!hasColumn('rewrites')) db.exec('ALTER TABLE threads ADD COLUMN rewrites INT
 // passed on, unless it says exactly "Nothing to report.".
 if (!hasColumn('only_news', 'automations')) db.exec('ALTER TABLE automations ADD COLUMN only_news INTEGER NOT NULL DEFAULT 0')
 if (!hasColumn('nothing_new')) db.exec('ALTER TABLE threads ADD COLUMN nothing_new INTEGER NOT NULL DEFAULT 0')
+// Whether the phone's first screen names an automation (Automation.onHome): NULL follows the rule.
+// Older versions ignore it, and keep it as it is when they save the automation.
+if (!hasColumn('on_home', 'automations')) db.exec('ALTER TABLE automations ADD COLUMN on_home INTEGER')
 // What a bot waits for its owner's yes to (Thread.approvals), on its conversation. Older versions do not look at it.
 if (!hasColumn('approvals')) db.exec('ALTER TABLE threads ADD COLUMN approvals TEXT')
 // Whether a thread's latest turn was stopped (Thread.stopped), and whether what a subagent or run came
@@ -825,6 +828,7 @@ function toAutomation(r: any): Automation {
     trigger: JSON.parse(r.starts_on),
     runsOn: r.runs_on ? JSON.parse(r.runs_on) : null,
     onlyNews: !!r.only_news,
+    onHome: r.on_home === null || r.on_home === undefined ? null : !!r.on_home,
     enabled: !!r.enabled,
     createdBy: r.created_by,
     nextRunAt: r.next_run_at,
@@ -853,12 +857,12 @@ export function getAutomation(id: string): Automation | undefined {
 export function saveAutomation(automation: Automation): Automation {
   const a = { ...automation, updatedAt: Date.now() }
   db.prepare(
-    `INSERT INTO automations (id, bot_id, title, prompt, starts_on, runs_on, only_news, enabled, created_by, next_run_at, last_run_at, last_status, last_error, last_thread_id, last_check, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO automations (id, bot_id, title, prompt, starts_on, runs_on, only_news, on_home, enabled, created_by, next_run_at, last_run_at, last_status, last_error, last_thread_id, last_check, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (id) DO UPDATE SET bot_id = excluded.bot_id, title = excluded.title, prompt = excluded.prompt, starts_on = excluded.starts_on, runs_on = excluded.runs_on,
-       only_news = excluded.only_news, enabled = excluded.enabled, next_run_at = excluded.next_run_at, last_run_at = excluded.last_run_at, last_status = excluded.last_status,
+       only_news = excluded.only_news, on_home = excluded.on_home, enabled = excluded.enabled, next_run_at = excluded.next_run_at, last_run_at = excluded.last_run_at, last_status = excluded.last_status,
        last_error = excluded.last_error, last_thread_id = excluded.last_thread_id, last_check = excluded.last_check, updated_at = excluded.updated_at`,
-  ).run(a.id, a.botId, a.title, a.prompt, JSON.stringify(a.trigger), a.runsOn ? JSON.stringify(a.runsOn) : null, a.onlyNews ? 1 : 0, a.enabled ? 1 : 0, a.createdBy, a.nextRunAt, a.lastRunAt, a.lastStatus, a.lastError, a.lastThreadId, a.lastCheck ? JSON.stringify(a.lastCheck) : null, a.createdAt, a.updatedAt)
+  ).run(a.id, a.botId, a.title, a.prompt, JSON.stringify(a.trigger), a.runsOn ? JSON.stringify(a.runsOn) : null, a.onlyNews ? 1 : 0, typeof a.onHome === 'boolean' ? (a.onHome ? 1 : 0) : null, a.enabled ? 1 : 0, a.createdBy, a.nextRunAt, a.lastRunAt, a.lastStatus, a.lastError, a.lastThreadId, a.lastCheck ? JSON.stringify(a.lastCheck) : null, a.createdAt, a.updatedAt)
   emit({ type: 'automation.upsert', automation: a })
   return a
 }

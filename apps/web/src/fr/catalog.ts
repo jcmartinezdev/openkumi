@@ -5,6 +5,14 @@ export const fr: Translations = {
   // Automations.tsx
   'Menu': 'Menu',
   'All automations': 'Toutes les automatisations',
+  'Automations. Not named here: {count}': 'Automatisations. Non affichées ici : {count}',
+  'Automations. {when}: {automation}, {bot}. Not named here: {count} more': 'Automatisations. {when} : {automation}, {bot}. Non affichées ici : {count} de plus',
+  'Automations. {when}: {automation}, {bot}, and {count} more': 'Automatisations. {when} : {automation}, {bot}, et {count} de plus',
+  'Automations. {when}: {automation}, {bot}': 'Automatisations. {when} : {automation}, {bot}',
+  'Nothing scheduled': 'Rien de planifié',
+  'the automation that runs next::Next': 'Prochaine',
+  'Hide this automation': 'Masquer cette automatisation',
+  'It keeps running. The next one takes its place here.': 'Elle continue de s’exécuter. La suivante prend sa place ici.',
   'New automation': 'Nouvelle automatisation',
   'Automations': 'Automatisations',
   'An automation gives a bot a prompt without you asking: at set times, or when something it watches changes. Each run happens in the background, beneath the bot’s conversation, and the bot tells you what came of it. Bots make automations too, only for themselves, and change only the ones they made. {emoji} {name}, your first bot, is the main assistant: it can make, change and delete automations for every bot.':
@@ -28,6 +36,8 @@ export const fr: Translations = {
   'Running': 'En cours',
   'Its runs work on {model}': 'Ses exécutions utilisent {model}',
   'Only when there’s news': 'Seulement s’il y a du nouveau',
+  'Show on Home': 'Afficher sur l’accueil',
+  'Your iPhone names it at the top of its first screen when it runs next. Watches, app calls and anything that runs more than once an hour start off.': 'Votre iPhone l’affiche en haut de son accueil quand c’est la prochaine à s’exécuter. Les surveillances, les signaux d’apps et tout ce qui s’exécute plus d’une fois par heure sont désactivés au départ.',
   'Run now': 'Exécuter maintenant',
   'Run {title} now': 'Exécuter {title} maintenant',
   '{title} is on': '{title} est activée',

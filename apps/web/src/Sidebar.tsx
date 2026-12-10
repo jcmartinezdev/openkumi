@@ -13,6 +13,7 @@ import { channelAddress, statsAddress, mainThread, openChannel, openSettings, re
 import { BotHead } from './Mascot'
 import { getPrefs, setPrefs, usePrefs } from './prefs'
 import { mac, withCommand } from './shortcuts'
+import { NextAutomation } from './NextAutomation'
 import { Switcher } from './Switcher'
 import { UpdateArrow, useLookingAtServers } from './Updates'
 
@@ -326,14 +327,22 @@ export function Sidebar({ bot, thread, automationsOpen, statsOpen, channelId, op
           <Icon name="plus" />
         </button>
       </div>
-      {/* Whose bots these are, and where: switched here, for everyone on this computer and the other computers. */}
-      <Switcher picked={close} />
-      {/* The window's search, which ⌘K opens from anywhere. */}
-      <button className="side-search" aria-keyshortcuts={mac ? 'Meta+K' : 'Control+K'} onClick={() => (close(), openSearch())}>
-        <Icon name="search" size={15} />
-        <span className="grow">{t('Search')}</span>
-        <kbd>{withCommand('K')}</kbd>
-      </button>
+      <div className="side-who">
+        {/* Whose bots these are, and where: switched here, for everyone on this computer and the other computers. */}
+        <Switcher picked={close} />
+        {/* The window's search, which ⌘K opens from anywhere: said where the pointer rests on it. */}
+        <button
+          className="side-search"
+          title={`${t('Search')}  ${withCommand('K')}`}
+          aria-label={t('Search')}
+          aria-keyshortcuts={mac ? 'Meta+K' : 'Control+K'}
+          onClick={() => (close(), openSearch())}
+        >
+          <Icon name="search" size={17} />
+        </button>
+      </div>
+      {/* The automation that runs next, as on the phone's first screen. */}
+      {bots.length + hidden.length > 0 && <NextAutomation close={close} />}
       {/* With more than one bot, their order is chosen over the list. */}
       {/* The order is of the hidden bots too: offered while there is more than one bot of any kind. */}
       {choosable && bots.length + hidden.length > 1 && (

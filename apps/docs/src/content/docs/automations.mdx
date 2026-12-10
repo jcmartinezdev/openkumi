@@ -23,8 +23,8 @@ conversation what came of it.
   each: when it runs, when it runs next, and how its last run went. Each bot's head shows how many it
   has and how many runs a week they come to, and folds its automations away (the computer remembers
   which). A run that failed or was missed, or a watch that could not look, is also listed under
-  **Needs a look**, above the bots, until the next run goes well (for a watch, the next look). On the iPhone it is behind the strip over your bots on the first screen, which names the automation that
-  runs next and how many more are to come. On the computer, one bot's automations are also on the **Automations** tab of its
+  **Needs a look**, above the bots, until the next run goes well (for a watch, the next look). A strip over your bots names the automation that runs next, on the iPhone's first screen and
+  in the computer's sidebar, under whose bots these are; it opens the list (see [The next automation](#the-next-automation)). On the computer, one bot's automations are also on the **Automations** tab of its
   settings, with **New automation** for that bot.
 
 <Screenshot name="automations" alt="The Automations page: five automations from four bots, about 62 runs a week. Under Kumi, What's new in OpenKumi (when github.com changes, on Claude Haiku 5.5) and Sort new issues (when Linear calls); under Inbox, Morning briefing on weekdays at 07:30, done today; under Chef, Plan next week's dinners on Sundays at 17:00; under Travel, Check my flight every 2 hours between 08:00 and 22:00, only when there's news. Each has a switch." caption="Automations, the clock at the foot of the sidebar: one line each, under the bot that does it, with when it runs next and how the last run went." />
@@ -149,6 +149,20 @@ automation's prompt: with the setting on, the run is told what to say then.
 
 With it off, a run that ends with exactly "Nothing to report." is still not passed on, and is
 marked **Nothing new** too. **Done** is a run that was passed on to you.
+
+### The next automation
+
+The strip over your bots, on the iPhone's first screen and in the computer's sidebar, names one
+automation: the one that is running, or the one that runs next. Watches, automations an app's calls start, and anything that
+runs more often than once an hour are left out of it by themselves: they would be next nearly all
+the time, and nothing else would ever be named. The strip counts them instead, with an eye and a
+number, in place of how many more are to come. They run as before, and what they find reaches the
+conversation as usual.
+
+To leave out another one, hold the strip on the iPhone, or right-click it on the computer, and
+choose **Hide this automation**, or switch off **Show on Home** on the automation's page, on the
+computer or the iPhone. Switch it on to have a watch named
+after all. A bot changes it when you ask it to.
 
 <Screenshot name="automation-runs" alt="The page of the automation Check my flight: made by you, its next run, and three runs today, each marked Nothing new." caption="Three checks of the flight found nothing, so none of them reached the conversation." />
 

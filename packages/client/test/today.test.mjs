@@ -105,6 +105,32 @@ test('up next: what is running first, then the soonest, and only what is switche
   assert.deepEqual(today.upNext([], now), [])
 })
 
+test('up next leaves out what the screen does not name, and counts what of that is still at work', () => {
+  const now = new Date(2026, 11, 10, 11, 7).getTime()
+  const time = (day, hour, minute = 0) => new Date(2026, 11, day, hour, minute).getTime()
+  const watch = { kind: 'watch', watch: { on: 'tool', tool: 'mcp__mail__search', arguments: {}, track: ['id'], every: 15 } }
+  const daily = { kind: 'time', schedule: { type: 'daily', time: '15:00', days: [] } }
+  const automation = (id, more) => ({ id, botId: 'kumi', title: id, enabled: true, nextRunAt: null, lastStatus: 'completed', onHome: null, trigger: daily, ...more })
+  const list = [
+    automation('inbox triage', { trigger: watch, nextRunAt: time(10, 11, 22) }),
+    automation('company inbox', { trigger: watch, lastStatus: 'running', nextRunAt: time(10, 11, 22) }),
+    automation('every ten minutes', { trigger: { kind: 'time', schedule: { type: 'interval', minutes: 10 } }, nextRunAt: time(10, 11, 10) }),
+    automation('school check', { nextRunAt: time(10, 15) }),
+    automation('hidden by hand', { onHome: false, nextRunAt: time(10, 12) }),
+    automation('a watch shown by hand', { trigger: watch, onHome: true, nextRunAt: time(10, 11, 30) }),
+    automation('on a webhook', { trigger: { kind: 'hook', hook: { power: 'linear', app: 'Linear', events: [] } } }),
+    automation('paused watch', { trigger: watch, enabled: false }),
+    automation('done', { onHome: false, trigger: { kind: 'time', schedule: { type: 'once', at: time(9, 8) } } }),
+  ]
+  assert.deepEqual(today.upNext(list, now).map((c) => [c.automation.id, c.when, c.running]), [
+    ['a watch shown by hand', '11:30', false],
+    ['school check', '15:00', false],
+  ])
+  // Two watches, the one every ten minutes, the one hidden by hand and the webhook; not the paused one, nor the one that will not run again.
+  assert.equal(today.offHome(list), 5)
+  assert.equal(today.offHome([]), 0)
+})
+
 test('the line beside a bot: why it waits, how it stands, or the first line of what it last said, without its Markdown', () => {
   const line = (attention, thread) => today.rowLine({ reason: '', ...attention }, thread)
   const said = chat('kumi', { last: '## Done\n\nThe **dentist** is moved to [Thursday](https://example.com).' })

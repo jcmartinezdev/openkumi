@@ -198,6 +198,32 @@ export function runsPerWeek(trigger: Trigger): number {
   return timesBetween(s.minutes, s.between).length * (s.between.days.length || 7)
 }
 
+/** What starts an automation, as far as the rule for the first screen reads it: a form's draft gives no more than this. */
+export type HomeTrigger = { kind: Trigger['kind']; schedule?: { type: Schedule['type']; minutes?: number } }
+
+/**
+ * Whether the phone's first screen names an automation when nothing says otherwise: not a watch or
+ * one an app's calls start, which run whenever something happens, and not one that runs more often
+ * than once an hour. Those would be next nearly all the time, and the rest would never be named.
+ * Without a trigger to go by, it is named. The server tells bots the same (`homeByRule` in
+ * apps/server/src/automations.ts).
+ */
+export function onHomeByRule(trigger: HomeTrigger | undefined): boolean {
+  if (!trigger) return true
+  if (trigger.kind !== 'time') return false
+  return !(trigger.schedule?.type === 'interval' && (trigger.schedule.minutes ?? 60) < 60)
+}
+
+/** Whether the phone's first screen names it: as its owner or a bot set it, else by the rule (a server from before the switch knows only the rule). */
+export const onHome = (automation: Automation) => automation.onHome ?? onHomeByRule(automation.trigger)
+
+/**
+ * What a form keeps, and sends as it is, once the switch is flipped: null when the switch now says
+ * what the rule says for what starts it, so it keeps following the rule should that change; else
+ * what was chosen. Until it is flipped, the form keeps what was saved, so a save sends only a change.
+ */
+export const homeToSend = (shown: boolean, trigger: HomeTrigger | undefined) => (shown === onHomeByRule(trigger) ? null : shown)
+
 /** How many runs a week the automations that are on add up to. */
 const weekly = (automations: Automation[]) => automations.reduce((sum, a) => sum + (a.enabled ? runsPerWeek(a.trigger) : 0), 0)
 

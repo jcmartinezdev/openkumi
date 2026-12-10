@@ -107,6 +107,29 @@ test('how many times a week an automation runs is counted from its schedule, and
   assert.equal(runsPerWeek({ kind: 'hook', hook: { power: 'linear', app: 'Linear', events: [] } }), 0)
 })
 
+test('the phone’s first screen names an automation unless it is a watch, starts when an app calls, or runs more often than once an hour', () => {
+  const { onHomeByRule, onHome, homeToSend } = automations
+  const watch = { kind: 'watch', watch: { on: 'page', url: 'https://example.com', track: [], every: 15 } }
+  assert.equal(onHomeByRule(time({ type: 'daily', time: '08:00', days: [] })), true)
+  assert.equal(onHomeByRule(time({ type: 'once', at: at(1, 8) })), true)
+  assert.equal(onHomeByRule(time({ type: 'interval', minutes: 60 })), true, 'once an hour is not more often')
+  assert.equal(onHomeByRule(time(hours(240, '07:00', '21:00', [1, 2, 3, 4, 5]))), true)
+  assert.equal(onHomeByRule(time({ type: 'interval', minutes: 15 })), false)
+  assert.equal(onHomeByRule(watch), false)
+  assert.equal(onHomeByRule({ kind: 'hook', hook: { power: 'linear', app: 'Linear', events: [] } }), false)
+  assert.equal(onHomeByRule(undefined), true, 'without a trigger to go by, it is named')
+  // As its owner or a bot set it, else by the rule; a server from before the switch sends nothing.
+  assert.equal(onHome({ trigger: watch, onHome: true }), true)
+  assert.equal(onHome({ trigger: time({ type: 'daily', time: '08:00', days: [] }), onHome: false }), false)
+  assert.equal(onHome({ trigger: watch, onHome: null }), false)
+  assert.equal(onHome({ trigger: watch }), false)
+  // A form sends null while the switch says what the rule does, so it keeps following the rule.
+  assert.equal(homeToSend(true, { kind: 'time', schedule: { type: 'daily' } }), null)
+  assert.equal(homeToSend(false, { kind: 'time', schedule: { type: 'daily' } }), false)
+  assert.equal(homeToSend(false, { kind: 'watch' }), null)
+  assert.equal(homeToSend(true, { kind: 'time', schedule: { type: 'interval', minutes: 10 } }), true)
+})
+
 test('the list puts each automation under its bot, the bots in the order given, soonest first within each', () => {
   const { groupByBot, botCount } = automations
   const bots = [{ id: 'kumi', name: 'Kumi' }, { id: 'family', name: 'Family' }, { id: 'scheduler', name: 'Scheduler' }]

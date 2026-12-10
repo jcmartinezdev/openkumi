@@ -9,7 +9,7 @@
 import { useState } from 'react'
 import type { Automation, Between, Bot, RunsOn, Schedule, Thread, Trigger, Watch } from '@openkumi/shared'
 import { runsOnLabel, useModelLists } from '@openkumi/client/models'
-import { DAY_LETTERS, DAY_NAMES, WEEK, botCount, bySoonest, groupByBot, hoursLabel, hoursTrouble, lastRun, localZone, lookLabel, madeBy, moment, needsLook, nextRun, overview, problem, runStatus, runTime, triggerLabel, trouble, upcoming, useRuns, watchLabel } from '@openkumi/client/automations'
+import { DAY_LETTERS, DAY_NAMES, type HomeTrigger, WEEK, botCount, bySoonest, groupByBot, homeToSend, hoursLabel, hoursTrouble, lastRun, localZone, lookLabel, madeBy, moment, needsLook, nextRun, onHomeByRule, overview, problem, runStatus, runTime, triggerLabel, trouble, upcoming, useRuns, watchLabel } from '@openkumi/client/automations'
 import { useBotOrder } from '@openkumi/client/bots'
 import { richText, t, tx } from '@openkumi/client/i18n'
 import { Icon } from './Icon'
@@ -193,6 +193,8 @@ interface Draft {
   runsOn: RunsOn | null
   /** Whether a run that finds nothing stays among its runs, and is not passed on. */
   onlyNews: boolean
+  /** Whether the iPhone's first screen names it when it runs next, as chosen or as saved; null to follow the rule for what starts it. */
+  onHome: boolean | null
   enabled: boolean
   /** How it goes by the clock, what it watches (a web page, or one of the bot's apps, which only a bot sets up), or the app whose calls start it. */
   kind: Schedule['type'] | 'page' | 'app' | `hook:${string}`
@@ -239,6 +241,7 @@ function draftOf(automation: Automation | undefined, botId: string): Draft {
     prompt: automation?.prompt ?? '',
     runsOn: automation?.runsOn ?? null,
     onlyNews: automation?.onlyNews ?? false,
+    onHome: automation?.onHome ?? null,
     enabled: automation?.enabled ?? true,
     kind: trigger?.kind === 'hook' ? `hook:${trigger.hook.power}` : watch ? (watch.on === 'tool' ? 'app' : 'page') : (s?.type ?? 'daily'),
     at: fieldTime(s?.type === 'once' ? s.at : nextHour.getTime()),
@@ -261,6 +264,13 @@ const minutesOf = (d: Draft) => d.every * (d.unit === 'hours' ? 60 : 1)
 /** All seven days is every day, which the server keeps as none: so a saved automation matches its form. */
 const daysOf = (d: Draft) => (d.days.length === 7 ? [] : d.days)
 const hoursOf = (d: Draft): Between => ({ from: d.from, until: d.until, days: daysOf(d) })
+/** What starts it, as far as the rule for the iPhone's first screen reads it. */
+const homeTrigger = (d: Draft): HomeTrigger =>
+  d.kind.startsWith('hook:') ? { kind: 'hook' }
+  : d.kind === 'page' || d.kind === 'app' ? { kind: 'watch' }
+  : { kind: 'time', schedule: { type: d.kind as Schedule['type'], minutes: d.kind === 'interval' ? minutesOf(d) : undefined } }
+/** Whether the iPhone's first screen names it, as the switch shows it: as chosen, else by the rule. */
+const shownOnHome = (d: Draft) => d.onHome ?? onHomeByRule(homeTrigger(d))
 
 /** What the server is sent for a draft. */
 function bodyOf(d: Draft) {
@@ -278,7 +288,7 @@ function bodyOf(d: Draft) {
           : d.kind === 'daily' ? { type: 'daily', time: d.time, days: daysOf(d) }
           : { type: 'interval', minutes: minutesOf(d), between: d.hours ? hoursOf(d) : null },
       }
-  return { botId: d.botId, title: d.title.trim(), prompt: d.prompt.trim(), runsOn: d.runsOn, onlyNews: d.onlyNews, enabled: d.enabled, trigger }
+  return { botId: d.botId, title: d.title.trim(), prompt: d.prompt.trim(), runsOn: d.runsOn, onlyNews: d.onlyNews, onHome: d.onHome, enabled: d.enabled, trigger }
 }
 
 /** `botId` is the bot a new automation is for, when it was made from that bot's settings. */
@@ -412,6 +422,14 @@ function Editor({ automation, botId }: { automation?: Automation; botId?: string
             title={t('Only when there’s news')}
             description={bot ? t('When a run finds nothing worth telling you, it stays among this automation’s runs and {bot} says nothing. A failed run is always passed on.', { bot: bot.name }) : t('When a run finds nothing worth telling you, it stays among this automation’s runs and the bot says nothing. A failed run is always passed on.')}
             control={<Switch label={t('Only when there’s news')} checked={draft.onlyNews} onChange={(onlyNews) => change({ onlyNews })} />}
+          />
+        )}
+        {/* An environment that has not been updated yet names whatever the rule says on the iPhone's first screen. */}
+        {(!automation || automation.onHome !== undefined) && (
+          <Row
+            title={t('Show on Home')}
+            description={t('Your iPhone names it at the top of its first screen when it runs next. Watches, app calls and anything that runs more than once an hour start off.')}
+            control={<Switch label={t('Show on Home')} checked={shownOnHome(draft)} onChange={(shown) => change({ onHome: homeToSend(shown, homeTrigger(draft)) })} />}
           />
         )}
       </Section>
