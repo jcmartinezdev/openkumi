@@ -120,6 +120,50 @@ test('a boxed program reads only what it is given, writes only its folder, start
   fs.rmSync(root, { recursive: true, force: true })
 })
 
+test('a render’s servers listen on this computer’s loopback alone, so the network cannot reach them', { skip: process.platform === 'darwin' ? (boxProblem ?? false) : 'on Linux a render has a network of its own' }, async () => {
+  const lan = Object.values(os.networkInterfaces()).flat().find((a) => a && a.family === 'IPv4' && !a.internal)?.address
+  if (!lan) return
+  const run = fs.mkdtempSync(path.join(home, 'listen-'))
+  const node = fs.realpathSync(process.execPath)
+  const loopback = path.resolve('src/video/loopback.mjs')
+  const port = 47000 + Math.floor(Math.random() * 900)
+  const start = boxed(node, ['--import', loopback, '-e', `require('http').createServer((q, s) => s.end('served')).listen(${port}, '::', () => console.log('up'))`], { read: [loopback], write: [run], run: [node], code: [path.dirname(path.dirname(node))], network: 'loopback' }, run)
+  const server = spawn(start.command, start.args, { cwd: run, env: start.env, stdio: ['ignore', 'pipe', 'inherit'] })
+  try {
+    await new Promise((resolve) => server.stdout.once('data', resolve))
+    const reach = (host) => fetch(`http://${host}:${port}/`, { signal: AbortSignal.timeout(3000) }).then((r) => r.text(), (e) => `refused (${e.cause?.code ?? e.name})`)
+    // Asked for every address ("::"), it listens on IPv6's loopback.
+    assert.equal(await reach('[::1]'), 'served')
+    assert.match(await reach(lan), /^refused/)
+  } finally {
+    server.kill('SIGKILL')
+  }
+})
+
+test('the desktop app’s own Node, Electron run as Node, starts in a render’s box', async (t) => {
+  if (boxProblem) return t.skip(boxProblem)
+  let electron
+  try {
+    electron = (await import('electron')).default
+  } catch {
+    return t.skip('Electron is not installed here')
+  }
+  // In the app the server runs in Electron's helper (a utility process), and renders with it.
+  const helper = path.join(path.dirname(path.dirname(electron)), 'Frameworks', 'Electron Helper.app', 'Contents', 'MacOS', 'Electron Helper')
+  const exe = process.platform === 'darwin' && fs.existsSync(helper) ? helper : electron
+  const env = { ELECTRON_RUN_AS_NODE: '1' }
+  const said = (ran) => `${ran.status} ${ran.stdout} ${ran.stderr}`.trim()
+  const outside = spawnSync(exe, ['-e', 'console.log(process.versions.node)'], { env: { ...process.env, ...env }, encoding: 'utf8', timeout: 60_000 })
+  if (outside.status !== 0) return t.skip(`Electron does not run as Node on this computer: ${said(outside).slice(0, 200)}`)
+  const { nodeProgram } = await import('../src/video/remotion.ts')
+  const node = nodeProgram(exe)
+  const run = fs.mkdtempSync(path.join(home, 'electron-'))
+  const start = boxed(node.exe, ['-e', 'console.log(process.versions.node)'], { read: [], write: [run], run: [node.exe], code: [node.read], network: 'loopback' }, run, { HOME: run, TMPDIR: run, ...env })
+  const ran = spawnSync(start.command, start.args, { cwd: run, env: start.env, encoding: 'utf8', timeout: 60_000 })
+  assert.equal(ran.status, 0, said(ran))
+  assert.equal(ran.stdout.trim(), outside.stdout.trim())
+})
+
 test('the server takes from a run only files it made itself: not a link, nor another name for a file elsewhere', () => {
   const root = fs.mkdtempSync(path.join(home, 'made-'))
   const out = path.join(root, 'run')

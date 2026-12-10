@@ -5,7 +5,7 @@
 // its browser and the page server talk. The project's code runs in that browser.
 import fs from 'node:fs'
 import path from 'node:path'
-import { emit, serverPorts } from '../config.ts'
+import { BASE, emit, serverPorts } from '../config.ts'
 import { superpowerDir } from '../superpowers.ts'
 import type { Tool, ToolContext } from '../tools.ts'
 import * as ws from '../workspace.ts'
@@ -15,6 +15,7 @@ import { lastLines, madeIn, publish, readMade, runBoxed, runFolder } from './run
 
 const MINUTE = 60_000
 const RENDER = path.join(import.meta.dirname, 'remotion-render.mjs')
+const LOOPBACK = path.join(import.meta.dirname, 'loopback.mjs')
 const ENTRIES = ['src/index.ts', 'src/index.tsx', 'src/index.js', 'src/index.jsx']
 const CODECS = ['h264', 'h265', 'vp9', 'prores', 'gif'] as const
 const EXTENSIONS: Record<(typeof CODECS)[number], string> = { h264: '.mp4', h265: '.mp4', vp9: '.webm', prores: '.mov', gif: '.gif' }
@@ -31,9 +32,13 @@ function projectOf(botId: string, given: unknown): { abs: string; rel: string; e
   return { abs: target.abs, rel: target.rel, entry: path.join(target.abs, entry) }
 }
 
-/** The Node to run the render with, and what it needs to read: this server's own, which in the desktop app is Electron's run as Node. */
-function nodeProgram(): { exe: string; read: string } {
-  const exe = fs.realpathSync(process.execPath)
+/**
+ * The Node to run the render with, and the folder of what it needs to read and load: this
+ * server's own, which in the desktop app is Electron's helper run as Node, with the app's
+ * frameworks.
+ */
+export function nodeProgram(given = process.execPath): { exe: string; read: string } {
+  const exe = fs.realpathSync(given)
   const app = exe.indexOf('.app/Contents/')
   const read = app >= 0 ? exe.slice(0, app + 4) : process.platform === 'darwin' ? path.dirname(path.dirname(exe)) : path.dirname(exe)
   return { exe, read }
@@ -62,7 +67,7 @@ async function render(job: Record<string, unknown>, project: string, ctx: ToolCo
   fs.writeFileSync(file, JSON.stringify({ ...job, kit, project, browser, out }))
   let said: Said | undefined
   const ran = await runBoxed(node.exe, [RENDER, file], {
-    box: { read: [project, kit, RENDER, node.read], write: [out], run: [node.exe, kit], network: 'loopback', closedPorts: openKumiPorts() },
+    box: { read: [project, kit, RENDER, LOOPBACK], write: [out], run: [node.exe, kit], code: [node.read], network: 'loopback', closedPorts: openKumiPorts(), closed: [BASE] },
     render: true,
     cwd: out,
     env: { HOME: out, TMPDIR: out, LANG: 'en_US.UTF-8', ELECTRON_RUN_AS_NODE: '1' },

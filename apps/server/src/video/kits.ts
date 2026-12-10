@@ -4,8 +4,8 @@
 //   - ffmpeg and ffprobe (Video editing): Martin Riedl's builds of ffmpeg 9.1, fetched from his
 //     site and checked against the checksums he publishes, which are written here;
 //   - Remotion (Remotion): its packages as remotion-kit.json and its lockfile name them, each
-//     fetched from the npm registry and checked against the lockfile, then the browser Remotion
-//     renders in, which Remotion fetches itself.
+//     fetched from the npm registry and checked against the lockfile, and the browser Remotion
+//     renders in, Remotion's own build of it, checked against the checksums written here.
 //
 // Nothing is bundled with OpenKumi: both are fetched from where their makers publish them. A kit
 // is put together in a folder of its own and only takes its name once it is whole, so a download
@@ -34,6 +34,14 @@ const FFMPEG: Record<string, { at: string; ffmpeg: string; ffprobe: string }> = 
   'linux-arm64': { at: 'linux/arm64/1795204341_9.1', ffmpeg: 'e42242dd20b01cf9fe6cff1902b6e5e72be07c2b551d95abc8f332cdb0ff7d86', ffprobe: 'a1561aa2136bce9f51dac9b13be4480466a3031f82907d551619dcdc3b867ccc' },
 }
 
+/** The browser Remotion renders in: its builds of Chrome Headless Shell, for the version its renderer is made for, and the SHA-256 of each. */
+const CHROME_VERSION = '158.0.8127.2'
+const CHROME: Record<string, { name: string; sha256: string }> = {
+  'darwin-arm64': { name: 'mac-arm64', sha256: '8b7c8d0c0a04a7d32ade612b51ac9ae1aa7d674d9eb0bb6f794eee253b835a04' },
+  'linux-x64': { name: 'linux-x64', sha256: '37efc23c796de6a7ae6360b545434863e1c35d9cabc7fddc8036e8c6e00697e8' },
+  'linux-arm64': { name: 'linux-arm64', sha256: '9d48943eb88a60d34d0c4213f59ceebc807b182fb28cbb4ee5283c047b81b26b' },
+}
+
 const KIT_FILE = path.join(import.meta.dirname, 'remotion-kit.json')
 const LOCK_FILE = path.join(import.meta.dirname, 'remotion-kit.lock.json')
 /** The version of Remotion the kit is, as remotion-kit.json pins it. */
@@ -50,7 +58,8 @@ export function kitProblem(kit: Kit): string | null {
   const boxing = problem()
   if (boxing) return boxing
   if (kit === 'ffmpeg' && !FFMPEG[here]) return `There is no build of ffmpeg for this kind of computer (${here}).`
-  if (kit === 'remotion' && !['darwin-arm64', 'darwin-x64', 'linux-x64', 'linux-arm64'].includes(here)) return `Remotion does not run on this kind of computer (${here}).`
+  if (kit === 'remotion' && !CHROME[here]) return `Remotion does not run on this kind of computer (${here}).`
+  if (kit === 'remotion' && process.platform === 'linux' && !glibcAtLeast(2, 35)) return 'Remotion’s browser needs a newer Linux: one with glibc 2.35 or later, such as Ubuntu 22.04.'
   return null
 }
 
@@ -227,11 +236,14 @@ interface Locked {
   link?: boolean
 }
 
-let found: string | undefined
+let glibc: string | null | undefined
+/** The version of glibc this Linux runs on, or null for another C library. */
+const glibcVersion = () => (glibc === undefined ? (glibc = (process.report?.getReport() as { header?: { glibcVersionRuntime?: string } } | undefined)?.header?.glibcVersionRuntime ?? null) : glibc)
 /** The C library this Linux runs on, as npm names it. */
-const libc = () => {
-  const header = (process.report?.getReport() as { header?: { glibcVersionRuntime?: string } } | undefined)?.header
-  return (found ??= header?.glibcVersionRuntime ? 'glibc' : 'musl')
+const libc = () => (glibcVersion() ? 'glibc' : 'musl')
+const glibcAtLeast = (major: number, minor: number) => {
+  const [a, b] = (glibcVersion() ?? '0.0').split('.').map(Number)
+  return a > major || (a === major && b >= minor)
 }
 
 /** Whether a package is for this computer: npm's os, cpu and libc fields, where "!x" leaves x out. */
@@ -258,13 +270,13 @@ async function inTurn<T>(items: T[], at: number, work: (item: T) => Promise<void
   }))
 }
 
-/** Where the browser Remotion renders in is, in a kit: the one program called chrome-headless-shell under its downloads. */
+/** Where the browser Remotion renders in is, in a kit: its one program, called chrome-headless-shell (headless_shell on Linux on ARM). */
 export function browserIn(dir: string): string {
-  const root = path.join(dir, 'node_modules', '.remotion', 'chrome-headless-shell')
+  const root = path.join(dir, 'chrome')
   const look = (at: string, depth: number): string | undefined => {
     for (const entry of fs.existsSync(at) ? fs.readdirSync(at, { withFileTypes: true }) : []) {
       const p = path.join(at, entry.name)
-      if (entry.isFile() && entry.name === 'chrome-headless-shell') return p
+      if (entry.isFile() && (entry.name === 'chrome-headless-shell' || entry.name === 'headless_shell')) return p
       if (entry.isDirectory() && depth < 4) {
         const found = look(p, depth + 1)
         if (found) return found
@@ -297,11 +309,18 @@ async function setUpRemotion(dir: string, step: (said: string) => void) {
       step(`downloading Remotion, ${++done} of ${wanted.length} packages`)
     })
     fs.rmSync(tarballs, { recursive: true, force: true })
-    step('downloading the browser Remotion renders in')
-    // Remotion fetches its own browser, into this folder's node_modules/.remotion.
-    const renderer = path.join(into, 'node_modules', '@remotion', 'renderer')
-    const script = `require(${JSON.stringify(renderer)}).ensureBrowser({ logLevel: 'error' }).then(() => process.exit(0), (e) => { console.error(e && e.message || e); process.exit(1) })`
-    await run(process.execPath, ['-e', script], { cwd: into, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, timeout: 15 * 60_000 })
+    // The browser Remotion renders in, its own build for the version its renderer is made for; unpacked as Remotion unpacks it.
+    const browser = path.join(into, 'node_modules', '@remotion', 'renderer', 'dist', 'browser')
+    // Read, not run: nothing of the kit runs in the server.
+    const made = /TESTED_VERSION = '([^']+)'/.exec(fs.readFileSync(path.join(browser, 'get-chrome-download-url.js'), 'utf8'))?.[1]
+    if (made !== CHROME_VERSION) throw new Error(`Remotion's renderer is made for its browser ${made}, not ${CHROME_VERSION}`)
+    const chrome = CHROME[here]
+    const zip = path.join(into, 'chrome.zip')
+    const digest = await download(`https://remotion.media/chromium-headless-shell-${chrome.name}-${CHROME_VERSION}.zip?clear`, zip, 'sha256', (bytes, total) => step(`downloading the browser Remotion renders in, ${mb(bytes)}${total ? ` of ${mb(total)}` : ''}`))
+    if (digest !== chrome.sha256) throw new Error('the download of Remotion’s browser is not the file Remotion published')
+    const script = `require(${JSON.stringify(path.join(browser, 'extract-zip-archive.js'))}).extractZipArchive(process.argv[1], process.argv[2]).then(() => process.exit(0), (e) => { console.error(e && e.message || e); process.exit(1) })`
+    await run(process.execPath, ['-e', script, zip, path.join(into, 'chrome')], { cwd: into, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, timeout: 10 * 60_000 })
+    fs.rmSync(zip)
     browserIn(into)
     finish(into, dir)
   } catch (e) {

@@ -5,6 +5,8 @@
 //
 //   job: { kit, project, entry, composition, props, mode: 'still' | 'video', frames, scale,
 //          codec, range, look, browser, out }
+// Before anything listens: every server here listens on this computer's loopback alone.
+import './loopback.mjs'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
@@ -34,7 +36,7 @@ const filesOnly = {
 const EXTENSIONS = { h264: 'mp4', h265: 'mp4', vp9: 'webm', prores: 'mov', gif: 'gif' }
 
 /** The frames to show of a composition: `count` of them, spread over it, never its very first and last. */
-const spread = (count, from, to) => Array.from({ length: count }, (_, i) => Math.min(to, Math.max(from, Math.round(from + ((i + 0.5) * (to - from + 1)) / count))))
+const spread = (count, from, to) => [...new Set(Array.from({ length: count }, (_, i) => Math.min(to, Math.max(from, Math.floor(from + ((i + 0.5) * (to - from + 1)) / count)))))]
 
 let browser
 try {

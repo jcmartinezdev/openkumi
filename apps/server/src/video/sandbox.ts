@@ -30,6 +30,10 @@ export interface Box {
   write: string[]
   /** Programs it may start, itself among them: files, or folders holding them. */
   run: string[]
+  /** Besides those programs and the system, where it may load code from: an app's own frameworks, when the program is the app. */
+  code?: string[]
+  /** Folders it may never read, even inside the system's: OpenKumi's own data. What it is given in them is read even so. */
+  closed?: string[]
   /** No network at all, or only this computer's own addresses. */
   network: 'none' | 'loopback'
   /** Ports of this computer it may not reach even so: OpenKumi's own servers. */
@@ -142,7 +146,7 @@ const MAC_SYSCTLS = [
  * system services, and, for a render, this computer's own addresses.
  */
 function profile(box: Box): string {
-  const readable = [...MAC_SYSTEM, ...box.read, ...box.write, ...box.run].map(real)
+  const given = [...box.read, ...box.write, ...box.run, ...(box.code ?? [])].map(real)
   const subpaths = (paths: string[]) => paths.map((p) => `(subpath ${quoted(p)})`).join(' ')
   return [
     '(version 1)',
@@ -165,8 +169,8 @@ function profile(box: Box): string {
     '(allow sysctl-write (sysctl-name "kern.tcsm_enable"))',
     ...(box.network === 'loopback'
       ? [
-          '(allow network-bind (local ip "*:*"))',
-          '(allow network-inbound (local ip "*:*"))',
+          '(allow network-bind (local ip "localhost:*"))',
+          '(allow network-inbound (local ip "localhost:*"))',
           '(allow network-outbound (remote ip "localhost:*"))',
           '(allow system-socket (socket-domain AF_UNIX))',
           // Which addresses this computer has, to serve the page on one of its own.
@@ -177,12 +181,14 @@ function profile(box: Box): string {
     // Where folders are, to find a path; what is in them, and in files, only where it may read.
     '(allow file-read* (literal "/"))',
     '(allow file-read-metadata (vnode-type DIRECTORY) (vnode-type SYMLINK))',
-    `(allow file-read* ${subpaths(readable)})`,
+    `(allow file-read* ${subpaths(MAC_SYSTEM.map(real))})`,
+    ...(box.closed?.length ? [`(deny file-read* ${subpaths(box.closed.map(real))})`] : []),
+    `(allow file-read* ${subpaths(given)})`,
     `(allow file-ioctl (literal "/dev/null") (literal "/dev/zero") (literal "/dev/random") (literal "/dev/urandom") (literal "/dev/dtracehelper"))`,
     `(allow file-write* ${subpaths(box.write.map(real))} (literal "/dev/null") (literal "/dev/zero") (literal "/dev/dtracehelper") (regex #"^/dev/fd/"))`,
     // Code is loaded only from the system and the programs it is given, never from what it wrote or reads.
     `(deny file-map-executable)`,
-    `(allow file-map-executable ${subpaths(['/System', '/usr/lib', '/opt/homebrew', ...box.run].map(real))})`,
+    `(allow file-map-executable ${subpaths(['/System', '/usr/lib', '/usr/local', '/opt/homebrew', ...box.run, ...(box.code ?? [])].map(real))})`,
     '',
   ].join('\n')
 }
@@ -195,8 +201,10 @@ function bwrapArgs(box: Box, cwd: string): string[] {
   const args = ['--die-with-parent', '--new-session', '--unshare-all', '--cap-drop', 'ALL', '--clearenv']
   for (const dir of SYSTEM) args.push('--ro-bind-try', dir, dir)
   args.push('--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp', '--tmpfs', '/run')
-  // The run's own folders come after /tmp's empty one, so one inside it (the app's own files, run from a mounted image) is there.
-  for (const p of [...box.read, ...box.run].map(real)) args.push('--ro-bind-try', p, p)
+  // OpenKumi's own data, should it be inside one of those folders, is covered with an empty one.
+  for (const p of (box.closed ?? []).map(real)) if (fs.existsSync(p) && SYSTEM.some((dir) => p === dir || p.startsWith(dir + '/'))) args.push('--tmpfs', p)
+  // The run's own folders come after those empty ones, so one inside them (the app's own files, run from a mounted image) is there.
+  for (const p of [...box.read, ...box.run, ...(box.code ?? [])].map(real)) args.push('--ro-bind-try', p, p)
   for (const p of box.write.map(real)) args.push('--bind', p, p)
   args.push('--chdir', real(cwd))
   return args

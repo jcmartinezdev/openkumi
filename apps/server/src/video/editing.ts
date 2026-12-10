@@ -4,7 +4,7 @@
 // where the bot said. So the bot can give ffmpeg any arguments it likes.
 import fs from 'node:fs'
 import path from 'node:path'
-import { workspaceDir } from '../config.ts'
+import { BASE, workspaceDir } from '../config.ts'
 import type { Tool, ToolContext } from '../tools.ts'
 import * as ws from '../workspace.ts'
 import { ensureKit } from './kits.ts'
@@ -37,7 +37,7 @@ async function program(name: 'ffmpeg' | 'ffprobe', args: string[], ctx: ToolCont
   const exe = path.join(kit, name)
   const workspace = workspaceDir(ctx.bot.id)
   const env = { HOME: out, TMPDIR: out, LANG: 'C.UTF-8', FONTCONFIG_FILE: path.join(kit, 'fonts.conf') }
-  return runBoxed(exe, args, { box: { read: [workspace, kit], write: [out], run: [exe], network: 'none' }, cwd: workspace, env, signal: ctx.signal, timeoutMs })
+  return runBoxed(exe, args, { box: { read: [workspace, kit], write: [out], run: [exe], network: 'none', closed: [BASE] }, cwd: workspace, env, signal: ctx.signal, timeoutMs })
 }
 
 /** What ffprobe says of a file. */
@@ -261,7 +261,8 @@ const lookAtVideo: Tool = {
         if (ran.code !== 0) throw new Error(`The frames could not be put on one sheet: ${lastLines(ran.stderr, 3)}`)
       }
       const data = readMade(out, sheet)
-      const saved = ws.write(ctx.bot.id, `files/looks/${path.basename(file.rel, path.extname(file.rel))}-frames.jpg`, data)
+      const saved = `files/looks/${path.basename(file.rel, path.extname(file.rel))}-frames.jpg`
+      publish(ctx.bot.id, out, [{ from: sheet, to: saved }])
       ctx.picture?.({ data: data.toString('base64'), mimeType: 'image/jpeg' })
       const at = still ? `${file.rel}, ${picture.width}×${picture.height}` : `${count} frames of ${file.rel}, at ${times.map(clock).join(', ')}`
       return `${at}. ${ctx.seesPictures ? 'They are in the picture that comes with this answer' : 'You cannot be shown the picture here'}; saved as ${saved}, which show_files shows the user.`
