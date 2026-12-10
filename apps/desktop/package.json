@@ -1,6 +1,6 @@
 {
   "name": "@openkumi/desktop",
-  "version": "0.0.22",
+  "version": "0.0.23",
   "description": "The OpenKumi desktop app.",
   "private": true,
   "type": "module",
