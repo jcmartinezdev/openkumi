@@ -52,12 +52,14 @@ export function nodeProgram(given = process.execPath): { exe: string; read: stri
  */
 function codeOf(node: { exe: string; read: string }): string[] {
   const real = (p: string) => (fs.existsSync(p) ? fs.realpathSync(p) : path.resolve(p))
-  const holds = (parent: string, child: string) => {
-    const rel = path.relative(parent, child)
-    return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))
-  }
   const folder = real(node.read)
   return folder === path.parse(folder).root || holds(folder, real(os.homedir())) || holds(folder, real(BASE)) ? [] : [folder]
+}
+
+/** Whether `child` is `parent` or inside it ("..state" in it is; ".." is not). */
+export function holds(parent: string, child: string): boolean {
+  const rel = path.relative(parent, child)
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel))
 }
 
 /** A port of this computer free on every address of both kinds (IPv6 and IPv4), for a render's page server or browser. */

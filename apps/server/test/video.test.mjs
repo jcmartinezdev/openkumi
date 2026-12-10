@@ -175,6 +175,17 @@ test('the desktop app’s own Node, Electron run as Node, starts in a render’s
   assert.equal(ran.stdout.trim(), outside.stdout.trim())
 })
 
+test('a folder holds what is inside it, a name that only starts with two dots among them, and nothing outside it', async () => {
+  const { holds } = await import('../src/video/remotion.ts')
+  assert.ok(holds('/opt/node', '/opt/node'))
+  assert.ok(holds('/opt/node', '/opt/node/lib'))
+  assert.ok(holds('/opt/node', '/opt/node/..state'), 'a name that starts with ".." is inside')
+  assert.ok(holds('/', '/Users/someone'))
+  assert.ok(!holds('/opt/node', '/opt'))
+  assert.ok(!holds('/opt/node', '/opt/nodes'))
+  assert.ok(!holds('/opt/node', '/opt/other/x'))
+})
+
 test('the server takes from a run only files it made itself: not a link, nor another name for a file elsewhere', () => {
   const root = fs.mkdtempSync(path.join(home, 'made-'))
   const out = path.join(root, 'run')
