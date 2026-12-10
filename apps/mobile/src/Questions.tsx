@@ -169,7 +169,7 @@ export function AskedRecord({ questions, replies, state, at, theme, scale }: { q
   const spoken = [
     label,
     ...questions.map((question, i) =>
-      [question.question, open && question.options.map((option) => option.label).join(', '), !answered ? '' : replied(replies?.[i]) ? answerWords(question, replies?.[i]) : t('Skipped')].filter(Boolean).join('. '),
+      [question.question, open && question.options.map((option) => option.label).join(', '), !answered ? '' : replied(replies?.[i]) ? t('{option}, your answer', { option: answerWords(question, replies?.[i]) }) : t('Skipped')].filter(Boolean).join('. '),
     ),
   ].join('. ')
   return (
