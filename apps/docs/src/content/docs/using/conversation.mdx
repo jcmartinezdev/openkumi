@@ -152,24 +152,33 @@ the mark away without answering. Reading alone does not: the bot is still waitin
 ### When it asks you to choose
 
 When what a bot needs is a choice (which of two flights, whether to go ahead, a detail only you
-know), it asks with a card over the message box instead of a paragraph to read. Each question
-comes with the answers the bot thinks likely, the one it would recommend first:
+know), it asks with a card at the end of the conversation, under its message, instead of a
+paragraph to read. Each question comes with the answers the bot thinks likely, the one it would
+recommend first:
 
 - Press an answer to choose it. Where several may fit, the card says so and each is ticked by
   itself.
-- **Something else…** takes an answer in your own words, in place of the options or, where several
-  may fit, beside them.
+- **Something else…** takes an answer in your own words: the message box then says **Your
+  answer** and to which question, and what you write there is the answer. **×** beside it makes it
+  a plain message again. A question with no answers to choose from goes straight to the message
+  box.
 - With more than one question the card shows one at a time: choosing an answer goes on to the
-  next, **Back** returns, and **Skip** leaves one out.
-- **Send answer** sends what you chose to the bot as a message from you, which you can read back
-  in the conversation, and the bot goes on from there.
+  next, the ones answered so far are above it with **Change**, **Back** returns, and **Skip**
+  leaves one out.
+- **Send answer** (**Send answers** with several) sends what you chose to the bot as a message
+  from you, and the bot goes on from there.
 
-<Screenshot name="question" alt="A card over Inbox's message box: Inbox needs you, Repair, 1 of 2: when can the engineer come to fix the boiler? Tuesday morning is ticked, Wednesday after 16:00 and Saturday are not; a box for something else, and Next." caption="Inbox asks before it answers the landlord: a question with several answers that may fit, the first of two." />
+<Screenshot name="question" alt="Inbox's question at the end of its conversation, above the message box: Inbox asks · Repair, 1 of 2: when can the engineer come to fix the boiler? Choose any that fit. Tuesday morning is ticked, Wednesday after 16:00 and Saturday are not; Something else, too…, and Next." caption="Inbox asks before it answers the landlord: a question with several answers that may fit, the first of two." />
+
+What you answered then stays where you sent it, together with the questions, as one record headed
+**You answered**: a line for each question with your answer. Click it to see every option, with
+yours ticked. A question left without an answer says **Asked you · not answered**, where the bot
+asked it.
 
 The card is the same on the computer and the phone, and answering on one closes it on the other.
 You can also ignore the options and write to the bot as usual, or close the card with **×**: that
-takes **Needs you** away without answering. The questions stay in the conversation, where the bot
-asked them.
+takes **Needs you** away without answering. While the card is out of sight, a button over the
+message box, **Answer** and the bot's name, takes you to it.
 
 It is the bot that decides to raise either of the two, and it is told to keep them for what cannot
 wait: a daily summary is a blue dot, not a notification. When a bot raises too much or too little,
