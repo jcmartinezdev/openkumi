@@ -460,10 +460,12 @@ function AskBlock({ ask, name, keptIn }: { ask: Ask; name: string; keptIn: strin
   // after, so the whole of it is only a click away. It stays as it is left; asked for by either message, it opens.
   const sought = useContext(Sought)
   const [opened, setOpened] = useState(false)
+  // Once each time it becomes the one sought (also when the answer it is sought by comes after the card was drawn).
   const [met, setMet] = useState(0)
-  if (sought !== met) {
-    setMet(sought)
-    if (sought && (sought === ask.at || sought === question?.id)) setOpened(true)
+  const target = sought && (sought === ask.at || sought === question?.id) ? sought : 0
+  if (target !== met) {
+    setMet(target)
+    if (target) setOpened(true)
   }
   const preview = answer ? reportPreview(answer.text) : ''
   const folds = !!preview

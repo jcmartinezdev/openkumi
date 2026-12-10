@@ -776,8 +776,10 @@ function AskCard({ row, theme, scale }: { row: Row & { kind: 'ask' }; theme: The
   // after, so the whole of it is only a tap away. It stays as it is left, and one this conversation was opened for opens.
   const seen = useContext(WordsSeen)
   const sought = useContext(Sought)
-  const [opened, setOpened] = useState(() => seen.get(row.key)?.whole ?? (!!sought && [ask.at, question?.id].some((id) => String(id) === sought)))
+  const [opened, setOpened] = useState(() => seen.get(row.key)?.whole ?? false)
   const unfold = (next: boolean) => (seen.set(row.key, { whole: next }), setOpened(next))
+  // Sought, it opens once (also when the answer it is sought by comes after the card was drawn); after that it stays as it is left.
+  if (!seen.has(row.key) && !!sought && [ask.at, question?.id].some((id) => String(id) === sought)) unfold(true)
   const preview = answer ? reportPreview(answer.text) : ''
   const folds = !!preview
   const folded = folds && !opened
