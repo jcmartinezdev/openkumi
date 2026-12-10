@@ -732,7 +732,7 @@ button.reaction-chip:disabled { opacity: 1; cursor: default; }
 .reaction-strip button:hover, .reaction-strip button:focus-visible { background: var(--hover); }
 .reaction-strip button.on { background: color-mix(in srgb, var(--new) 18%, transparent); }
 /* What the bot put on its owner's message: on its corner, hanging below it. */
-.msg.user.reacted, .said.reacted { position: relative; margin-bottom: 12px; }
+.msg.user.reacted, .said.reacted, .msg.asked.reacted { position: relative; margin-bottom: 12px; }
 .reaction-badge {
   position: absolute; left: 8px; bottom: -18px; display: grid; place-items: center; min-width: 26px; height: 24px; padding: 0 5px;
   border-radius: 12px; background: var(--raised); border: 1px solid var(--border-strong); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
@@ -866,7 +866,8 @@ button.sent-file:hover { border-color: var(--border-strong); }
 .questions-head .faint { flex: none; font-variant-numeric: tabular-nums; }
 .questions-head button.icon { width: 24px; height: 24px; margin-right: -4px; }
 .question-text { font-size: 14.5px; font-weight: 600; line-height: 1.4; text-wrap: pretty; overflow-wrap: anywhere; }
-.question-options { display: flex; flex-direction: column; gap: 4px; max-height: min(264px, 36vh); overflow-y: auto; margin: 0 -2px; padding: 2px; }
+.question-options, .question-choices { display: flex; flex-direction: column; gap: 4px; }
+.question-options { margin: 0 -2px; padding: 2px; }
 button.question-option {
   display: grid; grid-template-columns: 18px minmax(0, 1fr); column-gap: 10px; row-gap: 1px; align-items: center; justify-content: stretch; flex: none;
   height: auto; min-height: 36px; padding: 7px 12px 7px 10px; border-radius: 10px; background: var(--bg); text-align: left; white-space: normal; font-weight: 400; font-size: 13.5px; line-height: 1.4;
@@ -879,7 +880,6 @@ button.question-option.on { border-color: color-mix(in srgb, var(--run) 70%, var
 .question-label { overflow-wrap: anywhere; }
 .question-option.on .question-label { font-weight: 500; }
 .question-about { grid-column: 2; color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
-input.question-own { height: 36px; padding: 0 12px; border-radius: 10px; background: var(--bg); font-size: 13.5px; }
 .questions-foot { display: flex; align-items: center; gap: 6px; min-height: 30px; }
 .questions-foot > button { flex: none; height: 30px; }
 /* What a bot waits for its owner's yes to (Approvals.tsx): the app and who asks, the question, what it would do drawn as itself, why, and the buttons. */
@@ -990,11 +990,54 @@ button.action-more[aria-expanded='true'] .ic { rotate: -90deg; }
 .approval-done b { color: var(--text); font-weight: 500; }
 .approval-done small { margin-top: 2px; }
 .approval-done .faint { flex: none; margin-top: 1px; }
-/* In the conversation: what was asked, in the bot's words, once the card is gone. */
-.msg.asked { align-self: flex-start; max-width: 85%; padding: 8px 14px 10px; border: 1px solid var(--border); border-radius: 14px; }
-.asked-head { display: flex; align-items: center; gap: 6px; height: 24px; margin-bottom: 2px; color: var(--faint); }
+/* In the conversation: what was asked, once the card is gone, with what was answered on the owner's side. Folded, a line a question. */
+.msg.asked { align-self: stretch; display: flex; flex-direction: column; padding: 6px 14px 12px; border: 1px solid var(--border); border-radius: 14px; }
+button.asked-head { display: flex; align-items: center; gap: 6px; height: 28px; margin: 0 -6px; padding: 0 6px; border: none; border-radius: 8px; background: none; color: var(--faint); font-weight: 400; text-align: left; }
+button.asked-head:hover { background: var(--hover, color-mix(in srgb, var(--text) 5%, transparent)); }
 .asked-head .eyebrow { margin: 0; color: inherit; }
-.asked-question + .asked-question { margin-top: 4px; }
+.msg.asked.answered .asked-head { color: var(--ok); }
+.asked-time { flex: none; color: var(--faint); font-size: 12px; }
+.asked-head > svg:last-child { color: var(--faint); transition: transform 0.15s; }
+.msg.asked.open .asked-head > svg:last-child { transform: rotate(180deg); }
+.asked-question { display: flex; flex-direction: column; margin-top: 6px; }
+.asked-question + .asked-question { padding-top: 8px; border-top: 1px solid var(--border); }
+.asked-header { color: var(--faint); font-size: 10.5px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; }
+.asked-text { color: var(--muted); font-size: 13.5px; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.msg.asked.open .asked-text { white-space: normal; overflow-wrap: anywhere; }
+.msg.asked:not(.answered) .asked-text { color: var(--faint); }
+.asked-answer { align-self: flex-end; display: inline-flex; align-items: center; gap: 6px; max-width: 85%; margin-top: 6px; padding: 5px 12px; border-radius: 14px; background: var(--user); font-size: 13.5px; line-height: 1.4; white-space: pre-wrap; }
+.asked-answer > svg { flex: none; color: var(--faint); }
+.asked-answer.skipped { background: none; border: 1px dashed var(--border-strong); color: var(--faint); font-style: italic; }
+.asked-options { display: flex; flex-direction: column; gap: 5px; margin: 8px 0 0; padding: 0; list-style: none; color: var(--faint); font-size: 13.5px; }
+.asked-options li { display: flex; align-items: center; gap: 8px; }
+.asked-options .question-mark { width: 15px; height: 15px; border-width: 1.3px; }
+.asked-options li.on { color: var(--text); font-weight: 500; }
+.asked-options li.on .question-mark { border-color: transparent; background: var(--ok); color: var(--bg); }
+
+/* The card in the conversation (Questions.tsx): at its end, as long as the bot waits for the answers. */
+.questions.in-chat { margin: 4px 0 6px; }
+.question-hint { margin-top: -4px; font-size: 12.5px; }
+.question-done { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 4px 0 10px; border-radius: 9px; background: color-mix(in srgb, var(--text) 5%, transparent); font-size: 12.5px; }
+.question-done > svg { flex: none; color: var(--ok); }
+.question-done.skipped { color: var(--faint); }
+.question-done.skipped > svg { color: var(--faint); }
+.question-done .grow { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.question-done strong { font-weight: 600; }
+.question-done > button { flex: none; height: 24px; padding: 0 8px; border: none; background: none; color: color-mix(in srgb, var(--run) 62%, var(--text)); font-size: 12.5px; font-weight: 600; }
+button.question-option.own { border-style: dashed; background: transparent; }
+button.question-option.own.on { border-style: solid; }
+button.question-option.own .question-label { color: var(--muted); }
+button.question-option.own.written .question-label { color: var(--text); }
+.question-mark.pen { border: none; color: var(--faint); }
+.question-option.own.on .question-mark.pen { background: none; color: color-mix(in srgb, var(--run) 62%, var(--text)); }
+/* The composer, writing an answer to the card's question instead of a message: what it answers, over the words. */
+.composer-answering { display: flex; align-items: center; gap: 7px; margin: 8px 10px 0 14px; padding-bottom: 6px; border-bottom: 1px solid var(--border); color: color-mix(in srgb, var(--run) 62%, var(--text)); font-size: 12px; font-weight: 600; }
+.composer-answering > button.icon { width: 22px; height: 22px; color: var(--faint); }
+.composer:has(.composer-answering) { border-color: color-mix(in srgb, var(--run) 45%, var(--border)); }
+/* Back to the card from further up the conversation. */
+.parts > footer > .column { position: relative; }
+button.to-questions { position: absolute; left: 50%; bottom: calc(100% + 8px); z-index: 2; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 14px 0 11px; border: 1px solid color-mix(in srgb, var(--run) 45%, var(--border)); border-radius: 16px; background: color-mix(in srgb, var(--run) 14%, var(--raised)); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+button.to-questions > svg { transform: rotate(90deg); }
 /* A video on its card (Videos.tsx): the video to play first, then what goes with it; a Short as a tall player beside it. */
 .approval .action-sheet.video { max-height: min(680px, 72vh); }
 .yt-player { position: relative; overflow: hidden; background: #000; }

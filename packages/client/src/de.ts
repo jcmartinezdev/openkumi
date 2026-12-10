@@ -757,6 +757,7 @@ export const de: Translations = {
   'Downloading OpenKumi {version}…': 'OpenKumi {version} wird heruntergeladen…',
   'OpenKumi {version} is out.': 'OpenKumi {version} ist da.',
   'This is the newest version. Looked {when}.': 'Das ist die neueste Version, {when} geprüft.',
+  '“{words}”': '„{words}“',
 }
 
 export const TRANSLATIONS = { de }

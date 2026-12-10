@@ -2646,8 +2646,8 @@ test('what a bot has for its owner: a mark beside each bot, gone once its conver
   await until(async () => { const t = (await local('GET', '/api/state')).threads.find((t) => t.botId === asker.id); return t.status === 'idle' && t.readTo === t.told }, 10_000)
   assert.equal(await row('Asker').locator('.dot.new, .pill').count(), 0)
 
-  // What a bot asks with ask_user is answered over the composer, in place of the line that only says it waits:
-  // one question in front at a time, its options to press, and room for an answer of one's own.
+  // What a bot asks with ask_user is answered on a card at the end of the conversation, in place of the line that
+  // only says it waits: one question in front at a time, its options to press, and the composer for an answer of one's own.
   const asked = {
     questions: [
       { question: 'Which flight should I book?', header: 'Flight', options: [{ label: 'Lufthansa, 9:40', description: 'Direct, 212 €, lands 11:05' }, { label: 'Iberia, 11:15', description: 'One stop in Madrid, 168 €' }] },
@@ -2656,43 +2656,65 @@ test('what a bot has for its owner: a mark beside each bot, gone once its conver
     ],
   }
   await send(`!tool ask_user ${JSON.stringify(asked)}`)
-  const card = win.locator('.questions')
+  const card = win.locator('.scroller .questions.in-chat')
   await card.waitFor({ timeout: 30_000 })
   assert.equal(await strip.count(), 0)
   await row('Asker').locator('.pill.mark.warn', { hasText: 'Needs you' }).waitFor()
   assert.equal(await row('Asker').getAttribute('title'), 'Needs you: Which flight should I book?')
-  // Where it asked, the conversation keeps the questions, to read back later.
-  assert.match(await win.locator('.msg.asked').innerText(), /^Asked you\s+Which flight should I book\?\s+Which extras do you want with it\?\s+Who travels with you\?$/i)
-  assert.match(await card.locator('.questions-head').innerText(), /^Asker needs you · Flight\s+1 of 3$/i)
+  // While it waits, the card is where it asked, and the last thing in the conversation.
+  assert.equal(await win.locator('.msg.asked').count(), 0)
+  assert.equal(await card.evaluate((el) => !el.nextElementSibling?.matches('.msg')), true)
+  assert.match(await card.locator('.questions-head').innerText(), /^Asker asks · Flight\s+1 of 3$/i)
   const sendAnswers = card.getByRole('button', { name: 'Send answers' })
   await shot('questions-one-of-several')
-  // One answer chosen goes on to the next question by itself; several are ticked, and another can be written.
+  // One answer chosen goes on to the next question by itself, and stays over it as a line, to change.
   await card.getByRole('radio', { name: /Iberia/ }).click()
   await card.locator('.question-text', { hasText: 'Which extras' }).waitFor()
+  assert.match(await card.locator('.question-done').innerText(), /^Flight: Iberia, 11:15\s+Change$/)
+  // Several are ticked; another is written in the composer, which says what it answers.
   await card.getByRole('checkbox', { name: 'Checked bag' }).click()
   await card.getByRole('checkbox', { name: 'Meal' }).click()
-  await card.locator('.question-own').fill('A vegetarian one')
+  const composer = win.locator('.composer textarea')
+  await composer.fill('Half written to the bot')
+  await card.locator('.question-option.own').click()
+  assert.match(await win.locator('.composer-answering').innerText(), /^Your answer · Extras, 2 of 3$/)
+  assert.equal(await composer.evaluate((field) => field === document.activeElement && field.value === ''), true)
+  await composer.fill('A vegetarian one')
+  assert.match(await card.locator('.question-option.own').innerText(), /Writing your answer below/)
   await shot('questions-any-that-fit')
-  // Enter in the field goes on, and leaves the keyboard in the next question's field.
-  await card.locator('.question-own').press('Enter')
-  // One with nothing to choose from is written, or left out: what was answered before is kept, and enough to send.
+  // Enter goes on; one with nothing to choose from is written in the composer still.
+  await composer.press('Enter')
   await card.locator('.question-text', { hasText: 'Who travels with you?' }).waitFor()
-  assert.equal(await card.locator('.question-option').count(), 0)
-  assert.equal(await card.locator('.question-own').evaluate((field) => field === document.activeElement && field.value === ''), true)
+  assert.equal(await card.locator('.question-option:not(.own)').count(), 0)
+  // With no name of its own, the question says what is answered.
+  assert.match(await win.locator('.composer-answering').innerText(), /^Your answer · Who travels with you\?, 3 of 3$/)
+  assert.equal(await composer.inputValue(), '')
+  assert.equal(await card.locator('.question-done').count(), 2)
+  // Back at a question, the composer writes a message again, with what was in it; what was answered is kept.
   await card.getByRole('button', { name: 'Back' }).click()
+  assert.equal(await win.locator('.composer-answering').count(), 0)
+  assert.equal(await composer.inputValue(), 'Half written to the bot')
   assert.equal(await card.getByRole('checkbox', { name: 'Meal' }).getAttribute('aria-checked'), 'true')
-  assert.equal(await card.locator('.question-own').inputValue(), 'A vegetarian one')
+  assert.match(await card.locator('.question-option.own').innerText(), /“A vegetarian one”/)
   await card.getByRole('button', { name: 'Next' }).click()
   await card.locator('.question-text', { hasText: 'Who travels with you?' }).waitFor()
   await sendAnswers.click()
   // The answers are a message from the owner: the card and the mark go, and the bot goes on with them.
   await card.waitFor({ state: 'detached' })
-  const answers = 'Which flight should I book?\n→ Iberia, 11:15\n\nWhich extras do you want with it?\n→ Checked bag\n→ Meal\n→ A vegetarian one\n\nWho travels with you?\n→ (no answer)'
   await win.locator('.msg.assistant', { hasText: 'Echo: Which flight should I book?' }).waitFor({ timeout: 30_000 })
-  assert.equal(await win.locator('.msg.user').last().innerText(), answers)
+  // Where they are, the conversation shows the questions with what was answered, in place of the message they went as.
+  const record = win.locator('.msg.asked.answered').last()
+  assert.match(await record.innerText(), /^You answered\s+\S.*\s+Flight\s+Which flight should I book\?\s+Iberia, 11:15\s+Extras\s+Which extras do you want with it\?\s+Checked bag, Meal, “A vegetarian one”\s+Who travels with you\?\s+Skipped$/is)
+  assert.equal(await win.locator('.msg.user', { hasText: '→' }).count(), 0)
+  // Unfolded, every option, those chosen checked.
+  await record.locator('.asked-head').click()
+  assert.deepEqual(await record.locator('.asked-options li.on').allInnerTexts(), ['Iberia, 11:15', 'Checked bag', 'Meal'])
+  assert.equal(await record.getByRole('listitem', { name: 'Iberia, 11:15, your answer' }).count(), 1)
+  assert.equal(await record.locator('.asked-options li').count(), 5)
   await row('Asker').locator('.pill').waitFor({ state: 'detached', timeout: 10_000 })
+  await composer.fill('')
   await shot('questions-answered')
-  // One question alone is sent from where it stands, and cleared like the line was.
+  // One question alone is sent from where it stands, and cleared like the line was: then it says it was not answered.
   await send(`!tool ask_user ${JSON.stringify({ questions: [{ question: 'Book it now?', options: ['Yes, book it', 'Not yet'] }] })}`)
   await card.locator('.question-text', { hasText: 'Book it now?' }).waitFor({ timeout: 30_000 })
   const sendAnswer = card.getByRole('button', { name: 'Send answer', exact: true })
@@ -2701,12 +2723,13 @@ test('what a bot has for its owner: a mark beside each bot, gone once its conver
   await card.getByRole('button', { name: 'Clear this without answering' }).click()
   await card.waitFor({ state: 'detached' })
   await row('Asker').locator('.pill').waitFor({ state: 'detached' })
+  assert.match(await win.locator('.msg.asked:not(.answered)').last().innerText(), /^Asked you · not answered\s+Book it now\?$/i)
   await send(`!tool ask_user ${JSON.stringify({ questions: [{ question: 'Book it now?', options: ['Yes, book it', 'Not yet'] }] })}`)
   await card.locator('.question-text', { hasText: 'Book it now?' }).waitFor({ timeout: 30_000 })
   await card.getByRole('radio', { name: 'Yes, book it' }).click()
   await sendAnswer.click()
   await win.locator('.msg.assistant', { hasText: 'Echo: Book it now?' }).waitFor({ timeout: 30_000 })
-  assert.equal(await win.locator('.msg.user').last().innerText(), 'Book it now?\n→ Yes, book it')
+  assert.match(await win.locator('.msg.asked.answered').last().innerText(), /Book it now\?\s+Yes, book it$/i)
   await until(async () => { const t = (await local('GET', '/api/state')).threads.find((t) => t.botId === asker.id); return t.status === 'idle' && t.readTo === t.told }, 10_000)
 
   // Opening the last of them leaves nothing on the icon.

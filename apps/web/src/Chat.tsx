@@ -1,10 +1,10 @@
 import { type ReactNode, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { Attachment, Bot, BotRef, Item, ItemData, OwnWords, ProactiveMark, Thread } from '@openkumi/shared'
+import type { Attachment, Bot, BotRef, Item, ItemData, OwnWords, ProactiveMark, Question, Thread } from '@openkumi/shared'
 import { note } from '@openkumi/client/telemetry'
 import { locale, richText, t } from '@openkumi/client/i18n'
 import { MAX, addFiles, ready, removeFile, sent, usePending } from '@openkumi/client/attachments'
 import { clearFlag, markRead, unread } from '@openkumi/client/attention'
-import { askedIn, openQuestions } from '@openkumi/client/questions'
+import { openQuestions, questionsIn, useAsking } from '@openkumi/client/questions'
 import { type Reactions, canReact, reactionsOf, reactionsOn } from '@openkumi/client/reactions'
 import { PROACTIVE_UPDATE, goesBackTo, stopFollowing, writtenAt } from '@openkumi/client/proactive'
 import { openApprovals, usePowerIcon } from '@openkumi/client/approvals'
@@ -20,7 +20,7 @@ import { CopyButton, FileLinks, Markdown } from './Markdown'
 import { ModelPicker } from './ModelPicker'
 import { PageFrame, PageViewer } from './PageFrame'
 import { usePrefs } from './prefs'
-import { Asked, Questions } from './Questions'
+import { AskedRecord, Questions, WritingAnswer } from './Questions'
 import { BotReaction, YourReaction } from './Reactions'
 import { Answered, Approvals } from './Approvals'
 import { UploadCard } from './Videos'
@@ -599,7 +599,7 @@ function Activity({ steps, took, live }: { steps: ReactNode[]; took: number; liv
   )
 }
 
-function Items({ items, running, openFile, bot, reactable }: { items: Item[]; running: boolean; openFile: OpenFile; bot: Bot; reactable: boolean }) {
+function Items({ items, running, openFile, bot, reactable, open }: { items: Item[]; running: boolean; openFile: OpenFile; bot: Bot; reactable: boolean; open: Question[] }) {
   const { name } = bot
   // When each message was written: a proactive update says which day it goes back to.
   const written = useMemo(() => writtenAt(items), [items])
@@ -616,6 +616,8 @@ function Items({ items, running, openFile, bot, reactable }: { items: Item[]; ru
 
   // What this bot asked another and what came back are drawn as one block, where the answer is.
   const { asks, within, replied } = useMemo(() => asksIn(items), [items])
+  // Likewise what it asked its owner (ask_user) and what they answered; what still waits is the card at the end.
+  const asked = useMemo(() => questionsIn(items, open, running), [items, open, running])
 
   // Where the bot's own view of a long conversation begins: before it, it has a summary.
   const summary = useMemo(() => items.findLast((i) => i.data.type === 'summary')?.data as Extract<ItemData, { type: 'summary' }> | undefined, [items])
@@ -664,9 +666,12 @@ function Items({ items, running, openFile, bot, reactable }: { items: Item[]; ru
       continue
     }
     // What the bot asked its owner is said to them, like a reply: it stands in the conversation, not among the steps. A call that failed asked nothing.
-    if (data.type === 'function_call' && data.name === 'ask_user' && outputs.has(data.call_id) && !outputs.get(data.call_id)!.startsWith('Error:') && askedIn(data).length) {
+    // Answered, it is drawn with the answer; while it waits, it is the card at the end.
+    if (asked.hidden.has(id)) continue
+    const unanswered = asked.unanswered.get(id)
+    if (unanswered) {
       flush(id)
-      blocks.push(<Asked key={id} id={id} call={data} />)
+      blocks.push(<AskedRecord key={id} id={id} questions={unanswered.questions} state={unanswered.state} />)
       continue
     }
     // A bot asking for a secret is answered in a card, where its owner types it. One that could not be asked is a step like any that failed.
@@ -700,6 +705,8 @@ function Items({ items, running, openFile, bot, reactable }: { items: Item[]; ru
       }
       // The owner's answer to something the bot asked them to allow: the card as they answered it, not their own words.
       else if (data.approval) blocks.push(<Answered key={id} id={id} at={createdAt} said={data.approval} botId={bot.id} />)
+      // The owner's answers to what the bot asked them: the questions with what they chose, not the message they went as.
+      else if (asked.answers.has(id)) blocks.push(<AskedRecord key={id} id={id} {...asked.answers.get(id)!} at={createdAt} reaction={reactionsOn(reactions, id).bot} name={name} />)
       else if (data.source === 'bot') blocks.push(<BotMessage key={id} id={id} at={createdAt} from={data.bot ?? { id: '', name: t('Another bot') }} name={name} text={data.text} replyWanted={!!data.replyWanted} replied={replied} messageKey={data.key} files={data.attachments} keptIn={threadId} userSaid={data.userSaid} />)
       else if (data.source === 'subagent' || data.source === 'automation') blocks.push(<Report key={id} id={id} at={createdAt} text={data.text} />)
       // OpenKumi waking the bot about work it follows: a line, since the work's card says the rest.
@@ -1030,6 +1037,13 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
   }
 
   const connected = useStore((s) => s.connected)
+  // What the bot asked, to answer on the card at the conversation's end; the composer writes an answer of one's own to it.
+  const asking = useAsking(main ? thread : undefined, connected, setError)
+  const writing = asking.writing ? asking.answering : null
+  /** What the composer wrote can go: words for this question, or, on the last, something answered to send. */
+  const answerable = !!writing && connected && !asking.sending && (!!writing.reply.written.trim() || (writing.last && writing.ready))
+  /** The reader is far from the end, where the card is. */
+  const [away, setAway] = useState(false)
   useEffect(() => {
     // Shows what is kept of the chat at once, then brings it up to date; again when the connection comes back.
     if (thread) openThread(thread.id).then(() => setError(''), (e) => setError(e.message))
@@ -1109,6 +1123,12 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
     return () => observer.disconnect()
   }, [])
 
+  // The card with what the bot asked changes height as its questions go by: kept in view while the reader is at it.
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (el && asking.answering && !away) el.scrollTop = el.scrollHeight
+  }, [asking.answering?.at, asking.writing])
+
   // Grow the composer with its content. Words that were spoken in leave the cursor after them, in view.
   useLayoutEffect(() => {
     const el = input.current
@@ -1119,7 +1139,7 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
     el.setSelectionRange(cursor.current, cursor.current)
     if (speaking) el.scrollTop = el.scrollHeight
     cursor.current = null
-  }, [draft])
+  }, [draft, writing?.reply.written, !!writing])
 
   /** Files of a message that is on its way, so a message sent right after it does not take them again. */
   const going = useRef(new Set<string>())
@@ -1231,6 +1251,8 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
         onScroll={(e) => {
           const el = e.currentTarget
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+          const far = el.scrollHeight - el.scrollTop - el.clientHeight > 240
+          if (far !== away) setAway(far)
           if (older && el.scrollTop < 600) showOlder()
         }}
       >
@@ -1264,7 +1286,7 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
               )}
             </div>
           )}
-          {items && <InTray.Provider value={inTray}><Items items={items} running={running} openFile={openFile} bot={bot} reactable={reactable} /></InTray.Provider>}
+          {items && <InTray.Provider value={inTray}><Items items={items} running={running} openFile={openFile} bot={bot} reactable={reactable} open={asking.questions} /></InTray.Provider>}
           {partial?.reasoning && (
             <div className="activity">
               <details className="step">
@@ -1276,6 +1298,8 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
           {partial?.text && <div className="msg assistant"><Markdown text={partial.text} live /></div>}
           {running && !partial?.text && !partial?.reasoning && <div className="working"><BotHead bot={bot} sign={false} className="bob" /> {(thread && items && waitingFor(items, threads, thread)) || t('Working')}</div>}
           {thread && <Waiting thread={thread} bot={bot} setError={setError} />}
+          {/* What the bot asked, to answer by choosing: after what the bot is saying and what waits for it: the last thing in the conversation until it is answered, written to, or cleared. */}
+          {main && thread && <Questions bot={bot} thread={thread} asking={asking} connected={connected} setError={setError} writeOwn={() => input.current?.focus()} />}
           {error && <div className="notice error">{error}</div>}
         </div>
         </FileLinks.Provider>
@@ -1292,8 +1316,14 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
             </div>
           ) : (
           <>
-          {/* What the bot asked, to answer by choosing; or only what it said it cannot go on without. Either stays until its owner writes, or clears it here. */}
-          {main && thread && openQuestions(thread).length > 0 && <Questions bot={bot} thread={thread} connected={connected} setError={setError} />}
+          {/* The card with what the bot asked is in the conversation: a way back to it, from further up. */}
+          {main && asking.answering && away && (
+            <button className="to-questions" onClick={() => scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: 'smooth' })}>
+              <Icon name="arrow" size={13} />
+              {asking.questions.length > 1 ? t('Answer {name} · {count} questions', { name: bot.name, count: asking.questions.length }) : t('Answer {name}', { name: bot.name })}
+            </button>
+          )}
+          {/* Only what the bot said it cannot go on without, when it asked nothing to choose from. It stays until its owner writes, or clears it here. */}
           {/* What the bot waits for the owner's yes to: one card at a time, until nothing waits. */}
           {main && thread && openApprovals(thread).length > 0 && <Approvals bot={bot} thread={thread} connected={connected} setError={setError} />}
           {main && thread?.flag?.kind === 'answer' && !openQuestions(thread).length && !thread.flag.approval && (
@@ -1304,22 +1334,24 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
           )}
           <div className="composer">
             <DictationFailed dictating={dictating} />
-            <Tray files={files} remove={(id) => removeFile(draftKey, id)} />
+            {/* The files of the message being written wait, out of sight: an answer goes without them. */}
+            {!writing && <Tray files={files} remove={(id) => removeFile(draftKey, id)} />}
+            <WritingAnswer asking={asking} />
             <textarea
               ref={input}
-              value={draft}
+              value={writing ? writing.reply.written : draft}
               rows={1}
               // While it listens, the words are the microphone's to write.
               readOnly={speaking}
-              placeholder={speaking ? t('Listening…') : !connected ? t('Offline. You can send once the connection is back.') : thread?.kind === 'subagent' ? t('Message this subagent') : thread?.kind === 'automation' || thread?.kind === 'channel' ? t('Message this run') : t('Message {name}', { name: bot.name })}
-              aria-label={t('Message')}
-              onChange={(e) => setDraft(e.target.value)}
+              placeholder={writing ? t('Your own answer…') : speaking ? t('Listening…') : !connected ? t('Offline. You can send once the connection is back.') : thread?.kind === 'subagent' ? t('Message this subagent') : thread?.kind === 'automation' || thread?.kind === 'channel' ? t('Message this run') : t('Message {name}', { name: bot.name })}
+              aria-label={writing ? t('Your own answer…') : t('Message')}
+              onChange={(e) => (writing ? writing.write(e.target.value) : setDraft(e.target.value))}
               // Files pasted (a screenshot, a picture copied from a page, a file copied in Finder)
               // are attached. What also comes as both text and markup, as cells copied from a
               // spreadsheet do with a picture of themselves, is pasted as the text.
               onPaste={(e) => {
                 const data = e.clipboardData
-                if (!data.files.length || (data.types.includes('text/plain') && data.types.includes('text/html'))) return
+                if (writing || !data.files.length || (data.types.includes('text/plain') && data.types.includes('text/html'))) return
                 e.preventDefault()
                 attach(data.files)
               }}
@@ -1331,8 +1363,13 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
                 if (speaking && e.key === 'Escape') {
                   e.preventDefault()
                   dictating.cancel()
+                } else if (writing && e.key === 'Escape') {
+                  e.preventDefault()
+                  asking.setWriting(false)
                 } else if (e.key === 'Enter' && sends && !e.nativeEvent.isComposing) {
                   e.preventDefault()
+                  // An answer of one's own goes on to the next question, or, after the last, with the others: when the button would.
+                  if (writing) return void (answerable && asking.next())
                   // While it listens, the last words go in first.
                   if (speaking) dictating.finish((text) => submit(text))
                   else submit()
@@ -1340,9 +1377,11 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
               }}
             />
             <div className="composer-bar">
-              <button className="icon attach" title={t('Attach files')} aria-label={t('Attach files')} onClick={() => filePicker.current?.click()}>
-                <Icon name="plus" size={18} />
-              </button>
+              {!writing && (
+                <button className="icon attach" title={t('Attach files')} aria-label={t('Attach files')} onClick={() => filePicker.current?.click()}>
+                  <Icon name="plus" size={18} />
+                </button>
+              )}
               <input ref={filePicker} type="file" multiple hidden onChange={(e) => (attach(e.target.files ?? []), (e.target.value = ''))} />
               <span className="grow" />
               {speaking && listener ? (
@@ -1350,7 +1389,7 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
               ) : (
                 <>
                   <ModelPicker bot={bot} opened={modelAsked} />
-                  {listener && <MicButton start={startDictating} />}
+                  {listener && !writing && <MicButton start={startDictating} />}
                 </>
               )}
               {running && (
@@ -1358,7 +1397,18 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
                   <Icon name="stop" size={18} />
                 </button>
               )}
-              {(!running || draft.trim() || sendable) && (
+              {writing ? (
+                <button
+                  className="send"
+                  title={!connected ? t('Offline') : !writing.last ? t('Next') : asking.questions.length > 1 ? t('Send answers') : t('Send answer')}
+                  aria-label={!writing.last ? t('Next') : asking.questions.length > 1 ? t('Send answers') : t('Send answer')}
+                  disabled={!answerable}
+                  onPointerDown={(e) => e.preventDefault()}
+                  onClick={asking.next}
+                >
+                  <Icon name="up" size={18} />
+                </button>
+              ) : (!running || draft.trim() || sendable) && (
                 // Not taking focus keeps the phone keyboard up after sending.
                 <button
                   className="send"

@@ -90,9 +90,96 @@ test('the answers go as a message that reads as questions and answers, in the or
   await assert.rejects(questions.sendAnswers(thread, thread.flag.questions, replies), /Offline/)
 })
 
-test('what a call asked is read back from it, in the questions’ words', () => {
-  const asked = (args) => questions.askedIn({ arguments: typeof args === 'string' ? args : JSON.stringify(args) })
-  assert.deepEqual(asked({ questions: [{ question: ' Which flight\n should I book? ', options: ['a', 'b'] }, { question: 'Which extras?' }, { question: ' ' }, 'x'] }), ['Which flight should I book?', 'Which extras?'])
+const asked = (args) => questions.askedIn({ arguments: typeof args === 'string' ? args : JSON.stringify(args) })
+
+test('what a call asked is read back from it, tidied as the server tidies it for the card', () => {
+  assert.deepEqual(asked({ questions: [{ question: ' Which flight\n should I book? ', header: 'Flight', options: ['Lufthansa, 9:40', { label: ' Iberia,  11:15 ', description: 'Via Madrid' }, { label: ' ' }] }, { question: 'Which extras?', multiple: true }, { question: ' ' }, 'x'] }), [
+    { header: 'Flight', question: 'Which flight should I book?', options: [option('Lufthansa, 9:40'), option('Iberia, 11:15', 'Via Madrid')], multiple: false },
+    // Several of none is none: it is answered in writing.
+    { header: '', question: 'Which extras?', options: [], multiple: false },
+  ])
   assert.deepEqual(asked({ questions: 'Which?' }), [])
   assert.deepEqual(asked('{not json'), [])
+})
+
+test('the answers are read back from the message they went as, and nothing else is', () => {
+  const { answerText, readAnswers } = questions
+  const replies = [{ chosen: ['Iberia, 11:15'], written: '' }, { chosen: ['Checked bag', 'Meal'], written: 'A vegetarian one' }, { chosen: [], written: '' }]
+  assert.deepEqual(readAnswers(answerText([flight, extras, company], replies), [flight, extras, company]), replies)
+  // Words of one's own, also over several lines, and also when they look like an option after another answer was written.
+  const own = [{ chosen: [], written: 'The cheapest\nany day' }, { chosen: ['Meal'], written: 'Window seat' }]
+  assert.deepEqual(readAnswers(answerText([flight, extras], [own[0], { chosen: ['Meal'], written: 'Window seat' }]), [flight, extras]), own)
+  assert.deepEqual(readAnswers(answerText([company], [{ chosen: [], written: 'Ana' }]), [company]), [{ chosen: [], written: 'Ana' }])
+  // The last answer may take blank lines and arrows of its own; one of a single choice is an option or words, never both.
+  const loose = [{ chosen: [], written: 'Morning: direct\n\nAfternoon:\n→ via Madrid' }]
+  assert.deepEqual(readAnswers(answerText([flight], loose), [flight]), loose)
+  const lookalike = [{ chosen: [], written: 'Lufthansa, 9:40\n→ Iberia, 11:15' }]
+  assert.deepEqual(readAnswers(answerText([flight], lookalike), [flight]), lookalike)
+  // One question alone is never sent unanswered: "(no answer)" there is what was written.
+  assert.deepEqual(readAnswers(answerText([company], [{ chosen: [], written: '(no answer)' }]), [company]), [{ chosen: [], written: '(no answer)' }])
+
+  assert.equal(readAnswers('Lufthansa please', [flight]), null, 'what the owner wrote themselves')
+  assert.equal(readAnswers(answerText([flight], [replies[0]]), [flight, extras]), null, 'the answers to other questions')
+  assert.equal(readAnswers('anything', []), null)
+})
+
+test('the conversation pairs what was asked with its answer, and knows what was left unanswered', () => {
+  const { questionsIn, answerText } = questions
+  let n = 0
+  const item = (data) => ({ id: ++n, threadId: 't_kumi', createdAt: n, data })
+  const ask = (call, ...qs) => [
+    item({ type: 'function_call', name: 'ask_user', call_id: call, arguments: JSON.stringify({ questions: qs.map((q) => ({ ...q, options: q.options.map((o) => ({ ...o })) })) }) }),
+    item({ type: 'function_call_output', call_id: call, output: 'Asked.' }),
+  ]
+  const says = (text) => item({ type: 'message', role: 'assistant', text })
+  const writes = (text, more = {}) => item({ type: 'message', role: 'user', source: 'user', text, ...more })
+  const ids = (list) => [...list].sort((a, b) => a - b)
+
+  // Asked twice in one turn, answered once: one answer to both, where the answer is.
+  n = 0
+  const both = [writes('Book me a flight'), ...ask('c1', flight), ...ask('c2', extras), says('I wait for your answers.')]
+  const answer = writes(answerText([flight, extras], [{ chosen: ['Iberia, 11:15'], written: '' }, { chosen: ['Meal'], written: '' }]))
+  let found = questionsIn([...both, answer], [])
+  assert.deepEqual([...found.answers.keys()], [answer.id])
+  assert.deepEqual(found.answers.get(answer.id), { questions: [flight, extras], replies: [{ chosen: ['Iberia, 11:15'], written: '' }, { chosen: ['Meal'], written: '' }] })
+  assert.deepEqual(ids(found.hidden), [2, 4], 'the calls are drawn with the answer')
+  assert.equal(found.unanswered.size, 0)
+
+  // Still waiting: the card stands for them, in the conversation's end.
+  found = questionsIn(both, [flight, extras])
+  assert.deepEqual(ids(found.hidden), [2, 4])
+  assert.equal(found.answers.size, 0)
+  // Cleared without an answer, or the conversation set aside: drawn where it was asked, as not answered.
+  assert.deepEqual([...questionsIn(both, []).unanswered.entries()], [[2, { questions: [flight], state: 'unanswered' }], [4, { questions: [extras], state: 'unanswered' }]])
+  // The bot at work in the turn that asks: the card comes when the turn is over.
+  assert.equal(questionsIn(both.slice(0, 3), [], true).unanswered.get(2).state, 'asking')
+
+  // Written to instead: the owner's words are their own message, and the questions say so.
+  n = 0
+  const wrote = [...ask('c1', flight), says('Which one?'), writes('Whichever is cheaper')]
+  found = questionsIn(wrote, [])
+  assert.equal(found.answers.size, 0)
+  assert.deepEqual(found.unanswered.get(1), { questions: [flight], state: 'unanswered' })
+
+  // Asked again later, in place of what was not answered: the answer is to the later one.
+  n = 0
+  const again = [...ask('c1', flight), says('Which?'), item({ type: 'message', role: 'user', source: 'automation', text: 'Prices changed' }), ...ask('c2', company), says('And who?')]
+  const later = writes(answerText([company], [{ chosen: [], written: 'Ana' }]))
+  found = questionsIn([...again, later], [])
+  assert.deepEqual([...found.answers.keys()], [later.id])
+  assert.deepEqual(ids(found.hidden), [5])
+  assert.equal(found.unanswered.get(1).state, 'unanswered')
+
+  // A call that failed asked nothing; an answer to something the bot asked to allow is not one to its questions.
+  n = 0
+  const failed = [item({ type: 'function_call', name: 'ask_user', call_id: 'c1', arguments: '{}' }), item({ type: 'function_call_output', call_id: 'c1', output: 'Error: Give questions' }), writes('Allowed', { approval: { id: 'a1', answer: 'yes' } })]
+  found = questionsIn(failed, [])
+  assert.equal(found.answers.size + found.hidden.size + found.unanswered.size, 0)
+
+  // Files went with it: a message of the owner's own, though its words look like answers.
+  n = 0
+  const withFiles = [...ask('c1', flight), writes(answerText([flight], [{ chosen: ['Iberia, 11:15'], written: '' }]), { attachments: [{ id: 'f1', name: 'ticket.pdf' }] })]
+  found = questionsIn(withFiles, [])
+  assert.equal(found.answers.size, 0)
+  assert.equal(found.unanswered.get(1).state, 'unanswered')
 })
