@@ -86,6 +86,8 @@ export interface Provider {
   models(): Promise<ModelInfo[]>
   /** What it can show its models of the files the user attaches. */
   sees?: Sees
+  /** Its engine shows its model the pictures OpenKumi's tools give back (MCP image content): tried with each, where it is set. */
+  toolPictures?: boolean
   stream?(req: ModelRequest): AsyncGenerator<ModelEvent>
   turn?(req: TurnRequest): AsyncGenerator<ModelEvent>
   /** Looks again at whether the provider is usable (for ones that depend on a program being installed). */

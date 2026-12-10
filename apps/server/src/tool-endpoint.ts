@@ -7,7 +7,7 @@ import type http from 'node:http'
 import type { Bot, Thread } from '@openkumi/shared'
 import { PORT, VERSION } from './config.ts'
 import * as db from './db.ts'
-import { type Tool, asRecorded, runTool } from './tools.ts'
+import { type Tool, asRecorded, runToolShowing } from './tools.ts'
 
 interface Turn {
   thread: Thread
@@ -16,6 +16,8 @@ interface Turn {
   signal: AbortSignal
   /** The signal for a tool that only waits to give way (see ToolContext.hurry), as it is when the tool is called. */
   hurry: () => AbortSignal
+  /** The engine shows its model the pictures a tool gives back (Provider.toolPictures), so they go with the text. */
+  pictures: boolean
 }
 
 interface Open extends Turn {
@@ -73,9 +75,11 @@ async function answer(turn: Open, method: string, params: any): Promise<unknown>
       call_id: `call_${crypto.randomBytes(9).toString('base64url')}`,
     }
     db.addItem(turn.thread.id, asRecorded(turn.tools, call))
-    const output = await runTool(turn.tools, call, { thread: turn.thread, bot: turn.bot, signal: turn.signal, hurry: turn.hurry() })
+    const { output, pictures } = await runToolShowing(turn.tools, call, { thread: turn.thread, bot: turn.bot, signal: turn.signal, hurry: turn.hurry(), seesPictures: turn.pictures })
+    // The conversation keeps the text; the pictures go to the model this once, as a person's glance would.
     db.addItem(turn.thread.id, { type: 'function_call_output', call_id: call.call_id, output })
-    return { content: [{ type: 'text', text: output }], isError: output.startsWith('Error:') }
+    const shown = turn.pictures ? pictures.map((p) => ({ type: 'image', data: p.data, mimeType: p.mimeType })) : []
+    return { content: [{ type: 'text', text: output }, ...shown], isError: output.startsWith('Error:') }
   }
   throw Object.assign(new Error(`Method not found: ${method}`), { code: -32601 })
 }

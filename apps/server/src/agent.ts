@@ -709,7 +709,7 @@ async function turn(threadId: string, state: Run) {
       // The engine runs until it is done, the bot is stopped, or the turn is cut short for a message to be read now.
       const engine: EngineTurn = {
         steering: {},
-        endpoint: openToolEndpoint({ thread, bot, tools: passing && !call ? onACall(all) : tools, signal, hurry: () => state.hurry.signal }),
+        endpoint: openToolEndpoint({ thread, bot, tools: passing && !call ? onACall(all) : tools, signal, hurry: () => state.hurry.signal, pictures: provider.toolPictures === true }),
         cut: new AbortController(),
         given: [],
         reactedTo: seen,

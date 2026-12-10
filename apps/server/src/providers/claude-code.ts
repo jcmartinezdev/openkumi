@@ -304,6 +304,7 @@ export const claudeCode: Provider = {
   id: base.id,
   info: () => info,
   sees: { pictures: true, pdfs: true },
+  toolPictures: true,
   // Whoever asks while the program is being asked waits for its answer rather than getting the stand-in list.
   models: async () => (await asking, models),
   turn,

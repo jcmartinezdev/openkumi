@@ -30,6 +30,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       desktop: ${{ steps.files.outputs.desktop }}
+      video: ${{ steps.files.outputs.video }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -38,6 +39,12 @@ jobs:
       - id: files
         name: Does it touch anything the desktop app is made of?
         run: |
+          # The video superpowers' programs are downloaded to be tried (about 700 MB), only when they or this file change.
+          if git diff --name-only --no-renames HEAD^1 HEAD | grep -qE '^apps/server/(src/video/|superpowers/(video-editing|remotion)/|test/video\.test\.mjs)|^\.github/workflows/tests\.yml$'; then
+            echo "video=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "video=false" >> "$GITHUB_OUTPUT"
+          fi
           # What lands on main is always tested in full.
           if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
             echo "desktop=true" >> "$GITHUB_OUTPUT"
@@ -65,9 +72,34 @@ jobs:
           node-version: 26
           cache: npm
       - run: npm ci
+      # What boxes in the programs of the video superpowers on Linux (apps/server/src/video/sandbox.ts).
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap
       - run: npm run typecheck
       - run: npm run test -w @openkumi/server
       - run: npm run test -w @openkumi/client
+
+  # The video superpowers with their real programs, downloaded from where their makers publish
+  # them: ffmpeg and Remotion, boxed in by bubblewrap.
+  video:
+    name: Video superpowers with ffmpeg and Remotion (Linux)
+    needs: changes
+    if: needs.changes.outputs.video == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap
+      - run: node --test --test-timeout=900000 test/video.test.mjs
+        working-directory: apps/server
+        env:
+          OPENKUMI_VIDEO_E2E: '1'
+          OPENKUMI_REMOTION_E2E: '1'
+          OPENKUMI_REQUIRE_BOX: '1'
 
   # The website is built on Vercel when a change lands. Building it here first means an article
   # with a wrong field, or a page that links nowhere, is found before that.
@@ -110,7 +142,7 @@ jobs:
   # Only a run that was called off (by a newer push) skips it.
   tests:
     name: Run the tests
-    needs: [changes, linux, website, mac]
+    needs: [changes, linux, website, mac, video]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -121,10 +153,12 @@ jobs:
           LINUX: ${{ needs.linux.result }}
           WEBSITE: ${{ needs.website.result }}
           MAC: ${{ needs.mac.result }}
+          VIDEO: ${{ needs.video.result }}
         run: |
-          echo "Does it need the Mac: $CHANGES (desktop: ${DESKTOP:-unknown}). Linux: $LINUX. Website: $WEBSITE. Mac: $MAC."
+          echo "Does it need the Mac: $CHANGES (desktop: ${DESKTOP:-unknown}). Linux: $LINUX. Website: $WEBSITE. Mac: $MAC. Video: $VIDEO."
           [ "$CHANGES" = success ] || { echo "::error::Could not tell what the change touches."; exit 1; }
           [ "$LINUX" = success ] || { echo "::error::The types or the server and shared tests did not pass ($LINUX)."; exit 1; }
+          [ "$VIDEO" = success ] || [ "$VIDEO" = skipped ] || { echo "::error::The video superpowers did not work with their programs ($VIDEO)."; exit 1; }
           [ "$WEBSITE" = success ] || { echo "::error::The website did not build, or what was built is not in order ($WEBSITE)."; exit 1; }
           if [ "$DESKTOP" = false ] && [ "$MAC" = skipped ]; then
             exit 0

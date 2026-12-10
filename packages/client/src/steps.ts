@@ -35,6 +35,14 @@ export function describe(call: { name: string; arguments: string }): string {
       const where = site(String(a.url ?? '').split(/[?#]/)[0])
       return a.method && a.method !== 'GET' ? t('Send to {site}', { site: where }) : t('Fetch {site}', { site: where })
     }
+    case 'web_download': return t('Download {site}', { site: site(String(a.url ?? '').split(/[?#]/)[0]) })
+    // The video superpowers' tools (apps/server/src/video/).
+    case 'video_info': return a.path == null ? t('Check a video') : t('Check {path}', { path: String(a.path) })
+    case 'ffmpeg': return a.output == null ? t('Edit a video') : t('Make {path} with ffmpeg', { path: String(a.output) })
+    case 'look_at_video': return a.path == null ? t('Look at a video') : t('Look at {path}', { path: String(a.path) })
+    case 'remotion_new': return t('Start the video {path}', { path: String(a.folder ?? '') })
+    case 'remotion_still': return t('Look at frames of {composition}', { composition: String(a.composition ?? '') })
+    case 'remotion_render': return a.draft ? t('Render a draft of {composition}', { composition: String(a.composition ?? '') }) : t('Render {composition}', { composition: String(a.composition ?? '') })
     case 'browser_sign_in': return a.login ? t('Sign in with the login “{login}”', { login: String(a.login) }) : t('Sign in')
     case 'ask_secret': return a.what ? t('Ask for {what}', { what: String(a.what) }) : t('Ask for a secret')
     case 'ask_login': return a.what || a.site ? t('Ask for the login of {site}', { site: String(a.what || a.site) }) : t('Ask for the login of a site')

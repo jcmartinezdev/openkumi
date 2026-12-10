@@ -1,0 +1,50 @@
+{
+  "name": "Remotion",
+  "categories": [
+    "Creative",
+    "Marketing"
+  ],
+  "tagline": "Make videos from code: animated titles, explainers, product promos and Shorts.",
+  "summary": "Make videos with Remotion: the bot writes the video as React components in a project in its workspace (titles, animation, pictures, sound, captions, charts), looks at frames of it, and renders it to MP4, WebM, MOV or GIF on this computer. Rendering runs boxed in to the project, with no network. Remotion is free for individuals and teams of up to three; larger companies need its license.",
+  "can": [
+    "Make animated videos from scratch: titles, explainers, product promos, Shorts",
+    "Look at frames of a video before it renders the whole of it",
+    "Render it as MP4, WebM, MOV or GIF, in the sizes Shorts and YouTube use"
+  ],
+  "translations": {
+    "es": {
+      "tagline": "Crea videos con código: títulos animados, videos explicativos, promos de producto y Shorts.",
+      "can": [
+        "Crear videos animados desde cero: títulos, videos explicativos, promos de producto, Shorts",
+        "Mirar fotogramas de un video antes de renderizarlo entero",
+        "Renderizarlo en MP4, WebM, MOV o GIF, en los tamaños que usan Shorts y YouTube"
+      ]
+    },
+    "de": {
+      "tagline": "Videos aus Code machen: animierte Titel, Erklärvideos, Produkt-Promos und Shorts.",
+      "can": [
+        "Animierte Videos von Grund auf machen: Titel, Erklärvideos, Produkt-Promos, Shorts",
+        "Einzelbilder eines Videos ansehen, bevor es das ganze Video rendert",
+        "Es als MP4, WebM, MOV oder GIF rendern, in den Größen, die Shorts und YouTube nutzen"
+      ]
+    },
+    "fr": {
+      "tagline": "Créer des vidéos avec du code : titres animés, vidéos explicatives, promos produit et Shorts.",
+      "can": [
+        "Créer des vidéos animées de A à Z : titres, vidéos explicatives, promos produit, Shorts",
+        "Regarder des images d’une vidéo avant de la rendre en entier",
+        "La rendre en MP4, WebM, MOV ou GIF, aux formats des Shorts et de YouTube"
+      ]
+    },
+    "pt": {
+      "tagline": "Crie vídeos com código: títulos animados, vídeos explicativos, promos de produto e Shorts.",
+      "can": [
+        "Criar vídeos animados do zero: títulos, vídeos explicativos, promos de produto, Shorts",
+        "Olhar quadros de um vídeo antes de renderizar o vídeo inteiro",
+        "Renderizar em MP4, WebM, MOV ou GIF, nos tamanhos que Shorts e YouTube usam"
+      ]
+    }
+  },
+  "kit": "remotion",
+  "site": "https://www.remotion.dev/"
+}

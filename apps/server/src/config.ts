@@ -144,6 +144,9 @@ export const homeOf = (person: string) => path.join(BASE, 'people', person)
 /** Where the channels are kept: beside the people, since every person's server reads and writes them (channels.ts). */
 export const CHANNELS = path.join(BASE, 'channels')
 
+/** Programs OpenKumi downloads for a superpower (video/kits.ts): beside the people, since everyone's bots run the same ones. */
+export const TOOLS = process.env.OPENKUMI_TOOLS ?? path.join(BASE, 'tools')
+
 /** A name to be shown by, as it is kept: one line, without control characters, at most 40 characters. */
 export const cleanDisplay = (given: string) => given.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 40)
 
@@ -226,7 +229,7 @@ function isNote(file: string): boolean {
  */
 function moveIn(to: string) {
   // What stays where it is: the people, the program, and what the one service from before prints, which it goes on writing there (service.ts).
-  const here = new Set(['people', 'people.json', 'runtime', 'server.log'])
+  const here = new Set(['people', 'people.json', 'runtime', 'server.log', 'tools'])
   let found: string[] = []
   try {
     found = fs.readdirSync(BASE).filter((name) => !here.has(name) && !name.startsWith('people.json.') && path.join(BASE, name) !== process.env.OPENKUMI_RUNTIME)
