@@ -165,7 +165,13 @@ export function AskedRecord({ questions, replies, state, at, theme, scale }: { q
   const answered = !!replies
   const label = answered ? t('You answered') : state === 'unanswered' ? t('Asked you · not answered') : t('Asked you')
   // Read out as a whole, with each answer in words, folded or not: the checks drawn when unfolded say nothing to VoiceOver.
-  const spoken = [label, ...questions.map((question, i) => [question.question, !answered ? '' : replied(replies?.[i]) ? answerWords(question, replies?.[i]) : t('Skipped')].filter(Boolean).join(' '))].join('. ')
+  // Unfolded, the options it offered are read too.
+  const spoken = [
+    label,
+    ...questions.map((question, i) =>
+      [question.question, open && question.options.map((option) => option.label).join(', '), !answered ? '' : replied(replies?.[i]) ? answerWords(question, replies?.[i]) : t('Skipped')].filter(Boolean).join('. '),
+    ),
+  ].join('. ')
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={spoken} accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={[styles.asked, { borderColor: theme.border }]}>
       <View style={styles.askedHead}>
