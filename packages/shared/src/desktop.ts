@@ -287,6 +287,22 @@ export interface DesktopBridge {
    */
   setLanguage?(language: Language | null): Promise<void>
   /**
+   * Asks the person for a folder to put files in that they download together (a gallery's photos).
+   * Gives the folder by an id this window writes to it with, and its name to show; null when they
+   * picked none. The window never learns where on the computer it is. Missing from older apps.
+   */
+  chooseFolder?(): Promise<{ id: string; name: string } | null>
+  /**
+   * Starts a file in a folder picked with chooseFolder, never over a file there: gives an id to
+   * write it with, a part at a time (a video can be larger than the window can hold), and the name
+   * it is saved under. Missing from older apps.
+   */
+  startFile?(folder: string, name: string): Promise<{ id: string; name: string }>
+  /** Adds the next part of a file started with startFile. */
+  writeFile?(id: string, data: Uint8Array): Promise<void>
+  /** Ends a file started with startFile: kept when `ok`, else taken away again. */
+  endFile?(id: string, ok: boolean): Promise<void>
+  /**
    * Gives the address of a page to show in a frame (a page a bot showed, wrapped for drawing).
    * The address is a site of its own, so the page cannot reach the window.
    */

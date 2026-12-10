@@ -349,4 +349,16 @@ export const pt: Translations = {
   'The microphone could not be opened: {reason}': 'Não foi possível abrir o microfone: {reason}',
   'Calls are not set up': 'As chamadas não estão configuradas',
   'The OpenKumi this bot runs on is too old for calls. Update it first.': 'O OpenKumi em que este bot roda é antigo demais para chamadas. Atualize-o primeiro.',
+  // Gallery.tsx, picture.tsx, Save.tsx: photos a bot shows, and saving them
+  'Saved': 'Salvo',
+  'Save this video': 'Salvar este vídeo',
+  'Save this photo': 'Salvar esta foto',
+  'This video could not be played here.': 'Não foi possível reproduzir este vídeo aqui.',
+  'Play {name}': 'Reproduzir {name}',
+  'These are in Photos already': 'Já estão em Fotos',
+  '{count, plural, one {Save it again} other {Save all # again}}': '{count, plural, one {Salvar de novo} other {Salvar as # de novo}}',
+  'Saves them again': 'Salva de novo',
+  'Save {count} to Photos': 'Salvar {count} em Fotos',
+  '{count} more photos and videos': 'Mais {count} fotos e vídeos',
+  'Saved {count} to Photos': '{count} salvos em Fotos',
 }

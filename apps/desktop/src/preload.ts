@@ -71,6 +71,10 @@ const bridge: DesktopBridge | null = initial && {
   setEnvironmentLoginItem: (id, on) => ipcRenderer.invoke('desktop:set-environment-login-item', id, on),
   openLoginItems: () => ipcRenderer.invoke('desktop:open-login-items'),
   showPage: (html) => ipcRenderer.invoke('desktop:page', html),
+  chooseFolder: () => ipcRenderer.invoke('desktop:choose-folder'),
+  startFile: (folder, name) => ipcRenderer.invoke('desktop:start-file', folder, name),
+  writeFile: (id, data) => ipcRenderer.invoke('desktop:write-file', id, data),
+  endFile: (id, ok) => ipcRenderer.invoke('desktop:end-file', id, ok),
   dictation: {
     available: () => ipcRenderer.invoke('desktop:can-dictate'),
     start: (locale) => ipcRenderer.invoke('desktop:dictate', locale),

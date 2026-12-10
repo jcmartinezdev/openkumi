@@ -7,6 +7,7 @@ import fs from 'node:fs'
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
+import zlib from 'node:zlib'
 import { DatabaseSync } from 'node:sqlite'
 import { after, before, test } from 'node:test'
 import { startOAuthServer } from './fixtures/mcp-oauth.mjs'
@@ -101,6 +102,23 @@ async function pick(botId, name, bytes) {
 
 /** A picture one pixel in size. */
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+/** A PNG of noise, which does not compress: as heavy as a photo of its size. */
+function noisyPng(width, height) {
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type), data])
+    const crc = Buffer.alloc(4)
+    crc.writeUInt32BE(zlib.crc32(body))
+    const size = Buffer.alloc(4)
+    size.writeUInt32BE(data.length)
+    return Buffer.concat([size, body, crc])
+  }
+  const head = Buffer.alloc(13)
+  head.writeUInt32BE(width, 0)
+  head.writeUInt32BE(height, 4)
+  head.set([8, 2, 0, 0, 0], 8)
+  const rows = Array.from({ length: height }, () => Buffer.concat([Buffer.from([0]), crypto.randomBytes(width * 3)]))
+  return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(Buffer.concat(rows))), chunk('IEND', Buffer.alloc(0))])
+}
 /** A PDF of one page that says `text`. */
 function pdf(text) {
   const stream = `BT /F1 24 Tf 72 700 Td (${text}) Tj ET`
@@ -1242,15 +1260,17 @@ test('files shown: a bot shows its owner photos and other files of its own, and 
     assert.match(await told(), /show_files/, 'the bot is told it can show files')
     assert.match(await told('!tools'), /\bshow_files\b/)
 
-    // Only its own files, named one by one; what is refused says what to do instead.
+    // Only its own files; what is refused says what to do instead.
     fs.writeFileSync(trip('map.png'), PNG)
+    fs.mkdirSync(trip('notes'), { recursive: true })
+    fs.writeFileSync(trip('notes', 'plan.md'), 'plan')
     for (const [files, why] of [
       [[], /^Error: Name at least one file to show\./],
       ['files/trip/map.png', /^Error: files must be a list of paths in your workspace\./],
-      [['files/trip'], /^Error: files\/trip is a folder\. Name the files to show, one by one\./],
+      [['files/trip/notes'], /^Error: There are no photos or videos directly in files\/trip\/notes\. A folder shows the ones directly in it; name other files one by one\./],
       [['files/trip/gone.png'], /^Error: No file at files\/trip\/gone\.png/],
       [['../bot.md'], /^Error: Paths cannot contain "\.\."/],
-      [Array.from({ length: 11 }, (_, n) => `files/${n}.md`), /^Error: At most 10 files can go at once\./],
+      [Array.from({ length: 201 }, (_, n) => `files/${n}.md`), /^Error: At most 200 files can go at once\./],
     ]) {
       assert.match(await tool('show_files', { files }), why, JSON.stringify(files))
     }
@@ -1264,6 +1284,55 @@ test('files shown: a bot shows its owner photos and other files of its own, and 
     assert.ok(!refused.some((d) => d.type === 'shown'))
     assert.deepEqual(waiting(), [])
     assert.ok(!fs.existsSync(botPath('private', 'attachments', before)), 'the conversation keeps nothing')
+    fs.chmodSync(trip('locked.md'), 0o644)
+
+    // A folder fuller than a gallery takes is refused.
+    fs.mkdirSync(trip('crowd'), { recursive: true })
+    for (let n = 1; n <= 201; n++) fs.writeFileSync(trip('crowd', `${n}.jpg`), PNG)
+    assert.match(await tool('show_files', { files: ['files/trip/crowd'] }), /^Error: At most 200 files can be shown at once\./)
+
+    // A folder stands for the photos and videos directly in it, by name: not its other files, hidden ones, or what is in the folders inside it.
+    fs.mkdirSync(trip('class', 'older'), { recursive: true })
+    for (const name of ['b10.jpg', 'b2.jpg', 'a.png', '.hidden.jpg', 'older/inner.jpg']) fs.writeFileSync(trip('class', name), PNG)
+    fs.writeFileSync(trip('class', 'clip.mp4'), 'not really a video')
+    fs.writeFileSync(trip('class', 'list.md'), 'who is who')
+    fs.writeFileSync(trip('class', 'logo.svg'), '<svg/>')
+    const gallery = await fresh()
+    const fromFolder = await say(gallery, `!tool show_files ${JSON.stringify({ files: ['files/trip/class', 'files/trip/class/a.png', 'files/trip/plan.pdf'] })}`)
+    const inGallery = fromFolder.find((d) => d.type === 'shown').attachments
+    assert.deepEqual(inGallery.map((f) => f.path), ['files/trip/class/a.png', 'files/trip/class/b2.jpg', 'files/trip/class/b10.jpg', 'files/trip/class/clip.mp4', 'files/trip/plan.pdf'], 'in name order, each once')
+    assert.equal(inGallery[3].type, 'video/mp4')
+
+    // Past ten, the bot is told how many, and the first ten by name.
+    for (let n = 1; n <= 12; n++) fs.writeFileSync(trip('class', 'older', `${n}.jpg`), PNG)
+    const many = await say(gallery, `!tool show_files ${JSON.stringify({ files: ['files/trip/class/older'] })}`)
+    assert.match(many.findLast((d) => d.type === 'function_call_output').output, /^Shown 13 files \(files\/trip\/class\/older\/1\.jpg, files\/trip\/class\/older\/2\.jpg, .*files\/trip\/class\/older\/10\.jpg and 3 more\) to the user, above your reply\./)
+
+    // A tile's picture: a small JPEG made on a Mac, kept and given again; elsewhere, for a photo already small, or for what is not a photo or video, none.
+    const preview = (file) => fetch(`${BASE}/api/threads/${gallery}/attachments/${file.id}/preview`, { headers: auth() })
+    assert.equal((await preview(inGallery[1])).status, 404, 'a photo already small is shown as it is')
+    fs.writeFileSync(trip('large.png'), noisyPng(1200, 900))
+    const [large] = (await say(gallery, `!tool show_files ${JSON.stringify({ files: ['files/trip/large.png'] })}`)).findLast((d) => d.type === 'shown').attachments
+    const small = await preview(large)
+    if (process.platform === 'darwin') {
+      assert.equal(small.status, 200)
+      assert.equal(small.headers.get('content-type'), 'image/jpeg')
+      const bytes = Buffer.from(await small.arrayBuffer())
+      assert.deepEqual([...bytes.subarray(0, 2)], [0xff, 0xd8], 'a JPEG')
+      assert.ok(bytes.length < large.size / 4, 'much smaller than the photo')
+      assert.deepEqual(Buffer.from(await (await preview(large)).arrayBuffer()), bytes, 'the same one again')
+      assert.deepEqual(fs.readdirSync(botPath('private', 'previews', gallery)), [`${large.id}.jpg`], 'kept, with nothing half made left beside it')
+    } else assert.equal(small.status, 404)
+    assert.equal((await preview(inGallery[4])).status, 404, 'a PDF has none')
+
+    // A video plays from an address of its own; a photo does not.
+    const address = (file) => fetch(`${BASE}/api/threads/${gallery}/attachments/${file.id}/media`, { method: 'POST', headers: { ...auth(), 'Content-Type': 'application/json' }, body: '{}' })
+    const played = await address(inGallery[3])
+    assert.equal(played.status, 200)
+    const { address: at } = await played.json()
+    assert.match(at, /^\/api\/media\/[\w-]+$/)
+    assert.equal(await (await fetch(`${BASE}${at}`)).text(), 'not really a video')
+    assert.equal((await address(inGallery[0])).status, 400)
   } finally {
     fs.rmSync(trip(), { recursive: true, force: true })
   }

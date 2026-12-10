@@ -10,7 +10,7 @@ import type { Attachment, Bot, BotRef, CallLine, Follow, Item, OwnWords, Proacti
 import { followNoteWords } from '@openkumi/client/follows'
 import { useBotId } from '@openkumi/client/bots'
 import { note } from '@openkumi/client/telemetry'
-import { MAX, addFiles, ready, removeFile, sent, usePending } from '@openkumi/client/attachments'
+import { MAX, addFiles, inGallery, ready, removeFile, sent, usePending } from '@openkumi/client/attachments'
 import { clearFlag, markRead, unread } from '@openkumi/client/attention'
 import { type AskedState, type Reply, openQuestions, questionsIn, useAsking } from '@openkumi/client/questions'
 import { canReact, reactionsOf, reactionsOn } from '@openkumi/client/reactions'
@@ -29,6 +29,7 @@ import { useSync } from '@openkumi/client/sync'
 import { api, loadOlder, loadThread, mainThread, openThread, useStore } from '@openkumi/client/store'
 import { type Spawned, outcomesIn, spawnedBy, trayOf, waitingFor } from '@openkumi/client/subagents'
 import { SentFiles, Tray, chooseFiles } from '../../src/Attachments'
+import { Gallery } from '../../src/Gallery'
 import { Glyph, PathGlyph, SuperpowerIcon } from '../../src/icons'
 import { FileLinks, Markdown, copy } from '../../src/Markdown'
 import { SelectableText } from '../../src/SelectableText'
@@ -896,10 +897,17 @@ function FollowRow({ row, theme, scale }: { row: Row & { kind: 'follow' }; theme
   return <FollowCard at={row.at} follow={row.follow} botId={bot?.id ?? ''} theme={theme} scale={scale} />
 }
 
-/** Files the bot showed its owner, on its side of the conversation. */
+/** Files the bot showed its owner, on its side of the conversation: its photos and videos as one gallery, anything else as cards under it. */
 function Shown({ row }: { row: Row & { kind: 'shown' } }) {
   const show = useContext(ShowText)
-  return <View style={styles.shown}><SentFiles threadId={row.threadId} files={row.attachments} show={show} side="start" /></View>
+  const gallery = row.attachments.filter((f) => inGallery(f.type))
+  const others = row.attachments.filter((f) => !inGallery(f.type))
+  return (
+    <>
+      {!!gallery.length && <Gallery threadId={row.threadId} files={gallery} />}
+      {!!others.length && <View style={styles.shown}><SentFiles threadId={row.threadId} files={others} show={show} side="start" /></View>}
+    </>
+  )
 }
 
 /** What the bot asked its owner, as the conversation keeps it, with the bot's emoji on the answers. */

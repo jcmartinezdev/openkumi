@@ -611,6 +611,53 @@ answer('desktop:page', (html) => {
   if (typeof html !== 'string' || html.length > 8_000_000) throw new Error('Not a page.')
   return keepPage(html)
 })
+// Files the person downloads together (a gallery's photos) go into a folder they pick here. The window
+// is given an id for it, never its path, and can only add files to it, by name, never over one.
+const folders = new Map<string, string>()
+answer('desktop:choose-folder', async () => {
+  const options = { title: t('Choose a folder for the files'), buttonLabel: t('Save Here'), properties: ['openDirectory' as const, 'createDirectory' as const] }
+  const { canceled, filePaths } = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
+  if (canceled || !filePaths[0]) return null
+  const id = crypto.randomUUID()
+  folders.set(id, filePaths[0])
+  return { id, name: path.basename(filePaths[0]) }
+})
+// A file is written a part at a time, so a large video never has to be held whole.
+const writing = new Map<string, { handle: fs.promises.FileHandle; file: string }>()
+answer('desktop:start-file', async (folder, name) => {
+  const dir = folders.get(String(folder))
+  if (!dir) throw new Error('Pick a folder first.')
+  // Only a name: whatever came before a slash is dropped, and a name taken gets a number.
+  const base = path.basename(String(name).replace(/\\/g, '/')).replace(/^\.+/, '').slice(0, 200) || 'file'
+  const ext = path.extname(base)
+  const stem = base.slice(0, base.length - ext.length)
+  for (let n = 1; ; n++) {
+    const named = n === 1 ? base : `${stem} ${n}${ext}`
+    const file = path.join(dir, named)
+    try {
+      const handle = await fs.promises.open(file, 'wx')
+      const id = crypto.randomUUID()
+      writing.set(id, { handle, file })
+      return { id, name: named }
+    } catch (e: any) {
+      if (e?.code !== 'EEXIST') throw new Error(e?.message ?? String(e))
+    }
+  }
+})
+answer('desktop:write-file', async (id, data) => {
+  const open = writing.get(String(id))
+  if (!open) throw new Error('That file is not being written.')
+  if (!(data instanceof Uint8Array)) throw new Error('Not part of a file.')
+  // A write can take less than it was given: the rest goes after it.
+  for (let at = 0; at < data.length; ) at += (await open.handle.write(data, at, data.length - at)).bytesWritten
+})
+answer('desktop:end-file', async (id, ok) => {
+  const open = writing.get(String(id))
+  if (!open) return
+  writing.delete(String(id))
+  await open.handle.close()
+  if (ok !== true) await fs.promises.rm(open.file, { force: true })
+})
 
 // ---- the window
 

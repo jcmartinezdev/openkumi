@@ -2,7 +2,7 @@ import { type ReactNode, createContext, useContext, useEffect, useLayoutEffect, 
 import type { Attachment, Bot, BotRef, Item, ItemData, OwnWords, ProactiveMark, Question, Thread } from '@openkumi/shared'
 import { note } from '@openkumi/client/telemetry'
 import { locale, richText, t } from '@openkumi/client/i18n'
-import { MAX, addFiles, ready, removeFile, sent, usePending } from '@openkumi/client/attachments'
+import { MAX, addFiles, inGallery, ready, removeFile, sent, usePending } from '@openkumi/client/attachments'
 import { clearFlag, markRead, unread } from '@openkumi/client/attention'
 import { openQuestions, questionsIn, useAsking } from '@openkumi/client/questions'
 import { type Reactions, canReact, reactionsOf, reactionsOn } from '@openkumi/client/reactions'
@@ -11,6 +11,7 @@ import { openApprovals, usePowerIcon } from '@openkumi/client/approvals'
 import { moment, momentFromToday, runBrief } from '@openkumi/client/automations'
 import { useDictation } from '@openkumi/client/dictation'
 import { SentFiles, Tray, picked } from './Attachments'
+import { Gallery } from './Gallery'
 import { CallButton, CallRecord } from './Call'
 import { useChatActions } from './chatActions'
 import { DictationFailed, Listening, MicButton, useListener } from './Dictation'
@@ -763,8 +764,15 @@ function Items({ items, running, openFile, bot, reactable, open }: { items: Item
     } else if (data.type === 'page') {
       blocks.push(<div key={id} data-item={id}><PageFrame title={data.title} html={data.html} height={data.height} /></div>)
     } else if (data.type === 'shown') {
-      // Files the bot showed: on its side, kept by this conversation.
-      blocks.push(<div key={id} data-item={id} className="shown"><SentFiles threadId={threadId} files={data.attachments} /></div>)
+      // Files the bot showed: on its side, kept by this conversation. Its photos and videos are one gallery, anything else cards under it.
+      const gallery = data.attachments.filter((f) => inGallery(f.type))
+      const others = data.attachments.filter((f) => !inGallery(f.type))
+      blocks.push(
+        <div key={id} data-item={id} className="shown">
+          {!!gallery.length && <Gallery threadId={threadId} files={gallery} />}
+          {!!others.length && <SentFiles threadId={threadId} files={others} />}
+        </div>,
+      )
     } else if (data.type === 'sent') {
       blocks.push(<BotMessage key={id} id={id} at={createdAt} to={data.to} name={name} text={data.text} replyWanted={data.replyWanted} answers={!!data.answers} replied={replied} messageKey={data.key} files={data.attachments} keptIn={data.threadId} withWords={!!data.userSaid} />)
     } else if (data.type === 'call') {

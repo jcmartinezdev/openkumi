@@ -494,7 +494,11 @@ export function deleteThread(id: string) {
   for (const child of childrenOf(id)) deleteThread(child.id)
   // The files sent in it go with it (the bot's own copies stay in its files).
   const botId = getThread(id)?.botId
-  if (botId) fs.rmSync(path.join(privateDir(botId), 'attachments', id), { recursive: true, force: true })
+  if (botId) {
+    fs.rmSync(path.join(privateDir(botId), 'attachments', id), { recursive: true, force: true })
+    // And the small pictures of its photos (previews.ts).
+    fs.rmSync(path.join(privateDir(botId), 'previews', id), { recursive: true, force: true })
+  }
   for (const waiting of queueOf(id)) removeQueued(waiting.id)
   db.prepare('DELETE FROM items WHERE thread_id = ?').run(id)
   db.prepare('DELETE FROM threads WHERE id = ?').run(id)

@@ -1,5 +1,5 @@
 // Saving and sharing on the iPhone what the app has downloaded from the server into its caches: a
-// picture into Photos, and any file through the system's share sheet (Save Image, Save to Files,
+// picture or a video into Photos, and any file through the system's share sheet (Save Image, Save to Files,
 // AirDrop, Messages…), several at once.
 //
 // Photos is asked only for leave to add to it (`.addOnly`), never to see what is in it, so the
@@ -12,7 +12,10 @@ public class SaveModule: Module {
   public func definition() -> ModuleDefinition {
     Name("OpenKumiSave")
 
-    // Adds each picture to Photos, as it is (given as file:// addresses or paths). Gives back the ones Photos would not take; fails with
+    // Whether this build adds videos to Photos as videos. One built before did not, so the app only offers it when this is here.
+    Function("savesVideos") { true }
+
+    // Adds each picture or video to Photos, as it is (given as file:// addresses or paths). Gives back the ones Photos would not take; fails with
     // ERR_DENIED, adding none, when the owner has not allowed it.
     AsyncFunction("saveToPhotos") { (paths: [String], promise: Promise) in
       PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
@@ -25,7 +28,7 @@ public class SaveModule: Module {
           for path in paths {
             do {
               try await PHPhotoLibrary.shared().performChanges {
-                PHAssetCreationRequest.forAsset().addResource(with: .photo, fileURL: fileURL(path), options: nil)
+                PHAssetCreationRequest.forAsset().addResource(with: isVideo(path) ? .video : .photo, fileURL: fileURL(path), options: nil)
               }
             } catch {
               refused.append(path)
@@ -65,4 +68,9 @@ public class SaveModule: Module {
 private func fileURL(_ given: String) -> URL {
   if given.hasPrefix("file://"), let url = URL(string: given) { return url }
   return URL(fileURLWithPath: given)
+}
+
+/// Whether a file is a video Photos keeps, by its name: what phones and cameras make.
+private func isVideo(_ given: String) -> Bool {
+  ["mp4", "m4v", "mov"].contains((given as NSString).pathExtension.lowercased())
 }

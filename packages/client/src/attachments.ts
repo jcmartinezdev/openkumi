@@ -121,5 +121,36 @@ export const isPicture = (type: string) => /^image\/(png|jpeg|gif|webp)$/.test(t
 /** Where the conversation keeps a file that was sent in it. */
 export const keptAt = (threadId: string, id: string) => `/api/threads/${encodeURIComponent(threadId)}/attachments/${id}`
 
+/** The videos the apps play: MP4 and QuickTime, as phones and cameras make them, and WebM. */
+export const isVideo = (type: string) => /^video\/(mp4|quicktime|webm)$/.test(type)
+
+/** What a bot shows its owner as a gallery: photos (a phone's HEIC ones too) and videos. Anything else is a card. */
+export const inGallery = (type: string) => isPicture(type) || type === 'image/heic' || type === 'image/heif' || isVideo(type)
+
+/**
+ * A small picture of a photo or video the conversation keeps, for a gallery's tile: a JPEG of a few
+ * dozen kilobytes instead of the photo itself. A computer that cannot make one answers 404, and the
+ * app shows the photo instead.
+ */
+export const previewAt = (threadId: string, id: string) => `${keptAt(threadId, id)}/preview`
+
+/** An address a player can stream a video the conversation keeps from (it cannot send the access code): asked for with POST. */
+export const mediaAt = (threadId: string, id: string) => `${keptAt(threadId, id)}/media`
+
+/**
+ * How many tiles a gallery of `count` photos and videos shows: all of up to six; of more, six, the
+ * last saying how many more there are ("+13").
+ */
+export const galleryTiles = (count: number): { shown: number; more: number } => (count <= 6 ? { shown: count, more: 0 } : { shown: 6, more: count - 6 })
+
+/** What a gallery holds, in words: "19 photos", "2 videos", "17 photos and 2 videos". */
+export function galleryWords(files: Pick<Attachment, 'type'>[]): string {
+  const videos = files.filter((f) => isVideo(f.type)).length
+  const photos = files.length - videos
+  if (!videos) return t('{count, plural, one {# photo} other {# photos}}', { count: photos })
+  if (!photos) return t('{count, plural, one {# video} other {# videos}}', { count: videos })
+  return t('{photos, plural, one {# photo} other {# photos}} and {videos, plural, one {# video} other {# videos}}', { photos, videos })
+}
+
 /** A short word for a file's kind, shown on its card: "PDF", "CSV", "DOCX". */
 export const kindOf = (name: string, type: string) => (type === 'application/pdf' ? 'PDF' : name.includes('.') ? name.split('.').pop()!.toUpperCase().slice(0, 5) : t('File'))

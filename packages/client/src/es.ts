@@ -769,6 +769,10 @@ export const es: Translations = {
   'OpenKumi {version} is out.': 'OpenKumi {version} ya está disponible.',
   'This is the newest version. Looked {when}.': 'Es la versión más reciente. Se comprobó {when}.',
   '“{words}”': '“{words}”',
+  // attachments.ts: what a gallery holds
+  '{count, plural, one {# photo} other {# photos}}': '{count, plural, one {# foto} other {# fotos}}',
+  '{count, plural, one {# video} other {# videos}}': '{count, plural, one {# video} other {# videos}}',
+  '{photos, plural, one {# photo} other {# photos}} and {videos, plural, one {# video} other {# videos}}': '{photos, plural, one {# foto} other {# fotos}} y {videos, plural, one {# video} other {# videos}}',
 }
 
 export const TRANSLATIONS = { es }

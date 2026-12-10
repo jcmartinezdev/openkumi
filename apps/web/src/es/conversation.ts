@@ -358,4 +358,13 @@ export const es: Translations = {
   'Delete the conversation {title}': 'Eliminar la conversación {title}',
   'Nothing has been set aside yet. When you start fresh, the conversation so far is kept here, and can be continued.':
     'Todavía no hay nada guardado aparte. Cuando empiezas de cero, la conversación hasta ese momento se guarda aquí y se puede continuar.',
+  // Gallery.tsx: photos and videos a bot shows
+  'Previous': 'Anterior',
+  'Play {name}': 'Reproducir {name}',
+  '{count} more photos and videos': '{count} fotos y videos más',
+  'Download {name}': 'Descargar {name}',
+  'In {folder}': 'En {folder}',
+  'Not all were downloaded': 'No se descargaron todos',
+  'Download {count}…': 'Descargar {count}…',
+  'This photo cannot be shown here.': 'Esta foto no se puede mostrar aquí.',
 }

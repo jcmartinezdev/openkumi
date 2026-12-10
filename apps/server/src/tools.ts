@@ -1071,17 +1071,19 @@ const pageTool: Tool = {
 const showFilesTool: Tool = {
   name: 'show_files',
   description:
-    'Show the user files from your workspace in the conversation, above your reply: a photo, a picture you made or ' +
-    'downloaded, a PDF, any file. Pictures appear as pictures, which they can open full size, save to their photos or ' +
-    'share; other files as cards they can save or share. Use it whenever the user asks to see a picture or a file, or ' +
-    'should have one you made; do not draw a picture into a page with show_page for that. The conversation keeps a ' +
-    'copy of each as it is now, so you may change, move or delete yours afterwards.',
+    'Show the user files from your workspace in the conversation, above your reply: a photo, a video, a picture you made ' +
+    'or downloaded, a PDF, any file. Name files, or a folder to show the photos and videos directly in it (not what is in ' +
+    'the folders inside it), or both. Photos and videos appear together as one gallery, which they can swipe through ' +
+    'full size and save to their photos or share; other files as cards they can save or share. Show all the photos for ' +
+    'one thing in one call, so they make one gallery. Use it whenever the user asks to see a picture or a file, or ' +
+    'should have one you made or downloaded; do not draw a picture into a page with show_page for that. The ' +
+    'conversation keeps a copy of each as it is now, so you may change, move or delete yours afterwards.',
   parameters: params(
     {
       files: {
         type: 'array',
         items: { type: 'string' },
-        description: 'The files to show, by path in your workspace, e.g. ["files/poster.png"]: at most 10, 100 MB together',
+        description: 'What to show, by path in your workspace: files, or folders for the photos and videos in them, e.g. ["files/poster.png"] or ["files/trip/photos"]. At most 200 files, 2 GB together',
       },
     },
     ['files'],
@@ -1091,9 +1093,14 @@ const showFilesTool: Tool = {
     if (!files.length) throw new Error('Name at least one file to show.')
     const shown = keepShown(ctx.bot.id, ctx.thread.id, files)
     db.addItem(ctx.thread.id, { type: 'shown', attachments: shown })
-    return `Shown ${shown.map((f) => f.path).join(', ')} to the user, above your reply. Do not describe in words what they can see.`
+    // Two hundred paths would only fill the bot's context: past a few, it is told how many.
+    const named = shown.length <= SHOWN_NAMED ? shown.map((f) => f.path).join(', ') : `${shown.length} files (${shown.slice(0, SHOWN_NAMED).map((f) => f.path).join(', ')} and ${shown.length - SHOWN_NAMED} more)`
+    return `Shown ${named} to the user, above your reply. Do not describe in words what they can see.`
   },
 }
+
+/** How many of the files shown a bot is told by name. */
+const SHOWN_NAMED = 10
 
 /** The ways web_fetch can ask. */
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
