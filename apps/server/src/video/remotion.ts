@@ -46,20 +46,26 @@ export function nodeProgram(given = process.execPath): { exe: string; read: stri
   return { exe, read }
 }
 
-/** A folder a render may read and load code from for its Node, unless it is the home folder or holds OpenKumi's data (a Node in ~/bin, say): then the Node alone. */
+/**
+ * A folder a render may read and load code from for its Node, unless it is the whole disk, the
+ * home folder, or holds OpenKumi's data (a Node in ~/bin, say): then the Node alone.
+ */
 function codeOf(node: { exe: string; read: string }): string[] {
-  const inside = (parent: string, child: string) => child === parent || child.startsWith(parent + path.sep)
   const real = (p: string) => (fs.existsSync(p) ? fs.realpathSync(p) : path.resolve(p))
+  const holds = (parent: string, child: string) => {
+    const rel = path.relative(parent, child)
+    return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))
+  }
   const folder = real(node.read)
-  return inside(folder, real(os.homedir())) || inside(folder, real(BASE)) ? [] : [folder]
+  return folder === path.parse(folder).root || holds(folder, real(os.homedir())) || holds(folder, real(BASE)) ? [] : [folder]
 }
 
-/** A port of this computer that is free now, for a render's page server or browser. */
-function freePort(): Promise<number> {
+/** A port of this computer free on every address of both kinds (IPv6 and IPv4), for a render's page server or browser. */
+function freePort(host = '::'): Promise<number> {
   return new Promise((resolve, reject) => {
     const probe = net.createServer()
-    probe.once('error', reject)
-    probe.listen(0, '127.0.0.1', () => {
+    probe.once('error', (e) => (host === '::' ? freePort('127.0.0.1').then(resolve, reject) : reject(e)))
+    probe.listen(0, host, () => {
       const { port } = probe.address() as net.AddressInfo
       probe.close(() => resolve(port))
     })
@@ -80,14 +86,16 @@ async function render(job: Record<string, unknown>, project: string, ctx: ToolCo
   const node = nodeProgram()
   const browser = browserIn(kit)
   const file = path.join(out, 'job.json')
-  // The two ports it talks on, its page server's and its browser's: the only ones of this computer it reaches.
-  const port = await freePort()
-  let devtools = await freePort()
-  while (devtools === port) devtools = await freePort()
-  fs.writeFileSync(file, JSON.stringify({ ...job, kit, project, browser, out, port, devtools }))
   let said: Said | undefined
   const ran = await runBoxed(node.exe, [RENDER, file], {
-    box: { read: [project, kit, RENDER, LOOPBACK], write: [out], run: [node.exe, kit], code: codeOf(node), network: { loopback: [port, devtools] }, closed: [BASE] },
+    // The two ports it talks on, its page server's and its browser's, the only ones of this computer it reaches: chosen once it has its turn.
+    box: async () => {
+      const port = await freePort()
+      let devtools = await freePort()
+      while (devtools === port) devtools = await freePort()
+      fs.writeFileSync(file, JSON.stringify({ ...job, kit, project, browser, out, port, devtools }))
+      return { read: [project, kit, RENDER, LOOPBACK], write: [out], run: [node.exe, kit], code: codeOf(node), network: { loopback: [port, devtools] }, closed: [BASE] }
+    },
     render: true,
     cwd: out,
     env: { HOME: out, TMPDIR: out, LANG: 'en_US.UTF-8', ELECTRON_RUN_AS_NODE: '1' },

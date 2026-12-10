@@ -174,7 +174,7 @@ function profile(box: Box): string {
           // Listening: macOS's "localhost" here also matches every address, so this alone does not keep a listener off the network (see above).
           '(allow network-bind (local ip "localhost:*"))',
           '(allow network-inbound (local ip "localhost:*"))',
-          `(allow network-outbound ${box.network.loopback.map((port) => `(remote ip ${quoted(`localhost:${port}`)})`).join(' ')})`,
+          ...(box.network.loopback.length ? [`(allow network-outbound ${box.network.loopback.map((port) => `(remote ip ${quoted(`localhost:${port}`)})`).join(' ')})`] : []),
           '(allow system-socket (socket-domain AF_UNIX))',
           // Which addresses this computer has, to serve the page on one of its own.
           '(allow sysctl-read (sysctl-name-prefix "net.routetable."))',

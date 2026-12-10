@@ -137,7 +137,11 @@ test('a render talks on its own two ports of this computer and no other, and its
   const start = boxed(node, ['--import', loopback, '-e', script], { read: [loopback], write: [run], run: [node], code: [path.dirname(path.dirname(node))], network: { loopback: [port] } }, run)
   const server = spawn(start.command, start.args, { cwd: run, env: start.env, stdio: ['ignore', 'pipe', 'inherit'] })
   try {
-    const said = await new Promise((resolve) => server.stdout.once('data', (d) => resolve(JSON.parse(String(d)))))
+    const said = await new Promise((resolve, reject) => {
+      server.stdout.once('data', (d) => resolve(JSON.parse(String(d))))
+      server.once('exit', (code) => reject(new Error(`the boxed server ended with ${code} before it answered`)))
+      setTimeout(() => reject(new Error('the boxed server did not answer in 15 seconds')), 15_000).unref()
+    })
     assert.deepEqual(said, { own: 'served', other: 'refused' })
     // Asked for every address ("::"), it listens on IPv6's loopback: the network does not reach it.
     if (lan) assert.match(await fetch(`http://${lan}:${port}/`, { signal: AbortSignal.timeout(3000) }).then((r) => r.text(), () => 'refused'), /^refused/)

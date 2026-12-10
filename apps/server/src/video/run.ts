@@ -79,7 +79,16 @@ export interface Ran {
 export async function runBoxed(
   command: string,
   args: string[],
-  options: { box: Box; cwd: string; env?: Record<string, string>; signal: AbortSignal; timeoutMs: number; onLine?: (line: string) => void; render?: boolean },
+  options: {
+    /** Its box, or what makes it once the run has its turn (a render's ports are chosen then). */
+    box: Box | (() => Promise<Box>)
+    cwd: string
+    env?: Record<string, string>
+    signal: AbortSignal
+    timeoutMs: number
+    onLine?: (line: string) => void
+    render?: boolean
+  },
 ): Promise<Ran> {
   const alone = options.render ? await renders.take(options.signal) : () => {}
   let free = () => {}
@@ -87,7 +96,9 @@ export async function runBoxed(
     free = await programs.take(options.signal)
     // Stopped while it waited for its turn: it does not start at all.
     if (options.signal.aborted) throw new Error('stopped')
-    const start = boxed(command, args, options.box, options.cwd, options.env)
+    const box = typeof options.box === 'function' ? await options.box() : options.box
+    if (options.signal.aborted) throw new Error('stopped')
+    const start = boxed(command, args, box, options.cwd, options.env)
     return await new Promise<Ran>((resolve, reject) => {
       // Its own process group, so that what it starts (a render's browser) stops with it.
       const child = spawn(start.command, start.args, { cwd: options.cwd, env: start.env, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' })

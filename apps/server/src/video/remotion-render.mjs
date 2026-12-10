@@ -19,11 +19,19 @@ const job = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'))
 
 // The browser listens for the renderer on the port the server chose, one of the two its box lets
 // it talk on. Remotion asks the browser for any free port and will not let that be changed, so
-// its request is changed as the browser is started.
+// its request is changed as the browser is started. And what it starts stays in this run's process
+// group, which the server ends whenever the run ends, rather than leading a group of its own.
 const spawn = childProcess.spawn
 childProcess.spawn = function (command, args, options) {
   const given = Array.isArray(args) ? args.map((arg) => (arg === '--remote-debugging-port=0' ? `--remote-debugging-port=${job.devtools}` : arg)) : args
-  return spawn.call(this, command, given, options)
+  return spawn.call(this, command, given, options && typeof options === 'object' ? { ...options, detached: false } : options)
+}
+
+// A run whose server is gone ends, with all it started. (On Linux its box does this already.)
+if (process.platform === 'darwin') {
+  setInterval(() => {
+    if (process.ppid === 1) process.kill(-process.pid, 'SIGKILL')
+  }, 1000).unref()
 }
 const require = createRequire(path.join(job.kit, 'package.json'))
 const { bundle } = require('@remotion/bundler')
