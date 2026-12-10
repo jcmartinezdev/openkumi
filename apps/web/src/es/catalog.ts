@@ -5,6 +5,14 @@ export const es: Translations = {
   // Automations.tsx
   'Menu': 'Menú',
   'All automations': 'Todas las automatizaciones',
+  'Automations. Not named here: {count}': 'Automatizaciones. Sin nombrar aquí: {count}',
+  'Automations. {when}: {automation}, {bot}. Not named here: {count} more': 'Automatizaciones. {when}: {automation}, {bot}. Sin nombrar aquí: {count} más',
+  'Automations. {when}: {automation}, {bot}, and {count} more': 'Automatizaciones. {when}: {automation}, {bot}, y {count} más',
+  'Automations. {when}: {automation}, {bot}': 'Automatizaciones. {when}: {automation}, {bot}',
+  'Nothing scheduled': 'Nada programado',
+  'the automation that runs next::Next': 'Próxima',
+  'Hide this automation': 'Ocultar esta automatización',
+  'It keeps running. The next one takes its place here.': 'Sigue en marcha. La siguiente ocupa su lugar aquí.',
   'New automation': 'Automatización nueva',
   'Automations': 'Automatizaciones',
   'An automation gives a bot a prompt without you asking: at set times, or when something it watches changes. Each run happens in the background, beneath the bot’s conversation, and the bot tells you what came of it. Bots make automations too, only for themselves, and change only the ones they made. {emoji} {name}, your first bot, is the main assistant: it can make, change and delete automations for every bot.':
@@ -28,6 +36,8 @@ export const es: Translations = {
   'Running': 'En curso',
   'Its runs work on {model}': 'Sus ejecuciones usan {model}',
   'Only when there’s news': 'Solo si hay novedades',
+  'Show on Home': 'Mostrar en Inicio',
+  'Your iPhone names it at the top of its first screen when it runs next. Watches, app calls and anything that runs more than once an hour start off.': 'Tu iPhone la muestra arriba en Inicio cuando es la siguiente en ejecutarse. Las que vigilan, las que inicia una app y las que se ejecutan más de una vez por hora empiezan desactivadas.',
   'Run now': 'Ejecutar ya',
   'Run {title} now': 'Ejecutar {title} ya',
   '{title} is on': '{title} está activada',

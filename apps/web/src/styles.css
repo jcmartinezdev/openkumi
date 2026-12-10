@@ -1765,15 +1765,30 @@ a.set-link:hover { background: var(--hover); }
 
 /* Whose bots the window shows, at the top of the sidebar and of the settings (Switcher.tsx). */
 .switcher { position: relative; flex: none; }
-.sidebar > .switcher { margin: 0 8px 6px; }
-/* The window's search, under whose bots these are: a field to click, with its key in it. */
+/* In the sidebar, the search beside it. Its menu is as wide as the two: it is placed by the line, not the switcher. */
+.side-who { position: relative; display: flex; gap: 8px; flex: none; margin: 0 8px 6px; }
+.side-who > .switcher { position: static; flex: 1; min-width: 0; }
+/* The window's search, beside whose bots these are: an icon, with its key said where the pointer rests. */
 button.side-search {
-  flex: none; display: flex; justify-content: flex-start; gap: 8px; width: auto; height: 34px; margin: 0 8px 6px; padding: 0 6px 0 10px;
-  border-color: var(--border-strong); background: var(--bg); color: var(--faint); font-weight: 400; text-align: left; cursor: text;
+  flex: none; display: grid; place-items: center; width: 42px; height: auto; padding: 0;
+  border-color: var(--border); border-radius: 9px; background: var(--raised); color: var(--muted);
 }
-button.side-search:hover:not(:disabled) { background: var(--bg); color: var(--muted); }
-.side-search > svg { color: var(--muted); }
-.side-search kbd, .palette kbd, kbd.bot-number {
+button.side-search:hover:not(:disabled) { background: var(--raised); border-color: var(--border-strong); color: var(--text); }
+/* The automation that runs next, under them: one line, like the phone's (NextAutomation.tsx). */
+.side-next {
+  display: flex; align-items: center; gap: 6px; flex: none; height: 32px; margin: 0 8px 6px; padding: 0 7px 0 10px;
+  border-radius: 8px; background: var(--hover); color: var(--muted); font-size: 12.5px; text-decoration: none;
+}
+.side-next:hover { background: var(--active); color: var(--text); }
+.side-next-label { flex: none; font-size: 11.5px; font-weight: 500; color: var(--faint); }
+.side-next-time { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; }
+.avatar.head.side-next-head { width: 18px; height: 18px; translate: 0 -6%; }
+.side-next-what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Set off by a hairline: what the count is about is not the automation beside it. */
+.side-next-quiet { flex: none; display: flex; align-items: center; gap: 3px; height: 14px; padding-left: 7px; border-left: 1px solid var(--border-strong); font-size: 11.5px; font-weight: 500; }
+.side-next-more { flex: none; padding: 1px 6px; border-radius: 8px; background: var(--active); font-size: 11px; font-weight: 600; }
+.side-next > svg:last-child { flex: none; color: var(--faint); }
+.palette kbd, kbd.bot-number {
   flex: none; min-width: 22px; height: 20px; padding: 0 5px; display: inline-grid; place-items: center; border-radius: 5px;
   background: var(--hover); color: var(--muted); font: 500 11.5px/1 system-ui, sans-serif; letter-spacing: 0.02em;
 }

@@ -13,7 +13,7 @@ import * as Haptics from 'expo-haptics'
 import type { Schedule, Automation, Between, RunsOn } from '@openkumi/shared'
 import { api, useStore, useSuperpowers } from '@openkumi/client/store'
 import { runsOnLabel, useModelLists } from '@openkumi/client/models'
-import { DAY_LETTERS, DAY_NAMES, WEEK, hoursDays, hoursLabel, hoursTrouble, lastRunStatus, localZone, lookLabel, madeBy, moment, nextRun, runStatus, runTime, trouble, useRuns, watchEvery, watchLabel } from '@openkumi/client/automations'
+import { DAY_LETTERS, DAY_NAMES, type HomeTrigger, WEEK, homeToSend, hoursDays, hoursLabel, hoursTrouble, lastRunStatus, localZone, lookLabel, madeBy, moment, nextRun, onHomeByRule, runStatus, runTime, trouble, useRuns, watchEvery, watchLabel } from '@openkumi/client/automations'
 import { useHandoff } from '../../src/handoff'
 import { Avatar, Field, Note, Row, Section, Segments, SettingsPage, SwitchRow } from '../../src/SettingsUi'
 import { useAppearance, useTheme } from '../../src/theme'
@@ -27,6 +27,8 @@ interface Draft {
   runsOn: RunsOn | null
   /** Whether a run that finds nothing stays among its runs, and is not passed on. Saved for every kind of automation, a watch's too. */
   onlyNews: boolean
+  /** Whether the first screen names it when it runs next, as chosen or as saved; null to follow the rule for what starts it. */
+  onHome: boolean | null
   enabled: boolean
   /** How it goes by the clock, or 'watch' for one that does not: it runs when something changes, or when an app calls. */
   kind: Schedule['type'] | 'watch'
@@ -58,6 +60,7 @@ function draftOf(automation: Automation | undefined, botId: string): Draft {
     prompt: automation?.prompt ?? '',
     runsOn: automation?.runsOn ?? null,
     onlyNews: automation?.onlyNews ?? false,
+    onHome: automation?.onHome ?? null,
     enabled: automation?.enabled ?? true,
     kind: trigger && trigger.kind !== 'time' ? 'watch' : (s?.type ?? 'daily'),
     at: s?.type === 'once' ? s.at : nextHour.getTime(),
@@ -75,6 +78,10 @@ const minutesOf = (d: Draft) => Number(d.every) * (d.unit === 'hours' ? 60 : 1)
 /** All seven days is every day, which the server keeps as none: so a saved automation matches its form. */
 const daysOf = (d: Draft) => (d.days.length === 7 ? [] : d.days)
 const hoursOf = (d: Draft): Between => ({ from: d.from, until: d.until, days: daysOf(d) })
+/** What starts it, as far as the rule for the first screen reads it. A watch and an app's calls are alike to it. */
+const homeTrigger = (d: Draft): HomeTrigger => (d.kind === 'watch' ? { kind: 'watch' } : { kind: 'time', schedule: { type: d.kind, minutes: d.kind === 'interval' ? minutesOf(d) : undefined } })
+/** Whether the first screen names it, as the switch shows it: as chosen, else by the rule. */
+const shownOnHome = (d: Draft) => d.onHome ?? onHomeByRule(homeTrigger(d))
 
 /** What the server is sent for a draft. An interval is sent with its hours, or with null for none: one sent without them keeps the ones it had. */
 function bodyOf(d: Draft) {
@@ -82,7 +89,7 @@ function bodyOf(d: Draft) {
     d.kind === 'once' ? { type: 'once', at: d.at }
     : d.kind === 'daily' ? { type: 'daily', time: d.time, days: daysOf(d) }
     : { type: 'interval', minutes: minutesOf(d), between: d.hours ? hoursOf(d) : null }
-  return { botId: d.botId, title: d.title.trim(), prompt: d.prompt.trim(), runsOn: d.runsOn, onlyNews: d.onlyNews, enabled: d.enabled, trigger: d.kind === 'watch' ? undefined : { kind: 'time' as const, schedule } }
+  return { botId: d.botId, title: d.title.trim(), prompt: d.prompt.trim(), runsOn: d.runsOn, onlyNews: d.onlyNews, onHome: d.onHome, enabled: d.enabled, trigger: d.kind === 'watch' ? undefined : { kind: 'time' as const, schedule } }
 }
 
 /** A time of day as the picker takes it: today, at that time. Only the hours and minutes are read back. */
@@ -267,6 +274,15 @@ export default function AutomationPage() {
         {/* An environment that has not been updated yet passes on every run. */}
         {(!automation || automation.onlyNews !== undefined) && (
           <SwitchRow label={t('Only when there’s news')} detail={t('A run that finds nothing stays in Runs; nothing comes to the conversation.')} value={draft.onlyNews} onChange={(onlyNews) => change({ onlyNews })} />
+        )}
+        {/* An environment that has not been updated yet names whatever the rule says on the first screen. */}
+        {(!automation || automation.onHome !== undefined) && (
+          <SwitchRow
+            label={t('Show on Home')}
+            detail={t('Named at the top of the first screen when it runs next. Watches, app calls and anything that runs more than once an hour start off.')}
+            value={shownOnHome(draft)}
+            onChange={(shown) => change({ onHome: homeToSend(shown, homeTrigger(draft)) })}
+          />
         )}
       </Section>
 

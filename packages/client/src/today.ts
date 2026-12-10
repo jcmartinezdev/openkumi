@@ -5,7 +5,7 @@ import type { Approval, Automation, Bot, Thread } from '@openkumi/shared'
 import { t, tx } from '@openkumi/shared/i18n'
 import { openApprovals } from './approvals'
 import { type Attention, type Standing, attentionOf } from './attention'
-import { momentFromToday } from './automations'
+import { momentFromToday, onHome } from './automations'
 import { reportPreview } from './reports'
 
 const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
@@ -72,17 +72,25 @@ export interface Coming {
 }
 
 /**
- * The automations at work and the ones that run next, soonest first. The screen names the first
- * and counts the rest.
+ * The automations at work and the ones that run next, soonest first, of those the screen names
+ * (`onHome`). It names the first and counts the rest.
  */
 export function upNext(automations: Automation[], now = Date.now()): Coming[] {
-  const running = automations.filter((a) => a.lastStatus === 'running')
-  const next = automations.filter((a) => a.enabled && a.nextRunAt && a.lastStatus !== 'running').sort((a, b) => a.nextRunAt! - b.nextRunAt!)
+  const named = automations.filter(onHome)
+  const running = named.filter((a) => a.lastStatus === 'running')
+  const next = named.filter((a) => a.enabled && a.nextRunAt && a.lastStatus !== 'running').sort((a, b) => a.nextRunAt! - b.nextRunAt!)
   return [
     ...running.map((automation) => ({ automation, running: true, when: tx('an automation is running', 'Now') })),
     ...next.map((automation) => ({ automation, running: false, when: upper(momentFromToday(automation.nextRunAt!, now)) })),
   ]
 }
+
+/**
+ * How many automations the screen does not name and that are still at work: running, to run again,
+ * or waiting for an app to call. Counted beside the one it names, so that they are not forgotten.
+ */
+export const offHome = (automations: Automation[]) =>
+  automations.filter((a) => !onHome(a) && (a.lastStatus === 'running' || (a.enabled && (!!a.nextRunAt || a.trigger?.kind === 'hook')))).length
 
 /** What a bot's row says under its name, and how it is said. */
 export interface RowLine {

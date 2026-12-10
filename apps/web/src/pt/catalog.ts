@@ -5,6 +5,14 @@ export const pt: Translations = {
   // Automations.tsx
   'Menu': 'Menu',
   'All automations': 'Todas as automações',
+  'Automations. Not named here: {count}': 'Automações. Não mostradas aqui: {count}',
+  'Automations. {when}: {automation}, {bot}. Not named here: {count} more': 'Automações. {when}: {automation}, {bot}. Não mostradas aqui: mais {count}',
+  'Automations. {when}: {automation}, {bot}, and {count} more': 'Automações. {when}: {automation}, {bot}, e mais {count}',
+  'Automations. {when}: {automation}, {bot}': 'Automações. {when}: {automation}, {bot}',
+  'Nothing scheduled': 'Nada agendado',
+  'the automation that runs next::Next': 'Próxima',
+  'Hide this automation': 'Ocultar esta automação',
+  'It keeps running. The next one takes its place here.': 'Ela continua em execução. A próxima aparece aqui no lugar dela.',
   'New automation': 'Nova automação',
   'Automations': 'Automações',
   'An automation gives a bot a prompt without you asking: at set times, or when something it watches changes. Each run happens in the background, beneath the bot’s conversation, and the bot tells you what came of it. Bots make automations too, only for themselves, and change only the ones they made. {emoji} {name}, your first bot, is the main assistant: it can make, change and delete automations for every bot.':
@@ -28,6 +36,8 @@ export const pt: Translations = {
   'Running': 'Em execução',
   'Its runs work on {model}': 'As execuções usam {model}',
   'Only when there’s news': 'Só quando houver novidades',
+  'Show on Home': 'Mostrar no Início',
+  'Your iPhone names it at the top of its first screen when it runs next. Watches, app calls and anything that runs more than once an hour start off.': 'Seu iPhone a mostra no topo do Início quando é a próxima a ser executada. Monitoramentos, avisos de apps e tudo o que é executado mais de uma vez por hora começam desligados.',
   'Run now': 'Executar agora',
   'Run {title} now': 'Executar {title} agora',
   '{title} is on': '{title} está ativada',

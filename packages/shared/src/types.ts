@@ -1220,6 +1220,13 @@ export interface Automation {
    * servers, where it is off.
    */
   onlyNews?: boolean
+  /**
+   * Whether the phone's first screen names it when it runs next, or while it runs: true or false as
+   * its owner or a bot set it, null to follow the rule (`onHomeByRule` in @openkumi/client/automations):
+   * named, unless it is a watch, starts when an app calls, or runs more often than once an hour.
+   * Missing from older servers, where the rule is followed and it cannot be changed.
+   */
+  onHome?: boolean | null
   /** Paused when false. */
   enabled: boolean
   /** Who made it: 'user' for the owner, or the id of the bot that made it. */

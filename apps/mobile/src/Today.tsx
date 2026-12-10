@@ -4,8 +4,8 @@
 // One or two bots that wait get a card each, and what a bot waits for a yes to is answered right
 // on its card. More than that fold into one card, a line each, so the list of bots stays in reach.
 // With none that waits nothing stands there: the screen is the list of bots.
-import { useState } from 'react'
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { type Ref, useState } from 'react'
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View, type ViewInstance, useWindowDimensions } from 'react-native'
 import { Stack } from 'expo-router'
 import type { Bot } from '@openkumi/shared'
 import { yesLabel } from '@openkumi/client/actionCards'
@@ -14,6 +14,7 @@ import { type AttentionMark, MARK_WORDS } from '@openkumi/client/attention'
 import { type Coming, WHOLE_CARDS, type Waiting } from '@openkumi/client/today'
 import { t, tx } from '@openkumi/client/i18n'
 import { AlphaBadge } from './Alpha'
+import { HELD_INSET } from './HeldMenu'
 import { Glyph } from './icons'
 import { BotHead } from './Mascot'
 import { type Theme, useTheme } from './theme'
@@ -136,29 +137,52 @@ const STRIP_LARGEST = 1.4
 
 /**
  * The automations, as one strip over the list of bots: the one that is running or runs next, by
- * name, and how many more there are to come. It is the way to all of them, also when none is
- * scheduled.
+ * name, and how many more there are to come. The ones the screen does not name (watches, say) are
+ * counted beside it with an eye, in place of the rest. It is the way to all of them, also when none
+ * is scheduled. Held, it opens a menu (`hold`), drawn there again `lifted`; VoiceOver hides the
+ * named one with an action of its own (`hide`).
  */
-export function NextStrip({ coming, bots, open }: { coming: Coming[]; bots: Bot[]; open: () => void }) {
+export function NextStrip({ coming, quiet, bots, open, hold, hide, lifted = false, ref }: { coming: Coming[]; quiet: number; bots: Bot[]; open: () => void; hold?: () => void; hide?: () => void; lifted?: boolean; ref?: Ref<ViewInstance> }) {
   const theme = useTheme()
   const first = coming[0]
   const more = coming.length - 1
   const bot = first && bots.find((b) => b.id === first.automation.botId)
   const said = first && { when: first.when, automation: first.automation.title, bot: bot?.name ?? '' }
   const label = !said
-    ? `${t('Automations')}. ${t('Nothing scheduled')}`
-    : more > 0
-      ? t('Automations. {when}: {automation}, {bot}, and {count} more', { ...said, count: more })
-      : t('Automations. {when}: {automation}, {bot}', said)
+    ? quiet
+      ? t('Automations. Not named here: {count}', { count: quiet })
+      : `${t('Automations')}. ${t('Nothing scheduled')}`
+    : quiet
+      ? t('Automations. {when}: {automation}, {bot}. Not named here: {count} more', { ...said, count: quiet })
+      : more > 0
+        ? t('Automations. {when}: {automation}, {bot}, and {count} more', { ...said, count: more })
+        : t('Automations. {when}: {automation}, {bot}', said)
+  const eye = quiet > 0 && (
+    <View style={[styles.stripQuiet, { borderLeftColor: theme.border }]}>
+      <Glyph name="eye" size={15} color={theme.muted} weight={2} />
+      <Text maxFontSizeMultiplier={1.2} style={{ color: theme.muted, fontSize: 12.5, fontWeight: '600' }}>{quiet}</Text>
+    </View>
+  )
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={open} style={({ pressed }) => [styles.strip, { backgroundColor: theme.side }, pressed && { opacity: 0.6 }]}>
+    <Pressable
+      ref={ref}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityActions={hide ? [{ name: 'hide', label: t('Hide this automation') }] : undefined}
+      onAccessibilityAction={(e) => e.nativeEvent.actionName === 'hide' && hide?.()}
+      onPress={open}
+      onLongPress={hold}
+      disabled={lifted}
+      style={({ pressed }) => [styles.strip, { backgroundColor: theme.side }, lifted && styles.stripLifted, pressed && { opacity: 0.6 }]}
+    >
       {first ? (
         <>
           <Text maxFontSizeMultiplier={STRIP_LARGEST} style={[styles.stripLabel, { color: theme.faint }]} numberOfLines={1}>{first.running ? first.when : tx('the automation that runs next', 'Next')}</Text>
           {first.running ? <ActivityIndicator size="small" color={theme.muted} style={styles.spinner} /> : <Text maxFontSizeMultiplier={STRIP_LARGEST} style={[styles.stripTime, { color: theme.text }]} numberOfLines={1}>{first.when}</Text>}
           <BotHead bot={bot} size={18} sign={false} />
           <Text maxFontSizeMultiplier={STRIP_LARGEST} style={[styles.stripWhat, { color: theme.muted }]} numberOfLines={1}>{first.automation.title}</Text>
-          {more > 0 && (
+          {eye}
+          {!eye && more > 0 && (
             <View style={[styles.stripMore, { backgroundColor: theme.border }]}>
               <Text maxFontSizeMultiplier={1.2} style={{ color: theme.muted, fontSize: 12, fontWeight: '600' }}>+{more}</Text>
             </View>
@@ -167,7 +191,9 @@ export function NextStrip({ coming, bots, open }: { coming: Coming[]; bots: Bot[
       ) : (
         <>
           <Text maxFontSizeMultiplier={STRIP_LARGEST} style={[styles.stripLabel, { color: theme.faint }]} numberOfLines={1}>{t('Automations')}</Text>
-          <Text maxFontSizeMultiplier={STRIP_LARGEST} style={[styles.stripWhat, { color: theme.muted }]} numberOfLines={1}>{t('Nothing scheduled')}</Text>
+          {/* The ones that run without being named are the only ones there are: the count says so, without "Nothing scheduled". */}
+          {eye ? <View style={{ flex: 1 }} /> : <Text maxFontSizeMultiplier={STRIP_LARGEST} style={[styles.stripWhat, { color: theme.muted }]} numberOfLines={1}>{t('Nothing scheduled')}</Text>}
+          {eye}
         </>
       )}
       <Glyph name="chevron" size={13} color={theme.faint} weight={2.2} />
@@ -205,6 +231,10 @@ export const styles = StyleSheet.create({
   stripTime: { flexShrink: 1, fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'], marginRight: 1 },
   stripWhat: { flex: 1, minWidth: 96, fontSize: 14 },
   stripMore: { height: 20, minWidth: 28, paddingHorizontal: 7, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  // Set off from the name by a hairline: what the count is about is not the automation beside it.
+  stripQuiet: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 20, paddingLeft: 8, marginLeft: 1, borderLeftWidth: StyleSheet.hairlineWidth },
+  // Drawn again over the dimmed screen, inside the lifted box that holds it (HeldMenu), which has the margins and the colour.
+  stripLifted: { marginHorizontal: HELD_INSET, marginTop: 0, marginBottom: 0, backgroundColor: 'transparent' },
   // The small spinner is 20 points across; a little smaller sits better beside the words.
   spinner: { transform: [{ scale: 0.7 }], marginLeft: -3 },
 })

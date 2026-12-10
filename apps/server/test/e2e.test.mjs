@@ -2775,6 +2775,35 @@ test('automations: a run is told who set it up, and one a bot wrote is not the u
   await api('DELETE', `/api/automations/${automation.id}`)
 })
 
+test('automations: whether the phone’s first screen names one follows the rule until its owner or a bot says otherwise', async () => {
+  const all = async () => api('GET', '/api/automations')
+  const seen = async (title) => JSON.parse((await tool('list_automations', {})).replace(/^Tool result: /, '')).automations.find((a) => a.title === title)
+
+  // By the rule, and nothing is stored for it: what runs more often than once an hour stays off, the rest is named.
+  await tool('create_automation', { title: 'Often', prompt: 'x', every_minutes: 15 })
+  await tool('create_automation', { title: 'Daily', prompt: 'x', time: '08:00' })
+  assert.equal((await seen('Often')).on_home, false)
+  assert.equal((await seen('Daily')).on_home, true)
+  const often = (await all()).find((a) => a.title === 'Often')
+  assert.equal(often.onHome, null)
+
+  // A bot sets it on its owner's word.
+  assert.match(await tool('update_automation', { id: often.id, on_home: true }), /"on_home": true,/)
+  assert.equal((await all()).find((a) => a.id === often.id).onHome, true)
+  assert.match(await tool('update_automation', { id: often.id, on_home: 'maybe' }), /^Error: on_home is true or false\./)
+  assert.match(await tool('create_automation', { title: 'Shown', prompt: 'x', every_minutes: 10, on_home: true }), /"on_home": true,/)
+
+  // The apps: false keeps it off, null goes back to the rule, anything else changes nothing.
+  const daily = (await all()).find((a) => a.title === 'Daily')
+  assert.equal((await api('PATCH', `/api/automations/${daily.id}`, { onHome: false })).onHome, false)
+  assert.equal((await api('PATCH', `/api/automations/${daily.id}`, { title: 'Daily brief' })).onHome, false, 'a change to something else leaves it as it was')
+  assert.equal((await api('PATCH', `/api/automations/${daily.id}`, { onHome: 'no' })).onHome, false)
+  assert.equal((await api('PATCH', `/api/automations/${daily.id}`, { onHome: null })).onHome, null)
+  const made = await api('POST', '/api/automations', { botId: bot.id, title: 'Made here', prompt: 'x', trigger: { kind: 'time', schedule: { type: 'daily', time: '09:00', days: [] } }, onHome: false })
+  assert.equal(made.onHome, false)
+  for (const a of await all()) if (['Often', 'Daily brief', 'Made here', 'Shown'].includes(a.title)) await api('DELETE', `/api/automations/${a.id}`)
+})
+
 test('automations: one that tells only when there’s news keeps a run that found nothing among its runs, and passes on news and failures', async () => {
   const all = async () => api('GET', '/api/automations')
 

@@ -275,6 +275,20 @@ async function baseline(automation: Automation): Promise<{ automation: Automatio
   return { automation: { ...automation, lastCheck: { at: Date.now(), ...watching.compare(null, reading, automation.trigger.kind === 'watch' ? automation.trigger.watch.only : undefined) } }, reading }
 }
 
+/**
+ * Whether the phone's first screen names an automation when nothing says otherwise: not a watch or
+ * one an app's calls start, which run whenever something happens, and not one that runs more often
+ * than once an hour. Those would be next nearly all the time, and the rest would never be named.
+ * The apps follow the same rule (`onHomeByRule` in packages/client/src/automations.ts).
+ */
+export const homeByRule = (trigger: Trigger) => trigger.kind === 'time' && !(trigger.schedule.type === 'interval' && trigger.schedule.minutes < 60)
+
+/** Whether the phone's first screen names it: as its owner or a bot set it, else by the rule. */
+export const onHome = (automation: Automation) => automation.onHome ?? homeByRule(automation.trigger)
+
+/** What an app or a bot gives for whether it is named on the first screen: true, false, or null for the rule. Anything else is not a change. */
+const homeFrom = (value: unknown): boolean | null | undefined => (value === null || typeof value === 'boolean' ? value : undefined)
+
 /** Makes an automation. `by` is 'user' for the owner, or the id of the bot that is making it. */
 export async function createAutomation(input: Record<string, any>, by: string): Promise<Automation> {
   const now = Date.now()
@@ -290,6 +304,8 @@ export async function createAutomation(input: Record<string, any>, by: string): 
     runsOn: cleanRunsOn(input.runsOn),
     // Off unless asked for: an automation passes on every run, as it always has.
     onlyNews: input.onlyNews === true,
+    // Unless someone said, the rule decides, also once what starts it changes.
+    onHome: homeFrom(input.onHome) ?? null,
     enabled: input.enabled !== false,
     createdBy: by,
     nextRunAt: null,
@@ -320,6 +336,8 @@ export async function updateAutomation(automation: Automation, patch: Record<str
   if (typeof patch.prompt === 'string') next.prompt = patch.prompt
   if (typeof patch.enabled === 'boolean') next.enabled = patch.enabled
   if (typeof patch.onlyNews === 'boolean') next.onlyNews = patch.onlyNews
+  const home = homeFrom(patch.onHome)
+  if (home !== undefined) next.onHome = home
   // Given to another bot, it keeps what it runs on: a model of its own is not the bot's.
   if (patch.runsOn !== undefined) next.runsOn = cleanRunsOn(patch.runsOn)
   if (!getBot(next.botId)) throw new Error(`No bot with id ${next.botId}.`)
@@ -748,6 +766,7 @@ function view(automation: Automation, bot: Bot) {
     ...(trigger.kind === 'hook' ? { hook: { app: trigger.hook.power, ...(trigger.hook.events.length ? { events: trigger.hook.events } : {}) } } : {}),
     paused: !automation.enabled,
     only_news: !!automation.onlyNews,
+    on_home: onHome(automation),
     ...(watch ? { next_look: automation.nextRunAt ? when(automation.nextRunAt) : null, last_look: automation.lastCheck ? seenAt(automation.lastCheck) : null } : { next_run: automation.nextRunAt ? when(automation.nextRunAt) : null }),
     last_run: automation.lastRunAt ? `${when(automation.lastRunAt)}, ${automation.lastStatus}${automation.lastError ? `: ${automation.lastError}` : ''}` : null,
     you_can_change_it: mayChange(bot, automation),
@@ -777,7 +796,8 @@ export async function createAs(bot: Bot, a: Record<string, any>): Promise<string
   if (!trigger) throw new Error('Say what starts it: give one of at, in_minutes, time or every_minutes, or a watch, or a hook.')
   const botId = target(bot, a.bot_id)
   const onlyNews = yesNo(a.only_news, 'only_news')
-  const automation = await createAutomation({ botId, title: a.title, prompt: a.prompt, trigger, runsOn: await runsOnFrom(getBot(botId)!, a), onlyNews }, bot.id)
+  const onHome = yesNo(a.on_home, 'on_home')
+  const automation = await createAutomation({ botId, title: a.title, prompt: a.prompt, trigger, runsOn: await runsOnFrom(getBot(botId)!, a), onlyNews, onHome }, bot.id)
   const { trigger: starts } = automation
   const made = starts.kind === 'watch' ? `Watching. ${automation.lastCheck?.detail ?? ''}` : starts.kind === 'hook' ? `Waiting for ${starts.hook.app} to call.` : 'Scheduled.'
   return `${made.trim()} It is now ${now()}.\n${JSON.stringify(view(automation, bot), null, 1)}`
@@ -791,6 +811,8 @@ export async function updateAs(bot: Bot, a: Record<string, any>): Promise<string
   if (typeof a.paused === 'boolean') patch.enabled = !a.paused
   const onlyNews = yesNo(a.only_news, 'only_news')
   if (onlyNews !== undefined) patch.onlyNews = onlyNews
+  const home = yesNo(a.on_home, 'on_home')
+  if (home !== undefined) patch.onHome = home
   if (a.bot_id !== undefined && a.bot_id !== automation.botId) patch.botId = target(bot, a.bot_id)
   // Hours alone, for one that repeats already: as often as it does now, and on the days it had unless others are given.
   const repeats = automation.trigger.kind === 'time' && automation.trigger.schedule.type === 'interval' ? automation.trigger.schedule : null

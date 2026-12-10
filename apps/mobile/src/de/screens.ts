@@ -63,6 +63,11 @@ export const de: Translations = {
   'Automations. {when}: {automation}, {bot}': 'Automatisierungen. {when}: {automation}, {bot}',
   'Automations. {when}: {automation}, {bot}, and {count} more': 'Automatisierungen. {when}: {automation}, {bot}, und {count} weitere',
   'Nothing scheduled': 'Nichts geplant',
+  'Automations. Not named here: {count}': 'Automatisierungen. Hier nicht genannt: {count}',
+  'Automations. {when}: {automation}, {bot}. Not named here: {count} more': 'Automatisierungen. {when}: {automation}, {bot}. Hier nicht genannt: {count} weitere',
+  'Hide this automation': 'Diese Automatisierung ausblenden',
+  'It keeps running. The next one takes its place here.': 'Sie läuft weiter. Hier steht dann die nächste.',
+  'All automations': 'Alle Automatisierungen',
   'Opens the conversation, where it is shown whole': 'Öffnet die Unterhaltung, wo es ganz zu sehen ist',
   'Look first': 'Erst ansehen',
 
@@ -212,6 +217,8 @@ export const de: Translations = {
   'Required': 'Erforderlich',
   'Edited': 'Bearbeitet',
   'Only when there’s news': 'Nur bei Neuigkeiten',
+  'Show on Home': 'Auf der Startseite anzeigen',
+  'Named at the top of the first screen when it runs next. Watches, app calls and anything that runs more than once an hour start off.': 'Steht oben auf der Startseite, wenn sie als Nächstes läuft. Beobachtungen, Meldungen von Apps und alles, was öfter als einmal pro Stunde läuft, sind anfangs aus.',
   'A run that finds nothing stays in Runs; nothing comes to the conversation.': 'Ein Durchlauf ohne Ergebnis bleibt unter „Durchläufe“; in der Unterhaltung kommt nichts an.',
   'When': 'Wann',
   'A run is told what happened by id alone, and reads the rest in {app} itself. What it runs on is changed on the computer, or by asking {bot}.':

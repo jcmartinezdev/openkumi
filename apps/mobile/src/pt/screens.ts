@@ -63,6 +63,11 @@ export const pt: Translations = {
   'Automations. {when}: {automation}, {bot}': 'Automações. {when}: {automation}, {bot}',
   'Automations. {when}: {automation}, {bot}, and {count} more': 'Automações. {when}: {automation}, {bot}, e mais {count}',
   'Nothing scheduled': 'Nada agendado',
+  'Automations. Not named here: {count}': 'Automações. Não mostradas aqui: {count}',
+  'Automations. {when}: {automation}, {bot}. Not named here: {count} more': 'Automações. {when}: {automation}, {bot}. Não mostradas aqui: mais {count}',
+  'Hide this automation': 'Ocultar esta automação',
+  'It keeps running. The next one takes its place here.': 'Ela continua em execução. A próxima aparece aqui no lugar dela.',
+  'All automations': 'Todas as automações',
   'Opens the conversation, where it is shown whole': 'Abre a conversa, onde aparece por inteiro',
   'Look first': 'Ver antes',
 
@@ -212,6 +217,8 @@ export const pt: Translations = {
   'Required': 'Obrigatório',
   'Edited': 'Editado',
   'Only when there’s news': 'Só quando há novidades',
+  'Show on Home': 'Mostrar no Início',
+  'Named at the top of the first screen when it runs next. Watches, app calls and anything that runs more than once an hour start off.': 'Aparece no topo do Início quando é a próxima a ser executada. Monitoramentos, avisos de apps e tudo o que é executado mais de uma vez por hora começam desligados.',
   'A run that finds nothing stays in Runs; nothing comes to the conversation.': 'Uma execução que não encontra nada fica em Execuções; nada chega à conversa.',
   'When': 'Quando',
   'A run is told what happened by id alone, and reads the rest in {app} itself. What it runs on is changed on the computer, or by asking {bot}.':
