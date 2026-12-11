@@ -721,7 +721,7 @@ function Items({ items, running, openFile, bot, reactable, open }: { items: Item
     }
     // A superpower the bot offers its owner is answered in a card, where they activate it, or deactivate it. One that showed no card is a step like any other.
     if (data.type === 'function_call' && isPowerOffer(data.name)) {
-      const offer = powerOffer(data, outputs.get(data.call_id), running, bot.id)
+      const offer = powerOffer(data, outputs.get(data.call_id), running, bot.id, threadId)
       if (offer.state !== 'none') {
         flush(id)
         blocks.push(<OfferCard key={id} id={id} offer={offer} />)

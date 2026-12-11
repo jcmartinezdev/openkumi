@@ -1685,7 +1685,7 @@ test('superpowers: a bot offers one on a card in its conversation, which only th
     assert.equal((await api('GET', `/api/threads/${asked.id}`)).thread.status, 'running', 'the bot waits')
     assert.deepEqual(await powersOf(bot.id), [])
     // The apps make its buttons work once the server has taken it, for the bot and the superpower it took it for.
-    assert.deepEqual(await until(() => api('GET', `/api/superpower-offers/${asked.card.call_id}`).catch(() => null)), { botId: bot.id, power: 'offered', on: true })
+    assert.deepEqual(await until(() => api('GET', `/api/threads/${asked.id}/superpower-offers/${asked.card.call_id}`).catch(() => null)), { botId: bot.id, power: 'offered', on: true })
     await api('POST', `/api/bots/${bot.id}/superpowers/offered/login`, { via: 'bot' })
     assert.match(await outputOf(asked.id, asked.card), /^Activated: Offered is active for you now\. .*its tools reach you in a new turn/)
     assert.deepEqual(await powersOf(bot.id), ['offered'])
@@ -1698,7 +1698,7 @@ test('superpowers: a bot offers one on a card in its conversation, which only th
     const wake = woken.find((d) => d.source === 'superpower')
     assert.deepEqual(wake.power, { id: 'offered', name: 'Offered' })
     assert.match(woken.findLast((d) => d.role === 'assistant').text, /^Echo: <superpower_update>\nThe user activated Offered for you, which you offered them for this: “To keep your things”\. Its tools are yours now\. Carry on with that, if it is not done yet\./)
-    await assert.rejects(api('GET', `/api/superpower-offers/${asked.card.call_id}`), /No card waits for this/, 'answered, it no longer waits')
+    await assert.rejects(api('GET', `/api/threads/${asked.id}/superpower-offers/${asked.card.call_id}`), /No card waits for this/, 'answered, it no longer waits')
     assert.ok(woken.indexOf(wake) > woken.findIndex((d) => d.role === 'assistant' && d.text.startsWith('Tool result: Activated')), 'after the turn that offered it')
     await settle(asked.id)
     assert.match(await told('!tools'), /\bmcp__offered__whoami\b/)
@@ -1721,10 +1721,10 @@ test('superpowers: a bot offers one on a card in its conversation, which only th
 
     // The owner can say not now, once; a card that no longer waits is not answered.
     const declined = await offer({ superpower: 'field-guide', why: 'For birds' })
-    await assert.rejects(api('POST', `/api/superpower-offers/${declined.card.call_id}`, { on: true }), /only “Not now” is answered here/)
-    await api('POST', `/api/superpower-offers/${declined.card.call_id}`, { declined: true })
+    await assert.rejects(api('POST', `/api/threads/${declined.id}/superpower-offers/${declined.card.call_id}`, { on: true }), /only “Not now” is answered here/)
+    await api('POST', `/api/threads/${declined.id}/superpower-offers/${declined.card.call_id}`, { declined: true })
     assert.match(await outputOf(declined.id, declined.card), /^The user said not now\./)
-    await assert.rejects(api('POST', `/api/superpower-offers/${declined.card.call_id}`, { declined: true }), /no longer waiting/)
+    await assert.rejects(api('POST', `/api/threads/${declined.id}/superpower-offers/${declined.card.call_id}`, { declined: true }), /no longer waiting/)
     assert.deepEqual(await powersOf(bot.id), [])
     await settle(declined.id)
 
@@ -1737,6 +1737,26 @@ test('superpowers: a bot offers one on a card in its conversation, which only th
     await api('PUT', `/api/bots/${bot.id}/superpowers/field-guide`, { on: false })
     assert.equal(await outputOf(offDone.id, offDone.card), 'Deactivated: Field guide is no longer active for you.')
     await settle(offDone.id)
+
+    // What the owner wrote while the card waited is answered first. If that fails, the bot is still told, to carry on once it is written to again;
+    const failing = await offer({ superpower: 'field-guide', why: 'For birds' })
+    await api('POST', `/api/threads/${failing.id}/messages`, { text: '!fail boom' })
+    await api('PUT', `/api/bots/${bot.id}/superpowers/field-guide`, { on: true })
+    await until(async () => (await api('GET', `/api/threads/${failing.id}`)).thread.status === 'error', 20_000)
+    assert.ok((await itemsOf(failing.id)).some((d) => d.source === 'superpower'), 'the wake is kept in the conversation')
+    assert.deepEqual(await waitingIn(failing.id), [])
+    await api('PUT', `/api/bots/${bot.id}/superpowers/field-guide`, { on: false })
+    // if the owner stops it, the bot is not woken to carry on with what it was stopped from.
+    const stopping = await offer({ superpower: 'field-guide', why: 'For birds' })
+    await api('POST', `/api/threads/${stopping.id}/messages`, { text: '!slow' })
+    await api('PUT', `/api/bots/${bot.id}/superpowers/field-guide`, { on: true })
+    await until(async () => (await itemsOf(stopping.id)).some((d) => d.type === 'message' && d.text === '!slow'), 20_000)
+    assert.equal((await waitingIn(stopping.id)).length, 1, 'the wake waits behind it')
+    await api('POST', `/api/threads/${stopping.id}/stop`)
+    await settle(stopping.id)
+    assert.ok(!(await itemsOf(stopping.id)).some((d) => d.source === 'superpower'))
+    assert.deepEqual(await waitingIn(stopping.id), [], 'and is gone')
+    await api('PUT', `/api/bots/${bot.id}/superpowers/field-guide`, { on: false })
 
     // The main assistant offers one for another bot: activated for that bot, and nobody is woken, since the main assistant gets no tools.
     const forOther = await offer({ superpower: 'field-guide', bot_id: bot.id, why: 'For the birds Tester looks up' }, 'activate_superpower', main.id)
@@ -1758,7 +1778,7 @@ test('superpowers: a bot offers one on a card in its conversation, which only th
     const refused = sneaked.findLast((d) => d.type === 'function_call' && d.name === 'activate_superpower')
     assert.match(sneaked.findLast((d) => d.type === 'function_call_output').output, /^Error: A superpower can be offered only in a turn that answers something the user wrote\./)
     // Its card never worked: the server never took it.
-    await assert.rejects(api('GET', `/api/superpower-offers/${refused.call_id}`), /No card waits for this/)
+    await assert.rejects(api('GET', `/api/threads/${(await conversationOf(bot.id)).id}/superpower-offers/${refused.call_id}`), /No card waits for this/)
     assert.deepEqual(await powersOf(bot.id), [])
 
     // And only where the owner reads: a subagent has none of it.

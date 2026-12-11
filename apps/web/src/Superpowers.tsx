@@ -12,7 +12,7 @@ import type { Bot, Superpower, SuperpowerStatus } from '@openkumi/shared'
 import { control, driverOf, signInThread, windowOf } from '@openkumi/client/browser'
 import { hookAddress, hookStanding } from '@openkumi/client/webhooks'
 import { ACTIVE, activeList, matches, needsOwner, searchWords, shortAddress, unwrap } from '@openkumi/client/superpowers'
-import { type PowerOffer, declineOffer, offeredPower, useAcceptedOffer } from '@openkumi/client/offers'
+import { type AcceptedOffer, type PowerOffer, declineOffer, offeredBot, offeredPower, useAcceptedOffer } from '@openkumi/client/offers'
 import { richText, t, tx } from '@openkumi/client/i18n'
 import { PageView } from './BrowserPane'
 import { desktop, useDesktop } from './desktop'
@@ -222,12 +222,15 @@ function ActivatePopup({ bot, power, mode, close }: { bot: Bot; power: Superpowe
 export function OfferCard({ id, offer }: { id: number; offer: PowerOffer }) {
   const waiting = offer.state === 'waiting'
   // Its buttons work only once the server has taken the card, for the bot and the superpower it took it for.
-  const accepted = useAcceptedOffer(offer.callId, waiting)
+  const accepted = useAcceptedOffer(offer)
+  // The popup, once opened, goes on for what the card was taken for: activating ends the card's wait, and a
+  // sign-in can have steps after that (what Google may let the bot read).
+  const [activating, setActivating] = useState<AcceptedOffer | null>(null)
+  const held = accepted ?? activating
   const { superpowers } = useSuperpowers()
-  const power = offeredPower(superpowers, accepted?.power ?? offer.power)
-  const botId = accepted?.botId ?? offer.botId
-  const bot = useStore((s) => s.bots.find((b) => b.id === botId))
-  const [activating, setActivating] = useState(false)
+  const power = offeredPower(superpowers, held?.power ?? offer.power)
+  const botId = held?.botId ?? offer.botId
+  const bot = useStore((s) => offeredBot(s.bots, botId))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const names = { power: power?.name ?? offer.power, bot: bot?.name ?? botId }
@@ -261,7 +264,7 @@ export function OfferCard({ id, offer }: { id: number; offer: PowerOffer }) {
       {waiting && (
         <div className="po-actions">
           {offer.on ? (
-            <button className="primary" disabled={!accepted || !power || !bot} aria-label={t('Activate superpower: {power} for {bot}', names)} onClick={() => setActivating(true)}>
+            <button className="primary" disabled={!accepted || !power || !bot} aria-label={t('Activate superpower: {power} for {bot}', names)} onClick={() => setActivating(accepted)}>
               {t('Activate superpower')}
             </button>
           ) : (
@@ -269,13 +272,13 @@ export function OfferCard({ id, offer }: { id: number; offer: PowerOffer }) {
               {t('Deactivate superpower')}
             </button>
           )}
-          <button className="ghost" disabled={busy} onClick={() => act(declineOffer(offer.callId))}>{t('Not now')}</button>
+          <button className="ghost" disabled={!accepted || busy} onClick={() => act(declineOffer(offer))}>{t('Not now')}</button>
           {power && bot && <a className="po-more" href={pageOf(power, bot)}>{t('About {power}', names)}</a>}
         </div>
       )}
       {accepted && !bot && <small className="err">{t('That bot is not here any more.')}</small>}
       {error && <small className="err">{error}</small>}
-      {activating && accepted && power && bot && <ActivatePopup bot={bot} power={power} mode="activate" close={() => setActivating(false)} />}
+      {activating && power && bot && <ActivatePopup bot={bot} power={power} mode="activate" close={() => setActivating(null)} />}
     </div>
   )
 }

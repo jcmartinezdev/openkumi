@@ -25,7 +25,7 @@ import { bothEnds, canTakeBack, fromWhom, letGo, sendNow, takeBack, useAnswering
 import { callLength, useCalling } from '@openkumi/client/calls'
 import { type Report, type ReportTile, clockFace, parseReport, reportLine, reportPreview, reportState, reportTile, reportTrouble } from '@openkumi/client/reports'
 import { type SecretAsk, answerSecret, declineSecret, isSecretAsk, secretAsk } from '@openkumi/client/secrets'
-import { type PowerOffer, declineOffer, isPowerOffer, offeredPower, powerOffer, useAcceptedOffer } from '@openkumi/client/offers'
+import { type PowerOffer, declineOffer, isPowerOffer, offeredBot, offeredPower, powerOffer, useAcceptedOffer } from '@openkumi/client/offers'
 import { describe } from '@openkumi/client/steps'
 import { useSync } from '@openkumi/client/sync'
 import { api, loadOlder, loadThread, mainThread, openThread, useStore, useSuperpowers } from '@openkumi/client/store'
@@ -179,7 +179,7 @@ function rows(items: Item[], running: boolean, open: Question[]): Row[] {
     // A bot asking for a secret is answered in a card; one that could not be asked is a step like any that failed.
     else if (d.type === 'function_call' && isSecretAsk(d.name) && !failed.has(d.call_id)) out.push({ key, kind: 'secret', ask: secretAsk(d, outputs.get(d.call_id), running) })
     // A superpower the bot offers is answered in a card; one that showed no card is a step like any other. Its bot, when it names none, is this conversation's.
-    else if (d.type === 'function_call' && isPowerOffer(d.name) && powerOffer(d, outputs.get(d.call_id), running, '').state !== 'none') out.push({ key, kind: 'offer', offer: powerOffer(d, outputs.get(d.call_id), running, '') })
+    else if (d.type === 'function_call' && isPowerOffer(d.name) && powerOffer(d, outputs.get(d.call_id), running, '', item.threadId).state !== 'none') out.push({ key, kind: 'offer', offer: powerOffer(d, outputs.get(d.call_id), running, '', item.threadId) })
     // A page stands for the call that showed it, files for the call that showed them, a message to another bot for the call that sent it, and an emoji on the owner's message for the call that put it there; the call is only listed when it failed.
     else if (d.type === 'function_call' && ((d.name !== 'show_page' && d.name !== 'show_files' && d.name !== 'message_bot' && d.name !== 'react') || failed.has(d.call_id))) step(key, describe(d), spawned(d))
     else if (d.type === 'web_search_call') step(key, t('Search the web'))
@@ -529,11 +529,11 @@ function OfferCard({ row, theme, scale }: { row: Row & { kind: 'offer' }; theme:
   const { offer } = row
   const waiting = offer.state === 'waiting'
   // Its buttons work only once the server has taken the card, for the bot and the superpower it took it for.
-  const accepted = useAcceptedOffer(offer.callId, waiting)
+  const accepted = useAcceptedOffer(offer)
   const { superpowers } = useSuperpowers()
   const power = offeredPower(superpowers, accepted?.power ?? offer.power)
   const botId = accepted?.botId ?? (offer.botId || whose?.id || '')
-  const bot = useStore((s) => s.bots.find((b) => b.id === botId))
+  const bot = useStore((s) => offeredBot(s.bots, botId))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const names = { power: power?.name ?? offer.power, bot: bot?.name ?? botId }
@@ -583,7 +583,7 @@ function OfferCard({ row, theme, scale }: { row: Row & { kind: 'offer' }; theme:
               <Text style={{ color: theme.onPrimary, fontSize: 14, fontWeight: '600' }}>{t('Deactivate')}</Text>
             </Pressable>
           )}
-          <Pressable accessibilityRole="button" disabled={busy} hitSlop={6} style={[styles.pill, { borderColor: theme.border }]} onPress={() => act(declineOffer(offer.callId))}>
+          <Pressable accessibilityRole="button" accessibilityState={{ disabled: !accepted || busy }} disabled={!accepted || busy} hitSlop={6} style={[styles.pill, { borderColor: theme.border, opacity: !accepted ? 0.4 : 1 }]} onPress={() => act(declineOffer(offer))}>
             <Text style={{ color: theme.text, fontSize: 14 }}>{t('Not now')}</Text>
           </Pressable>
         </View>

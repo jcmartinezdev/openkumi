@@ -511,8 +511,9 @@ async function loop(threadId: string, state: Run) {
     // back for the owner to let go, except what its own work came back with, which is put in the
     // conversation as it is. Not so when it is only the server shutting down.
     const stopped = broken && !closing ? db.getThread(threadId) : undefined
-    // Except a superpower activated from its card: that only woke the bot to carry on, which it was stopped from.
-    if (stopped) for (const waiting of db.queueOf(threadId)) if (waiting.message.source === 'superpower') db.removeQueued(waiting.id)
+    // Except, when the owner stopped it, a superpower activated from its card: that only woke the bot to carry on,
+    // which it was stopped from. After a failure it goes in, for the bot to carry on once it is written to again.
+    if (stopped && status !== 'error') for (const waiting of db.queueOf(threadId)) if (waiting.message.source === 'superpower') db.removeQueued(waiting.id)
     if (stopped) for (const waiting of db.queueOf(threadId)) if (isReport(waiting.message)) letIn(waiting, stopped)
     // Nobody is kept waiting for an answer to what waited here and will not be read now: it is held back, the
     // server is stopping, or it went with the conversation, which was deleted.

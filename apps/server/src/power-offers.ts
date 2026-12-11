@@ -24,6 +24,8 @@ const OFFER_TIMEOUT = 25 * 60_000
 export type OfferOutcome = 'done' | 'declined' | 'timeout' | 'hurried' | 'stopped'
 
 interface Offer {
+  /** The conversation the card is in. */
+  threadId: string
   /** The bot it is for, which may be another than the one offering it. */
   botId: string
   power: string
@@ -32,8 +34,12 @@ interface Offer {
   settle: (outcome: OfferOutcome) => void
 }
 
-/** The cards waiting for their owner, each by the call that offered it: the card answers to that call. */
+/**
+ * The cards waiting for their owner, each by its conversation and the call that offered it: the card
+ * answers to that call. A model names its calls itself, and some name them alike in every conversation.
+ */
 const offers = new Map<string, Offer>()
+const keyOf = (threadId: string, callId: string) => `${threadId}\n${callId}`
 
 /**
  * Waits for the owner to answer a card: until the superpower is switched as it offers, they say
@@ -42,10 +48,11 @@ const offers = new Map<string, Offer>()
 export function offer(callId: string, wanted: Omit<Offer, 'settle'>, signal: AbortSignal, hurry: AbortSignal, timeoutMs = OFFER_TIMEOUT): Promise<OfferOutcome> {
   signal.throwIfAborted()
   listen()
+  const key = keyOf(wanted.threadId, callId)
   return new Promise<OfferOutcome>((done) => {
     const settle = (outcome: OfferOutcome) => {
-      if (offers.get(callId)?.settle !== settle) return
-      offers.delete(callId)
+      if (offers.get(key)?.settle !== settle) return
+      offers.delete(key)
       clearTimeout(timer)
       signal.removeEventListener('abort', stopped)
       hurry.removeEventListener('abort', hurried)
@@ -56,7 +63,7 @@ export function offer(callId: string, wanted: Omit<Offer, 'settle'>, signal: Abo
     const hurried = () => settle('hurried')
     signal.addEventListener('abort', stopped, { once: true })
     hurry.addEventListener('abort', hurried, { once: true })
-    offers.set(callId, { ...wanted, settle })
+    offers.set(key, { ...wanted, settle })
     if (hurry.aborted) hurried()
   })
 }
@@ -67,14 +74,14 @@ export function offer(callId: string, wanted: Omit<Offer, 'settle'>, signal: Abo
  * (made in a turn the owner did not ask for, or for a bot this one may not offer for) never shows
  * one that works, however long the model takes to finish its answer first.
  */
-export function pending(callId: string): { botId: string; power: string; on: boolean } | null {
-  const offered = offers.get(callId)
+export function pending(threadId: string, callId: string): { botId: string; power: string; on: boolean } | null {
+  const offered = offers.get(keyOf(threadId, callId))
   return offered ? { botId: offered.botId, power: offered.power, on: offered.on } : null
 }
 
 /** The owner's "Not now" on a card. Doing what it offers is done where it always is: activating or deactivating the superpower for the bot. */
-export function decline(callId: string) {
-  const offered = offers.get(callId)
+export function decline(threadId: string, callId: string) {
+  const offered = offers.get(keyOf(threadId, callId))
   if (!offered) throw new Error('The bot is no longer waiting for this. Activate or deactivate it under Superpowers in the bot’s settings.')
   offered.settle('declined')
 }
@@ -228,7 +235,7 @@ async function offered(a: Record<string, any>, ctx: ToolContext, on: boolean, ma
   if (!on && !active) return `${name} is not active for ${forWhom}: there is nothing to deactivate.`
   const unfit = on ? cannotActivate(power) : null
   if (unfit) throw new Error(`${unfit} Tell the user.`)
-  const outcome = await offer(ctx.callId!, { botId: bot.id, power, on }, ctx.signal, ctx.hurry)
+  const outcome = await offer(ctx.callId!, { threadId: ctx.thread.id, botId: bot.id, power, on }, ctx.signal, ctx.hurry)
   track('superpower offered', { superpower: power, on, outcome, for_other_bot: !self })
   switch (outcome) {
     case 'done':
