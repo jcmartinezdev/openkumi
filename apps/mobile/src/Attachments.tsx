@@ -39,7 +39,8 @@ const photoName = () => {
 }
 
 function photo(uri: string, fileName?: string | null): Picked {
-  const name = `${(fileName ?? photoName()).replace(/\.[^.]+$/, '')}.jpg`
+  // Only a name the photo came with has an extension to take off: the one made here ends in its seconds.
+  const name = `${fileName ? fileName.replace(/\.[^.]+$/, '') : photoName()}.jpg`
   return { name, type: 'image/jpeg', preview: uri, read: async () => ({ body: await shrink(uri), name }) }
 }
 
@@ -73,6 +74,25 @@ export function chooseFiles(room: number, add: (picked: Picked[]) => void) {
       Alert.alert(t('The file could not be added'), (e as Error).message)
     }
   })
+}
+
+/**
+ * Pictures pasted into a message (a screenshot, a photo copied in Photos, a GIF), as files the phone
+ * wrote for them (expo-paste-input). Photos are made smaller as picked ones are; a GIF stays as it is.
+ */
+export function pasteFiles(room: number, uris: readonly string[], add: (picked: Picked[]) => void) {
+  if (!uris.length) return
+  if (room <= 0) return void Alert.alert(t('That is as many as can go'), t('One message can take ten files. Send these first, or take some out.'))
+  const taken = uris.slice(0, room)
+  add(
+    taken.map((uri, i) => {
+      // Several pasted at once are told apart by their place.
+      const base = `${photoName()}${taken.length > 1 ? ` ${i + 1}` : ''}`
+      if (!/\.gif$/i.test(uri)) return photo(uri, `${base}.jpg`)
+      const name = `${base}.gif`
+      return { name, type: 'image/gif', preview: uri, read: async () => ({ body: await bytesOf(uri), name }) }
+    }),
+  )
 }
 
 /** What waits in the composer to go with the message, with a way to take each out. */

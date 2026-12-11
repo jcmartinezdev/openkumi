@@ -41,6 +41,7 @@ import {
   withMentions,
 } from '@openkumi/client/channels'
 import { moment, momentFromToday } from '@openkumi/client/automations'
+import { literalRanges, within } from '@openkumi/client/markdown'
 import { cardTime } from '@openkumi/client/asks'
 import { kindOfFile, kindInWords, tagOf } from '@openkumi/client/workspace'
 import { sizeOf } from '@openkumi/client/attachments'
@@ -50,7 +51,8 @@ import { locale, richText, t, tx } from '@openkumi/client/i18n'
 import { DictationFailed, Listening, MicButton, useListener } from './Dictation'
 import { day } from './History'
 import { Icon } from './Icon'
-import { FileLinks, Markdown } from './Markdown'
+import { FileLinks, Markdown, type Mention, markOf } from './Markdown'
+import { type EditorHandle, MessageEditor } from './MessageEditor'
 import { BotHead } from './Mascot'
 import { Dialog } from './Modals'
 import { usePrefs } from './prefs'
@@ -104,19 +106,23 @@ function Faces({ channel, open }: { channel: Channel; open: () => void }) {
   )
 }
 
-/** Words with the @names in them drawn apart; one that names this person is lit. */
+/** What a person wrote, as Markdown, with the @names in it drawn apart; one that names this person is lit. */
 function WithMentions({ channel, message, me, people }: { channel: Channel; message: Pick<ChannelMessage, 'text' | 'mentions'>; me: string; people: PersonCard[] }) {
-  return (
-    <>
-      {withMentions(channel, message, people).map((part, i) =>
-        part.mention ? (
-          <span key={i} className={`ch-mention ${part.mention.kind === 'person' && part.mention.person === me ? 'me' : ''}`}>{part.text}</span>
-        ) : (
-          <span key={i}>{part.text}</span>
-        ),
-      )}
-    </>
-  )
+  const { text, named } = useMemo(() => {
+    const named: Mention[] = []
+    // A name written in code or in a link's address is left as it is written.
+    const literal = literalRanges(message.text, true)
+    let at = 0
+    const parts = withMentions(channel, message, people).map((part) => {
+      const from = at
+      at += part.text.length
+      if (!part.mention || within(literal, from)) return part.text
+      named.push({ text: part.text, me: part.mention.kind === 'person' && part.mention.person === me })
+      return markOf(named.length - 1)
+    })
+    return { text: parts.join(''), named }
+  }, [channel, message, me, people])
+  return <Markdown text={text} own mentions={named} />
 }
 
 /** A file a message names: opened in the channel's files, as it was when it was posted. */
@@ -251,7 +257,7 @@ function Composer({ channel, me, people, setError }: { channel: Channel; me: str
   const [sharing, setSharing] = useState<Sharing[]>([])
   const [picked, setPicked] = useState(0)
   const [menuClosed, setMenuClosed] = useState(false)
-  const input = useRef<HTMLTextAreaElement>(null)
+  const input = useRef<EditorHandle>(null)
   const filePicker = useRef<HTMLInputElement>(null)
   const setText = (value: string) => {
     setTextState(value)
@@ -273,14 +279,10 @@ function Composer({ channel, me, people, setError }: { channel: Channel; me: str
   const choices = groups.flatMap((g) => g.choices)
   useEffect(() => setPicked(0), [typed])
 
-  // Grows with what is written.
+  // Words that were spoken in leave the cursor after them.
   useLayoutEffect(() => {
-    const el = input.current
-    if (!el) return
-    el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, 200)}px`
     if (cursor.current === null) return
-    el.setSelectionRange(cursor.current, cursor.current)
+    input.current?.place(cursor.current)
     cursor.current = null
   }, [text])
 
@@ -372,46 +374,28 @@ function Composer({ channel, me, people, setError }: { channel: Channel; me: str
           ))}
         </div>
       )}
-      <textarea
+      <MessageEditor
         ref={input}
         value={text}
-        rows={1}
         readOnly={speaking}
-        aria-label={t('Message')}
+        label={t('Message')}
         placeholder={speaking ? t('Listening…') : !connected ? t('Offline. You can send once the connection is back.') : t('Message #{channel}', { channel: channel.name })}
-        onChange={(e) => setText(e.target.value)}
-        onPaste={(e) => {
-          const data = e.clipboardData
-          if (!data.files.length || (data.types.includes('text/plain') && data.types.includes('text/html'))) return
-          e.preventDefault()
-          share(data.files)
-        }}
-        onKeyDown={(e) => {
+        onChange={setText}
+        enterSends={prefs.enterSends}
+        onFiles={share}
+        onKey={(e) => {
           if (choices.length) {
             if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-              e.preventDefault()
-              return setPicked((p) => (p + (e.key === 'ArrowDown' ? 1 : choices.length - 1)) % choices.length)
+              setPicked((p) => (p + (e.key === 'ArrowDown' ? 1 : choices.length - 1)) % choices.length)
+              return true
             }
-            if (e.key === 'Enter' || e.key === 'Tab') {
-              e.preventDefault()
-              return void choose(choices[picked])
-            }
-            if (e.key === 'Escape') {
-              e.preventDefault()
-              return setMenuClosed(true)
-            }
+            if ((e.key === 'Enter' && !e.isComposing) || e.key === 'Tab') return void choose(choices[picked]), true
+            if (e.key === 'Escape') return setMenuClosed(true), true
           }
-          const desktop = matchMedia('(hover: hover) and (pointer: fine)').matches
-          const sends = e.metaKey || e.ctrlKey || (desktop && prefs.enterSends && !e.shiftKey)
-          if (speaking && e.key === 'Escape') {
-            e.preventDefault()
-            dictating.cancel()
-          } else if (e.key === 'Enter' && sends && !e.nativeEvent.isComposing) {
-            e.preventDefault()
-            if (speaking) dictating.finish((words) => void send(words))
-            else void send()
-          }
+          if (speaking && e.key === 'Escape') return dictating.cancel(), true
+          return false
         }}
+        onSubmit={() => (speaking ? dictating.finish((words) => void send(words)) : void send())}
       />
       <div className="composer-bar">
         <button className="icon attach" title={t('Share files')} aria-label={t('Share files')} onClick={() => filePicker.current?.click()}>
@@ -434,7 +418,16 @@ function Composer({ channel, me, people, setError }: { channel: Channel; me: str
         {speaking && listener ? (
           <Listening dictating={dictating} listener={listener} />
         ) : (
-          listener && <MicButton start={() => (note({ event: 'dictation started' }), dictating.start(text, input.current?.selectionStart ?? text.length, input.current?.selectionEnd ?? text.length), input.current?.focus())} />
+          listener && (
+            <MicButton
+              start={() => {
+                const at = input.current?.selection() ?? { start: text.length, end: text.length }
+                note({ event: 'dictation started' })
+                dictating.start(text, at.start, at.end)
+                input.current?.focus()
+              }}
+            />
+          )
         )}
         <button
           className="send"

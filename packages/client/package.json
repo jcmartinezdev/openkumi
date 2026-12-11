@@ -29,6 +29,7 @@
     "./themes": "./src/themes.ts",
     "./browser": "./src/browser.ts",
     "./attachments": "./src/attachments.ts",
+    "./composer": "./src/composer.ts",
     "./workspace": "./src/workspace.ts",
     "./superpowers": "./src/superpowers.ts",
     "./dictation": "./src/dictation.ts",

@@ -45,8 +45,39 @@ const inlineMath: TokenizerAndRendererExtension = {
 /** The formulas of the text being drawn, in the order they stand in it. */
 let formulas: string[] = []
 
+/**
+ * A person or bot named in a message (@Ana), drawn apart from the words around it; one that names
+ * the reader stands out more. It stands in the text as a mark (`markOf`), so Markdown leaves it whole.
+ */
+export interface Mention {
+  text: string
+  me?: boolean
+}
+/** The mark that stands for the `n`th mention in a text given to Markdown (never in code: see Channel.tsx). */
+export const markOf = (n: number) => `\uE000${n}\uE001`
+const mention: TokenizerAndRendererExtension = {
+  name: 'mention',
+  level: 'inline',
+  start: (src) => {
+    const at = src.indexOf('\uE000')
+    return at === -1 ? undefined : at
+  },
+  tokenizer(src) {
+    const match = /^\uE000(\d+)\uE001/.exec(src)
+    if (match) return { type: 'mention', raw: match[0], text: match[1] }
+  },
+  // Put in once the rest has been cleaned, like a formula: see toHtml.
+  renderer: (token) => `<i data-mention="${token.text}"></i>`,
+}
+const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
+
 const MARKDOWN = { gfm: true, breaks: true }
-const md = new Marked(MARKDOWN, { extensions: [inlineMath] })
+const md = new Marked(MARKDOWN, { extensions: [inlineMath, mention] })
+/**
+ * What a person wrote: HTML in it is shown as the text it is ("the <br> tag"), as they meant it,
+ * where a bot's reply may lay itself out with some.
+ */
+const mdOwn = new Marked(MARKDOWN, { extensions: [inlineMath, mention], renderer: { html: ({ text }: Tokens.HTML | Tokens.Tag) => escapeHtml(text) } })
 
 /**
  * HTML a bot wrote into its reply keeps its structure but not its dress: without `class` and
@@ -54,12 +85,16 @@ const md = new Marked(MARKDOWN, { extensions: [inlineMath] })
  * own words that went with a message between bots, say). Formulas, which are drawn here and need
  * both, are put in afterwards.
  */
-function toHtml(text: string): string {
+function toHtml(text: string, own: boolean, named: Mention[]): string {
   formulas = []
-  const clean = DOMPurify.sanitize(md.parse(text) as string, { FORBID_ATTR: ['class', 'style'] })
+  const clean = DOMPurify.sanitize((own ? mdOwn : md).parse(text) as string, { FORBID_ATTR: ['class', 'style'] })
   const drawn = formulas
   return clean
     .replace(/<i data-formula="(\d+)"><\/i>/g, (kept, n) => drawn[Number(n)] ?? kept)
+    .replace(/<i data-mention="(\d+)"><\/i>/g, (kept, n) => {
+      const it = named[Number(n)]
+      return it ? `<span class="ch-mention${it.me ? ' me' : ''}">${escapeHtml(it.text)}</span>` : kept
+    })
     // Wide tables scroll on their own instead of squeezing their columns.
     .replace(/<table>/g, '<div class="table-wrap"><table>')
     .replace(/<\/table>/g, '</table></div>')
@@ -76,13 +111,15 @@ export const FileLinks = createContext<((path: string) => void) | null>(null)
  * still being written (`live`), the blocks already written stay exactly as they are on the page
  * and only the last one is worked out again as more text arrives, so a long reply costs the same
  * to keep up with at its end as at its start; diagrams and colours wait until a block is complete.
+ * `own` is for what a person wrote (the owner's messages, posts in a channel), and `mentions` for
+ * the people and bots it names, whose marks (`markOf`) stand in `text`.
  */
-export const Markdown = memo(function Markdown({ text, live }: { text: string; live?: boolean }) {
+export const Markdown = memo(function Markdown({ text, live, own = false, mentions: named = NONE }: { text: string; live?: boolean; own?: boolean; mentions?: Mention[] }) {
   const blocks = useMemo(() => new Lexer(MARKDOWN).blockTokens(fenceMath(text.replace(/\r\n?/g, '\n'))).filter((token) => token.type !== 'space'), [text])
   const openFile = useContext(FileLinks)
   return (
     <div
-      className="md"
+      className={own ? 'md own' : 'md'}
       onClick={(e) => {
         const link = (e.target as Element).closest?.('a[href]')
         const path = link && openFile ? workspaceLink(link.getAttribute('href') ?? '') : null
@@ -95,15 +132,17 @@ export const Markdown = memo(function Markdown({ text, live }: { text: string; l
         token.type === 'code' ? (
           <CodeBlock key={i} lang={(token as Tokens.Code).lang ?? ''} code={(token as Tokens.Code).text} done={!live || i < blocks.length - 1} />
         ) : (
-          <Piece key={i} raw={token.raw} />
+          <Piece key={i} raw={token.raw} own={own} mentions={named} />
         ),
       )}
     </div>
   )
 })
 
-const Piece = memo(function Piece({ raw }: { raw: string }) {
-  const html = useMemo(() => toHtml(raw), [raw])
+const NONE: Mention[] = []
+
+const Piece = memo(function Piece({ raw, own, mentions: named }: { raw: string; own: boolean; mentions: Mention[] }) {
+  const html = useMemo(() => toHtml(raw, own, named), [raw, own, named])
   return <div className="md-piece" dangerouslySetInnerHTML={{ __html: html }} />
 })
 

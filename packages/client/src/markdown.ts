@@ -61,3 +61,65 @@ export function workspaceLink(href: string): string | null {
   const path = (inside ? inside[1] : link).replace(/^(\.\/|\/)+/, '')
   return path && !path.split('/').includes('..') ? path : null
 }
+
+/**
+ * Where Markdown keeps what is written as it is: blocks of code and `code` within a line, and, with
+ * `addresses`, where a link goes (a link's address, <…>, a bare web address). A name written there
+ * is not a mention, and HTML there is not HTML. Each range is [from, to) in the text.
+ */
+export function literalRanges(text: string, addresses = false): [number, number][] {
+  const ranges: [number, number][] = []
+  // Blocks of code: from an opening fence to its closing one (or the end), and lines indented by
+  // four spaces (or a tab) where no paragraph goes on: after an empty line, a heading or a block of code.
+  let at = 0
+  let fence: { mark: string; from: number } | null = null
+  let indented: number | null = null
+  let blank = true
+  for (const line of text.split('\n')) {
+    const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1]
+    const end = at + line.length
+    if (fence) {
+      if (marker && marker[0] === fence.mark[0] && marker.length >= fence.mark.length && !line.slice(line.indexOf(marker) + marker.length).trim()) {
+        ranges.push([fence.from, end])
+        fence = null
+        blank = true
+        at = end + 1
+        continue
+      }
+    } else if (line.trim() && /^( {4}| {0,3}\t)/.test(line) && (blank || indented !== null)) indented ??= at
+    else if (line.trim()) {
+      if (indented !== null) ranges.push([indented, at])
+      indented = null
+      if (marker) fence = { mark: marker, from: at }
+    }
+    blank = !line.trim() || /^ {0,3}#{1,6}(\s|$)/.test(line)
+    at = end + 1
+  }
+  if (fence) ranges.push([fence.from, text.length])
+  if (indented !== null) ranges.push([indented, text.length])
+  const inBlock = (i: number) => ranges.some(([from, to]) => i >= from && i < to)
+  // `code` within a line: a run of backticks to the next run of as many.
+  for (let i = 0; i < text.length; ) {
+    if (text[i] !== '`' || inBlock(i)) {
+      i++
+      continue
+    }
+    let n = 0
+    while (text[i + n] === '`') n++
+    const runs = /`+/g
+    runs.lastIndex = i + n
+    let found = runs.exec(text)
+    while (found && found[0].length !== n) found = runs.exec(text)
+    if (!found || inBlock(found.index)) {
+      i += n
+      continue
+    }
+    ranges.push([i, found.index + n])
+    i = found.index + n
+  }
+  if (addresses) for (const m of text.matchAll(/\]\([^)\s]*\)?|<[a-z][a-z0-9+.-]*:[^>\s]*>?|<[^\s<>@]+@[^\s<>]+>|\b(?:https?:\/\/|www\.)[^\s<>()]+/gi)) ranges.push([m.index, m.index + m[0].length])
+  return ranges
+}
+
+/** Whether a place in the text is inside one of these ranges. */
+export const within = (ranges: [number, number][], at: number) => ranges.some(([from, to]) => at >= from && at < to)

@@ -465,6 +465,14 @@ a.row { text-decoration: none; }
 /* What is said in a conversation is in the font picked for messages; the rest keeps the app's. */
 .scroller .md, .msg.user, .ch-bubble { font-family: var(--chat-font); }
 .msg.user { align-self: flex-end; max-width: 85%; padding: 8px 14px; border-radius: 16px; background: var(--user); white-space: pre-wrap; }
+/* What a person wrote, drawn as Markdown in their bubble: code sits a step back from the bubble. */
+.md.own { white-space: normal; }
+.md.own p, .md.own ul, .md.own ol, .md.own blockquote, .md.own .table-wrap { margin-bottom: 8px; }
+.md.own h1, .md.own h2, .md.own h3, .md.own h4 { margin: 10px 0 6px; }
+.md.own code { background: color-mix(in srgb, var(--text) 9%, transparent); }
+.md.own .code-block { margin: 6px 0 8px; background: var(--bg); }
+.md.own pre code { background: none; }
+.md.own > :last-child, .md.own > .md-piece:last-child > :last-child { margin-bottom: 0; }
 .msg.task { padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border); white-space: pre-wrap; color: var(--muted); }
 .msg.task .watch-change { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
 /* The owner's own words in what one bot wrote to another. */
@@ -766,7 +774,17 @@ details[open] > summary.step-head > .ic:last-child { transform: rotate(90deg); }
 .parts > footer { grid-area: foot; padding: 4px 20px 16px; }
 .composer { border: 1px solid var(--border); border-radius: 16px; background: var(--raised); transition: border-color 0.12s; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06); }
 .composer:focus-within { border-color: var(--border-strong); }
-.composer textarea { display: block; border: none; resize: none; padding: 12px 14px 4px; min-height: 40px; max-height: 200px; }
+.composer-editor { display: block; }
+/* Grows with what is written, up to a point, then scrolls. */
+.composer-input { padding: 12px 14px 4px; min-height: 40px; max-height: 200px; overflow-y: auto; outline: none; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.composer-input p { margin: 0; }
+.composer-input p.is-editor-empty:first-child::before { content: attr(data-placeholder); float: left; height: 0; color: var(--faint); pointer-events: none; }
+.composer-input code { font-family: var(--mono); font-size: 0.88em; background: var(--hover); padding: 1.5px 5px; border-radius: 5px; }
+/* A block of code being written: as it will look once sent, its language named in its corner. */
+.composer-input pre.composer-code { position: relative; margin: 4px 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--side); font: 12.5px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; }
+.composer-input pre.composer-code code { background: none; padding: 0; font-size: inherit; }
+.composer-input pre.composer-code[data-language]::after { content: attr(data-language); position: absolute; top: 4px; right: 8px; font: 11px/1.4 Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif; color: var(--faint); pointer-events: none; }
+.composer-input pre.composer-code[data-language] { padding-right: 72px; }
 .composer-bar { display: flex; align-items: center; gap: 2px; padding: 4px 8px 8px; }
 .picker {
   width: auto; max-width: 46%; height: 28px; padding: 0 22px 0 8px; border: none; border-radius: 7px;
@@ -2151,7 +2169,7 @@ button.icon.team-play:hover:not(:disabled) { background: var(--primary); color: 
 
 @media (pointer: coarse) {
   /* iOS zooms into any field smaller than 16px when it gets focus. */
-  input, textarea, select, select.picker, .address, .form label > input, .form label > textarea, .form label > select, .editor, .new-file input { font-size: 16px; }
+  input, textarea, select, select.picker, .address, .form label > input, .form label > textarea, .form label > select, .editor, .new-file input, .composer-input { font-size: 16px; }
   .tabbar a { height: 42px; }
   .segmented button { height: 34px; }
   .file-row { height: 38px; }

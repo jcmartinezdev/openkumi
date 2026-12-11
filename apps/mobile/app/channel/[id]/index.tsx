@@ -8,6 +8,7 @@ import { ActivityIndicator, Alert, AppState, Keyboard, KeyboardAvoidingView, Pla
 import { LegendList, type LegendListRef } from '@legendapp/list/react-native'
 import { Stack, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { TextInputWrapper } from 'expo-paste-input'
 import type { ChannelFile, ChannelMention, ChannelMessage } from '@openkumi/shared'
 import type { Picked } from '@openkumi/client/attachments'
 import {
@@ -33,7 +34,7 @@ import {
 } from '@openkumi/client/channels'
 import { useStore } from '@openkumi/client/store'
 import { locale, richText, t } from '@openkumi/client/i18n'
-import { chooseFiles } from '../../../src/Attachments'
+import { chooseFiles, pasteFiles } from '../../../src/Attachments'
 import { BotPost, ChannelFileSheet, HashTile, MentionSheet, PersonAvatar, PersonPost, whoIsIn } from '../../../src/Channels'
 import { Glyph } from '../../../src/icons'
 import { Bobbing, BotHead } from '../../../src/Mascot'
@@ -349,6 +350,8 @@ export default function ChannelScreen() {
                 ))}
               </View>
             )}
+            {/* Pictures pasted (a screenshot, a photo copied in Photos) are shared with the message. */}
+            <TextInputWrapper onPaste={(pasted) => pasted.type === 'images' && pasteFiles(10 - going.length, pasted.uris, addFiles)}>
             <TextInput
               accessibilityLabel={t('Message')}
               style={[styles.input, { color: theme.text }]}
@@ -362,6 +365,7 @@ export default function ChannelScreen() {
               placeholderTextColor={theme.faint}
               multiline
             />
+            </TextInputWrapper>
             <View style={styles.bar}>
               <Pressable
                 accessibilityRole="button"

@@ -16,6 +16,7 @@ import { CallButton, CallRecord } from './Call'
 import { useChatActions } from './chatActions'
 import { DictationFailed, Listening, MicButton, useListener } from './Dictation'
 import { History, day } from './History'
+import { type EditorHandle, MessageEditor } from './MessageEditor'
 import { Icon } from './Icon'
 import { CopyButton, FileLinks, Markdown } from './Markdown'
 import { ModelPicker } from './ModelPicker'
@@ -770,7 +771,7 @@ function Items({ items, running, openFile, bot, reactable, open }: { items: Item
         blocks.push(
           <div key={id} data-item={id} className="said">
             <div className="via"><Icon name="phone" size={11} /> {t('On a call')}</div>
-            <div className="msg user">{data.text}</div>
+            <div className="msg user"><Markdown text={data.text} own /></div>
           </div>,
         )
       }
@@ -778,12 +779,12 @@ function Items({ items, running, openFile, bot, reactable, open }: { items: Item
         // What the bot put on it, if anything, sits on its corner: on the words, or on the files when there are none.
         const reacted = reactionsOn(reactions, id).bot
         const badge = reacted && <BotReaction emoji={reacted} name={name} />
-        if (!data.attachments?.length) blocks.push(<div key={id} data-item={id} className={`msg user${reacted ? ' reacted' : ''}`}>{data.text}{badge}</div>)
+        if (!data.attachments?.length) blocks.push(<div key={id} data-item={id} className={`msg user${reacted ? ' reacted' : ''}`}><Markdown text={data.text} own />{badge}</div>)
         else {
           blocks.push(
             <div key={id} data-item={id} className={`said${reacted && !data.text ? ' reacted' : ''}`}>
               <SentFiles threadId={threadId} files={data.attachments} />
-              {data.text && <div className={`msg user${reacted ? ' reacted' : ''}`}>{data.text}{badge}</div>}
+              {data.text && <div className={`msg user${reacted ? ' reacted' : ''}`}><Markdown text={data.text} own />{badge}</div>}
               {!data.text && badge}
             </div>,
           )
@@ -1044,7 +1045,7 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
   const [error, setError] = useState('')
   const scroller = useRef<HTMLDivElement>(null)
   const stick = useRef(!focus)
-  const input = useRef<HTMLTextAreaElement>(null)
+  const input = useRef<EditorHandle>(null)
   const prefs = usePrefs()
 
   const running = thread?.status === 'running'
@@ -1072,11 +1073,11 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
   const dictating = useDictation(listener, (text, at) => ((cursor.current = at), setDraft(text)))
   const speaking = dictating.phase !== 'off'
   const startDictating = () => {
-    const el = input.current
+    const at = input.current?.selection() ?? { start: draft.length, end: draft.length }
     // That it was used, which the server cannot tell: only the words ever reach it, as a message like any other.
     note({ event: 'dictation started' })
-    dictating.start(draft, el?.selectionStart ?? draft.length, el?.selectionEnd ?? draft.length)
-    el?.focus()
+    dictating.start(draft, at.start, at.end)
+    input.current?.focus()
   }
 
   const connected = useStore((s) => s.connected)
@@ -1172,17 +1173,12 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
     if (el && asking.answering && !away) el.scrollTop = el.scrollHeight
   }, [asking.answering?.at, asking.writing])
 
-  // Grow the composer with its content. Words that were spoken in leave the cursor after them, in view.
+  // Words that were spoken in leave the cursor after them, in view.
   useLayoutEffect(() => {
-    const el = input.current
-    if (!el) return
-    el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, 200)}px`
     if (cursor.current === null) return
-    el.setSelectionRange(cursor.current, cursor.current)
-    if (speaking) el.scrollTop = el.scrollHeight
+    input.current?.place(cursor.current)
     cursor.current = null
-  }, [draft, writing?.reply.written, !!writing])
+  }, [draft])
 
   /** Files of a message that is on its way, so a message sent right after it does not take them again. */
   const going = useRef(new Set<string>())
@@ -1380,43 +1376,30 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
             {/* The files of the message being written wait, out of sight: an answer goes without them. */}
             {!writing && <Tray files={files} remove={(id) => removeFile(draftKey, id)} />}
             <WritingAnswer asking={asking} />
-            <textarea
+            <MessageEditor
               ref={input}
               value={writing ? writing.reply.written : draft}
-              rows={1}
+              onChange={writing ? writing.write : setDraft}
               // While it listens, the words are the microphone's to write.
               readOnly={speaking}
               placeholder={writing ? t('Your own answer…') : speaking ? t('Listening…') : !connected ? t('Offline. You can send once the connection is back.') : thread?.kind === 'subagent' ? t('Message this subagent') : thread?.kind === 'automation' || thread?.kind === 'channel' ? t('Message this run') : t('Message {name}', { name: bot.name })}
-              aria-label={writing ? t('Your own answer…') : t('Message')}
-              onChange={(e) => (writing ? writing.write(e.target.value) : setDraft(e.target.value))}
-              // Files pasted (a screenshot, a picture copied from a page, a file copied in Finder)
-              // are attached. What also comes as both text and markup, as cells copied from a
-              // spreadsheet do with a picture of themselves, is pasted as the text.
-              onPaste={(e) => {
-                const data = e.clipboardData
-                if (writing || !data.files.length || (data.types.includes('text/plain') && data.types.includes('text/html'))) return
-                e.preventDefault()
-                attach(data.files)
+              label={writing ? t('Your own answer…') : t('Message')}
+              enterSends={prefs.enterSends}
+              // Files pasted (a screenshot, a picture copied from a page, a file copied in Finder) are attached; an answer goes without them.
+              onFiles={writing ? undefined : attach}
+              onKey={(e) => {
+                if (e.key !== 'Escape') return false
+                if (speaking) dictating.cancel()
+                else if (writing) asking.setWriting(false)
+                else return false
+                return true
               }}
-              onKeyDown={(e) => {
-                // Touch keyboards have no Shift+Enter, so there Enter makes a new line and the button sends.
-                const desktop = matchMedia('(hover: hover) and (pointer: fine)').matches
-                // With "Enter sends" off, Enter makes a new line and Cmd or Ctrl with Enter sends.
-                const sends = e.metaKey || e.ctrlKey || (desktop && prefs.enterSends && !e.shiftKey)
-                if (speaking && e.key === 'Escape') {
-                  e.preventDefault()
-                  dictating.cancel()
-                } else if (writing && e.key === 'Escape') {
-                  e.preventDefault()
-                  asking.setWriting(false)
-                } else if (e.key === 'Enter' && sends && !e.nativeEvent.isComposing) {
-                  e.preventDefault()
-                  // An answer of one's own goes on to the next question, or, after the last, with the others: when the button would.
-                  if (writing) return void (answerable && asking.next())
-                  // While it listens, the last words go in first.
-                  if (speaking) dictating.finish((text) => submit(text))
-                  else submit()
-                }
+              onSubmit={() => {
+                // An answer of one's own goes on to the next question, or, after the last, with the others: when the button would.
+                if (writing) return void (answerable && asking.next())
+                // While it listens, the last words go in first.
+                if (speaking) dictating.finish((text) => submit(text))
+                else submit()
               }}
             />
             <div className="composer-bar">

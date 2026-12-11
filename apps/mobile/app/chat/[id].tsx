@@ -5,6 +5,7 @@ import { ActionSheetIOS, ActivityIndicator, Alert, AppState, Keyboard, KeyboardA
 import { LegendList, type LegendListRef } from '@legendapp/list/react-native'
 import { Stack, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router'
 import { useHeaderHeight } from 'expo-router/react-navigation'
+import { TextInputWrapper } from 'expo-paste-input'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { Attachment, Bot, BotRef, CallLine, Follow, Item, OwnWords, ProactiveMark, Question, Said, Thread, Upload } from '@openkumi/shared'
 import { followNoteWords } from '@openkumi/client/follows'
@@ -28,7 +29,7 @@ import { describe } from '@openkumi/client/steps'
 import { useSync } from '@openkumi/client/sync'
 import { api, loadOlder, loadThread, mainThread, openThread, useStore } from '@openkumi/client/store'
 import { type Spawned, outcomesIn, spawnedBy, trayOf, waitingFor } from '@openkumi/client/subagents'
-import { SentFiles, Tray, chooseFiles } from '../../src/Attachments'
+import { SentFiles, Tray, chooseFiles, pasteFiles } from '../../src/Attachments'
 import { Gallery } from '../../src/Gallery'
 import { Glyph, PathGlyph, SuperpowerIcon } from '../../src/icons'
 import { FileLinks, Markdown, copy } from '../../src/Markdown'
@@ -44,7 +45,7 @@ import { BotReaction, ReplyFoot, Reacting } from '../../src/Reactions'
 import { Answered, Approvals } from '../../src/Approvals'
 import { UploadCard } from '../../src/Videos'
 import { FollowCard } from '../../src/Follows'
-import { useMessageFont, useTextScale } from '../../src/prefs'
+import { useTextScale } from '../../src/prefs'
 import { richText, t } from '@openkumi/client/i18n'
 import { ScreenTitle } from '../../src/ScreenTitle'
 import { BarHead, NAME_ROOM, NamePill, TopFade } from '../../src/BotTop'
@@ -590,7 +591,6 @@ const ShowText = createContext<(name: string, text: string) => void>(() => {})
 function Said({ row, theme, scale }: { row: Row & { kind: 'user' }; theme: Theme; scale: number }) {
   const show = useContext(ShowText)
   const name = useContext(BotName)
-  const font = useMessageFont()
   return (
     <View style={styles.said}>
       {!!row.attachments?.length && (
@@ -609,7 +609,7 @@ function Said({ row, theme, scale }: { row: Row & { kind: 'user' }; theme: Theme
       )}
       {!!row.text && (
         <View style={[styles.user, { backgroundColor: theme.bubble }, !!row.reaction && styles.reacted]}>
-          <SelectableText style={{ color: theme.text, fontSize: 16 * scale, lineHeight: 22 * scale, fontFamily: font }}>{row.text}</SelectableText>
+          <Markdown text={row.text} own />
           {/* What the bot put on it sits on its corner. */}
           {!!row.reaction && <BotReaction emoji={row.reaction} name={name} theme={theme} />}
         </View>
@@ -1416,6 +1416,8 @@ function Conversation() {
           {/* The files of the message being written wait, out of sight: an answer goes without them. */}
           {!writing && <Tray files={files} remove={(file) => removeFile(id, file)} />}
           <WritingAnswer asking={asking} theme={theme} />
+          {/* Pictures pasted (a screenshot, a photo copied in Photos) go with the message; an answer goes without them. */}
+          <TextInputWrapper onPaste={(pasted) => pasted.type === 'images' && bot && !writing && pasteFiles(MAX - files.length, pasted.uris, (picked) => addFiles(id, bot.id, picked))}>
           <TextInput
             ref={input}
             accessibilityLabel={writing ? t('Your own answer…') : t('Message')}
@@ -1429,6 +1431,7 @@ function Conversation() {
             placeholderTextColor={theme.faint}
             multiline
           />
+          </TextInputWrapper>
           <View style={styles.bar}>
             {speaking && listener ? (
               <ListeningBar dictating={dictating} listener={listener} />

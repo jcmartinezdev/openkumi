@@ -567,7 +567,7 @@ const SCENES = [
       await win.locator('.ch-menu').evaluate((el) => (el.style.maxHeight = 'none'))
       await shoot('channel-mention', { el: '.ch-menu', also: ['.ch-composer'], pad: 16 })
       await win.keyboard.press('Escape')
-      await win.locator('.ch-composer textarea').fill('')
+      await win.locator('.ch-composer .composer-input').fill('')
     })
     await click(win.getByRole('button', { name: 'Members' }))
     await shoot('channel-members', { el: '.dialog', pad: 24 })
@@ -648,11 +648,11 @@ const SCENES = [
     await sharp(Buffer.from(svg)).jpeg({ quality: 85 }).toFile(path.join(dir, 'fridge.jpg'))
     fs.writeFileSync(path.join(dir, 'receipt-november.pdf'), '%PDF-1.4\n%…\n')
     await win.locator('.composer input[type=file]').setInputFiles([path.join(dir, 'fridge.jpg'), path.join(dir, 'receipt-november.pdf')])
-    await win.locator('.composer textarea').fill('What can I make with this? And add the receipt to November.')
+    await win.locator('.composer .composer-input').fill('What can I make with this? And add the receipt to November.')
     await sleep(1500)
     await shoot('attachments', { el: '.composer', pad: 16 })
     for (const x of await win.locator('.composer .tray-x').all()) await x.click().catch(() => {})
-    await win.locator('.composer textarea').fill('')
+    await win.locator('.composer .composer-input').fill('')
   }],
   [['call-button'], async () => {
     await open(bots.kumi)

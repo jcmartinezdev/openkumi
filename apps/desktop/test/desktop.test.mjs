@@ -155,6 +155,8 @@ async function pick(win, name, where = '.sidebar') {
   await win.locator(`${where} .switcher-item`).filter({ has: win.locator('.grow').getByText(name, { exact: true }) }).click()
 }
 const processes = () => app.evaluate(({ app }) => app.getAppMetrics().map((m) => m.name || m.type))
+/** What a composer holds, a line of it: it is an editor, not a text field, and has no value to read. */
+const written = (composer) => composer.evaluate((el) => el.textContent)
 
 before(async () => {
   electron = packaged ?? (await import('electron')).default
@@ -405,7 +407,7 @@ test('a reply is drawn as it is written, and a bot’s browser is drawn and driv
   // A reply that is still being written is drawn in pieces, so only its end is redone as text arrives.
   const paragraphs = Array.from({ length: 24 }, (_, i) => `## Part ${i + 1}\n\nThe quick brown fox jumps over the lazy dog, again and again and again, until part ${i + 1} is done.`)
   // The scripted model answers with what it was sent, after a word of its own.
-  await win.locator('.composer textarea').fill(`Here it is:\n\n${paragraphs.join('\n\n')}`)
+  await win.locator('.composer .composer-input').fill(`Here it is:\n\n${paragraphs.join('\n\n')}`)
   await win.keyboard.press('Meta+Enter')
   await win.waitForFunction(() => document.querySelectorAll('.msg.assistant .md-piece').length > 6)
   // Once it is finished it is drawn from what was kept, exactly as it will be the next time the chat is opened.
@@ -475,7 +477,7 @@ test('a window the bot starts browsing in floats over the chat, docks beside it 
   await win.locator('.sidebar .row.bot', { hasText: 'Surfer' }).click()
   await win.locator('.empty h1', { hasText: 'Surfer' }).waitFor()
   const say = async (text) => {
-    await win.locator('.composer textarea').fill(text)
+    await win.locator('.composer .composer-input').fill(text)
     await win.keyboard.press('Meta+Enter')
   }
   const page = (title) => `data:text/html,<title>${title}</title><body style='background:rgb(40,120,210)'>`
@@ -538,7 +540,7 @@ test('replies are drawn with code in colour, diagrams, formulas and tables, and 
     shell.openExternal = async (url) => void globalThis.opened.push(url)
   })
   const send = async (text) => {
-    await win.locator('.composer textarea').fill(text)
+    await win.locator('.composer .composer-input').fill(text)
     await win.keyboard.press('Meta+Enter')
   }
 
@@ -567,7 +569,7 @@ test('replies are drawn with code in colour, diagrams, formulas and tables, and 
   await links.getByRole('link', { name: 'the notes' }).click()
   await until(async () => /\/settings\/bots\/[^/]+\/workspace\/memory\/notes\.md$/.test(decodeURIComponent(await win.evaluate(() => location.hash))), 5000)
   await win.evaluate(() => history.back())
-  await win.locator('.composer textarea').waitFor()
+  await win.locator('.composer .composer-input').waitFor()
 
   // A long run of steps is folded into one line once it is over.
   await send('!steps 5')
@@ -610,7 +612,7 @@ test('replies are drawn with code in colour, diagrams, formulas and tables, and 
   assert.equal(await page.evaluate(() => typeof window.openkumiDesktop), 'undefined')
   await until(async () => (await page.title()) === 'refused', 5000)
   // Nor can it open anything without a click in it, or go to another site in its frame.
-  await win.locator('.composer textarea').focus()
+  await win.locator('.composer .composer-input').focus()
   await page.evaluate(() => setTimeout(() => parent.postMessage({ openkumi: 'open', url: 'https://example.com/unasked' }, '*'), 50))
   await page.evaluate(() => void (location.href = 'https://example.com/elsewhere'))
   await new Promise((resolve) => setTimeout(resolve, 1500))
@@ -976,7 +978,7 @@ test('files go with a message: picked or taken out in the composer, pictures mad
     return fs.existsSync(dir) ? fs.readdirSync(dir).flatMap(inside).sort() : []
   }
   await win.evaluate((id) => (location.hash = `/${id}`), bot.id)
-  await win.locator('.composer textarea').waitFor()
+  await win.locator('.composer .composer-input').waitFor()
 
   // A picture larger than models see, and a PDF. The attach button is on the left, the model on the right.
   const boxes = await Promise.all(['.composer .attach', '.composer .model-picker'].map((s) => win.locator(s).boundingBox()))
@@ -1011,7 +1013,7 @@ test('files go with a message: picked or taken out in the composer, pictures mad
   await until(() => waiting().join() === 'doc.pdf,wide.png', 10_000)
 
   // Sent with words, the bot is shown the picture and told of both.
-  await win.locator('.composer textarea').fill('look')
+  await win.locator('.composer .composer-input').fill('look')
   await win.getByRole('button', { name: 'Send' }).click()
   await win.locator('.msg.assistant', { hasText: 'Echo: look [files/inbox/wide.png, files/inbox/doc.pdf; 1 shown]' }).waitFor()
   assert.equal(await win.locator('.tray-item').count(), 0)
@@ -1032,7 +1034,7 @@ test('files go with a message: picked or taken out in the composer, pictures mad
   fs.mkdirSync(`${files}/made`, { recursive: true })
   fs.writeFileSync(`${files}/made/poster.png`, wide(40, 60))
   fs.writeFileSync(`${files}/made/plan.pdf`, '%PDF-1.4\n%%EOF\n')
-  await win.locator('.composer textarea').fill('!tool show_files {"files":["files/made/poster.png","files/made/plan.pdf"]}')
+  await win.locator('.composer .composer-input').fill('!tool show_files {"files":["files/made/poster.png","files/made/plan.pdf"]}')
   await win.getByRole('button', { name: 'Send' }).click()
   const answer = win.locator('.msg.assistant', { hasText: 'Tool result: Shown files/made/poster.png, files/made/plan.pdf to the user' })
   await answer.waitFor({ timeout: 30_000 })
@@ -1056,7 +1058,7 @@ test('files go with a message: picked or taken out in the composer, pictures mad
   for (let n = 1; n <= 8; n++) fs.writeFileSync(`${files}/class/IMG_${n}.png`, wide(40 + n, 30))
   fs.writeFileSync(`${files}/class/older/IMG_9.png`, wide(20, 20))
   fs.writeFileSync(`${files}/class/list.md`, 'who is who')
-  await win.locator('.composer textarea').fill('!tool show_files {"files":["files/class"]}')
+  await win.locator('.composer .composer-input').fill('!tool show_files {"files":["files/class"]}')
   await win.getByRole('button', { name: 'Send' }).click()
   await win.locator('.msg.assistant', { hasText: 'Tool result: Shown files/class/IMG_1.png, files/class/IMG_2.png' }).waitFor({ timeout: 30_000 })
   const gallery = win.locator('.shown .gallery').last()
@@ -1617,7 +1619,7 @@ test('Gmail: one button signs a bot in with Google in this computer’s browser,
 
     // In the conversation. A mail under "Ask me each time": the owner's own card, and their Send is all it takes, though Google asks too.
     await win.evaluate(() => (location.hash = '/'))
-    const composer = win.locator('.composer textarea')
+    const composer = win.locator('.composer .composer-input')
     await composer.waitFor()
     await composer.fill('!tool mcp__gmail__send_mail {"to":["office@school.example"],"subject":"About Friday","body":"We will be there."}')
     await composer.press('Enter')
@@ -1718,7 +1720,7 @@ test('YouTube: one sign-in picks the channel, a card shows the video to play and
     const put = async (name, bytes) => (await (await fetch(`http://127.0.0.1:${LOCAL_PORT}/api/bots/${bot.id}/upload?name=${name}`, { method: 'POST', headers: { Authorization: `Bearer ${tokenOf('local-home')}` }, body: bytes })).json()).path
     const file = await put('fare.mp4', clip)
     await win.evaluate(() => (location.hash = '/'))
-    const composer = win.locator('.composer textarea')
+    const composer = win.locator('.composer .composer-input')
     await composer.waitFor()
     await composer.fill(`!tool mcp__youtube__upload_video ${JSON.stringify({ file, title: 'Stop refreshing flight prices', description: 'Travel watches the price while you sleep.\n\n0:00 The price\n0:08 The wait\n0:16 The drop', tags: ['openkumi'] })}`)
     await composer.press('Enter')
@@ -1809,7 +1811,7 @@ test('Typefully: its page sets where new posts go, said as scheduling is set, an
 
     // In the conversation: a post with no time waits on a card with its words on each platform, and is kept as a draft from there.
     await win.evaluate(() => (location.hash = '/'))
-    const composer = win.locator('.composer textarea')
+    const composer = win.locator('.composer .composer-input')
     await composer.waitFor()
     const platforms = { x: { enabled: true, posts: [{ text: 'We shipped settings for new posts.' }, { text: 'Drafts, your queue, or out at once.' }] }, linkedin: { enabled: true, posts: [{ text: 'New in OpenKumi: you choose where your bot’s posts go.' }] } }
     await composer.fill(`!tool mcp__typefully__create_draft ${JSON.stringify({ social_set_id: 1, requestBody: { platforms } })}`)
@@ -1979,7 +1981,7 @@ test('what a bot asked to do stays in the conversation as it was answered: a mai
       await ask(LOCAL_PORT, 'local-home', 'PUT', `/api/bots/${bot.id}/superpowers/${power}`, { on: true })
     }
     await win.evaluate(() => (location.hash = '/'))
-    const composer = win.locator('.composer textarea')
+    const composer = win.locator('.composer .composer-input')
     await composer.waitFor()
     const card = win.locator('.questions.approval')
     const tool = async (name, args) => {
@@ -2149,7 +2151,7 @@ test('a bot has one conversation: starting fresh sets it aside, and earlier ones
   const solo = await ask(LOCAL_PORT, 'local-home', 'POST', '/api/bots', { name: 'Solo', provider: 'mock' })
   const here = () => win.evaluate(() => location.hash)
   const say = async (text) => {
-    await win.locator('.composer textarea').fill(text)
+    await win.locator('.composer .composer-input').fill(text)
     await win.keyboard.press('Meta+Enter')
     await win.locator('.msg.assistant', { hasText: `Echo: ${text}` }).waitFor({ timeout: 20_000 })
   }
@@ -2186,7 +2188,7 @@ test('a bot has one conversation: starting fresh sets it aside, and earlier ones
 
   // Continuing it puts it in place of the current one, which is set aside in turn.
   await win.getByRole('button', { name: 'Continue this one' }).click()
-  await win.locator('.composer textarea').waitFor()
+  await win.locator('.composer .composer-input').waitFor()
   await until(async () => (await here()) === `#/${solo.id}`, 10_000)
   await win.locator('.msg.user', { hasText: 'The code word is heron.' }).waitFor()
   await win.getByRole('button', { name: 'Earlier conversations' }).first().click()
@@ -2195,7 +2197,7 @@ test('a bot has one conversation: starting fresh sets it aside, and earlier ones
   await win.locator('.earlier-pop').waitFor({ state: 'detached' })
 
   // A subagent at work is shown under its bot and above the composer, and leads back to the conversation.
-  await win.locator('.composer textarea').fill('!tool spawn_subagent {"name":"Scout","task":"!slow look around"}')
+  await win.locator('.composer .composer-input').fill('!tool spawn_subagent {"name":"Scout","task":"!slow look around"}')
   await win.keyboard.press('Meta+Enter')
   await win.locator('.subagents .chip', { hasText: 'Scout' }).waitFor({ timeout: 20_000 })
   await win.locator('.sidebar .row.sub', { hasText: 'Scout' }).click()
@@ -2230,7 +2232,7 @@ test('the window’s search: ⌘K from anywhere finds bots, settings and what wa
 
   // ⌘K opens it while a message is being written: the bots first, with their numbers, then what can be done in the chat showing.
   await win.locator('.sidebar .row.bot', { hasText: 'Kumi' }).click()
-  await win.locator('.composer textarea').fill('half a thought')
+  await win.locator('.composer .composer-input').fill('half a thought')
   await win.keyboard.press('Meta+K')
   await palette.waitFor()
   // In the sidebar's order, which has the bots the tests before this one made as well.
@@ -2242,8 +2244,8 @@ test('the window’s search: ⌘K from anywhere finds bots, settings and what wa
   // ⌘K again closes it, and the message is where it was, with the keyboard.
   await win.keyboard.press('Meta+K')
   await palette.waitFor({ state: 'detached' })
-  assert.equal(await win.evaluate(() => document.activeElement?.tagName), 'TEXTAREA')
-  assert.equal(await win.locator('.composer textarea').inputValue(), 'half a thought')
+  assert.equal(await win.evaluate(() => document.activeElement?.classList.contains('composer-input')), true)
+  assert.equal(await written(win.locator('.composer .composer-input')), 'half a thought')
 
   // Part of a name finds the bot; Enter opens its conversation. What it is for finds it too.
   await win.keyboard.press('Meta+K')
@@ -2436,7 +2438,7 @@ test('the window’s search: ⌘K from anywhere finds bots, settings and what wa
   await win.locator('.msg', { hasText: 'north shore' }).first().waitFor()
   await win.keyboard.type('nest')
   assert.equal(await palette.locator('input').inputValue(), 'nest')
-  assert.equal(await win.locator('.composer textarea').inputValue(), '')
+  assert.equal(await written(win.locator('.composer .composer-input')), '')
 
   await app.close()
   await until(async () => !(await up(LOCAL_PORT)), 15_000)
@@ -2452,7 +2454,7 @@ test('what is said to a busy bot waits in view, to be taken back, sent now or le
   await ask(LOCAL_PORT, 'local-home', 'PATCH', '/api/settings', { maxSteps: 500 })
   const here = () => win.evaluate(() => location.hash)
   const send = async (text) => {
-    await win.locator('.composer textarea').fill(text)
+    await win.locator('.composer .composer-input').fill(text)
     await win.keyboard.press('Meta+Enter')
   }
   const waiting = (text) => win.locator('.waiting-card', { hasText: text })
@@ -2617,7 +2619,7 @@ test('what a bot has for its owner: a mark beside each bot, gone once its conver
   await showsBot(win, 'Planner')
   const row = (name) => win.locator('.sidebar .row.bot', { hasText: name })
   const send = async (text) => {
-    await win.locator('.composer textarea').fill(text)
+    await win.locator('.composer .composer-input').fill(text)
     await win.keyboard.press('Meta+Enter')
   }
   const shot = (name) => process.env.OPENKUMI_TEST_SHOTS && win.screenshot({ path: path.join(process.env.OPENKUMI_TEST_SHOTS, `${name}.png`) })
@@ -2724,11 +2726,11 @@ test('what a bot has for its owner: a mark beside each bot, gone once its conver
   // Several are ticked; another is written in the composer, which says what it answers.
   await card.getByRole('checkbox', { name: 'Checked bag' }).click()
   await card.getByRole('checkbox', { name: 'Meal' }).click()
-  const composer = win.locator('.composer textarea')
+  const composer = win.locator('.composer .composer-input')
   await composer.fill('Half written to the bot')
   await card.locator('.question-option.own').click()
   assert.match(await win.locator('.composer-answering').innerText(), /^Your answer · Extras, 2 of 3$/)
-  assert.equal(await composer.evaluate((field) => field === document.activeElement && field.value === ''), true)
+  assert.equal(await composer.evaluate((field) => field === document.activeElement && field.textContent === ''), true)
   await composer.fill('A vegetarian one')
   assert.match(await card.locator('.question-option.own').innerText(), /Writing your answer below/)
   await shot('questions-any-that-fit')
@@ -2738,12 +2740,12 @@ test('what a bot has for its owner: a mark beside each bot, gone once its conver
   assert.equal(await card.locator('.question-option:not(.own)').count(), 0)
   // With no name of its own, the question says what is answered.
   assert.match(await win.locator('.composer-answering').innerText(), /^Your answer · Who travels with you\?, 3 of 3$/)
-  assert.equal(await composer.inputValue(), '')
+  assert.equal(await written(composer), '')
   assert.equal(await card.locator('.question-done').count(), 2)
   // Back at a question, the composer writes a message again, with what was in it; what was answered is kept.
   await card.getByRole('button', { name: 'Back' }).click()
   assert.equal(await win.locator('.composer-answering').count(), 0)
-  assert.equal(await composer.inputValue(), 'Half written to the bot')
+  assert.equal(await written(composer), 'Half written to the bot')
   assert.equal(await card.getByRole('checkbox', { name: 'Meal' }).getAttribute('aria-checked'), 'true')
   assert.match(await card.locator('.question-option.own').innerText(), /“A vegetarian one”/)
   await card.getByRole('button', { name: 'Next' }).click()
@@ -2826,7 +2828,7 @@ test('reactions: an emoji picked under a reply goes on it and comes off again, t
   await win.locator('.sidebar .row.bot', { hasText: 'Reactor' }).click()
   await win.locator('.empty h1', { hasText: 'Reactor' }).waitFor()
   const send = async (text) => {
-    await win.locator('.composer textarea').fill(text)
+    await win.locator('.composer .composer-input').fill(text)
     await win.keyboard.press('Meta+Enter')
   }
   const shot = (name) => process.env.OPENKUMI_TEST_SHOTS && win.screenshot({ path: path.join(process.env.OPENKUMI_TEST_SHOTS, `${name}.png`) })
@@ -2898,7 +2900,7 @@ test('proactive updates: switched on in a bot’s settings, a look writes into i
   await showsBot(win, 'Minder')
   const shot = (name) => process.env.OPENKUMI_TEST_SHOTS && win.screenshot({ path: path.join(process.env.OPENKUMI_TEST_SHOTS, `${name}.png`), fullPage: true })
   const send = async (text) => {
-    await win.locator('.composer textarea').fill(text)
+    await win.locator('.composer .composer-input').fill(text)
     await win.keyboard.press('Meta+Enter')
   }
   const items = async () => {
@@ -3476,7 +3478,7 @@ test('secrets: a bot asks for a key in a card where its owner types it, and the 
   // The bot needs a key it does not have, and asks: a card in the conversation says what for, and where it will go.
   await win.locator('.sidebar .row.bot', { hasText: 'Analyst' }).click()
   await win.locator('.empty h1', { hasText: 'Analyst' }).waitFor()
-  await win.locator('.composer textarea').fill('!tool ask_secret {"name":"plausible","site":"plausible.io","what":"Plausible API key","where":"https://plausible.io/settings/api-keys"}')
+  await win.locator('.composer .composer-input').fill('!tool ask_secret {"name":"plausible","site":"plausible.io","what":"Plausible API key","where":"https://plausible.io/settings/api-keys"}')
   await win.keyboard.press('Meta+Enter')
   const card = win.locator('.secret-card.waiting')
   await card.waitFor({ timeout: 20_000 })
@@ -3496,14 +3498,14 @@ test('secrets: a bot asks for a key in a card where its owner types it, and the 
   assert.deepEqual((await kept()).map((s) => [s.name, s.what, s.sites, s.by]), [['plausible', 'Plausible API key', ['plausible.io'], 'owner']])
 
   // The owner can say no, and the card says so afterwards.
-  await win.locator('.composer textarea').fill('!tool ask_secret {"name":"stripe","site":"api.stripe.com","what":"Stripe key"}')
+  await win.locator('.composer .composer-input').fill('!tool ask_secret {"name":"stripe","site":"api.stripe.com","what":"Stripe key"}')
   await win.keyboard.press('Meta+Enter')
   await win.locator('.secret-card.waiting', { hasText: 'Stripe key' }).getByRole('button', { name: 'Not now' }).click()
   await win.locator('.secret-card:not(.waiting)', { hasText: 'Stripe key not given' }).waitFor()
   await win.locator('.msg.assistant', { hasText: 'Tool result: The user said no.' }).waitFor({ timeout: 20_000 })
 
   // Asked again for one it has, because it stopped working: the card says that what is typed takes its place.
-  await win.locator('.composer textarea').fill('!tool ask_secret {"name":"plausible","site":"plausible.io","what":"Plausible API key","replace":true}')
+  await win.locator('.composer .composer-input').fill('!tool ask_secret {"name":"plausible","site":"plausible.io","what":"Plausible API key","replace":true}')
   await win.keyboard.press('Meta+Enter')
   const again = win.locator('.secret-card.waiting')
   await again.locator('p', { hasText: 'It is kept encrypted as “plausible”, in place of the one it has.' }).waitFor({ timeout: 20_000 })
@@ -3598,7 +3600,7 @@ test('logins: the owner signs in by hand and keeps what they typed, the bot’s 
   const kept = async () => (await ask(LOCAL_PORT, 'local-home', 'GET', `/api/bots/${clerk.id}/secrets`)).secrets
   const said = (text) => win.locator('.msg.assistant', { hasText: text }).last().waitFor({ timeout: 60_000 })
   const tell = async (text) => {
-    await win.locator('.composer textarea').fill(text)
+    await win.locator('.composer .composer-input').fill(text)
     await win.keyboard.press('Meta+Enter')
   }
 
@@ -3741,7 +3743,7 @@ test('the model picker offers every provider that is on and its models, and pick
   assert.equal((await kumi()).model, 'sonnet')
   await win.locator('.model-button', { hasText: 'Claude Sonnet 9' }).waitFor()
   // ...and the bot really runs there now, in the same conversation, which the new engine is told about.
-  await win.locator('.composer textarea').fill('hello')
+  await win.locator('.composer .composer-input').fill('hello')
   await win.keyboard.press('Meta+Enter')
   await win.locator('.msg.assistant', { hasText: /Echo \(turn 1\): This conversation was already under way\.[\s\S]*The newest message:\s+hello/ }).waitFor({ timeout: 20_000 })
 
@@ -3850,7 +3852,7 @@ test('the order of the bots: as they were made, the one last talked with first, 
   await until(async () => (await listed()).slice(0, 2).join() === 'Birch,Alder', 10_000)
   await row('Alder').click()
   await win.locator('.empty h1', { hasText: 'Alder' }).waitFor()
-  await win.locator('.composer textarea').fill('Which tree are you?')
+  await win.locator('.composer .composer-input').fill('Which tree are you?')
   await win.keyboard.press('Meta+Enter')
   await win.locator('.msg.assistant', { hasText: 'Echo: Which tree are you?' }).waitFor({ timeout: 20_000 })
   await until(async () => (await listed()).slice(0, 2).join() === 'Alder,Birch', 10_000)
@@ -4062,14 +4064,14 @@ test('channels: one is made from the sidebar, its owner’s bot is mentioned and
   assert.equal(await win.locator('.parts > header .title').innerText(), '# nest-test')
 
   // The @ menu offers the bot, which is in it; picked, it is written in, and the message mentions it.
-  const box = win.locator('.ch-composer textarea')
+  const box = win.locator('.ch-composer .composer-input')
   await box.fill('@Sto')
   const menu = win.getByRole('listbox', { name: 'Mention' })
   await menu.waitFor()
   assert.deepEqual(await menu.locator('.ch-menu-head').allInnerTexts(), ['Your bots in #nest-test'])
   assert.match(await menu.getByRole('option').first().innerText(), /Stork\s+will start working/)
   await menu.getByRole('option', { name: /Stork/ }).click()
-  assert.equal(await box.inputValue(), '@Stork ')
+  assert.equal(await written(box), '@Stork ')
   await box.pressSequentially('!say Closed on Friday.')
   await box.press('Enter')
   await win.locator('.ch-mine .msg.user', { hasText: '!say Closed on Friday.' }).waitFor()
@@ -4382,40 +4384,146 @@ test('dictation: what is said goes into the message where the cursor was, and on
   await showsBot(win, 'Kumi')
   const bot = await ask(LOCAL_PORT, 'local-home', 'POST', '/api/bots', { name: 'Listener', provider: 'mock' })
   await win.evaluate((id) => (location.hash = `/${id}`), bot.id)
-  const message = win.locator('.composer textarea')
+  const message = win.locator('.composer .composer-input')
   await message.waitFor()
 
   // Spoken after what was typed, and between it and what follows the cursor.
   await message.fill('Hi. Thanks!')
-  await message.evaluate((el) => el.setSelectionRange(3, 3))
+  await message.evaluate((el) => getSelection().collapse(el.querySelector('p').firstChild, 3))
   await win.getByRole('button', { name: 'Dictate' }).click()
   await win.locator('.listening .rec.on').waitFor()
-  await until(async () => (await message.inputValue()).includes('tomorrow'), 20_000)
+  await until(async () => (await written(message)).includes('tomorrow'), 20_000)
   // While it listens the words are the microphone's: typing does not mix with them.
-  assert.equal(await message.getAttribute('readonly'), '')
+  assert.equal(await message.getAttribute('contenteditable'), 'false')
   await win.getByRole('button', { name: 'Finish dictation' }).click()
   await win.locator('.listening').waitFor({ state: 'detached' })
-  assert.equal(await message.inputValue(), 'Hi. Could you check my calendar for tomorrow? Thanks!')
+  assert.equal(await written(message), 'Hi. Could you check my calendar for tomorrow? Thanks!')
   // The cursor is left after the words that were spoken in.
-  assert.deepEqual(await message.evaluate((el) => [el.selectionStart, document.activeElement === el]), ['Hi. Could you check my calendar for tomorrow?'.length, true])
+  assert.deepEqual(await message.evaluate((el) => [getSelection().focusOffset, document.activeElement === el]), ['Hi. Could you check my calendar for tomorrow?'.length, true])
 
   // Escape gives up, and the message is as it was.
   await win.getByRole('button', { name: 'Dictate' }).click()
-  await until(async () => (await message.inputValue()).split('tomorrow').length > 2, 20_000)
+  await until(async () => (await written(message)).split('tomorrow').length > 2, 20_000)
   await message.press('Escape')
   await win.locator('.listening').waitFor({ state: 'detached' })
-  assert.equal(await message.inputValue(), 'Hi. Could you check my calendar for tomorrow? Thanks!')
+  assert.equal(await written(message), 'Hi. Could you check my calendar for tomorrow? Thanks!')
+
+  // Spoken over code within a line, the words take its place, still as code.
+  await message.fill('')
+  await message.pressSequentially('a `b` c')
+  await message.evaluate((el) => {
+    const code = el.querySelector('code').firstChild
+    getSelection().setBaseAndExtent(code, 0, code, 1)
+  })
+  await win.getByRole('button', { name: 'Dictate' }).click()
+  await until(async () => (await written(message)).includes('tomorrow'), 20_000)
+  await win.getByRole('button', { name: 'Finish dictation' }).click()
+  await win.locator('.listening').waitFor({ state: 'detached' })
+  assert.equal(await message.locator('code').innerText(), 'Could you check my calendar for tomorrow?')
+  assert.equal(await written(message), 'a Could you check my calendar for tomorrow? c')
+  // Spoken over the whole of it and the words after, the backticks go with it.
+  await message.fill('')
+  await message.pressSequentially('a `b` c')
+  await message.evaluate((el) => {
+    const texts = el.querySelector('p').childNodes
+    getSelection().setBaseAndExtent(el.querySelector('code').firstChild, 0, texts[texts.length - 1], 2)
+  })
+  await win.getByRole('button', { name: 'Dictate' }).click()
+  await until(async () => (await written(message)).includes('tomorrow'), 20_000)
+  await win.getByRole('button', { name: 'Finish dictation' }).click()
+  await win.locator('.listening').waitFor({ state: 'detached' })
+  assert.equal(await message.locator('code').count(), 0)
+  assert.equal(await written(message), 'a Could you check my calendar for tomorrow?')
+
+  // Spoken over the whole message, a block of code and all, it is the words alone, with no fence left.
+  await message.fill('')
+  await message.pressSequentially('```')
+  await message.press('Enter')
+  await message.pressSequentially('ls')
+  await message.press('Meta+a')
+  await win.getByRole('button', { name: 'Dictate' }).click()
+  await until(async () => (await written(message)).includes('tomorrow'), 20_000)
+  await win.getByRole('button', { name: 'Finish dictation' }).click()
+  await win.locator('.listening').waitFor({ state: 'detached' })
+  assert.equal(await message.locator('pre').count(), 0)
+  assert.equal(await written(message), 'Could you check my calendar for tomorrow?')
 
   // Sending while it listens puts the last words in first; the bot gets the text, as if it were typed.
   await message.fill('')
   await win.getByRole('button', { name: 'Dictate' }).click()
-  await until(async () => (await message.inputValue()).includes('calendar'), 20_000)
+  await until(async () => (await written(message)).includes('calendar'), 20_000)
   await message.press('Enter')
   await win.locator('.msg.assistant', { hasText: 'Echo: Could you check my calendar for tomorrow?' }).waitFor()
-  assert.equal(await message.inputValue(), '')
+  assert.equal(await written(message), '')
   const { threads } = await ask(LOCAL_PORT, 'local-home', 'GET', '/api/state')
   const { items } = await ask(LOCAL_PORT, 'local-home', 'GET', `/api/threads/${threads.find((th) => th.botId === bot.id).id}`)
   assert.deepEqual(items.filter((i) => i.data.role === 'user').map((i) => i.data), [{ type: 'message', role: 'user', source: 'user', text: 'Could you check my calendar for tomorrow?' }])
+
+  await ask(LOCAL_PORT, 'local-home', 'DELETE', `/api/bots/${bot.id}`)
+  await app.close()
+  await until(async () => !(await up(LOCAL_PORT)), 15_000)
+})
+
+test('code is written as code: ``` begins a block, Tab indents, ``` ends it, pasted code ends with its block, and what goes is the Markdown, drawn as such', async () => {
+  const win = await launch()
+  await showsBot(win, 'Kumi')
+  const bot = await ask(LOCAL_PORT, 'local-home', 'POST', '/api/bots', { name: 'Coder', provider: 'mock' })
+  await win.evaluate((id) => (location.hash = `/${id}`), bot.id)
+  const box = win.locator('.composer .composer-input')
+  await box.click()
+  await win.keyboard.type('Look:')
+  await win.keyboard.press('Shift+Enter')
+  await win.keyboard.type('```js')
+  await win.keyboard.press('Enter')
+  // In a block, Enter makes a new line (it does not send) and Tab indents.
+  await win.keyboard.type('if (a) {')
+  await win.keyboard.press('Enter')
+  await win.keyboard.press('Tab')
+  await win.keyboard.type('go()')
+  await win.keyboard.press('Enter')
+  await win.keyboard.type('}')
+  await win.keyboard.press('Enter')
+  await win.keyboard.type('```')
+  await win.keyboard.press('Enter')
+  await win.keyboard.type('and `npm test`')
+  assert.equal(await box.locator('pre[data-language="JavaScript"]').count(), 1)
+  assert.equal(await box.locator('p code').innerText(), 'npm test')
+  // Code pasted at the end ends with its block: what is typed next is a line after it, and Enter sends.
+  await box.evaluate((el) => {
+    const data = new DataTransfer()
+    data.setData('text/plain', 'and\n```sh\nmake\n```')
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+  })
+  await win.keyboard.type('done')
+  assert.equal(await box.locator('p').last().innerText(), 'done')
+  await win.keyboard.press('Enter')
+  const sent = 'Look:\n```js\nif (a) {\n  go()\n}\n```\nand `npm test`and\n```sh\nmake\n```\ndone'
+  await win.locator('.msg.assistant', { hasText: 'Echo: Look:' }).waitFor()
+  const { threads } = await ask(LOCAL_PORT, 'local-home', 'GET', '/api/state')
+  const { items } = await ask(LOCAL_PORT, 'local-home', 'GET', `/api/threads/${threads.find((th) => th.botId === bot.id).id}`)
+  assert.deepEqual(items.filter((i) => i.data.role === 'user').map((i) => i.data.text), [sent])
+  assert.equal(await written(box), '')
+  // The owner's own message is drawn as Markdown: its two blocks of code, and the code in its line.
+  const mine = win.locator('.msg.user').last()
+  assert.deepEqual(await mine.locator('.code-lang').allInnerTexts(), ['JavaScript', 'Shell'])
+  assert.equal(await mine.locator('p code').first().innerText(), 'npm test')
+  // Code pasted at the end of a line just above a block of code goes between the two, with a line after it to go on writing.
+  await box.click()
+  await win.keyboard.type('x')
+  await win.keyboard.press('Shift+Enter')
+  await win.keyboard.type('```')
+  await win.keyboard.press('Enter')
+  await win.keyboard.type('y')
+  await win.keyboard.press('ArrowUp')
+  await win.keyboard.press('End')
+  await box.evaluate((el) => {
+    const data = new DataTransfer()
+    data.setData('text/plain', '\n```sh\nz\n```')
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+  })
+  await win.keyboard.type('w')
+  assert.deepEqual(await box.evaluate((el) => [...el.children].map((child) => `${child.tagName} ${child.textContent}`)), ['P x', 'PRE z', 'P w', 'PRE y'])
+  await box.fill('')
 
   await ask(LOCAL_PORT, 'local-home', 'DELETE', `/api/bots/${bot.id}`)
   await app.close()
