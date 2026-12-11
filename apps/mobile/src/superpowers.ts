@@ -13,6 +13,7 @@ import { signInThread } from '@openkumi/client/browser'
 import { type Standing, shortStanding } from '@openkumi/client/superpowers'
 import { api, useStore } from '@openkumi/client/store'
 import { t } from '@openkumi/client/i18n'
+import { comingBack } from '../modules/sign-in'
 
 /** What is being done with one superpower for one bot, and what went wrong with the last try. */
 export interface Attempt {
@@ -110,6 +111,70 @@ export async function signIn(bot: Bot, power: Superpower, via: 'app' | 'bot', ro
     setAttempt(bot.id, power.id, {})
   } catch (e) {
     setAttempt(bot.id, power.id, { error: failed(t('Sign-in didn’t finish'), e) })
+  }
+}
+
+// ---- signing in again with an account at the service's maker (Google)
+
+/** Whether this build can sign a bot in with Google on the phone: one built before sends the owner to a computer. */
+export const signsInWithAccountHere = !!comingBack
+
+/** The value a sign-in is known by (its `state`), from the page it opens at. */
+const stateOf = (url: string) => {
+  const found = /[?&]state=([^&#]*)/.exec(url)?.[1]
+  return found ? decodeURIComponent(found.replace(/\+/g, ' ')) : ''
+}
+
+/** Text as it reads in a page. */
+const html = (text: string) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
+/** What the browser shows for the moment before the app closes it. */
+const backPage = () =>
+  `<!doctype html><meta charset="utf-8"><title>OpenKumi</title><meta name="viewport" content="width=device-width"><body style="font: 17px/1.5 -apple-system, system-ui, sans-serif; margin: 12vh auto; max-width: 26em; padding: 0 1.5em; color: #18181b"><h1 style="font-size: 22px">${html(t('Back to OpenKumi'))}</h1><p>${html(t('OpenKumi finishes signing in.'))}</p></body>`
+
+/** Whether a sign-in with Google is under way on this phone. */
+let signingInWithAccount = false
+
+/**
+ * Signs a bot in again with the owner's account at the service's maker (Google), on this phone.
+ * Google sends the browser back only to the device it is on, at a port the app picks: so the app
+ * waits there while Google's page is open over it (modules/sign-in), closes the page once it is
+ * back, and hands where it came back to to the computer, which finishes the sign-in. Closed by
+ * the owner before that, nothing changes: the bot keeps the sign-in it had.
+ */
+export async function signInWithAccount(bot: Bot, power: Superpower) {
+  // One at a time: the phone waits at one port, shows one sheet, and a sign-in given up is told to the
+  // computer before the next starts, so that telling it does not give up the next one too.
+  if (signingInWithAccount) return
+  signingInWithAccount = true
+  const path = `/api/bots/${bot.id}/superpowers/${power.id}/login`
+  const catcher = comingBack!
+  setAttempt(bot.id, power.id, { busy: 'signing-in' })
+  try {
+    const redirect = await catcher.listen()
+    const { url } = await api<{ url: string }>('POST', path, { via: 'app', redirect })
+    let back = ''
+    const caught = catcher.wait(stateOf(url), backPage()).then((address) => {
+      if (!address) return
+      back = address
+      WebBrowser.dismissAuthSession()
+    })
+    await WebBrowser.openAuthSessionAsync(url, 'openkumi://sign-in/callback')
+    // Closed by the app once the browser came back, or by the owner: one that came back just as they closed it still counts.
+    await Promise.race([caught, new Promise((done) => setTimeout(done, 400))])
+    catcher.stop()
+    if (!back) {
+      setAttempt(bot.id, power.id, {})
+      await api('DELETE', path).catch(() => {})
+      return
+    }
+    await api('POST', '/api/superpowers/return', { url: back })
+    setAttempt(bot.id, power.id, {})
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+  } catch (e) {
+    catcher.stop()
+    setAttempt(bot.id, power.id, { error: failed(t('Sign-in didn’t finish'), e) })
+  } finally {
+    signingInWithAccount = false
   }
 }
 
