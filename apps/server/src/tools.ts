@@ -1404,7 +1404,8 @@ const saveSecretTool: Tool = {
  * on the strength of a few spoken words alone: to another bot, to a subagent of its own, which
  * works in the background with all its tools, or to a later time, as an automation. It reads no
  * file, opens no page and uses none of its apps there. Waiting for a subagent is left out too:
- * its result comes back by itself, and is said on the call then.
+ * its result comes back by itself, and is said on the call then. What it writes there is not said
+ * (its voice has said it is on it); what the user must hear now, it says with say_on_call.
  */
 const ON_A_CALL = new Set([
   'list_bots', 'message_bot', 'create_bot', 'update_bot',
@@ -1412,21 +1413,78 @@ const ON_A_CALL = new Set([
   'list_automations', 'create_automation', 'update_automation', 'delete_automation',
 ])
 
-/**
- * What bots passed on from turns that answered a call, and when: a subagent or an automation by
- * its id, a message to another bot as "message:<its key>". A call says only what comes back from
- * these (calls.ts), so that nothing else that reaches a conversation meanwhile is said, or sent
- * to the speech model.
- */
-const passedOn = new Map<string, number>()
-/** When it was passed on, or 0 if it was not. */
-export const passedOnAt = (what: string) => passedOn.get(what) ?? 0
+/** What the user on a call wants of work passed on from it: to hear what comes of it, or only that it was done. */
+export type Wants = 'answer' | 'done'
 
-function note(what: string) {
+/** Something a bot passed on from a turn that answered a call: when, from which conversation, as what, and what the user wants of it. */
+export interface PassedOn {
+  at: number
+  thread: string
+  /**
+   * Work in the background (a subagent; another bot, asked for a reply), or what was done there and
+   * then: an automation made or changed, another bot told something with no reply wanted.
+   */
+  kind: 'subagent' | 'message' | 'automation' | 'told'
+  wants: Wants
+}
+
+/**
+ * What bots passed on from turns that answered a call: a subagent or an automation by its id, a
+ * message to another bot as "message:<its key>". A call says only what comes back from these
+ * (calls.ts), so that nothing else that reaches a conversation meanwhile is said, or sent to the
+ * speech model.
+ */
+const passedOn = new Map<string, PassedOn>()
+/** When it was passed on, or 0 if it was not. */
+export const passedOnAt = (what: string) => passedOn.get(what)?.at ?? 0
+/** How it was passed on, if it was. */
+export const passedOnAs = (what: string): PassedOn | undefined => passedOn.get(what)
+/** What turns of this conversation passed on between these two times, by key. */
+export const passedOnIn = (thread: string, from: number, to: number): [string, PassedOn][] =>
+  [...passedOn].filter(([, it]) => it.thread === thread && it.at >= from && it.at <= to)
+
+/** What turns that answered a call had said to the user there and then (say_on_call), by the conversation they were in. */
+const toSay: { thread: string; at: number; text: string }[] = []
+/** What turns of this conversation that answered a call had said to the user, between two times. */
+export const toSayIn = (thread: string, from: number, to: number) => toSay.filter((it) => it.thread === thread && it.at >= from && it.at <= to).map((it) => it.text)
+
+/** On a call, what the bot's voice is to put to the user: what the bot writes there is not said. */
+const sayOnCallTool: Tool = {
+  name: 'say_on_call',
+  description:
+    'Has your voice on the call put something to the user at the next pause: a question you need them to answer before the work can go on, or that something did not work. ' +
+    'Not for saying that something is under way: your voice has said so, and what you write is not said on the call.',
+  parameters: params({ text: str('What to put to the user, in a sentence or two, as it is to be said') }, ['text']),
+  run: (a, ctx) => {
+    // No call lasts a day.
+    while (toSay.length && Date.now() - toSay[0].at > 24 * 3600_000) toSay.shift()
+    toSay.push({ thread: ctx.thread.id, at: Date.now(), text: String(a.text ?? '').trim().slice(0, 1000) })
+    return 'It will be said on the call, at the next pause.'
+  },
+}
+
+function note(what: string, it: Omit<PassedOn, 'at'>) {
   const now = Date.now()
   // No call lasts a day.
-  for (const [key, at] of passedOn) if (now - at > 24 * 3600_000) passedOn.delete(key)
-  passedOn.set(what, now)
+  for (const [key, { at }] of passedOn) if (now - at > 24 * 3600_000) passedOn.delete(key)
+  passedOn.set(what, { at: now, ...it })
+}
+
+/** The tools that pass work on to be done in the background, which on a call are also told what the user wants of it. */
+const TELLS = new Set(['spawn_subagent', 'message_subagent', 'message_bot'])
+
+/** What such a tool is given on a call besides its own fields. */
+const ON_CALL = {
+  type: 'string',
+  enum: ['answer', 'done'],
+  description:
+    'What the user on the call wants of this: "answer" when they asked a question, or want to hear what comes of it; ' +
+    '"done" when they only asked for something to be done (a to-do, something to remember, a message to send), so that a short mention that it is done is all they need. "answer" if left out.',
+}
+
+/** A tool's fields, with `on_call` among them. */
+function withOnCall(parameters: Record<string, any>): Record<string, unknown> {
+  return { ...parameters, properties: { ...parameters.properties, on_call: ON_CALL } }
 }
 
 /**
@@ -1439,9 +1497,14 @@ function note(what: string) {
 export function onACall(tools: Tool[]): Tool[] {
   return tools
     .filter((tool) => ON_A_CALL.has(tool.name))
-    .map((tool) => ({
+    .map((tool): Tool => ({
       ...tool,
-      run: async (a, ctx) => {
+      ...(TELLS.has(tool.name) ? { parameters: withOnCall(tool.parameters) } : {}),
+      run: async (args, ctx) => {
+        // What the user wants of it is the call's to know: the tool itself is given the rest.
+        const { on_call, ...a } = args
+        const wants: Wants = on_call === 'done' ? 'done' : 'answer'
+        const thread = ctx.thread.id
         const automation = tool.name === 'create_automation' || tool.name === 'update_automation'
         if (automation) {
           const existing = tool.name === 'update_automation' ? db.getAutomation(String(a.id)) : undefined
@@ -1456,17 +1519,19 @@ export function onACall(tools: Tool[]): Tool[] {
         // is this one's, whatever else is called in the same moment. The reply will name its key.
         const sent = tool.name === 'message_bot' ? db.pageOf(ctx.thread.id).items.findLast(({ data }) => data.type === 'sent')?.data : undefined
         const output = await running
-        if (tool.name === 'spawn_subagent') note(String(JSON.parse(output).id))
+        if (tool.name === 'spawn_subagent') note(String(JSON.parse(output).id), { thread, kind: 'subagent', wants })
         // One that had finished starts again, and reports again.
-        else if (tool.name === 'message_subagent') note(String(a.id))
-        else if (sent?.type === 'sent') note(`message:${sent.key}`)
+        else if (tool.name === 'message_subagent') note(String(a.id), { thread, kind: 'subagent', wants })
+        else if (sent?.type === 'sent') note(`message:${sent.key}`, { thread, kind: sent.replyWanted ? 'message' : 'told', wants })
         else if (automation) {
           const id = tool.name === 'update_automation' ? String(a.id) : /"id":\s*"([^"]+)"/.exec(output)?.[1]
-          if (id) note(id)
+          // What comes of a run of it is said as an answer: it is the user's own reminder, or the like.
+          if (id) note(id, { thread, kind: 'automation', wants: 'answer' })
         }
         return output
       },
     }))
+    .concat(sayOnCallTool)
 }
 
 /** Everything a thread's bot can call right now, and why any of its superpowers' services cannot be used. */

@@ -272,6 +272,15 @@ function letIn(waiting: Queued, thread: Thread): Item {
     db.updateThread(thread.id, { title: db.titleFrom(message.text) || db.titleFrom((message.attachments ?? []).map((a) => a.name).join(', ')) || db.UNTITLED })
   }
   const item = db.addItem(thread.id, message)
+  if (message.source === 'subagent') {
+    // As describeSubagent writes it.
+    const id = /\(id: ([^\s)]+)\) — /.exec(message.text)?.[1] ?? ''
+    const made = reports.get(id)?.shift()
+    if (made) reportItems.set(item.id, made)
+    if (!reports.get(id)?.length) reports.delete(id)
+    // Only a call asks, and no call lasts a day.
+    for (const [at, time] of reportItems) if (Date.now() - time > 24 * 3600_000) reportItems.delete(at)
+  }
   db.removeQueued(waiting.id)
   emptied(thread.id)
   // The owner has written since the bot raised something for them: it is not put on the conversation after all.
@@ -805,6 +814,15 @@ async function turn(threadId: string, state: Run) {
   }
 }
 
+/**
+ * When each subagent's reports were made, oldest first, until they are let into its conversation (in the order they were
+ * made); then by the item each became. A report is of what was asked of the subagent before it was made (calls.ts).
+ */
+const reports = new Map<string, number[]>()
+const reportItems = new Map<number, number>()
+/** When the report that became this item was made, if it is a subagent's report from since the server started. */
+export const reportMadeAt = (item: number) => reportItems.get(item)
+
 function finished(thread: Thread) {
   // A subagent's or an automation's run's browser window is closed a little after its work is done.
   if (thread.kind !== 'chat') retireWindow(thread.botId, thread.id)
@@ -822,6 +840,7 @@ function finished(thread: Thread) {
   db.updateThread(thread.id, { reported: true })
   // Nobody is listening in a conversation that was set aside.
   if (parent.archivedAt) return
+  reports.set(thread.id, [...(reports.get(thread.id) ?? []), Date.now()])
   postMessage(thread.parentId, { source: 'subagent', text: `<subagent_notification>\n${describeSubagent(thread)}\n</subagent_notification>` })
 }
 

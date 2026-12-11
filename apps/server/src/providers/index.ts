@@ -17,7 +17,7 @@ import type { ModelEvent, ModelRequest, Provider } from './types.ts'
 
 /**
  * Scripted offline provider for tests and UI development (enabled with OPENKUMI_MOCK=1).
- * "!tool <name> <json>" calls a tool, "!steps <n>" calls one n times in a row, "!slow" takes a few
+ * "!tool <name> <json>" calls a tool, "!calls [[<name>, <args>], …]" calls several at once, "!steps <n>" calls one n times in a row, "!slow" takes a few
  * seconds, "!say <text>" replies with exactly that text, "!fail <text>" fails with that error, "!system", "!tools" and "!sent" report what
  * the model was sent, "!seen" how many pictures of the conversation it was shown, "!bounce a b" starts
  * two bots writing back and forth, anything else is
@@ -82,6 +82,11 @@ const mock: Provider = {
       const text = inner?.startsWith('!') ? inner.replace(/(?:\n<user_wrote at="[^"\n]*">\n[\s\S]*?\n<\/user_wrote>)+$/, '') : raw
       const files = ask?.type === 'message' && ask.role === 'user' ? (ask.attachments ?? []) : []
       const attached = files.length ? ` [${files.map((a) => a.path).join(', ')}; ${req.show?.(files).length ?? 0} shown]` : ''
+      const several = /^!calls (\[[\s\S]*\])$/.exec(text)
+      if (several) {
+        for (const [name, args] of JSON.parse(several[1])) yield { type: 'item', item: { type: 'function_call', name, arguments: JSON.stringify(args), call_id: `call_${Date.now()}_${Math.random().toString(36).slice(2, 8)}` } }
+        return
+      }
       const call = text.match(/^!tool ([\w-]+)\s*([\s\S]*)$/)
       if (call) {
         yield { type: 'item', item: { type: 'function_call', name: call[1], arguments: call[2] || '{}', call_id: `call_${Date.now()}_${Math.random().toString(36).slice(2, 8)}` } }

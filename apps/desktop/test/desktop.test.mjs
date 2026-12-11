@@ -4559,7 +4559,7 @@ test('calls: a bot is called from its conversation, what is said shows as it is 
   // What the voice handed over is in the conversation, as said on a call, and the bot answered it there; the voice said the answer.
   await win.locator('.said', { hasText: 'On a call' }).locator('.msg.user', { hasText: '!say Tomorrow is free.' }).waitFor()
   await win.locator('.msg.assistant', { hasText: 'Tomorrow is free.' }).waitFor()
-  await panel.locator('.call-words p', { hasText: 'Spoken: What came back for “!say Tomorrow is free.”' }).waitFor()
+  await panel.locator('.call-words p', { hasText: 'Spoken: Tell the user this now: What came back for “!say Tomorrow is free.”' }).waitFor()
 
   // Muted, the bot does not hear; the call goes on, and stays in view whatever the window shows.
   await panel.getByRole('button', { name: 'Mute', exact: true }).click()

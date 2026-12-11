@@ -3754,7 +3754,7 @@ test('calls: a bot is called through Codex; the voice hands what is asked to the
       'assistant: You said: Hello there',
       'user: !say Tomorrow is free.',
       'assistant: On it.',
-      'assistant: Spoken: What came back for “!say Tomorrow is free.”:\n\nTomorrow is free.',
+      'assistant: Spoken: Tell the user this now:\n\nWhat came back for “!say Tomorrow is free.”:\n\nTomorrow is free.',
     ])
     assert.ok(events.some((e) => e.type === 'call' && e.call?.working === 1), 'while the bot works on it, the call says so')
     assert.equal((await api('GET', '/api/state')).call.working, 0)
@@ -3780,7 +3780,16 @@ test('calls: a bot is called through Codex; the voice hands what is asked to the
 
     // On a call a bot does not do the work itself: in a turn that answers a call it has only the tools to pass work on
     // (to another bot, to a subagent of its own, to an automation), and is told so.
-    const spokenFor = (request) => words().find((line) => line.startsWith(`assistant: Spoken: What came back for “${request}`))?.split(':\n\n').slice(1).join(':\n\n')
+    // What the voice was told of something handed over (on its own, or with others that came in together): what came of it.
+    const spokenFor = (request) => {
+      for (const line of words()) {
+        const at = line.indexOf(`What came back for “${request}`)
+        if (at < 0 || !/^assistant: (Spoken|Added \(developer\)):/.test(line)) continue
+        const body = line.slice(line.indexOf(':\n\n', at) + 3)
+        const next = body.search(/\n\n(What came back for “|About “|Still under way)/)
+        return next < 0 ? body : body.slice(0, next)
+      }
+    }
     // (A subagent the bot was asked for in writing, before the call, is still at work when the call is made.)
     const written = (await conversationOf(caller.id)).id
     await say(written, '!tool spawn_subagent {"name":"Earlier","task":"!slow"}')
@@ -3797,8 +3806,8 @@ test('calls: a bot is called through Codex; the voice hands what is asked to the
     })
     // (And the owner writes to the bot while the call is on, which has it start one more.)
     await api('POST', `/api/threads/${written}/messages`, { text: '!tool spawn_subagent {"name":"Typed","task":"!say Typed result."}' })
-    await until(() => words().some((line) => line.startsWith('assistant: Spoken: A result has come in')))
-    assert.equal(spokenFor('!tools'), 'list_bots message_bot spawn_subagent list_subagents read_subagent message_subagent cancel_subagent list_automations create_automation update_automation delete_automation')
+    await until(() => words().some((line) => line.includes('Subagent "Weather"')))
+    assert.equal(spokenFor('!tools'), 'list_bots message_bot spawn_subagent list_subagents read_subagent message_subagent cancel_subagent list_automations create_automation update_automation delete_automation say_on_call')
     // (All of what it is told is too long to be said: it is read where the bot wrote it.)
     const answers = await settle((await conversationOf(caller.id)).id)
     const system = answers[answers.findIndex((d) => d.via === 'call' && d.text === '!system') + 1].text
@@ -3814,8 +3823,9 @@ test('calls: a bot is called through Codex; the voice hands what is asked to the
     assert.deepEqual(made.map((a) => a.title), ['Later'])
     await api('DELETE', `/api/automations/${made[0].id}`)
     // Work it started in the background comes back to its conversation, where it has all its tools again; what it says of it there, the voice says too.
-    assert.match(spokenFor('!tool spawn_subagent'), /^Tool result: \{"id":"[^"]+","name":"Weather","status":"running"\}$/)
-    assert.match(words().find((line) => line.startsWith('assistant: Spoken: A result has come in')), /^assistant: Spoken: A result has come in for something that was under way\. Tell the user what it says:\n\nEcho: <subagent_notification>\nSubagent "Weather" \(id: [^)]+\) — completed\nSunny all day\.\n<\/subagent_notification>$/)
+    // That it started it is not said: the voice has said it is on it.
+    assert.ok(!words().some((line) => line.includes('"status":"running"')), 'the bot passing it on is not said')
+    assert.match(spokenFor('!tool spawn_subagent'), /^Echo: <subagent_notification>\nSubagent "Weather" \(id: [^)]+\) — completed\nSunny all day\.\n<\/subagent_notification>$/)
     assert.ok(events.some((e) => e.type === 'call' && e.call?.id === passing.call.id && e.call.working > 0))
     await until(async () => (await api('GET', '/api/state')).call?.working === 0)
     // What comes back from work that was not passed on from the call (the subagent from before it, and the one the owner
@@ -3824,7 +3834,7 @@ test('calls: a bot is called through Codex; the voice hands what is asked to the
       const answered = (await settle(written)).filter((d) => d.role === 'assistant').map((d) => d.text)
       return answered.some((text) => text.includes('Subagent "Earlier"')) && answered.some((text) => text.includes('Subagent "Typed"'))
     })
-    assert.deepEqual(words().filter((line) => line.startsWith('assistant: Spoken: A result has come in')).map((line) => /Subagent "(\w+)"/.exec(line)[1]), ['Weather'])
+    assert.deepEqual(words().filter((line) => line.startsWith('assistant: ')).flatMap((line) => [...line.matchAll(/Subagent "(\w+)"/g)].map((m) => m[1])), ['Weather'])
     await api('DELETE', `/api/calls/${passing.call.id}`)
     // Written to, not called, the bot has everything it has.
     assert.match(await told('!tools', caller.id), /\bwrite_file\b[\s\S]*\bwait_subagents\b[\s\S]*\bbrowser_navigate\b/)
@@ -3869,7 +3879,7 @@ test('calls: a bot is called through Codex; the voice hands what is asked to the
     await api('DELETE', `/api/calls/${marks.call.id}`)
     await until(async () => (await beneath()).length === 4)
     const none = await api('POST', `/api/bots/${caller.id}/call`, { sdp: offer('a=chat:Hello', 'a=says:!say Done.') })
-    await until(() => words().some((line) => line.startsWith('assistant: Spoken: What came back for “!say Done.”')))
+    await until(() => words().some((line) => line.includes('What came back for “!say Done.”')))
     await api('DELETE', `/api/calls/${none.call.id}`)
     await until(async () => (await api('GET', '/api/state')).call === null)
     assert.equal((await beneath()).length, 4)
@@ -3916,16 +3926,18 @@ test('calls: a bot is called through Codex; the voice hands what is asked to the
     events.length = 0
     const peer = await fresh(bot.id)
     const reply = `!tool message_bot ${JSON.stringify({ bot_id: caller.id, message: 'The peer answers.' })}`
-    const asking = await api('POST', `/api/bots/${caller.id}/call`, { sdp: offer(`a=says:!tool message_bot ${JSON.stringify({ bot_id: bot.id, message: reply, reply_wanted: true })}`) })
-    await until(() => words().some((line) => line.startsWith('assistant: Spoken: A result has come in')))
+    const asking = await api('POST', `/api/bots/${caller.id}/call`, { sdp: offer('a=says:!say Hello first.', `a=says:!tool message_bot ${JSON.stringify({ bot_id: bot.id, message: reply, reply_wanted: true })}`) })
+    await until(() => words().some((line) => line.includes('<bot_message')))
     await say(peer, `!tool message_bot ${JSON.stringify({ bot_id: caller.id, message: 'Unasked.' })}`)
     const talk = (await conversationOf(caller.id)).id
     await until(async () => (await settle(talk)).some((d) => d.role === 'assistant' && d.text.includes('Unasked.')))
     const came = (await settle(talk)).filter((d) => d.source === 'bot')
     assert.deepEqual(came.map((d) => [d.text, typeof d.answers]), [['The peer answers.', 'string'], ['Unasked.', 'undefined']], 'a reply names the message it answers')
-    const results = words().filter((line) => line.startsWith('assistant: Spoken: A result has come in'))
+    const results = words().filter((line) => line.includes('<bot_message'))
     assert.equal(results.length, 1)
     assert.match(results[0], /Echo: <bot_message from="Tester"[^>]*>\nThe peer answers\.\n<\/bot_message>$/)
+    // Said as what the message to that bot was for, and nothing else asked on the call.
+    assert.match(results[0], /What came back for “!tool message_bot [^\n]*”(, which[^\n]*)?:\n\nEcho: <bot_message/)
     await api('DELETE', `/api/calls/${asking.call.id}`)
 
     // An answer that is also to something the owner wrote meanwhile, and had the bot read at once as it worked, is theirs
@@ -3939,9 +3951,9 @@ test('calls: a bot is called through Codex; the voice hands what is asked to the
     // The engine's program has to be up and at work on the turn.
     await new Promise((r) => setTimeout(r, 700))
     await api('POST', `/api/queue/${(await waitingIn(mixed))[0].id}/now`)
-    await until(() => words().some((line) => line.startsWith('assistant: Spoken: What came back for “!slow”:')))
+    await until(() => words().some((line) => line.includes('What came back for “!slow”:')))
     assert.match(lastText(await settle(mixed)), /^Echo \(turn 1\): !slow \[told as it worked: Written meanwhile\]$/)
-    assert.match(words().find((line) => line.startsWith('assistant: Spoken: What came back for “!slow”:')), /:\n\nThe answer is in the conversation, where it also answers something that was written there meanwhile\.$/)
+    assert.match(words().find((line) => line.includes('What came back for “!slow”:')), /:\n\nThe answer is in the conversation, where it also answers something that was written there meanwhile\.$/)
     await api('DELETE', `/api/calls/${both.call.id}`)
     await api('DELETE', `/api/bots/${steered.id}`)
 
@@ -3953,7 +3965,7 @@ test('calls: a bot is called through Codex; the voice hands what is asked to the
       await api('PATCH', '/api/settings', { disabledProviders: [...usual.disabledProviders, 'claude-code'] })
       events.length = 0
       const unheard = await api('POST', `/api/bots/${engine.id}/call`, { sdp: offer('a=says:Said on the call') })
-      await until(() => words().some((line) => line.startsWith('assistant: Spoken: What came back for “Said on the call”:\n\nThat did not work. Claude Code is switched off')))
+      await until(() => words().some((line) => line.includes('What came back for “Said on the call”:\n\nThat did not work. Claude Code is switched off')))
       await api('DELETE', `/api/calls/${unheard.call.id}`)
       await api('PATCH', '/api/settings', { disabledProviders: usual.disabledProviders })
       const later = await say((await conversationOf(engine.id)).id, '!system')
@@ -3971,10 +3983,10 @@ test('calls: a bot is called through Codex; the voice hands what is asked to the
     const busy = (await conversationOf(caller.id)).id
     await api('POST', `/api/threads/${busy}/messages`, { text: '!slow' })
     const waited = await api('POST', `/api/bots/${caller.id}/call`, { sdp: offer('a=says:!say Hello again.') })
-    await until(() => words().some((line) => line.startsWith('assistant: Spoken: About “!say Hello again.”: you are still in the middle of something else')))
+    await until(() => words().some((line) => line.includes('About “!say Hello again.”: you are still in the middle of something else')))
     assert.equal((await api('GET', '/api/state')).call.working, 1)
     await api('DELETE', `/api/threads/${busy}`)
-    await until(() => words().some((line) => line.startsWith('assistant: Spoken: What came back for “!say Hello again.”:\n\nThat did not work. ')))
+    await until(() => words().some((line) => line.includes('What came back for “!say Hello again.”:\n\nThat did not work. ')))
     assert.equal((await api('GET', '/api/state')).call.working, 0)
     await api('DELETE', `/api/calls/${waited.call.id}`)
 
@@ -4066,10 +4078,188 @@ test('calls: the voice speaks first once the call has got through, and hangs up 
     const after = await settle(thread)
     assert.deepEqual(after.filter((d) => d.via === 'call').map((d) => d.text), ['!say Noted for five. Thanks, bye!'])
     assert.ok(after.some((d) => d.role === 'assistant' && d.text === 'Noted for five. Thanks, bye!'))
-    assert.ok(!words(asked.call.id).some((line) => line.startsWith('assistant: Spoken: What came back')))
+    assert.ok(!words(asked.call.id).some((line) => line.includes('What came back')))
   } finally {
     watcher.close()
     await api('DELETE', `/api/bots/${greeter.id}`).catch(() => {})
+  }
+})
+
+test('calls: what the bot has to say waits for the line: never said over the caller, added to what the voice is saying, said in passing once the talk has moved on, and told with the goodbye while still under way', async () => {
+  await api('POST', '/api/providers/check')
+  const pacer = await api('POST', '/api/bots', { name: 'Pacer', provider: 'mock' })
+  const thread = await fresh(pacer.id)
+  const watcher = await openSocket()
+  const events = []
+  watcher.addEventListener('message', (e) => {
+    const event = typeof e.data === 'string' ? JSON.parse(e.data) : null
+    if (event?.type === 'call.words') events.push({ ...event, at: Date.now() })
+  })
+  const offer = (...lines) => ['v=0', ...lines, ''].join('\r\n')
+  /** The caller asks for something that the bot passes on to a subagent, saying what they want of it. */
+  const passOn = (name, task, on_call) => `a=says:!tool spawn_subagent ${JSON.stringify({ name, task, ...(on_call ? { on_call } : {}) })}`
+  /** What the voice was given to say (spoken) or to add to what it was saying (added). */
+  const told = () => events.filter((e) => e.done && e.role === 'assistant' && /^(Spoken|Added \(developer\)): /.test(e.text))
+  const toldOf = (name) => told().find((e) => e.text.includes(`"name":"${name}"`))
+
+  try {
+    await api('POST', `/api/bots/${pacer.id}/call`, {
+      sdp: offer(
+        // Something only to be done, and then the caller talks about something else for a while.
+        passOn('Milk', '!say Oat milk is on the list.', 'done'),
+        'a=caller:3000:So about the weekend, we could drive out to the coast and stop at the bakery',
+        'a=wait:7500',
+        // A question, whose answer comes back while nothing else is said.
+        passOn('Weather', '!say Sunny all day.'),
+        'a=wait:5000',
+        // Passed on, with a question the bot has its voice put to the caller; and passed on, with something else that did not work.
+        `a=says:!calls ${JSON.stringify([['spawn_subagent', { name: 'Bread', task: '!say Added bread.', on_call: 'done' }], ['say_on_call', { text: 'Which list should the bread go on?' }]])}`,
+        'a=wait:5000',
+        // (What the bot writes after it, as the mock writes it, is about the last tool only, which worked.)
+        `a=says:!calls ${JSON.stringify([['create_automation', { title: 'W', prompt: 'p', watch: { url: 'https://example.com/' } }], ['spawn_subagent', { name: 'Eggs', task: '!say Added eggs.', on_call: 'done' }]])}`,
+        'a=wait:5000',
+        // Something to be done that takes a while, which comes back while the voice is in the middle of saying something.
+        passOn('Note', '!slow', 'done'),
+        'a=talks:8000:Harbours are natural shelters, which is why towns grew up around them',
+        'a=wait:2000',
+        // Something still being worked on when the caller says goodbye, and something asked with the goodbye.
+        passOn('Long', '!slow'),
+        'a=wait:500',
+        'a=says:!say Noted for five. Thanks, bye!',
+      ),
+    })
+    await until(async () => (await api('GET', '/api/state')).call === null, 60_000)
+
+    // Nothing was given to the voice while the caller was speaking.
+    let speaking = false
+    for (const e of events) {
+      if (e.role === 'user') speaking = !e.done
+      else if (e.done && /^(Spoken|Added)/.test(e.text)) assert.ok(!speaking, `given to the voice while the caller spoke: ${e.text.slice(0, 80)}`)
+    }
+    // That the bot passed something on is never said: the voice said it was on it.
+    assert.ok(!told().some((e) => /Tool result: \{"id":"[^"]+","name":"(Milk|Weather|Bread|Note|Long)"/.test(e.text)))
+    // What the bot has its voice put to the caller is said, and nothing else it wrote; nor is what it wrote when something
+    // it tried did not work, but that it did not.
+    assert.ok(told().some((e) => /About “!calls [^\n]*"Bread"[^\n]*”: put this to the user, in your own words:\n\nWhich list should the bread go on\?/.test(e.text)))
+    assert.ok(told().some((e) => /About “!calls [^\n]*"Eggs"[^\n]*”, which is under way: you have said so, and do not say it again\. Tell the user only what did not work:\n\nError: On a call an automation can only be made or changed when it starts at a time\.[^\n]*\n\nWhat you wrote then: Tool result: \{"id":"[^"]+","name":"Eggs"/.test(e.text)))
+
+    // Done after the caller moved on: said in passing, with what it was about, once the line had been quiet for a while.
+    const milk = toldOf('Milk')
+    const talked = events.find((e) => e.role === 'user' && e.done && e.text.includes('So about the weekend'))
+    assert.ok(milk && events.indexOf(milk) > events.indexOf(talked))
+    assert.ok(milk.at - talked.at >= 4500, `said ${milk.at - talked.at} ms after the caller stopped`)
+    assert.match(milk.text, /^Spoken: Tell the user this now:\n\nWhat came back for “!tool spawn_subagent \{"name":"Milk"[^\n]*”, which the user asked a while ago only to have done \(mention it in passing, in one short sentence that starts with "Oh, and" and says what it was about; if it did not get done, say that plainly instead\):\n\nEcho: <subagent_notification>\nSubagent "Milk" \(id: [^)]+\) — completed\nOat milk is on the list\.\n<\/subagent_notification>$/)
+
+    // Asked and answered with nothing said in between: said at the first pause.
+    assert.match(toldOf('Weather').text, /^Spoken: Tell the user this now:\n\nWhat came back for “!tool spawn_subagent \{"name":"Weather"[^\n]*”:\n\nEcho: <subagent_notification>\nSubagent "Weather" \(id: [^)]+\) — completed\nSunny all day\.\n<\/subagent_notification>$/)
+
+    // Back while the voice was speaking: given to it to add once it has finished.
+    const note = toldOf('Note')
+    const harbours = events.filter((e) => e.role === 'assistant' && e.text.includes('Harbours'))
+    assert.ok(note.at > harbours[0].at && note.at < harbours.at(-1).at, 'while the voice was speaking')
+    assert.match(note.text, /^Added \(developer\): When you have finished what you are saying, go on with this:\n\nWhat came back for “!tool spawn_subagent \{"name":"Note"[^\n]*”:\n\nEcho: <subagent_notification>\nSubagent "Note" \(id: [^)]+\) — completed\nEcho: !slow\n<\/subagent_notification>$/)
+
+    // Still being worked on at goodbye, with what was asked with it: the voice says so with its goodbye, and the call ends once it has.
+    assert.match(toldOf('Long').text, /^Added \(developer\): The user is hanging up, and the call ends once you have spoken\. With your goodbye \(say a short one if you have not yet\), tell them this, in a sentence or two:\n\nStill under way, and to be found in your written conversation with the user once it is done: “!tool spawn_subagent \{"name":"Long"[^\n]*”, “!say Noted for five\. Thanks, bye!”\.$/)
+    // Nothing else was said once the goodbye was given.
+    assert.equal(told().at(-1), toldOf('Long'))
+    // And when it comes back, it is in the conversation.
+    await until(async () => (await settle(thread)).some((d) => d.role === 'assistant' && d.text.includes('Subagent "Long"')), 15_000)
+  } finally {
+    watcher.close()
+    await api('DELETE', `/api/bots/${pacer.id}`).catch(() => {})
+  }
+})
+
+test('calls: a subagent written to again from a call reports once for what was asked of it while it was at work, and again for what was asked after', async () => {
+  await api('POST', '/api/providers/check')
+  const follower = await api('POST', '/api/bots', { name: 'Follower', provider: 'mock' })
+  const conversation = await fresh(follower.id)
+  const watcher = await openSocket()
+  const events = []
+  watcher.addEventListener('message', (e) => {
+    const event = typeof e.data === 'string' ? JSON.parse(e.data) : null
+    if (event?.type === 'call.words' && event.done) events.push(event)
+  })
+  const offer = (...lines) => ['v=0', ...lines, ''].join('\r\n')
+  const told = () => events.filter((e) => e.role === 'assistant' && /^(Spoken|Added \(developer\)): /.test(e.text)).map((e) => e.text)
+  try {
+    // A subagent the bot started in writing, before the call, which has reported.
+    await say(conversation, '!tool spawn_subagent {"name":"Helper","task":"!say Ready."}')
+    const helper = (await api('GET', '/api/state')).threads.find((t) => t.parentId === conversation && t.title === 'Helper')
+    await until(async () => (await settle(conversation)).some((d) => d.role === 'assistant' && d.text.includes('Ready.')), 15_000)
+    // And one started in writing just before the call, which reports while the call is on, before the call writes to it.
+    await say(conversation, '!tool spawn_subagent {"name":"Writer","task":"!slow"}')
+    const writer = (await api('GET', '/api/state')).threads.find((t) => t.parentId === conversation && t.title === 'Writer')
+    const writeTo = (message, on_call, id = helper.id) => `a=says:!tool message_subagent ${JSON.stringify({ id, message, on_call })}`
+    await api('POST', `/api/bots/${follower.id}/call`, {
+      sdp: offer(
+        'a=wait:6000',
+        writeTo('!say Writer again.', 'answer', writer.id),
+        'a=wait:5000',
+        // Written to from the call, it starts again; written to again while at work, it reads that once it is done.
+        writeTo('!slow', 'answer'),
+        'a=wait:500',
+        writeTo('!say Also done.', 'done'),
+        'a=wait:9000',
+        // Written to after it reported, it starts again: still at work when the caller says goodbye.
+        writeTo('!slow Once more.', 'done'),
+        'a=wait:500',
+        'a=says:Okay, thanks, bye',
+      ),
+    })
+    await until(async () => (await api('GET', '/api/state')).call === null, 50_000)
+    // What the one started in writing reported before the call wrote to it is not the call's; what it reported after is, as that.
+    const writes = told().filter((text) => text.includes('Subagent "Writer"'))
+    assert.equal(writes.length, 1)
+    assert.match(writes[0], /What came back for “!tool message_subagent [^”]*"message":"!say Writer again\.","on_call":"answer"\}”:\n\nEcho: <subagent_notification>\nSubagent "Writer" \(id: [^)]+\) — completed\nWriter again\.\n/)
+    // One report, for both things asked of it while it was at work, said as an answer (one of them wanted one).
+    const results = told().filter((text) => text.includes('Subagent "Helper"'))
+    assert.equal(results.length, 1)
+    assert.match(results[0], /What came back for “!tool message_subagent [^”]*"message":"!slow","on_call":"answer"\}” and “!tool message_subagent [^”]*"message":"!say Also done\.","on_call":"done"\}”, which the user asked a while ago \(the talk has moved on since/)
+    assert.match(results[0], /— completed\nAlso done\.\n/)
+    // What was asked after it reported is what is still under way at goodbye, and nothing before it.
+    const parting = told().at(-1)
+    assert.match(parting, /Still under way, and to be found in your written conversation with the user once it is done: “!tool message_subagent [^”]*"message":"!slow Once more\.","on_call":"done"\}”\.$/)
+    assert.doesNotMatch(parting, /Also done|"!slow","on_call":"answer"|Writer again/)
+  } finally {
+    watcher.close()
+    await api('DELETE', `/api/bots/${follower.id}`).catch(() => {})
+  }
+})
+
+test('calls: a report a subagent made before the call wrote to it is not the call’s, even when it is read after the call wrote to it', async () => {
+  await api('POST', '/api/providers/check')
+  const late = await api('POST', '/api/bots', { name: 'Late', provider: 'mock' })
+  const conversation = await fresh(late.id)
+  const watcher = await openSocket()
+  const events = []
+  watcher.addEventListener('message', (e) => {
+    const event = typeof e.data === 'string' ? JSON.parse(e.data) : null
+    if (event?.type === 'call.words' && event.done) events.push(event)
+  })
+  const offer = (...lines) => ['v=0', ...lines, ''].join('\r\n')
+  try {
+    // A subagent started in writing, at work for a few seconds; and the bot kept busy for longer than that, so that its
+    // report waits behind what is asked on the call meanwhile.
+    await say(conversation, '!tool spawn_subagent {"name":"Worker","task":"!slow"}')
+    const worker = (await api('GET', '/api/state')).threads.find((t) => t.parentId === conversation && t.title === 'Worker')
+    await api('POST', `/api/threads/${conversation}/messages`, { text: '!slow' })
+    await api('POST', `/api/threads/${conversation}/messages`, { text: '!slow' })
+    // The call writes to it once it has reported, and before its report is read: it starts again, and reports again.
+    await api('POST', `/api/bots/${late.id}/call`, {
+      sdp: offer('a=wait:1000', `a=says:!tool message_subagent ${JSON.stringify({ id: worker.id, message: '!say Second run.', on_call: 'answer' })}`, 'a=wait:16000'),
+    })
+    await until(async () => (await settle(conversation)).filter((d) => d.role === 'assistant' && d.text.includes('Subagent "Worker"')).length === 2, 30_000)
+    await until(() => events.some((e) => e.role === 'assistant' && e.text.includes('Subagent "Worker"')), 10_000)
+    const results = events.filter((e) => e.role === 'assistant' && e.text.includes('Subagent "Worker"')).map((e) => e.text)
+    // Only the report of the run the call asked for is said, as what the call asked.
+    assert.equal(results.length, 1)
+    assert.match(results[0], /What came back for “!tool message_subagent [^”]*"message":"!say Second run\.","on_call":"answer"\}”[^\n]*:\n\nEcho: <subagent_notification>\nSubagent "Worker" \(id: [^)]+\) — completed\nSecond run\.\n/)
+    await api('DELETE', `/api/calls/${(await api('GET', '/api/state')).call.id}`)
+  } finally {
+    watcher.close()
+    await api('DELETE', `/api/bots/${late.id}`).catch(() => {})
   }
 })
 

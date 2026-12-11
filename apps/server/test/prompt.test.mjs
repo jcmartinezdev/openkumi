@@ -96,6 +96,9 @@ test('the master prompt OpenKumi comes with fills in for every kind of thread', 
   assert.doesNotMatch(told, /# You are answering on a call/)
   assert.match(masterPrompt({ ...fill, call: true }), /# You are answering on a call\nWhat you are answering now was asked on a voice call[\s\S]*goes to that bot, with message_bot\.\n- Everything else that needs doing or looking up, however small, goes to a subagent/)
   assert.match(masterPrompt({ ...fill, call: true, can_message: false }), /- What fits another bot goes to that bot\.\n/)
+  // It says what the user wants of what it passes on, and knows that what it says on passing it on is not read out.
+  assert.match(masterPrompt({ ...fill, call: true }), /say with on_call what the user wants of it: "answer" when they asked something[^\n]*"done" when they only asked for something to be done/)
+  assert.match(masterPrompt({ ...fill, call: true }), /Your voice has already told the user it is on it, so what you write in a turn in which you pass work on is not said on the call\. What the user must hear now, a question you need answered before the work can go on, or that something did not work, have your voice put to them with say_on_call\./)
   // How a bot reaches the others depends on where it is, and on whether the owner lets bots message each other.
   assert.match(told, /To give one of them something to do, or to tell it something, call message_bot with its bot_id\.[\s\S]*A message from another bot arrives as a <bot_message>\./)
   assert.match(masterPrompt({ ...fill, can_message: false }), /books\nMessages between bots are switched off, so you cannot pass work to them\./)

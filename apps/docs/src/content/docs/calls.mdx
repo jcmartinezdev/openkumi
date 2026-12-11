@@ -142,11 +142,16 @@ its usual tools (no files, no memory, no browser, no web search, no superpowers)
 - **Automations.** It can make, change and delete automations that start at a time, for what is
   to happen later or again ("remind me at five"). One that starts on a watch or when an app calls
   is a subagent's to set up, because setting it up looks at a page or an app there and then.
+- **Its voice.** It can have the voice put something to you at the next pause (`say_on_call`):
+  a question it needs answered before the work can go on, or that something did not work.
 
-So the bot's first answer on a call is usually that something is under way, and the voice says
-that. When the work comes back to the conversation (the subagent's report, the other bot's reply,
-the automation's result), the bot answers there as it always does, with all its tools again, and
-the voice reads that out too, for as long as the call lasts. The panel says **Working on it…**
+So the bot's first answer on a call is usually that something is under way. The voice has already
+said it is on it, so that answer is not read out: it stays in the conversation. What you need to
+hear now, a question it must have answered or that something did not work, the bot has its voice
+put to you. When the work comes
+back to the conversation (the subagent's report, the other bot's reply, the automation's result),
+the bot answers there as it always does, with all its tools again, and the voice tells you, for as
+long as the call lasts (see [While you talk](#while-you-talk)). The panel says **Working on it…**
 meanwhile, and you can go on talking. Only what was started on the call is read out: something
 else that happens to come in meanwhile, from work you asked for in writing or from another bot,
 stays in the conversation and is not sent to the speech model.
@@ -165,6 +170,28 @@ conversation and says that it is there.
 
 When the call ends, the conversation gets a record of it: how long it lasted, and everything that
 was said, to unfold.
+
+### While you talk
+
+What comes back is not said while you are talking. It waits until you have left a pause of a few
+seconds, or, when the voice is in the middle of saying something itself, it is added once the voice
+has finished ("…Oh, and the drive is about an hour and a half."). The server learns that you are
+talking from the words Codex writes down, a moment after you say them, so if you start again just
+as the voice does, the two of you may still start together, as on any call. As it passes something
+on, the bot says whether you want to hear what comes of it:
+
+- **A question** ("What's on my calendar tomorrow?"): the answer is said at the first pause. If
+  you have moved on to something else meanwhile, the voice first says what it is about ("About
+  your calendar tomorrow: …").
+- **Something to be done** ("Put oat milk on my to-do list"): the voice has said it is on it. Done
+  before you have moved on, you hear that it is done. Done after, it is mentioned in passing, with
+  what it was about ("Oh, and the oat milk is on your list"), when the voice is speaking anyway or
+  the line has been quiet for a few seconds. A task that could not be run is said at the first
+  pause; one that ran but could not do what you asked is said in passing too, as what it is.
+
+Things that come back close together are said together. When you say goodbye while something is
+still being worked on, the voice says so with its goodbye, and what comes of it is in the
+conversation.
 
 ### When the voice keeps something to itself
 
