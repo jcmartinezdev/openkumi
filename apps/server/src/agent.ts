@@ -805,6 +805,10 @@ async function turn(threadId: string, state: Run) {
   }
 }
 
+/** When subagents reported to their conversations, by id, for a day: a report is of what was asked of the subagent before it (calls.ts). */
+const reports = new Map<string, number[]>()
+export const reportedAt = (id: string): number[] => reports.get(id) ?? []
+
 function finished(thread: Thread) {
   // A subagent's or an automation's run's browser window is closed a little after its work is done.
   if (thread.kind !== 'chat') retireWindow(thread.botId, thread.id)
@@ -822,6 +826,9 @@ function finished(thread: Thread) {
   db.updateThread(thread.id, { reported: true })
   // Nobody is listening in a conversation that was set aside.
   if (parent.archivedAt) return
+  const at = Date.now()
+  for (const [id, times] of reports) if (at - times.at(-1)! > 24 * 3600_000) reports.delete(id)
+  reports.set(thread.id, [...reportedAt(thread.id), at])
   postMessage(thread.parentId, { source: 'subagent', text: `<subagent_notification>\n${describeSubagent(thread)}\n</subagent_notification>` })
 }
 

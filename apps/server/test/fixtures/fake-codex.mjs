@@ -8,7 +8,9 @@
 // It also stands in for the voice of a call (thread/realtime/*). The "sound" of a test call is in
 // the offer it is started with, a line each: "a=says:<words>" is the caller saying something to
 // the voice, which hands it over; "a=chat:<words>" is small talk the voice answers itself;
-// "a=wait:<ms>" is a silence; "a=refuse:<why>" has the call refused. What it is given to say, it says. Its answer to the
+// "a=wait:<ms>" is a silence; "a=refuse:<why>" has the call refused; "a=caller:<ms>:<words>" is the caller
+// talking for that long, word by word, and "a=talks:<ms>:<words>" the voice doing so. What it is given to
+// say, it says ("Spoken: …"), and what it is given to add, it adds ("Added: …"). Its answer to the
 // offer carries what the call was started with, for a test to read. An offer made by a real
 // window gets an answer the window accepts instead (from a peer it never reaches), and the call's
 // "sound" is then read from OPENKUMI_FAKE_CALL, its lines divided by "|" ("chat:Hello|says:…").
@@ -160,7 +162,20 @@ async function startCall(id, params) {
     await sleep(40)
     if (!onCall) return
     if (line.startsWith('a=wait:')) await sleep(Number(line.slice(7)))
-    else if (line.startsWith('a=chat:')) {
+    else if (/^a=(caller|talks):\d+:/.test(line)) {
+      // Someone talks for a while: their words come in one by one as they go, and what they said once they stop.
+      const [, who, ms, words] = /^a=(caller|talks):(\d+):(.*)$/.exec(line)
+      const role = who === 'caller' ? 'user' : 'assistant'
+      const pieces = words.split(/(?<=\s)/)
+      const until = Date.now() + Number(ms)
+      for (let i = 0; Date.now() < until && onCall; i++) {
+        print({ method: 'thread/realtime/transcript/delta', params: { threadId: thread, role, delta: pieces[i] ?? ' ' } })
+        await sleep(Math.min(200, Math.max(0, until - Date.now())))
+      }
+      if (!onCall) return
+      print({ method: 'thread/realtime/transcript/done', params: { threadId: thread, role, text: ` ${words}` } })
+      said.push({ role, text: words })
+    } else if (line.startsWith('a=chat:')) {
       heard('user', line.slice(7))
       heard('assistant', `You said: ${line.slice(7)}`)
       said.push({ role: 'user', text: line.slice(7) }, { role: 'assistant', text: `You said: ${line.slice(7)}` })
@@ -189,11 +204,11 @@ for await (const line of readline.createInterface({ input: process.stdin })) {
     // Porto is listed as the real Codex lists it, and OpenAI refuses it: the server leaves it out.
     else answer(id, { voices: { v1: ['juniper', 'cove'], v2: ['marin'], v3: [...VOICES, 'porto'], defaultV1: 'cove', defaultV2: 'marin' } })
   } else if (method === 'thread/realtime/start') void startCall(id, params)
-  else if (method === 'thread/realtime/appendSpeech') {
+  else if (method === 'thread/realtime/appendSpeech' || method === 'thread/realtime/appendText') {
     if (!onCall) refuse(id, 'conversation is not running')
     else {
       answer(id, {})
-      heard('assistant', `Spoken: ${params.text}`)
+      heard('assistant', `${method.endsWith('Speech') ? 'Spoken' : `Added (${params.role ?? 'user'})`}: ${params.text}`)
     }
   } else if (method === 'thread/realtime/stop') {
     answer(id, {})

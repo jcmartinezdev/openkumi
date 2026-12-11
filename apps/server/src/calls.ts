@@ -17,9 +17,15 @@
 //
 // A bot answering on a call does not do the work there either: it only has the tools to pass it
 // on (tools.ts ON_A_CALL), to another bot, to a subagent of its own in the background, or to an
-// automation. So its first answer is usually that something is under way. When the work comes
-// back to its conversation (the subagent's report, the other bot's reply) it answers that as it
-// always does, and the voice says that too, for as long as the call lasts.
+// automation. So its first answer is usually that something is under way, which the voice has
+// already said, and which is not said again. When the work comes back to its conversation (the
+// subagent's report, the other bot's reply) it answers that as it always does, and the voice
+// says that too, for as long as the call lasts.
+//
+// What the voice is given to say waits for the line (see "saying it when the line allows"): it is
+// never said over the caller. The bot says, as it passes work on, whether the caller wants to
+// hear what comes of it or only that it was done; what was only to be done, and was, after the
+// talk moved on, is mentioned in passing ("Oh, and …"), with what it was about.
 //
 // Codex's part in this is experimental (`thread/realtime/*`), and the Codex conversation behind a
 // call has nothing to do: it is there because a call needs one, and is told to answer "ok".
@@ -39,7 +45,8 @@ import { callsInfo, getProvider, learnModels, modelName } from './providers/inde
 import { settings, theirLanguage } from './settings.ts'
 import { TIME_ZONE } from './automations.ts'
 import { track } from './telemetry.ts'
-import { passedOnAt } from './tools.ts'
+import { passedOnAt, passedOnIn, toSayIn, type PassedOn, type Wants } from './tools.ts'
+import { whenToSay } from './pauses.ts'
 import { goodbye, same, saysGoodbye } from './spoken.ts'
 import { callParts } from './superpowers.ts'
 import * as ws from './workspace.ts'
@@ -238,8 +245,8 @@ function voiceInstructions(bot: Bot): string {
       '- Delegate first, then say in a few words that you are on it. Say everything the user wants, in their words, with every detail they gave, so that it can be understood without the rest of the call.',
       '- Never say that something is done, saved, remembered, added or sent unless you delegated it and the result that came back says so.',
       '- What comes back is what you have to say about it. Tell the user what it says in your own spoken words: the answer first, short, no lists or symbols read out. When it says something went wrong, say so plainly.',
-      '- Often what comes back first only says that the work is under way: started in the background, or passed to another bot. Then say just that. The result comes in later, by itself, and you tell the user when it does.',
-      '- It can take a while. Meanwhile keep talking with the user if they like. Do not delegate the same thing twice, and do not make up a result that has not come in.',
+      '- It comes back by itself, often a while later, and you are given it when the user is not speaking: sometimes while you are still saying something, to add once you have finished. When the talk has moved on since it was asked, first say what it is about, so that the user knows what you mean. What only had to be done is mentioned in passing, in one short sentence ("Oh, and …"), not made into a new subject.',
+      '- Once you have said that you are on something, do not say it again. Meanwhile keep talking with the user if they like. Do not delegate the same thing twice, and do not make up a result that has not come in.',
       '- To the user it is all you: say "let me check" or "I\'ll do that", never that you are asking someone else.',
       '- Only greetings, small talk, and questions you can answer from general knowledge or from what was said on this call are answered without delegating.',
       '- You cannot show anything. Longer things (a table, a document, a page) are in your conversation with the user in the app, for them to read there.',
@@ -299,6 +306,37 @@ function opening(bot: Bot): Opening[] {
 
 // ---- the call under way
 
+/** Something the voice handed over on this call. */
+interface Request {
+  /** The caller's words for it. */
+  about: string
+  /** When it was handed over. */
+  at: number
+  /** The bot's turn on it is over. */
+  answered: boolean
+  /** What the bot passed on for it, by the key tools.ts notes it by, as it was then; and which of that has come back. */
+  passed: Map<string, PassedOn>
+  back: Set<string>
+}
+
+/** Something for the voice to say, once the line allows it (`speakUp`). */
+interface Mention {
+  /** The caller's words for what it is about, when that is known. */
+  about: string[]
+  /** When that was asked. Once the caller has said something since, the talk has moved on. */
+  at: number
+  /**
+   * The bot's own answer to what was asked (or its question back), word that it is busy, what the bot had its voice put
+   * to the user (say_on_call), what did not work in a turn that also passed work on, or what came of work passed on.
+   */
+  kind: 'reply' | 'busy' | 'asks' | 'snag' | 'result'
+  /** Whether the caller wants to hear what came of it, or only that it was done. */
+  wants: Wants
+  /** The work did not get done. */
+  failed: boolean
+  text: string
+}
+
 interface Live {
   call: Call
   codex: AppServer
@@ -314,6 +352,15 @@ interface Live {
   handed: { at: number; request: string; words: string }
   /** Everything the voice handed to the bot, in order. */
   passed: string[]
+  /** The same, with what became of each. */
+  requests: Request[]
+  /** When the bot last finished a turn on something handed over: what it passes on after that is for the next. */
+  answeredAt: number
+  /** What waits to be said until the line allows it, and what looks for that while anything does. */
+  waiting: Mention[]
+  pacer?: NodeJS.Timeout
+  /** When the voice was last given something to say. */
+  toldAt: number
   /** How many things the voice handed over the bot has not answered yet. */
   asked: number
   /** The voice is saying something: it has begun to and not finished. */
@@ -324,6 +371,9 @@ interface Live {
   voice: { said: string; began: number; begins: number; saidBye: number }
   /** When the caller began what they are saying now, or 0 when they are not speaking. */
   hearing: number
+  /** When a word of the caller's last came in, and when they began their last line. */
+  callerAt: number
+  lineAt: number
   /** When the caller began their last line, if it ended with a goodbye. */
   byeAt: number
   /** Greeting the caller: how many times the voice was told to, when it last was, and when it is to be told (again). Done once anyone on the line has spoken. */
@@ -367,11 +417,17 @@ export async function startCall(botId: string, offer: unknown): Promise<{ call: 
     heardAt: Date.now(),
     handed: { at: 0, request: '', words: '' },
     passed: [],
+    requests: [],
+    answeredAt: 0,
+    waiting: [],
+    toldAt: 0,
     asked: 0,
     speaking: false,
     spokeAt: 0,
     voice: { said: '', began: 0, begins: 0, saidBye: 0 },
     hearing: 0,
+    callerAt: 0,
+    lineAt: 0,
     byeAt: 0,
     greeting: { tries: 0, at: 0, done: false },
     watch: setInterval(() => check(session), 5000),
@@ -468,7 +524,10 @@ function heard(session: Live, method: string, params: any) {
     session.heardAt = Date.now()
     const role = roleOf(params.role)
     if (role === 'assistant' && !session.speaking) ((session.speaking = true), (session.voice.begins = Date.now()))
-    if (role === 'user' && !session.hearing) session.hearing = Date.now()
+    if (role === 'user') {
+      session.callerAt = Date.now()
+      if (!session.hearing) session.hearing = session.lineAt = Date.now()
+    }
     // Someone has spoken: the call has got going, greeted or not.
     greeted(session)
     emit({ type: 'call.words', callId: session.call.id, role, text: params.delta, done: false })
@@ -479,7 +538,11 @@ function heard(session: Live, method: string, params: any) {
     if (line.role === 'assistant') {
       session.speaking = false
       session.spokeAt = Date.now()
-    } else session.hearing = 0
+    } else {
+      session.hearing = 0
+      session.callerAt = Date.now()
+      session.lineAt = Math.max(session.lineAt, began)
+    }
     greeted(session)
     if (!line.text) return
     session.lines.push(line)
@@ -498,16 +561,16 @@ const roleOf = (role: unknown): CallLine['role'] => (role === 'user' ? 'user' : 
 
 /**
  * The voice handed something over: it goes to the bot's own conversation as a message from the
- * owner, read at once even if the bot is at work, and what the bot answers is given to the voice
- * to say. The bot does it as itself, whether or not the call is still going when it is done.
+ * owner, and what the bot answers is given to the voice to say, unless the bot only passed the
+ * work on to be done in the background (the voice has said it is on it). The bot does it as
+ * itself, whether or not the call is still going when it is done.
  */
 function handOver(session: Live, item: { input_transcript?: unknown; active_transcript?: unknown }) {
   const request = typeof item.input_transcript === 'string' ? item.input_transcript.trim() : ''
   if (!request) return
   // The voice hands over the caller's goodbye to hang up. A goodbye alone is not the bot's; what was asked with one is.
   const bye = goodbye(request, getBot(session.call.botId)?.name ?? '')
-  if (bye.ends) leave(session)
-  if (bye.only) return
+  if (bye.only) return leave(session)
   const bot = getBot(session.call.botId)
   if (!bot) return finish(session, 'The bot is gone.')
   // What was said since the voice last handed something over.
@@ -519,34 +582,129 @@ function handOver(session: Live, item: { input_transcript?: unknown; active_tran
   const said: Omit<Said, 'type' | 'role' | 'attachments'> = { source: 'user', text: request, via: 'call', ...(before ? { before } : {}) }
   session.handed = { at: session.lines.length, request, words: lately.findLast((line) => line.role === 'user')?.text ?? '' }
   session.passed.push(request)
-  // More than one thing may be under way: the voice is told which this is about.
-  const about = `“${request.slice(0, 200)}”`
+  const asked: Request = { about: request, at: Date.now(), answered: false, passed: new Map(), back: new Set() }
+  session.requests.push(asked)
+  // Asked with a goodbye: the call ends once the voice has said it, with this among what is still under way.
+  if (bye.ends) leave(session)
+  // More than one thing may be under way: the voice is told which each is about.
+  const mention = (kind: Mention['kind'], text: string, wants: Wants = 'answer', failed = false) => tell(session, { kind, about: [request], at: asked.at, wants, failed, text })
+  const conversation = agent.conversation(bot.id).id
   session.asked++
   working(session)
   agent
     // It is answered in a turn of its own, in which the bot only passes work on. A bot at work on something else gets to it after that.
-    .ask(agent.conversation(bot.id).id, said, { waits: () => say(session, `About ${about}: you are still in the middle of something else, and get to this right after it. Tell the user so, briefly.`) })
+    .ask(conversation, said, { waits: () => mention('busy', '') })
     .then(
-      ({ text, also }) =>
+      ({ text, also }) => ({
         // An answer that is also to something the owner wrote meanwhile, and had the bot read at once, is theirs to read.
-        also.some((other) => other.via !== 'call') ? 'The answer is in the conversation, where it also answers something that was written there meanwhile.' : text.trim() || 'It was taken up, and nothing was said about it yet.',
-      (e: Error) => `That did not work. ${e.message}`,
+        text: also.some((other) => other.via !== 'call') ? 'The answer is in the conversation, where it also answers something that was written there meanwhile.' : text.trim() || 'It was taken up, and nothing was said about it yet.',
+        failed: false,
+      }),
+      (e: Error) => ({ text: `That did not work. ${e.message}`, failed: true }),
     )
-    .then((result) => {
+    .then(({ text, failed }) => {
       session.asked--
+      // The bot's turn on it: from when it took it up (a bot at work on something else gets to it after that), and since
+      // it last answered something handed over (answers to a call are each a turn of their own, one after the other).
+      const begun = takenUp(conversation, request, asked.at)
+      const [from, to] = [Math.max(begun?.createdAt ?? asked.at, session.answeredAt), Date.now()]
+      // What the bot passed on for it then.
+      const passed = passedOnIn(conversation, from, to)
+      session.answeredAt = to
+      asked.answered = true
+      asked.passed = new Map(passed)
+      // That the bot was busy is not worth saying any more.
+      session.waiting = session.waiting.filter((m) => !(m.kind === 'busy' && m.at === asked.at && m.about[0] === request))
       working(session)
-      say(session, `What came back for ${about}:\n\n${sayable(result)}`)
+      // What the bot had its voice put to the user is said, and nothing else it wrote.
+      const says = toSayIn(conversation, from, to)
+      if (says.length) mention('asks', says.join('\n\n'))
+      if (!failed && passed.some(([, it]) => it.kind === 'subagent' || it.kind === 'message')) {
+        // Work under way in the background: the voice said it is on it, and says what comes of it when that comes back.
+        // Something the bot tried there that did not work is said all the same.
+        const snags = begun ? snagsIn(conversation, begun.id, to) : []
+        if (!says.length && snags.length) mention('snag', `${snags.join('\n')}\n\nWhat you wrote then: ${text}`)
+        return
+      }
+      if (says.length && !failed) return
+      // Done there and then (an automation made, another bot told something): that it is done. Otherwise the bot's own answer, or its question back.
+      if (!failed && passed.length) mention('result', text, 'done')
+      else mention('reply', text, 'answer', failed)
     })
 }
 
+/** Where the bot took up a request handed over at `at`: the request, as it was let into its conversation. */
+const takenUp = (conversation: string, request: string, at: number) =>
+  db.pageOf(conversation).items.findLast(({ data, createdAt }) => createdAt >= at && data.type === 'message' && data.role === 'user' && data.via === 'call' && data.text === request)
+
+/** What the tools the bot called in its conversation after an item, until a time, said when they failed (tools.ts runTool answers "Error: …"). */
+const snagsIn = (conversation: string, after: number, to: number) =>
+  db.pageOf(conversation).items.flatMap(({ id, data, createdAt }) => (id > after && createdAt <= to && data.type === 'function_call_output' && data.output.startsWith('Error:') ? [data.output.slice(0, 600)] : []))
 
 const sayable = (text: string) => (text.length > SAYABLE ? `${text.slice(0, SAYABLE)}\n\n(There is more: it is in the conversation, in the app.)` : text)
 
-/** Gives the voice something to say. Not once it has said goodbye. */
+/** Gives the voice something to say at once: its greeting. Not once it has said goodbye. */
 function say(session: Live, text: string) {
   if (session.over || session.leaving) return
   session.heardAt = Date.now()
   session.codex.ask('thread/realtime/appendSpeech', { threadId: session.thread, text }).catch((e) => console.error('Could not give the voice something to say:', e.message))
+}
+
+// ---- saying it when the line allows
+// What the voice is given is said at once, whoever is speaking, so what the bot has to say waits
+// here until the line allows it (pauses.ts): never while the caller speaks; while the voice
+// speaks, given to it to add once it has finished; otherwise at a pause, a short one for what the
+// caller wants to hear, a longer one for what is only said in passing. Whatever waits goes in one.
+
+/** How often the line is looked at while something waits to be said. */
+const PACE = 200
+
+/** Work that was only to be done, and was, after the caller moved on to other things: said in passing. */
+const inPassing = (session: Live, m: Mention) => m.kind === 'result' && m.wants === 'done' && !m.failed && session.lineAt > m.at
+
+/** What the voice is told of one thing. */
+function told(session: Live, m: Mention): string {
+  const about = m.about.length ? m.about.map((words) => `“${words.slice(0, 200)}”`).join(' and ') : 'something that was under way'
+  if (m.kind === 'busy') return `About ${about}: you are still in the middle of something else, and get to this right after it. Tell the user so, briefly.`
+  if (m.kind === 'asks') return `About ${about}: put this to the user, in your own words:\n\n${sayable(m.text)}`
+  if (m.kind === 'snag') return `About ${about}, which is under way: you have said so, and do not say it again. Tell the user only what did not work:\n\n${sayable(m.text)}`
+  if (inPassing(session, m)) return `What came back for ${about}, which the user asked a while ago only to have done (mention it in passing, in one short sentence that starts with "Oh, and" and says what it was about; if it did not get done, say that plainly instead):\n\n${sayable(m.text)}`
+  if (session.lineAt > m.at) return `What came back for ${about}, which the user asked a while ago (the talk has moved on since, so first say what it is about):\n\n${sayable(m.text)}`
+  return `What came back for ${about}:\n\n${sayable(m.text)}`
+}
+
+/** Something for the voice to say, once the line allows it. */
+function tell(session: Live, m: Mention) {
+  if (session.over) return
+  session.waiting.push(m)
+  if (!session.pacer) {
+    session.pacer = setInterval(() => speakUp(session), PACE)
+    session.pacer.unref()
+  }
+  speakUp(session)
+}
+
+/** Gives the voice what waits to be said, if the line allows it now. Once the call is being left, what still waits goes with the goodbye. */
+function speakUp(session: Live) {
+  if (session.over || session.leaving || !session.waiting.length) return quiet(session)
+  const now = Date.now()
+  const when = whenToSay(session, session.waiting.some((m) => !inPassing(session, m)), now)
+  if (when === 'wait') return
+  const all = session.waiting.splice(0)
+  quiet(session)
+  const many = all.length > 1
+  const lead = when === 'add' ? `When you have finished what you are saying, go on with ${many ? 'these' : 'this'}:` : `Tell the user ${many ? 'these' : 'this'} now:`
+  session.toldAt = session.heardAt = now
+  // Given while the voice speaks, it is added to what it is saying (as text); otherwise it is said (as speech).
+  const method = when === 'add' ? 'thread/realtime/appendText' : 'thread/realtime/appendSpeech'
+  const text = `${lead}\n\n${all.map((m) => told(session, m)).join('\n\n')}`
+  session.codex.ask(method, { threadId: session.thread, text, ...(when === 'add' ? { role: 'developer' } : {}) }).catch((e) => console.error('Could not give the voice something to say:', e.message))
+}
+
+/** Nothing waits to be said any more. */
+function quiet(session: Live) {
+  clearInterval(session.pacer)
+  session.pacer = undefined
 }
 
 // ---- hello and goodbye
@@ -610,25 +768,51 @@ function farewell(session: Live, line: CallLine, began: number) {
   if (line.role === 'user') session.byeAt = goodbye(line.text, getBot(session.call.botId)?.name ?? '').ends ? began : 0
   else session.voice = { ...session.voice, said: line.text, began, saidBye: saysGoodbye(line.text) ? Date.now() : session.voice.saidBye }
   const { byeAt, voice } = session
-  if (byeAt && voice.began >= byeAt && saysGoodbye(voice.said)) leave(session)
+  // Not when the caller has started on something else since their goodbye.
+  if (byeAt && voice.began >= byeAt && saysGoodbye(voice.said) && !(session.hearing > byeAt)) leave(session)
 }
 
 /** What the voice is told when it hung up without saying goodbye. */
 const SAY_GOODBYE = 'The user is hanging up, and the call ends as soon as you have spoken: say a short goodbye to them now, in a few words.'
 
+/** How long the line is kept after the voice's last word when it was given something to say with its goodbye: it may say that after a pause. */
+const LAST_WORD_WITH_NEWS = 2000
+
+/** Whether something handed over on this call is still being worked on: the bot has not answered it, or what it passed on in the background has not come back. */
+function underWay(request: Request): boolean {
+  return !request.answered || [...request.passed].some(([key, it]) => !request.back.has(key) && (it.kind === 'subagent' || it.kind === 'message'))
+}
+
+/**
+ * What the voice is to say with its goodbye: what still waited to be said, and what is still
+ * being worked on (the caller would otherwise not know), or nothing.
+ */
+function parting(session: Live): string {
+  const left = session.waiting.splice(0).map((m) => told(session, m))
+  const open = session.requests.filter(underWay).map((request) => `“${request.about.slice(0, 200)}”`)
+  if (open.length) left.push(`Still under way, and to be found in your written conversation with the user once it is done: ${open.join(', ')}.`)
+  return left.length ? `The user is hanging up, and the call ends once you have spoken. With your goodbye (say a short one if you have not yet), tell them this, in a sentence or two:\n\n${left.join('\n\n')}` : ''
+}
+
 /** The voice hung up: the call ends once it has said its goodbye, and is told to say one if it has not. */
 function leave(session: Live) {
   if (session.leaving || session.over) return
   greeted(session)
+  quiet(session)
   const started = Date.now()
   /** From when the voice is waited for to stop speaking. */
   let since = started
-  let told = false
+  // What it is to say with its goodbye. Given while it says goodbye, it is added to that; given after, it is said then.
+  const news = parting(session)
+  if (news) session.codex.ask('thread/realtime/appendText', { threadId: session.thread, text: news, role: 'developer' }).catch(() => {})
+  /** It was given something to say since `since`, and is waited for to have said it. */
+  let told = !!news
+  const lastWord = news ? LAST_WORD_WITH_NEWS : LAST_WORD_HEARD
   session.leaving = setInterval(() => {
     const now = Date.now()
     if (now - started > GOODBYE_WITHIN) return finish(session)
-    // Once told to say goodbye, it is waited for to have said something (which is its goodbye), however long that takes.
-    const quiet = !session.speaking && (session.spokeAt >= since ? now - session.spokeAt > LAST_WORD_HEARD : !told && now - since > GOODBYE_BEGINS_WITHIN)
+    // Once told to say something, it is waited for to have said something (which is that), however long that takes.
+    const quiet = !session.speaking && (session.spokeAt >= since ? now - session.spokeAt > lastWord : !told && now - since > GOODBYE_BEGINS_WITHIN)
     if (!quiet) return
     if (told || session.voice.saidBye >= started - SAID_BYE_BEFORE) return finish(session)
     told = true
@@ -639,38 +823,63 @@ function leave(session: Live) {
 
 // What the bot passed on while on the call comes back to its conversation (a subagent's report,
 // another bot's reply, an automation's result), and the bot answers that there as it always
-// does. While the call lasts, the voice says that answer too.
+// does. While the call lasts, the voice says that answer too, as the caller wants it: what was
+// only to be done, and was, in passing once the talk has moved on.
 agent.onAnswered((threadId, asked, reply) => {
   const session = live
   if (!session || session.over || session.call.state !== 'live' || db.mainThread(session.call.botId)?.id !== threadId) return
-  working(session)
   const said = asked.flatMap((item) => (item.data.type === 'message' && item.data.role === 'user' ? [item.data] : []))
+  const keys = said.map((message) => ofThisCall(session, message))
+  // A report is for every request that passed it on before it was made and has not had one yet: a subagent written to
+  // while at work reports once, for all of it; one written to after it reported starts again and reports again. So a
+  // subagent's report is the first it made after the earliest of those requests passed it on.
+  const from = said.flatMap((message, at) => {
+    const key = keys[at]
+    if (!key) return []
+    const all = session.requests.filter((request) => request.passed.has(key))
+    const open = all.filter((request) => !request.back.has(key))
+    const earliest = Math.min(...open.map((request) => request.passed.get(key)!.at))
+    const made = message.source === 'subagent' ? (agent.reportedAt(key).find((time) => time >= earliest) ?? Infinity) : Infinity
+    const covered = open.filter((request) => request.passed.get(key)!.at <= made)
+    return (covered.length ? covered : all.slice(-1)).map((request) => (request.back.add(key), { request, key }))
+  })
+  working(session)
   // Only an answer to nothing but that: what was asked on the call itself is said where it was handed over, and an
   // answer that is also to something the owner wrote meanwhile is theirs to read.
-  if (!said.length || !said.every((message) => ofThisCall(session, message))) return
+  if (!said.length || keys.some((key) => !key)) return
   const text = reply().trim()
-  if (text) say(session, `A result has come in for something that was under way. Tell the user what it says:\n\n${sayable(text)}`)
+  if (!text) return
+  tell(session, {
+    kind: 'result',
+    about: [...new Set(from.map(({ request }) => request.about))],
+    at: Math.min(Date.now(), ...from.map(({ request }) => request.at)),
+    // As each request passed it on.
+    wants: from.length && from.every(({ request, key }) => request.passed.get(key)?.wants === 'done') ? 'done' : 'answer',
+    // As agent.describeSubagent writes it.
+    failed: said.some((message) => message.source === 'subagent' && /\) — (failed|stopped)\n/.test(message.text)),
+    text,
+  })
 })
 
 /**
- * Whether something that came back to the bot's conversation is of work the bot passed on from
- * this call (tools.ts notes what a turn that answers a call passes on): the report of a subagent
+ * What of the work the bot passed on from this call (tools.ts notes what a turn that answers a
+ * call passes on) something that came back to the bot's conversation is: the report of a subagent
  * it started or wrote to, the result of a run of an automation it made or changed, another bot's
- * reply to a message it sent. Whatever else comes in meanwhile is not the call's: it stays in
- * the conversation, and is neither said nor sent to the speech model.
+ * reply to a message it sent; by its key, or nothing. Whatever else comes in meanwhile is not the
+ * call's: it stays in the conversation, and is neither said nor sent to the speech model.
  */
-function ofThisCall(session: Live, message: Said): boolean {
+function ofThisCall(session: Live, message: Said): string | undefined {
   const since = session.call.startedAt
+  const passed = (key: string) => (key && passedOnAt(key) >= since ? key : undefined)
   // As agent.describeSubagent writes it.
-  if (message.source === 'subagent') return passedOnAt(/\(id: ([^\s)]+)\) — /.exec(message.text)?.[1] ?? '') >= since
+  if (message.source === 'subagent') return passed(/\(id: ([^\s)]+)\) — /.exec(message.text)?.[1] ?? '')
   if (message.source === 'automation') {
     // As automations.finishRun writes it. Not a run that was already under way when the call made the change.
     const [, id = '', run = ''] = /\(automation: ([^\s,)]+), run: ([^\s)]+)\) — /.exec(message.text) ?? []
-    const at = passedOnAt(id)
-    return at >= since && (db.getThread(run)?.createdAt ?? 0) >= at
+    return (db.getThread(run)?.createdAt ?? 0) >= passedOnAt(id) ? passed(id) : undefined
   }
-  if (message.source === 'bot') return !!message.answers && passedOnAt(`message:${message.answers}`) >= since
-  return false
+  if (message.source === 'bot' && message.answers) return passed(`message:${message.answers}`)
+  return undefined
 }
 
 /** Says how much the bot is at work on for the caller: what it has not answered yet, and the subagents it started on this call. */
@@ -720,6 +929,7 @@ function finish(session: Live, error?: string) {
   session.over = true
   clearInterval(session.watch)
   clearInterval(session.leaving)
+  quiet(session)
   clearTimeout(session.greeting.next)
   if (session.thread) session.codex.ask('thread/realtime/stop', { threadId: session.thread }).catch(() => {})
   // A call still being set up hears of this from Codex going: nothing it says from here on is acted on.
