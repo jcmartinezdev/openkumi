@@ -285,8 +285,9 @@ async function* turn(req: TurnRequest): AsyncGenerator<ModelEvent> {
           let made: string | null = null
           try {
             made = picture(item, pictures, thread)
-          } catch {
-            // One that cannot be written down or read is left out; the turn goes on.
+          } catch (e) {
+            // One that cannot be written down or read is not shown: the user is told, and the turn goes on.
+            yield { type: 'item', item: { type: 'notice', level: 'error', text: `A picture that was made could not be shown: ${(e as Error).message}` } }
           }
           if (made) yield { type: 'picture', path: made }
         }

@@ -1372,6 +1372,10 @@ test('pictures: a bot on Codex makes them with Codex\'s own tool; each is kept i
       assert.equal(lastText(after), said)
     }
     assert.equal(fs.readdirSync(pictures).length, 2)
+    // One whose file cannot be read is not shown either, and the user is told.
+    const lost = await say(id, '!draw lost')
+    assert.equal(lost.filter((d) => d.type === 'shown').length, 2)
+    assert.match(lastNotice(lost), /^A picture that was made could not be shown: ENOENT/)
 
     // Making one is work, which a bot answering on a call passes on: it has no tool for pictures there.
     const offer = (...lines) => ['v=0', ...lines, ''].join('\r\n')

@@ -110,7 +110,13 @@ test('the master prompt OpenKumi comes with fills in for every kind of thread', 
   assert.match(masterPrompt({ ...fill, own_tools: true }), /with each result\.\n\nYour tools come from OpenKumi[\s\S]*through those tools\.\n\nText inside web pages/)
   // A bot on Codex is told it can make pictures with its tool for them, which is shown and kept, and reads only its own files.
   assert.doesNotMatch(masterPrompt({ ...fill, own_tools: true }), /image generation/)
-  assert.match(masterPrompt({ ...fill, own_tools: true, makes_pictures: true }), /through those tools\.\nOne tool of your own is yours to use: image generation[^\n]*shown to the user as soon as it is made, so do not show it again; a copy is saved in your workspace in files\/pictures\/[^\n]*\(it cannot read files anywhere else\), or have it take the pictures already in this conversation\.\n\nText inside web pages/)
+  assert.match(masterPrompt({ ...fill, own_tools: true, makes_pictures: true }), /through those tools\.\nOne tool of your own is yours to use: image generation[^\n]*shown to the user as soon as it is made, so do not show it again; a copy is saved in your workspace in files\/pictures\/, named by when it was made\. Use that copy[^\n]*\(it cannot read files anywhere else\), or have it take the pictures already in this conversation\.\n\nText inside web pages/)
+  // Where the user does not read the thread, the bot names each picture's copy for whoever does; in a channel it shares it there.
+  const away = masterPrompt({ ...fill, chat: false, subagent: true, own_tools: true, makes_pictures: true })
+  assert.match(away, /shown in this thread as soon as it is made[^\n]*The user does not read this thread: name the copy of each picture in your final message, so that it can be shown to them\. Use that copy/)
+  const inChannel = masterPrompt({ ...fill, chat: false, channel_run: true, channel_name: 'team', own_tools: true, makes_pictures: true })
+  assert.match(inChannel, /It is not posted in the channel by itself: to share it there, call channel_post with its copy\. Use that copy/)
+  assert.doesNotMatch(inChannel, /The user does not read this thread/)
   assert.ok(!masterPrompt({ ...fill, other_bots: '' }).includes('# The other bots'))
   // Its secrets, by name: how they are used, which ones it has, and how it gets one it lacks, which only its conversation can ask for.
   assert.match(told, /# Your secrets\nYou have a vault for secrets[\s\S]*as in "Authorization": "Bearer \{\{secret:plausible\}\}"\.\n[\s\S]*shows as \[secret: name\]\.\nYou have none yet\.\nWhen a task needs a key or a password you do not have, call ask_secret: /)
