@@ -351,7 +351,7 @@ function picture(item: Record<string, any>, folder: string, thread: string): str
     return file
   }
   if (typeof item.savedPath !== 'string' || !item.savedPath || !thread) return null
-  const theirs = path.join(codexHome(), 'generated_images', thread)
+  const theirs = path.resolve(codexHome(), 'generated_images', thread)
   const inside = (file: string, dir: string) => file.startsWith(dir + path.sep)
   // A path anywhere else is passed over before it is looked at; one in that folder is followed past links, and must stay in it.
   const given = path.resolve(item.savedPath)
