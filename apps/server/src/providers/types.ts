@@ -47,6 +47,8 @@ export interface TurnRequest {
   signal: AbortSignal
   /** Where the engine says how it can be given one more message as it works. Missing for a turn nobody will add to. */
   steering?: Steering
+  /** It may make pictures with a tool of its own, where its engine can (`Provider.pictures`): a bot's turn that does more than pass work on. */
+  pictures?: boolean
 }
 
 /**

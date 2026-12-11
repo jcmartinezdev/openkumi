@@ -150,7 +150,8 @@ function instructions(bot: Bot, thread: Thread, problems: Record<string, string>
     channel_name: thread.kind === 'channel' ? channelName(thread.channelId) : '',
     // Codex and Antigravity show the model tools of their own, which a bot cannot use: it is told to use OpenKumi's.
     own_tools: on.provider === 'codex' || on.provider === 'antigravity',
-    makes_pictures: makesPictures(on.provider),
+    // Making one is work too: on a call it is passed on.
+    makes_pictures: makesPictures(on.provider) && !call,
     rules: bot.rules,
     time_zone: TIME_ZONE,
     instructions_limit: String(settings().instructionsLimit),
@@ -693,7 +694,7 @@ async function turn(threadId: string, state: Run) {
           if (shown) db.addItem(threadId, { type: 'shown', attachments: shown })
         } catch (e) {
           failed(e, 'background')
-          db.addItem(threadId, { type: 'notice', level: 'error', text: `A picture ${bot.name} made could not be kept: ${(e as Error).message}` })
+          db.addItem(threadId, { type: 'notice', level: 'error', text: `A picture ${bot.name} made could not be shown: ${(e as Error).message}` })
         }
       } else if (ev.type !== 'session') {
         const kind = ev.type === 'text_delta' ? 'text' : 'reasoning'
@@ -752,6 +753,7 @@ async function turn(threadId: string, state: Run) {
           effort: on.effort,
           // Looking something up is work too: on a call it is passed on.
           webSearch: bot.webSearch && !passing,
+          pictures: !passing,
           signal: AbortSignal.any([signal, engine.cut.signal]),
           steering: engine.steering,
         })

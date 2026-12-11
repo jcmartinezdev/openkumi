@@ -3,10 +3,10 @@
 // and output, with scripted replies. "!tool <name> <json>" calls a tool at the address it was
 // given, "!system" and "!args" report what it was started with, "!slow" takes a while and can be
 // told more as it works (turn/steer), "!busy" takes a while and refuses to be told more, "!draw"
-// makes a picture with Codex's own tool where that was not switched off (sent, and saved as a file
-// in its folder for them; "!draw saved" only saved there, "!draw elsewhere" only saved somewhere
-// else, "!draw failed" makes none, the plan's allowance used up), anything else is echoed with the
-// turn number and the kinds of the pictures it was shown.
+// makes a picture with Codex's own tool where it was switched on (sent, and saved as a file in its
+// folder for the conversation's; "!draw saved" only saved there, "!draw elsewhere" only saved in
+// another conversation's, "!draw failed" makes none, the plan's allowance used up), anything else is
+// echoed with the turn number and the kinds of the pictures it was shown.
 //
 // It also stands in for the voice of a call (thread/realtime/*). The "sound" of a test call is in
 // the offer it is started with, a line each: "a=says:<words>" is the caller saying something to
@@ -100,12 +100,12 @@ async function run(turn, input) {
     })
     reply = `Tool result: ${(await res.json()).result.content[0].text.slice(0, 600)}`
   } else if (/^!draw\b/.test(prompt)) {
-    if (args.some((a, i) => a === 'image_generation' && args[i - 1] === '--disable')) reply = 'I have no tool for pictures.'
+    if (!args.some((a, i) => a === 'image_generation' && args[i - 1] === '--enable')) reply = 'I have no tool for pictures.'
     else {
       // What the tool made comes as an item of its own, as the real program sends it: the picture in base64 (or the id of
       // a file holding it), and the file it saved it as, in a folder of the conversation's where it keeps the pictures it makes.
       const id = `exec-${crypto.randomUUID()}`
-      const folder = prompt === '!draw elsewhere' ? os.tmpdir() : path.join(process.env.CODEX_HOME ?? path.join(os.homedir(), '.codex'), 'generated_images', thread)
+      const folder = path.join(process.env.CODEX_HOME ?? path.join(os.homedir(), '.codex'), 'generated_images', prompt === '!draw elsewhere' ? 'another-conversation' : thread)
       const saved = path.join(folder, `${id}.png`)
       fs.mkdirSync(folder, { recursive: true })
       fs.writeFileSync(saved, Buffer.from(SAVED, 'base64'))
@@ -115,12 +115,11 @@ async function run(turn, input) {
       print({ method: 'item/started', params: { threadId: thread, turnId: turn.id, item: { type: 'imageGeneration', id, status: 'in_progress', revisedPrompt: null, result: '', failure: null } } })
       print({ method: 'item/completed', params: { threadId: thread, turnId: turn.id, item: { type: 'imageGeneration', id, revisedPrompt: null, ...made } } })
       reply = made.failure ? 'The picture could not be made.' : 'Drew it.'
-      if (prompt === '!draw elsewhere') fs.rmSync(saved, { force: true })
     }
   } else if (prompt === '!system') {
     reply = instructions
   } else if (prompt === '!args') {
-    reply = JSON.stringify({ config: { ...config, 'mcp_servers.openkumi.url': undefined }, disabled: args.filter((_, i) => args[i - 1] === '--disable'), flags: args.filter((a) => a.startsWith('--')), opened })
+    reply = JSON.stringify({ config: { ...config, 'mcp_servers.openkumi.url': undefined }, disabled: args.filter((_, i) => args[i - 1] === '--disable'), enabled: args.filter((_, i) => args[i - 1] === '--enable'), program: process.argv[1], flags: args.filter((a) => a.startsWith('--')), opened })
   } else {
     // At work for a while, unless it is told something more, which it then answers too.
     if (/^!(slow|busy)/.test(prompt)) for (let waited = 0; waited < 8000 && active === turn && !turn.told.length; waited += 50) await sleep(50)

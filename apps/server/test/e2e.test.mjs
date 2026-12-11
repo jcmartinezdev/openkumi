@@ -1338,7 +1338,8 @@ test('files shown: a bot shows its owner photos and other files of its own, and 
   }
 })
 
-test('pictures: a bot on Codex makes them with Codex\'s own tool; each is kept in files/pictures/ and shown to its owner', { skip: process.platform === 'win32' && 'Codex makes no pictures on Windows' }, async () => {
+test('pictures: a bot on Codex makes them with Codex\'s own tool; each is kept in files/pictures/ and shown to its owner', { skip: process.platform !== 'darwin' && 'Codex makes pictures on a Mac only' }, async () => {
+  await api('POST', '/api/providers/check')
   const painter = await api('POST', '/api/bots', { name: 'Painter', provider: 'codex' })
   const pictures = path.join(dataOf(home), 'bots', painter.id, 'workspace', 'files', 'pictures')
   const fetched = async (id, file) => Buffer.from(await (await fetch(`${BASE}/api/threads/${id}/attachments/${file.id}`, { headers: auth() })).arrayBuffer())
@@ -1363,13 +1364,26 @@ test('pictures: a bot on Codex makes them with Codex\'s own tool; each is kept i
     assert.deepEqual(fs.readFileSync(path.join(pictures, again.name)), saved)
     assert.deepEqual(fs.readFileSync(path.join(pictures, made.name)), sent)
 
-    // A file anywhere else is not taken, whatever Codex says; nor is one that could not be made (the plan's allowance used up): the bot says so.
+    // A file anywhere else, another conversation's among them, is not taken, whatever Codex says; nor is one that could not be
+    // made (the plan's allowance used up): the bot says so.
     for (const [draw, said] of [['!draw elsewhere', 'Drew it.'], ['!draw failed', 'The picture could not be made.']]) {
       const after = await say(id, draw)
       assert.equal(after.filter((d) => d.type === 'shown').length, 2, draw)
       assert.equal(lastText(after), said)
     }
     assert.equal(fs.readdirSync(pictures).length, 2)
+
+    // Making one is work, which a bot answering on a call passes on: it has no tool for pictures there.
+    const offer = (...lines) => ['v=0', ...lines, ''].join('\r\n')
+    const { call } = await api('POST', `/api/bots/${painter.id}/call`, { sdp: offer('a=says:!draw') })
+    try {
+      await until(async () => (await api('GET', `/api/threads/${id}`)).items.some((i) => i.data.via === 'call'))
+      const onCall = await settle(id)
+      assert.equal(lastText(onCall), 'I have no tool for pictures.')
+      assert.equal(onCall.filter((d) => d.type === 'shown').length, 2)
+    } finally {
+      await api('DELETE', `/api/calls/${call.id}`)
+    }
   } finally {
     await api('DELETE', `/api/bots/${painter.id}`)
   }
@@ -2263,7 +2277,7 @@ test('engines: Claude Code, Codex, Grok and Antigravity are shown as connected a
     const system = await reply('!system')
     assert.match(system, /# Your instructions \(AGENTS\.md\)[\s\S]*Likes brevity\./, engine)
     assert.equal(system.includes('Your tools come from OpenKumi'), engine === 'codex' || engine === 'antigravity', `${engine}: only Codex and Antigravity, which show tools of their own, are told not to use them`)
-    assert.equal(system.includes('One tool of your own is yours to use: image generation'), engine === 'codex' && process.platform !== 'win32', `${engine}: only Codex makes pictures`)
+    assert.equal(system.includes('One tool of your own is yours to use: image generation'), engine === 'codex' && process.platform === 'darwin', `${engine}: only Codex makes pictures, on a Mac`)
     const items = await say(id, '!tool write_file {"path":"memory/from-engine.md","content":"hi"}')
     assert.equal(lastText(items), 'Tool result: Saved memory/from-engine.md.', engine)
     const call = items.findLast((d) => d.type === 'function_call')
@@ -2314,21 +2328,19 @@ test('engines: Claude Code, Codex, Grok and Antigravity are shown as connected a
     } else {
       assert.equal(started.config['skills.include_instructions'], false)
       for (const feature of ['shell_tool', 'unified_exec', 'view_image', 'multi_agent', 'plugins', 'memories']) assert.ok(started.disabled.includes(feature), feature)
-      if (process.platform === 'win32') {
-        // Where its sandbox cannot be held to the bot's own files, it makes no pictures, and reads as it did.
-        assert.ok(started.disabled.includes('image_generation'))
-        assert.equal(started.config.sandbox_mode, 'read-only')
-        assert.equal(started.opened.sandbox, 'read-only')
+      if (process.platform !== 'darwin') {
+        // Where its sandbox has not been tried held to the bot's own files, it makes no pictures, and reads as it did.
+        assert.deepEqual([started.disabled.includes('image_generation'), started.config.sandbox_mode, started.opened.sandbox], [true, 'read-only', 'read-only'])
       } else {
-        // It makes pictures with a tool of its own, which reads the picture it changes from a file: its sandbox reads only
-        // the bot's workspace, what any program needs, and its own program's folders (to start itself in the sandbox; a
-        // program that is a script, as one installed with npm is, with the package it is in).
+        // It makes pictures with a tool of its own (whatever the owner's own setup says), which reads the picture it changes
+        // from a file: its sandbox reads only the bot's workspace, what any program needs, and its own program, which it
+        // starts again in the sandbox to read one. It is started by its real path, so that no folder has to be readable.
         // The conversation is opened without a sandbox of its own, which would take the place of that one.
-        assert.ok(!started.disabled.includes('image_generation'))
+        assert.deepEqual([started.enabled, started.disabled.includes('image_generation')], [['image_generation'], false])
         assert.deepEqual([started.config.sandbox_mode, started.config.default_permissions, started.opened.sandbox], [undefined, 'openkumi', undefined])
         const program = fs.realpathSync('test/fixtures/fake-codex.mjs')
-        const readable = new Set([':minimal', ':workspace_roots', path.resolve('test/fixtures'), path.dirname(program), path.dirname(path.dirname(program))])
-        assert.equal(started.config['permissions.openkumi.filesystem'], `{${[...readable].map((where) => `${JSON.stringify(where)}="read"`).join(',')}}`)
+        assert.equal(started.program, program)
+        assert.equal(started.config['permissions.openkumi.filesystem'], `{":minimal"="read",":workspace_roots"="read",${JSON.stringify(program)}="read"}`)
       }
       // It runs as Codex's app server, which reads the user's own setup: the servers they have there are switched off by name.
       assert.deepEqual([started.opened.approvalPolicy, started.opened.model], ['never', null])
