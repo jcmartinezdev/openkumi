@@ -162,7 +162,7 @@ export const EVENTS = {
     carries: {
       superpower: { is: 'name', what: 'Which superpower of the catalog.' },
       on: { is: 'flag', what: 'Whether it was offered to activate (on) or to deactivate (off).' },
-      outcome: { is: ['done', 'declined', 'timeout', 'hurried', 'stopped'], what: 'How the card ended: you did it, said not now, left it unanswered, sent a message instead, or the bot was stopped.' },
+      outcome: { is: ['done', 'declined', 'timeout', 'hurried', 'stopped'], what: 'How the card ended: you did it, said not now, left it unanswered, had a message of yours read now instead (Send now), or the bot was stopped.' },
       for_other_bot: { is: 'flag', what: 'Whether the main bot offered it for another bot.' },
     },
   },

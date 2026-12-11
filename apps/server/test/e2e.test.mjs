@@ -1766,6 +1766,15 @@ test('superpowers: a bot offers one on a card in its conversation, which only th
     assert.ok(!(await itemsOf(forOther.id)).some((d) => d.source === 'superpower'))
     assert.deepEqual([await powersOf(bot.id), await powersOf(main.id)], [['field-guide'], []])
     await api('PUT', `/api/bots/${bot.id}/superpowers/field-guide`, { on: false })
+    // The owner can give that bot another id while the card waits: the card follows it.
+    const later = await api('POST', '/api/bots', { name: 'Renamed later', provider: 'mock' })
+    const moving = await offer({ superpower: 'field-guide', bot_id: later.id, why: 'For birds' }, 'activate_superpower', main.id)
+    await api('POST', `/api/bots/${later.id}/move`, { id: 'renamed-now' })
+    assert.deepEqual(await api('GET', `/api/threads/${moving.id}/superpower-offers/${moving.card.call_id}`), { botId: 'renamed-now', power: 'field-guide', on: true })
+    await api('PUT', '/api/bots/renamed-now/superpowers/field-guide', { on: true })
+    assert.match(await outputOf(moving.id, moving.card), /^Activated: Field guide is active for Renamed later now\./)
+    await settle(moving.id)
+    await api('DELETE', '/api/bots/renamed-now')
 
     // Any other bot offers one only for itself, only one there is, and only with a reason the card shows.
     assert.equal(await tool('activate_superpower', { superpower: 'field-guide', bot_id: main.id, why: 'x' }), 'Error: You can offer a superpower only for yourself.')

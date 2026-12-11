@@ -57,10 +57,12 @@ A bot does not have every tool everywhere:
 - **`activate_superpower` and `deactivate_superpower`.** A bot cannot switch a superpower on or
   off. When you ask it for one ("install Gmail"), or a task you gave it needs one it does not have,
   it finds it with `find_superpowers` and offers it on a card in its conversation, with what it
-  wants it for. Only your tap does anything: **Activate superpower** opens the same sign-in as the
-  superpower's page, and it is active once the bot is signed in. The bot waits for that, for **Not
-  now**, or for 25 minutes. A bot is given its tools when a turn begins, so once you activated one
-  for it, OpenKumi starts a new turn and the bot carries on there with its tools. Only in a turn
+  wants it for. Only your tap does anything: **Activate superpower** opens the same popup as the
+  superpower's page, and an app is active once the bot is signed in (know-how, once you confirm).
+  The bot waits for that, for **Not now**, for **Send now** on a message, or for 25 minutes. A bot
+  is given its tools when a turn begins, so once you activated one for the bot that asked,
+  OpenKumi starts a new turn and it carries on there with its tools; the main assistant, when it
+  asked for another bot, is told so and hands that bot the work. Only in a turn
   that answers something you wrote; the main assistant can offer one for any bot, every other bot
   only for itself. See [Asking a bot for one](/superpowers/#asking-a-bot-for-one).
 - **The browser while you have control.** While you have control of a window, the bot's

@@ -76,7 +76,7 @@ export function offer(callId: string, wanted: Omit<Offer, 'settle'>, signal: Abo
  */
 export function pending(threadId: string, callId: string): { botId: string; power: string; on: boolean } | null {
   const offered = offers.get(keyOf(threadId, callId))
-  return offered ? { botId: offered.botId, power: offered.power, on: offered.on } : null
+  return offered ? { botId: findBot(offered.botId)?.id ?? offered.botId, power: offered.power, on: offered.on } : null
 }
 
 /** The owner's "Not now" on a card. Doing what it offers is done where it always is: activating or deactivating the superpower for the bot. */
@@ -96,7 +96,8 @@ function listen() {
   if (listening) return
   listening = true
   onSwitched((botId, power, on) => {
-    for (const offered of [...offers.values()]) if (offered.botId === botId && offered.power === power && offered.on === on) offered.settle('done')
+    // By the bot's id now: the owner can give a bot another while its card waits (move.ts).
+    for (const offered of [...offers.values()]) if (offered.power === power && offered.on === on && (findBot(offered.botId)?.id ?? offered.botId) === botId) offered.settle('done')
   })
 }
 
