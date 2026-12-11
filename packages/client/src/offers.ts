@@ -1,9 +1,10 @@
 // A superpower a bot offers its owner in the conversation (activate_superpower,
 // deactivate_superpower), as both apps draw its card: what it offers, for which bot, why, and what
 // became of it. Only the owner's tap does anything; the card is drawn from the call itself.
+import { useEffect, useState } from 'react'
 import type { Superpower } from '@openkumi/shared'
 import { parse } from './steps'
-import { api } from './store'
+import { api, useStore } from './store'
 
 /**
  * What a bot offered, and how it stands: `waiting` while the bot waits for the owner, `done` once
@@ -35,6 +36,8 @@ export function powerOffer(call: { name?: string; arguments: string; call_id: st
     output === undefined ? (running ? 'waiting' : 'unanswered')
     : output.startsWith('Activated') || output.startsWith('Deactivated') ? 'done'
     : output.startsWith('The user said not now') ? 'declined'
+    // The bot was stopped while it waited: the card was there, and went unanswered.
+    : output === 'Error: Stopped' ? 'unanswered'
     : output.startsWith('Error:') || / is already active for | is not active for /.test(output.split('\n')[0]) ? 'none'
     : 'unanswered'
   const named = typeof a.bot_id === 'string' && a.bot_id.trim() ? a.bot_id.trim() : offeredBy
@@ -49,3 +52,39 @@ export function offeredPower(powers: Superpower[], named: string): Superpower | 
 
 /** The owner's "Not now". Activating or deactivating is done as it always is, for the bot. */
 export const declineOffer = (callId: string) => api('POST', `/api/superpower-offers/${encodeURIComponent(callId)}`, { declined: true })
+
+/** What the server took a waiting card as: the bot it is for and the superpower, by their ids. */
+export interface AcceptedOffer {
+  botId: string
+  power: string
+  on: boolean
+}
+
+/**
+ * The card as the server took it, while it waits: null until then, and for one it refused. A call
+ * is in the conversation before it is carried out (while the model is still writing the rest of its
+ * answer), so the buttons wait for this: a card the server refused never works. Asked again every
+ * so often until the server has it, and no more once it has.
+ */
+export function useAcceptedOffer(callId: string, waiting: boolean): AcceptedOffer | null {
+  const connected = useStore((s) => s.connected)
+  const [accepted, setAccepted] = useState<AcceptedOffer | null>(null)
+  useEffect(() => {
+    if (!waiting || accepted || !connected) return
+    let current = true
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const ask = () =>
+      api<AcceptedOffer>('GET', `/api/superpower-offers/${encodeURIComponent(callId)}`).then(
+        (got) => current && setAccepted(got),
+        () => {
+          if (current) timer = setTimeout(ask, 1000)
+        },
+      )
+    void ask()
+    return () => {
+      current = false
+      clearTimeout(timer)
+    }
+  }, [callId, waiting, accepted, connected])
+  return waiting ? accepted : null
+}

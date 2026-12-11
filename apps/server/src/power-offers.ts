@@ -13,6 +13,7 @@ import type { Bot } from '@openkumi/shared'
 import * as agent from './agent.ts'
 import * as automations from './automations.ts'
 import { findBot } from './bots.ts'
+import * as db from './db.ts'
 import { cannotActivate, enabledSuperpowers, isSuperpower, needsSignIn, onSwitched, superpowerBriefs, superpowerName } from './superpowers.ts'
 import { track } from './telemetry.ts'
 import type { Tool, ToolContext } from './tools.ts'
@@ -58,6 +59,17 @@ export function offer(callId: string, wanted: Omit<Offer, 'settle'>, signal: Abo
     offers.set(callId, { ...wanted, settle })
     if (hurry.aborted) hurried()
   })
+}
+
+/**
+ * A card that waits for its owner, as the server took it: the bot it is for and the superpower, by
+ * their ids. The apps make a card's buttons work only once it is here, so a call the server refuses
+ * (made in a turn the owner did not ask for, or for a bot this one may not offer for) never shows
+ * one that works, however long the model takes to finish its answer first.
+ */
+export function pending(callId: string): { botId: string; power: string; on: boolean } | null {
+  const offered = offers.get(callId)
+  return offered ? { botId: offered.botId, power: offered.power, on: offered.on } : null
 }
 
 /** The owner's "Not now" on a card. Doing what it offers is done where it always is: activating or deactivating the superpower for the bot. */
@@ -224,7 +236,7 @@ async function offered(a: Record<string, any>, ctx: ToolContext, on: boolean, ma
       if (!self) {
         return `Activated: ${name} is active for ${bot.name} now.` + (agent.canMessage(ctx.thread) ? ' Hand it the work that needs it with message_bot, if there is any.' : ' Tell the user to ask it there.')
       }
-      wake(ctx, power)
+      wake(ctx, power, whyOf(a.why))
       return (
         `Activated: ${name} is active for you now. A turn begins with the tools you have, so its tools reach you in a new turn, which OpenKumi starts as soon as this one ends. ` +
         'End this turn now, without a word to the user: you carry on there, and say what there is to say then.'
@@ -240,19 +252,22 @@ async function offered(a: Record<string, any>, ctx: ToolContext, on: boolean, ma
   }
 }
 
-/** Wakes the bot, once the turn that offered it ends, to carry on with the superpower's tools. */
-function wake(ctx: ToolContext, power: string) {
+/**
+ * Wakes the bot, once the turn that offered it ends, to carry on with the superpower's tools: with
+ * what it offered it for, since the owner may have written something else meanwhile, which the bot
+ * answers first. Once, however many cards offered the same superpower.
+ */
+function wake(ctx: ToolContext, power: string, why: string) {
   const name = superpowerName(power)
+  if (db.queueOf(ctx.thread.id).some((w) => w.message.source === 'superpower' && w.message.power?.id === power)) return
   try {
-    agent.postMessage(
-      ctx.thread.id,
-      {
-        source: 'superpower',
-        text: `<superpower_update>\nThe user activated ${name} for you, and its tools are yours now. Carry on with what they asked of you. If they asked for nothing more than this, tell them in a line that it is ready.\n</superpower_update>`,
-        power: { id: power, name },
-      },
-      { always: true },
-    )
+    agent.postMessage(ctx.thread.id, {
+      source: 'superpower',
+      text:
+        `<superpower_update>\nThe user activated ${name} for you, which you offered them for this: “${why}”. Its tools are yours now. ` +
+        'Carry on with that, if it is not done yet. If they asked for nothing more than the superpower, tell them in a line that it is ready.\n</superpower_update>',
+      power: { id: power, name },
+    })
   } catch {
     // The conversation can only be read now: the card says it all.
   }

@@ -25,7 +25,7 @@ import { bothEnds, canTakeBack, fromWhom, letGo, sendNow, takeBack, useAnswering
 import { callLength, useCalling } from '@openkumi/client/calls'
 import { type Report, type ReportTile, clockFace, parseReport, reportLine, reportPreview, reportState, reportTile, reportTrouble } from '@openkumi/client/reports'
 import { type SecretAsk, answerSecret, declineSecret, isSecretAsk, secretAsk } from '@openkumi/client/secrets'
-import { type PowerOffer, declineOffer, isPowerOffer, offeredPower, powerOffer } from '@openkumi/client/offers'
+import { type PowerOffer, declineOffer, isPowerOffer, offeredPower, powerOffer, useAcceptedOffer } from '@openkumi/client/offers'
 import { describe } from '@openkumi/client/steps'
 import { useSync } from '@openkumi/client/sync'
 import { api, loadOlder, loadThread, mainThread, openThread, useStore, useSuperpowers } from '@openkumi/client/store'
@@ -527,20 +527,22 @@ function OfferCard({ row, theme, scale }: { row: Row & { kind: 'offer' }; theme:
   const router = useRouter()
   const whose = useContext(Whose)
   const { offer } = row
+  const waiting = offer.state === 'waiting'
+  // Its buttons work only once the server has taken the card, for the bot and the superpower it took it for.
+  const accepted = useAcceptedOffer(offer.callId, waiting)
   const { superpowers } = useSuperpowers()
-  const power = offeredPower(superpowers, offer.power)
-  const botId = offer.botId || whose?.id || ''
+  const power = offeredPower(superpowers, accepted?.power ?? offer.power)
+  const botId = accepted?.botId ?? (offer.botId || whose?.id || '')
   const bot = useStore((s) => s.bots.find((b) => b.id === botId))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const names = { power: power?.name ?? offer.power, bot: bot?.name ?? botId }
-  const waiting = offer.state === 'waiting'
   const act = (doing: Promise<unknown>) => {
     setBusy(true)
     setError('')
     doing.catch((e) => setError(e.message)).finally(() => setBusy(false))
   }
-  const open = () => power && bot && router.push({ pathname: '/superpowers/[botId]/[id]', params: { botId: bot.id, id: power.id } })
+  const open = () => accepted && power && bot && router.push({ pathname: '/superpowers/[botId]/[id]', params: { botId: bot.id, id: power.id } })
   const ended =
     offer.state === 'done' ? (offer.on ? t('{power} is active for {bot}.', names) : t('{power} is no longer active for {bot}.', names))
     : offer.state === 'declined' ? t('You said not now.')
@@ -566,17 +568,17 @@ function OfferCard({ row, theme, scale }: { row: Row & { kind: 'offer' }; theme:
       {waiting && (
         <View style={styles.secretButtons}>
           {offer.on ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={t('Activate superpower: {power} for {bot}', names)} accessibilityState={{ disabled: !power || !bot }} disabled={!power || !bot} style={[styles.pill, { borderColor: 'transparent', backgroundColor: theme.primary, opacity: !power || !bot ? 0.4 : 1 }]} onPress={open}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('Activate superpower: {power} for {bot}', names)} accessibilityState={{ disabled: !accepted || !power || !bot }} disabled={!accepted || !power || !bot} style={[styles.pill, { borderColor: 'transparent', backgroundColor: theme.primary, opacity: !accepted || !power || !bot ? 0.4 : 1 }]} onPress={open}>
               <Text style={{ color: theme.onPrimary, fontSize: 14, fontWeight: '600' }}>{t('Activate')}</Text>
             </Pressable>
           ) : (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t('Deactivate superpower: {power} for {bot}', names)}
-              accessibilityState={{ disabled: !power || !bot || busy }}
-              disabled={!power || !bot || busy}
-              style={[styles.pill, { borderColor: 'transparent', backgroundColor: theme.primary, opacity: !power || !bot || busy ? 0.4 : 1 }]}
-              onPress={() => power && bot && act(api('PUT', `/api/bots/${encodeURIComponent(bot.id)}/superpowers/${encodeURIComponent(power.id)}`, { on: false }))}
+              accessibilityState={{ disabled: !accepted || !bot || busy }}
+              disabled={!accepted || !bot || busy}
+              style={[styles.pill, { borderColor: 'transparent', backgroundColor: theme.primary, opacity: !accepted || !bot || busy ? 0.4 : 1 }]}
+              onPress={() => accepted && act(api('PUT', `/api/bots/${encodeURIComponent(accepted.botId)}/superpowers/${encodeURIComponent(accepted.power)}`, { on: false }))}
             >
               <Text style={{ color: theme.onPrimary, fontSize: 14, fontWeight: '600' }}>{t('Deactivate')}</Text>
             </Pressable>
@@ -586,7 +588,7 @@ function OfferCard({ row, theme, scale }: { row: Row & { kind: 'offer' }; theme:
           </Pressable>
         </View>
       )}
-      {waiting && !bot && <Text style={{ color: theme.err, fontSize: 13 }}>{t('That bot is not here any more.')}</Text>}
+      {!!accepted && !bot && <Text style={{ color: theme.err, fontSize: 13 }}>{t('That bot is not here any more.')}</Text>}
       {!!error && <Text style={{ color: theme.err, fontSize: 13 }}>{error}</Text>}
     </View>
   )

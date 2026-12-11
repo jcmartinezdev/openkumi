@@ -504,6 +504,8 @@ route('POST', '/api/bots/:id/follows/:follow/stop', ([id, follow]) => {
 })
 // The owner's "Not now" on a superpower a bot offered them on a card (activate_superpower,
 // deactivate_superpower). Doing what it offers is done with the routes above, as from settings.
+// A card that waits, as the server took it: the bot and the superpower it is for. Only then do its buttons work.
+route('GET', '/api/superpower-offers/:call', ([call]) => offers.pending(call) ?? fail(404, 'No card waits for this.'))
 route('POST', '/api/superpower-offers/:call', ([call], body) => {
   if (body?.declined !== true) fail(400, 'Activate or deactivate it for the bot; only “Not now” is answered here.')
   try {

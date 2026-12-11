@@ -12,7 +12,7 @@ import type { Bot, Superpower, SuperpowerStatus } from '@openkumi/shared'
 import { control, driverOf, signInThread, windowOf } from '@openkumi/client/browser'
 import { hookAddress, hookStanding } from '@openkumi/client/webhooks'
 import { ACTIVE, activeList, matches, needsOwner, searchWords, shortAddress, unwrap } from '@openkumi/client/superpowers'
-import { type PowerOffer, declineOffer, offeredPower } from '@openkumi/client/offers'
+import { type PowerOffer, declineOffer, offeredPower, useAcceptedOffer } from '@openkumi/client/offers'
 import { richText, t, tx } from '@openkumi/client/i18n'
 import { PageView } from './BrowserPane'
 import { desktop, useDesktop } from './desktop'
@@ -220,20 +220,23 @@ function ActivatePopup({ bot, power, mode, close }: { bot: Bot; power: Superpowe
  * card is done once the bot is signed in. Afterwards it says what became of it.
  */
 export function OfferCard({ id, offer }: { id: number; offer: PowerOffer }) {
+  const waiting = offer.state === 'waiting'
+  // Its buttons work only once the server has taken the card, for the bot and the superpower it took it for.
+  const accepted = useAcceptedOffer(offer.callId, waiting)
   const { superpowers } = useSuperpowers()
-  const power = offeredPower(superpowers, offer.power)
-  const bot = useStore((s) => s.bots.find((b) => b.id === offer.botId))
+  const power = offeredPower(superpowers, accepted?.power ?? offer.power)
+  const botId = accepted?.botId ?? offer.botId
+  const bot = useStore((s) => s.bots.find((b) => b.id === botId))
   const [activating, setActivating] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const names = { power: power?.name ?? offer.power, bot: bot?.name ?? offer.botId }
-  const waiting = offer.state === 'waiting'
+  const names = { power: power?.name ?? offer.power, bot: bot?.name ?? botId }
   const act = (doing: Promise<unknown>) => {
     setBusy(true)
     setError('')
     doing.catch((e) => setError(e.message)).finally(() => setBusy(false))
   }
-  const path = power && `/api/bots/${encodeURIComponent(offer.botId)}/superpowers/${encodeURIComponent(power.id)}`
+  const path = accepted && `/api/bots/${encodeURIComponent(accepted.botId)}/superpowers/${encodeURIComponent(accepted.power)}`
   const ended =
     offer.state === 'done' ? (offer.on ? t('{power} is active for {bot}.', names) : t('{power} is no longer active for {bot}.', names))
     : offer.state === 'declined' ? t('You said not now.')
@@ -258,7 +261,7 @@ export function OfferCard({ id, offer }: { id: number; offer: PowerOffer }) {
       {waiting && (
         <div className="po-actions">
           {offer.on ? (
-            <button className="primary" disabled={!power || !bot} aria-label={t('Activate superpower: {power} for {bot}', names)} onClick={() => setActivating(true)}>
+            <button className="primary" disabled={!accepted || !power || !bot} aria-label={t('Activate superpower: {power} for {bot}', names)} onClick={() => setActivating(true)}>
               {t('Activate superpower')}
             </button>
           ) : (
@@ -270,9 +273,9 @@ export function OfferCard({ id, offer }: { id: number; offer: PowerOffer }) {
           {power && bot && <a className="po-more" href={pageOf(power, bot)}>{t('About {power}', names)}</a>}
         </div>
       )}
-      {waiting && !bot && <small className="err">{t('That bot is not here any more.')}</small>}
+      {accepted && !bot && <small className="err">{t('That bot is not here any more.')}</small>}
       {error && <small className="err">{error}</small>}
-      {activating && power && bot && <ActivatePopup bot={bot} power={power} mode="activate" close={() => setActivating(false)} />}
+      {activating && accepted && power && bot && <ActivatePopup bot={bot} power={power} mode="activate" close={() => setActivating(false)} />}
     </div>
   )
 }
