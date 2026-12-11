@@ -93,20 +93,24 @@ export function blocksOf(text: string): Block[] {
 
 /** Backticks around code that has `n` of its own in a row: one more than that. */
 const ticks = (text: string, least: number, atLineStart = false) => {
-  const runs = (atLineStart ? text.match(/^\s*`+/gm) : text.match(/`+/g)) ?? []
-  return '`'.repeat(Math.max(least, ...runs.map((r) => r.trim().length + 1)))
+  let most = least
+  for (const run of text.matchAll(atLineStart ? /^\s*`+/gm : /`+/g)) most = Math.max(most, run[0].trim().length + 1)
+  return '`'.repeat(most)
 }
 
 /**
- * The message as Markdown, and where each block's content stands in it: for each block, the
- * position in the text of each place in its content (`at[i]` is where the place before its i-th
- * character is), so a cursor in the composer can be found in the text and back.
+ * The message as Markdown, and where each block stands in it: for each block, the position in the
+ * text of each place in its content (`at[i]` is where the place before its i-th character is), so a
+ * cursor in the composer can be found in the text and back; and the whole of it (`spans`, a block
+ * of code with its fences).
  */
-export function layoutOf(blocks: Block[]): { text: string; at: number[][] } {
+export function layoutOf(blocks: Block[]): { text: string; at: number[][]; spans: [number, number][] } {
   let text = ''
   const at: number[][] = []
+  const spans: [number, number][] = []
   blocks.forEach((block, b) => {
     if (b > 0) text += '\n'
+    const from = text.length
     const places: number[] = []
     if (block.kind === 'code') {
       const fence = ticks(block.text, 3, true)
@@ -131,8 +135,9 @@ export function layoutOf(blocks: Block[]): { text: string; at: number[][] } {
       places.push(text.length)
     }
     at.push(places)
+    spans.push([from, text.length])
   })
-  return { text, at }
+  return { text, at, spans }
 }
 
 /** The message as Markdown. */

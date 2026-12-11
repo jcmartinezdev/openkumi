@@ -53,8 +53,7 @@ export interface Mention {
   text: string
   me?: boolean
 }
-const MARK = /\uE000(\d+)\uE001/g
-/** The mark that stands for the `n`th mention in a text given to Markdown. */
+/** The mark that stands for the `n`th mention in a text given to Markdown (never in code: see Channel.tsx). */
 export const markOf = (n: number) => `\uE000${n}\uE001`
 const mention: TokenizerAndRendererExtension = {
   name: 'mention',
@@ -70,9 +69,6 @@ const mention: TokenizerAndRendererExtension = {
   // Put in once the rest has been cleaned, like a formula: see toHtml.
   renderer: (token) => `<i data-mention="${token.text}"></i>`,
 }
-/** The text with each mention's mark back to its words: inside code, which Markdown leaves as written. */
-const unmarked = (text: string, named: Mention[]) => text.replace(MARK, (mark, n) => named[Number(n)]?.text ?? mark)
-
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
 const MARKDOWN = { gfm: true, breaks: true }
@@ -99,8 +95,6 @@ function toHtml(text: string, own: boolean, named: Mention[]): string {
       const it = named[Number(n)]
       return it ? `<span class="ch-mention${it.me ? ' me' : ''}">${escapeHtml(it.text)}</span>` : kept
     })
-    // A mention inside `code` is its words, as written.
-    .replace(MARK, (mark, n) => (named[Number(n)] ? escapeHtml(named[Number(n)].text) : mark))
     // Wide tables scroll on their own instead of squeezing their columns.
     .replace(/<table>/g, '<div class="table-wrap"><table>')
     .replace(/<\/table>/g, '</table></div>')
@@ -136,7 +130,7 @@ export const Markdown = memo(function Markdown({ text, live, own = false, mentio
     >
       {blocks.map((token, i) =>
         token.type === 'code' ? (
-          <CodeBlock key={i} lang={(token as Tokens.Code).lang ?? ''} code={unmarked((token as Tokens.Code).text, named)} done={!live || i < blocks.length - 1} />
+          <CodeBlock key={i} lang={(token as Tokens.Code).lang ?? ''} code={(token as Tokens.Code).text} done={!live || i < blocks.length - 1} />
         ) : (
           <Piece key={i} raw={token.raw} own={own} mentions={named} />
         ),

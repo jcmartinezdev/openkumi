@@ -41,6 +41,7 @@ import {
   withMentions,
 } from '@openkumi/client/channels'
 import { moment, momentFromToday } from '@openkumi/client/automations'
+import { literalRanges, within } from '@openkumi/client/markdown'
 import { cardTime } from '@openkumi/client/asks'
 import { kindOfFile, kindInWords, tagOf } from '@openkumi/client/workspace'
 import { sizeOf } from '@openkumi/client/attachments'
@@ -109,8 +110,13 @@ function Faces({ channel, open }: { channel: Channel; open: () => void }) {
 function WithMentions({ channel, message, me, people }: { channel: Channel; message: Pick<ChannelMessage, 'text' | 'mentions'>; me: string; people: PersonCard[] }) {
   const { text, named } = useMemo(() => {
     const named: Mention[] = []
+    // A name written in code or in a link's address is left as it is written.
+    const literal = literalRanges(message.text, true)
+    let at = 0
     const parts = withMentions(channel, message, people).map((part) => {
-      if (!part.mention) return part.text
+      const from = at
+      at += part.text.length
+      if (!part.mention || within(literal, from)) return part.text
       named.push({ text: part.text, me: part.mention.kind === 'person' && part.mention.person === me })
       return markOf(named.length - 1)
     })

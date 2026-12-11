@@ -62,3 +62,13 @@ test('each place in a block is found in the text, as dictation needs', () => {
   assert.deepEqual(at[2], [23, 24])
   assert.equal(text.slice(at[1][0], at[1][2]), 'xy')
 })
+
+test('each block has its whole place in the text, a block of code with its fences', () => {
+  const { text, spans } = layoutOf(blocksOf('ab\n```ts\nxy\n```\nz'))
+  assert.deepEqual(spans.map(([from, to]) => text.slice(from, to)), ['ab', '```ts\nxy\n```', 'z'])
+})
+
+test('code with a great many fences in it is fenced without running out of room', () => {
+  const blocks = [{ kind: 'code', language: '', text: '```\n'.repeat(200_000) }]
+  assert.equal(textOf(blocks).slice(0, 5), '````\n')
+})

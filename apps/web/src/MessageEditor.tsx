@@ -90,21 +90,7 @@ const CodeColours = Extension.create({
   ],
 })
 
-/** The composer's content for the message's blocks. */
-function docOf(schema: Schema, blocks: Block[]): Node {
-  const { paragraph, codeBlock, doc } = schema.nodes
-  const code = schema.marks.code
-  return doc.create(
-    null,
-    blocks.map((block) =>
-      block.kind === 'code'
-        ? codeBlock.create({ language: block.language || null }, block.text ? schema.text(block.text) : null)
-        : paragraph.create(null, block.runs.filter((r) => r.text).map((r) => schema.text(r.text, r.code ? [code.create()] : []))),
-    ),
-  )
-}
-
-/** The same, before there is a schema to make it with. */
+/** The composer's content for the message's blocks (`docOf` once there is a schema). */
 const jsonOf = (blocks: Block[]): JSONContent => ({
   type: 'doc',
   content: blocks.map((block) =>
@@ -113,6 +99,8 @@ const jsonOf = (blocks: Block[]): JSONContent => ({
       : { type: 'paragraph', content: block.runs.filter((r) => r.text).map((r) => ({ type: 'text', text: r.text, ...(r.code ? { marks: [{ type: 'code' }] } : {}) })) },
   ),
 })
+
+const docOf = (schema: Schema, blocks: Block[]): Node => schema.nodeFromJSON(jsonOf(blocks))
 
 /** The message's blocks, from the composer's content (or a part of it). */
 function blocksIn(nodes: Fragment): Block[] {
@@ -128,19 +116,46 @@ function blocksIn(nodes: Fragment): Block[] {
 
 /** The places in the text each block's content takes, by where the block starts in the composer. */
 function placesOf(doc: Node) {
-  const { text, at } = layoutOf(blocksIn(doc.content))
+  const { text, at, spans } = layoutOf(blocksIn(doc.content))
   const starts: number[] = []
   doc.forEach((_, offset) => void starts.push(offset + 1))
-  return { text, at, starts }
+  return { text, at, spans, starts }
 }
 
-/** A place in the text, for a position in the composer. */
-function textAt(doc: Node, pos: number): number {
-  const { at, starts } = placesOf(doc)
-  let b = starts.length - 1
-  while (b > 0 && starts[b] > pos) b--
-  const places = at[b]
-  return places[Math.max(0, Math.min(places.length - 1, pos - starts[b]))]
+/**
+ * A place in the text, for a position in the composer: the start of a selection, or (`end`) its end,
+ * which stays before the ` that closes code it ends in. Between blocks, the edge of the next one.
+ */
+function textAt(doc: Node, pos: number, end = false): number {
+  const { at, spans, starts } = placesOf(doc)
+  const $pos = doc.resolve(pos)
+  if ($pos.depth === 0) return $pos.index() < spans.length ? spans[$pos.index()][0] : spans[spans.length - 1][1]
+  const places = at[$pos.index(0)]
+  const i = Math.min(places.length - 1, $pos.parentOffset)
+  return end && i > 0 ? places[i - 1] + 1 : places[i]
+}
+
+/**
+ * Where a selection is in the text. One that runs into or out of a block of code from outside it
+ * takes the whole block, fences and all, so words spoken over it leave no fence behind.
+ */
+function selectionIn(doc: Node, from: number, to: number): { start: number; end: number } {
+  const start = textAt(doc, from)
+  if (from === to) return { start, end: start }
+  const { spans } = placesOf(doc)
+  const [$from, $to] = [doc.resolve(from), doc.resolve(to)]
+  const across = !$from.sameParent($to)
+  const whole = ($at: typeof $from, edge: number) => across && $at.depth > 0 && $at.parent.type.name === 'codeBlock' && $at.parentOffset === edge
+  // So does `code` within a line, selected from its edge along with words beside it.
+  const code = (node: Node | null | undefined) => !!node?.marks.some((m) => m.type.name === 'code')
+  let words = false
+  doc.nodesBetween(from, to, (node) => void (node.isText && !code(node) && (words = true)))
+  const codeFrom = words && code($from.nodeAfter) && !code($from.nodeBefore)
+  const codeTo = words && code($to.nodeBefore) && !code($to.nodeAfter)
+  return {
+    start: whole($from, 0) ? spans[$from.index(0)][0] : codeFrom ? ($from.parentOffset > 0 ? textAt(doc, from, true) : spans[$from.index(0)][0]) : start,
+    end: whole($to, $to.parent.content.size) ? spans[$to.index(0)][1] : codeTo ? textAt(doc, to) : textAt(doc, to, true),
+  }
 }
 
 /** A position in the composer, for a place in the text. */
@@ -165,7 +180,9 @@ function paste(view: EditorView, raw: string) {
   const blocks = blocksOf(text)
   const only = blocks[0]
   if (blocks.length === 1 && only.kind === 'line' && !only.runs.some((r) => r.code)) return view.dispatch(state.tr.insertText(text).scrollIntoView())
-  const nodes = docOf(state.schema, blocks).content
+  // Pasted code ends with its block: a line follows it, which is where the cursor goes, and what was
+  // after the cursor goes on it.
+  const nodes = blocks.at(-1)?.kind === 'code' ? docOf(state.schema, [...blocks, { kind: 'line', runs: [] }]).content : docOf(state.schema, blocks).content
   // Lines join the line they are pasted into at either end; a block of code stands on its own.
   const open = (node: Node | null) => (node?.type.name === 'paragraph' ? 1 : 0)
   view.dispatch(state.tr.replaceSelection(new Slice(nodes, open(nodes.firstChild), open(nodes.lastChild))).scrollIntoView())
@@ -311,7 +328,7 @@ export const MessageEditor = forwardRef<EditorHandle, Props>(function MessageEdi
     selection: () => {
       if (!editor) return { start: props.value.length, end: props.value.length }
       const { from, to } = editor.state.selection
-      return { start: textAt(editor.state.doc, from), end: textAt(editor.state.doc, to) }
+      return selectionIn(editor.state.doc, from, to)
     },
     place: (at) => {
       if (!editor) return

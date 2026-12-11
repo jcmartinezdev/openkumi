@@ -4408,6 +4408,46 @@ test('dictation: what is said goes into the message where the cursor was, and on
   await win.locator('.listening').waitFor({ state: 'detached' })
   assert.equal(await written(message), 'Hi. Could you check my calendar for tomorrow? Thanks!')
 
+  // Spoken over code within a line, the words take its place, still as code.
+  await message.fill('')
+  await message.pressSequentially('a `b` c')
+  await message.evaluate((el) => {
+    const code = el.querySelector('code').firstChild
+    getSelection().setBaseAndExtent(code, 0, code, 1)
+  })
+  await win.getByRole('button', { name: 'Dictate' }).click()
+  await until(async () => (await written(message)).includes('tomorrow'), 20_000)
+  await win.getByRole('button', { name: 'Finish dictation' }).click()
+  await win.locator('.listening').waitFor({ state: 'detached' })
+  assert.equal(await message.locator('code').innerText(), 'Could you check my calendar for tomorrow?')
+  assert.equal(await written(message), 'a Could you check my calendar for tomorrow? c')
+  // Spoken over the whole of it and the words after, the backticks go with it.
+  await message.fill('')
+  await message.pressSequentially('a `b` c')
+  await message.evaluate((el) => {
+    const texts = el.querySelector('p').childNodes
+    getSelection().setBaseAndExtent(el.querySelector('code').firstChild, 0, texts[texts.length - 1], 2)
+  })
+  await win.getByRole('button', { name: 'Dictate' }).click()
+  await until(async () => (await written(message)).includes('tomorrow'), 20_000)
+  await win.getByRole('button', { name: 'Finish dictation' }).click()
+  await win.locator('.listening').waitFor({ state: 'detached' })
+  assert.equal(await message.locator('code').count(), 0)
+  assert.equal(await written(message), 'a Could you check my calendar for tomorrow?')
+
+  // Spoken over the whole message, a block of code and all, it is the words alone, with no fence left.
+  await message.fill('')
+  await message.pressSequentially('```')
+  await message.press('Enter')
+  await message.pressSequentially('ls')
+  await message.press('Meta+a')
+  await win.getByRole('button', { name: 'Dictate' }).click()
+  await until(async () => (await written(message)).includes('tomorrow'), 20_000)
+  await win.getByRole('button', { name: 'Finish dictation' }).click()
+  await win.locator('.listening').waitFor({ state: 'detached' })
+  assert.equal(await message.locator('pre').count(), 0)
+  assert.equal(await written(message), 'Could you check my calendar for tomorrow?')
+
   // Sending while it listens puts the last words in first; the bot gets the text, as if it were typed.
   await message.fill('')
   await win.getByRole('button', { name: 'Dictate' }).click()
@@ -4418,6 +4458,72 @@ test('dictation: what is said goes into the message where the cursor was, and on
   const { threads } = await ask(LOCAL_PORT, 'local-home', 'GET', '/api/state')
   const { items } = await ask(LOCAL_PORT, 'local-home', 'GET', `/api/threads/${threads.find((th) => th.botId === bot.id).id}`)
   assert.deepEqual(items.filter((i) => i.data.role === 'user').map((i) => i.data), [{ type: 'message', role: 'user', source: 'user', text: 'Could you check my calendar for tomorrow?' }])
+
+  await ask(LOCAL_PORT, 'local-home', 'DELETE', `/api/bots/${bot.id}`)
+  await app.close()
+  await until(async () => !(await up(LOCAL_PORT)), 15_000)
+})
+
+test('code is written as code: ``` begins a block, Tab indents, ``` ends it, pasted code ends with its block, and what goes is the Markdown, drawn as such', async () => {
+  const win = await launch()
+  await showsBot(win, 'Kumi')
+  const bot = await ask(LOCAL_PORT, 'local-home', 'POST', '/api/bots', { name: 'Coder', provider: 'mock' })
+  await win.evaluate((id) => (location.hash = `/${id}`), bot.id)
+  const box = win.locator('.composer .composer-input')
+  await box.click()
+  await win.keyboard.type('Look:')
+  await win.keyboard.press('Shift+Enter')
+  await win.keyboard.type('```js')
+  await win.keyboard.press('Enter')
+  // In a block, Enter makes a new line (it does not send) and Tab indents.
+  await win.keyboard.type('if (a) {')
+  await win.keyboard.press('Enter')
+  await win.keyboard.press('Tab')
+  await win.keyboard.type('go()')
+  await win.keyboard.press('Enter')
+  await win.keyboard.type('}')
+  await win.keyboard.press('Enter')
+  await win.keyboard.type('```')
+  await win.keyboard.press('Enter')
+  await win.keyboard.type('and `npm test`')
+  assert.equal(await box.locator('pre[data-language="JavaScript"]').count(), 1)
+  assert.equal(await box.locator('p code').innerText(), 'npm test')
+  // Code pasted at the end ends with its block: what is typed next is a line after it, and Enter sends.
+  await box.evaluate((el) => {
+    const data = new DataTransfer()
+    data.setData('text/plain', 'and\n```sh\nmake\n```')
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+  })
+  await win.keyboard.type('done')
+  assert.equal(await box.locator('p').last().innerText(), 'done')
+  await win.keyboard.press('Enter')
+  const sent = 'Look:\n```js\nif (a) {\n  go()\n}\n```\nand `npm test`and\n```sh\nmake\n```\ndone'
+  await win.locator('.msg.assistant', { hasText: 'Echo: Look:' }).waitFor()
+  const { threads } = await ask(LOCAL_PORT, 'local-home', 'GET', '/api/state')
+  const { items } = await ask(LOCAL_PORT, 'local-home', 'GET', `/api/threads/${threads.find((th) => th.botId === bot.id).id}`)
+  assert.deepEqual(items.filter((i) => i.data.role === 'user').map((i) => i.data.text), [sent])
+  assert.equal(await written(box), '')
+  // The owner's own message is drawn as Markdown: its two blocks of code, and the code in its line.
+  const mine = win.locator('.msg.user').last()
+  assert.deepEqual(await mine.locator('.code-lang').allInnerTexts(), ['JavaScript', 'Shell'])
+  assert.equal(await mine.locator('p code').first().innerText(), 'npm test')
+  // Code pasted at the end of a line just above a block of code goes between the two, with a line after it to go on writing.
+  await box.click()
+  await win.keyboard.type('x')
+  await win.keyboard.press('Shift+Enter')
+  await win.keyboard.type('```')
+  await win.keyboard.press('Enter')
+  await win.keyboard.type('y')
+  await win.keyboard.press('ArrowUp')
+  await win.keyboard.press('End')
+  await box.evaluate((el) => {
+    const data = new DataTransfer()
+    data.setData('text/plain', '\n```sh\nz\n```')
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+  })
+  await win.keyboard.type('w')
+  assert.deepEqual(await box.evaluate((el) => [...el.children].map((child) => `${child.tagName} ${child.textContent}`)), ['P x', 'PRE z', 'P w', 'PRE y'])
+  await box.fill('')
 
   await ask(LOCAL_PORT, 'local-home', 'DELETE', `/api/bots/${bot.id}`)
   await app.close()

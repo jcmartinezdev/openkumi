@@ -9,7 +9,7 @@ import { EnrichedMarkdownText, type MarkdownCodeBlock, type MarkdownRenderers, t
 import * as Clipboard from 'expo-clipboard'
 import * as Haptics from 'expo-haptics'
 import { CODE_COLORS, highlightRuns, languageName } from '@openkumi/client/highlight'
-import { fenceMath, workspaceLink } from '@openkumi/client/markdown'
+import { fenceMath, literalRanges, within, workspaceLink } from '@openkumi/client/markdown'
 import { DIAGRAM_THEME } from '@openkumi/client/page'
 import { t } from '@openkumi/client/i18n'
 import { WebBlock } from './PageView'
@@ -237,6 +237,16 @@ const mentionAt = (url: string) => Number(/(\d+)$/.exec(url)?.[1] ?? -1)
 const NONE: Mention[] = []
 
 /**
+ * What a person wrote, with "<" shown as it is where it would begin HTML, which the text view would
+ * drop: not in code, nor where a link goes (<https://…>).
+ */
+function htmlAsText(text: string): string {
+  if (!text.includes('<')) return text
+  const code = literalRanges(text, true)
+  return text.replace(/</g, (lt, at: number) => (text[at - 1] === '\\' || within(code, at) ? lt : '\\<'))
+}
+
+/**
  * `live` is for a reply that is still being written; `own` for what a person wrote (the owner's
  * messages, posts in a channel), drawn in their bubble, with the people and bots it names
  * (`mentions`, which stand in `text` as `mentionLink`s).
@@ -287,7 +297,7 @@ export const Markdown = memo(function Markdown({ text, live = false, own = false
   return (
     <EnrichedMarkdownText
       flavor="github"
-      markdown={fenceMath(text)}
+      markdown={fenceMath(own ? htmlAsText(text) : text)}
       markdownStyle={style}
       md4cFlags={FLAGS}
       renderers={renderers}

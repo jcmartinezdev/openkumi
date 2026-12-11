@@ -11,6 +11,7 @@ import { type MentionChoice, askedWords, fileName, fileSource, fileText, fileVer
 import { serverOf, useServerFile } from '@openkumi/client/store'
 import { type FileKind, kindOfFile } from '@openkumi/client/workspace'
 import { cardTime } from '@openkumi/client/asks'
+import { literalRanges, within } from '@openkumi/client/markdown'
 import { Glyph } from './icons'
 import { BotHead } from './Mascot'
 import { FileLinks, Markdown, type Mention, mentionLink } from './Markdown'
@@ -66,9 +67,14 @@ export function whoIsIn(channel: Channel, me: string, people: PersonCard[]): str
 export function MentionText({ channel, message, people, me }: { channel: Channel; message: Pick<ChannelMessage, 'text' | 'mentions'>; people: PersonCard[]; me: string }) {
   const { text, named } = useMemo(() => {
     const named: Mention[] = []
+    // A name written in code or in a link's address is left as it is written.
+    const literal = literalRanges(message.text, true)
+    let at = 0
     const text = withMentions(channel, message, people)
       .map((part) => {
-        if (!part.mention) return part.text
+        const from = at
+        at += part.text.length
+        if (!part.mention || within(literal, from)) return part.text
         const mention = { text: part.text, mine: part.mention.kind === 'person' ? part.mention.person === me : part.mention.owner === me }
         named.push(mention)
         return mentionLink(named.length - 1, mention)

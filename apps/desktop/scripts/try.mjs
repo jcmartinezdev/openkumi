@@ -175,7 +175,7 @@ const steps = [
     assert.deepEqual(state.bots.map((bot) => bot.name), ['Kumi'])
   }],
   ['The bot that comes with it answers in the window', async () => {
-    await win.locator('.composer textarea').fill('Is anybody there?')
+    await win.locator('.composer .composer-input').fill('Is anybody there?')
     await win.keyboard.press('Control+Enter')
     await win.locator('.msg.assistant[data-item]', { hasText: 'Echo: Is anybody there?' }).waitFor({ timeout: 60_000 })
   }],
