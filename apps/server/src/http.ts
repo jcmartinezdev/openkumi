@@ -21,6 +21,7 @@ import { homeAddresses, served, tailscaleAddresses } from './network.ts'
 import { announceProviders, callsInfo, getProvider, providerInfos, refreshProviders } from './providers/index.ts'
 import * as secrets from './secrets.ts'
 import { DEFAULTS, onSettingsChange, settings, updateSettings } from './settings.ts'
+import * as offers from './power-offers.ts'
 import { announceSuperpowers, enabledSuperpowers, listSuperpowers, passwordOf, setSuperpower, superpowerCategories, superpowerFile, superpowerIcon, superpowerName } from './superpowers.ts'
 import * as approvals from './approvals.ts'
 import * as reactions from './reactions.ts'
@@ -497,6 +498,19 @@ route('POST', '/api/bots/:id/uploads/:upload/stop', ([id, upload]) => {
 route('POST', '/api/bots/:id/follows/:follow/stop', ([id, follow]) => {
   try {
     follows.stop(needBot(id).id, follow, 'owner')
+  } catch (e: any) {
+    fail(409, e.message)
+  }
+})
+// A superpower a bot offered its owner on a card (activate_superpower, deactivate_superpower), by
+// its conversation and call: as the server took it (the bot and the superpower it is for), which
+// its buttons wait for, and the owner's "Not now". Doing what it offers is done with the routes
+// above, as from settings.
+route('GET', '/api/threads/:id/superpower-offers/:call', ([id, call]) => offers.pending(id, call) ?? fail(404, 'No card waits for this.'))
+route('POST', '/api/threads/:id/superpower-offers/:call', ([id, call], body) => {
+  if (body?.declined !== true) fail(400, 'Activate or deactivate it for the bot; only “Not now” is answered here.')
+  try {
+    offers.decline(id, call)
   } catch (e: any) {
     fail(409, e.message)
   }

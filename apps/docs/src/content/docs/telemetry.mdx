@@ -126,7 +126,7 @@ When a bot is given something to read.
 
 | Name | What it can be | What it says |
 | --- | --- | --- |
-| `from` | One of `user`, `parent`, `subagent`, `trigger`, `automation`, `bot`, `follow` | Who it is from: you, a bot handing work to a subagent, a subagent reporting back, an automation starting or reporting, another bot, or OpenKumi telling a bot how work it follows in an app stands. |
+| `from` | One of `user`, `parent`, `subagent`, `trigger`, `automation`, `bot`, `follow`, `superpower` | Who it is from: you, a bot handing work to a subagent, a subagent reporting back, an automation starting or reporting, another bot, OpenKumi telling a bot how work it follows in an app stands, or OpenKumi telling a bot that a superpower it offered you is active. |
 | `engine` | One of `codex`, `claude-code`, `grok`, `antigravity`, `local`, `openai-compatible`, `other` | The engine the bot runs on. |
 | `attachments` | A whole number | How many files came with it. |
 | `on_call` | Yes or no | Whether it was said on a call. |
@@ -187,6 +187,17 @@ When a superpower is switched on or off for a bot.
 | --- | --- | --- |
 | `superpower` | A name from OpenKumi’s own code or catalog | Which superpower of the catalog. |
 | `on` | Yes or no | On or off. |
+
+### superpower offered
+
+When a bot offered you a superpower on a card in its conversation, to activate or to deactivate, once that card is answered or no longer waits.
+
+| Name | What it can be | What it says |
+| --- | --- | --- |
+| `superpower` | A name from OpenKumi’s own code or catalog | Which superpower of the catalog. |
+| `on` | Yes or no | Whether it was offered to activate (on) or to deactivate (off). |
+| `outcome` | One of `done`, `declined`, `timeout`, `hurried`, `stopped` | How the card ended: you did it, said not now, left it unanswered, had a message of yours read now instead (Send now), or the bot was stopped. |
+| `for_other_bot` | Yes or no | Whether the main bot offered it for another bot. |
 
 ### mail servers looked up
 

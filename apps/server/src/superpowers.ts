@@ -464,7 +464,62 @@ const writeBotFile = (botId: string, kept: BotPowers) => fs.writeFileSync(botFil
 export function enabledSuperpowers(botId: string): string[] {
   return readBotFile(botId).on.filter((id) => typeof id === 'string' && !!manifest(id)).sort()
 }
-const record = (botId: string, list: string[]) => writeBotFile(botId, { ...readBotFile(botId), on: [...new Set(list)].sort() })
+/** Told each time a superpower is switched on or off for a bot, however that came about: in settings, on a card in the conversation, or by signing in. */
+type Switched = (botId: string, id: string, on: boolean) => void
+const switchedListeners = new Set<Switched>()
+export function onSwitched(fn: Switched): () => void {
+  switchedListeners.add(fn)
+  return () => switchedListeners.delete(fn)
+}
+
+function record(botId: string, list: string[]) {
+  const kept = readBotFile(botId)
+  const was = new Set(kept.on)
+  const on = [...new Set(list)].sort()
+  writeBotFile(botId, { ...kept, on })
+  const changed = [...on.filter((id) => !was.has(id)).map((id) => [id, true] as const), ...[...was].filter((id) => !on.includes(id)).map((id) => [id, false] as const)]
+  for (const [id, now] of changed) {
+    for (const fn of switchedListeners) {
+      try {
+        fn(botId, id, now)
+      } catch (e) {
+        console.error(`[superpowers] after ${id} was switched ${now ? 'on' : 'off'} for ${botId}:`, e)
+      }
+    }
+  }
+}
+
+/**
+ * The superpowers there are, in a few words each, for a bot looking for one to offer its owner: by
+ * name, with what it is for and how the owner activates it. Without the icons and pages the apps
+ * get, which a bot has no use for.
+ */
+export function superpowerBriefs(): { id: string; name: string; tagline: string; categories: string[]; can: string[]; activated: 'sign-in' | 'password' | 'google' | 'one tap'; onFor: string[] }[] {
+  return ids()
+    .map((id) => {
+      const m = manifest(id)!
+      return {
+        id,
+        name: m.name,
+        tagline: m.tagline,
+        categories: groupsOf(m),
+        can: Array.isArray(m.can) ? m.can.filter((c) => typeof c === 'string') : [],
+        activated: passwordOf(id) ? ('password' as const) : worksInGoogle(id) ? ('google' as const) : needsSignIn(id) ? ('sign-in' as const) : ('one tap' as const),
+        onFor: botsWith(id),
+      }
+    })
+    .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
+}
+
+/** Whether there is a superpower of this id. */
+export const isSuperpower = (id: string) => !!manifest(id)
+
+/** Why a superpower cannot be activated for a bot on this computer, when it cannot: one whose tools run a program this computer cannot run. */
+export function cannotActivate(id: string): string | null {
+  const kit = kitOf(id)
+  const unfit = kit ? kitProblem(kit) : null
+  return unfit ? `${superpowerName(id)} cannot be used on this computer. ${unfit}` : null
+}
 
 /** How a bot may use a superpower, as its owner set it, each action that was never set having its default. */
 export function powerSettings(botId: string, id: string): PowerSettings {

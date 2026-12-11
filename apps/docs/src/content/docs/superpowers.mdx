@@ -9,7 +9,8 @@ import Screenshot from '../../components/Screenshot.astro'
 
 A superpower is something a bot can do beyond chatting, browsing and keeping its files: working in
 one of your apps, or know-how for a kind of job. You switch each one on for one bot at a time, and
-a bot can use what you gave it but cannot change it or give itself more.
+a bot can use what you gave it but cannot change it or give itself more. It can ask you for one,
+on a card you answer ([below](#asking-a-bot-for-one)).
 
 ## What there is
 
@@ -83,6 +84,36 @@ a bot.
 
 Deactivating a superpower for a bot forgets that bot's sign-in and its settings. A bot whose
 sign-in lapsed shows **Sign in again**.
+
+## Asking a bot for one
+
+You can also ask a bot in its conversation: "install Gmail", "can you use my Notion?", "stop
+reading my mail". And when a task you give it needs a superpower it does not have ("what's on my
+calendar tomorrow?"), it can offer you that one. Either way the bot puts a card in the
+conversation: the superpower, the bot it is for, what the bot wants it for, and **Activate
+superpower** and **Not now** (or **Deactivate superpower**, to switch one off).
+
+<Screenshot name="superpower-offer" alt="Kumi's conversation: the question “Will it rain in Lisbon tomorrow?”, a step “Look for a superpower for weather”, then a card: Weather, Superpower for Kumi, its tagline, why Kumi wants it (to look up tomorrow's forecast for Lisbon), and the buttons Activate superpower and Not now." caption="A bot asks for a superpower on a card: nothing is activated until you tap it." />
+
+The bot cannot switch anything on or off itself; only your tap does. **Activate superpower** opens
+the same popup as the superpower's page (on the iPhone, its page for that bot): for an app, that is
+where the bot signs in, and the card says it is done once it is signed in; know-how, such as
+Weather, is active as soon as you confirm. Activating it from the superpower's page while the card
+waits does the same. A bot is given its tools when it starts on something, so once a bot that
+asked for itself has it, it starts again by itself and carries on with what you asked, now with
+the superpower's tools. When your main assistant asked for another bot, it is told the other bot
+has it, and hands that bot the work (with **Bots can message each other** off, it asks you to take
+it there).
+
+<Screenshot name="superpower-offer-done" alt="The same card, now saying Weather is active for Kumi, and under it Kumi's answer: light rain in Lisbon tomorrow morning, dry from about 2 pm." caption="Once it is active, the bot carries on by itself." />
+
+- **Which bot.** Your main assistant can offer a superpower for any of your bots ("give the
+  Scheduler my Google Calendar"); every other bot only for itself.
+- **Only when you asked.** A bot offers one only while it answers something you wrote: not when
+  another bot wrote to it, nor in a run of an automation, a subagent or a call.
+- **How long it waits.** 25 minutes, or until you say **Not now** or use **Send now** on a
+  message you wrote meanwhile (a message that waits its turn does not end it). After that,
+  activate it from the superpower's page.
 
 ## What a bot may do on its own
 

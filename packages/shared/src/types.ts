@@ -923,13 +923,14 @@ export interface BotRef {
  * Something said to a bot. Who it is from: the owner; the thread above, handing a subagent its
  * task; a subagent reporting back; an automation handing a run its prompt ('trigger'); a run of
  * one reporting back to the bot's conversation ('automation'); another bot ('bot'); or OpenKumi,
- * waking the bot about work it follows for it in an app ('follow', with `follow`).
+ * waking the bot about work it follows for it in an app ('follow', with `follow`), or once its owner
+ * activated a superpower it offered them on a card ('superpower', with `power`).
  */
 export interface Said {
   type: 'message'
   role: 'user'
   text: string
-  source: 'user' | 'parent' | 'subagent' | 'trigger' | 'automation' | 'bot' | 'follow'
+  source: 'user' | 'parent' | 'subagent' | 'trigger' | 'automation' | 'bot' | 'follow' | 'superpower'
   attachments?: Attachment[]
   /** From another bot: which one. */
   bot?: BotRef
@@ -961,6 +962,12 @@ export interface Said {
    * show in a line. The text is the bot's to read. Missing from older servers.
    */
   follow?: FollowNote
+  /**
+   * Waking the bot once its owner activated a superpower it offered them on a card in the
+   * conversation (activate_superpower): which. The card says the rest, so the apps show nothing more
+   * of it. Missing from older servers.
+   */
+  power?: { id: string; name: string }
 }
 
 /** What a message that wakes a bot about work it follows says of it, for the apps (see Said.follow). */

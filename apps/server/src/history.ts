@@ -209,7 +209,7 @@ function digest(items: Item[]): string {
   return items.flatMap(({ data }) => {
     if (data.type === 'message' && data.role === 'assistant') return [`Bot${data.proactive ? ' (unasked, as a proactive update)' : ''}: ${data.text.slice(0, 6000)}`]
     if (data.type === 'message') {
-      const who = data.source === 'user' ? 'User' : data.source === 'automation' ? 'Automation report' : data.source === 'follow' ? 'Update on followed work' : data.source === 'bot' ? `Message from ${nameOf(data.bot?.name ?? 'another bot')}` : 'Subagent report'
+      const who = data.source === 'user' ? 'User' : data.source === 'automation' ? 'Automation report' : data.source === 'follow' ? 'Update on followed work' : data.source === 'superpower' ? 'Superpower activated' : data.source === 'bot' ? `Message from ${nameOf(data.bot?.name ?? 'another bot')}` : 'Subagent report'
       return [`${who}: ${withFiles(data.source === 'bot' ? fromBot(data, 6000) : data.text.slice(0, 6000), data)}`]
     }
     if (data.type === 'sent') return [`(the bot wrote to ${data.to.name}: ${data.text.slice(0, 2000)}${data.attachments?.length ? ` [with its files ${data.attachments.map((a) => a.path).join(', ')}]` : ''})`]

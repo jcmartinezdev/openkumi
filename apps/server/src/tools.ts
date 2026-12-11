@@ -24,6 +24,7 @@ import * as automations from './automations.ts'
 import { htmlText } from './watch.ts'
 import { followTool, followable } from './follow.ts'
 import { channelTools } from './channel-tools.ts'
+import { activateSuperpowerTool, deactivateSuperpowerTool, findSuperpowersTool } from './power-offers.ts'
 import * as ws from './workspace.ts'
 import { kitTools } from './video/index.ts'
 
@@ -516,7 +517,7 @@ const fileTools: Tool[] = [
 
 const when = (time: number) => new Date(time).toISOString().slice(0, 16).replace('T', ' ')
 const speaker = (data: Extract<ItemData, { type: 'message' }>) =>
-  data.role === 'assistant' ? 'you' : data.source === 'user' ? 'user' : data.source === 'automation' ? 'automation report' : data.source === 'follow' ? 'update on work you follow' : data.source === 'bot' ? `message from ${nameOf(data.bot?.name ?? 'another bot')}` : 'subagent report'
+  data.role === 'assistant' ? 'you' : data.source === 'user' ? 'user' : data.source === 'automation' ? 'automation report' : data.source === 'follow' ? 'update on work you follow' : data.source === 'superpower' ? 'superpower activated' : data.source === 'bot' ? `message from ${nameOf(data.bot?.name ?? 'another bot')}` : 'subagent report'
 
 /** The bot's own conversation, as far back as it goes: what is no longer in front of the model can be looked up here. */
 const historyTools: Tool[] = [
@@ -1483,11 +1484,14 @@ export async function toolsFor(thread: Thread): Promise<{ tools: Tool[]; problem
   ]
   // Only its own conversation is the owner's to read: a subagent and a run of an automation report to it.
   const reaching = thread.kind === 'chat' ? [notifyTool, askTool, reactTool] : []
+  // A superpower is offered on a card there, which only the owner can answer: the main assistant's for any bot, any other's for itself.
+  const main = !!bot && automations.isMain(bot)
+  const offering = thread.kind === 'chat' ? [findSuperpowersTool(main), activateSuperpowerTool(main), deactivateSuperpowerTool(main)] : []
   const secretTools = [...(thread.kind === 'chat' ? [askSecretTool, askLoginTool] : []), saveSecretTool]
   // Work handed to an app that can be followed (a T3 Code thread): followed by OpenKumi until it ends, and the conversation told then.
   const powers = followable(thread.botId)
   const following = powers.length ? [followTool(powers)] : []
-  const own = [...botTools, ...fileTools, ...historyTools, ...(canSpawn ? [spawnTool, ...subagentTools] : []), ...automationTools, ...following, ...browsing, ...webTools, ...secretTools, pageTool, showFilesTool, ...reaching, ...channelTools(thread)]
+  const own = [...botTools, ...fileTools, ...historyTools, ...(canSpawn ? [spawnTool, ...subagentTools] : []), ...automationTools, ...following, ...browsing, ...webTools, ...secretTools, pageTool, showFilesTool, ...reaching, ...offering, ...channelTools(thread)]
   // Superpowers whose tools run a program OpenKumi downloads (video/): ffmpeg, Remotion.
   const kits = kitTools(thread.botId)
   return { tools: [...own, ...kits.tools, ...services.tools], problems: { ...services.problems, ...kits.problems } }

@@ -1656,6 +1656,154 @@ test('superpowers: one with an app is activated by signing the bot in, in the ow
   }
 })
 
+test('superpowers: a bot offers one on a card in its conversation, which only the owner activates, and carries on with its tools', async () => {
+  const vault = await startOAuthServer()
+  addPower('offered', { name: 'Offered', tagline: 'Keeps things for tests.', can: ['Keep a thing'], mcp: { url: vault.url } })
+  const main = (await api('GET', '/api/state')).bots[0]
+  const powersOf = async (id) => (await api('GET', '/api/state')).bots.find((b) => b.id === id).superpowers
+  const itemsOf = async (id) => (await api('GET', `/api/threads/${id}`)).items.map((i) => i.data)
+  const cardIn = (id, name = 'activate_superpower') => until(async () => (await itemsOf(id)).find((d) => d.type === 'function_call' && d.name === name))
+  const offer = async (args, name = 'activate_superpower', botId = bot.id) => {
+    const id = await fresh(botId)
+    await api('POST', `/api/threads/${id}/messages`, { text: `!tool ${name} ${JSON.stringify(args)}` })
+    return { id, card: await cardIn(id, name) }
+  }
+  const outputOf = async (id, call) => (await until(async () => (await itemsOf(id)).find((d) => d.type === 'function_call_output' && d.call_id === call.call_id))).output
+  try {
+    // In its conversation with its owner, a bot can look superpowers up and offer them; the main assistant for any bot.
+    assert.match(await told('!tools'), /\bfind_superpowers activate_superpower deactivate_superpower\b/)
+    const found = JSON.parse(await tool('find_superpowers', { query: 'keeps things' }))
+    assert.deepEqual(found, [{ id: 'offered', name: 'Offered', for: 'Keeps things for tests.', can: ['Keep a thing'], activated_with: 'sign-in', active_for_you: false }])
+    assert.match(await tool('find_superpowers', {}), /\nfield-guide: Field guide — For tests\. \(not active for you\)\n/)
+    assert.match(await tool('find_superpowers', { query: 'nothing like it' }), /^No superpower matches/)
+    assert.match(await told(), /find it with find_superpowers and offer it with activate_superpower: they activate it on the card, or not\./)
+    assert.match(await told('!system', main.id), /offer it with activate_superpower, for yourself or for the bot the task belongs to:/)
+
+    // The card waits for the owner. Nothing the bot does activates it: the owner signs it in, as from its page.
+    const asked = await offer({ superpower: 'offered', why: 'To keep your things' })
+    assert.deepEqual(JSON.parse(asked.card.arguments), { superpower: 'offered', why: 'To keep your things' })
+    assert.equal((await api('GET', `/api/threads/${asked.id}`)).thread.status, 'running', 'the bot waits')
+    assert.deepEqual(await powersOf(bot.id), [])
+    // The apps make its buttons work once the server has taken it, for the bot and the superpower it took it for.
+    assert.deepEqual(await until(() => api('GET', `/api/threads/${asked.id}/superpower-offers/${asked.card.call_id}`).catch(() => null)), { botId: bot.id, power: 'offered', on: true })
+    await api('POST', `/api/bots/${bot.id}/superpowers/offered/login`, { via: 'bot' })
+    assert.match(await outputOf(asked.id, asked.card), /^Activated: Offered is active for you now\. .*its tools reach you in a new turn/)
+    assert.deepEqual(await powersOf(bot.id), ['offered'])
+    // Its tools come with a turn of its own, which OpenKumi starts once the one that offered it ended: the bot carries on there.
+    const woken = await until(async () => {
+      const items = await itemsOf(asked.id)
+      const at = items.findIndex((d) => d.type === 'message' && d.source === 'superpower')
+      return at >= 0 && items.slice(at).some((d) => d.type === 'message' && d.role === 'assistant') && items
+    }, 20_000)
+    const wake = woken.find((d) => d.source === 'superpower')
+    assert.deepEqual(wake.power, { id: 'offered', name: 'Offered' })
+    assert.match(woken.findLast((d) => d.role === 'assistant').text, /^Echo: <superpower_update>\nThe user activated Offered for you, which you offered them for this: “To keep your things”\. Its tools are yours now\. Carry on with that, if it is not done yet\./)
+    await assert.rejects(api('GET', `/api/threads/${asked.id}/superpower-offers/${asked.card.call_id}`), /No card waits for this/, 'answered, it no longer waits')
+    assert.ok(woken.indexOf(wake) > woken.findIndex((d) => d.role === 'assistant' && d.text.startsWith('Tool result: Activated')), 'after the turn that offered it')
+    await settle(asked.id)
+    assert.match(await told('!tools'), /\bmcp__offered__whoami\b/)
+    // What OpenKumi told the bot is not found in a search of the conversation: only what the bot said back.
+    const searched = (await api('GET', `/api/search?bot=${bot.id}&q=superpower_update`)).matches
+    const echoed = (await api('GET', `/api/threads/${asked.id}`)).items.findLast((i) => i.data.role === 'assistant' && i.data.text.startsWith('Echo: <superpower_update>')).id
+    assert.deepEqual(searched.map((m) => [m.itemId, m.from]), [[echoed, 'bot']])
+
+    // Offered again, it is there already: no card.
+    assert.match(await tool('activate_superpower', { superpower: 'Offered', why: 'Again' }), /^Offered is already active for you\./)
+
+    // To deactivate it, the same: a card, and the owner's tap. Its sign-in goes with it.
+    const off = await offer({ superpower: 'offered', why: 'You asked me to stop' }, 'deactivate_superpower')
+    assert.deepEqual(await powersOf(bot.id), ['offered'])
+    await api('PUT', `/api/bots/${bot.id}/superpowers/offered`, { on: false })
+    assert.equal(await outputOf(off.id, off.card), 'Deactivated: Offered is no longer active for you, and its sign-in is forgotten.')
+    await settle(off.id)
+    assert.ok(!(await itemsOf(off.id)).some((d) => d.source === 'superpower'), 'nobody is woken for that')
+    assert.match(await tool('deactivate_superpower', { superpower: 'offered', why: 'Again' }), /^Offered is not active for you: there is nothing to deactivate\.$/)
+
+    // The owner can say not now, once; a card that no longer waits is not answered.
+    const declined = await offer({ superpower: 'field-guide', why: 'For birds' })
+    await assert.rejects(api('POST', `/api/threads/${declined.id}/superpower-offers/${declined.card.call_id}`, { on: true }), /only “Not now” is answered here/)
+    await api('POST', `/api/threads/${declined.id}/superpower-offers/${declined.card.call_id}`, { declined: true })
+    assert.match(await outputOf(declined.id, declined.card), /^The user said not now\./)
+    await assert.rejects(api('POST', `/api/threads/${declined.id}/superpower-offers/${declined.card.call_id}`, { declined: true }), /no longer waiting/)
+    assert.deepEqual(await powersOf(bot.id), [])
+    await settle(declined.id)
+
+    // Activated in settings while the card waits, the card is done all the same: one with nothing to sign in to.
+    const elsewhere = await offer({ superpower: 'field-guide', why: 'For birds' })
+    await api('PUT', `/api/bots/${bot.id}/superpowers/field-guide`, { on: true })
+    assert.match(await outputOf(elsewhere.id, elsewhere.card), /^Activated: Field guide is active for you now\./)
+    await settle(elsewhere.id)
+    const offDone = await offer({ superpower: 'field-guide', why: 'Done with birds' }, 'deactivate_superpower')
+    await api('PUT', `/api/bots/${bot.id}/superpowers/field-guide`, { on: false })
+    assert.equal(await outputOf(offDone.id, offDone.card), 'Deactivated: Field guide is no longer active for you.')
+    await settle(offDone.id)
+
+    // What the owner wrote while the card waited is answered first. If that fails, the bot is still told, to carry on once it is written to again;
+    const failing = await offer({ superpower: 'field-guide', why: 'For birds' })
+    await api('POST', `/api/threads/${failing.id}/messages`, { text: '!fail boom' })
+    await api('PUT', `/api/bots/${bot.id}/superpowers/field-guide`, { on: true })
+    await until(async () => (await api('GET', `/api/threads/${failing.id}`)).thread.status === 'error', 20_000)
+    assert.ok((await itemsOf(failing.id)).some((d) => d.source === 'superpower'), 'the wake is kept in the conversation')
+    assert.deepEqual(await waitingIn(failing.id), [])
+    await api('PUT', `/api/bots/${bot.id}/superpowers/field-guide`, { on: false })
+    // if the owner stops it, the bot is not woken to carry on with what it was stopped from.
+    const stopping = await offer({ superpower: 'field-guide', why: 'For birds' })
+    await api('POST', `/api/threads/${stopping.id}/messages`, { text: '!slow' })
+    await api('PUT', `/api/bots/${bot.id}/superpowers/field-guide`, { on: true })
+    await until(async () => (await itemsOf(stopping.id)).some((d) => d.type === 'message' && d.text === '!slow'), 20_000)
+    assert.equal((await waitingIn(stopping.id)).length, 1, 'the wake waits behind it')
+    await api('POST', `/api/threads/${stopping.id}/stop`)
+    await settle(stopping.id)
+    assert.ok(!(await itemsOf(stopping.id)).some((d) => d.source === 'superpower'))
+    assert.deepEqual(await waitingIn(stopping.id), [], 'and is gone')
+    await api('PUT', `/api/bots/${bot.id}/superpowers/field-guide`, { on: false })
+
+    // The main assistant offers one for another bot: activated for that bot, and nobody is woken, since the main assistant gets no tools.
+    const forOther = await offer({ superpower: 'field-guide', bot_id: bot.id, why: 'For the birds Tester looks up' }, 'activate_superpower', main.id)
+    await api('PUT', `/api/bots/${bot.id}/superpowers/field-guide`, { on: true })
+    assert.match(await outputOf(forOther.id, forOther.card), new RegExp(`^Activated: Field guide is active for ${bot.name} now\\.`))
+    await settle(forOther.id)
+    assert.ok(!(await itemsOf(forOther.id)).some((d) => d.source === 'superpower'))
+    assert.deepEqual([await powersOf(bot.id), await powersOf(main.id)], [['field-guide'], []])
+    await api('PUT', `/api/bots/${bot.id}/superpowers/field-guide`, { on: false })
+    // The owner can give that bot another id while the card waits: the card follows it.
+    const later = await api('POST', '/api/bots', { name: 'Renamed later', provider: 'mock' })
+    const moving = await offer({ superpower: 'field-guide', bot_id: later.id, why: 'For birds' }, 'activate_superpower', main.id)
+    await api('POST', `/api/bots/${later.id}/move`, { id: 'renamed-now' })
+    assert.deepEqual(await api('GET', `/api/threads/${moving.id}/superpower-offers/${moving.card.call_id}`), { botId: 'renamed-now', power: 'field-guide', on: true })
+    await api('PUT', '/api/bots/renamed-now/superpowers/field-guide', { on: true })
+    assert.match(await outputOf(moving.id, moving.card), /^Activated: Field guide is active for Renamed later now\./)
+    await settle(moving.id)
+    await api('DELETE', '/api/bots/renamed-now')
+
+    // Any other bot offers one only for itself, only one there is, and only with a reason the card shows.
+    assert.equal(await tool('activate_superpower', { superpower: 'field-guide', bot_id: main.id, why: 'x' }), 'Error: You can offer a superpower only for yourself.')
+    assert.match(await tool('activate_superpower', { superpower: 'no-such-power', why: 'x' }), /^Error: There is no superpower "no-such-power"\. Look for one with find_superpowers/)
+    assert.match(await tool('activate_superpower', { superpower: 'field-guide' }), /^Error: Say in why, in a line, what it is for/)
+
+    // Only in a turn that answers the owner: another bot's message is not their word.
+    await say(await fresh(main.id), `!tool message_bot ${JSON.stringify({ bot_id: bot.id, message: '!tool activate_superpower {"superpower":"field-guide","why":"x"}' })}`)
+    const sneaked = await settle((await conversationOf(bot.id)).id)
+    const refused = sneaked.findLast((d) => d.type === 'function_call' && d.name === 'activate_superpower')
+    assert.match(sneaked.findLast((d) => d.type === 'function_call_output').output, /^Error: A superpower can be offered only in a turn that answers something the user wrote\./)
+    // Its card never worked: the server never took it.
+    await assert.rejects(api('GET', `/api/threads/${(await conversationOf(bot.id)).id}/superpower-offers/${refused.call_id}`), /No card waits for this/)
+    assert.deepEqual(await powersOf(bot.id), [])
+
+    // And only where the owner reads: a subagent has none of it.
+    const parent = await fresh()
+    await say(parent, '!tool spawn_subagent {"name":"Looks","task":"!tools"}')
+    const child = await until(async () => (await api('GET', '/api/state')).threads.find((t) => t.parentId === parent && t.kind === 'subagent'))
+    assert.doesNotMatch(lastText(await settle(child.id)), /superpower/)
+    await settle(parent)
+  } finally {
+    await api('PUT', `/api/bots/${bot.id}/superpowers/offered`, { on: false }).catch(() => {})
+    await api('PUT', `/api/bots/${bot.id}/superpowers/field-guide`, { on: false }).catch(() => {})
+    removePower('offered')
+    await vault.close()
+  }
+})
+
 test('superpowers: an app that refuses openkumi:// but sends a browser back to its own computer is signed in to in the owner\'s browser there', async () => {
   // Like Canva and Zapier: a way back that is not https or http on this computer is refused.
   const kiln = await startOAuthServer({ webReturnsOnly: true })

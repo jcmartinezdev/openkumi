@@ -26,6 +26,7 @@ const rows: { tools: string; cells: Cell[] }[] = [
   { tools: 'browser_ask_user', cells: ['y', 'y', 'y', 'n', 'n'] },
   { tools: 'web_fetch, web search', cells: ['y', 'y', 'y', 'y', 'n'] },
   { tools: 'superpower tools', cells: ['y', 'y', 'y', 'y', 'n'] },
+  { tools: 'activate_superpower, deactivate_…', cells: [8, 'n', 'n', 'n', 'n'] },
   { tools: 'save_secret', cells: ['y', 'y', 'y', 'y', 'n'] },
   { tools: 'ask_secret, ask_login', cells: ['y', 'y', 'n', 'n', 'n'] },
   { tools: 'show_page, show_files', cells: ['y', 'y', 'y', 'y', 'n'] },
@@ -40,6 +41,7 @@ const notes = [
   'only automations that start at a time',
   'only a bot that is in a channel',
   'such a bot, to read and to take copies, not to post',
+  'a card only you answer, on your word; the main assistant for any bot',
 ]
 const LEFT = 196
 const col = (i: number) => LEFT + 18 + i * 94 + 47

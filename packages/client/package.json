@@ -32,6 +32,7 @@
     "./composer": "./src/composer.ts",
     "./workspace": "./src/workspace.ts",
     "./superpowers": "./src/superpowers.ts",
+    "./offers": "./src/offers.ts",
     "./dictation": "./src/dictation.ts",
     "./calls": "./src/calls.ts",
     "./search": "./src/search.ts",

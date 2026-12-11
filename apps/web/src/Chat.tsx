@@ -27,10 +27,12 @@ import { BotReaction, YourReaction } from './Reactions'
 import { Answered, Approvals } from './Approvals'
 import { UploadCard } from './Videos'
 import { FollowCard, FollowNoteLine } from './Follows'
+import { OfferCard } from './Superpowers'
 import { type Ask, type CardState, ASK_CARD, CARD_WORDS, askState, asksIn, cardTime, cardWhat, hasWork, mayBeAnswering, receivedState, sentState } from '@openkumi/client/asks'
 import { bothEnds, canTakeBack, fromWhom, letGo, sendNow, takeBack, useAnswering, useWaiting, waitingText, workOf } from '@openkumi/client/queue'
 import { type ReportTile, clockFace, parseReport, reportLine, reportPreview, reportState, reportTile, reportTrouble } from '@openkumi/client/reports'
 import { type SecretAsk, answerSecret, declineSecret, isSecretAsk, secretAsk } from '@openkumi/client/secrets'
+import { isPowerOffer, powerOffer } from '@openkumi/client/offers'
 import { describe, parse, site } from '@openkumi/client/steps'
 import { type Part, type Spawned, type SubagentState, STATE_WORD, countWords, hideable, lineWords, outcomesIn, spawnedBy, stateOf, trayOf, waitingFor } from '@openkumi/client/subagents'
 import { api, loadOlder, loadThread, mainThread, navigate, onEnvironmentChange, openAutomations, openSettings, openThread, rootOf, useStore } from './store'
@@ -717,6 +719,15 @@ function Items({ items, running, openFile, bot, reactable, open }: { items: Item
         continue
       }
     }
+    // A superpower the bot offers its owner is answered in a card, where they activate it, or deactivate it. One that showed no card is a step like any other.
+    if (data.type === 'function_call' && isPowerOffer(data.name)) {
+      const offer = powerOffer(data, outputs.get(data.call_id), running, bot.id, threadId)
+      if (offer.state !== 'none') {
+        flush(id)
+        blocks.push(<OfferCard key={id} id={id} offer={offer} />)
+        continue
+      }
+    }
     if (isStep(data)) {
       if (!steps.length) began = createdAt
       last = Math.max(createdAt, data.type === 'function_call' ? (ended.get(data.call_id) ?? createdAt) : createdAt)
@@ -743,6 +754,8 @@ function Items({ items, running, openFile, bot, reactable, open }: { items: Item
       else if (asked.answers.has(id)) blocks.push(<AskedRecord key={id} id={id} {...asked.answers.get(id)!} at={createdAt} reaction={reactionsOn(reactions, id).bot} name={name} />)
       else if (data.source === 'bot') blocks.push(<BotMessage key={id} id={id} at={createdAt} from={data.bot ?? { id: '', name: t('Another bot') }} name={name} text={data.text} replyWanted={!!data.replyWanted} replied={replied} messageKey={data.key} files={data.attachments} keptIn={threadId} userSaid={data.userSaid} />)
       else if (data.source === 'subagent' || data.source === 'automation') blocks.push(<Report key={id} id={id} at={createdAt} text={data.text} />)
+      // OpenKumi waking the bot once a superpower it offered was activated: its card says it all.
+      else if (data.source === 'superpower') continue
       // OpenKumi waking the bot about work it follows: a line, since the work's card says the rest.
       else if (data.source === 'follow') blocks.push(data.follow ? <FollowNoteLine key={id} id={id} note={data.follow} /> : <div key={id} data-item={id} className="notice">{data.text.replace(/<\/?follow_update>/g, '').trim()}</div>)
       else if (data.source === 'parent') blocks.push(<div key={id} className="msg task"><div className="eyebrow">{t('Task')}</div>{data.text}</div>)

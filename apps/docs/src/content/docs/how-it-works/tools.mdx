@@ -17,7 +17,7 @@ import ToolsByPlace from '../../../components/diagrams/ToolsByPlace.astro'
 | Secrets | `ask_secret`, `ask_login`, `save_secret` |
 | The conversation | `show_page`, `show_files`, `notify_user`, `ask_user`, `react` |
 | Channels | `channel_read`, `channel_post`, `channel_files`, `channel_take`, for a bot that is in a [channel](/channels/) |
-| Superpowers | every tool of the services its superpowers bring, named `mcp__<superpower>__<tool>` |
+| Superpowers | `find_superpowers`, `activate_superpower`, `deactivate_superpower`, and every tool of the services its superpowers bring, named `mcp__<superpower>__<tool>` |
 
 There is no tool for running commands. A bot's file tools reach its own workspace and, to read
 only, the files of its superpowers; nothing else on the computer (see [What a bot can
@@ -31,12 +31,12 @@ A bot does not have every tool everywhere:
 
 | Where the bot is | What it does not have |
 | --- | --- |
-| Its conversation, answering you | nothing is withheld; `create_bot` and `update_bot` only for the main assistant, and only in a turn that answers something you wrote |
-| Its conversation, answering another bot | `create_bot`, `update_bot`; `message_bot` reaches only the bot that wrote, and only if it asked for a reply |
-| A subagent | `message_bot`, `create_bot`, `update_bot`, `notify_user`, `ask_user`, `react`, `ask_secret`, `ask_login` (nobody reads its thread); at the last level of subagents, the subagent tools |
-| A run of an automation | `message_bot`, `create_bot`, `update_bot`, `notify_user`, `ask_user`, `react`, `browser_ask_user`, `ask_secret` and `ask_login` (nobody is watching) |
+| Its conversation, answering you | nothing is withheld; `create_bot` and `update_bot` only for the main assistant, and only in a turn that answers something you wrote; `activate_superpower` and `deactivate_superpower` only in such a turn, and for another bot only from the main assistant |
+| Its conversation, answering another bot | `create_bot`, `update_bot`, `activate_superpower`, `deactivate_superpower`; `message_bot` reaches only the bot that wrote, and only if it asked for a reply |
+| A subagent | `message_bot`, `create_bot`, `update_bot`, `notify_user`, `ask_user`, `react`, `ask_secret`, `ask_login`, `find_superpowers`, `activate_superpower`, `deactivate_superpower` (nobody reads its thread); at the last level of subagents, the subagent tools |
+| A run of an automation | `message_bot`, `create_bot`, `update_bot`, `notify_user`, `ask_user`, `react`, `browser_ask_user`, `ask_secret`, `ask_login`, `find_superpowers`, `activate_superpower` and `deactivate_superpower` (nobody is watching) |
 | Work you asked of it in a channel | the same as a run of an automation: what it ends with is posted in the channel, and its conversation keeps the record |
-| A turn that answers something asked on a call | everything but `list_bots`, `message_bot`, `create_bot`, `update_bot`, the subagent tools (but `wait_subagents`) and the automation tools; automations it makes must start at a time. No web search. |
+| A turn that answers something asked on a call | everything but `list_bots`, `message_bot`, `create_bot`, `update_bot`, the subagent tools (but `wait_subagents`), the automation tools and the superpower cards; automations it makes must start at a time. No web search. |
 | Any thread, when **Bots can message each other** is off | `message_bot`, and `create_bot`'s first message |
 | Any thread of a bot that is in no channel | the channel tools |
 
@@ -54,6 +54,18 @@ A bot does not have every tool everywhere:
   emoji, model and reasoning effort, web search, and whether its browser window shows. Models are
   named as people call them ("sonnet"), from any engine that is ready. Its rules stay yours to
   write, and its instructions its own: to change how a bot works, the main assistant messages it.
+- **`activate_superpower` and `deactivate_superpower`.** A bot cannot switch a superpower on or
+  off. When you ask it for one ("install Gmail"), or a task you gave it needs one it does not have,
+  it finds it with `find_superpowers` and offers it on a card in its conversation, with what it
+  wants it for. Only your tap does anything: **Activate superpower** opens the same popup as the
+  superpower's page, and an app is active once the bot is signed in (know-how, once you confirm).
+  The bot waits for that, for **Not now**, for **Send now** on a message, or for 25 minutes. A bot
+  is given its tools when a turn begins, so once you activated one for the bot that asked,
+  OpenKumi starts a new turn and it carries on there with its tools; the main assistant, when it
+  asked for another bot, is told so and hands that bot the work (or, with **Bots can message each
+  other** off, asks you to take it there). Only in a turn
+  that answers something you wrote; the main assistant can offer one for any bot, every other bot
+  only for itself. See [Asking a bot for one](/superpowers/#asking-a-bot-for-one).
 - **The browser while you have control.** While you have control of a window, the bot's
   `browser_snapshot` and `browser_read` still work, and everything else in that window is refused
   at once, with a note saying so; the next result after you hand back tells it you used the window.

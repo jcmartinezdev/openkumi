@@ -287,7 +287,7 @@ function letIn(waiting: Queued, thread: Thread): Item {
 }
 
 /** What the bot's own work comes back with: a subagent's report, what a run of an automation came to, or how work it follows stands. */
-const isReport = (said: Pick<Said, 'source'>) => said.source === 'subagent' || said.source === 'automation' || said.source === 'follow'
+const isReport = (said: Pick<Said, 'source'>) => said.source === 'subagent' || said.source === 'automation' || said.source === 'follow' || said.source === 'superpower'
 
 /** How a message stands once it has been sent: `place` is where it waits in the queue, 0 when the bot took it up at once. */
 export interface Delivery {
@@ -511,6 +511,9 @@ async function loop(threadId: string, state: Run) {
     // back for the owner to let go, except what its own work came back with, which is put in the
     // conversation as it is. Not so when it is only the server shutting down.
     const stopped = broken && !closing ? db.getThread(threadId) : undefined
+    // Except, when the owner stopped it, a superpower activated from its card: that only woke the bot to carry on,
+    // which it was stopped from. After a failure it goes in, for the bot to carry on once it is written to again.
+    if (stopped && status !== 'error') for (const waiting of db.queueOf(threadId)) if (waiting.message.source === 'superpower') db.removeQueued(waiting.id)
     if (stopped) for (const waiting of db.queueOf(threadId)) if (isReport(waiting.message)) letIn(waiting, stopped)
     // Nobody is kept waiting for an answer to what waited here and will not be read now: it is held back, the
     // server is stopping, or it went with the conversation, which was deleted.
@@ -853,8 +856,9 @@ export function basisOf(thread: Thread): Basis {
       const text = (item.data as Said).text.trim()
       return { text: text.length > OWN_WORDS.characters ? `${text.slice(0, OWN_WORDS.characters)}…` : text, at: item.createdAt }
     })
-  // Woken by its own subagents, or by work it follows, a bot goes on with what it was doing: that is still the answer to what came before them.
-  const goesOn = (m: Said) => m.source === 'subagent' || m.source === 'follow'
+  // Woken by its own subagents, by work it follows, or by a superpower it offered being activated, a bot goes on with what it was doing:
+  // that is still the answer to what came before them.
+  const goesOn = (m: Said) => m.source === 'subagent' || m.source === 'follow' || m.source === 'superpower'
   let causes = asked.filter((m) => !goesOn(m))
   if (!causes.length) causes = db.listItems(thread.id).map((i) => i.data).filter((d): d is Said => d.type === 'message' && d.role === 'user' && !goesOn(d)).slice(-1)
   const bots = causes.filter((m) => m.source === 'bot')
