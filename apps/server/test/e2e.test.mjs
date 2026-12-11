@@ -1364,11 +1364,12 @@ test('pictures: a bot on Codex makes them with Codex\'s own tool; each is kept i
     assert.deepEqual(fs.readFileSync(path.join(pictures, again.name)), saved)
     assert.deepEqual(fs.readFileSync(path.join(pictures, made.name)), sent)
 
-    // A file anywhere else, another conversation's among them, is not taken, whatever Codex says; nor is one that could not be
-    // made (the plan's allowance used up): the bot says so.
-    for (const [draw, said] of [['!draw elsewhere', 'Drew it.'], ['!draw failed', 'The picture could not be made.']]) {
+    // A file anywhere else, another conversation's among them, is not taken, whatever Codex says, nor looked at (a missing one
+    // brings no notice); nor is one that could not be made (the plan's allowance used up): the bot says so.
+    for (const [draw, said] of [['!draw elsewhere', 'Drew it.'], ['!draw nowhere', 'Drew it.'], ['!draw failed', 'The picture could not be made.']]) {
       const after = await say(id, draw)
       assert.equal(after.filter((d) => d.type === 'shown').length, 2, draw)
+      assert.equal(after.filter((d) => d.type === 'notice').length, 0, draw)
       assert.equal(lastText(after), said)
     }
     assert.equal(fs.readdirSync(pictures).length, 2)

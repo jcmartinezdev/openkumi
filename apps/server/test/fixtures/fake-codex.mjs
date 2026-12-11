@@ -5,8 +5,9 @@
 // told more as it works (turn/steer), "!busy" takes a while and refuses to be told more, "!draw"
 // makes a picture with Codex's own tool where it was switched on (sent, and saved as a file in its
 // folder for the conversation's; "!draw saved" only saved there, "!draw elsewhere" only saved in
-// another conversation's, "!draw lost" only names a file there that is not, "!draw failed" makes
-// none, the plan's allowance used up), anything else is
+// another conversation's, "!draw lost" only names a file there that is not, "!draw nowhere" one in
+// another conversation's that is not, "!draw failed" makes none, the plan's allowance used up),
+// anything else is
 // echoed with the turn number and the kinds of the pictures it was shown.
 //
 // It also stands in for the voice of a call (thread/realtime/*). The "sound" of a test call is in
@@ -106,10 +107,10 @@ async function run(turn, input) {
       // What the tool made comes as an item of its own, as the real program sends it: the picture in base64 (or the id of
       // a file holding it), and the file it saved it as, in a folder of the conversation's where it keeps the pictures it makes.
       const id = `exec-${crypto.randomUUID()}`
-      const folder = path.join(process.env.CODEX_HOME ?? path.join(os.homedir(), '.codex'), 'generated_images', prompt === '!draw elsewhere' ? 'another-conversation' : thread)
+      const folder = path.join(process.env.CODEX_HOME ?? path.join(os.homedir(), '.codex'), 'generated_images', /^!draw (elsewhere|nowhere)$/.test(prompt) ? 'another-conversation' : thread)
       const saved = path.join(folder, `${id}.png`)
       fs.mkdirSync(folder, { recursive: true })
-      if (prompt !== '!draw lost') fs.writeFileSync(saved, Buffer.from(SAVED, 'base64'))
+      if (!/^!draw (lost|nowhere)$/.test(prompt)) fs.writeFileSync(saved, Buffer.from(SAVED, 'base64'))
       const made = prompt === '!draw failed'
         ? { status: 'failed', result: '', failure: { type: 'usageLimitExceeded', limitId: 'codex', resetsAt: null } }
         : { status: 'completed', revisedPrompt: 'A dot', failure: null, savedPath: saved, ...(prompt === '!draw' ? { result: SENT } : { fileId: 'file_1' }) }

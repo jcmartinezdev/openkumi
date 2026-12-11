@@ -351,8 +351,13 @@ function picture(item: Record<string, any>, folder: string, thread: string): str
     return file
   }
   if (typeof item.savedPath !== 'string' || !item.savedPath || !thread) return null
-  const saved = fs.realpathSync(item.savedPath)
-  return saved.startsWith(fs.realpathSync(path.join(codexHome(), 'generated_images', thread)) + path.sep) && fs.statSync(saved).isFile() ? saved : null
+  const theirs = path.join(codexHome(), 'generated_images', thread)
+  const inside = (file: string, dir: string) => file.startsWith(dir + path.sep)
+  // A path anywhere else is passed over before it is looked at; one in that folder is followed past links, and must stay in it.
+  const given = path.resolve(item.savedPath)
+  if (!inside(given, theirs) && !inside(given, real(theirs))) return null
+  const saved = fs.realpathSync(given)
+  return inside(saved, fs.realpathSync(theirs)) && fs.statSync(saved).isFile() ? saved : null
 }
 
 /** The models Codex itself offers, from the list it keeps in its own folder. Empty when it has none yet. */
