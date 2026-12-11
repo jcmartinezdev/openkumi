@@ -19,7 +19,7 @@ import { Markdown } from '../../../../src/Markdown'
 import { PowerSettingsSections } from '../../../../src/PowerSettings'
 import { ScreenTitle } from '../../../../src/ScreenTitle'
 import { ICON_INSET, Row, Section } from '../../../../src/SettingsUi'
-import { activate, check, deactivate, useAttempt } from '../../../../src/superpowers'
+import { activate, check, deactivate, signInWithAccount, signsInWithAccountHere, useAttempt } from '../../../../src/superpowers'
 import { type Theme, useTheme } from '../../../../src/theme'
 
 /** The top's main button, which the bar repeats once it has scrolled away, in fewer words. */
@@ -73,14 +73,18 @@ export default function SuperpowerScreen() {
           : t('In the OpenKumi app on your computer, open {bot}’s settings, then Superpowers, then {power}. Once it is active, what {bot} may do with it can be changed here too.', { bot: bot.name, power: power.name })
       }`,
     )
-  // One signed in to with an account at the service's maker (Google) is too: the sign-in comes back to the app on the computer.
+  // One signed in to with an account at the service's maker (Google) is activated on the computer too, where what the
+  // bot may use is picked before it is active. Signed out, it signs in again here: the phone waits for Google's way
+  // back itself. An app built before sends the owner to the computer for that as well.
   const withAccount = (again: boolean) =>
-    Alert.alert(
-      again ? t('Sign in to {name} again on your computer', { name: power.name }) : t('Activate {name} on your computer', { name: power.name }),
-      again
-        ? t('{power} is signed in to with your {account} Account, in the browser of a computer. In the OpenKumi app there, open {bot}’s settings, then Superpowers, then {power}, and sign in again.', { power: power.name, account: power.signInWith?.name, bot: bot.name })
-        : t('{power} is signed in to with your {account} Account, in the browser of a computer. In the OpenKumi app there, open {bot}’s settings, then Superpowers, then {power}. Once it is active, what {bot} may do with it can be changed here too.', { power: power.name, account: power.signInWith?.name, bot: bot.name }),
-    )
+    again && signsInWithAccountHere
+      ? void signInWithAccount(bot, power)
+      : Alert.alert(
+          again ? t('Sign in to {name} again on your computer', { name: power.name }) : t('Activate {name} on your computer', { name: power.name }),
+          again
+            ? t('{power} is signed in to with your {account} Account, in the browser of a computer. In the OpenKumi app there, open {bot}’s settings, then Superpowers, then {power}, and sign in again.', { power: power.name, account: power.signInWith?.name, bot: bot.name })
+            : t('{power} is signed in to with your {account} Account, in the browser of a computer. In the OpenKumi app there, open {bot}’s settings, then Superpowers, then {power}. Once it is active, what {bot} may do with it can be changed here too.', { power: power.name, account: power.signInWith?.name, bot: bot.name }),
+        )
   const signIn = (again = false, change = false) =>
     power.password
       ? onComputer(again)
@@ -91,7 +95,9 @@ export default function SuperpowerScreen() {
     ? attempt.busy === 'activating' || attempt.busy === 'signing-in'
       ? { label: attempt.busy === 'signing-in' ? t('Signing in…') : t('Activating…'), short: '', run: () => {}, busy: true }
       : { label: t('Activate superpower'), short: t('Activate'), run: () => (power.signIn ? signIn() : void activate(bot, power)) }
-    : status?.state === 'needs-login' && power.signIn
+    : attempt.busy === 'signing-in'
+      ? { label: t('Signing in…'), short: '', run: () => {}, busy: true }
+      : status?.state === 'needs-login' && power.signIn
       ? { label: t('Sign in again'), short: t('Sign in again'), run: () => signIn(true) }
       : status?.state === 'error'
         ? { label: t('Try again'), short: t('Try again'), run: () => void check(bot.id).catch(() => {}) }

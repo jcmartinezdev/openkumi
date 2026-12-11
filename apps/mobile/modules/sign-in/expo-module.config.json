@@ -1,0 +1,7 @@
+{
+  "platforms": ["apple"],
+  "apple": {
+    "modules": ["SignInModule"],
+    "podspecPath": "apple/OpenKumiSignIn.podspec"
+  }
+}

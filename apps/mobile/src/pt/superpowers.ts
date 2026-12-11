@@ -130,6 +130,8 @@ export const pt: Translations = {
   'can’t reach the computer running OpenKumi': 'não foi possível alcançar o computador que executa o OpenKumi',
   'Couldn’t activate': 'Não foi possível ativar',
   'Enter the address first, like {example}.': 'Digite o endereço primeiro, como {example}.',
+  'Back to OpenKumi': 'Voltar ao OpenKumi',
+  'OpenKumi finishes signing in.': 'O OpenKumi conclui o login.',
   'Sign-in didn’t finish': 'O login não foi concluído',
   '{bot}’s sign-in to {power} is forgotten.': 'O login de {bot} em {power} é esquecido.',
   'Its webhook is removed, and the automations it starts are paused.': 'O webhook dele é removido, e as automações que ele inicia são pausadas.',

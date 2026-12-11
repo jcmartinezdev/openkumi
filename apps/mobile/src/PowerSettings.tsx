@@ -5,7 +5,8 @@
 // Typefully has where a new post goes.
 // Each change is saved as it is made, and shows at once; what the computer answers is what stays.
 // Activating one with a password or a Google sign-in is still done on the computer, where the
-// password is typed and the sign-in comes back.
+// password is typed and what the bot may use is picked first. One signed out of Google signs in
+// again on the phone (signInWithAccount in superpowers.ts).
 import { useEffect, useRef, useState } from 'react'
 import { ActionSheetIOS, Image, Linking, StyleSheet, Switch, Text, View } from 'react-native'
 import { useRouter } from 'expo-router'
@@ -434,7 +435,7 @@ function NewPostsSettings({ bot, power, view, change }: { bot: Bot; power: Super
 /**
  * Everything the owner sets for a bot's use of a superpower that is active for it: its own
  * settings, the choice for each action, and, for one activated with a password or an account, its
- * sign-in. `replace` is giving it a new password or signing in again, which is done on the computer.
+ * sign-in. `replace` is giving it a new password, which is done on the computer, or signing in again.
  */
 export function PowerSettingsSections({ bot, power, replace }: { bot: Bot; power: Superpower; replace: () => void }) {
   const { view, error, change } = usePowerSettings(bot.id, power.id, !!power.builtin)

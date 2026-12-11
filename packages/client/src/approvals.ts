@@ -134,19 +134,22 @@ export function usePowerSettings(botId: string, power: string, fresh = false): {
 } {
   const version = useStore((s) => s.powerSettingsVersion[`${botId}/${power}`] ?? 0)
   const connected = useStore((s) => s.connected)
+  // Signed out and signed in again: the account is looked at again, and why the last look failed goes.
+  const signedOut = useStore((s) => s.superpowerStatus[botId]?.[power]?.state === 'needs-login')
   const [fetched, setFetched] = useState<{ key: string; view: PowerSettingsView } | null>(null)
   const [error, setError] = useState('')
   const key = `${botId}/${power}`
-  // The account is looked at once, from when that is asked for. What the look finds is saved, and the
-  // change that saving makes known comes here too, often before the look's own answer: it is then
-  // the settings as they are that are fetched. Were the look not taken as done by then, it would be
-  // asked for again, its answer passed over for the next change, and the page left without settings.
+  // The account is looked at once, from when that is asked for, and once more each time its sign-in
+  // is lost or comes back. What the look finds is saved, and the change that saving makes known comes
+  // here too, often before the look's own answer: it is then the settings as they are that are
+  // fetched. Were the look not taken as done by then, it would be asked for again, its answer passed
+  // over for the next change, and the page left without settings.
   const looked = useRef('')
   useEffect(() => {
     if (!connected) return
     let current = true
-    const look = fresh && looked.current !== key
-    if (look) looked.current = key
+    const look = fresh && looked.current !== `${key}/${signedOut}`
+    if (look) looked.current = `${key}/${signedOut}`
     const get = (looking: boolean) => api<PowerSettingsView>('GET', `${settingsPath(botId, power)}${looking ? '?fresh' : ''}`)
     // A look the service refused (a password taken back, a sign-in run out) still shows the settings as
     // saved, with why they may be out of date.
@@ -164,7 +167,7 @@ export function usePowerSettings(botId: string, power: string, fresh = false): {
     return () => {
       current = false
     }
-  }, [botId, power, version, connected])
+  }, [botId, power, version, connected, signedOut])
   const change = async (patch: Record<string, unknown>) => {
     setError('')
     try {
