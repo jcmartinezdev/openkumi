@@ -2335,12 +2335,16 @@ test('engines: Claude Code, Codex, Grok and Antigravity are shown as connected a
         // It makes pictures with a tool of its own (whatever the owner's own setup says), which reads the picture it changes
         // from a file: its sandbox reads only the bot's workspace, what any program needs, and its own program, which it
         // starts again in the sandbox to read one. It is started by its real path, so that no folder has to be readable.
-        // The conversation is opened without a sandbox of its own, which would take the place of that one.
+        // The set of permissions is named anew each time the server starts, which the owner's own setup cannot add to. The
+        // conversation is opened with it chosen by name, not with a sandbox of its own, which would take the place of it:
+        // so is one carried on, which would otherwise keep what it was last opened with (in Codex's own app, maybe more).
         assert.deepEqual([started.enabled, started.disabled.includes('image_generation')], [['image_generation'], false])
-        assert.deepEqual([started.config.sandbox_mode, started.config.default_permissions, started.opened.sandbox], [undefined, 'openkumi', undefined])
+        const named = started.config.default_permissions
+        assert.match(named, /^openkumi-[0-9a-f]{16}$/)
+        assert.deepEqual([started.config.sandbox_mode, started.opened.sandbox, started.opened.config], [undefined, undefined, { default_permissions: named }])
         const program = fs.realpathSync('test/fixtures/fake-codex.mjs')
         assert.equal(started.program, program)
-        assert.equal(started.config['permissions.openkumi.filesystem'], `{":minimal"="read",":workspace_roots"="read",${JSON.stringify(program)}="read"}`)
+        assert.equal(started.config[`permissions.${named}.filesystem`], `{":minimal"="read",":workspace_roots"="read",${JSON.stringify(program)}="read"}`)
       }
       // It runs as Codex's app server, which reads the user's own setup: the servers they have there are switched off by name.
       assert.deepEqual([started.opened.approvalPolicy, started.opened.model], ['never', null])

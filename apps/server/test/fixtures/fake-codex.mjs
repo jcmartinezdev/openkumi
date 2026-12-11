@@ -247,7 +247,7 @@ for await (const line of readline.createInterface({ input: process.stdin })) {
     if (method === 'thread/start') fs.writeFileSync(file(session), JSON.stringify({ turn: 0 }))
     thread = session
     instructions = params.developerInstructions
-    opened = { sandbox: params.sandbox, approvalPolicy: params.approvalPolicy, model: params.model ?? null, cwd: params.cwd, ...(params.ephemeral ? { ephemeral: true } : {}) }
+    opened = { sandbox: params.sandbox, approvalPolicy: params.approvalPolicy, model: params.model ?? null, cwd: params.cwd, ...(params.ephemeral ? { ephemeral: true } : {}), ...(params.config ? { config: params.config } : {}) }
     answer(id, { thread: { id: session }, model: params.model ?? 'fake-model' })
     // A conversation carried on says again where its count stood after its last turn, as the real program does.
     const before = JSON.parse(fs.readFileSync(file(session), 'utf8')).turn

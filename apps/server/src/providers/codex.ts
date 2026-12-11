@@ -3,6 +3,7 @@
 // loop itself, and reaches the bot's tools over MCP. Its command and file tools are switched off
 // and its sandbox only reads, so the bot can do exactly what it could do on OpenKumi's own loop,
 // and one thing more: it makes pictures, with Codex's own tool, which reads no file but the bot's.
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -91,9 +92,15 @@ function ownServers(): string[] {
  * pictures, and changes the ones in the conversation, but reads none from a file.)
  */
 const fence = (program: string): string[] => [
-  '-c', 'default_permissions="openkumi"',
-  '-c', `permissions.openkumi.filesystem={":minimal"="read",":workspace_roots"="read",${toml(program)}="read"}`,
+  '-c', `default_permissions=${toml(PERMISSIONS)}`,
+  '-c', `permissions.${PERMISSIONS}.filesystem={":minimal"="read",":workspace_roots"="read",${toml(program)}="read"}`,
 ]
+
+/**
+ * The name of that set of permissions, new each time the server starts: the owner's own Codex setup
+ * cannot have one by that name, which Codex would add to it.
+ */
+const PERMISSIONS = `openkumi-${crypto.randomBytes(8).toString('hex')}`
 
 /** A program's real path, past any link to it, where it can be found. */
 function real(program: string): string {
@@ -211,7 +218,9 @@ async function* turn(req: TurnRequest): AsyncGenerator<ModelEvent> {
   // The instructions go with the conversation, not on the command line: they can be longer than
   // one may be (on Windows about 32,000 characters, for all of it).
   // A sandbox given here would take the place of the one it was started with (`sealed`), which reads only the bot's files.
-  const settings = { cwd: req.cwd, approvalPolicy: 'never', ...(draws ? {} : { sandbox: 'read-only' }), developerInstructions: req.instructions, ...(req.model && req.model !== 'default' ? { model: req.model } : {}) }
+  // That one is chosen for the conversation by name instead: one carried on would otherwise keep the permissions it was
+  // last opened with, which may be wider ones the owner gave it in Codex's own app.
+  const settings = { cwd: req.cwd, approvalPolicy: 'never', ...(draws ? { config: { default_permissions: PERMISSIONS } } : { sandbox: 'read-only' }), developerInstructions: req.instructions, ...(req.model && req.model !== 'default' ? { model: req.model } : {}) }
   const began = (async () => {
     await started
     await ask('initialize', { clientInfo: { name: 'openkumi', title: 'OpenKumi', version: VERSION }, capabilities: { experimentalApi: false, requestAttestation: false } })
