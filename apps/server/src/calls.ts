@@ -356,6 +356,8 @@ interface Live {
   requests: Request[]
   /** When the bot last finished a turn on something handed over: what it passes on after that is for the next. */
   answeredAt: number
+  /** The items in the conversation that requests handed over on this call were let in as. */
+  taken: Set<number>
   /** What waits to be said until the line allows it, and what looks for that while anything does. */
   waiting: Mention[]
   pacer?: NodeJS.Timeout
@@ -419,6 +421,7 @@ export async function startCall(botId: string, offer: unknown): Promise<{ call: 
     passed: [],
     requests: [],
     answeredAt: 0,
+    taken: new Set(),
     waiting: [],
     toldAt: 0,
     asked: 0,
@@ -606,7 +609,7 @@ function handOver(session: Live, item: { input_transcript?: unknown; active_tran
       session.asked--
       // The bot's turn on it: from when it took it up (a bot at work on something else gets to it after that), and since
       // it last answered something handed over (answers to a call are each a turn of their own, one after the other).
-      const begun = takenUp(conversation, request, asked.at)
+      const begun = takenUp(session, conversation, request, asked.at)
       const [from, to] = [Math.max(begun?.createdAt ?? asked.at, session.answeredAt), Date.now()]
       // What the bot passed on for it then.
       const passed = passedOnIn(conversation, from, to)
@@ -633,9 +636,12 @@ function handOver(session: Live, item: { input_transcript?: unknown; active_tran
     })
 }
 
-/** Where the bot took up a request handed over at `at`: the request, as it was let into its conversation. */
-const takenUp = (conversation: string, request: string, at: number) =>
-  db.pageOf(conversation).items.findLast(({ data, createdAt }) => createdAt >= at && data.type === 'message' && data.role === 'user' && data.via === 'call' && data.text === request)
+/** Where the bot took up a request handed over at `at`: the request, as it was let into its conversation (the first such that no request before it took: the same words may be asked twice). */
+function takenUp(session: Live, conversation: string, request: string, at: number) {
+  const item = db.pageOf(conversation).items.find(({ id, data, createdAt }) => createdAt >= at && !session.taken.has(id) && data.type === 'message' && data.role === 'user' && data.via === 'call' && data.text === request)
+  if (item) session.taken.add(item.id)
+  return item
+}
 
 /** What the tools the bot called in its conversation after an item, until a time, said when they failed (tools.ts runTool answers "Error: …"). */
 const snagsIn = (conversation: string, after: number, to: number) =>
@@ -828,25 +834,25 @@ function leave(session: Live) {
 agent.onAnswered((threadId, asked, reply) => {
   const session = live
   if (!session || session.over || session.call.state !== 'live' || db.mainThread(session.call.botId)?.id !== threadId) return
-  const said = asked.flatMap((item) => (item.data.type === 'message' && item.data.role === 'user' ? [item.data] : []))
-  const keys = said.map((message) => ofThisCall(session, message))
+  const said = asked.flatMap((item) => (item.data.type === 'message' && item.data.role === 'user' ? [{ ...item.data, item: item.id }] : []))
   // A report is for every request that passed it on before it was made and has not had one yet: a subagent written to
-  // while at work reports once, for all of it; one written to after it reported starts again and reports again. So a
-  // subagent's report is the first it made after the earliest of those requests passed it on.
-  const from = said.flatMap((message, at) => {
-    const key = keys[at]
-    if (!key) return []
+  // while at work reports once, for all of it; one written to after it reported starts again and reports again. One made
+  // before any of them (at work on what was asked in writing, its report waiting while the call wrote to it) is not the call's.
+  const matched = said.map((message) => {
+    const key = ofThisCall(session, message)
+    if (!key) return undefined
     const all = session.requests.filter((request) => request.passed.has(key))
     const open = all.filter((request) => !request.back.has(key))
-    const earliest = Math.min(...open.map((request) => request.passed.get(key)!.at))
-    const made = message.source === 'subagent' ? (agent.reportedAt(key).find((time) => time >= earliest) ?? Infinity) : Infinity
+    const made = message.source === 'subagent' ? (agent.reportMadeAt(message.item) ?? Infinity) : Infinity
     const covered = open.filter((request) => request.passed.get(key)!.at <= made)
+    if (!covered.length && open.length) return undefined
     return (covered.length ? covered : all.slice(-1)).map((request) => (request.back.add(key), { request, key }))
   })
   working(session)
   // Only an answer to nothing but that: what was asked on the call itself is said where it was handed over, and an
   // answer that is also to something the owner wrote meanwhile is theirs to read.
-  if (!said.length || keys.some((key) => !key)) return
+  if (!said.length || matched.some((match) => !match)) return
+  const from = matched.flatMap((match) => match ?? [])
   const text = reply().trim()
   if (!text) return
   tell(session, {

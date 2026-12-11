@@ -25,7 +25,7 @@ test('on a call a bot only passes work on, and an automation that starts on a wa
     run: (a, ctx) => {
       ran.push([name, a])
       // As the real one does: the record of the message is in the conversation by the time it returns.
-      if (name === 'message_bot') db.addItem(ctx.thread.id, { type: 'sent', to: { id: a.bot_id, name: a.bot_id }, threadId: 't_peer', text: a.message, replyWanted: a.reply_wanted !== false, key: a.key })
+      if (name === 'message_bot') db.addItem(ctx.thread.id, { type: 'sent', to: { id: a.bot_id, name: a.bot_id }, threadId: 't_peer', text: a.message, replyWanted: a.reply_wanted === true, key: a.key })
       return name === 'spawn_subagent' ? '{"id":"t_started"}' : name === 'create_automation' ? 'Scheduled.\n{\n "id": "auto_made"\n}' : 'ok'
     },
   })
@@ -85,7 +85,7 @@ test('on a call, what is passed on to be done in the background says what the us
     parameters: { type: 'object', properties: { message: { type: 'string' } }, required: ['message'], additionalProperties: false },
     run: (a, at) => {
       ran.push([name, a])
-      if (name === 'message_bot') db.addItem(at.thread.id, { type: 'sent', to: { id: a.bot_id, name: a.bot_id }, threadId: 't_peer', text: a.message, replyWanted: a.reply_wanted !== false, key: a.key })
+      if (name === 'message_bot') db.addItem(at.thread.id, { type: 'sent', to: { id: a.bot_id, name: a.bot_id }, threadId: 't_peer', text: a.message, replyWanted: a.reply_wanted === true, key: a.key })
       return name === 'spawn_subagent' ? `{"id":"${a.id}"}` : 'ok'
     },
   })
@@ -104,8 +104,9 @@ test('on a call, what is passed on to be done in the background says what the us
   await tools.spawn_subagent.run({ id: 't_todo', message: 'Add oat milk.', on_call: 'done' }, ctx)
   await tools.spawn_subagent.run({ id: 't_question', message: 'Look it up.' }, ctx)
   await tools.message_subagent.run({ id: 't_todo', message: 'And bread.', on_call: 'done' }, ctx)
-  await tools.message_bot.run({ bot_id: 'travel', message: 'Find a flight.', key: 'm_ask', on_call: 'answer' }, ctx)
-  await tools.message_bot.run({ bot_id: 'money', message: 'FYI.', key: 'm_tell', reply_wanted: false, on_call: 'done' }, ctx)
+  await tools.message_bot.run({ bot_id: 'travel', message: 'Find a flight.', key: 'm_ask', reply_wanted: true, on_call: 'answer' }, ctx)
+  // (No reply wanted unless asked for, as the real tool has it.)
+  await tools.message_bot.run({ bot_id: 'money', message: 'FYI.', key: 'm_tell', on_call: 'done' }, ctx)
   // The tool is not given it.
   assert.ok(ran.every(([, a]) => !('on_call' in a)))
   const as = (key) => {

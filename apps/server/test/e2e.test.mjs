@@ -4228,6 +4228,41 @@ test('calls: a subagent written to again from a call reports once for what was a
   }
 })
 
+test('calls: a report a subagent made before the call wrote to it is not the call’s, even when it is read after the call wrote to it', async () => {
+  await api('POST', '/api/providers/check')
+  const late = await api('POST', '/api/bots', { name: 'Late', provider: 'mock' })
+  const conversation = await fresh(late.id)
+  const watcher = await openSocket()
+  const events = []
+  watcher.addEventListener('message', (e) => {
+    const event = typeof e.data === 'string' ? JSON.parse(e.data) : null
+    if (event?.type === 'call.words' && event.done) events.push(event)
+  })
+  const offer = (...lines) => ['v=0', ...lines, ''].join('\r\n')
+  try {
+    // A subagent started in writing, at work for a few seconds; and the bot kept busy for longer than that, so that its
+    // report waits behind what is asked on the call meanwhile.
+    await say(conversation, '!tool spawn_subagent {"name":"Worker","task":"!slow"}')
+    const worker = (await api('GET', '/api/state')).threads.find((t) => t.parentId === conversation && t.title === 'Worker')
+    await api('POST', `/api/threads/${conversation}/messages`, { text: '!slow' })
+    await api('POST', `/api/threads/${conversation}/messages`, { text: '!slow' })
+    // The call writes to it once it has reported, and before its report is read: it starts again, and reports again.
+    await api('POST', `/api/bots/${late.id}/call`, {
+      sdp: offer('a=wait:1000', `a=says:!tool message_subagent ${JSON.stringify({ id: worker.id, message: '!say Second run.', on_call: 'answer' })}`, 'a=wait:16000'),
+    })
+    await until(async () => (await settle(conversation)).filter((d) => d.role === 'assistant' && d.text.includes('Subagent "Worker"')).length === 2, 30_000)
+    await until(() => events.some((e) => e.role === 'assistant' && e.text.includes('Subagent "Worker"')), 10_000)
+    const results = events.filter((e) => e.role === 'assistant' && e.text.includes('Subagent "Worker"')).map((e) => e.text)
+    // Only the report of the run the call asked for is said, as what the call asked.
+    assert.equal(results.length, 1)
+    assert.match(results[0], /What came back for “!tool message_subagent [^”]*"message":"!say Second run\.","on_call":"answer"\}”[^\n]*:\n\nEcho: <subagent_notification>\nSubagent "Worker" \(id: [^)]+\) — completed\nSecond run\.\n/)
+    await api('DELETE', `/api/calls/${(await api('GET', '/api/state')).call.id}`)
+  } finally {
+    watcher.close()
+    await api('DELETE', `/api/bots/${late.id}`).catch(() => {})
+  }
+})
+
 test('game night: a bot hosts games with the game page it brings, and its voice hosts them on a call, with a round made ready in writing', async () => {
   await api('POST', '/api/providers/check')
   const host = await api('POST', '/api/bots', { name: 'Host', provider: 'mock' })
