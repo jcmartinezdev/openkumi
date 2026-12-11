@@ -306,9 +306,9 @@ export function incoming(botId: string, name: string, folder = 'files/inbox'): s
   return `${folder}/${candidate}`
 }
 
-/** Puts a copy of a file from outside the workspace in files/inbox/, and gives where it went. */
-export function copyIn(botId: string, from: string, name: string): string {
-  const rel = incoming(botId, name)
+/** Puts a copy of a file from outside the workspace in files/inbox/ (or `folder`), and gives where it went. */
+export function copyIn(botId: string, from: string, name: string, folder?: string): string {
+  const rel = incoming(botId, name, folder)
   fs.copyFileSync(from, resolve(botId, rel).abs)
   changed(botId)
   return rel

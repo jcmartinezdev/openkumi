@@ -8,7 +8,7 @@
 // turn of its own. The owner can have a waiting message read at once, by the bot as it works.
 import crypto from 'node:crypto'
 import type { Attachment, Bot, Flag, Item, ItemData, OwnWords, Partial, Queued, Question, RunsOn, Said, Thread } from '@openkumi/shared'
-import { attach, discard, handOver, outgoing, stageCopy, toShow, unstage, withFiles } from './attachments.ts'
+import { attach, discard, handOver, keepMade, outgoing, stageCopy, toShow, unstage, withFiles } from './attachments.ts'
 import { findBot, getBot, listBots } from './bots.ts'
 import { browserFor, retireWindow } from './browser.ts'
 import { emit, sharedComputer, workspaceDir } from './config.ts'
@@ -18,7 +18,7 @@ import { heard, isOverflow, outsideNote, prepare, reactionNotes, shorten, tokens
 import { masterPrompt } from './prompt.ts'
 import { QUESTION_LIMITS, readQuestions } from './questions.ts'
 import { botReacts } from './reactions.ts'
-import { getProvider, learnModels, modelName } from './providers/index.ts'
+import { getProvider, learnModels, makesPictures, modelName } from './providers/index.ts'
 import type { ModelEvent, Steering } from './providers/types.ts'
 import { index as secretIndex } from './secrets.ts'
 import { settings, theirLanguage } from './settings.ts'
@@ -150,6 +150,7 @@ function instructions(bot: Bot, thread: Thread, problems: Record<string, string>
     channel_name: thread.kind === 'channel' ? channelName(thread.channelId) : '',
     // Codex and Antigravity show the model tools of their own, which a bot cannot use: it is told to use OpenKumi's.
     own_tools: on.provider === 'codex' || on.provider === 'antigravity',
+    makes_pictures: makesPictures(on.provider),
     rules: bot.rules,
     time_zone: TIME_ZONE,
     instructions_limit: String(settings().instructionsLimit),
@@ -685,6 +686,15 @@ async function turn(threadId: string, state: Run) {
         // A call is written down without what its tool keeps out of the conversation; the tool gets it as it was made.
         db.addItem(threadId, ev.item.type === 'function_call' ? asRecorded(tools, ev.item) : ev.item)
         if (ev.item.type === 'function_call') calls.push(ev.item)
+      } else if (ev.type === 'picture') {
+        // A picture the engine made: kept in the bot's workspace, and shown to the owner where the bot is in its reply.
+        try {
+          const shown = keepMade(bot.id, threadId, ev.path)
+          if (shown) db.addItem(threadId, { type: 'shown', attachments: shown })
+        } catch (e) {
+          failed(e, 'background')
+          db.addItem(threadId, { type: 'notice', level: 'error', text: `A picture ${bot.name} made could not be kept: ${(e as Error).message}` })
+        }
       } else if (ev.type !== 'session') {
         const kind = ev.type === 'text_delta' ? 'text' : 'reasoning'
         state.partial[kind] += ev.delta

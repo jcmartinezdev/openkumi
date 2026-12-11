@@ -2,8 +2,11 @@
 // Stands in for the `codex` program in tests: its app server, speaking the same JSON-RPC over input
 // and output, with scripted replies. "!tool <name> <json>" calls a tool at the address it was
 // given, "!system" and "!args" report what it was started with, "!slow" takes a while and can be
-// told more as it works (turn/steer), "!busy" takes a while and refuses to be told more, anything
-// else is echoed with the turn number and the kinds of the pictures it was shown.
+// told more as it works (turn/steer), "!busy" takes a while and refuses to be told more, "!draw"
+// makes a picture with Codex's own tool where that was not switched off (sent, and saved as a file
+// in its folder for them; "!draw saved" only saved there, "!draw elsewhere" only saved somewhere
+// else, "!draw failed" makes none, the plan's allowance used up), anything else is echoed with the
+// turn number and the kinds of the pictures it was shown.
 //
 // It also stands in for the voice of a call (thread/realtime/*). The "sound" of a test call is in
 // the offer it is started with, a line each: "a=says:<words>" is the caller saying something to
@@ -47,6 +50,9 @@ args.forEach((a, i) => {
 })
 
 const TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' }
+/** The pictures "!draw" makes: one sent, and another saved as a file, so a test can tell which was kept. */
+const SENT = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+const SAVED = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=='
 const file = (session) => path.join(os.tmpdir(), `openkumi-fake-codex-${session}.json`)
 /** The conversation that is open, the turn that is running in it, and what the turn was told since it began. */
 let thread = null
@@ -93,6 +99,24 @@ async function run(turn, input) {
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: call[1], arguments: JSON.parse(call[2] || '{}') } }),
     })
     reply = `Tool result: ${(await res.json()).result.content[0].text.slice(0, 600)}`
+  } else if (/^!draw\b/.test(prompt)) {
+    if (args.some((a, i) => a === 'image_generation' && args[i - 1] === '--disable')) reply = 'I have no tool for pictures.'
+    else {
+      // What the tool made comes as an item of its own, as the real program sends it: the picture in base64 (or the id of
+      // a file holding it), and the file it saved it as, in a folder of the conversation's where it keeps the pictures it makes.
+      const id = `exec-${crypto.randomUUID()}`
+      const folder = prompt === '!draw elsewhere' ? os.tmpdir() : path.join(process.env.CODEX_HOME ?? path.join(os.homedir(), '.codex'), 'generated_images', thread)
+      const saved = path.join(folder, `${id}.png`)
+      fs.mkdirSync(folder, { recursive: true })
+      fs.writeFileSync(saved, Buffer.from(SAVED, 'base64'))
+      const made = prompt === '!draw failed'
+        ? { status: 'failed', result: '', failure: { type: 'usageLimitExceeded', limitId: 'codex', resetsAt: null } }
+        : { status: 'completed', revisedPrompt: 'A dot', failure: null, savedPath: saved, ...(prompt === '!draw' ? { result: SENT } : { fileId: 'file_1' }) }
+      print({ method: 'item/started', params: { threadId: thread, turnId: turn.id, item: { type: 'imageGeneration', id, status: 'in_progress', revisedPrompt: null, result: '', failure: null } } })
+      print({ method: 'item/completed', params: { threadId: thread, turnId: turn.id, item: { type: 'imageGeneration', id, revisedPrompt: null, ...made } } })
+      reply = made.failure ? 'The picture could not be made.' : 'Drew it.'
+      if (prompt === '!draw elsewhere') fs.rmSync(saved, { force: true })
+    }
   } else if (prompt === '!system') {
     reply = instructions
   } else if (prompt === '!args') {
