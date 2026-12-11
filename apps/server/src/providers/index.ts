@@ -148,6 +148,9 @@ export function getProvider(id: string): Provider {
   return p
 }
 
+/** Whether a bot on this provider makes pictures with a tool of its engine's own. */
+export const makesPictures = (id: string) => providers.find((p) => p.id === id)?.pictures === true
+
 /**
  * Asks a provider's model one thing, with no tools and nothing kept, and gives back its answer:
  * for small jobs such as choosing a bot's look. Engines run in an empty folder kept for this, out

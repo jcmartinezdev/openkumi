@@ -51,7 +51,7 @@ refused instead, when they ask to run:
 | | Switched off |
 | --- | --- |
 | Claude Code | every built-in tool but web search (when the bot has it); your settings, instruction files, skills, slash commands and MCP servers. Only OpenKumi's tools are allowed, and permission prompts are off. |
-| Codex | the shell, file editing, image tools, its own agents, plugins, apps, browser and computer use, hooks and skills; its memories, which it would otherwise keep once for your account and carry from one bot to another, other people's bots among them; the MCP servers in your Codex config, by name; what you have Codex run when a turn ends. Its sandbox is read-only and it never asks for approval. |
+| Codex | the shell, file editing, its tool for opening pictures, its own agents, plugins, apps, browser and computer use, hooks and skills; its memories, which it would otherwise keep once for your account and carry from one bot to another, other people's bots among them; the MCP servers in your Codex config, by name; what you have Codex run when a turn ends. Its sandbox is read-only and it never asks for approval. On a Mac its image generation stays on, so a bot on Codex [makes pictures](#pictures-on-codex). |
 | Antigravity | nothing can be switched off from outside, so it is put in the mode where it asks first (where it offers one), and each of its own tools (commands, files, its browser, its subagents) is refused when it asks to run, as are the MCP servers you set up for it; only OpenKumi's tools, and its web search when the bot has it, go ahead. What your own Antigravity settings let run without asking (commands and file changes among them) is not stopped: see [Known limits](/security/limits/). Files it would read or write through OpenKumi are refused too. Your own Antigravity instructions (`~/.gemini/GEMINI.md`) and skills are still read. |
 | Grok | every built-in tool but web search; its subagents, plan mode, memory and workflows. Its sandbox is read-only. Its skill list is not switched off, but with its tools off a skill there has nothing to act with. |
 
@@ -61,6 +61,20 @@ refused instead, when they ask to run:
   `~/.grok` and `~/.gemini`).
 - Codex's app server reads your own Codex config file. Your default model there is the one a bot on
   "Default" runs on.
+
+### Pictures on Codex
+
+On a Mac, a bot on Codex makes pictures, and changes them, with Codex's own image generation, on
+your ChatGPT plan. Each picture is shown in the conversation as soon as it is made, where you can
+open it, save it or share it, and a copy goes in the bot's workspace, in `files/pictures/`, named by
+when it was made. To change a picture, Codex reads it from a file: its sandbox lets it read the
+bot's own workspace (and what any program needs to run), never another bot's files or anything
+else of yours. With Codex installed with npm it cannot read one from a file, and changes only the
+pictures in the conversation. On a call a bot passes the work on instead.
+
+On Windows, Codex's sandbox cannot be held to one folder without a setup of its own, and on Linux
+this has not been tried yet, so image generation stays off there. Claude Code, Grok, Antigravity and
+local models do not make pictures.
 
 ## OpenKumi's own loop
 

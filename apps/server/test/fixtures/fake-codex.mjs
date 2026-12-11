@@ -2,8 +2,13 @@
 // Stands in for the `codex` program in tests: its app server, speaking the same JSON-RPC over input
 // and output, with scripted replies. "!tool <name> <json>" calls a tool at the address it was
 // given, "!system" and "!args" report what it was started with, "!slow" takes a while and can be
-// told more as it works (turn/steer), "!busy" takes a while and refuses to be told more, anything
-// else is echoed with the turn number and the kinds of the pictures it was shown.
+// told more as it works (turn/steer), "!busy" takes a while and refuses to be told more, "!draw"
+// makes a picture with Codex's own tool where it was switched on (sent, and saved as a file in its
+// folder for the conversation's; "!draw saved" only saved there, "!draw elsewhere" only saved in
+// another conversation's, "!draw lost" only names a file there that is not, "!draw nowhere" one in
+// another conversation's that is not, "!draw failed" makes none, the plan's allowance used up),
+// anything else is
+// echoed with the turn number and the kinds of the pictures it was shown.
 //
 // It also stands in for the voice of a call (thread/realtime/*). The "sound" of a test call is in
 // the offer it is started with, a line each: "a=says:<words>" is the caller saying something to
@@ -47,6 +52,9 @@ args.forEach((a, i) => {
 })
 
 const TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' }
+/** The pictures "!draw" makes: one sent, and another saved as a file, so a test can tell which was kept. */
+const SENT = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+const SAVED = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=='
 const file = (session) => path.join(os.tmpdir(), `openkumi-fake-codex-${session}.json`)
 /** The conversation that is open, the turn that is running in it, and what the turn was told since it began. */
 let thread = null
@@ -93,10 +101,27 @@ async function run(turn, input) {
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: call[1], arguments: JSON.parse(call[2] || '{}') } }),
     })
     reply = `Tool result: ${(await res.json()).result.content[0].text.slice(0, 600)}`
+  } else if (/^!draw\b/.test(prompt)) {
+    if (!args.some((a, i) => a === 'image_generation' && args[i - 1] === '--enable')) reply = 'I have no tool for pictures.'
+    else {
+      // What the tool made comes as an item of its own, as the real program sends it: the picture in base64 (or the id of
+      // a file holding it), and the file it saved it as, in a folder of the conversation's where it keeps the pictures it makes.
+      const id = `exec-${crypto.randomUUID()}`
+      const folder = path.join(process.env.CODEX_HOME ?? path.join(os.homedir(), '.codex'), 'generated_images', /^!draw (elsewhere|nowhere)$/.test(prompt) ? 'another-conversation' : thread)
+      const saved = path.join(folder, `${id}.png`)
+      fs.mkdirSync(folder, { recursive: true })
+      if (!/^!draw (lost|nowhere)$/.test(prompt)) fs.writeFileSync(saved, Buffer.from(SAVED, 'base64'))
+      const made = prompt === '!draw failed'
+        ? { status: 'failed', result: '', failure: { type: 'usageLimitExceeded', limitId: 'codex', resetsAt: null } }
+        : { status: 'completed', revisedPrompt: 'A dot', failure: null, savedPath: saved, ...(prompt === '!draw' ? { result: SENT } : { fileId: 'file_1' }) }
+      print({ method: 'item/started', params: { threadId: thread, turnId: turn.id, item: { type: 'imageGeneration', id, status: 'in_progress', revisedPrompt: null, result: '', failure: null } } })
+      print({ method: 'item/completed', params: { threadId: thread, turnId: turn.id, item: { type: 'imageGeneration', id, revisedPrompt: null, ...made } } })
+      reply = made.failure ? 'The picture could not be made.' : 'Drew it.'
+    }
   } else if (prompt === '!system') {
     reply = instructions
   } else if (prompt === '!args') {
-    reply = JSON.stringify({ config: { ...config, 'mcp_servers.openkumi.url': undefined }, disabled: args.filter((_, i) => args[i - 1] === '--disable'), flags: args.filter((a) => a.startsWith('--')), opened })
+    reply = JSON.stringify({ config: { ...config, 'mcp_servers.openkumi.url': undefined }, disabled: args.filter((_, i) => args[i - 1] === '--disable'), enabled: args.filter((_, i) => args[i - 1] === '--enable'), program: process.argv[1], flags: args.filter((a) => a.startsWith('--')), opened })
   } else {
     // At work for a while, unless it is told something more, which it then answers too.
     if (/^!(slow|busy)/.test(prompt)) for (let waited = 0; waited < 8000 && active === turn && !turn.told.length; waited += 50) await sleep(50)
@@ -224,7 +249,7 @@ for await (const line of readline.createInterface({ input: process.stdin })) {
     if (method === 'thread/start') fs.writeFileSync(file(session), JSON.stringify({ turn: 0 }))
     thread = session
     instructions = params.developerInstructions
-    opened = { sandbox: params.sandbox, approvalPolicy: params.approvalPolicy, model: params.model ?? null, cwd: params.cwd, ...(params.ephemeral ? { ephemeral: true } : {}) }
+    opened = { sandbox: params.sandbox, approvalPolicy: params.approvalPolicy, model: params.model ?? null, cwd: params.cwd, ...(params.ephemeral ? { ephemeral: true } : {}), ...(params.config ? { config: params.config } : {}) }
     answer(id, { thread: { id: session }, model: params.model ?? 'fake-model' })
     // A conversation carried on says again where its count stood after its last turn, as the real program does.
     const before = JSON.parse(fs.readFileSync(file(session), 'utf8')).turn

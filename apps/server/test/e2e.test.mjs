@@ -1338,6 +1338,62 @@ test('files shown: a bot shows its owner photos and other files of its own, and 
   }
 })
 
+test('pictures: a bot on Codex makes them with Codex\'s own tool; each is kept in files/pictures/ and shown to its owner', { skip: process.platform !== 'darwin' && 'Codex makes pictures on a Mac only' }, async () => {
+  await api('POST', '/api/providers/check')
+  const painter = await api('POST', '/api/bots', { name: 'Painter', provider: 'codex' })
+  const pictures = path.join(dataOf(home), 'bots', painter.id, 'workspace', 'files', 'pictures')
+  const fetched = async (id, file) => Buffer.from(await (await fetch(`${BASE}/api/threads/${id}/attachments/${file.id}`, { headers: auth() })).arrayBuffer())
+  /** The two pictures the fake Codex makes: the one it sends, and the one it saves as a file. */
+  const [sent, saved] = [PNG.toString('base64'), 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=='].map((b) => Buffer.from(b, 'base64'))
+  try {
+    const id = await fresh(painter.id)
+    const items = await say(id, '!draw')
+    // It is shown where the bot was when it made it, before its reply, named by when it was made.
+    assert.deepEqual(items.map((d) => d.type).slice(-2), ['shown', 'message'])
+    assert.equal(lastText(items), 'Drew it.')
+    const [made] = items.findLast((d) => d.type === 'shown').attachments
+    assert.match(made.name, /^Picture \d{4}-\d\d-\d\d at \d\d\.\d\d\.\d\d\.png$/)
+    assert.deepEqual([made.path, made.type, made.size], [`files/pictures/${made.name}`, 'image/png', sent.length])
+    // What Codex sent is what is kept: in the bot's workspace for it to use, and the conversation's own copy for the apps.
+    assert.deepEqual(fs.readFileSync(path.join(pictures, made.name)), sent)
+    assert.deepEqual(await fetched(id, made), sent)
+
+    // When it only saved it, its file is kept, where Codex keeps the pictures it makes; one of the same name is not written over.
+    const again = (await say(id, '!draw saved')).findLast((d) => d.type === 'shown').attachments[0]
+    assert.notEqual(again.path, made.path)
+    assert.deepEqual(fs.readFileSync(path.join(pictures, again.name)), saved)
+    assert.deepEqual(fs.readFileSync(path.join(pictures, made.name)), sent)
+
+    // A file anywhere else, another conversation's among them, is not taken, whatever Codex says, nor looked at (a missing one
+    // brings no notice); nor is one that could not be made (the plan's allowance used up): the bot says so.
+    for (const [draw, said] of [['!draw elsewhere', 'Drew it.'], ['!draw nowhere', 'Drew it.'], ['!draw failed', 'The picture could not be made.']]) {
+      const after = await say(id, draw)
+      assert.equal(after.filter((d) => d.type === 'shown').length, 2, draw)
+      assert.equal(after.filter((d) => d.type === 'notice').length, 0, draw)
+      assert.equal(lastText(after), said)
+    }
+    assert.equal(fs.readdirSync(pictures).length, 2)
+    // One whose file cannot be read is not shown either, and the user is told.
+    const lost = await say(id, '!draw lost')
+    assert.equal(lost.filter((d) => d.type === 'shown').length, 2)
+    assert.match(lastNotice(lost), /^A picture that was made could not be shown: ENOENT/)
+
+    // Making one is work, which a bot answering on a call passes on: it has no tool for pictures there.
+    const offer = (...lines) => ['v=0', ...lines, ''].join('\r\n')
+    const { call } = await api('POST', `/api/bots/${painter.id}/call`, { sdp: offer('a=says:!draw') })
+    try {
+      await until(async () => (await api('GET', `/api/threads/${id}`)).items.some((i) => i.data.via === 'call'))
+      const onCall = await settle(id)
+      assert.equal(lastText(onCall), 'I have no tool for pictures.')
+      assert.equal(onCall.filter((d) => d.type === 'shown').length, 2)
+    } finally {
+      await api('DELETE', `/api/calls/${call.id}`)
+    }
+  } finally {
+    await api('DELETE', `/api/bots/${painter.id}`)
+  }
+})
+
 test('a bot rewrites its own instructions, and the owner can see and undo it', async () => {
   assert.doesNotMatch(await told(), /Always answer in French/)
   assert.equal(
@@ -2226,6 +2282,7 @@ test('engines: Claude Code, Codex, Grok and Antigravity are shown as connected a
     const system = await reply('!system')
     assert.match(system, /# Your instructions \(AGENTS\.md\)[\s\S]*Likes brevity\./, engine)
     assert.equal(system.includes('Your tools come from OpenKumi'), engine === 'codex' || engine === 'antigravity', `${engine}: only Codex and Antigravity, which show tools of their own, are told not to use them`)
+    assert.equal(system.includes('One tool of your own is yours to use: image generation'), engine === 'codex' && process.platform === 'darwin', `${engine}: only Codex makes pictures, on a Mac`)
     const items = await say(id, '!tool write_file {"path":"memory/from-engine.md","content":"hi"}')
     assert.equal(lastText(items), 'Tool result: Saved memory/from-engine.md.', engine)
     const call = items.findLast((d) => d.type === 'function_call')
@@ -2274,11 +2331,30 @@ test('engines: Claude Code, Codex, Grok and Antigravity are shown as connected a
       assert.match(lastNotice(await say(refused, '!refuse')), /The prompt was refused/)
       assert.match(lastText(await say(refused, 'and now?')), /^Echo \(turn 1\): [\s\S]*!refuse[\s\S]*and now\?$/)
     } else {
-      assert.equal(started.config.sandbox_mode, 'read-only')
       assert.equal(started.config['skills.include_instructions'], false)
-      for (const feature of ['shell_tool', 'unified_exec', 'multi_agent', 'plugins', 'memories']) assert.ok(started.disabled.includes(feature), feature)
+      for (const feature of ['shell_tool', 'unified_exec', 'view_image', 'multi_agent', 'plugins', 'memories']) assert.ok(started.disabled.includes(feature), feature)
+      if (process.platform !== 'darwin') {
+        // Where its sandbox has not been tried held to the bot's own files, it makes no pictures, and reads as it did.
+        assert.deepEqual([started.disabled.includes('image_generation'), started.config.sandbox_mode, started.opened.sandbox], [true, 'read-only', 'read-only'])
+      } else {
+        // It makes pictures with a tool of its own (whatever the owner's own setup says), which reads the picture it changes
+        // from a file: its sandbox reads only the bot's workspace (by its real path, not whatever roots the conversation has),
+        // what any program needs, and its own program, which it starts again in the sandbox to read one. It is started by its
+        // real path, so that no folder has to be readable.
+        // The set of permissions is named anew each time the server starts, which the owner's own setup cannot add to. The
+        // conversation is opened with it chosen by name, not with a sandbox of its own, which would take the place of it:
+        // so is one carried on, which would otherwise keep what it was last opened with (in Codex's own app, maybe more).
+        assert.deepEqual([started.enabled, started.disabled.includes('image_generation')], [['image_generation'], false])
+        const named = started.config.default_permissions
+        assert.match(named, /^openkumi-[0-9a-f]{16}$/)
+        assert.deepEqual([started.config.sandbox_mode, started.opened.sandbox, started.opened.config], [undefined, undefined, { default_permissions: named }])
+        const program = fs.realpathSync('test/fixtures/fake-codex.mjs')
+        assert.equal(started.program, program)
+        const workspace = fs.realpathSync(path.join(dataOf(home), 'bots', runner.id, 'workspace'))
+        assert.equal(started.config[`permissions.${named}.filesystem`], `{":minimal"="read",${JSON.stringify(workspace)}="read",${JSON.stringify(program)}="read"}`)
+      }
       // It runs as Codex's app server, which reads the user's own setup: the servers they have there are switched off by name.
-      assert.deepEqual([started.opened.sandbox, started.opened.approvalPolicy, started.opened.model], ['read-only', 'never', null])
+      assert.deepEqual([started.opened.approvalPolicy, started.opened.model], ['never', null])
       assert.deepEqual([started.config['mcp_servers.calendar.enabled'], started.config['mcp_servers.my notes.enabled'], started.config.notify], [false, false, []])
       assert.ok(!Object.keys(started.config).some((key) => key.startsWith('mcp_servers.calendar.env')))
     }

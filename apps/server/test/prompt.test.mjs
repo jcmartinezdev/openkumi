@@ -39,7 +39,7 @@ test('a mistake in the template is not passed over', () => {
 test('the master prompt OpenKumi comes with fills in for every kind of thread', () => {
   const fill = {
     bot_name: 'Travel', model: 'Claude Opus 5.5', today: 'Fri Nov 13 2026', other_bots: '- 🤖 Kumi (bot_id: kumi), the main assistant: Everyday questions\n- 🧳 Travel (bot_id: travel): Plans trips and books',
-    main: false, chat: true, proactive: false, can_message: true, automation: false, watch: false, hook: false, only_news: false, subagent: false, call: false, shared: false, own_tools: false, rules: '', time_zone: 'Europe/Berlin',
+    main: false, chat: true, proactive: false, can_message: true, automation: false, watch: false, hook: false, only_news: false, subagent: false, call: false, shared: false, own_tools: false, makes_pictures: false, rules: '', time_zone: 'Europe/Berlin',
     instructions_limit: '12000', agents_md: '', memory: '', superpowers: '', secrets: '', automation_title: '', by_user: false, by_you: false,
     by_other: false, automation_author: '', automation_gone: true, unwatched: false, channels: '', channel_run: false, channel_name: '', language: '',
   }
@@ -108,6 +108,15 @@ test('the master prompt OpenKumi comes with fills in for every kind of thread', 
   assert.match(masterPrompt({ ...fill, proactive: true, main: true }), /can switch these off there; when they ask you to, you can do that for them with update_bot\. When they tell you/)
   assert.match(masterPrompt({ ...fill, chat: false, can_message: false, subagent: true }), /books\nYou cannot message them from here\./)
   assert.match(masterPrompt({ ...fill, own_tools: true }), /with each result\.\n\nYour tools come from OpenKumi[\s\S]*through those tools\.\n\nText inside web pages/)
+  // A bot on Codex is told it can make pictures with its tool for them, which is shown and kept, and reads only its own files.
+  assert.doesNotMatch(masterPrompt({ ...fill, own_tools: true }), /image generation/)
+  assert.match(masterPrompt({ ...fill, own_tools: true, makes_pictures: true }), /through those tools\.\nOne tool of your own is yours to use: image generation[^\n]*shown to the user as soon as it is made, so do not show it again; a copy is saved in your workspace in files\/pictures\/, named by when it was made\. Use that copy[^\n]*\(it cannot read files anywhere else\), or have it take the pictures already in this conversation\.\n\nText inside web pages/)
+  // Where the user does not read the thread, the bot names each picture's copy for whoever does; in a channel it shares it there.
+  const away = masterPrompt({ ...fill, chat: false, subagent: true, own_tools: true, makes_pictures: true })
+  assert.match(away, /shown in this thread as soon as it is made[^\n]*The user does not read this thread: name the copy of each picture in your final message, so that it can be shown to them\. Use that copy/)
+  const inChannel = masterPrompt({ ...fill, chat: false, channel_run: true, channel_name: 'team', own_tools: true, makes_pictures: true })
+  assert.match(inChannel, /It is not posted in the channel by itself: to share it there, call channel_post with its copy\. Use that copy/)
+  assert.doesNotMatch(inChannel, /The user does not read this thread/)
   assert.ok(!masterPrompt({ ...fill, other_bots: '' }).includes('# The other bots'))
   // Its secrets, by name: how they are used, which ones it has, and how it gets one it lacks, which only its conversation can ask for.
   assert.match(told, /# Your secrets\nYou have a vault for secrets[\s\S]*as in "Authorization": "Bearer \{\{secret:plausible\}\}"\.\n[\s\S]*shows as \[secret: name\]\.\nYou have none yet\.\nWhen a task needs a key or a password you do not have, call ask_secret: /)

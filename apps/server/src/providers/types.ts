@@ -47,6 +47,8 @@ export interface TurnRequest {
   signal: AbortSignal
   /** Where the engine says how it can be given one more message as it works. Missing for a turn nobody will add to. */
   steering?: Steering
+  /** It may make pictures with a tool of its own, where its engine can (`Provider.pictures`): a bot's turn that does more than pass work on. */
+  pictures?: boolean
 }
 
 /**
@@ -71,6 +73,11 @@ export type ModelEvent =
    * cost at the API's list prices, in dollars, where whatever runs the model says so itself.
    */
   | { type: 'usage'; model: string; input: number; cached: number; output: number; cost?: number }
+  /**
+   * Engines only: a picture the engine's own tool made, at `path` on disk, for the bot to keep in its
+   * workspace and show its owner. The file is the engine's, and may be gone once the event is handled.
+   */
+  | { type: 'picture'; path: string }
 
 /** What a provider's models can be shown with a message, besides text. Files of other kinds are only named. */
 export interface Sees {
@@ -88,6 +95,8 @@ export interface Provider {
   sees?: Sees
   /** Its engine shows its model the pictures OpenKumi's tools give back (MCP image content): tried with each, where it is set. */
   toolPictures?: boolean
+  /** Its engine makes pictures with a tool of its own, which come as `picture` events. */
+  pictures?: boolean
   stream?(req: ModelRequest): AsyncGenerator<ModelEvent>
   turn?(req: TurnRequest): AsyncGenerator<ModelEvent>
   /** Looks again at whether the provider is usable (for ones that depend on a program being installed). */

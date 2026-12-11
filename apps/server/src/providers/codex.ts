@@ -1,7 +1,9 @@
 // Codex as an engine. OpenKumi starts the user's own installed `codex` program for each turn, as
 // its app server; it is signed in with the user's own ChatGPT account, runs the model-and-tools
 // loop itself, and reaches the bot's tools over MCP. Its command and file tools are switched off
-// and its sandbox is read-only, so the bot can do exactly what it could do on OpenKumi's own loop.
+// and its sandbox only reads, so the bot can do exactly what it could do on OpenKumi's own loop,
+// and one thing more: it makes pictures, with Codex's own tool, which reads no file but the bot's.
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -45,8 +47,17 @@ async function refresh() {
  */
 const SWITCHED_OFF = [
   'shell_tool', 'unified_exec', 'view_image', 'multi_agent', 'plugins', 'apps', 'browser_use', 'computer_use',
-  'image_generation', 'hooks', 'skill_search', 'sleep_tool', 'goals', 'tool_suggest', 'workspace_dependencies', 'memories',
+  'hooks', 'skill_search', 'sleep_tool', 'goals', 'tool_suggest', 'workspace_dependencies', 'memories',
 ]
+
+/**
+ * Whether a bot on Codex makes pictures here. Codex's tool for them reads the pictures it is to
+ * change from the computer's files, by any path the model gives; held to the bot's own workspace by
+ * Codex's sandbox (`fence`), it reads none of another bot's, nor anything else of the owner's. That
+ * was tried on a Mac only: on Windows the sandbox holds only with a setup of Codex's own, and on
+ * Linux it has not been tried, so the tool stays off there.
+ */
+export const makesPictures = process.platform === 'darwin'
 
 // Config values are TOML; a JSON string is also a valid TOML string.
 const toml = (value: string) => JSON.stringify(value)
@@ -73,15 +84,48 @@ function ownServers(): string[] {
 }
 
 /**
+ * What Codex's own tools may read, as a set of permissions of OpenKumi's: what any program needs,
+ * the bot's workspace, by its real path (not the conversation's workspace roots, of which one
+ * carried on may bring back more), and the `codex` program, the file itself and no folder: it
+ * reads a file by starting itself again in the sandbox, so it is started by its real path
+ * (`turn`). Nothing is written. (Installed with npm, `codex` is a script that starts a program of
+ * the package's, which cannot then start itself in the sandbox: it makes pictures, and changes the
+ * ones in the conversation, but reads none from a file.)
+ */
+const fence = (program: string, workspace: string): string[] => [
+  '-c', `default_permissions=${toml(PERMISSIONS)}`,
+  '-c', `permissions.${PERMISSIONS}.filesystem={":minimal"="read",${toml(workspace)}="read",${toml(program)}="read"}`,
+]
+
+/**
+ * The name of that set of permissions, new each time the server starts: the owner's own Codex setup
+ * cannot have one by that name, which Codex would add to it.
+ */
+const PERMISSIONS = `openkumi-${crypto.randomBytes(8).toString('hex')}`
+
+/** A file's or folder's real path, past any link on the way, where it can be found. */
+function real(program: string): string {
+  try {
+    return fs.realpathSync(program)
+  } catch {
+    return program
+  }
+}
+
+/**
  * What Codex's app server is started with so that it is OpenKumi's and nothing else: its own tools
  * and extras switched off, a sandbox that only reads, and the user's own Codex setup left out as
  * far as it would reach a bot (their servers, their skills, what they have run when a turn ends).
+ * With `pictures` (where it `makesPictures`, started as `program`), it makes pictures, whatever the
+ * owner's own setup says, and reads only the bot's own files (its `workspace`) to change one; the
+ * conversation is then opened without a sandbox of its own (see `turn`), which would take the place of that.
  */
-export const sealed = (): string[] => [
+export const sealed = (pictures?: { program: string; workspace: string }): string[] => [
   ...SWITCHED_OFF.flatMap((feature) => ['--disable', feature]),
+  pictures ? '--enable' : '--disable', 'image_generation',
   ...ownServers().flatMap((name) => ['-c', `mcp_servers.${name}.enabled=false`]),
   '-c', 'notify=[]',
-  '-c', 'sandbox_mode="read-only"',
+  ...(pictures ? fence(pictures.program, pictures.workspace) : ['-c', 'sandbox_mode="read-only"']),
   '-c', 'approval_policy="never"',
   // OpenKumi passes the bot's AGENTS.md itself, fresh on every turn.
   '-c', 'project_doc_max_bytes=0',
@@ -104,11 +148,14 @@ const WIND_DOWN = 1500
  * each turn and ended with it.
  */
 async function* turn(req: TurnRequest): AsyncGenerator<ModelEvent> {
-  const program = bin()
-  if (!program) throw new Error('Codex is not installed on this computer.')
+  const found = bin()
+  if (!found) throw new Error('Codex is not installed on this computer.')
+  const draws = makesPictures && !!req.pictures
+  // One that makes pictures is started by its real path: its sandbox then lets it read that file, and no folder, to start itself in it.
+  const program = draws ? real(found) : found
   const args = [
     'app-server',
-    ...sealed(),
+    ...sealed(draws ? { program, workspace: real(req.cwd) } : undefined),
     ...(req.toolsUrl
       ? [
           '-c', `mcp_servers.openkumi.url=${toml(req.toolsUrl)}`,
@@ -171,7 +218,10 @@ async function* turn(req: TurnRequest): AsyncGenerator<ModelEvent> {
   // The conversation is opened and the turn begun while the answers are read below.
   // The instructions go with the conversation, not on the command line: they can be longer than
   // one may be (on Windows about 32,000 characters, for all of it).
-  const settings = { cwd: req.cwd, approvalPolicy: 'never', sandbox: 'read-only', developerInstructions: req.instructions, ...(req.model && req.model !== 'default' ? { model: req.model } : {}) }
+  // A sandbox given here would take the place of the one it was started with (`sealed`), which reads only the bot's files.
+  // That one is chosen for the conversation by name instead: one carried on would otherwise keep the permissions it was
+  // last opened with, which may be wider ones the owner gave it in Codex's own app.
+  const settings = { cwd: req.cwd, approvalPolicy: 'never', ...(draws ? { config: { default_permissions: PERMISSIONS } } : { sandbox: 'read-only' }), developerInstructions: req.instructions, ...(req.model && req.model !== 'default' ? { model: req.model } : {}) }
   const began = (async () => {
     await started
     await ask('initialize', { clientInfo: { name: 'openkumi', title: 'OpenKumi', version: VERSION }, capabilities: { experimentalApi: false, requestAttestation: false } })
@@ -230,6 +280,16 @@ async function* turn(req: TurnRequest): AsyncGenerator<ModelEvent> {
         } else if (item.type === 'webSearch') {
           const action = item.action ?? {}
           yield { type: 'item', item: { type: 'web_search_call', action: action.url ? { url: action.url } : { query: action.query ?? action.queries?.[0] ?? item.query } } }
+        } else if (item.type === 'imageGeneration') {
+          // One that failed (the plan's allowance for pictures is used up) is told to the model, which says so.
+          let made: string | null = null
+          try {
+            made = picture(item, pictures, thread)
+          } catch (e) {
+            // One that cannot be written down or read is not shown: the user is told, and the turn goes on.
+            yield { type: 'item', item: { type: 'notice', level: 'error', text: `A picture that was made could not be shown: ${(e as Error).message}` } }
+          }
+          if (made) yield { type: 'picture', path: made }
         }
         // Calls to OpenKumi's own tools are recorded where they are carried out (tool-endpoint.ts).
       } else if (method === 'thread/tokenUsage/updated' && params?.tokenUsage?.total) {
@@ -276,6 +336,28 @@ async function* turn(req: TurnRequest): AsyncGenerator<ModelEvent> {
   if (req.signal.aborted) return
   if (failure && (finished || failure.message !== GONE)) throw failure
   if (!finished) throw new Error(`Codex stopped unexpectedly: ${lastError(exit, `exit code ${exit.code}`)}`)
+}
+
+/**
+ * Where on disk a picture Codex made is: written to the turn's own folder (`folder`) from what Codex
+ * sent, or, when it sent only the file it saved it as, that file, in the folder where Codex keeps
+ * the pictures of this conversation (`thread`) and nowhere else. Null when nothing was made.
+ */
+function picture(item: Record<string, any>, folder: string, thread: string): string | null {
+  if (item.status !== 'completed' || item.failure) return null
+  if (typeof item.result === 'string' && item.result) {
+    const file = path.join(folder, `made-${String(item.id ?? '').replace(/[^\w-]/g, '') || 'picture'}`)
+    fs.writeFileSync(file, Buffer.from(item.result, 'base64'))
+    return file
+  }
+  if (typeof item.savedPath !== 'string' || !item.savedPath || !thread) return null
+  const theirs = path.resolve(codexHome(), 'generated_images', thread)
+  const inside = (file: string, dir: string) => file.startsWith(dir + path.sep)
+  // A path anywhere else is passed over before it is looked at; one in that folder is followed past links, and must stay in it.
+  const given = path.resolve(item.savedPath)
+  if (!inside(given, theirs) && !inside(given, real(theirs))) return null
+  const saved = fs.realpathSync(given)
+  return inside(saved, fs.realpathSync(theirs)) && fs.statSync(saved).isFile() ? saved : null
 }
 
 /** The models Codex itself offers, from the list it keeps in its own folder. Empty when it has none yet. */
@@ -394,6 +476,7 @@ export const codex: Provider = {
   // It reads pictures only: a PDF is refused as "unsupported image data".
   sees: { pictures: true },
   toolPictures: true,
+  pictures: makesPictures,
   // Left to itself, Codex runs the first model of its list: that one leads here, as the default.
   models: async () => {
     const [usual, ...rest] = listed()

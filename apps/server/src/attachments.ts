@@ -252,6 +252,25 @@ export function keepShown(botId: string, threadId: string, files: Outgoing[]): A
   return attach(botId, threadId, copies.map((copy) => copy.id), MAX_SHOWN).map((a, n) => ({ ...a, path: files[n].path }))
 }
 
+/** Where a bot keeps the pictures its engine makes with a tool of its own. */
+export const MADE = 'files/pictures'
+const EXTENSIONS: Record<string, string> = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp' }
+
+/**
+ * Keeps a picture the bot's engine made with a tool of its own (Codex's): a copy in files/pictures/
+ * of its workspace, named by when it was made, which the conversation keeps and shows its owner as
+ * it does the files the bot shows with show_files. Null when the file is not a picture.
+ */
+export function keepMade(botId: string, threadId: string, file: string, at = new Date()): Attachment[] | null {
+  const type = sniff(file)
+  if (!type || !isPicture(type)) return null
+  const two = (n: number) => String(n).padStart(2, '0')
+  const name = `Picture ${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())} at ${two(at.getHours())}.${two(at.getMinutes())}.${two(at.getSeconds())}${EXTENSIONS[type]}`
+  const rel = copyIn(botId, file, name, MADE)
+  const abs = resolve(botId, rel).abs
+  return keepShown(botId, threadId, [{ path: rel, abs, size: fs.statSync(abs).size }])
+}
+
 /** Puts the bot's copies of a message's files in files/inbox/. A file that has its copy already is left as it is. */
 export function handOver(botId: string, threadId: string, attachments: Attachment[]): Attachment[] {
   return attachments.map((a) => {
