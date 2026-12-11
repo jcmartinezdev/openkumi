@@ -85,15 +85,16 @@ function ownServers(): string[] {
 
 /**
  * What Codex's own tools may read, as a set of permissions of OpenKumi's: what any program needs,
- * the bot's workspace (the folder a conversation is opened in), and the `codex` program, the file
- * itself and no folder: it reads a file by starting itself again in the sandbox, so it is started
- * by its real path (`turn`). Nothing is written. (Installed with npm, `codex` is a script that
- * starts a program of the package's, which cannot then start itself in the sandbox: it makes
- * pictures, and changes the ones in the conversation, but reads none from a file.)
+ * the bot's workspace, by its real path (not the conversation's workspace roots, of which one
+ * carried on may bring back more), and the `codex` program, the file itself and no folder: it
+ * reads a file by starting itself again in the sandbox, so it is started by its real path
+ * (`turn`). Nothing is written. (Installed with npm, `codex` is a script that starts a program of
+ * the package's, which cannot then start itself in the sandbox: it makes pictures, and changes the
+ * ones in the conversation, but reads none from a file.)
  */
-const fence = (program: string): string[] => [
+const fence = (program: string, workspace: string): string[] => [
   '-c', `default_permissions=${toml(PERMISSIONS)}`,
-  '-c', `permissions.${PERMISSIONS}.filesystem={":minimal"="read",":workspace_roots"="read",${toml(program)}="read"}`,
+  '-c', `permissions.${PERMISSIONS}.filesystem={":minimal"="read",${toml(workspace)}="read",${toml(program)}="read"}`,
 ]
 
 /**
@@ -102,7 +103,7 @@ const fence = (program: string): string[] => [
  */
 const PERMISSIONS = `openkumi-${crypto.randomBytes(8).toString('hex')}`
 
-/** A program's real path, past any link to it, where it can be found. */
+/** A file's or folder's real path, past any link on the way, where it can be found. */
 function real(program: string): string {
   try {
     return fs.realpathSync(program)
@@ -116,15 +117,15 @@ function real(program: string): string {
  * and extras switched off, a sandbox that only reads, and the user's own Codex setup left out as
  * far as it would reach a bot (their servers, their skills, what they have run when a turn ends).
  * With `pictures` (where it `makesPictures`, started as `program`), it makes pictures, whatever the
- * owner's own setup says, and reads only the bot's own files to change one; the conversation is
- * then opened without a sandbox of its own (see `turn`), which would take the place of that.
+ * owner's own setup says, and reads only the bot's own files (its `workspace`) to change one; the
+ * conversation is then opened without a sandbox of its own (see `turn`), which would take the place of that.
  */
-export const sealed = (pictures?: { program: string }): string[] => [
+export const sealed = (pictures?: { program: string; workspace: string }): string[] => [
   ...SWITCHED_OFF.flatMap((feature) => ['--disable', feature]),
   pictures ? '--enable' : '--disable', 'image_generation',
   ...ownServers().flatMap((name) => ['-c', `mcp_servers.${name}.enabled=false`]),
   '-c', 'notify=[]',
-  ...(pictures ? fence(pictures.program) : ['-c', 'sandbox_mode="read-only"']),
+  ...(pictures ? fence(pictures.program, pictures.workspace) : ['-c', 'sandbox_mode="read-only"']),
   '-c', 'approval_policy="never"',
   // OpenKumi passes the bot's AGENTS.md itself, fresh on every turn.
   '-c', 'project_doc_max_bytes=0',
@@ -154,7 +155,7 @@ async function* turn(req: TurnRequest): AsyncGenerator<ModelEvent> {
   const program = draws ? real(found) : found
   const args = [
     'app-server',
-    ...sealed(draws ? { program } : undefined),
+    ...sealed(draws ? { program, workspace: real(req.cwd) } : undefined),
     ...(req.toolsUrl
       ? [
           '-c', `mcp_servers.openkumi.url=${toml(req.toolsUrl)}`,
