@@ -287,7 +287,7 @@ function letIn(waiting: Queued, thread: Thread): Item {
 }
 
 /** What the bot's own work comes back with: a subagent's report, what a run of an automation came to, or how work it follows stands. */
-const isReport = (said: Pick<Said, 'source'>) => said.source === 'subagent' || said.source === 'automation' || said.source === 'follow'
+const isReport = (said: Pick<Said, 'source'>) => said.source === 'subagent' || said.source === 'automation' || said.source === 'follow' || said.source === 'superpower'
 
 /** How a message stands once it has been sent: `place` is where it waits in the queue, 0 when the bot took it up at once. */
 export interface Delivery {
@@ -853,8 +853,9 @@ export function basisOf(thread: Thread): Basis {
       const text = (item.data as Said).text.trim()
       return { text: text.length > OWN_WORDS.characters ? `${text.slice(0, OWN_WORDS.characters)}…` : text, at: item.createdAt }
     })
-  // Woken by its own subagents, or by work it follows, a bot goes on with what it was doing: that is still the answer to what came before them.
-  const goesOn = (m: Said) => m.source === 'subagent' || m.source === 'follow'
+  // Woken by its own subagents, by work it follows, or by a superpower it offered being activated, a bot goes on with what it was doing:
+  // that is still the answer to what came before them.
+  const goesOn = (m: Said) => m.source === 'subagent' || m.source === 'follow' || m.source === 'superpower'
   let causes = asked.filter((m) => !goesOn(m))
   if (!causes.length) causes = db.listItems(thread.id).map((i) => i.data).filter((d): d is Said => d.type === 'message' && d.role === 'user' && !goesOn(d)).slice(-1)
   const bots = causes.filter((m) => m.source === 'bot')

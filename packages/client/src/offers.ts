@@ -1,0 +1,51 @@
+// A superpower a bot offers its owner in the conversation (activate_superpower,
+// deactivate_superpower), as both apps draw its card: what it offers, for which bot, why, and what
+// became of it. Only the owner's tap does anything; the card is drawn from the call itself.
+import type { Superpower } from '@openkumi/shared'
+import { parse } from './steps'
+import { api } from './store'
+
+/**
+ * What a bot offered, and how it stands: `waiting` while the bot waits for the owner, `done` once
+ * the superpower was switched as offered, `declined` when the owner said not now, `unanswered` when
+ * the wait ended without either, and `none` when no card was shown (it was already so, or the bot
+ * asked in a way that could not be shown): that call is a step like any other.
+ */
+export interface PowerOffer {
+  callId: string
+  /** The superpower as the bot named it: its id, or its name. */
+  power: string
+  /** The bot it is for: the one that offered it, unless the main assistant offered it for another. */
+  botId: string
+  /** To activate it, or to deactivate it. */
+  on: boolean
+  /** What the bot wants it for, in a line. */
+  why: string
+  state: 'waiting' | 'done' | 'declined' | 'unanswered' | 'none'
+}
+
+/** The calls a card is drawn from. */
+export const isPowerOffer = (name: string) => name === 'activate_superpower' || name === 'deactivate_superpower'
+
+/** The card a call is: `offeredBy` is the bot whose conversation it is in. */
+export function powerOffer(call: { name?: string; arguments: string; call_id: string }, output: string | undefined, running: boolean, offeredBy: string): PowerOffer {
+  const a = parse(call.arguments)
+  const on = call.name === 'activate_superpower'
+  const state =
+    output === undefined ? (running ? 'waiting' : 'unanswered')
+    : output.startsWith('Activated') || output.startsWith('Deactivated') ? 'done'
+    : output.startsWith('The user said not now') ? 'declined'
+    : output.startsWith('Error:') || / is already active for | is not active for /.test(output.split('\n')[0]) ? 'none'
+    : 'unanswered'
+  const named = typeof a.bot_id === 'string' && a.bot_id.trim() ? a.bot_id.trim() : offeredBy
+  return { callId: call.call_id, power: String(a.superpower ?? '').trim(), botId: named, on, why: String(a.why ?? '').replace(/\s+/g, ' ').trim(), state }
+}
+
+/** The superpower a card is about, from the catalog: by its id, or by its name as the bot gave it. */
+export function offeredPower(powers: Superpower[], named: string): Superpower | undefined {
+  const lower = named.toLowerCase()
+  return powers.find((p) => p.id === named) ?? powers.find((p) => p.id === lower || p.name.toLowerCase() === lower)
+}
+
+/** The owner's "Not now". Activating or deactivating is done as it always is, for the bot. */
+export const declineOffer = (callId: string) => api('POST', `/api/superpower-offers/${encodeURIComponent(callId)}`, { declined: true })

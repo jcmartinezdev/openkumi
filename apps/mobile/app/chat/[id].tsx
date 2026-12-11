@@ -25,9 +25,10 @@ import { bothEnds, canTakeBack, fromWhom, letGo, sendNow, takeBack, useAnswering
 import { callLength, useCalling } from '@openkumi/client/calls'
 import { type Report, type ReportTile, clockFace, parseReport, reportLine, reportPreview, reportState, reportTile, reportTrouble } from '@openkumi/client/reports'
 import { type SecretAsk, answerSecret, declineSecret, isSecretAsk, secretAsk } from '@openkumi/client/secrets'
+import { type PowerOffer, declineOffer, isPowerOffer, offeredPower, powerOffer } from '@openkumi/client/offers'
 import { describe } from '@openkumi/client/steps'
 import { useSync } from '@openkumi/client/sync'
-import { api, loadOlder, loadThread, mainThread, openThread, useStore } from '@openkumi/client/store'
+import { api, loadOlder, loadThread, mainThread, openThread, useStore, useSuperpowers } from '@openkumi/client/store'
 import { type Spawned, outcomesIn, spawnedBy, trayOf, waitingFor } from '@openkumi/client/subagents'
 import { SentFiles, Tray, chooseFiles, pasteFiles } from '../../src/Attachments'
 import { Gallery } from '../../src/Gallery'
@@ -82,6 +83,8 @@ type Row =
   | { key: string; kind: 'asked'; questions: Question[]; replies?: Reply[]; state?: AskedState; at?: number; /** The bot's emoji on the answers. */ reaction?: string }
   /** The bot asked for a secret: its owner types it here while the bot waits, and reads afterwards what became of it. */
   | { key: string; kind: 'secret'; ask: SecretAsk }
+  /** A superpower the bot offers its owner: Activate (or Deactivate) while the bot waits, and afterwards what became of it. */
+  | { key: string; kind: 'offer'; offer: PowerOffer }
   /** The owner's answer to something the bot asked them to allow: the card as answered, or a line. */
   | { key: string; kind: 'answered'; said: NonNullable<Said['approval']>; at: number }
   /** A message between bots: one that came from another bot (`from`), or one this bot sent (`to`). */
@@ -153,6 +156,8 @@ function rows(items: Item[], running: boolean, open: Question[]): Row[] {
     }
     // The owner's answers to what the bot asked them: the questions with what they chose, not the message they went as.
     else if (d.type === 'message' && d.role === 'user' && asked.answers.has(item.id)) out.push({ key, kind: 'asked', ...asked.answers.get(item.id)!, at: item.createdAt, reaction: reactionsOn(reactions, item.id).bot })
+    // OpenKumi waking the bot once a superpower it offered was activated: its card says it all.
+    else if (d.type === 'message' && d.role === 'user' && d.source === 'superpower') continue
     else if (d.type === 'message' && d.role === 'user' && d.source === 'bot') out.push({ key, kind: 'between', at: item.createdAt, from: d.bot ?? { id: '', name: t('Another bot') }, text: d.text, replyWanted: !!d.replyWanted, answered: !!d.key && replied.has(d.key), messageKey: d.key, attachments: d.attachments, threadId: item.threadId, userSaid: d.userSaid })
     else if (d.type === 'message') {
       const on = reactionsOn(reactions, item.id)
@@ -173,6 +178,8 @@ function rows(items: Item[], running: boolean, open: Question[]): Row[] {
     }
     // A bot asking for a secret is answered in a card; one that could not be asked is a step like any that failed.
     else if (d.type === 'function_call' && isSecretAsk(d.name) && !failed.has(d.call_id)) out.push({ key, kind: 'secret', ask: secretAsk(d, outputs.get(d.call_id), running) })
+    // A superpower the bot offers is answered in a card; one that showed no card is a step like any other. Its bot, when it names none, is this conversation's.
+    else if (d.type === 'function_call' && isPowerOffer(d.name) && powerOffer(d, outputs.get(d.call_id), running, '').state !== 'none') out.push({ key, kind: 'offer', offer: powerOffer(d, outputs.get(d.call_id), running, '') })
     // A page stands for the call that showed it, files for the call that showed them, a message to another bot for the call that sent it, and an emoji on the owner's message for the call that put it there; the call is only listed when it failed.
     else if (d.type === 'function_call' && ((d.name !== 'show_page' && d.name !== 'show_files' && d.name !== 'message_bot' && d.name !== 'react') || failed.has(d.call_id))) step(key, describe(d), spawned(d))
     else if (d.type === 'web_search_call') step(key, t('Search the web'))
@@ -505,6 +512,81 @@ function SecretCard({ row, theme, scale }: { row: Row & { kind: 'secret' }; them
           <Text style={{ color: theme.text, fontSize: 14 }}>{t('Not now')}</Text>
         </Pressable>
       </View>
+      {!!error && <Text style={{ color: theme.err, fontSize: 13 }}>{error}</Text>}
+    </View>
+  )
+}
+
+/**
+ * A superpower the bot offers its owner (activate_superpower, deactivate_superpower): what it is, for
+ * which bot and why. Nothing happens without the owner's tap: Activate opens the superpower's page for
+ * that bot, which signs it in as it does from settings, and the card is done once it is active.
+ * Afterwards it says what became of it.
+ */
+function OfferCard({ row, theme, scale }: { row: Row & { kind: 'offer' }; theme: Theme; scale: number }) {
+  const router = useRouter()
+  const whose = useContext(Whose)
+  const { offer } = row
+  const { superpowers } = useSuperpowers()
+  const power = offeredPower(superpowers, offer.power)
+  const botId = offer.botId || whose?.id || ''
+  const bot = useStore((s) => s.bots.find((b) => b.id === botId))
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const names = { power: power?.name ?? offer.power, bot: bot?.name ?? botId }
+  const waiting = offer.state === 'waiting'
+  const act = (doing: Promise<unknown>) => {
+    setBusy(true)
+    setError('')
+    doing.catch((e) => setError(e.message)).finally(() => setBusy(false))
+  }
+  const open = () => power && bot && router.push({ pathname: '/superpowers/[botId]/[id]', params: { botId: bot.id, id: power.id } })
+  const ended =
+    offer.state === 'done' ? (offer.on ? t('{power} is active for {bot}.', names) : t('{power} is no longer active for {bot}.', names))
+    : offer.state === 'declined' ? t('You said not now.')
+    : t('Not answered.')
+  const small = { color: theme.muted, fontSize: 13.5 * scale, lineHeight: 19 * scale }
+  return (
+    <View style={[styles.report, styles.secret, { borderColor: waiting ? theme.muted : theme.border }]}>
+      <View style={styles.offerHead}>
+        <SuperpowerIcon power={power ?? { icon: '', name: names.power }} size={26} />
+        <Text style={{ flex: 1, color: theme.muted, fontSize: 14 * scale }} numberOfLines={1}>
+          <Text style={{ color: theme.text, fontWeight: '600' }}>{names.power}</Text> · {offer.on ? t('Superpower for {bot}', names) : t('Deactivate for {bot}', names)}
+        </Text>
+      </View>
+      {waiting && !!power && offer.on && <Text style={{ color: theme.text, fontSize: 15 * scale, lineHeight: 21 * scale }}>{power.tagline}</Text>}
+      {!!offer.why && <Text style={[small, styles.offerWhy, { borderLeftColor: theme.border }]}>{offer.why}</Text>}
+      {waiting && !offer.on && !!power?.signIn && <Text style={small}>{t('Its sign-in to {power} is forgotten.', names)}</Text>}
+      {!waiting && (
+        <View style={styles.offerEnded}>
+          {offer.state === 'done' && <Glyph name="check" size={13} color={theme.ok} />}
+          <Text style={small}>{ended}</Text>
+        </View>
+      )}
+      {waiting && (
+        <View style={styles.secretButtons}>
+          {offer.on ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={t('Activate superpower: {power} for {bot}', names)} accessibilityState={{ disabled: !power || !bot }} disabled={!power || !bot} style={[styles.pill, { borderColor: 'transparent', backgroundColor: theme.primary, opacity: !power || !bot ? 0.4 : 1 }]} onPress={open}>
+              <Text style={{ color: theme.onPrimary, fontSize: 14, fontWeight: '600' }}>{t('Activate')}</Text>
+            </Pressable>
+          ) : (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('Deactivate superpower: {power} for {bot}', names)}
+              accessibilityState={{ disabled: !power || !bot || busy }}
+              disabled={!power || !bot || busy}
+              style={[styles.pill, { borderColor: 'transparent', backgroundColor: theme.primary, opacity: !power || !bot || busy ? 0.4 : 1 }]}
+              onPress={() => power && bot && act(api('PUT', `/api/bots/${encodeURIComponent(bot.id)}/superpowers/${encodeURIComponent(power.id)}`, { on: false }))}
+            >
+              <Text style={{ color: theme.onPrimary, fontSize: 14, fontWeight: '600' }}>{t('Deactivate')}</Text>
+            </Pressable>
+          )}
+          <Pressable accessibilityRole="button" disabled={busy} hitSlop={6} style={[styles.pill, { borderColor: theme.border }]} onPress={() => act(declineOffer(offer.callId))}>
+            <Text style={{ color: theme.text, fontSize: 14 }}>{t('Not now')}</Text>
+          </Pressable>
+        </View>
+      )}
+      {waiting && !bot && <Text style={{ color: theme.err, fontSize: 13 }}>{t('That bot is not here any more.')}</Text>}
       {!!error && <Text style={{ color: theme.err, fontSize: 13 }}>{error}</Text>}
     </View>
   )
@@ -979,6 +1061,7 @@ const Line = memo(function Line({ row, theme, scale }: { row: Row; theme: Theme;
   if (row.kind === 'call') return <CallCard row={row} theme={theme} scale={scale} />
   if (row.kind === 'asked') return <Asked row={row} theme={theme} scale={scale} />
   if (row.kind === 'secret') return <SecretCard row={row} theme={theme} scale={scale} />
+  if (row.kind === 'offer') return <OfferCard row={row} theme={theme} scale={scale} />
   if (row.kind === 'answered') return <AnsweredRow row={row} theme={theme} scale={scale} />
   if (row.kind === 'upload') return <UploadRow row={row} theme={theme} scale={scale} />
   if (row.kind === 'follow') return <FollowRow row={row} theme={theme} scale={scale} />
@@ -1528,6 +1611,9 @@ const styles = StyleSheet.create({
   secret: { gap: 6 },
   secretInput: { height: 44, marginTop: 4, paddingHorizontal: 12, borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, fontSize: 16 },
   secretButtons: { flexDirection: 'row', gap: 8, marginTop: 2 },
+  offerHead: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  offerWhy: { paddingLeft: 9, borderLeftWidth: 2 },
+  offerEnded: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   onCall: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   working: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8 },
   ownWords: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, gap: 2 },

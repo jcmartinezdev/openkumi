@@ -633,6 +633,20 @@ button.rc-settings:hover:not(:disabled) { background: none; color: var(--text); 
 .secret-entry { display: flex; flex-wrap: wrap; gap: 8px; }
 .secret-entry input { flex: 1 1 220px; min-width: 0; height: 32px; padding: 0 10px; font-size: 13px; }
 .secret-card small.err { display: block; margin-top: 8px; }
+/* A superpower a bot offers its owner: its tile, name and for which bot, why, and the button that activates it. */
+.msg.power-offer { padding: 10px 14px; border-radius: 14px; border: 1px solid var(--border); }
+.msg.power-offer.waiting { padding-bottom: 14px; border-color: var(--border-strong); }
+.po-head { display: flex; align-items: center; gap: 10px; min-height: 26px; }
+.po-what { flex: 1; min-width: 0; font-size: 13.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.po-what b { color: var(--text); font-weight: 600; }
+.po-state { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
+.po-state.ok { color: var(--ok, var(--muted)); }
+.power-offer p { margin: 8px 0 0; font-size: 13px; line-height: 1.5; color: var(--muted); text-wrap: pretty; }
+.power-offer p.po-tagline { color: var(--text); }
+.power-offer p.po-why { padding-left: 10px; border-left: 2px solid var(--border-strong); }
+.po-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.po-actions .po-more { margin-left: auto; font-size: 12px; color: var(--muted); }
+.power-offer small.err { display: block; margin-top: 8px; }
 /* What waits for the bot, under what it is doing now. */
 .waiting { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px 12px; border: 1px dashed var(--border-strong); border-radius: 14px; }
 .waiting-head { display: flex; align-items: center; gap: 10px; min-height: 28px; }

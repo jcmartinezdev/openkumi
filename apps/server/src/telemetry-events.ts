@@ -107,7 +107,7 @@ export const EVENTS = {
   'message sent': {
     when: 'When a bot is given something to read.',
     carries: {
-      from: { is: ['user', 'parent', 'subagent', 'trigger', 'automation', 'bot', 'follow'], what: 'Who it is from: you, a bot handing work to a subagent, a subagent reporting back, an automation starting or reporting, another bot, or OpenKumi telling a bot how work it follows in an app stands.' },
+      from: { is: ['user', 'parent', 'subagent', 'trigger', 'automation', 'bot', 'follow', 'superpower'], what: 'Who it is from: you, a bot handing work to a subagent, a subagent reporting back, an automation starting or reporting, another bot, OpenKumi telling a bot how work it follows in an app stands, or OpenKumi telling a bot that a superpower it offered you is active.' },
       engine: { is: ENGINES, what: 'The engine the bot runs on.' },
       attachments: { is: 'count', what: 'How many files came with it.' },
       on_call: { is: 'flag', what: 'Whether it was said on a call.' },
@@ -155,6 +155,15 @@ export const EVENTS = {
     carries: {
       superpower: { is: 'name', what: 'Which superpower of the catalog.' },
       on: { is: 'flag', what: 'On or off.' },
+    },
+  },
+  'superpower offered': {
+    when: 'When a bot offered you a superpower on a card in its conversation, to activate or to deactivate, once that card is answered or no longer waits.',
+    carries: {
+      superpower: { is: 'name', what: 'Which superpower of the catalog.' },
+      on: { is: 'flag', what: 'Whether it was offered to activate (on) or to deactivate (off).' },
+      outcome: { is: ['done', 'declined', 'timeout', 'hurried', 'stopped'], what: 'How the card ended: you did it, said not now, left it unanswered, sent a message instead, or the bot was stopped.' },
+      for_other_bot: { is: 'flag', what: 'Whether the main bot offered it for another bot.' },
     },
   },
   'mail servers looked up': {

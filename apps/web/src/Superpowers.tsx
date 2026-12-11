@@ -12,6 +12,7 @@ import type { Bot, Superpower, SuperpowerStatus } from '@openkumi/shared'
 import { control, driverOf, signInThread, windowOf } from '@openkumi/client/browser'
 import { hookAddress, hookStanding } from '@openkumi/client/webhooks'
 import { ACTIVE, activeList, matches, needsOwner, searchWords, shortAddress, unwrap } from '@openkumi/client/superpowers'
+import { type PowerOffer, declineOffer, offeredPower } from '@openkumi/client/offers'
 import { richText, t, tx } from '@openkumi/client/i18n'
 import { PageView } from './BrowserPane'
 import { desktop, useDesktop } from './desktop'
@@ -190,14 +191,7 @@ function usePower(power: Superpower, bot: Bot, fail: (message: string) => void):
     now: on ? standing(power, status) : t('Not active'),
     control: (
       <>
-        {activating &&
-          (power.password ? (
-            <PasswordActivate bot={bot} power={power} again={activating === 'again'} close={() => setActivating(null)} />
-          ) : power.signInWith ? (
-            <AccountActivate bot={bot} power={power} again={activating === 'again'} close={() => setActivating(null)} />
-          ) : (
-            <Activate bot={bot} power={power} mode={activating} close={() => setActivating(null)} />
-          ))}
+        {activating && <ActivatePopup bot={bot} power={power} mode={activating} close={() => setActivating(null)} />}
         {on && status?.state === 'needs-login' && <button className="primary" onClick={() => setActivating('again')}>{t('Sign in again')}</button>}
         {on && power.address && status && status.state !== 'needs-login' && (
           <button className="ghost" aria-label={t('Change address: {power} for {bot}', which)} onClick={() => setActivating('address')}>{t('Change address')}</button>
@@ -210,6 +204,77 @@ function usePower(power: Superpower, bot: Bot, fail: (message: string) => void):
       </>
     ),
   }
+}
+
+/** The popup that signs a bot in to a superpower, as that superpower is signed in to: with a password, a Google Account, or its own sign-in page. */
+function ActivatePopup({ bot, power, mode, close }: { bot: Bot; power: Superpower; mode: Mode; close: () => void }) {
+  if (power.password) return <PasswordActivate bot={bot} power={power} again={mode === 'again'} close={close} />
+  if (power.signInWith) return <AccountActivate bot={bot} power={power} again={mode === 'again'} close={close} />
+  return <Activate bot={bot} power={power} mode={mode} close={close} />
+}
+
+/**
+ * A superpower a bot offers its owner in the conversation (activate_superpower,
+ * deactivate_superpower): what it is, for which bot and why, with the button that does it. Nothing
+ * happens without the owner's tap: Activate opens the same popup as the superpower's page, and the
+ * card is done once the bot is signed in. Afterwards it says what became of it.
+ */
+export function OfferCard({ id, offer }: { id: number; offer: PowerOffer }) {
+  const { superpowers } = useSuperpowers()
+  const power = offeredPower(superpowers, offer.power)
+  const bot = useStore((s) => s.bots.find((b) => b.id === offer.botId))
+  const [activating, setActivating] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const names = { power: power?.name ?? offer.power, bot: bot?.name ?? offer.botId }
+  const waiting = offer.state === 'waiting'
+  const act = (doing: Promise<unknown>) => {
+    setBusy(true)
+    setError('')
+    doing.catch((e) => setError(e.message)).finally(() => setBusy(false))
+  }
+  const path = power && `/api/bots/${encodeURIComponent(offer.botId)}/superpowers/${encodeURIComponent(power.id)}`
+  const ended =
+    offer.state === 'done' ? (offer.on ? t('{power} is active for {bot}.', names) : t('{power} is no longer active for {bot}.', names))
+    : offer.state === 'declined' ? t('You said not now.')
+    : t('Not answered.')
+  return (
+    <div data-item={id} className={`msg power-offer${waiting ? ' waiting' : ''}`}>
+      <div className="po-head">
+        {power ? <Tile power={power} size="row" /> : <span className="power-tile row" aria-hidden>{names.power.slice(0, 1)}</span>}
+        <span className="po-what">
+          <b>{names.power}</b> · {offer.on ? t('Superpower for {bot}', names) : t('Deactivate for {bot}', names)}
+        </span>
+        {!waiting && (
+          <span className={`po-state${offer.state === 'done' ? ' ok' : ''}`}>
+            {offer.state === 'done' && <Icon name="check" size={12} />}
+            {ended}
+          </span>
+        )}
+      </div>
+      {waiting && power && offer.on && <p className="po-tagline">{power.tagline}</p>}
+      {offer.why && <p className="po-why">{offer.why}</p>}
+      {waiting && !offer.on && power?.signIn && <p className="faint">{t('Its sign-in to {power} is forgotten.', names)}</p>}
+      {waiting && (
+        <div className="po-actions">
+          {offer.on ? (
+            <button className="primary" disabled={!power || !bot} aria-label={t('Activate superpower: {power} for {bot}', names)} onClick={() => setActivating(true)}>
+              {t('Activate superpower')}
+            </button>
+          ) : (
+            <button className="primary" disabled={!path || !bot || busy} aria-label={t('Deactivate superpower: {power} for {bot}', names)} onClick={() => path && act(api('PUT', path, { on: false }))}>
+              {t('Deactivate superpower')}
+            </button>
+          )}
+          <button className="ghost" disabled={busy} onClick={() => act(declineOffer(offer.callId))}>{t('Not now')}</button>
+          {power && bot && <a className="po-more" href={pageOf(power, bot)}>{t('About {power}', names)}</a>}
+        </div>
+      )}
+      {waiting && !bot && <small className="err">{t('That bot is not here any more.')}</small>}
+      {error && <small className="err">{error}</small>}
+      {activating && power && bot && <ActivatePopup bot={bot} power={power} mode="activate" close={() => setActivating(false)} />}
+    </div>
+  )
 }
 
 /** A row for a bot on a superpower's page, with how it stands for that bot. */

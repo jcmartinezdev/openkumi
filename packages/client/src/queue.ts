@@ -12,8 +12,8 @@ import { api, useStore } from './store'
 export function useWaiting(thread: Thread | undefined): Queued[] {
   const queue = useStore((s) => s.queue)
   const id = thread?.id
-  // An answer to one of its cards, or how an upload it started went, is not something written to it: its card says it already.
-  return useMemo(() => (id ? queue.filter((w) => w.threadId === id && !w.message.approval).sort((a, b) => Number(b.now) - Number(a.now) || a.id - b.id) : []), [queue, id])
+  // An answer to one of its cards, how an upload it started went, or a superpower activated from its card, is not something written to it: its card says it already.
+  return useMemo(() => (id ? queue.filter((w) => w.threadId === id && !w.message.approval && w.message.source !== 'superpower').sort((a, b) => Number(b.now) - Number(a.now) || a.id - b.id) : []), [queue, id])
 }
 
 /** Who a message that was not written by the owner is from, in a few words. */
@@ -26,6 +26,7 @@ export function fromWhom(message: Said): string {
     case 'trigger': return t('Automation')
     case 'parent': return t('The conversation above')
     case 'follow': return message.follow?.powerName ?? t('Work it follows')
+    case 'superpower': return message.power?.name ?? t('A superpower')
   }
 }
 

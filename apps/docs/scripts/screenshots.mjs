@@ -787,6 +787,24 @@ const SCENES = [
     await card.waitFor({ timeout: 30_000 })
     await sized(SIZE.width, 760, () => shoot('mail-card', { settle: () => scroll('end'), el: card, also: [win.locator('.msg.user', { hasText: 'check in late' }).last()], pad: 16 }))
   }],
+  // Asked for a forecast, Kumi offers the Weather superpower on a card. Activated there, it carries on.
+  [['superpower-offer', 'superpower-offer-done'], async () => {
+    const asked = await api('POST', `/api/bots/${bots.kumi.id}/messages`, { text: 'Will it rain in Lisbon tomorrow?' })
+    await until(async () => (await itemsOf(asked.id)).some((d) => d.type === 'function_call' && d.name === 'activate_superpower'), 'Kumi to offer Weather')
+    await open(bots.kumi)
+    const card = win.locator('.power-offer').last()
+    await card.locator('.po-actions').waitFor()
+    const question = win.locator('.msg.user', { hasText: 'rain in Lisbon' }).last()
+    await shoot('superpower-offer', { settle: () => scroll('end'), el: question, also: [card], pad: 16 })
+    await click(card.getByRole('button', { name: 'Activate superpower: Weather for Kumi' }))
+    await click(win.locator('.dialog').getByRole('button', { name: 'Activate superpower' }))
+    await click(win.locator('.dialog').getByRole('button', { name: 'Done' }))
+    await until(async () => (await itemsOf(asked.id)).some((d) => d.role === 'assistant' && d.text.includes('Take a jacket')), 'Kumi to carry on')
+    const reply = win.locator('.msg', { hasText: 'Take a jacket' }).last()
+    await reply.waitFor()
+    await shoot('superpower-offer-done', { settle: () => scroll('end'), el: question, also: [card, reply], pad: 16 })
+    await api('PUT', `/api/bots/${bots.kumi.id}/superpowers/weather`, { on: false })
+  }],
   [['ask-secret'], async () => {
     const asked = await api('POST', `/api/bots/${bots.kumi.id}/messages`, { text: 'How many people visited my blog this week?' })
     await until(async () => (await itemsOf(asked.id)).some((d) => d.type === 'function_call' && d.name === 'ask_secret'), 'Kumi to ask for a key')

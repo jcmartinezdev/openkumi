@@ -376,4 +376,12 @@ export const pt: Translations = {
   'Automations: one is running': 'Automações: uma em execução',
   'Automations: {count} on': 'Automações: {count} ativas',
   'Settings: connect a model': 'Ajustes: conecte um modelo',
+  '{power} is no longer active for {bot}.': '{power} não está mais ativo para {bot}.',
+  'You said not now.': 'Você disse “agora não”.',
+  'Not answered.': 'Sem resposta.',
+  'Superpower for {bot}': 'Superpoder para {bot}',
+  'Deactivate for {bot}': 'Desativar para {bot}',
+  'Its sign-in to {power} is forgotten.': 'O login dele em {power} será esquecido.',
+  'That bot is not here any more.': 'Esse bot não existe mais.',
+  'About {power}': 'Sobre {power}',
 }

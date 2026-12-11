@@ -181,6 +181,17 @@ async function answer(prompt) {
     })
     return 'I’ll write to the landlord once you’ve picked.'
   }
+  // Kumi has no forecast of its own, so it offers the Weather superpower on a card. Once the owner
+  // activated it there, OpenKumi starts a turn of its own, with its tools, and Kumi carries on.
+  if (prompt.includes('Will it rain in Lisbon')) {
+    await tool('find_superpowers', { query: 'weather' })
+    await tool('activate_superpower', { superpower: 'weather', why: 'To look up tomorrow’s forecast for Lisbon' })
+    return null
+  }
+  if (prompt.includes('The user activated Weather for you')) {
+    await sleep(800)
+    return 'Light rain in Lisbon tomorrow morning, dry from about 2 pm, and 17° at most. Take a jacket.'
+  }
   // Kumi needs a key it does not have, and asks for it in a card that keeps it out of the conversation. Still waiting when the picture is taken.
   if (prompt.includes('visited my blog')) {
     await tool('ask_secret', { name: 'plausible', site: 'plausible.io', what: 'Plausible API key', where: 'https://plausible.io/settings/api-keys' })
