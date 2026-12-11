@@ -64,7 +64,7 @@ data: Your data stays as it is. Updating from 0.0.23 needs no step of its own.
 
 ::::feature{id="gallery"}
 
-A bot that saved photos for you, such as the ones a school posts after a class trip, could show you ten at most, each a picture of its own, or only tell you the folder it put them in. Now it shows a folder, or a list of files, as one gallery where its reply is. One photo is shown large, a few side by side, and five or more as six tiles, the last saying how many more there are.
+A bot that saved photos for you, such as the ones a school posts after a class trip, could show you ten at most, each a picture of its own, or only tell you the folder it put them in. Now it shows a folder, or a list of files, as one gallery where its reply is. One photo is shown large and a few side by side, and more than six as six tiles, the last saying how many more there are.
 
 Click or tap any of them to go through them all full size. On the computer, **←** and **→**, on the screen or on the keyboard, go from one to the next, and **Download** saves the one on screen. **Download 19…** under the gallery asks for a folder and puts all of them in it, as they were, without replacing a file of the same name that is already there.
 
@@ -114,7 +114,7 @@ On the computer, write to a bot, press Shift+Enter, type ```` ```py ```` and pre
 
 :::know
 - A message still holds the plain Markdown you typed, so bots read it as before.
-- **Enter** sends, or **Shift+Enter** if you set it so. Inside a block of code, Enter makes a new line, and **⌘Enter** sends.
+- **Enter** sends and Shift+Enter makes a new line, or, with **Enter sends the message** switched off, Enter makes a new line and **⌘Enter** or Ctrl+Enter sends. Inside a block of code, Enter makes a new line, and **⌘Enter** sends.
 - The iPhone's message box doesn't draw code while you write. What you send is drawn as Markdown there too.
 - On the iPhone, your messages as Markdown and pasting pictures come with the new iPhone build (see Before you update).
 :::
