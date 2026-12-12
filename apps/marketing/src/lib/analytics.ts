@@ -38,6 +38,22 @@ export function platformOf(link: HTMLAnchorElement): Platform | undefined {
   return file ? SYSTEMS[file[1]] : undefined
 }
 
+/**
+ * A referrer as its site and page only. PostHog takes advertisers' click ids out of the page's own
+ * address, but copies the referrer as it is, and from one page of this site to the next that is
+ * the whole address of the first (/?gclid=…). Its query and fragment are left out: the campaign
+ * tags that matter are read from the page's own address.
+ */
+function bare<T>(value: T): T | string {
+  if (typeof value !== 'string' || !/[?#]/.test(value)) return value
+  try {
+    const url = new URL(value)
+    return url.origin + url.pathname
+  } catch {
+    return value.replace(/[?#].*$/, '')
+  }
+}
+
 export function count() {
   if (!COUNTED.test(location.hostname)) return
   posthog.init(ANALYTICS_KEY, {
@@ -69,6 +85,15 @@ export function count() {
     property_denylist: ['$timezone', '$timezone_offset', '$screen_height', '$screen_width', '$viewport_height', '$viewport_width'],
     // A browser that asks not to be tracked is not counted.
     respect_dnt: true,
+    // Every referrer the event carries ($referrer, $session_entry_referrer…), as its site and page only.
+    before_send: (event) => {
+      if (!event) return event
+      for (const properties of [event.properties, event.$set, event.$set_once]) {
+        if (!properties) continue
+        for (const key of Object.keys(properties)) if (key.endsWith('referrer')) properties[key] = bare(properties[key])
+      }
+      return event
+    },
   })
   const pressed = (event: MouseEvent) => {
     // A middle click opens the link too; a right click only shows a menu.
