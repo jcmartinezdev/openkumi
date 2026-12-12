@@ -525,6 +525,25 @@ test('new projects use the setting unless the request names another renderer', {
   assert.equal((await api('GET', settings)).settings.videoBackend, 'remotion')
 })
 
+test('HyperFrames launches its browser with the WebRTC restrictions in the render sandbox', { skip: process.platform === 'win32' }, () => {
+  // Stand in for the producer and echo the browser arguments without downloading Chrome.
+  const kit = fs.mkdtempSync(path.join(home, 'launch-'))
+  const producer = path.join(kit, 'node_modules/@hyperframes/producer')
+  fs.mkdirSync(path.join(producer, 'dist'), { recursive: true })
+  fs.writeFileSync(path.join(producer, 'package.json'), '{"type":"module"}')
+  fs.writeFileSync(path.join(producer, 'dist/index.js'), `
+    import { spawn } from 'node:child_process'
+    import { once } from 'node:events'
+    export const createRenderJob = (job) => job
+    export const executeRenderJob = () => once(spawn(process.env.PRODUCER_HEADLESS_SHELL_PATH, ['test'], { stdio: 'inherit' }), 'close')
+  `)
+  const job = path.join(kit, 'job.json')
+  fs.writeFileSync(job, JSON.stringify({ kit, browser: '/bin/echo', ffmpeg: kit, out: kit }))
+  const ran = spawnSync(process.execPath, ['src/video/hyperframes-render.mjs', job], { encoding: 'utf8' })
+  assert.equal(ran.status, 0, ran.stderr || ran.stdout)
+  for (const prefix of ['force-', '']) assert.ok(ran.stdout.split(/\s+/).includes(`--${prefix}webrtc-ip-handling-policy=disable_non_proxied_udp`))
+})
+
 test('HyperFrames renders the HTML starter with local assets after switching the default', { skip: kitProblem('hyperframes') ?? (HYPERFRAMES ? false : 'needs HyperFrames') }, async () => {
   const bot = await api('POST', '/api/bots', { name: 'Animator', provider: 'mock' })
   const route = `/api/bots/${bot.id}/superpowers/video-studio`
@@ -537,6 +556,8 @@ test('HyperFrames renders the HTML starter with local assets after switching the
   await tool(bot, 'ffmpeg', { args: ['-f', 'lavfi', '-i', 'testsrc2=s=160x90:d=1:r=30', '-c:v', 'libx264'], output: pathToClip })
   assert.match(await tool(bot, 'video_import', { project, path: pathToClip }), /Use public\/sample.mp4/)
   const html = path.join(workspace(bot), project, 'index.html')
+  fs.mkdirSync(path.join(workspace(bot), project, 'src'))
+  fs.writeFileSync(path.join(workspace(bot), project, 'src/index.js'), '// Local script in an HTML project')
   const clip = '<video id="take" class="clip" src="public/sample.mp4" data-start="0" data-duration="1" data-track-index="1" muted playsinline></video>'
   const source = fs.readFileSync(html, 'utf8').replace('1920', '480').replace('1080', '270').replace('duration="5"', 'duration="1"')
   fs.writeFileSync(html, source.replace('</main>', clip + '</main>'))
@@ -549,6 +570,8 @@ test('HyperFrames renders the HTML starter with local assets after switching the
 test('subtitle conversion preserves milliseconds, multiline text and plain text', async () => {
   const { timed, subtitles, parseCaptions } = await import('../src/video/captions.ts')
   const cues = timed([{ start: 59.9998, end: 62.3, text: 'Fish & chips\n<3' }])
+  assert.match(subtitles(cues, false), /Fish & chips\n<3/)
+  assert.match(subtitles(cues, true), /Fish &amp; chips\n&lt;3/)
   for (const vtt of [false, true]) assert.deepEqual(parseCaptions(subtitles(cues, vtt)), cues)
   assert.equal(cues[0].start, 60)
   assert.throws(() => timed([...cues, ...cues]), /overlaps/)
@@ -568,6 +591,19 @@ test('captions and production tools validate inputs before downloads', { skip: k
   assert.match(await tool(bot, 'video_voiceover', { text: 'Hello', voice: '__proto__', output: 'files/x.wav' }), /Choose a voice/)
   assert.match(await tool(bot, 'video_mix_audio', { voiceover: '../escape.wav', output: 'files/mix.wav' }), /Paths cannot contain/)
   assert.match(await tool(bot, 'video_mix_audio', { musicGain: '1;bad', output: 'files/mix.wav' }), /musicGain must be/)
+})
+
+test('a mix preserves dialogue timing and ignores a muted voiceover extending past the picture', { skip: boxProblem ?? (FFMPEG ? false : 'needs ffmpeg') }, async () => {
+  const bot = await api('POST', '/api/bots', { name: 'Sound editor', provider: 'mock' })
+  await api('PUT', `/api/bots/${bot.id}/superpowers/video-studio`, { on: true })
+  const video = 'files/original.mp4'
+  const output = 'files/mix.mp4'
+  const args = ['-f', 'lavfi', '-i', 'color=blue:s=96x64:d=3', '-itsoffset', '1.25', '-f', 'lavfi', '-i', 'sine=f=500:d=1.5', '-c:v', 'libx264', '-c:a', 'aac']
+  await tool(bot, 'ffmpeg', { args, output: video })
+  assert.match(await tool(bot, 'video_mix_audio', { video, voiceover: video, voiceGain: 0, start: 10, output }), /^Mixed/)
+  assert.match(await tool(bot, 'video_info', { path: output }), /Silent .*0:00\.0–0:01\.[23]/)
+  const cues = [{ start: 0.1, end: 2, text: 'Fish & chips' }]
+  assert.match(await tool(bot, 'video_captions', { video: output, cues, output: 'files/titles.mp4' }), /^Saved 1 caption/)
 })
 
 test('spoken lines yield synchronized captions and a mix with looping music', { skip: kitProblem('ffmpeg') ?? (VOICE ? false : 'needs speech engine') }, async () => {

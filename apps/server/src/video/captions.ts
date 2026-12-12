@@ -43,7 +43,7 @@ export function subtitles(cues: Cue[], vtt: boolean): string {
     return `${pad(ms / 3600000)}:${pad(ms / 60000 % 60)}:${pad(ms / 1000 % 60)}${vtt ? '.' : ','}${String(ms % 1000).padStart(3, '0')}`
   }
   return (vtt ? 'WEBVTT\n\n' : '') + cues.map(({ start, end, text }, i) => {
-    const plain = text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+    const plain = vtt ? text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;') : text
     return `${vtt ? '' : `${i + 1}\n`}${time(start)} --> ${time(end)}\n${plain}\n`
   }).join('\n')
 }

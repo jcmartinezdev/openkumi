@@ -25,7 +25,7 @@ function projectOf(botId: string, given: unknown): { abs: string; rel: string; e
   const target = ws.resolve(botId, given)
   if (target.readOnly || !target.rel) throw new Error('Name the project’s folder in your workspace, such as files/videos/launch.')
   if (!fs.existsSync(target.abs) || !fs.statSync(target.abs).isDirectory()) throw new Error(`There is no project folder at ${target.rel}. Start one with video_new.`)
-  const entry = [...ENTRIES, 'index.html'].find((name) => fs.lstatSync(ws.resolve(botId, `${target.rel}/${name}`).abs, { throwIfNoEntry: false })?.isFile())
+  const entry = ['index.html', ...ENTRIES].find((name) => fs.lstatSync(ws.resolve(botId, `${target.rel}/${name}`).abs, { throwIfNoEntry: false })?.isFile())
   if (!entry) throw new Error(`${target.rel} needs a HyperFrames index.html or a Remotion src/index.ts.`)
   return { abs: target.abs, rel: target.rel, entry: path.join(target.abs, entry), html: entry === 'index.html' }
 }

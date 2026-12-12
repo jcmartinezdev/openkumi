@@ -29,7 +29,11 @@ net.Server.prototype.listen = function (...args) {
 // Keep all children in the run's process group, including on cancellation.
 const spawn = childProcess.spawn
 childProcess.spawn = function (command, args, options) {
-  if (command === job.browser && process.platform === 'darwin') args = [...args, '--single-process', '--disable-gpu-compositing']
+  if (command === job.browser) {
+    // As in Remotion, keep the page from opening WebRTC sockets on network interfaces.
+    args = [...args, '--force-webrtc-ip-handling-policy=disable_non_proxied_udp', '--webrtc-ip-handling-policy=disable_non_proxied_udp']
+    if (process.platform === 'darwin') args.push('--single-process', '--disable-gpu-compositing')
+  }
   return spawn.call(this, command, args, options && { ...options, detached: false })
 }
 syncBuiltinESMExports()

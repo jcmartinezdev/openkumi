@@ -123,8 +123,9 @@ const captions: Tool = {
         if (!pictureOf(info) || cues[0].start >= durationOf(info)) throw new Error('Choose a video with captions inside its duration.')
         const size = bounded(a.size ?? 16, 8, 48, 'size')
         const style = `FontSize=${size},Alignment=${a.position === 'top' ? 8 : 2},MarginV=20,Outline=1,Shadow=0`
-        captionFile(out, { rel: '', ext: '.srt' }, cues)
-        await encode(ctx, out, ['-i', video.abs, '-map', '0:V:0', '-map', '0:a:0?', '-vf', `pad=ceil(iw/2)*2:ceil(ih/2)*2,subtitles=captions.srt:force_style='${style}'`, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart'], dest)
+        // FFmpeg decodes escaped markup in WebVTT and displays it literally in SRT.
+        captionFile(out, { rel: '', ext: '.vtt' }, cues)
+        await encode(ctx, out, ['-i', video.abs, '-map', '0:V:0', '-map', '0:a:0?', '-vf', `pad=ceil(iw/2)*2:ceil(ih/2)*2,subtitles=captions.vtt:force_style='${style}'`, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart'], dest)
       } else {
         publish(ctx.bot.id, out, [captionFile(out, dest, cues)])
       }
@@ -171,13 +172,15 @@ const mix: Tool = {
         copyVideo = ['h264', 'hevc', 'av1'].includes(picture.codec_name ?? '')
       }
       if (name !== 'video' && !soundOf(info)) throw new Error(`${file.rel} has no audio.`)
-      if (name === 'voiceover' && duration && length + start > duration + 0.05) throw new Error(`Narration ends at ${(length + start).toFixed(2)} s, past the video (${duration} s). Extend the video or shorten the narration.`)
+      if (name === 'voiceover' && gain && duration && length + start > duration + 0.05) throw new Error(`Narration ends at ${(length + start).toFixed(2)} s, past the video (${duration} s). Extend the video or shorten the narration.`)
       duration ||= length + (name === 'voiceover' ? start : 0)
       if (name === 'music' && length < duration) inputs.push('-stream_loop', '-1')
       inputs.push('-i', file.abs)
       const stream = `[${index++}:a:0]`
       if (!gain || !soundOf(info)) continue
-      const effects = ['asetpts=PTS-STARTPTS', 'aformat=sample_rates=48000:channel_layouts=stereo', `volume=${gain}`]
+      // Fill any leading silence on the original timeline. Extra tracks start at the requested offset.
+      const timing = name === 'video' ? 'aresample=48000:first_pts=0' : 'asetpts=PTS-STARTPTS'
+      const effects = [timing, 'aformat=sample_rates=48000:channel_layouts=stereo', `volume=${gain}`]
       if (name === 'voiceover' && start) effects.push(`adelay=${Math.round(start * 1000)}:all=1`)
       effects.push('apad', `atrim=duration=${duration}`)
       if (name === 'music' && fade) {

@@ -33,7 +33,8 @@ first needed, checks the download and shares that copy across bots on this compu
   [ffmpeg.martin-riedl.de](https://ffmpeg.martin-riedl.de).
 - Animation downloads [Remotion](https://www.remotion.dev/) or
   [HyperFrames](https://hyperframes.heygen.com/) from npm. They share a local Chrome
-  Headless Shell. A simple trim skips these downloads.
+  Headless Shell. A simple trim skips these downloads. If you had the old Remotion
+  superpower, the first render downloads the new packages and browser separately.
 - Narration downloads [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) and just the
   chosen [Piper voice](https://k2-fsa.github.io/sherpa/onnx/tts/pretrained_models/vits.html).
   Check the voice's model card for its terms. The script stays on your computer during synthesis.
