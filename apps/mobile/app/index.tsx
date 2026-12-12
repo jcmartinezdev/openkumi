@@ -23,6 +23,7 @@ import { useBotOrder } from '@openkumi/client/bots'
 import { useSync } from '@openkumi/client/sync'
 import { startingNote } from '@openkumi/client/serverUpdate'
 import { type Waiting, greeting, greetingName, offHome, rowLine, upNext, waitingBots } from '@openkumi/client/today'
+import { BriefingLink } from '../src/BriefingLink'
 import { AppTitle } from '../src/Alpha'
 import { Glyph } from '../src/icons'
 import { setPref, usePrefs } from '../src/prefs'
@@ -397,6 +398,7 @@ export default function Home() {
   const top = bots.length > 0 && (
     <>
       <WaitingBots waiting={waiting} connected={connected} label={waitingLabel} open={openBot} />
+      {main && <BriefingLink bot={main} open={() => router.push('/today')} />}
       <NextStrip ref={strip} coming={coming} quiet={quiet} bots={bots} open={openAutomations} hold={named ? holdStrip : undefined} hide={named && homeSwitch(named) ? () => hideFromHome(named) : undefined} />
     </>
   )

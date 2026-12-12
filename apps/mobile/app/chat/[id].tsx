@@ -1,9 +1,9 @@
 // A bot's conversation (or the thread of one of its subagents): what was said, what the bot did,
 // its reply as it is written, and a place to answer.
 import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { ActionSheetIOS, ActivityIndicator, Alert, AppState, Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, type TextInputInstance, View } from 'react-native'
+import { ActionSheetIOS, ActivityIndicator, Alert, Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, type TextInputInstance, View } from 'react-native'
 import { LegendList, type LegendListRef } from '@legendapp/list/react-native'
-import { Stack, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router'
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { useHeaderHeight } from 'expo-router/react-navigation'
 import { TextInputWrapper } from 'expo-paste-input'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -52,19 +52,9 @@ import { ScreenTitle } from '../../src/ScreenTitle'
 import { BarHead, NAME_ROOM, NamePill, TopFade } from '../../src/BotTop'
 import { PILL_ROOM, SyncNote } from '../../src/SyncNote'
 import { BotColors, type Theme, useTheme } from '../../src/theme'
+import { useInFront } from '../../src/useInFront'
 import { Bobbing, BotHead, FaceHead, Mascot } from '../../src/Mascot'
 import { InTray, SubagentLine, SubagentTray } from '../../src/Subagents'
-
-/** Whether this screen is the one in front, in an app that is open: what is on it is then being looked at. */
-function useInFront(): boolean {
-  const focused = useIsFocused()
-  const [active, setActive] = useState(AppState.currentState === 'active')
-  useEffect(() => {
-    const watching = AppState.addEventListener('change', (now) => setActive(now === 'active'))
-    return () => watching.remove()
-  }, [])
-  return focused && active
-}
 
 /** What one line of the chat shows. Tool results and the bot's private reasoning are left out on a phone. */
 type Row =

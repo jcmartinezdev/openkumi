@@ -2,11 +2,12 @@
 // Only values that differ from the defaults are written, so the file stays small and hand-editable.
 import fs from 'node:fs'
 import path from 'node:path'
-import type { CustomTheme, Settings } from '@openkumi/shared'
+import type { BriefingSettings, CustomTheme, Settings } from '@openkumi/shared'
 import type { Language } from '@openkumi/shared/i18n'
 import { HOME, emit } from './config.ts'
 
 export const DEFAULTS: Settings = {
+  briefing: { bots: null, topics: ['attention', 'replies', 'automations'], schedule: 'daily', time: '07:00', focus: '' },
   lan: false,
   browserChannel: 'chrome',
   defaultProvider: '',
@@ -52,6 +53,18 @@ const whole = (min: number, max: number) => (v: unknown) =>
 /** Ids as bots have them (bots.ts), each once. */
 const ids = (v: unknown) => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(x)))].slice(0, 1000) : undefined)
 
+function briefing(value: unknown): BriefingSettings | undefined {
+  if (!value || typeof value !== 'object') return
+  const { bots, topics, time, schedule, focus } = value as BriefingSettings
+  const selected = bots === null ? null : ids(bots)
+  if (selected === undefined || !Array.isArray(topics) || typeof focus !== 'string') return
+  if (typeof time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return
+  if (!['off', 'daily', 'weekdays'].includes(schedule)) return
+  const included = DEFAULTS.briefing.topics.filter((topic) => topics.includes(topic))
+  if (!included.length || (schedule !== 'off' && (selected?.length === 0 || !included.some((topic) => topic !== 'automations')))) return
+  return { bots: selected, topics: included, schedule, time, focus: focus.trim().slice(0, 300) }
+}
+
 /** How many colour themes of their own a person keeps. */
 export const MOST_THEMES = 50
 
@@ -83,6 +96,7 @@ function themes(v: unknown): CustomTheme[] | undefined {
 
 /** What each setting accepts. A value that does not fit is ignored rather than stored. */
 const ACCEPT: { [K in keyof Settings]: (v: unknown) => Settings[K] | undefined } = {
+  briefing,
   lan: bool,
   browserChannel: oneOf('chrome', 'msedge', 'chromium') as (v: unknown) => Settings['browserChannel'] | undefined,
   defaultProvider: text(40),

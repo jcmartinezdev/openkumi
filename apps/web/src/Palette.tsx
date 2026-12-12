@@ -21,7 +21,8 @@ import { withCommand } from './shortcuts'
 import { BotMark, ago } from './Sidebar'
 import { Tile } from './Superpowers'
 import { Avatar } from './Switcher'
-import { api, statsAddress, mainThread, openAutomations, openChannel, openSettings, useStore, useSuperpowers } from './store'
+import { words as briefing } from '@openkumi/client/briefing'
+import { api, statsAddress, todayAddress, mainThread, openAutomations, openChannel, openSettings, useStore, useSuperpowers } from './store'
 
 /** A level opened from the first: all about one bot, a bot's earlier conversations, or whose bots to show. */
 type Level = { kind: 'bot'; botId: string } | { kind: 'earlier'; botId: string } | { kind: 'people' }
@@ -225,6 +226,7 @@ export function Palette({ close, current, browserOpen, openBrowser, openChat, ne
       run: () => openChannel(c.id),
     }))
     return [
+      { key: 'place:today', group: 'places', kind: 'place', title: t('Today'), keywords: briefing.title, lead: icon('sun'), run: () => void (location.hash = todayAddress) },
       { key: 'place:automations', group: 'places', kind: 'place', title: t('Automations'), keywords: t('scheduled tasks schedule watch webhooks triggers runs'), lead: icon('clock'), meta: on ? <span className="palette-meta">{t('{count} on', { count: on })}</span> : undefined, run: () => openAutomations() },
       { key: 'place:stats', group: 'places', kind: 'place', title: t('Stats'), keywords: t('team view bots together messages automations fun facts share'), lead: icon('chart'), run: () => void (location.hash = statsAddress()) },
       { key: 'place:usage', group: 'places', kind: 'place', title: t('Usage'), keywords: t('tokens cost limits plan spend models'), lead: icon('chart'), run: () => void (location.hash = statsAddress('usage')) },

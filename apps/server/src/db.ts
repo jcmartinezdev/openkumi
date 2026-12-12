@@ -2,7 +2,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import type { Automation, HistoryMatch, Hook, Item, ItemData, Queued, Said, Thread } from '@openkumi/shared'
+import type { Automation, DailySummary, HistoryMatch, Hook, Item, ItemData, Queued, Said, Thread } from '@openkumi/shared'
 import type { Seen } from './watch.ts'
 import { DATABASE, FORMAT, HOME_LABEL, VERSION, emit, privateDir } from './config.ts'
 
@@ -234,19 +234,35 @@ function toThread(r: any): Thread {
 /** How much of what a bot last said goes with its conversation (Thread.last): room for a line or two. */
 const LAST = 300
 
+/** Only the latest briefing is kept. Its schedule marker survives restarts and clearing the text. */
+interface BriefingState {
+  scheduled: number
+  summary: DailySummary | null
+  retry?: { at: number; count: number }
+}
+
+export function readBriefing(): BriefingState {
+  const row = db.prepare("SELECT value FROM meta WHERE key = 'briefing'").get() as { value: string } | undefined
+  return row ? JSON.parse(row.value) : { scheduled: 0, summary: null }
+}
+
+export function saveBriefing(state: BriefingState) {
+  db.prepare("INSERT OR REPLACE INTO meta(key, value) VALUES ('briefing', ?)").run(JSON.stringify(state))
+}
+
 /**
  * The opening of what a bot last said to its owner (the item `told`), for a bot's current
  * conversation; nothing for any other thread. Read from the item each time rather than kept beside
  * the thread, so it is never what the item said before something was taken out of it (a secret).
  */
-function lastOf(id: string, kind: Thread['kind'], parentId: string | null, archivedAt: number | null, told: number): { last?: string } {
+function lastOf(id: string, kind: Thread['kind'], parentId: string | null, archivedAt: number | null, told: number): { last?: string; lastAt?: number } {
   if (kind !== 'chat' || parentId || archivedAt || !told) return {}
   // No more of a long reply, or of a page, is read than there is room for.
   const r = db
-    .prepare(`SELECT substr(CASE json_extract(data, '$.type') WHEN 'page' THEN json_extract(data, '$.title') ELSE json_extract(data, '$.text') END, 1, 2000) AS said FROM items WHERE id = ? AND thread_id = ?`)
-    .get(told, id) as { said: string | null } | undefined
+    .prepare(`SELECT substr(CASE json_extract(data, '$.type') WHEN 'page' THEN json_extract(data, '$.title') ELSE json_extract(data, '$.text') END, 1, 2000) AS said, created_at AS at FROM items WHERE id = ? AND thread_id = ?`)
+    .get(told, id) as { said: string | null; at: number } | undefined
   const said = String(r?.said ?? '').trim()
-  return { last: said.length > LAST ? said.slice(0, LAST - 1) + '…' : said }
+  return { lastAt: r?.at, last: said.length > LAST ? said.slice(0, LAST - 1) + '…' : said }
 }
 
 function toItem(r: any): Item {
@@ -398,7 +414,7 @@ export function markThread(id: string, patch: Partial<Pick<Thread, 'readTo' | 'f
 
 function write(given: Thread): Thread {
   // What the bot last said goes by what `told` is now, not by what it was when the thread was read.
-  const { last: _, ...rest } = given
+  const { last: _, lastAt: _at, ...rest } = given
   const next: Thread = { ...rest, ...lastOf(given.id, given.kind, given.parentId, given.archivedAt, given.told ?? 0) }
   db.prepare('UPDATE threads SET title = ?, status = ?, reported = ?, nothing_new = ?, stopped = ?, settled = ?, archived_at = ?, held = ?, told = ?, read_to = ?, flag = ?, approvals = ?, updated_at = ? WHERE id = ?').run(
     next.title, next.status, next.reported ? 1 : 0, next.nothingNew ? 1 : 0, next.stopped ? 1 : 0, next.settled ? 1 : 0, next.archivedAt, next.held ? 1 : 0, next.told ?? 0, next.readTo ?? 0, next.flag ? JSON.stringify(next.flag) : null,

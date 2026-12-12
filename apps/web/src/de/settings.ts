@@ -12,7 +12,6 @@ export const de: Translations = {
   'Settings': 'Einstellungen',
   'Back': 'Zurück',
   'Breadcrumb': 'Navigationspfad',
-  'Open chat': 'Chat öffnen',
   'Close': 'Schließen',
   'Close settings': 'Einstellungen schließen',
   'These apply to this device only.': 'Diese gelten nur für dieses Gerät.',

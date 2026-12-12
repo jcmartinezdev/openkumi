@@ -12,7 +12,6 @@ export const fr: Translations = {
   'Settings': 'Réglages',
   'Back': 'Retour',
   'Breadcrumb': 'Fil d’Ariane',
-  'Open chat': 'Ouvrir le chat',
   'Close': 'Fermer',
   'Close settings': 'Fermer les réglages',
   'These apply to this device only.': 'Ces réglages ne s’appliquent qu’à cet appareil.',

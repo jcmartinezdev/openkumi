@@ -33,6 +33,7 @@ import { previewOf } from './previews.ts'
 import * as automations from './automations.ts'
 import * as calls from './calls.ts'
 import * as hooks from './hooks.ts'
+import { currentBriefing, makeBriefing } from './briefing.ts'
 import * as proactive from './proactive.ts'
 import { handleToolEndpoint } from './tool-endpoint.ts'
 import { PROTOCOL } from './protocol.ts'
@@ -192,6 +193,7 @@ route('GET', '/api/state', (_, __, { url }): AppState => {
     ...catalog,
     superpowerStatus: mcp.superpowerStatuses(),
     home: HOME_LABEL,
+    briefing: currentBriefing(),
     settings: settings(),
     defaults: DEFAULTS,
     about: { version: VERSION, node: process.version, platform: `${SYSTEMS[process.platform] ?? process.platform} ${os.release()}`, port: PORT, lanForced: LAN, timeZone: automations.TIME_ZONE, hours: true, reactions: true, hooksPort: hooks.HOOKS_PORT, protocol: PROTOCOL, telemetry: telemetry.telemetryInfo(), person: PERSON, computer: computerName() },
@@ -199,6 +201,11 @@ route('GET', '/api/state', (_, __, { url }): AppState => {
     channels: channels.listChannels(),
     people: peopleCards(),
   }
+})
+
+route('POST', '/api/briefing', () => {
+  void makeBriefing().catch(() => console.warn('Could not start the briefing'))
+  return { ok: true }
 })
 
 // ---- settings for the whole app

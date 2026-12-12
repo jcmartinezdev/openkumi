@@ -59,6 +59,7 @@ import { usePrefs } from './prefs'
 import { OtherFile, SoundPlayer, TableView, VideoPlayer, useBlob } from './Preview'
 import { Avatar } from './Switcher'
 import { download, loadThread, navigate, onEnvironmentChange, openChannel, stateNow, useStore } from './store'
+import { useInFront } from './useInFront'
 
 const PdfPages = lazy(() => import('./PdfPages'))
 
@@ -68,24 +69,6 @@ const fileAddress = (id: string, path: string, version?: string) => `${at(id)}/f
 /** A channel's # tile, where a bot would have its head. */
 export function ChannelTile({ size = 20 }: { size?: number }) {
   return <span className="ch-tile" style={{ width: size, height: size }} aria-hidden><Icon name="hash" size={Math.round(size * 0.62)} /></span>
-}
-
-/** Whether this window is the one in front, on a screen that is on: what is in it is then being read. */
-function useInFront(): boolean {
-  const now = () => document.visibilityState === 'visible' && document.hasFocus()
-  const [inFront, setInFront] = useState(now)
-  useEffect(() => {
-    const look = () => setInFront(now())
-    addEventListener('focus', look)
-    addEventListener('blur', look)
-    document.addEventListener('visibilitychange', look)
-    return () => {
-      removeEventListener('focus', look)
-      removeEventListener('blur', look)
-      document.removeEventListener('visibilitychange', look)
-    }
-  }, [])
-  return inFront
 }
 
 /** A bot of a channel's head: from its card, so anyone's bot is drawn, and one that left still is. */

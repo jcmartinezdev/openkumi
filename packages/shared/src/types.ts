@@ -900,6 +900,8 @@ export interface Thread {
    * '' when it has said nothing yet. Missing from older servers.
    */
   last?: string
+  /** When the preview was written, independent of later activity on the thread. */
+  lastAt?: number
   /** A bot's conversation: how far its owner has read, on any device. The id of an item, 0 when they have read nothing. */
   readTo?: number
   /** A bot's conversation: what the bot raised to reach its owner, until that is dealt with. */
@@ -1269,8 +1271,28 @@ export interface HistoryMatch {
   createdAt: number
 }
 
+export interface BriefingSettings {
+  /** null follows the visible bot list. An explicit selection keeps only those bots. */
+  bots: string[] | null
+  topics: ('attention' | 'replies' | 'automations')[]
+  focus: string
+  schedule: 'off' | 'daily' | 'weekdays'
+  /** HH:mm on the computer running the bots. */
+  time: string
+}
+
+/** Today’s short, read-only summary, separate from the bots’ conversations. */
+export interface DailySummary {
+  at: number
+  status: 'working' | 'ready' | 'failed' | 'empty'
+  text: string
+  /** A zero item opens the live conversation. A question expires when its flag changes. */
+  sources: { botId: string; threadId: string; item: number; flagAt?: number }[]
+}
+
 /** Settings for the whole app, stored on the server. Things that belong to one device (theme, text size) are kept in the browser instead. */
 export interface Settings {
+  briefing: BriefingSettings
   /** Let other devices on the local network use OpenKumi (they need the access code). */
   lan: boolean
   /** Which browser program the bots drive. "chromium" is the one that comes with Playwright. */
@@ -1658,6 +1680,7 @@ export interface Partial {
 }
 
 export type ServerEvent =
+  | { type: 'briefing'; summary: DailySummary | null }
   | { type: 'bot.upsert'; bot: Bot }
   | { type: 'bot.delete'; id: string }
   /**
@@ -1870,6 +1893,8 @@ export type ClientEvent =
   | { type: 'ping' }
 
 export interface AppState {
+  /** Missing on servers from before Today. */
+  briefing?: DailySummary | null
   bots: Bot[]
   /**
    * The threads an app keeps a list of: every conversation, and the subagents and runs that are

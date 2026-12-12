@@ -20,6 +20,7 @@ import { botTokens } from './paint'
 import { useAppearance, usePrefs } from './prefs'
 import { SettingsView } from './Settings'
 import { isCommand, useBotNumbers } from './shortcuts'
+import { Today } from './Today'
 import { Sidebar } from './Sidebar'
 import { LoginQuestion } from './LoginItem'
 import { TelemetryQuestion } from './Telemetry'
@@ -50,8 +51,8 @@ export function App() {
   const lastChat = useRef<Route>(current)
   if (!current.settings) lastChat.current = current
   const route = current.settings ? lastChat.current : current
-  // A page that shows in the conversation's place: the automations, what the models used, or a channel.
-  const page = !!route.automations || !!route.stats || !!route.channel
+  // A page that shows in the conversation's place.
+  const page = route.today || !!route.automations || !!route.stats || !!route.channel
   const prefs = usePrefs()
   const autoPip = prefs.autoOpenBrowser
   const mode = useAppearance()
@@ -84,7 +85,7 @@ export function App() {
   const [autoStart, setAutoStart] = useState<string | null>(null)
   const [modal, setModal] = useState<Modal>(null)
   // Which screen is showing, by its name and never by what it shows, for the app's own telemetry.
-  const showing = current.settings ? `settings/${current.settings[0] ?? 'general'}` : current.automations ? 'automations' : current.stats ? current.stats : current.channel ? 'channel' : 'chat'
+  const showing = current.settings ? `settings/${current.settings[0] ?? 'general'}` : current.today ? 'today' : current.automations ? 'automations' : current.stats ? current.stats : current.channel ? 'channel' : 'chat'
   useEffect(() => {
     if (loaded) screen(showing)
   }, [loaded, showing])
@@ -114,7 +115,7 @@ export function App() {
   const numbers = useBotNumbers(order.map((b) => b.id), loaded && !refused && !unfit, (botId) => (setSearching(false), reveal(botId)))
   // The sidebar is a slide-out drawer on narrow screens.
   const [navOpen, setNavOpen] = useState(false)
-  useEffect(() => setNavOpen(false), [route.botId, route.threadId, route.stats, route.channel?.id])
+  useEffect(() => setNavOpen(false), [route.botId, route.threadId, route.today, route.stats, route.channel?.id])
 
   // A bot's address shows its conversation; a longer one shows a subagent's thread or an earlier conversation.
   // An address from before the bot's id changed names it by the one it had, until it is changed (useRoute).
@@ -222,6 +223,7 @@ export function App() {
       <Sidebar
         bot={page ? undefined : bot}
         thread={page ? undefined : thread}
+        todayOpen={route.today}
         automationsOpen={!!route.automations}
         statsOpen={!!route.stats}
         channelId={route.channel?.id}
@@ -237,10 +239,13 @@ export function App() {
         style={{
           ...(pane && !pane.full && paneWidth ? { '--pane-width': `${paneWidth}px` } : undefined),
           // A bot's conversation in its mascot's colour, when the person has bots in their own colour.
-          ...(bot && !route.automations && !route.stats && !route.channel ? botTokens(bot, mode, prefs.botColors) : undefined),
+          ...(bot && !page ? botTokens(bot, mode, prefs.botColors) : undefined),
         } as React.CSSProperties}
       >
-        {route.automations ? (
+        {route.today ? (
+          <Today key={database} openNav={() => setNavOpen(true)} covered={!!current.settings || searching || !!modal || navOpen}
+            openChat={(botId, threadId, itemId) => (navigate(botId, threadId, itemId), reveal(botId))} />
+        ) : route.automations ? (
           <Automations path={route.automations} openNav={() => setNavOpen(true)} />
         ) : route.stats ? (
           <Stats tab={route.stats} openNav={() => setNavOpen(true)} />

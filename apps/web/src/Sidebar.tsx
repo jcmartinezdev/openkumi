@@ -11,7 +11,7 @@ import { starterById } from '@openkumi/shared/templates'
 import { draftsFor } from './templateDraft'
 import type { Modal } from './App'
 import { Icon } from './Icon'
-import { channelAddress, statsAddress, mainThread, openChannel, openSettings, recentSubagents, rootOf, useStore } from './store'
+import { channelAddress, statsAddress, todayAddress, mainThread, openChannel, openSettings, recentSubagents, rootOf, useStore } from './store'
 import { BotHead } from './Mascot'
 import { getPrefs, setPrefs, usePrefs } from './prefs'
 import { mac, withCommand } from './shortcuts'
@@ -59,6 +59,7 @@ export function ago(time: number): string {
 }
 
 interface Props {
+  todayOpen: boolean
   bot?: Bot
   thread?: Thread
   /** The automations are showing. */
@@ -175,7 +176,7 @@ interface Dragging {
  * The bots their owner hid, ones they use through their other bots, are pinned at the foot under
  * Hidden, folded away unless it is opened (on this device).
  */
-export function Sidebar({ bot, thread, automationsOpen, statsOpen, channelId, openModal, openSearch, numbers, open, close }: Props) {
+export function Sidebar({ bot, thread, todayOpen, automationsOpen, statsOpen, channelId, openModal, openSearch, numbers, open, close }: Props) {
   const database = useStore((s) => s.database)
   const { listed: bots, hidden, sort, choosable, hidable, choose, move, hide } = useBotOrder()
   // The main assistant, the first bot as the server sends them, is always listed.
@@ -344,6 +345,9 @@ export function Sidebar({ bot, thread, automationsOpen, statsOpen, channelId, op
           <Icon name="search" size={17} />
         </button>
       </div>
+      <a className={`row side-today ${todayOpen ? 'active' : ''}`} aria-current={todayOpen ? 'page' : undefined} href={todayAddress} onClick={close}>
+        <Icon name="sun" size={17} />{t('Today')}
+      </a>
       {/* The automation that runs next, as on the phone's first screen. */}
       {bots.length + hidden.length > 0 && <NextAutomation close={close} />}
       <button className="row starter-open" onClick={() => openModal({ kind: 'templates', database })}>

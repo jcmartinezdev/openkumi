@@ -128,10 +128,10 @@ let electron
 let app
 /** What a test starts the app with, besides the usual. */
 let switches = []
-const launch = async () => {
+const launch = async (environment = env) => {
   // A test that failed left its app open, and a second one would not start beside it: the tests after it would fail for that alone.
   await app?.close().catch(() => {})
-  app = await _electron.launch({ executablePath: electron, args: [...(packaged ? [] : ['.']), ...switches], env })
+  app = await _electron.launch({ executablePath: electron, args: [...(packaged ? [] : ['.']), ...switches], env: environment })
   return app.firstWindow()
 }
 /** Waits until the window shows an environment that has a bot with this name. */
@@ -5188,5 +5188,85 @@ test('bot templates survive first launch and a pause, creating only the chosen b
     assert.deepEqual(errors, [])
   } finally {
     await instance.close()
+  }
+})
+
+test('Today links to real updates without clearing the sidebar and shares its choices with the server', async () => {
+  const home = 'today-home'
+  fs.mkdirSync(`${tmp}/${home}/people/juan`, { recursive: true })
+  fs.writeFileSync(`${tmp}/${home}/people.json`, JSON.stringify([{ name: 'juan', port: 4317 }]))
+  fs.mkdirSync(`${tmp}/today-app`)
+  fs.writeFileSync(`${tmp}/today-app/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local', loginItemAsked: true }))
+  const win = await launch({ ...env, OPENKUMI_HOME: `${tmp}/${home}`, OPENKUMI_DESKTOP_DATA: `${tmp}/today-app`, OPENKUMI_FAKE_LOGIN_ITEM: `${tmp}/today-login.json` })
+  const local = (method, url, data) => ask(LOCAL_PORT, home, method, url, data)
+  const shot = (name) => process.env.OPENKUMI_TEST_SHOTS && win.screenshot({ path: path.join(process.env.OPENKUMI_TEST_SHOTS, `${name}.png`) })
+  try {
+    win.setDefaultTimeout(12_000)
+    await showsBot(win, 'Kumi')
+    const main = (await local('GET', '/api/state')).bots[0]
+    await local('PATCH', `/api/bots/${main.id}`, { provider: 'mock' })
+    // Keep the hidden test window in front for the read and speech rules. Capture speech silently.
+    await win.evaluate(() => {
+      document.hasFocus = () => true
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
+      window.spoken = []
+      window.speechSynthesis.speak = (line) => window.spoken.push(line.text)
+      window.speechSynthesis.cancel = () => { window.stopped = true }
+    })
+    await win.locator('.side-today').click()
+    await win.locator('.today-art img').evaluate((img) => img.decode())
+    const bot = async (name, text) => {
+      const b = await local('POST', '/api/bots', { name, provider: 'mock' })
+      await local('POST', `/api/bots/${b.id}/messages`, { text })
+      return b
+    }
+    const scout = await bot('Scout', '!say The 10:15 train to Porto is running on time. Your seat is in coach 3.')
+    await bot('Planner', '!tool notify_user {"kind":"answer","reason":"Mira can meet at 2 or 4 this afternoon. Which time should I confirm?"}')
+    await win.locator('.today-update', { hasText: 'Mira can meet' }).waitFor()
+    await win.locator('.today-update', { hasText: 'coach 3' }).waitFor()
+    assert.match(await win.locator('.today-update').first().innerText(), /Planner/)
+    const unread = win.locator('.sidebar .row.bot', { hasText: 'Scout' }).locator('.dot.new')
+    await unread.waitFor()
+    await shot('today')
+    assert.deepEqual(await win.evaluate(() => window.spoken), [], 'silent by default')
+    await win.getByRole('button', { name: 'Listen', exact: true }).click()
+    assert.match(await win.evaluate(() => window.spoken[0]), /Mira can meet[\s\S]*coach 3/)
+    await win.getByRole('button', { name: 'Customize briefing' }).click()
+    assert.equal(await win.evaluate(() => window.stopped), true, 'covering Today stops playback')
+    const form = win.locator('.today-form')
+    assert.equal(await form.locator('select').inputValue(), 'daily')
+    assert.equal(await form.locator('input[type=time]').inputValue(), '07:00')
+    await form.getByRole('button', { name: 'Planner' }).click()
+    await form.getByLabel('Spoken briefing').check()
+    await form.getByPlaceholder('For example, meetings, travel and deadlines').fill('trains')
+    await form.locator('select').selectOption('weekdays')
+    await form.locator('input[type=time]').fill('23:59')
+    await shot('today-settings')
+    await form.getByRole('button', { name: 'Save' }).click()
+    await form.waitFor({ state: 'detached' })
+    const snapshot = await local('GET', '/api/state')
+    const plan = snapshot.settings.briefing
+    const key = 'openkumi.briefing.' + snapshot.database
+    assert.equal(await win.evaluate((key) => localStorage.getItem(key), key), new Date().toDateString())
+    assert.deepEqual(plan.bots.sort(), [main.id, scout.id].sort())
+    assert.equal(plan.time, '23:59')
+    assert.equal(plan.focus, 'trains')
+    assert.equal(await win.locator('.today-update').count(), 1)
+    await win.getByRole('button', { name: 'Summarize now' }).click()
+    await win.getByRole('dialog').getByRole('button', { name: 'Summarize now' }).click()
+    const source = win.locator('.today-links button', { hasText: 'Scout' })
+    await source.waitFor()
+    assert.equal(await unread.count(), 1)
+    assert.doesNotMatch(await win.locator('.today-lead').innerText(), /Mira/)
+    await source.click()
+    await win.locator('.msg.assistant', { hasText: 'coach 3' }).waitFor()
+    await win.evaluate((key) => localStorage.setItem(key, 'yesterday'), key)
+    await win.locator('.side-today').click()
+    await win.waitForFunction(() => window.spoken.length === 2)
+    assert.doesNotMatch(await win.evaluate(() => window.spoken[1]), /Mira/)
+    await win.getByRole('button', { name: 'Stop listening' }).click()
+    await win.getByRole('button', { name: 'Listen', exact: true }).waitFor()
+  } finally {
+    await app.close()
   }
 })

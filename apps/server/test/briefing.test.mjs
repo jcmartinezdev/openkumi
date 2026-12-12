@@ -1,0 +1,211 @@
+// An isolated database, with the offline model that echoes exactly what it was shown.
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { after, mock, test } from 'node:test'
+import { setImmediate } from 'node:timers/promises'
+
+const home = fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-briefing-'))
+process.env.OPENKUMI_HOME = home
+process.env.OPENKUMI_VAULT_KEYS = path.join(home, 'keys')
+process.env.OPENKUMI_TELEMETRY = '0'
+process.env.OPENKUMI_MOCK = '1'
+const { createBot, deleteBot } = await import('../src/bots.ts')
+const { DEFAULTS, settings, updateSettings } = await import('../src/settings.ts')
+const { getProvider } = await import('../src/providers/index.ts')
+const db = await import('../src/db.ts')
+const { currentBriefing, due, inputs, makeBriefing, startBriefing, stopBriefing } = await import('../src/briefing.ts')
+const morning = new Date(2026, 11, 12, 7).getTime()
+mock.timers.enable({ apis: ['Date', 'setInterval'], now: morning - 30_000 })
+startBriefing()
+after(() => {
+  stopBriefing()
+  mock.timers.reset()
+  db.closeDb()
+  fs.rmSync(home, { recursive: true, force: true })
+})
+
+test('the default runs at 07:00 local time every day, only once even after waking late', () => {
+  const clock = (day, hour, minute = 0) => new Date(2026, 11, day, hour, minute).getTime()
+  const initial = settings().briefing
+  assert.equal(initial.bots, null)
+  assert.equal(initial.schedule, 'daily')
+  assert.equal(initial.time, '07:00')
+  assert.equal(due(initial, 0, clock(12, 6, 59)), false)
+  assert.equal(due(initial, 0, clock(12, 7)), true, 'Saturday')
+  assert.equal(due(initial, clock(12, 7), clock(12, 17)), false)
+  assert.equal(due(initial, clock(12, 7), clock(13, 12)), true)
+  const plan = { ...initial, bots: ['kumi'], schedule: 'weekdays', time: '08:00' }
+  assert.equal(due(plan, 0, clock(11, 7)), false)
+  assert.equal(due(plan, 0, clock(11, 8)), true)
+  assert.equal(due(plan, clock(11, 8), clock(11, 11)), false)
+  assert.equal(due({ ...plan, time: '10:00' }, clock(11, 8), clock(11, 11)), false, 'moving the time does not run it twice')
+  assert.equal(due(plan, clock(11, 8), clock(12, 12)), false)
+  assert.equal(due({ ...plan, schedule: 'daily' }, clock(11, 8), clock(12, 12)), true)
+  assert.equal(due(plan, clock(11, 8), clock(14, 12)), true)
+  for (const patch of [{ bots: [] }, { time: '24:00' }, { topics: ['automations'] }, { schedule: 'hourly' }]) {
+    updateSettings({ briefing: { ...plan, ...patch } })
+    assert.deepEqual(settings().briefing, DEFAULTS.briefing)
+  }
+  const custom = { ...plan, bots: null }
+  assert.deepEqual(updateSettings({ briefing: custom }).briefing, custom)
+  const disabled = updateSettings({ briefing: { ...custom, schedule: 'off' } }).briefing
+  assert.equal(due(disabled, 0, clock(11, 12)), false)
+  updateSettings({ briefing: initial })
+})
+
+const answer = async function* () {
+  yield { type: 'item', item: { type: 'message', role: 'assistant', text: 'Your train is on time.' } }
+}
+
+test('the default sends one background request to the light model for all visible bots', async (t) => {
+  const provider = getProvider('codex')
+  t.mock.method(provider, 'info', () => ({ id: 'codex', connected: true }))
+  t.mock.method(provider, 'models', async () => [
+    { id: 'default', name: 'Large' },
+    { id: 'older-mini', name: 'Mini', older: true },
+    { id: 'current-mini', name: 'Mini' },
+  ])
+  const turn = t.mock.method(provider, 'turn', answer)
+  const add = async (name, text) => {
+    const bot = await createBot({ name, provider: 'codex', model: 'large', look: { creature: 'cat', color: 'sky' } })
+    const thread = db.createThread({ botId: bot.id })
+    const item = db.addItem(thread.id, { type: 'message', role: 'assistant', text })
+    db.updateThread(thread.id, { told: item.id })
+    return bot
+  }
+  const main = await add('Assistant', 'Check the itinerary')
+  const travel = await add('Travel', 'The train is on time')
+  const hidden = await add('Private', 'Hidden note')
+  updateSettings({ hiddenBots: [hidden.id] })
+  mock.timers.tick(29_999)
+  assert.equal(turn.mock.callCount(), 0)
+  mock.timers.tick(1)
+  await setImmediate()
+  assert.equal(currentBriefing().status, 'ready')
+  assert.equal(db.readBriefing().scheduled, morning)
+  mock.timers.tick(30_000)
+  await setImmediate()
+  assert.equal(turn.mock.callCount(), 1)
+  const [request] = turn.mock.calls[0].arguments
+  assert.equal(request.model, 'current-mini')
+  assert.equal(request.session, null)
+  assert.equal(request.toolsUrl, '')
+  assert.equal(request.webSearch, false)
+  assert.deepEqual(JSON.parse(request.input).updates.map((u) => u.bot).sort(), ['Assistant', 'Travel'])
+  updateSettings({ language: 'en' })
+  assert.equal(currentBriefing()?.status, 'ready', 'the first client announcing its language keeps the morning summary')
+  const { moveBot } = await import('../src/move.ts')
+  const moved = await moveBot(travel.id, 'trains')
+  assert.equal(db.readBriefing().summary, null, 'a move invalidates the old source id')
+  deleteBot(hidden.id)
+  assert.deepEqual(settings().briefing, DEFAULTS.briefing)
+  deleteBot(moved.id)
+  deleteBot(main.id)
+})
+
+test('a late connection gets two retries, and a manual summary spanning 07:00 counts for the day', async (t) => {
+  const provider = getProvider('codex')
+  t.mock.method(provider, 'models', async () => [])
+  const turn = t.mock.method(provider, 'turn', answer)
+  let online = false
+  const info = t.mock.method(provider, 'info', () => ({ id: 'codex', connected: online }))
+  const bot = await createBot({ name: 'News', provider: 'codex', look: { creature: 'cat', color: 'sky' } })
+  const thread = db.createThread({ botId: bot.id })
+  const beforeSeven = (day) => {
+    mock.timers.setTime(new Date(2026, 11, day, 6, 59, 30).getTime())
+    mock.timers.tick(0)
+    const item = db.addItem(thread.id, { type: 'message', role: 'assistant', text: 'Ready to review' })
+    db.updateThread(thread.id, { told: item.id })
+    info.mock.resetCalls()
+  }
+  beforeSeven(13)
+  mock.timers.tick(30_000)
+  mock.timers.tick(30_000)
+  assert.equal(currentBriefing().status, 'failed')
+  assert.equal(db.readBriefing().retry.count, 1)
+  assert.equal(info.mock.callCount(), 1)
+  mock.timers.tick(30_000)
+  assert.equal(info.mock.callCount(), 2)
+  mock.timers.tick(600_000)
+  assert.equal(info.mock.callCount(), 3, 'stop after the third failure')
+  assert.equal(db.readBriefing().retry, undefined)
+
+  beforeSeven(14)
+  mock.timers.tick(30_000)
+  online = true
+  mock.timers.tick(60_000)
+  await setImmediate()
+  assert.equal(currentBriefing().status, 'ready')
+  assert.equal(db.readBriefing().retry, undefined)
+  updateSettings({ briefing: { ...DEFAULTS.briefing, time: '08:00' } })
+  assert.equal(currentBriefing().status, 'ready', 'changing just the time keeps the summary')
+  updateSettings({ briefing: DEFAULTS.briefing })
+
+  beforeSeven(15)
+  const manual = makeBriefing()
+  mock.timers.tick(30_000)
+  await manual
+  mock.timers.tick(30_000)
+  assert.equal(currentBriefing().status, 'ready')
+  assert.equal(turn.mock.callCount(), 2, 'one successful retry and one manual summary')
+  deleteBot(bot.id)
+})
+
+test('a summary uses only chosen, visible previews, links to the original and clears on redaction or resolution', async () => {
+  mock.timers.setTime(new Date(2026, 11, 16, 7).getTime())
+  const bot = (name) => createBot({ name, provider: 'mock', look: { creature: 'cat', color: 'sky' } })
+  const main = await bot('Kumi')
+  mock.timers.tick(1) // The oldest bot is the main assistant, which cannot be hidden.
+  const work = await bot('Scout')
+  const quiet = await bot('Hidden')
+  const reply = (who, text) => {
+    const thread = db.mainThread(who.id) ?? db.createThread({ botId: who.id })
+    const item = db.addItem(thread.id, { type: 'message', role: 'assistant', text })
+    db.updateThread(thread.id, { told: item.id })
+    return item
+  }
+  reply(main, 'Unselected')
+  reply(quiet, 'Invisible')
+  const item = reply(work, 'Train at 13:15')
+  const plan = { ...DEFAULTS.briefing, focus: 'travel', bots: [work.id, quiet.id], schedule: 'daily', time: '00:00' }
+  updateSettings({ hiddenBots: [quiet.id], briefing: plan })
+  const now = Date.now()
+  assert.equal(db.mainThread(work.id).lastAt, item.createdAt)
+  assert.equal(inputs(now + 86_400_001).updates.length, 0)
+  const pending = makeBriefing(now)
+  assert.equal(currentBriefing().status, 'working')
+  await makeBriefing(now + 100)
+  await pending
+  const summary = currentBriefing()
+  assert.equal(summary.at, now)
+  assert.equal(summary.status, 'ready')
+  assert.match(summary.text, /Train at 13:15/)
+  assert.match(summary.text, /travel/)
+  assert.doesNotMatch(summary.text, /Invisible|Unselected/)
+  assert.equal(summary.sources[0].item, item.id)
+  assert.equal(db.readBriefing().scheduled, now)
+  assert.equal(db.mainThread(work.id).readTo ?? 0, 0)
+  db.changeItem(item.id, { type: 'message', role: 'assistant', text: 'Redacted' })
+  assert.equal(currentBriefing(), null)
+  assert.equal(db.readBriefing().summary, null)
+  assert.equal(db.readBriefing().retry, undefined)
+
+  db.markThread(item.threadId, { flag: { kind: 'answer', item: item.id, reason: 'Confirm seat?', at: now - 90_000_000 } })
+  assert.equal(inputs(now + 86_400_001).updates[0].update.text, 'Confirm seat?')
+  await makeBriefing()
+  assert.match(currentBriefing().text, /Confirm seat/)
+  assert.equal(currentBriefing().sources[0].item, 0, 'go to the live question')
+  db.markThread(item.threadId, { flag: null })
+  assert.equal(currentBriefing(), null)
+  const inFlight = makeBriefing()
+  updateSettings({ briefing: { ...plan, bots: [quiet.id] } })
+  await inFlight
+  assert.equal(currentBriefing(), null)
+  await makeBriefing()
+  assert.equal(currentBriefing().status, 'empty')
+  deleteBot(quiet.id)
+  assert.equal(settings().briefing.schedule, 'off')
+  assert.deepEqual(settings().briefing.bots, [])
+})

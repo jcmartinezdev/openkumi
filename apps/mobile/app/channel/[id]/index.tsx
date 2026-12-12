@@ -4,9 +4,9 @@
 // own sets it to work; anyone else's is only named. Until its person has joined, it is an
 // invitation; once it is archived, it is only read.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, Alert, AppState, Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, Alert, Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { LegendList, type LegendListRef } from '@legendapp/list/react-native'
-import { Stack, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router'
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { TextInputWrapper } from 'expo-paste-input'
 import type { ChannelFile, ChannelMention, ChannelMessage } from '@openkumi/shared'
@@ -41,6 +41,7 @@ import { Bobbing, BotHead } from '../../../src/Mascot'
 import { useTextScale } from '../../../src/prefs'
 import { ScreenTitle } from '../../../src/ScreenTitle'
 import { type Theme, useTheme } from '../../../src/theme'
+import { useInFront } from '../../../src/useInFront'
 
 /** A file on its way into the channel's files from the composer, and what came of it. */
 interface Going {
@@ -48,17 +49,6 @@ interface Going {
   name: string
   file?: ChannelFile
   error?: string
-}
-
-/** Whether this screen is the one in front, in an app that is open: what is on it is then being read. */
-function useInFront(): boolean {
-  const focused = useIsFocused()
-  const [active, setActive] = useState(AppState.currentState === 'active')
-  useEffect(() => {
-    const watching = AppState.addEventListener('change', (now) => setActive(now === 'active'))
-    return () => watching.remove()
-  }, [])
-  return focused && active
 }
 
 /** Whether the keyboard is up, so the composer can drop the room it keeps for the home indicator. */

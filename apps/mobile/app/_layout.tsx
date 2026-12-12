@@ -84,6 +84,7 @@ export default function Layout() {
         <Stack.Screen name="welcome" options={{ headerShown: false, gestureEnabled: false, animation: 'fade' }} />
         <Stack.Screen name="pair" />
         <Stack.Screen name="scan" options={{ title: t('Scan the code'), presentation: 'modal' }} />
+        <Stack.Screen name="today" options={{ title: t('Today') }} />
         <Stack.Screen name="chat/[id]" options={{ title: '' }} />
         <Stack.Screen name="browser/[botId]" options={{ title: t('Browser') }} />
         {/* A call, over everything; pulled down it is put away, and the call goes on. */}

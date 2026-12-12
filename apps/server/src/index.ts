@@ -17,6 +17,7 @@ import { crashed, engineName, failed, startTelemetry, stopTelemetry } from './te
 import { listComputers } from './clients.ts'
 import { settings } from './settings.ts'
 import { startAutomations } from './automations.ts'
+import { startBriefing, stopBriefing } from './briefing.ts'
 import { startProactive, stopProactive } from './proactive.ts'
 import { startChannels, stopChannels } from './channels.ts'
 import { resume as resumeUploads } from './google/uploads.ts'
@@ -58,6 +59,7 @@ const server = startServer()
 startAutomations()
 // So do the looks bots take for something to tell their owner unasked.
 startProactive()
+startBriefing()
 // And the door for webhooks, when any is set up.
 openHooks()
 // So do the bots that had messages waiting for them when the server last stopped.
@@ -107,6 +109,7 @@ async function shutdown(code = 0) {
   server.close()
   closeHooks()
   stopProactive()
+  stopBriefing()
   // A call is hung up, and what was said on it kept, while the database is still open.
   endCalls()
   // Replies being written are stopped first, so that what they had is saved before the database closes.

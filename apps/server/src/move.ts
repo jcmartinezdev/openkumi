@@ -78,9 +78,11 @@ export async function moveBot(from: string, given: unknown): Promise<Bot> {
   // Moved: nothing after this puts it back. Videos it has going up to YouTube go on under the new id, and so does the work it follows.
   uploads.moved(from, to)
   follows.moved(from, to)
-  const { botOrder, hiddenBots } = settings()
+  const { botOrder, hiddenBots, briefing } = settings()
   const renamed = (ids: string[]) => ids.map((id) => (id === from ? to : id))
-  if (botOrder.includes(from) || hiddenBots.includes(from)) updateSettings({ botOrder: renamed(botOrder), hiddenBots: renamed(hiddenBots) })
+  if (botOrder.includes(from) || hiddenBots.includes(from) || briefing.bots?.includes(from)) {
+    updateSettings({ botOrder: renamed(botOrder), hiddenBots: renamed(hiddenBots), briefing: { ...briefing, bots: briefing.bots && renamed(briefing.bots) } })
+  }
 
   const moved = getBot(to)!
   announce()

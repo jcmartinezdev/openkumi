@@ -59,10 +59,11 @@ export function watch(key: string, canvas: HTMLCanvasElement, onSize: (size: Pag
 
 // ---- routing: #/<botId> for a bot's conversation, #/<botId>/<threadId>[/<itemId>] for a subagent's
 // thread or an earlier conversation (and a message in it), #/automations[/<id> or /new[/<botId>]]
-// for the automations, #/-stats[/usage] for Stats (the team, or what the models used), #/-channel/<id>[/files] for a channel,
+// for the automations, #/-today for the daily briefing, #/-stats[/usage] for Stats (the team, or what the models used), #/-channel/<id>[/files] for a channel,
 // #/settings/<page>/… for the settings
 
 export interface Route {
+  today: boolean
   botId: string
   threadId: string
   /** A message to bring into view, when one was asked for. */
@@ -86,10 +87,13 @@ export const statsAddress = (tab: StatsTab = 'team') => `#/${STATS}${tab === 'us
 /** Where channels are: like Stats, an address no bot can have. */
 const CHANNEL = '-channel'
 
+export const todayAddress = '#/-today'
+
 function parseHash(): Route {
   const parts = location.hash.replace(/^#\/?/, '').split('/').map((p) => decodeURIComponent(p))
-  const none = { botId: '', threadId: '', itemId: 0, settings: null, automations: null, stats: null, channel: null }
+  const none = { today: false, botId: '', threadId: '', itemId: 0, settings: null, automations: null, stats: null, channel: null }
   if (parts[0] === 'settings') return { ...none, settings: parts.slice(1).filter(Boolean) }
+  if (parts[0] === '-today') return { ...none, today: true }
   if (parts[0] === 'automations') return { ...none, automations: parts.slice(1, parts[1] === 'new' ? 3 : 2).filter(Boolean) }
   // An address no bot can have: a bot's is the name of its folder, which never begins with a dash, and bots there already may be called "stats".
   if (parts[0] === STATS) return { ...none, stats: parts[1] === 'usage' ? 'usage' : 'team' }

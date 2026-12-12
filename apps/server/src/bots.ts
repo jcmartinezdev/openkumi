@@ -402,8 +402,15 @@ export function deleteBot(id: string) {
   track('bot deleted')
   emit({ type: 'bot.delete', id })
   // A bot made later under the same name gets the same id, and should not take this one's place in the owner's order, or be hidden.
-  const { botOrder, hiddenBots } = appSettings()
-  if (botOrder.includes(id) || hiddenBots.includes(id)) updateSettings({ botOrder: botOrder.filter((other) => other !== id), hiddenBots: hiddenBots.filter((other) => other !== id) })
+  const { botOrder, hiddenBots, briefing } = appSettings()
+  if (botOrder.includes(id) || hiddenBots.includes(id) || briefing.bots?.includes(id)) {
+    const bots = briefing.bots && briefing.bots.filter((other) => other !== id)
+    updateSettings({
+      botOrder: botOrder.filter((other) => other !== id),
+      hiddenBots: hiddenBots.filter((other) => other !== id),
+      briefing: { ...briefing, bots, schedule: bots?.length === 0 ? 'off' : briefing.schedule },
+    })
+  }
 }
 
 /**

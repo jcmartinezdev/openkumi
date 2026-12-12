@@ -43,6 +43,8 @@
     "./bots": "./src/bots.ts",
     "./attention": "./src/attention.ts",
     "./today": "./src/today.ts",
+    "./briefing": "./src/briefing.ts",
+    "./morning": "./src/morning.ts",
     "./reactions": "./src/reactions.ts",
     "./questions": "./src/questions.ts",
     "./actionCards": "./src/actionCards.ts",

@@ -37,6 +37,7 @@ import { isPowerOffer, powerOffer } from '@openkumi/client/offers'
 import { describe, parse, site } from '@openkumi/client/steps'
 import { type Part, type Spawned, type SubagentState, STATE_WORD, countWords, hideable, lineWords, outcomesIn, spawnedBy, stateOf, trayOf, waitingFor } from '@openkumi/client/subagents'
 import { api, loadOlder, loadThread, mainThread, navigate, onEnvironmentChange, openAutomations, openSettings, openThread, rootOf, useStore } from './store'
+import { useInFront } from './useInFront'
 import { BotHead, FaceHead, Mascot } from './Mascot'
 import { ChannelTile, PostedReport, channelOfThread, channelRequest } from './Channel'
 
@@ -1013,24 +1014,6 @@ interface Props {
   openNav: () => void
   /** Something is laid over the conversation (the settings, or the bot's browser filling the window), so it is not what its owner is looking at. */
   covered: boolean
-}
-
-/** Whether this window is the one in front, on a screen that is on: what is in it is then being looked at. */
-function useInFront(): boolean {
-  const now = () => document.visibilityState === 'visible' && document.hasFocus()
-  const [inFront, setInFront] = useState(now)
-  useEffect(() => {
-    const look = () => setInFront(now())
-    addEventListener('focus', look)
-    addEventListener('blur', look)
-    document.addEventListener('visibilitychange', look)
-    return () => {
-      removeEventListener('focus', look)
-      removeEventListener('blur', look)
-      document.removeEventListener('visibilitychange', look)
-    }
-  }, [])
-  return inFront
 }
 
 /** Unsent text per conversation, so looking at a subagent and coming back does not lose it. */

@@ -234,13 +234,15 @@ export interface MascotOptions {
   id?: string
   /** Leave the emoji out, for an app that puts it on the sign itself. */
   bare?: boolean
+  /** Today replaces the sign with a cup. */
+  mug?: boolean
 }
 
 /**
  * The mascot as SVG markup to go inside an <svg> with the given viewBox. Its body is the group
  * with class "m-body" and its eyes "m-eyes", for an app that animates them.
  */
-export function drawMascot(look: Look, emoji: string, { crop = 'full', id = 'mascot', bare = false }: MascotOptions = {}): { viewBox: string; body: string } {
+export function drawMascot(look: Look, emoji: string, { crop = 'full', id = 'mascot', bare = false, mug = false }: MascotOptions = {}): { viewBox: string; body: string } {
   const c = BODY_COLORS[look.color]?.hex ?? BODY_COLORS.cloud.hex
   const a = CLOTHES_COLORS[look.clothes]?.hex ?? CLOTHES_COLORS.purple.hex
   const view = VIEWS[crop]
@@ -248,6 +250,13 @@ export function drawMascot(look: Look, emoji: string, { crop = 'full', id = 'mas
   const hat = (HAT[look.hat] ?? HAT.none)(a)
   const extra = (EXTRA[look.extra] ?? EXTRA.none)(a)
   const sign = signColors(look)
+  const held = mug ? coffee(sign) :
+    `<g transform="rotate(${SIGN.angle} ${SIGN.x} ${SIGN.y})">` +
+    `<rect x="64" y="143" width="72" height="50" rx="12" fill="#000000" opacity="0.12"/>` +
+    `<rect x="64" y="140" width="72" height="50" rx="12" fill="${sign.card}" stroke="#000000" stroke-opacity="0.12" stroke-width="1.5"/>` +
+    (bare ? '' : `<text x="${SIGN.x}" y="${SIGN.y}" font-size="${SIGN.size}" text-anchor="middle" dominant-baseline="central" font-family="'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif">${escape(emoji)}</text>`) +
+    [64, 136].map((x) => `<circle cx="${x}" cy="166" r="11" fill="${sign.paw}" stroke="${sign.pawEdge}" stroke-width="1.2"/><circle cx="${x - 3}" cy="162" r="3" fill="#ffffff" opacity="0.5"/>`).join('') +
+    `</g>`
   const body =
     `<defs><radialGradient id="${id}" cx="0.38" cy="0.3" r="0.85"><stop offset="0" stop-color="${mix(c, WHITE, 0.45)}"/><stop offset="0.55" stop-color="${c}"/><stop offset="1" stop-color="${mix(c, BLACK, 0.22)}"/></radialGradient></defs>` +
     (crop === 'full' ? '<ellipse cx="100" cy="206" rx="56" ry="6" fill="#000000" opacity="0.16"/>' : '') +
@@ -261,12 +270,8 @@ export function drawMascot(look: Look, emoji: string, { crop = 'full', id = 'mas
     `<g class="m-eyes"><ellipse cx="80" cy="100" rx="7" ry="9" fill="${INK}"/><ellipse cx="120" cy="100" rx="7" ry="9" fill="${INK}"/><circle cx="82.6" cy="96.4" r="2.6" fill="#ffffff"/><circle cx="122.6" cy="96.4" r="2.6" fill="#ffffff"/></g>` +
     `<path d="M92 112 Q100 120 108 112" stroke="${INK}" stroke-width="3.2" stroke-linecap="round" fill="none"/>` +
     extra +
-    `<g transform="rotate(${SIGN.angle} ${SIGN.x} ${SIGN.y})">` +
-    `<rect x="64" y="143" width="72" height="50" rx="12" fill="#000000" opacity="0.12"/>` +
-    `<rect x="64" y="140" width="72" height="50" rx="12" fill="${sign.card}" stroke="#000000" stroke-opacity="0.12" stroke-width="1.5"/>` +
-    (bare ? '' : `<text x="${SIGN.x}" y="${SIGN.y}" font-size="${SIGN.size}" text-anchor="middle" dominant-baseline="central" font-family="'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif">${escape(emoji)}</text>`) +
-    [64, 136].map((x) => `<circle cx="${x}" cy="166" r="11" fill="${sign.paw}" stroke="${sign.pawEdge}" stroke-width="1.2"/><circle cx="${x - 3}" cy="162" r="3" fill="#ffffff" opacity="0.5"/>`).join('') +
-    `</g>${hat}</g>`
+    held +
+    `${hat}</g>`
   return { viewBox: `${view.x} ${view.y} ${view.width} ${view.height}`, body }
 }
 
@@ -337,4 +342,17 @@ export function mascotPicture(look: Look, kind: keyof typeof PICTURES): { svg: s
     [plate.x, plate.x + plate.width].map((x) => `<circle cx="${x}" cy="${middle.y}" r="${(s.paw * size) / 2}" fill="${paw}" stroke="${pawEdge}" stroke-width="1"/>`).join('') +
     `</g>`
   return { svg: svg(body), emoji: spot(middle.x, middle.y, s.emoji * size, s.angle) }
+}
+
+function coffee({ paw, pawEdge }: ReturnType<typeof signColors>) {
+  return `<g transform="rotate(-4 100 163)">
+<defs><linearGradient id="ceramic"><stop stop-color="#e9dad3"/><stop offset=".23" stop-color="#fff5df"/><stop offset=".62" stop-color="#fffcf1"/><stop offset="1" stop-color="#e5c4aa"/></linearGradient></defs>
+<path d="M131 150q29-8 22 12-3 10-23 13" fill="none" stroke="#fff1d2" stroke-width="8"/>
+<path d="M66 144h68l-3 34q-3 15-30 15t-32-14z" fill="#222137" opacity=".21" transform="translate(0 3)"/>
+<path d="M66 142h68l-3 34q-2 14-30 14t-32-14z" fill="url(#ceramic)"/>
+<ellipse cx="100" cy="142" rx="34" ry="7" fill="#fffdf5"/><ellipse cx="100" cy="142" rx="30" ry="5" fill="#955739"/><ellipse cx="100" cy="143" rx="27" ry="3.6" fill="#6a3d2c"/>
+<path d="M100 178c-19-11-8-24 0-15 8-9 19 4 0 15" fill="#f58943"/>
+<g fill="${paw}" stroke="${pawEdge}" stroke-width="1.5"><ellipse cx="65" cy="165" rx="13" ry="13.5"/><ellipse cx="135" cy="165" rx="13" ry="13.5"/></g>
+<g fill="#fff" opacity=".56"><ellipse cx="61" cy="161" rx="4" ry="3" transform="rotate(-39 61 161)"/><ellipse cx="131" cy="161" rx="4" ry="3" transform="rotate(-39 131 161)"/></g>
+<g fill="none" stroke="#fff" stroke-width="2.7" stroke-linecap="round" opacity=".85"><path d="M82 134q3-4-1-8t0-8"/><path d="M89 133q2-3 0-6"/></g></g>`
 }

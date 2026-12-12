@@ -424,6 +424,8 @@ function handle(ev: ServerEvent) {
     case 'thread.delete':
       if (ev.seq <= state.seq) return
       return set({ threads: state.threads.filter((t) => t.id !== ev.id), items: omit(state.items, ev.id), older: omit(state.older, ev.id), seq: ev.seq })
+    case 'briefing':
+      return set({ briefing: ev.summary })
     case 'automation.upsert':
       return set({ automations: upsert(state.automations, ev.automation) })
     case 'automation.delete':
@@ -804,7 +806,7 @@ async function opened() {
   if (superpowers) catalogFor = mine
   const catalog = superpowers ? { ...catalogOf(superpowers, superpowerCategories ?? []), superpowersLoaded: true } : {}
   // Nothing is being fetched of any thread now: the ones held catch up as views show them.
-  const live = { connected: true, loaded: true, syncing: false, catchingUp: catchingUpNow(), failures: 0, refused: false, outdated: false, newer: false, olderAt: null, serverStarting: null, ...catalog, ...(sameCall ? {} : { callLines: [], callSaying: EMPTY.callSaying }) }
+  const live = { briefing: fresh.briefing ?? null, connected: true, loaded: true, syncing: false, catchingUp: catchingUpNow(), failures: 0, refused: false, outdated: false, newer: false, olderAt: null, serverStarting: null, ...catalog, ...(sameCall ? {} : { callLines: [], callSaying: EMPTY.callSaying }) }
   if (removed) {
     // Only what changed: laid over the threads held. What is held of each chat stays, and the
     // chats catch up on what was said meanwhile as views show them (see openThread).
