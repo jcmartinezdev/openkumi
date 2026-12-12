@@ -15,6 +15,7 @@ import { channelAddress, statsAddress, todayAddress, mainThread, openChannel, op
 import { BotHead } from './Mascot'
 import { getPrefs, setPrefs, usePrefs } from './prefs'
 import { mac, withCommand } from './shortcuts'
+import { DashboardShortcut } from './Dashboards'
 import { NextAutomation } from './NextAutomation'
 import { Switcher } from './Switcher'
 import { UpdateArrow, useLookingAtServers } from './Updates'
@@ -348,6 +349,7 @@ export function Sidebar({ bot, thread, todayOpen, automationsOpen, statsOpen, ch
       <a className={`row side-today ${todayOpen ? 'active' : ''}`} aria-current={todayOpen ? 'page' : undefined} href={todayAddress} onClick={close}>
         <Icon name="sun" size={17} />{t('Today')}
       </a>
+      <DashboardShortcut close={close} />
       {/* The automation that runs next, as on the phone's first screen. */}
       {bots.length + hidden.length > 0 && <NextAutomation close={close} />}
       <button className="row starter-open" onClick={() => openModal({ kind: 'templates', database })}>

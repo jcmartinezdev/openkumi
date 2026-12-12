@@ -71,6 +71,7 @@ export interface Route {
   /** The path inside the settings (page, then whatever that page takes), or null when a chat is showing. */
   settings: string[] | null
   /** The automations are showing: [] for all of them, or [an automation's id], or ['new'] and maybe the bot it is for. Null otherwise. */
+  dashboards: string[] | null
   automations: string[] | null
   /** Stats is showing: the team, or what the models used. Null otherwise. */
   stats: StatsTab | null
@@ -91,15 +92,20 @@ export const todayAddress = '#/-today'
 
 function parseHash(): Route {
   const parts = location.hash.replace(/^#\/?/, '').split('/').map((p) => decodeURIComponent(p))
-  const none = { today: false, botId: '', threadId: '', itemId: 0, settings: null, automations: null, stats: null, channel: null }
+  const none = { today: false, botId: '', threadId: '', itemId: 0, settings: null, dashboards: null, automations: null, stats: null, channel: null }
   if (parts[0] === 'settings') return { ...none, settings: parts.slice(1).filter(Boolean) }
   if (parts[0] === '-today') return { ...none, today: true }
+  if (parts[0] === '-dashboards') return { ...none, dashboards: parts.slice(1,3).filter(Boolean) }
   if (parts[0] === 'automations') return { ...none, automations: parts.slice(1, parts[1] === 'new' ? 3 : 2).filter(Boolean) }
   // An address no bot can have: a bot's is the name of its folder, which never begins with a dash, and bots there already may be called "stats".
   if (parts[0] === STATS) return { ...none, stats: parts[1] === 'usage' ? 'usage' : 'team' }
   if (parts[0] === USAGE) return { ...none, stats: 'usage' }
   if (parts[0] === CHANNEL && parts[1]) return { ...none, channel: { id: parts[1], files: parts[2] === 'files', path: parts[2] === 'files' ? parts.slice(3).join('/') : '' } }
   return { ...none, botId: parts[0] ?? '', threadId: parts[1] ?? '', itemId: Number(parts[2]) || 0 }
+}
+
+export function openDashboard(id = '', botId = '') {
+  location.hash = '/-dashboards' + (id ? '/' + encodeURIComponent(id) : '') + (botId ? '/' + encodeURIComponent(botId) : '')
 }
 
 /** The automations, or one of them ('new' for one being made, for `botId` when given). */
@@ -150,7 +156,7 @@ export function useRoute() {
 function followMoved(bots: Bot[]) {
   const parts = location.hash.replace(/^#\/?/, '').split('/')
   // Where an address names a bot: first, or after settings/bots/ or automations/new/.
-  const at = parts[0] === 'settings' ? (parts[1] === 'bots' ? 2 : -1) : parts[0] === 'automations' ? (parts[1] === 'new' ? 2 : -1) : parts[0] === USAGE || parts[0] === CHANNEL ? -1 : 0
+  const at = parts[0] === 'settings' ? (parts[1] === 'bots' ? 2 : -1) : parts[0] === 'automations' || parts[0] === '-dashboards' ? (parts[1] === 'new' ? 2 : -1) : parts[0] === USAGE || parts[0] === CHANNEL ? -1 : 0
   let id = ''
   try {
     id = at >= 0 ? decodeURIComponent(parts[at] ?? '') : ''

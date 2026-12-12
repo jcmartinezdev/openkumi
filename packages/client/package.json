@@ -17,6 +17,7 @@
     "./page": "./src/page.ts",
     "./models": "./src/models.ts",
     "./marks": "./src/marks.ts",
+    "./dashboards": "./src/dashboards.tsx",
     "./automations": "./src/automations.ts",
     "./webhooks": "./src/webhooks.ts",
     "./secrets": "./src/secrets.ts",

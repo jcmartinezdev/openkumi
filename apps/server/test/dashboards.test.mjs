@@ -1,0 +1,407 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { after, test } from 'node:test'
+import { setTimeout as wait } from 'node:timers/promises'
+
+const home = fs.mkdtempSync(path.join(os.tmpdir(), 'kumi-dashboards-'))
+Object.assign(process.env, { OPENKUMI_HOME: home, OPENKUMI_MOCK: '1', OPENKUMI_VAULT_KEYS: path.join(home, 'keys') })
+const db = await import('../src/db.ts')
+const dash = await import('../src/dashboards.ts')
+const sources = await import('../src/dashboard-sources.ts')
+const { createBot } = await import('../src/bots.ts')
+const secrets = await import('../src/secrets.ts')
+const { getProvider } = await import('../src/providers/index.ts')
+const { id: botId } = await createBot({ name: 'Tester', provider: 'mock', look: { creature: 'bear' } })
+const { id: other } = await createBot({ name: 'Other', provider: 'mock', look: { creature: 'bear' } })
+const original = globalThis.fetch
+after(() => {
+  globalThis.fetch = original
+  db.closeDb()
+  fs.rmSync(home, { recursive: true, force: true })
+})
+const widget = { id: 'a', source: 'runs', title: 'Started', chart: 'line', every: 15 }
+const spec = { title: 'Tests', mode: 'alert', widgets: [widget], rule: { widget: 'a', below: false, threshold: 10 } }
+const create = async (settings = spec) => dash.save((await dash.preview({ botId, spec: settings })).ticket)
+let models = 0
+getProvider('mock').stream = async function* (req) {
+  models++
+  assert.deepEqual(req.tools, [])
+  assert.equal(req.webSearch, false)
+  const text = req.instructions.startsWith('Propose')
+    ? JSON.stringify({ ...spec, widgets: [{ ...widget, account: 'injected', target: 'injected' }], commentary: true })
+    : req.instructions.startsWith('Explain')
+      ? '{"report":"New spike","title":"Review spike","description":"High volume"}'
+      : 'Latest readings.'
+  yield { type: 'item', item: { type: 'message', role: 'assistant', text } }
+  yield { type: 'usage', model: 'mock', input: 12, cached: 0, output: 7 }
+}
+
+test('single-use previews, per-bot data, stale edits, paused and archived boards', async () => {
+  const preview = await dash.preview({ botId, spec })
+  assert.equal(db.dashboardSummaries().length, 0)
+  const id = dash.save(preview.ticket)
+  assert.throws(() => dash.save(preview.ticket))
+  assert.equal(dash.board(id).breached, false)
+  assert.equal(db.dashboardSummaries()[0].readings, undefined)
+  await assert.rejects(dash.preview({ id, revision: 1, botId: other, spec }))
+  const pending = await dash.preview({ id, revision: 1, botId, spec })
+  dash.change(id, { revision: 1, action: 'paused' })
+  assert.throws(() => dash.save(pending.ticket))
+  assert.throws(() => dash.refresh(id))
+  dash.change(id, { revision: 2, action: 'archived' })
+  assert.throws(() => dash.change(id, { revision: 3, action: 'active' }))
+  dash.change(id, { revision: 3, action: 'paused' })
+  dash.change(id, { revision: 4, action: 'active' })
+  assert.deepEqual(db.dueDashboards(Date.now()), [id])
+  assert.equal(models, 0)
+  dash.forget(botId)
+  assert.deepEqual(db.dashboardHistory(id), {})
+})
+
+test('real local readings and concurrent clicks share a refresh, with no model or new chat', async () => {
+  const id = await create({ ...spec, widgets: [widget, { ...widget, id: 'b', chart: 'bars' }] })
+  for (let i = 0; i < 10; i++) db.createThread({ botId, kind: 'automation', title: 'Fixture' })
+  db.createThread({ botId: other, kind: 'automation', title: 'Other' })
+  const size = db.listThreads().length
+  await wait(5)
+  await Promise.all([dash.refresh(id), dash.refresh(id)])
+  const current = dash.board(id)
+  assert.equal(current.reads, 2)
+  assert.equal(current.readings.a.latest.value, 10)
+  assert.equal(current.readings.b.latest.value, 10)
+  assert.equal(db.dashboardHistory(id).a.length, 2)
+  assert.ok(current.notice)
+  assert.equal(models, 0)
+  assert.equal(db.listThreads().length, size)
+  dash.forget(botId)
+})
+
+const credential = 'test-key-for-a-source'
+const addKey = (name, site) => secrets.save(botId, { name, value: credential, sites: [site], by: 'owner' })
+const sentry = { ...widget, source: 'sentry', account: 'sentry', target: '42', field: 'example' }
+const linear = { ...widget, id: 'b', source: 'linear', account: 'linear', target: '12345678-0000-0000-0000-123456789012', chart: 'list' }
+const metrics = { ...spec, widgets: [sentry] }
+addKey('sentry', 'sentry.io')
+addKey('linear', 'api.linear.app')
+const reply = (body) => new Response(JSON.stringify(body))
+let count = 4
+function feeds(url, init) {
+  assert.equal(init.redirect, 'error')
+  if (url.host === 'sentry.io') {
+    assert.equal(url.searchParams.get('statsPeriod'), '1h')
+    assert.equal(init.headers.Authorization, 'Bearer ' + credential)
+    return reply({ data: [{ 'count()': count }] })
+  }
+  assert.equal(url.host, 'api.linear.app')
+  assert.equal(init.headers.Authorization, credential)
+  return reply({ data: { team: { issues: { nodes: [], pageInfo: { hasNextPage: false } } } } })
+}
+test('crossings survive reading back from SQLite, errors, repeat readings and recovery', async () => {
+  globalThis.fetch = feeds
+  const id = await create(metrics)
+  const check = async (value) => {
+    count = value
+    await wait(3)
+    await dash.refresh(id)
+    return dash.board(id)
+  }
+  const first = (await check(18)).notice.id
+  assert.equal((await check(18)).notice.id, first)
+  const failed = await check(null)
+  assert.ok(failed.stale)
+  assert.equal(failed.notice.id, first)
+  assert.equal(failed.readings.a.latest.value, 18)
+  assert.equal(db.dashboardHistory(id).a.at(-1).value, null)
+  assert.equal((await check(3)).notice, undefined)
+  assert.notEqual((await check(11)).notice.id, first)
+  assert.equal(models, 0)
+  assert.ok(!JSON.stringify(dash.board(id)).includes(credential))
+  const inverse = await create({ ...metrics, rule: { ...spec.rule, below: true, threshold: 10 } })
+  await wait(3)
+  count = 4
+  await dash.refresh(inverse)
+  assert.ok(dash.board(inverse).notice)
+  dash.forget(botId)
+})
+test('invalid inputs never reach tools, bot-scoped credentials cannot be borrowed', async () => {
+  await assert.rejects(dash.preview({ botId: other, spec: metrics }))
+  for (const w of [
+    { ...widget, id: 'constructor' },
+    { ...widget, source: 'write' },
+    { ...widget, every: 0 },
+    { ...widget, source: 'json', target: 'https://127.0.0.1/', field: 'key' },
+    { ...sentry, source: 'posthog', field: "x' OR 1" },
+  ]) {
+    assert.throws(() => sources.cleanSpec({ ...spec, widgets: [w] }))
+  }
+  assert.throws(() => sources.issueList('not JSON'))
+  assert.equal(sources.issueList({ issues: [{ identifier: 'T-4', title: 'Issue', status: 'Todo' }], hasNextPage: true }).more, true)
+})
+test('a late read after pause is ignored, rebinding a key starts fresh history', async () => {
+  globalThis.fetch = feeds
+  const id = await create(metrics)
+  let release
+  globalThis.fetch = () =>
+    new Promise((resolve) => {
+      release = resolve
+    })
+  await wait(3)
+  const pending = dash.refresh(id)
+  await wait(2)
+  dash.change(id, { revision: 1, action: 'paused' })
+  release(reply({ data: [{ 'count()': 120 }] }))
+  await pending
+  assert.equal(db.dashboardHistory(id).a.length, 1)
+  dash.change(id, { revision: 2, action: 'active' })
+  secrets.change(botId, 'sentry', { value: 'replaced-key-for-sentry' })
+  await dash.refresh(id)
+  assert.equal(dash.board(id).stale, true)
+  globalThis.fetch = () => reply({ data: [{ 'count()': 80 }] })
+  const next = await dash.preview({ id, revision: 3, botId, spec: metrics })
+  dash.save(next.ticket)
+  assert.equal(db.dashboardHistory(id).a.length, 1)
+  assert.equal(dash.board(id).notice, undefined)
+  dash.forget(botId)
+  secrets.change(botId, 'sentry', { value: credential })
+})
+test('proposal has no effects, investigations and opt-in commentary count separately, issue approval is single use', async () => {
+  const proposed = await dash.propose({ botId, spec, prompt: 'Make a chart' })
+  assert.equal(proposed.widgets[0].account, '')
+  assert.equal(proposed.commentary, false)
+  assert.equal(db.dashboardSummaries().length, 0)
+  let writes = 0
+  globalThis.fetch = (url, init) => {
+    if (init.body && JSON.parse(init.body).variables.title === 'Already filed')
+      return reply({ data: { team: { issues: { nodes: [{ identifier: 'T-8', url: 'https://linear.app/example/issue/T-8' }] } } } })
+    if (init.body && JSON.parse(init.body).query.startsWith('mutation')) {
+      writes++
+      assert.equal(JSON.parse(init.body).variables.input.title, 'Edited title')
+      return reply({ data: { issueCreate: { success: true, issue: { identifier: 'T-12', url: 'https://linear.app/example/issue/T-12' } } } })
+    }
+    return feeds(url, init)
+  }
+  count = 4
+  const id = await create({ ...metrics, widgets: [sentry, linear], mode: 'investigate', commentary: true })
+  const check = async (n) => {
+    count = n
+    await wait(3)
+    await dash.refresh(id)
+    return dash.board(id)
+  }
+  const d = await check(18)
+  assert.equal(d.incident.report, 'New spike')
+  assert.equal(d.comment, 'Latest readings.')
+  assert.equal(d.tokens, 38)
+  assert.equal(d.modelRuns, 2)
+  assert.equal((await check(18)).modelRuns, 3)
+  assert.equal(writes, 0)
+  const body = { revision: 1, incident: d.incident.id, draftId: d.incident.draft.draftId, approve: true, title: 'Edited title', description: 'Repro' }
+  const result = dash.review(id, body)
+  assert.throws(() => dash.review(id, body))
+  await result
+  assert.equal(writes, 1)
+  assert.equal(dash.board(id).incident.action, 'Created T-12')
+  await check(3)
+  const next = await check(12)
+  dash.review(id, { ...body, incident: next.incident.id, draftId: next.incident.draft.draftId, approve: false })
+  assert.equal(dash.board(id).incident.action, 'Declined')
+  await check(3)
+  const duplicate = await check(12)
+  await dash.review(id, { ...body, incident: duplicate.incident.id, draftId: duplicate.incident.draft.draftId, title: 'Already filed' })
+  assert.equal(dash.board(id).incident.action, 'Existing issue T-8')
+  assert.equal(writes, 1)
+  dash.forget(botId)
+})
+
+test('PostHog reads a fixed project and event, errors in other sources do not block healthy values', async () => {
+  addKey('analytics', 'eu.posthog.com')
+  const posthog = { ...widget, id: 'p', source: 'posthog', account: 'analytics', region: 'eu', field: 'Installed', target: '24' }
+  let calls = 0
+  globalThis.fetch = (url, init) => {
+    assert.equal(url.href, 'https://eu.posthog.com/api/projects/24/query/')
+    assert.equal(init.redirect, 'error')
+    assert.match(JSON.parse(init.body).query.query, /event = 'Installed'.*INTERVAL 24 HOUR/)
+    return ++calls === 1 ? reply({ results: [[23]] }) : new Response(null, { status: 401 })
+  }
+  const id = await create({ ...spec, widgets: [widget, posthog] })
+  await wait(3)
+  await dash.refresh(id)
+  const d = dash.board(id)
+  assert.equal(d.readings.p.latest.value, 23)
+  assert.ok(d.readings.p.error)
+  assert.equal(d.readings.a.failures, 0)
+  assert.equal(db.dashboardHistory(id).a.length, 2)
+  dash.forget(botId)
+})
+
+test('a provider disabled by the owner gets no proposals or readings, even on a crossing', async () => {
+  const { updateSettings } = await import('../src/settings.ts')
+  const before = models
+  globalThis.fetch = feeds
+  count = 4
+  const id = await create({ ...metrics, mode: 'investigate', commentary: true })
+  updateSettings({ disabledProviders: ['mock'] })
+  try {
+    await assert.rejects(dash.propose({ botId, prompt: 'Daily activity', spec }), /switched off/)
+    count = 18
+    await wait(3)
+    await dash.refresh(id)
+    const current = dash.board(id)
+    assert.equal(current.readings.a.latest.value, 18)
+    assert.ok(current.notice)
+    assert.equal(current.modelRuns, 0)
+    assert.equal(models, before)
+  } finally {
+    updateSettings({ disabledProviders: [] })
+    dash.forget(botId)
+  }
+})
+
+test('an edited rule starts at preview and never supersedes a newer live reading', async () => {
+  globalThis.fetch = feeds
+  count = 4
+  const id = await create({ ...metrics, mode: 'monitor' })
+  count = 18
+  await wait(3)
+  dash.save((await dash.preview({ botId, id, revision: 1, spec: metrics })).ticket)
+  await wait(3)
+  await dash.refresh(id)
+  assert.equal(dash.board(id).breached, true)
+  assert.equal(dash.board(id).notice, undefined)
+  const edit = await dash.preview({ botId, id, revision: 2, spec: { ...metrics, rule: { ...spec.rule, threshold: 8 } } })
+  count = 3
+  await wait(3)
+  await dash.refresh(id)
+  dash.save(edit.ticket)
+  assert.equal(dash.board(id).breached, false)
+  assert.equal(dash.board(id).readings.a.latest.value, 3)
+  dash.forget(botId)
+})
+
+test('a healthy preview ends backoff and manual refresh cannot silently join a partial check', async () => {
+  globalThis.fetch = feeds
+  count = 1
+  const both = { ...metrics, widgets: [sentry, { ...widget, id: 'b' }] }
+  const id = await create(both)
+  globalThis.fetch = () => new Response(null, { status: 403 })
+  await wait(3)
+  await dash.refresh(id)
+  assert.match(dash.board(id).readings.a.error, /permissions/)
+  globalThis.fetch = feeds
+  dash.save((await dash.preview({ id, revision: 1, botId, spec: both })).ticket)
+  assert.equal(dash.board(id).readings.a.next, 0)
+  const partial = dash.refresh(id, false)
+  assert.throws(() => dash.refresh(id), /in progress/)
+  await partial
+  assert.equal(dash.board(id).stale, false)
+  dash.forget(botId)
+})
+
+test('a transient Linear failure permits a new draft after reconnection', async () => {
+  globalThis.fetch = feeds
+  count = 4
+  const id = await create({ ...metrics, widgets: [sentry, linear], mode: 'investigate' })
+  count = 13
+  await wait(3)
+  await dash.refresh(id)
+  const incident = dash.board(id).incident
+  assert.ok(incident.draft)
+  globalThis.fetch = (url, init) => (url.host === 'api.linear.app' ? new Response(null, { status: 503 }) : feeds(url, init))
+  await wait(3)
+  await dash.refresh(id)
+  assert.equal(dash.board(id).incident.draft, undefined)
+  globalThis.fetch = feeds
+  await wait(3)
+  await dash.refresh(id)
+  const task = dash.investigate(id, 1, incident.id)
+  assert.throws(() => dash.refresh(id), /in progress/)
+  await task
+  assert.ok(dash.board(id).incident.draft)
+  dash.forget(botId)
+})
+
+test('an approval cannot follow an investigation to a different Linear team', async () => {
+  const alternate = { ...linear, id: 'c', target: '12345678-0000-0000-0000-123456789013' }
+  let failFirst = false
+  let mutations = 0
+  globalThis.fetch = (url, init) => {
+    if (init.body) {
+      const { query, variables } = JSON.parse(init.body)
+      if (query.startsWith('mutation')) mutations++
+      if (failFirst && variables.id === linear.target) return new Response(null, { status: 503 })
+    }
+    return feeds(url, init)
+  }
+  count = 4
+  const id = await create({ ...metrics, widgets: [sentry, linear, alternate], mode: 'investigate' })
+  count = 18
+  await wait(3)
+  await dash.refresh(id)
+  const incident = dash.board(id).incident
+  assert.equal(incident.draft.widget, linear.id)
+  const review = { revision: 1, incident: incident.id, draftId: incident.draft.draftId, approve: true, title: 'Edited for A', description: 'Repro' }
+  failFirst = true
+  await wait(3)
+  await dash.refresh(id)
+  await dash.investigate(id, 1, incident.id)
+  const replacement = dash.board(id).incident.draft
+  assert.equal(replacement.widget, alternate.id)
+  assert.notEqual(replacement.draftId, review.draftId)
+  assert.throws(() => dash.review(id, review), /no longer available/)
+  assert.throws(() => dash.review(id, { ...review, approve: false }), /no longer available/)
+  assert.throws(() => dash.review(id, { ...review, draftId: undefined }), /no longer available/)
+  assert.equal(mutations, 0)
+  assert.equal(dash.board(id).incident.draft.draftId, replacement.draftId)
+  dash.forget(botId)
+})
+
+for (const failing of [false, true])
+  test('a later preview beats a slow batch with an earlier ' + (failing ? 'failure' : 'reading'), async () => {
+    count = 4
+    globalThis.fetch = feeds
+    const both = { ...metrics, widgets: [sentry, linear] }
+    const id = await create({ ...both, mode: 'monitor' })
+    let release
+    if (failing) count = null
+    globalThis.fetch = (url, init) =>
+      url.host === 'api.linear.app'
+        ? new Promise((resolve) => {
+            release = () => resolve(feeds(url, init))
+          })
+        : feeds(url, init)
+    await wait(3)
+    const slow = dash.refresh(id)
+    await wait(3)
+    globalThis.fetch = feeds
+    count = 18
+    const preview = await dash.preview({ botId, id, revision: 1, spec: both })
+    await wait(3)
+    release()
+    await slow
+    dash.save(preview.ticket)
+    assert.equal(dash.board(id).readings.a.latest.value, 18)
+    assert.equal(dash.board(id).stale, false)
+    const values = () => db.dashboardHistory(id).a.map((p) => p.value)
+    assert.deepEqual(values(), [4, failing ? null : 4, 18])
+    await wait(3)
+    await dash.refresh(id)
+    assert.deepEqual(values(), [4, failing ? null : 4, 18, 18])
+    assert.equal(dash.board(id).notice, undefined)
+    dash.forget(botId)
+  })
+
+test('changing a threshold is a silent new baseline and renaming the bot moves its history', async () => {
+  const id = await create()
+  const draft = await dash.preview({ id, revision: 1, botId, spec: { ...spec, rule: { ...spec.rule, threshold: 2 } } })
+  dash.save(draft.ticket)
+  assert.equal(dash.board(id).breached, true)
+  assert.equal(dash.board(id).notice, undefined)
+  const history = db.dashboardHistory(id)
+  const { moveBot } = await import('../src/move.ts')
+  const moved = await moveBot(botId, 'renamed')
+  assert.equal(dash.board(id).botId, moved.id)
+  assert.deepEqual(db.dashboardHistory(id), history)
+  dash.forget(moved.id)
+})

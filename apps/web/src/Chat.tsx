@@ -36,7 +36,8 @@ import { type SecretAsk, answerSecret, declineSecret, isSecretAsk, secretAsk } f
 import { isPowerOffer, powerOffer } from '@openkumi/client/offers'
 import { describe, parse, site } from '@openkumi/client/steps'
 import { type Part, type Spawned, type SubagentState, STATE_WORD, countWords, hideable, lineWords, outcomesIn, spawnedBy, stateOf, trayOf, waitingFor } from '@openkumi/client/subagents'
-import { api, loadOlder, loadThread, mainThread, navigate, onEnvironmentChange, openAutomations, openSettings, openThread, rootOf, useStore } from './store'
+import { boardName } from '@openkumi/client/dashboards'
+import { api, loadOlder, loadThread, mainThread, navigate, onEnvironmentChange, openAutomations, openDashboard, openSettings, openThread, rootOf, useStore } from './store'
 import { useInFront } from './useInFront'
 import { BotHead, FaceHead, Mascot } from './Mascot'
 import { ChannelTile, PostedReport, channelOfThread, channelRequest } from './Channel'
@@ -1228,6 +1229,7 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
   }
   // Where "back" leads: from a run to its automation, from a subagent to whoever started it, from
   // an earlier conversation to the current one.
+  const dashboards = useStore(s => !!s.dashboards)
   const automation = useStore((s) => (thread?.automationId ? s.automations.find((a) => a.id === thread.automationId) : undefined))
   const back = parent ? { to: parent, label: parent.kind === 'subagent' ? t('Back to {title}', { title: parent.title }) : t('Back to the conversation') } : archived ? { to: null, label: t('Back to the current conversation') } : null
   const goBack = () => {
@@ -1268,6 +1270,7 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
         </div>
         {main && (
           <>
+            {dashboards && <button className="icon" title={boardName()} aria-label={boardName()} onClick={() => openDashboard('new', bot.id)}><Icon name="table" size={17} /></button>}
             <CallButton bot={bot} setError={setError} />
             <History bot={bot} open={historyOpen} setOpen={setHistoryOpen} />
             <button className="icon" title={t('Start fresh')} aria-label={t('Start fresh')} disabled={running || !items?.length} onClick={startFresh}><Icon name="compose" size={17} /></button>

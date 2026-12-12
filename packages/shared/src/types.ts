@@ -1,4 +1,6 @@
 // Types shared by the server and the web UI. Import with `import type` only.
+import type { DashboardSummary } from './dashboards'
+export type * from './dashboards'
 import type { LoginItem } from './desktop'
 import type { Language } from './i18n'
 
@@ -1692,6 +1694,8 @@ export type ServerEvent =
   /** `seq`: the number of the change, from one count for every thread (see AppState.seq). */
   | { type: 'thread.upsert'; thread: Thread; seq: number }
   | { type: 'thread.delete'; id: string; seq: number }
+  | { type: 'dashboard.upsert'; dashboard: DashboardSummary }
+  | { type: 'dashboard.delete'; id: string }
   | { type: 'automation.upsert'; automation: Automation }
   | { type: 'automation.delete'; id: string }
   | { type: 'hook.upsert'; hook: Hook }
@@ -1911,6 +1915,7 @@ export interface AppState {
    * changed after that change, and these are the ones removed since.
    */
   removed?: string[]
+  dashboards?: DashboardSummary[]
   automations: Automation[]
   /** The webhooks that are set up, for every bot. */
   hooks: Hook[]

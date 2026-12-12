@@ -30,6 +30,7 @@ import * as uploads from './google/uploads.ts'
 import * as follows from './follow.ts'
 import * as media from './media.ts'
 import { previewOf } from './previews.ts'
+import * as dashboards from './dashboards.ts'
 import * as automations from './automations.ts'
 import * as calls from './calls.ts'
 import * as hooks from './hooks.ts'
@@ -183,6 +184,7 @@ route('GET', '/api/state', (_, __, { url }): AppState => {
     ...(changes ? { removed: changes.removed } : {}),
     database: db.DATABASE_ID,
     seq: db.latestChange(),
+    dashboards: db.dashboardSummaries(),
     automations: db.listAutomations(),
     hooks: hooks.listHooks(),
     queue: db.allQueued(),
@@ -332,6 +334,7 @@ route('DELETE', '/api/bots/:id', async ([id]) => {
   await mcp.closeBot(id)
   uploads.forget(id)
   follows.forget(id)
+  dashboards.forget(id)
   automations.forgetBot(id)
   hooks.forgetBot(id)
   proactive.forgetBot(id)
@@ -625,6 +628,16 @@ const checked = async <T>(act: () => T | Promise<T>): Promise<T> => {
     fail(400, e.message)
   }
 }
+// Owner routes only. Dashboard data is never added to the main bot's tools.
+route('GET', '/api/dashboards/:id', ([id]) => checked(async () => ({ ...dashboards.board(id), history: db.dashboardHistory(id) })))
+route('POST', '/api/dashboards/preview', (_, body) => checked(() => dashboards.preview({botId:body.botId, spec:body.spec, id:body.id, revision:body.revision})))
+route('POST', '/api/dashboards/propose', (_, body) => checked(() => dashboards.propose({botId:body.botId, spec:body.spec, prompt:body.prompt, id:body.id, revision:body.revision})))
+route('POST', '/api/dashboards', (_, body) => checked(async () => ({ id: dashboards.save(body.ticket) })))
+route('PATCH', '/api/dashboards/:id', ([id], body) => checked(async () => dashboards.change(id, {revision:body.revision, action:body.action, incident:body.incident})))
+route('POST', '/api/dashboards/:id/refresh', ([id]) => checked(() => dashboards.refresh(id)))
+route('POST', '/api/dashboards/:id/investigate', ([id], body) => checked(() => dashboards.investigate(id,body.revision,body.incident)))
+route('POST', '/api/dashboards/:id/review', ([id], body) => checked(async () => dashboards.review(id, {revision:body.revision, incident:body.incident, draftId:body.draftId, approve:body.approve, title:body.title, description:body.description})))
+
 route('GET', '/api/automations', () => db.listAutomations())
 route('POST', '/api/automations', (_, body) => checked(() => automations.createAutomation(body, 'user')))
 route('PATCH', '/api/automations/:id', ([id], body) => checked(() => automations.updateAutomation(needAutomation(id), body)))

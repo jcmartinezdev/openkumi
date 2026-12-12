@@ -116,6 +116,7 @@ const LOOPBACK = /^http:\/\/127\.0\.0\.1:\d{2,5}\/$/
 const SIGN_IN_TIME = 15 * 60_000
 
 interface Saved {
+  connectionId?: string
   client?: StoredOAuthClientInformation
   tokens?: StoredOAuthTokens
   verifier?: string
@@ -200,6 +201,12 @@ async function locate(service: Service, origin: string): Promise<string> {
   throw new Error(service.address!.missing ?? `There is no ${service.name} for a bot at ${origin}.`)
 }
 
+/** Refreshing tokens keeps this ID. Signing in again requires a new dashboard preview. */
+export function connectionId(botId: string, id: string) {
+  const saved = readSaved(savedFile(botId, id))
+  return saved.tokens && enabledSuperpowers(botId).includes(id) ? saved.connectionId ?? 'original' : undefined
+}
+
 /** One bot's account with one service, kept in the bot's private folder where the bot cannot read it. */
 class Credentials implements OAuthClientProvider {
   private file: string
@@ -234,6 +241,10 @@ class Credentials implements OAuthClientProvider {
 
   clear() {
     fs.rmSync(this.file, { force: true })
+  }
+
+  newConnection() {
+    this.save({ connectionId: crypto.randomUUID() })
   }
 
   hasTokens() {
@@ -363,6 +374,7 @@ export async function login(botId: string, id: string, headless: boolean, via: V
     throw service.unreachable && refused(e) ? new Error(service.unreachable) : e
   })
   if (result === 'AUTHORIZED') {
+    creds.newConnection()
     signedIn(botId, id)
     await reconnect(botId, id)
     return { done: true }
@@ -391,7 +403,9 @@ async function finishLogin(params: URLSearchParams, via: Via, botId?: string, ba
   const signIn = { ...(await signInTo(waiting.botId, waiting.id)), ...(waiting.url && { serverUrl: waiting.url }) }
   finishing.add(waiting)
   try {
-    await auth(new Credentials(waiting.botId, waiting.id, via, signIn.serverUrl, waiting.loop), { ...signIn, authorizationCode: code, iss: params.get('iss') ?? undefined })
+    const credentials = new Credentials(waiting.botId, waiting.id, via, signIn.serverUrl, waiting.loop)
+    await auth(credentials, { ...signIn, authorizationCode: code, iss: params.get('iss') ?? undefined })
+    credentials.newConnection()
     signedIn(waiting.botId, waiting.id)
     await reconnect(waiting.botId, waiting.id)
   } finally {

@@ -398,6 +398,43 @@ test('the local environment can be turned on and off, and remote environments ad
   }
 })
 
+test('a bot dashboard can be previewed, saved, refreshed, paused and archived without a model', async () => {
+  // Give this test its own configured environment so it can also run without the welcome test.
+  const home = `${tmp}/dashboard-home`
+  const desktop = `${tmp}/dashboard-app`
+  fs.mkdirSync(`${home}/people/someone`, { recursive: true })
+  fs.writeFileSync(`${home}/people.json`, JSON.stringify([{ name: 'someone', port: 4317 }]))
+  fs.mkdirSync(desktop)
+  fs.writeFileSync(`${desktop}/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local', loginItemAsked: true }))
+  const win = await launch({ ...env, OPENKUMI_HOME: home, OPENKUMI_DESKTOP_DATA: desktop, OPENKUMI_FAKE_LOGIN_ITEM: `${tmp}/dashboard-login.json` })
+  await showsBot(win, 'Kumi')
+  await win.locator('.side-today').click()
+  await win.locator('.today').waitFor({ timeout: 8000 })
+  const page = win.locator('.db-page')
+  const click = (name) => page.getByRole('button', { name, exact: true }).click({ timeout: 8000 })
+  await win.locator('.db-nav button').first().click()
+  await click('New dashboard')
+  await page.getByRole('button', { name: 'Choose', exact: true }).first().click()
+  await click('Set up manually')
+  await page.getByLabel('Dashboard name').fill('Activity board')
+  await click('Continue')
+  await click('Continue')
+  await click('Preview')
+  await click('Save dashboard')
+  await click('Refresh')
+  await page.locator('.db-plot svg').waitFor({ timeout: 8000 })
+  if (process.env.OPENKUMI_TEST_SHOTS) await win.screenshot({ path: path.join(process.env.OPENKUMI_TEST_SHOTS, 'dashboard.png') })
+  await click('Activity & usage')
+  await page.getByText('0 Model runs').waitFor({ timeout: 8000 })
+  await click('Pause')
+  await page.getByRole('button', { name: 'Resume' }).waitFor({ timeout: 8000 })
+  await click('Archive')
+  await page.locator('.db-warning button').first().click()
+  await click('Archived · 1')
+  await page.getByText('Activity board').waitFor({ timeout: 8000 })
+  await app.close()
+})
+
 test('a reply is drawn as it is written, and a bot’s browser is drawn and driven through the worker', async () => {
   const win = await launch()
   await showsBot(win, 'Kumi')

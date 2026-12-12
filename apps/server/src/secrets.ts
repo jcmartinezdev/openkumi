@@ -190,6 +190,12 @@ function shown(botId: string, secret: Stored): Secret {
   return { name, what, sites, by, createdAt, changedAt, usedAt, ...(user ? { user } : {}), ...(user && page ? { page } : {}), ...(problem ? { problem } : {}) }
 }
 
+/** Identifies the current API key without opening any secret in the vault. */
+export function keyVersion(botId: string, name: string, host: string) {
+  const key = load(botId).find(s => s.name === name && !s.user && s.sites.includes(host))
+  return key && `${key.createdAt}-${key.changedAt}`
+}
+
 export const list = (botId: string): Secrets => ({ secrets: load(botId).map((secret) => shown(botId, secret)), kept: vault.keptIn() })
 
 /**

@@ -24,6 +24,7 @@ import { Today } from './Today'
 import { Sidebar } from './Sidebar'
 import { LoginQuestion } from './LoginItem'
 import { TelemetryQuestion } from './Telemetry'
+import { Dashboards } from './Dashboards'
 import { Automations } from './Automations'
 import { Stats } from './Stats'
 import { UpdatesDialog } from './Updates'
@@ -52,7 +53,7 @@ export function App() {
   if (!current.settings) lastChat.current = current
   const route = current.settings ? lastChat.current : current
   // A page that shows in the conversation's place.
-  const page = route.today || !!route.automations || !!route.stats || !!route.channel
+  const page = route.today || !!route.dashboards || !!route.automations || !!route.stats || !!route.channel
   const prefs = usePrefs()
   const autoPip = prefs.autoOpenBrowser
   const mode = useAppearance()
@@ -85,7 +86,7 @@ export function App() {
   const [autoStart, setAutoStart] = useState<string | null>(null)
   const [modal, setModal] = useState<Modal>(null)
   // Which screen is showing, by its name and never by what it shows, for the app's own telemetry.
-  const showing = current.settings ? `settings/${current.settings[0] ?? 'general'}` : current.today ? 'today' : current.automations ? 'automations' : current.stats ? current.stats : current.channel ? 'channel' : 'chat'
+  const showing = current.settings ? `settings/${current.settings[0] ?? 'general'}` : current.today ? 'today' : current.dashboards ? 'dashboards' : current.automations ? 'automations' : current.stats ? current.stats : current.channel ? 'channel' : 'chat'
   useEffect(() => {
     if (loaded) screen(showing)
   }, [loaded, showing])
@@ -245,6 +246,8 @@ export function App() {
         {route.today ? (
           <Today key={database} openNav={() => setNavOpen(true)} covered={!!current.settings || searching || !!modal || navOpen}
             openChat={(botId, threadId, itemId) => (navigate(botId, threadId, itemId), reveal(botId))} />
+        ) : route.dashboards ? (
+          <Dashboards path={route.dashboards} openNav={() => setNavOpen(true)} />
         ) : route.automations ? (
           <Automations path={route.automations} openNav={() => setNavOpen(true)} />
         ) : route.stats ? (

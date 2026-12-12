@@ -2,7 +2,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import type { Automation, DailySummary, HistoryMatch, Hook, Item, ItemData, Queued, Said, Thread } from '@openkumi/shared'
+import type { Automation, DailySummary, Dashboard, DashboardSummary, DashboardDetail, HistoryMatch, Hook, Item, ItemData, Queued, Said, Thread } from '@openkumi/shared'
 import type { Seen } from './watch.ts'
 import { DATABASE, FORMAT, HOME_LABEL, VERSION, emit, privateDir } from './config.ts'
 
@@ -38,6 +38,15 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS items_thread ON items (thread_id, id);
   CREATE INDEX IF NOT EXISTS threads_parent ON threads (parent_id);
+  -- Additive. A snapshot of the app includes only the small summaries, never widget history.
+  CREATE TABLE IF NOT EXISTS dashboards (
+    id TEXT PRIMARY KEY, bot_id TEXT NOT NULL, due INTEGER, data TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS dashboards_due ON dashboards(due);
+  CREATE TABLE IF NOT EXISTS dashboard_points (
+    board TEXT NOT NULL, widget TEXT NOT NULL, at INTEGER NOT NULL, value REAL,
+    PRIMARY KEY (board, widget, at)
+  );
   -- starts_on is what starts it (a time, a watch or a webhook), last_check how a watch's latest look
   -- went, and seen what that look found, or how far a webhook's calls have been read; only the
   -- server reads it.
@@ -471,6 +480,7 @@ export function moveBotRecords(from: string, to: string): () => void {
       `UPDATE threads SET session = NULL WHERE bot_id = ? AND session IS NOT NULL
        AND (CASE WHEN json_valid(session) THEN json_extract(session, '$.provider') END) IS NOT 'codex'`,
     ).run(to)
+    db.prepare('UPDATE dashboards SET bot_id = ? WHERE bot_id = ?').run(to, from)
     db.prepare('UPDATE automations SET bot_id = ? WHERE bot_id = ?').run(to, from)
     // "user" is what the owner's own are marked with, which a bot from before it was kept for may have as its id.
     if (from !== 'user') db.prepare('UPDATE automations SET created_by = ? WHERE created_by = ?').run(to, from)
@@ -497,6 +507,7 @@ export function moveBotRecords(from: string, to: string): () => void {
   // Told once the whole move is done (move.ts): what fails in telling it does not undo what is committed.
   return () => {
     for (const { id, seq } of threads) emit({ type: 'thread.upsert', thread: getThread(id)!, seq })
+    for (const dashboard of dashboardSummaries()) if (dashboard.botId === to) emit({ type: 'dashboard.upsert', dashboard })
     for (const automation of listAutomations()) if (automation.botId === to || automation.createdBy === to) emit({ type: 'automation.upsert', automation })
     for (const hook of listHooks()) if (hook.botId === to) emit({ type: 'hook.upsert', hook: shown(hook) })
   }
@@ -1270,4 +1281,67 @@ export function conversationsOf(botId: string): Thread[] {
 
 export function closeDb() {
   db.close()
+}
+
+// ---- Dashboards. The indexed owner follows a bot when its folder is renamed.
+const dashboardOf = (row: any): Dashboard => ({ ...JSON.parse(row.data), botId: row.bot_id })
+export function dashboard(id: string) {
+  const row = db.prepare('SELECT bot_id, data FROM dashboards WHERE id = ?').get(id)
+  return row ? dashboardOf(row) : undefined
+}
+export function summary(d: Dashboard): DashboardSummary {
+  const { id, botId, title, pinned, status, updated, revision, mode, stale, notice } = d
+  return { id, botId, title, pinned, status, updated, revision, mode, stale, notice }
+}
+export const dashboardSummaries = () => db.prepare('SELECT bot_id, data FROM dashboards ORDER BY rowid DESC').all().map(row => summary(dashboardOf(row)))
+export const dueDashboards = (now: number) => db.prepare('SELECT id FROM dashboards WHERE due <= ? ORDER BY due').all(now).map(row => String(row.id))
+
+export function pruneDashboardHistory() {
+  db.prepare('DELETE FROM dashboard_points WHERE at < ?').run(Date.now() - 30 * 86400000)
+}
+
+export function dashboardHistory(id: string): DashboardDetail['history'] {
+  const result: DashboardDetail['history'] = {}
+  const points = db.prepare('SELECT widget, at, value FROM dashboard_points WHERE board = ? AND at >= ? ORDER BY at')
+  for (const { widget, at, value } of points.iterate(id, Date.now() - 30 * 86400000)) {
+    const list = result[String(widget)] ??= []
+    list.push({ at: Number(at), value: value === null ? null : Number(value) })
+  }
+  return result
+}
+
+/** Save a reading, its rule transition and any notice together, before telling the apps. */
+export function saveDashboard(d: Dashboard, sampled: string[] = [], reset: string[] = []) {
+  d.updated = Math.max(Date.now(), d.updated + 1)
+  d.stale = Object.values(d.readings).some(r => !!r.error)
+  const due = d.status === 'active' ? Math.min(...Object.values(d.readings).map(r => r.next)) : null
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    db.prepare(`INSERT INTO dashboards (id,bot_id,due,data) VALUES (?,?,?,?)
+      ON CONFLICT(id) DO UPDATE SET due=excluded.due, data=excluded.data`).run(d.id, d.botId, due, JSON.stringify(d))
+    for (const widget of reset) db.prepare('DELETE FROM dashboard_points WHERE board = ? AND widget = ?').run(d.id, widget)
+    for (const widget of sampled) {
+      const reading = d.readings[widget]
+      db.prepare('INSERT OR REPLACE INTO dashboard_points VALUES (?,?,?,?)').run(d.id, widget, reading.attempted!, reading.error ? null : reading.latest!.value)
+      db.prepare('DELETE FROM dashboard_points WHERE board = ? AND widget = ? AND at < ?').run(d.id, widget, Date.now() - 30 * 86400000)
+      db.prepare('DELETE FROM dashboard_points WHERE board = ? AND widget = ? AND at < (SELECT at FROM dashboard_points WHERE board = ? AND widget = ? ORDER BY at DESC LIMIT 1 OFFSET 2999)').run(d.id, widget, d.id, widget)
+    }
+    db.exec('COMMIT')
+  } catch (e) {
+    db.exec('ROLLBACK')
+    throw e
+  }
+  emit({ type: 'dashboard.upsert', dashboard: summary(d) })
+}
+
+export function forgetDashboards(botId: string) {
+  db.prepare('DELETE FROM dashboard_points WHERE board IN (SELECT id FROM dashboards WHERE bot_id = ?)').run(botId)
+  for (const { id } of db.prepare('DELETE FROM dashboards WHERE bot_id = ? RETURNING id').all(botId)) emit({ type: 'dashboard.delete', id: String(id) })
+}
+
+export function localMetric(botId: string, source: 'tokens' | 'runs', now: number) {
+  const row = source === 'runs'
+    ? db.prepare("SELECT COUNT(*) AS n FROM threads WHERE bot_id = ? AND kind = 'automation' AND created_at >= ?").get(botId, now - 86400000)
+    : db.prepare('SELECT SUM(input + output) AS n FROM usage WHERE bot_id = ? AND hour >= ?').get(botId, Math.floor(now / 3600000) * 3600000 - 23 * 3600000)
+  return Number(row?.n ?? 0)
 }

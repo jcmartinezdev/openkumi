@@ -117,19 +117,25 @@ export async function read(botId: string, watch: Watch, signal?: AbortSignal, ge
     // A page is compared as the text a reader sees, so its scripts and styling do not count as news.
     return { fingerprint: hash(data === undefined ? (page.type.includes('html') ? htmlText(page.body) : page.body) : stable(data)) }
   }
-  const tool = await find(botId, watch.tool)
+  const { text, data } = await readTool(botId, watch.tool, watch.arguments, within)
+  if (watch.track.length) return itemsOf(data, watch.track)
+  return { fingerprint: hash(data === undefined ? text : stable(data)), text: clip(text || stable(data)) }
+}
+
+/** Dashboards need the structured fields before a watch reduces them to a fingerprint. */
+export async function readTool(botId: string, name: string, args: Record<string, unknown>, within: AbortSignal) {
+  const tool = await find(botId, name)
+  within.throwIfAborted()
   let result: Awaited<ReturnType<typeof tool.call>>
   try {
-    result = await tool.call(watch.arguments, within)
+    result = await tool.call(args, within)
   } catch (e) {
     throw e instanceof NeedsSignIn ? new WatchError(e.message) : e
   }
   const text = (result.content ?? []).map((block) => (block.type === 'text' ? block.text : '')).filter(Boolean).join('\n')
-  if (result.isError) throw new Error(`${watch.tool} failed: ${clip(text || 'no reason given', 300)}`)
+  if (result.isError) throw new Error(`${name} failed: ${clip(text || 'no reason given', 300)}`)
   const structured = result.structuredContent
-  const data = structured && typeof structured === 'object' ? structured : json(text)
-  if (watch.track.length) return itemsOf(data, watch.track)
-  return { fingerprint: hash(data === undefined ? text : stable(data)), text: clip(text || stable(data)) }
+  return { text, data: structured && typeof structured === 'object' ? structured : json(text) }
 }
 
 function json(text: string): unknown {
@@ -248,7 +254,7 @@ export function isPublic(ip: string): boolean {
 }
 
 /** A web address a watch may be on: https, without a sign-in in it, and not a private place written as a number. */
-function publicUrl(address: string): URL {
+export function publicUrl(address: string): URL {
   let url: URL
   try {
     url = new URL(address)

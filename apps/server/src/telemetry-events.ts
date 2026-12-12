@@ -47,7 +47,7 @@ export const DEVICE_LANGUAGES = [
  * where "[botId]" stands for whichever bot: the bot itself is never named).
  */
 export const SCREENS = [
-  'welcome', 'today', 'chat', 'channel', 'automations', 'usage', 'team', 'browser',
+  'welcome', 'today', 'chat', 'channel', 'automations', 'dashboards', 'usage', 'team', 'browser',
   ...['profile', 'general', 'appearance', 'chat', 'providers', 'bots', 'superpowers', 'prompt', 'browser', 'environments', 'advanced', 'privacy', 'about'].map((page) => `settings/${page}`),
   'home', 'pair', 'scan', 'telemetry', 'picture', 'call', 'chat/[id]', 'channel/[id]', 'channel/[id]/files', 'channel/[id]/members', 'channel/new', 'browser/[botId]', 'bot/[botId]', 'model/[botId]', 'automations/[id]', 'automations/prompt',
   'settings', 'settings/server', 'settings/new-bots', 'settings/order', 'settings/usage', 'settings/stats', 'settings/bot/[botId]', 'settings/look/[botId]', 'settings/voice/[botId]', 'settings/secrets/[botId]/[name]',

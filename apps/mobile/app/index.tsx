@@ -17,6 +17,7 @@ import * as Haptics from 'expo-haptics'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { Automation, Bot, Channel } from '@openkumi/shared'
 import { authorName, decline, join, personName, rowMark, useChannels, useHasChannels, useMe, usePeople } from '@openkumi/client/channels'
+import { boardName } from '@openkumi/client/dashboards'
 import { api, mainThread, useStore } from '@openkumi/client/store'
 import { type Attention, MARK_WORDS, attentionOf } from '@openkumi/client/attention'
 import { useBotOrder } from '@openkumi/client/bots'
@@ -81,6 +82,7 @@ export default function Home() {
   const serverStarting = useStore((s) => s.serverStarting)
   const newer = useStore((s) => s.newer)
   const failures = useStore((s) => s.failures)
+  const boards = useStore(s => s.dashboards)
   const automations = useStore((s) => s.automations)
   const channels = useChannels()
   const people = usePeople()
@@ -399,6 +401,10 @@ export default function Home() {
     <>
       <WaitingBots waiting={waiting} connected={connected} label={waitingLabel} open={openBot} />
       {main && <BriefingLink bot={main} open={() => router.push('/today')} />}
+      {boards && <Pressable accessibilityRole="button" onPress={() => router.push('/dashboards')} style={{paddingHorizontal:20,paddingVertical:12}}>
+        <Text style={{color:theme.accent,fontWeight:'600',fontSize:16}}>{boardName()} · {boards.filter(d => d.status !== 'archived').length}  ›</Text>
+        {boards.filter(d => d.notice).map(d => <Text key={d.id} style={{color:theme.runText}}>{d.title} · {d.notice?.body}</Text>)}
+      </Pressable>}
       <NextStrip ref={strip} coming={coming} quiet={quiet} bots={bots} open={openAutomations} hold={named ? holdStrip : undefined} hide={named && homeSwitch(named) ? () => hideFromHome(named) : undefined} />
     </>
   )
