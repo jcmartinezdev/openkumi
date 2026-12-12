@@ -14,8 +14,13 @@ import { posthog } from 'posthog-js/dist/module.slim.no-external'
  * and PostHog means it to be in the page. `npm run check` says when it is not the apps' any more.
  */
 export const ANALYTICS_KEY = 'phc_CGoZDfLwmmpZwbgDTuVWEKnzhrGWyGfyt9XEoKChQBqY'
-/** PostHog in the EU. */
-const HOST = 'https://eu.i.posthog.com'
+/**
+ * Where the counts are sent: the apps' own address for it (ADDRESS in apps/server/src/telemetry.ts),
+ * PostHog's managed reverse proxy in front of PostHog in the EU. Being openkumi.ai's, it is not
+ * among the addresses ad blockers stop. UI is PostHog's own site, for any link the library makes to it.
+ */
+const HOST = 'https://pulse.openkumi.ai'
+const UI = 'https://eu.posthog.com'
 /** Only the site itself counts: not a preview of it, and not one run on a computer. */
 const COUNTED = /^(www\.)?openkumi\.ai$/
 
@@ -37,6 +42,7 @@ export function count() {
   if (!COUNTED.test(location.hostname)) return
   posthog.init(ANALYTICS_KEY, {
     api_host: HOST,
+    ui_host: UI,
     // Kept in the page's memory only: gone with the page.
     persistence: 'memory',
     person_profiles: 'never',
