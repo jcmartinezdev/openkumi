@@ -64,6 +64,8 @@ export const pt: Record<string, string> = {
   'If you agree: which features are used and how often, how many tokens each model used, and where OpenKumi’s own code went wrong. Never a message, a file, or the name of a bot.':
     'Se você aceitar: quais funcionalidades são usadas e com que frequência, quantos tokens cada modelo usou e onde o próprio código do OpenKumi falhou. Nunca uma mensagem, um arquivo ou o nome de um bot.',
   'Every report, listed →': 'Todos os relatórios, numa lista (em inglês) →',
+  '<b>This website</b> counts its visits and downloads, with no cookies and no profile of you. <a>The privacy policy</a> says how.':
+    '<b>Este site</b> conta as visitas e os downloads, sem cookies e sem criar um perfil seu. <a>A política de privacidade</a> (em inglês) explica como.',
   'To keep OpenKumi working': 'Para o OpenKumi funcionar',
   'Four small errands': 'Quatro pequenas tarefas',
   'A look for a newer version, and the download. When you open Usage, a request for a public list of model prices.':

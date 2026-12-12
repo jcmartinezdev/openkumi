@@ -220,6 +220,24 @@
   font-weight: 700;
   vertical-align: 1px;
 }
+/* What the app needs, said under the download: here, and again at the foot of the page. */
+.home .fine.need {
+  max-width: 848px;
+  margin: 20px auto 0;
+}
+.home .fine.need + .fine {
+  margin-top: 8px;
+}
+.home .need b {
+  color: var(--ink);
+  font-weight: 700;
+}
+.home .closing .need {
+  max-width: 720px;
+  margin: 20px auto 0;
+  padding: 0 24px;
+  font: 500 16px/1.45 var(--body);
+}
 
 /* The crew on its shelf. */
 .home .shelf-wrap {

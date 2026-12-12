@@ -2,7 +2,8 @@
 // its page, its Markdown version, a line in the sitemap and one in llms.txt; every page says
 // what it is in a description short enough for search results; and no link on the site leads
 // to a page that is not there. A page in every language is there in each, says where the others
-// are, and every text it shows has its translation (scripts/translations.mjs).
+// are, and every text it shows has its translation (scripts/translations.mjs). The site counts its
+// visits with the apps' own PostHog key.
 //   npm run check -w @openkumi/marketing     (builds first)
 import fs from 'node:fs'
 import path from 'node:path'
@@ -105,6 +106,12 @@ for (const file of inEvery) {
   }
 }
 wrong.push(...(await translationProblems()))
+
+// The website counts its visits in the project the apps' usage reports go to (src/lib/analytics.ts).
+const keyIn = (file, pattern) => pattern.exec(fs.readFileSync(path.resolve(here, file), 'utf8'))?.[1]
+const siteKey = keyIn('src/lib/analytics.ts', /ANALYTICS_KEY = '([^']+)'/)
+const appKey = keyIn('../server/src/telemetry.ts', /PROJECT_KEY = '([^']+)'/)
+if (!siteKey || siteKey !== appKey) wrong.push(`src/lib/analytics.ts counts with the key ${siteKey}, and the apps' reports go with ${appKey} (apps/server/src/telemetry.ts): they are meant to be the same project`)
 
 if (wrong.length) {
   console.error(`The built website has ${wrong.length} thing${wrong.length === 1 ? '' : 's'} wrong:\n${[...new Set(wrong)].map((line) => `  - ${line}`).join('\n')}`)

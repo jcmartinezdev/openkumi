@@ -3,15 +3,16 @@
 // (apps/mobile/scripts/testflight.mjs), and so do the apps' Privacy pages (PRIVACY_POLICY_URL).
 // Keep it in step with what the apps really do: the docs' "What leaves your computer"
 // (apps/docs/src/content/docs/security/outside.mdx) and "Usage and error reports" say it in detail.
+// What it says of the website's own counts is what lib/analytics.ts does.
 import Layout from '../../layouts/Layout.astro'
 import { COMPANY, DOCS_URL, GITHUB_URL, ISSUES_URL } from '../../lib/site'
 
-const UPDATED = '4 December 2026'
+const UPDATED = '12 December 2026'
 const TELEMETRY = `${DOCS_URL}/telemetry/`
 const OUTSIDE = `${DOCS_URL}/security/outside/`
 ---
 
-<Layout title="Privacy policy · OpenKumi" description="What OpenKumi and openkumi.ai do with data: what stays on your devices, what goes to the services you use, and the one thing its makers receive if you agree.">
+<Layout title="Privacy policy · OpenKumi" description="What OpenKumi and openkumi.ai do with data: what stays on your devices, what goes to the services you use, and what its makers receive.">
   <article class="container policy">
     <span class="eyebrow">Updated {UPDATED}</span>
     <h1>Privacy policy</h1>
@@ -27,7 +28,8 @@ const OUTSIDE = `${DOCS_URL}/security/outside/`
       <ul>
         <li>There is no OpenKumi account. Its makers never see your conversations, files, bots, sign-ins or keys.</li>
         <li>What a bot sends to an AI model, an app or a website goes there because you or your bot chose it, on your account or the bot’s own.</li>
-        <li>The only thing OpenKumi’s makers receive is usage and error reports, and only if you agree to send them.</li>
+        <li>From the apps, the only thing OpenKumi’s makers receive is usage and error reports, and only if you agree to send them.</li>
+        <li>This website counts its visits and downloads, with no cookies and no profile of anyone.</li>
       </ul>
     </section>
 
@@ -145,12 +147,23 @@ const OUTSIDE = `${DOCS_URL}/security/outside/`
     <section>
       <h2>This website</h2>
       <p>
-        openkumi.ai and docs.openkumi.ai use no cookies, no analytics and nothing from other sites; the
-        fonts are served from here. They are hosted by Vercel, which records each request (the
+        openkumi.ai and docs.openkumi.ai use no cookies and load nothing from other sites; the fonts
+        and scripts are served from here. They are hosted by Vercel, which records each request (the
         internet address, the page and the browser) to deliver the sites and keep them safe, and keeps
         those records for a short time. We may do that because the sites could not work without it
         (Article 6(1)(f) GDPR).
       </p>
+      <p>
+        openkumi.ai also counts how often its pages are opened and its downloads pressed.
+        docs.openkumi.ai counts nothing.
+      </p>
+      <ul>
+        <li><strong>What:</strong> for each page opened, its address and title, the page you came from, the campaign tags in the address (such as <code>utm_source</code>; advertisers’ click ids are taken out first), and the browser, system, kind of device and language your browser names. For a download, also which system it is for: Mac, Windows, Linux or iPhone.</li>
+        <li><strong>Under what:</strong> a random id made when a page opens and forgotten when it closes. Nothing is stored in your browser, no cookie and nothing else, so one page is not tied to the next or to a later visit, and no profile of you is made. A browser that asks not to be tracked (Do Not Track) is not counted.</li>
+        <li><strong>Where:</strong> to PostHog, on its servers in the EU, in the same project as the usage reports. PostHog is set not to keep the internet address a count came from; it notes the country before dropping it.</li>
+        <li><strong>How long:</strong> PostHog deletes the counts after two years at the latest.</li>
+        <li><strong>Why we may:</strong> our interest in knowing how many people the site reaches, where they come from and which downloads they want (Article 6(1)(f) GDPR).</li>
+      </ul>
       <p>
         Downloads come from GitHub, and what you write in an <a href={ISSUES_URL}>issue</a> is public
         there. GitHub’s privacy statement applies to both.
@@ -160,8 +173,9 @@ const OUTSIDE = `${DOCS_URL}/security/outside/`
     <section>
       <h2>Transfers outside the EU</h2>
       <p>
-        PostHog keeps the usage and error reports in the EU. Vercel, GitHub, Expo and Google may
-        process data outside the European Economic Area. Where they do, the transfer is covered by an
+        PostHog keeps the usage and error reports, and the website’s counts, in the EU. Vercel,
+        GitHub, Expo and Google may process data outside the European Economic Area. Where they do,
+        the transfer is covered by an
         adequacy decision such as the EU–U.S. Data Privacy Framework, or by the EU’s Standard
         Contractual Clauses.
       </p>

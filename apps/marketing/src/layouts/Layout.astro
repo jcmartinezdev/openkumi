@@ -329,6 +329,11 @@ const vs = (rival: string) => t('OpenKumi vs {rival}', { rival })
         if (new Date().toISOString().slice(0, 10) <= dot.dataset.newUntil) dot.hidden = false
       }
     </script>
+    <script>
+      // Visits and downloads, counted on openkumi.ai with nothing kept in the browser (lib/analytics.ts).
+      import { count } from '../lib/analytics'
+      count()
+    </script>
   </body>
 </html>
 

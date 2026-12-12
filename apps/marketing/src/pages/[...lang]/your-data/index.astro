@@ -79,6 +79,7 @@ const TELEMETRY = `${DOCS_URL}/telemetry/`
           <p>{t('The first time you use OpenKumi it asks whether it may send usage and error reports. Nothing is sent before you answer, and nothing ever if you say no.')}</p>
           <p>{t('If you agree: which features are used and how often, how many tokens each model used, and where OpenKumi’s own code went wrong. Never a message, a file, or the name of a bot.')}</p>
           <p class="more"><a href={TELEMETRY}>{t('Every report, listed →')}</a></p>
+          <p class="site">{rich('<b>This website</b> counts its visits and downloads, with no cookies and no profile of you. <a>The privacy policy</a> says how.', { b: (inside: unknown) => <b>{inside}</b>, a: (inside: unknown) => <a href="/privacy">{inside}</a> })}</p>
           <Bot name="kumi" live class="peeker" />
         </article>
         <article class="card stk" style="--bg:#fff">
@@ -261,7 +262,15 @@ const TELEMETRY = `${DOCS_URL}/telemetry/`
   .pair .card p + p {
     max-width: calc(100% - 96px);
   }
+  /* The website's own counts, apart from the app's reports (pages/privacy). */
+  .pair .card p.site {
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 2px dashed rgb(23 23 28 / 0.35);
+    font-size: 15.5px;
+  }
   .more a,
+  .site a,
   .smallprint a,
   .top .fine a,
   .end p a {
