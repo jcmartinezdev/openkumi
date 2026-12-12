@@ -1,9 +1,9 @@
 ---
 import { templates, packs, choicesFor, membersOf, templateLink, type Starter } from '@openkumi/shared/templates'
-import Layout from '../../layouts/Layout.astro'
-import StarterArt from '../../components/StarterArt.astro'
-import { DOWNLOADS } from '../../lib/site'
-import { superpowers } from '../../lib/superpowers'
+import Layout from '../../../layouts/Layout.astro'
+import StarterArt from '../../../components/StarterArt.astro'
+import { DOWNLOADS } from '../../../lib/site'
+import { superpowers } from '../../../lib/superpowers'
 
 export function getStaticPaths() {
   return [...templates, ...packs].map((item) => ({ params: { id: item.id }, props: { item } }))

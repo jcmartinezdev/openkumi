@@ -59,7 +59,10 @@ const pages = []
     else if (entry.name.endsWith('.html')) pages.push(file)
   }
 })('')
-const addresses = new Set(pages.map((file) => `/${file}`.replace(/\/index\.html$/, '').replace(/\.html$/, '') || '/'))
+// Only a directory's index is served at its short address. A file such as chef.html
+// is served at /chef.html, so a link to /chef must have chef/index.html behind it.
+const pageAddress = (file) => `/${file}`.replace(/\/index\.html$/, '') || '/'
+const addresses = new Set(pages.map(pageAddress))
 for (const file of pages) {
   const html = read(file)
   const description = /<meta name="description" content="([^"]*)"/.exec(html)?.[1] ?? ''
@@ -76,7 +79,7 @@ for (const file of pages) {
     }
   }
   // A link to this site, however it is written: from the root, with the site's name, or from the page it is on.
-  const from = new URL(`/${file}`.replace(/\/index\.html$/, '').replace(/\.html$/, '') || '/', SITE)
+  const from = new URL(pageAddress(file), SITE)
   for (const [, href] of html.matchAll(/<a\b[^>]*\shref="([^"]*)"/g)) {
     if (/^(#|mailto:|tel:|data:)/.test(href) || !URL.canParse(href.replace(/&amp;/g, '&'), from)) continue
     const url = new URL(href.replace(/&amp;/g, '&'), from)
