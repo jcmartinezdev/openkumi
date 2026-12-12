@@ -45,9 +45,8 @@ AI search, Social posts, Launch, Landing pages, Competitors, Game night. These u
 reaches with `web_fetch`, or show it how to use its own browser, files, pages and automations for a
 kind of job.
 
-**Programs on this computer**, with nothing to sign in to: Video editing and Remotion
-([below](#video-editing-and-remotion)). OpenKumi downloads the program each one runs the first time
-it is activated on a computer, and runs it boxed in to the bot's files.
+[**Video Studio**](#video-studio) gives a bot local video tools in one activation, with nothing
+to sign in to. OpenKumi downloads each when the bot first needs it. The system boxes each run in.
 
 **Game night** turns a bot into a game host: trivia night, guess the celebrity, 20 Questions, two
 truths and a lie, guess the movie, describe it, draw it, and a murder mystery dinner. You play on
@@ -385,31 +384,43 @@ do that in YouTube Studio. With **When a comment arrives** on the superpower's p
 by itself when a new comment comes in. On the phone, the cards play the video and can be answered,
 and the settings are on the superpower's page.
 
-## Video editing and Remotion
+## Video Studio
 
-**Video editing** lets a bot work on the videos, sounds and pictures in its files with ffmpeg:
-cut, join, resize for Shorts, crop, add music, captions or a logo, set the loudness YouTube plays
-at, make GIFs, take the sound out. **Remotion** lets it make videos from code: it writes the video
-as React components in a project in its files, starting from a starter of two compositions, one
-sized for Shorts and one for YouTube, and renders it to MP4, WebM, MOV or GIF.
+Activate **Video Studio** once for a bot to make videos and edit existing ones. Try asking it
+to turn a screen recording into a 15-second demo, add an animated title and make versions for
+YouTube and Shorts. For a simple trim, tell it where to cut.
 
+Under **Video renderer** on the bot's Video Studio page, choose **Remotion** for React
+compositions (the default) or **HyperFrames** for HTML and CSS. To override that choice
+once, ask “Use HyperFrames for this video.” Later edits keep the project's original renderer.
+The bot can cut clips, mix audio and make GIFs with ffmpeg regardless of your choice.
+
+- **An editable project.** `video_new` starts a project with a shot plan. `video_import` copies
+  assets into its `public/` folder and preserves originals. `video_render` produces drafts
+  and finished videos. HyperFrames exports MP4 at 30 fps. Remotion also supports MOV, WebM and GIF.
+- **Narration.** `video_voiceover` turns a script into a WAV with a choice of seven local voices
+  in five languages. It can make an SRT or WebVTT file timed to the spoken lines.
+- **Captions.** `video_captions` turns timed text into a subtitle file, shifts existing captions
+  or burns them into a new MP4. Supply verified timings for existing speech. Video Studio
+  does not transcribe recordings.
+- **Music and dialogue.** `video_mix_audio` can keep the original audio, add a voiceover,
+  loop and fade a score, and lower music during speech. Ask for an MP4 or a separate audio mix.
 - **It looks at what it made.** `look_at_video` puts frames of a video on one sheet, and Remotion
   renders single frames before the whole video and shows four frames of each render. With Claude
   Code and Codex the bot sees them with the tool's answer; with the other engines it cannot, and
   they are saved in its files instead. `video_info` says how long a file is, how loud, and where it
   is silent, black or frozen.
-- **The programs are downloaded, not shipped.** The first time one is activated on a computer,
-  OpenKumi downloads ffmpeg 9.1 (about 60 MB) from ffmpeg.martin-riedl.de, or Remotion (about 650
-  MB with the browser it renders in) from npm and Remotion's own site, checks each file against
-  the checksum written in OpenKumi, and keeps it in `~/.openkumi/tools/` for everyone's bots on the
-  computer. A tool that needs it before it is there waits for it.
-- **Boxed in.** Each run is held in by the system: macOS's sandbox, or bubblewrap on Linux (install
-  it first: `sudo apt install bubblewrap`). ffmpeg reads only the bot's workspace and writes only
-  the file it makes; a render reads only its project and writes only the video. Neither reaches the
-  network (a render reaches only the ports of this computer where its own browser and page talk), starts other
-  programs, or reads the rest of your home folder. So whatever a video uses has to be in the bot's
-  files first, which `web_download` saves from the web. Neither is available on Windows yet. See
-  [What a bot can reach](/security/bots/#programs-it-runs).
+- **Each program downloads on first use.** Editing or checking a video needs ffmpeg 9.1
+  (about 60 MB) from ffmpeg.martin-riedl.de. Both renderers use a shared Chrome Headless
+  Shell from Remotion's site. The selected renderer and speech engine come from npm.
+  Narration also downloads the chosen Piper voice from the sherpa-onnx project. See the
+  [voice model cards](https://huggingface.co/rhasspy/piper-voices/tree/main) for individual terms.
+  OpenKumi checks the downloads and shares the copies in `~/.openkumi/tools/` across bots.
+- **Boxed in.** The tools run under macOS's sandbox or bubblewrap on Linux
+  (`sudo apt install bubblewrap`). Each run writes into a temporary folder. Renders use
+  local files and cannot access the internet. The bot can fetch assets first with `web_download`.
+  Both renderers need glibc 2.35 or later on Linux. Where only ffmpeg works, editing is still
+  available. Windows is unsupported. See [What a bot can reach](/security/bots/#programs-it-runs).
 - **Remotion's license.** Remotion is not open source: it is free for individuals and for
   companies and teams of up to three people, and a larger company needs one of
   [its licenses](https://www.remotion.dev/docs/license) to make videos with it.
@@ -629,9 +640,8 @@ is what services that go by IndieAuth, such as Home Assistant, expect.
 `tools` that are that action, by the service's own names. A tool in no action that says it only
 reads is always there; any other tool of a superpower that has actions is asked about each time. Apple Calendar and iCloud Mail have `builtin` instead of `mcp` (OpenKumi speaks to the
 service itself, and its tools say which action each call is) and `password`, which describes the
-app-specific password they are activated with. Video editing and Remotion have `kit` (`ffmpeg` or
-`remotion`): their tools are OpenKumi's own, and run the program OpenKumi downloads for them
-(`apps/server/src/video/`).
+app-specific password they are activated with. Video Studio lists `ffmpeg`, `remotion` and `hyperframes` in
+`kits`. Its tools are OpenKumi's own (`apps/server/src/video/`).
 
 <Aside type="caution" title="A superpower acts as the bot">
   A superpower's instructions are followed with the bot's own browser and accounts, so each is

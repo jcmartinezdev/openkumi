@@ -1,0 +1,12 @@
+{
+  "private": true,
+  "name": "openkumi-voice-kit",
+  "dependencies": {
+    "sherpa-onnx-node": "1.12.29"
+  },
+  "optionalDependencies": {
+    "sherpa-onnx-darwin-arm64": "1.12.29",
+    "sherpa-onnx-linux-x64": "1.12.29",
+    "sherpa-onnx-linux-arm64": "1.12.29"
+  }
+}

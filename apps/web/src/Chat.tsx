@@ -45,8 +45,8 @@ import { ChannelTile, PostedReport, channelOfThread, channelRequest } from './Ch
 type Call = Extract<ItemData, { type: 'function_call' }>
 
 const FILE_TOOLS = new Set(['list_files', 'read_file', 'write_file', 'edit_file', 'search_files', 'move_file', 'delete_file'])
-/** The tools of the video superpowers, which are OpenKumi's own rather than a service's. */
-const VIDEO_TOOLS = new Set(['video_info', 'ffmpeg', 'look_at_video', 'remotion_new', 'remotion_still', 'remotion_render'])
+/** Video Studio's local tools. */
+const VIDEO_TOOLS = new Set(['video_info', 'ffmpeg', 'look_at_video', 'video_captions', 'video_voiceover', 'video_mix_audio', 'video_new', 'video_import', 'remotion_still', 'video_render'])
 const toolIcon = (name: string) =>
   name.startsWith('browser_') || name === 'web_fetch' || name === 'web_download' ? 'globe'
   : name.endsWith('_secret') || name === 'ask_login' ? 'key'

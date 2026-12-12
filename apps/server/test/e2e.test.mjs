@@ -1492,7 +1492,7 @@ test('superpowers: one is switched on for one bot, which is told of it and reads
   ]
   const knowHow = ['competitors', 'exchange-rates', 'game-night', 'holidays', 'landing-pages', 'launch', 'seo', 'social-posts', 'watch-a-page', 'weather']
   // Those that run a program OpenKumi downloads for them (video.test.mjs).
-  const programs = ['remotion', 'video-editing']
+  const programs = ['video-studio']
   assert.deepEqual(Object.keys(all), [...shipped, ...knowHow, ...programs, 'field-guide'].sort(), 'by name, apps, know-how and programs together')
   // Grouped by what they are for, in the catalog's order, the same one in as many groups as fit; the tests' own group comes last.
   assert.deepEqual((await api('GET', '/api/state')).superpowerCategories, ['Productivity', 'Work', 'Creative', 'Marketing', 'Travel', 'Everyday', 'Home', 'Fun', 'Tests'])
@@ -1825,6 +1825,7 @@ test('superpowers: a bot offers one on a card in its conversation, which only th
     // The owner can give that bot another id while the card waits: the card follows it.
     const later = await api('POST', '/api/bots', { name: 'Renamed later', provider: 'mock' })
     const moving = await offer({ superpower: 'field-guide', bot_id: later.id, why: 'For birds' }, 'activate_superpower', main.id)
+    await until(async () => (await api('GET', '/api/state')).bots.find((b) => b.id === later.id && !b.choosingLook))
     await api('POST', `/api/bots/${later.id}/move`, { id: 'renamed-now' })
     assert.deepEqual(await api('GET', `/api/threads/${moving.id}/superpower-offers/${moving.card.call_id}`), { botId: 'renamed-now', power: 'field-guide', on: true })
     await api('PUT', '/api/bots/renamed-now/superpowers/field-guide', { on: true })

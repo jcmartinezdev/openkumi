@@ -1,0 +1,51 @@
+{
+  "name": "Video Studio",
+  "categories": ["Creative", "Marketing"],
+  "tagline": "Video creation and editing on your computer, from a quick cut to an animated product demo.",
+  "summary": "Plan scripts, create videos and edit footage locally. Animate with Remotion or HyperFrames, make voiceovers and timed subtitles, mix sound and check the result with ffmpeg. Each program runs boxed in without internet access. Remotion has separate license terms for larger teams.",
+  "can": [
+    "Plan a story, animate titles and charts, and make explainers and Shorts with Remotion or HyperFrames",
+    "Narrate a script locally, time subtitles to speech and lower music during dialogue",
+    "Cut, join and resize clips with ffmpeg, mix music with speech and add captions",
+    "Preview scenes, check the finished video and keep the project for changes"
+  ],
+  "translations": {
+    "es": {
+      "tagline": "Crea y edita videos en tu computadora, desde un corte rápido hasta una demo animada de tu producto.",
+      "can": [
+        "Planear la historia, animar títulos y gráficos y crear videos explicativos y Shorts con Remotion o HyperFrames",
+        "Narrar un guion localmente, sincronizar subtítulos y bajar la música durante el diálogo",
+        "Cortar, unir y redimensionar clips con ffmpeg, mezclar música y voz y añadir subtítulos",
+        "Previsualizar escenas, revisar el video final y guardar el proyecto para hacer cambios"
+      ]
+    },
+    "de": {
+      "tagline": "Videos auf deinem Computer erstellen und bearbeiten, vom schnellen Schnitt bis zur animierten Produktdemo.",
+      "can": [
+        "Die Geschichte planen, Titel und Diagramme animieren und mit Remotion oder HyperFrames Erklärvideos und Shorts erstellen",
+        "Skripte lokal vorlesen, Untertitel synchronisieren und Musik bei Sprache absenken",
+        "Mit ffmpeg Clips schneiden, zusammenfügen und skalieren, Musik und Sprache mischen und Untertitel hinzufügen",
+        "Szenen vorab ansehen, das fertige Video prüfen und das Projekt für Änderungen aufbewahren"
+      ]
+    },
+    "fr": {
+      "tagline": "Créez et montez des vidéos sur votre ordinateur, d’une simple coupe à une démo de produit animée.",
+      "can": [
+        "Préparer le scénario, animer des titres et graphiques et créer des vidéos explicatives et des Shorts avec Remotion ou HyperFrames",
+        "Lire un script à voix haute en local, synchroniser les sous-titres et baisser la musique pendant les dialogues",
+        "Couper, assembler et redimensionner des clips avec ffmpeg, mixer la musique et la voix et ajouter des sous-titres",
+        "Prévisualiser les scènes, vérifier la vidéo finale et conserver le projet pour les retouches"
+      ]
+    },
+    "pt": {
+      "tagline": "Crie e edite vídeos no seu computador, de um corte rápido a uma demonstração animada de produto.",
+      "can": [
+        "Planejar a história, animar títulos e gráficos e criar vídeos explicativos e Shorts com o Remotion ou HyperFrames",
+        "Narrar um roteiro localmente, sincronizar legendas e baixar a música durante as falas",
+        "Cortar, juntar e redimensionar clipes com o ffmpeg, misturar música e voz e adicionar legendas",
+        "Pré-visualizar cenas, revisar o vídeo final e guardar o projeto para fazer alterações"
+      ]
+    }
+  },
+  "kits": ["ffmpeg", "remotion", "hyperframes"]
+}

@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "name": "openkumi-hyperframes-kit",
+  "dependencies": {
+    "@hyperframes/producer": "0.10.40"
+  }
+}

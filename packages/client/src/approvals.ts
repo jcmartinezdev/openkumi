@@ -94,6 +94,12 @@ export const SENDING: readonly { id: NonNullable<PowerSettings['sending']>; name
   { id: 'own', name: t('Send on its own'), about: (bot) => t('{bot} sends without asking, to the people you list. Mail to anyone else follows the choice under the list.', { bot }) },
 ]
 
+export const VIDEO_RENDERERS = {
+  remotion: { name: 'Remotion', about: t('Animate React components with frame-by-frame control.') },
+  hyperframes: { name: 'HyperFrames', about: t('Animate HTML and CSS in a local browser.') },
+}
+export const VIDEO_RENDERER_NOTE = t('For new projects. Name a different renderer in chat to use it for just one video.')
+
 /**
  * Where a post the bot writes goes when it gives no time, for a superpower that publishes posts. A
  * place other than drafts needs scheduling or publishing (`needs`), and what it means depends on

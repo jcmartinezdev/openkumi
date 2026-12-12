@@ -1,22 +1,18 @@
-// The Remotion superpower's tools. A bot writes a Remotion project (React components that draw
-// each frame) with its file tools, starting from the superpower's starter; these render it, with
-// the Remotion kit (kits.ts), boxed in (sandbox.ts): the render reads only the project and the
-// kit, writes only into its run's folder, and reaches no network but this computer's own, where
-// its browser and the page server talk. The project's code runs in that browser.
+// Video Studio project tools. Each project is identified by its entry file, so a change
+// to the default renderer affects only new projects. Both workers run in the same box.
 import fs from 'node:fs'
 import path from 'node:path'
 import net from 'node:net'
 import os from 'node:os'
 import { BASE, emit } from '../config.ts'
-import { superpowerDir } from '../superpowers.ts'
+import { powerSettings, superpowerDir } from '../superpowers.ts'
 import type { Tool, ToolContext } from '../tools.ts'
 import * as ws from '../workspace.ts'
-import { clock, workspaceOutput } from './editing.ts'
-import { browserIn, ensureKit } from './kits.ts'
+import { clock, workspaceFile, workspaceOutput } from './editing.ts'
+import { browserDir, browserIn, ensureKit, videoBackends, type Kit } from './kits.ts'
 import { lastLines, madeIn, publish, readMade, runBoxed, runFolder } from './run.ts'
 
 const MINUTE = 60_000
-const RENDER = path.join(import.meta.dirname, 'remotion-render.mjs')
 const LOOPBACK = path.join(import.meta.dirname, 'loopback.mjs')
 const ENTRIES = ['src/index.ts', 'src/index.tsx', 'src/index.js', 'src/index.jsx']
 const CODECS = ['h264', 'h265', 'vp9', 'prores', 'gif'] as const
@@ -24,14 +20,14 @@ const EXTENSIONS: Record<(typeof CODECS)[number], string> = { h264: '.mp4', h265
 
 const params = (properties: Record<string, unknown>, required: string[] = []) => ({ type: 'object', properties, required, additionalProperties: false })
 
-/** A Remotion project in the bot's workspace: its folder, and the file it starts from. */
-function projectOf(botId: string, given: unknown): { abs: string; rel: string; entry: string } {
+/** A video project in the bot's workspace: its folder, and the file it starts from. */
+function projectOf(botId: string, given: unknown): { abs: string; rel: string; entry: string; html: boolean } {
   const target = ws.resolve(botId, given)
   if (target.readOnly || !target.rel) throw new Error('Name the project’s folder in your workspace, such as files/videos/launch.')
-  if (!fs.existsSync(target.abs) || !fs.statSync(target.abs).isDirectory()) throw new Error(`There is no project folder at ${target.rel}. Start one with remotion_new.`)
-  const entry = ENTRIES.find((name) => fs.existsSync(path.join(target.abs, name)))
-  if (!entry) throw new Error(`${target.rel} has no src/index.ts, where a Remotion project registers its root with registerRoot().`)
-  return { abs: target.abs, rel: target.rel, entry: path.join(target.abs, entry) }
+  if (!fs.existsSync(target.abs) || !fs.statSync(target.abs).isDirectory()) throw new Error(`There is no project folder at ${target.rel}. Start one with video_new.`)
+  const entry = [...ENTRIES, 'index.html'].find((name) => fs.lstatSync(ws.resolve(botId, `${target.rel}/${name}`).abs, { throwIfNoEntry: false })?.isFile())
+  if (!entry) throw new Error(`${target.rel} needs a HyperFrames index.html or a Remotion src/index.ts.`)
+  return { abs: target.abs, rel: target.rel, entry: path.join(target.abs, entry), html: entry === 'index.html' }
 }
 
 /**
@@ -50,7 +46,7 @@ export function nodeProgram(given = process.execPath): { exe: string; read: stri
  * A folder a render may read and load code from for its Node, unless it is the whole disk, the
  * home folder, or holds OpenKumi's data (a Node in ~/bin, say): then the Node alone.
  */
-function codeOf(node: { exe: string; read: string }): string[] {
+export function codeOf(node: { exe: string; read: string }): string[] {
   const real = (p: string) => (fs.existsSync(p) ? fs.realpathSync(p) : path.resolve(p))
   const folder = real(node.read)
   return folder === path.parse(folder).root || holds(folder, real(os.homedir())) || holds(folder, real(BASE)) ? [] : [folder]
@@ -84,19 +80,22 @@ interface Said {
 
 /** Runs the render script on a job, boxed in, and gives what it said when it was done. */
 async function render(job: Record<string, unknown>, project: string, ctx: ToolContext, out: string, timeoutMs: number): Promise<Said> {
-  const kit = await ensureKit('remotion')
+  const backend = job.html ? 'hyperframes' : 'remotion'
+  const worker = path.join(import.meta.dirname, `${backend}-render.mjs`)
+  const kit = await ensureKit(backend)
+  const ffmpeg = job.html ? await ensureKit('ffmpeg') : undefined
   const node = nodeProgram()
-  const browser = browserIn(kit)
+  const browser = browserIn(browserDir)
   const file = path.join(out, 'job.json')
   let said: Said | undefined
-  const ran = await runBoxed(node.exe, [RENDER, file], {
+  const ran = await runBoxed(node.exe, [worker, file], {
     // The two ports it talks on, its page server's and its browser's, the only ones of this computer it reaches: chosen once it has its turn.
     box: async () => {
       const port = await freePort()
       let devtools = await freePort()
       while (devtools === port) devtools = await freePort()
-      fs.writeFileSync(file, JSON.stringify({ ...job, kit, project, browser, out, port, devtools }))
-      return { read: [project, kit, RENDER, LOOPBACK], write: [out], run: [node.exe, kit], code: codeOf(node), network: { loopback: [port, devtools] }, closed: [BASE] }
+      fs.writeFileSync(file, JSON.stringify({ ...job, kit, project, browser, out, port, devtools, ffmpeg }))
+      return { read: [project, kit, worker, LOOPBACK], write: [out], run: [node.exe, browserDir, ...(ffmpeg ? [ffmpeg] : [kit])], code: codeOf(node), network: { loopback: [port, devtools] }, closed: [BASE] }
     },
     render: true,
     cwd: out,
@@ -114,6 +113,7 @@ async function render(job: Record<string, unknown>, project: string, ctx: ToolCo
   })
   if (ran.timedOut) throw new Error(`The render ran for ${Math.round(timeoutMs / MINUTE)} minutes without finishing, and was stopped. Render a part with frames, or a draft.`)
   if (said?.type === 'error') throw new Error(`The render failed:\n${tidy(said.message ?? '', out, kit, project)}`)
+  if (said?.type === 'done' && job.html && ran.code === 0) return { type: 'done', output: madeIn(out, path.join(out, 'video.mp4')) }
   if (said?.type !== 'done' || !said.composition) throw new Error(`The render stopped before it was done:\n${tidy(lastLines(ran.stderr, 15), out, kit, project) || `it ended with ${ran.code}`}`)
   // What the render says it made is checked, not believed: the files are its own, and the names and numbers are ones the server writes.
   const c = said.composition
@@ -160,22 +160,56 @@ function showStills(out: string, stills: { file: string }[], ctx: ToolContext) {
   for (const still of stills) ctx.picture?.({ data: readMade(out, still.file).toString('base64'), mimeType: 'image/jpeg' })
 }
 
-const remotionNew: Tool = {
-  name: 'remotion_new',
-  description:
-    'Start a Remotion video project in a new folder of your workspace, from the starter: two compositions of one scene, Short ' +
-    '(1080×1920, for Shorts, Reels and TikTok) and Wide (1920×1080), five seconds each. Then change its files with your file tools ' +
-    'and render it with remotion_still and remotion_render.',
-  parameters: params({ folder: { type: 'string', description: 'The new project’s folder, e.g. files/videos/launch' } }, ['folder']),
+const videoNew: Tool = {
+  name: 'video_new',
+  description: 'Start a video project. Omit backend for the saved default. If the user names a renderer, select it just for this project. Remotion uses React, HyperFrames uses HTML and CSS. Edit the starter, video_import assets and video_render a draft.',
+  parameters: params({
+    folder: { type: 'string', description: 'New project folder, e.g. files/videos/launch' },
+    backend: { type: 'string', enum: ['remotion', 'hyperframes'] },
+  }, ['folder']),
   run: (a, ctx) => {
     const target = ws.resolve(ctx.bot.id, a.folder)
     if (target.readOnly || !target.rel) throw new Error('Name a new folder in your workspace, such as files/videos/launch.')
     if (fs.existsSync(target.abs) && fs.readdirSync(target.abs).length) throw new Error(`${target.rel} is not empty: name a new folder.`)
-    const starter = path.join(superpowerDir('remotion'), 'starter')
+    const backend = a.backend ?? powerSettings(ctx.bot.id, 'video-studio').videoBackend
+    if (!videoBackends().includes(backend)) throw new Error(`Choose an available renderer: ${videoBackends().join(', ')}.`)
+    const html = backend === 'hyperframes'
+    const studio = superpowerDir('video-studio')
+    const starter = path.join(studio, html ? 'hyperframes' : 'starter')
     fs.cpSync(starter, target.abs, { recursive: true })
+    if (html) fs.copyFileSync(path.join(studio, 'starter/plan.md'), path.join(target.abs, 'plan.md'))
     emit({ type: 'files.changed', botId: ctx.bot.id })
+    if (html) return `Made the HyperFrames project ${target.rel}. Plan the shots in plan.md, edit index.html and use video_import for assets in public/.`
     const files = (fs.readdirSync(target.abs, { recursive: true }) as string[]).filter((f) => fs.statSync(path.join(target.abs, f)).isFile()).map((f) => f.split(path.sep).join('/')).sort()
-    return `Made the project ${target.rel}: ${files.join(', ')}. Change src/Scene.tsx and src/Root.tsx for the video you want; put pictures, sounds and fonts in public/.`
+    return `Made the project ${target.rel}: ${files.join(', ')}. Plan the shots in plan.md, edit src/Scene.tsx and src/Root.tsx and use video_import to copy assets into public/.`
+  },
+}
+
+const videoImport: Tool = {
+  name: 'video_import',
+  description:
+    'Copy a clip, picture, sound or font from your workspace into a video project’s public/ folder. Keeps the original and ' +
+    'gives the copy a free name. Returns the reference to use in the scene. No rendering or encoding.',
+  parameters: params(
+    {
+      project: { type: 'string', description: 'The project folder, e.g. files/videos/launch' },
+      path: { type: 'string', description: 'The asset in your workspace, e.g. files/inbox/demo.mov' },
+    },
+    ['project', 'path'],
+  ),
+  run: async (a, ctx) => {
+    const botId = ctx.bot.id
+    const project = projectOf(botId, a.project)
+    const source = workspaceFile(botId, a.path)
+    if (!fs.lstatSync(source.abs).isFile()) throw new Error('Choose a regular file in your workspace.')
+    const folder = `${project.rel}/public`
+    const existing = fs.lstatSync(ws.resolve(botId, folder).abs, { throwIfNoEntry: false })
+    if (existing && !existing.isDirectory()) throw new Error('The project needs a public/ folder of its own.')
+    const dest = ws.incoming(botId, path.basename(source.rel), folder)
+    await fs.promises.copyFile(source.abs, ws.resolve(botId, dest).abs, fs.constants.COPYFILE_EXCL | fs.constants.COPYFILE_FICLONE)
+    emit({ type: 'files.changed', botId })
+    if (project.html) return `Copied to ${dest}. Use public/${encodeURIComponent(path.basename(dest))} in index.html.`
+    return `Copied to ${dest}. Use staticFile(${JSON.stringify(path.basename(dest))}).`
   },
 }
 
@@ -196,6 +230,7 @@ const remotionStill: Tool = {
   ),
   run: async (a, ctx) => {
     const project = projectOf(ctx.bot.id, a.project)
+    if (project.html) throw new Error('For HyperFrames, use video_render with draft and inspect with look_at_video.')
     const out = runFolder()
     try {
       const said = await render({ mode: 'still', entry: project.entry, composition: String(a.composition ?? ''), frames: frameList(a.frames), props: propsOf(a.props), scale: 1 }, project.abs, ctx, out, 5 * MINUTE)
@@ -211,26 +246,37 @@ const remotionStill: Tool = {
   },
 }
 
-const remotionRender: Tool = {
-  name: 'remotion_render',
-  description:
-    'Render a composition of a Remotion project in your workspace to a video file, and look at four frames of it. Try a draft ' +
-    'first (half the size, quicker), then render it in full. It may take minutes; it runs boxed in, with no network, so everything ' +
-    'the video uses has to be in the project’s public/ folder.',
+const videoRender: Tool = {
+  name: 'video_render',
+  description: 'Render a project using its own renderer. HyperFrames uses index.html and exports MP4 at 30 fps. For Remotion give a composition and optionally codec, props or frames. Use draft to preview and look_at_video to check the output. Local assets only.',
   parameters: params(
     {
       project: { type: 'string', description: 'The project’s folder, e.g. files/videos/launch' },
       composition: { type: 'string', description: 'The composition’s id, e.g. Short' },
       output: { type: 'string', description: 'Where the video goes, by path in your workspace (default the project’s out/<composition>.mp4)' },
       codec: { type: 'string', enum: [...CODECS], description: 'h264 (MP4, the default), h265 (MP4), vp9 (WebM), prores (MOV, for editing elsewhere) or gif' },
-      draft: { type: 'boolean', description: 'Half the size and quicker, to check it before the full render' },
+      draft: { type: 'boolean', description: 'Preview quality, half size for Remotion' },
       frames: { type: 'array', items: { type: 'integer' }, description: 'Only these frames: [first, last], counting from 0' },
       props: { type: 'object', description: 'Props for the composition, in place of its defaultProps' },
     },
-    ['project', 'composition'],
+    ['project'],
   ),
   run: async (a, ctx) => {
     const project = projectOf(ctx.bot.id, a.project)
+    if (project.html) {
+      if (a.props != null || a.frames != null || a.composition != null || (a.codec != null && a.codec !== 'h264')) throw new Error('For HyperFrames, edit index.html and give only project, output and draft.')
+      const output = workspaceOutput(ctx.bot.id, a.output ?? `${project.rel}/out/video${a.draft ? '-draft' : ''}.mp4`)
+      if (!/\.mp4$/i.test(output.rel)) throw new Error('Choose an .mp4 output for HyperFrames.')
+      const out = runFolder()
+      try {
+        const said = await render({ html: true, draft: !!a.draft }, project.abs, ctx, out, 25 * MINUTE)
+        publish(ctx.bot.id, out, [{ from: said.output!, to: output.rel }])
+        return `Rendered ${output.rel} with HyperFrames${a.draft ? ' (draft)' : ''}. Check frames with look_at_video.`
+      } finally {
+        fs.rmSync(out, { recursive: true, force: true })
+      }
+    }
+    if (!a.composition) throw new Error('Give the Remotion composition id, such as Short or Wide.')
     const codec = (a.codec ?? 'h264') as (typeof CODECS)[number]
     if (!CODECS.includes(codec)) throw new Error(`The codec is one of ${CODECS.join(', ')}.`)
     const composition = String(a.composition ?? '')
@@ -263,4 +309,6 @@ const remotionRender: Tool = {
   },
 }
 
-export const remotionTools: Tool[] = [remotionNew, remotionStill, remotionRender]
+export function projectTools(available: Kit[]): Tool[] {
+  return [videoNew, videoImport, ...(available.includes('remotion') ? [remotionStill] : []), videoRender]
+}

@@ -1,7 +1,7 @@
 {
   "name": "openkumi-remotion-kit",
   "private": true,
-  "description": "What a Remotion superpower renders with, installed by OpenKumi from this file and its lockfile (apps/server/src/video/kits.ts).",
+  "description": "What Video Studio renders with, installed by OpenKumi from this file and its lockfile (apps/server/src/video/kits.ts).",
   "dependencies": {
     "@remotion/animation-utils": "4.0.547",
     "@remotion/bundler": "4.0.547",

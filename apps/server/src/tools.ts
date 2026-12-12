@@ -26,7 +26,7 @@ import { followTool, followable } from './follow.ts'
 import { channelTools } from './channel-tools.ts'
 import { activateSuperpowerTool, deactivateSuperpowerTool, findSuperpowersTool } from './power-offers.ts'
 import * as ws from './workspace.ts'
-import { kitTools } from './video/index.ts'
+import { kitTools } from './superpowers.ts'
 
 export interface ToolContext {
   thread: Thread
@@ -1557,9 +1557,7 @@ export async function toolsFor(thread: Thread): Promise<{ tools: Tool[]; problem
   const powers = followable(thread.botId)
   const following = powers.length ? [followTool(powers)] : []
   const own = [...botTools, ...fileTools, ...historyTools, ...(canSpawn ? [spawnTool, ...subagentTools] : []), ...automationTools, ...following, ...browsing, ...webTools, ...secretTools, pageTool, showFilesTool, ...reaching, ...offering, ...channelTools(thread)]
-  // Superpowers whose tools run a program OpenKumi downloads (video/): ffmpeg, Remotion.
-  const kits = kitTools(thread.botId)
-  return { tools: [...own, ...kits.tools, ...services.tools], problems: { ...services.problems, ...kits.problems } }
+  return { tools: [...own, ...kitTools(thread.botId), ...services.tools], problems: services.problems }
 }
 
 /**

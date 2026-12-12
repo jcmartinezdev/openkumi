@@ -381,6 +381,8 @@ export interface FolderChoice {
   reads: boolean
 }
 
+export type VideoBackend = 'remotion' | 'hyperframes'
+
 /** Where a post the bot writes goes when it gives no time: a draft, the next free slot of the queue, or out at once. */
 export type NewPosts = 'drafts' | 'queue' | 'now'
 
@@ -390,6 +392,8 @@ export type NewPosts = 'drafts' | 'queue' | 'now'
  * `newPosts` for one that publishes posts (Superpower.posts).
  */
 export interface PowerSettings {
+  /** Video Studio default for new projects only. */
+  videoBackend?: VideoBackend
   /** Each action's choice, by its id. One that is missing has its default. */
   actions: Record<string, Allowance>
   /** A calendar: the account's calendars and what the bot may do with each. */
@@ -482,6 +486,7 @@ export interface SiteChoice {
 
 /** A superpower's settings for one bot, with who it is signed in as and what there is to choose from. */
 export interface PowerSettingsView {
+  videoBackends?: VideoBackend[]
   settings: PowerSettings
   /** The account it is signed in as, for one that takes a password; null when there is none. */
   account: string | null

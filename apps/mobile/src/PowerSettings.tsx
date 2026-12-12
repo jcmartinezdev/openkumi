@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ActionSheetIOS, Image, Linking, StyleSheet, Switch, Text, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import type { Allowance, Bot, CalendarChoice, PowerSettingsView, Superpower, VideoPrivacy } from '@openkumi/shared'
-import { ALLOWANCES, NEW_POSTS, SENDING, passwordName, usePowerSettings } from '@openkumi/client/approvals'
+import { ALLOWANCES, NEW_POSTS, VIDEO_RENDERERS, VIDEO_RENDERER_NOTE, SENDING, passwordName, usePowerSettings } from '@openkumi/client/approvals'
 import { locale, t, tx } from '@openkumi/client/i18n'
 import { Glyph } from './icons'
 import { ICON_INSET, Field, Note, Row, Section, Segments, Slot } from './SettingsUi'
@@ -411,6 +411,17 @@ function ReadingRow({ bot, power, view }: { bot: Bot; power: Superpower; view: P
   )
 }
 
+function VideoSettings({ view, change }: { view: PowerSettingsView; change: Change }) {
+  const [value, show] = useShown(view.settings.videoBackend)
+  return (
+    <Section title={t('Video renderer')} footer={VIDEO_RENDERER_NOTE}>
+      {view.videoBackends?.map((id) => (
+        <Row key={id} label={VIDEO_RENDERERS[id].name} detail={VIDEO_RENDERERS[id].about} checked={value === id} onPress={() => value !== id && show(id, change({ videoBackend: id }))} />
+      ))}
+    </Section>
+  )
+}
+
 /**
  * Where a post the bot writes goes when it gives no time, for a superpower that publishes posts:
  * a checked row each, saying what it means as scheduling and publishing are set below.
@@ -449,6 +460,7 @@ export function PowerSettingsSections({ bot, power, replace }: { bot: Bot; power
       {power.builtin === 'calendar' && <CalendarSettings bot={bot} power={power} view={view} change={change} />}
       {power.builtin === 'mail' && <MailSettings bot={bot} power={power} view={view} change={change} />}
       {power.builtin === 'youtube' && <YouTubeSettings bot={bot} power={power} view={view} change={change} />}
+      {!!view.videoBackends?.length && <VideoSettings view={view} change={change} />}
       {power.posts && <NewPostsSettings bot={bot} power={power} view={view} change={change} />}
       {actions.length > 0 && (
         <Section title={power.builtin === 'mail' ? t('Tidying') : t('What {name} may do', { name: bot.name })} footer={power.builtin === 'youtube' ? t('{name} can’t delete videos or change the channel itself. Do that in YouTube Studio.', { name: bot.name }) : undefined}>

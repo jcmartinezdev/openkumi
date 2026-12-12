@@ -22,8 +22,8 @@ features:
     short: Videos
     on: [bots, computer, server]
     prs: [170]
-    docs: /superpowers/#video-editing-and-remotion
-    docsLabel: Video editing and Remotion in the docs
+    docs: /superpowers/#video-studio
+    docsLabel: Video Studio in the docs
   - id: questions
     title: A bot's questions wait in the conversation, and your answers stay there
     short: Questions in the conversation

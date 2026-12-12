@@ -7,10 +7,10 @@ import { Scene, type SceneProps } from './Scene'
 
 const FPS = 30
 const defaultProps: SceneProps = {
-  title: 'Hello!',
-  subtitle: 'Made with Remotion',
-  background: '#1f5fe0',
-  accent: '#ffd84a',
+  title: 'On repeat',
+  subtitle: 'A study in sound and motion',
+  background: '#151427',
+  accent: '#ff694f',
 }
 
 export const Root: React.FC = () => (

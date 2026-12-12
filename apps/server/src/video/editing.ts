@@ -1,4 +1,4 @@
-// The Video editing superpower's tools: ffmpeg and ffprobe from its kit (kits.ts), run boxed in
+// Video Studio's editing tools: ffmpeg and ffprobe from its kit (kits.ts), run boxed in
 // (sandbox.ts) on the bot's workspace. They read the workspace and nothing else of the computer,
 // reach no network, and write only into their run's folder, which is emptied into the workspace
 // where the bot said. So the bot can give ffmpeg any arguments it likes.
@@ -32,12 +32,12 @@ export function workspaceOutput(botId: string, given: unknown): { abs: string; r
 }
 
 /** Runs ffmpeg or ffprobe from the kit, on the bot's workspace, writing only into `out`. */
-async function program(name: 'ffmpeg' | 'ffprobe', args: string[], ctx: ToolContext, out: string, timeoutMs: number): Promise<Ran> {
+export async function program(name: 'ffmpeg' | 'ffprobe', args: string[], ctx: ToolContext, out: string, timeoutMs: number, cwd = workspaceDir(ctx.bot.id)): Promise<Ran> {
   const kit = await ensureKit('ffmpeg')
   const exe = path.join(kit, name)
   const workspace = workspaceDir(ctx.bot.id)
   const env = { HOME: out, TMPDIR: out, LANG: 'C.UTF-8', FONTCONFIG_FILE: path.join(kit, 'fonts.conf') }
-  return runBoxed(exe, args, { box: { read: [workspace, kit], write: [out], run: [exe], network: 'none', closed: [BASE] }, cwd: workspace, env, signal: ctx.signal, timeoutMs })
+  return runBoxed(exe, args, { box: { read: [workspace, kit], write: [out], run: [exe], network: 'none', closed: [BASE] }, cwd, env, signal: ctx.signal, timeoutMs })
 }
 
 /** What ffprobe says of a file. */
@@ -55,7 +55,7 @@ interface Probe {
   }[]
 }
 
-async function probe(rel: string, ctx: ToolContext): Promise<Probe> {
+export async function probe(rel: string, ctx: ToolContext): Promise<Probe> {
   const out = runFolder()
   try {
     const ran = await program('ffprobe', ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', rel], ctx, out, 2 * MINUTE)
@@ -71,9 +71,9 @@ export const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${(second
 const megabytes = (bytes: number) => (bytes >= 1e6 ? `${(bytes / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1e3))} KB`)
 
 /** The moving picture of a file, when it has one: not a still, nor a cover picture in a sound file. */
-const pictureOf = (p: Probe) => p.streams?.find((s) => s.codec_type === 'video' && !s.disposition?.attached_pic)
-const soundOf = (p: Probe) => p.streams?.find((s) => s.codec_type === 'audio')
-const durationOf = (p: Probe) => Number(p.format?.duration) || 0
+export const pictureOf = (p: Probe) => p.streams?.find((s) => s.codec_type === 'video' && !s.disposition?.attached_pic)
+export const soundOf = (p: Probe) => p.streams?.find((s) => s.codec_type === 'audio')
+export const durationOf = (p: Probe) => Number(p.format?.duration) || 0
 
 function fps(rate: string | undefined): string {
   const [n, d] = (rate ?? '').split('/').map(Number)

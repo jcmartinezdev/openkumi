@@ -23,7 +23,8 @@ import { HOME, ROOT, botDir, emit, privateDir, readSecrets, writeSecret } from '
 import { remove as removeHook } from './hooks.ts'
 import * as mcp from './mcp.ts'
 import { track } from './telemetry.ts'
-import { KIT_TOOLS, type Kit, kitNote, kitProblem, startKit } from './video/kits.ts'
+import { kitSupport } from './video/index.ts'
+import { type Kit, kitNote, videoBackends } from './video/kits.ts'
 
 /** Where a superpower's tools come from: a service on the web, or a program run on this computer. */
 export interface Service {
@@ -180,11 +181,8 @@ interface Manifest {
    * really is: writing, scheduling or publishing, whatever tool it goes through.
    */
   posts?: 'typefully'
-  /**
-   * Its tools are OpenKumi's own and run a program it downloads to this computer the first time
-   * the superpower is activated here (video/kits.ts): ffmpeg, or Remotion. Nothing to sign in to.
-   */
-  kit?: Kit
+  /** Local programs for its tools, each downloaded on first use (video/kits.ts). */
+  kits?: Kit[]
 }
 
 /** The superpowers that ship with OpenKumi. Tests bring a set of their own. */
@@ -408,10 +406,13 @@ export function builtinOf(id: string): Manifest['builtin'] | null {
   return null
 }
 
-/** The program a superpower's tools run, which OpenKumi downloads for it, when it has one. */
-export function kitOf(id: string): Kit | null {
-  const kit = manifest(id)?.kit
-  return kit === 'ffmpeg' || kit === 'remotion' ? kit : null
+/** Local tools available to this bot, once each even if two superpowers use the same kit. */
+export function kitTools(botId: string) {
+  const kits = enabledSuperpowers(botId).flatMap((id) => {
+    const declared = manifest(id)?.kits
+    return Array.isArray(declared) ? declared : []
+  })
+  return kitSupport(kits).tools
 }
 
 /** Whether a superpower works in Google, and so is activated by signing in with a Google Account (google/account.ts). */
@@ -514,11 +515,10 @@ export function superpowerBriefs(): { id: string; name: string; tagline: string;
 /** Whether there is a superpower of this id. */
 export const isSuperpower = (id: string) => !!manifest(id)
 
-/** Why a superpower cannot be activated for a bot on this computer, when it cannot: one whose tools run a program this computer cannot run. */
+/** A local superpower can be activated as long as at least one of its kits works here. */
 export function cannotActivate(id: string): string | null {
-  const kit = kitOf(id)
-  const unfit = kit ? kitProblem(kit) : null
-  return unfit ? `${superpowerName(id)} cannot be used on this computer. ${unfit}` : null
+  const { available, problem } = kitSupport(manifest(id)?.kits)
+  return !available.length && problem ? `${superpowerName(id)} cannot be used on this computer. ${problem}` : null
 }
 
 /** How a bot may use a superpower, as its owner set it, each action that was never set having its default. */
@@ -528,6 +528,10 @@ export function powerSettings(botId: string, id: string): PowerSettings {
   for (const action of actionsOf(id)) {
     const chosen = kept?.actions?.[action.id]
     actions[action.id] = typeof chosen === 'string' && ALLOWANCES.has(chosen) ? chosen : action.default
+  }
+  if (id === 'video-studio') {
+    const available = videoBackends()
+    return { actions, videoBackend: available.find((name) => name === kept?.videoBackend) ?? available[0] }
   }
   return { ...(kept && typeof kept === 'object' ? kept : {}), actions }
 }
@@ -616,10 +620,8 @@ export async function setSuperpower(botId: string, id: string, on: boolean) {
   if (!m) throw new Error('No such superpower')
   // One that takes a password, or a Google Account, is activated once its account is kept; one with a sign-in page, by signing in.
   if (on && needsSignIn(id) && !((passwordOf(id) || worksInGoogle(id)) && accounts.accountOf(botId, id))) throw new Error(`${m.name} becomes active once the bot is signed in to it.`)
-  // One whose tools run a program needs that program, and a box to run it in, on this computer.
-  const kit = kitOf(id)
-  const unfit = on && kit ? kitProblem(kit) : null
-  if (unfit) throw new Error(`${m.name} cannot be used on this computer. ${unfit}`)
+  const why = on && cannotActivate(id)
+  if (why) throw new Error(why)
   const now = enabledSuperpowers(botId)
   if (on === now.includes(id)) return
   record(botId, on ? [...now, id] : now.filter((other) => other !== id))
@@ -627,8 +629,6 @@ export async function setSuperpower(botId: string, id: string, on: boolean) {
   if (on) {
     accounts.activated(botId, id)
     mcp.wake(botId, id)
-    // Its program is fetched now, so that it is there by the time the bot first needs it.
-    if (kit) startKit(kit)
   } else {
     await mcp.forget(botId, id)
     // Its account and its settings go with it: activated again, it starts afresh.
@@ -673,7 +673,8 @@ export function superpowerIndex(botId: string, problems: Record<string, string>)
     const how = [
       hasInstructions(id) && `Instructions: superpowers/${id}/instructions.md.`,
       (m.mcp || builtinOf(id)) && `Its tools' names start with mcp__${id}__.`,
-      kitLine(id),
+      kitLine(m),
+      id === 'video-studio' && videoBackends().length && `New video projects default to ${powerSettings(botId, id).videoBackend}. If the user names a renderer, pass backend to video_new for this project only. Available: ${videoBackends().join(', ')}.`,
       allowancesFor(botId, id),
       problems[id] && `Not available right now: ${problems[id]}.`,
     ].filter(Boolean)
@@ -681,11 +682,12 @@ export function superpowerIndex(botId: string, problems: Record<string, string>)
   })
 }
 
-/** For a superpower whose tools run a program: what its tools are, and how the program stands when it is not there yet. */
-function kitLine(id: string): string | false {
-  const kit = kitOf(id)
-  if (!kit || kitProblem(kit)) return false
-  return [`Its tools: ${KIT_TOOLS[kit].join(', ')}.`, kitNote(kit)].filter(Boolean).join(' ')
+/** Name only tools the bot can call, along with any setup still needed or unavailable. */
+function kitLine(m: Manifest): string {
+  if (!m.kits) return ''
+  const { available, tools, problem } = kitSupport(m.kits)
+  if (!tools.length) return problem && `Not available right now: ${problem}`
+  return [`Its tools: ${tools.map((t) => t.name).join(', ')}.`, ...available.map(kitNote), problem].filter(Boolean).join(' ')
 }
 
 /** What a call is told about one of a bot's superpowers: the voice's instructions, and where the bot writes down what it makes ready. */

@@ -16,6 +16,7 @@ import * as mail from './mail/tools.ts'
 import { ServiceAsks, answerServicesWith } from './approvals.ts'
 import { getBot } from './bots.ts'
 import { emit } from './config.ts'
+import { videoBackends } from './video/kits.ts'
 import * as google from './google/account.ts'
 import * as gcal from './google/calendar.ts'
 import { type Answer, Asks, type At, type Earlier, call, withAnswer } from './google/call.ts'
@@ -246,6 +247,7 @@ export async function view(botId: string, id: string, fresh = false): Promise<Po
     if (accounts.accountOf(botId, id) === account) savePowerSettings(botId, id, merge(powerSettings(botId, id)))
   }
   const settings = powerSettings(botId, id)
+  if (id === 'video-studio') return { settings, account, videoBackends: videoBackends() }
   // Search Console has nothing of anyone else's in it, and Google asks nothing about reading it.
   if (b && 'google' in b && b.kind === 'search-console') return { settings, account }
   // Nor YouTube: what can be chosen for every video goes with its settings.
@@ -475,7 +477,11 @@ export function changeSettings(botId: string, id: string, patch: Record<string, 
   }
   const b = builtinOf(id)
   const rest = Object.fromEntries(Object.entries(patch).filter(([key]) => key !== 'actions'))
-  if (postsOf(id)) {
+  if (id === 'video-studio' && Object.keys(rest).length) {
+    const backend = videoBackends().find((name) => name === rest.videoBackend)
+    if (!backend || Object.keys(rest).length !== 1) throw new Error('Choose an available Video Studio renderer.')
+    next.videoBackend = backend
+  } else if (postsOf(id)) {
     // Where new posts go is all a service that publishes posts has besides its actions, and the two are kept in step.
     const { newPosts, ...other } = rest
     if (Object.keys(other).length) throw new Error(`${superpowerName(id)} has only its actions and where new posts go to set.`)

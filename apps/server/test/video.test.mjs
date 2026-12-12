@@ -1,5 +1,5 @@
-// The video superpowers (src/video/): the box their programs run in, how their programs are
-// fetched, and their tools, against a real server process with the scripted model and the fake
+// Video Studio (src/video/): the box its programs run in, how its programs are
+// fetched, and its tools, against a real server process with the scripted model and the fake
 // Claude Code, which reports the pictures a tool gives back.
 //
 // The box is tried wherever this runs (on Linux it needs bubblewrap). The tools need the real
@@ -8,7 +8,9 @@
 //   OPENKUMI_VIDEO_E2E=1      ffmpeg (about 60 MB the first time)
 //   OPENKUMI_REMOTION_E2E=1   Remotion (about 650 MB the first time)
 //
-// Both are kept between runs in OPENKUMI_TEST_TOOLS (by default a folder in the system's temp).
+//   OPENKUMI_HYPERFRAMES_E2E=1   HyperFrames, using the same browser and ffmpeg
+//   OPENKUMI_VOICE_E2E=1         speech engine and one voice
+// All are kept between runs in OPENKUMI_TEST_TOOLS (by default a folder in the system's temp).
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -21,16 +23,18 @@ import { after, before, test } from 'node:test'
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-video-'))
 const serverHome = fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-video-server-'))
 process.env.OPENKUMI_HOME = home
-const FFMPEG = process.env.OPENKUMI_VIDEO_E2E === '1'
+const HYPERFRAMES = process.env.OPENKUMI_HYPERFRAMES_E2E === '1'
+const VOICE = process.env.OPENKUMI_VOICE_E2E === '1'
+const FFMPEG = process.env.OPENKUMI_VIDEO_E2E === '1' || HYPERFRAMES || VOICE
 const REMOTION = process.env.OPENKUMI_REMOTION_E2E === '1'
-// Without the real programs, folders that stand in for them, so that activating a superpower fetches nothing.
+// The default tests start without either program. Activation and project setup must fetch nothing.
 const tools = FFMPEG || REMOTION ? (process.env.OPENKUMI_TEST_TOOLS ?? path.join(os.tmpdir(), 'openkumi-test-tools')) : path.join(home, 'tools')
 
 process.env.OPENKUMI_TOOLS = tools
 const { boxed, problem } = await import('../src/video/sandbox.ts')
-const { fitsHere, kitDir, unzipOne } = await import('../src/video/kits.ts')
+const { fitsHere, kitProblem, unzipOne } = await import('../src/video/kits.ts')
 const { madeIn, publish } = await import('../src/video/run.ts')
-if (!FFMPEG && !REMOTION) for (const kit of ['ffmpeg', 'remotion']) fs.mkdirSync(kitDir(kit), { recursive: true })
+const { kitSupport } = await import('../src/video/index.ts')
 const boxProblem = problem()
 // Where the real programs are tried (OPENKUMI_REQUIRE_BOX), a computer that cannot box them in fails rather than skips.
 if (process.env.OPENKUMI_REQUIRE_BOX === '1') assert.equal(boxProblem, null, 'this computer was to box programs in')
@@ -280,45 +284,108 @@ test('a downloaded program is taken out of its ZIP archive, and a package is fet
   assert.ok(!fitsHere({ os: ['!win32'] }, 'win32', 'x64', glibc), 'one that leaves a system out')
   assert.ok(fitsHere({ os: ['!win32'] }, 'darwin', 'arm64', glibc))
 
-  // The Remotion kit's lockfile names only packages from npm's own registry, each with its checksum.
-  const lock = JSON.parse(fs.readFileSync('src/video/remotion-kit.lock.json', 'utf8'))
-  const named = Object.entries(lock.packages).filter(([key]) => key)
-  assert.ok(named.length > 100)
-  for (const [key, p] of named) {
-    assert.equal(new URL(p.resolved).host, 'registry.npmjs.org', key)
-    assert.match(p.integrity, /^sha512-/, key)
+  for (const kit of ['remotion', 'hyperframes', 'voice']) {
+    const lock = JSON.parse(fs.readFileSync(`src/video/${kit}-kit.lock.json`, 'utf8'))
+    const spec = JSON.parse(fs.readFileSync(`src/video/${kit}-kit.json`, 'utf8'))
+    assert.deepEqual(lock.packages[''].dependencies, spec.dependencies)
+    const named = Object.entries(lock.packages).filter(([key]) => key)
+    assert.ok(named.length > 0)
+    for (const [key, p] of named) {
+      assert.equal(new URL(p.resolved).origin, 'https://registry.npmjs.org', key)
+      assert.match(p.integrity, /^sha512-/, key)
+    }
   }
 })
 
-test('the video superpowers need no sign-in, say what they cannot do here, and give their tools once activated', async () => {
+test('a missing kit leaves the other tools available, and a missing sandbox gives one reason', () => {
+  const editing = kitSupport(['ffmpeg', 'remotion', 'ffmpeg'], (kit) => kit === 'remotion' ? 'Cannot render.' : null)
+  assert.deepEqual(editing.available, ['ffmpeg'])
+  assert.deepEqual(editing.tools.map((t) => t.name), ['video_info', 'ffmpeg', 'look_at_video', 'video_captions', 'video_voiceover', 'video_mix_audio'])
+  assert.equal(editing.problem, 'Cannot render.')
+  const both = kitSupport(['ffmpeg', 'remotion', 'hyperframes'], () => null)
+  assert.equal(new Set(both.tools.map((t) => t.name)).size, both.tools.length)
+  const neither = kitSupport(['ffmpeg', 'remotion'], () => 'Cannot box programs in.')
+  assert.deepEqual(neither, { available: [], tools: [], problem: 'Cannot box programs in.' })
+})
+
+test('Video Studio is one activation for all supported tools and fetches nothing until needed', async () => {
   const listed = await api('GET', '/api/superpowers')
-  for (const id of ['video-editing', 'remotion']) {
-    const power = listed.find((p) => p.id === id)
-    assert.ok(power, id)
-    assert.equal(power.signIn, false, id)
-    assert.ok(power.files.includes('instructions.md'), id)
+  const power = listed.find((p) => p.id === 'video-studio')
+  assert.equal(power.name, 'Video Studio')
+  assert.equal(power.signIn, false)
+  assert.ok(power.icon)
+  assert.deepEqual(power.categories, ['Creative', 'Marketing'])
+  for (const lang of ['es', 'de', 'fr', 'pt']) assert.equal(power.translations[lang].can.length, power.can.length)
+  for (const file of ['instructions.md', 'editing.md', 'animation.md', 'hyperframes.md', 'sound.md', 'direction.md', 'hyperframes/index.html', 'starter/plan.md', 'starter/src/Scene.tsx']) {
+    assert.ok(power.files.includes(file), file)
   }
-  assert.ok(listed.find((p) => p.id === 'remotion').files.includes('starter/src/Scene.tsx'))
-  assert.match(listed.find((p) => p.id === 'remotion').about, /free for individuals, and for companies\s+and teams of up to three people/)
+  assert.match(power.about, /free for individuals and\s+teams of up to three people/)
+  assert.ok(!listed.some((p) => ['video-editing', 'remotion'].includes(p.id)))
 
   const bot = await api('POST', '/api/bots', { name: 'Editor', provider: 'mock' })
-  const switched = await call('PUT', `/api/bots/${bot.id}/superpowers/video-editing`, { on: true })
-  if (boxProblem) {
-    // Where there is no box, nothing is switched on: the owner is told why.
+  for (const query of ['video editing', 'video creation', 'remotion', 'ffmpeg', 'hyperframes']) {
+    const found = JSON.parse(await tool(bot, 'find_superpowers', { query }))
+    assert.ok(found.some((p) => p.id === 'video-studio'), query)
+  }
+  for (const id of ['video-editing', 'remotion']) {
+    assert.equal((await call('PUT', `/api/bots/${bot.id}/superpowers/${id}`, { on: true })).status, 400)
+  }
+  const route = `/api/bots/${bot.id}/superpowers/video-studio`
+  const switched = await call('PUT', route, { on: true })
+  if (kitProblem('ffmpeg') && kitProblem('remotion')) {
     assert.equal(switched.status, 400)
-    assert.match(switched.json.error, /^Video editing cannot be used on this computer\./)
+    assert.match(switched.json.error, /^Video Studio cannot be used on this computer\./)
     return
   }
   assert.equal(switched.status, 200, switched.json.error)
-  // Its tools are there by their own names; one that cannot read outside the workspace says so before ffmpeg starts.
-  assert.match(await tool(bot, 'ffmpeg', { args: ['-i', '/etc/hosts'], output: 'files/x.mp4' }), /^Error: "\/etc\/hosts" is not a path in your workspace/)
-  assert.match(await tool(bot, 'video_info', { path: 'files/nothing.mp4' }), /^Error: There is no file at files\/nothing\.mp4/)
-  assert.match(await tool(bot, 'remotion_render', { project: 'files/videos/x', composition: 'Short' }), /^Error: there is no tool named "remotion_render"/)
+  assert.deepEqual(switched.json.superpowers, ['video-studio'])
+  const id = await conversation(bot)
+  await api('POST', `/api/threads/${id}/messages`, { text: '!system' })
+  const prompt = (await settle(id)).findLast((d) => d.type === 'message' && d.role === 'assistant').text
+  assert.match(prompt, /Instructions: superpowers\/video-studio\/instructions\.md\./)
+  if (!kitProblem('ffmpeg')) {
+    assert.match(prompt, /video_info, ffmpeg, look_at_video/)
+    assert.match(await tool(bot, 'ffmpeg', { args: ['-i', '/etc/hosts'], output: 'files/x.mp4' }), /^Error: "\/etc\/hosts" is not a path in your workspace/)
+    assert.match(await tool(bot, 'video_info', { path: 'files/nothing.mp4' }), /^Error: There is no file at files\/nothing\.mp4/)
+  }
+  if (!kitProblem('remotion')) {
+    assert.match(prompt, /video_new, video_import, remotion_still, video_render/)
+    assert.match(await tool(bot, 'video_render', { project: 'files/videos/x', composition: 'Short' }), /^Error: There is no project folder/)
+    assert.match(await tool(bot, 'video_new', { folder: 'files/videos/x' }), /^Made the project files\/videos\/x: plan\.md,/)
+  }
+  if (!FFMPEG && !REMOTION) assert.deepEqual(fs.existsSync(tools) ? fs.readdirSync(tools) : [], [])
+  await api('PUT', route, { on: false })
+  for (const name of ['ffmpeg', 'video_new', 'video_import']) {
+    assert.equal(await tool(bot, name, {}), `Error: there is no tool named "${name}".`)
+  }
 })
 
-test('Video editing: ffmpeg makes, measures and looks at a video, boxed in to the bot’s workspace', { skip: boxProblem ?? (FFMPEG ? false : 'set OPENKUMI_VIDEO_E2E=1 to download ffmpeg and try it') }, async () => {
+test('a project imports binary assets under free names and keeps the originals', { skip: kitProblem('remotion') ?? false }, async () => {
+  const bot = await api('POST', '/api/bots', { name: 'Producer', provider: 'mock' })
+  await api('PUT', `/api/bots/${bot.id}/superpowers/video-studio`, { on: true })
+  const project = 'files/videos/promo'
+  const source = 'files/demo.mp4'
+  const original = Buffer.from([0, 0, 255, 13, 10, 128])
+  await tool(bot, 'video_new', { folder: project })
+  const space = workspace(bot)
+  const assets = path.join(space, project, 'public')
+  fs.writeFileSync(path.join(space, source), original)
+  fs.writeFileSync(path.join(assets, 'demo.mp4'), 'old')
+  const imported = await tool(bot, 'video_import', { project, path: source })
+  assert.match(imported, /staticFile\("demo \(2\)\.mp4"\)/)
+  assert.deepEqual(fs.readFileSync(path.join(assets, 'demo (2).mp4')), original)
+  assert.deepEqual(fs.readFileSync(path.join(space, source)), original)
+  assert.equal(fs.readFileSync(path.join(assets, 'demo.mp4'), 'utf8'), 'old')
+  assert.match(await tool(bot, 'video_import', { project, path: '../outside' }), /Paths cannot contain/)
+  assert.match(await tool(bot, 'video_import', { project, path: 'superpowers/video-studio/instructions.md' }), /Name a file in your workspace/)
+  fs.renameSync(assets, assets + '-saved')
+  fs.symlinkSync(path.join(space, 'files'), assets, 'dir')
+  assert.match(await tool(bot, 'video_import', { project, path: source }), /public\/ folder of its own/)
+})
+
+test('Video Studio: ffmpeg makes, measures and looks at a video, boxed in to the bot’s workspace', { skip: boxProblem ?? (FFMPEG ? false : 'set OPENKUMI_VIDEO_E2E=1 to download ffmpeg and try it') }, async () => {
   const bot = await api('POST', '/api/bots', { name: 'Cutter', provider: 'mock' })
-  await api('PUT', `/api/bots/${bot.id}/superpowers/video-editing`, { on: true })
+  await api('PUT', `/api/bots/${bot.id}/superpowers/video-studio`, { on: true })
 
   // A clip of its own, from ffmpeg's test pictures and a tone, with a second of silence in the middle.
   const made = await tool(bot, 'ffmpeg', {
@@ -347,7 +414,7 @@ test('Video editing: ffmpeg makes, measures and looks at a video, boxed in to th
 
   // Through Claude Code, the model is shown the sheet with the answer.
   const engine = await api('POST', '/api/bots', { name: 'Seer', provider: 'claude-code' })
-  await api('PUT', `/api/bots/${engine.id}/superpowers/video-editing`, { on: true })
+  await api('PUT', `/api/bots/${engine.id}/superpowers/video-studio`, { on: true })
   fs.mkdirSync(path.join(workspace(engine), 'files'), { recursive: true })
   fs.copyFileSync(path.join(workspace(bot), 'files/videos/clip.mp4'), path.join(workspace(engine), 'files/clip.mp4'))
   const seen = await tool(engine, 'look_at_video', { path: 'files/clip.mp4' })
@@ -372,17 +439,17 @@ test('Video editing: ffmpeg makes, measures and looks at a video, boxed in to th
 
 test('Remotion: a project from the starter, frames of it to look at, and a render, boxed in to the project', { skip: boxProblem ?? (REMOTION ? false : 'set OPENKUMI_REMOTION_E2E=1 to download Remotion and try it') }, async () => {
   const bot = await api('POST', '/api/bots', { name: 'Animator', provider: 'mock' })
-  await api('PUT', `/api/bots/${bot.id}/superpowers/remotion`, { on: true })
+  await api('PUT', `/api/bots/${bot.id}/superpowers/video-studio`, { on: true })
 
-  assert.match(await tool(bot, 'remotion_new', { folder: 'files/videos/hello' }), /^Made the project files\/videos\/hello: public\/README\.md, src\/Root\.tsx, src\/Scene\.tsx, src\/index\.ts\./)
-  assert.match(await tool(bot, 'remotion_new', { folder: 'files/videos/hello' }), /^Error: files\/videos\/hello is not empty/)
+  assert.match(await tool(bot, 'video_new', { folder: 'files/videos/hello' }), /^Made the project files\/videos\/hello: plan\.md, public\/README\.md, src\/Root\.tsx, src\/Scene\.tsx, src\/index\.ts\./)
+  assert.match(await tool(bot, 'video_new', { folder: 'files/videos/hello' }), /^Error: files\/videos\/hello is not empty/)
 
   const stills = await tool(bot, 'remotion_still', { project: 'files/videos/hello', composition: 'Short', frames: [0, 60], props: { title: 'Kumi!', subtitle: 'In a box', background: '#ff5c8a', accent: '#ffffff' } })
   assert.match(stills, /^Short: 1080×1920, 30 fps, 150 frames \(0:05\.0\)\. Frames 0, 60, saved as files\/videos\/hello\/out\/Short-0\.jpg, files\/videos\/hello\/out\/Short-60\.jpg\./)
   assert.ok(fs.existsSync(path.join(workspace(bot), 'files/videos/hello/out/Short-60.jpg')))
   assert.match(await tool(bot, 'remotion_still', { project: 'files/videos/hello', composition: 'Tall' }), /There is no composition "Tall" in the project\. It has: Short, Wide\./)
 
-  const draft = await tool(bot, 'remotion_render', { project: 'files/videos/hello', composition: 'Wide', draft: true })
+  const draft = await tool(bot, 'video_render', { project: 'files/videos/hello', composition: 'Wide', draft: true })
   assert.match(draft, /^Rendered files\/videos\/hello\/out\/Wide-draft\.mp4 \(a draft, at half the size\): 960×540, 0:05\.0, [\d.]+ MB/)
   assert.equal(fs.readFileSync(path.join(workspace(bot), 'files/videos/hello/out/Wide-draft.mp4')).subarray(4, 8).toString(), 'ftyp', 'an MP4')
 
@@ -402,7 +469,126 @@ test('Remotion: a project from the starter, frames of it to look at, and a rende
 
   // Through Claude Code, the model is shown the frames.
   const engine = await api('POST', '/api/bots', { name: 'Viewer', provider: 'claude-code' })
-  await api('PUT', `/api/bots/${engine.id}/superpowers/remotion`, { on: true })
+  await api('PUT', `/api/bots/${engine.id}/superpowers/video-studio`, { on: true })
   fs.cpSync(path.join(workspace(bot), 'files/videos/hello'), path.join(workspace(engine), 'files/videos/hello'), { recursive: true })
   assert.match(await tool(engine, 'remotion_still', { project: 'files/videos/hello', composition: 'Wide', frames: [30, 90] }), /They are in the pictures that come with this answer\. \[2 pictures\]$/)
+})
+
+test('one bot can cut footage, compose it with a title and inspect the rendered file', { skip: boxProblem ?? (FFMPEG && REMOTION ? false : 'needs both video kits') }, async () => {
+  const bot = await api('POST', '/api/bots', { name: 'Studio', provider: 'mock' })
+  await api('PUT', `/api/bots/${bot.id}/superpowers/video-studio`, { on: true })
+  const project = 'files/videos/combined'
+  const clip = 'files/take.mp4'
+  const output = `${project}/out/teaser.mp4`
+  assert.match(await tool(bot, 'ffmpeg', {
+    args: ['-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=30:d=2', '-ss', '0.5', '-t', '1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p'],
+    output: clip,
+  }), /^Made it\./)
+  await tool(bot, 'video_new', { folder: project })
+  assert.match(await tool(bot, 'video_import', { project, path: clip }), /staticFile\("take.mp4"\)/)
+  const props = { clip: 'take.mp4', title: 'The first take' }
+  const rendered = await tool(bot, 'video_render', { project, composition: 'Short', props, output, frames: [0, 14] })
+  assert.match(rendered, /^Rendered .*teaser\.mp4: 1080×1920, 0:00\.5/)
+  assert.match(await tool(bot, 'video_info', { path: output }), /Video: h264, 1080×1920, 30 fps/)
+  assert.match(await tool(bot, 'look_at_video', { path: output, frames: 2 }), /2 frames of .*teaser\.mp4/)
+
+  // Use the export as artwork in the wide version, this time writing straight into the project.
+  assert.match(await tool(bot, 'ffmpeg', { args: ['-i', output, '-frames:v', '1'], output: `${project}/public/poster.jpg` }), /^Made it\./)
+  const still = await tool(bot, 'remotion_still', { project, composition: 'Wide', props: { image: 'poster.jpg' }, frames: [149] })
+  assert.match(still, /^Wide: 1920×1080, 30 fps, .*Wide-149\.jpg/)
+})
+
+test('new projects use the setting unless the request names another renderer', { skip: kitProblem('hyperframes') ?? false }, async () => {
+  const bot = await api('POST', '/api/bots', { name: 'Director', provider: 'mock' })
+  const route = `/api/bots/${bot.id}/superpowers/video-studio`
+  await api('PUT', route, { on: true })
+  const settings = `${route}/settings`
+  const view = await api('GET', settings)
+  assert.deepEqual(view.videoBackends, ['remotion', 'hyperframes'])
+  assert.equal(view.settings.videoBackend, 'remotion')
+  for (const patch of [{ videoBackend: 'unknown' }, { videoBackend: 'hyperframes', extra: true }]) {
+    assert.equal((await call('PATCH', settings, patch)).status, 400)
+  }
+  assert.equal((await api('PATCH', settings, { videoBackend: 'hyperframes' })).settings.videoBackend, 'hyperframes')
+  const id = await conversation(bot)
+  await api('POST', `/api/threads/${id}/messages`, { text: '!system' })
+  const prompt = (await settle(id)).findLast((d) => d.type === 'message' && d.role === 'assistant').text
+  assert.match(prompt, /default to hyperframes/)
+  assert.match(await tool(bot, 'video_new', { folder: 'files/one', backend: 'remotion' }), /^Made the project/)
+  assert.match(await tool(bot, 'video_new', { folder: 'files/bad', backend: 'arbitrary' }), /Choose an available renderer/)
+  assert.match(await tool(bot, 'video_new', { folder: 'files/two' }), /^Made the HyperFrames project/)
+  assert.equal((await api('GET', settings)).settings.videoBackend, 'hyperframes')
+  assert.ok(fs.existsSync(path.join(workspace(bot), 'files/two/index.html')))
+  assert.match(await tool(bot, 'video_import', { project: 'files/two', path: 'files/one/plan.md' }), /Use public\/plan.md/)
+  assert.match(await tool(bot, 'video_render', { project: 'files/two', props: { x: 1 } }), /For HyperFrames/)
+  await api('PUT', route, { on: false })
+  assert.equal((await api('GET', settings)).settings.videoBackend, 'remotion')
+})
+
+test('HyperFrames renders the HTML starter with local assets after switching the default', { skip: kitProblem('hyperframes') ?? (HYPERFRAMES ? false : 'needs HyperFrames') }, async () => {
+  const bot = await api('POST', '/api/bots', { name: 'Animator', provider: 'mock' })
+  const route = `/api/bots/${bot.id}/superpowers/video-studio`
+  await api('PUT', route, { on: true })
+  const project = 'files/html'
+  await api('PATCH', `${route}/settings`, { videoBackend: 'hyperframes' })
+  await tool(bot, 'video_new', { folder: project })
+  await api('PATCH', `${route}/settings`, { videoBackend: 'remotion' })
+  const pathToClip = 'files/sample.mp4'
+  await tool(bot, 'ffmpeg', { args: ['-f', 'lavfi', '-i', 'testsrc2=s=160x90:d=1:r=30', '-c:v', 'libx264'], output: pathToClip })
+  assert.match(await tool(bot, 'video_import', { project, path: pathToClip }), /Use public\/sample.mp4/)
+  const html = path.join(workspace(bot), project, 'index.html')
+  const clip = '<video id="take" class="clip" src="public/sample.mp4" data-start="0" data-duration="1" data-track-index="1" muted playsinline></video>'
+  const source = fs.readFileSync(html, 'utf8').replace('1920', '480').replace('1080', '270').replace('duration="5"', 'duration="1"')
+  fs.writeFileSync(html, source.replace('</main>', clip + '</main>'))
+  assert.match(await tool(bot, 'video_render', { project, draft: true }), /^Rendered .* with HyperFrames/)
+  const output = `${project}/out/video-draft.mp4`
+  assert.match(await tool(bot, 'video_info', { path: output }), /Video: h264, 480×270, 30 fps/)
+  assert.match(await tool(bot, 'look_at_video', { path: output, frames: 2 }), /2 frames/)
+})
+
+test('subtitle conversion preserves milliseconds, multiline text and plain text', async () => {
+  const { timed, subtitles, parseCaptions } = await import('../src/video/captions.ts')
+  const cues = timed([{ start: 59.9998, end: 62.3, text: 'Fish & chips\n<3' }])
+  for (const vtt of [false, true]) assert.deepEqual(parseCaptions(subtitles(cues, vtt)), cues)
+  assert.equal(cues[0].start, 60)
+  assert.throws(() => timed([...cues, ...cues]), /overlaps/)
+  assert.throws(() => timed(cues, -65), /after the offset/)
+  assert.throws(() => parseCaptions('1\nxyz --> 00:01.000\nHello'), /Invalid subtitle time/)
+})
+
+test('captions and production tools validate inputs before downloads', { skip: kitProblem('ffmpeg') ?? false }, async () => {
+  const bot = await api('POST', '/api/bots', { name: 'Subtitles', provider: 'mock' })
+  await api('PUT', `/api/bots/${bot.id}/superpowers/video-studio`, { on: true })
+  const cues = [{ start: 0.1, end: 1.4, text: 'Welcome!' }]
+  const output = 'files/captions.srt'
+  assert.match(await tool(bot, 'video_captions', { cues, output }), /Saved 1 caption/)
+  assert.match(await tool(bot, 'video_captions', { cues, output }), /already exists/)
+  await tool(bot, 'video_captions', { path: output, offset: -0.1, output: 'files/subs.vtt' })
+  assert.match(fs.readFileSync(path.join(workspace(bot), 'files/subs.vtt'), 'utf8'), /^WEBVTT\n\n00:00:00.000 --> 00:00:01.300/)
+  assert.match(await tool(bot, 'video_voiceover', { text: 'Hello', voice: '__proto__', output: 'files/x.wav' }), /Choose a voice/)
+  assert.match(await tool(bot, 'video_mix_audio', { voiceover: '../escape.wav', output: 'files/mix.wav' }), /Paths cannot contain/)
+  assert.match(await tool(bot, 'video_mix_audio', { musicGain: '1;bad', output: 'files/mix.wav' }), /musicGain must be/)
+})
+
+test('spoken lines yield synchronized captions and a mix with looping music', { skip: kitProblem('ffmpeg') ?? (VOICE ? false : 'needs speech engine') }, async () => {
+  const bot = await api('POST', '/api/bots', { name: 'Narrator', provider: 'mock' })
+  await api('PUT', `/api/bots/${bot.id}/superpowers/video-studio`, { on: true })
+  const voiceover = 'files/voice.wav'
+  const music = 'files/music.wav'
+  const video = 'files/video.mp4'
+  const captions = 'files/captions.srt'
+  const text = 'Welcome.\nEnjoy the show.'
+  assert.match(await tool(bot, 'video_voiceover', { text, output: voiceover, captions, speed: 1.1, pause: 0.25 }), /Saved 2 timed captions/)
+  const { parseCaptions } = await import('../src/video/captions.ts')
+  const lines = parseCaptions(fs.readFileSync(path.join(workspace(bot), captions), 'utf8'))
+  assert.deepEqual(lines.map((l) => l.text), text.split('\n'))
+  assert.ok(Math.abs(lines[1].start - lines[0].end - 0.25) < 0.002)
+  await tool(bot, 'ffmpeg', { args: ['-f', 'lavfi', '-i', 'sine=frequency=250:duration=1'], output: music })
+  await tool(bot, 'ffmpeg', { args: ['-f', 'lavfi', '-i', 'color=c=blue:s=480x270:d=5', '-c:v', 'libx264'], output: video })
+  assert.match(await tool(bot, 'video_mix_audio', { voiceover, music, output: 'files/audio.wav' }), /^Mixed/)
+  const output = 'files/mix.mp4'
+  assert.match(await tool(bot, 'video_mix_audio', { video, voiceover, music, output, start: 5 }), /past the video/)
+  assert.match(await tool(bot, 'video_mix_audio', { video, voiceover, music, output }), /^Mixed/)
+  assert.match(await tool(bot, 'video_captions', { path: captions, video: output, output: 'files/final.mp4' }), /Saved 2 captions/)
+  assert.match(await tool(bot, 'video_info', { path: 'files/final.mp4' }), /0:05.0[\s\S]*h264[\s\S]*aac, stereo, 48 kHz/)
 })

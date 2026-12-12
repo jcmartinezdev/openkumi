@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>First light</title>
+  <style>
+    * { box-sizing: border-box }
+    body { margin: 0 }
+    main {
+      width: 100vw; height: 100vh; display: grid; align-content: center;
+      padding: 9vw; overflow: hidden; position: relative; isolation: isolate;
+      color: #ffecd0; background: #152037; font-family: sans-serif;
+    }
+    .sun {
+      position: absolute; width: 78vmin; aspect-ratio: 1; border-radius: 50%;
+      left: 52%; top: 16%; z-index: -1; background: linear-gradient(#ffda79, #ee594d 76%);
+      animation: rise 4.8s cubic-bezier(.15,.64,.26,1) both;
+    }
+    p { margin: 0 0 3vmin; font-size: 3vmin; letter-spacing: .24em; animation: enter .7s both }
+    h1 { margin: 0; font-size: min(15vw,24vh); letter-spacing: -.075em; line-height: .96; animation: enter 1s .18s both }
+    @keyframes rise { from { transform: translateY(80%) scale(.66) } }
+    @keyframes enter { from { opacity: 0; transform: translateY(7vh) } }
+  </style>
+</head>
+<body>
+  <main data-composition-id="first-light" data-width="1920" data-height="1080" data-start="0" data-duration="5">
+    <div class="sun"></div>
+    <p>CHAPTER 01</p>
+    <h1>First light</h1>
+  </main>
+</body>
+</html>

@@ -1,33 +1,43 @@
-# Remotion
+# Remotion animation and compositing
 
-Your tools: `remotion_new`, `remotion_still` and `remotion_render`. A video is a Remotion project
-in your workspace, a folder of React components that draw each frame, which you write with your
-file tools. Keep projects in files/videos/<name>/.
+1. Open the Remotion project made with `video_new`. Use the existing source for revisions.
+   Read `plan.md`, `src/Root.tsx` and `src/Scene.tsx`. Replace the sample artwork and text.
+   Choose a layout and visual idea that fit this particular story.
+2. Use `video_import` with `project` and `path` to copy a workspace file into `public/` without
+   moving the original. It returns the actual name, including any suffix to avoid a collision.
+   Download web assets directly there with `web_download`. Use `staticFile('logo.png')` in code.
+3. The starter supports `image` or `clip` props with a file name relative to `public/`. For a
+   first layout check after importing a clip, try this call to `remotion_still`.
 
-## How to work
+```json
+{
+  "project": "files/videos/launch",
+  "composition": "Short",
+  "frames": [0, 30, 90, 149],
+  "props": { "title": "Make room", "subtitle": "Move three meetings at once", "clip": "take.mp4" }
+}
+```
 
-1. Agree what the video is: how long, what size, what it says and shows. Shorts, Reels and
-   TikTok are 1080×1920; YouTube is 1920×1080; 30 fps unless asked otherwise.
-2. `remotion_new` with a new folder. Read its src/Root.tsx and src/Scene.tsx, then change them.
-3. Put everything the video uses in the project's public/ folder: pictures, music, fonts, clips.
-   The render has no network, so download them there first with `web_download`, or copy them from
-   the user's files. Use them with `staticFile('name.png')`.
-4. `remotion_still` on a few frames (the start, each scene, the end): you see them. Fix text that
-   runs off the edge, things that overlap, a blank or wrong scene, and look again.
-5. `remotion_render` with `draft: true`, and look at the frames it shows you. Then render it in
-   full, and `show_files` the video to the user. With the Video editing superpower, `video_info`
-   tells you how loud it is.
+4. Match the shot length to the footage. For more scenes, use sequences with distinct actions
+   and update the composition duration in frames. Keep reusable brand settings in the source.
+   Save the chosen props as defaults or pass the same props to every preview and render.
+5. Check up to four frames per call, especially around cuts and the longest text. Fix awkward
+   crops, overlaps and empty frames. Use `video_render` with `draft: true` for a half-size
+   check or `frames: [first, last]` for a difficult range. Omit both for the final export.
+   For revisions set a fresh `output` path. Finish with the checks in the main instructions.
 
-A render that fails says why: read it, fix the code, render again.
+Remotion has separate license terms for larger teams. If the user needs to stay with ffmpeg,
+keep to the editing guide. If a render fails, use the error to fix the project and try again.
 
 ## The project
 
 ```
+plan.md         the brief, shots, sources and versions
 src/index.ts    registerRoot(Root): leave it
 src/Root.tsx    the compositions: id, size, fps, length in frames, defaultProps
 src/Scene.tsx   what the video draws
 public/         pictures, sounds, fonts and clips it uses
-out/            what remotion_still and remotion_render make
+out/            what remotion_still and video_render make
 ```
 
 A composition draws each frame from `useCurrentFrame()` alone, with nothing random and nothing

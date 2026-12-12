@@ -1,15 +1,6 @@
-// The programs the video superpowers run, downloaded once per computer into TOOLS when one of
-// them is first activated, and kept for everyone's bots there:
-//
-//   - ffmpeg and ffprobe (Video editing): Martin Riedl's builds of ffmpeg 9.1, fetched from his
-//     site and checked against the checksums he publishes, which are written here;
-//   - Remotion (Remotion): its packages as remotion-kit.json and its lockfile name them, each
-//     fetched from the npm registry and checked against the lockfile, and the browser Remotion
-//     renders in, Remotion's own build of it, checked against the checksums written here.
-//
-// Nothing is bundled with OpenKumi: both are fetched from where their makers publish them. A kit
-// is put together in a folder of its own and only takes its name once it is whole, so a download
-// that is cut short is started again, and two servers fetching at once do not mix their files.
+// Video Studio downloads pinned tools on first use. Both renderers share the same
+// Chrome Headless Shell. Each voice and the speech engine are cached independently.
+// A download is verified before extraction, and installed by an atomic rename.
 import { execFile } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
@@ -17,13 +8,12 @@ import path from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import zlib from 'node:zlib'
+import type { VideoBackend } from '@openkumi/shared'
 import { TOOLS } from '../config.ts'
 import { problem } from './sandbox.ts'
 
-export type Kit = 'ffmpeg' | 'remotion'
-
-/** The tools a kit's superpower gives a bot (editing.ts, remotion.ts). */
-export const KIT_TOOLS: Record<Kit, string[]> = { ffmpeg: ['video_info', 'ffmpeg', 'look_at_video'], remotion: ['remotion_new', 'remotion_still', 'remotion_render'] }
+export type Kit = 'ffmpeg' | VideoBackend
+export const videoBackends = () => (['remotion', 'hyperframes'] as const).filter((kit) => !kitProblem(kit))
 
 const FFMPEG_SITE = 'https://ffmpeg.martin-riedl.de/download/'
 const FFMPEG_VERSION = '9.1'
@@ -42,24 +32,23 @@ const CHROME: Record<string, { name: string; sha256: string }> = {
   'linux-arm64': { name: 'linux-arm64', sha256: '9d48943eb88a60d34d0c4213f59ceebc807b182fb28cbb4ee5283c047b81b26b' },
 }
 
-const KIT_FILE = path.join(import.meta.dirname, 'remotion-kit.json')
-const LOCK_FILE = path.join(import.meta.dirname, 'remotion-kit.lock.json')
-/** The version of Remotion the kit is, as remotion-kit.json pins it. */
-export const REMOTION_VERSION: string = JSON.parse(fs.readFileSync(KIT_FILE, 'utf8')).dependencies.remotion
-
-const NAMES: Record<Kit, string> = { ffmpeg: 'ffmpeg', remotion: 'Remotion' }
+const kitFile = (name: string, suffix = '.json') => path.join(import.meta.dirname, `${name}-kit${suffix}`)
+const version = (name: string, pkg: string): string => JSON.parse(fs.readFileSync(kitFile(name), 'utf8')).dependencies[pkg]
+export const REMOTION_VERSION = version('remotion', 'remotion')
+const HYPERFRAMES_VERSION = version('hyperframes', '@hyperframes/producer')
+const NAMES: Record<Kit, string> = { ffmpeg: 'ffmpeg', remotion: 'Remotion', hyperframes: 'HyperFrames' }
 const here = `${process.platform}-${process.arch}`
-
-/** Where a kit is once it is whole. */
-export const kitDir = (kit: Kit) => path.join(TOOLS, kit === 'ffmpeg' ? `ffmpeg-${FFMPEG_VERSION}` : `remotion-${REMOTION_VERSION}-chrome-${CHROME_VERSION}`)
+const versions = { ffmpeg: FFMPEG_VERSION, remotion: REMOTION_VERSION, hyperframes: HYPERFRAMES_VERSION }
+export const kitDir = (kit: Kit) => path.join(TOOLS, `${kit}-${versions[kit]}`)
+export const browserDir = path.join(TOOLS, `chrome-${CHROME_VERSION}`)
 
 /** Why a kit cannot be used on this computer at all, or null. */
 export function kitProblem(kit: Kit): string | null {
   const boxing = problem()
   if (boxing) return boxing
   if (kit === 'ffmpeg' && !FFMPEG[here]) return `There is no build of ffmpeg for this kind of computer (${here}).`
-  if (kit === 'remotion' && !CHROME[here]) return `Remotion does not run on this kind of computer (${here}).`
-  if (kit === 'remotion' && process.platform === 'linux' && !glibcAtLeast(2, 35)) return 'Remotion’s browser needs a newer Linux: one with glibc 2.35 or later, such as Ubuntu 22.04.'
+  if (kit !== 'ffmpeg' && !CHROME[here]) return `${NAMES[kit]} does not run on this kind of computer (${here}).`
+  if (kit !== 'ffmpeg' && process.platform === 'linux' && !glibcAtLeast(2, 35)) return 'The video renderer needs a newer Linux: one with glibc 2.35 or later, such as Ubuntu 22.04.'
   return null
 }
 
@@ -74,23 +63,17 @@ const failures = new Map<Kit, string>()
 
 /** How a kit stands, in a line for the bot, or null when it is there. */
 export function kitNote(kit: Kit): string | null {
-  if (fs.existsSync(kitDir(kit))) return null
+  if (fs.existsSync(kitDir(kit)) && (kit === 'ffmpeg' || fs.existsSync(browserDir))) return null
   const now = fetching.get(kit)
   if (now) return `${NAMES[kit]} is being set up on this computer: ${now.step}.`
   const failed = failures.get(kit)
   return failed ? `Setting up ${NAMES[kit]} failed last time (${failed}); it is tried again when a tool needs it.` : `${NAMES[kit]} is set up on this computer the first time a tool needs it.`
 }
 
-/** Starts setting a kit up, when it is not there yet, without waiting for it. */
-export function startKit(kit: Kit) {
-  if (kitProblem(kit) || fs.existsSync(kitDir(kit))) return
-  void ensureKit(kit).catch(() => {})
-}
-
 /** The kit's folder, set up first when it is not there yet. Every caller waits for the one setting-up under way. */
 export function ensureKit(kit: Kit): Promise<string> {
   const dir = kitDir(kit)
-  if (fs.existsSync(dir)) return Promise.resolve(dir)
+  if (fs.existsSync(dir) && (kit === 'ffmpeg' || fs.existsSync(browserDir))) return Promise.resolve(dir)
   const why = kitProblem(kit)
   if (why) return Promise.reject(new Error(why))
   const under = fetching.get(kit)
@@ -98,7 +81,12 @@ export function ensureKit(kit: Kit): Promise<string> {
   const now: Fetching = { step: 'starting', promise: Promise.resolve('') }
   now.promise = (async () => {
     try {
-      await (kit === 'ffmpeg' ? setUpFfmpeg : setUpRemotion)(dir, (step) => (now.step = step))
+      const step = (s: string) => (now.step = s)
+      if (kit === 'ffmpeg') await setUpFfmpeg(dir, step)
+      else {
+        await install(dir, (into) => packages(kit, into, step))
+        await install(browserDir, (into) => setUpBrowser(into, step))
+      }
       failures.delete(kit)
       return dir
     } catch (e) {
@@ -158,7 +146,7 @@ export async function download(url: string, file: string, algorithm: 'sha256' | 
  * One file out of a ZIP archive, by its name. Only what these downloads use is read: files stored
  * as they are or deflated, and archives under 4 GB.
  */
-export function unzipOne(zip: Buffer, name: string): Buffer {
+function* zipEntries(zip: Buffer) {
   let end = -1
   for (let at = zip.length - 22; at >= Math.max(0, zip.length - 65_557); at--) {
     if (zip.readUInt32LE(at) === 0x06054b50) {
@@ -178,16 +166,20 @@ export function unzipOne(zip: Buffer, name: string): Buffer {
     const commentLength = zip.readUInt16LE(at + 32)
     const local = zip.readUInt32LE(at + 42)
     const entry = zip.subarray(at + 46, at + 46 + nameLength).toString('utf8')
-    if (entry === name || entry.endsWith(`/${name}`)) {
+    yield { entry, data: () => {
       if (zip.readUInt32LE(local) !== 0x04034b50) throw new Error('The ZIP archive is damaged.')
       const start = local + 30 + zip.readUInt16LE(local + 26) + zip.readUInt16LE(local + 28)
       const data = zip.subarray(start, start + compressed)
       if (method === 0) return Buffer.from(data)
       if (method === 8) return zlib.inflateRawSync(data)
-      throw new Error(`The ZIP archive packs ${name} in a way that cannot be read here.`)
-    }
+      throw new Error(`The ZIP archive packs ${entry} in a way that cannot be read here.`)
+    } }
     at += 46 + nameLength + extraLength + commentLength
   }
+}
+
+export function unzipOne(zip: Buffer, name: string): Buffer {
+  for (const { entry, data } of zipEntries(zip)) if (entry === name || entry.endsWith(`/${name}`)) return data()
   throw new Error(`The ZIP archive has no ${name}.`)
 }
 
@@ -224,7 +216,7 @@ async function setUpFfmpeg(dir: string, step: (said: string) => void) {
   }
 }
 
-// ---- Remotion, from its lockfile
+// ---- Packages from the pinned lockfiles
 
 interface Locked {
   resolved?: string
@@ -285,46 +277,80 @@ export function browserIn(dir: string): string {
     return undefined
   }
   const found = look(root, 0)
-  if (!found) throw new Error('Remotion’s browser is missing from its folder on this computer.')
+  if (!found) throw new Error('Chrome Headless Shell is missing from its folder on this computer.')
   return found
 }
 
-async function setUpRemotion(dir: string, step: (said: string) => void) {
+const installing = new Map<string, Promise<string>>()
+
+function install(dir: string, build: (into: string) => Promise<void>): Promise<string> {
+  if (fs.existsSync(dir)) return Promise.resolve(dir)
+  const pending = installing.get(dir)
+  if (pending) return pending
   const into = staging(dir)
-  try {
-    fs.copyFileSync(KIT_FILE, path.join(into, 'package.json'))
-    fs.copyFileSync(LOCK_FILE, path.join(into, 'package-lock.json'))
-    const lock = JSON.parse(fs.readFileSync(LOCK_FILE, 'utf8')) as { packages: Record<string, Locked> }
-    const wanted = Object.entries(lock.packages).filter(([key, p]) => key && !p.dev && !p.link && fitsHere(p))
-    let done = 0
-    const tarballs = fs.mkdtempSync(path.join(into, '.tarballs-'))
-    await inTurn(wanted, 8, async ([key, p]) => {
-      if (!p.resolved || !p.integrity?.startsWith('sha512-') || new URL(p.resolved).host !== 'registry.npmjs.org') throw new Error(`the lockfile names ${key} oddly`)
-      const file = path.join(tarballs, `${crypto.randomBytes(6).toString('hex')}.tgz`)
-      if (`sha512-${await download(p.resolved, file, 'sha512')}` !== p.integrity) throw new Error(`the download of ${key.replace(/^.*node_modules\//, '')} is not the package npm published`)
-      const to = path.join(into, key)
-      fs.mkdirSync(to, { recursive: true })
-      await run('tar', ['-xzf', file, '-C', to, '--strip-components=1'])
-      fs.rmSync(file)
-      step(`downloading Remotion, ${++done} of ${wanted.length} packages`)
-    })
-    fs.rmSync(tarballs, { recursive: true, force: true })
-    // The browser Remotion renders in, its own build for the version its renderer is made for; unpacked as Remotion unpacks it.
-    const browser = path.join(into, 'node_modules', '@remotion', 'renderer', 'dist', 'browser')
-    // Read, not run: nothing of the kit runs in the server.
-    const made = /TESTED_VERSION = '([^']+)'/.exec(fs.readFileSync(path.join(browser, 'get-chrome-download-url.js'), 'utf8'))?.[1]
-    if (made !== CHROME_VERSION) throw new Error(`Remotion's renderer is made for its browser ${made}, not ${CHROME_VERSION}`)
-    const chrome = CHROME[here]
-    const zip = path.join(into, 'chrome.zip')
-    const digest = await download(`https://remotion.media/chromium-headless-shell-${chrome.name}-${CHROME_VERSION}.zip?clear`, zip, 'sha256', (bytes, total) => step(`downloading the browser Remotion renders in, ${mb(bytes)}${total ? ` of ${mb(total)}` : ''}`))
-    if (digest !== chrome.sha256) throw new Error('the download of Remotion’s browser is not the file Remotion published')
-    const script = `require(${JSON.stringify(path.join(browser, 'extract-zip-archive.js'))}).extractZipArchive(process.argv[1], process.argv[2]).then(() => process.exit(0), (e) => { console.error(e && e.message || e); process.exit(1) })`
-    await run(process.execPath, ['-e', script, zip, path.join(into, 'chrome')], { cwd: into, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, timeout: 10 * 60_000 })
-    fs.rmSync(zip)
-    browserIn(into)
+  const work = build(into).then(() => {
     finish(into, dir)
-  } catch (e) {
+    return dir
+  }).finally(() => {
+    installing.delete(dir)
     fs.rmSync(into, { recursive: true, force: true })
-    throw e
+  })
+  installing.set(dir, work)
+  return work
+}
+
+async function packages(name: string, into: string, step: (said: string) => void) {
+  fs.copyFileSync(kitFile(name), path.join(into, 'package.json'))
+  const file = kitFile(name, '.lock.json')
+  fs.copyFileSync(file, path.join(into, 'package-lock.json'))
+  const lock = JSON.parse(fs.readFileSync(file, 'utf8')) as { packages: Record<string, Locked> }
+  const wanted = Object.entries(lock.packages).filter(([key, p]) => key && !p.dev && !p.link && fitsHere(p))
+  let done = 0
+  const tarballs = fs.mkdtempSync(path.join(into, '.tarballs-'))
+  await inTurn(wanted, 8, async ([key, p]) => {
+    if (!p.resolved || !p.integrity?.startsWith('sha512-') || new URL(p.resolved).host !== 'registry.npmjs.org') throw new Error(`the lockfile names ${key} oddly`)
+    const file = path.join(tarballs, `${crypto.randomBytes(6).toString('hex')}.tgz`)
+    if (`sha512-${await download(p.resolved, file, 'sha512')}` !== p.integrity) throw new Error(`the download of ${key.replace(/^.*node_modules\//, '')} is not the package npm published`)
+    const to = path.join(into, key)
+    fs.mkdirSync(to, { recursive: true })
+    await run('tar', ['-xzf', file, '-C', to, '--strip-components=1'])
+    fs.rmSync(file)
+    step(`downloading ${name}, ${++done} of ${wanted.length} packages`)
+  })
+  fs.rmSync(tarballs, { recursive: true, force: true })
+  if (name === 'remotion') {
+    const browser = path.join(into, 'node_modules', '@remotion', 'renderer', 'dist', 'browser')
+    const made = /TESTED_VERSION = '([^']+)'/.exec(fs.readFileSync(path.join(browser, 'get-chrome-download-url.js'), 'utf8'))?.[1]
+    if (made !== CHROME_VERSION) throw new Error(`Remotion requires browser ${made}.`)
   }
+}
+
+async function setUpBrowser(into: string, step: (said: string) => void) {
+  const chrome = CHROME[here]
+  const zip = path.join(into, 'chrome.zip')
+  const digest = await download(`https://remotion.media/chromium-headless-shell-${chrome.name}-${CHROME_VERSION}.zip?clear`, zip, 'sha256', (bytes, total) => step(`downloading Chrome, ${mb(bytes)}${total ? ` of ${mb(total)}` : ''}`))
+  if (digest !== chrome.sha256) throw new Error('The browser download failed verification.')
+  const archive = fs.readFileSync(zip)
+  fs.rmSync(zip)
+  for (const { entry, data } of zipEntries(archive)) {
+    if (entry.endsWith('/')) continue
+    if (path.isAbsolute(entry) || entry.split('/').includes('..')) throw new Error('Invalid path in browser archive.')
+    const file = path.join(into, 'chrome', entry)
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, data(), { mode: 0o755 })
+  }
+  browserIn(into)
+}
+
+export async function speechKit(model: string, digest: string) {
+  const engine = await install(path.join(TOOLS, `sherpa-onnx-${version('voice', 'sherpa-onnx-node')}-${here}`), (into) => packages('voice', into, () => {}))
+  const name = `vits-piper-${model}-medium`
+  const voice = await install(path.join(TOOLS, `${name}-${digest.slice(0, 8)}`), async (into) => {
+    const file = path.join(into, 'voice.tar.bz2')
+    const url = `https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/${name}.tar.bz2`
+    if (await download(url, file, 'sha256') !== digest) throw new Error('The voice download failed verification.')
+    await run('tar', ['-xjf', file, '-C', into, '--strip-components=1'])
+    fs.rmSync(file)
+  })
+  return { engine, voice }
 }

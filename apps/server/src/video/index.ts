@@ -1,20 +1,24 @@
-// The tools of the superpowers that run a program OpenKumi downloads (see kits.ts), for a bot
-// that has them switched on, and why any of them cannot be used on this computer.
-import { enabledSuperpowers, kitOf } from '../superpowers.ts'
+// A superpower can use several kits. Keep the tools that work here even if, for example,
+// the browser for animation needs a newer Linux. Nothing is downloaded until a tool runs.
 import type { Tool } from '../tools.ts'
 import { editingTools } from './editing.ts'
-import { kitProblem } from './kits.ts'
-import { remotionTools } from './remotion.ts'
+import { type Kit, kitProblem } from './kits.ts'
+import { productionTools } from './production.ts'
+import { projectTools } from './remotion.ts'
 
-export function kitTools(botId: string): { tools: Tool[]; problems: Record<string, string> } {
+export function kitSupport(kits: Kit[] = [], check = kitProblem) {
+  const available: Kit[] = []
   const tools: Tool[] = []
-  const problems: Record<string, string> = {}
-  for (const id of enabledSuperpowers(botId)) {
-    const kit = kitOf(id)
-    if (!kit) continue
-    const why = kitProblem(kit)
-    if (why) problems[id] = why
-    else tools.push(...(kit === 'ffmpeg' ? editingTools : remotionTools))
+  const problems = new Set<string>()
+  for (const kit of new Set(Array.isArray(kits) ? kits : [])) {
+    if (kit !== 'ffmpeg' && kit !== 'remotion' && kit !== 'hyperframes') continue
+    const why = check(kit)
+    if (why) problems.add(why)
+    else {
+      available.push(kit)
+      if (kit === 'ffmpeg') tools.push(...editingTools, ...productionTools)
+    }
   }
-  return { tools, problems }
+  if (available.includes('remotion') || available.includes('hyperframes')) tools.push(...projectTools(available))
+  return { available, tools, problem: [...problems].join(' ') }
 }

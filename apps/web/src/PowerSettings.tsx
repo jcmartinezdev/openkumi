@@ -11,7 +11,7 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Allowance, Bot, CalendarChoice, MailFound, MailServersAt, PowerSettings, PowerSettingsView, SiteChoice, Superpower } from '@openkumi/shared'
-import { ALLOWANCES, NEW_POSTS, type ReadingQuestion, SENDING, aboutReading, findMail, givePassword, giveUpPassword, mailServerLabel, mailSource, passwordName, usePowerSettings } from '@openkumi/client/approvals'
+import { ALLOWANCES, NEW_POSTS, VIDEO_RENDERERS, VIDEO_RENDERER_NOTE, type ReadingQuestion, SENDING, aboutReading, findMail, givePassword, giveUpPassword, mailServerLabel, mailSource, passwordName, usePowerSettings } from '@openkumi/client/approvals'
 import { locale, richText, t, tx } from '@openkumi/client/i18n'
 import { ServiceQuestionCard } from './Approvals'
 import { desktop, reason } from './desktop'
@@ -176,6 +176,26 @@ function SendingChoice({ bot, value, set, app }: { bot: Bot; value: PowerSetting
         )
       })}
     </div>
+  )
+}
+
+function VideoSettings({ view, change }: { view: PowerSettingsView; change: (patch: Record<string, unknown>) => Promise<void> }) {
+  const title = t('Video renderer')
+  return (
+    <Section title={title} note={VIDEO_RENDERER_NOTE}>
+      <div className="power-choices" role="radiogroup" aria-label={title}>
+        {view.videoBackends?.map((id) => {
+          const on = view.settings.videoBackend === id
+          return (
+            <button key={id} role="radio" aria-checked={on} className={`power-choice ${on ? 'on' : ''}`} onClick={() => !on && void change({ videoBackend: id }).catch(() => {})}>
+              <span className="question-mark">{on && <Icon name="check" size={11} />}</span>
+              <strong>{VIDEO_RENDERERS[id].name}</strong>
+              <span className="power-choice-about">{VIDEO_RENDERERS[id].about}</span>
+            </button>
+          )
+        })}
+      </div>
+    </Section>
   )
 }
 
@@ -635,6 +655,7 @@ export function PowerSettingsSections({ bot, power, replace }: { bot: Bot; power
       {power.builtin === 'mail' && <MailSettings bot={bot} power={power} view={view} change={change} />}
       {power.builtin === 'search-console' && <SiteSettings bot={bot} power={power} view={view} />}
       {power.builtin === 'youtube' && <YouTubeSettings bot={bot} power={power} view={view} change={change} />}
+      {!!view.videoBackends?.length && <VideoSettings view={view} change={change} />}
       {power.posts && <NewPostsSettings bot={bot} power={power} view={view} change={change} />}
       {actions.length > 0 && (
         <Section title={power.builtin === 'mail' ? t('Tidying') : t('What {bot} may do', { bot: bot.name })} note={power.builtin === 'youtube' ? t('{bot} can’t delete videos or change the channel itself. Do that in YouTube Studio.', { bot: bot.name }) : undefined}>
