@@ -33,8 +33,8 @@ export const es: Record<string, string> = {
   'OpenKumi is a free app that runs AI bots on your own computer. Give each one a job, like your inbox, the week’s dinners or a trip, and talk to it from your laptop, your phone or your car. Bots run on the Claude, ChatGPT or Grok plan you already have, or on a free local model.':
     'OpenKumi es una app gratuita que ejecuta bots de IA en tu propia computadora. Dale a cada uno una tarea, como tu correo, las cenas de la semana o un viaje, y háblale desde tu laptop, tu teléfono o tu auto. Los bots funcionan con el plan de Claude, ChatGPT o Grok que ya tienes, o con un modelo local gratuito.',
   'Watch the film <small>{length}</small>': 'Ver el video <small>{length}</small>',
-  '<b>You need:</b> a Mac with Apple silicon (or Windows 10+ or Linux), Google Chrome, and a Claude, ChatGPT or Grok plan, or a local model (Ollama, LM Studio).':
-    '<b>Necesitas:</b> una Mac con Apple silicon (o Windows 10+ o Linux), Google Chrome y un plan de Claude, ChatGPT o Grok, o un modelo local (Ollama, LM Studio).',
+  '<b>You need:</b> a Mac with Apple silicon (or a Windows 10 or later PC, or Linux), Google Chrome, and a Claude, ChatGPT or Grok plan, or a local model (Ollama, LM Studio).':
+    '<b>Necesitas:</b> una Mac con Apple silicon (o una PC con Windows 10 o posterior, o Linux), Google Chrome y un plan de Claude, ChatGPT o Grok, o un modelo local (Ollama, LM Studio).',
   'Free and open source (MIT). No account to make. Also for <a>Windows, Linux and iPhone</a>.': 'Gratis y de código abierto (MIT). No hace falta crear una cuenta. También para <a>Windows, Linux y iPhone</a>.',
   'New in {version}': 'Nuevo en {version}',
   'Poke them': 'Tócalos',

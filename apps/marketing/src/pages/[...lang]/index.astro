@@ -66,7 +66,7 @@ const organization = { '@type': 'Organization', name: SITE_NAME, url: Astro.site
         {rich('Watch the film <small>{length}</small>', { length: FILM.length, small: (inside: unknown) => <small>{inside}</small> })}
       </a>
     </div>
-    <p class="fine need">{rich('<b>You need:</b> a Mac with Apple silicon (or Windows 10+ or Linux), Google Chrome, and a Claude, ChatGPT or Grok plan, or a local model (Ollama, LM Studio).', { b: (inside: unknown) => <b>{inside}</b> })}</p>
+    <p class="fine need">{rich('<b>You need:</b> a Mac with Apple silicon (or a Windows 10 or later PC, or Linux), Google Chrome, and a Claude, ChatGPT or Grok plan, or a local model (Ollama, LM Studio).', { b: (inside: unknown) => <b>{inside}</b> })}</p>
     <p class="fine">{rich('Free and open source (MIT). No account to make. Also for <a>Windows, Linux and iPhone</a>.', { a: (inside: unknown) => <a href="#download">{inside}</a> })}</p>
     {latest && <p class="fine news"><span class="v">{t('New in {version}', { version: latest.data.version })}</span><a href={`/changelog/${latest.id}`} lang="en">{latest.data.title}</a></p>}
 
@@ -442,7 +442,7 @@ const organization = { '@type': 'Organization', name: SITE_NAME, url: Astro.site
         )))}
         <a href={IPHONE_BETA_URL} data-system="iphone">{t('iPhone · TestFlight beta')}</a>
       </div>
-      <p class="need">{rich('<b>You need:</b> a Mac with Apple silicon (or Windows 10+ or Linux), Google Chrome, and a Claude, ChatGPT or Grok plan, or a local model (Ollama, LM Studio).', { b: (inside: unknown) => <b>{inside}</b> })}</p>
+      <p class="need">{rich('<b>You need:</b> a Mac with Apple silicon (or a Windows 10 or later PC, or Linux), Google Chrome, and a Claude, ChatGPT or Grok plan, or a local model (Ollama, LM Studio).', { b: (inside: unknown) => <b>{inside}</b> })}</p>
       <p class="alpha-note"><b>{t('Alpha')}</b>{rich('It is early, and it changes from one version to the next. When something goes wrong, <a>tell us on GitHub</a>.', { a: (inside: unknown) => <a href={ISSUES_URL}>{inside}</a> })}</p>
       <p class="untried">{rich('The Windows and Linux apps are installed and tried automatically with every release, but nobody has used them day to day yet. Every file, with its checksum, is in the <a>newest release</a>.', { a: (inside: unknown) => <a href={RELEASES_URL}>{inside}</a> })}</p>
     </div>
