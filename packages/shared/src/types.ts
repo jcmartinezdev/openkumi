@@ -46,6 +46,8 @@ export interface Bot {
    * links from before name it that way. Missing from servers from before ids could change.
    */
   formerIds?: string[]
+  /** Which starter supplied the first prompts. Confers no access. */
+  templateId?: string
   name: string
   emoji: string
   /**

@@ -1,0 +1,43 @@
+---
+import { templates, packs } from '@openkumi/shared/templates'
+import Layout from '../../layouts/Layout.astro'
+import StarterArt from '../../components/StarterArt.astro'
+---
+<Layout title="Bot templates and starter packs | OpenKumi" description="Meet Chef, Coder, Inbox Assistant and more. Pick a template, edit its instructions and choose what it can use in the OpenKumi desktop app.">
+  <div class="container library">
+    <h1>Bot templates</h1>
+    <p>Pick a bot, make it yours and choose what it can use.</p>
+    <nav><a href="#bots">All templates · {templates.length}</a><a href="#packs">Starter packs · {packs.length}</a></nav>
+    {[templates, packs].map((group, i) => <section id={i ? 'packs' : 'bots'}>
+      {i === 1 && <><h2>Starter packs</h2><p>Choose the bots you want from each pack.</p></>}
+      <div class="cards">
+        {group.map((item) =>
+          <a class="entry" href={`/templates/${item.id}`}>
+            <StarterArt item={item} />
+            <div class="words">
+              <h3>{item.name} <span aria-hidden="true">↗</span></h3>
+              <p>{item.line}</p>
+            </div>
+          </a>
+        )}
+      </div>
+    </section>)}
+  </div>
+</Layout>
+<style>
+  .library { padding-block: clamp(40px, 6vw, 88px) 100px; }
+  h1 { font-size: clamp(44px, 7vw, 84px); letter-spacing: -.055em; }
+  h2 { font-size: clamp(36px, 5vw, 58px); margin-top: 68px; }
+  p { color: var(--muted); margin-top: 10px; }
+  .library > p { font-size: 21px; }
+  nav { display: flex; flex-wrap: wrap; gap: 12px; margin-block: 28px; }
+  nav a { background: white; font-size: 15px; font-weight: 700; border: 2px solid; border-radius: 50px; padding: 8px 14px; text-decoration: none; }
+  nav a:hover, nav a:first-child { background: var(--lemon); }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 284px), 1fr)); gap: 26px; margin-top: 28px; }
+  .entry { display: block; border: 2px solid; border-radius: 20px; overflow: hidden; box-shadow: var(--shadow); background: white; text-decoration: none; }
+  .entry:hover, .entry:focus-visible { transform: translate(-2px, -2px); box-shadow: var(--shadow-lg); }
+  .words { padding: 22px 24px 24px; }
+  h3 { font-size: 27px; display: flex; justify-content: space-between; gap: 10px; }
+  h3 span { font-size: 21px; }
+  .words p { font-size: 16px; }
+</style>

@@ -2,6 +2,7 @@
 // This runs inside the window before its page does, and is the only way from one to the other.
 import { contextBridge, ipcRenderer } from 'electron'
 import type { DesktopBridge, DesktopState } from '@openkumi/shared/desktop'
+import type { TemplateRequest } from '@openkumi/shared/templates'
 import type { DictationEvent } from '@openkumi/shared/dictation'
 
 // Asked for before the page starts, so the first thing it draws is already right. The app only
@@ -23,6 +24,14 @@ const returns = new Set<(url: string) => void>()
 ipcRenderer.on('desktop:sign-in', (_event, url: string) => {
   if (returns.size) returns.forEach((listener) => listener(url))
   else returned = url
+})
+
+// A template can arrive while the user is still setting up their first environment.
+let pendingTemplate: TemplateRequest | undefined
+const previews = new Set<(request: TemplateRequest) => void>()
+ipcRenderer.on('desktop:template', (_event, request: TemplateRequest) => {
+  if (previews.size) previews.forEach((listener) => listener(request))
+  else pendingTemplate = request
 })
 
 // A notification that was clicked, kept until the page is there to show what it was about.
@@ -96,6 +105,14 @@ const bridge: DesktopBridge | null = initial && {
       queueMicrotask(() => listener(id))
     }
     return () => void notices.delete(listener)
+  },
+  onTemplate(listener) {
+    previews.add(listener)
+    if (pendingTemplate) {
+      listener(pendingTemplate)
+      pendingTemplate = undefined
+    }
+    return () => void previews.delete(listener)
   },
   onPalette(listener) {
     searches.add(listener)

@@ -7,6 +7,7 @@
   "license": "MIT",
   "exports": {
     ".": "./src/types.ts",
+    "./templates": "./src/templates.ts",
     "./desktop": "./src/desktop.ts",
     "./protocol": "./src/protocol.ts",
     "./dictation": "./src/dictation.ts",

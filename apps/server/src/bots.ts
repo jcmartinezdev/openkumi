@@ -15,6 +15,12 @@ import { enabledSuperpowers } from './superpowers.ts'
 import { track } from './telemetry.ts'
 import { scaffold, starterInLanguage } from './workspace.ts'
 
+// The catalog belongs to clients. Keep the starter's stable slug as metadata only,
+// including newer starters an older server may never have seen.
+function templateId(value: unknown): Pick<Bot, 'templateId'> {
+  return typeof value === 'string' && /^[a-z][a-z-]{0,62}$/.test(value) ? { templateId: value } : {}
+}
+
 const ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
 /** How hard a model can be set to think; empty leaves it to the model. */
 export const EFFORTS = ['', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
@@ -51,6 +57,7 @@ function readSettings(id: string): Settings | undefined {
     id,
     // Only a bot whose id changed has any (moveFolder).
     ...formerIdsOf(data.former_ids, id),
+    ...templateId(data.template),
     name: data.name || id,
     emoji: data.emoji || '🤖',
     description: oneLine(data.description ?? ''),
@@ -77,6 +84,7 @@ function writeSettings(s: Settings) {
   fs.mkdirSync(botDir(s.id), { recursive: true })
   const front = {
     name: s.name,
+    ...(s.templateId ? { template: s.templateId } : {}),
     emoji: s.emoji,
     description: s.description,
     look: writeLook(s.look),
@@ -302,6 +310,7 @@ export async function createBot(input: Record<string, unknown>, by: 'user' | 'bo
   const id = newId(name)
   const made: Settings = {
     id,
+    ...(by === 'user' ? templateId(input.templateId) : {}),
     emoji: '🤖',
     look: { ...lookFrom(id), ...look },
     voice: '',

@@ -12,6 +12,8 @@ import { Chat } from './Chat'
 import { desktop, useDesktop } from './desktop'
 import { Gate } from './Gate'
 import { Icon } from './Icon'
+import { starterById, type TemplateRequest } from '@openkumi/shared/templates'
+import { Templates } from './Templates'
 import { NewBot } from './Modals'
 import { Palette } from './Palette'
 import { botTokens } from './paint'
@@ -26,7 +28,7 @@ import { Stats } from './Stats'
 import { UpdatesDialog } from './Updates'
 import { type Route, loadThread, mainThread, navigate, openSettings, useRoute, useStore } from './store'
 
-export type Modal = { kind: 'new-bot' } | { kind: 'updates' } | { kind: 'new-channel' } | null
+export type Modal = { kind: 'templates'; request?: TemplateRequest; database: string } | { kind: 'new-bot' } | { kind: 'updates' } | { kind: 'new-channel' } | null
 
 /** How a bot's browser is showing: beside the chat or filling the window, and whose window (null: the chat's own). */
 interface PaneState {
@@ -171,10 +173,31 @@ export function App() {
     }
   }, [browsers, loaded])
 
+  // Keep the latest preview through Welcome, without interrupting an existing setup or sign-in.
+  const [preview, setPreview] = useState<TemplateRequest>()
+  useEffect(() => desktop?.onTemplate?.(setPreview), [])
+  const database = useStore((s) => s.database)
+  useEffect(() => {
+    if (modal?.kind === 'templates' && modal.database !== database) setModal(null)
+    if (!preview || !database || !loaded || refused || unfit || modal || searching) return
+    // Sign-ins, among others, open their own dialog outside the main modal switch.
+    const show = () => {
+      if (document.querySelector('.backdrop')) return
+      observer.disconnect()
+      setModal({ kind: 'templates', request: preview, database })
+      setPreview(undefined)
+      setNavOpen(false)
+    }
+    const observer = new MutationObserver(show)
+    observer.observe(document.body, { childList: true, subtree: true })
+    show()
+    return () => observer.disconnect()
+  }, [preview, database, loaded, refused, unfit, modal, searching])
+
   // Nothing to show: no environment is chosen, the one chosen has not answered, or it has stopped
   // accepting the access code or is a version this app cannot work with, in which case nothing on
   // screen would work any more.
-  if (!loaded || refused || unfit) return <Gate />
+  if (!loaded || refused || unfit) return <Gate starter={starterById(preview?.id)?.name} />
 
   const showPane = !!pane
   const setPane = (botId: string, next: PaneState | undefined) => setPanes((all) => ({ ...all, [botId]: next }))
@@ -281,7 +304,8 @@ export function App() {
       </main>
       {current.settings && <SettingsView path={current.settings} newBot={() => setModal({ kind: 'new-bot' })} openUpdates={() => setModal({ kind: 'updates' })} />}
       {/* A bot made from the settings is opened there, ready to be set up; otherwise its chat opens. */}
-      {modal?.kind === 'new-bot' && <NewBot close={() => setModal(null)} created={(made) => ((current.settings ? openSettings('bots', made.id) : navigate(made.id)), setModal(null))} />}
+      {modal?.kind === 'templates' && modal.database === database && <Templates request={modal.request} database={database} close={() => setModal(null)} blank={() => setModal({ kind: 'new-bot' })} />}
+      {modal?.kind === 'new-bot' && <NewBot browse={() => setModal({ kind: 'templates', database })} close={() => setModal(null)} created={(made) => ((current.settings ? openSettings('bots', made.id) : navigate(made.id)), setModal(null))} />}
       {modal?.kind === 'new-channel' && <NewChannel close={() => setModal(null)} />}
       {/* Everything there is to update, opened from the arrow at the foot of the sidebar. */}
       {modal?.kind === 'updates' && <UpdatesDialog close={() => setModal(null)} />}

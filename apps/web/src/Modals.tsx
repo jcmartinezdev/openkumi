@@ -54,7 +54,7 @@ export function Dialog({ title, close, wide, full, children }: { title: string; 
  * A new bot needs only a name; what it is for becomes the start of the instructions it then keeps
  * itself. Its look can be chosen here; otherwise the bot chooses its own once it is made.
  */
-export function NewBot({ close, created }: { close: () => void; created: (bot: Bot) => void }) {
+export function NewBot({ close, created, browse }: { close: () => void; browse: () => void; created: (bot: Bot) => void }) {
   const [form, setForm] = useState({ name: '', purpose: '' })
   /** Null while the look is left to the bot. */
   const [dress, setDress] = useState<Dress | null>(null)
@@ -75,6 +75,7 @@ export function NewBot({ close, created }: { close: () => void; created: (bot: B
   return (
     <Dialog title={t('New bot')} close={close} wide>
       <div className="form">
+        <button className="starter-browse" onClick={browse}><Icon name="sparkles" />{t('Browse bot templates')}</button>
         <div className="new-bot">
           <div className="new-bot-mascot">
             {/* A blank blob holding sparkles: the bot is yet to dress. */}

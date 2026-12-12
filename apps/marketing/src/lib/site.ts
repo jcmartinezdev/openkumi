@@ -103,6 +103,7 @@ export const PRODUCT_MENU: { title: string; items: MenuItem[] }[] = [
   {
     title: msg('What your bots can do'),
     items: [
+      { href: '/templates', label: msg('Bot templates'), line: msg('Start with a bot or a whole team'), icon: 'spark', color: 'var(--mint)' },
       { href: '/#features', label: msg('Superpowers'), line: msg('Mail, calendar, your home and a lot more apps'), icon: 'bolt', color: 'var(--lemon)' },
       { href: '/#automations', label: msg('Works while you’re away'), line: msg('At set times, or when something happens'), icon: 'clock', color: 'var(--tang)' },
       { href: '/#browser', label: msg('A browser of its own'), line: msg('Each bot stays signed in to the sites it uses'), icon: 'browser', color: 'var(--sky)' },

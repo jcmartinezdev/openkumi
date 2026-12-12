@@ -1,6 +1,8 @@
 // The Spanish of what every page has: the header, its menus, the language list and the footer
 // (layouts/Layout.astro), and the site's own words (lib/site.ts).
 export const es: Record<string, string> = {
+  'Bot templates': 'Plantillas de bots',
+  'Start with a bot or a whole team': 'Empieza con un bot o con todo un equipo',
   'Your own crew of AI bots': 'Tu propio equipo de bots de IA',
   'OpenKumi is a free, open-source desktop app for AI bots that live on your computer, each with its own memory, its own signed-in browser and only the powers you give it. Runs on the Claude, ChatGPT or Grok plan you already have.':
     'OpenKumi es una app de escritorio gratuita y de código abierto para bots de IA que viven en tu computadora, cada uno con su propia memoria, su propio navegador con sesión iniciada y solo los poderes que tú le das. Funciona con el plan de Claude, ChatGPT o Grok que ya tienes.',

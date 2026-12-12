@@ -4,6 +4,7 @@
 import type { APIRoute } from 'astro'
 import { LANGUAGES, inEveryLanguage, localized } from '../i18n'
 import { changed, comparisons, guides, isoDay, releases } from '../lib/articles'
+import { templates, packs } from '@openkumi/shared/templates'
 import { superpowers } from '../lib/superpowers'
 
 export const GET: APIRoute = async ({ site }) => {
@@ -12,7 +13,7 @@ export const GET: APIRoute = async ({ site }) => {
     { at: '/guides', articles: await guides() },
     { at: '/compare', articles: await comparisons() },
   ]
-  const english = ['/', '/integrations', ...superpowers.map((power) => `/integrations/${power.id}`), '/your-data', '/open-source', '/privacy', '/imprint']
+  const english = ['/', '/templates', ...[...templates, ...packs].map((item) => '/templates/' + item.id), '/integrations', ...superpowers.map((power) => `/integrations/${power.id}`), '/your-data', '/open-source', '/privacy', '/imprint']
   const pages: { at: string; day?: string }[] = [...english, ...LANGUAGES.filter(({ id }) => id !== 'en').flatMap(({ id }) => english.filter(inEveryLanguage).map((at) => localized(id, at)))].map((at) => ({ at }))
   // A section with nothing in it yet has no page.
   for (const { at, articles } of sections.filter((section) => section.articles.length)) {

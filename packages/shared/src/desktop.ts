@@ -335,6 +335,8 @@ export interface DesktopBridge {
    * window, or Search… in the menu bar. Missing from older apps.
    */
   onPalette?(listener: () => void): () => void
+  /** An untrusted request to preview an installed template, separate from account sign-ins. */
+  onTemplate?(listener: (request: import('./templates.ts').TemplateRequest) => void): () => void
   /**
    * Called with the address a sign-in in this computer's own browser came back to, for the window
    * to pass on to its environment. One that came before anything listened goes to the first listener.

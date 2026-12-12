@@ -19,6 +19,7 @@ export const GET: APIRoute = async ({ site }) => {
     '## Main pages',
     '',
     `- [OpenKumi](${at('/')}): what it is and what the bots can do, with the downloads.`,
+    `- [Bot templates](${at('/templates')}): ready-to-customize bots and starter packs for the desktop app.`,
     `- [Integrations](${at('/integrations')}): the superpowers a bot can have, each with a page of its own.`,
     `- [Where your data goes](${at('/your-data')}): what stays on the computer, what leaves it and to whom.`,
     `- [OpenKumi is open source](${at('/open-source.md')}): what the MIT License lets you do at home, at work or in a product, and what is on GitHub. In Markdown.`,

@@ -28,6 +28,7 @@ import { lookAtLoginItem, loginItem, onLoginItemChange, openLoginItems, openedAt
 import { local, managing, me, onLocalChange, onServerMessage, peopleHere, retryLocal, runningHere, serverOf, shows, startLocal, stopLocal, tell, workingIn, workingInApp } from './local.ts'
 import { ASSUME_YES, CATCH_SIGN_INS, FAKE_MICROPHONE, HIDDEN, LANGUAGE, PRELOAD } from './paths.ts'
 import { addPerson, people, removePerson, renamePerson } from './people.ts'
+import { readTemplateLink, type TemplateRequest } from '@openkumi/shared/templates'
 import { APP_URL, keepPage, serveInterface } from './protocol.ts'
 import { startUpdateRequests } from './updateAsked.ts'
 import { checkForUpdate, installUpdate, onUpdateChange, startUpdates, updateState } from './updates.ts'
@@ -59,16 +60,26 @@ function setLanguage(chosen: Language | null) {
 // already are. The service then sends that browser back to an openkumi:// address, which the
 // computer opens with this app, and the app hands it to the window to pass on to its environment.
 
-/** The way back from a sign-in (the server's APP_RETURN, apps/server/src/mcp.ts). Nothing else opened with this app is acted on. */
+/** The way back from a sign-in (the server's APP_RETURN, apps/server/src/mcp.ts). */
 const SIGN_IN_RETURN = 'openkumi://sign-in/callback?'
 /** This app is what the computer opens that address with. Only an installed app can be. */
 let catchesSignIns = CATCH_SIGN_INS
 /** A way back that arrived before the window could take it. */
 let waitingReturn: string | null = null
 
-function signInReturned(url: string) {
-  if (!url.startsWith(SIGN_IN_RETURN)) return
-  handBack(url)
+let waitingTemplate: TemplateRequest | undefined
+
+function openLink(url: string) {
+  if (url.startsWith(SIGN_IN_RETURN)) return handBack(url)
+  const request = readTemplateLink(url)
+  if (!request) return
+  if (win && !win.isDestroyed() && !win.webContents.isLoading()) win.webContents.send('desktop:template', request)
+  else waitingTemplate = request
+  if (!HIDDEN && app.isReady()) {
+    if (win?.isMinimized()) win.restore()
+    win?.show()
+    app.focus({ steal: true })
+  }
 }
 
 /** Gives the window a way back from a sign-in, to pass on to its environment, and brings the person back to the app. */
@@ -702,6 +713,8 @@ function createWindow(putAway = false) {
   created.webContents.on('did-finish-load', () => {
     if (waitingNotice) created.webContents.send('desktop:notice', waitingNotice)
     waitingNotice = null
+    if (waitingTemplate) created.webContents.send('desktop:template', waitingTemplate)
+    waitingTemplate = undefined
     if (!waitingReturn) return
     created.webContents.send('desktop:sign-in', waitingReturn)
     waitingReturn = null
@@ -851,19 +864,20 @@ else {
   // A Mac hands the app the addresses it opens with it; Windows and Linux start it again with one.
   app.on('open-url', (event, url) => {
     event.preventDefault()
-    signInReturned(url)
+    openLink(url)
   })
   app.on('second-instance', (_event, argv) => {
     if (win?.isMinimized()) win.restore()
     win?.show()
     win?.focus()
-    const url = argv.find((arg) => arg.startsWith(SIGN_IN_RETURN))
-    if (url) signInReturned(url)
+    const url = argv.find((arg) => arg.startsWith(SIGN_IN_RETURN) || readTemplateLink(arg))
+    if (url) openLink(url)
   })
   void app.whenReady().then(() => {
     if (app.isPackaged) catchesSignIns = app.setAsDefaultProtocolClient('openkumi')
     const started = process.argv.find((arg) => arg.startsWith(SIGN_IN_RETURN))
     if (started) waitingReturn = started
+    waitingTemplate ??= process.argv.map(readTemplateLink).find(Boolean)
     // Tests run the app without a window, so it should not sit in the Dock either.
     if (HIDDEN) app.dock?.hide()
     serveInterface()

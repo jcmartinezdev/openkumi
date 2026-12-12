@@ -9,7 +9,7 @@ import { useStore } from './store'
 import { AppUpdateRow } from './Updates'
 import { Welcome } from './Welcome'
 
-export function Gate() {
+export function Gate({ starter }: { starter?: string }) {
   const app = useDesktop()
   const failures = useStore((s) => s.failures)
   const refused = useStore((s) => s.refused)
@@ -19,7 +19,7 @@ export function Gate() {
   const { local } = app
   const name = app.current === 'local' ? t('This computer') : (app.environments.find((e) => e.id === app.current)?.name ?? t('The environment'))
   // The first time the app is opened, and again once no environment is left.
-  if (!app.current && !local.enabled && !app.environments.length) return <Welcome />
+  if (!app.current && !local.enabled && !app.environments.length) return <Welcome starter={starter} />
 
   /** What is going on, and whether there is anything for the person to decide. */
   let lead: string

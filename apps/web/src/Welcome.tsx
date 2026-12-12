@@ -263,7 +263,7 @@ function useChange() {
   return { busy, error, change }
 }
 
-export function Welcome() {
+export function Welcome({ starter }: { starter?: string }) {
   const { still, system } = useStill()
   const [pairing, setPairing] = useState(false)
   /** Asked what they are called, before OpenKumi starts here for the first time. */
@@ -320,7 +320,7 @@ export function Welcome() {
               </div>
             </div>
             {/* Otherwise nothing would say why they stand so still. */}
-            <p className="welcome-hint">{system ? t('This computer is set to reduce motion, so they keep still. Click one for a new outfit.') : t('Click one for a new outfit')}</p>
+            <p className="welcome-hint">{starter ? t('Next, review {name} in OpenKumi.', { name: starter }) : system ? t('This computer is set to reduce motion, so they keep still. Click one for a new outfit.') : t('Click one for a new outfit')}</p>
             {login && item ? (
               // The same crew, asked about this computer: which one is said, as each computer keeps its own answer.
               <div className="welcome-words" key="login" data-step="login">

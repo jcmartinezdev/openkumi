@@ -1,0 +1,27 @@
+---
+import { membersOf, type Starter } from '@openkumi/shared/templates'
+import Mascot from './Mascot.astro'
+
+interface Props { item: Starter; large?: boolean }
+const { item, large } = Astro.props
+const bots = membersOf(item)
+---
+<div class:list={['art', { large, crew: bots.length > 1 }]} style={`--tint:${'color' in item ? item.color : item.id === 'workday' ? 'var(--peri)' : 'var(--mint)'}`}>
+  {bots.map((bot, index) => <Mascot id={`art-${item.id}-${bot.id}`} look={bot.look} emoji={bot.emoji} live={large} delay={index * 1.6} />)}
+  <span class="star" aria-hidden="true">✦</span><span class="star two" aria-hidden="true">✦</span>
+</div>
+
+<style>
+  .art {
+    background: radial-gradient(#ffffffaa 1px, transparent 1.5px) 0 0 / 16px 16px, color-mix(in srgb, var(--tint) 62%, white);
+    display: flex; justify-content: center; align-items: center; position: relative; min-height: 192px;
+    border-bottom: 2px solid var(--ink);
+  }
+  .art :global(.mascot) { width: 142px; max-width: 62%; }
+  .art.large { aspect-ratio: 1; border: 2.5px solid var(--ink); border-radius: 28px; box-shadow: var(--shadow); }
+  .large :global(.mascot) { width: 68%; }
+  .crew :global(.mascot) { width: 32%; margin-inline: -2%; }
+  .crew :global(.mascot:nth-child(2)) { z-index: 1; width: 37%; }
+  .star { position: absolute; color: white; font-size: 34px; top: 9%; right: 12%; }
+  .two { top: auto; right: auto; bottom: 12%; left: 10%; font-size: 24px; }
+</style>

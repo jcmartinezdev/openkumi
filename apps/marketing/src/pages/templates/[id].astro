@@ -1,0 +1,121 @@
+---
+import { templates, packs, choicesFor, membersOf, templateLink, type Starter } from '@openkumi/shared/templates'
+import Layout from '../../layouts/Layout.astro'
+import StarterArt from '../../components/StarterArt.astro'
+import { DOWNLOADS } from '../../lib/site'
+import { superpowers } from '../../lib/superpowers'
+
+export function getStaticPaths() {
+  return [...templates, ...packs].map((item) => ({ params: { id: item.id }, props: { item } }))
+}
+interface Props { item: Starter }
+const { item } = Astro.props
+const bots = membersOf(item)
+const options = Object.entries(choicesFor(item.id))
+const href = templateLink({ id: item.id, choice: options[0]?.[0] })
+const pack = 'members' in item
+const category = pack ? 'Starter packs' : 'Bot templates'
+---
+<Layout title={`${item.name} | ${category} | OpenKumi`} description={item.line}>
+  <article class="container detail">
+    <nav><a href={pack ? '/templates#packs' : '/templates'}>← {category}</a></nav>
+    <div class="hero">
+      <StarterArt item={item} large />
+      <div>
+        <h1>{item.name}</h1>
+        <p class="lead">{item.line}</p>
+        {options.length > 0 && <fieldset>
+          <legend>{item.id === 'chef' ? 'Where should your shopping list go?' : 'How should Coder work with T3 Code?'}</legend>
+          {options.map(([id, name], i) =>
+            <label><input type="radio" name="choice" value={id} checked={i === 0} data-link={templateLink({ id: item.id, choice: id })} />{name}</label>
+          )}
+          {item.id === 'coder' && <>
+            <p class="hint read">Read projects and threads. Get a recap of what changed and what needs your input.</p>
+            <p class="hint supervised">Also start, message or stop threads when you ask. You approve commands and edits in T3 Code.</p>
+          </>}
+          {item.id === 'chef' && <p class="hint">You can always copy a list from chat into another app.</p>}
+        </fieldset>}
+        {pack && <p>Pick any of the {bots.length} bots below when you open this pack.</p>}
+        <div class="actions">
+          <a data-launch class="button primary" href={href}>Use in OpenKumi <span aria-hidden="true">↗</span></a>
+          <a href="#install" data-install>Get the app</a>
+        </div>
+        <p class="hint">You choose permissions in the desktop app. This page can’t connect your accounts.</p>
+      </div>
+    </div>
+    <details id="install">
+      <summary>Need OpenKumi or the link didn’t open?</summary>
+      <p>Install or update the desktop app, then return to this page and try again. You can also choose <b>Templates → {item.name}</b> in the app.</p>
+      <div class="actions">
+        {DOWNLOADS.map((system) => system.files.map((file) => <a href={file.href}>{system.name} · {file.label}</a>))}
+      </div>
+      <a data-launch class="button" href={href}>Open {item.name} again ↗</a>
+    </details>
+    {bots.map((bot) => <section>
+      {pack ? <h2><a href={`/templates/${bot.id}`}>{bot.name} ↗</a></h2> :
+        <details class="sample">
+          <summary><b>Try a prompt</b><span>“{bot.prompts[0].text}”</span></summary>
+          <h3>Sample reply</h3>
+          <p>{bot.example}</p>
+        </details>}
+      <h3>Instructions you can edit</h3>
+      <p>{bot.instructions}</p>
+      <h3>Suggested superpowers</h3>
+      <div class="integrations">
+        {[...(bot.id === 'chef' ? ['todoist', 'ticktick', 'clickup'] : []), ...bot.powers].map((id) => {
+          const app = superpowers.find((p) => p.id === id)!
+          return <a href={`/integrations/${id}`}>{app.icon && <img width="23" height="23" src={app.icon} alt="" />}{app.name}</a>
+        })}
+      </div>
+      <h3>Optional automation · {bot.routine.title}</h3>
+      <p>{bot.routine.prompt}</p>
+    </section>)}
+    <a class="button" href="/templates">See all templates</a>
+  </article>
+</Layout>
+<script>
+  const help = document.querySelector<HTMLDetailsElement>('#install')!
+  const launches = document.querySelectorAll<HTMLAnchorElement>('[data-launch]')
+  function updateLink() {
+    const link = document.querySelector<HTMLInputElement>('input[name="choice"]:checked')?.dataset.link
+    if (link) launches.forEach((a) => { a.href = link })
+  }
+  document.querySelector('fieldset')?.addEventListener('change', updateLink)
+  window.addEventListener('pageshow', updateLink)
+  launches.forEach((a) => a.addEventListener('click', () => { help.open = true }))
+  document.querySelector('[data-install]')!.addEventListener('click', () => { help.open = true })
+</script>
+<style>
+  .detail { max-width: 1030px; padding-block: 36px 94px; }
+  nav a, .actions a { font-weight: 700; text-underline-offset: 4px; }
+  .hero { display: grid; grid-template-columns: 2fr 3fr; align-items: center; gap: clamp(32px, 5vw, 72px); margin-block: 38px; }
+  h1 { font-size: clamp(48px, 6vw, 74px); letter-spacing: -.055em; }
+  h2 { font-size: 34px; }
+  h3 { margin: 28px 0 10px; font-size: 23px; }
+  p { color: var(--muted); }
+  .lead { font-size: 21px; margin: 12px 0 18px; }
+  .actions, .integrations { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 22px; margin: 20px 0; }
+  .hint { font-size: 15px; line-height: 1.5; }
+  fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+  legend { font-weight: 700; margin-bottom: 10px; }
+  label, .integrations a { display: inline-flex; gap: 8px; align-items: center; padding: 8px 13px; font-size: 15px; font-weight: 650; border-radius: 30px; background: white; border: 1.5px solid var(--border); text-decoration: none; }
+  label { margin: 0 7px 10px 0; cursor: pointer; }
+  input { margin: 0; accent-color: var(--orange); }
+  label:has(:checked) { background: var(--ink); color: white; border-color: var(--ink); }
+  label:has(:focus-visible), .integrations a:hover { outline: 2px solid var(--link); }
+  fieldset:has([value="read"]:checked) .supervised, fieldset:has([value="supervised"]:checked) .read { display: none; }
+  .integrations { gap: 8px; margin-block: 14px; }
+  img { border-radius: 5px; }
+  details { border: 1.5px solid var(--border); padding: 18px 22px; background: white; border-radius: 18px; }
+  summary { cursor: pointer; font-weight: 700; }
+  details[open] summary { margin-bottom: 12px; }
+  #install[open] { border-color: var(--ink); box-shadow: var(--shadow); }
+  .sample span { display: block; font-weight: 450; margin-top: 5px; }
+  .sample p { white-space: pre-line; }
+  section { margin-block: 26px 40px; }
+  @media (max-width: 680px) {
+    .hero { grid-template-columns: 1fr; margin-top: 22px; }
+    .hero :global(.art) { aspect-ratio: auto; height: 210px; }
+    .hero :global(.art .mascot) { width: min(36%, 155px); }
+  }
+</style>

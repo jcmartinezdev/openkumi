@@ -1,3 +1,4 @@
+import { firstPrompts } from '@openkumi/shared/templates'
 import { type ReactNode, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Attachment, Bot, BotRef, Item, ItemData, OwnWords, ProactiveMark, Question, Thread } from '@openkumi/shared'
 import { note } from '@openkumi/client/telemetry'
@@ -1324,7 +1325,7 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
                 <>
                   {prefs.suggestions && (
                     <div className="suggestions">
-                      {SUGGESTIONS.map((s) => <button key={s} onClick={() => submit(s)}>{s}</button>)}
+                      {(firstPrompts(bot.templateId, bot.superpowers) ?? SUGGESTIONS).map((s) => <button key={s} onClick={() => submit(s)}>{s}</button>)}
                     </div>
                   )}
                   {/* After starting fresh: where the conversation went. */}

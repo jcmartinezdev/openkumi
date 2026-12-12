@@ -7,6 +7,8 @@ import { decline, join, personName, rowMark, useChannels, useHasChannels, usePeo
 import { t, tx } from '@openkumi/client/i18n'
 import type { Channel } from '@openkumi/shared'
 import { ChannelTile } from './Channel'
+import { starterById } from '@openkumi/shared/templates'
+import { draftsFor } from './templateDraft'
 import type { Modal } from './App'
 import { Icon } from './Icon'
 import { channelAddress, statsAddress, mainThread, openChannel, openSettings, recentSubagents, rootOf, useStore } from './store'
@@ -174,6 +176,7 @@ interface Dragging {
  * Hidden, folded away unless it is opened (on this device).
  */
 export function Sidebar({ bot, thread, automationsOpen, statsOpen, channelId, openModal, openSearch, numbers, open, close }: Props) {
+  const database = useStore((s) => s.database)
   const { listed: bots, hidden, sort, choosable, hidable, choose, move, hide } = useBotOrder()
   // The main assistant, the first bot as the server sends them, is always listed.
   const mainBotId = useStore((s) => s.bots[0]?.id)
@@ -343,6 +346,9 @@ export function Sidebar({ bot, thread, automationsOpen, statsOpen, channelId, op
       </div>
       {/* The automation that runs next, as on the phone's first screen. */}
       {bots.length + hidden.length > 0 && <NextAutomation close={close} />}
+      <button className="row starter-open" onClick={() => openModal({ kind: 'templates', database })}>
+        <Icon name="sparkles" size={16} />{t('Templates')}
+      </button>
       {/* With more than one bot, their order is chosen over the list. */}
       {/* The order is of the hidden bots too: offered while there is more than one bot of any kind. */}
       {choosable && bots.length + hidden.length > 1 && (
@@ -358,6 +364,7 @@ export function Sidebar({ bot, thread, automationsOpen, statsOpen, channelId, op
         onDrop={drop}
       >
         {bots.map((b, place) => row(b, place))}
+        <PendingTemplates openModal={openModal} />
         <Channels current={channelId} openModal={openModal} close={close} />
       </div>
       <ArchivedChannels current={channelId} close={close} />
@@ -535,4 +542,18 @@ export function SidebarFoot({ place, openUpdates, close }: { place?: 'automation
       <UpdateArrow open={openUpdates} />
     </div>
   )
+}
+
+function PendingTemplates({ openModal }: Pick<Props, 'openModal'>) {
+  const database = useStore((s) => s.database)
+  const drafts = draftsFor(database)
+  if (!drafts.length) return null
+  return <>
+    <div className="side-caption">{t('Finish setup')}</div>
+    {drafts.map(({ id }) => (
+      <button key={id} className="row" onClick={() => openModal({ kind: 'templates', request: { id }, database })}>
+        <Icon name="clock" size={15} /><span className="name">{starterById(id)!.name}</span>
+      </button>
+    ))}
+  </>
 }

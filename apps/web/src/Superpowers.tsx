@@ -159,7 +159,7 @@ function standing(power: Superpower, status: SuperpowerStatus | undefined): stri
 }
 
 /** Nothing connects until it is needed, so a view that shows how bots' services stand asks for that when it opens. */
-function useCheck(botIds: string[]) {
+export function useCheck(botIds: string[]) {
   const key = botIds.join()
   useEffect(() => {
     for (const botId of key ? key.split(',') : []) api('POST', `/api/bots/${botId}/superpowers/check`).catch(() => {})
@@ -207,7 +207,7 @@ function usePower(power: Superpower, bot: Bot, fail: (message: string) => void):
 }
 
 /** The popup that signs a bot in to a superpower, as that superpower is signed in to: with a password, a Google Account, or its own sign-in page. */
-function ActivatePopup({ bot, power, mode, close }: { bot: Bot; power: Superpower; mode: Mode; close: () => void }) {
+export function ActivatePopup({ bot, power, mode, close }: { bot: Bot; power: Superpower; mode: Mode; close: () => void }) {
   if (power.password) return <PasswordActivate bot={bot} power={power} again={mode === 'again'} close={close} />
   if (power.signInWith) return <AccountActivate bot={bot} power={power} again={mode === 'again'} close={close} />
   return <Activate bot={bot} power={power} mode={mode} close={close} />
