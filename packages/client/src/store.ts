@@ -81,6 +81,7 @@ export interface State extends AppState {
 
 /** What is known before an environment has answered. */
 const EMPTY: State = {
+  briefing: null,
   bots: [],
   threads: [],
   automations: [],

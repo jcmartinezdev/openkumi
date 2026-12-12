@@ -53,6 +53,16 @@ export interface Update {
 const rank = { needs: 0, read: 1, failed: 2, new: 3, reply: 4 }
 const day = 86_400_000
 
+/** Match the server's inputs even when a held message or browser request takes over the live row. */
+export function hasBriefingInput(bots: Bot[], threads: Standing['threads'], plan: BriefingSettings, now: number) {
+  const selected = new Set(bots.filter((b) => !plan.bots || plan.bots.includes(b.id)).map((b) => b.id))
+  return threads.some((thread) => {
+    if (thread.parentId || thread.archivedAt || !selected.has(thread.botId)) return false
+    if (thread.flag) return plan.topics.includes('attention')
+    return plan.topics.includes('replies') && !!thread.last && !!thread.lastAt && thread.lastAt >= now - day
+  })
+}
+
 /** Old unanswered requests stay here. Ordinary previews age out even when unread. */
 export function dailyUpdates(bots: Bot[], state: Standing, plan: BriefingSettings, now: number): Update[] {
   const rows: Update[] = []
@@ -148,7 +158,7 @@ export function useBriefing() {
     }
   }
   const status = summary?.status
-  const hasPreview = rows.some((row) => row.item || threads.some((thread) => thread.id === row.threadId && thread.flag))
+  const hasPreview = useMemo(() => hasBriefingInput(listed, threads, plan, now), [listed, threads, plan, now])
   const note = error || (status === 'failed' ? words.failed : status === 'working' ? words.generating : status === 'empty' && !hasPreview ? words.noReplies : '')
   const canGenerate = supported && connected && status !== 'working' && hasPreview
   return { main, listed, rows, runs, lead, summary, connected, supported, plan, generate, canGenerate, note, now, hello, date: date.toLocaleDateString(locale('en-GB'), { weekday: 'long', month: 'long', day: 'numeric' }), speech }
@@ -198,15 +208,30 @@ export function useReading(reader: Reader, text: string, visible: boolean) {
   const key = 'openkumi.briefing.' + database
   const [playing, setPlaying] = useState(false)
   const [error, setError] = useState(false)
-  const [auto, setAuto] = useState(false)
-  const current = useRef<(() => void) | null>(null)
-  const stop = () => {
-    current.current?.()
-    current.current = null
-    setPlaying(false)
+  const [last, setLast] = useState<string | null>()
+  // The setting can be edited during a call or while the view is covered.
+  useEffect(() => {
+    if (!database) return
+    let gone = false
+    reader.get(key).then((value) => {
+      if (!gone) setLast(value)
+    }).catch(() => { if (!gone) setError(true) })
+    return () => { gone = true }
+  }, [reader, key, database])
+
+  const remember = (value: string) => {
+    setLast(value)
+    void reader.put(key, value).catch(() => {
+      // Do not restart automatic playback if recording completion failed.
+      if (!!value !== !!last) setLast(last)
+      setError(true)
+    })
   }
+  const current = useRef<(() => void) | null>(null)
+  const stop = () => current.current?.()
   const play = () => {
     if (!text || !visible || !ready || current.current) return
+    const today = new Date().toDateString()
     setError(false)
     setPlaying(true)
     const done = (failed = false) => {
@@ -214,10 +239,13 @@ export function useReading(reader: Reader, text: string, visible: boolean) {
       current.current = null
       setPlaying(false)
       setError(failed)
+      // Stopping deliberately counts as heard. A speech error can retry on the next visit.
+      if (!failed && last && last !== today) remember(today)
     }
     let cancel: () => void
     try {
-      cancel = reader.speak(text, (failed) => queueMicrotask(() => done(failed)))
+      const halt = reader.speak(text, (failed) => queueMicrotask(() => done(failed)))
+      cancel = () => { done(); halt() }
       current.current = cancel
     } catch {
       setError(true)
@@ -228,21 +256,10 @@ export function useReading(reader: Reader, text: string, visible: boolean) {
   latest.current = play
   useEffect(() => {
     if (!visible || !ready || !database) return
-    let gone = false
-    const today = new Date().toDateString()
-    reader.get(key).then((last) => {
-      if (gone) return
-      setAuto(!!last)
-      if (last && last !== today) {
-        latest.current()
-        return reader.put(key, today)
-      }
-    }).catch(() => {})
-    return () => { gone = true; stop() }
-  }, [reader, key, visible, ready, database])
-  const automatic = (on: boolean) => {
-    setAuto(on)
-    void reader.put(key, on ? new Date().toDateString() : '').catch(() => { setAuto(!on); setError(true) })
-  }
+    if (last && last !== new Date().toDateString()) latest.current()
+    return stop
+  }, [visible, ready, database, last])
+  const auto = last === undefined ? undefined : !!last
+  const automatic = (on: boolean) => remember(on ? new Date().toDateString() : '')
   return { playing, ready, toggle: playing ? stop : play, auto, automatic, error }
 }

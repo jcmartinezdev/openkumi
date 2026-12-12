@@ -124,7 +124,7 @@ export function Today({ openNav, covered, openChat }: Props) {
 function Customize({ view, reading, close }: { view: Briefing; reading: ReturnType<typeof useReading>; close: () => void }) {
   const { draft, change, bot, topic, picked, valid, busy, error, save } = useBriefingForm(view.plan, view.listed)
   const zone = useStore((s) => s.about.timeZone)
-  const [spoken, setSpoken] = useState(reading.auto)
+  const [spoken, setSpoken] = useState<boolean>()
   return (
     <Dialog title={words.customize} close={close}>
       <div className="form today-form">
@@ -157,12 +157,12 @@ function Customize({ view, reading, close }: { view: Briefing; reading: ReturnTy
         {view.summary?.text && <div className="muted">{words.clears}</div>}
         {voice && <div className="today-spoken">
           <div className="grow"><strong>{words.spoken}</strong><div className="muted">{words.automatic}</div></div>
-          <Switch label={words.spoken} checked={spoken} onChange={setSpoken} />
+          <Switch label={words.spoken} checked={spoken ?? !!reading.auto} disabled={reading.auto === undefined} onChange={setSpoken} />
         </div>}
         {(error || !valid) && <div role="alert" className="danger">{error || words.select}</div>}
         <div className="actions">
           <button className="primary" disabled={!valid || busy || !view.connected} onClick={() => void save(() => {
-            if (spoken !== reading.auto) reading.automatic(spoken)
+            if (spoken !== undefined && spoken !== reading.auto) reading.automatic(spoken)
             close()
           })}>{t('Save')}</button>
           <button onClick={close}>{t('Cancel')}</button>

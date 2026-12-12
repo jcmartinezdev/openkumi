@@ -5,17 +5,40 @@ import { test } from 'node:test'
 import { build } from 'esbuild'
 
 const bundle = await build({
-  entryPoints: [path.join(import.meta.dirname, '../src/briefing.ts')],
+  stdin: {
+    contents: "export * from './briefing.ts'; export { follow, receive, stateNow } from './store.ts'",
+    resolveDir: path.join(import.meta.dirname, '../src'),
+  },
   bundle: true, platform: 'node', format: 'esm', write: false,
   // The store normally keeps the connection alive with two repeating timers.
   banner: { js: 'const setInterval = () => {}' },
 })
-const { dailyUpdates, dailyRuns, overview } = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
+const { dailyUpdates, dailyRuns, overview, hasBriefingInput, follow, receive, stateNow } = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
 const now = new Date(2026, 11, 9, 8).getTime()
 const before = now - 86_400_001
 const bots = ['Scout', 'Mint', 'Kumi', 'Work'].map((id) => ({ id, name: id }))
 const plan = { bots: null, topics: ['attention', 'replies', 'automations'] }
 const thread = (botId, fields) => ({ id: 'chat-' + botId, botId, updatedAt: now, ...fields })
+
+test('leaving a server clears its private summary before another copy can be shown', () => {
+  const summary = { status: 'ready', at: now, text: 'Private', sources: [] }
+  receive({ type: 'events', epoch: 0, events: [{ type: 'briefing', summary }] })
+  assert.equal(stateNow().briefing, summary)
+  follow(null)
+  assert.equal(stateNow().briefing, null)
+})
+
+test('a held message takes priority in the list without hiding an eligible reply from Summarize now', () => {
+  const reply = thread('Scout', { held: true, told: 12, lastAt: now, last: 'Board at gate 4.' })
+  const standing = { threads: [reply], browsers: {}, queue: [{ threadId: reply.id }] }
+  assert.equal(dailyUpdates(bots, standing, plan, now)[0].item, 0)
+  const replies = { ...plan, topics: ['replies'] }
+  assert.equal(hasBriefingInput(bots, [reply], replies, now), true)
+  assert.equal(hasBriefingInput(bots, [reply], { ...plan, bots: ['Mint'] }, now), false)
+  assert.equal(hasBriefingInput(bots.slice(1), [reply], plan, now), false)
+  assert.equal(hasBriefingInput(bots, [{ ...reply, lastAt: before }], plan, now), false)
+  assert.equal(hasBriefingInput(bots, [{ ...reply, flag: { kind: 'answer' } }], replies, now), false)
+})
 
 test('what needs a decision comes first, even if it is old, and a newer thread change never revives a stale reply', () => {
   const standing = { browsers: {}, queue: [], threads: [

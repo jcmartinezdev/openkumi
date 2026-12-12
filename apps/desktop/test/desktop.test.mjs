@@ -5260,12 +5260,33 @@ test('Today links to real updates without clearing the sidebar and shares its ch
     assert.doesNotMatch(await win.locator('.today-lead').innerText(), /Mira/)
     await source.click()
     await win.locator('.msg.assistant', { hasText: 'coach 3' }).waitFor()
-    await win.evaluate((key) => localStorage.setItem(key, 'yesterday'), key)
+    await win.evaluate((key) => {
+      localStorage.setItem(key, 'yesterday')
+      document.hasFocus = () => false
+      window.speechSynthesis.speak = (line) => {
+        window.spoken.push(line.text)
+        if (window.spoken.length === 2) line.onerror()
+      }
+    }, key)
     await win.locator('.side-today').click()
-    await win.waitForFunction(() => window.spoken.length === 2)
+    // Playback is blocked, but the saved preference must already be editable.
+    await win.getByRole('button', { name: 'Customize briefing' }).click()
+    await form.getByRole('switch', { checked: true }).waitFor()
+    await form.getByRole('button', { name: 'Cancel' }).click()
+    await win.evaluate(() => {
+      document.hasFocus = () => true
+      window.dispatchEvent(new Event('focus'))
+    })
+    await win.locator('.today [role=alert]').waitFor()
+    assert.equal(await win.evaluate((key) => localStorage.getItem(key), key), 'yesterday')
+    await source.click()
+    await win.locator('.msg.assistant', { hasText: 'coach 3' }).waitFor()
+    await win.locator('.side-today').click()
+    await win.waitForFunction(() => window.spoken.length === 3)
     assert.doesNotMatch(await win.evaluate(() => window.spoken[1]), /Mira/)
     await win.getByRole('button', { name: 'Stop listening' }).click()
     await win.getByRole('button', { name: 'Listen', exact: true }).waitFor()
+    assert.equal(await win.evaluate((key) => localStorage.getItem(key), key), new Date().toDateString())
   } finally {
     await app.close()
   }

@@ -115,13 +115,13 @@ function Customize({ view, reading, close }: { view: Briefing; reading: ReturnTy
   const appearance = useAppearance()
   const zone = useStore((s) => s.about.timeZone)
   const { draft, picked, bot, topic, change, error, busy, valid, save } = useBriefingForm(view.plan, view.listed)
-  const [spoken, setSpoken] = useState(reading.auto)
+  const [spoken, setSpoken] = useState<boolean>()
   const [hour, minute] = draft.time.split(':').map(Number)
   const clock = new Date()
   clock.setHours(hour, minute, 0, 0)
   const disabled = !valid || busy || !view.connected
   const submit = () => void save(() => {
-    if (spoken !== reading.auto) reading.automatic(spoken)
+    if (spoken !== undefined && spoken !== reading.auto) reading.automatic(spoken)
     close()
   })
   return (
@@ -149,7 +149,7 @@ function Customize({ view, reading, close }: { view: Briefing; reading: ReturnTy
           <Field label={words.focus} placeholder={words.example} value={draft.focus} maxLength={300} onChange={(focus) => change({ focus })} multiline />
         </Section>
         {!!view.summary?.text && <Note>{words.clears}</Note>}
-        <Section><SwitchRow label={words.spoken} detail={words.automatic} value={spoken} onChange={setSpoken} /></Section>
+        <Section><SwitchRow label={words.spoken} detail={words.automatic} value={spoken ?? !!reading.auto} disabled={reading.auto === undefined} onChange={setSpoken} /></Section>
       </ScrollView>
     </Modal>
   )

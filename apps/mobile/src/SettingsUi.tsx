@@ -206,6 +206,7 @@ export function Field({ label, value, placeholder, onCommit, onChange, multiline
         onEndEditing={commit}
         placeholder={placeholder}
         placeholderTextColor={theme.faint}
+        maxLength={maxLength}
         multiline
         textAlignVertical="top"
         scrollEnabled={false}

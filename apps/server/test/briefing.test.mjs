@@ -150,11 +150,29 @@ test('a late connection gets two retries, and a manual summary spanning 07:00 co
   mock.timers.tick(30_000)
   assert.equal(currentBriefing().status, 'ready')
   assert.equal(turn.mock.callCount(), 2, 'one successful retry and one manual summary')
+
+  updateSettings({ briefing: { ...DEFAULTS.briefing, time: '00:00' } })
+  mock.timers.setTime(new Date(2026, 11, 15, 23, 59, 50).getTime())
+  const late = makeBriefing()
+  mock.timers.setTime(new Date(2026, 11, 16, 0, 0, 5).getTime())
+  await late
+  assert.equal(due(settings().briefing, db.readBriefing().scheduled, Date.now()), true, 'yesterday cannot use up today’s run')
+
+  const deadline = new AbortController()
+  t.mock.method(AbortSignal, 'timeout', () => deadline.signal)
+  turn.mock.mockImplementation(async function* () {
+    yield { type: 'text_delta', delta: 'Incomplete response' }
+    deadline.abort()
+  })
+  await makeBriefing()
+  assert.equal(currentBriefing().status, 'failed')
+  assert.equal(db.readBriefing().retry.count, 1)
+  updateSettings({ briefing: DEFAULTS.briefing })
   deleteBot(bot.id)
 })
 
 test('a summary uses only chosen, visible previews, links to the original and clears on redaction or resolution', async () => {
-  mock.timers.setTime(new Date(2026, 11, 16, 7).getTime())
+  mock.timers.setTime(new Date(2026, 11, 17, 7).getTime())
   const bot = (name) => createBot({ name, provider: 'mock', look: { creature: 'cat', color: 'sky' } })
   const main = await bot('Kumi')
   mock.timers.tick(1) // The oldest bot is the main assistant, which cannot be hidden.
@@ -187,6 +205,8 @@ test('a summary uses only chosen, visible previews, links to the original and cl
   assert.equal(summary.sources[0].item, item.id)
   assert.equal(db.readBriefing().scheduled, now)
   assert.equal(db.mainThread(work.id).readTo ?? 0, 0)
+  const restored = await import('../src/briefing.ts?matching')
+  assert.deepEqual(restored.currentBriefing(), db.readBriefing().summary)
   db.changeItem(item.id, { type: 'message', role: 'assistant', text: 'Redacted' })
   assert.equal(currentBriefing(), null)
   assert.equal(db.readBriefing().summary, null)
@@ -208,4 +228,22 @@ test('a summary uses only chosen, visible previews, links to the original and cl
   deleteBot(quiet.id)
   assert.equal(settings().briefing.schedule, 'off')
   assert.deepEqual(settings().briefing.bots, [])
+})
+
+test('a summary restored after an offline focus edit is discarded without running twice', async () => {
+  mock.timers.setTime(new Date(2026, 11, 18, 8).getTime())
+  const bot = await createBot({ name: 'Trips', provider: 'mock', look: { creature: 'cat', color: 'sky' } })
+  const thread = db.createThread({ botId: bot.id })
+  const item = db.addItem(thread.id, { type: 'message', role: 'assistant', text: 'Gate 4' })
+  db.updateThread(thread.id, { told: item.id })
+  const plan = { ...DEFAULTS.briefing, bots: [bot.id] }
+  updateSettings({ briefing: plan })
+  await makeBriefing()
+  const saved = db.readBriefing()
+  assert.equal(saved.summary.status, 'ready')
+  updateSettings({ briefing: { ...plan, focus: 'work' } })
+  db.saveBriefing(saved) // The old database with the new settings, as on restart.
+  const restored = await import('../src/briefing.ts?changed')
+  assert.equal(restored.currentBriefing(), null)
+  assert.equal(db.readBriefing().scheduled, saved.scheduled)
 })

@@ -238,6 +238,7 @@ const LAST = 300
 interface BriefingState {
   scheduled: number
   summary: DailySummary | null
+  sourceKey?: string
   retry?: { at: number; count: number }
 }
 
