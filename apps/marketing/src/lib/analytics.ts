@@ -85,12 +85,18 @@ export function count() {
     property_denylist: ['$timezone', '$timezone_offset', '$screen_height', '$screen_width', '$viewport_height', '$viewport_width'],
     // A browser that asks not to be tracked is not counted.
     respect_dnt: true,
-    // Every referrer the event carries ($referrer, $session_entry_referrer…), as its site and page only.
+    // Every referrer the event carries ($referrer, $session_entry_referrer…), as its site and page
+    // only. PostHog also copies the search words out of a referrer it takes for a search engine's
+    // (ph_keyword: `q` of a referrer that merely has "google" in it, such as /?utm_source=google&q=…):
+    // those are left out altogether.
     before_send: (event) => {
       if (!event) return event
       for (const properties of [event.properties, event.$set, event.$set_once]) {
         if (!properties) continue
-        for (const key of Object.keys(properties)) if (key.endsWith('referrer')) properties[key] = bare(properties[key])
+        for (const key of Object.keys(properties)) {
+          if (key.endsWith('ph_keyword')) delete properties[key]
+          else if (key.endsWith('referrer')) properties[key] = bare(properties[key])
+        }
       }
       return event
     },
