@@ -525,7 +525,7 @@ test('new projects use the setting unless the request names another renderer', {
   assert.equal((await api('GET', settings)).settings.videoBackend, 'remotion')
 })
 
-test('HyperFrames launches its browser with the WebRTC restrictions in the render sandbox', { skip: process.platform === 'win32' }, () => {
+test('HyperFrames passes both WebRTC restrictions to the browser', { skip: process.platform === 'win32' }, () => {
   // Stand in for the producer and echo the browser arguments without downloading Chrome.
   const kit = fs.mkdtempSync(path.join(home, 'launch-'))
   const producer = path.join(kit, 'node_modules/@hyperframes/producer')
@@ -539,7 +539,7 @@ test('HyperFrames launches its browser with the WebRTC restrictions in the rende
   `)
   const job = path.join(kit, 'job.json')
   fs.writeFileSync(job, JSON.stringify({ kit, browser: '/bin/echo', ffmpeg: kit, out: kit }))
-  const ran = spawnSync(process.execPath, ['src/video/hyperframes-render.mjs', job], { encoding: 'utf8' })
+  const ran = spawnSync(process.execPath, ['src/video/hyperframes-render.mjs', job], { encoding: 'utf8', timeout: 30_000 })
   assert.equal(ran.status, 0, ran.stderr || ran.stdout)
   for (const prefix of ['force-', '']) assert.ok(ran.stdout.split(/\s+/).includes(`--${prefix}webrtc-ip-handling-policy=disable_non_proxied_udp`))
 })
@@ -569,7 +569,10 @@ test('HyperFrames renders the HTML starter with local assets after switching the
 
 test('subtitle conversion preserves milliseconds, multiline text and plain text', async () => {
   const { timed, subtitles, parseCaptions } = await import('../src/video/captions.ts')
-  const cues = timed([{ start: 59.9998, end: 62.3, text: 'Fish & chips\n<3' }])
+  const cues = timed([
+    { start: 59.9998, end: 62.3, text: 'Fish & chips\n<3' },
+    { start: 63, end: 65, text: '2 < 3 and 5 > 4\nLiteral <b> and &amp;' },
+  ])
   assert.match(subtitles(cues, false), /Fish & chips\n<3/)
   assert.match(subtitles(cues, true), /Fish &amp; chips\n&lt;3/)
   for (const vtt of [false, true]) assert.deepEqual(parseCaptions(subtitles(cues, vtt)), cues)

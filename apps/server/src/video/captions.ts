@@ -25,13 +25,15 @@ function seconds(value: string) {
 
 export function parseCaptions(content: string): Cue[] {
   const blocks = content.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim().split(/\n[ \t]*\n+/)
-  if (/^WEBVTT(?:\s|$)/.test(blocks[0])) blocks.shift()
+  const vtt = /^WEBVTT(?:\s|$)/.test(blocks[0])
+  if (vtt) blocks.shift()
   return blocks.filter((b) => !/^(?:NOTE|STYLE|REGION)(?:\s|$)/.test(b)).map((block) => {
     const lines = block.split('\n')
     if (!lines[0].includes('-->')) lines.shift()
     const match = /^(\S+)\s+-->\s+(\S+)/.exec(lines.shift()?.trim() ?? '')
     if (!match) throw new Error('Expected SRT or WebVTT with a blank line between captions.')
-    const text = lines.join('\n').replace(/<[^>]*>/g, '').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&')
+    const raw = lines.join('\n')
+    const text = vtt ? raw.replace(/<[^>]*>/g, '').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&') : raw
     return { start: seconds(match[1]), end: seconds(match[2]), text }
   })
 }

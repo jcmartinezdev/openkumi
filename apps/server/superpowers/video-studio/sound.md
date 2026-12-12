@@ -53,7 +53,7 @@ Set `ducking` to false for a constant music level. For audio only choose WAV or 
 `[{"start":0.5,"end":2,"text":"Three meetings moved."}]`. Supply seconds in order without
 overlap. For an existing recording, use verified text and timings. These tools do not
 recognize speech. Never guess a transcript. Use a new SRT or WebVTT output to save editable
-subtitles. Formatting and placement in an imported subtitle file are discarded.
+subtitles. SRT text is literal. WebVTT markup is stripped. Positioning is discarded.
 
 When delaying a voice track, shift its captions by the same amount. Burn in captions only
 when desired. For example, after the mix above, call `video_captions` with
