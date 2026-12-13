@@ -81,8 +81,11 @@ a bot.
 
 </Steps>
 
-Deactivating a superpower for a bot forgets that bot's sign-in and its settings. A bot whose
-sign-in lapsed shows **Sign in again**.
+Deactivating a superpower for a bot forgets that bot's sign-in and its settings. A bot stays
+signed in on its own: the access an app gives it runs out after a while (ten minutes with
+Typefully, an hour with Homey), and the bot renews it before it does. Only when the app ends the
+sign-in, because you revoked it there or it lapsed for good, does the superpower show **Sign in
+again**.
 
 ## Asking a bot for one
 

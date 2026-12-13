@@ -16,10 +16,16 @@ import path from 'node:path'
 import {
   Client,
   InsufficientScopeError,
+  OAuthError,
+  OAuthErrorCode,
   SSEClientTransport,
   StreamableHTTPClientTransport,
   UnauthorizedError,
   auth,
+  discoverOAuthServerInfo,
+  refreshAuthorization,
+  selectResourceURL,
+  type AuthProvider,
   type CallToolResult,
   type OAuthClientProvider,
   type OAuthDiscoveryState,
@@ -123,6 +129,10 @@ interface Saved {
   connectionId?: string
   client?: StoredOAuthClientInformation
   tokens?: StoredOAuthTokens
+  /** When the tokens were given, in milliseconds: their `expires_in` counts from then. */
+  tokensAt?: number
+  /** The service would not renew this sign-in: the owner signs the bot in again. Gone once new tokens are kept. */
+  lapsed?: boolean
   verifier?: string
   discovery?: OAuthDiscoveryState
   /** The service's address when these were saved: an app on this computer can move, and none of it holds at a new address. */
@@ -208,7 +218,7 @@ async function locate(service: Service, origin: string): Promise<string> {
 /** Refreshing tokens keeps this ID. Signing in again requires a new dashboard preview. */
 export function connectionId(botId: string, id: string) {
   const saved = readSaved(savedFile(botId, id))
-  return saved.tokens && enabledSuperpowers(botId).includes(id) ? saved.connectionId ?? 'original' : undefined
+  return saved.tokens && !saved.lapsed && enabledSuperpowers(botId).includes(id) ? saved.connectionId ?? 'original' : undefined
 }
 
 /** One bot's account with one service, kept in the bot's private folder where the bot cannot read it. */
@@ -291,8 +301,11 @@ class Credentials implements OAuthClientProvider {
   clientInformation = () =>
     serviceOf(this.id)?.client === 'return-address' ? { ...this.load().client, client_id: `${new URL(SIGN_IN_RETURN).origin}/` } : this.loop ? this.loop.client : this.load().client
   saveClientInformation = (client: StoredOAuthClientInformation) => (this.loop ? void (this.loop.client = client) : this.save({ client }))
-  tokens = () => (this.loop ? undefined : this.load().tokens)
-  saveTokens = (tokens: StoredOAuthTokens) => this.save({ tokens, url: this.url, ...(this.loop && { client: this.loop.client, discovery: this.loop.discovery }) })
+  // A lapsed sign-in's tokens are not offered for renewing: the service turned them down, so a new sign-in starts afresh.
+  tokens = () => (this.loop || this.load().lapsed ? undefined : this.load().tokens)
+  saveTokens = (tokens: StoredOAuthTokens) => this.save({ tokens, tokensAt: Date.now(), lapsed: undefined, url: this.url, ...(this.loop && { client: this.loop.client, discovery: this.loop.discovery }) })
+  /** The service would not renew the sign-in: it shows as one to sign in again, also to a check that connects anew, until new tokens are kept. */
+  lapse = () => this.save({ lapsed: true })
   saveCodeVerifier = (verifier: string) => (this.loop ? void (this.loop.verifier = verifier) : this.save({ verifier }))
   discoveryState = () => (this.loop ? this.loop.discovery : this.load().discovery)
   saveDiscoveryState = (discovery: OAuthDiscoveryState) => (this.loop ? void (this.loop.discovery = discovery) : this.save({ discovery, url: this.url }))
@@ -317,6 +330,224 @@ class Credentials implements OAuthClientProvider {
       else if (scope !== 'tokens') this.loop[scope] = undefined
     } else if (scope === 'all') this.clear()
     else this.save({ [scope]: undefined })
+  }
+}
+
+// ---- keeping a sign-in alive
+//
+// A bot's access to a service runs out (after ten minutes with Typefully, an hour with Homey) and is
+// renewed with its refresh token. That is done here and not left to the MCP SDK, which renews only
+// when the service answers 401, several times over when calls at once all hear it, and takes any
+// failure to renew for the end of the sign-in. So access is renewed before it runs out, because some
+// services (Homey) never answer 401 and only say so inside a tool's answer. Such an answer is not read
+// for it: others (Zapier) quote another app's errors the same way, and access a service turned down
+// early is renewed when it runs out, within the hour with Homey. It is renewed once at a
+// time for each bot and service, so a refresh token is never used twice, and services that let one
+// work only once keep the bot signed in. And a renewal that fails for a reason that passes (the
+// network, the service's sign-in server down for a moment) leaves the sign-in as it is, to be tried
+// again on the next use: only a refresh token the service turns down ends it.
+
+/** How long before access runs out it is renewed, so that none runs out on its way. */
+const EARLY = 60_000
+/** How long to wait before trying a failed renewal again, each time. */
+const AGAIN = [1_000, 4_000]
+/** How long one request to renew may take. */
+const RENEW_TIME = 20_000
+
+/** Renewing could not be done just now. The sign-in stands, and is renewed on its next use. */
+class RenewLater extends Error {}
+
+/** The service turned down access just renewed (the SDK's words for it). Not the end of the sign-in: the service would have said so as it renewed it. */
+const deniedAfterRenewal = (e: unknown) => /returned 401 after re-authentication/.test(String((e as any)?.message))
+
+/** What a service's sign-in server says when a refresh token will never work again, or the registration it belongs to: the owner signs the bot in anew. */
+const OVER = new Set<string>([
+  OAuthErrorCode.InvalidGrant,
+  OAuthErrorCode.InvalidClient,
+  OAuthErrorCode.UnauthorizedClient,
+  OAuthErrorCode.InvalidRequest,
+  OAuthErrorCode.UnsupportedGrantType,
+  OAuthErrorCode.InvalidScope,
+  OAuthErrorCode.AccessDenied,
+])
+/** What it says when the registration itself is no good: a new sign-in registers again. */
+const CLIENT_GONE = new Set<string>([OAuthErrorCode.InvalidClient, OAuthErrorCode.UnauthorizedClient])
+
+/**
+ * Whether renewing failed for a reason that passes: only a refusal will not. `status` is the HTTP
+ * status the token request was answered with (0 when it was not answered). A refusal is the sign-in
+ * server's own code for it, or a 4xx in words of its own; no answer, a slow one, the server failing
+ * or busy, a page that is not tokens or a redirect elsewhere (a portal's, a maintenance page) pass.
+ */
+function passing(e: unknown, status: number): boolean {
+  if (status >= 500 || status === 408 || status === 429) return true
+  if (e instanceof OAuthError) {
+    if (e.code === OAuthErrorCode.TemporarilyUnavailable) return true
+    if (e.code !== OAuthErrorCode.ServerError) return false
+    // The server saying in so many words that it failed; the SDK gives the same code to an answer it could not read, which is judged by its status.
+    return !/Invalid OAuth error response/.test(e.message) || !(status >= 400 && status < 500)
+  }
+  // Answered as if it went well, with something that is not tokens.
+  if (status >= 200 && status < 300) return true
+  const name = (e as any)?.name
+  return e instanceof TypeError || name === 'TimeoutError' || name === 'AbortError'
+}
+
+/** A sign-in that ended: the service would not renew it, or its tokens are gone and its registration kept. The owner signs the bot in again. */
+const ended = (saved: Saved) => !!saved.lapsed || (!!saved.client && !saved.tokens)
+
+/** When a sign-in's access runs out, where the service said how long it lasts. One kept before that time was noted is taken as given when its file last changed. */
+function runsOut(file: string, saved: Saved): number | undefined {
+  const life = Number(saved.tokens?.expires_in)
+  if (!(life > 0)) return undefined
+  let at = saved.tokensAt
+  if (typeof at !== 'number') {
+    try {
+      at = fs.statSync(file).mtimeMs
+    } catch {
+      return undefined
+    }
+  }
+  return at + life * 1000
+}
+
+/** Renewals under way, by bot and service. Whoever needs one while it runs waits for it. */
+const renewing = new Map<string, Promise<void>>()
+
+/**
+ * Renews a bot's access to a service with its refresh token, once at a time. `stale` is the access
+ * that was turned down or ran out: when what is kept is other access by now, another renewal or a new
+ * sign-in has replaced it, and there is nothing to do. Throws UnauthorizedError when the sign-in is
+ * over and the owner signs the bot in again, and RenewLater when the service could not renew it just now.
+ */
+function renew(botId: string, id: string, url: string, stale?: string): Promise<void> {
+  const k = key(botId, id)
+  const under = renewing.get(k)
+  if (under) return under
+  const run: Promise<void> = renewOnce(botId, id, url, stale).finally(() => {
+    if (renewing.get(k) === run) renewing.delete(k)
+  })
+  renewing.set(k, run)
+  return run
+}
+
+async function renewOnce(botId: string, id: string, url: string, stale?: string) {
+  const file = savedFile(botId, id)
+  const saved = readSaved(file)
+  const tokens = saved.tokens
+  const name = superpowerName(id)
+  if (!tokens) throw new UnauthorizedError(`The bot is not signed in to ${name}.`)
+  if (stale !== undefined && tokens.access_token !== stale) return
+  const creds = new Credentials(botId, id, 'bot', url)
+  if (!tokens.refresh_token) {
+    creds.lapse()
+    throw new UnauthorizedError(`The bot's access to ${name} ran out, and ${name} gave nothing to renew it with.`)
+  }
+  // Only over the sign-in this began with: one that has been switched off, renewed or signed in anew meanwhile stays as it is now.
+  const same = () => {
+    const now = readSaved(file)
+    return now.tokens?.refresh_token === tokens.refresh_token && now.tokensAt === saved.tokensAt
+  }
+  for (let tries = 0; ; tries++) {
+    const answered = { status: 0 }
+    let fresh: StoredOAuthTokens
+    try {
+      fresh = await refreshed(creds, saved, url, tokens.refresh_token, answered)
+    } catch (e) {
+      // A sign-in server that answered with a page and no reason is said by its status alone.
+      const said = String((e as any)?.cause?.message ?? (e as any)?.message ?? e).split('\n')[0]
+      const why = (/^HTTP (\d{3})\b/.exec(said)?.[0] ?? said).slice(0, 160)
+      if (!passing(e, answered.status)) {
+        // Replaced meanwhile: the access kept now is the one to use.
+        if (!same()) return
+        const code = e instanceof OAuthError && e.code !== OAuthErrorCode.ServerError ? e.code : why
+        console.warn(`[openkumi] ${botId}'s sign-in to ${name} ended: ${code}`)
+        if (e instanceof OAuthError && OVER.has(e.code)) {
+          if (CLIENT_GONE.has(e.code)) creds.invalidateCredentials('client')
+          creds.invalidateCredentials('tokens')
+        }
+        creds.lapse()
+        throw new UnauthorizedError(`${name} would not renew the bot's sign-in (${code}).`)
+      }
+      if (tries >= AGAIN.length) {
+        console.warn(`[openkumi] ${botId} could not renew its sign-in to ${name}: ${why}`)
+        throw new RenewLater(`${name} could not renew your sign-in just now (${why}). You are still signed in: try again in a moment.`)
+      }
+      await new Promise((resolve) => setTimeout(resolve, AGAIN[tries]))
+      continue
+    }
+    // Kept outside the tries: access renewed but not kept is no reason to send the old refresh token again, which may end the sign-in.
+    if (same()) creds.saveTokens(fresh)
+    return
+  }
+}
+
+/**
+ * New access for a sign-in from the service's sign-in server, found where the sign-in found it.
+ * `answered.status` is the HTTP status it last answered with, which the SDK does not keep with an
+ * error in words of its own.
+ */
+async function refreshed(creds: Credentials, saved: Saved, url: string, refreshToken: string, answered: { status: number }): Promise<StoredOAuthTokens> {
+  const fetchFn = async (to: string | URL, init?: RequestInit) => {
+    const answer = await fetch(to, { ...init, signal: AbortSignal.timeout(RENEW_TIME) })
+    answered.status = answer.status
+    return answer
+  }
+  let server: string | URL | undefined = saved.discovery?.authorizationServerUrl
+  let metadata = saved.discovery?.authorizationServerMetadata
+  let resourceMetadata = saved.discovery?.resourceMetadata
+  if (!server || !metadata) {
+    const found = await discoverOAuthServerInfo(url, { fetchFn })
+    server = found.authorizationServerUrl
+    metadata = found.authorizationServerMetadata
+    resourceMetadata = found.resourceMetadata
+  }
+  // What finding the service was answered with is not what the token request is answered with.
+  answered.status = 0
+  const clientInformation = creds.clientInformation()
+  if (!clientInformation) throw new OAuthError(OAuthErrorCode.InvalidClient, 'No registration is kept for this sign-in.')
+  // The refresh token and the registration go only to the sign-in server that gave them out (as the SDK checks, SEP-2352).
+  const issuer = metadata?.issuer ?? String(server)
+  const from = (stamp: unknown) => typeof stamp !== 'string' || stamp.replace(/\/$/, '') === issuer.replace(/\/$/, '')
+  if (!from(saved.tokens?.issuer) || !from(clientInformation.issuer)) throw new OAuthError(OAuthErrorCode.InvalidGrant, `This sign-in was given out by another sign-in server than ${issuer}.`)
+  // Named as the service names itself, as the sign-in named it (a URL would add a slash to an address that has no path).
+  const resource = (await selectResourceURL(url, creds, resourceMetadata)) && resourceMetadata ? resourceMetadata.resource : undefined
+  const tokens = await refreshAuthorization(server, { metadata, clientInformation, refreshToken, resource, fetchFn })
+  return { ...tokens, issuer }
+}
+
+/**
+ * The access a bot's connection to a service sends: renewed first when it has run out or is about to,
+ * and renewed when the service turns it down with a 401, after which the request is made once more. Its fetch
+ * notes the access each answer turned down, so that the one a 401 was for is renewed, and only once,
+ * however late it comes.
+ */
+function accessFor(botId: string, id: string, url: string): { authProvider: AuthProvider; fetch: typeof fetch } {
+  const file = savedFile(botId, id)
+  const turnedDown = new WeakMap<Response, string>()
+  return {
+    authProvider: {
+      token: async () => {
+        const saved = readSaved(file)
+        const end = runsOut(file, saved)
+        if (saved.tokens?.refresh_token && end !== undefined && Date.now() > end - EARLY) {
+          try {
+            await renew(botId, id, url, saved.tokens.access_token)
+          } catch (e) {
+            // Access that has not quite run out is still good while the service cannot renew it.
+            if (!(e instanceof RenewLater) || Date.now() >= end) throw e
+          }
+          return readSaved(file).tokens?.access_token
+        }
+        return saved.tokens?.access_token
+      },
+      onUnauthorized: ({ response }) => renew(botId, id, url, turnedDown.get(response) ?? ''),
+    },
+    fetch: async (to, init) => {
+      const answer = await fetch(to, init)
+      if (answer.status === 401) turnedDown.set(answer, new Headers(init?.headers).get('authorization')?.replace(/^Bearer /i, '') ?? '')
+      return answer
+    },
   }
 }
 
@@ -374,6 +605,8 @@ export async function login(botId: string, id: string, headless: boolean, via: V
     }
   }
   const creds = new Credentials(botId, id, via, signIn.serverUrl, back ? { back } : undefined)
+  // A renewal under way uses the refresh token this may use too: it goes first.
+  await renewing.get(key(botId, id))?.catch(() => {})
   const result = await auth(creds, signIn).catch((e) => {
     throw service.unreachable && refused(e) ? new Error(service.unreachable) : e
   })
@@ -530,6 +763,7 @@ async function open(botId: string, id: string): Promise<Live> {
           throw service.unreachable && refused(e) ? new Error(service.unreachable) : e
         })
         try {
+          if (ended(readSaved(savedFile(botId, id)))) throw new UnauthorizedError(`The bot's sign-in to ${service.name} ended.`)
           return (await current.client.callTool({ name: t.name, arguments: args }, { signal, timeout: 120_000 })) as CallToolResult
         } catch (e) {
           if (refused(e)) {
@@ -592,13 +826,15 @@ async function open(botId: string, id: string): Promise<Live> {
     const at = urlOf(botId, id)
     if (!at) throw new UnauthorizedError(`${service.name} has no address yet.`)
     const url = new URL(at)
-    const options = { authProvider: new Credentials(botId, id, 'bot', at) }
     // An app on this computer that moved since the bot signed in knows nothing of that sign-in.
-    if (options.authProvider.savedFor(at)) throw new UnauthorizedError(`${service.name} moved to ${url.host} since the bot signed in.`)
+    if (new Credentials(botId, id, 'bot', at).savedFor(at)) throw new UnauthorizedError(`${service.name} moved to ${url.host} since the bot signed in.`)
+    // A service that lists its tools to anyone would show it connected without the bot's account.
+    if (ended(readSaved(savedFile(botId, id)))) throw new UnauthorizedError(`The bot's sign-in to ${service.name} ended.`)
+    const options = accessFor(botId, id, at)
     try {
       await client.connect(new StreamableHTTPClientTransport(url, options), { timeout: 30_000 })
     } catch (first) {
-      if (first instanceof UnauthorizedError) throw first
+      if (first instanceof UnauthorizedError || first instanceof RenewLater || deniedAfterRenewal(first)) throw first
       // Older servers speak the earlier SSE transport at the same address.
       await client.close().catch(() => {})
       client = make()
@@ -631,7 +867,7 @@ function connect(botId: string, id: string): Promise<Live> {
     (e) => {
       if (live.get(k) === attempt) live.delete(k)
       failed.set(k, Date.now())
-      const needsLogin = e instanceof UnauthorizedError || /unauthorized|\b401\b/i.test(String(e?.message))
+      const needsLogin = !(e instanceof RenewLater) && !deniedAfterRenewal(e) && (e instanceof UnauthorizedError || /unauthorized|\b401\b/i.test(String(e?.message)))
       setStatus(botId, id, needsLogin ? { state: 'needs-login', tools: 0 } : { state: 'error', tools: 0, error: unreachable(needService(id), e) })
       throw e
     },

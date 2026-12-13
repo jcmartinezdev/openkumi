@@ -6,13 +6,26 @@
 // With `indieAuth`, it has nowhere to register, as Home Assistant has not: a client says who it is
 // with a web address, and is sent back only to an address on that same host and port. `paths` are
 // where the MCP server is, in place of /mcp.
+// Keeping a sign-in alive: `seen.stale` holds access the service no longer takes (it ran out), and
+// `expire()` puts all access given out so far there. With `rotate`, each refresh token works once,
+// as Typefully's and Todoist's may: one used again ends the whole sign-in, as such services do when
+// they see one reused. With `inBand`, anyone may connect and list the tools, and a call with access
+// the service does not take is turned down inside its answer, as Homey does, not with a 401.
+// `seen.tokenFails` makes that many renewals
+// fail, with a 502 from something in front of the service or with `seen.tokenFailure` ({ status,
+// body }), and `seen.tokenDelay` slows each token request down. With `seen.noRefresh`, access is
+// given without a refresh token. A call with `{ slow: true }` that is turned down with a 401 is
+// answered late.
 import crypto from 'node:crypto'
 import http from 'node:http'
 
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]'])
 
-export async function startOAuthServer({ openList = false, webReturnsOnly = false, indieAuth = false, paths = ['/mcp'], port = 0 } = {}) {
-  const seen = { registered: 0, tokens: 0, authorize: null, refuse: false, redirectUris: null, calls: [] }
+export async function startOAuthServer({ openList = false, webReturnsOnly = false, indieAuth = false, paths = ['/mcp'], port = 0, rotate = false, inBand = false } = {}) {
+  const seen = { registered: 0, tokens: 0, authorize: null, refuse: false, redirectUris: null, calls: [], refreshes: 0, stale: new Set(), tokenFails: 0, tokenFailure: null, tokenDelay: 0, turnedDown: 0, refreshToken: null }
+  seen.expire = () => {
+    for (let n = 1; n <= seen.tokens; n++) seen.stale.add(`token-${n}`)
+  }
   /** The codes given out, with the address each was sent back to: a code is exchanged only with that same address. */
   const codes = new Map()
   const server = http.createServer(async (req, res) => {
@@ -86,15 +99,37 @@ export async function startOAuthServer({ openList = false, webReturnsOnly = fals
       if (form.get('grant_type') === 'authorization_code' && (given?.back !== form.get('redirect_uri') || given?.client !== form.get('client_id') || !proves(form.get('code_verifier')))) {
         return json(400, { error: 'invalid_grant' })
       }
+      if (seen.tokenDelay) await new Promise((resolve) => setTimeout(resolve, seen.tokenDelay))
+      if (seen.tokenFails > 0 && form.get('grant_type') === 'refresh_token') {
+        seen.tokenFails--
+        if (seen.tokenFailure) return json(seen.tokenFailure.status, seen.tokenFailure.body)
+        res.writeHead(502, { 'Content-Type': 'text/html' })
+        return res.end('<html><body>502 Bad Gateway</body></html>')
+      }
+      if (form.get('grant_type') === 'refresh_token') {
+        seen.refreshes++
+        if (rotate && form.get('refresh_token') !== seen.refreshToken) {
+          seen.refreshToken = null
+          seen.expire()
+          return json(400, { error: 'invalid_grant', error_description: 'Refresh token reused.' })
+        }
+      }
       if (seen.refuse) return json(400, { error: 'invalid_grant' })
       seen.tokens++
-      return json(200, { access_token: `token-${seen.tokens}`, token_type: 'Bearer', expires_in: 3600, refresh_token: 'refresh' })
+      const refresh = rotate ? (seen.refreshToken = `refresh-${seen.tokens}`) : 'refresh'
+      return json(200, { access_token: `token-${seen.tokens}`, token_type: 'Bearer', expires_in: 3600, ...(!seen.noRefresh && { refresh_token: refresh }) })
     }
     if (paths.includes(url.pathname)) {
       const token = (req.headers.authorization ?? '').replace(/^Bearer /, '')
-      const signedIn = /^token-\d+$/.test(token) && !seen.refuse
+      const signedIn = /^token-\d+$/.test(token) && !seen.refuse && !seen.stale.has(token)
       const msg = req.method === 'POST' ? JSON.parse(raw) : {}
-      if (!signedIn && (!openList || msg.method === 'tools/call')) {
+      const reply = (result) => json(200, { jsonrpc: '2.0', id: msg.id, result })
+      if (!signedIn && inBand && msg.method === 'tools/call') {
+        seen.turnedDown++
+        return reply({ content: [{ type: 'text', text: 'The vault rejected the credentials (401). Check the API key; for OAuth, run login again.' }], isError: true })
+      }
+      if (!signedIn && !inBand && (!openList || msg.method === 'tools/call')) {
+        if (msg.params?.arguments?.slow) await new Promise((resolve) => setTimeout(resolve, 600))
         return json(401, { error: 'unauthorized' }, { 'WWW-Authenticate': `Bearer resource_metadata="${base}/.well-known/oauth-protected-resource"` })
       }
       if (req.method !== 'POST') return json(405, { error: 'method not allowed' })
@@ -102,7 +137,6 @@ export async function startOAuthServer({ openList = false, webReturnsOnly = fals
         res.writeHead(202)
         return res.end()
       }
-      const reply = (result) => json(200, { jsonrpc: '2.0', id: msg.id, result })
       if (msg.method === 'initialize') {
         return reply({ protocolVersion: msg.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'vault', version: '1.0.0' } })
       }

@@ -1962,6 +1962,154 @@ test('superpowers: a sign-in asks only for what the superpower needs, and one th
   }
 })
 
+/** Signs a bot in to a superpower of `vault`'s in the bot's browser, and gives back how it stands and what is kept of the sign-in. */
+async function signedInTo(vault, id, name, mcp = {}) {
+  addPower(id, { name, mcp: { url: vault.url, ...mcp } })
+  const state = async () => (await api('GET', '/api/state')).superpowerStatus[bot.id]?.[id]?.state
+  const signIn = async () => {
+    await api('POST', `/api/bots/${bot.id}/superpowers/${id}/login`, { via: 'bot' })
+    await until(async () => (await state()) === 'connected', 20_000)
+  }
+  await signIn()
+  const file = botPath('private', 'superpowers', `${id}.json`)
+  return { state, signIn, saved: () => JSON.parse(fs.readFileSync(file, 'utf8')), keep: (patch) => fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), ...patch })) }
+}
+
+test('superpowers: access that ran out is renewed before it is used, also with a service that says so only inside its answer, as Homey does', async () => {
+  const hub = await startOAuthServer({ inBand: true, rotate: true })
+  try {
+    const { state, saved, keep } = await signedInTo(hub, 'hub', 'Hub')
+    assert.equal(await tool('mcp__hub__whoami', {}), 'signed in with token-1')
+    assert.equal(typeof saved().tokensAt, 'number', 'when the access was given is kept, to know when it runs out')
+
+    // Its access ran out long ago, as Homey's had after twelve days unused: it is renewed before the call goes out.
+    hub.seen.expire()
+    keep({ tokensAt: Date.now() - 2 * 3600_000 })
+    assert.equal(await tool('mcp__hub__whoami', {}), 'signed in with token-2')
+    assert.equal(hub.seen.turnedDown, 0, 'nothing is sent with access that has run out')
+
+    // Turned down before it should have run out: the answer is not read for it (other services quote other apps' errors that way),
+    // and the bot gets the service's own words. Its access is renewed when it runs out.
+    hub.seen.expire()
+    assert.match(await tool('mcp__hub__whoami', {}), /rejected the credentials \(401\)/)
+    assert.equal(hub.seen.refreshes, 1)
+    assert.equal(await state(), 'connected')
+
+    // A sign-in kept before the time was noted is taken as given when its file last changed.
+    const { tokensAt, ...older } = saved()
+    fs.writeFileSync(botPath('private', 'superpowers', 'hub.json'), JSON.stringify(older))
+    const longAgo = new Date(Date.now() - 2 * 3600_000)
+    fs.utimesSync(botPath('private', 'superpowers', 'hub.json'), longAgo, longAgo)
+    assert.equal(await tool('mcp__hub__whoami', {}), 'signed in with token-3')
+    assert.equal(hub.seen.turnedDown, 1)
+  } finally {
+    await api('PUT', `/api/bots/${bot.id}/superpowers/hub`, { on: false }).catch(() => {})
+    removePower('hub')
+    await hub.close()
+  }
+})
+
+test('superpowers: calls at once with access that ran out renew it once, so a service whose refresh tokens work once keeps the bot signed in', async () => {
+  const relay = await startOAuthServer({ rotate: true })
+  try {
+    const { state, saved } = await signedInTo(relay, 'relay', 'Relay')
+    assert.equal(await tool('mcp__relay__whoami', {}), 'signed in with token-1')
+    // The service says when access has run out only by turning it down. Three calls at once all hear it, and wait for one renewal.
+    relay.seen.expire()
+    relay.seen.tokenDelay = 300
+    const items = await say(await fresh(), `!calls ${JSON.stringify([['mcp__relay__whoami', {}], ['mcp__relay__whoami', {}], ['mcp__relay__whoami', {}]])}`)
+    assert.deepEqual(items.filter((d) => d.type === 'function_call_output').map((d) => d.output), Array(3).fill('signed in with token-2'))
+    assert.equal(relay.seen.refreshes, 1)
+    assert.equal(await state(), 'connected')
+    assert.equal(saved().tokens.refresh_token, relay.seen.refreshToken, 'the refresh token kept is the one that works now')
+
+    // One call is turned down late, after the other's renewal and its call made again: the access it was turned down with was renewed already.
+    relay.seen.expire()
+    relay.seen.tokenDelay = 0
+    const late = await say(await fresh(), `!calls ${JSON.stringify([['mcp__relay__whoami', {}], ['mcp__relay__whoami', { slow: true }]])}`)
+    assert.deepEqual(late.filter((d) => d.type === 'function_call_output').map((d) => d.output), Array(2).fill('signed in with token-3'))
+    assert.equal(relay.seen.refreshes, 2)
+    assert.equal(await state(), 'connected')
+  } finally {
+    await api('PUT', `/api/bots/${bot.id}/superpowers/relay`, { on: false }).catch(() => {})
+    removePower('relay')
+    await relay.close()
+  }
+})
+
+test('superpowers: a renewal that fails for a moment leaves the bot signed in, and one the service turns down asks for a new sign-in', async () => {
+  // It lists its tools to anyone, as Homey and Typefully do.
+  const ferry = await startOAuthServer({ openList: true })
+  try {
+    const { state, signIn, saved } = await signedInTo(ferry, 'ferry', 'Ferry')
+    assert.equal(await tool('mcp__ferry__whoami', {}), 'signed in with token-1')
+    // A renewal that fails once for a reason that passes is tried again: something in front of the service failing (a 502),
+    // a sign-in server that is busy and says so in words of its own, one that says in so many words that it failed, whatever
+    // the status, a page that is not tokens though it came as if all went well, and a redirect elsewhere, such as a portal's.
+    let next = 2
+    const passing = [null, { status: 429, body: { error: 'too_many_requests' } }, { status: 400, body: { error: 'server_error' } }, { status: 200, body: { maintenance: true } }, { status: 302, body: {} }]
+    for (const tokenFailure of passing) {
+      ferry.seen.expire()
+      Object.assign(ferry.seen, { tokenFails: 1, tokenFailure })
+      assert.equal(await tool('mcp__ferry__whoami', {}), `signed in with token-${next++}`, JSON.stringify(tokenFailure))
+    }
+    ferry.seen.tokenFailure = null
+
+    // It goes on failing: the bot hears it could not renew just now, not that it was signed out, and nothing is forgotten.
+    ferry.seen.expire()
+    ferry.seen.tokenFails = 99
+    const failed = await tool('mcp__ferry__whoami', {})
+    assert.match(failed, /^Error: Ferry could not renew your sign-in just now \(.*502.*\)\. You are still signed in/)
+    assert.doesNotMatch(failed, /not signed in/)
+    assert.notEqual(await state(), 'needs-login')
+    assert.equal(saved().tokens.access_token, `token-${next - 1}`)
+    ferry.seen.tokenFails = 0
+    assert.equal(await tool('mcp__ferry__whoami', {}), `signed in with token-${next++}`)
+
+    // A 4xx that will not pass, in words of the service's own or in a code OpenKumi does not know: the owner is asked for a new
+    // sign-in, also when the app checks it again. That sign-in starts afresh, though the old tokens are kept, and the service
+    // still turns them down.
+    for (const body of [{ message: 'Invalid refresh token' }, { error: 'invalid_token' }]) {
+      ferry.seen.expire()
+      Object.assign(ferry.seen, { tokenFails: 99, tokenFailure: { status: 400, body } })
+      assert.match(await tool('mcp__ferry__whoami', {}), /^Error: you are not signed in to Ferry any more/)
+      assert.equal(await state(), 'needs-login')
+      assert.equal(saved().lapsed, true)
+      await api('POST', `/api/bots/${bot.id}/superpowers/check`)
+      await until(async () => (await state()) !== 'connecting')
+      assert.equal(await state(), 'needs-login', 'not shown connected because the service lists its tools to anyone')
+      await signIn()
+      assert.equal(saved().lapsed, undefined, 'a new sign-in is not lapsed')
+      assert.equal(await tool('mcp__ferry__whoami', {}), `signed in with token-${next++}`)
+    }
+    Object.assign(ferry.seen, { tokenFails: 0, tokenFailure: null })
+
+    // The service turns the refresh token down: that sign-in is over, and the owner is asked for a new one, also after the app checks it again.
+    ferry.seen.expire()
+    ferry.seen.refuse = true
+    assert.match(await tool('mcp__ferry__whoami', {}), /^Error: you are not signed in to Ferry any more/)
+    assert.equal(await state(), 'needs-login')
+    assert.equal(saved().tokens, undefined)
+    await api('POST', `/api/bots/${bot.id}/superpowers/check`)
+    await until(async () => (await state()) !== 'connecting')
+    assert.equal(await state(), 'needs-login', 'not shown connected because the service lists its tools to anyone')
+
+    // Access given without a refresh token that ran out: over as well, and shown so after a check.
+    Object.assign(ferry.seen, { refuse: false, noRefresh: true })
+    await signIn()
+    assert.equal(await tool('mcp__ferry__whoami', {}), `signed in with token-${next}`)
+    ferry.seen.expire()
+    assert.match(await tool('mcp__ferry__whoami', {}), /^Error: you are not signed in to Ferry any more/)
+    await api('POST', `/api/bots/${bot.id}/superpowers/check`)
+    await until(async () => (await state()) !== 'connecting')
+    assert.equal(await state(), 'needs-login')
+  } finally {
+    await api('PUT', `/api/bots/${bot.id}/superpowers/ferry`, { on: false }).catch(() => {})
+    removePower('ferry')
+    await ferry.close()
+  }
+})
+
 test('superpowers: an app on this computer that refuses the desktop app’s way back is signed in to inside the bot’s browser, where it says it is, and says when it is not open', async () => {
   // Where the app writes down the address it listens at; until it has, the superpower's own address is used, where nothing answers.
   const said = path.join(powers, 'mill-runtime.json')
