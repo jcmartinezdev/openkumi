@@ -898,14 +898,14 @@ export interface Thread {
    */
   held: boolean
   /**
-   * A bot's conversation: the id of the last thing the bot said to its owner in it (a reply, or a
-   * page it showed), as of when it last finished. With `readTo` it says whether there is something
+   * A bot's conversation: the id of the last reply, page or dashboard draft the bot showed its
+   * owner as of when it last finished. With `readTo` it says whether there is something
    * new to read. Missing from older servers, like the two below.
    */
   told?: number
   /**
    * A bot's current conversation: how what it last said (the item `told`) opens, as the bot wrote
-   * it (Markdown), or the title of the page it showed. Enough for a line beside the bot in a list;
+   * it (Markdown), or the title of the page or dashboard draft. Enough for a line beside the bot in a list;
    * '' when it has said nothing yet. Missing from older servers.
    */
   last?: string

@@ -68,6 +68,18 @@ test('report widgets stay in this bot’s files and track labels even when a rep
   dash.forget(botId)
 })
 
+test('all fields of a report snapshot keep the time it was read', (t) => {
+  const target = 'files/metrics.json'
+  fs.writeFileSync(path.join(workspaceDir(botId), target), '{"views":10,"clicks":2}')
+  const reports = new Map()
+  const read = (field) => sources.reportReading(botId, { target, field }, reports)
+  t.mock.timers.enable({ apis: ['Date'], now: 1000 })
+  const views = read('views')
+  t.mock.timers.tick(5000)
+  const clicks = read('clicks')
+  assert.deepEqual([views.at, clicks.at], [1000, 1000])
+})
+
 test('only owner chats can offer dashboard drafts, with no account, preview or saved board chosen by the bot', async () => {
   const { toolsFor } = await import('../src/tools.ts')
   const find = async (thread) => (await toolsFor(thread)).tools.find((t) => t.name === 'propose_dashboard')
@@ -77,6 +89,9 @@ test('only owner chats can offer dashboard drafts, with no account, preview or s
   const args = { title: 'Activity', widgets: [{ title: 'Errors', source: 'sentry', target: '42', account: 'private', binding: 'injected' }] }
   tool.run({ ...args, commentary: true }, { thread })
   const item = db.listItems(thread.id).at(-1)
+  const updated = db.updateThread(thread.id, { told: db.lastTold(thread.id) })
+  assert.equal(updated.told, item.id, 'a draft alone marks the conversation unread')
+  assert.equal(updated.last, args.title)
   const draft = dash.chatDraft(item.id)
   assert.equal(draft.spec.commentary, false)
   const w = draft.spec.widgets[0]

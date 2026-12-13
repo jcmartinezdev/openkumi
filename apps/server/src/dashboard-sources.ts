@@ -123,7 +123,7 @@ function readReport(botId: string, target: string) {
     const { abs } = resolve(botId, path.join(dir, file))
     const stat = fs.lstatSync(abs)
     if (!stat.isFile() || stat.size > 2_000_000) return invalid('Choose a regular JSON report up to 2 MB.')
-    return { data: JSON.parse(fs.readFileSync(abs, 'utf8')) as unknown, report: { file, modified: stat.mtimeMs } }
+    return { data: JSON.parse(fs.readFileSync(abs, 'utf8')) as unknown, at: Date.now(), report: { file, modified: stat.mtimeMs } }
   } catch (e) {
     if (e instanceof SourceError) throw e
     return invalid('Could not read the JSON report. Check the file and its contents.')
@@ -200,7 +200,7 @@ export function reportReading(botId: string, w: Widget, reports: Reports): Sampl
     ? reportKpi(result.data, w.field.slice(4))
     : { value: numericField(result.data, w.field), unit: undefined }
   if (!Number.isFinite(value)) return invalid('No numeric value was returned.')
-  return { at: Date.now(), value, report: { ...result.report, unit } }
+  return { at: result.at, value, report: { ...result.report, unit } }
 }
 
 export async function readSource(botId: string, w: Widget, signal: AbortSignal, reports: Reports = new Map()): Promise<Sample> {

@@ -267,9 +267,12 @@ export function saveBriefing(state: BriefingState) {
  */
 function lastOf(id: string, kind: Thread['kind'], parentId: string | null, archivedAt: number | null, told: number): { last?: string; lastAt?: number } {
   if (kind !== 'chat' || parentId || archivedAt || !told) return {}
-  // No more of a long reply, or of a page, is read than there is room for.
+  // Only the opening of a reply or the title of a page or dashboard draft.
   const r = db
-    .prepare(`SELECT substr(CASE json_extract(data, '$.type') WHEN 'page' THEN json_extract(data, '$.title') ELSE json_extract(data, '$.text') END, 1, 2000) AS said, created_at AS at FROM items WHERE id = ? AND thread_id = ?`)
+    .prepare(`SELECT substr(CASE json_extract(data, '$.type')
+      WHEN 'page' THEN json_extract(data, '$.title')
+      WHEN 'dashboard_draft' THEN json_extract(data, '$.spec.title')
+      ELSE json_extract(data, '$.text') END, 1, 2000) AS said, created_at AS at FROM items WHERE id = ? AND thread_id = ?`)
     .get(told, id) as { said: string | null; at: number } | undefined
   const said = String(r?.said ?? '').trim()
   return { lastAt: r?.at, last: said.length > LAST ? said.slice(0, LAST - 1) + '…' : said }
@@ -592,12 +595,12 @@ export function itemsAfter(threadId: string, after: number): { items: Item[]; ga
 /** The id of the newest item of a thread, 0 when it has none. */
 export const lastItem = (threadId: string) => (db.prepare('SELECT COALESCE(MAX(id), 0) AS id FROM items WHERE thread_id = ?').get(threadId) as { id: number }).id
 
-/** The id of the last thing a bot said to its owner in a thread: a reply with something in it, or a page it showed. 0 when there is none. */
+/** The id of the last nonempty reply, page or dashboard draft shown to the owner. 0 when there is none. */
 export function lastTold(threadId: string): number {
   const r = db.prepare(
     `SELECT COALESCE(MAX(id), 0) AS id FROM items WHERE thread_id = ? AND (
        (json_extract(data, '$.type') = 'message' AND json_extract(data, '$.role') = 'assistant' AND trim(json_extract(data, '$.text')) <> '')
-       OR json_extract(data, '$.type') = 'page')`,
+       OR json_extract(data, '$.type') IN ('page', 'dashboard_draft'))`,
   ).get(threadId) as { id: number }
   return r.id
 }
