@@ -252,7 +252,50 @@ export function complete(w: Widget) {
   return true
 }
 /** What a widget reads, so a change of only its title or chart does not read it again. */
-const readKey = (w: Widget) => JSON.stringify([w.source, w.target, w.field, w.account, w.region])
+const readKey = (w: Widget, view?: DashboardSpec['view']) =>
+  JSON.stringify([w.source, w.target, w.field, w.account, w.region, view?.table?.widget === w.id ? view.table : null])
+
+/** Only presentation data crosses into the isolated page. Never give it the spec or source settings. */
+export function dashboardHtml(
+  spec: DashboardSpec,
+  readings: Record<string, { latest?: Sample; error?: string; binding?: string }>,
+  board?: Pick<DashboardDetail, 'spec' | 'history'>,
+  rows: Dashboard['table'] = [],
+) {
+  if (!spec.view) return
+  const widgets = spec.view.ids.map((id) => {
+    const widget = spec.widgets.find((w) => w.id === id)!
+    const { latest, error, binding = widget.binding } = readings[id] ?? {}
+    const saved = board?.spec.widgets.find((w) => w.id === id)
+    return {
+      title: widget.title,
+      value: latest?.value ?? null,
+      display: latest ? shown(latest) : '—',
+      at: latest?.at ?? null,
+      stale: !!error,
+      // Changing a source clears its history on save. Preview the same reset.
+      history: saved && saved.binding === binding && readKey(saved) === readKey(widget) ? board?.history[id] ?? [] : [],
+    }
+  })
+  // A report cell can contain closing tags. Keep it data even inside a script element.
+  const data = JSON.stringify({ widgets, rows }).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')
+  return '<script>window.dashboard=' + data + '</script>' + spec.view.html
+}
+
+/** Apply only the design. Keep the saved sources, ids, order, thresholds and check intervals. */
+export function withDesign(board: Dashboard, draft: DashboardSpec): DashboardSpec | undefined {
+  const view = draft.view
+  if (!view || board.status === 'archived' || board.title !== draft.title) return
+  const ids = new Map<string, string>()
+  for (const w of draft.widgets) {
+    const matches = board.spec.widgets.filter((old) => readKey(old) === readKey(w))
+    if (matches.length !== 1) return
+    ids.set(w.id, matches[0].id)
+  }
+  if (new Set(ids.values()).size !== ids.size) return
+  const table = view.table && { ...view.table, widget: ids.get(view.table.widget)! }
+  return { ...board.spec, view: { html: view.html, ids: view.ids.map((id) => ids.get(id)!), table } }
+}
 
 // ---- the builder
 
@@ -260,6 +303,8 @@ export interface Reading {
   key: string
   reading: boolean
   sample?: Sample
+  binding?: string
+  table?: Dashboard['table']
   error?: string
 }
 export type Alert = { widget: string; below: boolean; threshold: number; investigate: boolean }
@@ -269,9 +314,9 @@ export type Alert = { widget: string; below: boolean; threshold: number; investi
  * once as soon as it can be (with no model and no alert), so it shows its real number. Saving reads
  * them all again, and that reading is the first point of each history.
  */
-export function useBuilder({ bot, board, start, draftItem }: { bot: string; board?: Dashboard; start?: { spec?: DashboardSpec }; draftItem?: number }) {
+export function useBuilder({ bot, board, start, draftItem }: { bot: string; board?: DashboardDetail; start?: { spec?: DashboardSpec }; draftItem?: number }) {
   const connected = useStore((s) => s.connected)
-  const [spec, setSpec] = useState<DashboardSpec>(() => board?.spec ?? start?.spec ?? empty())
+  const [spec, setSpec] = useState<DashboardSpec>(() => start?.spec ?? board?.spec ?? empty())
   // The revision the changes are made to: a change saved meanwhile elsewhere makes saving refuse, not overwrite it.
   const [revision] = useState(board?.revision)
   // A saved dashboard's widgets show what they last read; one that failed is read again, since the
@@ -280,6 +325,8 @@ export function useBuilder({ bot, board, start, draftItem }: { bot: string; boar
     Object.fromEntries(
       (board?.spec.widgets ?? []).flatMap((w) => {
         const r = board!.readings[w.id]
+        // Preview the same fresh reports we will save with the design.
+        if (w.source === 'report' && spec.view?.ids.includes(w.id)) return []
         return r?.latest && !r.error ? [[w.id, { key: readKey(w), reading: false, sample: r.latest }]] : []
       }),
     ),
@@ -294,22 +341,23 @@ export function useBuilder({ bot, board, start, draftItem }: { bot: string; boar
   useEffect(() => {
     if (!connected) return
     for (const w of spec.widgets) {
-      const key = readKey(w)
+      const key = readKey(w, spec.view)
       const known = readings[w.id]
       if (!complete(w) || known?.key === key || asking.current.has(w.id + key)) continue
       asking.current.add(w.id + key)
       setReadings((r) => ({ ...r, [w.id]: { key, reading: true } }))
+      const view = spec.view?.table?.widget === w.id ? { ...spec.view, ids: [w.id] } : undefined
       api<DashboardPreview>('POST', root + '/preview', {
         botId: bot,
-        spec: { title: spec.title.trim() || w.title, widgets: [w], mode: 'monitor', commentary: false },
+        spec: { title: spec.title.trim() || w.title, widgets: [w], mode: 'monitor', commentary: false, view },
       })
         .then(
-          (p) => setReadings((r) => (r[w.id]?.key === key ? { ...r, [w.id]: { key, reading: false, sample: p.readings[w.id] } } : r)),
+          (p) => setReadings((r) => (r[w.id]?.key === key ? { ...r, [w.id]: { key, reading: false, sample: p.readings[w.id], binding: p.spec.widgets[0].binding, table: p.table } } : r)),
           (e) => setReadings((r) => (r[w.id]?.key === key ? { ...r, [w.id]: { key, reading: false, error: message(e).replace(/^.*? · /, '') } } : r)),
         )
         .finally(() => asking.current.delete(w.id + key))
     }
-  }, [spec.widgets, connected, bot, readings, spec.title])
+  }, [spec.widgets, connected, bot, readings, spec.title, spec.view])
 
   const widgets = spec.widgets
   const change = (next: DashboardSpec) => {
@@ -319,10 +367,16 @@ export function useBuilder({ bot, board, start, draftItem }: { bot: string; boar
   const alert: Alert | undefined =
     spec.mode !== 'monitor' && spec.rule ? { ...spec.rule, investigate: spec.mode === 'investigate' } : undefined
   const numeric = widgets.filter((w) => w.source !== 'linear')
-  const ready = !!widgets.length && widgets.every((w) => complete(w) && readings[w.id]?.sample && !readings[w.id]?.error && !readings[w.id]?.reading)
+  const ready = !!widgets.length && widgets.every((w) => complete(w) && readings[w.id]?.sample && readings[w.id].key === readKey(w, spec.view))
+  const html = ready && spec.view ? dashboardHtml(
+    spec, Object.fromEntries(widgets.map((w) => [w.id, { latest: readings[w.id].sample, binding: readings[w.id].binding }])),
+    board, spec.view.table ? readings[spec.view.table.widget]?.table : undefined,
+  ) : undefined
   return {
     spec,
+    html,
     readings,
+    removeDesign: () => change({ ...spec, view: undefined }),
     busy,
     error,
     drafted,
@@ -338,7 +392,7 @@ export function useBuilder({ bot, board, start, draftItem }: { bot: string; boar
     },
     remove: (id: string) => {
       const rest = widgets.filter((w) => w.id !== id)
-      change({ ...spec, widgets: rest, ...(spec.rule?.widget === id ? { mode: 'monitor', rule: undefined } : {}) })
+      change({ ...spec, view: spec.view?.ids.includes(id) ? undefined : spec.view, widgets: rest, ...(spec.rule?.widget === id ? { mode: 'monitor', rule: undefined } : {}) })
     },
     move: (from: number, to: number) => {
       const next = [...widgets]
@@ -384,7 +438,7 @@ export function useBuilder({ bot, board, start, draftItem }: { bot: string; boar
       try {
         const title = spec.title.trim() || widgets[0]?.title || t('Dashboard')
         // A bot's draft is saved under the id its chat card keeps, so the card then opens it.
-        const preview = await api<DashboardPreview>('POST', root + '/preview', { botId: bot, id: board?.id, revision, draftItem, spec: { ...spec, title } })
+        const preview = await api<DashboardPreview>('POST', root + '/preview', { botId: bot, id: board?.id, revision, draftItem: board && !spec.view ? undefined : draftItem, spec: { ...spec, title } })
         const saved = await api<{ id: string }>('POST', root, { ticket: preview.ticket })
         return stateNow().database === database ? saved.id : undefined
       } catch (e) {
@@ -439,7 +493,18 @@ export function useDraft(item?: number) {
     }
   }, [item, connected])
   const saved = useStore((s) => (draft ? s.dashboards?.find((d) => d.id === draft.dashboardId) : undefined))
-  return { draft: draft?.item === item ? draft : undefined, saved, error }
+  const list = useStore((s) => s.dashboards)
+  const matches = draft?.spec.view && !saved ? list?.filter((d) => d.botId === draft.botId && d.title === draft.spec.title && d.status !== 'archived') : []
+  const { d } = useBoard(matches?.length === 1 ? matches[0].id : undefined)
+  const design = d && draft && withDesign(d, draft.spec)
+  // Freeze the version the owner chose to review. A concurrent edit must fail the revision check.
+  const [chosen, choose] = useState<{ item: number; board: DashboardDetail; spec: DashboardSpec }>()
+  const upgrade = chosen && chosen.item === item ? chosen : undefined
+  return {
+    draft: draft && draft.item === item ? { ...draft, spec: upgrade?.spec ?? draft.spec } : undefined,
+    saved, error, board: upgrade?.board,
+    apply: !upgrade && d && design && item ? () => choose({ item, board: d, spec: design }) : undefined,
+  }
 }
 
 /** Once saved on any device, the same chat card opens the board, including after a rename. */
@@ -505,6 +570,7 @@ export function useBoard(id?: string) {
   const request = (action: string, incident?: string) => api('PATCH', endpoint(id!), { revision: d!.revision, action, incident })
   return {
     d,
+    html: useMemo(() => d && !d.tableError ? dashboardHtml(d.spec, d.readings, d, d.table) : undefined, [d]),
     summary,
     error,
     busy: working || !connected,

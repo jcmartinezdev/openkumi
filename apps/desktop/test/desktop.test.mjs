@@ -504,6 +504,78 @@ test('a bot dashboard can be started, read, saved, refreshed, paused and archive
   await card.getByRole('button', { name: 'Open dashboard' }).click({ timeout: 8000 })
   await win.locator('.parts > header', { hasText: 'Weekly visitors' }).waitFor({ timeout: 8000 })
   assert.equal((await state()).dashboards.length, 2)
+
+  // The same dashboard can take a design without losing its sources or history. Test the actual
+  // sandbox at review, after saving and again when the next report replaces the source.
+  const publish = (name, direct) => fs.writeFileSync(path.join(folder, name), JSON.stringify({
+    kpis: [{ ...kpis[0], value: direct + 100 }, ...kpis.slice(1)],
+    channels: [{ channel: 'Direct', visits: direct, other: 'not selected' }, { channel: 'Search', visits: 100 }],
+  }))
+  publish('2026-03-09.json', 1134)
+  const html = `<style>article{background:var(--card);border-radius:16px;padding:24px}button{background:#087965;color:white;border:0;border-radius:20px;padding:10px 18px}output{color:#199e70;font-size:32px;display:block;font-weight:bold}</style>
+    <article>Visitors<output></output><button>Direct only</button></article>
+    <script>
+      const { widgets, rows } = window.dashboard;
+      const result = document.querySelector('output');
+      result.textContent = widgets[0].display;
+      document.querySelector('button').onclick = () => result.textContent = rows.filter(r => r.channel === 'Direct').reduce((n, r) => n + r.visits, 0);
+    </script>`
+  await win.locator('.rail-tab[data-tab="bots"]').click()
+  await chat.click()
+  await tool('propose_dashboard', { title: 'Weekly visitors', widgets, html, table: { widget: 1, field: 'channels', columns: ['channel', 'visits'] } })
+  await card.last().getByRole('button', { name: 'Review dashboard' }).click({ timeout: 8000 })
+  await click('Review design on existing dashboard')
+  const view = page.frameLocator('.page iframe')
+  await view.getByText('1,234').waitFor({ timeout: 8000 })
+  await holdsStill(view.getByRole('button', { name: 'Direct only' }))
+  await view.getByRole('button', { name: 'Direct only' }).click()
+  await view.getByText('1134').waitFor({ timeout: 8000 })
+  await click('Save')
+  await page.getByRole('radio', { name: 'Custom view' }).waitFor({ timeout: 8000 })
+  await view.getByText('1,234').waitFor({ timeout: 8000 })
+  const output = view.locator('output')
+  assert.equal(await output.evaluate(el => getComputedStyle(el).color), 'rgb(25, 158, 112)')
+  assert.equal(await output.evaluate(() => window.dashboard.rows[0].other), undefined)
+  assert.equal(await output.evaluate(() => { try { return !!parent.document } catch { return false } }), false)
+  await shot('dashboard-custom', page)
+  // An ordinary chat page may open a link and load remote pictures. A live dashboard may do neither.
+  await app.evaluate(({ shell }) => {
+    globalThis.opened = []
+    shell.openExternal = async (url) => void globalThis.opened.push(url)
+  })
+  await output.evaluate(() => {
+    document.addEventListener('securitypolicyviolation', (e) => {
+      if (e.effectiveDirective === 'img-src') document.body.dataset.blocked = 'yes'
+    })
+    new Image().src = 'https://example.invalid/picture'
+    const link = document.createElement('a')
+    link.href = 'https://example.invalid/link'
+    link.textContent = 'Outside'
+    document.body.append(link)
+  })
+  await view.locator('body[data-blocked=yes]').waitFor({ timeout: 5000 })
+  await view.getByRole('link', { name: 'Outside' }).press('Enter')
+  await win.evaluate(() => {
+    document.addEventListener('securitypolicyviolation', (e) => {
+      if (e.effectiveDirective === 'frame-src') window.blockedFrame = e.blockedURI
+    })
+  })
+  await output.evaluate(() => { location.href = 'https://example.invalid/elsewhere' })
+  await win.waitForFunction(() => window.blockedFrame?.startsWith('https://example.invalid'), null, { timeout: 5000 })
+  assert.deepEqual(await app.evaluate(() => globalThis.opened), [])
+  await page.getByRole('radio', { name: 'Widgets & history' }).click()
+  await page.locator('.db-tile .db-value').first().waitFor({ timeout: 8000 })
+  await page.getByRole('radio', { name: 'Custom view' }).click()
+  publish('2026-03-16.json', 750)
+  await click('Refresh')
+  await view.getByText('850').waitFor({ timeout: 8000 })
+  await view.getByRole('button', { name: 'Direct only' }).press('Enter')
+  await view.getByText('750').waitFor({ timeout: 8000 })
+  assert.equal((await state()).dashboards.length, 2)
+  await win.locator('.rail-tab[data-tab="bots"]').click()
+  await chat.click()
+  await card.last().getByRole('button', { name: 'Open dashboard' }).click({ timeout: 8000 })
+  await view.getByText('850').waitFor({ timeout: 8000 })
   await app.close()
 })
 

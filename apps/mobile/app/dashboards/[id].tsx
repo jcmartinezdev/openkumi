@@ -20,6 +20,7 @@ import {
 import { t } from '@openkumi/client/i18n'
 import { useStore } from '@openkumi/client/store'
 import { Chip, History, SheetBar, Tile } from '../../src/DashboardParts'
+import { PageView } from '../../src/PageView'
 import { Glyph } from '../../src/icons'
 import { Avatar, Note, Row, Section, Segments, SettingsPage } from '../../src/SettingsUi'
 import { toast } from '../../src/Toast'
@@ -38,6 +39,7 @@ export default function DashboardPage() {
   const board = useBoard(id)
   const { d, summary, busy } = board
   const bot = useStore((s) => s.bots.find((b) => b.id === (d ?? summary)?.botId))
+  const [view, setView] = useState<'custom' | 'widgets'>('custom')
   const [range, setRange] = useState<'1' | '7' | '30'>('1')
   const [sheet, setSheet] = useState<'sources' | 'activity' | 'review'>()
   useEffect(() => {
@@ -106,18 +108,28 @@ export default function DashboardPage() {
         </View>
       )}
 
-      <Segments label={t('Range')} value={range} options={RANGES.map(([v, label]) => [v, v === '1' ? label : v === '7' ? t('7 days') : t('30 days')] as const)} onChange={setRange} />
-      <View style={{ gap: 10 }}>
-        {d.spec.widgets.map((w) => {
-          const r = d.readings[w.id]
-          const points = d.history[w.id]?.filter((p) => p.at >= Date.now() - Number(range) * 86400000)
-          return (
-            <Tile key={w.id} w={w} sample={r?.latest} error={r?.error ? t('Stale · {reason}', { reason: r.error }) : undefined} wide foot={`${frequency(w.every)} · ${t('read {time}', { time: when(r?.latest?.at) })}`}>
-              {w.chart !== 'number' && w.source !== 'linear' && points && (points.length > 1 ? <History points={points} bars={w.chart === 'bars'} every={w.every} name={w.title} /> : <Text style={{ color: theme.faint, fontSize: 13 }}>{t('History starts with the first reading.')}</Text>)}
-            </Tile>
-          )
-        })}
-      </View>
+      {!!d.tableError && <Note tone="error">{d.tableError}</Note>}
+      {board.html && (
+        <Segments value={view} options={[['custom', t('Custom view')], ['widgets', t('Widgets & history')]]} onChange={setView} label={t('Dashboard view')} />
+      )}
+      {board.html && view === 'custom' ? (
+        <PageView dashboard title={d.title} html={board.html} height={320} />
+      ) : (
+        <>
+          <Segments label={t('Range')} value={range} options={RANGES.map(([v, label]) => [v, v === '1' ? label : v === '7' ? t('7 days') : t('30 days')] as const)} onChange={setRange} />
+          <View style={{ gap: 10 }}>
+            {d.spec.widgets.map((w) => {
+              const r = d.readings[w.id]
+              const points = d.history[w.id]?.filter((p) => p.at >= Date.now() - Number(range) * 86400000)
+              return (
+                <Tile key={w.id} w={w} sample={r?.latest} error={r?.error ? t('Stale · {reason}', { reason: r.error }) : undefined} wide foot={`${frequency(w.every)} · ${t('read {time}', { time: when(r?.latest?.at) })}`}>
+                  {w.chart !== 'number' && w.source !== 'linear' && points && (points.length > 1 ? <History points={points} bars={w.chart === 'bars'} every={w.every} name={w.title} /> : <Text style={{ color: theme.faint, fontSize: 13 }}>{t('History starts with the first reading.')}</Text>)}
+                </Tile>
+              )
+            })}
+          </View>
+        </>
+      )}
       {!!d.comment && (
         <Section title={t('Bot commentary')}>
           <Text style={{ color: theme.text, fontSize: 15.5, lineHeight: 21, padding: 16 }}>{d.comment}</Text>

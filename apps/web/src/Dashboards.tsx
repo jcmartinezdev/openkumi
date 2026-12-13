@@ -53,6 +53,7 @@ import { Icon } from './Icon'
 import { FaceHead } from './Mascot'
 import { Dialog } from './Modals'
 import { Page } from './settingsUi'
+import { PageFrame } from './PageFrame'
 import './dashboards.css'
 
 /** What the start dialog chose, for the builder it opens to take up once. */
@@ -408,7 +409,7 @@ function BuilderPage({ bot, openNav }: { bot: string; openNav: () => void }) {
 
 /** A bot's draft from its chat card: set up and saved like a new one, under the id the card keeps. */
 function DraftPage({ item, openNav }: { item: number; openNav: () => void }) {
-  const { draft, saved, error } = useDraft(item)
+  const { draft, saved, error, board, apply } = useDraft(item)
   // Saved already, here or on another device: the card's draft is that dashboard now.
   useEffect(() => {
     if (saved) openDashboard(saved.id)
@@ -424,7 +425,7 @@ function DraftPage({ item, openNav }: { item: number; openNav: () => void }) {
         </div>
       </div>
     )
-  return <Editor bot={draft.botId} draft={draft} openNav={openNav} />
+  return <Editor key={board?.id} bot={draft.botId} draft={draft} board={board} apply={apply} openNav={openNav} />
 }
 
 /** A dashboard a bot proposed in its chat: its numbers as the report had them, and Review, or Open once saved. */
@@ -474,7 +475,7 @@ function EditPage({ id, openNav }: { id: string; openNav: () => void }) {
 
 type Open = { kind: 'add' } | { kind: 'widget'; w: Widget; fresh: boolean } | { kind: 'alert' } | undefined
 
-function Editor({ bot, board, starter, prompt, draft, openNav }: { bot: string; board?: DashboardDetail; starter?: string; prompt?: string; draft?: { spec: DashboardSpec; item: number }; openNav: () => void }) {
+function Editor({ bot, board, starter, prompt, draft, apply, openNav }: { bot: string; apply?: () => void; board?: DashboardDetail; starter?: string; prompt?: string; draft?: { spec: DashboardSpec; item: number }; openNav: () => void }) {
   const owner = useStore((s) => s.bots.find((b) => b.id === bot))
   const name = owner?.name ?? ''
   const connected = useStore((s) => s.connected)
@@ -541,6 +542,20 @@ function Editor({ bot, board, starter, prompt, draft, openNav }: { bot: string; 
             placeholder={b.spec.widgets[0]?.title || t('Untitled dashboard')}
             onChange={(e) => b.setTitle(e.target.value)}
           />
+          {apply && b.spec === draft?.spec && (
+            <button className="db-row-link" onClick={apply}>{t('Review design on existing dashboard')}</button>
+          )}
+          {draft && board && <p className="db-quiet">{t('Saving updates this dashboard and keeps its history and alerts.')}</p>}
+          {b.spec.view && (
+            <>
+              <div className="db-status">
+                <strong>{t('Custom view')}</strong>
+                <button className="db-link" onClick={b.removeDesign}>{t('Remove design')}</button>
+              </div>
+              {b.spec.view.table && <p className="db-quiet">{t('Filter data')} · {b.spec.view.table.field} · {b.spec.view.table.columns.join(', ')}</p>}
+              {b.html && <PageFrame dashboard title={b.spec.title} html={b.html} height={320} />}
+            </>
+          )}
           <div className="db-tiles">
             {b.spec.widgets.map((w) => {
               const r = b.readings[w.id]
@@ -627,6 +642,7 @@ function Editor({ bot, board, starter, prompt, draft, openNav }: { bot: string; 
             const at = b.spec.widgets.findIndex((x) => x.id === open.w.id)
             b.move(at, at + by)
           }}
+          removesDesign={b.spec.view?.ids.includes(open.w.id)}
           remove={() => (b.remove(open.w.id), setOpen(undefined))}
         />
       )}
@@ -686,7 +702,7 @@ function AddDialog({ bot, name, b, close, pick }: { bot: string; name: string; b
   )
 }
 
-function WidgetDialog({ bot, name, w: given, fresh, unsaved, index, count, close, done, move, remove }: {
+function WidgetDialog({ bot, name, w: given, fresh, unsaved, index, count, close, done, move, removesDesign, remove }: {
   bot: string
   name: string
   w: Widget
@@ -698,6 +714,7 @@ function WidgetDialog({ bot, name, w: given, fresh, unsaved, index, count, close
   close: () => void
   done: (w: Widget) => void
   move: (by: number) => void
+  removesDesign?: boolean
   remove: () => void
 }) {
   const [w, set] = useState(given)
@@ -876,7 +893,7 @@ function WidgetDialog({ bot, name, w: given, fresh, unsaved, index, count, close
                 <Icon name="up" size={14} />
               </button>
               <button className="ghost danger" onClick={remove}>
-                {t('Remove widget')}
+                {removesDesign ? t('Remove widget and design') : t('Remove widget')}
               </button>
             </>
           )}
@@ -961,6 +978,7 @@ function BoardPage({ id, openNav }: { id: string; openNav: () => void }) {
   const board = useBoard(id)
   const { d, summary, busy } = board
   const bot = useStore((s) => s.bots.find((b) => b.id === (d ?? summary)?.botId))
+  const [view, setView] = useState<'custom' | 'widgets'>('custom')
   const [range, setRange] = useState<(typeof RANGES)[number]>(1)
   const [menu, setMenu] = useState(false)
   const [dialog, setDialog] = useState<'sources' | 'activity' | 'review' | 'archive'>()
@@ -1048,21 +1066,31 @@ function BoardPage({ id, openNav }: { id: string; openNav: () => void }) {
               </div>
             </div>
           )}
-          <Segmented value={range} options={RANGES.map((n) => [n, n === 1 ? '24h' : n === 7 ? t('7 days') : t('30 days')] as const)} onChange={setRange} label={t('Range')} />
-          <div className="db-tiles big">
-            {d.spec.widgets.map((w) => {
-              const r = d.readings[w.id]
-              const points = d.history[w.id]?.filter((p) => p.at >= Date.now() - range * 86400000)
-              return (
-                <Tile key={w.id} w={w} sample={r?.latest} error={r?.error ? t('Stale · {reason}', { reason: r.error }) : undefined} wide={w.source === 'linear'} big foot={`${frequency(w.every)} · ${t('read {time}', { time: when(r?.latest?.at) })}`}>
-                  {w.chart !== 'number' &&
-                    w.source !== 'linear' &&
-                    points &&
-                    (points.length > 1 ? <History points={points} bars={w.chart === 'bars'} every={w.every} name={w.title} /> : <small className="db-faint">{t('History starts with the first reading.')}</small>)}
-                </Tile>
-              )
-            })}
-          </div>
+          {d.tableError && <p className="db-error">{d.tableError}</p>}
+          {board.html && (
+            <Segmented value={view} options={[['custom', t('Custom view')], ['widgets', t('Widgets & history')]]} onChange={setView} label={t('Dashboard view')} />
+          )}
+          {board.html && view === 'custom' ? (
+            <PageFrame dashboard title={d.title} html={board.html} height={320} />
+          ) : (
+            <>
+              <Segmented value={range} options={RANGES.map((n) => [n, n === 1 ? '24h' : n === 7 ? t('7 days') : t('30 days')] as const)} onChange={setRange} label={t('Range')} />
+              <div className="db-tiles big">
+                {d.spec.widgets.map((w) => {
+                  const r = d.readings[w.id]
+                  const points = d.history[w.id]?.filter((p) => p.at >= Date.now() - range * 86400000)
+                  return (
+                    <Tile key={w.id} w={w} sample={r?.latest} error={r?.error ? t('Stale · {reason}', { reason: r.error }) : undefined} wide={w.source === 'linear'} big foot={`${frequency(w.every)} · ${t('read {time}', { time: when(r?.latest?.at) })}`}>
+                      {w.chart !== 'number' &&
+                        w.source !== 'linear' &&
+                        points &&
+                        (points.length > 1 ? <History points={points} bars={w.chart === 'bars'} every={w.every} name={w.title} /> : <small className="db-faint">{t('History starts with the first reading.')}</small>)}
+                    </Tile>
+                  )
+                })}
+              </div>
+            </>
+          )}
           {d.comment && (
             <div className="db-comment">
               <span className="db-label">{t('Bot commentary')}</span>

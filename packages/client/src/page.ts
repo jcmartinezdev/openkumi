@@ -32,6 +32,10 @@ export const PAGE_POLICY = [
   "base-uri 'none'",
 ].join('; ')
 
+// A saved view receives fresh private readings. No remote libraries, images, forms or frames.
+// Install this policy before parsing any of the design, even if it supplies its own <head>.
+const DASHBOARD_POLICY = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'"
+
 /** The app's colours as a page sees them. The chart colours are checked to stay apart for colour-blind readers. */
 const TOKENS: Record<Appearance, Record<string, string>> = {
   dark: {
@@ -164,13 +168,14 @@ window.open=function(u){open(String(u));return null;};
 })();`
 
 /** Wraps a bot's page for drawing. `appearance` is used until the app says otherwise (see themeMessage). */
-export function pageDocument(html: string, appearance: Appearance = 'dark'): string {
+export function pageDocument(html: string, appearance: Appearance = 'dark', dashboard = false): string {
   const head =
     '<meta charset="utf-8">' +
-    `<meta http-equiv="Content-Security-Policy" content="${PAGE_POLICY}">` +
-    (/<meta\s[^>]*name\s*=\s*["']?viewport/i.test(html) ? '' : '<meta name="viewport" content="width=device-width, initial-scale=1">') +
+    `<meta http-equiv="Content-Security-Policy" content="${dashboard ? DASHBOARD_POLICY : PAGE_POLICY}">` +
+    (!dashboard && /<meta\s[^>]*name\s*=\s*["']?viewport/i.test(html) ? '' : '<meta name="viewport" content="width=device-width, initial-scale=1">') +
     `<style id="openkumi-base">${BASE}</style>` +
     `<script>${BOOTSTRAP(appearance)}</script>`
+  if (dashboard) return `<!doctype html><html><head>${head}</head><body>${html}</body></html>`
   // Put first in <head> (so before any script or style of the page's own), but after a doctype,
   // which has to stay first or the page is drawn in the old "quirks" way.
   const scan = html.slice(0, 8192).replace(/<!--[\s\S]*?-->/g, (c) => ' '.repeat(c.length))

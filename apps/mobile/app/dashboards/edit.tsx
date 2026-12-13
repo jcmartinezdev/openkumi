@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { Stack, useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router'
-import type { Dashboard, DashboardSource, DashboardSpec, Widget } from '@openkumi/shared'
+import type { DashboardDetail, DashboardSource, DashboardSpec, Widget } from '@openkumi/shared'
 import {
   CHARTS,
   EVERY,
@@ -33,6 +33,7 @@ import {
 import { t } from '@openkumi/client/i18n'
 import { useStore } from '@openkumi/client/store'
 import { Chip, SheetBar, SourceMark, Tile } from '../../src/DashboardParts'
+import { PageView } from '../../src/PageView'
 import { Glyph } from '../../src/icons'
 import { Field, Note, Row, Section, Segments, SettingsPage, SwitchRow } from '../../src/SettingsUi'
 import { useTheme } from '../../src/theme'
@@ -49,7 +50,7 @@ export default function DashboardEdit() {
   }, [saved, router])
   if (item) {
     if (!proposal.draft || saved) return <SettingsPage title={t('New dashboard')}><Note tone={proposal.error ? 'error' : undefined}>{proposal.error || t('Loading…')}</Note></SettingsPage>
-    return <Editor bot={proposal.draft.botId} draft={proposal.draft} />
+    return <Editor key={proposal.board?.id} bot={proposal.draft.botId} draft={proposal.draft} board={proposal.board} apply={proposal.apply} />
   }
   if (id) {
     if (!board.d) return <SettingsPage title={t('Edit dashboard')}><Note tone={board.error ? 'error' : undefined}>{board.error || t('Loading…')}</Note></SettingsPage>
@@ -61,7 +62,7 @@ export default function DashboardEdit() {
 
 type Open = { kind: 'add' } | { kind: 'widget'; w: Widget; fresh: boolean } | { kind: 'alert' } | undefined
 
-function Editor({ bot, board, starter, prompt, draft }: { bot: string; board?: Dashboard; starter?: string; prompt?: string; draft?: { spec: DashboardSpec; item: number } }) {
+function Editor({ bot, board, starter, prompt, draft, apply }: { bot: string; apply?: () => void; board?: DashboardDetail; starter?: string; prompt?: string; draft?: { spec: DashboardSpec; item: number } }) {
   const theme = useTheme()
   const router = useRouter()
   const name = useStore((s) => s.bots.find((b) => b.id === bot)?.name ?? '')
@@ -82,7 +83,7 @@ function Editor({ bot, board, starter, prompt, draft }: { bot: string; board?: D
       void b.draft(prompt)
     }
   }, [prompt, connected, b])
-  const dirty = JSON.stringify(b.spec) !== JSON.stringify(board?.spec ?? first?.spec ?? draft?.spec ?? { title: '', widgets: [], mode: 'monitor', commentary: false })
+  const dirty = JSON.stringify(b.spec) !== JSON.stringify(draft?.spec ?? board?.spec ?? first?.spec ?? { title: '', widgets: [], mode: 'monitor', commentary: false })
   usePreventRemove(dirty && !leaving, ({ repeat }) =>
     Alert.alert(board ? t('Discard your changes?') : t('Discard this dashboard?'), t('What you set up here is not saved.'), [
       { text: t('Keep editing'), style: 'cancel' },
@@ -93,7 +94,7 @@ function Editor({ bot, board, starter, prompt, draft }: { bot: string; board?: D
     const saved = await b.save()
     if (!saved) return
     setLeaving(true)
-    setTimeout(() => (board ? router.back() : router.replace({ pathname: '/dashboards/[id]', params: { id: saved, saved: '1' } })), 0)
+    setTimeout(() => (board && !draft ? router.back() : router.replace({ pathname: '/dashboards/[id]', params: { id: saved, saved: '1' } })), 0)
   }
   const unset = b.spec.widgets.filter((w) => !complete(w)).length
   return (
@@ -132,6 +133,19 @@ function Editor({ bot, board, starter, prompt, draft }: { bot: string; board?: D
           maxLength={80}
           style={[styles.title, { color: theme.text }]}
         />
+        {apply && b.spec === draft?.spec && (
+          <Section><Row tone="action" label={t('Review design on existing dashboard')} onPress={apply} /></Section>
+        )}
+        {draft && board && <Note>{t('Saving updates this dashboard and keeps its history and alerts.')}</Note>}
+        {b.spec.view && (
+          <>
+            <Section title={t('Custom view')}>
+              {b.spec.view.table && <Row label={t('Filter data')} detail={[b.spec.view.table.field, ...b.spec.view.table.columns].join(' · ')} />}
+              <Row tone="destructive" label={t('Remove design')} onPress={b.removeDesign} />
+            </Section>
+            {b.html && <PageView dashboard title={b.spec.title} html={b.html} height={320} />}
+          </>
+        )}
         <View style={styles.grid}>
           {b.spec.widgets.map((w) => {
             const r = b.readings[w.id]
@@ -211,6 +225,7 @@ function Editor({ bot, board, starter, prompt, draft }: { bot: string; board?: D
             const at = b.spec.widgets.findIndex((x) => x.id === open.w.id)
             b.move(at, at + by)
           }}
+          removesDesign={b.spec.view?.ids.includes(open.w.id)}
           remove={() => (b.remove(open.w.id), setOpen(undefined))}
         />
       )}
@@ -249,7 +264,7 @@ function AddSheet({ bot, name, b, close, pick, setUp }: { bot: string; name: str
 }
 
 /** A widget's settings in one sheet: what it reads, its title, how it looks and how often it is read. */
-function WidgetSheet({ bot, name, w: given, fresh, unsaved, index, count, close, done, move, remove }: {
+function WidgetSheet({ bot, name, w: given, fresh, unsaved, index, count, close, done, move, removesDesign, remove }: {
   bot: string
   name: string
   w: Widget
@@ -261,6 +276,7 @@ function WidgetSheet({ bot, name, w: given, fresh, unsaved, index, count, close,
   close: () => void
   done: (w: Widget) => void
   move: (by: number) => void
+  removesDesign?: boolean
   remove: () => void
 }) {
   const theme = useTheme()
@@ -386,7 +402,7 @@ function WidgetSheet({ bot, name, w: given, fresh, unsaved, index, count, close,
           <Section>
             {index > 0 && <Row icon="up" label={t('Move up')} onPress={() => move(-1)} />}
             {index < count - 1 && <Row icon="down" label={t('Move down')} onPress={() => move(1)} />}
-            <Row icon="trash" label={t('Remove widget')} tone="destructive" onPress={remove} />
+            <Row icon="trash" label={removesDesign ? t('Remove widget and design') : t('Remove widget')} tone="destructive" onPress={remove} />
           </Section>
         )}
       </ScrollView>

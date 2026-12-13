@@ -16,7 +16,7 @@ import { serviceTools, superpowerOfTool } from './mcp.ts'
 import { track, whereOf } from './telemetry.ts'
 import * as db from './db.ts'
 import { PAGE_GUIDE, makePage } from './pages.ts'
-import { cleanSpec, reportReading, sources, type Reports } from './dashboard-sources.ts'
+import { cleanSpec, reportReading, reportTable, sources, type Reports } from './dashboard-sources.ts'
 import { keepShown, outgoing } from './attachments.ts'
 import { fromBot, nameOf, plain } from './history.ts'
 import * as secrets from './secrets.ts'
@@ -1059,9 +1059,18 @@ const dashboardTool: Tool = {
     'Use 1–8 widgets. runs and tokens count the last 24 hours. The user chooses accounts and projects for linear, posthog and sentry. Never include secrets. ' +
     'For data from an automation, inspect the existing JSON report first. Use report with its files/ path. End the path in literal YYYY-MM-DD.json to follow the latest dated file in that folder. ' +
     'For another service, you can write real measurements as numeric JSON under files/ and use report. A check rereads the file, it does not run the automation or fetch new data. ' +
+    'For a designed or interactive dashboard, include html. Reuse the report layout, colors, charts, tables and controls. Supply one self-contained responsive HTML fragment with inline CSS and JS, no links, external assets or network. Use show_page theme variables. ' +
+    'Read window.dashboard.widgets in proposal order (zero-based), each {title,value,display,at,stale,history:[{at,value}]}. Timestamps are ms, missing values null. window.dashboard.rows contains only the requested table columns. ' +
+    'Recompute totals and charts from rows when filters change. Use textContent for data. Do not hardcode readings. To redesign a report dashboard in place, repeat its title, file paths and fields. Sources requiring the owner to choose an account may need a new dashboard. ' +
     'This only offers the draft. The user previews and saves it.',
   parameters: params({
     title: str('Dashboard name, up to 80 characters'),
+    html: str('Your design, up to 150,000 characters, using window.dashboard. Inline scripts run after the data is available.'),
+    table: params({
+      widget: { type: 'integer', minimum: 1, maximum: 8, description: 'Report widget number, starting at 1' },
+      field: str('Path to an array of records in that report, e.g. traffic.byDay. Up to 1,000 rows.'),
+      columns: { type: 'array', minItems: 1, maxItems: 16, items: str('Exact column name. Include only fields needed by the view, never secrets.') },
+    }, ['widget', 'field', 'columns']),
     widgets: {
       type: 'array', minItems: 1, maxItems: 8,
       items: params({
@@ -1084,12 +1093,16 @@ const dashboardTool: Tool = {
     const widgets = a.widgets.map((w, index) => ({
       ...w, id: 'w' + (index + 1), chart: w?.chart ?? (w?.source === 'linear' ? 'list' : 'line'), every: w?.every ?? 60,
     }))
+    if (a.table && !a.html) throw new Error('Include a dashboard design for the table.')
+    const table = a.table ? { ...a.table, widget: 'w' + a.table.widget } : undefined
     const spec = cleanSpec({
       title: a.title, widgets, mode: a.alert ? 'alert' : 'monitor', commentary: false,
+      view: a.html === undefined ? undefined : { html: a.html, ids: widgets.map((w) => w.id), table },
       rule: a.alert ? { widget: 'w' + a.alert.widget, threshold: a.alert.threshold, below: a.alert.below } : undefined,
     }, 'draft')
     const reports: Reports = new Map()
     const readings = Object.fromEntries(spec.widgets.filter((w) => w.source === 'report').map((w) => [w.id, reportReading(ctx.thread.botId, w, reports)]))
+    reportTable(spec, reports)
     db.addItem(ctx.thread.id, { type: 'dashboard_draft', dashboardId: crypto.randomUUID(), spec, readings })
     return 'Dashboard draft shown in chat. The user can review, preview and save it on the card. Only the draft exists so far. No need to ask again.'
   },

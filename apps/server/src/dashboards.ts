@@ -5,7 +5,7 @@ import type { Dashboard, DashboardSpec, DashboardPreview, Sample, Widget } from 
 import { getBot } from './bots.ts'
 import * as db from './db.ts'
 import { settings } from './settings.ts'
-import { SourceError, binding, checkBinding, cleanSpec, feedNumbers, field, fileIssue, matchingIssue, readSource, sourceKey, sources } from './dashboard-sources.ts'
+import { SourceError, binding, checkBinding, cleanSpec, feedNumbers, field, fileIssue, matchingIssue, readSource, reportTable, sourceKey, sources } from './dashboard-sources.ts'
 import type { Reports } from './dashboard-sources.ts'
 import { askOnce, getProvider } from './providers/index.ts'
 import { count } from './usage.ts'
@@ -41,7 +41,7 @@ function editable(id: string, revision: unknown) {
   if (d.revision !== revision || writing.has(id)) throw new Error(changed)
   return d
 }
-/** Resolve the bot from the chat, including after a rename. A draft can only create its own board. */
+/** Resolve the bot from the chat, including after a rename. */
 export function chatDraft(itemId: number) {
   const item = Number.isSafeInteger(itemId) && itemId > 0 ? db.getItem(itemId) : undefined
   const thread = item && db.getThread(item.threadId)
@@ -82,7 +82,7 @@ async function sample(botId: string, w: Widget, stop: AbortSignal, reports: Repo
 export async function preview(body: { botId: string; id?: string; draftItem?: number; revision?: number; spec: DashboardSpec }) {
   const botId = owner(body.botId)
   if (body.draftItem !== undefined) {
-    if (body.id) throw new Error(changed)
+    if (body.id && !body.spec?.view) throw new Error(changed)
     unsavedDraft(body.draftItem, botId)
   }
   if (body.id && editable(body.id, body.revision).botId !== botId) throw new Error(changed)
@@ -102,7 +102,7 @@ export async function preview(body: { botId: string; id?: string; draftItem?: nu
       throw new Error(w.title + ' · ' + (e as Error).message)
     }
   }
-  const result = { ticket: uid(), spec, readings }
+  const result = { ticket: uid(), spec, readings, table: reportTable(spec, reports) }
   for (const [key, old] of pending) if (clock() - old.at > 300000 || pending.size >= 40) pending.delete(key)
   pending.set(result.ticket, { botId, id: body.id, draftItem: body.draftItem, revision: body.revision, at: clock(), preview: result })
   return result
@@ -126,14 +126,15 @@ export function save(ticket: string) {
   if (!entry || clock() - entry.at > 300000) throw new Error('Preview again before saving.')
   const {
     botId,
-    preview: { spec, readings },
+    preview: { spec, readings, table },
   } = entry
   owner(botId)
   const before = entry.id ? editable(entry.id, entry.revision) : undefined
   if (before && (before.botId !== botId || before.status === 'archived')) throw new Error(changed)
+  const draftId = entry.draftItem === undefined ? undefined : unsavedDraft(entry.draftItem, botId)
   const d: Dashboard = before ?? {
     version: 1,
-    id: entry.draftItem === undefined ? uid() : unsavedDraft(entry.draftItem, botId),
+    id: draftId ?? uid(),
     botId,
     title: spec.title,
     updated: 0,
@@ -154,6 +155,7 @@ export function save(ticket: string) {
     before && JSON.stringify(spec.rule) === JSON.stringify(d.spec.rule) && spec.mode === d.mode && !reset.includes(spec.rule?.widget ?? '')
   const sampled: string[] = []
   const states: Dashboard['readings'] = {}
+  const tableSource = spec.widgets.find((w) => w.id === spec.view?.table?.widget)?.target
   for (const w of spec.widgets) {
     checkBinding(botId, w)
     const latest = readings[w.id]
@@ -163,7 +165,15 @@ export function save(ticket: string) {
     // A slow sibling can delay committing a read until after a more recent preview.
     const priorTime = prev?.error ? prev.attempted : prev?.latest?.at
     const baseline = !sameRule && spec.rule?.widget === w.id && latest.at >= (priorTime ?? 0)
-    if (prev && !reset.includes(w.id) && !baseline) {
+    // Saving a design must never combine today's rows with last week's headline. Keep a
+    // crossing on a changed report, and reject a preview overtaken by a background read.
+    const report = w.source === 'report' && !reset.includes(w.id)
+    const inView = report && spec.view?.ids.includes(w.id)
+    // Any widget reading the table's file can have refreshed the rows.
+    if ((inView || (report && w.target === tableSource)) && latest.at < (priorTime ?? 0)) throw new Error(changed)
+    const newReport = inView && (prev?.error || prev?.latest?.report?.file !== latest.report?.file ||
+      prev?.latest?.report?.modified !== latest.report?.modified || prev?.latest?.value !== latest.value)
+    if (prev && !reset.includes(w.id) && !baseline && !newReport) {
       const old = d.spec.widgets.find((o) => o.id === w.id)!
       const next = prev.error ? 0 : old.every === w.every ? prev.next : interval(w.every, clock())
       states[w.id] = { ...prev, next }
@@ -174,12 +184,15 @@ export function save(ticket: string) {
   }
   cancel(d.id)
   d.spec = spec
+  d.table = table
+  d.tableError = undefined
   d.title = spec.title
   d.readings = states
   d.mode = spec.mode
   d.revision++
   d.reads += new Set(spec.widgets.map(sourceKey)).size
   d.comment = undefined
+  let opened = false
   if (!sameRule) {
     d.incident = undefined
     d.notice = undefined
@@ -188,9 +201,19 @@ export function save(ticket: string) {
       const r = states[spec.rule.widget]
       if (r.latest && !r.error) evaluate(d, r.latest)
     }
-  } else if (d.incident) d.incident.draft = undefined
+  } else {
+    if (d.incident) d.incident.draft = undefined
+    if (d.status === 'active' && spec.rule && sampled.includes(spec.rule.widget)) opened = !!evaluate(d, readings[spec.rule.widget])
+  }
   note(d, before ? 'Settings saved' : 'Dashboard created')
   db.saveDashboard(d, sampled, reset)
+  // Repoint the design card, so earlier cards still open the same board after later redesigns.
+  if (before && entry.draftItem !== undefined) {
+    const item = db.getItem(entry.draftItem)
+    if (item?.data.type === 'dashboard_draft') db.changeItem(item.id, { ...item.data, dashboardId: d.id })
+  }
+  if (opened && d.mode === 'investigate' && d.incident)
+    void investigate(d.id, d.revision, d.incident.id).catch((e) => failed(e, 'background'))
   return d.id
 }
 
@@ -417,6 +440,19 @@ async function run(d: Dashboard, manual: boolean, signal: AbortSignal) {
     if (current.spec.rule?.widget === w.id) opened = !!evaluate(current, data)
   }
   current.reads += seen.size
+  const table = current.spec.view?.table
+  // A sibling may read the same file first if the widgets have different schedules.
+  const source = table && current.spec.widgets.find((w) => w.id === table.widget)
+  if (source && reports.has(source.target)) {
+    try {
+      current.table = reportTable(current.spec, reports)
+      current.tableError = undefined
+    } catch (e) {
+      // Bad rows must not suppress a metric alert or show an old table against new numbers.
+      current.table = undefined
+      current.tableError = e instanceof SourceError ? e.message : 'Could not read the table.'
+    }
+  }
   note(current, (manual ? 'Manual' : 'Scheduled') + ' refresh · ' + succeeded + '/' + due.length)
   db.saveDashboard(current, sampled)
   if (opened && current.mode === 'investigate') await interpret(current, true, signal)

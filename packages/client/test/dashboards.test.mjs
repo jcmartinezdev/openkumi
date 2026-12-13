@@ -18,7 +18,7 @@ const bundle = await build({
     },
   }],
 })
-const { plot, draftItemOf, useDashboardCard, complete, fromStarter, widgetOf, spark, alertLine, modelUse } = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
+const { dashboardHtml, withDesign, plot, draftItemOf, useDashboardCard, complete, fromStarter, widgetOf, spark, alertLine, modelUse } = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
 
 test('a chat card reviews its draft until that specific board is saved, then opens the saved board', () => {
   const spec = { title: 'Renamed', widgets: [{ title: 'Visitors' }, { title: 'Sales' }] }
@@ -103,4 +103,33 @@ test('a list says what an alert watches and whether a model is asked', () => {
   assert.equal(modelUse({ ...spec, commentary: true }), 'Model after each refresh')
   assert.deepEqual(spark([2, 4, 6]), [0, 0.5, 1])
   assert.deepEqual(spark([3, 3]), [0.5, 0.5])
+})
+
+test('a redesigned board binds by source, survives reordering and keeps report strings inside the data block', () => {
+  const first = { id: 'a', title: 'Visits', source: 'report', target: 'files/data.json', field: 'visits' }
+  const second = { ...first, id: 'b', title: 'Clicks', field: 'clicks' }
+  const board = { title: 'Traffic', spec: { widgets: [second, first], rule: { widget: 'b', threshold: 10 } } }
+  const view = { ids: ['w1', 'w2'], html: '<b>Design</b>', table: { widget: 'w1', field: 'rows', columns: ['app'] } }
+  const draft = { title: 'Traffic', widgets: [{ ...first, id: 'w1' }, { ...second, id: 'w2' }], view }
+  const spec = withDesign(board, draft)
+  assert.deepEqual(spec.view.ids, ['a', 'b'])
+  assert.equal(spec.view.table.widget, 'a')
+  assert.deepEqual(spec.rule, board.spec.rule)
+  assert.equal(withDesign({ ...board, status: 'archived' }, draft), undefined)
+  assert.equal(withDesign(board, { ...draft, title: 'Something else' }), undefined)
+  assert.equal(withDesign(board, { ...draft, widgets: [{ ...first, field: 'different' }] }), undefined)
+  const hostile = '</script><script>bad()</script>'
+  const html = dashboardHtml(spec, {
+    b: { latest: { value: 5, at: 123 }, error: 'private error' }, a: { latest: { value: 12, at: 122 } },
+  }, { ...board, history: { a: [{ at: 122, value: 12 }] } }, [{ app: hostile }])
+  assert.doesNotMatch(html, /private error|files\/data|<script>bad/)
+  const data = JSON.parse(html.split('window.dashboard=')[1].split('</script>')[0])
+  assert.deepEqual(data.widgets.map(w => w.value), [12, 5])
+  assert.equal(data.widgets[0].history.length, 1)
+  assert.equal(data.widgets[1].stale, true)
+  assert.equal(data.rows[0].app, hostile)
+  const edited = { ...spec, widgets: [second, { ...first, field: 'clicks' }] }
+  const previous = { ...board, history: { a: [{ at: 122, value: 12 }] } }
+  assert.doesNotMatch(dashboardHtml(edited, {}, previous), /"value":12/)
+  assert.doesNotMatch(dashboardHtml(spec, { a: { binding: 'replacement' } }, previous), /"value":12|replacement/)
 })

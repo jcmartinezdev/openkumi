@@ -1,4 +1,4 @@
-/** Declarative, versioned data only. Widgets and model proposals never supply executable code. */
+/** Sources, schedules and rules are declarative. Only the isolated viewer draws a bot's design. */
 export type DashboardSource = 'runs' | 'tokens' | 'linear' | 'sentry' | 'posthog' | 'json' | 'report'
 export interface Widget {
   id: string
@@ -16,9 +16,18 @@ export interface Widget {
   /** Opaque connection generation returned by preview, checked before each read. */
   binding?: string
 }
+export interface DashboardView {
+  html: string
+  /** Stable positions in the design even when the owner reorders the widgets. */
+  ids: string[]
+  /** Optional rows from one of the reports, for filters and tables. */
+  table?: { widget: string; field: string; columns: string[] }
+}
+export type DashboardRows = Record<string, string | number | boolean | null>[]
 export interface DashboardSpec {
   title: string
   widgets: Widget[]
+  view?: DashboardView
   mode: 'monitor' | 'alert' | 'investigate'
   rule?: { widget: string; below: boolean; threshold: number }
   commentary: boolean
@@ -82,6 +91,9 @@ export interface Dashboard extends DashboardSummary {
   version: 1
   spec: DashboardSpec
   readings: Record<string, SourceState>
+  /** The selected columns only. Never sent to a model or kept in the point history. */
+  table?: DashboardRows
+  tableError?: string
   breached?: boolean
   incident?: {
     id: string
@@ -99,6 +111,6 @@ export interface Dashboard extends DashboardSummary {
   tokens: number
 }
 export type DashboardDetail = Dashboard & { history: Record<string, { at: number; value: number | null }[]> }
-export type DashboardPreview = { ticket: string; spec: DashboardSpec; readings: Record<string, Sample> }
+export type DashboardPreview = { ticket: string; spec: DashboardSpec; readings: Record<string, Sample>; table?: DashboardRows }
 /** The numbers in a public JSON feed, each with the path a widget reads it by. */
 export type FeedNumbers = { address: string; numbers: { path: string; value: number }[]; more: number }

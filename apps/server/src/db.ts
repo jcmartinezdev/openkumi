@@ -1324,7 +1324,7 @@ export function dashboardHistory(id: string): DashboardDetail['history'] {
 /** Save a reading, its rule transition and any notice together, before telling the apps. */
 export function saveDashboard(d: Dashboard, sampled: string[] = [], reset: string[] = []) {
   d.updated = Math.max(Date.now(), d.updated + 1)
-  d.stale = Object.values(d.readings).some(r => !!r.error)
+  d.stale = !!d.tableError || Object.values(d.readings).some(r => !!r.error)
   const due = d.status === 'active' ? Math.min(...Object.values(d.readings).map(r => r.next)) : null
   db.exec('BEGIN IMMEDIATE')
   try {

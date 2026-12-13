@@ -1,7 +1,7 @@
 // Dashboard inputs are a closed set of operations. No arbitrary tool arguments, SQL or scripts.
 import fs from 'node:fs'
 import path from 'node:path'
-import type { DashboardSpec, Sample, Widget } from '@openkumi/shared'
+import type { DashboardRows, DashboardSpec, DashboardView, Sample, Widget } from '@openkumi/shared'
 import { localMetric } from './db.ts'
 import { connectionId, toolName } from './mcp.ts'
 import * as secrets from './secrets.ts'
@@ -82,6 +82,7 @@ export function cleanSpec(raw: DashboardSpec, stage: 'draft' | 'preview' = 'prev
   const { mode, rule } = raw
   if (!['monitor', 'alert', 'investigate'].includes(mode)) return invalid('Choose a dashboard mode.')
   const result: DashboardSpec = { title, widgets, mode, commentary: stage === 'preview' && raw.commentary === true }
+  if (raw.view !== undefined) result.view = cleanView(raw.view, widgets)
   if (mode !== 'monitor') {
     if (
       !rule ||
@@ -91,6 +92,25 @@ export function cleanSpec(raw: DashboardSpec, stage: 'draft' | 'preview' = 'prev
     )
       return invalid('Choose a numeric widget and a threshold.')
     result.rule = { widget: rule.widget, threshold: rule.threshold, below: rule.below }
+  }
+  return result
+}
+
+/** A design can see only the widgets it was made for. It never runs in the source reader. */
+function cleanView(view: DashboardView, widgets: Widget[]): DashboardView {
+  const html = field(view?.html, 150_000, 'the dashboard design')
+  if (!html.includes('window.dashboard')) return invalid('Read live data from window.dashboard in the design.')
+  if (!Array.isArray(view.ids) || !view.ids.length || view.ids.length > 8 || new Set(view.ids).size !== view.ids.length ||
+      view.ids.some((id) => !widgets.some((w) => w.id === id))) return invalid('Check the widgets in the design.')
+  const result: DashboardView = { html, ids: view.ids }
+  if (view.table !== undefined) {
+    const { widget, columns } = view.table ?? {}
+    const path = field(view.table?.field, 100, 'the table field')
+    if (!view.ids.includes(widget) || !widgets.some((w) => w.id === widget && w.source === 'report') ||
+        !/^[\w.-]+$/.test(path) || !Array.isArray(columns) || !columns.length || columns.length > 16 ||
+        columns.some((c) => typeof c !== 'string' || !c.trim() || c.length > 64 || c in Object.prototype) ||
+        new Set(columns).size !== columns.length) return invalid('Choose a report widget, a row array and 1–16 distinct columns.')
+    result.table = { widget, field: path, columns }
   }
   return result
 }
@@ -192,11 +212,34 @@ export function issueList(data: any): Omit<Sample, 'at'> {
 /** Share one immutable snapshot across fields in one bot's draft, preview or refresh. */
 export type Reports = Map<string, ReturnType<typeof readReport>>
 
-function numericField(value: unknown, keyPath: string) {
+function atPath(value: unknown, keyPath: string) {
   for (const key of keyPath.split('.')) {
     if (!value || typeof value !== 'object' || !Object.hasOwn(value, key)) return invalid('The feed no longer contains that field.')
     value = (value as Record<string, unknown>)[key]
   }
+  return value
+}
+
+/** Use the exact same file as the metric. Never send the whole report, or truncate a total. */
+export function reportTable(spec: DashboardSpec, reports: Reports): DashboardRows | undefined {
+  const table = spec.view?.table
+  if (!table) return
+  const w = spec.widgets.find((w) => w.id === table.widget)!
+  const rows = atPath(reports.get(w.target)?.data, table.field)
+  if (!Array.isArray(rows) || rows.length > 1000) return invalid('Choose a report array with at most 1,000 rows.')
+  const projected = rows.map((row) => Object.fromEntries(table.columns.map((key) => {
+    if (!row || typeof row !== 'object' || !Object.hasOwn(row, key)) return invalid('A column is missing from the report.')
+    const v = row[key]
+    if (!(v === null || typeof v === 'string' || typeof v === 'boolean' || Number.isFinite(v)))
+      return invalid('Each table cell must be text, a number, a boolean or null.')
+    return [key, v]
+  })))
+  if (JSON.stringify(projected).length > 150_000) return invalid('Select fewer rows or columns for the dashboard.')
+  return projected
+}
+
+function numericField(data: unknown, keyPath: string) {
+  const value = atPath(data, keyPath)
   if (typeof value !== 'number' || !Number.isFinite(value)) return invalid('No numeric value was returned.')
   return value
 }

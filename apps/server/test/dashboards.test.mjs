@@ -111,6 +111,87 @@ test('only owner chats can offer dashboard drafts, with no account, preview or s
   assert.throws(() => tool.run({ ...args, widgets: [{ ...widget, source: 'json', target: 'https://example.test/data?key=x', field: 'total' }] }, { thread }))
   assert.equal(db.listItems(thread.id).length, 1)
 })
+test('a chat design follows just the chosen columns, while history, alerts and source checks stay independent', async () => {
+  const { toolsFor } = await import('../src/tools.ts')
+  const thread = db.createThread({ botId })
+  const tool = (await toolsFor(thread)).tools.find((t) => t.name === 'propose_dashboard')
+  const target = 'files/designed.json'
+  const publish = (visits, rows) => fs.writeFileSync(path.join(workspaceDir(botId), target), JSON.stringify({ visits, traffic: { rows } }))
+  publish(7, [{ country: 'UK', visits: 7, private: 'excluded' }])
+  const html = '<output></output><script>document.querySelector("output").textContent=window.dashboard.rows[0].visits</script>'
+  const table = { widget: 1, field: 'traffic.rows', columns: ['country', 'visits'] }
+  const widgets = [{ title: 'Visitors', source: 'report', target, field: 'visits' }]
+  const propose = (overrides = {}) => tool.run({ title: 'Weekly', widgets, html, table, ...overrides }, { thread })
+  assert.throws(() => propose({ html: '<b>7</b>' }), /live data/)
+  assert.throws(() => propose({ html: 'window.dashboard'.repeat(10000) }), /design/)
+  assert.throws(() => propose({ table: { ...table, columns: ['__proto__'] } }), /columns/)
+  assert.throws(() => propose({ table: { ...table, columns: ['missing'] } }), /missing/)
+  assert.throws(() => propose({ table: { ...table, widget: 2 } }), /report widget/)
+  propose({ alert: { widget: 1, below: false, threshold: 10 } })
+  const item = db.listItems(thread.id).at(-1)
+  const draft = dash.chatDraft(item.id)
+  assert.equal(draft.spec.view.html, html)
+  assert.equal(draft.table, undefined)
+  const request = { botId, spec: draft.spec, draftItem: item.id }
+  const first = await dash.preview(request)
+  assert.deepEqual(first.table, [{ country: 'UK', visits: 7 }])
+  const id = dash.save(first.ticket)
+  assert.equal(dash.board(id).spec.view.html, html)
+  assert.doesNotMatch(JSON.stringify(db.dashboardSummaries()), /country|window.dashboard/)
+  await wait(3)
+  publish(12, [{ country: 'DE', visits: 12, private: 'excluded' }])
+  await dash.refresh(id)
+  const d = dash.board(id)
+  assert.deepEqual(d.table, [{ country: 'DE', visits: 12 }])
+  assert.deepEqual(db.dashboardHistory(id).w1.map(p => p.value), [7, 12])
+  assert.ok(d.notice)
+  await wait(3)
+  publish(8, [{ country: 'ES', visits: { invalid: true } }])
+  await dash.refresh(id)
+  const broken = dash.board(id)
+  assert.ok(broken.stale && broken.tableError)
+  assert.equal(broken.table, undefined)
+  assert.equal(broken.readings.w1.latest.value, 8)
+  assert.equal(broken.notice, undefined)
+  await wait(3)
+  publish(9, [])
+  await dash.refresh(id)
+  assert.deepEqual(dash.board(id).table, [])
+  assert.equal(dash.board(id).stale, false)
+  // Apply another chat design to that same dashboard. Both cards must lead back to it.
+  propose({ html: html + '<style>output{color:teal}</style>' })
+  const draftItem = db.listItems(thread.id).at(-1).id
+  const another = dash.chatDraft(draftItem)
+  const next = { ...d.spec, view: another.spec.view }
+  const edit = { id, revision: d.revision, botId, draftItem, spec: next }
+  await assert.rejects(dash.preview({ ...edit, botId: other }))
+  const duplicate = await dash.preview({ ...request, draftItem, spec: next })
+  await wait(3)
+  publish(14, [{ country: 'ES', visits: 14 }])
+  assert.equal(dash.save((await dash.preview(edit)).ticket), id)
+  assert.throws(() => dash.save(duplicate.ticket), /already saved/)
+  assert.equal(dash.chatDraft(draftItem).dashboardId, id)
+  assert.equal(dash.board(id).spec.view.html, next.view.html)
+  assert.deepEqual(db.dashboardHistory(id).w1.map(p => p.value), [7, 12, 8, 9, 14])
+  assert.equal(dash.board(id).table[0].visits, 14)
+  assert.ok(dash.board(id).notice)
+  // Only a sibling metric is due. Its read should still bring in the new breakdown.
+  const sibling = { ...next.widgets[0], id: 'w2', field: 'traffic.rows.0.visits' }
+  const spec = { ...next, widgets: [...next.widgets, sibling] }
+  dash.save((await dash.preview({ id, revision: dash.board(id).revision, botId, spec })).ticket)
+  const scheduled = dash.board(id)
+  scheduled.readings.w2.next = 0
+  db.saveDashboard(scheduled)
+  const pending = await dash.preview({ id, revision: scheduled.revision, botId, spec })
+  await wait(3)
+  publish(16, [{ country: 'ES', visits: 16 }])
+  await dash.refresh(id, false)
+  assert.throws(() => dash.save(pending.ticket), /dashboard changed/)
+  assert.equal(dash.board(id).table[0].visits, 16)
+  assert.equal(dash.board(id).readings.w1.latest.value, 14)
+  dash.forget(botId)
+})
+
 let models = 0
 getProvider('mock').stream = async function* (req) {
   models++
@@ -413,6 +494,37 @@ test('a provider disabled by the owner gets no proposals or readings, even on a 
     assert.equal(models, before)
   } finally {
     updateSettings({ disabledProviders: [] })
+    dash.forget(botId)
+  }
+})
+
+test('redesigns keep fresh report values, respect pauses and investigate active crossings once', async () => {
+  const target = 'files/crossing.json'
+  const publish = (value) => fs.writeFileSync(path.join(workspaceDir(botId), target), JSON.stringify({ value, rows: [{ value }] }))
+  const settings = { ...spec, mode: 'investigate', widgets: [{ ...widget, source: 'report', target, field: 'value' }] }
+  for (const paused of [true, false]) {
+    publish(7)
+    const id = await create(settings)
+    if (paused) dash.change(id, { revision: 1, action: 'paused' })
+    const table = paused ? { widget: 'a', field: 'rows', columns: ['value'] } : undefined
+    const view = { html: '<script>document.body.textContent=window.dashboard.widgets[0].display</script>', ids: ['a'], table }
+    await wait(3)
+    publish(12)
+    const preview = await dash.preview({ id, botId, revision: dash.board(id).revision, spec: { ...settings, view } })
+    dash.save(preview.ticket)
+    const saved = dash.board(id)
+    assert.equal(saved.readings.a.latest.value, 12)
+    if (paused) {
+      assert.equal(saved.notice, undefined)
+      assert.equal(saved.breached, false)
+      assert.equal(saved.modelRuns, 0)
+      dash.change(id, { revision: saved.revision, action: 'active' })
+    }
+    await wait(3)
+    await dash.refresh(id)
+    assert.equal(dash.board(id).incident?.report, 'New spike')
+    assert.equal(dash.board(id).modelRuns, 1)
+    if (!paused) assert.equal(dash.board(id).incident.id, saved.notice.id)
     dash.forget(botId)
   }
 })

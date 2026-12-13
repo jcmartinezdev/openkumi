@@ -6,6 +6,20 @@ The logic both apps share is in `packages/client/src/dashboards.tsx`: the list (
 
 You can also ask in chat, “Turn my weekly report into a saved dashboard.” If you leave the destination open, the bot asks whether to save in **Dashboards** or show a one-time view in chat. Choose **Review dashboard** on the draft card: the builder opens with the bot’s widgets, each read once. Check them and choose **Save**. The card then opens the saved dashboard. A one-time view stays in the conversation.
 
+## Custom views
+
+Ask the bot to “Save my weekly report as a dashboard. Keep its colors and charts, and let me filter by channel.” In **Review dashboard**, try the controls and check **Filter data** for which report columns the view receives. After saving, switch between **Custom view** and **Widgets & history**. Filters affect the view locally. Alerts still use the unfiltered widget readings. Refreshing the data or reopening a view starts its controls at their defaults.
+
+For a dashboard saved before custom views, ask the same bot to redesign it with the same title and source fields. Choose **Review design on existing dashboard**, then **Save**, to keep the dashboard, alerts and history. This option appears for one unambiguous active or paused dashboard with matching sources. Otherwise saving makes a new dashboard. The old widgets alone cannot reconstruct a layout or dimensions that were never saved.
+
+### Building a view with propose_dashboard
+
+Supply `html` as a responsive fragment (up to 150,000 characters) with inline styles and scripts. Both apps draw the same design in an isolated frame with the chat page theme variables. Use inline SVG or canvas for charts. Remote libraries and external links are unavailable. Use `textContent` for strings from a report.
+
+- `window.dashboard.widgets` follows the proposal order even when the owner reorders the tiles. Each entry has `title`, numeric `value`, formatted `display`, `at` in milliseconds, `stale`, and `history` of `{at,value}` points with null for failed reads. A new draft can have empty history.
+- To filter real rows, supply e.g. `table: {widget: 1, field: "traffic.days", columns: ["date", "channel", "visits"]}`. The widget number starts at one. Only the named columns of that report array appear in `window.dashboard.rows`. Use at most 1,000 rows, 16 scalar columns and 150,000 JSON characters. The view receives neither account settings nor the whole report. If the rows change shape, the dashboard shows the error and falls back to its widgets while metric checks continue.
+- The HTML is saved with the dashboard. It is never executed by the server, scheduler or alert evaluator. The table updates whenever a widget reads that file. Give related widgets the same interval to keep their readings in sync. The rows stay out of chat cards, model commentary and point history.
+
 ## Try it locally
 
 1. Choose the **Bot activity** starter. **Automation runs** counts runs started by this bot in the last 24 hours. **Tokens** counts input and output tokens for the current hour and the previous 23 hours. Each widget is read once as soon as it has what it needs: the builder sends a one-widget preview (`POST /api/dashboards/preview`) for it.
