@@ -2,7 +2,10 @@
 // carries how many bots wait for their owner, and shows them first; the dashboards carry how many
 // alerts are open. What is opened from a tab (a conversation, the settings, a dashboard) covers the
 // bar until it is closed. Until the server has answered, or while it cannot be worked with, there
-// is nothing to switch between: the bar is not there, and the bots' tab says why.
+// is nothing to switch between: the bar is not there, and the bots' tab says why (a server that
+// stops being one the app can work with while another tab shows takes the app back to it).
+import { useEffect, useRef } from 'react'
+import { useRouter } from 'expo-router'
 import { NativeTabs } from 'expo-router/native-tabs'
 import { useWaiting } from '@openkumi/client/briefing'
 import { boardName } from '@openkumi/client/dashboards'
@@ -12,7 +15,14 @@ import { useTheme } from '../../src/theme'
 
 export default function Tabs() {
   const theme = useTheme()
+  const router = useRouter()
   const ready = useStore((s) => s.loaded && !s.outdated && !s.newer)
+  // Not on the first load, which a link may have opened on another tab: only once it was ready.
+  const was = useRef(ready)
+  useEffect(() => {
+    if (was.current && !ready) router.navigate('/')
+    was.current = ready
+  }, [ready, router])
   // A server from before dashboards has none to show.
   const boards = useStore((s) => !!s.dashboards)
   const alerts = useStore((s) => s.dashboards?.filter((d) => d.notice).length ?? 0)
