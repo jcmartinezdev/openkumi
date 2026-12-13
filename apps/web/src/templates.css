@@ -1,4 +1,3 @@
-.starter-open.row { flex: none; margin: 3px 8px; width: calc(100% - 16px); }
 .starter-browse { justify-content: center; gap: 8px; }
 .form.starters { gap: 16px; overflow-wrap: anywhere; grid-template-columns: minmax(0, 1fr); }
 .starters :is(h3, p, ul) { margin: 0; }
