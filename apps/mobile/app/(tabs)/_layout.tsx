@@ -21,7 +21,7 @@ export default function Tabs() {
   // As many as Today shows first.
   const waiting = useWaiting().length
   return (
-    <NativeTabs tintColor={theme.accent} minimizeBehavior="onScrollDown" hidden={!ready}>
+    <NativeTabs tintColor={theme.accent} minimizeBehavior="never" hidden={!ready}>
       <NativeTabs.Trigger name="(bots)">
         <NativeTabs.Trigger.Icon sf={{ default: 'bubble.left.and.bubble.right', selected: 'bubble.left.and.bubble.right.fill' }} />
         <NativeTabs.Trigger.Label>{t('Bots')}</NativeTabs.Trigger.Label>
