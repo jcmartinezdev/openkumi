@@ -398,7 +398,7 @@ test('the local environment can be turned on and off, and remote environments ad
   }
 })
 
-test('a bot dashboard can be previewed, saved, refreshed, paused and archived without a model', async () => {
+test('a bot dashboard can be started, read, saved, refreshed, paused and archived without a model', async () => {
   // Give this test its own configured environment so it can also run without the welcome test.
   const home = `${tmp}/dashboard-home`
   const desktop = `${tmp}/dashboard-app`
@@ -411,29 +411,35 @@ test('a bot dashboard can be previewed, saved, refreshed, paused and archived wi
   await win.locator('.side-today').click()
   await win.locator('.today').waitFor({ timeout: 8000 })
   const page = win.locator('.db-page')
-  const click = (name) => page.getByRole('button', { name, exact: true }).click({ timeout: 8000 })
+  const click = (name) => win.getByRole('button', { name, exact: true }).click({ timeout: 8000 })
+  const menu = async (name) => {
+    await click('More')
+    await win.getByRole('menuitem', { name, exact: true }).click({ timeout: 8000 })
+  }
   await win.locator('.db-nav button').first().click()
-  await click('New dashboard')
-  await page.getByRole('button', { name: 'Choose', exact: true }).first().click()
-  await click('Set up manually')
+  // With none yet, the page is the start: a starter opens the dashboard as it will look, each widget read once.
+  await page.getByRole('button', { name: /^Bot activity/ }).click({ timeout: 8000 })
   await page.getByLabel('Dashboard name').fill('Activity board')
-  await click('Continue')
-  await click('Continue')
-  await click('Preview')
-  await click('Save dashboard')
+  await page.locator('.db-tile .db-value').nth(1).waitFor({ timeout: 8000 })
+  await click('Save')
+  await win.locator('.parts > header', { hasText: 'Activity board' }).waitFor({ timeout: 8000 })
   await click('Refresh')
-  await page.locator('.db-plot svg').waitFor({ timeout: 8000 })
+  await page.locator('.db-plot svg').first().waitFor({ timeout: 8000 })
   if (process.env.OPENKUMI_TEST_SHOTS) await win.screenshot({ path: path.join(process.env.OPENKUMI_TEST_SHOTS, 'dashboard.png') })
-  await click('Activity & usage')
-  await page.getByText('0 Model runs').waitFor({ timeout: 8000 })
-  await click('Pause')
-  await page.getByRole('button', { name: 'Resume' }).waitFor({ timeout: 8000 })
-  await click('Archive')
-  await page.locator('.db-warning button').first().click()
-  await click('Archived · 1')
+  await page.getByText(/· 0 model runs ·/).waitFor({ timeout: 8000 })
+  await page.getByRole('button', { name: /^Activity & usage/ }).click()
+  await win.locator('.dialog', { hasText: 'Source reads' }).waitFor({ timeout: 8000 })
+  await win.keyboard.press('Escape')
+  await menu('Pause checks')
+  await click('More')
+  await win.getByRole('menuitem', { name: 'Resume', exact: true }).waitFor({ timeout: 8000 })
+  await win.keyboard.press('Escape')
+  await menu('Archive')
+  await win.locator('.dialog').getByRole('button', { name: 'Archive', exact: true }).click()
+  await page.getByRole('button', { name: /^Archived/ }).click({ timeout: 8000 })
   await page.getByText('Activity board').waitFor({ timeout: 8000 })
 
-  // A chat proposal opens this same editor with the bot and its report already selected.
+  // A chat proposal opens the same setup screen with the bot and its report already chosen.
   const state = () => ask(LOCAL_PORT, 'dashboard-home', 'GET', '/api/state')
   const bot = (await state()).bots[0]
   const folder = path.join(dataOf('dashboard-home'), 'bots', bot.id, 'workspace', 'files', 'weekly')
@@ -477,19 +483,22 @@ test('a bot dashboard can be previewed, saved, refreshed, paused and archived wi
   assert.deepEqual(await card.locator('.dashboard-readings strong').allTextContents(), kpis.map((k) => String(k.value)))
   await shot('dashboard-draft', card)
   await card.getByRole('button', { name: 'Review dashboard' }).click({ timeout: 8000 })
-  assert.equal(await page.getByLabel('Report file').inputValue(), target)
+  // The draft opens on the screen a dashboard is set up on, each report widget read once, as the report wrote it.
   await page.getByLabel('Dashboard name').fill('Weekly visitors')
-  await click('Skip to preview')
-  await page.getByText('1,234', { exact: true }).waitFor({ timeout: 8000 })
-  assert.deepEqual(await page.locator('.db-metric').allTextContents(), kpis.map((k) => String(k.value)))
+  await page.locator('.db-tile .db-value').nth(kpis.length - 1).waitFor({ timeout: 8000 })
+  await win.waitForFunction((n) => [...document.querySelectorAll('.db-tile .db-value')].filter((v) => v.textContent !== '—').length === n, kpis.length, { timeout: 8000 })
+  assert.deepEqual(await page.locator('.db-tile .db-value').allTextContents(), kpis.map((k) => String(k.value)))
+  await page.locator('.db-tile').first().click()
+  assert.equal(await win.locator('.dialog').getByLabel('Report file').inputValue(), target)
+  await win.locator('.dialog').getByRole('button', { name: 'Cancel', exact: true }).click()
   await shot('dashboard-preview', page)
-  assert.equal((await state()).dashboards.length, 1, 'preview has not created a second dashboard')
-  await click('Save dashboard')
-  await page.getByRole('heading', { name: 'Weekly visitors' }).waitFor({ timeout: 8000 })
+  assert.equal((await state()).dashboards.length, 1, 'reading the draft has not created a second dashboard')
+  await click('Save')
+  await win.locator('.parts > header', { hasText: 'Weekly visitors' }).waitFor({ timeout: 8000 })
   await shot('dashboard-saved', page)
   await chat.click()
   await card.getByRole('button', { name: 'Open dashboard' }).click({ timeout: 8000 })
-  await page.getByRole('heading', { name: 'Weekly visitors' }).waitFor({ timeout: 8000 })
+  await win.locator('.parts > header', { hasText: 'Weekly visitors' }).waitFor({ timeout: 8000 })
   assert.equal((await state()).dashboards.length, 2)
   await app.close()
 })

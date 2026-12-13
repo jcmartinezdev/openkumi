@@ -46,6 +46,22 @@ export interface SourceState {
   failures: number
   next: number
 }
+/**
+ * What a list shows of a dashboard without opening it: its first widget that draws a number (or its
+ * first widget), the latest reading and the last few, oldest first. Gaps are left out.
+ */
+export interface DashboardHeadline {
+  widget: string
+  title: string
+  source: DashboardSource
+  chart: Widget['chart']
+  every: number
+  value?: number
+  at?: number
+  /** The latest read failed; `value` is the last good one. */
+  error?: boolean
+  recent: number[]
+}
 export interface DashboardSummary {
   id: string
   botId: string
@@ -57,6 +73,10 @@ export interface DashboardSummary {
   mode: DashboardSpec['mode']
   stale: boolean
   notice?: { id: string; body: string }
+  /** Missing from servers before 0.0.27. */
+  headline?: DashboardHeadline
+  /** How many widgets it has. Missing from servers before 0.0.27. */
+  widgets?: number
 }
 export interface Dashboard extends DashboardSummary {
   version: 1
@@ -80,3 +100,5 @@ export interface Dashboard extends DashboardSummary {
 }
 export type DashboardDetail = Dashboard & { history: Record<string, { at: number; value: number | null }[]> }
 export type DashboardPreview = { ticket: string; spec: DashboardSpec; readings: Record<string, Sample> }
+/** The numbers in a public JSON feed, each with the path a widget reads it by. */
+export type FeedNumbers = { address: string; numbers: { path: string; value: number }[]; more: number }

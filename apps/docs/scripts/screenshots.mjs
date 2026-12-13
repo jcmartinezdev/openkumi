@@ -674,8 +674,9 @@ const SCENES = [
   }],
   // A dashboard of Travel's: the euro in pounds from a public feed (read from the web), its tokens and
   // its flight checks. A week of readings goes into the throwaway database first, as age() fills the
-  // usage page, so that the lines have something to draw. Then the step where its sources are chosen.
-  [['dashboard', 'dashboard-new'], async () => {
+  // usage page, so that the lines have something to draw. Then the dialog a new one starts from, and
+  // the screen it is set up on, which reads each widget as it is added.
+  [['dashboard', 'dashboard-start', 'dashboard-new'], async () => {
     const widget = (id, title, source, chart, every, more = {}) => ({ id, title, source, chart, every, target: '', field: '', account: '', region: 'eu', ...more })
     const spec = {
       title: 'Trip watch', mode: 'alert', commentary: false, rule: { widget: 'gbp', below: true, threshold: 0.83 },
@@ -699,18 +700,35 @@ const SCENES = [
     await closeAll()
     await go(`/-dashboards/${id}`)
     await win.locator('.db-plot svg').first().waitFor()
-    await click(win.getByRole('button', { name: '7 days' }))
+    await click(win.getByRole('radio', { name: '7 days' }))
     // Wide enough for the widgets to stand two by two.
     await sized(1280, 900, () => shoot('dashboard'))
+    // The start: the bot, what to keep an eye on, and the starters, each ready for Travel or not.
+    await go('/-dashboards')
+    await click(win.getByRole('button', { name: 'New dashboard' }))
+    await win.locator('.dialog').getByRole('button', { name: /^For / }).click()
+    await win.locator('.db-bot-menu .sort-item', { hasText: 'Travel' }).click()
+    await win.locator('.dialog textarea').fill('Tell me when one euro buys fewer than 0.83 pounds')
+    await sized(SIZE.width, 860, () => shoot('dashboard-start', { el: '.dialog', pad: 24 }))
+    await closeAll()
+    // Set up by hand: a number from a public feed, picked from the numbers in it, beside Travel's tokens.
     await go(`/-dashboards/new/${bots.travel.id}`)
-    await click(win.getByRole('button', { name: 'Set up manually' }))
+    await click(win.getByRole('button', { name: /^A number from the web/ }))
+    await win.getByLabel('Address').fill('https://api.frankfurter.dev/v1/latest')
+    await win.getByRole('radio', { name: /rates\.GBP/ }).click({ timeout: 20_000 })
+    await win.getByLabel('Title', { exact: true }).fill('One euro in pounds')
+    await click(win.locator('.dialog').getByRole('button', { name: 'Done', exact: true }))
+    await click(win.getByRole('button', { name: 'Add widget' }))
+    await click(win.locator('.dialog').getByRole('button', { name: /^Tokens/ }))
     await win.getByLabel('Dashboard name').fill('Trip watch')
-    await click(win.getByRole('button', { name: 'Public JSON', exact: true }))
-    await win.getByLabel('Public HTTPS address').fill('https://api.frankfurter.dev/v1/latest')
-    await win.getByLabel('Numeric field').fill('rates.GBP')
-    await click(win.getByRole('button', { name: 'Daily at 09:00', exact: true }))
+    await click(win.getByRole('button', { name: /^No alert/ }))
+    await win.locator('.dialog select').selectOption({ label: 'One euro in pounds' })
+    await click(win.locator('.dialog').getByRole('radio', { name: 'Below' }))
+    await win.getByLabel('Threshold').fill('0.83')
+    await click(win.locator('.dialog').getByRole('button', { name: 'Done' }))
+    await win.locator('.db-tile .db-value').nth(1).waitFor()
     await sized(SIZE.width, 800, () => shoot('dashboard-new'))
-    await click(win.getByRole('button', { name: 'Cancel' }))
+    await click(win.getByRole('button', { name: 'Cancel', exact: true }))
   }],
   [['page'], async () => {
     await open(bots.chef)

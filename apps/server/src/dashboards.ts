@@ -5,7 +5,7 @@ import type { Dashboard, DashboardSpec, DashboardPreview, Sample, Widget } from 
 import { getBot } from './bots.ts'
 import * as db from './db.ts'
 import { settings } from './settings.ts'
-import { SourceError, binding, checkBinding, cleanSpec, field, fileIssue, matchingIssue, readSource, sourceKey, sources } from './dashboard-sources.ts'
+import { SourceError, binding, checkBinding, cleanSpec, feedNumbers, field, fileIssue, matchingIssue, readSource, sourceKey, sources } from './dashboard-sources.ts'
 import type { Reports } from './dashboard-sources.ts'
 import { askOnce, getProvider } from './providers/index.ts'
 import { count } from './usage.ts'
@@ -106,6 +106,16 @@ export async function preview(body: { botId: string; id?: string; draftItem?: nu
   for (const [key, old] of pending) if (clock() - old.at > 300000 || pending.size >= 40) pending.delete(key)
   pending.set(result.ticket, { botId, id: body.id, draftItem: body.draftItem, revision: body.revision, at: clock(), preview: result })
   return result
+}
+
+/** The numbers a public feed has, read once, for choosing the one a widget shows. */
+export async function fields(url: unknown) {
+  try {
+    return await feedNumbers(url as string, AbortSignal.timeout(20000))
+  } catch (e) {
+    if (e instanceof SourceError) throw e
+    throw new Error('Could not read that address. Check it opens in a browser.')
+  }
 }
 
 // The preview ticket is single use. Only the exact data and settings the server read can
@@ -283,7 +293,7 @@ export async function propose(body: { botId: string; id?: string; revision?: num
   }
   const text = await ask(
     botId,
-    'Propose a dashboard. Return only JSON {title,widgets:[{id,title,source,chart,every}],mode,rule?:{widget,below,threshold}}. Keep existing ids on edits. 1 to 8 widgets. Sources: runs (automation runs in 24h), tokens (last 24 hours), linear (issues, list only), posthog (event count), sentry (errors), json (public numeric feed), report (numeric field from a JSON report in the bot’s files, including automation results). Use line, bars or number except linear. every in minutes 15,30,60,1440. Mode monitor unless asked for alert or investigate, both require a numeric rule with widget id, boolean below and numeric threshold. User supplies all account details later.',
+    'Propose a dashboard. Return only JSON {title,widgets:[{id,title,source,chart,every}],mode,rule?:{widget,below,threshold}}. Keep existing ids on edits. 1 to 8 widgets. Sources: runs (automation runs in 24h), tokens (last 24 hours), linear (issues, list only), posthog (count of one event over 24 hours, through the bot’s PostHog superpower), sentry (errors), json (public numeric feed), report (numeric field from a JSON report in the bot’s files, including automation results). Use line, bars or number except linear. every in minutes 15,30,60,1440. Mode monitor unless asked for alert or investigate, both require a numeric rule with widget id, boolean below and numeric threshold. User supplies all account details later.',
     data,
     AbortSignal.timeout(90000),
     body.id,

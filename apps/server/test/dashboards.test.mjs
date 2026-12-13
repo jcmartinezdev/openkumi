@@ -6,7 +6,16 @@ import { after, test } from 'node:test'
 import { setTimeout as wait } from 'node:timers/promises'
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'kumi-dashboards-'))
-Object.assign(process.env, { OPENKUMI_HOME: home, OPENKUMI_MOCK: '1', OPENKUMI_VAULT_KEYS: path.join(home, 'keys') })
+// PostHog as it ships, at a stand-in for its service that answers a count from a file the test writes.
+// Outside the home, whose layout the server tidies as it starts.
+const powers = fs.mkdtempSync(path.join(os.tmpdir(), 'kumi-dashboard-powers-'))
+const posthogCount = path.join(home, 'posthog-count')
+const posthogAsked = path.join(home, 'posthog-asked')
+fs.cpSync(path.resolve('superpowers'), powers, { recursive: true })
+const posthogFile = path.join(powers, 'posthog', 'superpower.json')
+const posthogShipped = JSON.parse(fs.readFileSync(posthogFile, 'utf8'))
+fs.writeFileSync(posthogFile, JSON.stringify({ ...posthogShipped, mcp: { command: process.execPath, args: [path.resolve('test/fixtures/mcp-posthog.mjs'), posthogCount, posthogAsked], reads: posthogShipped.mcp.reads } }))
+Object.assign(process.env, { OPENKUMI_HOME: home, OPENKUMI_MOCK: '1', OPENKUMI_VAULT_KEYS: path.join(home, 'keys'), OPENKUMI_SUPERPOWERS: powers })
 const db = await import('../src/db.ts')
 const { workspaceDir } = await import('../src/config.ts')
 const dash = await import('../src/dashboards.ts')
@@ -21,6 +30,7 @@ after(() => {
   globalThis.fetch = original
   db.closeDb()
   fs.rmSync(home, { recursive: true, force: true })
+  fs.rmSync(powers, { recursive: true, force: true })
 })
 const widget = { id: 'a', source: 'runs', title: 'Started', chart: 'line', every: 15 }
 const spec = { title: 'Tests', mode: 'alert', widgets: [widget], rule: { widget: 'a', below: false, threshold: 10 } }
@@ -202,6 +212,77 @@ test('crossings survive reading back from SQLite, errors, repeat readings and re
   assert.ok(dash.board(inverse).notice)
   dash.forget(botId)
 })
+test('PostHog is read through the bot’s PostHog superpower, and only once it is signed in', async () => {
+  const { setSuperpower } = await import('../src/superpowers.ts')
+  const { privateDir } = await import('../src/config.ts')
+  const { closeAll } = await import('../src/mcp.ts')
+  const events = { ...widget, id: 'p', source: 'posthog', title: 'Sign-ups', field: 'signed_up', account: '', target: '', chart: 'number' }
+  const board = { ...spec, mode: 'monitor', rule: undefined, widgets: [events] }
+  await assert.rejects(dash.preview({ botId, spec: board }), /Activate PostHog/)
+  await setSuperpower(botId, 'posthog', true)
+  // The sign-in a bot keeps for the service; the stand-in needs none, but the dashboard reads only with one.
+  fs.mkdirSync(path.join(privateDir(botId), 'superpowers'), { recursive: true })
+  fs.writeFileSync(path.join(privateDir(botId), 'superpowers', 'posthog.json'), JSON.stringify({ tokens: { access_token: 'a', token_type: 'bearer' } }))
+  fs.writeFileSync(posthogCount, '7')
+  const preview = await dash.preview({ botId, spec: board })
+  assert.equal(preview.readings.p.value, 7)
+  assert.equal(preview.spec.widgets[0].target, '')
+  const asked = fs.readFileSync(posthogAsked, 'utf8').trim()
+  assert.match(asked, /^call --json execute-sql \{"query":"SELECT count\(\) AS total FROM events WHERE event = 'signed_up' AND timestamp >= now\(\) - INTERVAL 24 HOUR"\}$/)
+  // Another bot cannot read with this one's sign-in.
+  await assert.rejects(dash.preview({ botId: other, spec: board }), /Activate PostHog/)
+  const id = dash.save(preview.ticket)
+  fs.writeFileSync(posthogCount, '9')
+  await wait(3)
+  await dash.refresh(id)
+  assert.equal(dash.board(id).readings.p.latest.value, 9)
+  // A quote cannot end the event's name in the query.
+  assert.throws(() => sources.cleanSpec({ ...board, widgets: [{ ...events, field: "x' OR 1=1 --" }] }), /event name/)
+  await setSuperpower(botId, 'posthog', false)
+  await dash.refresh(id)
+  assert.equal(dash.board(id).stale, true)
+  dash.forget(botId)
+  await closeAll?.()
+})
+
+test('the count is found however PostHog words its rows', () => {
+  assert.equal(sources.postHogCount({ columns: ['total'], results: [[12]] }, ''), 12)
+  assert.equal(sources.postHogCount({ results: [{ total: 5 }] }, ''), 5)
+  assert.equal(sources.postHogCount({ result: JSON.stringify({ columns: ['x', 'total'], results: [[1, 44]] }) }, ''), 44)
+  assert.equal(sources.postHogCount(undefined, 'Showing 1 of 1 rows\n| total |\n|-------|\n| 318 |\n'), 318)
+  assert.equal(sources.postHogCount(undefined, 'total\n0'), 0)
+  assert.equal(sources.postHogCount(undefined, 'Query failed'), undefined)
+  // Another number beside the rows is not the count.
+  assert.equal(sources.postHogCount({ rowCount: 1, data: { results: [[42]] } }, ''), 42)
+  assert.equal(sources.postHogCount({ rowCount: 1, elapsed: 0.2 }, ''), undefined)
+})
+
+test('a list shows each dashboard’s first number and its last few readings, and the numbers in a feed can be listed', async () => {
+  const id = await create({ ...spec, mode: 'monitor', rule: undefined, widgets: [{ ...widget, id: 'one', title: 'Runs' }, { ...widget, id: 'two', chart: 'bars' }] })
+  for (let i = 0; i < 3; i++) {
+    await wait(3)
+    await dash.refresh(id)
+  }
+  const [summary] = db.dashboardSummaries().filter((d) => d.id === id)
+  assert.equal(summary.widgets, 2)
+  assert.equal(summary.headline.widget, 'one')
+  assert.equal(summary.headline.title, 'Runs')
+  assert.equal(summary.headline.recent.length, 4)
+  assert.equal(summary.headline.value, summary.headline.recent.at(-1))
+  dash.forget(botId)
+  const { numbers, more } = sources.numbersIn({ amount: 1, base: 'EUR', rates: { GBP: 0.8351, USD: 1.0842 }, 'bad.key': 3, list: [{ price: 2 }], deep: { a: { b: { c: { d: { e: { f: 1 } } } } } } })
+  assert.deepEqual(numbers, [
+    { path: 'amount', value: 1 },
+    { path: 'rates.GBP', value: 0.8351 },
+    { path: 'rates.USD', value: 1.0842 },
+    { path: 'list.0.price', value: 2 },
+  ])
+  assert.equal(more, 0)
+  assert.equal(sources.numbersIn(Object.fromEntries(Array.from({ length: 70 }, (_, i) => ['n' + i, i]))).more, 10)
+  await assert.rejects(dash.fields('http://example.com/feed.json'), /public https/)
+  await assert.rejects(dash.fields('https://example.com/feed.json?x=1'), /no query/)
+})
+
 test('invalid inputs never reach tools, bot-scoped credentials cannot be borrowed', async () => {
   await assert.rejects(dash.preview({ botId: other, spec: metrics }))
   for (const w of [

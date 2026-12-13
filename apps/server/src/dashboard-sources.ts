@@ -19,6 +19,8 @@ export function field(value: unknown, limit: number, label: string) {
 }
 
 export const sources = ['tokens', 'runs', 'linear', 'sentry', 'posthog', 'json', 'report'] as const
+/** An event name goes into a query between quotes, so it may hold no quote or backslash. */
+const EVENT = /^[a-z0-9 _$.:/-]+$/i
 
 export function cleanSpec(raw: DashboardSpec, stage: 'draft' | 'preview' = 'preview'): DashboardSpec {
   const title = field(raw?.title, 80, 'the dashboard name')
@@ -47,6 +49,12 @@ export function cleanSpec(raw: DashboardSpec, stage: 'draft' | 'preview' = 'prev
       }
       key = field(w.field, 100, 'the field path')
       if (!/^[\w.-]+$/.test(key) && !(source === 'report' && /^kpi:.+$/.test(key))) return invalid('Use dot-separated field names.')
+    } else if (source === 'posthog' && !w.account) {
+      // Read through the bot's PostHog superpower, in the project PostHog has open for it. A chat draft may leave the event to the editor.
+      if (stage === 'preview' || w.field) {
+        key = field(w.field, 100, 'the event name')
+        if (!EVENT.test(key)) return invalid('Check the organization or event name.')
+      }
     } else if (stage === 'preview' && source !== 'tokens' && source !== 'runs') {
       // Chat can suggest an integration. Its account and project are chosen in the editor.
       target = field(w.target, 90, 'the team or project')
@@ -55,7 +63,7 @@ export function cleanSpec(raw: DashboardSpec, stage: 'draft' | 'preview' = 'prev
       if (source !== 'linear') {
         if (!/^\d+$/.test(target)) return invalid('Enter the numeric project ID.')
         key = field(w.field, 100, source === 'sentry' ? 'the organization slug' : 'the event name')
-        if (!(source === 'sentry' ? /^[a-z0-9_-]+$/i : /^[a-z0-9 _$.:/-]+$/i).test(key)) return invalid('Check the organization or event name.')
+        if (!(source === 'sentry' ? /^[a-z0-9_-]+$/i : EVENT).test(key)) return invalid('Check the organization or event name.')
       }
     }
     return {
@@ -143,6 +151,7 @@ export function binding(botId: string, w: Widget) {
     return secrets.keyVersion(botId, w.account, host(w)) ?? invalid(`Choose a key saved for ${host(w)} in this bot’s Secrets.`)
   }
   if (w.source === 'linear') return connectionId(botId, 'linear') ?? invalid('Connect Linear in this bot’s Superpowers.')
+  if (w.source === 'posthog') return connectionId(botId, 'posthog') ?? invalid('Activate PostHog in this bot’s Superpowers and sign in.')
   return 'local'
 }
 
@@ -223,6 +232,10 @@ export async function readSource(botId: string, w: Widget, signal: AbortSignal, 
     const params = new URLSearchParams({ project: w.target, statsPeriod: '1h', dataset: 'errors', field: 'count()' })
     const { data } = await request(botId, w, `/api/0/organizations/${w.field}/events/?${params}`, signal)
     value = data?.[0]?.['count()']
+  } else if (w.source === 'posthog' && !w.account) {
+    const query = `SELECT count() AS total FROM events WHERE event = '${w.field}' AND timestamp >= now() - INTERVAL 24 HOUR`
+    const result = await readTool(botId, toolName('posthog', 'exec-read'), { command: 'call --json execute-sql ' + JSON.stringify({ query }) }, signal)
+    value = postHogCount(result.data, result.text)
   } else if (w.source === 'posthog') {
     const query = `SELECT count() FROM events WHERE event = '${w.field}' AND timestamp >= now() - INTERVAL 24 HOUR`
     const data = await request(botId, w, `/api/projects/${w.target}/query/`, signal, { query: { kind: 'HogQLQuery', query } })
@@ -234,6 +247,83 @@ export async function readSource(botId: string, w: Widget, signal: AbortSignal, 
   }
   if (typeof value !== 'number' || !Number.isFinite(value)) return invalid('No numeric value was returned.')
   return { at, value }
+}
+
+/**
+ * The count PostHog's `execute-sql` returned through its service, which words its results as it
+ * sees fit: as columns and rows (in `structuredContent` or as JSON text), or as a table in text.
+ * The query names its one column `total`, so a table is read from that heading down.
+ */
+export function postHogCount(data: unknown, text: string): number | undefined {
+  const number = (v: unknown) => (typeof v === 'number' ? v : typeof v === 'string' && /^\s*-?\d+(\.\d+)?\s*$/.test(v) ? Number(v) : undefined)
+  const seen = new Set<unknown>()
+  const look = (v: unknown, depth: number): number | undefined => {
+    // Only a row of results, or a field named total, is the count: never another number beside it.
+    if (depth > 5 || !v || typeof v !== 'object' || seen.has(v)) return depth ? undefined : number(v)
+    seen.add(v)
+    const o = v as Record<string, unknown>
+    if (Array.isArray(o.results ?? o.rows)) {
+      const rows = (o.results ?? o.rows) as unknown[]
+      const columns = Array.isArray(o.columns) ? o.columns.map(String) : []
+      const at = Math.max(0, columns.indexOf('total'))
+      const row = rows[0]
+      return Array.isArray(row) ? number(row[at]) : row && typeof row === 'object' ? number((row as Record<string, unknown>).total) : number(row)
+    }
+    if ('total' in o) return number(o.total)
+    for (const inner of Object.values(o)) {
+      const found = typeof inner === 'string' && /^[\[{]/.test(inner.trim()) ? look(parse(inner), depth + 1) : look(inner, depth + 1)
+      if (found !== undefined) return found
+    }
+  }
+  const found = look(data, 0)
+  if (found !== undefined) return found
+  const lines = text.split('\n')
+  const heading = lines.findIndex((l) => /\btotal\b/.test(l))
+  for (const line of heading < 0 ? [] : lines.slice(heading + 1)) {
+    const cell = line.replace(/[|│┃]/g, ' ').trim()
+    if (/^[-=+─━┼\s]*$/.test(cell)) continue
+    return number(cell.split(/\s+/)[0])
+  }
+}
+function parse(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return undefined
+  }
+}
+
+/** The numbers in a public JSON feed, each with the path a widget reads it by: for choosing one. */
+export async function feedNumbers(address: string, signal: AbortSignal) {
+  let url: URL
+  try {
+    url = publicUrl(field(address, 700, 'the public address'))
+  } catch (e) {
+    return invalid(e instanceof SourceError ? e.message : 'Use a public https address, not one on this computer or its network.')
+  }
+  if (url.search || url.hash) return invalid('Use a public JSON address with no query, fragment or credentials.')
+  const res = await getPublic(url.href, signal)
+  if (res.status !== 200) return invalid(`Public feed returned HTTP ${res.status}.`)
+  const data = parse(res.body)
+  if (data === undefined) return invalid('That address does not return JSON.')
+  return { address: url.href, ...numbersIn(data) }
+}
+
+/** The numbers in JSON, a widget's path to each (keys it can name, a few levels down), the first 60. */
+export function numbersIn(data: unknown) {
+  const numbers: { path: string; value: number }[] = []
+  let total = 0
+  const walk = (v: unknown, path: string[], depth: number) => {
+    if (typeof v === 'number' && Number.isFinite(v) && path.length) {
+      if (total++ < 60) numbers.push({ path: path.join('.'), value: v })
+      return
+    }
+    if (!v || typeof v !== 'object' || depth >= 6) return
+    const entries = Array.isArray(v) ? v.slice(0, 20).map((x, i) => [String(i), x] as const) : Object.entries(v)
+    for (const [key, inner] of entries) if (/^[\w-]+$/.test(key)) walk(inner, [...path, key], depth + 1)
+  }
+  walk(data, [], 0)
+  return { numbers, more: total - numbers.length }
 }
 
 /** Check the whole team, beyond the dashboard's most recent page, at the time of approval. */

@@ -38,7 +38,8 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS items_thread ON items (thread_id, id);
   CREATE INDEX IF NOT EXISTS threads_parent ON threads (parent_id);
-  -- Additive. A snapshot of the app includes only the small summaries, never widget history.
+  -- Additive. A snapshot of the app includes only the small summaries: never a widget's history, only
+  -- the last few readings of the one a list shows.
   CREATE TABLE IF NOT EXISTS dashboards (
     id TEXT PRIMARY KEY, bot_id TEXT NOT NULL, due INTEGER, data TEXT NOT NULL
   );
@@ -1294,7 +1295,14 @@ export function dashboard(id: string) {
 }
 export function summary(d: Dashboard): DashboardSummary {
   const { id, botId, title, pinned, status, updated, revision, mode, stale, notice } = d
-  return { id, botId, title, pinned, status, updated, revision, mode, stale, notice }
+  const w = d.spec.widgets.find(w => w.source !== 'linear') ?? d.spec.widgets[0]
+  const reading = w && d.readings[w.id]
+  const headline = w && {
+    widget: w.id, title: w.title, source: w.source, chart: w.chart, every: w.every,
+    value: reading?.latest?.value, at: reading?.latest?.at, error: !!reading?.error || undefined,
+    recent: w.source === 'linear' ? [] : db.prepare('SELECT value FROM dashboard_points WHERE board = ? AND widget = ? AND value IS NOT NULL ORDER BY at DESC LIMIT 24').all(d.id, w.id).map(row => Number(row.value)).reverse(),
+  }
+  return { id, botId, title, pinned, status, updated, revision, mode, stale, notice, headline, widgets: d.spec.widgets.length }
 }
 export const dashboardSummaries = () => db.prepare('SELECT bot_id, data FROM dashboards ORDER BY rowid DESC').all().map(row => summary(dashboardOf(row)))
 export const dueDashboards = (now: number) => db.prepare('SELECT id FROM dashboards WHERE due <= ? ORDER BY due').all(now).map(row => String(row.id))
