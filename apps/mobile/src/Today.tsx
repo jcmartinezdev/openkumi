@@ -96,14 +96,14 @@ function WaitingCard({ waiting, label, connected, open }: { waiting: Waiting; la
 
 /**
  * The bots that wait for their owner, first on Today; nothing when none does. `label` is what a
- * bot's row would be read out as, and `open` opens its conversation. They are drawn inside a page
- * that has its own margins.
+ * bot's card would be read out as, and `open` opens its conversation (where `waiting.item` says).
+ * They are drawn inside a page that has its own margins.
  */
-export function WaitingBots({ waiting, connected, label, open }: { waiting: Waiting[]; connected: boolean; label: (waiting: Waiting) => string; open: (bot: Bot) => void }) {
+export function WaitingBots({ waiting, connected, label, open }: { waiting: Waiting[]; connected: boolean; label: (waiting: Waiting) => string; open: (waiting: Waiting) => void }) {
   const theme = useTheme()
   if (!waiting.length) return null
   if (waiting.length <= WHOLE_CARDS) {
-    return <View style={styles.cards}>{waiting.map((w) => <WaitingCard key={w.bot.id} waiting={w} label={label(w)} connected={connected} open={() => open(w.bot)} />)}</View>
+    return <View style={styles.cards}>{waiting.map((w) => <WaitingCard key={w.bot.id} waiting={w} label={label(w)} connected={connected} open={() => open(w)} />)}</View>
   }
   return (
     <View>
@@ -114,7 +114,7 @@ export function WaitingBots({ waiting, connected, label, open }: { waiting: Wait
       </View>
       <View style={[styles.group, { backgroundColor: theme.side }]}>
         {waiting.map((w, i) => (
-          <Pressable key={w.bot.id} accessibilityRole="button" accessibilityLabel={label(w)} onPress={() => open(w.bot)} style={({ pressed }) => [styles.groupRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.border }, pressed && { opacity: 0.6 }]}>
+          <Pressable key={w.bot.id} accessibilityRole="button" accessibilityLabel={label(w)} onPress={() => open(w)} style={({ pressed }) => [styles.groupRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.border }, pressed && { opacity: 0.6 }]}>
             <BotHead bot={w.bot} size={36} />
             <View style={styles.groupWords}>
               <View style={styles.groupTop}>

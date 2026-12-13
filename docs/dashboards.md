@@ -1,6 +1,6 @@
 # Dashboards
 
-Open **Dashboards** in the sidebar or on the phone. With none yet, the page is the start of one; otherwise **New dashboard** (**+** on the phone) opens it. The bot is the chip at the top; starting from a bot’s settings or the dashboard button in its chat chooses it for you. The list shows each dashboard as a card with its first number and its last readings (`DashboardSummary.headline`), pinned ones first. Each uses only the chosen bot’s accounts.
+Open **Dashboards**, the third tab on the computer's sidebar and the phone's tab bar. With none yet, the page is the start of one; otherwise **New dashboard** (**+** on the phone) opens it. The bot is the chip at the top; starting from a bot’s settings or the dashboard button in its chat chooses it for you. The list shows each dashboard as a card with its first number and its last readings (`DashboardSummary.headline`), pinned ones first. Each uses only the chosen bot’s accounts.
 
 The logic both apps share is in `packages/client/src/dashboards.tsx`: the list (`useBoards`), what a bot can read (`useReadiness`), the starters, the builder (`useBuilder`) and an open dashboard (`useBoard`). Each app draws it its own way: `apps/web/src/Dashboards.tsx` and `apps/mobile/app/dashboards/`.
 

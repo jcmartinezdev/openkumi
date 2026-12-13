@@ -68,6 +68,9 @@ test('the bots that wait: the ones that need their owner first, then what there 
   // Only what it waits for a yes to can be answered where it is shown.
   assert.deepEqual(waiting.map((w) => w.approval?.id), ['ap_1', undefined, undefined])
   assert.equal(waiting[0].thread.id, 't_family')
+  // Something to read opens where the bot asked it to be read; what waits for an answer opens the conversation as it is.
+  assert.deepEqual(waiting.map((w) => w.item), [0, 0, threads[1].flag.item])
+  assert.ok(threads[1].flag.item > 0)
 })
 
 test('a yes is offered only for what the mark is about, and not for a question of the service’s own', () => {

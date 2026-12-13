@@ -98,7 +98,7 @@ export function Today({ openNav, covered, openChat }: Props) {
             <span>{view.stamped && words.schedule + ' · ' + view.stamped}</span>
             {view.canGenerate && <button onClick={generate}><Icon name="reload" size={15} />{view.stamped ? words.update : words.generate}</button>}
           </div>}
-          {!sections.length && !model.hasDay && !runs.length && !note && !view.unavailable && <div className="muted">{words.empty}</div>}
+          {!view.waiting.length && !sections.length && !model.hasDay && !runs.length && !note && !view.unavailable && <div className="muted">{words.empty}</div>}
           {sections.map(({ title, points, more }) => <section key={title}>
             <div className="today-label">{title}{more && <button onClick={() => view.setExpanded(!view.expanded)}>{more}</button>}</div>
             {points.map(({ bot, threadId, item, text, action, answered }, i) => (
@@ -152,7 +152,7 @@ function WaitingBots({ waiting, openChat }: { waiting: Waiting[]; openChat: Prop
   if (!waiting.length) return null
   return (
     <section className="today-waiting" aria-label={t('Waiting for you')}>
-      {waiting.map((w) => <WaitingCard key={w.bot.id} waiting={w} open={() => openChat(w.bot.id, w.thread.id)} />)}
+      {waiting.map((w) => <WaitingCard key={w.bot.id} waiting={w} open={() => openChat(w.bot.id, w.thread.id, w.item)} />)}
     </section>
   )
 }

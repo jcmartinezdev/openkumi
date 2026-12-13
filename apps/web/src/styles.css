@@ -1851,6 +1851,8 @@ a.set-link:hover { background: var(--hover); }
 .switcher.compact .switcher-current:hover:not(:disabled), .switcher.compact .switcher-current[aria-expanded='true'] { background: var(--hover); border-color: transparent; }
 .switcher.compact .switcher-text, .switcher.compact .switcher-current > svg { display: none; }
 .switcher.compact .switcher-menu { left: calc(100% + 8px); right: auto; top: 0; width: 260px; }
+/* Over the settings, which open beside the rail it comes out of; under a dialog. */
+.switcher.compact .switcher-menu { z-index: 16; }
 .palette kbd, kbd.bot-number {
   flex: none; min-width: 22px; height: 20px; padding: 0 5px; display: inline-grid; place-items: center; border-radius: 5px;
   background: var(--hover); color: var(--muted); font: 500 11.5px/1 system-ui, sans-serif; letter-spacing: 0.02em;

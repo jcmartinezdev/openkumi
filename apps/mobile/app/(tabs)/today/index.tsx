@@ -140,7 +140,7 @@ function BriefingScreen() {
         <Text style={{ color, fontSize: 13, fontWeight: '500' }}>{date}</Text>
         <Text accessibilityRole="header" style={[styles.greeting, { color }]}>{hello}</Text>
       </>}</Morning>
-      <WaitingBots waiting={waiting} connected={connected} label={waitingLabel} open={(bot) => open(bot.id)} />
+      <WaitingBots waiting={waiting} connected={connected} label={waitingLabel} open={(w) => open(w.bot.id, w.item)} />
       {model.hasDay && <View style={[styles.day, { backgroundColor: theme.bubble }]}>
         <Pressable accessibilityRole="button" onPress={() => setFilter('all')} style={[styles.by, { minHeight: 36 }]}>
           <Text style={[styles.name, { color: theme.text, flex: 1 }]}>{model.title}</Text>
@@ -159,7 +159,7 @@ function BriefingScreen() {
         {canGenerate && link(view.stamped ? words.update : words.generate, summarize, true)}
       </View>
       {status}
-      {!sections.length && !model.hasDay && !runs.length && !note && !view.unavailable && <Note>{words.empty}</Note>}
+      {!waiting.length && !sections.length && !model.hasDay && !runs.length && !note && !view.unavailable && <Note>{words.empty}</Note>}
       {sections.map(({ title, points, more }) => <View key={title}>
         <View style={styles.by}>{label(title)}{!!more && link(more, () => view.setExpanded(!view.expanded))}</View>
         {points.map(({ bot, threadId, item, text, action, answered }, i) => <Pressable key={threadId + ':' + i}

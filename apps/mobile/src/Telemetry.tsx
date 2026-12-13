@@ -42,8 +42,9 @@ export function useTelemetryQuestion() {
   const can = useStore((s) => s.loaded && s.connected && s.about.telemetry?.can)
   const answer = useStore((s) => s.settings.telemetry)
   const server = useStore((s) => s.database)
-  // Only over the list of bots: not in the middle of a chat or a page of settings.
-  const home = (useSegments() as string[]).length === 0
+  // Only over the list of bots, the first tab: not in the middle of a chat or a page of settings.
+  // The folders in brackets only group routes (the tabs), and are not part of where the app is.
+  const home = (useSegments() as string[]).filter((part) => !part.startsWith('(')).length === 0
   useEffect(() => {
     if (!can || answer !== null || !home || !server || later.has(server)) return
     later.add(server)

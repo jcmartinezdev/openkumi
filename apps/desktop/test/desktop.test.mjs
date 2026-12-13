@@ -449,6 +449,8 @@ test('a bot dashboard can be started, read, saved, refreshed, paused and archive
     { label: 'Impressions', value: '15.3k' }, { label: 'Search clicks', value: 320 }, { label: 'Referrals', value: 39 },
   ]
   fs.writeFileSync(path.join(folder, '2026-03-02.json'), JSON.stringify({ kpis }))
+  // The bots are listed on their tab of the rail.
+  await win.locator('.rail-tab[data-tab="bots"]').click()
   const chat = win.locator('.sidebar .item', { hasText: bot.name }).first()
   await chat.click()
   const tool = async (name, args) => {

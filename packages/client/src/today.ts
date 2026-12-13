@@ -35,6 +35,8 @@ export interface Waiting {
    * which has more answers than yes.
    */
   approval?: Approval
+  /** The message to open the conversation at: what the bot asked to be read, else none (the conversation as it is now). */
+  item: number
 }
 
 /**
@@ -51,7 +53,9 @@ export function waitingBots(bots: Bot[], standing: Standing): Waiting[] {
     if (!thread) continue
     // The mark is about what it waits for a yes to only when nothing came before that (its browser, a question).
     const asked = attention.mark === 'needs' && thread.flag?.approval && thread.flag.reason === attention.reason ? openApprovals(thread).find((a) => a.id === thread.flag?.approval) : undefined
-    waiting.push({ bot, attention, thread, ...(asked && !asked.asks ? { approval: asked } : {}) })
+    // Something to read opens where the bot asked it to be read; what waits for an answer belongs to the conversation as it is now.
+    const item = attention.mark === 'read' && thread.flag?.reason === attention.reason ? thread.flag.item : 0
+    waiting.push({ bot, attention, thread, item, ...(asked && !asked.asks ? { approval: asked } : {}) })
   }
   return [...waiting.filter((w) => w.attention.mark === 'needs'), ...waiting.filter((w) => w.attention.mark === 'read')]
 }
