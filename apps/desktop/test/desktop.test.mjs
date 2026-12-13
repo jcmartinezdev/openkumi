@@ -498,6 +498,8 @@ test('a bot dashboard can be started, read, saved, refreshed, paused and archive
   await click('Save')
   await win.locator('.parts > header', { hasText: 'Weekly visitors' }).waitFor({ timeout: 8000 })
   await shot('dashboard-saved', page)
+  // Back to the chat from the dashboards, through the bots' tab.
+  await win.locator('.rail-tab[data-tab="bots"]').click()
   await chat.click()
   await card.getByRole('button', { name: 'Open dashboard' }).click({ timeout: 8000 })
   await win.locator('.parts > header', { hasText: 'Weekly visitors' }).waitFor({ timeout: 8000 })
