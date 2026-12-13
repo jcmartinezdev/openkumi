@@ -1,7 +1,7 @@
 // The same Today on the computer and phone. Opening it does not open or mark any
 // conversation read. Its links take the owner to the message, approval or run itself.
-import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Automation, Bot, BriefingSettings } from '@openkumi/shared'
+import { useEffect, useMemo, useState } from 'react'
+import type { Agenda, AgendaItem, AgendaSource, Automation, Bot, BriefingSettings, DailySummary } from '@openkumi/shared'
 import { locale, t } from '@openkumi/shared/i18n'
 import { attentionOf, type Standing } from './attention'
 import { momentFromToday, onHome } from './automations'
@@ -9,6 +9,7 @@ import { useBotOrder } from './bots'
 import { useMe, usePeople } from './channels'
 import { reportPreview } from './reports'
 import { api, saveSettings, useStore } from './store'
+import { mood } from './morning'
 import { greeting, greetingName } from './today'
 
 /** Older servers still have a live overview. Only servers advertising the setting can save it or summarize. */
@@ -18,11 +19,26 @@ export const repeats: readonly [BriefingSettings['schedule'], string][] = [['off
 export const words = {
   title: t('Daily briefing'),
   customize: t('Customize briefing'),
-  listen: t('Listen'),
-  stop: t('Stop listening'),
-  spoken: t('Spoken briefing'),
-  automatic: t('Read aloud the first time I open Today each day on this device.'),
-  speechError: t('Could not read the briefing aloud on this device.'),
+  day: t('Your day'),
+  news: t('Good to know'),
+  needs: t('Needs you'),
+  allDay: t('All day'),
+  events: t('Events'),
+  tasks: t('To-dos'),
+  all: t('All'),
+  tomorrow: t('Tomorrow'),
+  today: t('Still open today'),
+  tomorrowSetting: t('Show tomorrow after 18:00'),
+  fromChats: t('To-dos and events from chats'),
+  context: t('Include recent chats and notes'),
+  automate: t('Automations today'),
+  update: t('Update'),
+  done: t('Answered'),
+  hide: t('Show less'),
+  partial: t('Some bots couldn’t update.'),
+  unavailable: t('Some calendars or tasks couldn’t load.'),
+  taskFailed: t('Couldn’t complete the task. Refresh and try again.'),
+  complete: t('Complete in Todoist'),
   sources: t('Include updates from'),
   topics: t('Topics'),
   schedule: t('AI summary'),
@@ -31,13 +47,14 @@ export const words = {
   generate: t('Summarize now'),
   clears: t('Changing the bots, topics or focus clears today’s summary. Select Summarize now to replace it.'),
   generating: t('Preparing your summary…'),
-  failed: t('Could not prepare the summary. Check the main assistant’s model and try again.'),
+  failed: t('Could not prepare the summary. Try again.'),
   select: t('Choose at least one bot and one topic. Scheduled summaries need requests or replies.'),
   live: t('Latest updates'),
   time: t('Briefing time'),
   empty: t('You’re all caught up. New updates from your bots will appear here.'),
   noReplies: t('No recent replies or requests to summarize.'),
-  disclose: (name: string) => t('Summaries use {name}’s AI provider and may count toward your usage. We send your focus, selected requests and the latest reply previews from the past 24 hours. Tools and web search are off.', { name }),
+  disclose: t('Each selected bot uses its own AI provider to summarize recent chat, notes and open commitments. This may count toward your usage. Tools and web search are off. Calendar and Todoist lists are read separately.'),
+  legacy: (name: string) => t('Summaries use {name}’s AI provider and may count toward your usage. We send your focus, selected requests and the latest reply previews from the past 24 hours. Tools and web search are off.', { name }),
 }
 
 export interface Update {
@@ -119,12 +136,110 @@ export function overview(rows: Update[], runs = 0) {
   return sentences.join(' ') || words.empty
 }
 
-export function useBriefing() {
+export interface Point {
+  bot: Bot
+  threadId: string
+  item: number
+  text: string
+  action?: string
+  answered?: boolean
+}
+export interface Entry extends AgendaItem {
+  event: boolean
+  bot?: Bot
+  threadId?: string
+  item?: number
+  detail: string
+  color?: string
+  past?: boolean
+  late?: boolean
+}
+export const filters = [['all', words.all], ['events', words.events], ['tasks', words.tasks]] as const
+export type Filter = typeof filters[number][0]
+
+const normal = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+const fingerprint = ({ title, day, time, event }: Entry) => [event, normal(title) || title, day, event ? time : ''].join('|')
+export const sourceName = (s: AgendaSource) => s.service === 'todoist' ? 'Todoist' : [s.name, s.service === 'apple-calendar' ? 'Apple Calendar' : 'Google Calendar'].join(' · ')
+export const sourceLabel = (s: AgendaSource, bots: Bot[]) => [sourceName(s), bots.find(b => b.id === s.botId)?.name].filter(Boolean).join(' · ')
+
+/** Both apps apply the same order, preview limits, and preference for authoritative records. */
+export function assemble(bots: Bot[], rows: Update[], summary: DailySummary | null, plan: BriefingSettings, agenda: Agenda | undefined, day: string, tomorrow: string, clock: string, completed: string[] = []) {
+  const evening = clock >= '18:00' && plan.tomorrow !== false
+  const wanted = evening ? tomorrow : day
+  const events: Entry[] = [], tasks: Entry[] = [], carry: Entry[] = []
+  const needs: Point[] = [], news: Point[] = [], since: Point[] = []
+  const seen = new Set(completed)
+  const add = (entry: Entry) => {
+    const { event, time, identity } = entry
+    // Two real tasks can have the same title. Only use the title when matching a chat mention.
+    const id = fingerprint(entry)
+    if (seen.has(identity ?? id)) return
+    if (identity) seen.add(identity)
+    seen.add(id)
+    if (event) {
+      if (entry.day !== wanted) return
+      entry.past = !evening && !!entry.time && (entry.end ? entry.end <= clock : entry.time < clock)
+      events.push(entry)
+    } else {
+      entry.late = entry.day < day || (entry.day === day && !!time && time < clock)
+      entry.detail = [entry.late ? t('Overdue') : time, entry.detail].filter(Boolean).join(' · ')
+      if (evening && entry.day <= day) carry.push(entry)
+      else if (entry.day <= wanted) tasks.push(entry)
+    }
+  }
+  for (const row of agenda?.items ?? []) {
+    const s = agenda?.sources.find(s => s.key === row.source)
+    if (!s || plan.excluded?.includes(s.key) || !bots.some(b => b.id === s.botId && (!plan.bots || plan.bots.includes(b.id)))) continue
+    add({ ...row, event: s.service !== 'todoist', color: s.color, title: row.title || t('Busy'), detail: [row.location, sourceName(s)].filter(Boolean).join(' · ') })
+  }
+  const sources = summary?.sources ?? []
+  for (const row of rows) {
+    const source = sources.find(s => s.threadId === row.threadId && !s.failed)
+    const covered = source && row.at <= summary!.at && row.item === source.item
+    if (row.kind === 'needs' || row.kind === 'read' || row.kind === 'failed') {
+      const current = covered && source.lines?.find(line => line.kind === 'needs')
+      needs.push({ ...row, text: current ? current.text : row.text })
+    } else if (!covered) {
+      const list = summary && row.at > summary.at ? since : news
+      list.push({ ...row, action: undefined })
+    }
+  }
+  for (const source of sources) {
+    const bot = bots.find(b => b.id === source.botId)
+    if (!bot || (plan.bots && !plan.bots.includes(bot.id))) continue
+    const live = rows.find(row => row.threadId === source.threadId)
+    const waiting = live && ['needs','failed','read'].includes(live.kind)
+    if (source.answered && !waiting) needs.push({ bot, threadId: source.threadId, item: 0, text: words.done, answered: true })
+    for (const line of source.lines ?? []) {
+      const link = { bot, threadId: source.threadId, item: line.item }
+      if (line.kind === 'event' || line.kind === 'task') {
+        if (plan.chatTasks !== false && line.day) add({ ...link, source: bot.id, event: line.kind === 'event', day: line.day, time: line.time, end: line.end, title: line.text, detail: bot.name })
+      } else if ((!waiting && source.flagAt === undefined) || (line.kind === 'news' && line.item !== source.item)) {
+        const list = line.kind === 'needs' ? needs : news
+        if (![...list, ...since].some(p => p.threadId === source.threadId && normal(p.text) === normal(line.text))) list.push({ ...link, text: line.text })
+      }
+    }
+  }
+  events.sort((a,b) => (a.time ?? '').localeCompare(b.time ?? ''))
+  for (const list of [tasks, carry]) list.sort((a,b) => a.day.localeCompare(b.day) || (a.priority ?? 4) - (b.priority ?? 4) || (a.time ?? '99').localeCompare(b.time ?? '99'))
+  const remaining = events.filter(e => !e.past)
+  const counts = [
+    events.length || carry.length ? t('{count, plural, one {# event} other {# events}}', { count: remaining.length }) : '',
+    tasks.length ? t('{count, plural, one {# to-do} other {# to-dos}}', { count: tasks.length }) : '',
+  ].filter(Boolean).join(' · ')
+  return { events, tasks, carry, needs, news, since, counts, evening, wanted, clock,
+    preview: [...remaining.slice(0, 2), ...tasks.slice(0, 2)], title: evening ? words.tomorrow : words.day,
+    hasDay: !!(events.length || tasks.length || carry.length), nowLine: remaining.length < events.length && remaining.length > 0 }
+}
+
+export function useBriefing(visible = true) {
   const { listed } = useBotOrder()
   const main = useStore((s) => s.bots[0])
   const plan = useStore((s) => s.settings.briefing) ?? fallback
   const supported = useStore((s) => !!s.defaults.briefing)
+  const team = useStore((s) => s.defaults.briefing?.team !== undefined)
   const connected = useStore((s) => s.connected)
+  const zone = useStore((s) => s.about.timeZone) || undefined
   const threads = useStore((s) => s.threads)
   const browsers = useStore((s) => s.browsers)
   const queue = useStore((s) => s.queue)
@@ -140,28 +255,74 @@ export function useBriefing() {
   const rows = useMemo(() => dailyUpdates(listed, { threads, browsers, queue }, plan, now), [listed, threads, browsers, queue, plan, now])
   const runs = useMemo(() => dailyRuns(listed, automations, plan, now), [listed, automations, plan, now])
   const date = new Date(now)
-  const hello = greeting(name, date)
-  const summary = result && result.at >= now - day && result.sources.every((s) => listed.some((b) => b.id === s.botId) && (!plan.bots || plan.bots.includes(s.botId))) ? result : null
-  const lead = summary?.text || overview(rows, runs.length)
-  // Read new or outstanding items even after a scheduled summary has been prepared.
-  const unspoken = rows.filter((row) => !summary?.text || !summary.sources.some((source) =>
-    source.threadId === row.threadId && source.item === row.item && row.at <= summary.at,
-  ))
-  const speech = [hello, lead, ...unspoken.map((row) => row.bot.name + '. ' + row.text), ...runs.map((run) => run.automation.title + ', ' + run.when)].join('\n')
+  const day = date.toLocaleDateString('en-CA', { timeZone: zone })
+  const tomorrow = new Date(Date.parse(day) + 86_400_000).toISOString().slice(0, 10)
+  const clock = date.toLocaleTimeString('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit' })
+  const hello = greeting(name, new Date(day + 'T' + clock))
+  const summary = result && result.sources.every(s => listed.some(b => b.id === s.botId) && (!plan.bots || plan.bots.includes(s.botId))) ? result : null
   const [error, setError] = useState('')
-  const generate = async () => {
+  const [refresh, setRefresh] = useState(0)
+  const [completing, setCompleting] = useState<string>()
+  const [completed, setCompleted] = useState<{ key: string; tasks: string[] }>()
+  const [data, setData] = useState<{ key: string; agenda?: Agenda }>()
+  const permissions = useStore(s => s.powerSettingsVersion)
+  const powers = useStore(s => s.superpowerStatus)
+  const database = useStore(s => s.database)
+  const key = JSON.stringify([database, plan.bots, plan.excluded, plan.tomorrow, listed.map(b=>b.id).sort(), permissions, powers, day, clock >= '18:00'])
+  const agenda = data?.key === key ? data.agenda : undefined
+  const unavailable = data?.key === key && (!agenda || !!agenda.unavailable.length)
+  useEffect(() => {
+    if (!team || !visible || !connected) return
+    let cancelled = false
+    const load = async () => {
+      const agenda = await api<Agenda>('GET', '/api/briefing/agenda').catch(() => undefined)
+      if (!cancelled) setData({ key, agenda })
+    }
+    void load()
+    const timer = setInterval(load, 5 * 60_000)
+    return () => { cancelled = true; clearInterval(timer) }
+  }, [key, refresh, connected, team, visible])
+  const reload = () => { setError(''); setRefresh(r => r+1) }
+  const complete = async (item: Entry) => {
+    if (!item.ticket || completing || !connected) return
+    setCompleting(item.ticket)
     setError('')
     try {
-      await api('POST', '/api/briefing')
-    } catch (e) {
-      setError((e as Error).message)
-    }
+      await api('POST', '/api/briefing/complete', { ticket: item.ticket, confirmed: item.ask })
+      setCompleted(old => ({ key, tasks: [...(old?.key === key ? old.tasks : []), fingerprint(item)] }))
+      if (agenda) setData({ key, agenda: { ...agenda, items: agenda.items.filter(row => row.ticket !== item.ticket && (!item.identity || item.identity !== row.identity)) } })
+    } catch { setError(words.taskFailed) }
+    finally { setCompleting(undefined); setRefresh(r=>r+1) }
   }
-  const status = summary?.status
-  const hasPreview = useMemo(() => hasBriefingInput(listed, threads, plan, now), [listed, threads, plan, now])
-  const note = error || (status === 'failed' ? words.failed : status === 'working' ? words.generating : status === 'empty' && !hasPreview ? words.noReplies : '')
-  const canGenerate = supported && connected && status !== 'working' && hasPreview
-  return { main, listed, rows, runs, lead, summary, connected, supported, plan, generate, canGenerate, note, now, hello, date: date.toLocaleDateString(locale('en-GB'), { weekday: 'long', month: 'long', day: 'numeric' }), speech }
+  const generate = async (includeContext = false) => {
+    reload()
+    try { await api('POST', '/api/briefing', { team: team && includeContext }) }
+    catch (e) { setError((e as Error).message) }
+  }
+  const { status, at } = summary ?? {}
+  const model = assemble(listed, rows, summary, plan, agenda, day, tomorrow, clock, completed?.key === key ? completed.tasks : [])
+  const hasPreview = hasBriefingInput(listed, threads, plan, now)
+  const partial = summary?.sources.some(s => s.failed)
+  const working = status === 'working'
+  const fresh = !!(model.since.length || (at && rows.some(r => r.at > at)))
+  const canGenerate = supported && connected && !working && (hasPreview || team && plan.topics.includes('replies') && listed.some(b => !plan.bots || plan.bots.includes(b.id)))
+  const offerContext = team && !plan.team && plan.topics.includes('replies')
+  const needsConsent = !team || offerContext
+  const update = canGenerate && (!summary || needsConsent || status === 'failed' || partial || fresh || (at && new Date(at).toLocaleDateString('en-CA',{timeZone:zone}) !== day))
+  const stamped = at && (summary?.sources.length || model.since.length) ? momentFromToday(at, now) : ''
+  const note = error || (status === 'failed' ? words.failed : working ? words.generating : partial ? words.partial : '')
+  const art = mood(Number(clock.slice(0,2)), working, model.needs.some(p => !p.answered), fresh)
+  const [expanded, setExpanded] = useState(false)
+  const sections = [
+    { title: words.needs, points: model.needs },
+    { title: at ? t('Since {time}', { time: stamped }) : words.live, points: model.since },
+    { title: words.news, points: expanded ? model.news : model.news.slice(0,2), more: model.news.length > 2
+      ? expanded ? words.hide : t('{count} more', { count: model.news.length-2 }) : '' },
+  ].filter(s => s.points.length)
+  const disclosure = team ? words.disclose : words.legacy(main?.name ?? '')
+  return { main, listed, hello, runs, summary, connected, supported, team, plan, generate, canGenerate, update, needsConsent, offerContext, hasPreview,
+    disclosure, note, art, sections, expanded, setExpanded, stamped, model, sources: agenda?.sources ?? [], unavailable,
+    completing, complete, reload, date: date.toLocaleDateString(locale('en-GB'), { timeZone: zone, weekday: 'long', month: 'long', day: 'numeric' }) }
 }
 
 export type Briefing = ReturnType<typeof useBriefing>
@@ -174,6 +335,7 @@ export function useBriefingForm(plan: BriefingSettings, bots: Bot[]) {
   const picked = bots.filter((b) => !draft.bots || draft.bots.includes(b.id)).map((b) => b.id)
   const change = (patch: Partial<BriefingSettings>) => setDraft((before) => ({ ...before, ...patch }))
   const toggle = <T,>(list: T[], key: T) => list.includes(key) ? list.filter((k) => k !== key) : [...list, key]
+  const exclude = (key: string) => change({ excluded: toggle(draft.excluded ?? [], key) })
   const valid = !!picked.length && !!draft.topics.length && (draft.schedule === 'off' || (!!draft.time && draft.topics.some((topic) => topic !== 'automations')))
   const save = async (after: () => void) => {
     if (!valid || busy) return
@@ -188,78 +350,8 @@ export function useBriefingForm(plan: BriefingSettings, bots: Bot[]) {
     }
   }
   return {
-    draft, change, picked, valid, busy, error, save,
+    draft, change, exclude, picked, valid, busy, error, save,
     bot: (id: string) => change({ bots: toggle(picked, id) }),
     topic: (key: keyof typeof topics) => change({ topics: toggle(draft.topics, key) }),
   }
-}
-
-/** Reading private messages aloud is a device choice, scoped to this person's database.
- * The stored value is the last day read, or an empty string when automatic playback is off. */
-export interface Reader {
-  get(key: string): Promise<string | null>
-  put(key: string, value: string): Promise<void>
-  speak(text: string, end: (failed?: boolean) => void): () => void
-}
-
-export function useReading(reader: Reader, text: string, visible: boolean) {
-  const database = useStore((s) => s.database)
-  const ready = useStore((s) => s.connected && !s.syncing && !s.call)
-  const key = 'openkumi.briefing.' + database
-  const [playing, setPlaying] = useState(false)
-  const [error, setError] = useState(false)
-  const [last, setLast] = useState<string | null>()
-  // The setting can be edited during a call or while the view is covered.
-  useEffect(() => {
-    if (!database) return
-    let gone = false
-    reader.get(key).then((value) => {
-      if (!gone) setLast(value)
-    }).catch(() => { if (!gone) setError(true) })
-    return () => { gone = true }
-  }, [reader, key, database])
-
-  const remember = (value: string) => {
-    setLast(value)
-    void reader.put(key, value).catch(() => {
-      // Do not restart automatic playback if recording completion failed.
-      if (!!value !== !!last) setLast(last)
-      setError(true)
-    })
-  }
-  const current = useRef<(() => void) | null>(null)
-  const stop = () => current.current?.()
-  const play = () => {
-    if (!text || !visible || !ready || current.current) return
-    const today = new Date().toDateString()
-    setError(false)
-    setPlaying(true)
-    const done = (failed = false) => {
-      if (current.current !== cancel) return
-      current.current = null
-      setPlaying(false)
-      setError(failed)
-      // Stopping deliberately counts as heard. A speech error can retry on the next visit.
-      if (!failed && last && last !== today) remember(today)
-    }
-    let cancel: () => void
-    try {
-      const halt = reader.speak(text, (failed) => queueMicrotask(() => done(failed)))
-      cancel = () => { done(); halt() }
-      current.current = cancel
-    } catch {
-      setError(true)
-      setPlaying(false)
-    }
-  }
-  const latest = useRef(play)
-  latest.current = play
-  useEffect(() => {
-    if (!visible || !ready || !database) return
-    if (last && last !== new Date().toDateString()) latest.current()
-    return stop
-  }, [visible, ready, database, last])
-  const auto = last === undefined ? undefined : !!last
-  const automatic = (on: boolean) => remember(on ? new Date().toDateString() : '')
-  return { playing, ready, toggle: playing ? stop : play, auto, automatic, error }
 }

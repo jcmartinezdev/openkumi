@@ -93,6 +93,8 @@ before(async () => {
   fs.writeFileSync(calendar, JSON.stringify({ ...JSON.parse(fs.readFileSync(calendar, 'utf8')), builtin: { kind: 'calendar', url: caldav.url } }))
   // Typefully as it ships, at a stand-in for its service that keeps what it was asked.
   const typefully = path.join(powers, 'typefully', 'superpower.json')
+  const todoist = path.join(powers, 'todoist', 'superpower.json')
+  fs.writeFileSync(todoist, JSON.stringify({ ...JSON.parse(fs.readFileSync(todoist, 'utf8')), mcp: { command: process.execPath, args: [path.resolve('test/fixtures/mcp-todoist.mjs')] } }))
   const shipped = JSON.parse(fs.readFileSync(typefully, 'utf8'))
   fs.writeFileSync(typefully, JSON.stringify({ ...shipped, mcp: { command: process.execPath, args: [path.resolve('test/fixtures/mcp-typefully.mjs'), typefullyLog], reads: shipped.mcp.reads } }))
   // PostHog as it ships, at a stand-in for its service that lists its tools as PostHog does with split_writes on.
@@ -516,6 +518,15 @@ test('Apple Calendar: activated with an app-specific password that is tried, kep
 
   // Only busy times: no titles, no ids, and nothing to change.
   await setSettings('apple-calendar', { busyOnly: true })
+  const start = new Date()
+  start.setHours(0, 0, 0, 0)
+  const asIcs = d => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
+  caldav.put('private', icsEvent({ uid: 'private', title: 'Private appointment', start: asIcs(start), end: asIcs(new Date(+start + 72 * 3_600_000)), extra: ['LOCATION:My house'] }))
+  const agenda = await api('GET', '/api/briefing/agenda')
+  assert.deepEqual(agenda.unavailable, [])
+  assert.ok(agenda.items.length)
+  assert.equal(agenda.sources.length, 1)
+  assert.doesNotMatch(JSON.stringify(agenda), /Holidays|Dentist|Swim|Private appointment|My house|\.ics/)
   const busy = await tool('mcp__apple-calendar__find_events', { start: dayAfter(0), end: dayAfter(2) })
   assert.match(busy, / · busy/)
   assert.doesNotMatch(busy, /Dentist|Swim|id \//)
@@ -743,3 +754,41 @@ function dayAfter(days) {
   const day = new Date(Date.now() + days * 86_400_000)
   return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`
 }
+
+test('Today only completes a returned Todoist task on its original account with current permission and confirmation', async () => {
+  const folder = path.join(dataOf(home), 'bots', bot.id, 'private', 'superpowers')
+  fs.mkdirSync(folder, { recursive: true })
+  const connect = connectionId => fs.writeFileSync(path.join(folder, 'todoist.json'), JSON.stringify({ tokens: {}, connectionId }))
+  connect('login')
+  await api('PUT', `/api/bots/${bot.id}/superpowers/todoist`, { on: true })
+  const read = async () => {
+    const result = await api('GET', '/api/briefing/agenda')
+    assert.deepEqual(result.unavailable, [])
+    assert.doesNotMatch(JSON.stringify(result), /private-id|Already done/)
+    assert.equal(result.items.length, 1)
+    return result.items[0]
+  }
+  const complete = (ticket, confirmed) => api('POST', '/api/briefing/complete', { ticket, confirmed })
+  const permission = complete => setSettings('todoist', { actions: { complete } })
+  await permission('ask')
+  const item = await read()
+  assert.equal(item.title, 'Book train')
+  assert.equal(item.priority, 1)
+  assert.equal(item.ask, true)
+  await assert.rejects(complete('private-id', true), /expired/)
+  await assert.rejects(complete(item.ticket, false), /access/)
+  const old = await read()
+  const fresh = await read()
+  assert.deepEqual(await complete(fresh.ticket, true), { ok: true })
+  await assert.rejects(complete(old.ticket, true), /expired/)
+  const revoked = await read()
+  await permission('never')
+  await assert.rejects(complete(revoked.ticket, true), /access/)
+  assert.equal((await read()).ticket, undefined)
+  await permission('own')
+  const changed = await read()
+  connect('another-login')
+  await assert.rejects(complete(changed.ticket, true), /expired/)
+  assert.deepEqual(await complete((await read()).ticket, false), { ok: true })
+  await api('PUT', `/api/bots/${bot.id}/superpowers/todoist`, { on: false })
+})

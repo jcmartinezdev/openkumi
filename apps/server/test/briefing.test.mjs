@@ -15,7 +15,7 @@ const { createBot, deleteBot } = await import('../src/bots.ts')
 const { DEFAULTS, settings, updateSettings } = await import('../src/settings.ts')
 const { getProvider } = await import('../src/providers/index.ts')
 const db = await import('../src/db.ts')
-const { currentBriefing, due, inputs, makeBriefing, startBriefing, stopBriefing } = await import('../src/briefing.ts')
+const { currentBriefing, due, inputs, makeBriefing, parseReport, startBriefing, stopBriefing } = await import('../src/briefing.ts')
 const morning = new Date(2026, 11, 12, 7).getTime()
 mock.timers.enable({ apis: ['Date', 'setInterval'], now: morning - 30_000 })
 startBriefing()
@@ -55,11 +55,11 @@ test('the default runs at 07:00 local time every day, only once even after wakin
   updateSettings({ briefing: initial })
 })
 
-const answer = async function* () {
-  yield { type: 'item', item: { type: 'message', role: 'assistant', text: 'Your train is on time.' } }
+const answer = async function* (request) {
+  yield { type: 'item', item: { type: 'message', role: 'assistant', text: JSON.stringify({ lines: [{ kind: 'news', item: JSON.parse(request.input).update.item, text: 'Your train is on time.' }] }) } }
 }
 
-test('the default sends one background request to the light model for all visible bots', async (t) => {
+test('each visible bot reports through its own light model without tools or other bots’ data', async (t) => {
   const provider = getProvider('codex')
   t.mock.method(provider, 'info', () => ({ id: 'codex', connected: true }))
   t.mock.method(provider, 'models', async () => [
@@ -87,18 +87,22 @@ test('the default sends one background request to the light model for all visibl
   assert.equal(db.readBriefing().scheduled, morning)
   mock.timers.tick(30_000)
   await setImmediate()
-  assert.equal(turn.mock.callCount(), 1)
+  assert.equal(turn.mock.callCount(), 2)
   const [request] = turn.mock.calls[0].arguments
   assert.equal(request.model, 'current-mini')
   assert.equal(request.session, null)
   assert.equal(request.toolsUrl, '')
   assert.equal(request.webSearch, false)
-  assert.deepEqual(JSON.parse(request.input).updates.map((u) => u.bot).sort(), ['Assistant', 'Travel'])
+  assert.deepEqual(turn.mock.calls.map(c => JSON.parse(c.arguments[0].input).update.bot).sort(), ['Assistant', 'Travel'])
+  assert.ok(turn.mock.calls.every(c => !c.arguments[0].input.includes('Hidden note')))
+  assert.ok(!request.input.includes('The train') || !request.input.includes('itinerary'))
+  await makeBriefing()
+  assert.equal(turn.mock.callCount(), 2, 'unchanged contributions are reused')
   updateSettings({ language: 'en' })
   assert.equal(currentBriefing()?.status, 'ready', 'the first client announcing its language keeps the morning summary')
   const { moveBot } = await import('../src/move.ts')
   const moved = await moveBot(travel.id, 'trains')
-  assert.equal(db.readBriefing().summary, null, 'a move invalidates the old source id')
+  assert.deepEqual(db.readBriefing().summary.sources.map(s => s.botId), [main.id], 'a move drops only the renamed bot')
   deleteBot(hidden.id)
   assert.deepEqual(settings().briefing, DEFAULTS.briefing)
   deleteBot(moved.id)
@@ -122,18 +126,22 @@ test('a late connection gets two retries, and a manual summary spanning 07:00 co
   }
   beforeSeven(13)
   mock.timers.tick(30_000)
+  await setImmediate()
   mock.timers.tick(30_000)
   assert.equal(currentBriefing().status, 'failed')
   assert.equal(db.readBriefing().retry.count, 1)
   assert.equal(info.mock.callCount(), 1)
   mock.timers.tick(30_000)
+  await setImmediate()
   assert.equal(info.mock.callCount(), 2)
   mock.timers.tick(600_000)
+  await setImmediate()
   assert.equal(info.mock.callCount(), 3, 'stop after the third failure')
   assert.equal(db.readBriefing().retry, undefined)
 
   beforeSeven(14)
   mock.timers.tick(30_000)
+  await setImmediate()
   online = true
   mock.timers.tick(60_000)
   await setImmediate()
@@ -218,7 +226,8 @@ test('a summary uses only chosen, visible previews, links to the original and cl
   assert.match(currentBriefing().text, /Confirm seat/)
   assert.equal(currentBriefing().sources[0].item, 0, 'go to the live question')
   db.markThread(item.threadId, { flag: null })
-  assert.equal(currentBriefing(), null)
+  assert.equal(currentBriefing().sources[0].answered, true)
+  assert.equal(currentBriefing().text, '')
   const inFlight = makeBriefing()
   updateSettings({ briefing: { ...plan, bots: [quiet.id] } })
   await inFlight
@@ -246,4 +255,38 @@ test('a summary restored after an offline focus edit is discarded without runnin
   const restored = await import('../src/briefing.ts?changed')
   assert.equal(restored.currentBriefing(), null)
   assert.equal(db.readBriefing().scheduled, saved.scheduled)
+})
+
+test('a report cannot invent a source, an invalid date or an action', () => {
+  const event = { item: 1, kind: 'event', day: '2026-12-09', time: '09:30', text: 'Train' }
+  const reply = JSON.stringify({ lines: [
+    { ...event, item: 2 }, { ...event, day: '2026-02-30' }, { ...event, time: '25:30' },
+    { ...event, kind: 'complete' }, { ...event, ticket: 'pretend' },
+  ] })
+  assert.deepEqual(parseReport(reply, new Set([1]), true), [event])
+  assert.throws(() => parseReport(reply, new Set([1]), false), /No valid/)
+})
+
+test('one unavailable bot does not block the rest and the last briefing remains overnight', async (t) => {
+  const provider = getProvider('codex')
+  t.mock.method(provider, 'info', () => ({ id: 'codex', connected: false }))
+  const bots = []
+  for (const [name, provider] of [['School', 'mock'], ['Team', 'codex']]) {
+    const bot = await createBot({ name, provider, look: { creature: 'cat', color: 'sky' } })
+    const thread = db.createThread({ botId: bot.id })
+    db.addItem(thread.id, { type: 'message', role: 'user', source: 'user', text: 'Check the plan' })
+    const item = db.addItem(thread.id, { type: 'message', role: 'assistant', text: name + ' update' })
+    db.updateThread(thread.id, { told: item.id })
+    bots.push(bot.id)
+  }
+  updateSettings({ briefing: { ...DEFAULTS.briefing, team: true, schedule: 'off', bots } })
+  await makeBriefing()
+  const result = currentBriefing()
+  assert.equal(result.status, 'ready')
+  assert.match(result.text, /School update/)
+  assert.doesNotMatch(result.text, /Team update/)
+  assert.equal(result.sources.find(s => s.botId === bots[1]).failed, true)
+  mock.timers.setTime(new Date(2026, 11, 19, 0, 0).getTime())
+  mock.timers.tick(30_000)
+  assert.deepEqual(currentBriefing(), result)
 })

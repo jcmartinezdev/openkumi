@@ -1280,6 +1280,12 @@ export interface HistoryMatch {
 }
 
 export interface BriefingSettings {
+  /** After the owner accepts the expanded summary, include the bots' own notes and recent chat. */
+  team?: boolean
+  chatTasks?: boolean
+  tomorrow?: boolean
+  /** Opaque agenda source keys. */
+  excluded?: string[]
   /** null follows the visible bot list. An explicit selection keeps only those bots. */
   bots: string[] | null
   topics: ('attention' | 'replies' | 'automations')[]
@@ -1289,13 +1295,64 @@ export interface BriefingSettings {
   time: string
 }
 
+export interface BriefingLine {
+  item: number
+  text: string
+  kind: 'news' | 'needs' | 'task' | 'event'
+  /** Dates and times in the computer's local zone. */
+  day?: string
+  time?: string
+  end?: string
+}
+
+export interface BriefingSource {
+  botId: string
+  threadId: string
+  item: number
+  flagAt?: number
+  answered?: boolean
+  lines?: BriefingLine[]
+  failed?: boolean
+}
+
+export interface AgendaSource {
+  key: string
+  botId: string
+  service: 'apple-calendar' | 'google-calendar' | 'todoist'
+  name: string
+  color?: string
+}
+
+export interface AgendaItem {
+  source: string
+  /** Opaque identity for the same record read through two bots. */
+  identity?: string
+  title: string
+  day: string
+  time?: string
+  end?: string
+  location?: string
+  priority?: number
+  /** Only issued by the server for an open, completable Todoist task. */
+  ticket?: string
+  ask?: boolean
+}
+
+export interface Agenda {
+  sources: AgendaSource[]
+  items: AgendaItem[]
+  unavailable: string[]
+  day: string
+  tomorrow: string
+}
+
 /** Today’s short, read-only summary, separate from the bots’ conversations. */
 export interface DailySummary {
   at: number
   status: 'working' | 'ready' | 'failed' | 'empty'
   text: string
   /** A zero item opens the live conversation. A question expires when its flag changes. */
-  sources: { botId: string; threadId: string; item: number; flagAt?: number }[]
+  sources: BriefingSource[]
 }
 
 /** Settings for the whole app, stored on the server. Things that belong to one device (theme, text size) are kept in the browser instead. */

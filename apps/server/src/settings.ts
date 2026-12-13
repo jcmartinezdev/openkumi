@@ -7,7 +7,7 @@ import type { Language } from '@openkumi/shared/i18n'
 import { HOME, emit } from './config.ts'
 
 export const DEFAULTS: Settings = {
-  briefing: { bots: null, topics: ['attention', 'replies', 'automations'], schedule: 'daily', time: '07:00', focus: '' },
+  briefing: { bots: null, topics: ['attention', 'replies', 'automations'], schedule: 'daily', time: '07:00', focus: '', team: false },
   lan: false,
   browserChannel: 'chrome',
   defaultProvider: '',
@@ -55,14 +55,19 @@ const ids = (v: unknown) => (Array.isArray(v) ? [...new Set(v.filter((x): x is s
 
 function briefing(value: unknown): BriefingSettings | undefined {
   if (!value || typeof value !== 'object') return
-  const { bots, topics, time, schedule, focus } = value as BriefingSettings
+  const { bots, topics, time, schedule, focus, team, excluded, tomorrow, chatTasks } = value as BriefingSettings
   const selected = bots === null ? null : ids(bots)
   if (selected === undefined || !Array.isArray(topics) || typeof focus !== 'string') return
   if (typeof time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return
   if (!['off', 'daily', 'weekdays'].includes(schedule)) return
   const included = DEFAULTS.briefing.topics.filter((topic) => topics.includes(topic))
   if (!included.length || (schedule !== 'off' && (selected?.length === 0 || !included.some((topic) => topic !== 'automations')))) return
-  return { bots: selected, topics: included, schedule, time, focus: focus.trim().slice(0, 300) }
+  return { bots: selected, topics: included, schedule, time, focus: focus.trim().slice(0, 300),
+    team: team === true,
+    ...(Array.isArray(excluded) && excluded.length ? { excluded: excluded.filter((v) => typeof v === 'string' && /^[a-f0-9]{32}$/.test(v)).slice(0, 500) } : {}),
+    ...(tomorrow === false ? { tomorrow } : {}),
+    ...(chatTasks === false ? { chatTasks } : {}),
+  }
 }
 
 /** How many colour themes of their own a person keeps. */

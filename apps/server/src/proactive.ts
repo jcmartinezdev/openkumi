@@ -240,7 +240,7 @@ function handOverLine({ item, output }: { item: Item; output: string }): string 
 }
 
 /** The bot's notes: its own instructions and what it keeps in memory/, the newest notes first, as much as fits. */
-function notes(botId: string): string {
+export function notes(botId: string): string {
   const parts: string[] = []
   const agents = agentsFile(botId).slice(0, SHOWN.agents)
   if (agents) parts.push(`## AGENTS.md\n${agents}`)

@@ -41,6 +41,12 @@ const mock: Provider = {
         req.signal.addEventListener('abort', () => (clearTimeout(t), reject(req.signal.reason)), { once: true })
       })
     const last = req.items.at(-1)
+    if (req.instructions.startsWith("Write your part of the owner's daily briefing") && last?.type === 'message') {
+      const { update, focus } = JSON.parse(last.text)
+      const lines = update.text ? [{ kind: update.kind === 'answer' ? 'needs' : 'news', item: update.item, text: [focus, update.text].filter(Boolean).join(' · ') }] : []
+      yield { type: 'item', item: { type: 'message', role: 'assistant', text: JSON.stringify({ lines }) } }
+      return
+    }
     // A look's instructions may end with the language its user reads OpenKumi in (lookLanguage).
     const proactiveLook = req.instructions.startsWith(LOOK)
     if (proactiveLook || req.instructions === REVIEW) {

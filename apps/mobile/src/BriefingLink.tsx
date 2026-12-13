@@ -3,15 +3,15 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { Canvas, ImageSVG, LinearGradient, Rect, Skia, vec } from '@shopify/react-native-skia'
 import type { Bot } from '@openkumi/shared'
 import { t } from '@openkumi/client/i18n'
-import { words } from '@openkumi/client/briefing'
-import { morning } from '@openkumi/client/morning'
+import { useBriefing, words } from '@openkumi/client/briefing'
+import { morning, type mood } from '@openkumi/client/morning'
 import { Glyph } from './icons'
 import { useAppearance } from './theme'
 
 /** One skyline, drawn with the main assistant's look, on the home screen and in the full briefing. */
-export function Morning({ bot, compact, children }: { bot?: Bot; compact?: boolean; children: (color: string) => ReactNode }) {
+export function Morning({ bot, compact, children, art }: { bot?: Bot; art: ReturnType<typeof mood>; compact?: boolean; children: (color: string) => ReactNode }) {
   const dark = useAppearance() === 'dark'
-  const { bg, color, svg } = useMemo(() => morning(bot?.look, dark), [bot?.look, dark])
+  const { bg, color, svg } = useMemo(() => morning(bot?.look, dark, art), [bot?.look, dark, art.time, art.hold])
   const picture = useMemo(() => Skia.SVG.MakeFromString(svg), [svg])
   const width = compact ? 306 : 390
   const height = width * 142 / 520
@@ -32,9 +32,10 @@ export function Morning({ bot, compact, children }: { bot?: Bot; compact?: boole
 }
 
 export function BriefingLink({ bot, open }: { bot: Bot; open: () => void }) {
+  const { art } = useBriefing(false)
   return (
     <Pressable accessibilityRole="button" onPress={open} style={({ pressed }) => ({ marginHorizontal: 16, marginVertical: 6, opacity: pressed ? 0.7 : 1 })}>
-      <Morning bot={bot} compact>{(color) => (
+      <Morning bot={bot} art={art} compact>{(color) => (
         <>
           <Text style={{ color, fontSize: 19, fontWeight: '700' }}>{t('Today')}</Text>
           <View style={styles.link}>

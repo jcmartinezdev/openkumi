@@ -35,6 +35,7 @@ import * as automations from './automations.ts'
 import * as calls from './calls.ts'
 import * as hooks from './hooks.ts'
 import { currentBriefing, makeBriefing } from './briefing.ts'
+import { agenda, finishTask } from './agenda.ts'
 import * as proactive from './proactive.ts'
 import { handleToolEndpoint } from './tool-endpoint.ts'
 import { PROTOCOL } from './protocol.ts'
@@ -205,10 +206,15 @@ route('GET', '/api/state', (_, __, { url }): AppState => {
   }
 })
 
-route('POST', '/api/briefing', () => {
+route('POST', '/api/briefing', (_, body) => {
+  const { briefing } = settings()
+  if (body.team === true && !briefing.team) updateSettings({ briefing: { ...briefing, team: true } })
   void makeBriefing().catch(() => console.warn('Could not start the briefing'))
   return { ok: true }
 })
+
+route('GET', '/api/briefing/agenda', () => agenda())
+route('POST', '/api/briefing/complete', (_, body) => finishTask(body.ticket, body.confirmed === true))
 
 // ---- settings for the whole app
 route('PATCH', '/api/settings', (_, body) => updateSettings(body))

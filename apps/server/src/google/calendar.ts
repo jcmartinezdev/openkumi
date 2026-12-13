@@ -92,6 +92,7 @@ interface Person {
 }
 interface GoogleEvent {
   id?: string
+  iCalUID?: string
   summary?: string
   description?: string
   location?: string
@@ -466,6 +467,22 @@ export function tools(setup: Setup): ServiceTool[] {
       },
     ),
   ]
+
+  all.find(tool => tool.own === 'find_events')!.agenda = async (id, start, end, signal) => {
+    const calendar = calendars.find(c => c.id === id)
+    if (!calendar) throw new Error('Calendar unavailable')
+    const page = await listOrAround(calendar, start, end, '', signal)
+    const events = page.events.filter(e => e.status !== 'cancelled').map(e => ({
+      ...timesOf(e), ...(!busyOnly && { uid: e.iCalUID ?? e.id, title: e.summary, location: e.location }),
+    }))
+    if ('kept' in page) {
+      if (!page.kept.busy || page.kept.busy.upTo) throw new Error('Calendar unavailable')
+      for (const stretch of [...page.kept.held, ...page.kept.unlooked]) {
+        events.push({ allDay: false, start: { at: stretch.start.toISOString() }, end: { at: stretch.end.toISOString() } })
+      }
+    }
+    return events
+  }
 
   if (!changeable.length) return all
   const invites = may('invite')

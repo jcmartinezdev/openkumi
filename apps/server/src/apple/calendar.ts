@@ -321,6 +321,13 @@ export function tools(setup: Setup): ServiceTool[] {
     ),
   ]
 
+  all.find(tool => tool.own === 'find_events')!.agenda = async (id, start, end, signal) => {
+    const calendar = calendars.find(c => c.id === id)
+    if (!calendar) throw new Error('Calendar unavailable')
+    const events = await asking(() => dav.events(account, calendar.id, { start, end }, signal))
+    return events.map(e => ({ start: e.start, end: e.end, ...(!busyOnly && { uid: e.uid, title: e.title, location: e.location }) }))
+  }
+
   if (!changeable.length) return all
   const invites = may('invite')
   const inviteParam = invites ? { invite: { type: 'array', description: 'People to invite, who get an invitation from the user’s address: each { "email", "name" }', items: { type: 'object', properties: { email: { type: 'string' }, name: { type: 'string' } }, required: ['email'], additionalProperties: false } } } : {}

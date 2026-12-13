@@ -236,13 +236,14 @@ export interface MascotOptions {
   bare?: boolean
   /** Today replaces the sign with a cup. */
   mug?: boolean
+  hold?: (colors: ReturnType<typeof signColors>) => string
 }
 
 /**
  * The mascot as SVG markup to go inside an <svg> with the given viewBox. Its body is the group
  * with class "m-body" and its eyes "m-eyes", for an app that animates them.
  */
-export function drawMascot(look: Look, emoji: string, { crop = 'full', id = 'mascot', bare = false, mug = false }: MascotOptions = {}): { viewBox: string; body: string } {
+export function drawMascot(look: Look, emoji: string, { crop = 'full', id = 'mascot', bare = false, mug = false, hold }: MascotOptions = {}): { viewBox: string; body: string } {
   const c = BODY_COLORS[look.color]?.hex ?? BODY_COLORS.cloud.hex
   const a = CLOTHES_COLORS[look.clothes]?.hex ?? CLOTHES_COLORS.purple.hex
   const view = VIEWS[crop]
@@ -250,7 +251,7 @@ export function drawMascot(look: Look, emoji: string, { crop = 'full', id = 'mas
   const hat = (HAT[look.hat] ?? HAT.none)(a)
   const extra = (EXTRA[look.extra] ?? EXTRA.none)(a)
   const sign = signColors(look)
-  const held = mug ? coffee(sign) :
+  const held = hold ? hold(sign) : mug ? coffee(sign) :
     `<g transform="rotate(${SIGN.angle} ${SIGN.x} ${SIGN.y})">` +
     `<rect x="64" y="143" width="72" height="50" rx="12" fill="#000000" opacity="0.12"/>` +
     `<rect x="64" y="140" width="72" height="50" rx="12" fill="${sign.card}" stroke="#000000" stroke-opacity="0.12" stroke-width="1.5"/>` +

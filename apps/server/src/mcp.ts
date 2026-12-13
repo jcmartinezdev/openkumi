@@ -50,6 +50,10 @@ export interface ServiceTool extends Tool {
   /** It only reads: the service marks it so, or the superpower's manifest lists it. */
   readOnly: boolean
   call(args: Record<string, unknown>, signal?: AbortSignal): Promise<CallToolResult>
+  /** Calendar reads for Today, with the same visibility limits as find_events. */
+  agenda?: (calendarId: string, start: Date, end: Date, signal: AbortSignal) => Promise<{
+    uid?: string; title?: string; location?: string; start: { date?: string; at?: string }; end: { date?: string; at?: string }
+  }[]>
   /** For one whose calls are actions the owner decides about (approvals.ts). */
   plan?: PlannedTool['plan']
   power?: string
@@ -789,6 +793,7 @@ function builtinFor(botId: string, id: string): ServiceTool[] {
       // A question the service itself has for the owner (Google's, before a bot reads what others sent) waits for them like any other.
       run: (args, ctx) => orAsk({ name: tool.name, power: id }, args, ctx, () => now(tool.name).run(args, ctx)),
       call: (args, signal) => now(tool.name).call(args, signal),
+      ...(tool.agenda ? { agenda: (...args: Parameters<NonNullable<ServiceTool['agenda']>>) => now(tool.name).agenda!(...args) } : {}),
       ...(tool.plan ? { plan: (args, ctx) => now(tool.name).plan!(args, ctx) } : {}),
     }),
   )
@@ -870,4 +875,18 @@ export async function closeAll() {
   const all = [...live.values()]
   live.clear()
   await Promise.all([...all.map((c) => c.then((l) => l.client.close()).catch(() => {})), builtin.closeAll()])
+}
+
+/** Only the paired owner's explicit tap, scoped to the Todoist account the task came from.
+ * This is not a bot tool. Bot-initiated writes always go through withSettings and approvals. */
+export async function completeTodoist(botId: string, account: string, task: string, confirmed: boolean) {
+  const valid = () => {
+    const permission = allowanceOf(botId, 'todoist', 'complete')
+    return connectionId(botId, 'todoist') === account && (permission === 'own' || (permission === 'ask' && confirmed))
+  }
+  if (!valid()) throw new Error('Check Todoist access and refresh Today.')
+  const session = await connect(botId, 'todoist')
+  const tool = session.tools.find(t => t.own === 'complete-tasks')
+  if (!tool || !valid()) throw new Error('Check Todoist access and refresh Today.')
+  return tool.call({ ids: [task] }, AbortSignal.timeout(20_000))
 }

@@ -5242,13 +5242,26 @@ test('Today links to real updates without clearing the sidebar and shares its ch
     await showsBot(win, 'Kumi')
     const main = (await local('GET', '/api/state')).bots[0]
     await local('PATCH', `/api/bots/${main.id}`, { provider: 'mock' })
-    // Keep the hidden test window in front for the read and speech rules. Capture speech silently.
     await win.evaluate(() => {
       document.hasFocus = () => true
       Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
-      window.spoken = []
-      window.speechSynthesis.speak = (line) => window.spoken.push(line.text)
-      window.speechSynthesis.cancel = () => { window.stopped = true }
+    })
+    // Use real chats and summaries, but never a personal calendar or task list.
+    const { day, tomorrow } = await local('GET', '/api/briefing/agenda')
+    const wanted = new Date().getHours() >= 18 ? tomorrow : day
+    const sources = [
+      { key: 'cal', service: 'apple-calendar', botId: main.id, name: 'Personal', color: '#409cff' },
+      { key: 'list', service: 'todoist', botId: main.id, name: 'Todoist' },
+    ]
+    const items = [
+      ...['Team planning', 'Dentist', 'Evening class'].map(title => ({ title, day: wanted, source: 'cal' })),
+      ...['Return the library books', 'Book a room', 'Check the slides'].map((title, i) => ({ title, day: wanted, source: 'list', ticket: String(i) })),
+    ]
+    await win.route('**/api/briefing/agenda', route => route.fulfill({ json: { day, tomorrow, sources, items, unavailable: [] } }))
+    await win.route('**/api/briefing/complete', route => {
+      assert.equal(route.request().postDataJSON().ticket, '0')
+      items.splice(3, 1)
+      return route.fulfill({ json: { ok: true } })
     })
     await win.locator('.side-today').click()
     await win.locator('.today-art img').evaluate((img) => img.decode())
@@ -5261,20 +5274,28 @@ test('Today links to real updates without clearing the sidebar and shares its ch
     await bot('Planner', '!tool notify_user {"kind":"answer","reason":"Mira can meet at 2 or 4 this afternoon. Which time should I confirm?"}')
     await win.locator('.today-update', { hasText: 'Mira can meet' }).waitFor()
     await win.locator('.today-update', { hasText: 'coach 3' }).waitFor()
-    assert.match(await win.locator('.today-update').first().innerText(), /Planner/)
+    assert.match(await win.locator('.today-update').first().innerText(), /Mira/)
     const unread = win.locator('.sidebar .row.bot', { hasText: 'Scout' }).locator('.dot.new')
     await unread.waitFor()
     await shot('today')
-    assert.deepEqual(await win.evaluate(() => window.spoken), [], 'silent by default')
-    await win.getByRole('button', { name: 'Listen', exact: true }).click()
-    assert.match(await win.evaluate(() => window.spoken[0]), /Mira can meet[\s\S]*coach 3/)
+    assert.equal(await win.getByRole('button', { name: 'Listen', exact: true }).count(), 0)
+    await win.locator('.today-open', { hasText: '3 events · 3 to-dos' }).waitFor()
+    assert.equal(await win.locator('.today-entry').count(), 4)
+    await win.locator('.today-open').click()
+    await win.locator('.today-entry', { hasText: 'Evening class' }).waitFor()
+    await shot('today-agenda')
+    await win.getByRole('button', { name: 'To-dos', exact: true }).click()
+    assert.equal(await win.locator('.today-entry').count(), 3)
+    await win.locator('.today-entry', { hasText: 'Return the library books' }).click()
+    await win.locator('.today-entry', { hasText: 'Return the library books' }).waitFor({ state: 'detached' })
+    await win.locator('header').getByRole('button', { name: 'Today' }).click()
+    await win.locator('.today-open', { hasText: '3 events · 2 to-dos' }).waitFor()
     await win.getByRole('button', { name: 'Customize briefing' }).click()
-    assert.equal(await win.evaluate(() => window.stopped), true, 'covering Today stops playback')
     const form = win.locator('.today-form')
     assert.equal(await form.locator('select').inputValue(), 'daily')
     assert.equal(await form.locator('input[type=time]').inputValue(), '07:00')
     await form.getByRole('button', { name: 'Planner' }).click()
-    await form.getByLabel('Spoken briefing').check()
+    assert.equal(await form.getByLabel('Spoken briefing').count(), 0)
     await form.getByPlaceholder('For example, meetings, travel and deadlines').fill('trains')
     await form.locator('select').selectOption('weekdays')
     await form.locator('input[type=time]').fill('23:59')
@@ -5283,47 +5304,22 @@ test('Today links to real updates without clearing the sidebar and shares its ch
     await form.waitFor({ state: 'detached' })
     const snapshot = await local('GET', '/api/state')
     const plan = snapshot.settings.briefing
-    const key = 'openkumi.briefing.' + snapshot.database
-    assert.equal(await win.evaluate((key) => localStorage.getItem(key), key), new Date().toDateString())
     assert.deepEqual(plan.bots.sort(), [main.id, scout.id].sort())
     assert.equal(plan.time, '23:59')
     assert.equal(plan.focus, 'trains')
     assert.equal(await win.locator('.today-update').count(), 1)
     await win.getByRole('button', { name: 'Summarize now' }).click()
-    await win.getByRole('dialog').getByRole('button', { name: 'Summarize now' }).click()
-    const source = win.locator('.today-links button', { hasText: 'Scout' })
+    await win.getByRole('dialog').getByRole('button', { name: 'Include recent chats and notes' }).click()
+    await win.locator('.today-summary', { hasText: 'AI summary' }).waitFor()
+    const source = win.locator('.today-update', { hasText: 'coach 3' })
     await source.waitFor()
+    assert.equal(await source.count(), 1)
     assert.equal(await unread.count(), 1)
-    assert.doesNotMatch(await win.locator('.today-lead').innerText(), /Mira/)
+    assert.doesNotMatch(await win.locator('.scroller.today').innerText(), /Mira/)
+    assert.equal((await local('GET', '/api/state')).settings.briefing.team, true)
+    await shot('today-ready')
     await source.click()
     await win.locator('.msg.assistant', { hasText: 'coach 3' }).waitFor()
-    await win.evaluate((key) => {
-      localStorage.setItem(key, 'yesterday')
-      document.hasFocus = () => false
-      window.speechSynthesis.speak = (line) => {
-        window.spoken.push(line.text)
-        if (window.spoken.length === 2) line.onerror()
-      }
-    }, key)
-    await win.locator('.side-today').click()
-    // Playback is blocked, but the saved preference must already be editable.
-    await win.getByRole('button', { name: 'Customize briefing' }).click()
-    await form.getByRole('switch', { checked: true }).waitFor()
-    await form.getByRole('button', { name: 'Cancel' }).click()
-    await win.evaluate(() => {
-      document.hasFocus = () => true
-      window.dispatchEvent(new Event('focus'))
-    })
-    await win.locator('.today [role=alert]').waitFor()
-    assert.equal(await win.evaluate((key) => localStorage.getItem(key), key), 'yesterday')
-    await source.click()
-    await win.locator('.msg.assistant', { hasText: 'coach 3' }).waitFor()
-    await win.locator('.side-today').click()
-    await win.waitForFunction(() => window.spoken.length === 3)
-    assert.doesNotMatch(await win.evaluate(() => window.spoken[1]), /Mira/)
-    await win.getByRole('button', { name: 'Stop listening' }).click()
-    await win.getByRole('button', { name: 'Listen', exact: true }).waitFor()
-    assert.equal(await win.evaluate((key) => localStorage.getItem(key), key), new Date().toDateString())
   } finally {
     await app.close()
   }
