@@ -634,9 +634,10 @@ const checked = async <T>(act: () => T | Promise<T>): Promise<T> => {
     fail(400, e.message)
   }
 }
-// Owner routes only. Dashboard data is never added to the main bot's tools.
+// The chat tool can only propose settings. Only the owner can read, preview or save a dashboard.
+route('GET', '/api/dashboards/drafts/:item', ([item]) => checked(async () => dashboards.chatDraft(Number(item))))
 route('GET', '/api/dashboards/:id', ([id]) => checked(async () => ({ ...dashboards.board(id), history: db.dashboardHistory(id) })))
-route('POST', '/api/dashboards/preview', (_, body) => checked(() => dashboards.preview({botId:body.botId, spec:body.spec, id:body.id, revision:body.revision})))
+route('POST', '/api/dashboards/preview', (_, body) => checked(() => dashboards.preview({botId:body.botId, spec:body.spec, id:body.id, draftItem:body.draftItem, revision:body.revision})))
 route('POST', '/api/dashboards/propose', (_, body) => checked(() => dashboards.propose({botId:body.botId, spec:body.spec, prompt:body.prompt, id:body.id, revision:body.revision})))
 route('POST', '/api/dashboards', (_, body) => checked(async () => ({ id: dashboards.save(body.ticket) })))
 route('PATCH', '/api/dashboards/:id', ([id], body) => checked(async () => dashboards.change(id, {revision:body.revision, action:body.action, incident:body.incident})))

@@ -16,6 +16,7 @@ import { serviceTools, superpowerOfTool } from './mcp.ts'
 import { track, whereOf } from './telemetry.ts'
 import * as db from './db.ts'
 import { PAGE_GUIDE, makePage } from './pages.ts'
+import { cleanSpec, reportReading, sources, type Reports } from './dashboard-sources.ts'
 import { keepShown, outgoing } from './attachments.ts'
 import { fromBot, nameOf, plain } from './history.ts'
 import * as secrets from './secrets.ts'
@@ -272,6 +273,7 @@ const askTool: Tool = {
               },
             },
             multiple: { type: 'boolean', description: 'Set it when more than one of the options may be chosen' },
+            dashboardDestination: { type: 'boolean', description: 'Only when asking where to build a dashboard. Ask alone, with two options in order: Save in Dashboards, Show once in chat. Describe each in the user’s language.' },
           },
           required: ['question'],
           additionalProperties: false,
@@ -1050,6 +1052,49 @@ const browserTools: Tool[] = withNews([
   },
 ])
 
+const dashboardTool: Tool = {
+  name: 'propose_dashboard',
+  description:
+    'Offer a draft in OpenKumi Dashboards for this bot. If unclear where to build it, first use ask_user with dashboardDestination true to choose between saving in Dashboards and showing once with show_page. ' +
+    'Use 1–8 widgets. runs and tokens count the last 24 hours. The user chooses accounts and projects for linear, posthog and sentry. Never include secrets. ' +
+    'For data from an automation, inspect the existing JSON report first. Use report with its files/ path. End the path in literal YYYY-MM-DD.json to follow the latest dated file in that folder. ' +
+    'For another service, you can write real measurements as numeric JSON under files/ and use report. A check rereads the file, it does not run the automation or fetch new data. ' +
+    'This only offers the draft. The user previews and saves it.',
+  parameters: params({
+    title: str('Dashboard name, up to 80 characters'),
+    widgets: {
+      type: 'array', minItems: 1, maxItems: 8,
+      items: params({
+        title: str('Metric and unit, up to 64 characters'),
+        source: { type: 'string', enum: sources },
+        target: str('For report, a workspace file such as files/reports/weekly/YYYY-MM-DD.json. For json, a public HTTPS URL without a query or credentials.'),
+        field: str('For report or json, a numeric field such as totals.visitors. For a report with kpis:[{label,value}], use kpi:Visitors with the exact label.'),
+        chart: { type: 'string', enum: ['number', 'bars', 'line', 'list'], description: 'Only Linear uses list.' },
+        every: { type: 'integer', enum: [15, 30, 60, 1440], description: 'Check interval in minutes, 1440 is daily at 09:00.' },
+      }, ['title', 'source']),
+    },
+    alert: params({
+      widget: { type: 'integer', minimum: 1, maximum: 8, description: 'Widget number, starting at 1' },
+      below: { type: 'boolean', description: 'True for below, false for at or above' },
+      threshold: { type: 'number' },
+    }, ['widget', 'below', 'threshold']),
+  }, ['title', 'widgets']),
+  run: (a, ctx) => {
+    if (!Array.isArray(a.widgets) || a.widgets.length > 8) throw new Error('Choose between one and eight widgets.')
+    const widgets = a.widgets.map((w, index) => ({
+      ...w, id: 'w' + (index + 1), chart: w?.chart ?? (w?.source === 'linear' ? 'list' : 'line'), every: w?.every ?? 60,
+    }))
+    const spec = cleanSpec({
+      title: a.title, widgets, mode: a.alert ? 'alert' : 'monitor', commentary: false,
+      rule: a.alert ? { widget: 'w' + a.alert.widget, threshold: a.alert.threshold, below: a.alert.below } : undefined,
+    }, 'draft')
+    const reports: Reports = new Map()
+    const readings = Object.fromEntries(spec.widgets.filter((w) => w.source === 'report').map((w) => [w.id, reportReading(ctx.thread.botId, w, reports)]))
+    db.addItem(ctx.thread.id, { type: 'dashboard_draft', dashboardId: crypto.randomUUID(), spec, readings })
+    return 'Dashboard draft shown in chat. The user can review, preview and save it on the card. Only the draft exists so far. No need to ask again.'
+  },
+}
+
 const pageTool: Tool = {
   name: 'show_page',
   description: PAGE_GUIDE,
@@ -1548,7 +1593,7 @@ export async function toolsFor(thread: Thread): Promise<{ tools: Tool[]; problem
     ...(agent.canMessage(thread) ? [messageBotTool] : []),
   ]
   // Only its own conversation is the owner's to read: a subagent and a run of an automation report to it.
-  const reaching = thread.kind === 'chat' ? [notifyTool, askTool, reactTool] : []
+  const reaching = thread.kind === 'chat' ? [notifyTool, askTool, reactTool, dashboardTool] : []
   // A superpower is offered on a card there, which only the owner can answer: the main assistant's for any bot, any other's for itself.
   const main = !!bot && automations.isMain(bot)
   const offering = thread.kind === 'chat' ? [findSuperpowersTool(main), activateSuperpowerTool(main), deactivateSuperpowerTool(main)] : []

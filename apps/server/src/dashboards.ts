@@ -5,7 +5,8 @@ import type { Dashboard, DashboardSpec, DashboardPreview, Sample, Widget } from 
 import { getBot } from './bots.ts'
 import * as db from './db.ts'
 import { settings } from './settings.ts'
-import { SourceError, binding, checkBinding, cleanSpec, field, fileIssue, matchingIssue, readSource, sourceKey } from './dashboard-sources.ts'
+import { SourceError, binding, checkBinding, cleanSpec, field, fileIssue, matchingIssue, readSource, sourceKey, sources } from './dashboard-sources.ts'
+import type { Reports } from './dashboard-sources.ts'
 import { askOnce, getProvider } from './providers/index.ts'
 import { count } from './usage.ts'
 import { failed } from './telemetry.ts'
@@ -40,7 +41,22 @@ function editable(id: string, revision: unknown) {
   if (d.revision !== revision || writing.has(id)) throw new Error(changed)
   return d
 }
-const pending = new Map<string, { at: number; botId: string; id?: string; revision?: number; preview: DashboardPreview }>()
+/** Resolve the bot from the chat, including after a rename. A draft can only create its own board. */
+export function chatDraft(itemId: number) {
+  const item = Number.isSafeInteger(itemId) && itemId > 0 ? db.getItem(itemId) : undefined
+  const thread = item && db.getThread(item.threadId)
+  if (item?.data.type !== 'dashboard_draft' || thread?.kind !== 'chat') throw new Error('Dashboard draft no longer available.')
+  return { ...item.data, botId: owner(thread.botId) }
+}
+
+function unsavedDraft(itemId: number, botId: string) {
+  const draft = chatDraft(itemId)
+  if (draft.botId !== botId) throw new Error(changed)
+  if (db.dashboard(draft.dashboardId)) throw new Error('Dashboard already saved. Open it from the chat.')
+  return draft.dashboardId
+}
+
+const pending = new Map<string, { at: number; botId: string; id?: string; draftItem?: number; revision?: number; preview: DashboardPreview }>()
 const running = new Map<string, { abort: AbortController; task: Promise<void>; full: boolean }>()
 const writing = new Set<string>()
 function cancel(id: string) {
@@ -48,10 +64,10 @@ function cancel(id: string) {
   running.delete(id)
 }
 
-async function sample(botId: string, w: Widget, stop: AbortSignal) {
+async function sample(botId: string, w: Widget, stop: AbortSignal, reports: Reports) {
   const signal = AbortSignal.any([stop, AbortSignal.timeout(45000)])
   try {
-    const data = await readSource(botId, w, signal)
+    const data = await readSource(botId, w, signal, reports)
     signal.throwIfAborted()
     checkBinding(botId, w)
     return data
@@ -63,18 +79,23 @@ async function sample(botId: string, w: Widget, stop: AbortSignal) {
   }
 }
 
-export async function preview(body: { botId: string; id?: string; revision?: number; spec: DashboardSpec }) {
+export async function preview(body: { botId: string; id?: string; draftItem?: number; revision?: number; spec: DashboardSpec }) {
   const botId = owner(body.botId)
+  if (body.draftItem !== undefined) {
+    if (body.id) throw new Error(changed)
+    unsavedDraft(body.draftItem, botId)
+  }
   if (body.id && editable(body.id, body.revision).botId !== botId) throw new Error(changed)
   const spec = cleanSpec(body.spec)
   const readings: DashboardPreview['readings'] = {}
   const seen = new Map<string, Sample>()
+  const reports: Reports = new Map()
   const stop = AbortSignal.timeout(60000)
   for (const w of spec.widgets) {
     w.binding = binding(botId, w)
     const key = sourceKey(w)
     try {
-      const reading = seen.get(key) ?? (await sample(botId, w, stop))
+      const reading = seen.get(key) ?? (await sample(botId, w, stop, reports))
       seen.set(key, reading)
       readings[w.id] = reading
     } catch (e) {
@@ -83,7 +104,7 @@ export async function preview(body: { botId: string; id?: string; revision?: num
   }
   const result = { ticket: uid(), spec, readings }
   for (const [key, old] of pending) if (clock() - old.at > 300000 || pending.size >= 40) pending.delete(key)
-  pending.set(result.ticket, { botId, id: body.id, revision: body.revision, at: clock(), preview: result })
+  pending.set(result.ticket, { botId, id: body.id, draftItem: body.draftItem, revision: body.revision, at: clock(), preview: result })
   return result
 }
 
@@ -102,7 +123,7 @@ export function save(ticket: string) {
   if (before && (before.botId !== botId || before.status === 'archived')) throw new Error(changed)
   const d: Dashboard = before ?? {
     version: 1,
-    id: uid(),
+    id: entry.draftItem === undefined ? uid() : unsavedDraft(entry.draftItem, botId),
     botId,
     title: spec.title,
     updated: 0,
@@ -262,19 +283,20 @@ export async function propose(body: { botId: string; id?: string; revision?: num
   }
   const text = await ask(
     botId,
-    'Propose a dashboard. Return only JSON {title,widgets:[{id,title,source,chart,every}],mode,rule?:{widget,below,threshold}}. Keep existing ids on edits. 1 to 8 widgets. Sources: runs (automation runs in 24h), tokens (last 24 hours), linear (issues, list only), posthog (event count), sentry (errors), json (numeric feed). Use line, bars or number except linear. every in minutes 15,30,60,1440. Mode monitor unless asked for alert or investigate, both require a numeric rule with widget id, boolean below and numeric threshold. User supplies all account details later.',
+    'Propose a dashboard. Return only JSON {title,widgets:[{id,title,source,chart,every}],mode,rule?:{widget,below,threshold}}. Keep existing ids on edits. 1 to 8 widgets. Sources: runs (automation runs in 24h), tokens (last 24 hours), linear (issues, list only), posthog (event count), sentry (errors), json (public numeric feed), report (numeric field from a JSON report in the bot’s files, including automation results). Use line, bars or number except linear. every in minutes 15,30,60,1440. Mode monitor unless asked for alert or investigate, both require a numeric rule with widget id, boolean below and numeric threshold. User supplies all account details later.',
     data,
     AbortSignal.timeout(90000),
     body.id,
   )
   const proposal = answer(text)
   if (!Array.isArray(proposal?.widgets) || !proposal.widgets.length) throw new Error('No widgets proposed.')
-  const widgets: Widget[] = proposal.widgets.slice(0, 8).map((w: Widget, i: number) => {
+  const widgets: Widget[] = proposal.widgets.slice(0, 8).map((w: Widget) => {
+    if (!sources.includes(w?.source)) throw new Error('Unsupported source. Choose a bot report or set up manually.')
     const old = existing.find((o) => o.id === w.id && o.source === w.source)
     return {
       id: old?.id ?? uid(),
       title: field(w.title, 64, 'widget title'),
-      source: ['runs', 'tokens', 'linear', 'sentry', 'posthog', 'json'].includes(w.source) ? w.source : 'runs',
+      source: w.source,
       chart: w.source === 'linear' ? 'list' : ['line', 'bars', 'number'].includes(w.chart) ? w.chart : 'line',
       every: [15, 30, 60, 1440].includes(w.every) ? w.every : 60,
       account: old?.account ?? '',
@@ -303,7 +325,8 @@ async function interpret(d: Dashboard, investigate: boolean, signal: AbortSignal
       const r = d.readings[w.id]
       if (r.error || !r.latest) return []
       checkBinding(d.botId, w)
-      return [{ title: w.title, source: w.source, ...r.latest }]
+      const { report, ...reading } = r.latest
+      return [{ title: w.title, source: w.source, ...reading }]
     })
     const prompt = investigate
       ? 'Explain this threshold crossing using only the supplied evidence. Identify any matching Linear issue. Return only JSON {report:string,title?:string,description?:string}. If a Linear list is supplied and no match appears, propose a short issue title and description. Never claim to have created it or checked beyond that list.'
@@ -337,11 +360,12 @@ async function run(d: Dashboard, manual: boolean, signal: AbortSignal) {
   const due = d.spec.widgets.filter((w) => manual || d.readings[w.id].next <= clock())
   if (!due.length) return
   const seen = new Map<string, Promise<Sample>>()
+  const reports: Reports = new Map()
   const results = await Promise.all(
     due.map(async (w) => {
       const started = clock()
       const key = sourceKey(w)
-      const read = seen.get(key) ?? sample(d.botId, w, signal)
+      const read = seen.get(key) ?? sample(d.botId, w, signal, reports)
       seen.set(key, read)
       try {
         return { w, data: await read }

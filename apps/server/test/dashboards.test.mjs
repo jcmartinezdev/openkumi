@@ -8,6 +8,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'kumi-dashboards-'))
 Object.assign(process.env, { OPENKUMI_HOME: home, OPENKUMI_MOCK: '1', OPENKUMI_VAULT_KEYS: path.join(home, 'keys') })
 const db = await import('../src/db.ts')
+const { workspaceDir } = await import('../src/config.ts')
 const dash = await import('../src/dashboards.ts')
 const sources = await import('../src/dashboard-sources.ts')
 const { createBot } = await import('../src/bots.ts')
@@ -24,6 +25,67 @@ after(() => {
 const widget = { id: 'a', source: 'runs', title: 'Started', chart: 'line', every: 15 }
 const spec = { title: 'Tests', mode: 'alert', widgets: [widget], rule: { widget: 'a', below: false, threshold: 10 } }
 const create = async (settings = spec) => dash.save((await dash.preview({ botId, spec: settings })).ticket)
+
+test('report widgets stay in this bot’s files and track labels even when a report is reordered', async () => {
+  const folder = path.join(workspaceDir(botId), 'files', 'reports')
+  fs.mkdirSync(folder, { recursive: true })
+  const target = 'files/reports/YYYY-MM-DD.json'
+  const report = { ...widget, source: 'report', target, field: 'kpi:Visits' }
+  const read = (w) => dash.preview({ botId, spec: { ...spec, widgets: [w] } })
+  const publish = (name, data) => fs.writeFileSync(path.join(folder, name), JSON.stringify(data))
+  await assert.rejects(read(report), /No dated/)
+  publish('2026-03-02.json', { kpis: [{ label: 'Visits', value: '1,200' }] })
+  publish('2026-03-09.json', {
+    kpis: [{ label: 'Rate', value: '2.5%' }, { label: 'Visits', value: '12.3k' }, { label: 'Duration', value: '65 s' }],
+    totals: { clicks: [2, 4] },
+  })
+  publish('unrelated.json', { kpis: [{ label: 'Visits', value: 999 }] })
+  const widgets = ['kpi:Visits', 'kpi:Rate', 'kpi:Duration', 'totals.clicks.1'].map((field, i) => ({ ...report, id: 'm' + i, field }))
+  const preview = await dash.preview({ botId, spec: { title: 'Visits', mode: 'monitor', widgets } })
+  assert.deepEqual(Object.values(preview.readings).map((r) => r.value), [12300, 2.5, 65, 4])
+  assert.deepEqual(Object.values(preview.readings).map((r) => r.report.unit), ['k', '%', 's', undefined])
+  assert.equal((await read({ ...report, target: 'files/reports/2026-03-02.json' })).readings.a.value, 1200)
+  await assert.rejects(dash.preview({ botId: other, spec: { ...spec, widgets: [report] } }))
+  for (const target of ['memory/stats.json', 'files/../stats.json', 'files/test.html', 'files/..\\stats.json', 'files/.git/config.json'])
+    await assert.rejects(read({ ...report, target }))
+  const outside = path.join(home, 'outside.json')
+  fs.writeFileSync(outside, '{"kpis":[{"label":"Visits","value":33}]}')
+  fs.symlinkSync(outside, path.join(folder, 'link.json'))
+  await assert.rejects(read({ ...report, target: 'files/reports/link.json' }))
+  const memory = path.join(workspaceDir(botId), 'memory')
+  fs.mkdirSync(memory, { recursive: true })
+  fs.symlinkSync(memory, path.join(folder, 'linked'))
+  await assert.rejects(read({ ...report, target: 'files/reports/linked/stats.json' }), /symbolic links/)
+  publish('2026-03-16.json', { kpis: [{ label: 'Visits', value: 1 }, { label: 'Visits', value: 2 }] })
+  await assert.rejects(read(report), /exactly one/)
+  publish('2026-03-16.json', { kpis: [{ label: 'Visits', value: 'unavailable' }] })
+  await assert.rejects(read(report), /numeric/)
+  const id = dash.save(preview.ticket)
+  await wait(3)
+  await dash.refresh(id)
+  assert.ok(dash.board(id).stale)
+  assert.equal(dash.board(id).readings.m0.latest.value, 12300)
+  dash.forget(botId)
+})
+
+test('only owner chats can offer dashboard drafts, with no account, preview or saved board chosen by the bot', async () => {
+  const { toolsFor } = await import('../src/tools.ts')
+  const find = async (thread) => (await toolsFor(thread)).tools.find((t) => t.name === 'propose_dashboard')
+  const thread = db.createThread({ botId })
+  for (const kind of ['automation', 'subagent', 'channel']) assert.equal(await find({ ...thread, kind }), undefined)
+  const tool = await find(thread)
+  const args = { title: 'Activity', widgets: [{ title: 'Errors', source: 'sentry', target: '42', account: 'private', binding: 'injected' }] }
+  tool.run({ ...args, commentary: true }, { thread })
+  const item = db.listItems(thread.id).at(-1)
+  const draft = dash.chatDraft(item.id)
+  assert.equal(draft.spec.commentary, false)
+  const w = draft.spec.widgets[0]
+  assert.deepEqual([w.target, w.account, w.binding], ['', '', undefined])
+  assert.equal(db.dashboardSummaries().length, 0)
+  assert.throws(() => tool.run({ ...args, widgets: Array(9).fill(widget) }, { thread }))
+  assert.throws(() => tool.run({ ...args, widgets: [{ ...widget, source: 'json', target: 'https://example.test/data?key=x', field: 'total' }] }, { thread }))
+  assert.equal(db.listItems(thread.id).length, 1)
+})
 let models = 0
 getProvider('mock').stream = async function* (req) {
   models++

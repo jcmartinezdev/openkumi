@@ -10,11 +10,27 @@ const bundle = await build({
     name: 'offline',
     setup(b) {
       b.onResolve({ filter: /^\.\/store$/ }, () => ({ path: 'store', namespace: 'stub' }))
-      b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: 'export const api = null, useStore = null, stateNow = null' }))
+      b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: `
+        export const api = null, stateNow = null
+        export const useStore = select => select({ dashboards: [{ id: 'existing', title: 'Renamed', mode: 'monitor' }] })
+      ` }))
     },
   }],
 })
-const { plot } = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
+const { plot, draftItemOf, useDashboardCard } = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
+
+test('a chat card reviews its draft until that specific board is saved, then opens the saved board', () => {
+  const spec = { title: 'Renamed', widgets: [{ title: 'Visitors' }, { title: 'Sales' }] }
+  const card = useDashboardCard(37, { dashboardId: 'pending', spec })
+  assert.equal(card.action, 'Review dashboard')
+  assert.equal(card.detail, 'Visitors · Sales')
+  assert.equal(draftItemOf(card.id), 37)
+  const saved = useDashboardCard(37, { dashboardId: 'existing', spec: { ...spec, title: 'Original' } })
+  assert.equal(saved.id, 'existing')
+  assert.equal(saved.title, 'Renamed')
+  assert.equal(saved.action, 'Open dashboard')
+  assert.equal(draftItemOf(saved.id), undefined)
+})
 
 test('gaps for failed checks and for sleep, no fabricated zeroes', () => {
   const values = [1, null, 2, 0, 8]

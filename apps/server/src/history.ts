@@ -124,7 +124,7 @@ export function prepare(all: Item[]): ItemData[] {
   const out: ItemData[] = summary ? [asMessage(summary)] : []
   for (const { id, data } of items) {
     // Shown to the owner only: a notice, a page, the record of a call (what was asked on it is there as messages), the record of a message sent to another bot (the call that sent it is there), files the bot showed (the call that showed them is there), a reaction, an upload's card (the bot is told in messages how it started and ended), and the card of work it follows (told the same way).
-    if (data.type === 'notice' || data.type === 'page' || data.type === 'sent' || data.type === 'shown' || data.type === 'call' || data.type === 'reaction' || data.type === 'upload' || data.type === 'follow' || data.type === 'function_call_output') continue
+    if (data.type === 'notice' || data.type === 'page' || data.type === 'dashboard_draft' || data.type === 'sent' || data.type === 'shown' || data.type === 'call' || data.type === 'reaction' || data.type === 'upload' || data.type === 'follow' || data.type === 'function_call_output') continue
     // What the bot posted in a channel when its owner asked it there (done in a run of its own), and what was written
     // to its owner in its name without it being asked (a proactive update): it is told here what was said.
     const outside = outsideNote(data)

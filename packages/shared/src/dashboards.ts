@@ -1,12 +1,12 @@
 /** Declarative, versioned data only. Widgets and model proposals never supply executable code. */
-export type DashboardSource = 'runs' | 'tokens' | 'linear' | 'sentry' | 'posthog' | 'json'
+export type DashboardSource = 'runs' | 'tokens' | 'linear' | 'sentry' | 'posthog' | 'json' | 'report'
 export interface Widget {
   id: string
   title: string
   source: DashboardSource
   chart: 'number' | 'line' | 'bars' | 'list'
   every: number
-  /** Team, project ID or public URL. */
+  /** Team, project ID, public URL or a JSON report in this bot's files. */
   target: string
   /** Organization, event or JSON field path. */
   field: string
@@ -26,8 +26,18 @@ export interface DashboardSpec {
 export interface Sample {
   at: number
   value: number
+  /** The report that supplied this reading, even when the dashboard checks more often. */
+  report?: { file: string; modified: number; unit?: '%' | 's' | 'k' }
   rows?: { key: string; title: string; state: string }[]
   more?: boolean
+}
+/** A proposal in a chat. The reserved id lets every client open the same dashboard once saved. */
+export interface DashboardDraft {
+  type: 'dashboard_draft'
+  dashboardId: string
+  spec: DashboardSpec
+  /** Local file values at the time of the proposal. Never used as the save baseline. */
+  readings?: Record<string, Sample>
 }
 export interface SourceState {
   latest?: Sample

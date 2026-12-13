@@ -1,14 +1,35 @@
 // One flow for the two apps. Only the controls, chart drawing and navigation are platform-specific.
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
-import type { DashboardDetail, DashboardPreview, DashboardSource, DashboardSpec, DashboardSummary, Sample, Widget } from '@openkumi/shared'
+import type { DashboardDetail, DashboardDraft, DashboardPreview, DashboardSource, DashboardSpec, DashboardSummary, Sample, Widget } from '@openkumi/shared'
 import { api, useStore, stateNow } from './store'
 import { locale, t, tx } from './i18n'
 import { useSecrets } from './secrets'
 
 export const boardName = () => t('Dashboards')
+export const draftItemOf = (id?: string) => id && /^draft-\d+$/.test(id) ? Number(id.slice(6)) : undefined
+
+/** Once saved on any device, the same chat card opens the board, including after a rename. */
+export function useDashboardCard(item: number, draft: DashboardDraft) {
+  const saved = useStore((s) => s.dashboards?.find((d) => d.id === draft.dashboardId))
+  const widgets = draft.spec.widgets
+  const metrics = saved ? [] : widgets.flatMap((w) => {
+    const reading = draft.readings?.[w.id]
+    return reading ? [{ id: w.id, title: w.title, value: displayValue(reading) }] : []
+  })
+  const commonReport = metrics.length && widgets.every((w) => w.source === 'report' && w.target === widgets[0].target)
+  return {
+    id: saved?.id ?? 'draft-' + item,
+    title: saved?.title ?? draft.spec.title,
+    detail: saved ? status(saved) : commonReport
+      ? [t('Bot report'), draft.readings?.[widgets[0].id]?.report?.file, widgets.every((w) => w.every === widgets[0].every) && frequency(widgets[0].every)].filter(Boolean).join(' · ')
+      : widgets.filter((w) => !draft.readings?.[w.id]).map((w) => w.title).join(' · '),
+    metrics,
+    action: saved ? t('Open dashboard') : t('Review dashboard'),
+  }
+}
 export type Points = DashboardDetail['history'][string]
 export interface DashboardUI {
-  Box: ComponentType<{ kind?: 'row' | 'grid' | 'card' | 'banner' | 'space' | 'line' | 'warning' | 'hero'; children: ReactNode }>
+  Box: ComponentType<{ kind?: 'row' | 'grid' | 'reports' | 'card' | 'banner' | 'space' | 'line' | 'warning' | 'hero'; children: ReactNode }>
   Text: ComponentType<{ tone?: 'title' | 'name' | 'small' | 'metric' | 'accent' | 'error'; children: ReactNode }>
   Button: ComponentType<{ on: () => void; kind?: 'primary' | 'link' | 'active' | 'danger'; disabled?: boolean; children: ReactNode }>
   Input: ComponentType<{ label: string; value: string; set: (v: string) => void; hint?: string; multi?: boolean }>
@@ -21,6 +42,11 @@ type Props = { ui: DashboardUI; id?: string; bot?: string; go: (id?: string, bot
 const date = (at?: number) =>
   at ? new Date(at).toLocaleString(locale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'
 const num = (v: number) => v.toLocaleString(locale(), { maximumFractionDigits: 4 })
+const displayValue = (sample: Sample) => {
+  const unit = sample.report?.unit
+  if (unit === 'k') return num(sample.value / 1000) + 'k'
+  return num(sample.value) + (unit === 's' ? ' s' : unit ?? '')
+}
 const modes = () => ({ monitor: t('Monitor'), alert: t('Alert'), investigate: t('Investigate') })
 const names = () => ({
   runs: t('Automation runs'),
@@ -29,6 +55,7 @@ const names = () => ({
   sentry: 'Sentry',
   posthog: 'PostHog',
   json: t('Public JSON'),
+  report: t('Bot report'),
 })
 const frequency = (v: number) => (v === 1440 ? t('Daily at 09:00') : v === 60 ? t('Hourly') : v + ' min')
 const chartNames = () => ({ number: t('Number'), line: t('Line'), bars: t('Bars'), list: t('List') })
@@ -40,6 +67,7 @@ const label = (w: Widget) =>
     posthog: w.field + ' · 24h',
     sentry: t('Error events · 1h'),
     json: w.field,
+    report: w.field,
   })[w.source]
 const fresh = (source: DashboardSource, id: string): Widget => ({
   id,
@@ -98,21 +126,26 @@ export function DashboardScreen(props: Props) {
   const bots = useStore((s) => s.bots)
   const connected = useStore((s) => s.connected)
   const [detail, setDetail] = useState<DashboardDetail>()
+  const [draft, setDraft] = useState<DashboardDraft & { botId: string; item: number }>()
   const [error, setError] = useState('')
   const [archived, setArchived] = useState(false)
   const [reload, setReload] = useState(0)
   const [working, setWorking] = useState(false)
   const selected = boards?.find((b) => b.id === id)
+  const draftItem = draftItemOf(id)
   const single = id && id !== 'new'
   useEffect(() => {
     if (!single || !id || !connected) return
     let current = true
-    api<DashboardDetail>('GET', endpoint(id))
+    const request = draftItem
+      ? api<DashboardDraft & { botId: string }>('GET', root + '/drafts/' + draftItem)
+      : api<DashboardDetail>('GET', endpoint(id))
+    request
       .then((d) => {
-        if (current) {
-          setDetail(d)
-          setError('')
-        }
+        if (!current) return
+        if ('dashboardId' in d) setDraft({ ...d, item: draftItem! })
+        else setDetail(d)
+        setError('')
       })
       .catch((e) => {
         if (current) setError(message(e))
@@ -120,7 +153,7 @@ export function DashboardScreen(props: Props) {
     return () => {
       current = false
     }
-  }, [id, selected?.updated, database, connected, reload, single])
+  }, [id, draftItem, selected?.updated, database, connected, reload, single])
   async function act(work: () => Promise<unknown>) {
     if (working || !connected) return
     setWorking(true)
@@ -229,6 +262,12 @@ export function DashboardScreen(props: Props) {
             ))}
           </>
         )
+      ) : draftItem && draft?.item === draftItem ? (
+        boards.some((b) => b.id === draft.dashboardId) ? (
+          <Button kind="primary" on={() => go(draft.dashboardId)}>{t('Open dashboard')}</Button>
+        ) : (
+          <Editor {...props} bot={draft.botId} draft={draft} close={() => go()} />
+        )
       ) : detail?.id === id && selected ? (
         <Overview {...props} d={detail} act={act} busy={!connected || working} />
       ) : (
@@ -257,7 +296,9 @@ function Tile({ ui, w, sample, points, problem }: { ui: DashboardUI; w: Widget; 
         <Text tone="name">{w.title}</Text>
         <Text tone="small">{w.source === 'runs' || w.source === 'tokens' ? 'OpenKumi' : names()[w.source]}</Text>
       </Box>
-      <Text tone="small">{w.source === 'runs' && w.title === names().runs ? '24h' : label(w)}</Text>
+      {!(w.source === 'report' && w.field === 'kpi:' + w.title) && (
+        <Text tone="small">{w.source === 'runs' && w.title === names().runs ? '24h' : label(w)}</Text>
+      )}
       {problem && (
         <Text tone="error">
           {t('Stale')} · {problem}
@@ -277,7 +318,7 @@ function Tile({ ui, w, sample, points, problem }: { ui: DashboardUI; w: Widget; 
         </>
       ) : (
         <>
-          <Text tone="metric">{sample ? num(sample.value) : '—'}</Text>
+          <Text tone="metric">{sample ? displayValue(sample) : '—'}</Text>
           {points &&
             w.chart !== 'number' &&
             (points.length > 1 ? (
@@ -287,6 +328,7 @@ function Tile({ ui, w, sample, points, problem }: { ui: DashboardUI; w: Widget; 
             ))}
         </>
       )}
+      {sample?.report && <Text tone="small">{sample.report.file} · {date(sample.report.modified)}</Text>}
       <Text tone="small">
         {t('Last success')} · {date(sample?.at)} · {frequency(w.every)}
       </Text>
@@ -447,7 +489,7 @@ function Overview({ d, ui, go, busy, act, ...props }: Props & { d: DashboardDeta
               </Text>
             )}
           </Box>
-          <Box kind="grid">
+          <Box kind={d.spec.widgets.every((w) => w.source === 'report') ? 'reports' : 'grid'}>
             {d.spec.widgets.map((w) => (
               <Tile
                 key={w.id}
@@ -532,10 +574,10 @@ function Overview({ d, ui, go, busy, act, ...props }: Props & { d: DashboardDeta
   )
 }
 
-function Editor({ ui, bot, d, go, close }: Props & { bot: string; d?: DashboardDetail; close: () => void }) {
+function Editor({ ui, bot, d, draft, go, close }: Props & { bot: string; d?: DashboardDetail; draft?: DashboardDraft & { item: number }; close: () => void }) {
   const { Box, Text, Button, Input } = ui
-  const [spec, set] = useState<DashboardSpec>(() => d?.spec ?? initial())
-  const [step, stage] = useState(d ? 1 : 0)
+  const [spec, set] = useState<DashboardSpec>(() => d?.spec ?? draft?.spec ?? initial())
+  const [step, stage] = useState(d || draft ? 1 : 0)
   const [active, select] = useState(0)
   const [problem, error] = useState('')
   const [busy, working] = useState(false)
@@ -559,7 +601,7 @@ function Editor({ ui, bot, d, go, close }: Props & { bot: string; d?: DashboardD
     select(i + by)
   }
   const timeZone = useStore((s) => s.about.timeZone)
-  const args = { id: d?.id, revision: d?.revision, botId: bot, spec }
+  const args = { id: d?.id, revision: d?.revision, botId: bot, draftItem: draft?.item, spec }
   const host = w.source === 'posthog' ? w.region + '.posthog.com' : w.source === 'linear' ? 'api.linear.app' : 'sentry.io'
   const keys = vault?.secrets.filter((k) => !k.user && k.sites.includes(host))
   const changeStep = (n: number) => {
@@ -657,7 +699,14 @@ function Editor({ ui, bot, d, go, close }: Props & { bot: string; d?: DashboardD
                 </Button>
               ))}
             </Box>
-            {w.source === 'json' ? (
+            {w.source === 'report' ? (
+              <>
+                <Input label={t('Report file')} value={w.target} hint="files/reports/weekly/YYYY-MM-DD.json" set={(target) => patch({ target })} />
+                <Text tone="small">{t('Use YYYY-MM-DD.json for the latest dated file. Checks read the file without running the automation.')}</Text>
+                <Input label={t('Numeric field')} value={w.field} hint="totals.visitors" set={(field) => patch({ field })} />
+                <Text tone="small">{t('Use a field path such as totals.visitors or a KPI label such as kpi:Visitors.')}</Text>
+              </>
+            ) : w.source === 'json' ? (
               <>
                 <Input label={t('Public HTTPS address')} value={w.target} hint="https://example.org/data.json" set={(target) => patch({ target })} />
                 <Input label={t('Numeric field')} value={w.field} hint="data.total" set={(field) => patch({ field })} />
@@ -832,7 +881,7 @@ function Editor({ ui, bot, d, go, close }: Props & { bot: string; d?: DashboardD
               {target.title} {preview.spec.rule.below ? '<' : '≥'} {threshold}
             </Text>
           )}
-          <Box kind="grid">
+          <Box kind={preview.spec.widgets.every((w) => w.source === 'report') ? 'reports' : 'grid'}>
             {preview.spec.widgets.map((x) => (
               <Box key={x.id}>
                 <Tile ui={ui} w={x} sample={preview.readings[x.id]} />
@@ -849,6 +898,11 @@ function Editor({ ui, bot, d, go, close }: Props & { bot: string; d?: DashboardD
           <Button disabled={busy} on={() => changeStep(step - 1)}>
             {step === 1 ? t('Ask bot') : t('Back')}
           </Button>
+          {draft && step < 3 && widgets.every((x) => x.source === 'report') && (
+            <Button kind="link" disabled={busy || !connected || !spec.title.trim()} on={() => submit('preview')}>
+              {t('Skip to preview')}
+            </Button>
+          )}
           <Button
             disabled={busy || !connected || (step === 1 && !spec.title.trim())}
             kind="primary"

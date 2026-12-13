@@ -43,6 +43,29 @@ export function Questions({ bot, thread, asking, connected, onError, writeOwn }:
   }
   const accent = theme.runText
 
+  if (asking.sendDestination) return (
+    <View accessibilityLabel={t('{name} asks', { name: bot.name })} style={{ gap: 10 }}>
+      <View style={styles.head}>
+        <Text style={{ flex: 1, color: theme.text, fontSize: 16 * scale, fontWeight: '600' }}>{question.question}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('Clear this without answering')} hitSlop={10} style={styles.clear} onPress={() => clearFlag(thread.id).catch((e) => onError((e as Error).message))}>
+          <Glyph name="x" size={15} color={theme.muted} />
+        </Pressable>
+      </View>
+      {question.options.map((option, i) => (
+        <Pressable key={option.label} accessibilityRole="button" disabled={!connected || sending} onPress={() => asking.sendDestination?.(option.label)}
+          style={({ pressed }) => [styles.option, { backgroundColor: i ? theme.raised : theme.freshTint, borderColor: i ? theme.border : theme.accent, opacity: pressed || !connected || sending ? 0.6 : 1 }]}>
+          <Glyph name={i ? 'file' : 'table'} size={19} color={i ? theme.muted : theme.accent} />
+          <View style={{ flex: 1, gap: 3 }}>
+            <Text style={{ color: theme.text, fontWeight: '600', fontSize: 15 * scale }}>{option.label}</Text>
+            {!i && <Text style={{ color: theme.accent, fontSize: 12 * scale }}>{t('Recommended')}</Text>}
+            {!!option.description && <Text style={{ color: theme.muted, fontSize: 13.5 * scale }}>{option.description}</Text>}
+          </View>
+          <Glyph name="chevron" size={14} color={theme.muted} />
+        </Pressable>
+      ))}
+    </View>
+  )
+
   return (
     <View accessibilityLabel={t('{name} asks', { name: bot.name })} style={[styles.card, { backgroundColor: theme.runTint, borderColor: theme.border }]}>
       <View style={styles.head}>

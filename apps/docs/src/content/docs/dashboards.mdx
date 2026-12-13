@@ -30,6 +30,13 @@ deleted, its dashboards go with it.
 
 ## Making a dashboard
 
+In chat, ask your bot to “Turn my weekly report into a saved dashboard.” If the destination is
+unclear, the bot asks whether to save it in **Dashboards** or show it once in the conversation.
+For a saved dashboard, choose **Review dashboard** on the card. The editor opens with the bot’s
+suggested widgets. For a draft that uses only bot reports, **Skip to preview** checks the files
+again. Check the sources, preview the readings and choose **Save dashboard**. The
+same card now opens your dashboard. A one-time view stays in chat.
+
 Choose **New dashboard**, then the bot it is for (already chosen when you start from a bot). There
 are two ways to start:
 
@@ -75,6 +82,7 @@ starts its history afresh.
 | **Sentry** | Error events in the last hour | A token for `sentry.io` in the bot's secrets, the organization's slug and the project's number |
 | **PostHog** | How many times an event happened in the last 24 hours | A personal API key for `us.posthog.com` or `eu.posthog.com` in the bot's secrets (choose **US** or **EU** to match), the project's number and the event's exact name |
 | **Public JSON** | One number from a feed anyone can read | Its `https` address, with no sign-in, query or `#` in it, and the field the number is in, written with dots, such as `prices.0.amount` |
+| **Bot report** | A number from a JSON report the bot has saved | A file under `files/` in this bot’s workspace, up to 2 MB, and a field such as `totals.visitors` |
 
 Keys are kept in the bot's [vault](/secrets/): **Manage keys** opens it, and the widget names
 the key, never its value. Give a key only the access needed to read. Never put a key in a
@@ -83,6 +91,20 @@ dashboard's name, a widget's title or a feed's address.
 A public feed is read from your computer, as a [watched page](/automations/) is: only a public
 address, never one on your own network. The field has to hold a number, not a number written as
 text.
+
+### Using an existing report
+
+For an automation that saves a report each week, enter `files/reports/weekly/YYYY-MM-DD.json`
+with the letters exactly as shown, using the folder your bot writes to. Each check reads the file
+with the latest date in its name. For a single file that gets updated in place, enter its path.
+The widget shows which file it read and when the file changed. Checking it leaves the automation’s
+schedule alone, so the numbers can stay the same between reports.
+
+If a report has a `kpis` list of entries with a `label` and a `value`, use `kpi:Visitors` to
+follow the entry labelled “Visitors” even if the order changes. A KPI can have a formatted value
+such as `1,234`, `15.3k`, `3.2%` or `65 s`. These give 1234, 15300, 3.2 and 65 respectively.
+The dashboard keeps the units on display. Use the full numeric value for an alert threshold,
+such as 15300 for 15.3k.
 
 ## Keeping it up to date
 

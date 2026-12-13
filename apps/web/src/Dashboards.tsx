@@ -1,4 +1,5 @@
-import { boardName, DashboardScreen, plot, type DashboardUI } from '@openkumi/client/dashboards'
+import type { DashboardDraft } from '@openkumi/shared'
+import { boardName, DashboardScreen, plot, useDashboardCard, type DashboardUI } from '@openkumi/client/dashboards'
 import { locale, t } from '@openkumi/client/i18n'
 import { openDashboard, openSettings, useRoute, useStore } from './store'
 import { Icon } from './Icon'
@@ -73,6 +74,27 @@ const ui: DashboardUI = {
   link: (url) => window.open(url, '_blank', 'noopener'),
   connect: (bot, keys) => openSettings('bots', bot, keys ? 'secrets' : 'superpowers'),
 }
+export function DashboardCard({ item, draft }: { item: number; draft: DashboardDraft }) {
+  const card = useDashboardCard(item, draft)
+  return (
+    <div className="msg report-card dashboard-card" data-item={item}>
+      <span className="rc-tile"><Icon name="table" size={18} /></span>
+      <div className="rc-main">
+        <strong>{card.title}</strong>
+        {card.detail && <span className="db-small">{card.detail}</span>}
+      </div>
+      {card.metrics.length > 0 && (
+        <div className="dashboard-readings">
+          {card.metrics.map((m) => (
+            <div key={m.id}><span className="db-small">{m.title}</span><strong>{m.value}</strong></div>
+          ))}
+        </div>
+      )}
+      <button className="primary" onClick={() => openDashboard(card.id)}>{card.action}</button>
+    </div>
+  )
+}
+
 export function Dashboards({ path, openNav }: { path: string[]; openNav: () => void }) {
   const database = useStore((s) => s.database)
   return (

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Linking, Pressable, Text, TextInput, View } from 'react-native'
 import { useRouter, useLocalSearchParams } from 'expo-router'
-import { boardName, DashboardScreen, plot, type DashboardUI } from '@openkumi/client/dashboards'
+import { boardName, DashboardScreen, draftItemOf, plot, type DashboardUI } from '@openkumi/client/dashboards'
 import { useStore } from '@openkumi/client/store'
 import { locale } from '@openkumi/client/i18n'
 import { Avatar, SettingsPage } from '../src/SettingsUi'
@@ -177,7 +177,7 @@ export default function Dashboards() {
         go={(next, owner) => {
           if (!next) return router.back()
           const target = { pathname: '/dashboards' as const, params: { id: next, ...(owner ? { bot: owner } : {}) } }
-          if (id === 'new') router.replace(target)
+          if (id === 'new' || draftItemOf(id)) router.replace(target)
           else router.push(target)
         }}
       />

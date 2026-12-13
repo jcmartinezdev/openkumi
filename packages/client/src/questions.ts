@@ -250,6 +250,8 @@ export interface Asking {
   /** The answers are on their way: the card stays until the server clears the mark, and is not sent twice meanwhile. */
   sending: boolean
   send: () => void
+  /** Only a standalone dashboard choice can be answered in one tap. */
+  sendDestination?: (label: string) => void
   /** The composer writes an answer to the question in front. */
   writing: boolean
   setWriting: (on: boolean) => void
@@ -271,14 +273,15 @@ export function useAsking(thread: Thread | undefined, connected: boolean, onErro
     setSending(false)
     setWriting(writtenOnly(0))
   }, [since])
-  const send = () => {
-    if (!thread || !answering?.ready || sending || !connected) return
+  const submit = (replies: (Reply | undefined)[]) => {
+    if (!thread || !replies.some(replied) || sending || !connected) return
     setSending(true)
     onError('')
-    sendAnswers(thread, questions, answering.replies)
+    sendAnswers(thread, questions, replies)
       // It never left: what was answered is still here, to send again.
       .catch((e) => (onError((e as Error).message), setSending(false)))
   }
+  const send = () => submit(answering?.replies ?? [])
   const go = (to: number) => {
     setWriting(writtenOnly(to))
     answering?.go(to)
@@ -288,6 +291,9 @@ export function useAsking(thread: Thread | undefined, connected: boolean, onErro
     answering,
     sending,
     send,
+    sendDestination: questions.length === 1 && questions[0].dashboardDestination
+      ? (label) => submit([choose(questions[0], undefined, label)])
+      : undefined,
     writing: !!answering && writing === answering.at,
     setWriting: (on) => setWriting(on && answering ? answering.at : null),
     go,

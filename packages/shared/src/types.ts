@@ -1,5 +1,5 @@
 // Types shared by the server and the web UI. Import with `import type` only.
-import type { DashboardSummary } from './dashboards'
+import type { DashboardDraft, DashboardSummary } from './dashboards'
 export type * from './dashboards'
 import type { LoginItem } from './desktop'
 import type { Language } from './i18n'
@@ -815,6 +815,8 @@ export interface Question {
   options: { label: string; /** What choosing it means, when the label does not say it all. May be empty. */ description: string }[]
   /** More than one of the options may be chosen. */
   multiple: boolean
+  /** One tap answers where a dashboard belongs. The saved option comes first. */
+  dashboardDestination?: boolean
 }
 
 /**
@@ -1020,6 +1022,7 @@ export type ItemData =
    * conversation. Self-contained HTML; `height` is the bot's guess, until the page is measured.
    */
   | { type: 'page'; title: string; html: string; height: number }
+  | DashboardDraft
   /** Stands in, for the model, for every item of the thread up to and including item `upTo`. */
   | { type: 'summary'; text: string; upTo: number }
   /**

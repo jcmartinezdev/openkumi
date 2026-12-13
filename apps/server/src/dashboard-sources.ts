@@ -1,9 +1,12 @@
 // Dashboard inputs are a closed set of operations. No arbitrary tool arguments, SQL or scripts.
+import fs from 'node:fs'
+import path from 'node:path'
 import type { DashboardSpec, Sample, Widget } from '@openkumi/shared'
 import { localMetric } from './db.ts'
 import { connectionId, toolName } from './mcp.ts'
 import * as secrets from './secrets.ts'
 import { getPublic, publicUrl, readTool } from './watch.ts'
+import { resolve } from './workspace.ts'
 
 /** Only fixed diagnostics from these adapters are safe to show in the activity log. */
 export class SourceError extends Error {}
@@ -15,7 +18,9 @@ export function field(value: unknown, limit: number, label: string) {
   return value.trim()
 }
 
-export function cleanSpec(raw: DashboardSpec): DashboardSpec {
+export const sources = ['tokens', 'runs', 'linear', 'sentry', 'posthog', 'json', 'report'] as const
+
+export function cleanSpec(raw: DashboardSpec, stage: 'draft' | 'preview' = 'preview'): DashboardSpec {
   const title = field(raw?.title, 80, 'the dashboard name')
   if (!Array.isArray(raw.widgets) || !raw.widgets.length || raw.widgets.length > 8) return invalid('Choose between one and eight widgets.')
   const ids = new Set<string>()
@@ -24,19 +29,26 @@ export function cleanSpec(raw: DashboardSpec): DashboardSpec {
     if (!/^[a-zA-Z0-9-]+$/.test(id) || id in Object.prototype || ids.has(id)) return invalid('Use a unique widget ID.')
     ids.add(id)
     const { source, chart, every } = w
-    if (!['tokens', 'runs', 'linear', 'sentry', 'posthog', 'json'].includes(source) || ![15, 30, 60, 1440].includes(every))
+    if (!sources.includes(source) || ![15, 30, 60, 1440].includes(every))
       return invalid('Check the data source and frequency.')
     if (!(source === 'linear' ? chart === 'list' : ['line', 'bars', 'number'].includes(chart))) return invalid('Choose a chart for this data source.')
     let target = '',
       account = '',
       key = ''
-    if (source === 'json') {
-      const url = publicUrl(field(w.target, 700, 'the public address'))
-      if (url.search || url.hash) return invalid('Use a public JSON address with no query, fragment or credentials.')
-      target = url.href
+    if (source === 'json' || source === 'report') {
+      if (source === 'report') {
+        target = field(w.target, 400, 'the report path')
+        if (!target.startsWith('files/') || !target.endsWith('.json') || /[\\:\0]/.test(target) || target.split('/').some((p) => !p || p.startsWith('.')))
+          return invalid('Choose a JSON file under files/ in this bot’s workspace.')
+      } else {
+        const url = publicUrl(field(w.target, 700, 'the public address'))
+        if (url.search || url.hash) return invalid('Use a public JSON address with no query, fragment or credentials.')
+        target = url.href
+      }
       key = field(w.field, 100, 'the field path')
-      if (!/^[\w.-]+$/.test(key)) return invalid('Use dot-separated field names.')
-    } else if (source !== 'tokens' && source !== 'runs') {
+      if (!/^[\w.-]+$/.test(key) && !(source === 'report' && /^kpi:.+$/.test(key))) return invalid('Use dot-separated field names.')
+    } else if (stage === 'preview' && source !== 'tokens' && source !== 'runs') {
+      // Chat can suggest an integration. Its account and project are chosen in the editor.
       target = field(w.target, 90, 'the team or project')
       if (source !== 'linear' || w.account) account = secrets.nameOf(w.account)
       if (source === 'linear' && account && !/^[a-f0-9-]{36}$/i.test(target)) return invalid('Enter the Linear team UUID for this API key.')
@@ -56,12 +68,12 @@ export function cleanSpec(raw: DashboardSpec): DashboardSpec {
       field: key,
       account,
       region: w.region === 'eu' ? 'eu' : 'us',
-      binding: typeof w.binding === 'string' ? w.binding.slice(0, 100) : undefined,
+      binding: stage === 'preview' && typeof w.binding === 'string' ? w.binding.slice(0, 100) : undefined,
     }
   })
   const { mode, rule } = raw
   if (!['monitor', 'alert', 'investigate'].includes(mode)) return invalid('Choose a dashboard mode.')
-  const result: DashboardSpec = { title, widgets, mode, commentary: raw.commentary === true }
+  const result: DashboardSpec = { title, widgets, mode, commentary: stage === 'preview' && raw.commentary === true }
   if (mode !== 'monitor') {
     if (
       !rule ||
@@ -73,6 +85,49 @@ export function cleanSpec(raw: DashboardSpec): DashboardSpec {
     result.rule = { widget: rule.widget, threshold: rule.threshold, below: rule.below }
   }
   return result
+}
+
+/** Match by label so reordering a report cannot silently switch a chart to a different KPI. */
+function reportKpi(data: unknown, label: string): { value: number; unit?: '%' | 's' | 'k' } {
+  const rows = (data as { kpis?: unknown })?.kpis
+  const matches = Array.isArray(rows) ? rows.filter((row) => row?.label === label) : []
+  if (matches.length !== 1) return invalid('The report needs exactly one KPI with that label.')
+  const value = matches[0].value
+  if (typeof value === 'number') return { value }
+  // Reports often format their display values, e.g. 1,234, 15.3k, 3.2% or 65 s.
+  const parts = typeof value === 'string' && /^(-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?)\s*(k|%|s)?$/.exec(value.trim())
+  if (!parts) return invalid('The report KPI needs a numeric value.')
+  const unit = parts[2]
+  return { value: Number(parts[1].replaceAll(',', '')) * (unit === 'k' ? 1000 : 1), unit: unit === 'k' || unit === '%' || unit === 's' ? unit : undefined }
+}
+
+/** The literal YYYY-MM-DD.json follows a dated series in one folder. Never read arbitrary globs. */
+function readReport(botId: string, target: string) {
+  try {
+    const dir = path.dirname(target)
+    const folder = resolve(botId, dir)
+    // Workspace links may point at another folder of this same bot. Only read the file as named under files/.
+    if (fs.realpathSync(folder.abs) !== path.join(fs.realpathSync(resolve(botId, '').abs), dir))
+      return invalid('Choose a report folder without symbolic links.')
+    let file = path.basename(target)
+    if (file === 'YYYY-MM-DD.json') {
+      const latest = fs.readdirSync(folder.abs).filter((name) => {
+        if (!/^\d{4}-\d{2}-\d{2}\.json$/.test(name)) return false
+        const day = name.slice(0, 10)
+        const at = Date.parse(day)
+        return Number.isFinite(at) && new Date(at).toISOString().startsWith(day)
+      }).sort().at(-1)
+      if (!latest) return invalid('No dated JSON reports found in that folder.')
+      file = latest
+    }
+    const { abs } = resolve(botId, path.join(dir, file))
+    const stat = fs.lstatSync(abs)
+    if (!stat.isFile() || stat.size > 2_000_000) return invalid('Choose a regular JSON report up to 2 MB.')
+    return { data: JSON.parse(fs.readFileSync(abs, 'utf8')) as unknown, report: { file, modified: stat.mtimeMs } }
+  } catch (e) {
+    if (e instanceof SourceError) throw e
+    return invalid('Could not read the JSON report. Check the file and its contents.')
+  }
 }
 
 export const sourceKey = (w: Widget) => JSON.stringify([w.source, w.target, w.field, w.account, w.region, w.binding])
@@ -125,10 +180,34 @@ export function issueList(data: any): Omit<Sample, 'at'> {
   return { rows, value: rows.length, more: list.length > rows.length || data.hasNextPage === true }
 }
 
-export async function readSource(botId: string, w: Widget, signal: AbortSignal): Promise<Sample> {
+/** Share one immutable snapshot across fields in one bot's draft, preview or refresh. */
+export type Reports = Map<string, ReturnType<typeof readReport>>
+
+function numericField(value: unknown, keyPath: string) {
+  for (const key of keyPath.split('.')) {
+    if (!value || typeof value !== 'object' || !Object.hasOwn(value, key)) return invalid('The feed no longer contains that field.')
+    value = (value as Record<string, unknown>)[key]
+  }
+  if (typeof value !== 'number' || !Number.isFinite(value)) return invalid('No numeric value was returned.')
+  return value
+}
+
+/** A chat draft can show numbers already in this bot's files. Never contact an external source here. */
+export function reportReading(botId: string, w: Widget, reports: Reports): Sample {
+  const result = reports.get(w.target) ?? readReport(botId, w.target)
+  reports.set(w.target, result)
+  const { value, unit } = w.field.startsWith('kpi:')
+    ? reportKpi(result.data, w.field.slice(4))
+    : { value: numericField(result.data, w.field), unit: undefined }
+  if (!Number.isFinite(value)) return invalid('No numeric value was returned.')
+  return { at: Date.now(), value, report: { ...result.report, unit } }
+}
+
+export async function readSource(botId: string, w: Widget, signal: AbortSignal, reports: Reports = new Map()): Promise<Sample> {
   const at = Date.now()
   checkBinding(botId, w)
   if (w.source === 'tokens' || w.source === 'runs') return { at, value: localMetric(botId, w.source, at) }
+  if (w.source === 'report') return reportReading(botId, w, reports)
   let value: unknown
   if (w.source === 'linear') {
     if (!w.account) {
@@ -151,11 +230,7 @@ export async function readSource(botId: string, w: Widget, signal: AbortSignal):
   } else {
     const res = await getPublic(w.target, signal)
     if (res.status !== 200) return invalid(`Public feed returned HTTP ${res.status}.`)
-    value = JSON.parse(res.body)
-    for (const key of w.field.split('.')) {
-      if (!value || typeof value !== 'object' || !Object.hasOwn(value, key)) return invalid('The feed no longer contains that field.')
-      value = (value as Record<string, unknown>)[key]
-    }
+    value = numericField(JSON.parse(res.body), w.field)
   }
   if (typeof value !== 'number' || !Number.isFinite(value)) return invalid('No numeric value was returned.')
   return { at, value }

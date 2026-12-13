@@ -1180,6 +1180,54 @@ test('file tools stay inside the workspace', async () => {
   assert.ok(!fs.existsSync(botPath('workspace', 'memory', 'contacts.md')))
 })
 
+test('a chat dashboard opens an editable draft, and only the owner preview and save create a dashboard', async () => {
+  const owner = await api('POST', '/api/bots', { name: 'Reports', provider: 'mock' })
+  const id = await fresh(owner.id)
+  const root = '/api/dashboards'
+  const boards = async () => (await api('GET', '/api/state')).dashboards.filter((d) => d.botId === owner.id)
+  const target = 'files/reports/weekly/YYYY-MM-DD.json'
+  const report = (date, value) => toolIn(id, 'write_file', {
+    path: target.replace('YYYY-MM-DD', date), content: JSON.stringify({ kpis: [{ label: 'Visitors', value }] }),
+  })
+  await report('2026-03-02', '1,115')
+  const widgets = [{ title: 'Visitors', source: 'report', target, field: 'kpi:Visitors', every: 60 }]
+  const args = { title: 'Weekly', widgets, alert: { widget: 1, below: true, threshold: 900 } }
+  assert.match(await toolIn(id, 'propose_dashboard', args), /draft shown/i)
+  const { items } = await api('GET', `/api/threads/${id}`)
+  const item = items.find((i) => i.data.type === 'dashboard_draft')
+  assert.ok(item)
+  assert.ok(!items.some((i) => i.data.type === 'page'))
+  assert.doesNotMatch(lastText(await say(id, '!sent')), /^dashboard_draft$/m)
+  const draft = await api('GET', root + '/drafts/' + item.id)
+  assert.equal(draft.botId, owner.id)
+  assert.equal(draft.spec.rule.widget, draft.spec.widgets[0].id)
+  assert.equal(draft.spec.commentary, false)
+  assert.equal(draft.readings.w1.value, 1115)
+  assert.deepEqual(await boards(), [])
+  // The draft's chat snapshot isn't a preview ticket. Re-read the report before saving.
+  await report('2026-03-02', '1,234')
+  const body = { botId: owner.id, draftItem: item.id, spec: { ...draft.spec, title: 'Weekly visitors' } }
+  await assert.rejects(api('POST', root + '/preview', { ...body, botId: bot.id }))
+  await assert.rejects(api('GET', root + '/drafts/' + items[0].id))
+  const first = await api('POST', root + '/preview', body)
+  const otherDevice = await api('POST', root + '/preview', body)
+  assert.equal(first.readings.w1.value, 1234)
+  assert.deepEqual(await boards(), [])
+  const saved = await api('POST', root, { ticket: first.ticket })
+  assert.equal(saved.id, item.data.dashboardId)
+  assert.equal((await boards())[0].title, 'Weekly visitors')
+  await assert.rejects(api('POST', root, { ticket: otherDevice.ticket }), /already saved/)
+  assert.equal((await boards()).length, 1)
+  await report('2026-03-09', 840)
+  await api('POST', root + '/' + saved.id + '/refresh')
+  const board = await api('GET', root + '/' + saved.id)
+  assert.deepEqual(board.history.w1.map((p) => p.value), [1234, 840])
+  assert.equal(board.readings.w1.latest.report.file, '2026-03-09.json')
+  assert.ok(board.notice)
+  assert.match(await toolIn(id, 'propose_dashboard', { title: 'Oops', widgets: [{ title: 'Visitors', source: 'unsupported' }] }), /^Error:/)
+  await api('DELETE', '/api/bots/' + owner.id)
+})
+
 test('pages: a bot shows a chart in its conversation, with pictures from its workspace put into it', async () => {
   fs.mkdirSync(botPath('workspace', 'files'), { recursive: true })
   fs.writeFileSync(botPath('workspace', 'files', 'dot.png'), Buffer.from('89504e470d0a1a0a', 'hex'))

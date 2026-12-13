@@ -2,6 +2,8 @@
 
 Open **Dashboards** in the sidebar or on the phone and choose **New dashboard**. Starting from a bot’s settings or the dashboard button in its chat selects that bot for you. The sidebar shows your pinned shortcuts. Open Dashboards to see the full list grouped by bot. Each uses only the chosen bot’s accounts.
 
+You can also ask in chat, “Turn my weekly report into a saved dashboard.” If you leave the destination open, the bot asks whether to save in **Dashboards** or show a one-time view in chat. Choose **Review dashboard** on the draft card, check the sources, preview the readings and choose **Save dashboard**. The card then opens the saved dashboard. A one-time view stays in the conversation.
+
 ## Try it locally
 
 1. Choose **Set up manually**, give the dashboard a name and select **Automation runs**. This counts runs started by this bot in the last 24 hours. **Tokens** counts input and output tokens for the current hour and the previous 23 hours.
@@ -22,6 +24,9 @@ In **Sources**, choose the account or use **Manage keys** to add a key under thi
 | [Sentry](https://docs.sentry.io/api/explore/query-explore-events-in-table-format/) | Save a token for `sentry.io` and enter the organization slug and numeric project ID. | Error events over the last hour |
 | [PostHog](https://posthog.com/docs/api/query) | Save a personal API key for `us.posthog.com` or `eu.posthog.com`. Choose the matching region, numeric project ID and exact event name. | Occurrences of that event over 24 hours |
 | Public JSON | Enter a public HTTPS URL with no credentials, query or fragment. Enter a dot-separated field such as `prices.0.amount`. | The numeric field at the time of the check |
+| Bot report | Pick a JSON file in this bot’s `files/` folder, up to 2 MB. Use `files/reports/weekly/YYYY-MM-DD.json` to follow the latest dated file. | A numeric field such as `totals.visitors` or a named KPI such as `kpi:Visitors` |
+
+A report check reads the file already on disk. The automation that writes it keeps its own schedule. The widget shows the filename and modification time so you can tell how old the data is. If the newest file is unreadable, the previous reading is marked stale.
 
 If access expires, the last good value stays visible with a stale warning. A failed read cannot trigger or resolve an alert. Check the connection, then edit, preview and save again. A new sign-in, replacement key or changed query starts a fresh series.
 

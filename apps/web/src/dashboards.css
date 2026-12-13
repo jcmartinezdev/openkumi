@@ -89,10 +89,22 @@
 .db-line > .db-text {
   flex: 1;
 }
-.db-grid {
+.db-grid,
+.db-reports {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
   gap: 16px;
+}
+.db-reports {
+  grid-template-columns: repeat(auto-fit, minmax(min(255px, 100%), 1fr));
+  gap: 12px;
+}
+.db-reports > .db-stack {
+  align-items: stretch;
+}
+.db-reports .db-card {
+  padding: 16px;
+  gap: 8px;
 }
 .db-card,
 .db-hero,

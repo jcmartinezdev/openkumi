@@ -432,6 +432,65 @@ test('a bot dashboard can be previewed, saved, refreshed, paused and archived wi
   await page.locator('.db-warning button').first().click()
   await click('Archived · 1')
   await page.getByText('Activity board').waitFor({ timeout: 8000 })
+
+  // A chat proposal opens this same editor with the bot and its report already selected.
+  const state = () => ask(LOCAL_PORT, 'dashboard-home', 'GET', '/api/state')
+  const bot = (await state()).bots[0]
+  const folder = path.join(dataOf('dashboard-home'), 'bots', bot.id, 'workspace', 'files', 'weekly')
+  fs.mkdirSync(folder, { recursive: true })
+  const kpis = [
+    { label: 'Visitors', value: '1,234' }, { label: 'Time per visit', value: '65 s' }, { label: 'Click rate', value: '3.2%' },
+    { label: 'Impressions', value: '15.3k' }, { label: 'Search clicks', value: 320 }, { label: 'Referrals', value: 39 },
+  ]
+  fs.writeFileSync(path.join(folder, '2026-03-02.json'), JSON.stringify({ kpis }))
+  const chat = win.locator('.sidebar .item', { hasText: bot.name }).first()
+  await chat.click()
+  const tool = async (name, args) => {
+    await win.locator('.composer .composer-input').fill('!tool ' + name + ' ' + JSON.stringify(args))
+    await win.keyboard.press('Meta+Enter')
+  }
+  const shot = async (name, locator) => {
+    if (process.env.OPENKUMI_TEST_SHOTS) await locator.screenshot({ path: path.join(process.env.OPENKUMI_TEST_SHOTS, name + '.png') })
+  }
+  const choose = async (answer) => {
+    const options = [
+      { label: 'Save in Dashboards', description: 'Review it before saving. It updates with each Monday report.' },
+      { label: 'Show once in chat', description: 'Open a snapshot of this week’s numbers here.' },
+    ]
+    await tool('ask_user', { questions: [{ question: 'Where would you like your dashboard?', dashboardDestination: true, options }] })
+    const choice = win.locator('.dashboard-choice')
+    await choice.waitFor({ timeout: 8000 })
+    await shot('dashboard-choice', choice)
+    await choice.getByRole('button', { name: new RegExp(answer) }).click()
+    await win.locator('.msg.assistant[data-item]', { hasText: '→ ' + answer }).waitFor({ timeout: 8000 })
+  }
+  await choose('Show once in chat')
+  await tool('show_page', { title: 'Weekly snapshot', html: '<b>1,234 visitors</b>', height: 110 })
+  await win.frameLocator('.page iframe').getByText('1,234 visitors').waitFor({ timeout: 8000 })
+  assert.equal((await state()).dashboards.length, 1, 'a one-time report stays in chat')
+  await choose('Save in Dashboards')
+  const target = 'files/weekly/YYYY-MM-DD.json'
+  const widgets = kpis.map(({ label }) => ({ title: label, source: 'report', target, field: 'kpi:' + label }))
+  await tool('propose_dashboard', { title: 'Weekly', widgets })
+  const card = win.locator('.dashboard-card')
+  await card.waitFor({ timeout: 8000 })
+  assert.deepEqual(await card.locator('.dashboard-readings strong').allTextContents(), kpis.map((k) => String(k.value)))
+  await shot('dashboard-draft', card)
+  await card.getByRole('button', { name: 'Review dashboard' }).click({ timeout: 8000 })
+  assert.equal(await page.getByLabel('Report file').inputValue(), target)
+  await page.getByLabel('Dashboard name').fill('Weekly visitors')
+  await click('Skip to preview')
+  await page.getByText('1,234', { exact: true }).waitFor({ timeout: 8000 })
+  assert.deepEqual(await page.locator('.db-metric').allTextContents(), kpis.map((k) => String(k.value)))
+  await shot('dashboard-preview', page)
+  assert.equal((await state()).dashboards.length, 1, 'preview has not created a second dashboard')
+  await click('Save dashboard')
+  await page.getByRole('heading', { name: 'Weekly visitors' }).waitFor({ timeout: 8000 })
+  await shot('dashboard-saved', page)
+  await chat.click()
+  await card.getByRole('button', { name: 'Open dashboard' }).click({ timeout: 8000 })
+  await page.getByRole('heading', { name: 'Weekly visitors' }).waitFor({ timeout: 8000 })
+  assert.equal((await state()).dashboards.length, 2)
   await app.close()
 })
 

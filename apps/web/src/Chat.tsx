@@ -37,6 +37,7 @@ import { isPowerOffer, powerOffer } from '@openkumi/client/offers'
 import { describe, parse, site } from '@openkumi/client/steps'
 import { type Part, type Spawned, type SubagentState, STATE_WORD, countWords, hideable, lineWords, outcomesIn, spawnedBy, stateOf, trayOf, waitingFor } from '@openkumi/client/subagents'
 import { boardName } from '@openkumi/client/dashboards'
+import { DashboardCard } from './Dashboards'
 import { api, loadOlder, loadThread, mainThread, navigate, onEnvironmentChange, openAutomations, openDashboard, openSettings, openThread, rootOf, useStore } from './store'
 import { useInFront } from './useInFront'
 import { BotHead, FaceHead, Mascot } from './Mascot'
@@ -685,7 +686,7 @@ function Items({ items, running, openFile, bot, reactable, open }: { items: Item
   for (const { id, threadId, data, createdAt } of items) {
     if (data.type === 'function_call_output' || data.type === 'summary' || data.type === 'reaction') continue
     // A page stands for the call that showed it, files for the call that showed them, a message to another bot for the call that sent it, and an emoji on the owner's message for the call that put it there; the call is only listed when it failed.
-    if (data.type === 'function_call' && (data.name === 'show_page' || data.name === 'show_files' || data.name === 'message_bot' || data.name === 'react') && !outputs.get(data.call_id)?.startsWith('Error:')) continue
+    if (data.type === 'function_call' && (data.name === 'show_page' || data.name === 'propose_dashboard' || data.name === 'show_files' || data.name === 'message_bot' || data.name === 'react') && !outputs.get(data.call_id)?.startsWith('Error:')) continue
     if (summary && !marked && id > summary.upTo) {
       marked = true
       flush(-id)
@@ -808,6 +809,8 @@ function Items({ items, running, openFile, bot, reactable, open }: { items: Item
       }
     } else if (data.type === 'notice') {
       blocks.push(<div key={id} className={`notice ${data.level}`}>{data.text}</div>)
+    } else if (data.type === 'dashboard_draft') {
+      blocks.push(<DashboardCard key={id} item={id} draft={data} />)
     } else if (data.type === 'page') {
       blocks.push(<div key={id} data-item={id}><PageFrame title={data.title} html={data.html} height={data.height} /></div>)
     } else if (data.type === 'shown') {
