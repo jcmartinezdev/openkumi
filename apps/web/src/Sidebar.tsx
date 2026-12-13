@@ -2,6 +2,8 @@ import { type DragEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent,
 import type { Bot, BotSort, Thread } from '@openkumi/shared'
 import { ALPHA_NOTE } from '@openkumi/shared/alpha'
 import { type Attention, MARK_WORDS, attentionOf } from '@openkumi/client/attention'
+import { boardName } from '@openkumi/client/dashboards'
+import { useWaiting } from '@openkumi/client/briefing'
 import { BOT_SORTS, useBotOrder } from '@openkumi/client/bots'
 import { decline, join, personName, rowMark, useChannels, useHasChannels, usePeople, useMe } from '@openkumi/client/channels'
 import { t, tx } from '@openkumi/client/i18n'
@@ -11,12 +13,10 @@ import { starterById } from '@openkumi/shared/templates'
 import { draftsFor } from './templateDraft'
 import type { Modal } from './App'
 import { Icon } from './Icon'
-import { channelAddress, statsAddress, todayAddress, mainThread, openChannel, openSettings, recentSubagents, rootOf, useStore } from './store'
+import { channelAddress, openDashboard, statsAddress, todayAddress, mainThread, openChannel, openSettings, recentSubagents, rootOf, useStore } from './store'
 import { BotHead } from './Mascot'
 import { getPrefs, setPrefs, usePrefs } from './prefs'
 import { mac, withCommand } from './shortcuts'
-import { DashboardShortcut } from './Dashboards'
-import { NextAutomation } from './NextAutomation'
 import { Switcher } from './Switcher'
 import { UpdateArrow, useLookingAtServers } from './Updates'
 
@@ -59,14 +59,16 @@ export function ago(time: number): string {
   return t('{count}d', { count: Math.floor(minutes / (60 * 24)) })
 }
 
+/** A place in the window that is not a bot's conversation or a channel: lit on the rail while it shows. */
+export type Place = 'today' | 'dashboards' | 'automations' | 'stats' | 'settings'
+
 interface Props {
-  todayOpen: boolean
   bot?: Bot
   thread?: Thread
-  /** The automations are showing. */
-  automationsOpen: boolean
-  /** What the models used is showing. */
-  statsOpen: boolean
+  /** The place showing, if not a bot's conversation or a channel (then the bots' tab is). */
+  place?: Place
+  /** The bots are listed beside the rail: their tab, or the settings laid over it, is showing. */
+  list: boolean
   /** The channel showing, if one is. */
   channelId?: string
   openModal: (m: Modal) => void
@@ -173,12 +175,15 @@ interface Dragging {
 }
 
 /**
- * The bots, one row each: a bot has a single conversation, so there is nothing to pick beneath it.
- * The bots their owner hid, ones they use through their other bots, are pinned at the foot under
- * Hidden, folded away unless it is opened (on this device).
+ * The sidebar: a rail with the window's three tabs, as the iPhone has them in its tab bar (the bots,
+ * Today, the dashboards), and under them the places that are not a tab (automations, stats,
+ * settings); whose bots these are is the mark at its top. Beside the rail, while the bots' tab is
+ * showing, the bots, one row each: a bot has a single conversation, so there is nothing to pick
+ * beneath it. Today and the dashboards have the whole window. The bots their owner hid, ones they
+ * use through their other bots, are pinned at the foot of the list under Hidden, folded away unless
+ * it is opened (on this device).
  */
-export function Sidebar({ bot, thread, todayOpen, automationsOpen, statsOpen, channelId, openModal, openSearch, numbers, open, close }: Props) {
-  const database = useStore((s) => s.database)
+export function Sidebar({ bot, thread, place, list, channelId, openModal, openSearch, numbers, open, close }: Props) {
   const { listed: bots, hidden, sort, choosable, hidable, choose, move, hide } = useBotOrder()
   // The main assistant, the first bot as the server sends them, is always listed.
   const mainBotId = useStore((s) => s.bots[0]?.id)
@@ -189,6 +194,15 @@ export function Sidebar({ bot, thread, todayOpen, automationsOpen, statsOpen, ch
   const root = thread && rootOf(threads, thread)
   // A subagent may run as another bot; the conversation it belongs to decides which bot is current.
   const currentBotId = root?.botId ?? bot?.id
+  // The bots' tab goes back to the bot that was open last, else to the first.
+  const lastBot = useRef<string | undefined>(undefined)
+  if (currentBotId) lastBot.current = currentBotId
+  const botsHref = `#/${lastBot.current ?? bots[0]?.id ?? hidden[0]?.id ?? ''}`
+  // Today counts the bots that wait for their owner, as many as it shows first.
+  const waiting = useWaiting().length
+  // A server from before dashboards has none to show. The dashboards' tab counts the alerts that are open.
+  const boards = useStore((s) => !!s.dashboards)
+  const alerts = useStore((s) => s.dashboards?.filter((d) => d.notice).length ?? 0)
   const failed = (e: Error) => alert(e.message)
   // Here, not in the arrow: the settings show an arrow of their own while this one stays put underneath.
   useLookingAtServers()
@@ -321,78 +335,93 @@ export function Sidebar({ bot, thread, todayOpen, automationsOpen, statsOpen, ch
     )
   }
 
+  const tab = (name: 'bots' | 'today' | 'dashboards', icon: 'message' | 'sun' | 'table', label: string, on: boolean, extra: { href?: string; onClick?: () => void; badge?: number; said?: string; className?: string }) => {
+    const body = (
+      <>
+        <span className="rail-icon">
+          <Icon name={icon} size={19} />
+          {!!extra.badge && <span className="rail-badge">{extra.badge > 99 ? '99+' : extra.badge}</span>}
+        </span>
+        <span className="rail-label">{label}</span>
+      </>
+    )
+    const common = {
+      className: `rail-tab ${on ? 'on' : ''} ${extra.className ?? ''}`,
+      'aria-current': on ? ('page' as const) : undefined,
+      'aria-label': extra.badge ? extra.said : label,
+      'data-tab': name,
+    }
+    return extra.href ? <a {...common} href={extra.href} onClick={close}>{body}</a> : <button {...common} onClick={() => (close(), extra.onClick?.())}>{body}</button>
+  }
+
   return (
-    <nav className={`sidebar ${open ? 'open' : ''} ${numbers ? 'numbers' : ''}`}>
-      <div className="side-head">
-        <span className="wordmark">OpenKumi</span>
+    <nav className={`sidebar ${open ? 'open' : ''} ${numbers ? 'numbers' : ''} ${list ? 'listing' : ''}`}>
+      <div className="rail">
+        {/* Whose bots these are, and where: switched here, for everyone on this computer and the other computers. */}
+        <Switcher compact picked={close} />
         {/* OpenKumi is an alpha; Settings › About says what that means. */}
         <button className="alpha-badge" title={ALPHA_NOTE} onClick={() => (close(), openSettings('about'))}>{t('Alpha')}</button>
-        <span className="grow" />
-        <button className="icon" title={t('New bot')} aria-label={t('New bot')} onClick={() => openModal({ kind: 'new-bot' })}>
-          <Icon name="plus" />
-        </button>
-      </div>
-      <div className="side-who">
-        {/* Whose bots these are, and where: switched here, for everyone on this computer and the other computers. */}
-        <Switcher picked={close} />
-        {/* The window's search, which ⌘K opens from anywhere: said where the pointer rests on it. */}
-        <button
-          className="side-search"
-          title={`${t('Search')}  ${withCommand('K')}`}
-          aria-label={t('Search')}
-          aria-keyshortcuts={mac ? 'Meta+K' : 'Control+K'}
-          onClick={() => (close(), openSearch())}
-        >
-          <Icon name="search" size={17} />
-        </button>
-      </div>
-      <a className={`row side-today ${todayOpen ? 'active' : ''}`} aria-current={todayOpen ? 'page' : undefined} href={todayAddress} onClick={close}>
-        <Icon name="sun" size={17} />{t('Today')}
-      </a>
-      <DashboardShortcut close={close} />
-      {/* The automation that runs next, as on the phone's first screen. */}
-      {bots.length + hidden.length > 0 && <NextAutomation close={close} />}
-      <button className="row starter-open" onClick={() => openModal({ kind: 'templates', database })}>
-        <Icon name="sparkles" size={16} />{t('Templates')}
-      </button>
-      {/* With more than one bot, their order is chosen over the list. */}
-      {/* The order is of the hidden bots too: offered while there is more than one bot of any kind. */}
-      {choosable && bots.length + hidden.length > 1 && (
-        <div className="side-caption">
-          <span className="grow">{t('Bots')}</span>
-          <SortMenu sort={sort} choose={(next) => void choose(next).catch(failed)} />
+        <div className="rail-tabs" role="group" aria-label={t('Tabs')}>
+          {tab('bots', 'message', t('Bots'), !place, { href: botsHref })}
+          {tab('today', 'sun', t('Today'), place === 'today', { href: todayAddress, badge: waiting, said: t('{tab}, {count} waiting', { tab: t('Today'), count: waiting }), className: 'side-today' })}
+          {boards && tab('dashboards', 'table', boardName(), place === 'dashboards', { onClick: () => openDashboard(), badge: alerts, said: t('{tab}, {count} alerts', { tab: boardName(), count: alerts }) })}
         </div>
-      )}
-      <div
-        className="side-scroll"
-        // Below the last bot is the end of the list.
-        onDragOver={drag ? (e) => (e.preventDefault(), e.target === e.currentTarget && over(bots[bots.length - 1].id, true)) : undefined}
-        onDrop={drop}
-      >
-        {bots.map((b, place) => row(b, place))}
-        <PendingTemplates openModal={openModal} />
-        <Channels current={channelId} openModal={openModal} close={close} />
+        <span className="grow" />
+        <SidebarFoot place={place === 'automations' || place === 'stats' || place === 'settings' ? place : undefined} openUpdates={() => openModal({ kind: 'updates' })} close={close} />
       </div>
-      <ArchivedChannels current={channelId} close={close} />
-      {hidden.length > 0 && (
-        <div className="hidden-bots">
-          <button
-            className="hidden-head"
-            aria-expanded={hiddenOpen}
-            title={hiddenOpen ? t('Fold the bots you hid') : t('Show the bots you hid: ones you use through your other bots')}
-            onClick={() => setPrefs({ hiddenOpen: !hiddenOpen })}
-          >
-            <Icon name="chevron" size={12} />
-            <span>{t('Hidden')}</span>
-            <span className="hidden-count">{hidden.length}</span>
+      {list && (
+        <div className="panel">
+          <div className="panel-head">
+            <span className="panel-title">{t('Bots')}</span>
             <span className="grow" />
-            {!hiddenOpen && calling && (
-              <span className={`pill mark ${calling.attention.mark === 'needs' ? 'warn' : 'new'}`} title={`${calling.bot.name}: ${calling.attention.reason}`}>
-                {MARK_WORDS[calling.attention.mark!]}
-              </span>
-            )}
-          </button>
-          {hiddenOpen && <div className="hidden-list">{hidden.map((b) => row(b, -1, true))}</div>}
+            {/* With more than one bot, of any kind, their order is chosen here. */}
+            {choosable && bots.length + hidden.length > 1 && <SortMenu sort={sort} choose={(next) => void choose(next).catch(failed)} />}
+            {/* The window's search, which ⌘K opens from anywhere: said where the pointer rests on it. */}
+            <button
+              className="icon side-search"
+              title={`${t('Search')}  ${withCommand('K')}`}
+              aria-label={t('Search')}
+              aria-keyshortcuts={mac ? 'Meta+K' : 'Control+K'}
+              onClick={() => (close(), openSearch())}
+            >
+              <Icon name="search" size={16} />
+            </button>
+            <button className="icon" title={t('New bot')} aria-label={t('New bot')} onClick={() => openModal({ kind: 'new-bot' })}>
+              <Icon name="plus" size={17} />
+            </button>
+          </div>
+          <div
+            className="side-scroll"
+            // Below the last bot is the end of the list.
+            onDragOver={drag ? (e) => (e.preventDefault(), e.target === e.currentTarget && over(bots[bots.length - 1].id, true)) : undefined}
+            onDrop={drop}
+          >
+            {bots.map((b, i) => row(b, i))}
+            <PendingTemplates openModal={openModal} />
+            <Channels current={channelId} openModal={openModal} close={close} />
+          </div>
+          <ArchivedChannels current={channelId} close={close} />
+          {hidden.length > 0 && (
+            <div className="hidden-bots">
+              <button
+                className="hidden-head"
+                aria-expanded={hiddenOpen}
+                title={hiddenOpen ? t('Fold the bots you hid') : t('Show the bots you hid: ones you use through your other bots')}
+                onClick={() => setPrefs({ hiddenOpen: !hiddenOpen })}
+              >
+                <Icon name="chevron" size={12} />
+                <span>{t('Hidden')}</span>
+                <span className="hidden-count">{hidden.length}</span>
+                <span className="grow" />
+                {!hiddenOpen && calling && (
+                  <span className={`pill mark ${calling.attention.mark === 'needs' ? 'warn' : 'new'}`} title={`${calling.bot.name}: ${calling.attention.reason}`}>
+                    {MARK_WORDS[calling.attention.mark!]}
+                  </span>
+                )}
+              </button>
+              {hiddenOpen && <div className="hidden-list">{hidden.map((b) => row(b, -1, true))}</div>}
+            </div>
+          )}
         </div>
       )}
       {menu && (
@@ -405,7 +434,6 @@ export function Sidebar({ bot, thread, todayOpen, automationsOpen, statsOpen, ch
           close={closeMenu}
         />
       )}
-      <SidebarFoot place={automationsOpen ? 'automations' : statsOpen ? 'stats' : undefined} openUpdates={() => openModal({ kind: 'updates' })} close={close} />
     </nav>
   )
 }
@@ -514,8 +542,9 @@ function ArchivedChannels({ current, close }: { current?: string; close: () => v
 }
 
 /**
- * The places that are not a bot's, as icons on one line, and the arrow once something has a newer
- * version. At the foot of the sidebar, and of the settings' sections so it stays where it was.
+ * The places that are not a bot's or a tab, as icons, and the arrow once something has a newer
+ * version: at the foot of the sidebar's rail, one under the other, and of the settings' sections
+ * when the rail is out of sight (a narrow window).
  */
 export function SidebarFoot({ place, openUpdates, close }: { place?: 'automations' | 'stats' | 'settings'; openUpdates: () => void; close?: () => void }) {
   const automationCount = useStore((s) => s.automations.filter((a) => a.enabled).length)

@@ -1,21 +1,18 @@
-// The top of the first screen (app/index.tsx): a greeting where the title goes, the bots that wait
-// for their owner, and one strip for the automation that runs next. What the words are is worked
-// out in @openkumi/client/today; here is how they are drawn.
+// The parts the first screen's tabs share (app/(tabs)): the title each tab's bar has on its left,
+// and the bots that wait for their owner, which Today shows first. What the words are is worked out
+// in @openkumi/client/today; here is how they are drawn.
 // One or two bots that wait get a card each, and what a bot waits for a yes to is answered right
-// on its card. More than that fold into one card, a line each, so the list of bots stays in reach.
-// With none that waits nothing stands there: the screen is the list of bots.
-import { type Ref, useState } from 'react'
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View, type ViewInstance, useWindowDimensions } from 'react-native'
+// on its card. More than that fold into one card, a line each.
+import { useState } from 'react'
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { Stack } from 'expo-router'
 import type { Bot } from '@openkumi/shared'
 import { yesLabel } from '@openkumi/client/actionCards'
 import { answerApproval } from '@openkumi/client/approvals'
 import { type AttentionMark, MARK_WORDS } from '@openkumi/client/attention'
-import { type Coming, WHOLE_CARDS, type Waiting } from '@openkumi/client/today'
-import { t, tx } from '@openkumi/client/i18n'
+import { WHOLE_CARDS, type Waiting } from '@openkumi/client/today'
+import { t } from '@openkumi/client/i18n'
 import { AlphaBadge } from './Alpha'
-import { HELD_INSET } from './HeldMenu'
-import { Glyph } from './icons'
 import { BotHead } from './Mascot'
 import { type Theme, useTheme } from './theme'
 
@@ -30,22 +27,22 @@ export function MarkPill({ mark, theme, small = false }: { mark: 'needs' | 'read
 }
 
 /**
- * The greeting, where the screen's title goes: on the left of the bar, beside its one button. That
- * OpenKumi is an alpha is said beside it.
+ * A tab's title, where a screen's title goes: on the left of the bar, beside its buttons (`buttons`
+ * is how many). On the bots' tab, that OpenKumi is an alpha is said beside it (`alpha`).
  */
-export function TodayTitle({ greeting }: { greeting: string }) {
+export function TabTitle({ title, alpha = false, buttons = 1 }: { title: string; alpha?: boolean; buttons?: number }) {
   const theme = useTheme()
   const { width } = useWindowDimensions()
   return (
     <>
-      {/* Nothing is drawn where a title goes; the menu of the back button still names the screen (headerBackTitle, in app/_layout.tsx). */}
-      <Stack.Screen options={{ title: '', headerTitle: () => null }} />
+      {/* Nothing is drawn where a title goes; the menu of the back button still names the screen (headerBackTitle). */}
+      <Stack.Screen options={{ title: '', headerBackTitle: title, headerTitle: () => null }} />
       <Stack.Toolbar placement="left">
         <Stack.Toolbar.View hidesSharedBackground>
-          <View accessible accessibilityRole="header" accessibilityLabel={`${greeting}. ${t('OpenKumi, alpha')}`} style={[styles.title, { maxWidth: width - 48 - 44 }]}>
+          <View accessible accessibilityRole="header" accessibilityLabel={alpha ? `${title}. ${t('OpenKumi, alpha')}` : title} style={[styles.title, { maxWidth: width - 48 - 44 * buttons }]}>
             {/* A bar is one line high: its words grow with the phone's text size only as far as they fit it. */}
-            <Text maxFontSizeMultiplier={1.25} style={[styles.greeting, { color: theme.text }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{greeting}</Text>
-            <AlphaBadge />
+            <Text maxFontSizeMultiplier={1.25} style={[styles.greeting, { color: theme.text }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{title}</Text>
+            {alpha && <AlphaBadge />}
           </View>
         </Stack.Toolbar.View>
       </Stack.Toolbar>
@@ -98,8 +95,9 @@ function WaitingCard({ waiting, label, connected, open }: { waiting: Waiting; la
 }
 
 /**
- * The bots that wait for their owner, over the list of bots; nothing when none does. `label` is
- * what a bot's row would be read out as, and `open` opens its conversation.
+ * The bots that wait for their owner, first on Today; nothing when none does. `label` is what a
+ * bot's row would be read out as, and `open` opens its conversation. They are drawn inside a page
+ * that has its own margins.
  */
 export function WaitingBots({ waiting, connected, label, open }: { waiting: Waiting[]; connected: boolean; label: (waiting: Waiting) => string; open: (bot: Bot) => void }) {
   const theme = useTheme()
@@ -108,7 +106,7 @@ export function WaitingBots({ waiting, connected, label, open }: { waiting: Wait
     return <View style={styles.cards}>{waiting.map((w) => <WaitingCard key={w.bot.id} waiting={w} label={label(w)} connected={connected} open={() => open(w.bot)} />)}</View>
   }
   return (
-    <>
+    <View>
       <View style={styles.sectionHead}>
         <Text accessibilityRole="header" style={[styles.sectionTitle, { color: theme.muted }]}>
           {t('Waiting for you')} <Text style={{ color: theme.faint, fontWeight: '500' }}>{waiting.length}</Text>
@@ -128,76 +126,7 @@ export function WaitingBots({ waiting, connected, label, open }: { waiting: Wait
           </Pressable>
         ))}
       </View>
-    </>
-  )
-}
-
-/** How much larger than usual the strip's words grow with the phone's text size: as far as its one line has room for. */
-const STRIP_LARGEST = 1.4
-
-/**
- * The automations, as one strip over the list of bots: the one that is running or runs next, by
- * name, and how many more there are to come. The ones the screen does not name (watches, say) are
- * counted beside it with an eye, in place of the rest. It is the way to all of them, also when none
- * is scheduled. Held, it opens a menu (`hold`), drawn there again `lifted`; VoiceOver hides the
- * named one with an action of its own (`hide`).
- */
-export function NextStrip({ coming, quiet, bots, open, hold, hide, lifted = false, ref }: { coming: Coming[]; quiet: number; bots: Bot[]; open: () => void; hold?: () => void; hide?: () => void; lifted?: boolean; ref?: Ref<ViewInstance> }) {
-  const theme = useTheme()
-  const first = coming[0]
-  const more = coming.length - 1
-  const bot = first && bots.find((b) => b.id === first.automation.botId)
-  const said = first && { when: first.when, automation: first.automation.title, bot: bot?.name ?? '' }
-  const label = !said
-    ? quiet
-      ? t('Automations. Not named here: {count}', { count: quiet })
-      : `${t('Automations')}. ${t('Nothing scheduled')}`
-    : quiet
-      ? t('Automations. {when}: {automation}, {bot}. Not named here: {count} more', { ...said, count: quiet })
-      : more > 0
-        ? t('Automations. {when}: {automation}, {bot}, and {count} more', { ...said, count: more })
-        : t('Automations. {when}: {automation}, {bot}', said)
-  const eye = quiet > 0 && (
-    <View style={[styles.stripQuiet, { borderLeftColor: theme.border }]}>
-      <Glyph name="eye" size={15} color={theme.muted} weight={2} />
-      <Text maxFontSizeMultiplier={1.2} style={{ color: theme.muted, fontSize: 12.5, fontWeight: '600' }}>{quiet}</Text>
     </View>
-  )
-  return (
-    <Pressable
-      ref={ref}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityActions={hide ? [{ name: 'hide', label: t('Hide this automation') }] : undefined}
-      onAccessibilityAction={(e) => e.nativeEvent.actionName === 'hide' && hide?.()}
-      onPress={open}
-      onLongPress={hold}
-      disabled={lifted}
-      style={({ pressed }) => [styles.strip, { backgroundColor: theme.side }, lifted && styles.stripLifted, pressed && { opacity: 0.6 }]}
-    >
-      {first ? (
-        <>
-          <Text maxFontSizeMultiplier={STRIP_LARGEST} style={[styles.stripLabel, { color: theme.faint }]} numberOfLines={1}>{first.running ? first.when : tx('the automation that runs next', 'Next')}</Text>
-          {first.running ? <ActivityIndicator size="small" color={theme.muted} style={styles.spinner} /> : <Text maxFontSizeMultiplier={STRIP_LARGEST} style={[styles.stripTime, { color: theme.text }]} numberOfLines={1}>{first.when}</Text>}
-          <BotHead bot={bot} size={18} sign={false} />
-          <Text maxFontSizeMultiplier={STRIP_LARGEST} style={[styles.stripWhat, { color: theme.muted }]} numberOfLines={1}>{first.automation.title}</Text>
-          {eye}
-          {!eye && more > 0 && (
-            <View style={[styles.stripMore, { backgroundColor: theme.border }]}>
-              <Text maxFontSizeMultiplier={1.2} style={{ color: theme.muted, fontSize: 12, fontWeight: '600' }}>+{more}</Text>
-            </View>
-          )}
-        </>
-      ) : (
-        <>
-          <Text maxFontSizeMultiplier={STRIP_LARGEST} style={[styles.stripLabel, { color: theme.faint }]} numberOfLines={1}>{t('Automations')}</Text>
-          {/* The ones that run without being named are the only ones there are: the count says so, without "Nothing scheduled". */}
-          {eye ? <View style={{ flex: 1 }} /> : <Text maxFontSizeMultiplier={STRIP_LARGEST} style={[styles.stripWhat, { color: theme.muted }]} numberOfLines={1}>{t('Nothing scheduled')}</Text>}
-          {eye}
-        </>
-      )}
-      <Glyph name="chevron" size={13} color={theme.faint} weight={2.2} />
-    </Pressable>
   )
 }
 
@@ -210,7 +139,7 @@ export const styles = StyleSheet.create({
   pill: { height: 24, paddingHorizontal: 10, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   smallPill: { height: 20, paddingHorizontal: 8, borderRadius: 10 },
   pillText: { fontSize: 12.5, fontWeight: '600' },
-  cards: { gap: 10, paddingHorizontal: 16, paddingTop: 4, paddingBottom: 4 },
+  cards: { gap: 10 },
   card: { borderRadius: 20, paddingLeft: 12, paddingRight: 14, paddingTop: 12, paddingBottom: 14 },
   cardTop: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   cardName: { flex: 1, fontSize: 15.5, fontWeight: '600' },
@@ -218,23 +147,11 @@ export const styles = StyleSheet.create({
   buttons: { flexDirection: 'row', gap: 8, marginTop: 12, marginLeft: 2 },
   button: { flex: 1, height: 38, borderRadius: 11, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 },
   buttonText: { fontSize: 14.5, fontWeight: '600' },
-  sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 4, paddingBottom: 6 },
+  sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 4, paddingBottom: 6 },
   sectionTitle: { fontSize: 13, fontWeight: '600' },
-  group: { marginHorizontal: 16, marginBottom: 4, borderRadius: 20, paddingLeft: 10, paddingRight: 12, paddingVertical: 3 },
+  group: { borderRadius: 20, paddingLeft: 10, paddingRight: 12, paddingVertical: 3 },
   groupRow: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 58 },
   groupWords: { flex: 1, gap: 1 },
   groupTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   groupName: { flex: 1, fontSize: 15.5, fontWeight: '600' },
-  strip: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 44, marginHorizontal: 16, marginTop: 6, marginBottom: 6, paddingLeft: 14, paddingRight: 11, paddingVertical: 8, borderRadius: 15 },
-  stripLabel: { fontSize: 13, fontWeight: '600' },
-  // A long day ("Tomorrow 08:00", in large text) gives way before the automation's name does.
-  stripTime: { flexShrink: 1, fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'], marginRight: 1 },
-  stripWhat: { flex: 1, minWidth: 96, fontSize: 14 },
-  stripMore: { height: 20, minWidth: 28, paddingHorizontal: 7, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  // Set off from the name by a hairline: what the count is about is not the automation beside it.
-  stripQuiet: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 20, paddingLeft: 8, marginLeft: 1, borderLeftWidth: StyleSheet.hairlineWidth },
-  // Drawn again over the dimmed screen, inside the lifted box that holds it (HeldMenu), which has the margins and the colour.
-  stripLifted: { marginHorizontal: HELD_INSET, marginTop: 0, marginBottom: 0, backgroundColor: 'transparent' },
-  // The small spinner is 20 points across; a little smaller sits better beside the words.
-  spinner: { transform: [{ scale: 0.7 }], marginLeft: -3 },
 })

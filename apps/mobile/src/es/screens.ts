@@ -59,14 +59,6 @@ export const es: Translations = {
 
   // src/Today.tsx
   'Waiting for you': 'Te esperan',
-  'the automation that runs next::Next': 'Próxima',
-  'Automations. {when}: {automation}, {bot}': 'Automatizaciones. {when}: {automation}, {bot}',
-  'Automations. {when}: {automation}, {bot}, and {count} more': 'Automatizaciones. {when}: {automation}, {bot}, y {count} más',
-  'Nothing scheduled': 'Nada programado',
-  'Automations. Not named here: {count}': 'Automatizaciones. Sin nombrar aquí: {count}',
-  'Automations. {when}: {automation}, {bot}. Not named here: {count} more': 'Automatizaciones. {when}: {automation}, {bot}. Sin nombrar aquí: {count} más',
-  'Hide this automation': 'Ocultar esta automatización',
-  'It keeps running. The next one takes its place here.': 'Sigue en marcha. La siguiente ocupa su lugar aquí.',
   'All automations': 'Todas las automatizaciones',
   'Opens the conversation, where it is shown whole': 'Abre la conversación, donde se muestra completo',
   'Look first': 'Ver primero',
@@ -217,8 +209,6 @@ export const es: Translations = {
   'Required': 'Obligatorio',
   'Edited': 'Editado',
   'Only when there’s news': 'Solo si hay novedades',
-  'Show on Home': 'Mostrar en Inicio',
-  'Named at the top of the first screen when it runs next. Watches, app calls and anything that runs more than once an hour start off.': 'Aparece arriba en Inicio cuando es la siguiente en ejecutarse. Las que vigilan, las que inicia una app y las que se ejecutan más de una vez por hora empiezan desactivadas.',
   'A run that finds nothing stays in Runs; nothing comes to the conversation.': 'Una ejecución que no encuentra nada se queda en Ejecuciones; no llega nada a la conversación.',
   'When': 'Cuándo',
   'A run is told what happened by id alone, and reads the rest in {app} itself. What it runs on is changed on the computer, or by asking {bot}.':
@@ -333,4 +323,9 @@ export const es: Translations = {
   'Update {name}': 'Actualizar {name}',
   'It fetches the newest OpenKumi and starts it once no bot there is working. The phone connects by itself after.':
     'Descarga el OpenKumi más reciente y lo inicia cuando ningún bot está trabajando allí. Después, el teléfono se conecta solo.',
+  'Show in Today': 'Mostrar en Hoy',
+  'Listed under Automations today on the Today tab. It runs either way. Watches, app calls and anything that runs more than once an hour start off.': 'Aparece en Automatizaciones de hoy, en la pestaña Hoy. Se ejecuta igual. Las que vigilan, las que inicia una app y las que se ejecutan más de una vez por hora empiezan desactivadas.',
+  'Hide from Today': 'Ocultar de Hoy',
+  'It keeps running. It just isn’t listed here.': 'Sigue en marcha. Solo deja de aparecer aquí.',
+  'every automation::All': 'Todas',
 }

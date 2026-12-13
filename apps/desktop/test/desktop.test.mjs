@@ -312,8 +312,8 @@ test('the local environment can be turned on and off, and remote environments ad
     await showsBot(win, 'Far Helper')
     assert.deepEqual(await switcher(win), ['Juan Cruz', 'Add a person', '*Other Mac', 'Connect to another computer'])
     assert.deepEqual(await menu().then((m) => m.slice(0, 2)), ['Juan Cruz', '*Other Mac'])
-    // The switcher says whose bots these are, by the name their server gives, and where they are.
-    assert.match(await win.locator('.sidebar .switcher-text').innerText(), /^Someone\s+Other Mac$/)
+    // The switcher says whose bots these are, by the name their server gives, and where they are: on the rail, where the pointer rests on the person's mark.
+    assert.equal(await win.locator('.sidebar .switcher-current').getAttribute('title'), 'Someone · Other Mac')
 
     // Turning the local environment off stops the server on this computer; the remote one keeps showing.
     await settings(win)
@@ -416,7 +416,7 @@ test('a bot dashboard can be started, read, saved, refreshed, paused and archive
     await click('More')
     await win.getByRole('menuitem', { name, exact: true }).click({ timeout: 8000 })
   }
-  await win.locator('.db-nav button').first().click()
+  await win.locator('.rail-tab[data-tab="dashboards"]').click()
   // With none yet, the page is the start: a starter opens the dashboard as it will look, each widget read once.
   await page.getByRole('button', { name: /^Bot activity/ }).click({ timeout: 8000 })
   await page.getByLabel('Dashboard name').fill('Activity board')
@@ -915,7 +915,8 @@ test('people: someone else gets bots of their own on this computer, picked at th
     await win.evaluate(() => (location.hash = '/settings/profile'))
     await win.locator('#person', { hasText: name }).waitFor({ timeout: 60_000 })
   }
-  const showing = () => win.locator('.sidebar .switcher-text').innerText()
+  // Whose bots and where, as the person's mark on the rail says where the pointer rests on it: a line each.
+  const showing = () => win.locator('.sidebar .switcher-current').getAttribute('title').then((title) => title.replace(' · ', '\n'))
   const mine = await ask(LOCAL_PORT, 'local-home', 'POST', '/api/bots', { name: 'Mine Only', provider: 'mock' })
 
   // ---- the first person is whoever answered the welcome, and the local environment is theirs; the switcher says so
@@ -3121,14 +3122,11 @@ test('automations: made on their page, listed under their bot, run, and each run
   const here = () => win.evaluate(() => location.hash)
   const shot = (name) => process.env.OPENKUMI_TEST_SHOTS && win.screenshot({ path: path.join(process.env.OPENKUMI_TEST_SHOTS, `${name}.png`) })
 
-  // They have a place of their own in the sidebar, which says who may do what.
-  await win.locator('.side-foot').getByRole('link', { name: /^Automations/ }).click()
+  // They have a place of their own at the foot of the sidebar's rail, which says who may do what.
+  await win.locator('.rail .side-foot').getByRole('link', { name: /^Automations/ }).click()
   await win.locator('.heading', { hasText: 'Automations' }).waitFor()
   assert.match(await win.locator('.set-intro').first().innerText(), /🤖 Kumi, your first bot, is the main assistant/)
   await win.locator('.set-row', { hasText: 'No automations yet' }).waitFor()
-  // The strip under whose bots these are says so too, and is the way to them.
-  const next = win.locator('.side-next')
-  assert.match(await next.innerText(), /^Automations\s+Nothing scheduled$/)
 
   // A new one: a bot, a prompt, and a time on chosen days.
   await win.getByRole('button', { name: 'New automation' }).click()
@@ -3151,24 +3149,29 @@ test('automations: made on their page, listed under their bot, run, and each run
   const [automation] = await ask(LOCAL_PORT, 'local-home', 'GET', '/api/automations')
   assert.deepEqual([automation.botId, automation.createdBy, automation.trigger], [helper.id, 'user', { kind: 'time', schedule: { type: 'daily', time: '07:30', days: [1, 3, 5] } }])
 
-  // The strip names it, as the phone's first screen does. One that runs more often than once an hour is only counted, with an eye.
-  // When ("07:30", "Tomorrow 07:30"), then the bot's head, which for a bot without a look is its emoji.
-  await until(async () => /^Next\s+(?:\S.*\s)?07:30\s+(?:\S+\s+)?Morning brief$/.test(await next.innerText()), 10_000)
+  // Today lists the ones that run today, as the phone does; one that runs more often than once an hour is left out by itself.
+  // Ten minutes from now, kept to today (a test run in the last minute before midnight is not one this is about).
+  const at = Math.max(Date.now() + 60_000, Math.min(Date.now() + 10 * 60_000, new Date().setHours(23, 59, 0, 0)))
+  const soon = await ask(LOCAL_PORT, 'local-home', 'POST', '/api/automations', { botId: helper.id, title: 'Soon', prompt: 'x', trigger: { kind: 'time', schedule: { type: 'once', at } } })
   const often = await ask(LOCAL_PORT, 'local-home', 'POST', '/api/automations', { botId: helper.id, title: 'Often', prompt: 'x', trigger: { kind: 'time', schedule: { type: 'interval', minutes: 10 } } })
-  await until(async () => /Morning brief\s+1$/.test(await next.innerText()), 10_000)
-  await shot('automation-strip')
-  // Its menu stops naming one there, which still runs.
-  await next.click({ button: 'right' })
-  await win.getByRole('menuitem', { name: /^Hide this automation/ }).click()
-  await until(async () => /^Automations\s+2$/.test(await next.innerText()), 10_000)
-  assert.equal((await ask(LOCAL_PORT, 'local-home', 'GET', '/api/automations')).find((a) => a.id === automation.id).onHome, false)
-  await ask(LOCAL_PORT, 'local-home', 'PATCH', `/api/automations/${automation.id}`, { onHome: null })
+  await win.locator('.side-today').click()
+  const listed = win.locator('.today-run')
+  await listed.filter({ hasText: 'Soon' }).waitFor({ timeout: 10_000 })
+  assert.equal(await listed.filter({ hasText: 'Often' }).count(), 0)
+  await shot('today-automations')
+  // Its menu leaves one out of Today, where it still runs.
+  await listed.filter({ hasText: 'Soon' }).click({ button: 'right' })
+  await win.getByRole('menuitem', { name: /^Hide from Today/ }).click()
+  await listed.filter({ hasText: 'Soon' }).waitFor({ state: 'detached', timeout: 10_000 })
+  assert.equal((await ask(LOCAL_PORT, 'local-home', 'GET', '/api/automations')).find((a) => a.id === soon.id).onHome, false)
+  await ask(LOCAL_PORT, 'local-home', 'DELETE', `/api/automations/${soon.id}`)
+  await win.locator('.rail .side-foot').getByRole('link', { name: /^Automations/ }).click()
   // On its page the switch says so. One kept off by hand, made daily and switched on, follows the rule again.
   // Renamed with it, so that the window is known to have it before its page opens.
   await ask(LOCAL_PORT, 'local-home', 'PATCH', `/api/automations/${often.id}`, { onHome: false, title: 'Often, kept off' })
   await win.locator('.automation-row', { hasText: 'Often, kept off' }).waitFor()
   await win.evaluate((id) => (location.hash = `/automations/${id}`), often.id)
-  const home = win.getByRole('switch', { name: 'Show on Home' })
+  const home = win.getByRole('switch', { name: 'Show in Today' })
   assert.equal(await home.isChecked(), false)
   await win.getByLabel('Starts', { exact: true }).selectOption('daily')
   assert.equal(await home.isChecked(), false, 'kept off by hand, whatever starts it')
@@ -3179,7 +3182,6 @@ test('automations: made on their page, listed under their bot, run, and each run
   assert.deepEqual([daily.trigger.schedule.type, daily.onHome], ['daily', null])
   await ask(LOCAL_PORT, 'local-home', 'DELETE', `/api/automations/${often.id}`)
   await win.evaluate(() => (location.hash = '/automations'))
-  await until(async () => /Morning brief$/.test(await next.innerText()), 10_000)
 
   // The bot's settings have a tab of its own automations, counted on the tab, with the same line, not a section of the Bot tab; New automation there is for that bot.
   await win.evaluate((id) => (location.hash = `/settings/bots/${id}`), helper.id)
@@ -3224,7 +3226,8 @@ test('automations: made on their page, listed under their bot, run, and each run
   await win.locator('.set-section', { hasText: 'Runs' }).locator('.automation-run', { hasText: 'Done' }).waitFor()
   await shot('automation-page')
 
-  // What came of it reached Helper's conversation, where it opens the run.
+  // What came of it reached Helper's conversation, where it opens the run. The bots are listed on their tab.
+  await win.locator('.rail-tab[data-tab="bots"]').click()
   await win.locator('.sidebar .row.bot', { hasText: 'Helper' }).click()
   const report = win.locator('.msg.report-card', { hasText: 'Morning brief' })
   await report.waitFor({ timeout: 20_000 })
@@ -4044,7 +4047,7 @@ test('hidden bots: pinned at the foot under Hidden, folded on this computer, wha
   const counted = () => app.evaluate(() => globalThis.attention.count)
   assert.equal(await head.count(), 0, 'with nothing hidden there is no Hidden')
 
-  // A right-click on a row hides the bot: it leaves the list for Hidden, pinned under it above Automations, folded.
+  // A right-click on a row hides the bot: it leaves the list for Hidden, pinned under it at the foot of the list, folded.
   await row('Sleuth').click({ button: 'right' })
   const menu = win.getByRole('menu', { name: 'Sleuth' })
   await menu.waitFor()
@@ -4056,8 +4059,8 @@ test('hidden bots: pinned at the foot under Hidden, folded on this computer, wha
   assert.equal(await head.getAttribute('aria-expanded'), 'false')
   assert.equal(await head.locator('.hidden-count').innerText(), '1')
   assert.deepEqual(await tucked(), [])
-  const [list, fold, foot] = await Promise.all([win.locator('.sidebar .side-scroll').boundingBox(), head.boundingBox(), win.locator('.sidebar .side-foot').boundingBox()])
-  assert.ok(list.y + list.height <= fold.y && fold.y + fold.height <= foot.y, 'Hidden sits between the list and the line of Automations, Stats and Settings')
+  const [list, fold, panel] = await Promise.all([win.locator('.sidebar .side-scroll').boundingBox(), head.boundingBox(), win.locator('.sidebar .panel').boundingBox()])
+  assert.ok(list.y + list.height <= fold.y && fold.y + fold.height <= panel.y + panel.height, 'Hidden sits under the list, at the foot of the bots')
 
   // The main assistant is always listed.
   await row('Kumi').click({ button: 'right' })
@@ -4389,12 +4392,13 @@ test('usage: what the bots’ models used by provider, model and bot, what it wo
   await win.locator('.usage-table th', { hasText: 'Hour' }).waitFor()
   await shot('usage-table')
 
-  // The settings keep the sidebar's line of icons where it was, Settings lit; Stats there goes back.
-  await win.locator('.sidebar .side-foot').getByRole('button', { name: 'Settings' }).click()
-  const foot = win.locator('.set-nav .side-foot')
-  await foot.waitFor()
+  // The settings leave the rail in sight beside them, Settings lit at its foot; Stats there goes back.
+  const foot = win.locator('.rail .side-foot')
+  await foot.getByRole('button', { name: 'Settings' }).click()
+  await win.locator('.set-view').waitFor()
   assert.equal(await foot.locator('[aria-current="page"]').getAttribute('aria-label'), 'Settings')
-  assert.equal((await foot.boundingBox()).y, (await win.locator('.sidebar .side-foot').boundingBox()).y)
+  const [rail, view] = await Promise.all([win.locator('.rail').boundingBox(), win.locator('.set-view').boundingBox()])
+  assert.ok(view.x >= rail.x + rail.width, 'the settings are beside the rail, not over it')
   await foot.getByRole('link', { name: 'Stats' }).click()
   await win.locator('.set-view').waitFor({ state: 'detached' })
   assert.equal(await win.locator('.sidebar a[aria-current="page"]').getAttribute('aria-label'), 'Stats')
@@ -4421,7 +4425,7 @@ test('stats: you and your bots on the team view, live and replayed, with fun fac
   await until(async () => (await api('GET', `/api/threads/${thread.id}`)).thread.status === 'idle')
   await until(async () => !(await api('GET', '/api/state')).threads.some((t) => t.status === 'running'))
 
-  // The chart at the foot of the sidebar opens Stats on the team.
+  // The chart at the foot of the sidebar's rail opens Stats on the team.
   await win.locator('.sidebar').getByRole('link', { name: 'Stats' }).click()
   await win.locator('.team-stage').waitFor()
   assert.equal(await win.getByRole('button', { name: 'Team View' }).getAttribute('aria-pressed'), 'true')
@@ -4930,7 +4934,7 @@ test('updates window: the arrow at the foot of the sidebar shows once another co
     configure({ local: { enabled: true }, environments: [{ id: 'remote-office', name: 'Office', addresses: [{ url: `http://127.0.0.1:${REMOTE_PORT}` }], token: key, enabled: true, serverId: 's_office' }], current: 'local' })
     const win = await launch()
     await showsBot(win, 'Kumi')
-    // The places that are not a bot's are icons on one line at the foot of the sidebar.
+    // The places that are not a bot's or a tab are icons at the foot of the sidebar's rail.
     const foot = win.locator('.sidebar .side-foot')
     await foot.getByRole('link', { name: 'Stats' }).waitFor()
     await foot.getByRole('button', { name: /^Settings/ }).waitFor()
@@ -5223,7 +5227,9 @@ test('bot templates survive first launch and a pause, creating only the chosen b
     await button('Make another copy').waitFor()
     await button('Open chat').click()
     assert.equal((await state()).bots.length, 2)
-    await button('Templates').click()
+    // The templates are offered where a new bot is made: + over the list of bots.
+    await win.locator('.panel-head').getByRole('button', { name: 'New bot' }).click()
+    await button('Browse bot templates').click()
     await win.locator('.starter-grid').first().waitFor()
     await shot('template-gallery')
     assert.equal(await win.locator('.starter-card').count(), 9)
@@ -5340,11 +5346,11 @@ test('Today links to real updates without clearing the sidebar and shares its ch
     }
     const scout = await bot('Scout', '!say The 10:15 train to Porto is running on time. Your seat is in coach 3.')
     await bot('Planner', '!tool notify_user {"kind":"answer","reason":"Mira can meet at 2 or 4 this afternoon. Which time should I confirm?"}')
-    await win.locator('.today-update', { hasText: 'Mira can meet' }).waitFor()
+    // A bot that needs you comes first, as a card of its own, counted on the tab, and is not said again under Needs you.
+    await win.locator('.today-wait', { hasText: 'Mira can meet' }).waitFor()
     await win.locator('.today-update', { hasText: 'coach 3' }).waitFor()
-    assert.match(await win.locator('.today-update').first().innerText(), /Mira/)
-    const unread = win.locator('.sidebar .row.bot', { hasText: 'Scout' }).locator('.dot.new')
-    await unread.waitFor()
+    assert.equal(await win.locator('.today-update', { hasText: 'Mira' }).count(), 0)
+    assert.equal(await win.locator('.rail-tab[data-tab="today"]').getAttribute('aria-label'), 'Today, 1 waiting')
     await shot('today')
     assert.equal(await win.getByRole('button', { name: 'Listen', exact: true }).count(), 0)
     await win.locator('.today-open', { hasText: '3 events · 3 to-dos' }).waitFor()
@@ -5382,14 +5388,19 @@ test('Today links to real updates without clearing the sidebar and shares its ch
     const source = win.locator('.today-update', { hasText: 'coach 3' })
     await source.waitFor()
     assert.equal(await source.count(), 1)
-    assert.equal(await unread.count(), 1)
+    // Left out of Today, Planner has no card there, and the tab no longer counts it.
     assert.doesNotMatch(await win.locator('.scroller.today').innerText(), /Mira/)
+    assert.equal(await win.locator('.rail-tab[data-tab="today"]').getAttribute('aria-label'), 'Today')
     assert.equal((await local('GET', '/api/state')).settings.briefing.team, true)
     // A changed note need not have produced a new reply in the conversation.
     await win.locator('.today-summary').getByRole('button', { name: 'Update' }).click()
     await win.locator('.today-summary').getByRole('button', { name: 'Update' }).waitFor()
     assert.equal(await win.getByRole('dialog').count(), 0)
     await shot('today-ready')
+    // Reading Today marked nothing as read: on the bots' tab, Scout's row still has its dot.
+    await win.locator('.rail-tab[data-tab="bots"]').click()
+    await win.locator('.sidebar .row.bot', { hasText: 'Scout' }).locator('.dot.new').waitFor()
+    await win.locator('.side-today').click()
     await source.click()
     await win.locator('.msg.assistant', { hasText: 'coach 3' }).waitFor()
   } finally {

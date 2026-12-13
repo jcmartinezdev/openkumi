@@ -59,14 +59,6 @@ export const fr: Translations = {
 
   // src/Today.tsx
   'Waiting for you': 'Vous attendent',
-  'the automation that runs next::Next': 'Prochaine',
-  'Automations. {when}: {automation}, {bot}': 'Automatisations. {when} : {automation}, {bot}',
-  'Automations. {when}: {automation}, {bot}, and {count} more': 'Automatisations. {when} : {automation}, {bot}, et {count} de plus',
-  'Nothing scheduled': 'Rien de planifié',
-  'Automations. Not named here: {count}': 'Automatisations. Non affichées ici : {count}',
-  'Automations. {when}: {automation}, {bot}. Not named here: {count} more': 'Automatisations. {when} : {automation}, {bot}. Non affichées ici : {count} de plus',
-  'Hide this automation': 'Masquer cette automatisation',
-  'It keeps running. The next one takes its place here.': 'Elle continue de s’exécuter. La suivante prend sa place ici.',
   'All automations': 'Toutes les automatisations',
   'Opens the conversation, where it is shown whole': 'Ouvre la conversation, où la demande s’affiche en entier',
   'Look first': 'Voir d’abord',
@@ -217,8 +209,6 @@ export const fr: Translations = {
   'Required': 'Obligatoire',
   'Edited': 'Modifié',
   'Only when there’s news': 'Seulement s’il y a du nouveau',
-  'Show on Home': 'Afficher sur l’accueil',
-  'Named at the top of the first screen when it runs next. Watches, app calls and anything that runs more than once an hour start off.': 'Affichée en haut de l’accueil quand c’est la prochaine à s’exécuter. Les surveillances, les signaux d’apps et tout ce qui s’exécute plus d’une fois par heure sont désactivés au départ.',
   'A run that finds nothing stays in Runs; nothing comes to the conversation.': 'Une exécution qui ne trouve rien reste dans Exécutions ; rien n’arrive dans la conversation.',
   'When': 'Quand',
   'A run is told what happened by id alone, and reads the rest in {app} itself. What it runs on is changed on the computer, or by asking {bot}.':
@@ -333,4 +323,9 @@ export const fr: Translations = {
   'Update {name}': 'Mettre à jour {name}',
   'It fetches the newest OpenKumi and starts it once no bot there is working. The phone connects by itself after.':
     'Cela télécharge la dernière version d’OpenKumi et la démarre dès qu’aucun bot n’y travaille. Le téléphone se reconnecte ensuite tout seul.',
+  'Show in Today': 'Afficher dans Aujourd’hui',
+  'Listed under Automations today on the Today tab. It runs either way. Watches, app calls and anything that runs more than once an hour start off.': 'Apparaît sous Automatisations du jour, dans l’onglet Aujourd’hui. Elle s’exécute dans tous les cas. Les surveillances, les signaux d’apps et tout ce qui s’exécute plus d’une fois par heure sont désactivés au départ.',
+  'Hide from Today': 'Masquer d’Aujourd’hui',
+  'It keeps running. It just isn’t listed here.': 'Elle continue de s’exécuter. Elle n’est simplement plus listée ici.',
+  'every automation::All': 'Toutes',
 }

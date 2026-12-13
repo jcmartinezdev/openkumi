@@ -1,14 +1,10 @@
-// The phone's first screen in what it says: a greeting, the bots that wait for their owner, the
-// automation that runs next, and beside each bot the last thing it said. What a bot waits with comes out of the list
-// and stands on top, so the screen opens on what there is to do rather than on who there is.
-import type { Approval, Automation, Bot, Thread } from '@openkumi/shared'
-import { t, tx } from '@openkumi/shared/i18n'
+// What Today and the list of bots say: a greeting, the bots that wait for their owner (on Today,
+// and counted on its tab), and beside each bot the last thing it said.
+import type { Approval, Bot, Thread } from '@openkumi/shared'
+import { t } from '@openkumi/shared/i18n'
 import { openApprovals } from './approvals'
 import { type Attention, type Standing, attentionOf } from './attention'
-import { momentFromToday, onHome } from './automations'
 import { reportPreview } from './reports'
-
-const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 /**
  * The name to greet someone by: the first word of the name they chose to be shown by. None when
@@ -42,9 +38,9 @@ export interface Waiting {
 }
 
 /**
- * The bots that wait, as the top of the screen shows them: the ones that need their owner before
- * the ones with something to read, each kind in the order the bots are given in. A hidden bot
- * that waits is among them: it is its owner it waits for.
+ * The bots that wait, as Today shows them first and its tab counts them: the ones that need their
+ * owner before the ones with something to read, each kind in the order the bots are given in. A
+ * hidden bot that waits is among them: it is its owner it waits for.
  */
 export function waitingBots(bots: Bot[], standing: Standing): Waiting[] {
   const waiting: Waiting[] = []
@@ -62,35 +58,6 @@ export function waitingBots(bots: Bot[], standing: Standing): Waiting[] {
 
 /** How many bots that wait are shown each as a card of its own; more than that fold into one card, a line each. */
 export const WHOLE_CARDS = 2
-
-/** An automation that is running, or runs next. */
-export interface Coming {
-  automation: Automation
-  running: boolean
-  /** When it runs: "Now", "17:00", "Tomorrow 08:00". */
-  when: string
-}
-
-/**
- * The automations at work and the ones that run next, soonest first, of those the screen names
- * (`onHome`). It names the first and counts the rest.
- */
-export function upNext(automations: Automation[], now = Date.now()): Coming[] {
-  const named = automations.filter(onHome)
-  const running = named.filter((a) => a.lastStatus === 'running')
-  const next = named.filter((a) => a.enabled && a.nextRunAt && a.lastStatus !== 'running').sort((a, b) => a.nextRunAt! - b.nextRunAt!)
-  return [
-    ...running.map((automation) => ({ automation, running: true, when: tx('an automation is running', 'Now') })),
-    ...next.map((automation) => ({ automation, running: false, when: upper(momentFromToday(automation.nextRunAt!, now)) })),
-  ]
-}
-
-/**
- * How many automations the screen does not name and that are still at work: running, to run again,
- * or waiting for an app to call. Counted beside the one it names, so that they are not forgotten.
- */
-export const offHome = (automations: Automation[]) =>
-  automations.filter((a) => !onHome(a) && (a.lastStatus === 'running' || (a.enabled && (!!a.nextRunAt || a.trigger?.kind === 'hook')))).length
 
 /** What a bot's row says under its name, and how it is said. */
 export interface RowLine {

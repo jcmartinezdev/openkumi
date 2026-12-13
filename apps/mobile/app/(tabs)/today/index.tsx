@@ -1,18 +1,30 @@
-import { useState } from 'react'
-import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+// Today, the first screen's second tab (app/(tabs)): the bots that wait for their owner first, then
+// the day (events and to-dos), the summary of what the bots said, and the automations that run
+// today. Its tab counts the bots that wait. Holding one of today's automations offers to leave it
+// out of Today (it keeps running), its settings, or all of them.
+import { useRef, useState } from 'react'
+import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View, type ViewInstance } from 'react-native'
 import { Stack, useRouter } from 'expo-router'
+import * as Haptics from 'expo-haptics'
 import DateTimePicker from '@react-native-community/datetimepicker'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { type Briefing, type Entry, type Filter, filters, sourceLabel, repeats, topics, useBriefing, useBriefingForm, words } from '@openkumi/client/briefing'
-import { locale, t } from '@openkumi/client/i18n'
-import { useStore } from '@openkumi/client/store'
-import { Morning } from '../src/BriefingLink'
-import { Glyph } from '../src/icons'
-import { FaceHead } from '../src/Mascot'
-import { ScreenTitle } from '../src/ScreenTitle'
-import { Avatar, Field, Note, Row, Section, Segments, SwitchRow } from '../src/SettingsUi'
-import { useAppearance, useTheme } from '../src/theme'
-import { useInFront } from '../src/useInFront'
+import { locale, t, tx } from '@openkumi/client/i18n'
+import type { Automation } from '@openkumi/shared'
+import { MARK_WORDS } from '@openkumi/client/attention'
+import { api, useStore } from '@openkumi/client/store'
+import type { Waiting } from '@openkumi/client/today'
+import { Morning } from '../../../src/BriefingLink'
+import { Glyph } from '../../../src/icons'
+import { FaceHead } from '../../../src/Mascot'
+import { HELD_INSET, type HeldFrame, type HeldItem, HeldMenu } from '../../../src/HeldMenu'
+import { Avatar, Field, Note, Row, Section, Segments, SwitchRow } from '../../../src/SettingsUi'
+import { TabTitle, WaitingBots } from '../../../src/Today'
+import { useAppearance, useTheme } from '../../../src/theme'
+import { useInFront } from '../../../src/useInFront'
+
+/** How far the frame given to the menu reaches past a row of today's automations: the menu draws its box HELD_INSET inside that. */
+const LIFT = 2 * HELD_INSET
 
 export default function Today() {
   const database = useStore((s) => s.database)
@@ -27,6 +39,13 @@ function BriefingScreen() {
   const { main, date, hello, model, sections, runs, note, supported, canGenerate } = view
   const [editing, setEditing] = useState(false)
   const [filter, setFilter] = useState<Filter>()
+  // The bots that wait for their owner come first, as cards (useBriefing leaves them out of Needs you).
+  const { waiting } = view
+  const connected = useStore((s) => s.connected)
+  const waitingLabel = ({ bot, attention }: Waiting) => [bot.name, MARK_WORDS[attention.mark!].toLowerCase(), attention.reason].filter(Boolean).join(', ')
+  // The automation whose menu is open, and where its row is; each row's view, to find where it is.
+  const [held, setHeld] = useState<{ id: string; frame: HeldFrame } | null>(null)
+  const runRows = useRef(new Map<string, ViewInstance>()).current
   const open = (botId: string, item = 0) => {
     setFilter(undefined)
     router.push({ pathname: '/chat/[id]', params: { id: 'bot:' + botId, ...(item ? { item: String(item) } : {}) } })
@@ -75,13 +94,44 @@ function BriefingScreen() {
       {!ticket && <Glyph name="chevron" size={15} color={theme.faint} />}
     </Pressable>
   }
+  /** One of today's automations, in its row: when, whose, which. */
+  const runBody = ({ bot, automation, trouble, when }: (typeof runs)[number]) => <>
+    <Text style={{ color: trouble ? theme.err : theme.muted, maxWidth: '35%' }}>{when}</Text>
+    <FaceHead bot={bot} size={26} />
+    <Text style={{ flex: 1, color: theme.text, fontSize: 15.5 }}>{automation.title}</Text>
+    <Glyph name="chevron" size={16} color={theme.faint} />
+  </>
+  const openAutomation = (automation: Automation) => router.push({ pathname: '/automations/[id]', params: { id: automation.id } })
+  const openAutomations = () => router.push('/automations')
+  // A server from before the switch cannot leave an automation out.
+  const hideable = (automation: Automation) => automation.onHome !== undefined
+  const hideFromToday = (automation: Automation) => void api('PATCH', `/api/automations/${automation.id}`, { onHome: false })
+    .catch((e) => Alert.alert(t('Not saved'), (e as Error).message))
+  /**
+   * Opens an automation's menu over its row. The row has no box of its own in the page, so it is
+   * lifted in one a little wider than it (by HELD_INSET each side, so its corners show), with what
+   * is in it kept where it was.
+   */
+  const hold = (id: string) => runRows.get(id)?.measureInWindow((x, y, width, height) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)
+    setHeld({ id, frame: { x: x - LIFT, y, width: width + 2 * LIFT, height } })
+  })
+  /** What an automation's menu offers. Left out of Today, it still runs: it is only not listed here. */
+  const runMenu = (automation: Automation): HeldItem[] => [
+    ...(hideable(automation) ? [{ label: t('Hide from Today'), detail: t('It keeps running. It just isn’t listed here.'), icon: 'eyeOff' as const, onPress: () => hideFromToday(automation) }] : []),
+    { label: t('Automation settings'), icon: 'sliders', onPress: () => openAutomation(automation) },
+    { label: t('All automations'), icon: 'clock', onPress: openAutomations },
+  ]
+  // No longer listed while its menu is open (it ran, or was deleted): the menu goes with it.
+  const heldRun = held ? runs.find((r) => r.automation.id === held.id) : undefined
+  if (held && !heldRun) setHeld(null)
   const carry = !!model.carry.length && <View>{label(words.today)}{model.carry.map(entry)}</View>
   const status = <>
     {!!note && <Note>{note}</Note>}
     {view.unavailable && <View style={styles.by}><Text style={[styles.meta, { color: theme.muted }]}>{words.unavailable}</Text>{link(words.update, view.reload)}</View>}
   </>
   return <>
-    <ScreenTitle title={t('Today')} buttons={1} />
+    <TabTitle title={t('Today')} />
     {supported && main && <Stack.Toolbar placement="right">
       <Stack.Toolbar.Button icon="slider.horizontal.3" accessibilityLabel={words.customize} onPress={() => setEditing(true)}>{words.customize}</Stack.Toolbar.Button>
     </Stack.Toolbar>}
@@ -90,6 +140,7 @@ function BriefingScreen() {
         <Text style={{ color, fontSize: 13, fontWeight: '500' }}>{date}</Text>
         <Text accessibilityRole="header" style={[styles.greeting, { color }]}>{hello}</Text>
       </>}</Morning>
+      <WaitingBots waiting={waiting} connected={connected} label={waitingLabel} open={(bot) => open(bot.id)} />
       {model.hasDay && <View style={[styles.day, { backgroundColor: theme.bubble }]}>
         <Pressable accessibilityRole="button" onPress={() => setFilter('all')} style={[styles.by, { minHeight: 36 }]}>
           <Text style={[styles.name, { color: theme.text, flex: 1 }]}>{model.title}</Text>
@@ -119,16 +170,22 @@ function BriefingScreen() {
           {!!action && <Text style={{ fontSize: 14, fontWeight: '600', color: theme.accent, maxWidth: '34%' }}>{action} →</Text>}
         </Pressable>)}
       </View>)}
-      {!!runs.length && <View>{label(words.automate)}
-        {runs.map(({ bot, automation, trouble, when }) => <Pressable key={automation.id} accessibilityRole="button" style={styles.row}
-          onPress={() => router.push({ pathname: '/automations/[id]', params: { id: automation.id } })}>
-          <Text style={{ color: trouble ? theme.err : theme.muted, maxWidth: '35%' }}>{when}</Text>
-          <FaceHead bot={bot} size={26} />
-          <Text style={{ flex: 1, color: theme.text, fontSize: 15.5 }}>{automation.title}</Text>
-          <Glyph name="chevron" size={16} color={theme.faint} />
+      {!!runs.length && <View>
+        <View style={styles.by}>{label(words.automate)}{link(tx('every automation', 'All'), openAutomations)}</View>
+        {runs.map((run) => <Pressable key={run.automation.id} accessibilityRole="button" style={styles.row}
+          ref={(row) => void (row ? runRows.set(run.automation.id, row) : runRows.delete(run.automation.id))}
+          accessibilityLabel={`${run.when}, ${run.automation.title}, ${run.bot.name}`}
+          accessibilityHint={t('Hold for its menu')}
+          accessibilityActions={hideable(run.automation) ? [{ name: 'hide', label: t('Hide from Today') }] : undefined}
+          onAccessibilityAction={(e) => e.nativeEvent.actionName === 'hide' && hideFromToday(run.automation)}
+          onPress={() => openAutomation(run.automation)} delayLongPress={300} onLongPress={() => hold(run.automation.id)}>
+          {runBody(run)}
         </Pressable>)}
       </View>}
     </ScrollView>
+    {heldRun && <HeldMenu frame={held!.frame} label={heldRun.automation.title}
+      row={<View style={[styles.row, { paddingHorizontal: LIFT }]}>{runBody(heldRun)}</View>}
+      items={runMenu(heldRun.automation)} close={() => setHeld(null)} />}
     {editing && <Customize view={view} close={() => setEditing(false)} />}
     {filter && <Modal presentationStyle="pageSheet" visible onRequestClose={() => setFilter(undefined)} animationType="slide">
       <View style={[styles.bar, { backgroundColor: theme.bg }]}>

@@ -1,5 +1,5 @@
-// Whose bots the window shows, and where they are: picked at the top of the settings and of the
-// sidebar, so it is always clear whom the app is being used for. On the computer that runs the
+// Whose bots the window shows, and where they are: picked at the top of the settings, and as the
+// person's mark at the top of the sidebar's rail, so it is always clear whom the app is being used for. On the computer that runs the
 // bots, everyone with bots there has a server of their own, and the app can show any of them; a
 // computer this app was paired with is one person's bots on that computer.
 import { useEffect, useRef, useState } from 'react'
@@ -64,8 +64,12 @@ function Item({ name, mark, current, onClick }: { name: string; mark?: string; c
   )
 }
 
-/** The switcher. `picked` is called when something in it was chosen, to close a drawer it is in. */
-export function Switcher({ picked }: { picked?: () => void }) {
+/**
+ * The switcher. `picked` is called when something in it was chosen, to close a drawer it is in.
+ * `compact` is the sidebar's rail: the person's mark alone, whose name and computer are said where
+ * the pointer rests on it, and the list opens beside the rail.
+ */
+export function Switcher({ picked, compact = false }: { picked?: () => void; compact?: boolean }) {
   const app = useDesktop()
   const { local } = app
   const showing = useShowing()
@@ -93,9 +97,9 @@ export function Switcher({ picked }: { picked?: () => void }) {
 
   return (
     // Escape closes the list first; only a second one reaches whatever the switcher is in.
-    <div className="switcher" ref={box} onKeyDown={(e) => e.key === 'Escape' && open && (e.stopPropagation(), setOpen(false))}>
+    <div className={`switcher ${compact ? 'compact' : ''}`} ref={box} onKeyDown={(e) => e.key === 'Escape' && open && (e.stopPropagation(), setOpen(false))}>
       <button className="switcher-current" aria-haspopup="menu" aria-expanded={open} title={`${showing.name} · ${showing.where}`} aria-label={t('Showing the bots of {name}, {where}. Switch', { name: showing.name, where: showing.where })} onClick={() => setOpen(!open)}>
-        <Avatar name={showing.name} />
+        <Avatar name={showing.name} size={compact ? 34 : 24} />
         <span className="switcher-text">
           <strong>{showing.name}</strong>
           <small>{showing.where}</small>

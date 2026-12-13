@@ -1,13 +1,22 @@
-import { useMemo, useState } from 'react'
+// Today, the rail's second tab: the bots that wait for their owner first (the tab counts them),
+// then the day (events and to-dos), the summary of what the bots said, and the automations that run
+// today. A right-click on one of those offers to leave it out of Today (it keeps running), its
+// settings, or all of them.
+import { type MouseEvent as ReactMouseEvent, useEffect, useMemo, useRef, useState } from 'react'
+import type { Automation } from '@openkumi/shared'
+import { yesLabel } from '@openkumi/client/actionCards'
+import { answerApproval } from '@openkumi/client/approvals'
+import { MARK_WORDS } from '@openkumi/client/attention'
 import { type Briefing, type Entry, type Filter, filters, sourceLabel, repeats, topics, useBriefing, useBriefingForm, words } from '@openkumi/client/briefing'
-import { t } from '@openkumi/client/i18n'
+import { t, tx } from '@openkumi/client/i18n'
 import { morning } from '@openkumi/client/morning'
+import type { Waiting } from '@openkumi/client/today'
 import { Icon } from './Icon'
 import { FaceHead } from './Mascot'
 import { Dialog } from './Modals'
 import { useAppearance } from './prefs'
 import { Switch } from './settingsUi'
-import { openAutomations, useStore } from './store'
+import { api, openAutomations, useStore } from './store'
 import { useInFront } from './useInFront'
 
 interface Props {
@@ -25,6 +34,17 @@ export function Today({ openNav, covered, openChat }: Props) {
     return { color, bg, src: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg) }
   }, [main?.look, dark, time, hold])
   const [dialog, setDialog] = useState<'customize' | 'generate' | Entry | null>(null)
+  /** The menu of one of today's automations, where it was opened. */
+  const [menu, setMenu] = useState<{ x: number; y: number; automation: Automation } | null>(null)
+  const closeMenu = useRef(() => setMenu(null)).current
+  const openMenu = (e: ReactMouseEvent<HTMLElement>, automation: Automation) => {
+    e.preventDefault()
+    // From the keyboard (the menu key, or Shift+F10) there is no pointer: it opens under the row.
+    const box = e.currentTarget.getBoundingClientRect()
+    setMenu(e.clientX || e.clientY ? { x: e.clientX, y: e.clientY, automation } : { x: box.left + 24, y: box.bottom, automation })
+  }
+  // No longer listed while its menu is open (it ran, or was deleted): the menu goes with it.
+  if (menu && !runs.some((r) => r.automation.id === menu.automation.id)) setMenu(null)
   const [filter, setFilter] = useState<Filter>()
   const close = () => setDialog(null)
   const generate = () => view.needsConsent ? setDialog('generate') : void view.generate()
@@ -63,6 +83,7 @@ export function Today({ openNav, covered, openChat }: Props) {
             <img src={art.src} alt="" />
             <div className="today-hello"><div>{date}</div><h1>{hello}</h1></div>
           </div>
+          <WaitingBots waiting={view.waiting} openChat={openChat} />
           {model.hasDay && <section className="today-day">
             <button className="today-open" onClick={() => setFilter('all')}><strong>{model.title}</strong><span>{model.counts}</span><Icon name="chevron" size={14} /></button>
             {model.nowLine && <div className="today-now">{model.clock}</div>}
@@ -90,9 +111,9 @@ export function Today({ openNav, covered, openChat }: Props) {
             ))}
           </section>)}
           {!!runs.length && <section>
-            <div className="today-label">{words.automate}</div>
+            <div className="today-label">{words.automate}<button onClick={() => openAutomations()}>{tx('every automation', 'All')}</button></div>
             {runs.map(({ bot, automation, trouble, when }) => (
-              <button key={automation.id} className="today-run" onClick={() => openAutomations(automation.id)}>
+              <button key={automation.id} className="today-run" onClick={() => openAutomations(automation.id)} onContextMenu={(e) => openMenu(e, automation)}>
                 <span className={trouble ? 'danger' : 'muted'}>{when}</span><FaceHead bot={bot} size={26} />
                 <span className="grow">{automation.title} <span className="muted"> · {bot.name}</span></span><Icon name="arrow" size={14} />
               </button>
@@ -101,6 +122,7 @@ export function Today({ openNav, covered, openChat }: Props) {
         </>}
       </div>
     </div>
+    {menu && <RunMenu at={menu} automation={menu.automation} close={closeMenu} />}
     {dialog === 'customize' && <Customize view={view} close={close} />}
     {dialog === 'generate' && <Dialog title={words.schedule} close={close}>
       <div className="form"><div>{view.disclosure}</div><div className="actions">
@@ -118,6 +140,101 @@ export function Today({ openNav, covered, openChat }: Props) {
       </div>
     </Dialog>}
   </div>
+}
+
+/**
+ * The bots that wait for their owner, first on Today, as the iPhone shows them: what each waits
+ * for, in its own few words, and a yes right there when that is all it waits for (not a question of
+ * the service's own, which has more answers than yes). Nothing when none waits. They are left out
+ * of the summary's Needs you (useBriefing), so nothing is said twice.
+ */
+function WaitingBots({ waiting, openChat }: { waiting: Waiting[]; openChat: Props['openChat'] }) {
+  if (!waiting.length) return null
+  return (
+    <section className="today-waiting" aria-label={t('Waiting for you')}>
+      {waiting.map((w) => <WaitingCard key={w.bot.id} waiting={w} open={() => openChat(w.bot.id, w.thread.id)} />)}
+    </section>
+  )
+}
+
+function WaitingCard({ waiting, open }: { waiting: Waiting; open: () => void }) {
+  const connected = useStore((s) => s.connected)
+  const [busy, setBusy] = useState(false)
+  const { bot, attention, thread, approval } = waiting
+  const needs = attention.mark === 'needs'
+  const yes = () => {
+    if (!approval) return
+    setBusy(true)
+    // Once it is answered the card goes by itself: the bot waits for nothing any more. A yes that
+    // could not be carried out is answered too, so it is said here; the conversation has it as well.
+    answerApproval(thread, approval, 'allow')
+      .then(({ answer, outcome }) => answer === 'failed' && alert(outcome))
+      .catch((e: Error) => alert(e.message))
+      .finally(() => setBusy(false))
+  }
+  return (
+    <div className={`today-wait ${needs ? 'needs' : 'read'}`}>
+      <button className="today-wait-open" onClick={open} aria-label={[bot.name, MARK_WORDS[attention.mark!], attention.reason].filter(Boolean).join(', ')}>
+        <FaceHead bot={bot} size={30} />
+        <strong className="grow">{bot.name}</strong>
+        <span className={`pill mark ${needs ? 'warn' : 'new'}`}>{MARK_WORDS[attention.mark!]}</span>
+      </button>
+      {!!attention.reason && <p>{attention.reason}</p>}
+      {approval && (
+        <div className="today-wait-acts">
+          <button className="primary" disabled={!connected || busy} onClick={yes}>{busy ? <span className="spinner" aria-hidden /> : yesLabel(approval.card)}</button>
+          <button onClick={open} title={t('Opens the conversation, where it is shown whole')}>{t('Look first')}</button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/**
+ * The menu of one of today's automations: the bots' menu (Sidebar.tsx), with what fits here. Left
+ * out of Today, an automation still runs: it is only not listed here or on the phone.
+ */
+function RunMenu({ at, automation, close }: { at: { x: number; y: number }; automation: Automation; close: () => void }) {
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const away = (e: MouseEvent) => !box.current?.contains(e.target as Node) && close()
+    const key = (e: globalThis.KeyboardEvent) => e.key === 'Escape' && (e.stopPropagation(), close())
+    document.addEventListener('mousedown', away)
+    window.addEventListener('keydown', key, true)
+    window.addEventListener('blur', close)
+    box.current?.querySelector<HTMLElement>('button:not(:disabled)')?.focus()
+    return () => {
+      document.removeEventListener('mousedown', away)
+      window.removeEventListener('keydown', key, true)
+      window.removeEventListener('blur', close)
+    }
+  }, [close])
+  // A server from before the switch cannot leave an automation out.
+  const hidable = automation.onHome !== undefined
+  // Kept inside the window.
+  const style = { left: Math.max(4, Math.min(at.x, window.innerWidth - 244)), top: Math.max(4, Math.min(at.y, window.innerHeight - (hidable ? 150 : 90))) }
+  const go = (id = '') => (close(), openAutomations(id))
+  return (
+    <div ref={box} className="sort-menu bot-menu" role="menu" aria-label={automation.title} style={style}>
+      {hidable && (
+        <button role="menuitem" className="sort-item" onClick={() => (close(), void api('PATCH', `/api/automations/${automation.id}`, { onHome: false }).catch((e: Error) => alert(e.message)))}>
+          <Icon name="eyeOff" size={15} />
+          <span className="grow">
+            {t('Hide from Today')}
+            <small>{t('It keeps running. It just isn’t listed here.')}</small>
+          </span>
+        </button>
+      )}
+      <button role="menuitem" className="sort-item" onClick={() => go(automation.id)}>
+        <Icon name="sliders" size={15} />
+        <span className="grow">{t('Automation settings')}</span>
+      </button>
+      <button role="menuitem" className="sort-item" onClick={() => go()}>
+        <Icon name="clock" size={15} />
+        <span className="grow">{t('All automations')}</span>
+      </button>
+    </div>
+  )
 }
 
 function Customize({ view, close }: { view: Briefing; close: () => void }) {

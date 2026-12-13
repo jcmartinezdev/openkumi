@@ -337,9 +337,31 @@ button.welcome-start:hover:not(:disabled) { background: linear-gradient(var(--ho
 
 .app { display: flex; height: 100%; height: 100dvh; }
 
-.sidebar { width: 264px; flex: none; display: flex; flex-direction: column; background: var(--side); border-right: 1px solid var(--border); }
-.side-head { display: flex; align-items: center; justify-content: space-between; height: 48px; padding: 0 10px 0 16px; flex: none; }
-.wordmark { font-weight: 600; letter-spacing: -0.02em; font-size: 15px; }
+/* ---- the sidebar (Sidebar.tsx): a rail with the window's tabs, as the iPhone has them in its tab
+   bar, and beside it, while the bots' tab is showing, the bots. */
+.sidebar { flex: none; display: flex; background: var(--side); border-right: 1px solid var(--border); }
+.rail { position: relative; width: 76px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 0 10px; }
+.sidebar.listing .rail { border-right: 1px solid var(--border); }
+.rail > .alpha-badge { height: 16px; padding: 0 6px; font-size: 9.5px; margin-bottom: 10px; }
+.rail-tabs { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.rail-tab { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 66px; height: auto; padding: 4px 0; border: none; border-radius: 10px; background: none; color: var(--muted); font-weight: 500; text-decoration: none; }
+button.rail-tab:hover:not(:disabled), a.rail-tab:hover { background: none; color: var(--text); }
+.rail-icon { position: relative; display: grid; place-items: center; width: 42px; height: 30px; border-radius: 9px; }
+.rail-tab:hover .rail-icon { background: var(--hover); }
+.rail-tab.on { color: var(--text); }
+.rail-tab.on .rail-icon { background: var(--active); }
+.rail-label { max-width: 66px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; line-height: 1.25; font-weight: 600; }
+/* How many bots wait for their owner, on Today: in the colour of "needs you". */
+.rail-badge { position: absolute; top: -3px; right: 0; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; display: grid; place-items: center; background: var(--run); color: #fff; font-size: 10.5px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px var(--side); }
+/* The places that are not a tab, one under the other at the foot of the rail. */
+.rail .side-foot { flex-direction: column; gap: 4px; padding: 0; border-top: none; }
+.rail .side-foot > .grow { display: none; }
+.rail .side-foot button.update-arrow { margin: 6px 0 0; }
+.panel { width: 248px; flex: none; display: flex; flex-direction: column; min-width: 0; }
+.panel-head { display: flex; align-items: center; gap: 2px; height: 48px; padding: 0 8px 0 16px; flex: none; }
+.panel-title { font-size: 15px; font-weight: 600; letter-spacing: -0.02em; }
+.panel-head button.icon { width: 28px; height: 28px; }
+.panel-head .sort button.icon.small { width: 28px; height: 28px; }
 /* OpenKumi is an alpha: said beside its name wherever the name stands as a title. */
 .alpha-badge, button.alpha-badge {
   display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border: none; border-radius: 99px; flex: none;
@@ -348,7 +370,6 @@ button.welcome-start:hover:not(:disabled) { background: linear-gradient(var(--ho
   color: color-mix(in srgb, var(--run) 60%, var(--text)); background: color-mix(in srgb, var(--run) 14%, transparent);
 }
 button.alpha-badge:hover:not(:disabled) { background: color-mix(in srgb, var(--run) 22%, transparent); }
-.side-head .alpha-badge { margin-left: 8px; }
 .gate-head h1 .alpha-badge { margin-left: 4px; }
 .side-scroll { flex: 1; overflow-y: auto; padding: 4px 8px 12px; }
 .group { margin-bottom: 2px; position: relative; }
@@ -1536,7 +1557,9 @@ button.link:hover:not(:disabled) { background: none; text-decoration-color: curr
 
 /* ---- settings: a full-window view, sections on the left, one page of settings on the right */
 
-.set-view { position: fixed; inset: 0; z-index: 15; display: flex; background: var(--bg); padding-top: env(safe-area-inset-top); animation: fade 0.12s; }
+.set-view { position: fixed; inset: 0 0 0 76px; border-left: 1px solid var(--border); z-index: 15; display: flex; background: var(--bg); padding-top: env(safe-area-inset-top); animation: fade 0.12s; }
+/* The rail is in sight beside them, with the places that are not a tab: the settings' foot is for a narrow window. */
+.set-nav .side-foot { display: none; }
 .set-nav { width: 240px; flex: none; display: flex; flex-direction: column; background: var(--side); border-right: 1px solid var(--border); }
 /* The sections scroll; the sidebar's line of icons stays at the foot (SidebarFoot). */
 .set-nav-list { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 16px; padding: 10px 8px; overflow-y: auto; }
@@ -1823,29 +1846,11 @@ a.set-link:hover { background: var(--hover); }
 
 /* Whose bots the window shows, at the top of the sidebar and of the settings (Switcher.tsx). */
 .switcher { position: relative; flex: none; }
-/* In the sidebar, the search beside it. Its menu is as wide as the two: it is placed by the line, not the switcher. */
-.side-who { position: relative; display: flex; gap: 8px; flex: none; margin: 0 8px 6px; }
-.side-who > .switcher { position: static; flex: 1; min-width: 0; }
-/* The window's search, beside whose bots these are: an icon, with its key said where the pointer rests. */
-button.side-search {
-  flex: none; display: grid; place-items: center; width: 42px; height: auto; padding: 0;
-  border-color: var(--border); border-radius: 9px; background: var(--raised); color: var(--muted);
-}
-button.side-search:hover:not(:disabled) { background: var(--raised); border-color: var(--border-strong); color: var(--text); }
-/* The automation that runs next, under them: one line, like the phone's (NextAutomation.tsx). */
-.side-next {
-  display: flex; align-items: center; gap: 6px; flex: none; height: 32px; margin: 0 8px 6px; padding: 0 7px 0 10px;
-  border-radius: 8px; background: var(--hover); color: var(--muted); font-size: 12.5px; text-decoration: none;
-}
-.side-next:hover { background: var(--active); color: var(--text); }
-.side-next-label { flex: none; font-size: 11.5px; font-weight: 500; color: var(--faint); }
-.side-next-time { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; }
-.avatar.head.side-next-head { width: 18px; height: 18px; translate: 0 -6%; }
-.side-next-what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Set off by a hairline: what the count is about is not the automation beside it. */
-.side-next-quiet { flex: none; display: flex; align-items: center; gap: 3px; height: 14px; padding-left: 7px; border-left: 1px solid var(--border-strong); font-size: 11.5px; font-weight: 500; }
-.side-next-more { flex: none; padding: 1px 6px; border-radius: 8px; background: var(--active); font-size: 11px; font-weight: 600; }
-.side-next > svg:last-child { flex: none; color: var(--faint); }
+/* On the rail, just the person's mark: who and where are said where the pointer rests, and the list opens beside the rail. */
+.switcher.compact .switcher-current { justify-content: center; width: 46px; min-height: 46px; padding: 0; border-color: transparent; background: none; }
+.switcher.compact .switcher-current:hover:not(:disabled), .switcher.compact .switcher-current[aria-expanded='true'] { background: var(--hover); border-color: transparent; }
+.switcher.compact .switcher-text, .switcher.compact .switcher-current > svg { display: none; }
+.switcher.compact .switcher-menu { left: calc(100% + 8px); right: auto; top: 0; width: 260px; }
 .palette kbd, kbd.bot-number {
   flex: none; min-width: 22px; height: 20px; padding: 0 5px; display: inline-grid; place-items: center; border-radius: 5px;
   background: var(--hover); color: var(--muted); font: 500 11.5px/1 system-ui, sans-serif; letter-spacing: 0.02em;
@@ -2235,8 +2240,9 @@ button.icon.team-play:hover:not(:disabled) { background: var(--primary); color: 
 @media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
   .app { padding-top: env(safe-area-inset-top); }
   /* Hidden (not just off-screen) while closed, so it cannot be reached with Tab. */
-  .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 12; width: min(300px, 86vw); padding-top: env(safe-area-inset-top); transform: translateX(-100%); visibility: hidden; transition: transform 0.2s ease, visibility 0s 0.2s; }
+  .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 12; max-width: 92vw; padding-top: env(safe-area-inset-top); transform: translateX(-100%); visibility: hidden; transition: transform 0.2s ease, visibility 0s 0.2s; }
   .sidebar.open { transform: none; visibility: visible; transition: transform 0.2s ease; box-shadow: var(--shadow); }
+  .panel { width: min(248px, calc(92vw - 76px)); }
   .scrim { display: block; position: fixed; inset: 0; z-index: 11; background: rgba(0, 0, 0, 0.45); animation: fade 0.15s; }
   .menu { display: inline-flex; }
   .row { min-height: 38px; }
@@ -2248,7 +2254,9 @@ button.icon.team-play:hover:not(:disabled) { background: var(--primary); color: 
   .msg.user { max-width: 90%; }
   .heading .faint { display: none; }
 
-  /* The settings keep their sections in view as a strip of icons. */
+  /* The settings are over the whole window, rail and all, and keep their sections in view as a strip of icons. */
+  .set-view { left: 0; border-left: none; }
+  .set-nav .side-foot { display: flex; }
   .set-nav { width: 56px; }
   .set-nav-list { gap: 8px; }
   /* The sidebar's icons go one under the other, the number of automations left to their label. */
@@ -2339,15 +2347,17 @@ button.icon.calling, button.icon.calling:hover:not(:disabled) { background: colo
 
 /* ---- the window itself. The bars along the top move the window when dragged; on a Mac the
    window's own buttons sit over the top left corner, so whatever is there makes room for them. */
-html[data-platform='darwin'] :is(.side-head, .parts > header, .set-head, .gate-bar) { -webkit-app-region: drag; }
-html[data-platform='darwin'] :is(.side-head, .parts > header, .set-head) :is(button, a, input, select, [role='button']) { -webkit-app-region: no-drag; }
-html[data-inset] .side-head { padding-left: 86px; }
-html[data-inset] .set-nav-list { padding-top: 48px; }
+html[data-platform='darwin'] :is(.panel-head, .parts > header, .set-head, .gate-bar) { -webkit-app-region: drag; }
+html[data-platform='darwin'] :is(.panel-head, .parts > header, .set-head) :is(button, a, input, select, [role='button']) { -webkit-app-region: no-drag; }
+/* They sit at the top of the rail, which makes room for them and moves the window when dragged there. */
+html[data-inset] .rail { padding-top: 44px; }
+html[data-platform='darwin'] .rail::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 40px; -webkit-app-region: drag; }
 html[data-inset] .set-nav::before { content: ''; position: fixed; top: 0; left: 0; width: 240px; height: 44px; -webkit-app-region: drag; }
 @media (max-width: 760px) {
   /* The sidebar is a drawer here, so the bar of the chat is what sits under the window's buttons. */
   html[data-inset] .parts > header { padding-left: 86px; }
   html[data-inset] .set-nav::before { width: 56px; }
+  html[data-inset] .set-nav-list { padding-top: 48px; }
   html[data-inset] .set-head { padding-left: 34px; }
 }
 
@@ -2873,8 +2883,16 @@ details.ch-before[open] summary .ic { transform: rotate(90deg); }
 }
 
 /* Today keeps the conversation's reading width, even beside the narrow drawer. */
-a.row.side-today { margin: 0 8px 6px; flex: none; width: auto; font-weight: 550; gap: 10px; color: var(--text); }
-.side-today svg { margin: 0 4px; }
+/* The bots that wait for their owner, first on Today: a card each, in the colour of their mark. */
+.today-waiting { display: flex; flex-direction: column; gap: 10px; }
+.today-wait { border-radius: 16px; padding: 12px 16px 14px; background: color-mix(in srgb, var(--run) 9%, transparent); }
+.today-wait.read { background: color-mix(in srgb, var(--new) 9%, transparent); }
+button.today-wait-open { display: flex; align-items: center; gap: 10px; width: 100%; height: auto; padding: 0; border: none; background: none; text-align: left; font-weight: 400; }
+button.today-wait-open:hover:not(:disabled) { background: none; }
+.today-wait-open strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 600; }
+.today-wait p { margin: 8px 0 0; font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
+.today-wait-acts { display: flex; gap: 8px; margin-top: 12px; }
+.today-wait-acts button { flex: 1; height: 34px; }
 .today { container-type: inline-size; }
 .scroller.today .column { max-width: 760px; padding: 6px 0 40px; }
 .today-label { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 13px; font-weight: 550; }

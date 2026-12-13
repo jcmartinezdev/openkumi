@@ -424,12 +424,12 @@ function Editor({ automation, botId }: { automation?: Automation; botId?: string
             control={<Switch label={t('Only when there’s news')} checked={draft.onlyNews} onChange={(onlyNews) => change({ onlyNews })} />}
           />
         )}
-        {/* An environment that has not been updated yet names whatever the rule says on the iPhone's first screen. */}
+        {/* An environment that has not been updated yet lists whatever the rule says in Today. */}
         {(!automation || automation.onHome !== undefined) && (
           <Row
-            title={t('Show on Home')}
-            description={t('Your iPhone names it at the top of its first screen when it runs next. Watches, app calls and anything that runs more than once an hour start off.')}
-            control={<Switch label={t('Show on Home')} checked={shownOnHome(draft)} onChange={(shown) => change({ onHome: homeToSend(shown, homeTrigger(draft)) })} />}
+            title={t('Show in Today')}
+            description={t('Listed under Automations today, on Today here and on your iPhone. It runs either way. Watches, app calls and anything that runs more than once an hour start off.')}
+            control={<Switch label={t('Show in Today')} checked={shownOnHome(draft)} onChange={(shown) => change({ onHome: homeToSend(shown, homeTrigger(draft)) })} />}
           />
         )}
       </Section>

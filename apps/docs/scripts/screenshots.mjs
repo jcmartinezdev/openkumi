@@ -533,18 +533,19 @@ const SCENES = [
   }],
   [['new-bot'], async () => {
     await open(bots.kumi)
-    await click(win.locator('.side-head button.icon'))
+    await click(win.locator('.panel-head').getByRole('button', { name: 'New bot' }))
     await win.locator('.dialog input').first().fill('Gardener')
     await win.locator('.dialog textarea').first().fill('Keeps the garden alive: what to sow when, watering in hot weeks, and reminders for the allotment.')
     await shoot('new-bot', { el: '.dialog', pad: 24 })
     await win.keyboard.press('Escape')
   }],
-  // Templates in the sidebar: every template and starter pack, then one of them opened.
+  // Templates, from + over the bots: every template and starter pack, then one of them opened.
   [['templates', 'template-preview'], async () => {
     await closeAll()
     await go('/')
     await sized(SIZE.width, 1040, async () => {
-      await click(win.locator('.sidebar .starter-open'))
+      await click(win.locator('.panel-head').getByRole('button', { name: 'New bot' }))
+      await click(win.locator('.dialog .starter-browse'))
       await shoot('templates', { el: '.dialog', pad: 24 })
       await click(win.locator('.dialog .starter-card', { hasText: 'Everyday life' }))
       await win.locator('.dialog .starter-tags').first().waitFor()
@@ -565,8 +566,8 @@ const SCENES = [
   }],
   [['switcher'], async () => {
     await go('/')
-    await click(win.locator('.switcher-current'))
-    await shoot('switcher', { el: '.switcher-menu', also: ['.switcher-current'], pad: 14 })
+    await click(win.locator('.sidebar .switcher-current'))
+    await shoot('switcher', { el: '.sidebar .switcher-menu', also: ['.sidebar .switcher-current'], pad: 14 })
     await closeAll()
   }],
 

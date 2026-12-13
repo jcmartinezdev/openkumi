@@ -3086,11 +3086,11 @@ test('automations: a run is told who set it up, and one a bot wrote is not the u
   await api('DELETE', `/api/automations/${automation.id}`)
 })
 
-test('automations: whether the phone’s first screen names one follows the rule until its owner or a bot says otherwise', async () => {
+test('automations: whether Today lists one follows the rule until its owner or a bot says otherwise', async () => {
   const all = async () => api('GET', '/api/automations')
   const seen = async (title) => JSON.parse((await tool('list_automations', {})).replace(/^Tool result: /, '')).automations.find((a) => a.title === title)
 
-  // By the rule, and nothing is stored for it: what runs more often than once an hour stays off, the rest is named.
+  // By the rule, and nothing is stored for it: what runs more often than once an hour is left out, the rest is listed.
   await tool('create_automation', { title: 'Often', prompt: 'x', every_minutes: 15 })
   await tool('create_automation', { title: 'Daily', prompt: 'x', time: '08:00' })
   assert.equal((await seen('Often')).on_home, false)

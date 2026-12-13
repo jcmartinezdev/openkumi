@@ -48,7 +48,7 @@ import {
   type Points,
 } from '@openkumi/client/dashboards'
 import { locale, t } from '@openkumi/client/i18n'
-import { api, openDashboard, openSettings, useRoute, useStore, useSuperpowers } from './store'
+import { api, openDashboard, openSettings, useStore, useSuperpowers } from './store'
 import { Icon } from './Icon'
 import { FaceHead } from './Mascot'
 import { Dialog } from './Modals'
@@ -1339,42 +1339,6 @@ function History({ points, bars, every, name }: { points: Points; bars: boolean;
         <span>{stamp(points[0].at)}</span>
         <span>{stamp(points.at(-1)!.at)}</span>
       </div>
-    </div>
-  )
-}
-
-export function DashboardShortcut({ close }: { close: () => void }) {
-  const boards = useStore((s) => s.dashboards)
-  const path = useRoute().dashboards
-  if (!boards) return null
-  const alerts = boards.filter((b) => b.notice).length
-  return (
-    <div className="db-nav">
-      <button
-        aria-current={path ? 'page' : undefined}
-        onClick={() => {
-          close()
-          openDashboard()
-        }}
-      >
-        <Icon name="table" size={16} />
-        {boardName()}
-        {alerts > 0 && <b>{alerts}</b>}
-      </button>
-      {boards
-        .filter((d) => d.pinned && d.status !== 'archived')
-        .map((d) => (
-          <button
-            key={d.id}
-            aria-current={path?.[0] === d.id ? 'page' : undefined}
-            onClick={() => {
-              close()
-              openDashboard(d.id)
-            }}
-          >
-            <span>{d.title}</span>
-          </button>
-        ))}
     </div>
   )
 }

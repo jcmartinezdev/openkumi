@@ -198,15 +198,16 @@ export function runsPerWeek(trigger: Trigger): number {
   return timesBetween(s.minutes, s.between).length * (s.between.days.length || 7)
 }
 
-/** What starts an automation, as far as the rule for the first screen reads it: a form's draft gives no more than this. */
+/** What starts an automation, as far as the rule for Today reads it: a form's draft gives no more than this. */
 export type HomeTrigger = { kind: Trigger['kind']; schedule?: { type: Schedule['type']; minutes?: number } }
 
 /**
- * Whether the phone's first screen names an automation when nothing says otherwise: not a watch or
- * one an app's calls start, which run whenever something happens, and not one that runs more often
- * than once an hour. Those would be next nearly all the time, and the rest would never be named.
- * Without a trigger to go by, it is named. The server tells bots the same (`homeByRule` in
- * apps/server/src/automations.ts).
+ * Whether Today lists an automation among the ones that run today when nothing says otherwise: not
+ * a watch or one an app's calls start, which run whenever something happens, and not one that runs
+ * more often than once an hour. Those would fill the list, and the rest would be lost in it.
+ * Without a trigger to go by, it is listed. The server tells bots the same (`homeByRule` in
+ * apps/server/src/automations.ts). The field keeps the name it had when this was the phone's first
+ * screen (`onHome`).
  */
 export function onHomeByRule(trigger: HomeTrigger | undefined): boolean {
   if (!trigger) return true
@@ -214,7 +215,7 @@ export function onHomeByRule(trigger: HomeTrigger | undefined): boolean {
   return !(trigger.schedule?.type === 'interval' && (trigger.schedule.minutes ?? 60) < 60)
 }
 
-/** Whether the phone's first screen names it: as its owner or a bot set it, else by the rule (a server from before the switch knows only the rule). */
+/** Whether Today lists it: as its owner or a bot set it, else by the rule (a server from before the switch knows only the rule). */
 export const onHome = (automation: Automation) => automation.onHome ?? onHomeByRule(automation.trigger)
 
 /**

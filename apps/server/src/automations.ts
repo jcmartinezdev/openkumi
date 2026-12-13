@@ -276,17 +276,18 @@ async function baseline(automation: Automation): Promise<{ automation: Automatio
 }
 
 /**
- * Whether the phone's first screen names an automation when nothing says otherwise: not a watch or
- * one an app's calls start, which run whenever something happens, and not one that runs more often
- * than once an hour. Those would be next nearly all the time, and the rest would never be named.
- * The apps follow the same rule (`onHomeByRule` in packages/client/src/automations.ts).
+ * Whether Today lists an automation among the ones that run today when nothing says otherwise: not
+ * a watch or one an app's calls start, which run whenever something happens, and not one that runs
+ * more often than once an hour. Those would fill the list, and the rest would be lost in it. The
+ * apps follow the same rule (`onHomeByRule` in packages/client/src/automations.ts). The field keeps
+ * the name it had when this was the phone's first screen (on_home).
  */
 export const homeByRule = (trigger: Trigger) => trigger.kind === 'time' && !(trigger.schedule.type === 'interval' && trigger.schedule.minutes < 60)
 
-/** Whether the phone's first screen names it: as its owner or a bot set it, else by the rule. */
+/** Whether Today lists it: as its owner or a bot set it, else by the rule. */
 export const onHome = (automation: Automation) => automation.onHome ?? homeByRule(automation.trigger)
 
-/** What an app or a bot gives for whether it is named on the first screen: true, false, or null for the rule. Anything else is not a change. */
+/** What an app or a bot gives for whether Today lists it: true, false, or null for the rule. Anything else is not a change. */
 const homeFrom = (value: unknown): boolean | null | undefined => (value === null || typeof value === 'boolean' ? value : undefined)
 
 /** Makes an automation. `by` is 'user' for the owner, or the id of the bot that is making it. */

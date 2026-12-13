@@ -2,7 +2,6 @@ import type { Translations } from '@openkumi/shared/i18n'
 
 export const de: Translations = {
   'Browse bot templates': 'Bot-Vorlagen ansehen',
-  'Templates': 'Vorlagen',
   'Finish setup': 'Einrichtung abschließen',
   'Shopping list': 'Einkaufsliste',
   'Preferred access in T3 Code': 'Gewünschter Zugriff in T3 Code',

@@ -224,9 +224,9 @@ export function App() {
       <Sidebar
         bot={page ? undefined : bot}
         thread={page ? undefined : thread}
-        todayOpen={route.today}
-        automationsOpen={!!route.automations}
-        statsOpen={!!route.stats}
+        // The settings are laid over whatever was showing: lit on the rail, over the list if it was there.
+        place={current.settings ? 'settings' : route.today ? 'today' : route.dashboards ? 'dashboards' : route.automations ? 'automations' : route.stats ? 'stats' : undefined}
+        list={!route.today && !route.dashboards && !route.automations && !route.stats}
         channelId={route.channel?.id}
         openModal={(m) => (setNavOpen(false), setModal(m))}
         openSearch={() => setSearching(true)}

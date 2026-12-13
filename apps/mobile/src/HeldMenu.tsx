@@ -29,7 +29,7 @@ const GAP = 8
 const WIDTH = 270
 /** How far in from the row's own edges the lifted row is drawn, so its corners show. */
 const INSET = 8
-/** The same, for a row drawn there that has margins of its own to keep to (the automations strip). */
+/** The same, for a row drawn there that has margins of its own to keep to (one of Today's automations). */
 export const HELD_INSET = INSET
 
 export function HeldMenu({ frame, label, row, items, close }: { frame: HeldFrame; label: string; row: ReactNode; items: HeldItem[]; close: () => void }) {

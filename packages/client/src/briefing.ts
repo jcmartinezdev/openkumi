@@ -10,7 +10,7 @@ import { useMe, usePeople } from './channels'
 import { reportPreview } from './reports'
 import { api, saveSettings, useStore } from './store'
 import { mood } from './morning'
-import { greeting, greetingName } from './today'
+import { type Waiting, greeting, greetingName, waitingBots } from './today'
 
 /** Older servers still have a live overview. Only servers advertising the setting can save it or summarize. */
 const fallback: BriefingSettings = { bots: null, topics: ['attention', 'replies', 'automations'], schedule: 'daily', time: '07:00', focus: '' }
@@ -220,6 +220,24 @@ export function assemble(bots: Bot[], rows: Update[], summary: DailySummary | nu
     hasDay: !!(events.length || tasks.length || carry.length), nowLine: remaining.length < events.length && remaining.length > 0 }
 }
 
+/**
+ * The bots that wait for their owner, as Today shows them first (a card each) and its tab counts
+ * them: of the bots Today covers, as its owner chose them, and the hidden ones, which cannot be
+ * chosen there and have nowhere else to say so. None while Today leaves requests out.
+ */
+export function useWaiting(): Waiting[] {
+  const { listed, hidden } = useBotOrder()
+  const plan = useStore((s) => s.settings.briefing) ?? fallback
+  const threads = useStore((s) => s.threads)
+  const browsers = useStore((s) => s.browsers)
+  const queue = useStore((s) => s.queue)
+  return useMemo(() => {
+    if (!plan.topics.includes('attention')) return []
+    const covered = listed.filter((b) => !plan.bots || plan.bots.includes(b.id))
+    return waitingBots([...covered, ...hidden], { threads, browsers, queue })
+  }, [listed, hidden, plan, threads, browsers, queue])
+}
+
 export function useBriefing(visible = true) {
   const { listed } = useBotOrder()
   const main = useStore((s) => s.bots[0])
@@ -242,6 +260,8 @@ export function useBriefing(visible = true) {
   }, [])
   const rows = useMemo(() => dailyUpdates(listed, { threads, browsers, queue }, plan, now), [listed, threads, browsers, queue, plan, now])
   const runs = useMemo(() => dailyRuns(listed, automations, plan, now), [listed, automations, plan, now])
+  // The bots that wait for their owner, shown first as cards of their own, with a yes when that is all one waits for.
+  const waiting = useWaiting()
   const date = new Date(now)
   const day = date.toLocaleDateString('en-CA', { timeZone: zone })
   const tomorrow = new Date(Date.parse(day) + 86_400_000).toISOString().slice(0, 10)
@@ -302,14 +322,16 @@ export function useBriefing(visible = true) {
   const note = error || (status === 'failed' ? words.failed : working ? words.generating : partial ? words.partial : '')
   const art = mood(Number(clock.slice(0,2)), working, model.needs.some(p => !p.answered), fresh)
   const [expanded, setExpanded] = useState(false)
+  // A bot that waits has its card over the page already: it is not said again under Needs you.
+  const carded = new Set(waiting.map((w) => w.bot.id))
   const sections = [
-    { title: words.needs, points: model.needs },
+    { title: words.needs, points: model.needs.filter((p) => p.answered || !carded.has(p.bot.id)) },
     { title: at ? t('Since {time}', { time: stamped }) : words.live, points: model.since },
     { title: words.news, points: expanded ? model.news : model.news.slice(0,2), more: model.news.length > 2
       ? expanded ? words.hide : t('{count} more', { count: model.news.length-2 }) : '' },
   ].filter(s => s.points.length)
   const disclosure = team ? words.disclose : words.legacy(main?.name ?? '')
-  return { main, listed, hello, runs, summary, connected, supported, team, plan, generate, canGenerate, needsConsent, offerContext, hasPreview,
+  return { main, listed, hello, runs, waiting, summary, connected, supported, team, plan, generate, canGenerate, needsConsent, offerContext, hasPreview,
     disclosure, note, art, sections, expanded, setExpanded, stamped, model, sources: agenda?.sources ?? [], unavailable,
     completing, complete, reload, date: date.toLocaleDateString(locale('en-GB'), { timeZone: zone, weekday: 'long', month: 'long', day: 'numeric' }) }
 }

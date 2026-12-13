@@ -808,7 +808,6 @@ export const de: Translations = {
   'Good afternoon': 'Guten Tag',
   'Good evening, {name}': 'Guten Abend, {name}',
   'Good evening': 'Guten Abend',
-  'an automation is running::Now': 'Jetzt',
   'Working…': 'Arbeitet…',
   'Stopped with an error': 'Mit einem Fehler abgebrochen',
 

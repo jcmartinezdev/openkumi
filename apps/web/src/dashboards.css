@@ -1,37 +1,3 @@
-.db-nav {
-  margin: 3px 10px 6px;
-  max-height: 22vh;
-  overflow: auto;
-  flex: none;
-}
-.db-nav button {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  width: 100%;
-  padding: 8px 10px;
-  background: none;
-  border: none;
-  border-radius: 8px;
-  justify-content: flex-start;
-  font-size: 13px;
-}
-.db-nav button:hover,
-.db-nav button[aria-current] {
-  background: var(--active);
-}
-.db-nav button span {
-  color: var(--muted);
-  margin-left: 25px;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.db-nav b {
-  margin-left: auto;
-  color: var(--accent);
-}
-
 /* ---- the dashboards' pages (Dashboards.tsx) */
 .db-scroll { grid-area: scroll; overflow: auto; flex: 1; min-height: 0; }
 .db-page { width: 100%; max-width: 980px; margin: 0 auto; padding: 28px clamp(16px, 4vw, 40px) 72px; display: flex; flex-direction: column; gap: 18px; font-size: 13.5px; line-height: 1.45; color: var(--text); }

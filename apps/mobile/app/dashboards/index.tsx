@@ -12,7 +12,8 @@ import { Glyph } from '../../src/icons'
 import { Avatar, Note, Row, Section, SettingsPage } from '../../src/SettingsUi'
 import { useTheme } from '../../src/theme'
 
-export default function DashboardList() {
+/** The list, or one bot's, or the archived ones, as the address says. As the first screen's tab (`tab`), the list under the tab's title. */
+export default function DashboardList({ tab = false }: { tab?: boolean }) {
   const router = useRouter()
   const theme = useTheme()
   const { bot: only, id, archived } = useLocalSearchParams<{ bot?: string; id?: string; archived?: string }>()
@@ -43,7 +44,7 @@ export default function DashboardList() {
     <StartForm bot={bot} pickBot={() => setPicking(true)} draft={(prompt) => build({ prompt })} starter={(starter) => build({ starter })} empty={() => build({})} />
   )
   const title = archived ? t('Archived dashboards') : (owner?.name ?? boardName())
-  if (!boards) return <SettingsPage title={title}><Note>{t('Dashboards unavailable')}</Note></SettingsPage>
+  if (!boards) return <SettingsPage title={title} tab={tab}><Note>{t('Dashboards unavailable')}</Note></SettingsPage>
 
   if (archived) {
     return (
@@ -73,7 +74,7 @@ export default function DashboardList() {
 
   const live = boards.pinned.length + boards.others.length
   return (
-    <SettingsPage title={title} subtitle={owner ? boardName() : undefined} buttons={live ? 1 : 0}>
+    <SettingsPage title={title} subtitle={owner ? boardName() : undefined} buttons={live ? 1 : 0} tab={tab}>
       {live > 0 && (
         <Stack.Toolbar placement="right">
           <Stack.Toolbar.Button icon="plus" accessibilityLabel={t('New dashboard')} disabled={!bots.length} onPress={() => setStarting(true)}>

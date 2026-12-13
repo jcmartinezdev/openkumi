@@ -7,15 +7,18 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextIn
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Glyph, type GlyphName } from './icons'
 import { ScreenTitle } from './ScreenTitle'
+import { TabTitle } from './Today'
 import { useTheme } from './theme'
 import type { Bot } from '@openkumi/shared'
 import { BotHead } from './Mascot'
 
 /** A pushed settings page: its title in the bar, and its sections in a scroll view. */
-export function SettingsPage({ title, subtitle, buttons, refresh, bar, children }: {
+export function SettingsPage({ title, subtitle, buttons, refresh, bar, tab = false, children }: {
   title: string
   subtitle?: string
   buttons?: number
+  /** The page is a tab of the first screen: its title is the tab's (src/Today.tsx), with nothing to go back to. */
+  tab?: boolean
   refresh?: { busy: boolean; run: () => void }
   /** Held at the foot of the screen, over the rows, such as what to do with the files chosen on the page. */
   bar?: ReactNode
@@ -25,7 +28,7 @@ export function SettingsPage({ title, subtitle, buttons, refresh, bar, children 
   const insets = useSafeAreaInsets()
   return (
     <>
-      <ScreenTitle title={title} subtitle={subtitle} buttons={buttons} />
+      {tab ? <TabTitle title={title} buttons={buttons ?? 0} /> : <ScreenTitle title={title} subtitle={subtitle} buttons={buttons} />}
       <ScrollView
         style={{ flex: 1, backgroundColor: theme.group }}
         contentContainerStyle={[styles.page, { paddingBottom: Math.max(insets.bottom, 16) + 24 + (bar ? 64 : 0) }]}

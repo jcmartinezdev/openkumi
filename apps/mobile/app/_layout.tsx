@@ -6,7 +6,6 @@ import { deviceLanguage } from '@openkumi/shared/i18n'
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useRouter, useSegments } from 'expo-router'
 // Read first, so the app is light or dark as this phone was set to from the start.
 import '../src/prefs'
-import { AppTitle } from '../src/Alpha'
 import { useUpdateChecks } from '../src/appUpdates'
 import { CALL_BAR, CallBar, useCallBar } from '../src/CallBar'
 // Gives the app its way of making calls.
@@ -47,8 +46,9 @@ export default function Layout() {
   // the scanner that opens over that.
   const segments = useSegments() as string[]
   const welcoming = ['welcome', 'pair', 'scan'].includes(segments[0])
-  // Which screen is showing, by the name of its route: "chat/[id]", never which chat.
-  const showing = segments.join('/') || 'home'
+  // Which screen is showing, by the name of its route: "chat/[id]", never which chat. The folders
+  // that only group routes, the first screen's tabs among them, are not part of a name.
+  const showing = segments.filter((part) => !part.startsWith('(')).join('/') || 'home'
   useEffect(() => {
     if (ready) screen(showing)
   }, [ready, showing])
@@ -79,12 +79,11 @@ export default function Layout() {
           return { headerStyle: { backgroundColor: background }, headerTintColor: theme.text, headerShadowVisible: false, contentStyle: { backgroundColor: background, paddingTop: callBar ? CALL_BAR : 0 }, headerBackButtonDisplayMode: 'minimal', statusBarStyle }
         }}
       >
-        {/* The name and that it is an alpha, until the server has answered; then the day and a greeting take its place (src/Today.tsx). The menu of the back button names the screen either way. */}
-        <Stack.Screen name="index" options={{ title: 'OpenKumi', headerBackTitle: 'OpenKumi', headerTitle: () => <AppTitle /> }} />
+        {/* The first screen: its tabs, each with a bar of its own (app/(tabs)). The menu of a back button over it names it. */}
+        <Stack.Screen name="(tabs)" options={{ title: 'OpenKumi', headerBackTitle: 'OpenKumi', headerShown: false }} />
         <Stack.Screen name="welcome" options={{ headerShown: false, gestureEnabled: false, animation: 'fade' }} />
         <Stack.Screen name="pair" />
         <Stack.Screen name="scan" options={{ title: t('Scan the code'), presentation: 'modal' }} />
-        <Stack.Screen name="today" options={{ title: t('Today') }} />
         <Stack.Screen name="chat/[id]" options={{ title: '' }} />
         <Stack.Screen name="browser/[botId]" options={{ title: t('Browser') }} />
         {/* A call, over everything; pulled down it is put away, and the call goes on. */}

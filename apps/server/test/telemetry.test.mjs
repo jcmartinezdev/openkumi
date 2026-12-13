@@ -312,7 +312,8 @@ test('the page in the docs is what the list of events says, and every event the 
   const routes = fs
     .readdirSync('../mobile/app', { recursive: true })
     .filter((file) => file.endsWith('.tsx') && !file.endsWith('_layout.tsx'))
-    .map((file) => file.replaceAll(path.sep, '/').replace(/\.tsx$/, '').replace(/(^|\/)index$/, '') || 'home')
+    // Folders in brackets only group routes (the first screen's tabs): they are not part of a name, as in app/_layout.tsx.
+    .map((file) => file.replaceAll(path.sep, '/').replace(/\.tsx$/, '').split('/').filter((part) => !part.startsWith('(')).join('/').replace(/(^|\/)index$/, '') || 'home')
   assert.deepEqual(routes.filter((route) => !SCREENS.includes(route)), [])
 })
 

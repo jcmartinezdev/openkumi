@@ -275,11 +275,11 @@ export default function AutomationPage() {
         {(!automation || automation.onlyNews !== undefined) && (
           <SwitchRow label={t('Only when there’s news')} detail={t('A run that finds nothing stays in Runs; nothing comes to the conversation.')} value={draft.onlyNews} onChange={(onlyNews) => change({ onlyNews })} />
         )}
-        {/* An environment that has not been updated yet names whatever the rule says on the first screen. */}
+        {/* An environment that has not been updated yet lists whatever the rule says in Today. */}
         {(!automation || automation.onHome !== undefined) && (
           <SwitchRow
-            label={t('Show on Home')}
-            detail={t('Named at the top of the first screen when it runs next. Watches, app calls and anything that runs more than once an hour start off.')}
+            label={t('Show in Today')}
+            detail={t('Listed under Automations today on the Today tab. It runs either way. Watches, app calls and anything that runs more than once an hour start off.')}
             value={shownOnHome(draft)}
             onChange={(shown) => change({ onHome: homeToSend(shown, homeTrigger(draft)) })}
           />
