@@ -124,18 +124,6 @@ export function dailyRuns(bots: Bot[], automations: Automation[], plan: Briefing
   }).sort((a, b) => a.order - b.order)
 }
 
-export function overview(rows: Update[], runs = 0) {
-  const waiting = rows.filter((row) => row.kind === 'needs')
-  const news = rows.filter((row) => row.kind !== 'needs')
-  const sentences: string[] = []
-  if (waiting.length === 1) sentences.push(t('{bot} needs you', { bot: waiting[0].bot.name }) + '.')
-  else if (waiting.length) sentences.push(t('{count, plural, one {# bot is waiting for you.} other {# bots are waiting for you.}}', { count: waiting.length }))
-  const count = news.length + runs
-  if (news.length === 1 && !runs) sentences.push(t('{bot} has an update.', { bot: news[0].bot.name }))
-  else if (count) sentences.push(t('{count, plural, one {# update from your bots.} other {# updates from your bots.}}', { count }))
-  return sentences.join(' ') || words.empty
-}
-
 export interface Point {
   bot: Bot
   threadId: string
@@ -173,7 +161,7 @@ export function assemble(bots: Bot[], rows: Update[], summary: DailySummary | nu
     const { event, time, identity } = entry
     // Two real tasks can have the same title. Only use the title when matching a chat mention.
     const id = fingerprint(entry)
-    if (seen.has(identity ?? id)) return
+    if (identity ? seen.has(identity) : entry.bot && seen.has(id)) return
     if (identity) seen.add(identity)
     seen.add(id)
     if (event) {
@@ -195,7 +183,7 @@ export function assemble(bots: Bot[], rows: Update[], summary: DailySummary | nu
   const sources = summary?.sources ?? []
   for (const row of rows) {
     const source = sources.find(s => s.threadId === row.threadId && !s.failed)
-    const covered = source && row.at <= summary!.at && row.item === source.item
+    const covered = source?.lines && row.at <= summary!.at && row.item === source.item
     if (row.kind === 'needs' || row.kind === 'read' || row.kind === 'failed') {
       const current = covered && source.lines?.find(line => line.kind === 'needs')
       needs.push({ ...row, text: current ? current.text : row.text })
@@ -266,9 +254,11 @@ export function useBriefing(visible = true) {
   const [completed, setCompleted] = useState<{ key: string; tasks: string[] }>()
   const [data, setData] = useState<{ key: string; agenda?: Agenda }>()
   const permissions = useStore(s => s.powerSettingsVersion)
-  const powers = useStore(s => s.superpowerStatus)
   const database = useStore(s => s.database)
-  const key = JSON.stringify([database, plan.bots, plan.excluded, plan.tomorrow, listed.map(b=>b.id).sort(), permissions, powers, day, clock >= '18:00'])
+  // A read itself changes the connection status. Only a change in access should restart it.
+  const access = listed.map(bot => [bot.id, ...bot.superpowers.filter(id => id === 'google-calendar' || id === 'apple-calendar' || id === 'todoist')
+    .map(id => [id, permissions[bot.id + '/' + id]])]).sort()
+  const key = JSON.stringify([database, plan.bots, plan.excluded, plan.tomorrow, access, day, clock >= '18:00'])
   const agenda = data?.key === key ? data.agenda : undefined
   const unavailable = data?.key === key && (!agenda || !!agenda.unavailable.length)
   useEffect(() => {
@@ -307,8 +297,7 @@ export function useBriefing(visible = true) {
   const fresh = !!(model.since.length || (at && rows.some(r => r.at > at)))
   const canGenerate = supported && connected && !working && (hasPreview || team && plan.topics.includes('replies') && listed.some(b => !plan.bots || plan.bots.includes(b.id)))
   const offerContext = team && !plan.team && plan.topics.includes('replies')
-  const needsConsent = !team || offerContext
-  const update = canGenerate && (!summary || needsConsent || status === 'failed' || partial || fresh || (at && new Date(at).toLocaleDateString('en-CA',{timeZone:zone}) !== day))
+  const needsConsent = !team || (offerContext && (!summary || !hasPreview))
   const stamped = at && (summary?.sources.length || model.since.length) ? momentFromToday(at, now) : ''
   const note = error || (status === 'failed' ? words.failed : working ? words.generating : partial ? words.partial : '')
   const art = mood(Number(clock.slice(0,2)), working, model.needs.some(p => !p.answered), fresh)
@@ -320,7 +309,7 @@ export function useBriefing(visible = true) {
       ? expanded ? words.hide : t('{count} more', { count: model.news.length-2 }) : '' },
   ].filter(s => s.points.length)
   const disclosure = team ? words.disclose : words.legacy(main?.name ?? '')
-  return { main, listed, hello, runs, summary, connected, supported, team, plan, generate, canGenerate, update, needsConsent, offerContext, hasPreview,
+  return { main, listed, hello, runs, summary, connected, supported, team, plan, generate, canGenerate, needsConsent, offerContext, hasPreview,
     disclosure, note, art, sections, expanded, setExpanded, stamped, model, sources: agenda?.sources ?? [], unavailable,
     completing, complete, reload, date: date.toLocaleDateString(locale('en-GB'), { timeZone: zone, weekday: 'long', month: 'long', day: 'numeric' }) }
 }

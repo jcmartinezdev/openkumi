@@ -105,7 +105,7 @@ function BriefingScreen() {
       {carry}
       <View style={styles.by}>
         <Text style={[styles.meta, { color: theme.muted }]}>{view.stamped && words.schedule + ' · ' + view.stamped}</Text>
-        {!!view.update && canGenerate && link(view.stamped ? words.update : words.generate, summarize, true)}
+        {canGenerate && link(view.stamped ? words.update : words.generate, summarize, true)}
       </View>
       {status}
       {!sections.length && !model.hasDay && !runs.length && !note && !view.unavailable && <Note>{words.empty}</Note>}

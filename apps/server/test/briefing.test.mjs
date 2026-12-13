@@ -267,6 +267,26 @@ test('a report cannot invent a source, an invalid date or an action', () => {
   assert.throws(() => parseReport(reply, new Set([1]), false), /No valid/)
 })
 
+test('answering a question keeps commitments sourced from notes', async (t) => {
+  const provider = getProvider('codex')
+  t.mock.method(provider, 'info', () => ({ id: 'codex', connected: true }))
+  t.mock.method(provider, 'models', async () => [])
+  const task = { item: 0, kind: 'task', day: '2026-12-18', text: 'Return library books' }
+  t.mock.method(provider, 'turn', async function* () {
+    const lines = [{ item: 0, kind: 'needs', text: 'Confirm lunch?' }, task]
+    yield { type: 'item', item: { type: 'message', role: 'assistant', text: JSON.stringify({ lines }) } }
+  })
+  const bot = await createBot({ name: 'Library', provider: 'codex', look: { creature: 'cat', color: 'sky' } })
+  const thread = db.createThread({ botId: bot.id })
+  const item = db.addItem(thread.id, { type: 'message', role: 'assistant', text: 'Confirm lunch?' })
+  db.markThread(thread.id, { flag: { kind: 'answer', item: item.id, reason: 'Confirm lunch?', at: Date.now() } })
+  updateSettings({ briefing: { ...DEFAULTS.briefing, team: true, schedule: 'off', bots: [bot.id] } })
+  await makeBriefing()
+  assert.equal(currentBriefing().sources[0].lines.length, 2)
+  db.markThread(thread.id, { flag: null })
+  assert.deepEqual(currentBriefing().sources[0].lines, [task])
+})
+
 test('one unavailable bot does not block the rest and the last briefing remains overnight', async (t) => {
   const provider = getProvider('codex')
   t.mock.method(provider, 'info', () => ({ id: 'codex', connected: false }))

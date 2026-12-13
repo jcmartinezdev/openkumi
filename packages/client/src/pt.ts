@@ -30,7 +30,6 @@ export const pt: Translations = {
   '{count, plural, one {# to-do} other {# to-dos}}': '{count, plural, one {# tarefa} other {# tarefas}}',
   'Since {time}': 'Desde {time}',
   '{count} more': 'Mais {count}',
-  '{bot} has an update.': '{bot} tem novidades.',
   'Requests and alerts': 'Pedidos e alertas',
   'Recent replies': 'Respostas recentes',
   'Upcoming and missed runs': 'Próximas execuções e execuções perdidas',
@@ -55,8 +54,6 @@ export const pt: Translations = {
   'Review request': 'Revisar pedido',
   'Answer': 'Responder',
   'Open chat': 'Abrir chat',
-  '{count, plural, one {# bot is waiting for you.} other {# bots are waiting for you.}}': '{count, plural, one {# bot espera por você.} other {# bots esperam por você.}}',
-  '{count, plural, one {# update from your bots.} other {# updates from your bots.}}': '{count, plural, one {# novidade dos seus bots.} other {# novidades dos seus bots.}}',
 
   // actionCards.ts
   'what became of a card::Sent': 'Enviado',

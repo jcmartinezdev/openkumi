@@ -657,7 +657,7 @@ const SCENES = [
     await until(async () => (await state()).briefing?.status === 'ready', 'the summary')
     await closeAll()
     await go('/-today')
-    await win.locator('.today-links').waitFor()
+    await win.locator('.today-update').first().waitFor()
     // Tall enough for the whole page, the day's automations at its foot included.
     await sized(SIZE.width, 1100, async () => {
       await shoot('today')

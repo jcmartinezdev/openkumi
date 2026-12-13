@@ -46,7 +46,8 @@ export function taskItem(task: Record<string, any>, source: string): AgendaItem 
   const due = task.dueDate ?? task.due?.datetime ?? task.due?.date
   if (typeof due !== 'string' || !/^\d{4}-\d\d-\d\d/.test(due) || !Number.isFinite(Date.parse(due))) return
   const date = new Date(due)
-  const priority = /^p[1-4]$/.test(task.priority) ? Number(task.priority[1]) : 4
+  const priority = /^p[1-4]$/.test(task.priority) ? Number(task.priority[1])
+    : [1, 2, 3, 4].includes(task.priority) ? 5 - task.priority : 4
   return { source, identity: keyFor('todoist', task.id), title: task.content.slice(0, 500), priority,
     ...(due.length === 10 ? { day: due } : { day: dayOf(date), time: timeOf(date) }) }
 }
@@ -132,6 +133,24 @@ export async function agenda(now = new Date()): Promise<Agenda> {
     }
   }))
   if (JSON.stringify(sources) !== JSON.stringify(choices())) throw new Error('Sources changed')
-  response.items = pages.flat().filter(row => !settings().briefing.excluded?.includes(row.source))
+  // A calendar can be visible through multiple bots. Prefer a readable event over an
+  // identical busy interval, without assigning a hidden event a cross-calendar ID.
+  const byKey = new Map(sources.filter(enabled).map(s => [s.key, s]))
+  const slots = new Set<string>()
+  const busy: AgendaItem[] = []
+  for (const row of pages.flat()) {
+    const source = byKey.get(row.source)
+    if (!source) continue // access can change while a service is answering
+    if (source.calendar) {
+      const slot = keyFor(source.service, source.calendar, row.day, row.time ?? '', row.end ?? '')
+      if (!row.title) {
+        busy.push({ ...row, identity: slot })
+        continue
+      }
+      slots.add(slot)
+    }
+    response.items.push(row)
+  }
+  for (const row of busy) if (!slots.has(row.identity!)) response.items.push(row)
   return response
 }

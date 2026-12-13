@@ -207,7 +207,7 @@ export function startBriefing() {
       if (s.botId !== affected.botId) return [s]
       if (!answered || s.flagAt === undefined) return []
       const { flagAt, ...rest } = s
-      return [{ ...rest, answered: true, lines: s.lines?.filter(line => line.item !== 0 && line.kind !== 'needs') }]
+      return [{ ...rest, answered: true, lines: s.lines?.filter(line => line.kind === 'task' || line.kind === 'event' || (line.kind === 'news' && line.item !== 0)) }]
     })
     if (!sources.length) clear()
     else publish({ at: summary.at, sources, status: 'ready', text: textOf(sources) })

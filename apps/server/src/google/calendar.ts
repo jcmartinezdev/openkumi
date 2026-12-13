@@ -160,7 +160,7 @@ export function tools(setup: Setup): ServiceTool[] {
   const toolName = (own: string) => `mcp__${setup.id}__${own}`
 
   /** Calls Google Calendar, and says plainly when Google no longer takes the sign-in. */
-  async function google<T = any>(tool: string, args: Record<string, unknown>, how: { approved?: boolean; signal?: AbortSignal } = {}): Promise<T> {
+  async function google<T = any>(tool: string, args: Record<string, unknown>, how: { approved?: boolean; quiet?: boolean; signal?: AbortSignal } = {}): Promise<T> {
     try {
       return await call<T>(setup, tool, args, how)
     } catch (e) {
@@ -283,14 +283,14 @@ export function tools(setup: Setup): ServiceTool[] {
   }
 
   /** A calendar's events between two times; or, where Google keeps some back, what it lets be read around them (`kept`). */
-  async function listOrAround(calendar: CalendarChoice, start: Date, end: Date, wanted: string, signal?: AbortSignal): Promise<{ events: GoogleEvent[] } | { events: GoogleEvent[]; kept: Kept }> {
+  async function listOrAround(calendar: CalendarChoice, start: Date, end: Date, wanted: string, signal?: AbortSignal, quiet = false): Promise<{ events: GoogleEvent[] } | { events: GoogleEvent[]; kept: Kept }> {
     try {
-      const page = await google<{ events?: GoogleEvent[] }>('list_events', listing(calendar, start, end, wanted), { signal })
+      const page = await google<{ events?: GoogleEvent[] }>('list_events', listing(calendar, start, end, wanted), { signal, quiet })
       return { events: page?.events ?? [] }
     } catch (e) {
       if (!(e instanceof Withheld)) throw e
     }
-    const busy = await busyIn(calendar, start, end, signal)
+    const busy = await busyIn(calendar, start, end, signal, quiet)
     // Busy times are all the owner lets the bot see here anyway, or all Google says.
     if (busyOnly || !busy) return { events: [], kept: { calendar, busy, held: busy?.stretches ?? [], unlooked: [] } }
     // Each busy stretch looked into on its own: one without an event Google keeps back is read as usual. A few at a time, and
@@ -300,7 +300,7 @@ export function tools(setup: Setup): ServiceTool[] {
     const held: Busy[] = []
     for (let i = 0; i < looked.length; i += 4) {
       const batch = looked.slice(i, i + 4)
-      const pages = await Promise.allSettled(batch.map((b) => google<{ events?: GoogleEvent[] }>('list_events', listing(calendar, b.start, b.end, wanted), { signal })))
+      const pages = await Promise.allSettled(batch.map((b) => google<{ events?: GoogleEvent[] }>('list_events', listing(calendar, b.start, b.end, wanted), { signal, quiet })))
       pages.forEach((page, j) => {
         if (page.status === 'fulfilled') for (const event of page.value?.events ?? []) events.set(event.id ?? `${events.size}`, event)
         else if (page.reason instanceof Withheld) held.push(batch[j])
@@ -327,14 +327,14 @@ export function tools(setup: Setup): ServiceTool[] {
    * (a few at a time, so asked again from the last one), or null when Google does not say.
    * `upTo`: where it stopped looking, when that is before the end.
    */
-  async function busyIn(calendar: CalendarChoice, start: Date, end: Date, signal?: AbortSignal): Promise<{ stretches: Busy[]; upTo?: Date } | null> {
+  async function busyIn(calendar: CalendarChoice, start: Date, end: Date, signal?: AbortSignal, quiet = false): Promise<{ stretches: Busy[]; upTo?: Date } | null> {
     const stretches: Busy[] = []
     let at = start
     for (let round = 0; at < end; round++) {
       if (round === 20) return { stretches, upTo: at }
       let got: { timeSlots?: { start?: Moment; end?: Moment; startTime?: string; endTime?: string }[]; omittedAttendees?: string[] }
       try {
-        got = await google('suggest_time', { attendeeEmails: [calendar.id], startTime: at.toISOString(), endTime: end.toISOString(), durationMinutes: 1 }, { signal })
+        got = await google('suggest_time', { attendeeEmails: [calendar.id], startTime: at.toISOString(), endTime: end.toISOString(), durationMinutes: 1 }, { signal, quiet })
       } catch (e) {
         // Signed out meanwhile is said as that: signing in again is then what helps.
         if (e instanceof Asks || e instanceof SignedOut || signal?.aborted) throw e
@@ -471,7 +471,7 @@ export function tools(setup: Setup): ServiceTool[] {
   all.find(tool => tool.own === 'find_events')!.agenda = async (id, start, end, signal) => {
     const calendar = calendars.find(c => c.id === id)
     if (!calendar) throw new Error('Calendar unavailable')
-    const page = await listOrAround(calendar, start, end, '', signal)
+    const page = await listOrAround(calendar, start, end, '', signal, true)
     const events = page.events.filter(e => e.status !== 'cancelled').map(e => ({
       ...timesOf(e), ...(!busyOnly && { uid: e.iCalUID ?? e.id, title: e.summary, location: e.location }),
     }))

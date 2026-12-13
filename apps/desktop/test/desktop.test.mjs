@@ -5317,6 +5317,10 @@ test('Today links to real updates without clearing the sidebar and shares its ch
     assert.equal(await unread.count(), 1)
     assert.doesNotMatch(await win.locator('.scroller.today').innerText(), /Mira/)
     assert.equal((await local('GET', '/api/state')).settings.briefing.team, true)
+    // A changed note need not have produced a new reply in the conversation.
+    await win.locator('.today-summary').getByRole('button', { name: 'Update' }).click()
+    await win.locator('.today-summary').getByRole('button', { name: 'Update' }).waitFor()
+    assert.equal(await win.getByRole('dialog').count(), 0)
     await shot('today-ready')
     await source.click()
     await win.locator('.msg.assistant', { hasText: 'coach 3' }).waitFor()

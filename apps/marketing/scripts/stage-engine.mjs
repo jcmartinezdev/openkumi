@@ -109,7 +109,11 @@ const SPENDING = `<style>
 async function answer(prompt) {
   if (system().startsWith('You dress up the mascot')) return '{"creature":"bear","color":"sky","hat":"headphones","extra":"none","clothes":"orange","emoji":"🤖"}'
   // Today's summary (apps/server/src/briefing.ts), from what the bots said in the scenes' setting up.
-  if (system().startsWith('Write a personal daily briefing')) return 'Inbox needs you first: the landlord asks when the boiler engineer can come, and whether Ana can let him in. Travel found two hotels by the river in Lisbon, and Kumi waits for your word to book Hotel Bairro Alto. Researcher picked Lisbon for the last weekend of March, so the trip can go ahead.'
+  if (system().startsWith("Write your part of the owner's daily briefing")) {
+    const { update } = JSON.parse(prompt)
+    const { kind, item, text } = update
+    return JSON.stringify({ lines: text ? [{ kind: kind === 'answer' ? 'needs' : 'news', item, text }] : [] })
+  }
   // A look for a proactive update (apps/server/src/proactive.ts): the passport the owner spoke of
   // is worth a word, once. The answer names the message it goes back to by its number, as asked.
   if (system().startsWith('You look over a conversation')) {

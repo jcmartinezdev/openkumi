@@ -73,9 +73,9 @@ export function Today({ openNav, covered, openChat }: Props) {
         {view.unavailable && <div className="today-summary" role="status">{words.unavailable}<button onClick={view.reload}>{words.update}</button></div>}
         {note && <div role="status" className="muted">{note}</div>}
         {!filter && <>
-          {(view.stamped || view.update) && <div className="today-summary">
+          {(view.stamped || view.canGenerate) && <div className="today-summary">
             <span>{view.stamped && words.schedule + ' · ' + view.stamped}</span>
-            {view.update && <button onClick={generate}><Icon name="reload" size={15} />{view.stamped ? words.update : words.generate}</button>}
+            {view.canGenerate && <button onClick={generate}><Icon name="reload" size={15} />{view.stamped ? words.update : words.generate}</button>}
           </div>}
           {!sections.length && !model.hasDay && !runs.length && !note && !view.unavailable && <div className="muted">{words.empty}</div>}
           {sections.map(({ title, points, more }) => <section key={title}>

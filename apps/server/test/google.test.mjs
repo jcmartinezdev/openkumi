@@ -492,6 +492,18 @@ test('Google Calendar: the calendars the owner picks, events others made only on
   await api('PUT', `/api/bots/${bot.id}/superpowers/google-calendar`, { on: true })
   assert.match(await tool('mcp__google-calendar__calendars', {}), /^- Personal \(you may add and change events\) — where new events go\n- Holidays \(you may only look\)$/)
 
+  // Today cannot show Google's approval card. A pending invitation must not hide our own events.
+  const date = new Date()
+  const shift = date.getHours() >= 18 ? 1 : 0
+  const dateTime = hour => new Date(date.getFullYear(), date.getMonth(), date.getDate() + shift, hour).toISOString()
+  const meeting = { id: 'hidden-details', calendar: ACCOUNT, summary: 'Secret meeting', location: 'Secret address', start: { dateTime: dateTime(11) }, end: { dateTime: dateTime(12) }, status: 'confirmed' }
+  google.state.events.push(meeting, { ...meeting, id: 'unapproved', summary: 'External invitation', organizer: { email: 'outside@example.org' } })
+  const agenda = await api('GET', '/api/briefing/agenda')
+  assert.deepEqual(agenda.unavailable, [])
+  assert.ok(agenda.items.some(e => e.title === meeting.summary))
+  assert.doesNotMatch(JSON.stringify(agenda), /External invitation|outside@example.org/)
+  google.state.events.splice(-2)
+
   // Events someone else made: Google asks, calendar by calendar. Each answer is for the one call Google asked about: answered
   // "once" for the first calendar, the second is asked about as itself, and the first is not asked about again.
   const week = { start: dayAfter(0), end: dayAfter(2) }
@@ -720,10 +732,7 @@ test('Google Calendar: the calendars the owner picks, events others made only on
   assert.doesNotMatch(await tool('mcp__google-calendar__find_events', { start: dayAfter(0), end: dayAfter(2) }), /Town fair/)
   assert.match(await tool('mcp__google-calendar__delete_event', { event: 'holidays@group.calendar.google.com/fair' }), /no such event among the calendars you see/)
   await setSettings('google-calendar', { busyOnly: true })
-  const date = new Date()
-  const shift = date.getHours() >= 18 ? 1 : 0
-  const dateTime = hour => new Date(date.getFullYear(), date.getMonth(), date.getDate() + shift, hour).toISOString()
-  google.state.events.push({ id: 'hidden-details', calendar: ACCOUNT, summary: 'Secret meeting', location: 'Secret address', start: { dateTime: dateTime(11) }, end: { dateTime: dateTime(12) }, status: 'confirmed' })
+  google.state.events.push(meeting)
   const today = await api('GET', '/api/briefing/agenda')
   assert.deepEqual(today.unavailable, [])
   assert.equal(today.sources.filter(s => s.service === 'google-calendar').length, 1)
