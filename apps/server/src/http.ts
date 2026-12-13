@@ -30,7 +30,7 @@ import * as uploads from './google/uploads.ts'
 import * as follows from './follow.ts'
 import * as media from './media.ts'
 import { previewOf } from './previews.ts'
-import * as dashboards from './dashboards.ts'
+import * as artifacts from './artifacts.ts'
 import * as automations from './automations.ts'
 import * as calls from './calls.ts'
 import * as hooks from './hooks.ts'
@@ -185,7 +185,7 @@ route('GET', '/api/state', (_, __, { url }): AppState => {
     ...(changes ? { removed: changes.removed } : {}),
     database: db.DATABASE_ID,
     seq: db.latestChange(),
-    dashboards: db.dashboardSummaries(),
+    artifacts: db.artifactSummaries(),
     automations: db.listAutomations(),
     hooks: hooks.listHooks(),
     queue: db.allQueued(),
@@ -340,7 +340,7 @@ route('DELETE', '/api/bots/:id', async ([id]) => {
   await mcp.closeBot(id)
   uploads.forget(id)
   follows.forget(id)
-  dashboards.forget(id)
+  artifacts.forget(id)
   automations.forgetBot(id)
   hooks.forgetBot(id)
   proactive.forgetBot(id)
@@ -597,7 +597,10 @@ function message(botId: string, body: Record<string, any>) {
     fail(400, e.message)
   }
   if (!text && !files.length) fail(400, 'Message text is required')
-  return { text, files }
+  const artifactId = body.artifactId
+  if (artifactId !== undefined && (!text || typeof artifactId !== 'string' || (artifactId !== 'new' && db.artifact(artifactId)?.botId !== botId)))
+    fail(400, 'Check the artifact and prompt.')
+  return { text, files, artifactId }
 }
 // What the bot itself refuses (it is still working, the conversation is archived) is for the owner to put right.
 const unless = <T>(act: () => T): T => {
@@ -608,9 +611,9 @@ const unless = <T>(act: () => T): T => {
   }
 }
 route('POST', '/api/bots/:id/messages', ([id], body) => {
-  const { text, files } = message(needBot(id).id, body)
+  const { text, files, artifactId } = message(needBot(id).id, body)
   const thread = agent.conversation(id)
-  unless(() => agent.postMessage(thread.id, { source: 'user', text }, { files }))
+  unless(() => agent.postMessage(thread.id, { source: 'user', text, artifactId }, { files }))
   return db.getThread(thread.id)
 })
 route('POST', '/api/bots/:id/fresh', ([id]) => unless(() => agent.startFresh(needBot(id).id)))
@@ -634,17 +637,9 @@ const checked = async <T>(act: () => T | Promise<T>): Promise<T> => {
     fail(400, e.message)
   }
 }
-// The chat tool can only propose settings. Only the owner can read, preview or save a dashboard.
-route('GET', '/api/dashboards/drafts/:item', ([item]) => checked(async () => dashboards.chatDraft(Number(item))))
-route('GET', '/api/dashboards/:id', ([id]) => checked(async () => ({ ...dashboards.board(id), history: db.dashboardHistory(id) })))
-route('POST', '/api/dashboards/preview', (_, body) => checked(() => dashboards.preview({botId:body.botId, spec:body.spec, id:body.id, draftItem:body.draftItem, revision:body.revision})))
-route('POST', '/api/dashboards/fields', (_, body) => checked(() => dashboards.fields(body.url)))
-route('POST', '/api/dashboards/propose', (_, body) => checked(() => dashboards.propose({botId:body.botId, spec:body.spec, prompt:body.prompt, id:body.id, revision:body.revision})))
-route('POST', '/api/dashboards', (_, body) => checked(async () => ({ id: dashboards.save(body.ticket) })))
-route('PATCH', '/api/dashboards/:id', ([id], body) => checked(async () => dashboards.change(id, {revision:body.revision, action:body.action, incident:body.incident})))
-route('POST', '/api/dashboards/:id/refresh', ([id]) => checked(() => dashboards.refresh(id)))
-route('POST', '/api/dashboards/:id/investigate', ([id], body) => checked(() => dashboards.investigate(id,body.revision,body.incident)))
-route('POST', '/api/dashboards/:id/review', ([id], body) => checked(async () => dashboards.review(id, {revision:body.revision, incident:body.incident, draftId:body.draftId, approve:body.approve, title:body.title, description:body.description})))
+// Only a prompted chat tool can write a design. The viewer can read it or ask for fresh data.
+route('GET', '/api/artifacts/:id', ([id]) => checked(() => artifacts.view(id)))
+route('POST', '/api/artifacts/:id/refresh', ([id]) => checked(() => artifacts.refresh(id)))
 
 route('GET', '/api/automations', () => db.listAutomations())
 route('POST', '/api/automations', (_, body) => checked(() => automations.createAutomation(body, 'user')))
@@ -719,8 +714,9 @@ route('GET', '/api/threads/:id', ([id], _, { url }) => {
 })
 route('POST', '/api/threads/:id/messages', ([id], body) => {
   const thread = needThread(id)
-  const { text, files } = message(thread.botId, body)
-  unless(() => agent.postMessage(thread.id, { source: 'user', text }, { files }))
+  const { text, files, artifactId } = message(thread.botId, body)
+  if (artifactId && artifactId !== thread.flag?.artifactId) fail(400, 'This question is no longer waiting for an answer.')
+  unless(() => agent.postMessage(thread.id, { source: 'user', text, artifactId }, { files }))
 })
 
 // ---- what waits for a bot: each message is read in its turn, unless the owner takes it back or has it read now

@@ -32,7 +32,6 @@ export function readQuestions(given: unknown): Question[] {
     if (long) throw new Error(`${which} has an option that is too long: keep each label under ${max.label} characters, and put the rest in its description.`)
     if (new Set(options.map((option) => option.label.toLowerCase())).size < options.length) throw new Error(`${which} offers the same option twice.`)
     const multiple = one?.multiple === true && options.length > 0
-    const destination = one?.dashboardDestination === true && !multiple && options.length === 2
-    return { header: line(one?.header).slice(0, max.header), question, options, multiple, ...(destination && { dashboardDestination: true }) }
+    return { header: line(one?.header).slice(0, max.header), question, options, multiple }
   })
 }

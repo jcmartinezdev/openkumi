@@ -109,6 +109,7 @@ const PATHS: Record<string, ReactNode> = {
       <path d="m21 16-5-5-9 9" />
     </>
   ),
+  layers: <path d="m12 3 10 5-10 5L2 8l10-5ZM2 12l10 5 10-5M2 16l10 5 10-5" />,
   table: (
     <>
       <rect x="3" y="4" width="18" height="16" rx="2" />

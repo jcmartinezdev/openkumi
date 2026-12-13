@@ -35,6 +35,7 @@ import {
 import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotocol/client/stdio'
 import type { SuperpowerStatus } from '@openkumi/shared'
 import { type PlannedTool, guarded, lookUpWith, orAsk } from './approvals.ts'
+import * as accounts from './accounts.ts'
 import * as builtin from './builtin.ts'
 import { SIGN_IN_RETURN, browserFor } from './browser.ts'
 import { VERSION, emit, privateDir, workspaceDir } from './config.ts'
@@ -215,8 +216,9 @@ async function locate(service: Service, origin: string): Promise<string> {
   throw new Error(service.address!.missing ?? `There is no ${service.name} for a bot at ${origin}.`)
 }
 
-/** Refreshing tokens keeps this ID. Signing in again requires a new dashboard preview. */
+/** Refreshing tokens keeps this ID. Signing in again invalidates prior artifact bindings. */
 export function connectionId(botId: string, id: string) {
+  if (builtinOf(id)) return accounts.connectionId(botId, id)
   const saved = readSaved(savedFile(botId, id))
   return saved.tokens && !saved.lapsed && enabledSuperpowers(botId).includes(id) ? saved.connectionId ?? 'original' : undefined
 }

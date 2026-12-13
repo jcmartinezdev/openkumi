@@ -16,7 +16,8 @@ import { serviceTools, superpowerOfTool } from './mcp.ts'
 import { track, whereOf } from './telemetry.ts'
 import * as db from './db.ts'
 import { PAGE_GUIDE, makePage } from './pages.ts'
-import { cleanSpec, reportReading, reportTable, sources, type Reports } from './dashboard-sources.ts'
+import * as artifacts from './artifacts.ts'
+import { kinds } from './artifact-sources.ts'
 import { keepShown, outgoing } from './attachments.ts'
 import { fromBot, nameOf, plain } from './history.ts'
 import * as secrets from './secrets.ts'
@@ -273,7 +274,6 @@ const askTool: Tool = {
               },
             },
             multiple: { type: 'boolean', description: 'Set it when more than one of the options may be chosen' },
-            dashboardDestination: { type: 'boolean', description: 'Only when asking where to build a dashboard. Ask alone, with two options in order: Save in Dashboards, Show once in chat. Describe each in the user’s language.' },
           },
           required: ['question'],
           additionalProperties: false,
@@ -1052,61 +1052,87 @@ const browserTools: Tool[] = withNews([
   },
 ])
 
-const dashboardTool: Tool = {
-  name: 'propose_dashboard',
-  description:
-    'Offer a draft in OpenKumi Dashboards for this bot. If unclear where to build it, first use ask_user with dashboardDestination true to choose between saving in Dashboards and showing once with show_page. ' +
-    'Use 1–8 widgets. runs and tokens count the last 24 hours. The user chooses accounts and projects for linear, posthog and sentry. Never include secrets. ' +
-    'For data from an automation, inspect the existing JSON report first. Use report with its files/ path. End the path in literal YYYY-MM-DD.json to follow the latest dated file in that folder. ' +
-    'For another service, you can write real measurements as numeric JSON under files/ and use report. A check rereads the file, it does not run the automation or fetch new data. ' +
-    'For a designed or interactive dashboard, include html. Reuse the report layout, colors, charts, tables and controls. Supply one self-contained responsive HTML fragment with inline CSS and JS, no links, external assets or network. Use show_page theme variables. ' +
-    'Read window.dashboard.widgets in proposal order (zero-based), each {title,value,display,at,stale,history:[{at,value}]}. Timestamps are ms, missing values null. window.dashboard.rows contains only the requested table columns. ' +
-    'Recompute totals and charts from rows when filters change. Use textContent for data. Do not hardcode readings. To redesign a report dashboard in place, repeat its title, file paths and fields. Sources requiring the owner to choose an account may need a new dashboard. ' +
-    'This only offers the draft. The user previews and saves it.',
-  parameters: params({
-    title: str('Dashboard name, up to 80 characters'),
-    html: str('Your design, up to 150,000 characters, using window.dashboard. Inline scripts run after the data is available.'),
-    table: params({
-      widget: { type: 'integer', minimum: 1, maximum: 8, description: 'Report widget number, starting at 1' },
-      field: str('Path to an array of records in that report, e.g. traffic.byDay. Up to 1,000 rows.'),
-      columns: { type: 'array', minItems: 1, maxItems: 16, items: str('Exact column name. Include only fields needed by the view, never secrets.') },
-    }, ['widget', 'field', 'columns']),
-    widgets: {
-      type: 'array', minItems: 1, maxItems: 8,
-      items: params({
-        title: str('Metric and unit, up to 64 characters'),
-        source: { type: 'string', enum: sources },
-        target: str('For report, a workspace file such as files/reports/weekly/YYYY-MM-DD.json. For json, a public HTTPS URL without a query or credentials.'),
-        field: str('For report or json, a numeric field such as totals.visitors. For a report with kpis:[{label,value}], use kpi:Visitors with the exact label.'),
-        chart: { type: 'string', enum: ['number', 'bars', 'line', 'list'], description: 'Only Linear uses list.' },
-        every: { type: 'integer', enum: [15, 30, 60, 1440], description: 'Check interval in minutes, 1440 is daily at 09:00.' },
-      }, ['title', 'source']),
-    },
-    alert: params({
-      widget: { type: 'integer', minimum: 1, maximum: 8, description: 'Widget number, starting at 1' },
-      below: { type: 'boolean', description: 'True for below, false for at or above' },
-      threshold: { type: 'number' },
-    }, ['widget', 'below', 'threshold']),
-  }, ['title', 'widgets']),
-  run: (a, ctx) => {
-    if (!Array.isArray(a.widgets) || a.widgets.length > 8) throw new Error('Choose between one and eight widgets.')
-    const widgets = a.widgets.map((w, index) => ({
-      ...w, id: 'w' + (index + 1), chart: w?.chart ?? (w?.source === 'linear' ? 'list' : 'line'), every: w?.every ?? 60,
-    }))
-    if (a.table && !a.html) throw new Error('Include a dashboard design for the table.')
-    const table = a.table ? { ...a.table, widget: 'w' + a.table.widget } : undefined
-    const spec = cleanSpec({
-      title: a.title, widgets, mode: a.alert ? 'alert' : 'monitor', commentary: false,
-      view: a.html === undefined ? undefined : { html: a.html, ids: widgets.map((w) => w.id), table },
-      rule: a.alert ? { widget: 'w' + a.alert.widget, threshold: a.alert.threshold, below: a.alert.below } : undefined,
-    }, 'draft')
-    const reports: Reports = new Map()
-    const readings = Object.fromEntries(spec.widgets.filter((w) => w.source === 'report').map((w) => [w.id, reportReading(ctx.thread.botId, w, reports)]))
-    reportTable(spec, reports)
-    db.addItem(ctx.thread.id, { type: 'dashboard_draft', dashboardId: crypto.randomUUID(), spec, readings })
-    return 'Dashboard draft shown in chat. The user can review, preview and save it on the card. Only the draft exists so far. No need to ask again.'
-  },
+const artifactId = str('The exact ID from the user’s Change request, list_artifacts or a previous save.')
+const revision = { type: 'integer', minimum: 1, description: 'Current design revision from read_artifact. Required for changes.' }
+
+function requirePrompt(ctx: ToolContext, id?: string) {
+  ctx.signal.throwIfAborted()
+  const prompt = agent.ownerPrompt(ctx.thread)
+  if (!prompt) throw new Error('Only a direct request from the user in this chat can change live artifacts.')
+  if (prompt.artifactId && prompt.artifactId !== (id ?? 'new')) throw new Error('Use the artifact selected by the user.')
 }
+
+const artifactTools: Tool[] = [
+  {
+    name: 'list_artifacts',
+    description: 'Find live artifacts saved by this bot. Use the exact ID to read or change one, even if its title changes.',
+    parameters: params({}),
+    run: (_, ctx) => JSON.stringify(db.artifactSummaries(ctx.thread.botId)),
+  },
+  {
+    name: 'read_artifact',
+    description: 'Get the current design, sources, schedule and revision to change a live artifact in place.',
+    parameters: params({ id: artifactId }, ['id']),
+    run: (a, ctx) => JSON.stringify(artifacts.definition(ctx.thread.botId, a.id)),
+  },
+  {
+    name: 'save_artifact',
+    description:
+      'Save a live artifact directly in the user’s library and show an Open card in chat. Only on the user’s request. ' +
+      'Create with title, description and html. For changes include id and revision and only the fields to replace. Sources are replaced as a whole. ' +
+      'Supply responsive HTML with inline CSS and JS, using show_page theme variables. No network, external libraries, links or vh units. ' +
+      'Use inline SVG or canvas. Read window.artifact.data by source name, e.g. window.artifact.data.visits. Use textContent for strings. ' +
+      'window.artifact.history[name] contains up to 288 numeric {at,value} samples. window.artifact.reports[name] gives {file,modified} for files. ' +
+      'window.artifact.refreshed is the snapshot time. All times are milliseconds. Never embed credentials or hardcode live readings.',
+    parameters: params({
+      id: artifactId, revision,
+      title: str('Short title, up to 100 characters.'),
+      description: str('One sentence for the library, up to 220 characters.'),
+      html: str('Self-contained HTML fragment, up to 30,000 characters.'),
+      every: { type: 'integer', description: 'Refresh interval in minutes, 5–10080. Default 60 with sources. Zero for manual only.' },
+      sources: {
+        type: 'array', maxItems: 12, description: 'Only use data the user requested. No sources needed for a standalone interactive page.',
+        items: params({
+          name: str('Unique identifier in window.artifact.data, e.g. visits.'),
+          kind: { type: 'string', enum: kinds, description: 'runs and tokens count bot activity over 24h. report, json and tool select data from JSON.' },
+          target: str('report: files/ path to JSON, ending in YYYY-MM-DD.json for the latest dated file. json: public HTTPS URL without query or credentials. tool: exact read-only superpower tool name.'),
+          args: { type: 'object', description: 'Fixed arguments for a read-only tool returning structured JSON, up to 4000 characters.' },
+          field: str('Dot path to a scalar or an array of records, e.g. totals.visits or results.0.0. Omit for the root.'),
+          columns: { type: 'array', items: str('Scalar column name'), description: 'For an array of up to 1000 records, select only the columns needed, at most 20.' },
+        }, ['name', 'kind']),
+      },
+    }),
+    run: async (a, ctx) => {
+      requirePrompt(ctx, a.id)
+      const page = await artifacts.save(ctx.thread.botId, a, ctx.signal)
+      const { id, title, revision } = page
+      db.addItem(ctx.thread.id, { type: 'artifact', artifactId: id, title, revision })
+      return JSON.stringify({ saved: true, id, revision, title, every: page.every })
+    },
+  },
+  {
+    name: 'refresh_artifact',
+    description: 'Re-read the saved sources now without changing the design or schedule interval.',
+    parameters: params({ id: artifactId }, ['id']),
+    run: async (a, ctx) => {
+      requirePrompt(ctx, a.id)
+      const { id } = artifacts.get(a.id, ctx.thread.botId)
+      await artifacts.refresh(id)
+      const { refreshed, error } = artifacts.get(id, ctx.thread.botId)
+      return JSON.stringify({ refreshed, error })
+    },
+  },
+  {
+    name: 'delete_artifact',
+    description: 'Delete an artifact and its readings only when the user explicitly asks to remove it. Resolve any ambiguity first.',
+    parameters: params({ id: artifactId, revision }, ['id', 'revision']),
+    run: (a, ctx) => {
+      requirePrompt(ctx, a.id)
+      artifacts.remove(ctx.thread.botId, a.id, a.revision)
+      return 'Deleted.'
+    },
+  },
+]
 
 const pageTool: Tool = {
   name: 'show_page',
@@ -1606,7 +1632,7 @@ export async function toolsFor(thread: Thread): Promise<{ tools: Tool[]; problem
     ...(agent.canMessage(thread) ? [messageBotTool] : []),
   ]
   // Only its own conversation is the owner's to read: a subagent and a run of an automation report to it.
-  const reaching = thread.kind === 'chat' ? [notifyTool, askTool, reactTool, dashboardTool] : []
+  const reaching = thread.kind === 'chat' ? [notifyTool, askTool, reactTool, ...artifactTools] : []
   // A superpower is offered on a card there, which only the owner can answer: the main assistant's for any bot, any other's for itself.
   const main = !!bot && automations.isMain(bot)
   const offering = thread.kind === 'chat' ? [findSuperpowersTool(main), activateSuperpowerTool(main), deactivateSuperpowerTool(main)] : []

@@ -47,9 +47,9 @@ export const DEVICE_LANGUAGES = [
  * where "[botId]" stands for whichever bot: the bot itself is never named).
  */
 export const SCREENS = [
-  'welcome', 'today', 'chat', 'channel', 'automations', 'dashboards', 'usage', 'team', 'browser',
+  'welcome', 'today', 'chat', 'channel', 'automations', 'artifacts', 'usage', 'team', 'browser',
   ...['profile', 'general', 'appearance', 'chat', 'providers', 'bots', 'superpowers', 'prompt', 'browser', 'environments', 'advanced', 'privacy', 'about'].map((page) => `settings/${page}`),
-  'home', 'boards', 'pair', 'scan', 'telemetry', 'picture', 'call', 'chat/[id]', 'channel/[id]', 'channel/[id]/files', 'channel/[id]/members', 'channel/new', 'browser/[botId]', 'bot/[botId]', 'model/[botId]', 'automations/[id]', 'automations/prompt', 'dashboards/[id]', 'dashboards/edit',
+  'home', 'library', 'pair', 'scan', 'telemetry', 'picture', 'call', 'chat/[id]', 'channel/[id]', 'channel/[id]/files', 'channel/[id]/members', 'channel/new', 'browser/[botId]', 'bot/[botId]', 'model/[botId]', 'automations/[id]', 'automations/prompt', 'artifacts/[id]',
   'settings', 'settings/server', 'settings/new-bots', 'settings/order', 'settings/usage', 'settings/stats', 'settings/bot/[botId]', 'settings/look/[botId]', 'settings/voice/[botId]', 'settings/secrets/[botId]/[name]',
   'settings/secrets/[botId]', 'settings/logins/[botId]', 'settings/channels/[botId]', 'settings/things/[botId]', 'settings/things/[botId]/[id]', 'settings/looks/[botId]',
   'superpowers/[botId]', 'superpowers/[botId]/[id]', 'superpowers/[botId]/[id]/file', 'superpowers/[botId]/[id]/files', 'superpowers/[botId]/[id]/problem', 'superpowers/[botId]/[id]/sign-in', 'superpowers/[botId]/[id]/folders', 'superpowers/[botId]/[id]/reading',

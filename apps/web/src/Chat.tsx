@@ -36,9 +36,8 @@ import { type SecretAsk, answerSecret, declineSecret, isSecretAsk, secretAsk } f
 import { isPowerOffer, powerOffer } from '@openkumi/client/offers'
 import { describe, parse, site } from '@openkumi/client/steps'
 import { type Part, type Spawned, type SubagentState, STATE_WORD, countWords, hideable, lineWords, outcomesIn, spawnedBy, stateOf, trayOf, waitingFor } from '@openkumi/client/subagents'
-import { boardName } from '@openkumi/client/dashboards'
-import { DashboardCard } from './Dashboards'
-import { api, loadOlder, loadThread, mainThread, navigate, onEnvironmentChange, openAutomations, openDashboard, openSettings, openThread, rootOf, useStore } from './store'
+import { ArtifactCard, ArtifactLabel } from './Artifacts'
+import { api, loadOlder, loadThread, mainThread, navigate, onEnvironmentChange, openAutomations, openArtifact, openSettings, openThread, rootOf, useStore } from './store'
 import { useInFront } from './useInFront'
 import { BotHead, FaceHead, Mascot } from './Mascot'
 import { ChannelTile, PostedReport, channelOfThread, channelRequest } from './Channel'
@@ -686,7 +685,7 @@ function Items({ items, running, openFile, bot, reactable, open }: { items: Item
   for (const { id, threadId, data, createdAt } of items) {
     if (data.type === 'function_call_output' || data.type === 'summary' || data.type === 'reaction') continue
     // A page stands for the call that showed it, files for the call that showed them, a message to another bot for the call that sent it, and an emoji on the owner's message for the call that put it there; the call is only listed when it failed.
-    if (data.type === 'function_call' && (data.name === 'show_page' || data.name === 'propose_dashboard' || data.name === 'show_files' || data.name === 'message_bot' || data.name === 'react') && !outputs.get(data.call_id)?.startsWith('Error:')) continue
+    if (data.type === 'function_call' && (data.name === 'show_page' || data.name === 'save_artifact' || data.name === 'show_files' || data.name === 'message_bot' || data.name === 'react') && !outputs.get(data.call_id)?.startsWith('Error:')) continue
     if (summary && !marked && id > summary.upTo) {
       marked = true
       flush(-id)
@@ -796,11 +795,12 @@ function Items({ items, running, openFile, bot, reactable, open }: { items: Item
         // What the bot put on it, if anything, sits on its corner: on the words, or on the files when there are none.
         const reacted = reactionsOn(reactions, id).bot
         const badge = reacted && <BotReaction emoji={reacted} name={name} />
-        if (!data.attachments?.length) blocks.push(<div key={id} data-item={id} className={`msg user${reacted ? ' reacted' : ''}`}><Markdown text={data.text} own />{badge}</div>)
+        if (!data.artifactId && !data.attachments?.length) blocks.push(<div key={id} data-item={id} className={`msg user${reacted ? ' reacted' : ''}`}><Markdown text={data.text} own />{badge}</div>)
         else {
           blocks.push(
             <div key={id} data-item={id} className={`said${reacted && !data.text ? ' reacted' : ''}`}>
-              <SentFiles threadId={threadId} files={data.attachments} />
+              {data.artifactId && <ArtifactLabel id={data.artifactId} />}
+              {!!data.attachments?.length && <SentFiles threadId={threadId} files={data.attachments} />}
               {data.text && <div className={`msg user${reacted ? ' reacted' : ''}`}><Markdown text={data.text} own />{badge}</div>}
               {!data.text && badge}
             </div>,
@@ -809,8 +809,8 @@ function Items({ items, running, openFile, bot, reactable, open }: { items: Item
       }
     } else if (data.type === 'notice') {
       blocks.push(<div key={id} className={`notice ${data.level}`}>{data.text}</div>)
-    } else if (data.type === 'dashboard_draft') {
-      blocks.push(<DashboardCard key={id} item={id} draft={data} />)
+    } else if (data.type === 'artifact') {
+      blocks.push(<ArtifactCard key={id} item={id} card={data} />)
     } else if (data.type === 'page') {
       blocks.push(<div key={id} data-item={id}><PageFrame title={data.title} html={data.html} height={data.height} /></div>)
     } else if (data.type === 'shown') {
@@ -1232,7 +1232,7 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
   }
   // Where "back" leads: from a run to its automation, from a subagent to whoever started it, from
   // an earlier conversation to the current one.
-  const dashboards = useStore(s => !!s.dashboards)
+  const artifacts = useStore(s => !!s.artifacts)
   const automation = useStore((s) => (thread?.automationId ? s.automations.find((a) => a.id === thread.automationId) : undefined))
   const back = parent ? { to: parent, label: parent.kind === 'subagent' ? t('Back to {title}', { title: parent.title }) : t('Back to the conversation') } : archived ? { to: null, label: t('Back to the current conversation') } : null
   const goBack = () => {
@@ -1273,7 +1273,7 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
         </div>
         {main && (
           <>
-            {dashboards && <button className="icon" title={boardName()} aria-label={boardName()} onClick={() => openDashboard('new', bot.id)}><Icon name="table" size={17} /></button>}
+            {artifacts && <button className="icon" title={t('New artifact')} aria-label={t('New artifact')} onClick={() => openArtifact('new', bot.id)}><Icon name="layers" size={17} /></button>}
             <CallButton bot={bot} setError={setError} />
             <History bot={bot} open={historyOpen} setOpen={setHistoryOpen} />
             <button className="icon" title={t('Start fresh')} aria-label={t('Start fresh')} disabled={running || !items?.length} onClick={startFresh}><Icon name="compose" size={17} /></button>

@@ -1,4 +1,4 @@
-// A page a bot shows in its conversation (show_page): a chart, a dashboard, a diagram. The bot
+// A page a bot shows in its conversation (show_page): a chart, a table, a diagram. The bot
 // writes plain HTML; every app wraps it the same way before drawing it in a frame of its own:
 // the app's colours as CSS variables, a sheet that makes it sit on the conversation, a policy
 // that keeps it to itself, and a small script that tells the app how tall it is and, on the
@@ -34,7 +34,7 @@ export const PAGE_POLICY = [
 
 // A saved view receives fresh private readings. No remote libraries, images, forms or frames.
 // Install this policy before parsing any of the design, even if it supplies its own <head>.
-const DASHBOARD_POLICY = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'"
+const ARTIFACT_POLICY = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'"
 
 /** The app's colours as a page sees them. The chart colours are checked to stay apart for colour-blind readers. */
 const TOKENS: Record<Appearance, Record<string, string>> = {
@@ -168,14 +168,14 @@ window.open=function(u){open(String(u));return null;};
 })();`
 
 /** Wraps a bot's page for drawing. `appearance` is used until the app says otherwise (see themeMessage). */
-export function pageDocument(html: string, appearance: Appearance = 'dark', dashboard = false): string {
+export function pageDocument(html: string, appearance: Appearance = 'dark', artifact = false): string {
   const head =
     '<meta charset="utf-8">' +
-    `<meta http-equiv="Content-Security-Policy" content="${dashboard ? DASHBOARD_POLICY : PAGE_POLICY}">` +
-    (!dashboard && /<meta\s[^>]*name\s*=\s*["']?viewport/i.test(html) ? '' : '<meta name="viewport" content="width=device-width, initial-scale=1">') +
+    `<meta http-equiv="Content-Security-Policy" content="${artifact ? ARTIFACT_POLICY : PAGE_POLICY}">` +
+    (!artifact && /<meta\s[^>]*name\s*=\s*["']?viewport/i.test(html) ? '' : '<meta name="viewport" content="width=device-width, initial-scale=1">') +
     `<style id="openkumi-base">${BASE}</style>` +
     `<script>${BOOTSTRAP(appearance)}</script>`
-  if (dashboard) return `<!doctype html><html><head>${head}</head><body>${html}</body></html>`
+  if (artifact) return `<!doctype html><html><head>${head}</head><body>${html}</body></html>`
   // Put first in <head> (so before any script or style of the page's own), but after a doctype,
   // which has to stay first or the page is drawn in the old "quirks" way.
   const scan = html.slice(0, 8192).replace(/<!--[\s\S]*?-->/g, (c) => ' '.repeat(c.length))

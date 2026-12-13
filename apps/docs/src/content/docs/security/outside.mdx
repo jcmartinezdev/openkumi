@@ -76,13 +76,15 @@ A watch on a web page looks at public `https` pages only: addresses on this comp
 network or Tailscale are refused, also when a redirect or a name leads there, and what comes back is
 read up to 1 MB. A watch on an app calls one of the bot's superpower tools that only reads.
 
-## Dashboards
+## Live artifacts
 
-A [dashboard](/dashboards/) reads its sources from your computer: Linear with the bot's own
-sign-in or a key, Sentry and PostHog with the key saved for that site in the bot's vault, and a
-public JSON feed the way a watch reads a page. What it reads stays on the computer. It goes to the
-bot's AI provider only when a model is asked: **Suggest dashboard**, **Investigate**,
-**Investigate with model** and **Bot commentary**.
+A [live artifact](/artifacts/) can read a bot’s activity and JSON reports, a public HTTPS feed or
+a connected tool that only reads. When you design or change the page, the bot can inspect the data
+through its usual tools. The conversation goes to its AI provider. A refresh runs the saved reads
+without asking a model. Each connected service still receives the request it needs to answer.
+
+The page receives only the selected fields, recent numeric history, report filenames and times.
+It runs in an isolated viewer with remote scripts, pictures, forms and network requests blocked.
 
 <Aside>
   The engines are your own programs, and keep their own records of the conversations they ran, in

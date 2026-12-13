@@ -16,7 +16,7 @@ import { enabledSuperpowers, moveToSuperpowers } from './superpowers.ts'
 import { crashed, engineName, failed, startTelemetry, stopTelemetry } from './telemetry.ts'
 import { listComputers } from './clients.ts'
 import { settings } from './settings.ts'
-import { startDashboards } from './dashboards.ts'
+import { startArtifacts } from './artifacts.ts'
 import { startAutomations } from './automations.ts'
 import { startBriefing, stopBriefing } from './briefing.ts'
 import { startProactive, stopProactive } from './proactive.ts'
@@ -58,7 +58,7 @@ const server = startServer()
 
 // Automations start once the server is up, since a bot on an engine reaches its tools through it.
 startAutomations()
-const stopDashboards = startDashboards()
+const stopArtifacts = startArtifacts()
 // So do the looks bots take for something to tell their owner unasked.
 startProactive()
 startBriefing()
@@ -110,7 +110,7 @@ async function shutdown(code = 0) {
   closing = true
   server.close()
   closeHooks()
-  stopDashboards()
+  stopArtifacts()
   stopProactive()
   stopBriefing()
   // A call is hung up, and what was said on it kept, while the database is still open.

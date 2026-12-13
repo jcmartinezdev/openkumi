@@ -1,14 +1,8 @@
-// The first screen's three tabs, in the bar iOS draws: the bots, Today, and the dashboards. Today
-// carries how many bots wait for their owner, and shows them first; the dashboards carry how many
-// alerts are open. What is opened from a tab (a conversation, the settings, a dashboard) covers the
-// bar until it is closed. Until the server has answered, or while it cannot be worked with, there
-// is nothing to switch between: the bar is not there, and the bots' tab says why (a server that
-// stops being one the app can work with while another tab shows takes the app back to it).
+// The three main tabs. A pushed chat or artifact covers the bar until closed.
 import { useEffect, useRef } from 'react'
 import { useRouter } from 'expo-router'
 import { NativeTabs } from 'expo-router/native-tabs'
 import { useWaiting } from '@openkumi/client/briefing'
-import { boardName } from '@openkumi/client/dashboards'
 import { t } from '@openkumi/client/i18n'
 import { useStore } from '@openkumi/client/store'
 import { useTheme } from '../../src/theme'
@@ -23,9 +17,7 @@ export default function Tabs() {
     if (was.current && !ready) router.navigate('/')
     was.current = ready
   }, [ready, router])
-  // A server from before dashboards has none to show.
-  const boards = useStore((s) => !!s.dashboards)
-  const alerts = useStore((s) => s.dashboards?.filter((d) => d.notice).length ?? 0)
+  const available = useStore((s) => !!s.artifacts)
   // As many as Today shows first.
   const waiting = useWaiting().length
   return (
@@ -39,10 +31,9 @@ export default function Tabs() {
         <NativeTabs.Trigger.Label>{t('Today')}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Badge hidden={!waiting}>{waiting ? String(waiting) : undefined}</NativeTabs.Trigger.Badge>
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="boards" hidden={!boards}>
-        <NativeTabs.Trigger.Icon sf={{ default: 'tablecells', selected: 'tablecells.fill' }} />
-        <NativeTabs.Trigger.Label>{boardName()}</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Badge hidden={!alerts}>{alerts ? String(alerts) : undefined}</NativeTabs.Trigger.Badge>
+      <NativeTabs.Trigger name="library" hidden={!available}>
+        <NativeTabs.Trigger.Icon sf={{ default: 'square.stack', selected: 'square.stack.fill' }} />
+        <NativeTabs.Trigger.Label>{t('Artifacts')}</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
     </NativeTabs>
   )

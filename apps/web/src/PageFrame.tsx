@@ -10,18 +10,18 @@ import { Dialog } from './Modals'
 import { appearance, useAppearance } from './prefs'
 
 /** The address of a page, once the app behind the window has it. The same page gets the same address. */
-function usePageAddress(html: string, dashboard: boolean): string | null {
+function usePageAddress(html: string, artifact: boolean): string | null {
   const [address, setAddress] = useState<{ html: string; url: string } | null>(null)
   useEffect(() => {
     let current = true
-    desktop.showPage(pageDocument(html, 'dark', dashboard)).then((url) => current && setAddress({ html, url }), () => {})
+    desktop.showPage(pageDocument(html, 'dark', artifact)).then((url) => current && setAddress({ html, url }), () => {})
     return () => void (current = false)
-  }, [html, dashboard])
+  }, [html, artifact])
   return address?.html === html ? address.url : null
 }
 
-function Frame({ html, title, fit, onHeight, dashboard = false }: { dashboard?: boolean; html: string; title: string; fit: boolean; onHeight?: (height: number) => void }) {
-  const url = usePageAddress(html, dashboard)
+function Frame({ html, title, fit, onHeight, artifact = false }: { artifact?: boolean; html: string; title: string; fit: boolean; onHeight?: (height: number) => void }) {
+  const url = usePageAddress(html, artifact)
   const frame = useRef<HTMLIFrameElement>(null)
   const theme = useAppearance()
   // The colours it starts with are in its address; later changes are sent to it, so it is not loaded again.
@@ -37,11 +37,11 @@ function Frame({ html, title, fit, onHeight, dashboard = false }: { dashboard?: 
       if (message?.kind === 'size') latest.current?.(message.height)
       // The app opens links in the computer's browser, when someone has just clicked in the page:
       // a page cannot open things by itself.
-      else if (!dashboard && message?.kind === 'open' && document.activeElement === frame.current && navigator.userActivation?.isActive) window.open(message.url)
+      else if (!artifact && message?.kind === 'open' && document.activeElement === frame.current && navigator.userActivation?.isActive) window.open(message.url)
     }
     window.addEventListener('message', listen)
     return () => window.removeEventListener('message', listen)
-  }, [dashboard])
+  }, [artifact])
 
   if (!url) return null
   return (
@@ -57,7 +57,7 @@ function Frame({ html, title, fit, onHeight, dashboard = false }: { dashboard?: 
   )
 }
 
-export function PageFrame({ title, html, height, dashboard }: { dashboard?: boolean; title: string; html: string; height: number }) {
+export function PageFrame({ title, html, height, artifact }: { artifact?: boolean; title: string; html: string; height: number }) {
   // Until the page says how tall it is, the bot's own guess.
   const [measured, setMeasured] = useState<number | null>(null)
   const [full, setFull] = useState(false)
@@ -65,7 +65,7 @@ export function PageFrame({ title, html, height, dashboard }: { dashboard?: bool
   return (
     <figure className="page" aria-label={title}>
       <div className="page-frame" style={{ height: shown }}>
-        <Frame dashboard={dashboard} html={html} title={title} fit onHeight={setMeasured} />
+        <Frame artifact={artifact} html={html} title={title} fit onHeight={setMeasured} />
       </div>
       {measured !== null && measured > PAGE_MAX_HEIGHT && <div className="page-more">{t('The page is taller than shown here. Open it full size to see all of it.')}</div>}
       <div className="page-actions">
@@ -73,17 +73,17 @@ export function PageFrame({ title, html, height, dashboard }: { dashboard?: bool
           <Icon name="expand" size={15} />
         </button>
       </div>
-      {full && <PageViewer dashboard={dashboard} title={title} html={html} close={() => setFull(false)} />}
+      {full && <PageViewer artifact={artifact} title={title} html={html} close={() => setFull(false)} />}
     </figure>
   )
 }
 
 /** A page at full size, over the app: one in the conversation, or a page a bot saved as a file. */
-export function PageViewer({ title, html, close, dashboard }: { dashboard?: boolean; title: string; html: string; close: () => void }) {
+export function PageViewer({ title, html, close, artifact }: { artifact?: boolean; title: string; html: string; close: () => void }) {
   return (
     <Dialog title={title} close={close} full>
       <div className="page-full">
-        <Frame dashboard={dashboard} html={html} title={title} fit={false} />
+        <Frame artifact={artifact} html={html} title={title} fit={false} />
       </div>
     </Dialog>
   )

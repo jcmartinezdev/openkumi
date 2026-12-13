@@ -4,6 +4,7 @@
 // Each bot keeps its own, in its private folder, where the bot cannot read it, and the secret is
 // encrypted with the vault's key (vault.ts): a copy of the folder alone does not give it away. No
 // tool ever hands it to a bot.
+import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import type { MailServersAt } from '@openkumi/shared'
@@ -12,6 +13,8 @@ import * as vault from './vault.ts'
 
 interface Kept {
   account: string
+  /** One sign-in, unchanged by a token renewal or a move of the bot. */
+  connectionId?: string
   password: vault.Sealed
   /** Whether the superpower was active when this was kept: one kept while it was being activated is thrown away if that is given up. */
   active?: boolean
@@ -61,7 +64,7 @@ function write(botId: string, id: string, kept: Kept) {
 
 /** Keeps the account and password a bot uses for a superpower, in place of any it had. */
 export function keep(botId: string, id: string, account: string, password: string, active: boolean, where?: Where) {
-  write(botId, id, { account, password: vault.seal(password, about(botId, id, where)), active, sent: load(botId, id)?.sent, ...(where ? { where } : {}) })
+  write(botId, id, { account, connectionId: randomUUID(), password: vault.seal(password, about(botId, id, where)), active, sent: load(botId, id)?.sent, ...(where ? { where } : {}) })
 }
 
 /** Keeps a new secret for the account a bot has (a sign-in that was renewed), everything else about it staying as it is. */
@@ -78,6 +81,11 @@ export function activated(botId: string, id: string) {
 
 /** The account a bot uses for a superpower, without its password, or null when it has none. */
 export const accountOf = (botId: string, id: string): string | null => load(botId, id)?.account ?? null
+
+export function connectionId(botId: string, id: string) {
+  const kept = load(botId, id)
+  return kept ? kept.connectionId ?? 'original' : undefined
+}
 
 /** Whether one was kept while the superpower was being activated, and so goes if that is given up. */
 export const pending = (botId: string, id: string) => load(botId, id)?.active === false

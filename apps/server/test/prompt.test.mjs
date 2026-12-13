@@ -44,8 +44,8 @@ test('the master prompt OpenKumi comes with fills in for every kind of thread', 
     by_other: false, automation_author: '', automation_gone: true, unwatched: false, channels: '', channel_run: false, channel_name: '', language: '',
   }
   const told = masterPrompt(fill)
-  assert.match(told, /ask_user with “Save in Dashboards” and “Show once in chat”[\s\S]*use propose_dashboard/)
-  assert.doesNotMatch(masterPrompt({ ...fill, chat: false, automation: true }), /propose_dashboard/)
+  assert.match(told, /design it with them in chat[\s\S]*use save_artifact[\s\S]*read_artifact before editing/)
+  assert.doesNotMatch(masterPrompt({ ...fill, chat: false, automation: true }), /save_artifact/)
   // The language the user reads OpenKumi in, once an app has said, is the one to write to them in.
   assert.ok(!told.includes('reads OpenKumi in'), 'nothing is said of a language no app has said')
   assert.match(masterPrompt({ ...fill, language: 'Spanish' }), /run for weeks\.[\s\S]*\n\nThe user reads OpenKumi in Spanish\. Write to them in Spanish, unless they write to you in another language: then answer in theirs\.\n\n/)

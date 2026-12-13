@@ -9,7 +9,7 @@ import { TextInputWrapper } from 'expo-paste-input'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { Attachment, Bot, BotRef, CallLine, Follow, Item, OwnWords, ProactiveMark, Question, Said, Thread, Upload } from '@openkumi/shared'
 import { followNoteWords } from '@openkumi/client/follows'
-import { useDashboardCard } from '@openkumi/client/dashboards'
+import { useArtifactCard, useArtifactLabel } from '@openkumi/client/artifacts'
 import { useBotId } from '@openkumi/client/bots'
 import { note } from '@openkumi/client/telemetry'
 import { MAX, addFiles, inGallery, ready, removeFile, sent, usePending } from '@openkumi/client/attachments'
@@ -60,11 +60,11 @@ import { InTray, SubagentLine, SubagentTray } from '../../src/Subagents'
 /** What one line of the chat shows. Tool results and the bot's private reasoning are left out on a phone. */
 type Row =
   /** `id` is the message's, and `reaction` the emoji on it: the owner's on a reply of the bot's, the bot's on what the owner said. */
-  | { key: string; kind: 'user' | 'bot' | 'notice'; text: string; error?: boolean; attachments?: Attachment[]; threadId?: string; onCall?: boolean; id?: number; reaction?: string; /** A reply the bot wrote unasked: what stands over it, and the message it goes back to. */ proactive?: ProactiveMark; back?: { text: string; itemId: number } | null }
+  | { key: string; kind: 'user' | 'bot' | 'notice'; text: string; error?: boolean; attachments?: Attachment[]; threadId?: string; onCall?: boolean; artifactId?: string; id?: number; reaction?: string; /** A reply the bot wrote unasked: what stands over it, and the message it goes back to. */ proactive?: ProactiveMark; back?: { text: string; itemId: number } | null }
   /** What the bot did between two messages, folded into one line, and the subagents it started then. */
   | { key: string; kind: 'steps'; steps: string[]; spawned: Spawned[] }
   | { key: string; kind: 'page'; title: string; html: string; height: number }
-  | { key: string; kind: 'dashboard'; item: number; draft: Extract<Item['data'], { type: 'dashboard_draft' }> }
+  | { key: string; kind: 'artifact'; card: Extract<Item['data'], { type: 'artifact' }> }
   /** Files the bot showed its owner (show_files), kept by the conversation `threadId`. */
   | { key: string; kind: 'shown'; attachments: Attachment[]; threadId: string }
   /** What a subagent or a run of an automation came to, and when it said so. */
@@ -155,7 +155,7 @@ function rows(items: Item[], running: boolean, open: Question[]): Row[] {
       const on = reactionsOn(reactions, item.id)
       out.push(
         d.role === 'assistant' ? { key, kind: 'bot', text: d.text, id: item.id, reaction: on.user, ...(d.proactive ? { proactive: d.proactive, back: goesBackTo(d.proactive, written) } : {}) }
-        : d.source === 'user' ? { key, kind: 'user', text: d.text, attachments: d.attachments, threadId: item.threadId, onCall: d.via === 'call', id: item.id, reaction: on.bot }
+        : d.source === 'user' ? { key, kind: 'user', text: d.text, attachments: d.attachments, threadId: item.threadId, onCall: d.via === 'call', artifactId: d.artifactId, id: item.id, reaction: on.bot }
         // OpenKumi waking the bot about work it follows: a line, since the work's card says the rest.
         : d.source === 'follow' ? { key, kind: 'notice', text: d.follow ? followNoteWords(d.follow) : d.text.replace(/<\/?follow_update>/g, '').trim() }
         : { key, kind: 'notice', text: (d.source === 'trigger' && channelBrief(d.text)) || t('{source, select, parent {From the chat above} subagent {From a subagent} trigger {Automation} other {From an automation}}: {text}', { source: d.source, text: d.source === 'trigger' ? brief(d.text) : d.text }) },
@@ -173,10 +173,10 @@ function rows(items: Item[], running: boolean, open: Question[]): Row[] {
     // A superpower the bot offers is answered in a card; one that showed no card is a step like any other. Its bot, when it names none, is this conversation's.
     else if (d.type === 'function_call' && isPowerOffer(d.name) && powerOffer(d, outputs.get(d.call_id), running, '', item.threadId).state !== 'none') out.push({ key, kind: 'offer', offer: powerOffer(d, outputs.get(d.call_id), running, '', item.threadId) })
     // A page stands for the call that showed it, files for the call that showed them, a message to another bot for the call that sent it, and an emoji on the owner's message for the call that put it there; the call is only listed when it failed.
-    else if (d.type === 'function_call' && ((d.name !== 'show_page' && d.name !== 'propose_dashboard' && d.name !== 'show_files' && d.name !== 'message_bot' && d.name !== 'react') || failed.has(d.call_id))) step(key, describe(d), spawned(d))
+    else if (d.type === 'function_call' && ((d.name !== 'show_page' && d.name !== 'save_artifact' && d.name !== 'show_files' && d.name !== 'message_bot' && d.name !== 'react') || failed.has(d.call_id))) step(key, describe(d), spawned(d))
     else if (d.type === 'web_search_call') step(key, t('Search the web'))
     else if (d.type === 'page') out.push({ key, kind: 'page', title: d.title, html: d.html, height: d.height })
-    else if (d.type === 'dashboard_draft') out.push({ key, kind: 'dashboard', item: item.id, draft: d })
+    else if (d.type === 'artifact') out.push({ key, kind: 'artifact', card: d })
     else if (d.type === 'shown') out.push({ key, kind: 'shown', attachments: d.attachments, threadId: item.threadId })
     else if (d.type === 'posted') out.push({ key, kind: 'posted', posted: d, at: item.createdAt })
     else if (d.type === 'upload') out.push({ key, kind: 'upload', id: item.id, upload: d, at: item.createdAt })
@@ -665,6 +665,16 @@ function useKeyboardUp() {
 const ShowText = createContext<(name: string, text: string) => void>(() => {})
 
 /** What the owner said: the files they sent, then their words. */
+function ArtifactLabel({ id, theme }: { id: string; theme: Theme }) {
+  const label = useArtifactLabel(id)
+  return (
+    <View style={styles.onCall}>
+      <Glyph name="layers" size={12} color={theme.faint} />
+      <Text style={[styles.eyebrow, { color: theme.faint, flexShrink: 1 }]}>{label}</Text>
+    </View>
+  )
+}
+
 function Said({ row, theme, scale }: { row: Row & { kind: 'user' }; theme: Theme; scale: number }) {
   const show = useContext(ShowText)
   const name = useContext(BotName)
@@ -677,6 +687,7 @@ function Said({ row, theme, scale }: { row: Row & { kind: 'user' }; theme: Theme
           {!row.text && !!row.reaction && <BotReaction emoji={row.reaction} name={name} theme={theme} />}
         </View>
       )}
+      {row.artifactId && <ArtifactLabel id={row.artifactId} theme={theme} />}
       {/* Said out loud, on a call: the voice passed it on, and read the answer out. */}
       {row.onCall && (
         <View style={styles.onCall}>
@@ -1026,31 +1037,22 @@ function Asked({ row, theme, scale }: { row: Row & { kind: 'asked' }; theme: The
   )
 }
 
-function DashboardCard({ row, theme, scale }: { row: Row & { kind: 'dashboard' }; theme: Theme; scale: number }) {
+function ArtifactCard({ row, theme, scale }: { row: Row & { kind: 'artifact' }; theme: Theme; scale: number }) {
   const router = useRouter()
-  const card = useDashboardCard(row.item, row.draft)
+  const { id, title, label } = useArtifactCard(row.card)
   return (
     <Pressable
       accessibilityRole="button"
       style={[styles.reportCard, { padding: 14, gap: 6, backgroundColor: theme.card, borderColor: theme.border }]}
-      onPress={() => router.push({ pathname: '/dashboards', params: { id: card.id } })}
+      disabled={!id}
+      onPress={() => id && router.push({ pathname: '/artifacts/[id]', params: { id } })}
     >
-      <Text style={{ color: theme.text, fontSize: 16 * scale, fontWeight: '600' }}>{card.title}</Text>
-      {!!card.detail && <Text style={{ color: theme.muted, fontSize: 13 * scale }}>{card.detail}</Text>}
-      {card.metrics.length > 0 && (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginVertical: 6, padding: 12, borderRadius: 12, backgroundColor: theme.bubble }}>
-          {card.metrics.map((m) => (
-            <View key={m.id} style={{ width: '47%', justifyContent: 'space-between', gap: 3 }}>
-              <Text style={{ color: theme.muted, fontSize: 12 * scale }}>{m.title}</Text>
-              <Text style={{ color: theme.text, fontSize: 20 * scale, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{m.value}</Text>
-            </View>
-          ))}
-        </View>
-      )}
-      <View style={styles.reportOpen}>
-        <Text style={{ color: theme.accent, fontSize: 15 * scale, fontWeight: '600' }}>{card.action}</Text>
+      <Text style={{ color: theme.text, fontSize: 16 * scale, fontWeight: '600' }}>{title}</Text>
+      <Text style={{ color: theme.muted, fontSize: 13 * scale }}>{label}</Text>
+      {id && <View style={styles.reportOpen}>
+        <Text style={{ color: theme.accent, fontSize: 15 * scale, fontWeight: '600' }}>{t('Open artifact')}</Text>
         <Glyph name="chevron" size={13} color={theme.accent} />
-      </View>
+      </View>}
     </Pressable>
   )
 }
@@ -1079,7 +1081,7 @@ const Line = memo(function Line({ row, theme, scale }: { row: Row; theme: Theme;
     )
   }
   if (row.kind === 'page') return <PageView title={row.title} html={row.html} height={row.height} />
-  if (row.kind === 'dashboard') return <DashboardCard row={row} theme={theme} scale={scale} />
+  if (row.kind === 'artifact') return <ArtifactCard row={row} theme={theme} scale={scale} />
   if (row.kind === 'shown') return <Shown row={row} />
   if (row.kind === 'report') return <ReportCard row={row} theme={theme} scale={scale} />
   if (row.kind === 'posted') return <PostedCard row={row} theme={theme} scale={scale} />

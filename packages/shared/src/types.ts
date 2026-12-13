@@ -1,6 +1,6 @@
 // Types shared by the server and the web UI. Import with `import type` only.
-import type { DashboardDraft, DashboardSummary } from './dashboards'
-export type * from './dashboards'
+import type { ArtifactCard, ArtifactSummary } from './artifacts'
+export type * from './artifacts'
 import type { LoginItem } from './desktop'
 import type { Language } from './i18n'
 
@@ -796,6 +796,8 @@ export interface Flag {
    * owner, which clears it like anything they write. Missing when the bot only said it needs them.
    */
   questions?: Question[]
+  /** Keep a design question tied to the artifact that the owner selected. */
+  artifactId?: string
   /** Raised for something the bot waits for the owner's yes to (Thread.approvals): its id. It goes once nothing waits any more. */
   approval?: string
   /** The last thing the bot had said when it raised it (see Thread.told). */
@@ -815,8 +817,6 @@ export interface Question {
   options: { label: string; /** What choosing it means, when the label does not say it all. May be empty. */ description: string }[]
   /** More than one of the options may be chosen. */
   multiple: boolean
-  /** One tap answers where a dashboard belongs. The saved option comes first. */
-  dashboardDestination?: boolean
 }
 
 /**
@@ -898,14 +898,14 @@ export interface Thread {
    */
   held: boolean
   /**
-   * A bot's conversation: the id of the last reply, page or dashboard draft the bot showed its
+   * A bot's conversation: the id of the last reply, page or live artifact the bot showed its
    * owner as of when it last finished. With `readTo` it says whether there is something
    * new to read. Missing from older servers, like the two below.
    */
   told?: number
   /**
    * A bot's current conversation: how what it last said (the item `told`) opens, as the bot wrote
-   * it (Markdown), or the title of the page or dashboard draft. Enough for a line beside the bot in a list;
+   * it (Markdown), or the title of the page or live artifact. Enough for a line beside the bot in a list;
    * '' when it has said nothing yet. Missing from older servers.
    */
   last?: string
@@ -940,6 +940,8 @@ export interface BotRef {
  * activated a superpower it offered them on a card ('superpower', with `power`).
  */
 export interface Said {
+  /** A request from the artifact library. Its target stays attached while queued. */
+  artifactId?: string
   type: 'message'
   role: 'user'
   text: string
@@ -980,7 +982,7 @@ export interface Said {
    * conversation (activate_superpower): which. The card says the rest, so the apps show nothing more
    * of it. Missing from older servers.
    */
-  power?: { id: string; name: string }
+  power?: { id: string; name: string; promptId?: number }
 }
 
 /** What a message that wakes a bot about work it follows says of it, for the apps (see Said.follow). */
@@ -1018,11 +1020,11 @@ export type ItemData =
   | { type: 'web_search_call'; action: unknown; status?: string }
   | { type: 'notice'; level: 'info' | 'error'; text: string }
   /**
-   * A page the bot showed with show_page (a chart, a dashboard, a diagram), drawn in the
+   * A page the bot showed with show_page (a chart, a table, a diagram), drawn in the
    * conversation. Self-contained HTML; `height` is the bot's guess, until the page is measured.
    */
   | { type: 'page'; title: string; html: string; height: number }
-  | DashboardDraft
+  | ArtifactCard
   /** Stands in, for the model, for every item of the thread up to and including item `upTo`. */
   | { type: 'summary'; text: string; upTo: number }
   /**
@@ -1759,8 +1761,8 @@ export type ServerEvent =
   /** `seq`: the number of the change, from one count for every thread (see AppState.seq). */
   | { type: 'thread.upsert'; thread: Thread; seq: number }
   | { type: 'thread.delete'; id: string; seq: number }
-  | { type: 'dashboard.upsert'; dashboard: DashboardSummary }
-  | { type: 'dashboard.delete'; id: string }
+  | { type: 'artifact.upsert'; artifact: ArtifactSummary }
+  | { type: 'artifact.delete'; id: string }
   | { type: 'automation.upsert'; automation: Automation }
   | { type: 'automation.delete'; id: string }
   | { type: 'hook.upsert'; hook: Hook }
@@ -1980,7 +1982,7 @@ export interface AppState {
    * changed after that change, and these are the ones removed since.
    */
   removed?: string[]
-  dashboards?: DashboardSummary[]
+  artifacts?: ArtifactSummary[]
   automations: Automation[]
   /** The webhooks that are set up, for every bot. */
   hooks: Hook[]

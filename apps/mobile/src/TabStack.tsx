@@ -4,7 +4,7 @@
 import { Stack } from 'expo-router'
 import { useAppearance, useTheme } from './theme'
 
-/** `grouped` is for a page of rows on the grey of the phone's own Settings, as the dashboards are. */
+/** `grouped` is for a page of rows on the grey of the phone's own Settings, as the artifacts are. */
 export function TabStack({ grouped = false }: { grouped?: boolean }) {
   const theme = useTheme()
   const appearance = useAppearance()

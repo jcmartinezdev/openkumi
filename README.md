@@ -76,8 +76,8 @@ What makes it different:
   chatting and browsing: work in Notion, Linear, Todoist, Apple Calendar, your mail and many more
   apps, or know-how such as the weather or SEO. For each thing a bot could change there, you choose:
   **On its own**, **Ask me first** (it shows you a card and waits), or **Never**.
-- **[Dashboards](docs/dashboards.md).** Keep a chart or issue list for one bot. The computer
-  refreshes it and can alert you when a number crosses a threshold, without calling a model.
+- **[Live artifacts](docs/artifacts.md).** Design a dashboard, tracker or interactive report with a
+  bot in chat. Ask for changes in plain language. Refresh the data manually or on a schedule.
 - **Automations.** A bot does something every morning, when a web page changes, when new mail
   arrives, or when another app calls a webhook, and tells you what came of it.
 - **Subagents.** A bot splits a big job into helpers that work at the same time, and brings their

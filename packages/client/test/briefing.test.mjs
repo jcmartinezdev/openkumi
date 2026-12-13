@@ -1,4 +1,4 @@
-// Dashboard data uses the apps' actual store selectors and attention rules, without opening a connection.
+// Briefing data uses the apps' actual store selectors and attention rules, without opening a connection.
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { test } from 'node:test'

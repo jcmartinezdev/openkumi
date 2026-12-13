@@ -180,28 +180,36 @@ async function answer(prompt) {
   if (prompt.includes('<bot_message from="Travel"')) {
     return 'Travel found two, both close to the river: **Hotel Bairro Alto** at €148 a night, by the tram, and **Memmo Príncipe Real** at €156, with a pool and breakfast. Shall I ask it to book the first?'
   }
-  // Chef saves a report of the week's food each Monday. Asked for a dashboard from it, it asks where
-  // the dashboard should go, then proposes one on a card in the conversation, from the report's numbers.
+  // Chef's weekly report, as a live artifact that follows each Monday's file.
   if (prompt.includes('weekly food report into a dashboard')) {
-    await tool('ask_user', {
-      questions: [
-        {
-          question: 'Where would you like your dashboard?',
-          dashboardDestination: true,
-          options: [
-            { label: 'Save in Dashboards', description: 'Review it before saving. It updates with each Monday report.' },
-            { label: 'Show once in chat', description: 'This week’s numbers, here in the conversation.' },
-          ],
-        },
-      ],
-    })
-    return null
-  }
-  if (prompt.includes('→ Save in Dashboards')) {
     const target = 'files/reports/weekly/YYYY-MM-DD.json'
-    const widgets = [['Food, €', 'Spent on food'], ['Dinners cooked', 'Dinners cooked'], ['Meals out', 'Meals out']].map(([title, label]) => ({ title, source: 'report', target, field: `kpi:${label}`, chart: 'number', every: 1440 }))
-    await tool('propose_dashboard', { title: 'Food this week', widgets, alert: { widget: 1, below: false, threshold: 120 } })
-    return 'Here’s a draft from Monday’s report, with an alert when a week’s food passes €120. Review it, and save it when it looks right.'
+    const html = `<style>
+      section{padding:24px;border:1px solid var(--border);background:var(--card);border-radius:16px}
+      .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:16px;margin:16px 0}
+      small{font-size:14px;color:var(--muted-foreground)} strong{display:block;font-size:34px;letter-spacing:-.04em}
+      progress{width:100%;height:18px;accent-color:var(--chart-3)} h2{margin:0 0 8px}
+    </style>
+    <div class="grid"></div>
+    <section><h2>Weekly budget</h2><progress max="120"></progress><p></p></section>
+    <script>
+      const {meals}=window.artifact.data
+      for (const {label,value} of meals) {
+        const card=document.createElement('section')
+        const title=document.createElement('small'), number=document.createElement('strong')
+        title.textContent=label
+        number.textContent=(label==='Spent on food'?'€':'')+value
+        card.append(title,number)
+        document.querySelector('.grid').append(card)
+      }
+      const spent=Number(meals.find(row=>row.label==='Spent on food').value)
+      document.querySelector('progress').value=spent
+      document.querySelector('p').textContent='€'+Math.abs(120-spent)+(spent>120?' over':' left of')+' your €120 budget'
+    </script>`
+    await tool('save_artifact', {
+      title: 'Food this week', description: 'Weekly spending, meals and progress against your €120 budget.', html, every: 1440,
+      sources: [{ name: 'meals', kind: 'report', target, field: 'kpis', columns: ['label', 'value'] }],
+    })
+    return 'I saved **Food this week** in Live artifacts. It checks for your latest Monday report every day.'
   }
   // Inbox needs a choice before it can answer the landlord, so it asks with a card of answers.
   if (prompt.includes('Answer the landlord')) {

@@ -5,6 +5,7 @@ const GITHUB_URL = 'https://github.com/jcmartinezdev/openkumi'
 
 export default defineConfig({
   site: 'https://docs.openkumi.ai',
+  redirects: { '/dashboards': '/artifacts/' },
   server: { port: Number(process.env.PORT ?? 4322) },
   integrations: [
     starlight({
@@ -30,7 +31,7 @@ export default defineConfig({
         },
         {
           label: 'Setting up',
-          items: ['setup/providers', 'setup/bots', 'environments', 'channels', 'connections', 'superpowers', 'secrets', 'automations', 'dashboards', 'proactive-updates', 'webhooks', 'calls'],
+          items: ['setup/providers', 'setup/bots', 'environments', 'channels', 'connections', 'superpowers', 'secrets', 'automations', 'artifacts', 'proactive-updates', 'webhooks', 'calls'],
         },
         {
           label: 'Everyday use',

@@ -8,7 +8,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useBotId } from '@openkumi/client/bots'
 import { useCalling, useVoiceChoices } from '@openkumi/client/calls'
 import { api, mainThread, useStore } from '@openkumi/client/store'
-import { boardName } from '@openkumi/client/dashboards'
 import { ACTIVE } from '@openkumi/client/superpowers'
 import { t, tx } from '@openkumi/client/i18n'
 import { startCall } from '../../src/calls'
@@ -38,7 +37,7 @@ function Card({ botId }: { botId: string }) {
   const bot = useStore((s) => s.bots.find((b) => b.id === botId))
   const thread = useStore((s) => mainThread(s.threads, botId))
   const said = useStore((s) => (thread ? (s.items[thread.id]?.length ?? 0) : 0))
-  const dashboards = useStore(s => s.dashboards?.filter(d => d.botId === botId && d.status !== 'archived').length)
+  const artifacts = useStore(s => s.artifacts?.filter(d => d.botId === botId).length)
   const automations = useStore((s) => s.automations.filter((a) => a.botId === botId).length)
   const calls = useStore((s) => s.calls)
   const calling = useCalling()
@@ -94,7 +93,7 @@ function Card({ botId }: { botId: string }) {
           // Opened on the ones it has, when it has any, as from its settings.
           onPress={() => go({ pathname: '/superpowers/[botId]', params: { botId: bot.id, ...(bot.superpowers.length ? { group: ACTIVE } : {}) } })}
         />
-        {dashboards !== undefined && <Row icon="table" label={boardName()} trailing={<Count n={dashboards} />} opens onPress={() => go({ pathname: '/dashboards', params: { bot: bot.id } })} />}
+        {artifacts !== undefined && <Row icon="layers" label={t('Live artifacts')} trailing={<Count n={artifacts} />} opens onPress={() => go({ pathname: '/artifacts', params: { bot: bot.id } })} />}
         <Row icon="clock" label={t('Automations')} trailing={<Count n={automations} />} opens onPress={() => go({ pathname: '/automations', params: { bot: bot.id } })} />
         <Row icon="folder" label={t('Workspace')} opens onPress={() => go({ pathname: '/workspace/[botId]', params: { botId: bot.id } })} />
         <Row

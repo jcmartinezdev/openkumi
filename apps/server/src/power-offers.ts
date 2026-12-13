@@ -238,6 +238,7 @@ async function offered(a: Record<string, any>, ctx: ToolContext, on: boolean, ma
   if (!on && !active) return `${name} is not active for ${forWhom}: there is nothing to deactivate.`
   const unfit = on ? cannotActivate(power) : null
   if (unfit) throw new Error(`${unfit} Tell the user.`)
+  const promptId = agent.ownerPrompt(ctx.thread)?.id
   const outcome = await offer(ctx.callId!, { threadId: ctx.thread.id, botId: bot.id, power, on }, ctx.signal, ctx.hurry)
   track('superpower offered', { superpower: power, on, outcome, for_other_bot: !self })
   switch (outcome) {
@@ -246,7 +247,7 @@ async function offered(a: Record<string, any>, ctx: ToolContext, on: boolean, ma
       if (!self) {
         return `Activated: ${name} is active for ${bot.name} now.` + (agent.canMessage(ctx.thread) ? ' Hand it the work that needs it with message_bot, if there is any.' : ' Tell the user to ask it there.')
       }
-      wake(ctx, power, whyOf(a.why))
+      wake(ctx, power, whyOf(a.why), promptId)
       return (
         `Activated: ${name} is active for you now. A turn begins with the tools you have, so its tools reach you in a new turn, which OpenKumi starts as soon as this one ends. ` +
         'End this turn now, without a word to the user: you carry on there, and say what there is to say then.'
@@ -267,7 +268,7 @@ async function offered(a: Record<string, any>, ctx: ToolContext, on: boolean, ma
  * what it offered it for, since the owner may have written something else meanwhile, which the bot
  * answers first. Once, however many cards offered the same superpower.
  */
-function wake(ctx: ToolContext, power: string, why: string) {
+function wake(ctx: ToolContext, power: string, why: string, promptId?: number) {
   const name = superpowerName(power)
   if (db.queueOf(ctx.thread.id).some((w) => w.message.source === 'superpower' && w.message.power?.id === power)) return
   try {
@@ -276,7 +277,7 @@ function wake(ctx: ToolContext, power: string, why: string) {
       text:
         `<superpower_update>\nThe user activated ${name} for you, which you offered them for this: “${why}”. Its tools are yours now. ` +
         'Carry on with that, if it is not done yet. If they asked for nothing more than the superpower, tell them in a line that it is ready.\n</superpower_update>',
-      power: { id: power, name },
+      power: { id: power, name, promptId },
     })
   } catch {
     // The conversation can only be read now: the card says it all.

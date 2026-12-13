@@ -1180,51 +1180,118 @@ test('file tools stay inside the workspace', async () => {
   assert.ok(!fs.existsSync(botPath('workspace', 'memory', 'contacts.md')))
 })
 
-test('a chat dashboard opens an editable draft, and only the owner preview and save create a dashboard', async () => {
+test('a chat artifact saves immediately, updates by ID through Change and refreshes without a model', async () => {
   const owner = await api('POST', '/api/bots', { name: 'Reports', provider: 'mock' })
-  const id = await fresh(owner.id)
-  const root = '/api/dashboards'
-  const boards = async () => (await api('GET', '/api/state')).dashboards.filter((d) => d.botId === owner.id)
+  const thread = await fresh(owner.id)
+  const library = async () => (await api('GET', '/api/state')).artifacts.filter(d => d.botId === owner.id)
   const target = 'files/reports/weekly/YYYY-MM-DD.json'
-  const report = (date, value) => toolIn(id, 'write_file', {
-    path: target.replace('YYYY-MM-DD', date), content: JSON.stringify({ kpis: [{ label: 'Visitors', value }] }),
+  const report = (date, visitors) => toolIn(thread, 'write_file', {
+    path: target.replace('YYYY-MM-DD', date), content: JSON.stringify({ visitors }),
   })
-  await report('2026-03-02', '1,115')
-  const widgets = [{ title: 'Visitors', source: 'report', target, field: 'kpi:Visitors', every: 60 }]
-  const args = { title: 'Weekly', widgets, alert: { widget: 1, below: true, threshold: 900 } }
-  assert.match(await toolIn(id, 'propose_dashboard', args), /draft shown/i)
-  const { items } = await api('GET', `/api/threads/${id}`)
-  const item = items.find((i) => i.data.type === 'dashboard_draft')
-  assert.ok(item)
-  assert.ok(!items.some((i) => i.data.type === 'page'))
-  assert.doesNotMatch(lastText(await say(id, '!sent')), /^dashboard_draft$/m)
-  const draft = await api('GET', root + '/drafts/' + item.id)
-  assert.equal(draft.botId, owner.id)
-  assert.equal(draft.spec.rule.widget, draft.spec.widgets[0].id)
-  assert.equal(draft.spec.commentary, false)
-  assert.equal(draft.readings.w1.value, 1115)
-  assert.deepEqual(await boards(), [])
-  // The draft's chat snapshot isn't a preview ticket. Re-read the report before saving.
-  await report('2026-03-02', '1,234')
-  const body = { botId: owner.id, draftItem: item.id, spec: { ...draft.spec, title: 'Weekly visitors' } }
-  await assert.rejects(api('POST', root + '/preview', { ...body, botId: bot.id }))
-  await assert.rejects(api('GET', root + '/drafts/' + items[0].id))
-  const first = await api('POST', root + '/preview', body)
-  const otherDevice = await api('POST', root + '/preview', body)
-  assert.equal(first.readings.w1.value, 1234)
-  assert.deepEqual(await boards(), [])
-  const saved = await api('POST', root, { ticket: first.ticket })
-  assert.equal(saved.id, item.data.dashboardId)
-  assert.equal((await boards())[0].title, 'Weekly visitors')
-  await assert.rejects(api('POST', root, { ticket: otherDevice.ticket }), /already saved/)
-  assert.equal((await boards()).length, 1)
+  await report('2026-03-02', 1115)
+  const html = '<output></output><script>document.querySelector("output").textContent=window.artifact.data.visits</script>'
+  const args = { title: 'Weekly', description: 'Weekly visitors', html, sources: [{ name: 'visits', kind: 'report', target, field: 'visitors' }] }
+  const { id } = JSON.parse(await toolIn(thread, 'save_artifact', args))
+  const root = '/api/artifacts/' + id
+  const get = () => api('GET', root)
+  const [entry] = await library()
+  assert.equal(entry.id, id)
+  assert.equal(entry.revision, 1)
+  assert.equal(entry.every, 60)
+  assert.ok(!('data' in entry || 'html' in entry))
+  assert.equal((await get()).data.visits, 1115)
+  assert.equal((await get()).sources, undefined)
+  const { items } = await api('GET', '/api/threads/' + thread)
+  assert.deepEqual(items.find(i => i.data.type === 'artifact').data, { type: 'artifact', artifactId: id, title: 'Weekly', revision: 1 })
+  assert.doesNotMatch(lastText(await say(thread, '!sent')), /^artifact$/m)
+  assert.equal(JSON.parse(await toolIn(thread, 'read_artifact', { id })).html, html)
+  assert.equal(JSON.parse(await toolIn(thread, 'list_artifacts', {}))[0].id, id)
+  assert.match(await tool('read_artifact', { id }), /^Error:/)
+  await assert.rejects(api('POST', '/api/bots/' + bot.id + '/messages', { artifactId: id, text: 'Change it' }))
+  await assert.rejects(api('POST', '/api/artifacts', args))
+  await assert.rejects(api('PATCH', root, args))
+  await assert.rejects(api('DELETE', root))
+
+  const change = async (edit) => {
+    await api('POST', '/api/bots/' + owner.id + '/messages', { artifactId: id, text: '!tool save_artifact ' + JSON.stringify(edit) })
+    return (await settle(thread)).findLast(d => d.type === 'function_call_output').output
+  }
+  assert.match(await change(args), /^Error: Use the artifact selected/)
+  // Answering the bot's design question continues Change, including its target restriction.
+  const ask = '!tool ask_user ' + JSON.stringify({ questions: [{ question: 'Choose a color', options: ['Blue', 'Red'] }] })
+  await api('POST', '/api/bots/' + owner.id + '/messages', { artifactId: id, text: ask })
+  await settle(thread)
+  assert.equal((await api('GET', '/api/threads/' + thread)).thread.flag.artifactId, id)
+  const answer = { artifactId: id, text: '!tool save_artifact ' + JSON.stringify(args) }
+  const replyTo = '/api/threads/' + thread + '/messages'
+  await assert.rejects(api('POST', replyTo, { ...answer, artifactId: 'new' }))
+  await api('POST', replyTo, answer)
+  assert.match((await settle(thread)).findLast(d => d.type === 'function_call_output').output, /^Error: Use the artifact selected/)
+  await assert.rejects(api('POST', replyTo, answer), 'a stale card cannot set a target')
+  assert.equal(JSON.parse(await change({ id, revision: 1, title: 'Visitors', every: 15 })).revision, 2)
+  assert.match(await change({ id, revision: 1, title: 'Stale' }), /^Error: The design changed/)
+  assert.equal((await library()).length, 1)
+  const edited = await get()
+  assert.equal(edited.title, 'Visitors')
+  assert.equal(edited.next, edited.edited + 15 * 60_000)
+  assert.match(lastText(await say(thread, '!sent')), new RegExp('From Change.*' + id))
   await report('2026-03-09', 840)
-  await api('POST', root + '/' + saved.id + '/refresh')
-  const board = await api('GET', root + '/' + saved.id)
-  assert.deepEqual(board.history.w1.map((p) => p.value), [1234, 840])
-  assert.equal(board.readings.w1.latest.report.file, '2026-03-09.json')
-  assert.ok(board.notice)
-  assert.match(await toolIn(id, 'propose_dashboard', { title: 'Oops', widgets: [{ title: 'Visitors', source: 'unsupported' }] }), /^Error:/)
+  await api('POST', root + '/refresh', { html: 'untrusted' })
+  const page = await get()
+  assert.equal(page.html, html)
+  assert.deepEqual(page.history.visits.map(p => p.value), [1115, 840])
+  assert.equal(page.reports.visits.file, '2026-03-09.json')
+  assert.equal(page.revision, 2)
+  assert.equal(page.next, edited.next)
+  const { id: duplicate } = JSON.parse(await toolIn(thread, 'save_artifact', { ...args, title: page.title }))
+  assert.notEqual(duplicate, id)
+  assert.equal((await library()).length, 2)
+  assert.equal(await toolIn(thread, 'delete_artifact', { id: duplicate, revision: 1 }), 'Deleted.')
+  assert.deepEqual((await library()).map(a => a.id), [id])
+  assert.equal(JSON.parse(await toolIn(thread, 'refresh_artifact', { id })).refreshed, (await get()).refreshed)
+  assert.equal((await get()).revision, 2)
+
+  // A new conversation and a change to the bot's own ID both keep the original artifact and its source.
+  const moved = await api('POST', '/api/bots/' + owner.id + '/move', { id: 'moved-reports' })
+  const next = await fresh(moved.id)
+  assert.equal((await get()).botId, moved.id)
+  assert.equal(JSON.parse(await toolIn(next, 'list_artifacts', {}))[0].id, id)
+  const updated = JSON.parse(await toolIn(next, 'save_artifact', { id, revision: 2, title: 'After moving' }))
+  assert.equal(updated.id, id)
+  await api('POST', root + '/refresh')
+  assert.equal((await get()).data.visits, 840)
+  assert.equal((await get()).error, undefined)
+  // A requested tool becomes available in a new turn after activation. It can finish the original edit.
+  const why = '!tool save_artifact ' + JSON.stringify({ id, revision: 3, title: 'After activation' })
+  await api('POST', '/api/bots/' + moved.id + '/messages', { artifactId: id,
+    text: '!tool activate_superpower ' + JSON.stringify({ superpower: 'field-guide', why }) })
+  await until(async () => (await api('GET', '/api/threads/' + next)).items.some(i => i.data.name === 'activate_superpower'))
+  await api('PUT', '/api/bots/' + moved.id + '/superpowers/field-guide', { on: true })
+  await until(async () => (await api('GET', '/api/threads/' + next)).items.some(i => i.data.source === 'superpower'))
+  await settle(next)
+  assert.equal((await get()).title, 'After activation')
+  await api('DELETE', '/api/bots/' + moved.id)
+  assert.ok(!(await api('GET', '/api/state')).artifacts.some(a => a.id === id))
+  await assert.rejects(get())
+})
+
+test('a resumed artifact change cannot take over questions for a different artifact', async () => {
+  const owner = await api('POST', '/api/bots', { name: 'Designer', provider: 'mock' })
+  const thread = await fresh(owner.id)
+  const create = async title => JSON.parse(await toolIn(thread, 'save_artifact', { title, description: title, html: '<b>Report</b>' })).id
+  const first = await create('First')
+  const second = await create('Second')
+  const change = (artifactId, text) => api('POST', '/api/bots/' + owner.id + '/messages', { artifactId, text })
+  const ask = question => '!tool ask_user ' + JSON.stringify({ questions: [{ question }] })
+  await change(first, '!tool activate_superpower ' + JSON.stringify({ superpower: 'field-guide', why: ask('First color?') }))
+  await until(async () => (await api('GET', '/api/threads/' + thread)).items.some(i => i.data.name === 'activate_superpower'))
+  await change(second, ask('Second color?'))
+  await api('PUT', '/api/bots/' + owner.id + '/superpowers/field-guide', { on: true })
+  const items = await settle(thread)
+  const { flag } = (await api('GET', '/api/threads/' + thread)).thread
+  assert.equal(flag.artifactId, second)
+  assert.deepEqual(flag.questions.map(q => q.question), ['Second color?'])
+  assert.match(items.findLast(d => d.type === 'function_call_output').output, /^Error: .*different artifact/)
   await api('DELETE', '/api/bots/' + owner.id)
 })
 
@@ -1800,7 +1867,8 @@ test('superpowers: a bot offers one on a card in its conversation, which only th
       return at >= 0 && items.slice(at).some((d) => d.type === 'message' && d.role === 'assistant') && items
     }, 20_000)
     const wake = woken.find((d) => d.source === 'superpower')
-    assert.deepEqual(wake.power, { id: 'offered', name: 'Offered' })
+    const original = (await api('GET', '/api/threads/' + asked.id)).items.find(i => i.data.source === 'user')
+    assert.deepEqual(wake.power, { id: 'offered', name: 'Offered', promptId: original.id })
     assert.match(woken.findLast((d) => d.role === 'assistant').text, /^Echo: <superpower_update>\nThe user activated Offered for you, which you offered them for this: “To keep your things”\. Its tools are yours now\. Carry on with that, if it is not done yet\./)
     await assert.rejects(api('GET', `/api/threads/${asked.id}/superpower-offers/${asked.card.call_id}`), /No card waits for this/, 'answered, it no longer waits')
     assert.ok(woken.indexOf(wake) > woken.findIndex((d) => d.role === 'assistant' && d.text.startsWith('Tool result: Activated')), 'after the turn that offered it')

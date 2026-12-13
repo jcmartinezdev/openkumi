@@ -384,5 +384,4 @@ export const es: Translations = {
   'Waiting for you': 'Te esperan',
   'Look first': 'Ver primero',
   'Opens the conversation, where it is shown whole': 'Abre la conversación, donde se muestra completo',
-  '{tab}, {count} alerts': '{tab}, {count} alertas',
 }

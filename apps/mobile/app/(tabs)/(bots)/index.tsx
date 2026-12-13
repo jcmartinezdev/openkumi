@@ -1,7 +1,7 @@
 // The bots' tab, the first of the first screen's tabs (app/(tabs)): the owner's chats with their
 // bots, and nothing over them. Each bot has one conversation, so a bot is a row, like a chat in
 // Messages, which says the last thing the bot told its owner. What waits for its owner, what the
-// day holds and which automations run today are on Today, the next tab; the dashboards on the last.
+// day holds and which automations run today are on Today, the next tab; the artifacts on the last.
 // Under the bots the channels this server's person is in, with the ones they are asked to join to
 // answer there and the archived ones folded away. Settings is the gear.
 // Their order is chosen in Settings (settings/order.tsx); in the owner's own order, a bot that is

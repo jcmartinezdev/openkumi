@@ -15,7 +15,6 @@ import { moment } from '@openkumi/client/automations'
 import { ABOUT_AUTOMATIC, LOOKS, PROACTIVE, THINGS, hasProactive, lookNow, paceOptions, proactiveInShort, standing, useProactive } from '@openkumi/client/proactive'
 import { inShort, summarize } from '@openkumi/client/workspace'
 import { loginsOf, plainSecretsOf, useSecrets } from '@openkumi/client/secrets'
-import { boardName } from '@openkumi/client/dashboards'
 import { ACTIVE } from '@openkumi/client/superpowers'
 import { channelsOfBot, useChannels, useMe } from '@openkumi/client/channels'
 import { describeLook } from '@openkumi/client/mascot'
@@ -48,7 +47,7 @@ export default function BotSettings() {
   const { data: vault } = useSecrets(botId)
   const logins = vault && loginsOf(vault.secrets)
   const secrets = vault && plainSecretsOf(vault.secrets)
-  const dashboards = useStore(s => s.dashboards?.filter(d => d.botId === botId && d.status !== 'archived').length)
+  const artifacts = useStore(s => s.artifacts?.filter(d => d.botId === botId).length)
   const automations = useStore((s) => s.automations.filter((a) => a.botId === botId).length)
   const calls = useStore((s) => s.calls)
   const voices = useVoiceChoices(stored?.voice ?? '')
@@ -216,7 +215,7 @@ export default function BotSettings() {
           // Opened on the ones it has, when it has any.
           onPress={() => router.push({ pathname: '/superpowers/[botId]', params: { botId: bot.id, ...(bot.superpowers.length ? { group: ACTIVE } : {}) } })}
         />
-        {dashboards !== undefined && <Row icon="table" label={boardName()} trailing={<Count n={dashboards} />} opens onPress={() => router.push({ pathname: '/dashboards', params: { bot: bot.id } })} />}
+        {artifacts !== undefined && <Row icon="layers" label={t('Live artifacts')} trailing={<Count n={artifacts} />} opens onPress={() => router.push({ pathname: '/artifacts', params: { bot: bot.id } })} />}
         <Row icon="clock" label={t('Automations')} trailing={<Count n={automations} />} opens onPress={() => router.push({ pathname: '/automations', params: { bot: bot.id } })} />
         <Row
           icon="key"

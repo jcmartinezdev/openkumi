@@ -1,0 +1,48 @@
+---
+title: Live artifacts
+description: Design a live dashboard, tracker or interactive report in chat. Ask your bot to change it and refresh the data manually or on a schedule.
+---
+
+import Screenshot from '../../components/Screenshot.astro'
+
+Ask a bot for a dashboard or a page you want to keep. For example, “Turn my weekly food report
+into a live page. Show how much of my €120 budget is left and check for a new report every day.”
+
+The bot saves it in **Artifacts** and puts an **Open artifact** card in your conversation.
+You can also start in the **Artifacts** tab on your computer or phone. Choose a bot, describe the
+page and press **Ask in chat**. The first time you open the tab, you can pick an example and
+change the wording before you send it.
+
+<Screenshot name="artifact-start" alt="The Live artifacts prompt with the selected bot and three example requests." />
+
+## Design it together
+
+You can start with “Show me two layout ideas before you build it.” Discuss the details in chat.
+When you’re happy with the direction, ask the bot to save the page. A one-time preview stays in chat.
+
+<Screenshot name="artifact-chat" alt="Chef replies to a dashboard request with a card that opens the saved artifact." />
+
+Open the page and select **Change**. Try “Move the budget above the totals and show a breakdown
+by day.” The request goes to the same bot, with the page selected. You can also ask that bot
+directly in chat. The original card always opens the latest version.
+
+<Screenshot name="artifact" alt="Food this week with spending, dinners cooked, meals out, remaining budget, Refresh now and Change." />
+
+Filters and other controls on a page are temporary. Ask the bot to keep a different default,
+rename the page, change the refresh interval or remove the artifact.
+
+## Refresh the data
+
+**Refresh now** rereads the sources and leaves the design and next scheduled check in place. On the phone you can also pull
+down to refresh. The page shows the time of the last successful refresh and when the next one is due.
+If a read fails, the previous data stays visible with a warning. If you sign in again to a connected
+service, ask the bot to reconnect that source before refreshing it.
+
+- Live data defaults to hourly checks. Ask for an interval from five minutes to a week, or say
+  “Only refresh when I ask.” A page without data sources uses manual refresh.
+- The computer running your bots does the work, even when the page is closed. After sleep it
+  checks overdue pages once. A refresh uses no AI tokens.
+- A bot can use its automation and token counts, a public HTTPS JSON feed, a JSON report in its
+  files or a read-only connected tool that returns structured data.
+- A report is as current as the file on disk. Ask the bot to follow the newest dated report.
+  If you need a new file every morning, ask it to set up an [automation](/automations/).

@@ -673,63 +673,10 @@ const SCENES = [
     await closeAll()
     await api('PATCH', '/api/people/me', { display: 'Alex' })
   }],
-  // A dashboard of Travel's: the euro in pounds from a public feed (read from the web), its tokens and
-  // its flight checks. A week of readings goes into the throwaway database first, as age() fills the
-  // usage page, so that the lines have something to draw. Then the dialog a new one starts from, and
-  // the screen it is set up on, which reads each widget as it is added.
-  [['dashboard', 'dashboard-start', 'dashboard-new'], async () => {
-    const widget = (id, title, source, chart, every, more = {}) => ({ id, title, source, chart, every, target: '', field: '', account: '', region: 'eu', ...more })
-    const spec = {
-      title: 'Trip watch', mode: 'alert', commentary: false, rule: { widget: 'gbp', below: true, threshold: 0.83 },
-      widgets: [
-        widget('gbp', 'One euro in pounds', 'json', 'line', 1440, { target: 'https://api.frankfurter.dev/v1/latest', field: 'rates.GBP' }),
-        widget('tokens', 'Tokens · last 24 hours', 'tokens', 'line', 60),
-        widget('runs', 'Flight checks · 24 hours', 'runs', 'number', 60),
-      ],
-    }
-    const { ticket, readings } = await api('POST', '/api/dashboards/preview', { botId: bots.travel.id, spec })
-    const { id } = await api('POST', '/api/dashboards', { ticket })
-    const db = new DatabaseSync(path.join(dataOf(home), 'openkumi.db'))
-    const put = db.prepare('INSERT OR REPLACE INTO dashboard_points VALUES (?, ?, ?, ?)')
-    const now = readings.tokens.at
-    for (let h = 168; h >= 1; h--) {
-      put.run(id, 'tokens', now - h * HOUR, Math.round(readings.tokens.value * (1 + 0.28 * Math.sin((2 * Math.PI * h) / 84) + 0.06 * Math.sin(h / 2.7))))
-      if (h % 2 === 0) put.run(id, 'runs', now - h * HOUR, 2 + (h % 3))
-    }
-    ;[0.8342, 0.8351, 0.8337, 0.8319, 0.8326, 0.8344, 0.8339].forEach((rate, i) => put.run(id, 'gbp', now - (7 - i) * 24 * HOUR, rate))
-    db.close()
-    await closeAll()
-    await go(`/-dashboards/${id}`)
-    await win.locator('.db-plot svg').first().waitFor()
-    await click(win.getByRole('radio', { name: '7 days' }))
-    // Wide enough for the widgets to stand two by two.
-    await sized(1280, 900, () => shoot('dashboard'))
-    // The start: the bot, what to keep an eye on, and the starters, each ready for Travel or not.
-    await go('/-dashboards')
-    await click(win.getByRole('button', { name: 'New dashboard' }))
-    await win.locator('.dialog').getByRole('button', { name: /^For / }).click()
-    await win.locator('.db-bot-menu .sort-item', { hasText: 'Travel' }).click()
-    await win.locator('.dialog textarea').fill('Tell me when one euro buys fewer than 0.83 pounds')
-    await sized(SIZE.width, 860, () => shoot('dashboard-start', { el: '.dialog', pad: 24 }))
-    await closeAll()
-    // Set up by hand: a number from a public feed, picked from the numbers in it, beside Travel's tokens.
-    await go(`/-dashboards/new/${bots.travel.id}`)
-    await click(win.getByRole('button', { name: /^A number from the web/ }))
-    await win.getByLabel('Address').fill('https://api.frankfurter.dev/v1/latest')
-    await win.getByRole('radio', { name: /rates\.GBP/ }).click({ timeout: 20_000 })
-    await win.getByLabel('Title', { exact: true }).fill('One euro in pounds')
-    await click(win.locator('.dialog').getByRole('button', { name: 'Done', exact: true }))
-    await click(win.getByRole('button', { name: 'Add widget' }))
-    await click(win.locator('.dialog').getByRole('button', { name: /^Tokens/ }))
-    await win.getByLabel('Dashboard name').fill('Trip watch')
-    await click(win.getByRole('button', { name: /^No alert/ }))
-    await win.locator('.dialog select').selectOption({ label: 'One euro in pounds' })
-    await click(win.locator('.dialog').getByRole('radio', { name: 'Below' }))
-    await win.getByLabel('Threshold').fill('0.83')
-    await click(win.locator('.dialog').getByRole('button', { name: 'Done' }))
-    await win.locator('.db-tile .db-value').nth(1).waitFor()
-    await sized(SIZE.width, 800, () => shoot('dashboard-new'))
-    await click(win.getByRole('button', { name: 'Cancel', exact: true }))
+  [['artifact-start'], async () => {
+    await go('/-artifacts/new/' + bots.chef.id)
+    await win.locator('.artifact-prompt textarea').waitFor()
+    await shoot('artifact-start')
   }],
   [['page'], async () => {
     await open(bots.chef)
@@ -752,10 +699,8 @@ const SCENES = [
     for (const x of await win.locator('.composer .tray-x').all()) await x.click().catch(() => {})
     await win.locator('.composer .composer-input').fill('')
   }],
-  // A dashboard asked for in the conversation: Chef's weekly food report, which it saves each Monday.
-  // Chef asks where it should go, and proposes one on a card with the report's numbers. Reviewed and
-  // saved, it joins Trip watch in the list, where each dashboard is a card with its first number.
-  [['dashboard-chat', 'dashboards'], async () => {
+  // Save directly from Chef's chat and open the page from its card.
+  [['artifact-chat', 'artifact'], async () => {
     const monday = (weeksAgo) => {
       const day = new Date(Date.now() - weeksAgo * 7 * 86_400_000)
       day.setDate(day.getDate() - ((day.getDay() + 6) % 7))
@@ -768,23 +713,13 @@ const SCENES = [
     await open(bots.chef)
     await win.locator('.composer .composer-input').fill('Turn my weekly food report into a dashboard.')
     await win.keyboard.press('Meta+Enter')
-    const choice = win.locator('.dashboard-choice')
-    await choice.waitFor({ timeout: 30_000 })
-    await click(choice.getByRole('button', { name: /Save in Dashboards/ }))
-    const card = win.locator('.dashboard-card')
+    const card = win.locator('.artifact-card').last()
     await card.waitFor({ timeout: 30_000 })
     await idle()
-    await shoot('dashboard-chat', { settle: () => scroll('end') })
-    await click(card.getByRole('button', { name: 'Review dashboard' }))
-    await win.waitForFunction(() => [...document.querySelectorAll('.db-tile .db-value')].filter((v) => v.textContent !== '—').length === 3, null, { timeout: 20_000 })
-    await click(win.getByRole('button', { name: 'Save', exact: true }))
-    await win.locator('.parts > header', { hasText: 'Food this week' }).waitFor({ timeout: 20_000 })
-    // Trip watch pinned, so it stands at the top, wide, with its line over the week.
-    const trip = (await state()).dashboards.find((d) => d.title === 'Trip watch')
-    await api('PATCH', `/api/dashboards/${trip.id}`, { revision: trip.revision, action: 'pin' })
-    await go('/-dashboards')
-    await win.locator('.db-cards').first().waitFor()
-    await shoot('dashboards')
+    await shoot('artifact-chat', { settle: () => scroll('end') })
+    await click(card.getByRole('button', { name: 'Open artifact' }))
+    await win.frameLocator('.artifact-viewer iframe').getByText('€104').waitFor()
+    await shoot('artifact')
   }],
   [['call-button'], async () => {
     await open(bots.kumi)

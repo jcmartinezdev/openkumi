@@ -193,7 +193,7 @@ export function questionsIn(items: Item[], open: Question[], running = false): Q
  * the message does not get through.
  */
 export const sendAnswers = (thread: Thread, questions: Question[], replies: (Reply | undefined)[]): Promise<unknown> =>
-  api('POST', `/api/threads/${thread.id}/messages`, { text: answerText(questions, replies) })
+  api('POST', `/api/threads/${thread.id}/messages`, { text: answerText(questions, replies), ...(thread.flag?.artifactId && { artifactId: thread.flag.artifactId }) })
 
 /** The card's state: which question is in front, and what was answered to each so far. */
 export interface Answering {
@@ -250,8 +250,6 @@ export interface Asking {
   /** The answers are on their way: the card stays until the server clears the mark, and is not sent twice meanwhile. */
   sending: boolean
   send: () => void
-  /** Only a standalone dashboard choice can be answered in one tap. */
-  sendDestination?: (label: string) => void
   /** The composer writes an answer to the question in front. */
   writing: boolean
   setWriting: (on: boolean) => void
@@ -291,9 +289,6 @@ export function useAsking(thread: Thread | undefined, connected: boolean, onErro
     answering,
     sending,
     send,
-    sendDestination: questions.length === 1 && questions[0].dashboardDestination
-      ? (label) => submit([choose(questions[0], undefined, label)])
-      : undefined,
     writing: !!answering && writing === answering.at,
     setWriting: (on) => setWriting(on && answering ? answering.at : null),
     go,

@@ -28,14 +28,13 @@ import { ChannelTile } from './Channel'
 import { channelAddress } from './store'
 import { Secrets } from './Secrets'
 import { SuperpowerCatalog, SuperpowerPage } from './Superpowers'
-import { BotDashboards } from './Dashboards'
-import { boardName } from '@openkumi/client/dashboards'
+import { BotArtifacts } from './Artifacts'
 import { BotAutomations } from './Automations'
 import { VoiceControl, VoicePage } from './Voices'
 import { OtherFile, PdfPages, PdfText, SoundPlayer, TableView, VideoPlayer } from './Preview'
 
-export type BotTab = 'bot' | 'superpowers' | 'dashboards' | 'automations' | 'secrets' | 'workspace'
-export const TABS: [BotTab, string][] = [['bot', t('Bot')], ['superpowers', t('Superpowers')], ['dashboards', boardName()], ['automations', t('Automations')], ['secrets', t('Secrets')], ['workspace', t('Workspace')]]
+export type BotTab = 'bot' | 'superpowers' | 'artifacts' | 'automations' | 'secrets' | 'workspace'
+export const TABS: [BotTab, string][] = [['bot', t('Bot')], ['superpowers', t('Superpowers')], ['artifacts', t('Live artifacts')], ['automations', t('Automations')], ['secrets', t('Secrets')], ['workspace', t('Workspace')]]
 
 /** The pages under the Bot tab, opened from a row of it, by the last part of their address. */
 export type BotSub = 'voice' | 'things' | 'looks'
@@ -171,14 +170,14 @@ export function BotPage({ botId, tab, file, power, sub }: { botId: string; tab: 
     if (!bot) openSettings('bots')
   }, [bot])
   const secrets = useSecrets(bot?.id ?? botId).data?.secrets.length
-  const dashboards = useStore(s => s.dashboards?.filter(d => d.botId === bot?.id && d.status !== 'archived').length)
+  const artifacts = useStore(s => s.artifacts?.filter(d => d.botId === bot?.id).length)
   const automations = useStore((s) => s.automations.filter((a) => a.botId === bot?.id).length)
   if (!bot) return null
-  const counts: Partial<Record<BotTab, number>> = { superpowers: bot.superpowers.length, automations, dashboards, secrets }
+  const counts: Partial<Record<BotTab, number>> = { superpowers: bot.superpowers.length, automations, artifacts, secrets }
   return (
     <>
       <div className="tabbar" role="tablist">
-        {TABS.filter(([id]) => id !== 'dashboards' || dashboards !== undefined).map(([id, label]) => (
+        {TABS.filter(([id]) => id !== 'artifacts' || artifacts !== undefined).map(([id, label]) => (
           <a key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'active' : ''} href={`#/settings/bots/${encodeURIComponent(bot.id)}/${id}`}>
             {label}
             {!!counts[id] && <span className="count">{counts[id]}</span>}
@@ -187,7 +186,7 @@ export function BotPage({ botId, tab, file, power, sub }: { botId: string; tab: 
       </div>
       {tab === 'bot' && (sub === 'voice' ? <VoicePage bot={bot} /> : sub === 'things' ? <ThingsPage bot={bot} /> : sub === 'looks' ? <LooksPage bot={bot} /> : <General bot={bot} />)}
       {tab === 'superpowers' && (power ? <SuperpowerPage id={power} bot={bot} /> : <SuperpowerCatalog bot={bot} />)}
-      {tab === 'dashboards' && <BotDashboards bot={bot.id} />}
+      {tab === 'artifacts' && <BotArtifacts bot={bot.id} />}
       {tab === 'automations' && <BotAutomations bot={bot} />}
       {tab === 'secrets' && <Secrets bot={bot} />}
       {tab === 'workspace' && <Workspace key={file} bot={bot} initial={file} />}

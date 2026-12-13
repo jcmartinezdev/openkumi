@@ -86,6 +86,9 @@ test('the answers go as a message that reads as questions and answers, in the or
   const thread = chat({ ...asking, questions: [flight, extras, company] })
   await questions.sendAnswers(thread, thread.flag.questions, replies)
   assert.deepEqual(calls, [['POST', '/api/threads/t_kumi/messages', { text }]])
+  thread.flag.artifactId = 'weekly'
+  await questions.sendAnswers(thread, thread.flag.questions, replies)
+  assert.deepEqual(calls[1][2], { text, artifactId: 'weekly' })
   store.api = () => Promise.reject(new Error('Offline'))
   await assert.rejects(questions.sendAnswers(thread, thread.flag.questions, replies), /Offline/)
 })

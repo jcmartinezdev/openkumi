@@ -37,26 +37,6 @@ export function Questions({ bot, thread, asking, connected, setError, writeOwn }
   }
   const written = reply.written.trim()
 
-  if (asking.sendDestination) return (
-    <div className="questions in-chat dashboard-choice" role="group" aria-label={t('{name} asks', { name: bot.name })}>
-      <div className="questions-head">
-        <span className="question-text grow">{question.question}</span>
-        <button className="icon" aria-label={t('Clear this without answering')} onClick={() => clearFlag(thread.id).catch((e) => setError(e.message))}>
-          <Icon name="x" size={14} />
-        </button>
-      </div>
-      {question.options.map((option, i) => (
-        <button key={option.label} className="destination" disabled={!connected || sending} onClick={() => asking.sendDestination?.(option.label)}>
-          <span className="rc-tile"><Icon name={i ? 'file' : 'table'} size={18} /></span>
-          <span className="rc-main">
-            <strong>{option.label}{!i && <small>{t('Recommended')}</small>}</strong>
-            {option.description && <span className="question-about">{option.description}</span>}
-          </span>
-          <Icon name="chevron" size={15} />
-        </button>
-      ))}
-    </div>
-  )
 
   return (
     <div className="questions in-chat" role="group" aria-label={t('{name} asks', { name: bot.name })}>

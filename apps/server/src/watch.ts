@@ -54,7 +54,7 @@ const hash = (text: string) => crypto.createHash('sha256').update(text).digest('
 const clip = (text: string, most = MAX_DETAIL) => (text.length > most ? `${text.slice(0, most)}…` : text)
 
 /** JSON with its keys in order, so the same data always reads the same. */
-function stable(value: unknown): string {
+export function stable(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(stable).join(',')}]`
   if (value && typeof value === 'object') {
     const record = value as Record<string, unknown>
@@ -122,7 +122,7 @@ export async function read(botId: string, watch: Watch, signal?: AbortSignal, ge
   return { fingerprint: hash(data === undefined ? text : stable(data)), text: clip(text || stable(data)) }
 }
 
-/** Dashboards need the structured fields before a watch reduces them to a fingerprint. */
+/** Live artifacts need the structured fields before a watch reduces them to a fingerprint. */
 export async function readTool(botId: string, name: string, args: Record<string, unknown>, within: AbortSignal) {
   const tool = await find(botId, name)
   within.throwIfAborted()

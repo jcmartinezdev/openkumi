@@ -29,6 +29,8 @@ function parse(json: string): Record<string, unknown> {
  * said on the call just before. The conversation keeps only the words.
  */
 export function heard(data: Said): string {
+  if (data.artifactId === 'new') return '[From Live artifacts. Create a new artifact with save_artifact when ready.]\n' + data.text
+  if (data.artifactId) return `[From Change. Use read_artifact and update this live artifact in place, id ${data.artifactId}.]\n${data.text}`
   if (data.via === 'call') {
     const before = data.before?.trim() ? `\nSaid on the call just before:\n${data.before.trim()}\n` : ''
     return `<call_request>${before || '\n'}The user asks, on the call:\n${data.text}\n</call_request>`
@@ -123,8 +125,6 @@ export function prepare(all: Item[]): ItemData[] {
   const { notes } = reactionNotes(all)
   const out: ItemData[] = summary ? [asMessage(summary)] : []
   for (const { id, data } of items) {
-    // Shown to the owner only: a notice, a page, the record of a call (what was asked on it is there as messages), the record of a message sent to another bot (the call that sent it is there), files the bot showed (the call that showed them is there), a reaction, an upload's card (the bot is told in messages how it started and ended), and the card of work it follows (told the same way).
-    if (data.type === 'notice' || data.type === 'page' || data.type === 'dashboard_draft' || data.type === 'sent' || data.type === 'shown' || data.type === 'call' || data.type === 'reaction' || data.type === 'upload' || data.type === 'follow' || data.type === 'function_call_output') continue
     // What the bot posted in a channel when its owner asked it there (done in a run of its own), and what was written
     // to its owner in its name without it being asked (a proactive update): it is told here what was said.
     const outside = outsideNote(data)
@@ -132,10 +132,12 @@ export function prepare(all: Item[]): ItemData[] {
       out.push({ type: 'message', role: 'user', source: 'automation', text: outside })
       continue
     }
+    // Keep display-only cards out of provider history. Tool outputs are paired with calls below.
+    if (data.type !== 'message' && data.type !== 'function_call' && data.type !== 'web_search_call' && data.type !== 'reasoning') continue
     // A page the bot showed a while ago is not sent again in full: it is in the conversation, and can be read there.
-    if (data.type === 'function_call' && data.name === 'show_page' && !recent.has(data.call_id) && data.arguments.length > 3000) {
+    if (data.type === 'function_call' && (data.name === 'show_page' || data.name === 'save_artifact') && !recent.has(data.call_id) && data.arguments.length > 3000) {
       out.push({ ...data, arguments: JSON.stringify({ title: parse(data.arguments).title, html: '[shown earlier; left out here]' }) })
-    } else if (data.type === 'message' && data.role === 'user' && (notes.has(id) || data.source === 'bot' || data.via === 'call')) {
+    } else if (data.type === 'message' && data.role === 'user' && (notes.has(id) || data.artifactId || data.source === 'bot' || data.via === 'call')) {
       out.push({ ...data, text: (notes.get(id) ?? '') + heard(data) })
     } else out.push(data)
     if (data.type !== 'function_call') continue
@@ -152,7 +154,7 @@ export function transcript(all: Item[]): string {
   const { summary, items } = live(all)
   const { notes } = reactionNotes(all)
   const turns = items.flatMap(({ id, data }) =>
-    outsideNote(data) !== null ? [outsideNote(data)!] : data.type !== 'message' ? [] : data.role === 'assistant' ? [`You: ${data.text}`] : [(notes.get(id) ?? '') + (data.source === 'bot' ? withFiles(heard(data), data) : `User: ${withFiles(data.text, data)}`)],
+    outsideNote(data) !== null ? [outsideNote(data)!] : data.type !== 'message' ? [] : data.role === 'assistant' ? [`You: ${data.text}`] : [(notes.get(id) ?? '') + (data.source === 'bot' ? withFiles(heard(data), data) : `User: ${withFiles(data.artifactId ? heard(data) : data.text, data)}`)],
   )
   if (!turns.length && !summary) return ''
   const said = turns.join('\n\n')

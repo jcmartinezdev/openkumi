@@ -613,12 +613,6 @@ button.danger-text { border-color: transparent; color: var(--err); padding: 0 8p
 /* What a subagent or a run of an automation reports (Report in Chat.tsx): a card like a notification. Its tile says what
    started it, its grey line when; folded, it shows the report's first line, and the arrow opens the run. */
 .msg.report-card { border: 1px solid var(--border); border-radius: 14px; background: var(--card); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04); }
-.msg.dashboard-card { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px; overflow-wrap: anywhere; }
-.msg.dashboard-card .rc-main { flex: 1 1 190px; }
-.dashboard-card button { margin-left: auto; }
-.dashboard-readings { flex: 1 0 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(142px, 30%)), 1fr)); gap: 16px 10px; padding: 14px; border-radius: 10px; background: var(--hover); }
-.dashboard-readings > div { display: flex; flex-direction: column; justify-content: space-between; gap: 3px; }
-.dashboard-readings strong { font-size: 20px; letter-spacing: -0.035em; font-variant-numeric: tabular-nums; }
 .rc-row { display: flex; align-items: center; gap: 4px; padding-right: 8px; }
 button.rc-fold { flex: 1; min-width: 0; height: auto; justify-content: flex-start; gap: 12px; padding: 10px 0 10px 12px; border: none; border-radius: 13px; text-align: left; white-space: normal; font-size: inherit; font-weight: 400; }
 button.rc-fold:hover:not(:disabled) { background: none; }
@@ -1122,20 +1116,6 @@ button.asked-head:hover { background: var(--hover, color-mix(in srgb, var(--text
 
 /* The card in the conversation (Questions.tsx): at its end, as long as the bot waits for the answers. */
 .questions.in-chat { margin: 4px 0 6px; }
-.questions.dashboard-choice { padding: 0; border: 0; background: none; gap: 10px; }
-.dashboard-choice button.destination {
-  height: auto; min-height: 56px; padding: 14px; gap: 12px; text-align: left; white-space: normal;
-  line-height: 1.45; font-weight: 400; overflow-wrap: anywhere; border-radius: 14px; background: var(--card);
-}
-.dashboard-choice .destination:first-of-type {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); background: color-mix(in srgb, var(--accent) 4%, var(--card));
-}
-.dashboard-choice .destination:first-of-type .rc-tile, .dashboard-choice small {
-  color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--card)); box-shadow: none;
-}
-.dashboard-choice strong { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; font-size: 14px; }
-.dashboard-choice small { padding: 2px 6px; border-radius: 6px; font-size: 11px; font-weight: 500; }
-.dashboard-choice .destination:hover:not(:disabled) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--card)); }
 .question-hint { margin-top: -4px; font-size: 12.5px; }
 .question-done { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 4px 0 10px; border-radius: 9px; background: color-mix(in srgb, var(--text) 5%, transparent); font-size: 12.5px; }
 .question-done > svg { flex: none; color: var(--ok); }

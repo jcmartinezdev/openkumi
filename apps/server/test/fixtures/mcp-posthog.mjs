@@ -1,6 +1,6 @@
 // A stand-in for PostHog's service over stdio, as it lists its tools with split_writes on: one
 // tool that only reads, as PostHog marks it, and one that changes things. Each says what it ran,
-// except a count a dashboard asks for (`call --json execute-sql`), which gets one.
+// except a count an artifact asks for (`call --json execute-sql`), which gets one.
 import fs from 'node:fs'
 import readline from 'node:readline'
 
@@ -30,7 +30,7 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
     })
   } else if (method === 'tools/call') {
     const said = String(params.arguments?.command ?? '')
-    // A count, as a dashboard asks for one: the rows as JSON, the number in the file the test gives, else 312.
+    // A count, as an artifact asks for one: the rows as JSON, the number in the file the test gives, else 312.
     if (params.name === 'exec-read' && said.startsWith('call --json execute-sql ')) {
       if (process.argv[3]) fs.appendFileSync(process.argv[3], said + '\n')
       const total = process.argv[2] && fs.existsSync(process.argv[2]) ? Number(fs.readFileSync(process.argv[2], 'utf8')) : 312

@@ -2,7 +2,6 @@ import { type DragEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent,
 import type { Bot, BotSort, Thread } from '@openkumi/shared'
 import { ALPHA_NOTE } from '@openkumi/shared/alpha'
 import { type Attention, MARK_WORDS, attentionOf } from '@openkumi/client/attention'
-import { boardName } from '@openkumi/client/dashboards'
 import { useWaiting } from '@openkumi/client/briefing'
 import { BOT_SORTS, useBotOrder } from '@openkumi/client/bots'
 import { decline, join, personName, rowMark, useChannels, useHasChannels, usePeople, useMe } from '@openkumi/client/channels'
@@ -13,7 +12,7 @@ import { starterById } from '@openkumi/shared/templates'
 import { draftsFor } from './templateDraft'
 import type { Modal } from './App'
 import { Icon } from './Icon'
-import { channelAddress, openDashboard, statsAddress, todayAddress, mainThread, openChannel, openSettings, recentSubagents, rootOf, useStore } from './store'
+import { channelAddress, openArtifact, statsAddress, todayAddress, mainThread, openChannel, openSettings, recentSubagents, rootOf, useStore } from './store'
 import { BotHead } from './Mascot'
 import { getPrefs, setPrefs, usePrefs } from './prefs'
 import { mac, withCommand } from './shortcuts'
@@ -60,7 +59,7 @@ export function ago(time: number): string {
 }
 
 /** A place in the window that is not a bot's conversation or a channel: lit on the rail while it shows. */
-export type Place = 'today' | 'dashboards' | 'automations' | 'stats' | 'settings'
+export type Place = 'today' | 'artifacts' | 'automations' | 'stats' | 'settings'
 
 interface Props {
   bot?: Bot
@@ -176,10 +175,10 @@ interface Dragging {
 
 /**
  * The sidebar: a rail with the window's three tabs, as the iPhone has them in its tab bar (the bots,
- * Today, the dashboards), and under them the places that are not a tab (automations, stats,
+ * Today, the artifacts), and under them the places that are not a tab (automations, stats,
  * settings); whose bots these are is the mark at its top. Beside the rail, while the bots' tab is
  * showing, the bots, one row each: a bot has a single conversation, so there is nothing to pick
- * beneath it. Today and the dashboards have the whole window. The bots their owner hid, ones they
+ * beneath it. Today and the artifacts have the whole window. The bots their owner hid, ones they
  * use through their other bots, are pinned at the foot of the list under Hidden, folded away unless
  * it is opened (on this device).
  */
@@ -200,9 +199,7 @@ export function Sidebar({ bot, thread, place, list, channelId, openModal, openSe
   const botsHref = `#/${lastBot.current ?? bots[0]?.id ?? hidden[0]?.id ?? ''}`
   // Today counts the bots that wait for their owner, as many as it shows first.
   const waiting = useWaiting().length
-  // A server from before dashboards has none to show. The dashboards' tab counts the alerts that are open.
-  const boards = useStore((s) => !!s.dashboards)
-  const alerts = useStore((s) => s.dashboards?.filter((d) => d.notice).length ?? 0)
+  const available = useStore((s) => !!s.artifacts)
   const failed = (e: Error) => alert(e.message)
   // Here, not in the arrow: the settings show an arrow of their own while this one stays put underneath.
   useLookingAtServers()
@@ -335,7 +332,7 @@ export function Sidebar({ bot, thread, place, list, channelId, openModal, openSe
     )
   }
 
-  const tab = (name: 'bots' | 'today' | 'dashboards', icon: 'message' | 'sun' | 'table', label: string, on: boolean, extra: { href?: string; onClick?: () => void; badge?: number; said?: string; className?: string }) => {
+  const tab = (name: 'bots' | 'today' | 'artifacts', icon: 'message' | 'sun' | 'layers', label: string, on: boolean, extra: { href?: string; onClick?: () => void; badge?: number; said?: string; className?: string }) => {
     const body = (
       <>
         <span className="rail-icon">
@@ -364,7 +361,7 @@ export function Sidebar({ bot, thread, place, list, channelId, openModal, openSe
         <div className="rail-tabs" role="group" aria-label={t('Tabs')}>
           {tab('bots', 'message', t('Bots'), !place, { href: botsHref })}
           {tab('today', 'sun', t('Today'), place === 'today', { href: todayAddress, badge: waiting, said: t('{tab}, {count} waiting', { tab: t('Today'), count: waiting }), className: 'side-today' })}
-          {boards && tab('dashboards', 'table', boardName(), place === 'dashboards', { onClick: () => openDashboard(), badge: alerts, said: t('{tab}, {count} alerts', { tab: boardName(), count: alerts }) })}
+          {available && tab('artifacts', 'layers', t('Artifacts'), place === 'artifacts', { onClick: () => openArtifact() })}
         </div>
         <span className="grow" />
         <SidebarFoot place={place === 'automations' || place === 'stats' || place === 'settings' ? place : undefined} openUpdates={() => openModal({ kind: 'updates' })} close={close} />

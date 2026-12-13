@@ -98,20 +98,18 @@ if (mode === 'second') {
   // Something is said while the app is closed.
   await http('POST', `/api/threads/${conv}/messages`, { text: 'and egrets' })
   await idleOnServer(conv)
-  // Previously showing a different environment with its own pinned dashboard and alert.
+  // Previously showing a different environment with its own private live artifact.
   follow({ ...link, id: 'previous' })
   await until(() => now?.connected)
   const botId = now.bots[0].id
-  const spec = { title: 'Private dashboard', mode: 'monitor', widgets: [{ id: 'runs', title: 'Runs', source: 'runs', chart: 'number', every: 60 }] }
-  const { ticket } = await http('POST', '/api/dashboards/preview', { botId, spec })
-  const { id } = await http('POST', '/api/dashboards', { ticket })
-  await http('PATCH', '/api/dashboards/' + id, { action: 'pin', revision: 1 })
-  await until(() => now.dashboards?.some(d => d.pinned))
+  const spec = { title: 'Private artifact', description: 'Private', html: '<div>Hello</div>' }
+  await http('POST', `/api/bots/${botId}/messages`, { text: '!tool save_artifact ' + JSON.stringify(spec) })
+  await until(() => now.artifacts?.some(d => d.title === spec.title))
   // Starts out of reach: the copy is what is shown.
   follow({ ...link, addresses: ['http://127.0.0.1:9'] })
   await until(() => now?.loaded)
   assert.equal(now.connected, false)
-  assert.equal(now.dashboards, undefined, 'pinned dashboards must not survive an offline environment switch')
+  assert.equal(now.artifacts, undefined, 'live artifacts must not survive an offline environment switch')
   assert.ok(now.threads.some((t) => t.id === conv), 'the list comes from the copy')
   assert.ok(now.bots.some((b) => b.name === 'Keeper'))
   assert.equal(now.items[conv], undefined, 'a chat is read from the copy only when it is opened')

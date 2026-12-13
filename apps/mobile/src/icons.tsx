@@ -46,6 +46,7 @@ const GLYPHS = {
   // A box with an arrow out of it (share) or into it (save), as the iPhone draws them.
   share: 'M12 3v12M8 7l4-4 4 4M8.5 10H7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-1.5',
   save: 'M12 3v12M8 11l4 4 4-4M8.5 9H7a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1.5',
+  layers: 'M12 3 22 8 12 13 2 8 12 3ZM2 12l10 5 10-5M2 16l10 5 10-5',
   table: 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM3 10h18M3 15h18M9 4v16',
   history: 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2',
   undo: 'M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3',

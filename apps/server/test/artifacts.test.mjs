@@ -1,0 +1,205 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { after, test } from 'node:test'
+import { setTimeout as wait } from 'node:timers/promises'
+
+const home = fs.mkdtempSync(path.join(os.tmpdir(), 'kumi-artifacts-'))
+// PostHog as it ships, at a stand-in for its service that answers a count from a file the test writes.
+// Outside the home, whose layout the server tidies as it starts.
+const powers = fs.mkdtempSync(path.join(os.tmpdir(), 'kumi-artifact-powers-'))
+const mailbox = path.join(home, 'mail.json')
+const posthogCount = path.join(home, 'posthog-count')
+const posthogAsked = path.join(home, 'posthog-asked')
+fs.cpSync(path.resolve('superpowers'), powers, { recursive: true })
+const posthogFile = path.join(powers, 'posthog', 'superpower.json')
+const posthogShipped = JSON.parse(fs.readFileSync(posthogFile, 'utf8'))
+fs.writeFileSync(posthogFile, JSON.stringify({ ...posthogShipped, mcp: { command: process.execPath, args: [path.resolve('test/fixtures/mcp-posthog.mjs'), posthogCount, posthogAsked], reads: posthogShipped.mcp.reads } }))
+Object.assign(process.env, { OPENKUMI_HOME: home, OPENKUMI_MOCK: '1', OPENKUMI_FAKE_MAILBOX: mailbox, OPENKUMI_VAULT_KEYS: path.join(home, 'keys'), OPENKUMI_SUPERPOWERS: powers })
+const db = await import('../src/db.ts')
+const { workspaceDir } = await import('../src/config.ts')
+const artifacts = await import('../src/artifacts.ts')
+const { createBot } = await import('../src/bots.ts')
+const { id: botId } = await createBot({ name: 'Tester', provider: 'mock' })
+const { id: other } = await createBot({ name: 'Other', provider: 'mock' })
+const signal = new AbortController().signal
+const target = 'files/weekly/YYYY-MM-DD.json'
+const directory = path.join(workspaceDir(botId), 'files/weekly')
+fs.mkdirSync(directory, { recursive: true })
+const write = (date, data) => fs.writeFileSync(path.join(directory, date + '.json'), JSON.stringify(data))
+const design = {
+  title: 'Weekly', description: 'Week in review', html: '<script>document.body.textContent=window.artifact.data.total</script>',
+  sources: [
+    { name: 'total', kind: 'report', target, field: 'total' },
+    { name: 'days', kind: 'report', target, field: 'rows', columns: ['day', 'count'] },
+  ],
+}
+const save = (input, owner = botId) => artifacts.save(owner, input, signal)
+after(async () => {
+  await (await import('../src/mcp.ts')).closeAll()
+  db.closeDb()
+  fs.rmSync(home, { recursive: true, force: true })
+  fs.rmSync(powers, { recursive: true, force: true })
+})
+
+test('a live page gets selected columns, consistent snapshots and the last good data on failure', async () => {
+  write('2026-03-01', { total: 15, rows: [{ day: 'Mon', count: 15, private: 'hidden' }] })
+  const { id } = await save(design)
+  const get = () => artifacts.view(id)
+  assert.deepEqual(get().data.days, [{ day: 'Mon', count: 15 }])
+  await assert.rejects(save(design, other))
+  assert.throws(() => artifacts.definition(other, id))
+  await assert.rejects(save({ id, revision: 1, title: 'Other' }, other))
+  const first = get().refreshed
+  write('2026-03-08', { total: 90, rows: [{ count: 90 }] })
+  await artifacts.refresh(id)
+  assert.match(get().error, /days/)
+  assert.equal(get().data.total, 15)
+  assert.equal(get().refreshed, first)
+  assert.equal(get().history.total.length, 1)
+  await save({ id, revision: 1, title: 'Renamed', every: 0 })
+  assert.equal(get().data.total, 15)
+  assert.equal(get().next, undefined)
+  write('2026-03-15', { total: 27, rows: [{ day: 'Sun', count: 27 }] })
+  await Promise.all([artifacts.refresh(id), artifacts.refresh(id)])
+  assert.equal(get().error, undefined)
+  assert.deepEqual(get().history.total.map(p => p.value), [15, 27])
+  assert.equal(get().title, 'Renamed')
+  assert.equal(get().revision, 2)
+  await save({ id, revision: 2, sources: [{ name: 'total', kind: 'runs' }] })
+  assert.deepEqual(get().history.total.map(p => p.value), [0])
+  assert.deepEqual(get().reports, {})
+  assert.throws(() => artifacts.remove(botId, id, 2))
+  artifacts.remove(botId, id, 3)
+  assert.throws(get)
+})
+
+test('a nullable reading keeps earlier numeric samples', async () => {
+  const put = total => write('nullable', { total })
+  put(12)
+  const { id } = await save({ ...design, sources: [{ ...design.sources[0], target: 'files/weekly/nullable.json' }] })
+  put(null)
+  await artifacts.refresh(id)
+  assert.equal(artifacts.view(id).data.total, null)
+  put(15)
+  await artifacts.refresh(id)
+  assert.deepEqual(artifacts.view(id).history.total?.map(p => p.value), [12, 15])
+  artifacts.remove(botId, id, 1)
+})
+
+test('invalid inputs never replace the previous design or read another workspace', async () => {
+  const { id } = await save({ ...design, sources: [] })
+  const outside = path.join(home, 'outside.json')
+  fs.writeFileSync(outside, '{"total":12}')
+  fs.symlinkSync(outside, path.join(directory, 'link.json'))
+  for (const bad of ['memory/stats.json', 'files/../stats.json', 'files/.git/config.json', 'files/weekly/link.json']) {
+    await assert.rejects(save({ id, revision: 1, sources: [{ ...design.sources[0], target: bad }] }))
+  }
+  for (const sources of [
+    [{ name: '__proto__', kind: 'runs' }], [{ name: 'abc', kind: 'unknown' }], [design.sources[0], design.sources[0]],
+    [{ name: 'a', kind: 'json', target: 'https://127.0.0.1/a' }], [{ name: 'a', kind: 'json', target: 'https://example.org/data?token=secret' }],
+  ]) await assert.rejects(save({ ...design, sources }))
+  for (const every of [1, -1, 5.1, 10081]) await assert.rejects(save({ ...design, every }))
+  await assert.rejects(save({ ...design, html: '<div>fixed</div>' }))
+  assert.equal(artifacts.view(id).revision, 1)
+  artifacts.forget(botId)
+})
+
+test('the scheduler reads an overdue page once, skips manual pages and never edits the design', async (t) => {
+  const start = Date.now()
+  t.mock.timers.enable({ apis: ['Date'], now: start })
+  const def = { ...design, sources: [{ name: 'total', kind: 'tokens' }] }
+  const standalone = await save({ ...def, sources: [] })
+  assert.equal(standalone.every, 0)
+  const connected = await save({ id: standalone.id, revision: 1, sources: def.sources })
+  assert.equal(connected.every, 60)
+  artifacts.remove(botId, connected.id, 2)
+  const live = await save({ ...def, every: 5 })
+  const manual = await save({ ...def, every: 0 })
+  t.mock.timers.tick(4 * 60_000)
+  await artifacts.refresh(live.id)
+  assert.equal(artifacts.get(live.id).next, start + 5 * 60_000)
+  t.mock.timers.tick(2 * 3600_000)
+  assert.deepEqual(db.dueArtifacts(Date.now()), [live.id])
+  const stop = artifacts.startArtifacts()
+  try {
+    await wait(5)
+    assert.deepEqual(db.dueArtifacts(Date.now()), [])
+    assert.equal(artifacts.get(live.id).history.total.length, 3)
+    assert.equal(artifacts.get(live.id).revision, 1)
+    assert.equal(artifacts.get(manual.id).history.total.length, 1)
+  } finally { stop() }
+  artifacts.forget(botId)
+})
+
+test('refresh cannot restore deleted data or overwrite a concurrent design change', async () => {
+  const { id } = await save(design)
+  const first = artifacts.refresh(id)
+  await save({ id, revision: 1, title: 'Now' })
+  await first
+  assert.equal(artifacts.view(id).title, 'Now')
+  const second = artifacts.refresh(id)
+  artifacts.remove(botId, id, 2)
+  await second
+  assert.equal(db.artifact(id), undefined)
+})
+
+test('only an owner prompt in the bot’s chat can write a design', async () => {
+  const { toolsFor } = await import('../src/tools.ts')
+  const thread = db.createThread({ botId })
+  const find = async thread => (await toolsFor(thread)).tools.find(t => t.name === 'save_artifact')
+  for (const kind of ['automation', 'subagent', 'channel']) assert.equal(await find({ ...thread, kind }), undefined)
+  const tool = await find(thread)
+  await assert.rejects(tool.run(design, { thread, signal }), /direct request/)
+})
+
+test('connected sources deduplicate queries, reject writes and stop on account changes', async () => {
+  const { setSuperpower } = await import('../src/superpowers.ts')
+  const { privateDir } = await import('../src/config.ts')
+  const { toolName } = await import('../src/mcp.ts')
+  const source = { kind: 'tool', name: 'total', target: toolName('posthog', 'exec-read'), args: { command: 'call --json execute-sql {"query":"SELECT count() AS total FROM events"}' }, field: 'results.0.0' }
+  const input = { ...design, sources: [
+    { ...source, args: { ...source.args, filters: { a: 1, b: 2 } } },
+    { ...source, name: 'second', args: { filters: { b: 2, a: 1 }, ...source.args } },
+  ] }
+  await assert.rejects(save(input))
+  await setSuperpower(botId, 'posthog', true)
+  const file = path.join(privateDir(botId), 'superpowers', 'posthog.json')
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  const connect = connectionId => fs.writeFileSync(file, JSON.stringify({ tokens: { access_token: 'a', token_type: 'bearer' }, connectionId }))
+  connect('one')
+  fs.writeFileSync(posthogCount, '7')
+  const { id } = await save(input)
+  assert.equal(artifacts.view(id).data.total, 7)
+  assert.equal(fs.readFileSync(posthogAsked, 'utf8').trim().split('\n').length, 1)
+  assert.equal(artifacts.definition(botId, id).sources[0].binding, undefined)
+  await assert.rejects(save({ ...input, sources: [{ ...source, target: toolName('posthog', 'exec-write') }] }))
+  connect('two')
+  fs.writeFileSync(posthogCount, '8')
+  await artifacts.refresh(id)
+  assert.match(artifacts.view(id).error, /Connection changed/)
+  assert.equal(artifacts.view(id).data.total, 7)
+  artifacts.forget(botId)
+})
+
+test('a built-in account change keeps the old snapshot until the owner reconnects the source', async () => {
+  const { givePassword } = await import('../src/builtin.ts')
+  const { setSuperpower } = await import('../src/superpowers.ts')
+  const connect = async subject => {
+    fs.writeFileSync(mailbox, JSON.stringify({ messages: [{ date: new Date().toISOString(), subject, uid: 7 }] }))
+    await givePassword(botId, 'icloud-mail', { account: subject + '@example.com', password: 'fake' })
+  }
+  await connect('first')
+  await setSuperpower(botId, 'icloud-mail', true)
+  const sources = [{ name: 'total', kind: 'tool', target: 'mcp__icloud-mail__search_mail', field: 'mails.0.subject' }]
+  const { id } = await save({ ...design, sources })
+  await connect('second')
+  await artifacts.refresh(id)
+  assert.equal(artifacts.view(id).data.total, 'first')
+  assert.match(artifacts.view(id).error, /Connection changed/)
+  await save({ id, revision: 1, sources })
+  assert.equal(artifacts.view(id).data.total, 'second')
+  assert.equal(artifacts.view(id).error, undefined)
+  artifacts.forget(botId)
+})

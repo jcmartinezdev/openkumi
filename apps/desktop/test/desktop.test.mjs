@@ -398,147 +398,70 @@ test('the local environment can be turned on and off, and remote environments ad
   }
 })
 
-test('a bot dashboard can be started, read, saved, refreshed, paused and archived without a model', async () => {
+test('live artifacts are designed in chat, changed by prompt and refreshed without a redesign', async () => {
   // Give this test its own configured environment so it can also run without the welcome test.
-  const home = `${tmp}/dashboard-home`
-  const desktop = `${tmp}/dashboard-app`
+  const home = `${tmp}/artifact-home`
+  const desktop = `${tmp}/artifact-app`
   fs.mkdirSync(`${home}/people/someone`, { recursive: true })
   fs.writeFileSync(`${home}/people.json`, JSON.stringify([{ name: 'someone', port: 4317 }]))
   fs.mkdirSync(desktop)
   fs.writeFileSync(`${desktop}/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local', loginItemAsked: true }))
-  const win = await launch({ ...env, OPENKUMI_HOME: home, OPENKUMI_DESKTOP_DATA: desktop, OPENKUMI_FAKE_LOGIN_ITEM: `${tmp}/dashboard-login.json` })
+  const win = await launch({ ...env, OPENKUMI_HOME: home, OPENKUMI_DESKTOP_DATA: desktop, OPENKUMI_FAKE_LOGIN_ITEM: `${tmp}/artifact-login.json` })
   await showsBot(win, 'Kumi')
-  await win.locator('.side-today').click()
-  await win.locator('.today').waitFor({ timeout: 8000 })
-  const page = win.locator('.db-page')
-  const click = (name) => win.getByRole('button', { name, exact: true }).click({ timeout: 8000 })
-  const menu = async (name) => {
-    await click('More')
-    await win.getByRole('menuitem', { name, exact: true }).click({ timeout: 8000 })
-  }
-  await win.locator('.rail-tab[data-tab="dashboards"]').click()
-  // With none yet, the page is the start: a starter opens the dashboard as it will look, each widget read once.
-  await page.getByRole('button', { name: /^Bot activity/ }).click({ timeout: 8000 })
-  await page.getByLabel('Dashboard name').fill('Activity board')
-  await page.locator('.db-tile .db-value').nth(1).waitFor({ timeout: 8000 })
-  await click('Save')
-  await win.locator('.parts > header', { hasText: 'Activity board' }).waitFor({ timeout: 8000 })
-  await click('Refresh')
-  await page.locator('.db-plot svg').first().waitFor({ timeout: 8000 })
-  if (process.env.OPENKUMI_TEST_SHOTS) await win.screenshot({ path: path.join(process.env.OPENKUMI_TEST_SHOTS, 'dashboard.png') })
-  await page.getByText(/· 0 model runs ·/).waitFor({ timeout: 8000 })
-  await page.getByRole('button', { name: /^Activity & usage/ }).click()
-  await win.locator('.dialog', { hasText: 'Source reads' }).waitFor({ timeout: 8000 })
-  await win.keyboard.press('Escape')
-  await menu('Pause checks')
-  await click('More')
-  await win.getByRole('menuitem', { name: 'Resume', exact: true }).waitFor({ timeout: 8000 })
-  await win.keyboard.press('Escape')
-  await menu('Archive')
-  await win.locator('.dialog').getByRole('button', { name: 'Archive', exact: true }).click()
-  await page.getByRole('button', { name: /^Archived/ }).click({ timeout: 8000 })
-  await page.getByText('Activity board').waitFor({ timeout: 8000 })
-
-  // A chat proposal opens the same setup screen with the bot and its report already chosen.
-  const state = () => ask(LOCAL_PORT, 'dashboard-home', 'GET', '/api/state')
+  const state = () => ask(LOCAL_PORT, 'artifact-home', 'GET', '/api/state')
   const bot = (await state()).bots[0]
-  const folder = path.join(dataOf('dashboard-home'), 'bots', bot.id, 'workspace', 'files', 'weekly')
+  const folder = path.join(dataOf('artifact-home'), 'bots', bot.id, 'workspace', 'files', 'weekly')
   fs.mkdirSync(folder, { recursive: true })
-  const kpis = [
-    { label: 'Visitors', value: '1,234' }, { label: 'Time per visit', value: '65 s' }, { label: 'Click rate', value: '3.2%' },
-    { label: 'Impressions', value: '15.3k' }, { label: 'Search clicks', value: 320 }, { label: 'Referrals', value: 39 },
-  ]
-  fs.writeFileSync(path.join(folder, '2026-03-02.json'), JSON.stringify({ kpis }))
-  // The bots are listed on their tab of the rail.
-  await win.locator('.rail-tab[data-tab="bots"]').click()
-  const chat = win.locator('.sidebar .item', { hasText: bot.name }).first()
-  await chat.click()
-  const tool = async (name, args) => {
-    await win.locator('.composer .composer-input').fill('!tool ' + name + ' ' + JSON.stringify(args))
-    await win.keyboard.press('Meta+Enter')
-  }
-  const shot = async (name, locator) => {
-    if (process.env.OPENKUMI_TEST_SHOTS) await locator.screenshot({ path: path.join(process.env.OPENKUMI_TEST_SHOTS, name + '.png') })
-  }
-  const choose = async (answer) => {
-    const options = [
-      { label: 'Save in Dashboards', description: 'Review it before saving. It updates with each Monday report.' },
-      { label: 'Show once in chat', description: 'Open a snapshot of this week’s numbers here.' },
-    ]
-    await tool('ask_user', { questions: [{ question: 'Where would you like your dashboard?', dashboardDestination: true, options }] })
-    const choice = win.locator('.dashboard-choice')
-    await choice.waitFor({ timeout: 8000 })
-    await shot('dashboard-choice', choice)
-    await choice.getByRole('button', { name: new RegExp(answer) }).click()
-    await win.locator('.msg.assistant[data-item]', { hasText: '→ ' + answer }).waitFor({ timeout: 8000 })
-  }
-  await choose('Show once in chat')
-  await tool('show_page', { title: 'Weekly snapshot', html: '<b>1,234 visitors</b>', height: 110 })
-  await win.frameLocator('.page iframe').getByText('1,234 visitors').waitFor({ timeout: 8000 })
-  assert.equal((await state()).dashboards.length, 1, 'a one-time report stays in chat')
-  await choose('Save in Dashboards')
-  const target = 'files/weekly/YYYY-MM-DD.json'
-  const widgets = kpis.map(({ label }) => ({ title: label, source: 'report', target, field: 'kpi:' + label }))
-  await tool('propose_dashboard', { title: 'Weekly', widgets })
-  const card = win.locator('.dashboard-card')
-  await card.waitFor({ timeout: 8000 })
-  assert.deepEqual(await card.locator('.dashboard-readings strong').allTextContents(), kpis.map((k) => String(k.value)))
-  await shot('dashboard-draft', card)
-  await card.getByRole('button', { name: 'Review dashboard' }).click({ timeout: 8000 })
-  // The draft opens on the screen a dashboard is set up on, each report widget read once, as the report wrote it.
-  await page.getByLabel('Dashboard name').fill('Weekly visitors')
-  await page.locator('.db-tile .db-value').nth(kpis.length - 1).waitFor({ timeout: 8000 })
-  await win.waitForFunction((n) => [...document.querySelectorAll('.db-tile .db-value')].filter((v) => v.textContent !== '—').length === n, kpis.length, { timeout: 8000 })
-  assert.deepEqual(await page.locator('.db-tile .db-value').allTextContents(), kpis.map((k) => String(k.value)))
-  await page.locator('.db-tile').first().click()
-  assert.equal(await win.locator('.dialog').getByLabel('Report file').inputValue(), target)
-  await win.locator('.dialog').getByRole('button', { name: 'Cancel', exact: true }).click()
-  await shot('dashboard-preview', page)
-  assert.equal((await state()).dashboards.length, 1, 'reading the draft has not created a second dashboard')
-  await click('Save')
-  await win.locator('.parts > header', { hasText: 'Weekly visitors' }).waitFor({ timeout: 8000 })
-  await shot('dashboard-saved', page)
-  // Back to the chat from the dashboards, through the bots' tab.
-  await win.locator('.rail-tab[data-tab="bots"]').click()
-  await chat.click()
-  await card.getByRole('button', { name: 'Open dashboard' }).click({ timeout: 8000 })
-  await win.locator('.parts > header', { hasText: 'Weekly visitors' }).waitFor({ timeout: 8000 })
-  assert.equal((await state()).dashboards.length, 2)
-
-  // The same dashboard can take a design without losing its sources or history. Test the actual
-  // sandbox at review, after saving and again when the next report replaces the source.
-  const publish = (name, direct) => fs.writeFileSync(path.join(folder, name), JSON.stringify({
-    kpis: [{ ...kpis[0], value: direct + 100 }, ...kpis.slice(1)],
-    channels: [{ channel: 'Direct', visits: direct, other: 'not selected' }, { channel: 'Search', visits: 100 }],
+  const publish = (date, count) => fs.writeFileSync(path.join(folder, date + '.json'), JSON.stringify({
+    total: count + 100, channels: [{ channel: 'Direct', visits: count, other: 'private' }],
   }))
-  publish('2026-03-09.json', 1134)
+  const click = name => win.getByRole('button', { name, exact: true }).click({ timeout: 8000 })
+  const library = win.locator('.rail-tab[data-tab="artifacts"]')
+  const shot = async name => {
+    if (process.env.OPENKUMI_TEST_SHOTS) await win.screenshot({ path: path.join(process.env.OPENKUMI_TEST_SHOTS, name + '.png') })
+  }
+  await library.click()
+  const prompt = win.locator('.artifact-prompt textarea')
+  await win.locator('.artifact-examples button').first().click()
+  assert.match(await prompt.inputValue(), /automation runs/)
+  await shot('artifact-start')
+  publish('2026-03-02', 1134)
+  const target = 'files/weekly/YYYY-MM-DD.json'
+  const sources = [
+    { name: 'visits', kind: 'report', target, field: 'total' },
+    { name: 'rows', kind: 'report', target, field: 'channels', columns: ['channel', 'visits'] },
+  ]
   const html = `<style>article{background:var(--card);border-radius:16px;padding:24px}button{background:#087965;color:white;border:0;border-radius:20px;padding:10px 18px}output{color:#199e70;font-size:32px;display:block;font-weight:bold}</style>
     <article>Visitors<output></output><button>Direct only</button></article>
     <script>
-      const { widgets, rows } = window.dashboard;
+      const { visits, rows } = window.artifact.data;
       const result = document.querySelector('output');
-      result.textContent = widgets[0].display;
+      result.textContent = visits;
       document.querySelector('button').onclick = () => result.textContent = rows.filter(r => r.channel === 'Direct').reduce((n, r) => n + r.visits, 0);
     </script>`
-  await win.locator('.rail-tab[data-tab="bots"]').click()
-  await chat.click()
-  await tool('propose_dashboard', { title: 'Weekly visitors', widgets, html, table: { widget: 1, field: 'channels', columns: ['channel', 'visits'] } })
-  await card.last().getByRole('button', { name: 'Review dashboard' }).click({ timeout: 8000 })
-  await click('Review design on existing dashboard')
+  await prompt.fill('!tool save_artifact ' + JSON.stringify({ title: 'Weekly', description: 'Visitors by channel', sources, html }))
+  await click('Ask in chat')
+  const card = win.locator('.artifact-card')
+  await card.first().getByRole('button', { name: 'Open artifact' }).click({ timeout: 10000 })
+  const page = win.locator('.artifact-viewer')
   const view = page.frameLocator('.page iframe')
-  await view.getByText('1,234').waitFor({ timeout: 8000 })
+  await view.getByText('1234').waitFor({ timeout: 8000 })
   await holdsStill(view.getByRole('button', { name: 'Direct only' }))
   await view.getByRole('button', { name: 'Direct only' }).click()
   await view.getByText('1134').waitFor({ timeout: 8000 })
-  await click('Save')
-  await page.getByRole('radio', { name: 'Custom view' }).waitFor({ timeout: 8000 })
-  await view.getByText('1,234').waitFor({ timeout: 8000 })
   const output = view.locator('output')
-  assert.equal(await output.evaluate(el => getComputedStyle(el).color), 'rgb(25, 158, 112)')
-  assert.equal(await output.evaluate(() => window.dashboard.rows[0].other), undefined)
+  assert.equal(await output.evaluate(() => window.artifact.data.rows[0].other), undefined)
   assert.equal(await output.evaluate(() => { try { return !!parent.document } catch { return false } }), false)
-  await shot('dashboard-custom', page)
-  // An ordinary chat page may open a link and load remote pictures. A live dashboard may do neither.
+  const [{ id, revision }] = (await state()).artifacts
+  await click('Change')
+  await prompt.fill('!tool save_artifact ' + JSON.stringify({ id, revision, title: 'Weekly visitors', html: html.replace('Visitors<', 'This week<') }))
+  await click('Ask in chat')
+  await card.nth(1).waitFor({ timeout: 8000 })
+  assert.deepEqual(await win.locator('.said .via').allTextContents(), ['New artifact', 'Change “Weekly visitors”'])
+  await card.first().getByRole('button', { name: 'Open artifact' }).click()
+  await view.getByText('This week').waitFor({ timeout: 8000 })
+  await shot('artifact-open')
+  // An ordinary page may open a link and load remote pictures. A live artifact may do neither.
   await app.evaluate(({ shell }) => {
     globalThis.opened = []
     shell.openExternal = async (url) => void globalThis.opened.push(url)
@@ -563,19 +486,25 @@ test('a bot dashboard can be started, read, saved, refreshed, paused and archive
   await output.evaluate(() => { location.href = 'https://example.invalid/elsewhere' })
   await win.waitForFunction(() => window.blockedFrame?.startsWith('https://example.invalid'), null, { timeout: 5000 })
   assert.deepEqual(await app.evaluate(() => globalThis.opened), [])
-  await page.getByRole('radio', { name: 'Widgets & history' }).click()
-  await page.locator('.db-tile .db-value').first().waitFor({ timeout: 8000 })
-  await page.getByRole('radio', { name: 'Custom view' }).click()
-  publish('2026-03-16.json', 750)
-  await click('Refresh')
+  publish('2026-03-16', 750)
+  await click('Refresh now')
   await view.getByText('850').waitFor({ timeout: 8000 })
   await view.getByRole('button', { name: 'Direct only' }).press('Enter')
   await view.getByText('750').waitFor({ timeout: 8000 })
-  assert.equal((await state()).dashboards.length, 2)
-  await win.locator('.rail-tab[data-tab="bots"]').click()
-  await chat.click()
-  await card.last().getByRole('button', { name: 'Open dashboard' }).click({ timeout: 8000 })
-  await view.getByText('850').waitFor({ timeout: 8000 })
+  // While a newer report is incomplete, keep both the snapshot and the reader's selected filter.
+  fs.writeFileSync(path.join(folder, '2026-03-23.json'), '{')
+  await click('Refresh now')
+  await page.getByText(/Showing the last successful refresh/).waitFor({ timeout: 8000 })
+  await view.getByText('750').waitFor({ timeout: 8000 })
+  publish('2026-03-23', 910)
+  await click('Refresh now')
+  await view.getByText('1010').waitFor({ timeout: 8000 })
+  assert.equal(await page.getByRole('alert').count(), 0)
+  await library.click()
+  await win.locator('.artifact-tile', { hasText: 'Weekly visitors' }).waitFor({ timeout: 8000 })
+  await shot('artifact-library')
+  const pages = (await state()).artifacts
+  assert.deepEqual(pages.map(p => [p.id, p.revision]), [[id, 2]])
   await app.close()
 })
 

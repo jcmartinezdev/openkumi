@@ -80,10 +80,12 @@ const mock: Provider = {
     } else {
       const ask = req.items.findLast((i) => i.type === 'message' && i.role === 'user')
       // What the owner reacted to is told before what they say (history.ts reactionNotes): the command is after it.
-      const raw = (ask?.type === 'message' ? ask.text : '').replace(/^\[In the app, the user reacted[^\n]*(?:\n- [^\n]*)*\]\n\n/, '')
+      const raw = (ask?.type === 'message' ? ask.text : '').replace(/^\[In the app, the user reacted[^\n]*(?:\n- [^\n]*)*\]\n\n/, '').replace(/^\[From (?:Change|Live artifacts)\.[^\n]+\]\n/, '')
       // A message from another bot is read for the command in it, so that a test can have the bot that gets it do something.
       // Work asked in a channel is read for the command in the request, after whoever it mentions.
-      const inner = (/^<bot_message[^>]*>\n([\s\S]*)\n<\/bot_message>$/.exec(raw) ?? /^<call_request>\n[\s\S]*?The user asks, on the call:\n([\s\S]*)\n<\/call_request>$/.exec(raw) ?? /<request>\n[^\n]*?(![\s\S]*?)\n<\/request>/.exec(raw))?.[1]
+      // A test can put the command to continue with in the reason for an activation.
+      const resume = ask?.type === 'message' && ask.role === 'user' && ask.source === 'superpower' ? /for this: “(!tool .+)”\./.exec(raw) : null
+      const inner = (resume ?? /^<bot_message[^>]*>\n([\s\S]*)\n<\/bot_message>$/.exec(raw) ?? /^<call_request>\n[\s\S]*?The user asks, on the call:\n([\s\S]*)\n<\/call_request>$/.exec(raw) ?? /<request>\n[^\n]*?(![\s\S]*?)\n<\/request>/.exec(raw))?.[1]
       // What the owner wrote, sent along with it, stands under the command and is no part of it.
       const text = inner?.startsWith('!') ? inner.replace(/(?:\n<user_wrote at="[^"\n]*">\n[\s\S]*?\n<\/user_wrote>)+$/, '') : raw
       const files = ask?.type === 'message' && ask.role === 'user' ? (ask.attachments ?? []) : []

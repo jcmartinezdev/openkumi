@@ -19,7 +19,7 @@ const PICTURES: Record<string, string> = {
 
 /** What the bot is told about making a page. The variables match the ones the apps set. */
 export const PAGE_GUIDE = [
-  'Show a one-time HTML page in the conversation, above your reply: a chart, a table of many figures, a diagram, a timeline, a mockup. This never saves a dashboard in Dashboards.',
+  'Show a one-time HTML page in the conversation, above your reply: a chart, a table of many figures, a diagram, a timeline, a mockup.',
   'Use it when a picture says more than words; then do not describe or repeat in text what the page shows.',
   'The page is self-contained: put the data and the <style> and <script> in it. It may load scripts, styles and fonts from https addresses ' +
     '(such as a chart library from https://cdn.jsdelivr.net/npm/, with an exact version), but it cannot fetch or send anything itself.',

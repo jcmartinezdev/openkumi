@@ -62,7 +62,7 @@ interface Run {
   /** The tokens the run used so far, by model as the engine names it ('' for the model the bot was set to). */
   used: Map<string, { input: number; cached: number; output: number }>
   /** What the bot raised to reach its owner (notify_user, ask_user): put on its conversation once the run is over, when its reply is there to read. */
-  flag?: Pick<Flag, 'kind' | 'reason' | 'questions'>
+  flag?: Pick<Flag, 'kind' | 'reason' | 'questions' | 'artifactId'>
 }
 
 const running = new Map<string, Run>()
@@ -70,6 +70,22 @@ const running = new Map<string, Run>()
 let closing = false
 /** Callbacks from wait_subagents calls currently blocked on a thread. */
 const waiters = new Map<string, Set<() => void>>()
+
+// A superpower activation resumes the precise prompt that requested it, even if a newer
+// message arrived in the meantime. Reports, approvals and other bots grant no authority.
+export function ownerPrompt(thread: Thread) {
+  if (thread.kind !== 'chat') return
+  let item = running.get(thread.id)?.asked.findLast(({ data }) =>
+    data.type === 'message' && data.role === 'user' && (data.source === 'user' || data.source === 'superpower'),
+  )
+  const wake = item?.data
+  if (wake?.type === 'message' && wake.role === 'user' && wake.source === 'superpower' && wake.power?.promptId)
+    item = db.getItem(wake.power.promptId)
+  if (item?.threadId !== thread.id) return
+  const { data } = item
+  if (data.type === 'message' && data.role === 'user' && data.source === 'user' && !data.approval && !data.via && data.text.trim())
+    return { id: item.id, artifactId: data.artifactId }
+}
 
 export const isRunning = (threadId: string) => running.has(threadId)
 /** Whether the server is shutting down: nothing new starts. */
@@ -607,11 +623,15 @@ export function askOwner(thread: Thread, given: unknown): Question[] {
   const asked = readQuestions(given)
   const state = running.get(thread.id)
   const before = state?.flag?.questions ?? []
+  const artifactId = ownerPrompt(thread)?.artifactId
+  // One answer card can authorize edits to only one selection, even across queued turns.
+  if (before.length && state?.flag?.artifactId !== artifactId)
+    throw new Error('These questions concern a different artifact. Keep the pending questions and ask separately once they are answered.')
   if (before.length + asked.length > QUESTION_LIMITS.questions) {
     throw new Error(`At most ${QUESTION_LIMITS.questions} questions can wait for the user at once, and ${before.length} of yours already do from this turn. Those stand: ask the rest once they are answered.`)
   }
   const questions = [...before, ...asked]
-  if (state) state.flag = { kind: 'answer', reason: inALine(questions[0].question), questions }
+  if (state) state.flag = { kind: 'answer', reason: inALine(questions[0].question), questions, artifactId }
   return questions
 }
 

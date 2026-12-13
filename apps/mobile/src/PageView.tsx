@@ -16,10 +16,10 @@ function stay(request: ShouldStartLoadRequest) {
   return false
 }
 
-function Web({ html, fit, onHeight, dashboard = false }: { dashboard?: boolean; html: string; fit: boolean; onHeight?: (height: number) => void }) {
+function Web({ html, fit, onHeight, artifact = false }: { artifact?: boolean; html: string; fit: boolean; onHeight?: (height: number) => void }) {
   const theme = useTheme()
   const appearance = useAppearance()
-  const source = useMemo(() => ({ html: pageDocument(html, appearance, dashboard) }), [html, appearance, dashboard])
+  const source = useMemo(() => ({ html: pageDocument(html, appearance, artifact) }), [html, appearance, artifact])
   const message = (e: WebViewMessageEvent) => {
     const m = readPageMessage(e.nativeEvent.data)
     if (m?.kind === 'size') onHeight?.(m.height)
@@ -29,9 +29,9 @@ function Web({ html, fit, onHeight, dashboard = false }: { dashboard?: boolean; 
       source={source}
       originWhitelist={['*']}
       onMessage={message}
-      onShouldStartLoadWithRequest={dashboard ? (request) => request.url === 'about:blank' : stay}
-      onOpenWindow={dashboard ? () => {} : undefined}
-      incognito={dashboard}
+      onShouldStartLoadWithRequest={artifact ? (request) => request.url === 'about:blank' : stay}
+      onOpenWindow={artifact ? () => {} : undefined}
+      incognito={artifact}
       setSupportMultipleWindows={false}
       // In the conversation the page is as tall as it is, so the conversation does the scrolling.
       scrollEnabled={!fit}
@@ -48,21 +48,21 @@ function Web({ html, fit, onHeight, dashboard = false }: { dashboard?: boolean; 
 }
 
 /** A page in the conversation, fitted to its height, with a button to open it full screen. */
-export function PageView({ title, html, height, dashboard }: { dashboard?: boolean; title: string; html: string; height: number }) {
+export function PageView({ title, html, height, artifact }: { artifact?: boolean; title: string; html: string; height: number }) {
   const theme = useTheme()
   const [measured, setMeasured] = useState<number | null>(null)
   const [full, setFull] = useState(false)
   return (
     <View style={styles.page} accessibilityLabel={title}>
       <View style={{ height: pageHeight(measured ?? height) }}>
-        <Web dashboard={dashboard} html={html} fit onHeight={setMeasured} />
+        <Web artifact={artifact} html={html} fit onHeight={setMeasured} />
       </View>
       {measured !== null && measured > PAGE_MAX_HEIGHT && <Text style={[styles.more, { color: theme.faint }]}>{t('The page goes on. Open it to see all of it.')}</Text>}
       <Pressable accessibilityRole="button" accessibilityLabel={t('Open {title} full screen', { title })} hitSlop={8} onPress={() => setFull(true)} style={[styles.open, { backgroundColor: theme.raised, borderColor: theme.border }]}>
         <Text style={{ color: theme.muted, fontSize: 15, lineHeight: 18 }}>⤢</Text>
       </Pressable>
       <Sheet title={title} visible={full} close={() => setFull(false)}>
-        <Web dashboard={dashboard} html={html} fit={false} />
+        <Web artifact={artifact} html={html} fit={false} />
       </Sheet>
     </View>
   )
