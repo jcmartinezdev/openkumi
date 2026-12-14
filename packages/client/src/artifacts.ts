@@ -111,13 +111,14 @@ export function artifactHtml({ data, history, reports, refreshed, html, collecti
 
 /**
  * Where a page's reports come from: when the newest was saved, the automations that write them (from
- * the server's reading of their prompts) and when one runs next. None for a page without reports.
+ * the server's reading of their prompts) and when one runs next on its clock. None for a page without reports.
  */
-export function reportState(page: Pick<Artifact, 'data' | 'reports' | 'writers'> | undefined, automations: Automation[]) {
+export function reportState(page: Pick<Artifact, 'botId' | 'data' | 'reports' | 'writers'> | undefined, automations: Automation[]) {
   const files = page ? Object.values(page.reports) : []
   if (!page || !files.length) return undefined
-  const writers = (page.writers ?? []).flatMap(id => automations.filter(a => a.id === id))
-  const upcoming = writers.flatMap(a => a.enabled && a.nextRunAt ? [a.nextRunAt] : [])
+  const writers = (page.writers ?? []).flatMap(id => automations.filter(a => a.id === id && a.botId === page.botId))
+  // A watch's next time is its next look, which may not start a run.
+  const upcoming = writers.flatMap(a => a.enabled && a.nextRunAt && a.trigger.kind === 'time' ? [a.nextRunAt] : [])
   return {
     saved: Math.max(...files.map(f => f.modified)),
     writers,
@@ -151,6 +152,9 @@ export function useArtifact(id: string, draft?: string) {
   const automations = useStore(s => s.automations)
   const summary = pages?.find(p => p.id === id)
   const bot = useStore(s => s.bots.find(b => b.id === summary?.botId))
+  // Which automations write the reports is worked out from their prompts, so look again when the bot's change.
+  const prompts = useMemo(() => automations.filter(a => a.botId === summary?.botId).map(a => a.id + '\n' + a.prompt).join('\0'),
+    [automations, summary?.botId])
   const endpoint = '/api/artifacts/' + encodeURIComponent(id)
   const [detail, setDetail] = useState<{ database: string; page: Artifact }>()
   const [error, setError] = useState('')
@@ -166,7 +170,7 @@ export function useArtifact(id: string, draft?: string) {
       }
     }, e => { if (current) setError(e.message) })
     return () => { current = false }
-  }, [database, connected, endpoint, summary, reload])
+  }, [database, connected, endpoint, summary, reload, prompts])
   const page = summary && detail?.database === database && detail.page.id === id ? detail.page : undefined
   const editor = useRecords(page, connected, draft)
   const html = useMemo(() => page && artifactHtml(page), [page])

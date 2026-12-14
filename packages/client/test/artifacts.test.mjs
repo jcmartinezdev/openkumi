@@ -59,14 +59,20 @@ test('the record bridge supplies current rows only and can only request a native
 })
 
 test('a page made from reports says when they were saved and offers to run the automation that writes them', () => {
-  const automation = (id, patch) => ({ id, title: id === 'weekly' ? 'Weekly numbers' : 'Backfill', enabled: true, nextRunAt: null, lastStatus: 'completed', ...patch })
+  const automation = (id, patch) => ({
+    id, botId: 'chef', title: id === 'weekly' ? 'Weekly numbers' : 'Backfill', trigger: { kind: 'time' }, enabled: true, nextRunAt: null, lastStatus: 'completed', ...patch,
+  })
   const reports = { total: { file: '2026-04-08.json', modified: 2000 }, rows: { file: '2026-04-08.json', modified: 1000 } }
-  const page = { data: { total: 1, rows: [] }, reports, writers: ['weekly', 'gone', 'backfill'] }
-  const automations = [automation('weekly', { nextRunAt: 9000 }), automation('backfill', { enabled: false, nextRunAt: 5000 }), automation('other', { nextRunAt: 1 })]
+  const page = { botId: 'chef', data: { total: 1, rows: [] }, reports, writers: ['weekly', 'gone', 'backfill', 'watch', 'moved'] }
+  const automations = [
+    automation('weekly', { nextRunAt: 9000 }), automation('backfill', { enabled: false, nextRunAt: 5000 }), automation('other', { nextRunAt: 1 }),
+    // A watch's next time is when it looks, not a run; an automation now another bot's is not offered.
+    automation('watch', { trigger: { kind: 'watch' }, nextRunAt: 2000 }), automation('moved', { botId: 'other', nextRunAt: 3000 }),
+  ]
   assert.equal(reportState({ data: { total: 1 }, reports: {} }, automations), undefined)
   const state = reportState(page, automations)
   assert.equal(state.saved, 2000)
-  assert.deepEqual(state.writers.map(a => a.id), ['weekly', 'backfill'])
+  assert.deepEqual(state.writers.map(a => a.id), ['weekly', 'backfill', 'watch'])
   assert.equal(state.next, 9000)
   assert.equal(state.working, undefined)
   assert.equal(state.only, true)
@@ -74,7 +80,7 @@ test('a page made from reports says when they were saved and offers to run the a
   const asked = refreshQuestion(state, 'Chef')
   assert.equal(asked.title, 'Get new data?')
   assert.match(asked.text, /Chef’s model/)
-  assert.deepEqual(asked.runs.map(r => [r.id, r.label]), [['weekly', 'Run “Weekly numbers”'], ['backfill', 'Run “Backfill”']])
+  assert.deepEqual(asked.runs.map(r => [r.id, r.label]), [['weekly', 'Run “Weekly numbers”'], ['backfill', 'Run “Backfill”'], ['watch', 'Run “Backfill”']])
   assert.equal(asked.reread, 'Just refresh')
   const busy = refreshQuestion(reportState(page, [automation('weekly', { lastStatus: 'running' })]), 'Chef')
   assert.deepEqual(busy.runs, [])
