@@ -19,6 +19,7 @@
     "./marks": "./src/marks.ts",
     "./artifacts": "./src/artifacts.ts",
     "./automations": "./src/automations.ts",
+    "./dayline": "./src/dayline.ts",
     "./webhooks": "./src/webhooks.ts",
     "./secrets": "./src/secrets.ts",
     "./queue": "./src/queue.ts",

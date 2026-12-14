@@ -51,6 +51,8 @@ export interface Prefs {
   hiddenOpen: boolean
   /** Whether the archived channels are unfolded at the foot of the sidebar, on this device. */
   archivedOpen: boolean
+  /** Today shows the day as a list of rows rather than as a line. */
+  todayList: boolean
 }
 
 export const PREF_DEFAULTS: Prefs = {
@@ -72,6 +74,7 @@ export const PREF_DEFAULTS: Prefs = {
   foldedBots: [],
   hiddenOpen: false,
   archivedOpen: false,
+  todayList: false,
 }
 
 const KEY = 'openkumi.prefs'

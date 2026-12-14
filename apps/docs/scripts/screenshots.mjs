@@ -649,7 +649,8 @@ const SCENES = [
       await shoot('automation-report', { settle: () => atTop(report), clip })
     })
   }],
-  // Today: who waits for you, the latest from each bot and the day's automations, under the summary.
+  // Today: the day as a line with its events and automations, then who waits for you and the latest
+  // from each bot, under the summary, beside the to-dos.
   // It is made every morning by itself; here it is asked for, as Summarize now does.
   // With recent chats included, the bots' to-dos from what they said are in Your day too. The
   // pictures in the docs also have a day of events in Google Calendar, from the tests' stand-in
@@ -664,7 +665,7 @@ const SCENES = [
     await closeAll()
     await go('/-today')
     await win.locator('.today-update').first().waitFor()
-    // Tall enough for the whole page, the day's automations at its foot included.
+    // Tall enough for the whole page, the to-dos and the last of the bots' lines included.
     await sized(SIZE.width, 1100, async () => {
       await shoot('today')
       await click(win.getByRole('button', { name: 'Customize briefing' }))

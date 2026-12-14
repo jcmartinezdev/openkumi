@@ -124,6 +124,58 @@ export function dailyRuns(bots: Bot[], automations: Automation[], plan: Briefing
   }).sort((a, b) => a.order - b.order)
 }
 
+/** One automation run on the day Today shows, as the computer draws it on its line. */
+export interface Mark {
+  bot: Bot
+  automation: Automation
+  at: number
+  /** "HH:MM", in the time zone of the computer that runs the bots. */
+  time: string
+  state: 'done' | 'stopped' | 'failed' | 'missed' | 'running' | 'next'
+  /** What the computer's list says for when: the time, or how it went. */
+  when: string
+}
+
+/**
+ * The runs of the day Today shows (tomorrow after 18:00), for the computer's line: each automation
+ * Today lists that ran, runs or was missed that day, at its time, and its next run when that falls
+ * on the day. What dailyRuns lists that is not on that day (trouble from the past day, a run still
+ * going, or tonight's runs while the line shows tomorrow) is in `off`, so nothing it lists is lost.
+ */
+export function runMarks(bots: Bot[], automations: Automation[], plan: BriefingSettings, now: number, { wanted, today, zone }: { wanted: string; today: string; zone?: string }) {
+  const on: Mark[] = [], off: Mark[] = []
+  if (!plan.topics.includes('automations')) return { on, off }
+  const selected = new Map(bots.filter((b) => !plan.bots || plan.bots.includes(b.id)).map((b) => [b.id, b]))
+  const dayOf = (at: number) => new Date(at).toLocaleDateString('en-CA', { timeZone: zone })
+  const timeOf = (at: number) => new Date(at).toLocaleTimeString('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+  for (const automation of automations) {
+    const bot = selected.get(automation.botId)
+    if (!bot || !onHome(automation)) continue
+    const mark = (at: number, state: Mark['state'], when?: string): Mark => {
+      const time = timeOf(at)
+      const said = { running: t('Working…'), failed: t('Failed'), missed: t('Missed'), stopped: t('Stopped'), done: time, next: time }[state]
+      return { bot, automation, at, time, state, when: when ?? said }
+    }
+    const { lastRunAt: last, lastStatus: status, nextRunAt: next } = automation
+    if (status) {
+      const state = status === 'completed' ? 'done' : status
+      const trouble = (state === 'failed' || state === 'missed') && automation.updatedAt >= now - day
+      // A run that could not even start has no time of its own: it is kept, by when it was saved.
+      if (last && dayOf(last) === wanted) on.push(mark(last, state))
+      else if (state === 'running' || trouble) off.push(mark(last ?? automation.updatedAt, state))
+    }
+    if (automation.enabled && next) {
+      if (dayOf(next) === wanted) on.push(mark(next, 'next'))
+      // Tonight's, while the line shows tomorrow: said with its day, so it is not taken for tomorrow's.
+      else if (dayOf(next) === today && next > now) off.push(mark(next, 'next', t('today {time}', { time: timeOf(next) })))
+    }
+  }
+  const order = { failed: 0, missed: 0, running: 1, stopped: 2, done: 2, next: 2 }
+  on.sort((a, b) => a.at - b.at)
+  off.sort((a, b) => order[a.state] - order[b.state] || a.at - b.at)
+  return { on, off }
+}
+
 export interface Point {
   bot: Bot
   threadId: string
@@ -141,6 +193,8 @@ export interface Entry extends AgendaItem {
   color?: string
   past?: boolean
   late?: boolean
+  /** Where it comes from: its calendar or list, or the bot that said it. */
+  origin?: string
 }
 export const filters = [['all', words.all], ['events', words.events], ['tasks', words.tasks]] as const
 export type Filter = typeof filters[number][0]
@@ -178,7 +232,7 @@ export function assemble(bots: Bot[], rows: Update[], summary: DailySummary | nu
   for (const row of agenda?.items ?? []) {
     const s = agenda?.sources.find(s => s.key === row.source)
     if (!s || plan.excluded?.includes(s.key) || !bots.some(b => b.id === s.botId && (!plan.bots || plan.bots.includes(b.id)))) continue
-    add({ ...row, event: s.service !== 'todoist', color: s.color, title: row.title || t('Busy'), detail: [row.location, sourceName(s)].filter(Boolean).join(' · ') })
+    add({ ...row, event: s.service !== 'todoist', color: s.color, title: row.title || t('Busy'), detail: [row.location, sourceName(s)].filter(Boolean).join(' · '), origin: sourceName(s) })
   }
   const sources = summary?.sources ?? []
   for (const row of rows) {
@@ -201,7 +255,7 @@ export function assemble(bots: Bot[], rows: Update[], summary: DailySummary | nu
     for (const line of source.lines ?? []) {
       const link = { bot, threadId: source.threadId, item: line.item }
       if (line.kind === 'event' || line.kind === 'task') {
-        if (plan.chatTasks !== false && line.day) add({ ...link, source: bot.id, event: line.kind === 'event', day: line.day, time: line.time, end: line.end, title: line.text, detail: bot.name })
+        if (plan.chatTasks !== false && line.day) add({ ...link, source: bot.id, event: line.kind === 'event', day: line.day, time: line.time, end: line.end, title: line.text, detail: bot.name, origin: bot.name })
       } else if ((!waiting && source.flagAt === undefined) || (line.kind === 'news' && line.item !== source.item)) {
         const list = line.kind === 'needs' ? needs : news
         if (![...list, ...since].some(p => p.threadId === source.threadId && normal(p.text) === normal(line.text))) list.push({ ...link, text: line.text })
@@ -311,6 +365,7 @@ export function useBriefing(visible = true) {
   }
   const { status, at } = summary ?? {}
   const model = assemble(listed, rows, summary, plan, agenda, day, tomorrow, clock, completed?.key === key ? completed.tasks : [])
+  const line = useMemo(() => runMarks(listed, automations, plan, now, { wanted: model.wanted, today: day, zone }), [listed, automations, plan, now, model.wanted, day, zone])
   const hasPreview = hasBriefingInput(listed, threads, plan, now)
   const partial = summary?.sources.some(s => s.failed)
   const working = status === 'working'
@@ -331,7 +386,7 @@ export function useBriefing(visible = true) {
       ? expanded ? words.hide : t('{count} more', { count: model.news.length-2 }) : '' },
   ].filter(s => s.points.length)
   const disclosure = team ? words.disclose : words.legacy(main?.name ?? '')
-  return { main, listed, hello, runs, waiting, summary, connected, supported, team, plan, generate, canGenerate, needsConsent, offerContext, hasPreview,
+  return { main, listed, hello, runs, line, waiting, summary, connected, supported, team, plan, generate, canGenerate, needsConsent, offerContext, hasPreview,
     disclosure, note, art, sections, expanded, setExpanded, stamped, model, sources: agenda?.sources ?? [], unavailable,
     completing, complete, reload, date: date.toLocaleDateString(locale('en-GB'), { timeZone: zone, weekday: 'long', month: 'long', day: 'numeric' }) }
 }

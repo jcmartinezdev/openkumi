@@ -13,7 +13,7 @@ const bundle = await build({
   // The store normally keeps the connection alive with two repeating timers.
   banner: { js: 'const setInterval = () => {}' },
 })
-const { assemble, dailyUpdates, dailyRuns, hasBriefingInput, follow, receive, stateNow } = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
+const { assemble, dailyUpdates, dailyRuns, runMarks, hasBriefingInput, follow, receive, stateNow } = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
 const now = new Date(2026, 11, 9, 8).getTime()
 const before = now - 86_400_001
 const bots = ['Scout', 'Mint', 'Kumi', 'Work'].map((id) => ({ id, name: id }))
@@ -69,6 +69,37 @@ test('today respects each automation’s home setting, sorts trouble first and e
   assert.deepEqual(ids(plan), ['missed', 'current', 'train'])
   assert.deepEqual(ids({ ...plan, bots: ['Scout'] }), ['train'])
   assert.deepEqual(ids({ ...plan, topics: ['attention'] }), [])
+})
+
+test('the computer’s line has the runs of the day it shows, and keeps the others Today lists beside it', () => {
+  const at = (h, m = 0, d = 9) => new Date(2026, 11, d, h, m).getTime()
+  const automations = [
+    { botId: 'Kumi', id: 'brief', enabled: true, lastRunAt: at(7), lastStatus: 'completed', nextRunAt: at(7, 0, 10), updatedAt: at(7) },
+    { botId: 'Scout', id: 'sweep', enabled: true, lastRunAt: null, lastStatus: null, nextRunAt: at(13), updatedAt: before },
+    { botId: 'Mint', id: 'bank', enabled: true, lastRunAt: at(23, 0, 8), lastStatus: 'failed', nextRunAt: at(23), updatedAt: at(23, 0, 8) },
+    { botId: 'Work', id: 'busy', enabled: true, lastRunAt: at(7, 55), lastStatus: 'running', nextRunAt: at(7, 55, 10), updatedAt: at(7, 55) },
+    { botId: 'Kumi', id: 'private', onHome: false, enabled: true, lastRunAt: at(7), lastStatus: 'completed', nextRunAt: at(12), updatedAt: at(7) },
+    { botId: 'Scout', id: 'halted', enabled: false, lastRunAt: at(6, 30), lastStatus: 'stopped', nextRunAt: null, updatedAt: at(6, 31) },
+    { botId: 'Work', id: 'broken', enabled: true, lastRunAt: null, lastStatus: 'failed', nextRunAt: null, updatedAt: at(7, 40) },
+  ]
+  const today = '2026-12-09', tomorrow = '2026-12-10'
+  const ids = (marks) => marks.map(({ automation, state, time }) => [automation.id, state, time])
+  const day = runMarks(bots, automations, plan, now, { wanted: today, today })
+  assert.deepEqual(ids(day.on), [['halted', 'stopped', '06:30'], ['brief', 'done', '07:00'], ['busy', 'running', '07:55'], ['sweep', 'next', '13:00'], ['bank', 'next', '23:00']])
+  assert.equal(day.on[0].when, 'Stopped')
+  // Yesterday's failure is not on today's line, but still listed beside it, and so is one that never started.
+  assert.deepEqual(ids(day.off), [['bank', 'failed', '23:00'], ['broken', 'failed', '07:40']])
+  assert.deepEqual(day.off.map((m) => m.when), ['Failed', 'Failed'])
+  // In the evening the line is tomorrow's: tonight's runs, and the one still going, are kept beside it.
+  const evening = runMarks(bots, automations, plan, at(21), { wanted: tomorrow, today })
+  assert.deepEqual(ids(evening.on), [['brief', 'next', '07:00'], ['busy', 'next', '07:55']])
+  assert.deepEqual(ids(evening.off), [['bank', 'failed', '23:00'], ['broken', 'failed', '07:40'], ['busy', 'running', '07:55'], ['bank', 'next', '23:00']])
+  // Tonight's says so, so it is not taken for one of tomorrow's, in the time of the computer the bots run on.
+  assert.equal(evening.off.at(-1).when, 'today 23:00')
+  const utc = [{ botId: 'Kumi', id: 'late', enabled: true, lastRunAt: null, lastStatus: null, nextRunAt: Date.UTC(2026, 11, 9, 23), updatedAt: before }]
+  const there = runMarks(bots, utc, plan, Date.UTC(2026, 11, 9, 20), { wanted: tomorrow, today, zone: 'UTC' })
+  assert.deepEqual(there.off.map(({ time, when }) => [time, when]), [['23:00', 'today 23:00']])
+  assert.deepEqual(runMarks(bots, automations, { ...plan, topics: ['attention'] }, now, { wanted: today, today }), { on: [], off: [] })
 })
 
 test('Today previews two remaining events and two priority tasks, keeping distinct records and filtering copies from chats', () => {

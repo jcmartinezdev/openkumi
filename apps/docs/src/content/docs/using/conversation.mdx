@@ -169,12 +169,16 @@ the mark away without answering. Reading alone does not: the bot is still waitin
 ### Your daily briefing
 
 Open **Today**, the second of the tabs at the top of the computer's sidebar and in the phone's tab
-bar; the number on it is how many bots wait for you. It puts the bots that wait for you first,
-each with a yes right there when that is all it waits for, then your day and what your bots have
-told you, on one page. Reading it marks nothing as read:
-the dots stay until you open the conversation.
+bar; the number on it is how many bots wait for you. It puts your day and what your bots have
+told you on one page, with the bots that wait for you first among what they said, each with a yes
+right there when that is all it waits for. Reading it marks nothing as read: the dots stay until
+you open the conversation.
 
-<Screenshot name="today" alt="Today in the desktop app, with Today picked on the rail and a 1 on its tab: a banner with the date and Good afternoon, Alex, and Kumi with a clipboard over a bridge. Under it, Inbox's card, Needs you: When can the engineer come to fix the boiler? Then Your day, 2 events · 2 to-dos: Christmas market with Sam and Call Mum from the Personal Google Calendar, then two to-dos. Then AI summary with the time it was written and Update, Good to know, a line each from Kumi and Researcher, and Automations today, with Plan next week's dinners and Check my flight, and All." caption="Today: who waits for you, your day, what your bots have to tell you, and the day's automations." />
+On the computer, the picture at the top counts what needs you, the day's events and your to-dos;
+select one to go to it. Under it is your day as a line, then what your bots have told you, with
+your to-dos beside it.
+
+<Screenshot name="today" alt="Today in the desktop app, with Today picked on the rail and a 1 on its tab: a banner with the date, Good afternoon, Alex, and the counts 1 needs you, 2 events and 2 to-dos, beside Kumi with a clipboard over a bridge. Under it, Your day as a line from 07 to 23 with a red line at the time now: Christmas market with Sam from 16:00 to 18:00 and Call Mum from 19:30 to 20:00, and three automation runs as bot faces, Check my flight and Morning briefing ticked as done and Check my flight next at 14:00. Then From your bots, with AI summary, the time it was written and Update: under Needs you, Inbox's card, When can the engineer come to fix the boiler?, and under Good to know a line each from Kumi and Researcher. Beside it, To-dos: Book the passport appointment from Kumi and Sign the gym contract from Inbox." caption="Today on the computer: what needs you, your day as a line with your events and the bots' automations, what your bots have to tell you, and your to-dos." />
 
 Over it, your main assistant stands in a picture of the time of day: with a coffee in the morning,
 a lemonade in the afternoon, a book in the evening, asleep at night. It holds a clipboard when
@@ -183,8 +187,15 @@ summary is made.
 
 #### Your day
 
-**Your day** shows the next two events and the first two to-dos, with how many there are in all.
-Select it for the whole list, with **All**, **Events** and **To-dos**.
+On the computer, **Your day** is a line from 07:00 to 23:00 (longer when something is earlier or
+later): each event is a block at its time, each automation that runs that day is its bot's face at
+its time, ticked once it has run, and a red line shows the time now. Select an event for where it
+came from, or a face for its automation. **As a list** shows the same as rows, and **As a timeline**
+goes back; the computer keeps the one you chose. To-dos are listed beside what your bots said,
+under **Overdue** and **Today**.
+
+On the iPhone, **Your day** shows the next two events and the first two to-dos, with how many there
+are in all. Select it for the whole list, with **All**, **Events** and **To-dos**.
 
 - **Events** come from Apple Calendar and Google Calendar, from each calendar a bot sees (**Sees
   it** on the superpower's page). An event in a calendar the bot reads **Only busy times** of shows
@@ -195,7 +206,9 @@ Select it for the whole list, with **All**, **Events** and **To-dos**.
   its Todoist page: with **On its own** it is done at once, with **Ask me first** you confirm with
   **Complete in Todoist**, and with **Never** it cannot be completed from Today.
 - After 18:00, **Your day** becomes **Tomorrow**, and to-dos still due today stand under **Still
-  open today**. To keep today until midnight, switch **Show tomorrow after 18:00** off.
+  open today**. On the computer, the line then shows tomorrow's events and runs, and the runs
+  still to come tonight are listed under it. To keep today until midnight, switch **Show tomorrow
+  after 18:00** off.
 
 Each bot with one of these superpowers adds its own, as it sees them. The lists are read from the
 apps while Today is open, every five minutes, and are never sent to a model or kept. When one
@@ -208,9 +221,10 @@ cannot be read, Today says **Some calendars or tasks couldn't load**, with **Upd
   **Read update**. Once you answer, its line is ticked: **Answered**.
 - **Since** the time of the last summary: what your bots said after it.
 - **Good to know**: the news from each bot. Two are shown; the rest are behind **more**.
-- **Automations today**: those that run later today, any running now, and any that failed or were
-  missed in the past day. Watches and anything that runs more often than once an hour are left out,
-  and so is any you hide: see [In Today](/automations/#in-today).
+- **Automations today**, on the iPhone: those that run later today, any running now, and any that
+  failed or were missed in the past day. On the computer they are on the line of **Your day**
+  instead. Watches and anything that runs more often than once an hour are left out, and so is any
+  you hide: see [In Today](/automations/#in-today).
 
 Select a line to open where it came from: the conversation, at that message, or the automation
 and its runs.

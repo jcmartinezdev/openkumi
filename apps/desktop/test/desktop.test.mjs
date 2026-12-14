@@ -3206,7 +3206,7 @@ test('automations: made on their page, listed under their bot, run, and each run
   const [automation] = await ask(LOCAL_PORT, 'local-home', 'GET', '/api/automations')
   assert.deepEqual([automation.botId, automation.createdBy, automation.trigger], [helper.id, 'user', { kind: 'time', schedule: { type: 'daily', time: '07:30', days: [1, 3, 5] } }])
 
-  // Today lists the ones that run today, as the phone does; one that runs more often than once an hour is left out by itself.
+  // Today shows the ones that run today (on its line, or under it after 18:00); one that runs more often than once an hour is left out by itself.
   // Ten minutes from now, kept to today (a test run in the last minute before midnight is not one this is about).
   const at = Math.max(Date.now() + 60_000, Math.min(Date.now() + 10 * 60_000, new Date().setHours(23, 59, 0, 0)))
   const soon = await ask(LOCAL_PORT, 'local-home', 'POST', '/api/automations', { botId: helper.id, title: 'Soon', prompt: 'x', trigger: { kind: 'time', schedule: { type: 'once', at } } })
@@ -5410,17 +5410,21 @@ test('Today links to real updates without clearing the sidebar and shares its ch
     assert.equal(await win.locator('.rail-tab[data-tab="today"]').getAttribute('aria-label'), 'Today, 1 waiting')
     await shot('today')
     assert.equal(await win.getByRole('button', { name: 'Listen', exact: true }).count(), 0)
-    await win.locator('.today-open', { hasText: '3 events · 3 to-dos' }).waitFor()
-    assert.equal(await win.locator('.today-entry').count(), 4)
-    await win.locator('.today-open').click()
-    await win.locator('.today-entry', { hasText: 'Evening class' }).waitFor()
+    // The banner counts them; the events (all day, having no time) are over the line, the to-dos beside the bots' lines.
+    await win.locator('.today-pill', { hasText: '3 events' }).waitFor()
+    await win.locator('.today-pill', { hasText: '3 to-dos' }).waitFor()
+    assert.equal(await win.locator('.today-allday').count(), 3)
+    assert.equal(await win.locator('.today-task').count(), 3)
+    // As a list, the same events are rows, until the line is asked for again.
+    await win.getByRole('button', { name: 'As a list', exact: true }).click()
+    await win.locator('.today-line .today-entry', { hasText: 'Evening class' }).waitFor()
+    assert.equal(await win.locator('.today-allday').count(), 0)
     await shot('today-agenda')
-    await win.getByRole('button', { name: 'To-dos', exact: true }).click()
-    assert.equal(await win.locator('.today-entry').count(), 3)
-    await win.locator('.today-entry', { hasText: 'Return the library books' }).click()
-    await win.locator('.today-entry', { hasText: 'Return the library books' }).waitFor({ state: 'detached' })
-    await win.locator('header').getByRole('button', { name: 'Today' }).click()
-    await win.locator('.today-open', { hasText: '3 events · 2 to-dos' }).waitFor()
+    await win.getByRole('button', { name: 'As a timeline', exact: true }).click()
+    await win.locator('.today-allday', { hasText: 'Evening class' }).waitFor()
+    await win.locator('.today-task', { hasText: 'Return the library books' }).click()
+    await win.locator('.today-task', { hasText: 'Return the library books' }).waitFor({ state: 'detached' })
+    await win.locator('.today-pill', { hasText: '2 to-dos' }).waitFor()
     await win.getByRole('button', { name: 'Customize briefing' }).click()
     const form = win.locator('.today-form')
     assert.equal(await form.locator('select').inputValue(), 'daily')

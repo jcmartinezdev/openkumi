@@ -428,7 +428,7 @@ function Editor({ automation, botId }: { automation?: Automation; botId?: string
         {(!automation || automation.onHome !== undefined) && (
           <Row
             title={t('Show in Today')}
-            description={t('Listed under Automations today, on Today here and on your iPhone. It runs either way. Watches, app calls and anything that runs more than once an hour start off.')}
+            description={t('Shown in Today, here on its line of the day and on your iPhone under Automations today. It runs either way. Watches, app calls and anything that runs more than once an hour start off.')}
             control={<Switch label={t('Show in Today')} checked={shownOnHome(draft)} onChange={(shown) => change({ onHome: homeToSend(shown, homeTrigger(draft)) })} />}
           />
         )}
