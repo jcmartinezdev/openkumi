@@ -2,8 +2,10 @@
 // writes plain HTML; every app wraps it the same way before drawing it in a frame of its own:
 // the app's colours as CSS variables, a sheet that makes it sit on the conversation, a policy
 // that keeps it to itself, and a small script that tells the app how tall it is and, on the
-// computer, which link was clicked (on the phone the web view sees link taps itself). The page
-// never sees the app, and the app only listens to those messages.
+// computer, which link was clicked (on the phone the web view sees link taps itself).
+// Saved artifacts can also ask to open the app's record editor.
+
+import type { RecordRequest } from './artifacts'
 
 export type Appearance = 'light' | 'dark'
 
@@ -191,7 +193,7 @@ export function pageDocument(html: string, appearance: Appearance = 'dark', arti
 /** Tells a page that is already showing to change its colours. */
 export const themeMessage = (appearance: Appearance) => ({ openkumi: 'theme', appearance })
 
-export type PageMessage = { kind: 'size'; height: number } | { kind: 'open'; url: string }
+export type PageMessage = { kind: 'record'; request: RecordRequest } | { kind: 'size'; height: number } | { kind: 'open'; url: string }
 
 /** One of the page's messages, or null for anything else. The phone receives them as JSON text. */
 export function readPageMessage(data: unknown): PageMessage | null {
@@ -204,6 +206,14 @@ export function readPageMessage(data: unknown): PageMessage | null {
   }
   if (typeof data !== 'object' || data === null) return null
   const { openkumi, height, url } = data as Record<string, unknown>
+  if (openkumi === 'record') {
+    const { collection, id, values } = data as RecordRequest
+    if (typeof collection !== 'string' || (id !== undefined && typeof id !== 'string')) return null
+    if (values !== undefined && (!values || typeof values !== 'object' || Array.isArray(values) ||
+      Object.keys(values).length > 16 || Object.values(values).some(v =>
+        typeof v === 'string' ? v.length > 2048 : typeof v !== 'boolean' && !Number.isFinite(v)))) return null
+    return { kind: 'record', request: { collection, id, values } }
+  }
   if (openkumi === 'size' && typeof height === 'number' && Number.isFinite(height) && height > 0) return { kind: 'size', height }
   if (openkumi === 'open' && typeof url === 'string' && /^https?:\/\//i.test(url)) return { kind: 'open', url }
   return null

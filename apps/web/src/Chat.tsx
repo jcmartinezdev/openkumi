@@ -685,7 +685,7 @@ function Items({ items, running, openFile, bot, reactable, open }: { items: Item
   for (const { id, threadId, data, createdAt } of items) {
     if (data.type === 'function_call_output' || data.type === 'summary' || data.type === 'reaction') continue
     // A page stands for the call that showed it, files for the call that showed them, a message to another bot for the call that sent it, and an emoji on the owner's message for the call that put it there; the call is only listed when it failed.
-    if (data.type === 'function_call' && (data.name === 'show_page' || data.name === 'save_artifact' || data.name === 'show_files' || data.name === 'message_bot' || data.name === 'react') && !outputs.get(data.call_id)?.startsWith('Error:')) continue
+    if (data.type === 'function_call' && (data.name === 'show_page' || data.name === 'save_artifact' || data.name === 'propose_artifact_entry' || data.name === 'show_files' || data.name === 'message_bot' || data.name === 'react') && !outputs.get(data.call_id)?.startsWith('Error:')) continue
     if (summary && !marked && id > summary.upTo) {
       marked = true
       flush(-id)

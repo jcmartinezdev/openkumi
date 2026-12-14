@@ -111,7 +111,7 @@ export default function BotSettings() {
     )
   const openLook = () => router.push({ pathname: '/settings/look/[botId]', params: { botId: bot.id } })
   const remove = () =>
-    Alert.alert(t('Delete {name}?', { name: bot.name }), t('Its conversations, files, memory and saved logins are removed. This cannot be undone.'), [
+    Alert.alert(t('Delete {name}?', { name: bot.name }), t('Its conversations, files, memory and saved logins are removed. This cannot be undone.') + ' ' + t('This also deletes its artifacts, entries and local backups.'), [
       { text: t('Cancel'), style: 'cancel' },
       {
         text: t('Delete'),

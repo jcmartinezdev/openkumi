@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Artifact, ArtifactCard, ArtifactSummary } from '@openkumi/shared'
+import type { Artifact, ArtifactCard, ArtifactSummary, ArtifactRecord, RecordChange, RecordDraft, RecordValues } from '@openkumi/shared'
 import { locale, t } from './i18n'
 import { api, stateNow, useStore } from './store'
 
 export const examples = () => [
   t('Show your automation runs and token usage over the last 24 hours. Refresh hourly.'),
   t('Turn my latest report into an interactive page with filters and a trend chart.'),
+  t('Build a personal finance tracker where I can add expenses and see spending by category.'),
   t('Build a project tracker from my connected tools. Group open issues by status.'),
 ]
 
@@ -50,7 +51,7 @@ export function useArtifactCard(card: ArtifactCard) {
   return {
     id: page?.id,
     title: page?.title ?? card.title,
-    label: page ? (card.revision === 1 ? t('Created in Live artifacts') : t('Updated in Live artifacts'))
+    label: page && card.draft ? t('Draft · Review before saving') : page ? (card.revision === 1 ? t('Created in Live artifacts') : t('Updated in Live artifacts'))
       : pages ? t('Artifact no longer available') : t('Live artifacts'),
   }
 }
@@ -90,13 +91,26 @@ export function useArtifactPrompt(openChat: (bot: string) => void, target?: Arti
 }
 
 /** Keep untrusted report strings inside JSON even when they contain closing script tags. */
-export function artifactHtml({ data, history, reports, refreshed, html }: Artifact) {
-  const json = JSON.stringify({ data, history, reports, refreshed }).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')
-  return '<script>window.artifact=' + json + '</script>' + html
+export function artifactHtml({ data, history, reports, refreshed, html, collections, records }: Artifact) {
+  const groups = records && collections && Object.fromEntries(collections.map(c => [
+    c.name, records.rows.filter(r => r.collection === c.name).map(({ id, values }) => ({ id, values })),
+  ]))
+  const json = JSON.stringify({ data, history, reports, refreshed, records: groups }).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')
+  // The bridge can only open an editor. The actual controls live outside this document.
+  const bridge = groups ? `<script>(function(){
+    function request(collection,id,values){
+      if(navigator.userActivation && !navigator.userActivation.isActive)return;
+      var m={openkumi:'record',collection:collection,id:id,values:values};
+      if(window.ReactNativeWebView)window.ReactNativeWebView.postMessage(JSON.stringify(m));
+      else window.parent.postMessage(m,'*');
+    }
+    window.artifact.storage={add:function(name,values){request(name,undefined,values)},edit:function(name,id){request(name,id)}};
+  })()</script>` : ''
+  return '<script>window.artifact=' + json + '</script>' + bridge + html
 }
 
 /** One read when opened, then follow server events, including edits and refreshes on other devices. */
-export function useArtifact(id: string) {
+export function useArtifact(id: string, draft?: string) {
   const database = useStore(s => s.database)
   const connected = useStore(s => s.connected)
   const pages = useStore(s => s.artifacts)
@@ -116,8 +130,9 @@ export function useArtifact(id: string) {
       }
     }, e => { if (current) setError(e.message) })
     return () => { current = false }
-  }, [database, connected, endpoint, summary?.revision, summary?.attempted, reload])
+  }, [database, connected, endpoint, summary, reload])
   const page = summary && detail?.database === database && detail.page.id === id ? detail.page : undefined
+  const editor = useRecords(page, connected, draft)
   const html = useMemo(() => page && artifactHtml(page), [page])
   const refresh = async () => {
     if (busy || !connected || !summary) return
@@ -132,7 +147,141 @@ export function useArtifact(id: string) {
     }
   }
   return {
-    summary, html, refresh, connected, busy, retry: () => retry(n => n + 1),
+    summary, html, refresh, connected, busy, editor, retry: () => retry(n => n + 1),
     error: !connected ? t('Reconnecting…') : pages && !summary ? t('Artifact no longer available') : error,
+  }
+}
+
+export type RecordRequest = { collection: string; id?: string; values?: RecordValues }
+export type RecordEditor = ReturnType<typeof useRecords>
+type Panel = 'list' | 'history' | 'backup' | 'edit' | 'remove' | 'erase' | 'export'
+export const recordSummary = (row: ArtifactRecord) => Object.values(row.values).map(v =>
+  typeof v === 'boolean' ? (v ? t('Yes') : t('No')) : String(v)).join(' · ')
+export const changeName = (change: RecordChange) => !change.after ? t('Deleted') : change.before ? t('Edited') : t('Added')
+
+function useRecords(page: Artifact | undefined, connected: boolean, draft?: string) {
+  const [panel, show] = useState<Panel>()
+  const [name, select] = useState('')
+  const [query, search] = useState('')
+  const [backup, setBackup] = useState<{ date: string; rows: ArtifactRecord[] }>()
+  const [entry, setEntry] = useState<{ restoring?: boolean; id?: string; proposal?: string; values: RecordValues; revision: number; version: number }>()
+  const [error, fail] = useState('')
+  const lock = useRef(false)
+  const [busy, setBusy] = useState(false)
+  const [limit, setLimit] = useState(40)
+  const books = page?.collections ?? []
+  const collection = books.find(c => c.name === name) ?? books[0]
+  const records = page?.records
+  const removing = panel === 'remove' ? records?.rows.find(r => r.id === entry?.id) : undefined
+  const path = '/api/artifacts/' + encodeURIComponent(page?.id ?? '')
+  const source = panel === 'backup' ? backup?.rows : records?.rows
+  const rows = source?.filter(r => r.collection === collection?.name && (!query || recordSummary(r).toLowerCase().includes(query.toLowerCase()))) ?? []
+  const changes = records?.changes.filter(c => (c.after ?? c.before)?.collection === collection?.name) ?? []
+  const open = (next?: Panel) => {
+    if (lock.current) return
+    fail('')
+    show(next)
+    if (next === 'list' || next === 'backup' || !next) { search(''); setLimit(40) }
+    if (next !== 'backup') setBackup(undefined)
+    if (next === 'erase' && records && page) setEntry({ values: {}, revision: page.revision, version: records.version })
+  }
+  async function recover(date: string) {
+    if (lock.current || !connected) return
+    lock.current = true
+    setBusy(true)
+    fail('')
+    try {
+      const rows = await api<ArtifactRecord[]>('GET', path + '/backups/' + encodeURIComponent(date))
+      setBackup({ date, rows })
+      search('')
+      setLimit(40)
+      show('backup')
+    } catch (e) { fail((e as Error).message) }
+    finally { lock.current = false; setBusy(false) }
+  }
+  function edit({ collection: key, id, values = {} }: RecordRequest, proposal?: string, restoring = false) {
+    const group = books.find(c => c.name === key)
+    if (!page || !group || !records || lock.current) return
+    const saved = records.rows.find(r => r.collection === key && r.id === id)
+    if (id !== undefined && !saved && !restoring) return
+    const initial: RecordValues = {}
+    for (const f of group.fields) {
+      const value = saved && !restoring ? saved.values[f.name] : values[f.name]
+      if (value !== undefined) initial[f.name] = value
+      else if (!f.optional && f.type === 'boolean') initial[f.name] = false
+      else if (!saved && f.type === 'date' && !f.optional) {
+        const now = new Date()
+        initial[f.name] = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+      }
+    }
+    select(key)
+    setEntry({ id: saved?.id, proposal, restoring, values: initial, revision: page.revision, version: records.version })
+    open('edit')
+  }
+  const reviewed = useRef('')
+  useEffect(() => {
+    if (panel || !draft || !records || !connected || !/^\d+$/.test(draft) || reviewed.current === path + '/' + draft) return
+    let current = true
+    api<RecordDraft>('GET', path + '/draft/' + draft).then(d => {
+      if (!current) return
+      reviewed.current = path + '/' + draft
+      edit(d, d.proposal)
+    }, e => {
+      if (!current) return
+      reviewed.current = path + '/' + draft
+      show('list')
+      fail(e.message)
+    })
+    return () => { current = false }
+  }, [path, draft, records, connected, panel])
+  const stale = entry && (entry.version !== records?.version || entry.revision !== page?.revision)
+  const ready = connected && !busy && !stale && !!entry && collection?.fields.every(f =>
+    f.optional || String(entry.values[f.name] ?? '').trim().length > 0)
+  async function save() {
+    if (lock.current || !entry || !connected || stale || !collection || !page) return
+    if (panel !== 'erase' && panel !== 'remove' && (panel !== 'edit' || !ready)) return
+    lock.current = true
+    setBusy(true)
+    fail('')
+    try {
+      const { version, revision, id, proposal } = entry
+      if (panel === 'erase') await api('DELETE', path, { version, revision })
+      else {
+        const values: RecordValues = {}
+        if (panel !== 'remove') for (const f of collection.fields) {
+          const v = entry.values[f.name]
+          if (v === undefined || v === '') continue
+          if (f.type === 'number' && typeof v === 'string') {
+            const decimal = v.trim().replace(',', '.')
+            const n = Number(decimal)
+            if (!/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(decimal) || !Number.isFinite(n)) throw new Error(t('Check the number in {field}.', { field: f.label }))
+            values[f.name] = n
+          } else values[f.name] = v
+        }
+        await api('POST', path + '/records', {
+          version, revision, id, proposal, collection: collection.name, values,
+          action: panel === 'remove' ? 'delete' : id ? 'update' : 'insert',
+        })
+      }
+      show(undefined)
+    } catch (e) { fail((e as Error).message) }
+    finally { lock.current = false; setBusy(false) }
+  }
+  const title = panel === 'backup' ? t('Backup') : panel === 'history' ? t('Recent changes') : panel === 'remove' ? t('Delete entry?') :
+    panel === 'erase' ? t('Delete artifact?') : panel === 'export' ? t('Export records') :
+    panel === 'edit' ? (entry?.restoring ? t('Restore entry') : entry?.proposal ? t('Review draft') : entry?.id ? t('Edit entry') : t('New entry')) : t('Records')
+  return {
+    backups: records?.backups ?? [], recover, date: backup?.date,
+    enabled: !!records, count: records?.rows.length ?? 0, pageTitle: page?.title, title, panel, open, books, collection, entry,
+    ready, busy, save, query, search, fail, connected, removing,
+    error: stale && (panel === 'edit' || panel === 'remove' || panel === 'erase') ? t('This changed on another device. Close and reopen to review the latest version.') : error,
+    choose: (key: string) => { select(key); search(''); setLimit(40) },
+    rows: rows.slice(0, limit), more: rows.length > limit ? () => setLimit(limit + 40) : undefined, changes,
+    request: (r: RecordRequest) => { if (!panel) edit(r) },
+    add: () => edit({ collection: collection.name }),
+    edit: (r: ArtifactRecord) => edit(r),
+    restore: (r: ArtifactRecord) => edit(r, undefined, true),
+    set: (field: string, value: string | boolean) => setEntry(prev => prev && { ...prev, values: { ...prev.values, [field]: value } }),
+    file: (format: 'csv' | 'json') => ({ path: path + '/export/' + collection.name + '/' + format, name: collection.name + '.' + format }),
   }
 }

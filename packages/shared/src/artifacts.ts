@@ -24,11 +24,50 @@ export interface ArtifactSnapshot {
 
 export interface Artifact extends ArtifactSummary, ArtifactSnapshot {
   html: string
+  collections?: RecordCollection[]
+  records?: ArtifactRecords
 }
 
 export interface ArtifactCard {
   type: 'artifact'
   artifactId: string
+  draft?: RecordDraft
   title: string
   revision: number
+}
+
+/** These are descriptions of controls, never SQL identifiers or executable validation rules. */
+export interface RecordField {
+  name: string
+  label: string
+  type: 'text' | 'number' | 'date' | 'choice' | 'boolean'
+  optional?: boolean
+  options?: string[]
+}
+export interface RecordCollection {
+  name: string
+  label: string
+  fields: RecordField[]
+}
+export type RecordValues = Record<string, string | number | boolean>
+export interface ArtifactRecord {
+  id: string
+  collection: string
+  values: RecordValues
+}
+export interface RecordChange {
+  at: number
+  before?: ArtifactRecord
+  after?: ArtifactRecord
+}
+export interface ArtifactRecords {
+  version: number
+  rows: ArtifactRecord[]
+  changes: RecordChange[]
+  backups: string[]
+}
+export interface RecordDraft {
+  collection: string
+  values: RecordValues
+  proposal?: string
 }

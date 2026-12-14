@@ -30,6 +30,7 @@ import * as uploads from './google/uploads.ts'
 import * as follows from './follow.ts'
 import * as media from './media.ts'
 import { previewOf } from './previews.ts'
+import { exportRows, readBackup } from './artifact-records.ts'
 import * as artifacts from './artifacts.ts'
 import * as automations from './automations.ts'
 import * as calls from './calls.ts'
@@ -637,8 +638,28 @@ const checked = async <T>(act: () => T | Promise<T>): Promise<T> => {
     fail(400, e.message)
   }
 }
-// Only a prompted chat tool can write a design. The viewer can read it or ask for fresh data.
+// Only a prompted chat tool can write a design. Record changes go through the authenticated app.
 route('GET', '/api/artifacts/:id', ([id]) => checked(() => artifacts.view(id)))
+route('GET', '/api/artifacts/:id/backups/:date', ([id, date]) => checked(() => readBackup(artifacts.get(id).id, date)))
+route('GET', '/api/artifacts/:id/draft/:item', ([id, item]) => {
+  const card = db.getItem(Number(item))?.data
+  if (card?.type !== 'artifact' || card.artifactId !== id || !card.draft) return fail(404, 'Draft unavailable.')
+  return card.draft
+})
+route('GET', '/api/artifacts/:id/export/:collection/:format', ([id, name, format], _, { res }) => checked(() => {
+  const collection = artifacts.get(id).collections?.find(c => c.name === name)
+  if (!collection) throw new Error('Unknown collection.')
+  const data = exportRows(id, collection, format)
+  res.writeHead(200, {
+    'Content-Type': format === 'csv' ? 'text/csv; charset=utf-8' : 'application/json',
+    'Content-Disposition': 'attachment; filename="' + collection.name + '.' + format + '"',
+    'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
+  })
+  res.end(data)
+  return SENT
+}))
+route('POST', '/api/artifacts/:id/records', ([id], body) => checked(() => artifacts.editRecord(id, body as Parameters<typeof artifacts.editRecord>[1])))
+route('DELETE', '/api/artifacts/:id', ([id], body) => checked(() => artifacts.eraseArtifact(id, body.revision, body.version)))
 route('POST', '/api/artifacts/:id/refresh', ([id]) => checked(() => artifacts.refresh(id)))
 
 route('GET', '/api/automations', () => db.listAutomations())
@@ -950,6 +971,7 @@ function createServer() {
     } catch (e: any) {
       return void json(e instanceof HttpError ? e.status : 500, { error: String(e?.message ?? e).split('\n')[0] })
     }
+    if (url.pathname.startsWith('/api/artifacts/')) res.setHeader('Cache-Control', 'no-store')
     if (!isAllowed(req, url)) return void json(401, { error: 'The access code was not accepted.' })
     try {
       for (const [method, pattern, handler, raw] of routes) {

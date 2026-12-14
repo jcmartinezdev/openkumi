@@ -70,7 +70,7 @@ it.
 
 ## Your computer account is the boundary
 
-<AccountBoundary caption="Everything OpenKumi keeps lies under your account on the computer that runs it. Only the vaults are encrypted, and whoever can use the account can ask for their key." />
+<AccountBoundary caption="OpenKumi keeps data under your computer account. Vault secrets and saved artifact entries are encrypted. Anyone who can use that account can ask for the key." />
 
 There are no user accounts in OpenKumi. Anyone who can use your account on the computer that runs
 it can read its keys and use your bots. Keys and tokens are in files only your account can read,
@@ -89,15 +89,16 @@ The same holds between the people with bots on one computer
 bots are kept apart in the app, but all their servers run under the one account, and their folders
 lie side by side in `~/.openkumi/people/`.
 
-## A bot's secrets are encrypted, the rest is not
+## What OpenKumi encrypts
 
-What a bot keeps in its [vault](/secrets/) is encrypted, with a key that is kept outside the data
-folder: in the Mac's keychain, by Windows for your account, in a Linux desktop's keyring, or
-otherwise in a file under `~/.config/openkumi/keys/`. A copy of the data folder cannot be read
-without it. A program that runs under your account can still ask for the key, as OpenKumi does.
+OpenKumi encrypts [vault secrets](/secrets/) and the values of [artifact entries](/artifacts/#keep-records),
+including old values in history and local backups. The key is kept outside the data folder
+in the Mac's keychain, by Windows for your account, in a Linux desktop's keyring, or
+otherwise in a file under `~/.config/openkumi/keys/`. A program that runs under your account
+can ask for the key, as OpenKumi does.
 
-Nothing else in the folder is encrypted yet: not the sign-ins of superpowers, the access code or
-an API key in `auth.json`, nor the conversations.
+Superpower sign-ins, the access code or API key in `auth.json`, conversations, draft cards,
+artifact designs, source snapshots and exported CSV and JSON files remain unencrypted.
 
 ## A saved login is the whole account
 

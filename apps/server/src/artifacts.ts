@@ -3,9 +3,11 @@ import type { Artifact, ArtifactSnapshot } from '@openkumi/shared'
 import { getBot } from './bots.ts'
 import * as db from './db.ts'
 import { cleanSources, collect, field, SourceError, type Source } from './artifact-sources.ts'
+import * as records from './artifact-records.ts'
+import { emit } from './config.ts'
 import { failed } from './telemetry.ts'
 
-export interface StoredArtifact extends Artifact {
+export interface StoredArtifact extends Omit<Artifact, 'records'> {
   sources: Source[]
 }
 
@@ -18,13 +20,31 @@ export function get(id: string, botId?: string) {
 
 export function view(id: string): Artifact {
   const { sources, ...page } = get(id)
-  return page
+  return page.collections?.length ? { ...page, records: records.read(id) } : page
+}
+
+export function editRecord(id: string, input: Parameters<typeof records.commit>[2] & { revision: number }) {
+  const page = get(id)
+  if (page.revision !== input.revision) throw new Error('The design changed. Reopen this entry.')
+  const result = records.commit(id, page.collections ?? [], input)
+  emit({ type: 'artifact.records', id })
+  return result
+}
+
+// Only the app can remove a design with local data, after showing its own confirmation.
+export function eraseArtifact(id: string, revision: number, version: number) {
+  const page = get(id)
+  current(page.botId, id, revision)
+  if (records.read(id).version !== version) throw new Error('Records changed. Review them before deleting.')
+  cancel(id)
+  db.deleteArtifacts(page.botId, id)
+  records.erase(id)
 }
 
 /** The model edits the definition. It does not get the viewer's readings or account identifiers. */
 export function definition(botId: string, id: string) {
-  const { title, description, revision, html, every, sources } = get(id, botId)
-  return { id, revision, title, description, html, every, sources: sources.map(({ binding, ...source }) => source) }
+  const { title, description, revision, html, every, collections, sources } = get(id, botId)
+  return { id, revision, title, description, html, every, collections, sources: sources.map(({ binding, ...source }) => source) }
 }
 
 function current(botId: string, id: string, revision?: number) {
@@ -48,7 +68,7 @@ function snapshot(sources: Source[], reading: Pick<ArtifactSnapshot, 'data' | 'r
   return { ...reading, history, attempted: at, refreshed: at, error: undefined }
 }
 
-type Design = Pick<StoredArtifact, 'title' | 'description' | 'html' | 'every' | 'sources'>
+type Design = Pick<StoredArtifact, 'title' | 'description' | 'html' | 'every' | 'sources' | 'collections'>
 export async function save(botId: string, input: Partial<Design> & { id?: string; revision?: number }, signal: AbortSignal) {
   signal.throwIfAborted()
   const previous = input.id === undefined ? undefined : current(botId, input.id, input.revision)
@@ -59,11 +79,12 @@ export async function save(botId: string, input: Partial<Design> & { id?: string
   if (/[\d.][dsl]?vh\b/i.test(html)) throw new Error('Use pixel heights or content-sized sections, without vh units.')
   const sources = input.sources === undefined ? previous?.sources ?? [] : cleanSources(botId, input.sources)
   if (sources.length && !html.includes('window.artifact')) throw new Error('Read your live data from window.artifact.data.')
+  const collections = input.collections === undefined ? previous?.collections : records.schema(input.collections, previous?.collections)
   const interval = previous?.sources.length ? previous.every : 60
   const every = input.every ?? (sources.length ? interval : 0)
   if (!Number.isInteger(every) || (every !== 0 && (every < 5 || every > 10080 || !sources.length)))
     throw new Error('Choose a refresh interval of 5–10080 minutes with sources, or 0 for manual only.')
-  if (JSON.stringify({ html, sources }).length > 38_000) throw new Error('Shorten the design or source definitions so the bot can read them back.')
+  if (JSON.stringify({ html, sources, collections }).length > 38_000) throw new Error('Shorten the design or source definitions so the bot can read them back.')
 
   // A cosmetic edit works during a source outage and does not add a history point.
   const changed = !previous || JSON.stringify(sources) !== JSON.stringify(previous.sources)
@@ -74,7 +95,7 @@ export async function save(botId: string, input: Partial<Design> & { id?: string
   const edited = Math.max(Date.now(), (latest?.edited ?? 0) + 1)
   const page: StoredArtifact = {
     ...(reading ? snapshot(sources, reading, edited, latest) : latest!),
-    id: latest?.id ?? randomUUID(), botId, title, description, html, sources, every, edited,
+    id: latest?.id ?? randomUUID(), botId, title, description, html, sources, collections, every, edited,
     revision: (latest?.revision ?? 0) + 1,
     next: !changed && latest?.every === every ? latest.next : due(every, edited),
   }
@@ -122,12 +143,16 @@ function cancel(id: string) {
 
 export function remove(botId: string, id: string, revision: number) {
   current(botId, id, revision)
+  if (records.hasStorage(id)) throw new Error('Only the user can delete this artifact. Open Records and select Delete artifact.')
   cancel(id)
   db.deleteArtifacts(botId, id)
 }
 
 export function forget(botId: string) {
-  for (const page of db.artifactSummaries(botId)) cancel(page.id)
+  for (const page of db.artifactSummaries(botId)) {
+    cancel(page.id)
+    records.erase(page.id)
+  }
   db.deleteArtifacts(botId)
 }
 

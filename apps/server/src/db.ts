@@ -1299,10 +1299,13 @@ export function artifact(id: string): StoredArtifact | undefined {
 export const dueArtifacts = (now: number) => db.prepare('SELECT id FROM artifacts WHERE due <= ? ORDER BY due').all(now).map(row => String(row.id))
 
 export function saveArtifact(value: StoredArtifact) {
-  const { html, sources, data, history, reports, ...artifact } = value
+  // This summary also goes into app caches and list_artifacts. Reject a viewer
+  // response here even if a future caller spreads it into a design update.
+  if ('records' in value) throw new Error('Artifact records cannot be stored with the design.')
+  const { html, sources, data, history, reports, collections, ...artifact } = value
   db.prepare(`INSERT INTO artifacts (id,bot_id,due,summary,content) VALUES (?,?,?,?,?)
     ON CONFLICT(id) DO UPDATE SET due=excluded.due, summary=excluded.summary, content=excluded.content`)
-    .run(artifact.id, artifact.botId, artifact.next ?? null, JSON.stringify(artifact), JSON.stringify({ html, sources, data, history, reports }))
+    .run(artifact.id, artifact.botId, artifact.next ?? null, JSON.stringify(artifact), JSON.stringify({ html, sources, data, history, reports, collections }))
   emit({ type: 'artifact.upsert', artifact })
 }
 

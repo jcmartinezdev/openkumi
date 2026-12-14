@@ -3,7 +3,8 @@
 Ask a bot to create a dashboard, interactive report or tracker in chat. You can also start in
 **Artifacts**. The bot saves a page and posts a card that opens it. **Change** sends a prompt to
 the same bot with the page ID attached. Ask for a different design, schedule or source, or ask
-the bot to delete it. One-time pages made with `show_page` stay in the conversation.
+the bot to delete it. Once a page has stored records, delete it from **Records** in the app.
+One-time pages made with `show_page` stay in the conversation.
 
 This replaces Dashboards. Existing dashboards, alerts and history are not imported. The old
 scheduler no longer runs. Existing report files and the automations that write them are unchanged.
@@ -15,6 +16,9 @@ scheduler no longer runs. Existing report files and the automations that write t
 2. Select **Change** and ask “Give the two numbers separate trend charts and refresh hourly.”
    Open the first card again. It should show the updated design with the same ID.
 3. Choose **Refresh now**. Only the snapshot changes. The next scheduled check stays in place. Ask the bot to switch to manual refresh.
+4. Ask “Build a personal finance tracker where I can add expenses and see spending by category.”
+   Use **Records → New entry** and save a purchase. Open the artifact on another paired device,
+   edit the amount and check **History**. Ask for a new layout and confirm the data survives.
 
 ## How it works
 
@@ -36,6 +40,35 @@ or canvas and assign text from sources with `textContent`. The viewer supplies `
 - `history[name]` contains up to 288 numeric samples with `at` and `value`.
 - `reports[name]` gives a report’s filename and modification time as `file` and `modified`.
 - `refreshed` is the snapshot time. All timestamps are milliseconds.
+- `records[name]` contains the current entries of that collection as `{ id, values }`.
+- `storage.add(name, values?)` and `storage.edit(name, id)` request the app's editor from a
+  click. To import one item from a connected source, pass its selected values to `add`.
+  The user checks the fields in OpenKumi and saves or cancels.
+
+## Saved records
+
+`save_artifact` accepts up to ten named `collections`, each with a label and 1–16 fields.
+Fields have a name, label and type (`text`, `number`, `boolean`, `date` or `choice`), and
+can be optional. Choice fields provide an `options` list. Dates use YYYY-MM-DD. A redesign
+can add collections and optional fields while preserving the existing definitions.
+See the [example tracker](../apps/desktop/test/fixtures/expense-tracker.mjs).
+
+The server creates `artifacts/<uuid>/data.sqlite` under the person's data directory on the
+first save. The design and sources stay in the main database. The server chooses all paths
+and SQL. It validates each change against the design revision, record version and schema.
+Write requests go through the authenticated app API. The `artifact.records` event carries
+the artifact ID so an open viewer can fetch the latest state. Bot tools receive no record
+values. `propose_artifact_entry` posts a one-use draft card in chat. Both the message and
+draft stay in regular chat history. Use the app form directly for private values.
+
+The vault key encrypts values in entries, the 50 most recent changes and local backups.
+The first change to an existing database each UTC day takes a snapshot before writing.
+Up to three snapshots are kept. **History** opens a previous entry for review and individual
+restore. Quotas apply across collections, with 2,000 entries or 2,000,000 bytes of encrypted
+record bodies per artifact and 8 KB of JSON values per entry. Exports are plaintext.
+Deleting the artifact or its bot removes the live database and its local backups.
+
+## Live sources
 
 A source can count `runs` or `tokens`, select fields from public HTTPS `json`, read a `report`
 under this bot’s `files/`, or call a read-only superpower `tool` with fixed arguments. Use

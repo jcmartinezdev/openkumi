@@ -17,6 +17,7 @@ import { track, whereOf } from './telemetry.ts'
 import * as db from './db.ts'
 import { PAGE_GUIDE, makePage } from './pages.ts'
 import * as artifacts from './artifacts.ts'
+import { valuesFor } from './artifact-records.ts'
 import { kinds } from './artifact-sources.ts'
 import { keepShown, outgoing } from './attachments.ts'
 import { fromBot, nameOf, plain } from './history.ts'
@@ -1090,6 +1091,19 @@ const artifactTools: Tool[] = [
       description: str('One sentence for the library, up to 220 characters.'),
       html: str('Self-contained HTML fragment, up to 30,000 characters.'),
       every: { type: 'integer', description: 'Refresh interval in minutes, 5–10080. Default 60 with sources. Zero for manual only.' },
+      collections: {
+        type: 'array', maxItems: 10,
+        description: 'For user-entered records. Read window.artifact.records.<name> as [{id,values}]. A button can call window.artifact.storage.add(name, optionalValues) or .edit(name, id) to open the app editor. Only the user saves. Keep existing fields intact, new fields on existing collections must be optional.',
+        items: params({
+          name: str('Stable identifier, letters, digits and underscores. Start with a letter.'),
+          label: str('Short collection title.'),
+          fields: { type: 'array', maxItems: 16, items: params({
+            name: str('Stable identifier.'), label: str('Field label including unit where needed.'),
+            type: { type: 'string', enum: ['text', 'number', 'date', 'choice', 'boolean'] },
+            optional: { type: 'boolean' }, options: { type: 'array', items: { type: 'string' }, description: 'For choice only.' },
+          }, ['name', 'label', 'type']) },
+        }, ['name', 'label', 'fields']),
+      },
       sources: {
         type: 'array', maxItems: 12, description: 'Only use data the user requested. No sources needed for a standalone interactive page.',
         items: params({
@@ -1111,6 +1125,20 @@ const artifactTools: Tool[] = [
     },
   },
   {
+    name: 'propose_artifact_entry',
+    description: 'Only at the user’s request, show a draft for them to review in the app. No records are read or written. Use the collection and field names from read_artifact. Dates are YYYY-MM-DD.',
+    parameters: params({ id: artifactId, collection: str('Collection name.'), values: { type: 'object', additionalProperties: true } }, ['id', 'collection', 'values']),
+    run: (a, ctx) => {
+      requirePrompt(ctx, a.id)
+      const page = artifacts.get(a.id, ctx.thread.botId)
+      const collection = page.collections?.find(c => c.name === a.collection)
+      if (!collection) throw new Error('Choose a collection from the artifact.')
+      const draft = { collection: collection.name, values: valuesFor(collection, a.values, true), proposal: crypto.randomUUID() }
+      db.addItem(ctx.thread.id, { type: 'artifact', artifactId: page.id, title: page.title, revision: page.revision, draft })
+      return 'Draft shown for review. Only the user can save it.'
+    },
+  },
+  {
     name: 'refresh_artifact',
     description: 'Re-read the saved sources now without changing the design or schedule interval.',
     parameters: params({ id: artifactId }, ['id']),
@@ -1124,7 +1152,7 @@ const artifactTools: Tool[] = [
   },
   {
     name: 'delete_artifact',
-    description: 'Delete an artifact and its readings only when the user explicitly asks to remove it. Resolve any ambiguity first.',
+    description: 'Delete an artifact and its readings only when the user explicitly asks. Resolve ambiguity first. Once records have been saved, only the user can delete it in Records.',
     parameters: params({ id: artifactId, revision }, ['id', 'revision']),
     run: (a, ctx) => {
       requirePrompt(ctx, a.id)

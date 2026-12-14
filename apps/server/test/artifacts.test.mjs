@@ -203,3 +203,86 @@ test('a built-in account change keeps the old snapshot until the owner reconnect
   assert.equal(artifacts.view(id).error, undefined)
   artifacts.forget(botId)
 })
+
+const expenses = { name: 'expenses', label: 'Expenses', fields: [
+  { name: 'description', label: 'Description', type: 'text' },
+  { name: 'cost', label: 'Cost', type: 'number' },
+  { name: 'date', label: 'Date', type: 'date', optional: true },
+  { name: 'kind', label: 'Category', type: 'choice', options: ['Food', 'Rent'] },
+] }
+const tracker = { ...design, sources: [], collections: [expenses] }
+const example = { description: 'Private lunch', kind: 'Food', cost: 23.50 }
+const add = { collection: 'expenses', revision: 1, version: 0, action: 'insert', values: example }
+
+test('records live in independent encrypted databases, survive redesign and refresh, and require app deletion', async () => {
+  const { HOME } = await import('../src/config.ts')
+  const { id } = await save(tracker)
+  const copy = await save(tracker)
+  const folder = path.join(HOME, 'artifacts', id)
+  const records = () => artifacts.view(id).records
+  const change = (patch = {}) => artifacts.editRecord(id, { ...add, ...patch })
+  assert.equal(records().version, 0)
+  assert.ok(!fs.existsSync(folder))
+  change({ proposal: '33333333-aaaa-bbbb-cccc-222222222222' })
+  assert.throws(() => change(), /changed/)
+  assert.throws(() => change({ version: 1, proposal: '33333333-aaaa-bbbb-cccc-222222222222' }), /already/)
+  const row = records().rows[0]
+  assert.deepEqual(row.values, example)
+  assert.deepEqual(artifacts.view(copy.id).records.rows, [])
+  assert.throws(() => artifacts.editRecord(copy.id, { ...add, id: row.id, action: 'delete' }))
+  assert.throws(() => db.saveArtifact({ ...db.artifact(id), records: records() }), /cannot be stored/)
+  assert.doesNotMatch(JSON.stringify([db.artifact(id), artifacts.definition(botId, id), db.artifactSummaries()]), /Private lunch/)
+  assert.throws(() => artifacts.remove(botId, id, 1), /Only the user/)
+  await assert.rejects(save({ id, revision: 1, collections: [] }))
+  await save({ id, revision: 1, html: '<div>New layout</div>' })
+  await artifacts.refresh(id)
+  assert.deepEqual(records().rows[0], row)
+  assert.throws(() => change({ version: 1 }), /design/)
+  change({ id: row.id, action: 'update', version: 1, revision: 2, values: { ...example, cost: 21 } })
+  assert.equal(records().rows[0].values.cost, 21)
+  assert.throws(() => change({ id: row.id, action: 'delete', version: 1, revision: 2 }), /changed/)
+  change({ id: row.id, action: 'delete', version: 2, revision: 2 })
+  assert.equal(records().changes[0].before.values.cost, 21)
+  assert.equal(records().rows.length, 0)
+  assert.equal(fs.readdirSync(folder).length, 2)
+  for (const file of fs.readdirSync(folder)) assert.ok(!fs.readFileSync(path.join(folder, file)).includes('Private lunch'))
+  assert.throws(() => artifacts.eraseArtifact(id, 2, 1))
+  artifacts.eraseArtifact(id, 2, 3)
+  assert.ok(!fs.existsSync(folder))
+  assert.throws(records)
+  artifacts.editRecord(copy.id, add)
+  artifacts.forget(botId)
+  assert.ok(!fs.existsSync(path.join(HOME, 'artifacts', copy.id)))
+})
+
+test('collections and values have strict limits and cannot supply SQL or paths', async () => {
+  for (const name of ['../foo', '__proto__', 'constructor', 'a;b', '']) await assert.rejects(save({ ...tracker, collections: [{ ...expenses, name }] }))
+  const { id } = await save(tracker)
+  for (const patch of [{ date: '2026-02-29' }, { cost: '1' }, { cost: Infinity }, { kind: 'Other' }, { sql: 'DELETE' }, { description: 'a'.repeat(2050) }])
+    assert.throws(() => artifacts.editRecord(id, { ...add, values: { ...example, ...patch } }))
+  assert.equal(artifacts.view(id).records.version, 0)
+  artifacts.forget(botId)
+})
+
+test('backups are scoped by artifact and recovery reads never change the live rows', async t => {
+  const { readBackup } = await import('../src/artifact-records.ts')
+  const { id } = await save(tracker)
+  const copy = await save(tracker)
+  const now = Date.UTC(2026, 5, 1)
+  t.mock.timers.enable({ apis: ['Date'], now })
+  artifacts.editRecord(id, add)
+  const row = artifacts.view(id).records.rows[0]
+  for (let i = 1; i <= 52; i++) {
+    t.mock.timers.tick(86_400_000)
+    artifacts.editRecord(id, { ...add, action: 'update', id: row.id, version: i, values: { ...example, cost: i } })
+  }
+  const state = artifacts.view(id).records
+  assert.equal(state.changes.length, 50)
+  assert.equal(state.backups.length, 3)
+  assert.equal(readBackup(id, state.backups[0])[0].values.cost, 51)
+  assert.equal(artifacts.view(id).records.rows[0].values.cost, 52)
+  assert.throws(() => readBackup(copy.id, state.backups[0]))
+  assert.throws(() => readBackup(id, '../' + id + '/' + state.backups[0]))
+  assert.throws(() => readBackup(id, 'data'))
+  artifacts.forget(botId)
+})

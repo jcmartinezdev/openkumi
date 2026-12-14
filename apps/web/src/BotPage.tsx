@@ -226,7 +226,7 @@ function General({ bot }: { bot: Bot }) {
   const effortOptions = [['', model?.defaultEffort ? t('Auto ({level})', { level: t(EFFORT_LABEL[model.defaultEffort]) }) : t('Auto')] as const, ...levels.map((level) => [level, t(EFFORT_LABEL[level])] as const)]
 
   const remove = async () => {
-    if (!confirm(t('Delete {name}? Its conversations, files, memory and saved logins are removed permanently.', { name: bot.name }))) return
+    if (!confirm(t('Delete {name}? Its conversations, files, memory and saved logins are removed permanently.', { name: bot.name }) + ' ' + t('This also deletes its artifacts, entries and local backups.'))) return
     // The page goes back to the list of bots by itself once this bot is gone.
     await run(() => api('DELETE', `/api/bots/${bot.id}`))
   }

@@ -64,7 +64,7 @@ type Row =
   /** What the bot did between two messages, folded into one line, and the subagents it started then. */
   | { key: string; kind: 'steps'; steps: string[]; spawned: Spawned[] }
   | { key: string; kind: 'page'; title: string; html: string; height: number }
-  | { key: string; kind: 'artifact'; card: Extract<Item['data'], { type: 'artifact' }> }
+  | { key: string; kind: 'artifact'; item: number; card: Extract<Item['data'], { type: 'artifact' }> }
   /** Files the bot showed its owner (show_files), kept by the conversation `threadId`. */
   | { key: string; kind: 'shown'; attachments: Attachment[]; threadId: string }
   /** What a subagent or a run of an automation came to, and when it said so. */
@@ -173,10 +173,10 @@ function rows(items: Item[], running: boolean, open: Question[]): Row[] {
     // A superpower the bot offers is answered in a card; one that showed no card is a step like any other. Its bot, when it names none, is this conversation's.
     else if (d.type === 'function_call' && isPowerOffer(d.name) && powerOffer(d, outputs.get(d.call_id), running, '', item.threadId).state !== 'none') out.push({ key, kind: 'offer', offer: powerOffer(d, outputs.get(d.call_id), running, '', item.threadId) })
     // A page stands for the call that showed it, files for the call that showed them, a message to another bot for the call that sent it, and an emoji on the owner's message for the call that put it there; the call is only listed when it failed.
-    else if (d.type === 'function_call' && ((d.name !== 'show_page' && d.name !== 'save_artifact' && d.name !== 'show_files' && d.name !== 'message_bot' && d.name !== 'react') || failed.has(d.call_id))) step(key, describe(d), spawned(d))
+    else if (d.type === 'function_call' && ((d.name !== 'show_page' && d.name !== 'save_artifact' && d.name !== 'propose_artifact_entry' && d.name !== 'show_files' && d.name !== 'message_bot' && d.name !== 'react') || failed.has(d.call_id))) step(key, describe(d), spawned(d))
     else if (d.type === 'web_search_call') step(key, t('Search the web'))
     else if (d.type === 'page') out.push({ key, kind: 'page', title: d.title, html: d.html, height: d.height })
-    else if (d.type === 'artifact') out.push({ key, kind: 'artifact', card: d })
+    else if (d.type === 'artifact') out.push({ key, kind: 'artifact', item: item.id, card: d })
     else if (d.type === 'shown') out.push({ key, kind: 'shown', attachments: d.attachments, threadId: item.threadId })
     else if (d.type === 'posted') out.push({ key, kind: 'posted', posted: d, at: item.createdAt })
     else if (d.type === 'upload') out.push({ key, kind: 'upload', id: item.id, upload: d, at: item.createdAt })
@@ -1045,12 +1045,12 @@ function ArtifactCard({ row, theme, scale }: { row: Row & { kind: 'artifact' }; 
       accessibilityRole="button"
       style={[styles.reportCard, { padding: 14, gap: 6, backgroundColor: theme.card, borderColor: theme.border }]}
       disabled={!id}
-      onPress={() => id && router.push({ pathname: '/artifacts/[id]', params: { id } })}
+      onPress={() => id && router.push({ pathname: '/artifacts/[id]', params: { id, ...(row.card.draft && { draft: String(row.item) }) } })}
     >
       <Text style={{ color: theme.text, fontSize: 16 * scale, fontWeight: '600' }}>{title}</Text>
       <Text style={{ color: theme.muted, fontSize: 13 * scale }}>{label}</Text>
       {id && <View style={styles.reportOpen}>
-        <Text style={{ color: theme.accent, fontSize: 15 * scale, fontWeight: '600' }}>{t('Open artifact')}</Text>
+        <Text style={{ color: theme.accent, fontSize: 15 * scale, fontWeight: '600' }}>{row.card.draft ? t('Review draft') : t('Open artifact')}</Text>
         <Glyph name="chevron" size={13} color={theme.accent} />
       </View>}
     </Pressable>

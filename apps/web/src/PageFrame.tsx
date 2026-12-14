@@ -1,6 +1,6 @@
-// A page a bot showed (show_page), drawn in the conversation. It runs in a frame that is a site of
-// its own (see apps/desktop/src/protocol.ts), so its scripts cannot reach the app; all it can do is
-// say how tall it is and which link was clicked. It takes the app's colours, and follows them.
+// Each page runs in an isolated frame. Chat pages can report clicked links.
+// Saved artifacts can request an editor outside the frame, where the user controls saving.
+import type { RecordRequest } from '@openkumi/client/artifacts'
 import { useEffect, useRef, useState } from 'react'
 import { PAGE_MAX_HEIGHT, pageDocument, pageHeight, readPageMessage, themeMessage } from '@openkumi/client/page'
 import { t } from '@openkumi/client/i18n'
@@ -20,7 +20,7 @@ function usePageAddress(html: string, artifact: boolean): string | null {
   return address?.html === html ? address.url : null
 }
 
-function Frame({ html, title, fit, onHeight, artifact = false }: { artifact?: boolean; html: string; title: string; fit: boolean; onHeight?: (height: number) => void }) {
+function Frame({ html, title, fit, onHeight, artifact = false, onRecord }: { artifact?: boolean; onRecord?: (request: RecordRequest) => void; html: string; title: string; fit: boolean; onHeight?: (height: number) => void }) {
   const url = usePageAddress(html, artifact)
   const frame = useRef<HTMLIFrameElement>(null)
   const theme = useAppearance()
@@ -34,6 +34,7 @@ function Frame({ html, title, fit, onHeight, artifact = false }: { artifact?: bo
     const listen = (e: MessageEvent) => {
       if (!frame.current || e.source !== frame.current.contentWindow) return
       const message = readPageMessage(e.data)
+      if (artifact && message?.kind === 'record' && document.activeElement === frame.current && navigator.userActivation?.isActive) onRecord?.(message.request)
       if (message?.kind === 'size') latest.current?.(message.height)
       // The app opens links in the computer's browser, when someone has just clicked in the page:
       // a page cannot open things by itself.
@@ -41,7 +42,7 @@ function Frame({ html, title, fit, onHeight, artifact = false }: { artifact?: bo
     }
     window.addEventListener('message', listen)
     return () => window.removeEventListener('message', listen)
-  }, [artifact])
+  }, [artifact, onRecord])
 
   if (!url) return null
   return (
@@ -57,7 +58,7 @@ function Frame({ html, title, fit, onHeight, artifact = false }: { artifact?: bo
   )
 }
 
-export function PageFrame({ title, html, height, artifact }: { artifact?: boolean; title: string; html: string; height: number }) {
+export function PageFrame({ title, html, height, artifact, onRecord }: { artifact?: boolean; onRecord?: (request: RecordRequest) => void; title: string; html: string; height: number }) {
   // Until the page says how tall it is, the bot's own guess.
   const [measured, setMeasured] = useState<number | null>(null)
   const [full, setFull] = useState(false)
@@ -65,7 +66,7 @@ export function PageFrame({ title, html, height, artifact }: { artifact?: boolea
   return (
     <figure className="page" aria-label={title}>
       <div className="page-frame" style={{ height: shown }}>
-        <Frame artifact={artifact} html={html} title={title} fit onHeight={setMeasured} />
+        <Frame artifact={artifact} onRecord={onRecord} html={html} title={title} fit onHeight={setMeasured} />
       </div>
       {measured !== null && measured > PAGE_MAX_HEIGHT && <div className="page-more">{t('The page is taller than shown here. Open it full size to see all of it.')}</div>}
       <div className="page-actions">
@@ -73,17 +74,17 @@ export function PageFrame({ title, html, height, artifact }: { artifact?: boolea
           <Icon name="expand" size={15} />
         </button>
       </div>
-      {full && <PageViewer artifact={artifact} title={title} html={html} close={() => setFull(false)} />}
+      {full && <PageViewer artifact={artifact} onRecord={r => { setFull(false); onRecord?.(r) }} title={title} html={html} close={() => setFull(false)} />}
     </figure>
   )
 }
 
 /** A page at full size, over the app: one in the conversation, or a page a bot saved as a file. */
-export function PageViewer({ title, html, close, artifact }: { artifact?: boolean; title: string; html: string; close: () => void }) {
+export function PageViewer({ title, html, close, artifact, onRecord }: { artifact?: boolean; onRecord?: (request: RecordRequest) => void; title: string; html: string; close: () => void }) {
   return (
     <Dialog title={title} close={close} full>
       <div className="page-full">
-        <Frame artifact={artifact} html={html} title={title} fit={false} />
+        <Frame artifact={artifact} onRecord={onRecord} html={html} title={title} fit={false} />
       </div>
     </Dialog>
   )

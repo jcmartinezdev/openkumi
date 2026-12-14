@@ -13,6 +13,7 @@ import os from 'node:os'
 import path from 'node:path'
 import zlib from 'node:zlib'
 import { after, before, test } from 'node:test'
+import { tracker } from './fixtures/expense-tracker.mjs'
 import { _electron } from 'playwright-core'
 import { startCalDav } from '../../server/test/fixtures/caldav-server.mjs'
 import { startGoogle } from '../../server/test/fixtures/google-server.mjs'
@@ -505,6 +506,54 @@ test('live artifacts are designed in chat, changed by prompt and refreshed witho
   await shot('artifact-library')
   const pages = (await state()).artifacts
   assert.deepEqual(pages.map(p => [p.id, p.revision]), [[id, 2]])
+  // The page can open a draft, but the trusted controls have to save it.
+  await click('New artifact')
+  await prompt.fill('!tool save_artifact ' + JSON.stringify(tracker))
+  await click('Ask in chat')
+  await win.locator('.artifact-card', { hasText: tracker.title }).getByRole('button').click({ timeout: 10000 })
+  await view.getByText('Add expense').click()
+  const records = win.locator('.record-panel')
+  await records.getByLabel('Description').fill('Tea')
+  await records.getByLabel('Amount in EUR').fill('3.50')
+  await records.locator('select').selectOption({ label: 'Food' })
+  const trackerId = (await state()).artifacts.find(a => a.title === tracker.title).id
+  const saved = async () => (await ask(LOCAL_PORT, 'artifact-home', 'GET', '/api/artifacts/' + trackerId)).records
+  assert.deepEqual((await saved()).rows, [])
+  await click('Save entry')
+  await view.getByRole('button', { name: /Tea/ }).waitFor()
+  await win.reload()
+  await view.getByRole('button', { name: /Tea/ }).click()
+  await records.getByLabel('Amount in EUR').fill('4')
+  await click('Save entry')
+  await view.getByText('€4.00', { exact: true }).first().waitFor()
+  assert.equal((await saved()).rows[0].values.amount, 4)
+  await win.locator('.records-trigger').click()
+  await records.getByText(/Tea/).click()
+  await click('Delete')
+  await records.getByText('Delete').click()
+  await view.getByText('Add your first expense', { exact: false }).waitFor()
+  assert.equal((await saved()).rows.length, 0)
+  await win.locator('.records-trigger').click()
+  await click('History')
+  await records.getByText('Restore').first().click()
+  await click('Save entry')
+  await view.getByRole('button', { name: /Tea/ }).waitFor()
+  assert.equal((await saved()).rows[0].values.amount, 4)
+  await win.locator('.records-trigger').click()
+  await click('History')
+  await click((await saved()).backups[0])
+  await records.getByRole('button', { name: /Tea/ }).click()
+  await records.getByLabel('Amount in EUR').waitFor()
+  assert.equal(await records.getByLabel('Amount in EUR').inputValue(), '3.5')
+  assert.equal((await saved()).rows.length, 1, 'opening a backup does not restore it')
+  await click('Cancel')
+  await win.locator('.records-trigger').click()
+  await click('Export')
+  const filename = path.join(tmp, 'expenses.json')
+  await app.evaluate(({ session }, to) => session.defaultSession.once('will-download', (_event, item) => item.setSavePath(to)), filename)
+  await click('JSON')
+  await until(() => fs.existsSync(filename) && fs.statSync(filename).size, 10_000)
+  assert.deepEqual(JSON.parse(fs.readFileSync(filename, 'utf8')), (await saved()).rows.map(r => r.values))
   await app.close()
 })
 

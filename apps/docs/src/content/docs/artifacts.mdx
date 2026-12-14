@@ -13,7 +13,10 @@ You can also start in the **Artifacts** tab on your computer or phone. Choose a 
 page and press **Ask in chat**. The first time you open the tab, you can pick an example and
 change the wording before you send it.
 
-<Screenshot name="artifact-start" alt="The Live artifacts prompt with the selected bot and three example requests." />
+<Screenshot name="artifact-start" alt="The Live artifacts prompt with the selected bot and example requests." />
+
+On iPhone, tap **…** beside the artifact title to find **Records**, **Refresh now** and
+**Change**. Records appears when the artifact has a collection for your entries.
 
 ## Design it together
 
@@ -28,13 +31,38 @@ directly in chat. The original card always opens the latest version.
 
 <Screenshot name="artifact" alt="Food this week with spending, dinners cooked, meals out, remaining budget, Refresh now and Change." />
 
-Filters and other controls on a page are temporary. Ask the bot to keep a different default,
-rename the page, change the refresh interval or remove the artifact.
+Filters reset when you reopen the page. Saved entries stay with the artifact through refreshes
+and design changes.
+
+## Keep records
+
+Try “Build a personal finance tracker with a €1,200 monthly budget. Let me enter a description,
+amount, category and date for each expense. Show spending by category and how much is left.”
+
+Open the card and choose **Records → New entry**. Check the fields and choose **Save entry**.
+You can open the same artifact on a paired phone or computer. If someone saves a change while
+your editor is open, close it and reopen the entry to see the latest version.
+
+- **Records** lets you search, edit and delete entries, even if the page has no buttons.
+- **History** shows the last 50 changes across the artifact. Choose **Restore** to review
+  an earlier value, or open a dated local backup and choose an entry. Save to apply the change.
+- **Export** saves the selected collection as an unencrypted CSV or JSON file. Keep a copy
+  somewhere safe if you need it after deleting the artifact or losing the computer.
+
+Each artifact with saved records has its own database on the computer running OpenKumi.
+Entry values, their history and the values in up to three daily backups are encrypted.
+The page can display its own entries. The bot's tools can design the page and propose a draft
+for review. They cannot read saved entries, save a draft or delete an artifact with stored data.
+
+**For private details, use the app's entry form.** Anything you send in chat goes to the model,
+and draft cards remain in your conversation. Deleting the artifact from **Records** removes
+its entries, history and local backups. Deleting its bot also removes all of that bot's artifacts.
 
 ## Refresh the data
 
-**Refresh now** rereads the sources and leaves the design and next scheduled check in place. On the phone you can also pull
-down to refresh. The page shows the time of the last successful refresh and when the next one is due.
+**Refresh now** rereads the sources and leaves the design and next scheduled check in place.
+On iPhone you can also pull down to refresh. Open **…** to see the last successful refresh
+and when the next one is due.
 If a read fails, the previous data stays visible with a warning. If you sign in again to a connected
 service, ask the bot to reconnect that source before refreshing it.
 

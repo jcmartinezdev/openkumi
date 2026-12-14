@@ -46,3 +46,18 @@ button.artifact-tile:hover:not(:disabled) { background: color-mix(in srgb, var(-
   .artifact-start { margin-top: 20px; }
   .artifact-refresh { display: none; }
 }
+
+.records-trigger span { background: var(--hover); border-radius: 12px; padding: 1px 6px; font-size: 11px; }
+.record-panel { color: var(--text); overflow-wrap: anywhere; font-size: 14px; line-height: 1.5; }
+.record-panel > * { min-width: 0; }
+.record-panel input:not(.switch), .record-panel select { min-width: 0; height: 40px; padding: 8px 11px; border-radius: 9px; }
+.record-panel .record-caption, .record-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.record-tools select { max-width: 200px; }
+.record-panel .record-caption { font-size: 13px; color: var(--muted); }
+.record-rows { max-height: min(42vh, 360px); overflow: auto; }
+.record-rows > button, .record-rows > div { display: flex; align-items: center; gap: 14px; width: 100%; height: auto; border: 0; border-top: 1px solid var(--border); border-radius: 0; background: transparent; padding: 13px 6px; font-weight: 400; white-space: normal; text-align: left; }
+.record-rows > * > span { flex: 1; min-width: 0; }
+.record-rows > * > svg { color: var(--faint); }
+.record-rows .record-empty { justify-content: center; color: var(--muted); padding: 30px 0; }
+.record-panel .record-danger { color: var(--err); background: transparent; border-color: transparent; }
+.record-panel button.record-destructive { color: #fff; background: #c72b35; border: none; }

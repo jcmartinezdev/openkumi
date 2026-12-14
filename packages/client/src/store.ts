@@ -430,6 +430,9 @@ function handle(ev: ServerEvent) {
       return set({ briefing: ev.summary })
     case 'artifact.upsert':
       return set({ artifacts: upsert(state.artifacts ?? [], ev.artifact) })
+    case 'artifact.records':
+      // Invalidate only an open viewer. Records never travel in the cached app state.
+      return set({ artifacts: state.artifacts?.map(a => a.id === ev.id ? { ...a } : a) })
     case 'artifact.delete':
       return set({ artifacts: state.artifacts?.filter((d) => d.id !== ev.id) })
     case 'automation.upsert':

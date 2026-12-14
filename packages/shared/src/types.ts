@@ -1762,6 +1762,7 @@ export type ServerEvent =
   | { type: 'thread.upsert'; thread: Thread; seq: number }
   | { type: 'thread.delete'; id: string; seq: number }
   | { type: 'artifact.upsert'; artifact: ArtifactSummary }
+  | { type: 'artifact.records'; id: string }
   | { type: 'artifact.delete'; id: string }
   | { type: 'automation.upsert'; automation: Automation }
   | { type: 'automation.delete'; id: string }

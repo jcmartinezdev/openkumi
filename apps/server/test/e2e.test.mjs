@@ -176,6 +176,7 @@ before(async () => {
     env: {
       ...process.env,
       OPENKUMI_HOME: home,
+      OPENKUMI_VAULT_KEYS: path.join(home, 'test-keys'),
       OPENKUMI_PORT: String(PORT),
       OPENKUMI_MOCK: '1',
       OPENKUMI_SUPERPOWERS: powers,
@@ -5023,4 +5024,37 @@ test('following: stopped from its card or by the bot, refused for a thread the a
     await api('PUT', `/api/bots/${bot.id}/superpowers/fake-t3`, { on: false })
     removePower('fake-t3')
   }
+})
+
+test('artifact drafts require review, chat has no access to the records and exports require authentication', async () => {
+  const owner = await api('POST', '/api/bots', { name: 'Books', provider: 'mock' })
+  const thread = await fresh(owner.id)
+  const { id } = JSON.parse(await toolIn(thread, 'save_artifact', {
+    title: 'Journal', description: 'Daily notes', html: '<div></div>',
+    collections: [{ name: 'notes', label: 'Notes', fields: [{ name: 'note', label: 'Note', type: 'text' }] }],
+  }))
+  const root = '/api/artifacts/' + id
+  const proposed = { id, collection: 'notes', values: { note: 'Example' } }
+  assert.match(await tool('propose_artifact_entry', proposed), /^Error:/)
+  assert.match(await toolIn(thread, 'propose_artifact_entry', proposed), /Draft shown/)
+  const { items } = await api('GET', '/api/threads/' + thread)
+  const card = items.find(i => i.data.type === 'artifact' && i.data.draft)
+  const draft = await api('GET', root + '/draft/' + card.id)
+  assert.deepEqual(draft.values, proposed.values)
+  assert.equal((await api('GET', root)).records.version, 0)
+  const change = { ...draft, revision: 1, version: 0, action: 'insert', values: { note: '=private,"note"' } }
+  assert.equal((await fetch(BASE + root + '/records', { method: 'POST', body: JSON.stringify(change) })).status, 401)
+  assert.equal((await fetch(BASE + root + '/export/notes/csv')).status, 401)
+  assert.deepEqual(await api('POST', root + '/records', change), { version: 1 })
+  await assert.rejects(api('POST', root + '/records', { ...change, version: 1 }), /already/)
+  assert.deepEqual(await api('GET', root + '/export/notes/json'), [change.values])
+  const csv = await fetch(BASE + root + '/export/notes/csv', { headers: auth() })
+  assert.equal(csv.headers.get('cache-control'), 'no-store')
+  assert.equal(await csv.text(), 'note\r\n"\'=private,""note"""')
+  for (const name of ['read_artifact', 'list_artifacts']) assert.doesNotMatch(await toolIn(thread, name, { id }), /private/)
+  assert.match(await toolIn(thread, 'delete_artifact', { id, revision: 1 }), /Only the user/)
+  assert.doesNotMatch(JSON.stringify((await api('GET', '/api/state')).artifacts), /private/)
+  await api('DELETE', root, { version: 1, revision: 1 })
+  await assert.rejects(api('GET', root))
+  await api('DELETE', '/api/bots/' + owner.id)
 })
