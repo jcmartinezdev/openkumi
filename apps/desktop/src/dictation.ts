@@ -53,12 +53,17 @@ export async function microphone() {
   return status === 'granted'
 }
 
+/** Stop listening before another window takes over. Keep the words in the old draft. */
+export function handOffDictation(to: WebContents) {
+  if (session?.to !== to) return
+  tell(session, { type: 'handoff' })
+  cancelDictation(to)
+}
+
 export async function startDictation(to: WebContents, locale?: string) {
-  if (session) {
-    // The hooks in each renderer can only hand off between drafts in that window.
-    if (session.to !== to) tell(session, { type: 'handoff' })
-    cancelDictation(session.to)
-  }
+  // Within a window its hooks already handed off to the new draft.
+  if (session?.to === to) cancelDictation(to)
+  else if (session) handOffDictation(session.to)
   const s: Session = { to, leave: () => cancelDictation(to) }
   session = s
   // The window can go away while the person is deciding about the microphone.

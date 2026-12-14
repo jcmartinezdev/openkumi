@@ -5560,20 +5560,18 @@ test('Ask Kumi crops and masks a still on this computer, then follows the answer
   assert.equal(await shortcut.inputValue(), process.platform === 'darwin' ? 'Alt+Space' : 'CommandOrControl+Shift+Space')
   await shortcut.selectOption('')
   await until(() => JSON.parse(fs.readFileSync(`${desktop}/desktop.json`, 'utf8')).screenKey === '', 5000)
-  assert.ok(await app.evaluate(({ Menu }) => Menu.getApplicationMenu().items.some((item) => item.submenu?.items.some((entry) => entry.label === 'Ask about the screen…' && entry.enabled))))
   await win.evaluate((id) => (location.hash = `/${id}`), bot.id)
   const composer = win.locator('.composer .composer-input')
   await composer.fill('My unsent draft')
-  const launchPicker = async (target) => {
-    const [page] = await Promise.all([app.waitForEvent('window', { timeout: 8000 }), target.click()])
+  const launchPicker = async (open) => {
+    const [page] = await Promise.all([app.waitForEvent('window', { timeout: 8000 }), open()])
     page.setDefaultTimeout(7500)
     page.on('pageerror', (err) => console.error(err))
     await page.locator('.screen-pick').waitFor()
     return page
   }
   const button = (page, name) => page.getByRole('button', { name, exact: true })
-  const start = button(win, 'Ask about the screen')
-  const cancelled = await launchPicker(start)
+  const cancelled = await launchPicker(() => button(win, 'Ask about the screen').click())
   // Neither another window nor a second read from this one can get the captured pixels.
   for (const source of [win, cancelled]) assert.equal(await source.evaluate(() => window.openkumiDesktop.screen.snapshot().then(() => true, () => false)), false)
   await cancelled.mouse.click(230, 160)
@@ -5613,7 +5611,21 @@ test('Ask Kumi crops and masks a still on this computer, then follows the answer
   }
   assert.ok(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()))
 
-  const page = await launchPicker(start)
+  // The View menu remains available during dictation. It must not leave the
+  // microphone listening into a draft whose controls are now hidden.
+  if (dictation) {
+    await button(win, 'Dictate').click()
+    await until(() => app.evaluate(() => globalThis.prompts.length === 3), 5000)
+  }
+  const page = await launchPicker(() => app.evaluate(({ Menu }) => {
+    const item = Menu.getApplicationMenu().items.flatMap((i) => i.submenu?.items ?? []).find((i) => i.label === 'Ask about the screen…')
+    if (item?.enabled) item.click()
+  }))
+  if (dictation) {
+    await win.locator('.listening').waitFor({ state: 'detached', timeout: 5000 })
+    await app.evaluate(() => globalThis.prompts[2](true))
+    assert.equal(await app.evaluate(() => !!globalThis.recorded), false)
+  }
   const shot = async (name) => {
     if (process.env.OPENKUMI_TEST_SHOTS) await page.screenshot({ path: path.join(process.env.OPENKUMI_TEST_SHOTS, name + '.png') })
   }
@@ -5692,7 +5704,7 @@ test('Ask Kumi crops and masks a still on this computer, then follows the answer
   const rejected = await local('POST', url + '/messages', { text: 'Sent while uploading', screenAskId: crypto.randomUUID() })
   assert.match(rejected.error, /Finish answering/)
   assert.equal(await written(composer), 'Still writing my answer')
-  const again = await launchPicker(button(page, 'New selection'))
+  const again = await launchPicker(() => button(page, 'New selection').click())
   await again.keyboard.press('ArrowRight')
   const before = await again.locator('.screen-area').boundingBox()
   await again.keyboard.press('Shift+ArrowLeft')

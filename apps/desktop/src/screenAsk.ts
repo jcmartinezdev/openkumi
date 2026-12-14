@@ -3,6 +3,7 @@
 import { BrowserWindow, app, desktopCapturer, dialog, globalShortcut, ipcMain, screen, shell, systemPreferences, type Display, type IpcMainEvent, type Rectangle, type WebContents } from 'electron'
 import { SCREEN_KEYS, type Link, type ScreenKey } from '@openkumi/shared/desktop'
 import { t } from '@openkumi/shared/i18n'
+import { handOffDictation } from './dictation.ts'
 import { config, save } from './environments.ts'
 import { HIDDEN, PRELOAD } from './paths.ts'
 import { APP_URL } from './protocol.ts'
@@ -114,6 +115,8 @@ export function startScreenAsk(main: () => BrowserWindow | null, connection: () 
     const previous = current
     closeSelection()
     const request = generation
+    // Neither a hidden chat nor its frozen image has usable microphone controls.
+    handOffDictation(parent.webContents)
     if (fromMain && parent.isVisible() && !parent.isMinimized()) {
       hidden = true
       parent.hide()
