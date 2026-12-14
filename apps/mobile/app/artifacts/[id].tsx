@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Alert } from 'react-native'
 import { Stack, useLocalSearchParams } from 'expo-router'
 import { frequency, useArtifact, when } from '@openkumi/client/artifacts'
 import { t } from '@openkumi/client/i18n'
@@ -15,15 +16,23 @@ export default function ArtifactPage() {
 }
 
 function Viewer({ id, draft }: { id: string; draft?: string }) {
-  const { summary, html, refresh, connected, busy, error, retry, editor } = useArtifact(id, draft)
+  const { summary, html, reread, run, question, report, connected, busy, error, retry, editor } = useArtifact(id, draft)
   const owner = useStore(s => s.bots.find(b => b.id === summary?.botId))
   const [changing, setChanging] = useState(false)
   const subtitle = [owner?.name, summary?.every ? frequency(summary.every) : undefined].filter(Boolean).join(' · ')
-  const refreshed = summary && t('Refreshed {time}', { time: when(summary.refreshed) })
-  const next = summary?.next && t('Next refresh {time}', { time: when(summary.next) })
+  const refreshed = summary && (report ? t('Report saved {time}', { time: when(report.saved) }) : t('Refreshed {time}', { time: when(summary.refreshed) }))
+  const next = report?.working ? t('Running “{automation}”…', { automation: report.working.title })
+    : report?.next ? t('Next report {time}', { time: when(report.next) })
+    : summary?.next && !report?.only && t('Next refresh {time}', { time: when(summary.next) })
+  // Pulling down only rereads. The menu's Refresh asks first when a reread cannot bring new data.
+  const refresh = () => question ? Alert.alert(question.title, question.text, [
+    ...question.runs.map(r => ({ text: r.label, onPress: () => void run(r.id) })),
+    { text: question.reread, onPress: () => void reread() },
+    { text: t('Cancel'), style: 'cancel' as const },
+  ]) : void reread()
   return (
     <SettingsPage key={changing ? 'prompt' : 'viewer'} plain={!changing} title={summary?.title ?? t('Live artifacts')} subtitle={subtitle}
-      buttons={summary && !changing ? 1 : 0} refresh={summary && connected ? { busy, run: refresh } : undefined}>
+      buttons={summary && !changing ? 1 : 0} refresh={summary && connected ? { busy, run: reread } : undefined}>
       {summary && !changing && <Stack.Toolbar placement="right">
         <Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel={t('More')}>
           <Stack.Toolbar.Label>{t('More')}</Stack.Toolbar.Label>

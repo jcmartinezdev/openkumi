@@ -26,6 +26,12 @@ export interface Artifact extends ArtifactSummary, ArtifactSnapshot {
   html: string
   collections?: RecordCollection[]
   records?: ArtifactRecords
+  /**
+   * The ids of the bot's automations whose prompt names where one of its reports is written, the
+   * next to run first. Refresh only rereads a report; one of these writes a new one. Missing from
+   * older servers and when there are none.
+   */
+  writers?: string[]
 }
 
 export interface ArtifactCard {

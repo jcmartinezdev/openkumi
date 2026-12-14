@@ -16,6 +16,8 @@ scheduler no longer runs. Existing report files and the automations that write t
 2. Select **Change** and ask “Give the two numbers separate trend charts and refresh hourly.”
    Open the first card again. It should show the updated design with the same ID.
 3. Choose **Refresh now**. Only the snapshot changes. The next scheduled check stays in place. Ask the bot to switch to manual refresh.
+   For a page made from a report, **Refresh now** first offers to run the automation that writes it.
+   Write a new dated file into its folder and the open page updates within about 20 seconds.
 4. Ask “Build a personal finance tracker where I can add expenses and see spending by category.”
    Use **Records → New entry** and save a purchase. Open the artifact on another paired device,
    edit the amount and check **History**. Ask for a new layout and confirm the data survives.
@@ -81,5 +83,16 @@ stale. An automatic check runs every `every` minutes (5–10080, default 60). Ze
 Signing in to a different account stops reads from that source. Ask the bot to reconnect it
 to start a new series. Token renewals keep the existing connection.
 
-Refresh never starts an automation or calls a model. To collect data that needs a bot, set up
-a separate automation that writes a JSON report. The artifact only rereads that report.
+Refresh never starts an automation or calls a model by itself. To collect data that needs a bot,
+set up a separate automation that writes a JSON report. The artifact rereads that report.
+
+Every 15 seconds the server also checks the report files a page last read. When a newer file
+appears, or the file is written again, and it has been still for five seconds, the page is read
+at once. Its own schedule is unchanged. A file that fails to read is not tried again until it is
+written again. This applies to every page with a report, including manual ones.
+
+`GET /api/artifacts/:id` lists `writers`, the bot's automations whose prompt names the report's folder
+(`files/reports/live/` or `reports/live/` for `files/reports/live/YYYY-MM-DD.json`), or the file
+itself when it is not a dated series. When a page has reports, **Refresh now** asks first. It offers
+to run one of those automations (`POST /api/automations/:id/run`), or to just reread. Pulling down
+on iPhone only rereads.

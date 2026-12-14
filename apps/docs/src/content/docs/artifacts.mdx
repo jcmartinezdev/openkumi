@@ -78,3 +78,20 @@ service, ask the bot to reconnect that source before refreshing it.
   files or a read-only connected tool that returns structured data.
 - A report is as current as the file on disk. Ask the bot to follow the newest dated report.
   If you need a new file every morning, ask it to set up an [automation](/automations/).
+
+### Pages made from reports
+
+A report is a file the bot saves, often from an [automation](/automations/) that collects the
+numbers with its model. When a new report is saved, the page reads it within about 20 seconds,
+whatever its own schedule.
+
+The page shows when its report was saved and, if an automation writes it, when the next one is due.
+**Refresh now** asks first, since reading the same file again brings nothing new:
+
+- **Run “…”** starts the automation that writes the report. It uses the bot's model, like any run,
+  and can take a few minutes. The page updates on its own once the new report is saved.
+- **Just refresh** reads the report and any live sources again.
+
+The page finds the automation by the report's folder named in its prompt, such as
+`files/reports/weekly/`. If no automation names it, ask the bot in chat for new data.
+On iPhone, pulling down only reads the sources again.

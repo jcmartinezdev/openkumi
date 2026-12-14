@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Artifact, ArtifactCard, ArtifactSummary, ArtifactRecord, RecordChange, RecordDraft, RecordValues } from '@openkumi/shared'
+import type { Artifact, ArtifactCard, ArtifactSummary, ArtifactRecord, Automation, RecordChange, RecordDraft, RecordValues } from '@openkumi/shared'
 import { locale, t } from './i18n'
 import { api, stateNow, useStore } from './store'
 
@@ -109,12 +109,48 @@ export function artifactHtml({ data, history, reports, refreshed, html, collecti
   return '<script>window.artifact=' + json + '</script>' + bridge + html
 }
 
+/**
+ * Where a page's reports come from: when the newest was saved, the automations that write them (from
+ * the server's reading of their prompts) and when one runs next. None for a page without reports.
+ */
+export function reportState(page: Pick<Artifact, 'data' | 'reports' | 'writers'> | undefined, automations: Automation[]) {
+  const files = page ? Object.values(page.reports) : []
+  if (!page || !files.length) return undefined
+  const writers = (page.writers ?? []).flatMap(id => automations.filter(a => a.id === id))
+  const upcoming = writers.flatMap(a => a.enabled && a.nextRunAt ? [a.nextRunAt] : [])
+  return {
+    saved: Math.max(...files.map(f => f.modified)),
+    writers,
+    working: writers.find(a => a.lastStatus === 'running'),
+    next: upcoming.length ? Math.min(...upcoming) : undefined,
+    /** Every source is a report, so a reread can only show what was saved last. */
+    only: Object.keys(page.data).every(name => name in page.reports),
+  }
+}
+export type ReportState = NonNullable<ReturnType<typeof reportState>>
+
+/** What Refresh asks first on a page made from reports: a reread finds nothing new until a report is written. */
+export function refreshQuestion(report: ReportState, bot: string) {
+  const time = when(report.saved)
+  const { working, writers } = report
+  return {
+    title: t('Get new data?'),
+    text: working ? t('“{automation}” is writing a new report. This page updates when it’s saved.', { automation: working.title })
+      : writers.length ? t('This page shows a report saved {time}. Refresh only reads it again. For new data, run the automation that writes it. That uses {bot}’s model and can take a few minutes.', { time, bot })
+      : t('This page shows a report saved {time}. Refresh only reads it again. No automation writes this report, so ask {bot} in chat for new data.', { time, bot }),
+    runs: working ? [] : writers.slice(0, 3).map(a => ({ id: a.id, label: t('Run “{automation}”', { automation: a.title }) })),
+    reread: t('Just refresh'),
+  }
+}
+
 /** One read when opened, then follow server events, including edits and refreshes on other devices. */
 export function useArtifact(id: string, draft?: string) {
   const database = useStore(s => s.database)
   const connected = useStore(s => s.connected)
   const pages = useStore(s => s.artifacts)
+  const automations = useStore(s => s.automations)
   const summary = pages?.find(p => p.id === id)
+  const bot = useStore(s => s.bots.find(b => b.id === summary?.botId))
   const endpoint = '/api/artifacts/' + encodeURIComponent(id)
   const [detail, setDetail] = useState<{ database: string; page: Artifact }>()
   const [error, setError] = useState('')
@@ -134,12 +170,13 @@ export function useArtifact(id: string, draft?: string) {
   const page = summary && detail?.database === database && detail.page.id === id ? detail.page : undefined
   const editor = useRecords(page, connected, draft)
   const html = useMemo(() => page && artifactHtml(page), [page])
-  const refresh = async () => {
+  const report = useMemo(() => reportState(page, automations), [page, automations])
+  const act = async (path: string) => {
     if (busy || !connected || !summary) return
     setBusy(true)
     setError('')
     try {
-      await api('POST', endpoint + '/refresh')
+      await api('POST', path)
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -147,7 +184,12 @@ export function useArtifact(id: string, draft?: string) {
     }
   }
   return {
-    summary, html, refresh, connected, busy, editor, retry: () => retry(n => n + 1),
+    summary, html, connected, busy, editor, retry: () => retry(n => n + 1), report,
+    /** Refresh asks this first when the page is made from reports. */
+    question: report && refreshQuestion(report, bot?.name ?? ''),
+    reread: () => act(endpoint + '/refresh'),
+    /** Starts an automation that writes the page's report. The page is read again once the new report is saved. */
+    run: (automation: string) => act('/api/automations/' + encodeURIComponent(automation) + '/run'),
     error: !connected ? t('Reconnecting…') : pages && !summary ? t('Artifact no longer available') : error,
   }
 }

@@ -933,6 +933,15 @@ export const es: Translations = {
   'Created in Live artifacts': 'Creado en Artefactos en vivo',
   'Updated in Live artifacts': 'Actualizado en Artefactos en vivo',
   'Artifact no longer available': 'El artefacto ya no está disponible',
+  'Get new data?': '¿Obtener datos nuevos?',
+  '“{automation}” is writing a new report. This page updates when it’s saved.': '«{automation}» está escribiendo un informe nuevo. Esta página se actualiza en cuanto se guarde.',
+  'This page shows a report saved {time}. Refresh only reads it again. For new data, run the automation that writes it. That uses {bot}’s model and can take a few minutes.': 'Esta página muestra un informe guardado {time}. Recargar solo lo vuelve a leer. Para tener datos nuevos, ejecuta la automatización que lo escribe. Usa el modelo de {bot} y puede tardar unos minutos.',
+  'This page shows a report saved {time}. Refresh only reads it again. No automation writes this report, so ask {bot} in chat for new data.': 'Esta página muestra un informe guardado {time}. Recargar solo lo vuelve a leer. Ninguna automatización escribe este informe, así que pide datos nuevos a {bot} en el chat.',
+  'Run “{automation}”': 'Ejecutar «{automation}»',
+  'Just refresh': 'Solo recargar',
+  'Report saved {time}': 'Informe guardado {time}',
+  'Running “{automation}”…': 'Ejecutando «{automation}»…',
+  'Next report {time}': 'Próximo informe {time}',
 }
 
 export const TRANSLATIONS = { es }

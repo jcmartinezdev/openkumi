@@ -933,6 +933,15 @@ export const de: Translations = {
   'Created in Live artifacts': 'In Live-Artefakte erstellt',
   'Updated in Live artifacts': 'In Live-Artefakte aktualisiert',
   'Artifact no longer available': 'Artefakt nicht mehr verfügbar',
+  'Get new data?': 'Neue Daten holen?',
+  '“{automation}” is writing a new report. This page updates when it’s saved.': '„{automation}“ schreibt gerade einen neuen Bericht. Diese Seite aktualisiert sich, sobald er gespeichert ist.',
+  'This page shows a report saved {time}. Refresh only reads it again. For new data, run the automation that writes it. That uses {bot}’s model and can take a few minutes.': 'Diese Seite zeigt einen Bericht, gespeichert {time}. Aktualisieren liest ihn nur erneut. Für neue Daten führ die Automatisierung aus, die ihn schreibt. Sie nutzt das Modell von {bot} und kann ein paar Minuten dauern.',
+  'This page shows a report saved {time}. Refresh only reads it again. No automation writes this report, so ask {bot} in chat for new data.': 'Diese Seite zeigt einen Bericht, gespeichert {time}. Aktualisieren liest ihn nur erneut. Keine Automatisierung schreibt diesen Bericht, also frag {bot} im Chat nach neuen Daten.',
+  'Run “{automation}”': '„{automation}“ ausführen',
+  'Just refresh': 'Nur aktualisieren',
+  'Report saved {time}': 'Bericht gespeichert {time}',
+  'Running “{automation}”…': '„{automation}“ läuft…',
+  'Next report {time}': 'Nächster Bericht {time}',
 }
 
 export const TRANSLATIONS = { de }

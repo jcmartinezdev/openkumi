@@ -440,6 +440,10 @@ test('live artifacts are designed in chat, changed by prompt and refreshed witho
       result.textContent = visits;
       document.querySelector('button').onclick = () => result.textContent = rows.filter(r => r.channel === 'Direct').reduce((n, r) => n + r.visits, 0);
     </script>`
+  // The automation that writes the report, found by the folder its prompt names.
+  const writer = await ask(LOCAL_PORT, 'artifact-home', 'POST', '/api/automations', {
+    botId: bot.id, title: 'Weekly numbers', prompt: '!say Saved this week in files/weekly/.', trigger: { kind: 'time', schedule: { type: 'daily', time: '07:00', days: [] } },
+  })
   await prompt.fill('!tool save_artifact ' + JSON.stringify({ title: 'Weekly', description: 'Visitors by channel', sources, html }))
   await click('Ask in chat')
   const card = win.locator('.artifact-card')
@@ -487,18 +491,33 @@ test('live artifacts are designed in chat, changed by prompt and refreshed witho
   await output.evaluate(() => { location.href = 'https://example.invalid/elsewhere' })
   await win.waitForFunction(() => window.blockedFrame?.startsWith('https://example.invalid'), null, { timeout: 5000 })
   assert.deepEqual(await app.evaluate(() => globalThis.opened), [])
+  // Reading the same report again brings nothing new, so Refresh asks first.
+  await page.getByText(/Next report/).waitFor({ timeout: 8000 })
+  await click('Refresh now')
+  const question = win.getByRole('dialog', { name: 'Get new data?' })
+  await question.getByText(/For new data, run the automation that writes it/).waitFor({ timeout: 8000 })
+  await holdsStill(question)
+  await shot('artifact-refresh-question')
+  await question.getByRole('button', { name: 'Run “Weekly numbers”' }).click()
+  await question.waitFor({ state: 'detached', timeout: 8000 })
+  const ran = async () => (await state()).automations.find(a => a.id === writer.id)
+  for (let i = 0; i < 40 && !(await ran()).lastRunAt; i++) await new Promise(r => setTimeout(r, 200))
+  assert.ok((await ran()).lastRunAt)
   publish('2026-03-16', 750)
   await click('Refresh now')
+  await click('Just refresh')
   await view.getByText('850').waitFor({ timeout: 8000 })
   await view.getByRole('button', { name: 'Direct only' }).press('Enter')
   await view.getByText('750').waitFor({ timeout: 8000 })
   // While a newer report is incomplete, keep both the snapshot and the reader's selected filter.
   fs.writeFileSync(path.join(folder, '2026-03-23.json'), '{')
   await click('Refresh now')
+  await click('Just refresh')
   await page.getByText(/Showing the last successful refresh/).waitFor({ timeout: 8000 })
   await view.getByText('750').waitFor({ timeout: 8000 })
   publish('2026-03-23', 910)
   await click('Refresh now')
+  await click('Just refresh')
   await view.getByText('1010').waitFor({ timeout: 8000 })
   assert.equal(await page.getByRole('alert').count(), 0)
   await library.click()

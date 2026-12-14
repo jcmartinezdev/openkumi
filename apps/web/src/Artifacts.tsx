@@ -136,8 +136,10 @@ function Prompt({ initial, target }: { initial?: string; target?: ArtifactSummar
 }
 
 function Viewer({ id, draft, openNav }: { id: string; draft?: string; openNav: () => void }) {
-  const { summary, html, refresh, connected, busy, error, retry, editor } = useArtifact(id, draft)
+  const { summary, html, reread, run, question, report, connected, busy, error, retry, editor } = useArtifact(id, draft)
   const [changing, setChanging] = useState(false)
+  const [asking, setAsking] = useState(false)
+  const refresh = () => question ? setAsking(true) : reread()
   return (
     <div className="parts">
       <Head title={summary?.title ?? t('Live artifacts')} back openNav={openNav}>
@@ -157,12 +159,28 @@ function Viewer({ id, draft, openNav }: { id: string; draft?: string; openNav: (
               <Owner id={summary.botId} />
               <Status page={summary} />
               <span>{t('Refreshed {time}', { time: when(summary.refreshed) })}</span>
-              {!!summary.next && <span>{t('Next refresh {time}', { time: when(summary.next) })}</span>}
+              {!!summary.next && !report?.only && <span>{t('Next refresh {time}', { time: when(summary.next) })}</span>}
+              {report && <span>{t('Report saved {time}', { time: when(report.saved) })}</span>}
+              {report?.working ? <span>{t('Running “{automation}”…', { automation: report.working.title })}</span>
+                : !!report?.next && <span>{t('Next report {time}', { time: when(report.next) })}</span>}
             </div>
             {summary.error && <p className="artifact-error" role="alert">{t('Showing the last successful refresh.')} {summary.error}</p>}
             {html ? <PageFrame artifact onRecord={editor.request} title={summary.title} html={html} height={400} /> : !error && <p>{t('Loading…')}</p>}
             {editor.enabled && editor.panel && <Records editor={editor} />}
             {changing && <Dialog title={t('Change “{title}”', { title: summary.title })} close={() => setChanging(false)}><Prompt target={summary} /></Dialog>}
+            {asking && question && <Dialog title={question.title} close={() => setAsking(false)}>
+              <div className="form">
+                <div>{question.text}</div>
+                <div className="actions">
+                  <button onClick={() => setAsking(false)}>{t('Cancel')}</button>
+                  <span className="grow" />
+                  <button className={question.runs.length ? '' : 'primary'} disabled={!connected || busy} onClick={() => { setAsking(false); void reread() }}>{question.reread}</button>
+                  {question.runs.map(r => (
+                    <button key={r.id} className="primary" disabled={!connected || busy} onClick={() => { setAsking(false); void run(r.id) }}>{r.label}</button>
+                  ))}
+                </div>
+              </div>
+            </Dialog>}
           </>}
         </section>
       </div>

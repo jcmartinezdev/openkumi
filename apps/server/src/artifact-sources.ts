@@ -81,32 +81,63 @@ export function cleanSources(botId: string, raw: Source[]): Source[] {
 }
 
 /** The literal YYYY-MM-DD.json follows a dated series in one folder. Never read arbitrary globs. */
+function reportFile(botId: string, target: string) {
+  const dir = path.dirname(target)
+  const folder = resolve(botId, dir)
+  // Workspace links may point at another folder of this same bot. Only read the file as named under files/.
+  if (fs.realpathSync(folder.abs) !== path.join(fs.realpathSync(resolve(botId, '').abs), dir))
+    return invalid('Choose a report folder without symbolic links.')
+  let file = path.basename(target)
+  if (file === 'YYYY-MM-DD.json') {
+    const latest = fs.readdirSync(folder.abs).filter((name) => {
+      if (!/^\d{4}-\d{2}-\d{2}\.json$/.test(name)) return false
+      const day = name.slice(0, 10)
+      const at = Date.parse(day)
+      return Number.isFinite(at) && new Date(at).toISOString().startsWith(day)
+    }).sort().at(-1)
+    if (!latest) return invalid('No dated JSON reports found in that folder.')
+    file = latest
+  }
+  const { abs } = resolve(botId, path.join(dir, file))
+  const stat = fs.lstatSync(abs)
+  if (!stat.isFile() || stat.size > 2_000_000) return invalid('Choose a regular JSON report up to 2 MB.')
+  return { abs, file, modified: stat.mtimeMs }
+}
+
 function readReport(botId: string, target: string) {
   try {
-    const dir = path.dirname(target)
-    const folder = resolve(botId, dir)
-    // Workspace links may point at another folder of this same bot. Only read the file as named under files/.
-    if (fs.realpathSync(folder.abs) !== path.join(fs.realpathSync(resolve(botId, '').abs), dir))
-      return invalid('Choose a report folder without symbolic links.')
-    let file = path.basename(target)
-    if (file === 'YYYY-MM-DD.json') {
-      const latest = fs.readdirSync(folder.abs).filter((name) => {
-        if (!/^\d{4}-\d{2}-\d{2}\.json$/.test(name)) return false
-        const day = name.slice(0, 10)
-        const at = Date.parse(day)
-        return Number.isFinite(at) && new Date(at).toISOString().startsWith(day)
-      }).sort().at(-1)
-      if (!latest) return invalid('No dated JSON reports found in that folder.')
-      file = latest
-    }
-    const { abs } = resolve(botId, path.join(dir, file))
-    const stat = fs.lstatSync(abs)
-    if (!stat.isFile() || stat.size > 2_000_000) return invalid('Choose a regular JSON report up to 2 MB.')
-    return { data: JSON.parse(fs.readFileSync(abs, 'utf8')) as unknown, report: { file, modified: stat.mtimeMs } }
+    const { abs, file, modified } = reportFile(botId, target)
+    return { data: JSON.parse(fs.readFileSync(abs, 'utf8')) as unknown, report: { file, modified } }
   } catch (e) {
     if (e instanceof SourceError) throw e
     return invalid('Could not read the JSON report. Check the file and its contents.')
   }
+}
+
+/** Which file a report source would read now, and when it was written, without reading it. Empty when there is none. */
+export function reportStamp(botId: string, target: string) {
+  try {
+    const { file, modified } = reportFile(botId, target)
+    return { stamp: file + '@' + modified, modified }
+  } catch {
+    return { stamp: '', modified: 0 }
+  }
+}
+
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/**
+ * Whether an automation's prompt names where a report is written: its folder for a dated series
+ * (files/reports/live/ for files/reports/live/YYYY-MM-DD.json), else the file. The files/ in front
+ * may be left out. A bot's automation can only write in that bot's own workspace.
+ */
+export function namesReport(prompt: string, target: string) {
+  const [, ...rest] = target.split('/')
+  const dated = path.basename(target) === 'YYYY-MM-DD.json'
+  const inside = dated ? rest.slice(0, -1).join('/') : rest.join('/')
+  // A dated series right in files/ is only named by the dated file itself.
+  const named = !inside ? 'files/(?:YYYY|<|\\{|\\d{4}-)' : '(?:files/)?' + escape(inside) + (dated ? '/' : '(?![\\w-]|\\.\\w)')
+  return new RegExp('(?:^|[^\\w./-])' + named).test(prompt)
 }
 
 function scalar(value: unknown): ArtifactValue {

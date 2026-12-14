@@ -16,7 +16,7 @@ const bundle = await build({
     },
   }],
 })
-const { artifactHtml, useArtifactCard, useArtifactLabel, frequency } = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
+const { artifactHtml, useArtifactCard, useArtifactLabel, frequency, reportState, refreshQuestion } = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
 
 test('cards link to the current revision by ID and handle deleted artifacts', () => {
   const card = useArtifactCard({ artifactId: 'existing', revision: 1, title: 'Original' })
@@ -56,4 +56,30 @@ test('the record bridge supplies current rows only and can only request a native
   }
   for (const values of [[], { x: {} }, { x: null }, { x: 'x'.repeat(2049) }]) assert.equal(readPageMessage({ ...request, values }), null)
   assert.equal(readPageMessage({ openkumi: 'delete', id: 'my-id' }), null)
+})
+
+test('a page made from reports says when they were saved and offers to run the automation that writes them', () => {
+  const automation = (id, patch) => ({ id, title: id === 'weekly' ? 'Weekly numbers' : 'Backfill', enabled: true, nextRunAt: null, lastStatus: 'completed', ...patch })
+  const reports = { total: { file: '2026-04-08.json', modified: 2000 }, rows: { file: '2026-04-08.json', modified: 1000 } }
+  const page = { data: { total: 1, rows: [] }, reports, writers: ['weekly', 'gone', 'backfill'] }
+  const automations = [automation('weekly', { nextRunAt: 9000 }), automation('backfill', { enabled: false, nextRunAt: 5000 }), automation('other', { nextRunAt: 1 })]
+  assert.equal(reportState({ data: { total: 1 }, reports: {} }, automations), undefined)
+  const state = reportState(page, automations)
+  assert.equal(state.saved, 2000)
+  assert.deepEqual(state.writers.map(a => a.id), ['weekly', 'backfill'])
+  assert.equal(state.next, 9000)
+  assert.equal(state.working, undefined)
+  assert.equal(state.only, true)
+  assert.equal(reportState({ ...page, data: { ...page.data, stars: 3 } }, automations).only, false)
+  const asked = refreshQuestion(state, 'Chef')
+  assert.equal(asked.title, 'Get new data?')
+  assert.match(asked.text, /Chef’s model/)
+  assert.deepEqual(asked.runs.map(r => [r.id, r.label]), [['weekly', 'Run “Weekly numbers”'], ['backfill', 'Run “Backfill”']])
+  assert.equal(asked.reread, 'Just refresh')
+  const busy = refreshQuestion(reportState(page, [automation('weekly', { lastStatus: 'running' })]), 'Chef')
+  assert.deepEqual(busy.runs, [])
+  assert.match(busy.text, /“Weekly numbers” is writing a new report/)
+  const alone = refreshQuestion(reportState({ ...page, writers: undefined }, automations), 'Chef')
+  assert.deepEqual(alone.runs, [])
+  assert.match(alone.text, /No automation writes this report, so ask Chef in chat/)
 })

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { Artifact, ArtifactSnapshot } from '@openkumi/shared'
 import { getBot } from './bots.ts'
 import * as db from './db.ts'
-import { cleanSources, collect, field, SourceError, type Source } from './artifact-sources.ts'
+import { cleanSources, collect, field, namesReport, reportStamp, SourceError, type Source } from './artifact-sources.ts'
 import * as records from './artifact-records.ts'
 import { emit } from './config.ts'
 import { failed } from './telemetry.ts'
@@ -20,7 +20,21 @@ export function get(id: string, botId?: string) {
 
 export function view(id: string): Artifact {
   const { sources, ...page } = get(id)
-  return page.collections?.length ? { ...page, records: records.read(id) } : page
+  const writers = reportWriters(page.botId, sources)
+  return { ...page, ...(writers.length && { writers }), ...(page.collections?.length && { records: records.read(id) }) }
+}
+
+/**
+ * The bot's automations whose prompt says where one of the page's reports is written, so Refresh can
+ * offer to run one for new data. Ones that will run again come first, the soonest first.
+ */
+export function reportWriters(botId: string, sources: Source[]) {
+  const targets = [...new Set(sources.flatMap(s => s.kind === 'report' ? [s.target!] : []))]
+  if (!targets.length) return []
+  return db.listAutomations()
+    .filter(a => a.botId === botId && targets.some(target => namesReport(a.prompt, target)))
+    .sort((a, b) => (a.nextRunAt ?? Infinity) - (b.nextRunAt ?? Infinity))
+    .map(a => a.id)
 }
 
 export function editRecord(id: string, input: Parameters<typeof records.commit>[2] & { revision: number }) {
@@ -156,12 +170,61 @@ export function forget(botId: string) {
   db.deleteArtifacts(botId)
 }
 
+/**
+ * The report files each page read last, and the ones a read was last started for, so a page is read
+ * again soon after its automation (or the bot in chat) saves a new report, whatever its own schedule.
+ * A report that fails to read is not tried again until it is written again.
+ */
+const reads = new Map<string, { key: string; botId: string; targets: string[]; read: string }>()
+const tried = new Map<string, string>()
+// A file still being written is left for the next tick.
+const SETTLE = 5_000
+
+function rewritten(now: number) {
+  const changed = new Map<string, string>()
+  const present = new Set<string>()
+  for (const summary of db.artifactSummaries()) {
+    present.add(summary.id)
+    const key = summary.revision + ':' + summary.attempted
+    let last = reads.get(summary.id)
+    if (last?.key !== key) {
+      const page = db.artifact(summary.id)
+      if (!page) continue
+      const sources = page.sources.filter(s => s.kind === 'report')
+      const targets = [...new Set(sources.map(s => s.target!))]
+      const read = targets.map(target => {
+        const report = page.reports?.[sources.find(s => s.target === target)!.name]
+        return report ? report.file + '@' + report.modified : ''
+      }).join('\n')
+      last = { key, botId: page.botId, targets, read }
+      reads.set(summary.id, last)
+    }
+    if (!last.targets.length) continue
+    const stamps = last.targets.map(target => reportStamp(last.botId, target))
+    const stamp = stamps.map(s => s.stamp).join('\n')
+    if (stamp !== last.read && tried.get(summary.id) !== stamp && stamps.every(s => s.modified <= now - SETTLE)) changed.set(summary.id, stamp)
+  }
+  for (const id of reads.keys()) if (!present.has(id)) (reads.delete(id), tried.delete(id))
+  return changed
+}
+
 export function startArtifacts() {
   const tick = () => {
-    for (const id of db.dueArtifacts(Date.now())) {
+    const now = Date.now()
+    let reports = new Map<string, string>()
+    try {
+      reports = rewritten(now)
+    } catch (e) {
+      failed(e, 'background')
+    }
+    for (const id of new Set([...db.dueArtifacts(now), ...reports.keys()])) {
       if (running.size >= 6) break
+      if (running.has(id)) continue
+      // A page whose read is already under way is looked at again once it ends.
+      const stamp = reports.get(id)
+      if (stamp !== undefined) tried.set(id, stamp)
       try {
-        if (!running.has(id)) void refresh(id).catch(e => failed(e, 'background'))
+        void refresh(id).catch(e => failed(e, 'background'))
       } catch (e) {
         failed(e, 'background')
       }
