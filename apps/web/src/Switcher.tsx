@@ -74,10 +74,13 @@ function placeOf(label: string, whose: string, computer?: string): string {
  * otherwise says neither: it is the computer. `computer` is what that computer calls itself, when it is the one shown.
  */
 function partsOf(e: RemoteEnvironment, computer?: string): { who?: string; place: string } {
-  if (e.person) return { who: shownName(e.person), place: placeOf(e.name, e.person, computer) }
+  if (e.person) return { who: shownName(e.person), place: bare(placeOf(e.name, e.person, computer)) }
   const on = e.name.lastIndexOf(' on ')
-  return on > 0 ? { who: e.name.slice(0, on), place: e.name.slice(on + ' on '.length) } : { place: e.name }
+  return on > 0 ? { who: e.name.slice(0, on), place: bare(e.name.slice(on + ' on '.length)) } : { place: e.name }
 }
+
+/** A host name without the network's part, as pairing gave it before it left that out ("mac-mini.fritz.box"); a name with spaces is a name its owner gave, dots and all. */
+const bare = (place: string) => (/\s/.test(place) ? place : place.split('.')[0])
 
 interface Place {
   place: string

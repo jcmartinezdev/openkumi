@@ -331,10 +331,10 @@ export function BrowserPane({ bot, threadId, other, full, setFull, popOut, close
   }, [bot.id, drive, windowId])
   useEffect(() => setChosen(null), [windowId])
 
-  // Escape leaves full screen, unless the keys are going to the page.
+  // Escape leaves full screen, unless the keys are going to the page, or it closes the settings, which put it away while they are open.
   useEffect(() => {
     if (!full) return
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !e.defaultPrevented && setFull(false)
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('.set-view') && setFull(false)
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [full])
