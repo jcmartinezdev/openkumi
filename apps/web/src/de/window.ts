@@ -60,6 +60,8 @@ export const de: Translations = {
   'Restart to update': 'Zum Aktualisieren neu starten',
   'Check for updates': 'Nach Updates suchen',
   'This computer': 'Dieser Computer',
+  'this Mac': 'dieser Mac',
+  'this computer': 'dieser Computer',
   'The environment': 'Die Umgebung',
   'Updates': 'Updates',
   'OpenKumi on this computer': 'OpenKumi auf diesem Computer',

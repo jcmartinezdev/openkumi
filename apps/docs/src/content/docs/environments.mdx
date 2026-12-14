@@ -35,12 +35,13 @@ reaching it away from home, and keeping that safe.
   and the switch says so. With FileVault on, a Mac never logs in by itself. A server installed
   alone as a service (`openkumi service install`) starts at login by itself, and shows **Always**.
 
-The window shows one person's bots at a time. The switcher at the top of the sidebar, and at the
-top of Settings, says whose they are and on which computer, and picks another: anyone with bots on
-this computer, or one of the other computers. The **People** menu does the same. The window stays as
+The window shows one person's bots at a time. The switcher at the top of the sidebar's rail says
+whose they are and on which computer, by name (on a Mac, the name in System Settings › General ›
+About), and picks another: anyone with bots on this computer, or someone's bots on one of the other
+computers, each listed under its computer. The **People** menu does the same. The window stays as
 it is and only what it is connected to changes. See [Servers and addresses](/connections/#several-servers).
 
-<Screenshot name="switcher" width={300} alt="The switcher at the top of the sidebar, open: Alex, ticked, and Sam, both on this computer; Add a person; and Connect to another computer." caption="The switcher: whose bots, and on which computer." />
+<Screenshot name="switcher" width={300} alt="The switcher at the top of the sidebar, open: under Alex's MacBook Air, this Mac, Alex, ticked, and Sam; Add a person; and Connect to another computer." caption="The switcher: whose bots, and on which computer." />
 
 ## Pairing another computer
 
@@ -49,7 +50,7 @@ it is and only what it is connected to changes. See [Servers and addresses](/con
 1. **On the computer that runs the bots**, open **Settings → Profile & devices**, turn on **Let
    other devices connect**, then choose **Pair a device**. It shows its address, a code like
    `ABCD-EFGH-JKMN`, and the same as a QR code. The device gets the bots of whoever is picked at
-   the top of Settings.
+   the top of the sidebar.
 
    <Screenshot name="pair" alt="Settings, Profile and devices: Let other devices connect is on; Pair a device shows a code, this computer's address and a QR code to scan with the phone, and says when the code stops working." />
 
@@ -130,8 +131,8 @@ you by your account's name there.)
 
 <Steps>
 
-1. **On the computer that runs the bots**, open the switcher at the top of the sidebar or of
-   Settings, and choose **Add a person**. Give their name.
+1. **On the computer that runs the bots**, open the switcher at the top of the sidebar, and
+   choose **Add a person**. Give their name.
 
 2. Their server starts, and the app switches to them, on their **Profile & devices** page. **Pair
    a device** there shows its address, a pairing code and the same as a picture.
@@ -144,7 +145,7 @@ you by your account's name there.)
 
 Type the address as it is shown, port and all: an address typed without one is taken to mean
 `4317`, which is yours. Their app names the environment after them and the computer, such as
-"Ana on mac-mini", and can be given another name.
+"Ana on Mac mini", and can be given another name.
 
 On the computer that runs the bots, the app shows whoever is picked in the switcher: their bots,
 their settings and their devices. Pick someone there to set up their bots, or to pair another of

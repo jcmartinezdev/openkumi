@@ -1,6 +1,5 @@
 import { type DragEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import type { Bot, BotSort, Thread } from '@openkumi/shared'
-import { ALPHA_NOTE } from '@openkumi/shared/alpha'
 import { type Attention, MARK_WORDS, attentionOf } from '@openkumi/client/attention'
 import { useWaiting } from '@openkumi/client/briefing'
 import { BOT_SORTS, useBotOrder } from '@openkumi/client/bots'
@@ -66,7 +65,7 @@ interface Props {
   thread?: Thread
   /** The place showing, if not a bot's conversation or a channel (then the bots' tab is). */
   place?: Place
-  /** The bots are listed beside the rail: their tab is showing, perhaps under the settings. */
+  /** The bots are listed beside the rail: their tab is showing, perhaps under the settings, which then take the list's place. */
   list: boolean
   /** The channel showing, if one is. */
   channelId?: string
@@ -77,7 +76,7 @@ interface Props {
   numbers: boolean
   /** Drawer state on narrow screens. */
   open: boolean
-  /** The settings are laid over it: out of reach of the keyboard, as of the pointer. */
+  /** The settings are open in the list's place: the list under them is out of reach of the keyboard, as of the pointer, and the rail beside them is not. */
   covered: boolean
   close: () => void
 }
@@ -335,12 +334,10 @@ export function Sidebar({ bot, thread, place, list, channelId, openModal, openSe
   }
 
   return (
-    <nav className={`sidebar ${open ? 'open' : ''} ${numbers ? 'numbers' : ''} ${list ? 'listing' : ''}`} inert={covered}>
+    <nav className={`sidebar ${open ? 'open' : ''} ${numbers ? 'numbers' : ''} ${list ? 'listing' : ''}`}>
       <div className="rail">
-        {/* Whose bots these are, and where: switched here, for everyone on this computer and the other computers. */}
+        {/* Whose bots these are, and on which computer, by name: switched here, for everyone on this computer and the other computers. */}
         <Switcher compact picked={close} />
-        {/* OpenKumi is an alpha; Settings › About says what that means. */}
-        <button className="alpha-badge" title={ALPHA_NOTE} onClick={() => (close(), openSettings('about'))}>{t('Alpha')}</button>
         <div className="rail-tabs" role="group" aria-label={t('Tabs')}>
           <RailTab name="bots" icon="message" label={t('Bots')} on={!place} href={botsHref} close={close} />
           <RailTab name="today" icon="sun" label={t('Today')} on={place === 'today'} href={todayAddress} badge={waiting} said={waiting ? t('{tab}, {count} waiting', { tab: t('Today'), count: waiting }) : undefined} className="side-today" close={close} />
@@ -352,7 +349,7 @@ export function Sidebar({ bot, thread, place, list, channelId, openModal, openSe
         <RailFoot on={place === 'settings'} openUpdates={() => openModal({ kind: 'updates' })} close={close} />
       </div>
       {list && (
-        <div className="panel">
+        <div className="panel" inert={covered}>
           <div className="panel-head">
             <span className="panel-title">{t('Bots')}</span>
             <span className="grow" />

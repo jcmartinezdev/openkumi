@@ -70,6 +70,8 @@ const env = {
   OPENKUMI_FAKE_MAILBOX: path.join(tmp, 'mailbox.json'),
   // Whose bots they are: someone, and not whoever runs this.
   OPENKUMI_NAME: 'alex',
+  // And the computer they are on, as it is called at the top of the sidebar: Alex's, not this one.
+  OPENKUMI_COMPUTER_NAME: 'Alex’s MacBook Air',
   OPENKUMI_CLAUDE_BIN: STAGE,
   // Only Claude Code is there, whatever else is installed here.
   OPENKUMI_CODEX_BIN: path.join(tmp, 'none'),
@@ -1136,7 +1138,7 @@ function teamHistory() {
 
 /** Starts the other computer, open to the home network as one that lets devices connect is. */
 async function startMini() {
-  mini = spawn(process.execPath, [SERVER], { env: { ...env, OPENKUMI_HOME: MINI.home, OPENKUMI_PORT: String(MINI.port), OPENKUMI_LAN: '1' }, stdio: 'ignore' })
+  mini = spawn(process.execPath, [SERVER], { env: { ...env, OPENKUMI_HOME: MINI.home, OPENKUMI_PORT: String(MINI.port), OPENKUMI_LAN: '1', OPENKUMI_COMPUTER_NAME: 'Alex’s Mac mini' }, stdio: 'ignore' })
   await until(() => fetch(`http://127.0.0.1:${MINI.port}/api/hello`).then((r) => r.ok, () => false), 'the other server to start')
 }
 

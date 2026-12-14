@@ -59,8 +59,10 @@ function autostartOn() {
 
 // ---- how it stands
 
+/** What the computer is called in place of its own name, for tests and pictures (the server reads it too). */
+const NAMED = process.env.OPENKUMI_COMPUTER_NAME?.trim()
 /** What the computer says of itself, which only changes when someone changes its settings: looked at again now and then. */
-let facts: Pick<LoginItem, 'computer' | 'needsLogin' | 'fileVault'> = { computer: os.hostname().split('.')[0] || 'OpenKumi' }
+let facts: Pick<LoginItem, 'computer' | 'needsLogin' | 'fileVault'> = { computer: NAMED || os.hostname().split('.')[0] || 'OpenKumi' }
 
 const run = (program: string, args: string[]) =>
   new Promise<{ ok: boolean; out: string }>((resolve) => execFile(program, args, { timeout: 4000 }, (error, out) => resolve({ ok: !error, out: String(out ?? '').trim() })))
@@ -78,7 +80,7 @@ async function lookAround() {
     run('defaults', ['read', '/Library/Preferences/com.apple.loginwindow', 'autoLoginUser']),
   ])
   const fileVault = vault.ok && /FileVault is On/i.test(vault.out)
-  facts = { computer: (name.ok && name.out) || facts.computer, fileVault, needsLogin: fileVault || !auto.ok || !auto.out }
+  facts = { computer: NAMED || (name.ok && name.out) || facts.computer, fileVault, needsLogin: fileVault || !auto.ok || !auto.out }
 }
 
 /** What a test keeps in place of the system's login items. */

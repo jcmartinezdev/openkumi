@@ -1,9 +1,11 @@
-// Whose bots the window shows, and where they are: picked at the top of the settings, and as the
-// person's mark at the top of the sidebar's rail, so it is always clear whom the app is being used for. On the computer that runs the
-// bots, everyone with bots there has a server of their own, and the app can show any of them; a
-// computer this app was paired with is one person's bots on that computer.
+// Whose bots the window shows, and where they are: at the top of the sidebar's rail, the person's
+// mark with their name and the computer's under it, so it is always clear whom the app is being
+// used for and on which computer. On the computer that runs the bots, everyone with bots there has
+// a server of their own, and the app can show any of them; a computer this app was paired with is
+// one person's bots on that computer. The list says them by computer, and the people on each.
 import { useEffect, useRef, useState } from 'react'
 import { shownName, typedName } from '@openkumi/shared/people'
+import type { DesktopState, RemoteEnvironment } from '@openkumi/shared/desktop'
 import { t } from '@openkumi/client/i18n'
 import { desktop, reason, useDesktop } from './desktop'
 import { Icon } from './Icon'
@@ -21,13 +23,13 @@ export function Avatar({ name, size = 24 }: { name: string; size?: number }) {
   )
 }
 
-/** Whose bots the window shows, as they are called, and the computer they are on. */
+/** Whose bots the window shows, as they are called, and the computer they are on, by its name. */
 export function useShowing(): { name: string; where: string } {
   const app = useDesktop()
   // Said by the server itself; until it has, a computer elsewhere goes by what it said before, or the name it has here.
   const person = useStore((s) => s.about.person)
   const computer = useStore((s) => s.about.computer)
-  if (app.current === 'local') return { name: shownName(app.local.person ?? person ?? '') || t('This computer'), where: t('This computer') }
+  if (app.current === 'local') return { name: shownName(app.local.person ?? person ?? '') || t('This computer'), where: hereName(app, computer) }
   const environment = app.environments.find((e) => e.id === app.current)
   const whose = person ?? environment?.person
   const label = environment?.name ?? t('Another computer')
@@ -35,29 +37,52 @@ export function useShowing(): { name: string; where: string } {
 }
 
 /**
+ * This computer's name: as the app finds it (on a Mac, the one in System Settings), or as its
+ * server says while it is the one shown; else only that it is this computer.
+ */
+function hereName(app: DesktopState, computer?: string): string {
+  return app.loginItem?.computer || (app.current === 'local' ? computer : undefined) || t('This computer')
+}
+
+/** A computer's name as its host name is made from it, to tell the same computer by either: "Ana’s Mac mini" is anas-mac-mini. */
+const hostOf = (name: string) => name.toLowerCase().replace(/['’]/g, '').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '')
+
+/**
  * Where a computer elsewhere is, said once whose bots it holds is said beside it. The name pairing
  * gave it, "Ana on mac-mini", names her twice: then it is the computer, as that computer calls
- * itself. A name it was given here instead is kept as it is.
+ * itself (`computer`, when it is the one shown). A name it was given here instead is kept as it is.
  */
 function placeOf(label: string, whose: string, computer?: string): string {
   // The name pairing gave ends in the computer, whoever it names first: it is kept when she is
   // renamed, so "Ana on mac-mini" can be Bea's. Paired before the computer left the network's
-  // part out of its name, it is "mac-mini.fritz.box". A long one is cut to the 60 letters a
-  // name is kept to, in the middle of the computer's name.
+  // part out of its name, it is "mac-mini.fritz.box"; paired before it gave its name as its owner
+  // put it, it is its host name, "anas-mac-mini" for "Ana’s Mac mini". A long one is cut to the 60
+  // letters a name is kept to, in the middle of the computer's name.
   const on = label.lastIndexOf(' on ')
-  const tail = (on < 0 ? label : label.slice(on + ' on '.length)).split('.')[0].toLowerCase()
-  const own = computer?.toLowerCase()
-  if (computer && own && tail && (tail === own || (label.length === 60 && own.startsWith(tail)))) return computer
+  const tail = on < 0 ? label : label.slice(on + ' on '.length)
+  const own = computer && hostOf(computer)
+  const same = (name: string) => !!own && !!hostOf(name) && (hostOf(name) === own || (label.length === 60 && own.startsWith(hostOf(name))))
+  if (computer && (same(tail) || same(tail.split('.')[0]))) return computer
   // An older server does not say what its computer is called: only their own name is left out.
   const prefix = `${shownName(whose)} on `
   return label.startsWith(prefix) ? label.slice(prefix.length) : label
 }
 
-/** One choice in the list: `mark` is whose name the mark is drawn from, when that is not what is shown. */
-function Item({ name, mark, current, onClick }: { name: string; mark?: string; current: boolean; onClick: () => void }) {
+/** The other computers, each once, with whose bots on each: several people's on one computer are under its name together. */
+function byComputer(environments: RemoteEnvironment[]): [string, RemoteEnvironment[]][] {
+  const places = new Map<string, RemoteEnvironment[]>()
+  for (const e of environments) {
+    const place = e.person ? placeOf(e.name, e.person) : e.name
+    places.set(place, [...(places.get(place) ?? []), e])
+  }
+  return [...places]
+}
+
+/** One choice in the list: someone's bots, by their name. */
+function Item({ name, current, onClick }: { name: string; current: boolean; onClick: () => void }) {
   return (
     <button role="menuitemradio" aria-checked={current} className="switcher-item" onClick={onClick}>
-      <Avatar name={mark ?? name} />
+      <Avatar name={name} />
       <span className="grow">{name}</span>
       {current && <Icon name="check" size={14} />}
     </button>
@@ -66,8 +91,8 @@ function Item({ name, mark, current, onClick }: { name: string; mark?: string; c
 
 /**
  * The switcher. `picked` is called when something in it was chosen, to close a drawer it is in.
- * `compact` is the sidebar's rail: the person's mark alone, whose name and computer are said where
- * the pointer rests on it, and the list opens beside the rail. `size` is the mark's.
+ * `compact` is the sidebar's rail: the person's mark, with their name and the computer's under it
+ * (two lines each at most), and the list opens beside the rail. `size` is the mark's.
  */
 export function Switcher({ picked, compact = false, size }: { picked?: () => void; compact?: boolean; size?: number }) {
   const app = useDesktop()
@@ -85,7 +110,10 @@ export function Switcher({ picked, compact = false, size }: { picked?: () => voi
   }, [open])
 
   const people = local.enabled ? (local.people ?? []) : []
-  const elsewhere = app.environments.filter((e) => e.enabled)
+  const elsewhere = byComputer(app.environments.filter((e) => e.enabled))
+  const computer = useStore((s) => s.about.computer)
+  const here = hereName(app, computer)
+  const thisOne = /Mac/.test(navigator.platform) ? t('this Mac') : t('this computer')
   const pick = (id: string, person?: string) => {
     setOpen(false)
     picked?.()
@@ -99,7 +127,7 @@ export function Switcher({ picked, compact = false, size }: { picked?: () => voi
     // Escape closes the list first; only a second one reaches whatever the switcher is in.
     <div className={`switcher ${compact ? 'compact' : ''}`} ref={box} onKeyDown={(e) => e.key === 'Escape' && open && (e.stopPropagation(), setOpen(false))}>
       <button className="switcher-current" aria-haspopup="menu" aria-expanded={open} title={`${showing.name} · ${showing.where}`} aria-label={t('Showing the bots of {name}, {where}. Switch', { name: showing.name, where: showing.where })} onClick={() => setOpen(!open)}>
-        <Avatar name={showing.name} size={size ?? (compact ? 34 : 24)} />
+        <Avatar name={showing.name} size={size ?? (compact ? 32 : 24)} />
         <span className="switcher-text">
           <strong>{showing.name}</strong>
           <small>{showing.where}</small>
@@ -108,19 +136,29 @@ export function Switcher({ picked, compact = false, size }: { picked?: () => voi
       </button>
       {open && (
         <div className="switcher-menu" role="menu" aria-label={t('Whose bots to show')}>
-          {local.enabled && <h4>{t('On this computer')}</h4>}
-          {people.map((name) => <Item key={name} name={shownName(name)} current={app.current === 'local' && local.person === name} onClick={() => pick('local', name)} />)}
-          {/* While OpenKumi starts here, or one from before people had names runs here. */}
-          {local.enabled && !people.length && <Item name={t('This computer')} current={app.current === 'local'} onClick={() => pick('local')} />}
-          {canAdd && (
-            <button role="menuitem" className="switcher-item add" onClick={go(() => setAdding(true))}>
-              <span className="switcher-plus"><Icon name="plus" size={14} /></span>
-              <span className="grow">{t('Add a person')}</span>
-            </button>
+          {/* This computer first, by its name, with everyone who has bots on it. */}
+          {local.enabled && (
+            <div className="switcher-group" role="group" aria-label={`${here}, ${thisOne}`}>
+              <h4 aria-hidden><Icon name="monitor" size={13} /><span className="switcher-place">{here}</span><span className="switcher-here">· {thisOne}</span></h4>
+              {people.map((name) => <Item key={name} name={shownName(name)} current={app.current === 'local' && local.person === name} onClick={() => pick('local', name)} />)}
+              {/* While OpenKumi starts here, or one from before people had names runs here. */}
+              {!people.length && <Item name={t('This computer')} current={app.current === 'local'} onClick={() => pick('local')} />}
+              {canAdd && (
+                <button role="menuitem" className="switcher-item add" onClick={go(() => setAdding(true))}>
+                  <span className="switcher-plus"><Icon name="plus" size={14} /></span>
+                  <span className="grow">{t('Add a person')}</span>
+                </button>
+              )}
+            </div>
           )}
-          {local.enabled && <div className="switcher-sep" />}
-          {elsewhere.length > 0 && <h4>{t('Other computers')}</h4>}
-          {elsewhere.map((e) => <Item key={e.id} name={e.name} mark={e.person && shownName(e.person)} current={app.current === e.id} onClick={() => pick(e.id)} />)}
+          {/* Then each computer this app is paired with, and whose bots there it shows. */}
+          {elsewhere.map(([place, environments]) => (
+            <div key={place} className="switcher-group" role="group" aria-label={place}>
+              <h4 aria-hidden><Icon name="monitor" size={13} /><span className="switcher-place">{place}</span></h4>
+              {environments.map((e) => <Item key={e.id} name={e.person ? shownName(e.person) : e.name} current={app.current === e.id} onClick={() => pick(e.id)} />)}
+            </div>
+          ))}
+          <div className="switcher-sep" />
           <button role="menuitem" className="switcher-item add" onClick={go(() => openSettings('environments', 'add'))}>
             <span className="switcher-plus"><Icon name="plus" size={14} /></span>
             <span className="grow">{t('Connect to another computer')}</span>

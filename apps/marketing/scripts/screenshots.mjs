@@ -38,6 +38,8 @@ const env = {
   OPENKUMI_VAULT_KEYS: path.join(tmp, 'keys'),
   // Whose bots they are, as the switcher at the top of the sidebar says: someone, and not whoever runs this.
   OPENKUMI_NAME: 'alex',
+  // And the computer they are on, as it is called at the top of the sidebar: Alex's, not this one.
+  OPENKUMI_COMPUTER_NAME: 'Alex’s MacBook Air',
   OPENKUMI_CLAUDE_BIN: path.join(here, 'scripts/stage-engine.mjs'),
   // Only Claude Code is there, whatever else is installed here.
   OPENKUMI_CODEX_BIN: path.join(tmp, 'none'),

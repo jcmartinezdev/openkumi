@@ -178,7 +178,8 @@ test('the first person is called what they said where they were asked, and a pai
   // What the desktop app does: the name from its welcome goes with the first start, and people are looked after with the commands, answered for a program to read.
   const asked = fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-named-'))
   const port = PORT + 9
-  const its = { ...env, OPENKUMI_HOME: asked, OPENKUMI_PORT: String(port), OPENKUMI_HOOKS_PORT: '', OPENKUMI_NAME: 'María José' }
+  // What the computer is called stands in for the one its owner gave it (on a Mac, in System Settings).
+  const its = { ...env, OPENKUMI_HOME: asked, OPENKUMI_PORT: String(port), OPENKUMI_HOOKS_PORT: '', OPENKUMI_NAME: 'María José', OPENKUMI_COMPUTER_NAME: 'María’s Mac mini' }
   const command = (...args) => JSON.parse(spawnSync(process.execPath, ['src/cli.ts', 'people', ...args, '--json'], { env: its, encoding: 'utf8' }).stdout.trim().split('\n').pop())
   const server = spawn(process.execPath, ['src/index.ts'], { env: its, stdio: ['ignore', 'pipe', 'inherit'] })
   running.add(server)
@@ -191,7 +192,8 @@ test('the first person is called what they said where they were asked, and a pai
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(asked, 'people.json'), 'utf8')), [{ name: 'maria-jose', port: USUAL }])
     const token = JSON.parse(fs.readFileSync(path.join(asked, 'people', 'maria-jose', 'auth.json'), 'utf8')).accessToken
     const api = async (method, url) => (await fetch(`http://127.0.0.1:${port}${url}`, { method, headers: { Authorization: `Bearer ${token}` } })).json()
-    assert.equal((await api('GET', '/api/state')).about.person, 'maria-jose')
+    const { about } = await api('GET', '/api/state')
+    assert.deepEqual([about.person, about.computer], ['maria-jose', 'María’s Mac mini'])
     assert.equal('person' in (await (await fetch(`http://127.0.0.1:${port}/api/hello`)).json()), false, 'whose it is is only told to a computer that was let in')
 
     // A computer that pairs is told what to call the server: the computer it is on, and whose it is once several people have one there.
@@ -203,7 +205,7 @@ test('the first person is called what they said where they were asked, and a pai
       const begun = await post('/api/pair/begin', { nonce })
       return post('/api/pair/finish', { nonce, serverNonce: begun.nonce, proof: sign('computer', nonce, begun.nonce), name })
     }
-    const computer = os.hostname().split('.')[0]
+    const computer = 'María’s Mac mini'
     assert.equal((await pairAs('Laptop')).name, computer)
 
     // The commands, as the app asks them.

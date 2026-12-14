@@ -8,19 +8,20 @@ import Screenshot from '../../components/Screenshot.astro'
 ## Settings
 
 Everything is set from the Settings page, which saves each change as you make it. **Settings**, at
-the foot of the sidebar's rail, opens it over the whole window, the rail included: its own sidebar
-is as wide as the rail and the list of bots together. **Back**, at its top, or Esc, goes back to
-where you were. The search box under it finds any setting by name. Each page has **Restore
-defaults**. The foot of the settings' sidebar says which version of OpenKumi this is, and shows the
-arrow for [updates](/install/#updates) when there is one.
+the foot of the sidebar's rail, opens it beside the rail, in the place of the list of bots: the rail
+stays, with **Settings** lit, and any of its tabs, or Esc, leaves the settings. The search box at
+their top finds any setting by name. Each page has **Restore defaults**. **About** says which
+version of OpenKumi this is; the arrow for [updates](/install/#updates) shows on the rail, over
+**Settings**, when there is one.
 
-Under the search, the switcher says whose settings these are, and picks someone else: on the
-computer that runs the bots, anyone with bots there; anywhere, one of the other computers. The
-pages under it belong to that person's server and change with whoever is picked; beside some of
-them, how many there are (models connected, bots, superpowers the bots have). The pages under
-**This app** are the same whoever is picked.
+The settings are those of whoever the switcher at the top of the rail shows, said at the start of
+each page's path: on the computer that runs the bots, anyone with bots there; anywhere, one of the
+other computers. Pick someone else there, with the settings open, to see theirs. The first pages
+belong to that person's server and change with whoever is picked; beside some of them, how many
+there are (models connected, bots, superpowers the bots have). The pages under **This app** are the
+same whoever is picked.
 
-<Screenshot name="providers" alt="The Settings window: down the left Back, a search box, the switcher, then Alex's pages (Profile and devices, General, Providers, Bots, Superpowers, Master prompt, Browser, Advanced, Privacy) and This app's (Appearance, Chat, Environments, About); Providers is open." caption="Settings: the pages of the person picked at the top, then those of this app." />
+<Screenshot name="providers" alt="Settings beside the rail: the rail with Alex on Alex's MacBook Air at its top and Settings lit at its foot; then a search box, Alex's pages (Profile and devices, General, Providers, Bots, Superpowers, Master prompt, Browser, Advanced, Privacy) and This app's (Appearance, Chat, Environments, About); Providers is open." caption="Settings: the pages of the person picked at the top of the rail, then those of this app." />
 
 | Page | What it holds |
 | --- | --- |
@@ -117,6 +118,7 @@ wins.
 | `OPENKUMI_PORT` | `4317`; `4417` run from a clone of the repository | the first person's server's port. Everyone else's is written in `~/.openkumi/people.json` |
 | `OPENKUMI_HOOKS_PORT` | the server's port plus one | the port webhook calls are taken on, on this computer only. Like `OPENKUMI_PORT`, it is about the first person's server |
 | `OPENKUMI_NAME` | your account's name | what the first person is called, when the first start on this computer makes them (the desktop app sets it to the name its welcome was given) |
+| `OPENKUMI_COMPUTER_NAME` | on a Mac, its name in System Settings › General › About; elsewhere its host name | what this computer is called: under your name at the top of the sidebar, and to a computer that pairs with it. The desktop app reads it too |
 | `OPENKUMI_LAN` | unset | `1` lets other computers on the network connect whatever Settings says (same as `--lan`) |
 | `OPENKUMI_HOME` | `~/.openkumi`; `~/.openkumi-dev` run from a clone of the repository | the folder everything is kept in: each person's data folder is `people/<name>/` in it |
 | `OPENKUMI_BROWSER_CHANNEL` | from Settings | the browser program: `chrome`, `msedge`, or `chromium` for the one that comes with OpenKumi |

@@ -44,6 +44,8 @@ const env = {
   OPENKUMI_TELEMETRY: '0',
   // The tests read the app's English, whatever this computer's language.
   OPENKUMI_LANGUAGE: 'en',
+  // And it is called the same wherever they run: at the top of the sidebar, and to the computers paired with it.
+  OPENKUMI_COMPUTER_NAME: 'Test Mac',
   // The app run from the source cannot be what the computer opens sign-ins with; the tests hand it them.
   OPENKUMI_DESKTOP_CATCH_SIGN_INS: '1',
   // Scripted stand-ins for the Claude Code, Codex and Grok programs, so the tests do not depend on what is installed here.
@@ -143,17 +145,30 @@ const settings = async (win) => {
 }
 /** Whose bots the window can show, as the app's menu lists them: everyone on this computer, then the other computers. */
 const menu = () => app.evaluate(({ Menu }) => Menu.getApplicationMenu().items.find((i) => i.label === 'People').submenu.items.filter((i) => i.type !== 'separator').map((i) => `${i.checked ? '*' : ''}${i.label}`))
-/** What the switcher at the top of the sidebar (or of the settings) offers, the one showing marked with a star. Opened and closed again. */
-async function switcher(win, where = '.sidebar') {
-  await win.locator(`${where} .switcher-current`).click()
-  const items = await win.locator(`${where} .switcher-item`).evaluateAll((all) => all.map((item) => `${item.getAttribute('aria-checked') === 'true' ? '*' : ''}${item.querySelector('.grow').textContent}`))
-  await win.locator(`${where} .switcher-current`).click()
+/**
+ * What the switcher at the top of the sidebar's rail offers, by computer: "Test Mac (here) › Ana"
+ * for someone on this one, "Other Mac › Someone" for whose bots on another; the one showing
+ * marked with a star. Opened and closed again.
+ */
+async function switcher(win) {
+  await win.locator('.sidebar .switcher-current').click()
+  const items = await win.locator('.sidebar .switcher-item').evaluateAll((all) => all.map((item) => {
+    const group = item.closest('.switcher-group')
+    const place = group && `${group.querySelector('.switcher-place').textContent}${group.querySelector('.switcher-here') ? ' (here)' : ''} › `
+    return `${place ?? ''}${item.getAttribute('aria-checked') === 'true' ? '*' : ''}${item.querySelector('.grow').textContent}`
+  }))
+  await win.locator('.sidebar .switcher-current').click()
   return items
 }
-/** Picks, by its whole name, whose bots to show (or what else to do) in the switcher at the top of the sidebar (or of the settings). */
-async function pick(win, name, where = '.sidebar') {
-  await win.locator(`${where} .switcher-current`).click()
-  await win.locator(`${where} .switcher-item`).filter({ has: win.locator('.grow').getByText(name, { exact: true }) }).click()
+/**
+ * Picks, by its whole name, whose bots to show (or what else to do) in the switcher at the top of
+ * the sidebar's rail: `on` 'here' for someone on this computer, or the name of another computer.
+ */
+async function pick(win, name, { on } = {}) {
+  await win.locator('.sidebar .switcher-current').click()
+  const groups = win.locator('.sidebar .switcher-group')
+  const within = !on ? win.locator('.sidebar .switcher-menu') : on === 'here' ? groups.filter({ has: win.locator('.switcher-here') }) : groups.filter({ hasNot: win.locator('.switcher-here'), has: win.locator('.switcher-place', { hasText: on }) })
+  await within.locator('.switcher-item').filter({ has: win.locator('.grow').getByText(name, { exact: true }) }).click()
 }
 const processes = () => app.evaluate(({ app }) => app.getAppMetrics().map((m) => m.name || m.type))
 /** What a composer holds, a line of it: it is an editor, not a text field, and has no value to read. */
@@ -311,7 +326,7 @@ test('the local environment can be turned on and off, and remote environments ad
     await remoteRow(win).locator('button:has-text("Open")').click()
     await win.evaluate(() => (location.hash = '/'))
     await showsBot(win, 'Far Helper')
-    assert.deepEqual(await switcher(win), ['Juan Cruz', 'Add a person', '*Other Mac', 'Connect to another computer'])
+    assert.deepEqual(await switcher(win), ['Test Mac (here) › Juan Cruz', 'Test Mac (here) › Add a person', 'Other Mac › *Someone', 'Connect to another computer'])
     assert.deepEqual(await menu().then((m) => m.slice(0, 2)), ['Juan Cruz', '*Other Mac'])
     // The switcher says whose bots these are, by the name their server gives, and where they are: on the rail, where the pointer rests on the person's mark.
     assert.equal(await win.locator('.sidebar .switcher-current').getAttribute('title'), 'Someone · Other Mac')
@@ -381,7 +396,7 @@ test('the local environment can be turned on and off, and remote environments ad
       await settings(win)
       assert.match(await win.locator('#local-environment').innerText(), /started outside this app/)
       // The people here are offered, but this app does not run their servers, so it is not where they are added, renamed or removed.
-      assert.deepEqual(await switcher(win, '.set-nav'), ['*Juan Cruz', 'Connect to another computer'])
+      assert.deepEqual(await switcher(win), ['Test Mac (here) › *Juan Cruz', 'Connect to another computer'])
       await win.evaluate(() => (location.hash = '/settings/profile'))
       assert.match(await win.locator('#person').innerText(), /people are added, renamed and removed there: “openkumi people” in a terminal/)
       assert.equal(await win.getByRole('button', { name: 'Rename' }).count(), 0)
@@ -1000,22 +1015,22 @@ test('people: someone else gets bots of their own on this computer, picked at th
     await win.evaluate(() => (location.hash = '/settings/profile'))
     await win.locator('#person', { hasText: name }).waitFor({ timeout: 60_000 })
   }
-  // Whose bots and where, as the person's mark on the rail says where the pointer rests on it: a line each.
+  // Whose bots and where, as the rail says under the person's mark, and whole where the pointer rests on it: a line each.
   const showing = () => win.locator('.sidebar .switcher-current').getAttribute('title').then((title) => title.replace(' · ', '\n'))
   const mine = await ask(LOCAL_PORT, 'local-home', 'POST', '/api/bots', { name: 'Mine Only', provider: 'mock' })
 
   // ---- the first person is whoever answered the welcome, and the local environment is theirs; the switcher says so
   await showsBot(win, 'Mine Only')
-  assert.match(await showing(), /^Juan Cruz\s+This computer$/)
+  assert.match(await showing(), /^Juan Cruz\s+Test Mac$/)
   await profile('Juan Cruz')
   assert.match(await win.locator('#person').innerText(), new RegExp(`Juan Cruz\\s*juan-cruz · bots on this computer · port ${LOCAL_PORT}`))
   assert.equal(await win.locator('#remove-person').count(), 0, 'nobody removes the first person from here')
-  // The settings are grouped by whose they are: the person picked (the switcher heads their pages), then this app.
+  // The settings are grouped by whose they are: the person picked (in the rail's switcher, beside them), then this app.
   const groups = () => win.locator('.set-nav-group').evaluateAll((all) => all.map((group) => group.getAttribute('aria-label')))
   assert.deepEqual(await groups(), ['Juan Cruz', 'This app'])
 
   // ---- someone else: a name is all it takes. Their server starts beside the first person's, and the app shows their bots, on their profile.
-  await pick(win, 'Add a person', '.set-nav')
+  await pick(win, 'Add a person')
   const name = win.locator('input[aria-label="Name of the person to add"]')
   await name.fill('Juan Cruz')
   await win.getByRole('button', { name: 'Add', exact: true }).click()
@@ -1034,7 +1049,7 @@ test('people: someone else gets bots of their own on this computer, picked at th
   await win.evaluate(() => (location.hash = '/'))
   await showsBot(win, 'Kumi')
   assert.equal(await win.locator('.sidebar .item', { hasText: 'Mine Only' }).count(), 0)
-  assert.match(await showing(), /^Ana\s+This computer$/)
+  assert.match(await showing(), /^Ana\s+Test Mac$/)
 
   // ---- a code for one of their own devices, made by their server, on their profile
   await profile('Ana')
@@ -1052,7 +1067,7 @@ test('people: someone else gets bots of their own on this computer, picked at th
   // ---- the code lets a device into their server and no other: this app pairs with it as their own computer would
   const begin = (port) => fetch(`http://127.0.0.1:${port}/api/pair/begin`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nonce: 'ab'.repeat(16) }) }).then((r) => r.status)
   assert.deepEqual([await begin(ana.port), await begin(LOCAL_PORT)], [200, 403], 'the first person’s server made no code')
-  await pick(win, 'Connect to another computer', '.set-nav')
+  await pick(win, 'Connect to another computer')
   await win.fill('input[aria-label="Address of the other computer"]', `${address}:${ana.port}`)
   await win.fill('input[aria-label="Pairing code"]', code)
   await win.click('button:has-text("Pair and add")')
@@ -1064,14 +1079,13 @@ test('people: someone else gets bots of their own on this computer, picked at th
   await profile('Ana')
   await win.locator('#paired-computers:not(:has-text("No devices are paired"))').waitFor({ timeout: 15_000 })
   await win.locator('.pair-code').waitFor({ state: 'detached' })
-  // Picked in the switcher, her bots are reached over the network, as from her own computer.
-  await pick(win, elsewhere, '.set-nav')
+  // Picked in the switcher, under that computer's name, her bots are reached over the network, as from her own computer.
+  await pick(win, 'Ana', { on: 'Test Mac' })
   await win.evaluate(() => (location.hash = '/'))
   await showsBot(win, 'Kumi')
   // Whose they are is said once: under her name, the computer they are on, as it calls itself.
-  const computer = os.hostname().split('.')[0]
-  // Kept to the 60 letters of a name, which cuts a long host name short (as GitHub's computers have).
-  assert.equal(elsewhere, `Ana on ${computer}`.slice(0, 60))
+  const computer = 'Test Mac'
+  assert.equal(elsewhere, `Ana on ${computer}`)
   await until(async () => (await showing()) === `Ana\n${computer}`)
   assert.equal(await win.locator('.sidebar .item', { hasText: 'Mine Only' }).count(), 0)
   // Her profile, seen from a device of hers: no renaming or removing her, and her network switch only shown, as a device cannot let others in.
@@ -1081,20 +1095,20 @@ test('people: someone else gets bots of their own on this computer, picked at th
   assert.match(await win.locator('#lan').innerText(), /On\s*$/)
   assert.equal(await win.getByRole('button', { name: 'Rename' }).count() + (await win.locator('#remove-person').count()) + (await win.getByRole('button', { name: 'Pair a device' }).count()), 0)
   // Another computer's mark is drawn from whose bots it holds, as hers are everywhere else.
-  await win.locator('.set-nav .switcher-current').click()
-  const marks = () => win.locator('.set-nav .switcher-item .avatar').evaluateAll((all) => all.map((mark) => getComputedStyle(mark).backgroundColor))
+  await win.locator('.sidebar .switcher-current').click()
+  const marks = () => win.locator('.sidebar .switcher-item .avatar').evaluateAll((all) => all.map((mark) => getComputedStyle(mark).backgroundColor))
   await until(async () => {
     const [, here, there] = await marks()
     return here && here === there
   }, 10_000)
-  await win.locator('.set-nav .switcher-current').click()
+  await win.locator('.sidebar .switcher-current').click()
   await win.evaluate(() => (location.hash = '/'))
   // People are looked after at the computer that runs the bots: everyone here is offered whichever shows.
-  assert.deepEqual(await switcher(win), ['Juan Cruz', 'Ana', 'Add a person', `*${elsewhere}`, 'Connect to another computer'])
+  assert.deepEqual(await switcher(win), ['Test Mac (here) › Juan Cruz', 'Test Mac (here) › Ana', 'Test Mac (here) › Add a person', 'Test Mac › *Ana', 'Connect to another computer'])
   await pick(win, 'Juan Cruz')
   await showsBot(win, 'Mine Only')
-  await pick(win, 'Ana')
-  await until(async () => (await showing()) === 'Ana\nThis computer')
+  await pick(win, 'Ana', { on: 'here' })
+  await until(async () => (await showing()) === 'Ana\nTest Mac')
   await showsBot(win, 'Kumi')
 
   // ---- everyone's servers stop with the app, and start with it; whoever was picked is shown again
@@ -1102,7 +1116,7 @@ test('people: someone else gets bots of their own on this computer, picked at th
   await until(async () => !(await up(LOCAL_PORT)) && !(await up(ana.port)), 15_000)
   win = await launch()
   await until(() => up(ana.port))
-  await until(async () => (await showing().catch(() => '')) === 'Ana\nThis computer', 60_000)
+  await until(async () => (await showing().catch(() => '')) === 'Ana\nTest Mac', 60_000)
   await showsBot(win, 'Kumi')
   assert.equal(await win.locator('.sidebar .item', { hasText: 'Mine Only' }).count(), 0)
 
@@ -1114,12 +1128,12 @@ test('people: someone else gets bots of their own on this computer, picked at th
   await profile('Anna')
   assert.deepEqual([listed().map((p) => p.name), fs.readdirSync(`${tmp}/local-home/people`).sort()], [['juan-cruz', 'anna'], ['anna', 'juan-cruz']])
   assert.ok((await processes()).includes('OpenKumi Server (anna)') && !(await processes()).includes('OpenKumi Server (ana)'))
-  assert.match(await showing(), /^Anna\s+This computer$/)
+  assert.match(await showing(), /^Anna\s+Test Mac$/)
   await settings(win)
   await theirs().locator('p:has-text("Connected")').waitFor({ timeout: 30_000 })
 
   // ---- the first person's own name: the local environment is stopped for it and comes back as theirs
-  await pick(win, 'Juan Cruz', '.set-nav')
+  await pick(win, 'Juan Cruz')
   await profile('Juan Cruz')
   await win.getByRole('button', { name: 'Rename' }).click()
   await win.fill('input[aria-label="Name of juan-cruz"]', 'juan')
@@ -1131,7 +1145,7 @@ test('people: someone else gets bots of their own on this computer, picked at th
   assert.ok(fs.existsSync(`${tmp}/local-home/people/juan/bots/${mine.id}/bot.md`) && !fs.existsSync(`${tmp}/local-home/people/juan-cruz`))
 
   // ---- removed from their profile: their server stops, they are off the list, what it held is kept, and the app goes back to the first person's bots
-  await pick(win, 'Anna')
+  await pick(win, 'Anna', { on: 'here' })
   await profile('Anna')
   await win.locator('#remove-person').getByRole('button', { name: 'Remove' }).click()
   await until(() => listed().length === 1, 30_000)
@@ -1139,7 +1153,7 @@ test('people: someone else gets bots of their own on this computer, picked at th
   assert.deepEqual(listed().map((p) => p.name), ['juan'])
   assert.ok(fs.existsSync(`${tmp}/local-home/people/anna/auth.json`), 'nothing of theirs was deleted')
   await profile('Juan')
-  assert.match(await showing(), /^Juan\s+This computer$/)
+  assert.match(await showing(), /^Juan\s+Test Mac$/)
   // The environment that was paired with it is this app's own business, and is taken away here.
   await settings(win)
   await theirs().locator('summary').click()
@@ -4478,21 +4492,32 @@ test('usage: what the bots’ models used by provider, model and bot, what it wo
   await win.locator('.usage-table th', { hasText: 'Hour' }).waitFor()
   await shot('usage-table')
 
-  // Settings, alone at the foot of the rail, open over the whole window, rail included, their own
-  // sidebar as wide as the rail and the bots' list together. Back leaves them, for where they were opened.
-  assert.equal(await win.locator('.sidebar a[aria-current="page"]').getAttribute('data-tab'), 'stats')
+  // Settings, alone at the foot of the rail, open beside it, in the place of the bots' list, as
+  // wide: the rail stays, in reach, with Settings lit, and their title is where the list's is.
+  assert.equal(await win.locator('.sidebar [aria-current="page"]').getAttribute('data-tab'), 'stats')
   await win.locator('.rail-foot .rail-tab[data-tab="settings"]').click()
   await win.locator('.set-view').waitFor()
   const [view, nav] = await Promise.all([win.locator('.set-view').boundingBox(), win.locator('.set-nav').boundingBox()])
-  assert.deepEqual([view.x, nav.width], [0, 324], 'over the rail, as wide as the rail and the list')
-  // They take the keyboard: Back has it, and the rail they cover is out of its reach.
-  assert.equal(await win.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Close settings')
-  assert.equal(await win.locator('nav.sidebar').evaluate((nav) => nav.inert), true)
-  await win.getByRole('button', { name: 'Close settings' }).click()
-  await win.locator('.set-view').waitFor({ state: 'detached' })
-  assert.equal(await win.locator('.sidebar a[aria-current="page"]').getAttribute('data-tab'), 'stats')
-  // Closed, they give the keyboard back to Settings on the rail.
+  assert.deepEqual([view.x, nav.width], [77, 248], 'beside the rail and its line, as wide as the list')
+  assert.equal(await win.locator('.sidebar [aria-current="page"]').getAttribute('data-tab'), 'settings')
+  assert.equal(await win.locator('.set-strip').innerText(), 'Settings')
+  // The keyboard stays on the rail, as with any of its tabs.
   assert.equal(await win.evaluate(() => document.activeElement?.getAttribute('data-tab')), 'settings')
+  assert.equal(await win.locator('nav.sidebar').evaluate((nav) => nav.inert), false)
+  // Escape leaves them, for where they were opened.
+  await win.keyboard.press('Escape')
+  await win.locator('.set-view').waitFor({ state: 'detached' })
+  assert.equal(await win.locator('.sidebar [aria-current="page"]').getAttribute('data-tab'), 'stats')
+  assert.equal(await win.evaluate(() => document.activeElement?.getAttribute('data-tab')), 'settings')
+  // Opened over the bots, the list under them is out of reach, and a tab of the rail leaves them for its place.
+  await win.locator('.rail-tab[data-tab="bots"]').click()
+  await win.locator('.sidebar .panel').waitFor()
+  await win.locator('.rail-foot .rail-tab[data-tab="settings"]').click()
+  await win.locator('.set-view').waitFor()
+  assert.equal(await win.locator('.sidebar .panel').evaluate((panel) => panel.inert), true)
+  await win.locator('.rail-tab[data-tab="today"]').click()
+  await win.locator('.set-view').waitFor({ state: 'detached' })
+  assert.equal(await win.locator('.sidebar [aria-current="page"]').getAttribute('data-tab'), 'today')
 
   await app.close()
   await until(async () => !(await up(LOCAL_PORT)), 15_000)

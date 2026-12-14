@@ -72,23 +72,29 @@ function RestoreDefaults({ page }: { page: PageId }) {
 }
 
 /**
- * The settings' own sidebar, as wide as the rail and the bots' list it is laid over: Back on the
- * line of the window's buttons, the search, whose settings these are, the pages (with how many
- * there are of what some of them hold), and the version at the foot, with the update arrow.
+ * The settings' own list, in the place of the bots' list beside the rail, which stays: their title
+ * on the line of the window's buttons, the search, and the pages (with how many there are of what
+ * some of them hold). Whose settings these are is the switcher's at the top of the rail, and their
+ * pages' path says it. In a narrow window, where the rail is in a drawer, they are a strip of icons
+ * of their own, with Back at its top, the switcher under it and the update arrow at its foot.
  */
 function Nav({ page, openUpdates }: { page: PageId; openUpdates: () => void }) {
   const showing = useShowing()
-  const version = useStore((s) => s.about.version)
   const [query, setQuery] = useState('')
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   const results = words.length ? findSettings(words) : null
   const counts = useNavCounts()
+  const nav = useRef<HTMLElement>(null)
   const leave = useRef<HTMLButtonElement>(null)
-  // Opened, they take the keyboard, from the rail they now cover (App.tsx makes it inert). Closed,
-  // they give it back to what had it, the rail's Settings most often, unless something took it since.
+  // Opened from the rail, the keyboard stays there, beside them, as with any of its tabs. Opened
+  // from what they now cover, it comes to them: to Back where that is the way out (a narrow
+  // window), else to the page showing. Closed, they give it back to what had it, unless something
+  // took it since.
   useEffect(() => {
     const before = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    if (!leave.current?.closest('.set-view')?.contains(before)) leave.current?.focus()
+    const back = leave.current?.checkVisibility?.() ? leave.current : null
+    if (back) back.focus()
+    else if (!before?.closest('.rail, .set-view')) nav.current?.querySelector<HTMLElement>('.set-nav-item.active')?.focus()
     return () => {
       if (before?.isConnected && (!document.activeElement || document.activeElement === document.body)) before.focus()
     }
@@ -98,9 +104,10 @@ function Nav({ page, openUpdates }: { page: PageId; openUpdates: () => void }) {
     goToSetting(result)
   }
   return (
-    <nav className="set-nav" aria-label={t('Settings sections')}>
-      {/* The way out, where the rail's tabs were. Escape does the same. */}
+    <nav ref={nav} className="set-nav" aria-label={t('Settings sections')}>
+      {/* Their title, as the bots' list has; in a narrow window the way out instead. Escape does the same, and so does any tab of the rail. */}
       <div className="set-strip">
+        <span className="panel-title set-title">{t('Settings')}</span>
         <button ref={leave} className="set-leave" title={t('Close settings')} aria-label={t('Close settings')} onClick={closeSettings}>
           <Icon name="chevron" size={15} />
           <span>{t('Back')}</span>
@@ -122,7 +129,7 @@ function Nav({ page, openUpdates }: { page: PageId; openUpdates: () => void }) {
             }}
           />
         </label>
-        {/* Whose settings these are: most pages change with whoever is picked here. It heads their pages. */}
+        {/* Whose settings these are, in a narrow window, where the rail's switcher is in the drawer: most pages change with whoever is picked. */}
         <Switcher size={36} />
         {results ? (
           <div className="set-results">
@@ -149,11 +156,8 @@ function Nav({ page, openUpdates }: { page: PageId; openUpdates: () => void }) {
           ))
         )}
       </div>
+      {/* The update arrow, in a narrow window: otherwise it is on the rail, over Settings. */}
       <div className="set-foot">
-        <a className="set-about" href="#/settings/about" title={ALPHA_NOTE}>
-          <span className="alpha-badge">{t('Alpha')}</span>
-          <span>OpenKumi {version}</span>
-        </a>
         <UpdateArrow open={openUpdates} />
       </div>
     </nav>

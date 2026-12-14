@@ -116,7 +116,8 @@ export function App() {
   const numbers = useBotNumbers(order.map((b) => b.id), loaded && !refused && !unfit, (botId) => (setSearching(false), reveal(botId)))
   // The sidebar is a slide-out drawer on narrow screens.
   const [navOpen, setNavOpen] = useState(false)
-  useEffect(() => setNavOpen(false), [route.botId, route.threadId, route.today, route.stats, route.channel?.id])
+  // A narrow window's drawer closes as what shows changes, and as the settings open over it (the drawer would stay in reach of the keyboard under them).
+  useEffect(() => setNavOpen(false), [route.botId, route.threadId, route.today, route.stats, route.channel?.id, !!current.settings])
 
   // A bot's address shows its conversation; a longer one shows a subagent's thread or an earlier conversation.
   // An address from before the bot's id changed names it by the one it had, until it is changed (useRoute).
@@ -224,7 +225,7 @@ export function App() {
       <Sidebar
         bot={page ? undefined : bot}
         thread={page ? undefined : thread}
-        // The settings are laid over whatever was showing, rail included.
+        // The settings are laid over whatever was showing, beside the rail, where Settings is then lit.
         place={current.settings ? 'settings' : route.today ? 'today' : route.artifacts ? 'artifacts' : route.automations ? 'automations' : route.stats ? 'stats' : undefined}
         list={!route.today && !route.artifacts && !route.automations && !route.stats}
         channelId={route.channel?.id}

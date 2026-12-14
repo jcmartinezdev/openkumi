@@ -254,8 +254,22 @@ route('GET', '/api/access', () => ({ on: lanOn(), port: PORT, addresses: homeAdd
 route('GET', '/api/addresses', () => ({ addresses: lanOn() ? homeAddresses().map((host) => `http://${host}:${PORT}`) : [] }))
 // A code for pairing one more computer. It works once, for a few minutes.
 // Who gets in is decided at this computer, not by a computer that was let in.
-/** The name of the computer this runs on, as people call it: its host name without the network's part ("mac-mini", not "mac-mini.fritz.box"). */
-const computerName = () => os.hostname().split('.')[0] || 'OpenKumi'
+/**
+ * The name of the computer this runs on, as people call it: on a Mac the one its owner gave it in
+ * System Settings ("Ana’s Mac mini"), elsewhere its host name without the network's part
+ * ("mac-mini", not "mac-mini.fritz.box"). OPENKUMI_COMPUTER_NAME stands in for it, for tests and
+ * pictures. Looked up once: a computer renamed is called the new name from the next start on.
+ */
+let ownName: string | undefined
+const computerName = () => (ownName ??= process.env.OPENKUMI_COMPUTER_NAME?.trim() || macName() || os.hostname().split('.')[0] || 'OpenKumi')
+function macName(): string {
+  if (process.platform !== 'darwin') return ''
+  try {
+    return execFileSync('scutil', ['--get', 'ComputerName'], { encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+  } catch {
+    return ''
+  }
+}
 /** What a computer that was just paired calls this server, unless its person names it otherwise: the computer it is on, and whose it is where several people have one there. */
 function placeName(): string {
   return people().length > 1 ? `${shown(PERSON)} on ${computerName()}` : computerName()
