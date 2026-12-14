@@ -1,0 +1,79 @@
+/* Loaded only in the temporary, transparent window. */
+body { background: transparent; user-select: none; }
+body:has(.screen-pick) { background: #101113; }
+.screen-pick { position: absolute; overflow: hidden; touch-action: none; cursor: crosshair; }
+.screen-pick:focus-visible { outline: none; }
+.screen-pick canvas { display: block; width: 100%; height: 100%; pointer-events: none; }
+.screen-area {
+  position: absolute; pointer-events: none; outline: 2px solid #4587ff; border-radius: 3px;
+  box-shadow: 0 0 0 10000px rgba(13, 26, 43, .43);
+}
+.screen-area i {
+  position: absolute; width: 12px; height: 12px; border-radius: 4px; background: white;
+  border: 2px solid #4587ff; pointer-events: auto; box-shadow: 0 1px 3px #0003;
+}
+.screen-area .nw { left: -7px; top: -7px; cursor: nw-resize; }
+.screen-area .ne { right: -7px; top: -7px; cursor: ne-resize; }
+.screen-area .sw { left: -7px; bottom: -7px; cursor: sw-resize; }
+.screen-area .se { right: -7px; bottom: -7px; cursor: se-resize; }
+.screen-tip, .screen-card {
+  background: var(--raised); border: 1px solid var(--border-strong); border-radius: 18px;
+  box-shadow: 0 4px 12px #0001, 0 16px 54px #0003;
+}
+.screen-tip {
+  position: fixed; bottom: 8%; left: 50%; translate: -50%; display: flex; align-items: center;
+  font-size: 13px; font-weight: 500; min-height: 42px; padding: 0 7px 0 14px; gap: 10px; border-radius: 22px;
+}
+.screen-tip button.icon { border-radius: 50%; }
+.screen-card.anchored { position: fixed; max-width: calc(100vw - 32px); }
+.anchored:is([data-side=left], [data-side=right])::before {
+  content: ''; position: absolute; width: 12px; height: 12px; background: var(--raised);
+  top: clamp(22px, var(--tip), 100% - 22px); translate: 0 -50%;
+  border-left: 1px solid var(--border-strong); border-top: 1px solid var(--border-strong);
+}
+.anchored[data-side=right]::before { left: -7px; rotate: -45deg; }
+.anchored[data-side=left]::before { right: -7px; rotate: 135deg; }
+.screen-row, .screen-actions { display: flex; align-items: center; gap: 4px; }
+.screen-head { padding: 8px 9px 5px; gap: 1px; }
+.screen-bots { position: relative; min-width: 0; }
+.screen-bots .ghost { color: var(--text); padding: 0 7px; max-width: 100%; gap: 8px; }
+.screen-bots .ghost:disabled { opacity: 1; }
+.screen-bots .mascot { flex: none; width: 27px; height: 28px; }
+.screen-bots strong { overflow: hidden; text-overflow: ellipsis; font-weight: 630; }
+.screen-bots .ic { color: var(--muted); rotate: 90deg; }
+.screen-list { position: absolute; left: 0; top: 100%; width: 220px; border-radius: 12px; padding: 5px; z-index: 1; overflow: auto; max-height: min(250px, 42vh); }
+.anchored[data-list=up] .screen-list { top: auto; bottom: 100%; }
+.screen-list .ghost { justify-content: flex-start; width: 100%; height: 38px; }
+.screen-list .ic { rotate: none; margin-left: auto; }
+.screen-card > small { margin: 0 16px 6px; overflow-wrap: anywhere; max-height: 84px; overflow-y: auto; }
+.screen-card .screen-error { color: var(--err); }
+.screen-input { padding: 5px 12px 11px; }
+.screen-input textarea {
+  display: block; padding: 0 4px; margin: 0 0 7px; font-size: 15px; line-height: 1.4; resize: none;
+  border: none; border-radius: 0; user-select: text; caret-color: var(--accent);
+}
+.screen-only, .screen-actions .ghost { height: 26px; padding: 0 5px; font-size: 12px; }
+.screen-send { border-radius: 50%; width: 31px; height: 31px; padding: 0; flex: none; }
+
+.screen-review { position: fixed; inset: 0; display: grid; place-items: center; background: var(--scrim); backdrop-filter: blur(7px); }
+.screen-review .screen-card { padding: 10px 14px 14px; min-width: min(400px, 98vw); max-width: 98vw; }
+.screen-review .screen-row { gap: 7px; }
+.screen-review [aria-pressed=true] { background: var(--active); border-color: var(--border-strong); }
+.screen-review small { margin: 9px 1px 0; max-width: 420px; }
+.screen-mark { margin: 10px auto 14px; width: fit-content; touch-action: none; cursor: crosshair; }
+.screen-mark canvas { display: block; max-width: min(88vw, 1240px); max-height: 62vh; pointer-events: none; }
+
+.screen-floating {
+  position: fixed; top: 10px; left: 10px; right: 10px; max-height: 430px; display: flex; flex-direction: column;
+  box-shadow: 0 2px 9px #0003; overflow: hidden;
+}
+.screen-floating .screen-head { -webkit-app-region: drag; }
+.screen-floating .screen-head button:enabled { -webkit-app-region: no-drag; }
+.screen-answer { flex: 0 1 auto; overflow: auto; padding: 4px 16px; user-select: text; overflow-wrap: anywhere; }
+.screen-question { margin-bottom: 8px; font-size: 12px; color: var(--muted); text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.screen-answer small { margin-top: 8px; }
+.screen-actions { padding: 5px 10px 8px; }
+.screen-input.follow-up { display: flex; align-items: center; background: var(--user); margin: 0 10px 10px; padding: 6px; border-radius: 11px; }
+.follow-up textarea { margin: 0; font-size: 13px; min-width: 0; field-sizing: content; max-height: 66px; }
+.follow-up .screen-send { width: 27px; height: 27px; }
+.follow-up .screen-row { gap: 0; }

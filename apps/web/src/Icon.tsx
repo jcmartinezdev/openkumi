@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 
 // Stroke icons on a 24px grid, drawn to match each other in weight.
 const PATHS: Record<string, ReactNode> = {
+  area: <path d="M9 4H5a1 1 0 0 0-1 1v4M15 4h4a1 1 0 0 1 1 1v4M4 15v4a1 1 0 0 0 1 1h4M20 15v4a1 1 0 0 1-1 1h-4M9 12h6M12 9v6" />,
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,
   hash: <path d="M5 9h14M5 15h14M10 4 8 20M16 4l-2 16" />,
   at: <><circle cx="12" cy="12" r="4" /><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8" /></>,

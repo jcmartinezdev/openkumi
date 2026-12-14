@@ -940,6 +940,8 @@ export interface BotRef {
  * activated a superpower it offered them on a card ('superpower', with `power`).
  */
 export interface Said {
+  /** Matches an in-place screen question to its turn, including while it waits in the queue. */
+  screenAskId?: string
   /** A request from the artifact library. Its target stays attached while queued. */
   artifactId?: string
   type: 'message'

@@ -3,6 +3,14 @@
 import type { Translations } from '@openkumi/shared/i18n'
 
 export const pt: Translations = {
+  // screenAsk.ts
+  'Ask about the screen…': 'Perguntar sobre a tela…',
+  'Could not capture the screen.': 'Não foi possível capturar a tela.',
+  'Allow OpenKumi to record the screen in System Settings, then reopen the app.': 'Permita que o OpenKumi grave a tela nos Ajustes do Sistema e abra o app de novo.',
+  'Check screen sharing permissions and try again.': 'Confira as permissões para compartilhar a tela e tente de novo.',
+  'Open System Settings': 'Abrir Ajustes do Sistema',
+  'OK': 'OK',
+
   // main.ts
   'Back to OpenKumi': 'Voltar ao OpenKumi',
   'You can close this tab. OpenKumi finishes signing in and shows you the rest.': 'Você pode fechar esta aba. O OpenKumi conclui o login e mostra o resto para você.',

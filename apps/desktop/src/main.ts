@@ -30,10 +30,12 @@ import { ASSUME_YES, CATCH_SIGN_INS, FAKE_MICROPHONE, HIDDEN, LANGUAGE, PRELOAD 
 import { addPerson, people, removePerson, renamePerson } from './people.ts'
 import { readTemplateLink, type TemplateRequest } from '@openkumi/shared/templates'
 import { APP_URL, keepPage, serveInterface } from './protocol.ts'
+import { checkSelection, closeSelection, screenKey, screenOwner, startScreenAsk } from './screenAsk.ts'
 import { startUpdateRequests } from './updateAsked.ts'
 import { checkForUpdate, installUpdate, onUpdateChange, startUpdates, updateState } from './updates.ts'
 
 let win: BrowserWindow | null = null
+let askScreen: () => void
 
 // ---- the language
 // The app is in the language chosen in Settings, or else in the first of the computer's it is
@@ -287,6 +289,7 @@ function whoIsHere(): { people?: string[]; person?: string; first?: string } {
 function state(): DesktopState {
   return {
     version: app.getVersion(),
+    screenKey: screenKey(),
     update: updateState(),
     platform: process.platform,
     fullScreen: !!win?.isFullScreen(),
@@ -303,6 +306,7 @@ function state(): DesktopState {
 
 /** Tells the window how things stand now. Called after anything changes. */
 function announce() {
+  checkSelection(connection())
   buildMenu()
   if (win && !win.isDestroyed()) win.webContents.send('desktop:state', state())
 }
@@ -582,7 +586,7 @@ function answer(channel: string, handler: (...args: any[]) => unknown) {
   })
 }
 
-ipcMain.on('desktop:initial', (event) => (event.returnValue = fromApp(event) ? state() : null))
+ipcMain.on('desktop:initial', (event) => (event.returnValue = fromApp(event) ? { ...state(), screenAsk: screenOwner(event.sender) } : null))
 answer('desktop:statuses', () => statuses())
 answer('desktop:open', (id, person) => open(String(id), person))
 answer('desktop:set-local', (on, name) => setLocal(!!on, typeof name === 'string' ? name.slice(0, 60) : ''))
@@ -706,6 +710,7 @@ function createWindow(putAway = false) {
   })
   created.on('closed', () => {
     if (win !== created) return
+    closeSelection()
     win = null
     // Nothing keeps the count on the icon true without a window.
     attention(0, [])
@@ -748,9 +753,10 @@ function createWindow(putAway = false) {
   // The interface asks for two things: copying to the clipboard, and the microphone for a call
   // (never the camera). Pages in it get nothing.
   pages.session.setPermissionRequestHandler((contents, permission, allow, details) => {
-    const own = contents === pages && 'requestingUrl' in details && details.requestingUrl.startsWith(APP_URL)
+    const own = 'requestingUrl' in details && details.requestingUrl.startsWith(APP_URL)
     const sound = permission === 'media' && 'mediaTypes' in details && details.mediaTypes?.length === 1 && details.mediaTypes[0] === 'audio'
-    allow(own && (permission === 'clipboard-sanitized-write' || sound))
+    const copy = permission === 'clipboard-sanitized-write' && (contents === pages || !!screenOwner(contents))
+    allow(own && (copy || (contents === pages && sound)))
   })
   void created.loadURL(APP_URL)
 }
@@ -840,6 +846,7 @@ function buildMenu() {
         label: tx('menu', 'View'),
         submenu: [
           search,
+          { label: t('Ask about the screen…'), enabled: !!connection(), accelerator: screenKey().taken ? undefined : screenKey().key || undefined, registerAccelerator: false, click: askScreen },
           { type: 'separator' },
           { role: 'reload', label: t('Reload') },
           { role: 'forceReload', label: t('Force Reload') },
@@ -882,6 +889,7 @@ else {
     if (HIDDEN) app.dock?.hide()
     serveInterface()
     speak()
+    askScreen = startScreenAsk(() => win, connection, announce, openNotice)
     buildMenu()
     // Before the servers start: a server here can be asked to update, which is the app's to do.
     startUpdateRequests({
@@ -904,6 +912,8 @@ else {
     // Whether the app opens at login can be changed in the computer's settings too: looked at again whenever the window comes to the front.
     app.on('browser-window-focus', () => void lookAtLoginItem())
     app.on('activate', () => {
+      const focused = BrowserWindow.getFocusedWindow()
+      if (focused && screenOwner(focused.webContents)) return
       // A window that was put away comes back.
       if (win) win.show()
       else createWindow()
@@ -915,6 +925,7 @@ else {
   // The servers this app started end with it, everyone's; bots that are still working are stopped cleanly.
   app.on('before-quit', (event) => {
     quitting = true
+    closeSelection()
     if (stopped || !managing()) return
     event.preventDefault()
     void stopLocal().then(() => {

@@ -51,6 +51,14 @@ ipcRenderer.on('desktop:dictation', (_event, event: DictationEvent) => heard.for
 
 const bridge: DesktopBridge | null = initial && {
   initial,
+  screen: {
+    open: (botId) => ipcRenderer.invoke('screen:open', botId),
+    shortcut: (key) => ipcRenderer.invoke('screen:shortcut', key),
+    snapshot: () => ipcRenderer.invoke('screen:snapshot'),
+    ready: () => ipcRenderer.send('screen:ready'),
+    float: (x, y, width, height) => ipcRenderer.send('screen:float', { x, y, width, height }),
+    chat: (botId) => ipcRenderer.send('screen:chat', botId),
+  },
   onState(listener) {
     listeners.add(listener)
     if (latest && latest !== initial) queueMicrotask(() => listeners.has(listener) && listener(latest!))

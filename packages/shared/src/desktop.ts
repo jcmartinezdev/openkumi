@@ -148,7 +148,13 @@ export type ToServer =
   | { type: 'updated'; id: number }
   | { type: 'login-item'; item: LoginItem; id?: number; error?: string }
 
+export const SCREEN_KEYS = ['Alt+Space', 'CommandOrControl+Shift+Space', 'CommandOrControl+Shift+K', ''] as const
+export type ScreenKey = (typeof SCREEN_KEYS)[number]
+
 export interface DesktopState {
+  screenKey?: { key: ScreenKey; taken: boolean }
+  /** Only the temporary window that owns a single screen selection. */
+  screenAsk?: { botId: string }
   version: string
   /** Missing from older apps. */
   update?: AppUpdate
@@ -208,6 +214,14 @@ export interface Notice {
 
 /** What the window can ask of the app (see apps/desktop/src/preload.ts). */
 export interface DesktopBridge {
+  screen: {
+    open(botId?: string): Promise<void>
+    shortcut(key: ScreenKey): Promise<void>
+    snapshot(): Promise<Uint8Array>
+    ready(): void
+    float(x: number, y: number, width: number, height: number): void
+    chat(botId: string): void
+  }
   /** The state as it was when the window loaded, so the first thing drawn is already right. */
   initial: DesktopState
   /** Called with the new state whenever it changes. Returns a function that stops the calls. */

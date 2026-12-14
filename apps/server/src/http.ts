@@ -615,7 +615,8 @@ function message(botId: string, body: Record<string, any>) {
   const artifactId = body.artifactId
   if (artifactId !== undefined && (!text || typeof artifactId !== 'string' || (artifactId !== 'new' && db.artifact(artifactId)?.botId !== botId)))
     fail(400, 'Check the artifact and prompt.')
-  return { text, files, artifactId }
+  const screenAskId = typeof body.screenAskId === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(body.screenAskId) ? body.screenAskId : undefined
+  return { text, files, artifactId, screenAskId }
 }
 // What the bot itself refuses (it is still working, the conversation is archived) is for the owner to put right.
 const unless = <T>(act: () => T): T => {
@@ -626,9 +627,9 @@ const unless = <T>(act: () => T): T => {
   }
 }
 route('POST', '/api/bots/:id/messages', ([id], body) => {
-  const { text, files, artifactId } = message(needBot(id).id, body)
+  const { text, files, artifactId, screenAskId } = message(needBot(id).id, body)
   const thread = agent.conversation(id)
-  unless(() => agent.postMessage(thread.id, { source: 'user', text, artifactId }, { files }))
+  unless(() => agent.postMessage(thread.id, { source: 'user', text, artifactId, screenAskId }, { files }))
   return db.getThread(thread.id)
 })
 route('POST', '/api/bots/:id/fresh', ([id]) => unless(() => agent.startFresh(needBot(id).id)))
@@ -749,9 +750,9 @@ route('GET', '/api/threads/:id', ([id], _, { url }) => {
 })
 route('POST', '/api/threads/:id/messages', ([id], body) => {
   const thread = needThread(id)
-  const { text, files, artifactId } = message(thread.botId, body)
+  const { text, files, artifactId, screenAskId } = message(thread.botId, body)
   if (artifactId && artifactId !== thread.flag?.artifactId) fail(400, 'This question is no longer waiting for an answer.')
-  unless(() => agent.postMessage(thread.id, { source: 'user', text, artifactId }, { files }))
+  unless(() => agent.postMessage(thread.id, { source: 'user', text, artifactId, screenAskId }, { files }))
 })
 
 // ---- what waits for a bot: each message is read in its turn, unless the owner takes it back or has it read now

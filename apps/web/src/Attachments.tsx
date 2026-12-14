@@ -20,7 +20,7 @@ const HEAVY = 3_000_000
  * one (screenshots: sharp text, clear backgrounds) unless it is still heavy, when it becomes a JPEG.
  * Anything the window cannot draw (a HEIC photo, a PDF) goes as it is.
  */
-async function shrink(file: File): Promise<{ body: Blob; name: string }> {
+export async function shrink(file: File): Promise<{ body: Blob; name: string }> {
   const as = { body: file as Blob, name: file.name }
   if (!/^image\/(png|jpeg|webp)$/.test(file.type)) return as
   let bitmap: ImageBitmap

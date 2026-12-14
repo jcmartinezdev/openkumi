@@ -47,6 +47,7 @@ export const SEARCH: { page: PageId; id: string; title: string; also?: string; s
   { page: 'appearance', id: 'text-size', title: t('Message text size'), also: tx('search words', 'font') },
   { page: 'appearance', id: 'wide', title: t('Wide conversation'), also: tx('search words', 'width') },
   { page: 'appearance', id: 'motion', title: t('Mascots move'), also: tx('search words', 'animation motion blink') },
+  { page: 'chat', id: 'screen-shortcut', title: t('Ask about the screen'), also: t('Global shortcut') },
   { page: 'chat', id: 'enter-sends', title: t('Enter sends the message'), also: tx('search words', 'keyboard shortcut newline') },
   { page: 'chat', id: 'suggestions', title: t('Suggestions in a new chat') },
   { page: 'chat', id: 'expand-steps', title: t('Show the details of each step'), also: tx('search words', 'tool calls thoughts activity') },

@@ -2,6 +2,7 @@
 // page of settings on the right. App-wide settings are kept by the environment; settings marked "this device" stay in the app.
 import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react'
 import type { Bot, PairedComputer, ProviderInfo, Settings } from '@openkumi/shared'
+import { SCREEN_KEYS } from '@openkumi/shared/desktop'
 import type { EnvironmentReport, EnvironmentStatus, LocalEnvironment, RemoteEnvironment } from '@openkumi/shared/desktop'
 import { shownName, typedName } from '@openkumi/shared/people'
 import { ALPHA_NOTE, ISSUES_URL } from '@openkumi/shared/alpha'
@@ -391,6 +392,8 @@ function Appearance() {
 // ---- Chat
 
 function ChatPage() {
+  const { platform, screenKey } = useDesktop()
+  const mac = platform === 'darwin'
   const enterSends = usePref('enterSends')
   const suggestions = usePref('suggestions')
   const expandSteps = usePref('expandSteps')
@@ -407,6 +410,16 @@ function ChatPage() {
         />
         <Row id="suggestions" title={t('Suggestions in a new chat')} description={t('Offer a few example messages when a chat is empty.')} reset={suggestions.reset} control={<Switch label={t('Suggestions in a new chat')} checked={suggestions.value} onChange={suggestions.set} />} />
       </Section>
+      {screenKey && (
+        <Section title={t('Ask about the screen')}>
+          <Row
+            id="screen-shortcut"
+            title={t('Global shortcut')}
+            description={screenKey.taken ? t('This shortcut is unavailable. Pick another or use the View menu.') : t('Select part of your screen in any app. Only the area you send goes to the bot.')}
+            control={<Pick label={t('Global shortcut')} value={screenKey.key} options={SCREEN_KEYS.map((key) => [key, key ? key.replace('CommandOrControl+', mac ? '⌘' : 'Ctrl+').replace('Alt+', mac ? '⌥' : 'Alt+').replace('Shift+', mac ? '⇧' : 'Shift+') : t('Off')] as const)} onChange={(key) => void desktop.screen.shortcut(key)} />}
+          />
+        </Section>
+      )}
       <Section title={t('Activity')}>
         <Row
           id="expand-steps"

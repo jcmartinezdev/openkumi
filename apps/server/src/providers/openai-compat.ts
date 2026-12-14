@@ -98,6 +98,11 @@ export async function* chat(c: Config, req: ModelRequest): AsyncGenerator<ModelE
       // Not every model sees pictures. One that says so is asked again, with the pictures only named.
       const pictured = messages.some((m) => Array.isArray(m.content))
       if (!pictured || !/image|vision|multi-?modal|modalit/i.test(why)) throw new Error(`Request failed (${res.status}): ${why}`)
+      // A question about a screen has no useful text-only fallback.
+      const last = req.items.findLast((i) => i.type === 'message' && i.role === 'user')
+      if (last?.type === 'message' && last.role === 'user' && last.screenAskId) {
+        throw new Error('This model could not read the screen selection. Choose a model that accepts images.')
+      }
       res = await ask(toMessages(req.instructions, req.items), counted)
       if (!res.ok) throw new Error(`Request failed (${res.status}): ${await errorText(res)}`)
     }

@@ -2,6 +2,26 @@
 import type { Translations } from '@openkumi/shared/i18n'
 
 export const fr: Translations = {
+  // ScreenAsk.tsx, ScreenPicker.tsx
+  'Ask about the screen': 'Poser une question sur l’écran',
+  'Could not capture the screen.': 'Impossible de capturer l’écran.',
+  'Select a smaller area.': 'Sélectionnez une zone plus petite.',
+  'Open the conversation to continue.': 'Ouvrez la conversation pour continuer.',
+  'Waiting for the bot…': 'En attente du bot…',
+  'New selection': 'Nouvelle sélection',
+  'Ask a follow-up…': 'Posez une autre question…',
+  'Ask about this area…': 'Posez une question sur cette zone…',
+  'Review selection': 'Vérifier la sélection',
+  'Open conversation': 'Ouvrir la conversation',
+  'Only this area': 'Cette zone uniquement',
+  'Arrow': 'Flèche',
+  'Drag to draw an arrow.': 'Faites glisser pour tracer une flèche.',
+  'Drag to cover private details. The bot only gets the edited image.': 'Faites glisser pour masquer les informations privées. Le bot reçoit uniquement l’image modifiée.',
+  'Click a section or drag an area': 'Cliquez sur une section ou faites glisser pour sélectionner une zone',
+  'Global shortcut': 'Raccourci global',
+  'This shortcut is unavailable. Pick another or use the View menu.': 'Ce raccourci est indisponible. Choisissez-en un autre ou utilisez le menu Présentation.',
+  'Select part of your screen in any app. Only the area you send goes to the bot.': 'Sélectionnez une partie de l’écran dans n’importe quelle app. Le bot reçoit uniquement la zone envoyée.',
+
   // Chat.tsx
   'interrupted': 'interrompu',
   'failed': 'échec',
