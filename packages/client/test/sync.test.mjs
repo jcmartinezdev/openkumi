@@ -16,6 +16,9 @@ const dataOf = (home) => path.join(home, 'people', JSON.parse(fs.readFileSync(pa
 const PORT = 5600 + Math.floor(Math.random() * 90)
 const SERVER = path.resolve(import.meta.dirname, '../../../apps/server')
 const out = fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-client-test-'))
+// What the server's computer is called, as its owner named it: longer than a name is kept to. The
+// server and the scenarios, which check what a computer that pairs is told, both read it.
+process.env.OPENKUMI_COMPUTER_NAME = 'The computer in the study, which its owner gave a long name in System Settings'
 const home = path.join(out, 'home')
 let server = null
 

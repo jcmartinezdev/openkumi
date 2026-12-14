@@ -7,7 +7,6 @@
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { createConnection } from '../src/connection'
 import { useRandom } from '../src/addresses'
@@ -76,8 +75,8 @@ const linkFile = path.join(dir, 'link.json')
 if (mode === 'first') {
   const { code } = await http('POST', '/api/pairing')
   const { key, serverId, called } = await pair(base, code, 'Check', random)
-  // With its key, it is told what to call the server: the computer it is on (and whose it is, where several people have one there).
-  assert.equal(called, (os.hostname().split('.')[0] || 'OpenKumi').slice(0, 60), 'kept to the length of a name')
+  // With its key, it is told what to call the server: the computer it is on, as its owner named it (and whose it is, where several people have one there).
+  assert.equal(called, process.env.OPENKUMI_COMPUTER_NAME!.slice(0, 60), 'kept to the length of a name')
   const link = { id: 'remote', name: 'Mini', addresses: [base], token: key, local: false, serverId }
   fs.writeFileSync(linkFile, JSON.stringify(link))
   follow(link)
