@@ -1093,7 +1093,7 @@ const artifactTools: Tool[] = [
       every: { type: 'integer', description: 'Refresh interval in minutes, 5–10080. Default 60 with sources. Zero for manual only.' },
       collections: {
         type: 'array', maxItems: 10,
-        description: 'For user-entered records. Read window.artifact.records.<name> as [{id,values}]. A button can call window.artifact.storage.add(name, optionalValues) or .edit(name, id) to open the app editor. Only the user saves. Keep existing fields intact, new fields on existing collections must be optional.',
+        description: 'For user-entered records. Read window.artifact.records.<name> as [{id,values}]. A button can call window.artifact.storage.add(name, optionalValues) or .edit(name, id) to open the app editor. Only the user saves. You may change labels, append choices and add optional fields. Keep existing names and types.',
         items: params({
           name: str('Stable identifier, letters, digits and underscores. Start with a letter.'),
           label: str('Short collection title.'),

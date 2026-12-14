@@ -215,7 +215,7 @@ function useRecords(page: Artifact | undefined, connected: boolean, draft?: stri
       }
     }
     select(key)
-    setEntry({ id: saved?.id, proposal, restoring, values: initial, revision: page.revision, version: records.version })
+    setEntry({ id, proposal, restoring, values: initial, revision: page.revision, version: records.version })
     open('edit')
   }
   const reviewed = useRef('')
@@ -260,7 +260,7 @@ function useRecords(page: Artifact | undefined, connected: boolean, draft?: stri
         }
         await api('POST', path + '/records', {
           version, revision, id, proposal, collection: collection.name, values,
-          action: panel === 'remove' ? 'delete' : id ? 'update' : 'insert',
+          action: panel === 'remove' ? 'delete' : entry.restoring ? 'restore' : id ? 'update' : 'insert',
         })
       }
       show(undefined)

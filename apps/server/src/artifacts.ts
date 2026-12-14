@@ -37,8 +37,8 @@ export function eraseArtifact(id: string, revision: number, version: number) {
   current(page.botId, id, revision)
   if (records.read(id).version !== version) throw new Error('Records changed. Review them before deleting.')
   cancel(id)
-  db.deleteArtifacts(page.botId, id)
   records.erase(id)
+  db.deleteArtifacts(page.botId, id)
 }
 
 /** The model edits the definition. It does not get the viewer's readings or account identifiers. */

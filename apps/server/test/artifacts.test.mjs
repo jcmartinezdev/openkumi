@@ -255,6 +255,21 @@ test('records live in independent encrypted databases, survive redesign and refr
   assert.ok(!fs.existsSync(path.join(HOME, 'artifacts', copy.id)))
 })
 
+test('a redesign can clarify labels and append categories without invalidating existing purchases', async () => {
+  const { id } = await save(tracker)
+  artifacts.editRecord(id, add)
+  const expanded = structuredClone(expenses)
+  expanded.fields[1].label = 'Amount (€)'
+  expanded.fields[3].options.push('Travel')
+  await save({ id, revision: 1, collections: [expanded] })
+  assert.deepEqual(artifacts.view(id).records.rows[0].values, example)
+  artifacts.editRecord(id, { ...add, revision: 2, version: 1, values: { ...example, kind: 'Travel' } })
+  await assert.rejects(save({ id, revision: 2, collections: [expenses] }))
+  expanded.fields[1].type = 'text'
+  await assert.rejects(save({ id, revision: 2, collections: [expanded] }))
+  artifacts.forget(botId)
+})
+
 test('collections and values have strict limits and cannot supply SQL or paths', async () => {
   for (const name of ['../foo', '__proto__', 'constructor', 'a;b', '']) await assert.rejects(save({ ...tracker, collections: [{ ...expenses, name }] }))
   const { id } = await save(tracker)
@@ -279,10 +294,16 @@ test('backups are scoped by artifact and recovery reads never change the live ro
   const state = artifacts.view(id).records
   assert.equal(state.changes.length, 50)
   assert.equal(state.backups.length, 3)
-  assert.equal(readBackup(id, state.backups[0])[0].values.cost, 51)
+  const [backup] = readBackup(id, state.backups[0])
+  assert.equal(backup.values.cost, 51)
   assert.equal(artifacts.view(id).records.rows[0].values.cost, 52)
   assert.throws(() => readBackup(copy.id, state.backups[0]))
   assert.throws(() => readBackup(id, '../' + id + '/' + state.backups[0]))
   assert.throws(() => readBackup(id, 'data'))
+  const restore = { ...add, ...backup, action: 'restore' }
+  artifacts.editRecord(copy.id, add)
+  assert.throws(() => artifacts.editRecord(copy.id, { ...restore, version: 1 }), /no longer available/)
+  artifacts.editRecord(id, { ...restore, version: state.version })
+  assert.deepEqual(artifacts.view(id).records.rows, [backup])
   artifacts.forget(botId)
 })

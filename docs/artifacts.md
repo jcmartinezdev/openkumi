@@ -50,7 +50,8 @@ or canvas and assign text from sources with `textContent`. The viewer supplies `
 `save_artifact` accepts up to ten named `collections`, each with a label and 1–16 fields.
 Fields have a name, label and type (`text`, `number`, `boolean`, `date` or `choice`), and
 can be optional. Choice fields provide an `options` list. Dates use YYYY-MM-DD. A redesign
-can add collections and optional fields while preserving the existing definitions.
+can change labels, append choices and add collections or optional fields. Existing field
+names, types and required settings stay fixed.
 See the [example tracker](../apps/desktop/test/fixtures/expense-tracker.mjs).
 
 The server creates `artifacts/<uuid>/data.sqlite` under the person's data directory on the
