@@ -47,7 +47,7 @@ function cleanPick(raw: unknown, sources: Source[], what: string, series: boolea
     pick.slice = slice as number[]
   }
   if (sum !== undefined) {
-    if (series || typeof sum !== 'boolean') return fail('Only a value or previous value can add up a column.')
+    if (typeof sum !== 'boolean' || (sum && series)) return fail('Only a value or previous value can add up a column.')
     if (sum) pick.sum = true
   }
   return pick
@@ -110,7 +110,9 @@ function numberOf(pick: HeadlinePick, data: ArtifactSnapshot['data'], sources: S
   if (pick.sum) {
     const numbers = rows.map(r => r[pick.column!]).filter(isNumber)
     if (!numbers.length) return fail(`${pick.source}.${pick.column} has no numbers to add up there.`)
-    return { value: numbers.reduce((a, b) => a + b, 0), rows: rows.length }
+    const total = numbers.reduce((a, b) => a + b, 0)
+    if (!Number.isFinite(total)) return fail(`${pick.source}.${pick.column} adds up to more than a number can hold.`)
+    return { value: total, rows: rows.length }
   }
   const last = rows.at(-1)![pick.column]
   if (!isNumber(last)) return fail(`${pick.source}.${pick.column} is ${JSON.stringify(last)} there, not a number. Use where or slice to choose another row.`)
@@ -127,7 +129,8 @@ function seriesOf(pick: HeadlinePick, snapshot: Pick<ArtifactSnapshot, 'data' | 
   if (!columns.length) return fail(`${pick.source} is a list of records. Name the column to chart.`)
   return rowsOf(pick, snapshot.data, sources).flatMap(row => {
     const numbers = columns.map(c => row[c]).filter(isNumber)
-    return numbers.length ? [numbers.reduce((a, b) => a + b, 0)] : []
+    const total = numbers.reduce((a, b) => a + b, 0)
+    return numbers.length && Number.isFinite(total) ? [total] : []
   }).slice(-SERIES)
 }
 
@@ -153,9 +156,12 @@ export function glance(headline: ArtifactHeadline, snapshot: Pick<ArtifactSnapsh
   const series = chosen && part(() => seriesOf(chosen, snapshot, sources))
   const chart = headline.chart ?? 'line'
   const { value: v, series: s } = headline
-  // Bars of the same column the number adds up: the ones it counts stand out.
-  const recent = chart === 'bars' && v.sum && s && s.source === v.source && s.column === v.column && !s.where && !v.where && value.rows < (series?.length ?? 0)
-    ? value.rows : undefined
+  // Bars of the same column the number adds up over its last rows: the ones it counts stand out.
+  // Only when they are the last bars: every row counted has a bar, and the chart takes all the rows.
+  const rows = snapshot.data[v.source]
+  const last = v.slice?.length === 1 && v.slice[0] < 0 ? -v.slice[0] : 0
+  const recent = chart === 'bars' && v.sum && last && s && s.source === v.source && s.column === v.column && !s.columns && !s.where && !s.slice && !v.where &&
+    Array.isArray(rows) && rows.slice(-last).every(r => isNumber(r[v.column!])) && last < (series?.length ?? 0) ? last : undefined
   return {
     label: headline.label, value: value.value, chart, better: headline.better ?? 'up',
     ...(previous !== undefined && { previous }),

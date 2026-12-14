@@ -204,7 +204,7 @@ test('a tile leads with the headline the bot chose, worked out again at every re
   fs.mkdirSync(tiles, { recursive: true })
   const days = Array.from({ length: 14 }, (_, i) => ({ day: `D${i + 1}`, visits: 10 + i, other: i % 2 ? null : 1 }))
   const put = (summary) => fs.writeFileSync(path.join(tiles, 'now.json'), JSON.stringify({
-    total: 42, summary, days, apps: [{ imp: 609, impPrev: 511 }, { imp: 136, impPrev: 87 }, { imp: 46, impPrev: 0 }],
+    total: 42, summary, days, apps: [{ imp: 609, impPrev: 511 }, { imp: 136, impPrev: 87 }, { imp: 46, impPrev: 0 }], huge: [{ n: 1e308 }, { n: 1e308 }],
   }))
   put([{ key: 'visitors', value: 1205, prev: 1043 }, { key: 'clicks', value: 26, prev: 32 }])
   const target = 'files/tiles/now.json'
@@ -213,6 +213,7 @@ test('a tile leads with the headline the bot chose, worked out again at every re
     { name: 'summary', kind: 'report', target, field: 'summary', columns: ['key', 'value', 'prev'] },
     { name: 'days', kind: 'report', target, field: 'days', columns: ['day', 'visits', 'other'] },
     { name: 'apps', kind: 'report', target, field: 'apps', columns: ['imp', 'impPrev'] },
+    { name: 'huge', kind: 'report', target, field: 'huge', columns: ['n'] },
   ]
   const visitors = { source: 'summary', where: { key: 'visitors' }, column: 'value' }
   const headline = { label: 'visitors this week', value: visitors, previous: { ...visitors, column: 'prev' }, series: { source: 'days', column: 'visits' } }
@@ -235,6 +236,9 @@ test('a tile leads with the headline the bot chose, worked out again at every re
   // A number source charts its own history.
   const own = await save({ id: page.id, revision: 3, headline: { label: 'total', value: { source: 'total' } } })
   assert.deepEqual(own.glance, { label: 'total', value: 42, chart: 'line', better: 'up' })
+  // Only the last rows it adds up are marked, and sum: false is no sum.
+  const first = await save({ id: page.id, revision: 4, headline: { label: 'visits', value: { ...week, slice: [0, 2] }, series: { source: 'days', column: 'visits', sum: false }, chart: 'bars' } })
+  assert.deepEqual([first.glance.value, first.glance.recent], [21, undefined])
 
   // What does not fit the data is refused, saying what is there, and the design stays as it was.
   const refused = [
@@ -244,15 +248,17 @@ test('a tile leads with the headline the bot chose, worked out again at every re
     [{ label: 'x', value: { source: 'total', column: 'value' } }, /single value/],
     [{ label: 'x', value: { source: 'days', column: 'day' } }, /not a number/],
     [{ label: 'x', value: { source: 'days', column: 'visits', sum: 'yes' } }, /add up/],
+    [{ label: 'x', value: { source: 'huge', column: 'n', sum: true } }, /more than a number can hold/],
+    [{ label: 'x', value: { source: 'total' }, series: { source: 'days', column: 'visits', sum: true } }, /add up/],
     [{ label: 'x'.repeat(41), value: { source: 'total' } }, /label/],
     [{ value: { source: 'total' } }, /label/],
   ]
-  for (const [bad, reason] of refused) await assert.rejects(save({ id: page.id, revision: 4, headline: bad }), reason)
+  for (const [bad, reason] of refused) await assert.rejects(save({ id: page.id, revision: 5, headline: bad }), reason)
   await assert.rejects(save({ ...design, sources: [], html: '<p>Hi</p>', headline: { label: 'x', value: { source: 'total' } } }), /needs|Add sources/)
-  assert.equal(artifacts.view(page.id).revision, 4)
+  assert.equal(artifacts.view(page.id).revision, 5)
 
   // A refresh reads it again. A figure that is gone leaves the tile without a number, not an old one.
-  await save({ id: page.id, revision: 4, headline })
+  await save({ id: page.id, revision: 5, headline })
   put([{ key: 'visitors', value: 1300, prev: 1205 }])
   await artifacts.refresh(page.id)
   assert.equal(artifacts.view(page.id).glance.value, 1300)
@@ -261,15 +267,15 @@ test('a tile leads with the headline the bot chose, worked out again at every re
   assert.equal(artifacts.view(page.id).error, undefined)
   assert.equal(artifacts.view(page.id).glance, undefined)
   // An edit that keeps it goes through while the figure is missing; new sources it no longer reads must come with a new one.
-  const renamed = await save({ id: page.id, revision: 5, title: 'Renamed' })
+  const renamed = await save({ id: page.id, revision: 6, title: 'Renamed' })
   assert.equal(renamed.glance, undefined)
-  await assert.rejects(save({ id: page.id, revision: 6, sources: sources.slice(0, 1) }), /no longer fits: Use one of the sources for the headline.s value: total\./)
+  await assert.rejects(save({ id: page.id, revision: 7, sources: sources.slice(0, 1) }), /no longer fits: Use one of the sources for the headline.s value: total\./)
   // {} takes the number off for good: nobody asks for one later.
-  await save({ id: page.id, revision: 6, headline: {} })
+  await save({ id: page.id, revision: 7, headline: {} })
   await artifacts.chooseMissing()
   assert.equal(artifacts.view(page.id).glance, undefined)
   assert.equal(artifacts.definition(botId, page.id).headline, undefined)
-  artifacts.remove(botId, page.id, 7)
+  artifacts.remove(botId, page.id, 8)
 })
 
 test('a page saved without a headline gets one from its bot once, with no new revision', async () => {

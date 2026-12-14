@@ -50,25 +50,29 @@ export function glanceChange({ value, previous, better }: ArtifactGlance) {
 }
 
 /**
- * A tile's chart in a box of this size: a line with the area under it, or bars from zero with the
- * last `recent` ones strong. Path data, for an SVG on the computer and Skia on the phone.
+ * A tile's chart in a box of this size: a line with the area under it, or bars from zero (up, or
+ * down for values below it) with the last `recent` ones strong. Path data, for an SVG on the
+ * computer and Skia on the phone.
  */
 export function glancePaths(values: number[], width: number, height: number, bars: boolean, recent = 0) {
   const n = values.length
   if (n < 2 || width <= 0 || height <= 0) return null
   if (bars) {
-    const hi = Math.max(...values, 0) || 1
+    const hi = Math.max(...values, 0)
+    const lo = Math.min(...values, 0)
+    const span = hi - lo || 1
+    // Where zero is: the foot for counts, higher up when some values are below it.
+    const zero = 4 + (hi / span) * (height - 4)
     const gap = n > 40 ? 1 : 3
     const w = Math.max(1, (width - gap * (n - 1)) / n)
     const r = Math.min(2.5, w / 2)
     return {
       bars: values.map((v, i) => {
         const x = i * (w + gap)
-        const top = height - Math.max(2, (Math.max(v, 0) / hi) * (height - 4))
-        return {
-          d: `M${f(x)} ${height}V${f(top + r)}Q${f(x)} ${f(top)} ${f(x + r)} ${f(top)}H${f(x + w - r)}Q${f(x + w)} ${f(top)} ${f(x + w)} ${f(top + r)}V${height}Z`,
-          strong: !recent || i >= n - recent,
-        }
+        const size = Math.max(2, (Math.abs(v) / span) * (height - 4))
+        const d = v < 0 ? `M${f(x)} ${f(zero)}V${f(zero + size)}H${f(x + w)}V${f(zero)}Z`
+          : `M${f(x)} ${f(zero)}V${f(zero - size + r)}Q${f(x)} ${f(zero - size)} ${f(x + r)} ${f(zero - size)}H${f(x + w - r)}Q${f(x + w)} ${f(zero - size)} ${f(x + w)} ${f(zero - size + r)}V${f(zero)}Z`
+        return { d, strong: !recent || i >= n - recent }
       }),
     }
   }

@@ -1125,8 +1125,8 @@ const artifactTools: Tool[] = [
           better: { type: 'string', enum: ['up', 'down'], description: 'down when lower is good, such as a position or a cost.' },
           prefix: str('Short unit before the number, e.g. "$".'),
           suffix: str('Short unit after the number, e.g. "%".'),
-        }, ['label', 'value']),
-        description: 'With sources: the one number the artifact’s tile in the library leads with. Checked against the data when you save. {} for none.',
+        }),
+        description: 'With sources: the one number the artifact’s tile in the library leads with. Needs label and value. Checked against the data when you save. {} for none.',
       },
       sources: {
         type: 'array', maxItems: 12, description: 'Only use data the user requested. No sources needed for a standalone interactive page.',

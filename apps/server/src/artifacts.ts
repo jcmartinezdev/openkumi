@@ -173,22 +173,21 @@ async function chooseHeadline(id: string) {
     used: ev => count(bot.id, provider.id, { ...ev, model: ev.model || bot.model }),
   })
   let headline: ArtifactHeadline | undefined
-  let tile
   try {
     const pick = readPick(answer)
     if (pick && Object.keys(pick).length) {
       headline = cleanHeadline(pick, page.sources)
-      tile = glance(headline, page, page.sources)
+      glance(headline, page, page.sources)
     }
   } catch {
     // An answer that does not fit leaves the tile as it is: the page asks no more.
     headline = undefined
-    tile = undefined
   }
   // Not a change the owner asked for: the design's revision and the time it was edited stay.
   const latest = db.artifact(id)
   if (!latest || latest.revision !== page.revision || latest.headline || latest.headlineAsked) return
-  db.saveArtifact({ ...latest, headline, glance: tile, headlineAsked: true })
+  // A refresh may have come in while the model thought: the tile reads the data as it is now.
+  db.saveArtifact({ ...latest, headline, glance: headline && glance(headline, latest, latest.sources, false), headlineAsked: true })
 }
 
 /** Asks for every page that still has no headline. The server does it a little after it starts. */

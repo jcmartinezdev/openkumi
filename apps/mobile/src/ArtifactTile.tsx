@@ -23,7 +23,7 @@ export function ArtifactTile({ page, bot, onPress }: { page: ArtifactSummary; bo
   const foot = (
     <View style={styles.status}>
       <View style={[styles.dot, { backgroundColor: dot }]} />
-      <Text numberOfLines={1} style={{ color: theme.muted, fontSize: 13 }}>{status}</Text>
+      <Text numberOfLines={1} style={{ color: theme.muted, fontSize: 13, flexShrink: 1 }}>{status}</Text>
     </View>
   )
   return (
@@ -92,7 +92,8 @@ const styles = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', gap: 11 },
   number: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 10, marginTop: 12 },
   change: { fontSize: 13, fontWeight: '600', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, overflow: 'hidden' },
-  line: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 2 },
-  status: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 },
+  // The status goes under the label when both do not fit, as with large text or a longer language.
+  line: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: 8, rowGap: 2, marginTop: 2 },
+  status: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
   dot: { width: 7, height: 7, borderRadius: 4 },
 })
