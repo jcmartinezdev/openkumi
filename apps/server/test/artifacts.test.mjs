@@ -142,6 +142,7 @@ test('a page reads a new report soon after it is saved, once per written file, a
   automation('auto_sooner', botId, 'Each Monday write reports to weekly/<today>.json', Date.now() + 60_000)
   automation('auto_reader', botId, 'Summarise files/weekly-archive/, files/weekly.old/ and files/old/weekly/ for me.')
   automation('auto_bare', botId, 'Save today’s JSON in files/weekly.')
+  automation('auto_prose', botId, 'Send a weekly email about the weekly numbers.')
   automation('auto_elsewhere', other, 'Write files/weekly/<today YYYY-MM-DD>.json.')
   // Written a minute ago: anything newer is left until it has been still for a moment.
   const age = (date, ms) => fs.utimesSync(path.join(directory, date + '.json'), new Date(Date.now() - ms), new Date(Date.now() - ms))
@@ -193,7 +194,7 @@ test('a page reads a new report soon after it is saved, once per written file, a
   assert.equal(total(), 15)
   assert.equal(artifacts.view(id).error, undefined)
   assert.equal(artifacts.view(manual.id).history.total.length, 1)
-  for (const auto of ['auto_later', 'auto_sooner', 'auto_reader', 'auto_bare', 'auto_elsewhere']) db.deleteAutomation(auto)
+  for (const auto of ['auto_later', 'auto_sooner', 'auto_reader', 'auto_bare', 'auto_prose', 'auto_elsewhere']) db.deleteAutomation(auto)
   artifacts.forget(botId)
   for (const date of ['2026-04-01', '2026-04-08', '2026-04-15']) fs.rmSync(path.join(directory, date + '.json'))
 })

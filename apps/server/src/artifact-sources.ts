@@ -128,16 +128,19 @@ const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /**
  * Whether an automation's prompt names where a report is written: its folder for a dated series
- * (files/reports/live for files/reports/live/YYYY-MM-DD.json), else the file. The files/ in front
- * may be left out, and a folder named like it (files/reports/live-old) is another one. A bot's
- * automation can only write in that bot's own workspace.
+ * (files/reports/live, or reports/live/, for files/reports/live/YYYY-MM-DD.json), else the file.
+ * A folder named like it (files/reports/live-old) is another one. A bot's automation can only
+ * write in that bot's own workspace.
  */
 export function namesReport(prompt: string, target: string) {
   const [, ...rest] = target.split('/')
   const dated = path.basename(target) === 'YYYY-MM-DD.json'
   const inside = dated ? rest.slice(0, -1).join('/') : rest.join('/')
   // A dated series right in files/ is only named by the dated file itself.
-  const named = !inside ? 'files/(?:YYYY|<|\\{|\\d{4}-)' : '(?:files/)?' + escape(inside) + '(?![\\w-]|\\.\\w)'
+  const name = escape(inside)
+  const end = '(?![\\w-]|\\.\\w)'
+  // Without files/ in front, a folder is only one with its slash after: "weekly" alone is a word.
+  const named = !inside ? 'files/(?:YYYY|<|\\{|\\d{4}-)' : dated ? `(?:files/${name}${end}|${name}/)` : `(?:files/)?${name}${end}`
   return new RegExp('(?:^|[^\\w./-])' + named).test(prompt)
 }
 
