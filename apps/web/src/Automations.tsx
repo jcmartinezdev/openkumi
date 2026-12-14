@@ -111,7 +111,7 @@ export function BotAutomations({ bot }: { bot: Bot }) {
     <Page>
       <p className="set-intro">
         {own.length ? `${[t('{count, plural, one {# automation} other {# automations}}', { count: own.length }), ...rest].join(' · ')}.` : t('An automation gives {name} a prompt without you asking: at set times, or when something it watches changes.', { name: bot.name })}
-        {' '}{richText('Every bot’s automations are together under <a>Automations</a>, at the bottom of the sidebar.', { a: (s) => <a href="#/automations">{s}</a> })}
+        {' '}{richText('Every bot’s automations are together under <a>Automations</a>, a tab in the sidebar.', { a: (s) => <a href="#/automations">{s}</a> })}
       </p>
       {zone && zone !== localZone() && <p className="set-intro">{t('Times of day are kept in {zone}, the time zone of the computer running OpenKumi.', { zone })}</p>}
       <Section title={t('Automations')} action={<button onClick={() => openAutomations('new', bot.id)}><Icon name="plus" size={14} /> {t('New automation')}</button>}>

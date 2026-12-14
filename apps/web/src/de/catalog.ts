@@ -23,7 +23,7 @@ export const de: Translations = {
     'Erstelle eine über „Neue Automatisierung“ oder bitte einen Bot darum, zum Beispiel „schick mir werktags um 8 einen kurzen Nachrichtenüberblick“ oder „sag mir Bescheid, wenn mir eine neue Aufgabe zugewiesen wird“.',
   '{count, plural, one {# automation} other {# automations}}': '{count, plural, one {# Automatisierung} other {# Automatisierungen}}',
   'An automation gives {name} a prompt without you asking: at set times, or when something it watches changes.': 'Eine Automatisierung gibt {name} einen Prompt, ohne dass du darum bittest: zu festen Zeiten oder wenn sich etwas ändert, das er beobachtet.',
-  'Every bot’s automations are together under <a>Automations</a>, at the bottom of the sidebar.': 'Die Automatisierungen aller Bots findest du gesammelt unter <a>Automatisierungen</a>, unten in der Seitenleiste.',
+  'Every bot’s automations are together under <a>Automations</a>, a tab in the sidebar.': 'Die Automatisierungen aller Bots findest du gesammelt unter <a>Automatisierungen</a>, einem Tab in der Seitenleiste.',
   'Make one with New automation, or ask {name}, for example “every weekday at 8, send me a short news brief”.': 'Erstelle eine über „Neue Automatisierung“ oder bitte {name} darum, zum Beispiel „schick mir werktags um 8 einen kurzen Nachrichtenüberblick“.',
   'Running': 'Läuft',
   'Its runs work on {model}': 'Durchläufe mit {model}',

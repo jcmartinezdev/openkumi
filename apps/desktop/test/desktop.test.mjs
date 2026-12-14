@@ -982,8 +982,9 @@ test('people: someone else gets bots of their own on this computer, picked at th
   await profile('Juan Cruz')
   assert.match(await win.locator('#person').innerText(), new RegExp(`Juan Cruz\\s*juan-cruz · bots on this computer · port ${LOCAL_PORT}`))
   assert.equal(await win.locator('#remove-person').count(), 0, 'nobody removes the first person from here')
-  // The settings are grouped by whose they are: the person picked, then this app.
-  assert.deepEqual(await win.locator('.set-nav-group h3').allInnerTexts(), ['Juan Cruz', 'This app'])
+  // The settings are grouped by whose they are: the person picked (the switcher heads their pages), then this app.
+  const groups = () => win.locator('.set-nav-group').evaluateAll((all) => all.map((group) => group.getAttribute('aria-label')))
+  assert.deepEqual(await groups(), ['Juan Cruz', 'This app'])
 
   // ---- someone else: a name is all it takes. Their server starts beside the first person's, and the app shows their bots, on their profile.
   await pick(win, 'Add a person', '.set-nav')
@@ -999,7 +1000,7 @@ test('people: someone else gets bots of their own on this computer, picked at th
   assert.ok(ana.port !== LOCAL_PORT && (await up(ana.port)), 'their server runs on a port of its own')
   assert.ok((await processes()).includes('OpenKumi Server (ana)'), 'in a process of its own inside the app, like the first person’s')
   assert.match(await win.locator('#person').innerText(), new RegExp(`ana · bots on this computer · port ${ana.port}`))
-  assert.deepEqual(await win.locator('.set-nav-group h3').allInnerTexts(), ['Ana', 'This app'])
+  assert.deepEqual(await groups(), ['Ana', 'This app'])
   assert.deepEqual(await menu().then((m) => m.slice(0, 2)), ['Juan Cruz', '*Ana'])
   // Their server has a first bot of its own, and none of the first person's.
   await win.evaluate(() => (location.hash = '/'))
@@ -3179,8 +3180,8 @@ test('automations: made on their page, listed under their bot, run, and each run
   const here = () => win.evaluate(() => location.hash)
   const shot = (name) => process.env.OPENKUMI_TEST_SHOTS && win.screenshot({ path: path.join(process.env.OPENKUMI_TEST_SHOTS, `${name}.png`) })
 
-  // They have a place of their own at the foot of the sidebar's rail, which says who may do what.
-  await win.locator('.rail .side-foot').getByRole('link', { name: /^Automations/ }).click()
+  // They have a tab of their own on the sidebar's rail, whose page says who may do what.
+  await win.locator('.rail-tab[data-tab="automations"]').click()
   await win.locator('.heading', { hasText: 'Automations' }).waitFor()
   assert.match(await win.locator('.set-intro').first().innerText(), /🤖 Kumi, your first bot, is the main assistant/)
   await win.locator('.set-row', { hasText: 'No automations yet' }).waitFor()
@@ -3222,7 +3223,7 @@ test('automations: made on their page, listed under their bot, run, and each run
   await listed.filter({ hasText: 'Soon' }).waitFor({ state: 'detached', timeout: 10_000 })
   assert.equal((await ask(LOCAL_PORT, 'local-home', 'GET', '/api/automations')).find((a) => a.id === soon.id).onHome, false)
   await ask(LOCAL_PORT, 'local-home', 'DELETE', `/api/automations/${soon.id}`)
-  await win.locator('.rail .side-foot').getByRole('link', { name: /^Automations/ }).click()
+  await win.locator('.rail-tab[data-tab="automations"]').click()
   // On its page the switch says so. One kept off by hand, made daily and switched on, follows the rule again.
   // Renamed with it, so that the window is known to have it before its page opens.
   await ask(LOCAL_PORT, 'local-home', 'PATCH', `/api/automations/${often.id}`, { onHome: false, title: 'Often, kept off' })
@@ -4449,16 +4450,16 @@ test('usage: what the bots’ models used by provider, model and bot, what it wo
   await win.locator('.usage-table th', { hasText: 'Hour' }).waitFor()
   await shot('usage-table')
 
-  // The settings leave the rail in sight beside them, Settings lit at its foot; Stats there goes back.
-  const foot = win.locator('.rail .side-foot')
-  await foot.getByRole('button', { name: 'Settings' }).click()
+  // Settings, alone at the foot of the rail, open over the whole window, rail included, their own
+  // sidebar as wide as the rail and the bots' list together. Back leaves them, for where they were opened.
+  assert.equal(await win.locator('.sidebar a[aria-current="page"]').getAttribute('data-tab'), 'stats')
+  await win.locator('.rail-foot .rail-tab[data-tab="settings"]').click()
   await win.locator('.set-view').waitFor()
-  assert.equal(await foot.locator('[aria-current="page"]').getAttribute('aria-label'), 'Settings')
-  const [rail, view] = await Promise.all([win.locator('.rail').boundingBox(), win.locator('.set-view').boundingBox()])
-  assert.ok(view.x >= rail.x + rail.width, 'the settings are beside the rail, not over it')
-  await foot.getByRole('link', { name: 'Stats' }).click()
+  const [view, nav] = await Promise.all([win.locator('.set-view').boundingBox(), win.locator('.set-nav').boundingBox()])
+  assert.deepEqual([view.x, nav.width], [0, 324], 'over the rail, as wide as the rail and the list')
+  await win.getByRole('button', { name: 'Close settings' }).click()
   await win.locator('.set-view').waitFor({ state: 'detached' })
-  assert.equal(await win.locator('.sidebar a[aria-current="page"]').getAttribute('aria-label'), 'Stats')
+  assert.equal(await win.locator('.sidebar a[aria-current="page"]').getAttribute('data-tab'), 'stats')
 
   await app.close()
   await until(async () => !(await up(LOCAL_PORT)), 15_000)
@@ -4991,9 +4992,8 @@ test('updates window: the arrow at the foot of the sidebar shows once another co
     configure({ local: { enabled: true }, environments: [{ id: 'remote-office', name: 'Office', addresses: [{ url: `http://127.0.0.1:${REMOTE_PORT}` }], token: key, enabled: true, serverId: 's_office' }], current: 'local' })
     const win = await launch()
     await showsBot(win, 'Kumi')
-    // The places that are not a bot's or a tab are icons at the foot of the sidebar's rail.
-    const foot = win.locator('.sidebar .side-foot')
-    await foot.getByRole('link', { name: 'Stats' }).waitFor()
+    // Settings are alone at the foot of the sidebar's rail, where the arrow shows over them.
+    const foot = win.locator('.sidebar .rail-foot')
     await foot.getByRole('button', { name: /^Settings/ }).waitFor()
 
     // Asked how it stands, the other computer says a newer version is out: the arrow shows, saying what for.
@@ -5077,7 +5077,7 @@ test('updates window: the computer the window shows is asked over the window’s
     await showsBot(win, 'Kumi')
     // It looks, and finds the newer version: the window, connected to it, hears so, and the arrow shows.
     await ask(REMOTE_PORT, 'installed-home', 'POST', '/api/update')
-    const arrow = win.locator('.sidebar .side-foot').getByRole('button', { name: 'Update: Far (9.9.9)' })
+    const arrow = win.locator('.sidebar .rail-foot').getByRole('button', { name: 'Update: Far (9.9.9)' })
     await arrow.waitFor()
 
     // From here on the app behind the window cannot reach that computer, while the window still

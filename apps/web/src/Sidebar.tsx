@@ -1,4 +1,4 @@
-import { type DragEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, useEffect, useRef, useState } from 'react'
+import { type DragEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import type { Bot, BotSort, Thread } from '@openkumi/shared'
 import { ALPHA_NOTE } from '@openkumi/shared/alpha'
 import { type Attention, MARK_WORDS, attentionOf } from '@openkumi/client/attention'
@@ -66,7 +66,7 @@ interface Props {
   thread?: Thread
   /** The place showing, if not a bot's conversation or a channel (then the bots' tab is). */
   place?: Place
-  /** The bots are listed beside the rail: their tab, or the settings laid over it, is showing. */
+  /** The bots are listed beside the rail: their tab is showing, perhaps under the settings. */
   list: boolean
   /** The channel showing, if one is. */
   channelId?: string
@@ -77,6 +77,8 @@ interface Props {
   numbers: boolean
   /** Drawer state on narrow screens. */
   open: boolean
+  /** The settings are laid over it: out of reach of the keyboard, as of the pointer. */
+  covered: boolean
   close: () => void
 }
 
@@ -174,15 +176,15 @@ interface Dragging {
 }
 
 /**
- * The sidebar: a rail with the window's three tabs, as the iPhone has them in its tab bar (the bots,
- * Today, the artifacts), and under them the places that are not a tab (automations, stats,
- * settings); whose bots these are is the mark at its top. Beside the rail, while the bots' tab is
- * showing, the bots, one row each: a bot has a single conversation, so there is nothing to pick
- * beneath it. Today and the artifacts have the whole window. The bots their owner hid, ones they
- * use through their other bots, are pinned at the foot of the list under Hidden, folded away unless
- * it is opened (on this device).
+ * The sidebar: a rail with the window's tabs (the bots, Today, the artifacts, as the iPhone has them
+ * in its tab bar, then the automations and the stats), with Settings alone at its foot; whose bots
+ * these are is the mark at its top. Beside the rail, while the bots' tab is showing, the bots, one
+ * row each: a bot has a single conversation, so there is nothing to pick beneath it. The other tabs
+ * have the whole window, and the settings are laid over all of it, rail included. The bots their
+ * owner hid, ones they use through their other bots, are pinned at the foot of the list under
+ * Hidden, folded away unless it is opened (on this device).
  */
-export function Sidebar({ bot, thread, place, list, channelId, openModal, openSearch, numbers, open, close }: Props) {
+export function Sidebar({ bot, thread, place, list, channelId, openModal, openSearch, numbers, open, covered, close }: Props) {
   const { listed: bots, hidden, sort, choosable, hidable, choose, move, hide } = useBotOrder()
   // The main assistant, the first bot as the server sends them, is always listed.
   const mainBotId = useStore((s) => s.bots[0]?.id)
@@ -332,39 +334,22 @@ export function Sidebar({ bot, thread, place, list, channelId, openModal, openSe
     )
   }
 
-  const tab = (name: 'bots' | 'today' | 'artifacts', icon: 'message' | 'sun' | 'layers', label: string, on: boolean, extra: { href?: string; onClick?: () => void; badge?: number; said?: string; className?: string }) => {
-    const body = (
-      <>
-        <span className="rail-icon">
-          <Icon name={icon} size={19} />
-          {!!extra.badge && <span className="rail-badge">{extra.badge > 99 ? '99+' : extra.badge}</span>}
-        </span>
-        <span className="rail-label">{label}</span>
-      </>
-    )
-    const common = {
-      className: `rail-tab ${on ? 'on' : ''} ${extra.className ?? ''}`,
-      'aria-current': on ? ('page' as const) : undefined,
-      'aria-label': extra.badge ? extra.said : label,
-      'data-tab': name,
-    }
-    return extra.href ? <a {...common} href={extra.href} onClick={close}>{body}</a> : <button {...common} onClick={() => (close(), extra.onClick?.())}>{body}</button>
-  }
-
   return (
-    <nav className={`sidebar ${open ? 'open' : ''} ${numbers ? 'numbers' : ''} ${list ? 'listing' : ''}`}>
+    <nav className={`sidebar ${open ? 'open' : ''} ${numbers ? 'numbers' : ''} ${list ? 'listing' : ''}`} inert={covered}>
       <div className="rail">
         {/* Whose bots these are, and where: switched here, for everyone on this computer and the other computers. */}
         <Switcher compact picked={close} />
         {/* OpenKumi is an alpha; Settings › About says what that means. */}
         <button className="alpha-badge" title={ALPHA_NOTE} onClick={() => (close(), openSettings('about'))}>{t('Alpha')}</button>
         <div className="rail-tabs" role="group" aria-label={t('Tabs')}>
-          {tab('bots', 'message', t('Bots'), !place, { href: botsHref })}
-          {tab('today', 'sun', t('Today'), place === 'today', { href: todayAddress, badge: waiting, said: t('{tab}, {count} waiting', { tab: t('Today'), count: waiting }), className: 'side-today' })}
-          {available && tab('artifacts', 'layers', t('Artifacts'), place === 'artifacts', { onClick: () => openArtifact() })}
+          <RailTab name="bots" icon="message" label={t('Bots')} on={!place} href={botsHref} close={close} />
+          <RailTab name="today" icon="sun" label={t('Today')} on={place === 'today'} href={todayAddress} badge={waiting} said={waiting ? t('{tab}, {count} waiting', { tab: t('Today'), count: waiting }) : undefined} className="side-today" close={close} />
+          {available && <RailTab name="artifacts" icon="layers" label={t('Artifacts')} on={place === 'artifacts'} onClick={() => openArtifact()} close={close} />}
+          <AutomationsTab on={place === 'automations'} close={close} />
+          <RailTab name="stats" icon="chart" label={t('Stats')} on={place === 'stats'} href={statsAddress()} close={close} />
         </div>
         <span className="grow" />
-        <SidebarFoot place={place === 'automations' || place === 'stats' || place === 'settings' ? place : undefined} openUpdates={() => openModal({ kind: 'updates' })} close={close} />
+        <RailFoot on={place === 'settings'} openUpdates={() => openModal({ kind: 'updates' })} close={close} />
       </div>
       {list && (
         <div className="panel">
@@ -539,39 +524,70 @@ function ArchivedChannels({ current, close }: { current?: string; close: () => v
 }
 
 /**
- * The places that are not a bot's or a tab, as icons, and the arrow once something has a newer
- * version: at the foot of the sidebar's rail, one under the other, and of the settings' sections
- * when the rail is out of sight (a narrow window).
+ * One of the rail's tabs: an icon, its name under it, and a number on the icon (how many bots wait
+ * on Today). `said` is what it is called aloud, and where the pointer rests on it, when the name
+ * alone does not say it all; `mark` is drawn over the icon.
  */
-export function SidebarFoot({ place, openUpdates, close }: { place?: 'automations' | 'stats' | 'settings'; openUpdates: () => void; close?: () => void }) {
-  const automationCount = useStore((s) => s.automations.filter((a) => a.enabled).length)
-  const runsGoing = useStore((s) => s.threads.some((t) => t.kind === 'automation' && t.status === 'running'))
+function RailTab({ name, icon, label, on, href, onClick, badge, said, className, mark, close }: {
+  name: string
+  icon: 'message' | 'sun' | 'layers' | 'clock' | 'chart' | 'sliders'
+  label: string
+  on: boolean
+  href?: string
+  onClick?: () => void
+  badge?: number
+  said?: string
+  className?: string
+  mark?: ReactNode
+  close: () => void
+}) {
+  const body = (
+    <>
+      <span className="rail-icon">
+        <Icon name={icon} size={19} />
+        {!!badge && <span className="rail-badge">{badge > 99 ? '99+' : badge}</span>}
+        {mark}
+      </span>
+      <span className="rail-label">{label}</span>
+    </>
+  )
+  const common = {
+    className: `rail-tab ${on ? 'on' : ''} ${className ?? ''}`,
+    'aria-current': on ? ('page' as const) : undefined,
+    'aria-label': said ?? label,
+    title: said,
+    'data-tab': name,
+  }
+  return href ? <a {...common} href={href} onClick={close}>{body}</a> : <button {...common} onClick={() => (close(), onClick?.())}>{body}</button>
+}
+
+/** The automations' tab: a ring turns round its clock while one runs; how many are on is said where the pointer rests on it. */
+function AutomationsTab({ on, close }: { on: boolean; close: () => void }) {
+  const count = useStore((s) => s.automations.filter((a) => a.enabled).length)
+  const going = useStore((s) => s.threads.some((t) => t.kind === 'automation' && t.status === 'running'))
+  const said = going ? t('Automations: one is running') : count ? t('Automations: {count} on', { count }) : undefined
+  return <RailTab name="automations" icon="clock" label={t('Automations')} on={on} href="#/automations" said={said} mark={going && <span className="side-spin" aria-hidden />} close={close} />
+}
+
+/**
+ * The foot of the rail: Settings, alone, with a dot while no model is connected (they open on
+ * Providers then), and over it the arrow once something has a newer version.
+ */
+function RailFoot({ on, openUpdates, close }: { on: boolean; openUpdates: () => void; close: () => void }) {
   const connected = useStore((s) => s.providers.some((p) => p.connected))
-  // Said in full where the line of icons only shows a number, or a ring turning.
-  const automationsLabel = runsGoing ? t('Automations: one is running') : automationCount ? t('Automations: {count} on', { count: automationCount }) : t('Automations')
-  const settingsLabel = connected ? t('Settings') : t('Settings: connect a model')
-  const at = (here: typeof place) => (place === here ? { className: 'side-link on', 'aria-current': 'page' as const } : { className: 'side-link' })
   return (
-    <div className="side-foot">
-      <a {...at('automations')} href="#/automations" aria-label={automationsLabel} title={automationsLabel} onClick={close}>
-        <span className="side-icon">
-          <Icon name="clock" />
-          {runsGoing && <span className="side-spin" aria-hidden />}
-        </span>
-        {automationCount > 0 && <span className="time">{automationCount}</span>}
-      </a>
-      <a {...at('stats')} href={statsAddress()} aria-label={t('Stats')} title={t('Stats')} onClick={close}>
-        <Icon name="chart" />
-      </a>
-      {/* In the settings already, it stays on the page that is open, unless a model is still to be connected. */}
-      <button {...at('settings')} aria-label={settingsLabel} title={settingsLabel} onClick={() => (place !== 'settings' || !connected) && (close?.(), openSettings(connected ? 'general' : 'providers'))}>
-        <span className="side-icon">
-          <Icon name="sliders" />
-          {!connected && <span className="side-dot warn" />}
-        </span>
-      </button>
-      <span className="grow" />
+    <div className="rail-foot">
       <UpdateArrow open={openUpdates} />
+      <RailTab
+        name="settings"
+        icon="sliders"
+        label={t('Settings')}
+        on={on}
+        said={connected ? undefined : t('Settings: connect a model')}
+        mark={!connected && <span className="side-dot warn" />}
+        onClick={() => openSettings(connected ? 'general' : 'providers')}
+        close={close}
+      />
     </div>
   )
 }

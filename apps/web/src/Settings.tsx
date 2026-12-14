@@ -1,5 +1,5 @@
-// The settings: a full-window view with its sections down the left and one page of settings on the
-// right. App-wide settings are kept by the environment; settings marked "this device" stay in the app.
+// The settings: laid over the whole window, rail and all, with their sections down the left and one
+// page of settings on the right. App-wide settings are kept by the environment; settings marked "this device" stay in the app.
 import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react'
 import type { Bot, PairedComputer, ProviderInfo, Settings } from '@openkumi/shared'
 import type { EnvironmentReport, EnvironmentStatus, LocalEnvironment, RemoteEnvironment } from '@openkumi/shared/desktop'
@@ -26,10 +26,9 @@ import { api, closeSettings, navigate, openSettings, saveSettings, useStore } fr
 import { SuperpowerCatalog, SuperpowerPage } from './Superpowers'
 import { Avatar, Switcher, useShowing } from './Switcher'
 import { PrivacyPage } from './Telemetry'
-import { UpdatesSection } from './Updates'
+import { UpdateArrow, UpdatesSection } from './Updates'
 import { BotHead } from './Mascot'
 import { ConversationSample, FontPicker, ModePicker, ThemeEditor, ThemePicker, newDraft, radioKeys, tabStop } from './Themes'
-import { SidebarFoot } from './Sidebar'
 
 /**
  * First the pages of the person picked at the top, which their own server keeps: they change with
@@ -72,20 +71,37 @@ function RestoreDefaults({ page }: { page: PageId }) {
   )
 }
 
+/**
+ * The settings' own sidebar, as wide as the rail and the bots' list it is laid over: Back on the
+ * line of the window's buttons, the search, whose settings these are, the pages (with how many
+ * there are of what some of them hold), and the version at the foot, with the update arrow.
+ */
 function Nav({ page, openUpdates }: { page: PageId; openUpdates: () => void }) {
   const showing = useShowing()
+  const version = useStore((s) => s.about.version)
   const [query, setQuery] = useState('')
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   const results = words.length ? findSettings(words) : null
+  const counts = useNavCounts()
+  const leave = useRef<HTMLButtonElement>(null)
+  // Opened, they take the keyboard, from the rail they now cover (App.tsx makes it inert).
+  useEffect(() => {
+    if (!leave.current?.closest('.set-view')?.contains(document.activeElement)) leave.current?.focus()
+  }, [])
   const go = (result: SettingFound) => {
     setQuery('')
     goToSetting(result)
   }
   return (
     <nav className="set-nav" aria-label={t('Settings sections')}>
+      {/* The way out, where the rail's tabs were. Escape does the same. */}
+      <div className="set-strip">
+        <button ref={leave} className="set-leave" title={t('Close settings')} aria-label={t('Close settings')} onClick={closeSettings}>
+          <Icon name="chevron" size={15} />
+          <span>{t('Back')}</span>
+        </button>
+      </div>
       <div className="set-nav-list">
-        {/* Whose settings these are: most pages change with whoever is picked here. */}
-        <Switcher />
         <label className="set-search">
           <Icon name="search" size={15} />
           <input
@@ -101,6 +117,8 @@ function Nav({ page, openUpdates }: { page: PageId; openUpdates: () => void }) {
             }}
           />
         </label>
+        {/* Whose settings these are: most pages change with whoever is picked here. It heads their pages. */}
+        <Switcher size={36} />
         {results ? (
           <div className="set-results">
             {results.map((r) => (
@@ -114,21 +132,38 @@ function Nav({ page, openUpdates }: { page: PageId; openUpdates: () => void }) {
         ) : (
           NAV.map((group) => (
             <div key={group.heading} className="set-nav-group" role="group" aria-label={group.heading === 'person' ? showing.name : THIS_APP}>
-              <h3 aria-hidden>{group.heading === 'person' ? showing.name : THIS_APP}</h3>
+              {group.heading === 'app' && <h3 aria-hidden>{THIS_APP}</h3>}
               {group.pages.map((id) => (
                 <a key={id} className={`set-nav-item ${id === page ? 'active' : ''}`} href={`#/settings/${id}`} aria-current={id === page ? 'page' : undefined} title={PAGES[id].label}>
                   <Icon name={PAGES[id].icon} size={16} />
                   <span>{PAGES[id].label}</span>
+                  {counts[id] === 'warn' ? <span className="set-nav-dot" aria-hidden /> : counts[id] ? <span className="set-nav-count" aria-hidden>{counts[id]}</span> : null}
                 </a>
               ))}
             </div>
           ))
         )}
       </div>
-      {/* The sidebar's line of icons, where it was before the settings opened. */}
-      <SidebarFoot place="settings" openUpdates={openUpdates} />
+      <div className="set-foot">
+        <a className="set-about" href="#/settings/about" title={ALPHA_NOTE}>
+          <span className="alpha-badge">{t('Alpha')}</span>
+          <span>OpenKumi {version}</span>
+        </a>
+        <UpdateArrow open={openUpdates} />
+      </div>
     </nav>
   )
+}
+
+/**
+ * What the wide sidebar has room to say beside a page: the models connected (a dot while there is
+ * none), the bots, and the superpowers any of them has.
+ */
+function useNavCounts(): Partial<Record<PageId, number | 'warn'>> {
+  const providers = useStore((s) => s.providers.filter((p) => p.connected).length)
+  const bots = useStore((s) => s.bots.length)
+  const powers = useStore((s) => new Set(s.bots.flatMap((b) => b.superpowers ?? [])).size)
+  return { providers: providers || 'warn', bots, superpowers: powers }
 }
 
 export function SettingsView({ path, newBot, openUpdates }: { path: string[]; newBot: () => void; openUpdates: () => void }) {
@@ -185,7 +220,6 @@ export function SettingsView({ path, newBot, openUpdates }: { path: string[]; ne
           <span className="grow" />
           {!bot && <RestoreDefaults page={page} />}
           {bot && <button className="ghost set-restore" onClick={() => navigate(bot.id)}><Icon name="message" size={14} /> <span>{t('Open chat')}</span></button>}
-          <button className="icon" title={t('Close')} aria-label={t('Close settings')} onClick={closeSettings}><Icon name="x" /></button>
         </header>
         {/* Keyed by page so each one starts scrolled to the top. */}
         <div className="set-body" key={bot ? `bot:${bot.id}${botPower ? `:${botPower}` : botSub ? `:${botSub}` : ''}` : power ? `superpower:${power}` : `${page}:${page === 'environments' ? (path[1] ?? '') : ''}`}>

@@ -224,7 +224,7 @@ export function App() {
       <Sidebar
         bot={page ? undefined : bot}
         thread={page ? undefined : thread}
-        // The settings are laid over whatever was showing: lit on the rail, over the list if it was there.
+        // The settings are laid over whatever was showing, rail included.
         place={current.settings ? 'settings' : route.today ? 'today' : route.artifacts ? 'artifacts' : route.automations ? 'automations' : route.stats ? 'stats' : undefined}
         list={!route.today && !route.artifacts && !route.automations && !route.stats}
         channelId={route.channel?.id}
@@ -232,6 +232,7 @@ export function App() {
         openSearch={() => setSearching(true)}
         numbers={numbers && !searching}
         open={navOpen}
+        covered={!!current.settings}
         close={() => setNavOpen(false)}
       />
       {navOpen && <div className="scrim" onClick={() => setNavOpen(false)} />}

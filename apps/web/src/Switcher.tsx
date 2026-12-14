@@ -67,9 +67,9 @@ function Item({ name, mark, current, onClick }: { name: string; mark?: string; c
 /**
  * The switcher. `picked` is called when something in it was chosen, to close a drawer it is in.
  * `compact` is the sidebar's rail: the person's mark alone, whose name and computer are said where
- * the pointer rests on it, and the list opens beside the rail.
+ * the pointer rests on it, and the list opens beside the rail. `size` is the mark's.
  */
-export function Switcher({ picked, compact = false }: { picked?: () => void; compact?: boolean }) {
+export function Switcher({ picked, compact = false, size }: { picked?: () => void; compact?: boolean; size?: number }) {
   const app = useDesktop()
   const { local } = app
   const showing = useShowing()
@@ -99,7 +99,7 @@ export function Switcher({ picked, compact = false }: { picked?: () => void; com
     // Escape closes the list first; only a second one reaches whatever the switcher is in.
     <div className={`switcher ${compact ? 'compact' : ''}`} ref={box} onKeyDown={(e) => e.key === 'Escape' && open && (e.stopPropagation(), setOpen(false))}>
       <button className="switcher-current" aria-haspopup="menu" aria-expanded={open} title={`${showing.name} · ${showing.where}`} aria-label={t('Showing the bots of {name}, {where}. Switch', { name: showing.name, where: showing.where })} onClick={() => setOpen(!open)}>
-        <Avatar name={showing.name} size={compact ? 34 : 24} />
+        <Avatar name={showing.name} size={size ?? (compact ? 34 : 24)} />
         <span className="switcher-text">
           <strong>{showing.name}</strong>
           <small>{showing.where}</small>
