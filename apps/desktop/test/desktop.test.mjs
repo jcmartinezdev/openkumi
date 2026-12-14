@@ -5539,14 +5539,20 @@ test('Ask Kumi crops and masks a still on this computer, then follows the answer
   const local = (method, url, body) => ask(LOCAL_PORT, home, method, url, body)
   await showsBot(win, 'Kumi')
   // Only a test image ever reaches the capture path. The image has twice as many pixels as the display.
-  await app.evaluate(({ desktopCapturer, nativeImage, screen }) => {
+  await app.evaluate(({ BrowserWindow, desktopCapturer, nativeImage, screen }) => {
+    // Exercise hiding and restoring the chat without bringing the test app to the front.
+    const main = BrowserWindow.getAllWindows()[0]
+    let visible = true
+    main.isVisible = () => visible
+    main.hide = () => { visible = false }
+    main.show = () => { visible = true }
     const display = screen.getPrimaryDisplay()
     screen.getDisplayNearestPoint = () => display
     const width = 2 * display.size.width
     const height = 2 * display.size.height
     const pixels = Buffer.alloc(width * height * 4, Buffer.from([248, 239, 234, 255]))
     for (let y = 200; y < 600; y++) pixels.fill(255, (width * y + 200) * 4, (width * y + 840) * 4)
-    desktopCapturer.getSources = async () => [{ display_id: String(display.id), thumbnail: nativeImage.createFromBitmap(pixels, { width, height }) }]
+    desktopCapturer.getSources = async () => visible ? [] : [{ display_id: String(display.id), thumbnail: nativeImage.createFromBitmap(pixels, { width, height }) }]
   })
   const bot = await local('POST', '/api/bots', { name: 'Looker', provider: 'mock' })
   await win.evaluate(() => (location.hash = '/settings/chat'))
@@ -5577,8 +5583,35 @@ test('Ask Kumi crops and masks a still on this computer, then follows the answer
   await button(cancelled, 'Choose a bot').click()
   await cancelled.locator('.screen-list').getByText('Kumi', { exact: true }).click()
   await cancelled.locator('.screen-head strong', { hasText: 'Kumi' }).waitFor()
+  // Hold the microphone prompt open across the handoff and the closing of
+  // the picker. Even a regression must not launch a real microphone helper.
+  const dictation = !env.OPENKUMI_DICTATION_RECORDING && await win.evaluate(() => window.openkumiDesktop.dictation.available())
+  if (dictation) {
+    await app.evaluate(({ systemPreferences }) => {
+      globalThis.prompts = []
+      systemPreferences.getMediaAccessStatus = () => 'not-determined'
+      systemPreferences.askForMediaAccess = () => new Promise((resolve) => globalThis.prompts.push(resolve))
+      const cp = process.getBuiltinModule('node:child_process')
+      const spawn = cp.spawn
+      cp.spawn = (path, ...args) => {
+        if (!path.endsWith('/dictation')) return spawn(path, ...args)
+        globalThis.recorded = true
+        throw new Error('Unexpected dictation')
+      }
+    })
+    await button(win, 'Dictate').click()
+    await until(() => app.evaluate(() => globalThis.prompts.length === 1), 5000)
+    await cancelled.evaluate(() => { void window.openkumiDesktop.dictation.start().catch(() => {}) })
+    await until(() => app.evaluate(() => globalThis.prompts.length === 2), 5000)
+    await win.locator('.listening').waitFor({ state: 'detached', timeout: 5000 })
+  }
   await cancelled.keyboard.down('Escape').catch(() => {})
   await until(() => cancelled.isClosed(), 5000)
+  if (dictation) {
+    await app.evaluate(() => globalThis.prompts.forEach((allow) => allow(true)))
+    assert.equal(await app.evaluate(() => !!globalThis.recorded), false)
+  }
+  assert.ok(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()))
 
   const page = await launchPicker(start)
   const shot = async (name) => {
@@ -5634,18 +5667,31 @@ test('Ask Kumi crops and masks a still on this computer, then follows the answer
   assert.deepEqual(crop.corner, [255, 255, 255, 255])
   assert.deepEqual(crop.center, [19, 17, 16, 255])
   assert.ok(crop.arrow[2] > 210 && crop.arrow[1] < 100)
-  // A reply to a different question, even in this conversation, stays out of the card.
+  // An ordinary queued message has the exact same text as the follow-up. Only
+  // the second reply can mention the first reply's transcript.
   await local('POST', url + '/messages', { text: '!slow another request' })
-  await input.fill('!seen')
+  await local('POST', url + '/messages', { text: '!sent' })
+  await input.fill('!sent')
   await button(page, 'Send').click()
   await page.getByText('Waiting for the bot…').waitFor()
   assert.doesNotMatch(await page.locator('.screen-answer').innerText(), /Shown|another request/)
-  await until(async () => (await messages()).length >= 6, 12_000)
+  await until(async () => (await messages()).length >= 8, 12_000)
   const [followUp, answer] = (await messages()).slice(-2)
   assert.notEqual(followUp.screenAskId, first.screenAskId)
   assert.equal(followUp.attachments?.length ?? 0, 0)
-  assert.equal(answer.text, 'Shown 1')
-  await page.locator('.screen-answer', { hasText: 'Shown 1' }).waitFor()
+  assert.match(answer.text, /assistant: user: !seen/)
+  await page.locator('.screen-answer', { hasText: 'assistant: user: !seen' }).waitFor()
+
+  // A screen question must never count as an answer to a card in the main window.
+  await local('POST', url + '/messages', { text: '!tool ask_user {"questions":[{"question":"Who is joining you?"}]}' })
+  await win.locator('.scroller .questions.in-chat').waitFor()
+  await composer.fill('Still writing my answer')
+  await input.fill('Another question')
+  await page.getByText('Open the conversation to continue.').waitFor()
+  assert.ok(await button(page, 'Send').isDisabled())
+  const rejected = await local('POST', url + '/messages', { text: 'Sent while uploading', screenAskId: crypto.randomUUID() })
+  assert.match(rejected.error, /Finish answering/)
+  assert.equal(await written(composer), 'Still writing my answer')
   const again = await launchPicker(button(page, 'New selection'))
   await again.keyboard.press('ArrowRight')
   const before = await again.locator('.screen-area').boundingBox()

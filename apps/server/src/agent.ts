@@ -340,6 +340,10 @@ export function postMessage(
   const thread = db.getThread(threadId)
   if (!thread) throw new Error('No such thread')
   if (thread.archivedAt) throw new Error('This is an earlier conversation, which can only be read. Continue it to write in it again.')
+  // A question can arrive while a screen selection is being uploaded. Only the chat
+  // composer can answer it without discarding the answers its owner is still writing.
+  if (said.screenAskId && thread.flag?.kind === 'answer' && thread.flag.questions?.length)
+    throw new Error('Finish answering the question in the conversation first.')
   // What its own subagents and runs of automations report always gets in: there is nobody to tell that the bot is busy.
   // Where the bot was stopped, it goes straight into the conversation, unanswered, for the bot to see when it goes on.
   if (isReport(said) && thread.held) {

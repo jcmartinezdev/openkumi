@@ -10,6 +10,8 @@ export type DictationEvent =
   | { type: 'level'; level: number }
   /** What has been said: the part that is settled, and the latest guess at what came after it. */
   | { type: 'text'; settled: string; guess: string }
+  /** Another window started listening. Keep this draft without sending it. */
+  | { type: 'handoff' }
   /** It is over, and this is everything that was said. */
   | { type: 'done'; text: string }
   | { type: 'failed'; code: DictationFailure; message: string }

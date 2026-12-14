@@ -9,7 +9,7 @@ import { channelNotices } from '@openkumi/client/channels'
 import type { Notice } from '@openkumi/shared/desktop'
 import { desktop } from './desktop'
 import { getPrefs, onPrefs } from './prefs'
-import { type State, navigate, onState, openChannel, stateNow } from './store'
+import { type State, mainThread, navigate, onState, openChannel, stateNow } from './store'
 
 /** What the marks were last read from, and what the app was last told: most changes to the state change neither. */
 let read: unknown[] = []
@@ -57,11 +57,11 @@ export function watchAttention() {
   onState(later)
   onPrefs(later)
   later()
-  desktop.onNotice?.((id) => {
+  desktop.onNotice?.((id, threadId) => {
     // A mention in a channel opens the channel.
     if (id.startsWith('channel:')) return openChannel(id.slice('channel:'.length))
     // Its id may have changed since the notification was shown.
     const bot = botById(stateNow().bots, id)
-    if (bot) navigate(bot.id)
+    if (bot) navigate(bot.id, threadId && mainThread(stateNow().threads, bot.id)?.id !== threadId ? threadId : '')
   })
 }

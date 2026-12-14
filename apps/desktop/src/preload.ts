@@ -35,11 +35,11 @@ ipcRenderer.on('desktop:template', (_event, request: TemplateRequest) => {
 })
 
 // A notification that was clicked, kept until the page is there to show what it was about.
-let clicked: string | null = null
-const notices = new Set<(id: string) => void>()
-ipcRenderer.on('desktop:notice', (_event, id: string) => {
-  if (notices.size) notices.forEach((listener) => listener(id))
-  else clicked = id
+let clicked: [string, string?] | null = null
+const notices = new Set<(id: string, threadId?: string) => void>()
+ipcRenderer.on('desktop:notice', (_event, id: string, threadId?: string) => {
+  if (notices.size) notices.forEach((listener) => listener(id, threadId))
+  else clicked = [id, threadId]
 })
 
 // ⌘K, or Search… in the menu bar (apps/desktop/src/main.ts).
@@ -57,7 +57,7 @@ const bridge: DesktopBridge | null = initial && {
     snapshot: () => ipcRenderer.invoke('screen:snapshot'),
     ready: () => ipcRenderer.send('screen:ready'),
     float: (x, y, width, height) => ipcRenderer.send('screen:float', { x, y, width, height }),
-    chat: (botId) => ipcRenderer.send('screen:chat', botId),
+    chat: (botId, threadId) => ipcRenderer.send('screen:chat', botId, threadId),
   },
   onState(listener) {
     listeners.add(listener)
@@ -108,9 +108,9 @@ const bridge: DesktopBridge | null = initial && {
   onNotice(listener) {
     notices.add(listener)
     if (clicked) {
-      const id = clicked
+      const target = clicked
       clicked = null
-      queueMicrotask(() => listener(id))
+      queueMicrotask(() => listener(...target))
     }
     return () => void notices.delete(listener)
   },

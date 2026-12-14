@@ -6,6 +6,7 @@ import { markRead, unread } from '@openkumi/client/attention'
 import { useBotOrder } from '@openkumi/client/bots'
 import { useDictation } from '@openkumi/client/dictation'
 import { t } from '@openkumi/client/i18n'
+import { openQuestions } from '@openkumi/client/questions'
 import { shrink } from './Attachments'
 import { desktop, reason } from './desktop'
 import { DictationFailed, Listening, MicButton, useListener } from './Dictation'
@@ -15,7 +16,7 @@ import { Mascot } from './Mascot'
 import { getPrefs } from './prefs'
 import { ScreenPicker, type Selection } from './ScreenPicker'
 import { beside, drawCrop, type Area } from './screenSelection'
-import { api, openThread, request, stateNow, useStore } from './store'
+import { api, mainThread, openThread, request, useStore } from './store'
 import './screenAsk.css'
 
 interface Question {
@@ -23,7 +24,6 @@ interface Question {
   id: string
   text: string
   file?: string
-  after: number
   area: Area
 }
 
@@ -42,16 +42,16 @@ async function upload(bot: string, selection: Selection) {
   return (await staged.json()).id as string
 }
 
-function matches(message: Said, q: Question, itemId: number) {
+function matches(message: Said, q: Question) {
   if (message.screenAskId) return message.screenAskId === q.id
-  // Older servers keep the attachment id but don't echo the question id.
-  return q.file ? message.attachments?.some((a) => a.id === q.file) : itemId > q.after && message.source === 'user' && message.text === q.text
+  // An older server still identifies the crop. Identical text cannot identify a follow-up.
+  return !!q.file && message.attachments?.some((a) => a.id === q.file)
 }
 
 // A busy bot can finish an earlier request before our message leaves the queue.
 // Never display its answer, or a later conversation, in the floating window.
 function screenReply(items: Item[] | undefined, question: Question) {
-  const at = items?.findIndex(({ data, id }) => data.type === 'message' && data.role === 'user' && matches(data, question, id)) ?? -1
+  const at = items?.findIndex(({ data }) => data.type === 'message' && data.role === 'user' && matches(data, question)) ?? -1
   let text = ''
   let error = ''
   let last = 0
@@ -73,13 +73,12 @@ function screenReply(items: Item[] | undefined, question: Question) {
   return { text, error, last, latest }
 }
 
-function Answer({ question, botId }: { question: Question; botId: string }) {
+function Answer({ question, botId, thread }: { question: Question; botId: string; thread?: Thread }) {
   const { thread: id } = question
-  const thread = useStore((s) => s.threads.find((v) => v.id === id))
   const connected = useStore((s) => s.connected)
   const items = useStore((s) => s.items[id])
   const partial = useStore((s) => s.partial[id]?.text)
-  const waiting = useStore((s) => s.queue.some((q) => q.threadId === id && matches(q.message, question, Infinity)))
+  const waiting = useStore((s) => s.queue.some((q) => q.threadId === id && matches(q.message, question)))
   const [loadError, setLoadError] = useState('')
   useEffect(() => {
     if (connected) void openThread(id).then(() => setLoadError(''), (e) => setLoadError(reason(e)))
@@ -170,6 +169,8 @@ export function ScreenAsk({ initialBot }: { initialBot: string }) {
   const [error, setError] = useState('')
   const [draft, setDraft] = useState('')
   const bot = chosen ? bots.find((b) => b.id === chosen) : bots.find((b) => b.id === initialBot) ?? listed[0]
+  const thread = useStore((s) => question ? s.threads.find((v) => v.id === question.thread) : mainThread(s.threads, bot?.id ?? ''))
+  const answering = openQuestions(thread).length > 0
   const environment = desktop.initial.connection!
   const input = useRef<HTMLTextAreaElement>(null)
   const picker = useRef<HTMLDivElement>(null)
@@ -202,12 +203,11 @@ export function ScreenAsk({ initialBot }: { initialBot: string }) {
 
   const send = async (value: string, selection?: Selection) => {
     const text = value.trim()
-    if (!bot || !text || !connected || inFlight.current) return
+    if (!bot || !text || !connected || answering || inFlight.current) return
     const area = selection ? { ...selection.area, x: selection.size.x + selection.area.x, y: selection.size.y + selection.area.y } : question?.area
     if (!area) return
     const base = '/api/bots/' + encodeURIComponent(bot.id)
     const id = crypto.randomUUID()
-    const after = question ? stateNow().items[question.thread]?.at(-1)?.id ?? 0 : 0
     inFlight.current = true
     setSending(true)
     setError('')
@@ -219,7 +219,7 @@ export function ScreenAsk({ initialBot }: { initialBot: string }) {
       const sent = await api<Thread>('POST', endpoint + '/messages', { text, screenAskId: id, attachments: file ? [file] : [] })
       const thread = question?.thread ?? sent.id
       setDraft('')
-      setQuestion({ thread, id, text, file, after, area })
+      setQuestion({ thread, id, text, file, area })
     } catch (e) {
       if (file) void api('DELETE', base + '/attachments/' + file).catch(() => {})
       setError(reason(e))
@@ -247,12 +247,13 @@ export function ScreenAsk({ initialBot }: { initialBot: string }) {
         </div>
         <span className="grow" />
         {review && <button className="icon" title={t('Review selection')} aria-label={t('Review selection')} disabled={locked} onClick={review}><Icon name="compose" size={16} /></button>}
-        {question && bot && <button className="icon" title={t('Open conversation')} aria-label={t('Open conversation')} onClick={() => desktop.screen.chat(bot.id)}><Icon name="external" size={16} /></button>}
+        {(question || answering) && bot && <button className="icon" title={t('Open conversation')} aria-label={t('Open conversation')} onClick={() => desktop.screen.chat(bot.id, question?.thread ?? thread?.id)}><Icon name="external" size={16} /></button>}
         <button className="icon" title={t('Close')} aria-label={t('Close')} onClick={end}><Icon name="x" size={17} /></button>
       </div>
-      {question && <Answer key={question.id} question={question} botId={chosen} />}
+      {question && <Answer key={question.id} question={question} botId={chosen} thread={thread} />}
       {error && <small className="screen-error" role="alert">{error}</small>}
       {!connected && !question && <small role="status">{t('Offline')}</small>}
+      {answering && !question && <small role="status">{t('Open the conversation to continue.')}</small>}
       {selection && (!environment.local || environment.person) && <small className="screen-target">{[environment.name, environment.person].filter(Boolean).join(' · ')}</small>}
       <DictationFailed dictating={dictating} />
       <div className={question ? 'screen-input follow-up' : 'screen-input'}>
@@ -270,7 +271,7 @@ export function ScreenAsk({ initialBot }: { initialBot: string }) {
             <span className="grow" />
             {listener && !sending && <MicButton start={() => dictating.start(draft, input.current?.selectionStart, input.current?.selectionEnd)} />}
           </>}
-          <button className="primary screen-send" disabled={!connected || !bot || sending || (!speaking && !draft.trim())} onClick={submit} title={t('Send')} aria-label={t('Send')}>
+          <button className="primary screen-send" disabled={!connected || !bot || answering || sending || (!speaking && !draft.trim())} onClick={submit} title={t('Send')} aria-label={t('Send')}>
             {sending ? <span className="spinner" /> : <Icon name="up" size={17} />}
           </button>
         </div>

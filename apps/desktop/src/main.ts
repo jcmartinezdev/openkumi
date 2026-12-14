@@ -156,7 +156,7 @@ async function listenForSignIn(expect?: unknown): Promise<string> {
 /** The notification of each bot the window named last: what it said, and the one on screen, if it was shown. */
 const noticed = new Map<string, { said: string; shown: Notification | null }>()
 /** A notification clicked while there was no window to tell. */
-let waitingNotice: string | null = null
+let waitingNotice: [string, string?] | null = null
 /**
  * Tests run the app with its window off the screen, where it is never in front and nobody would
  * want its notifications: what it would have shown is only noted, for them to read.
@@ -166,14 +166,14 @@ if (HIDDEN) (globalThis as { attention?: typeof noted }).attention = noted
 
 const inFront = () => !!win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() && win.isFocused()
 
-function openNotice(id: string) {
+function openNotice(id: string, threadId?: string) {
   if (!win) {
-    waitingNotice = id
+    waitingNotice = [id, threadId]
     createWindow()
   } else {
     if (win.isMinimized()) win.restore()
     win.show()
-    win.webContents.send('desktop:notice', id)
+    win.webContents.send('desktop:notice', id, threadId)
   }
   app.focus({ steal: true })
 }
@@ -610,8 +610,8 @@ answer('desktop:set-login-item', (on) => setLoginItem(on === true))
 answer('desktop:set-environment-login-item', (id, on) => setEnvironmentLoginItem(String(id), on === true))
 answer('desktop:open-login-items', () => openLoginItems())
 answer('desktop:can-dictate', () => canDictate())
-answer('desktop:dictate-stop', () => stopDictation())
-answer('desktop:dictate-cancel', () => cancelDictation())
+ipcMain.handle('desktop:dictate-stop', (event) => { if (fromApp(event)) stopDictation(event.sender) })
+ipcMain.handle('desktop:dictate-cancel', (event) => { if (fromApp(event)) cancelDictation(event.sender) })
 answer('desktop:microphone-settings', () => openMicrophoneSettings())
 // Before a call: the person is asked, the first time, whether the app may use the microphone.
 answer('desktop:microphone', () => FAKE_MICROPHONE || microphone())
@@ -716,7 +716,7 @@ function createWindow(putAway = false) {
     attention(0, [])
   })
   created.webContents.on('did-finish-load', () => {
-    if (waitingNotice) created.webContents.send('desktop:notice', waitingNotice)
+    if (waitingNotice) created.webContents.send('desktop:notice', ...waitingNotice)
     waitingNotice = null
     if (waitingTemplate) created.webContents.send('desktop:template', waitingTemplate)
     waitingTemplate = undefined
@@ -889,7 +889,7 @@ else {
     if (HIDDEN) app.dock?.hide()
     serveInterface()
     speak()
-    askScreen = startScreenAsk(() => win, connection, announce, openNotice)
+    askScreen = startScreenAsk(() => quitting ? null : win, connection, announce, openNotice)
     buildMenu()
     // Before the servers start: a server here can be asked to update, which is the app's to do.
     startUpdateRequests({

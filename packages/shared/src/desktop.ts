@@ -220,7 +220,7 @@ export interface DesktopBridge {
     snapshot(): Promise<Uint8Array>
     ready(): void
     float(x: number, y: number, width: number, height: number): void
-    chat(botId: string): void
+    chat(botId: string, threadId?: string): void
   }
   /** The state as it was when the window loaded, so the first thing drawn is already right. */
   initial: DesktopState
@@ -342,8 +342,8 @@ export interface DesktopBridge {
    * not in front and taken back once it is no longer among them. Missing from older apps.
    */
   attention?(count: number, notices: Notice[]): Promise<void>
-  /** Called with the id of a notification the person clicked, once the window is in front again. Missing from older apps. */
-  onNotice?(listener: (id: string) => void): () => void
+  /** Opens a notification or a particular conversation from a floating reply. */
+  onNotice?(listener: (id: string, threadId?: string) => void): () => void
   /**
    * Called when the window's search is asked for: ⌘K (Ctrl+K) wherever the keyboard is in the
    * window, or Search… in the menu bar. Missing from older apps.

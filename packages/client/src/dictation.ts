@@ -71,6 +71,7 @@ export function useDictation(listener: Listener | null, write: (draft: string, c
       setProgress(event.progress)
     } else if (event.type === 'listening') setPhase((phase) => (phase === 'finishing' ? phase : 'listening'))
     else if (event.type === 'text') put(event.settled + event.guess)
+    else if (event.type === 'handoff') end()
     else if (event.type === 'done') {
       // Nothing was said: the draft is as it was, a selection and all.
       const draft = event.text.trim() ? put(event.text) : (writing.current(now.draft, now.before.length), now.draft)

@@ -81,8 +81,28 @@ async function unavailable() {
   if (mac && response === 0) void shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture')
 }
 
-export function startScreenAsk(main: () => BrowserWindow | null, connection: () => Link | null, announce: () => void, showChat: (id: string) => void) {
-  async function open(botId?: string) {
+export function startScreenAsk(main: () => BrowserWindow | null, connection: () => Link | null, announce: () => void, showChat: (id: string, threadId?: string) => void) {
+  let opening = false
+  let hidden = false
+  // An in-app request is about the window underneath. Keep it visible through
+  // follow-ups and another selection, then restore the chat we put away.
+  function restore() {
+    if (!hidden || opening || current) return
+    hidden = false
+    const parent = main()
+    if (parent && !parent.isDestroyed() && !parent.isVisible()) parent.show()
+  }
+  async function open(fromMain: boolean, botId?: string) {
+    if (opening) return
+    opening = true
+    try {
+      await select(fromMain, botId)
+    } finally {
+      opening = false
+      restore()
+    }
+  }
+  async function select(fromMain: boolean, botId?: string) {
     const target = connection()
     const parent = main()
     if (!parent || !target) return
@@ -94,8 +114,12 @@ export function startScreenAsk(main: () => BrowserWindow | null, connection: () 
     const previous = current
     closeSelection()
     const request = generation
-    // Allow the compositor to remove the previous reply before taking another picture.
-    if (previous) await new Promise((resolve) => setTimeout(resolve, 120))
+    if (fromMain && parent.isVisible() && !parent.isMinimized()) {
+      hidden = true
+      parent.hide()
+    }
+    // Let the compositor remove our own windows from the still.
+    if (previous || hidden) await new Promise((resolve) => setTimeout(resolve, 120))
     if (request !== generation) return
     const display = cursorDisplay()
     let picture: Buffer
@@ -109,6 +133,7 @@ export function startScreenAsk(main: () => BrowserWindow | null, connection: () 
     if (request !== generation || !sameTarget(target, connection()) || parent.isDestroyed()) return
     const window = new BrowserWindow({
       ...display.bounds, show: false, frame: false, transparent: true, hasShadow: false,
+      ...(process.platform === 'darwin' ? { type: 'panel' } : {}),
       resizable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true,
       enableLargerThanScreen: true,
       webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, backgroundThrottling: false },
@@ -127,6 +152,7 @@ export function startScreenAsk(main: () => BrowserWindow | null, connection: () 
     pages.on('render-process-gone', () => window.destroy())
     window.on('closed', () => {
       if (current?.window === window) current = undefined
+      restore()
     })
     try {
       await window.loadURL(APP_URL)
@@ -135,7 +161,7 @@ export function startScreenAsk(main: () => BrowserWindow | null, connection: () 
     }
   }
 
-  trigger = () => void open()
+  trigger = () => void open(false)
   checkSelection(connection())
   app.on('will-quit', () => { if (registered) globalShortcut.unregister(registered) })
   screen.on('display-removed', (_, display) => { if (current?.display.id === display.id) closeSelection() })
@@ -149,7 +175,7 @@ export function startScreenAsk(main: () => BrowserWindow | null, connection: () 
     trusted(event) && current?.window.webContents === event.sender ? current : undefined
   ipcMain.handle('screen:open', (event, id) => {
     if (!trusted(event) || (event.sender !== main()?.webContents && !owner(event)?.floating)) return
-    void open(typeof id === 'string' ? id : undefined)
+    void open(event.sender === main()?.webContents, typeof id === 'string' ? id : undefined)
   })
   ipcMain.handle('screen:shortcut', (event, key: ScreenKey) => {
     if (!trusted(event) || event.sender !== main()?.webContents || !SCREEN_KEYS.includes(key)) return
@@ -170,10 +196,11 @@ export function startScreenAsk(main: () => BrowserWindow | null, connection: () 
     s.window.show()
     s.window.focus()
   })
-  ipcMain.on('screen:chat', (event, id) => {
-    if (!owner(event) || typeof id !== 'string') return
+  ipcMain.on('screen:chat', (event, id, threadId) => {
+    if (!owner(event) || typeof id !== 'string' || (threadId !== undefined && typeof threadId !== 'string')) return
+    hidden = false
     closeSelection()
-    showChat(id)
+    showChat(id, threadId)
   })
   ipcMain.on('screen:float', (event, rect: Rectangle) => {
     const s = owner(event)
@@ -194,5 +221,5 @@ export function startScreenAsk(main: () => BrowserWindow | null, connection: () 
     s.floating = true
     s.window.setBounds({ x, y, width, height })
   })
-  return trigger
+  return () => void open(true)
 }
