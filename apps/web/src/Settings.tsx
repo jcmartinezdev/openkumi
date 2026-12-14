@@ -84,9 +84,14 @@ function Nav({ page, openUpdates }: { page: PageId; openUpdates: () => void }) {
   const results = words.length ? findSettings(words) : null
   const counts = useNavCounts()
   const leave = useRef<HTMLButtonElement>(null)
-  // Opened, they take the keyboard, from the rail they now cover (App.tsx makes it inert).
+  // Opened, they take the keyboard, from the rail they now cover (App.tsx makes it inert). Closed,
+  // they give it back to what had it, the rail's Settings most often, unless something took it since.
   useEffect(() => {
-    if (!leave.current?.closest('.set-view')?.contains(document.activeElement)) leave.current?.focus()
+    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    if (!leave.current?.closest('.set-view')?.contains(before)) leave.current?.focus()
+    return () => {
+      if (before?.isConnected && (!document.activeElement || document.activeElement === document.body)) before.focus()
+    }
   }, [])
   const go = (result: SettingFound) => {
     setQuery('')

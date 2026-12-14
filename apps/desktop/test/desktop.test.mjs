@@ -4463,6 +4463,8 @@ test('usage: what the bots’ models used by provider, model and bot, what it wo
   await win.getByRole('button', { name: 'Close settings' }).click()
   await win.locator('.set-view').waitFor({ state: 'detached' })
   assert.equal(await win.locator('.sidebar a[aria-current="page"]').getAttribute('data-tab'), 'stats')
+  // Closed, they give the keyboard back to Settings on the rail.
+  assert.equal(await win.evaluate(() => document.activeElement?.getAttribute('data-tab')), 'settings')
 
   await app.close()
   await until(async () => !(await up(LOCAL_PORT)), 15_000)
