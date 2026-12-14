@@ -3,6 +3,8 @@ import type { Translations } from '@openkumi/shared/i18n'
 
 export const fr: Translations = {
   // ScreenAsk.tsx, ScreenPicker.tsx
+  'Update OpenKumi on the computer running this bot to ask about your screen.': 'Pour poser une question sur votre écran, mettez à jour OpenKumi sur l’ordinateur où tourne ce bot.',
+  'Use the arrow keys to move. Press Enter to start and finish a mark.': 'Déplacez le pointeur avec les flèches. Appuyez sur Entrée pour commencer et terminer une annotation.',
   'Ask about the screen': 'Poser une question sur l’écran',
   'Could not capture the screen.': 'Impossible de capturer l’écran.',
   'Select a smaller area.': 'Sélectionnez une zone plus petite.',

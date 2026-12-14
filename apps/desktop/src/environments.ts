@@ -67,10 +67,10 @@ function read(): Config {
 
 export const config = read()
 
-export function save() {
+export function save(next = config) {
   fs.mkdirSync(path.dirname(FILE), { recursive: true })
   // It holds the access codes of other computers, so only the owner may read it.
-  fs.writeFileSync(FILE, JSON.stringify(config, null, 2) + '\n', { mode: 0o600 })
+  fs.writeFileSync(FILE, JSON.stringify(next, null, 2) + '\n', { mode: 0o600 })
   fs.chmodSync(FILE, 0o600)
 }
 

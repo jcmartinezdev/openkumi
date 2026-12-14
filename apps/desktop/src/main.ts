@@ -286,7 +286,7 @@ function whoIsHere(): { people?: string[]; person?: string; first?: string } {
   return everyone.length ? { people: everyone, person: picked(), first: me() } : {}
 }
 
-function state(): DesktopState {
+function state(link = connection()): DesktopState {
   return {
     version: app.getVersion(),
     screenKey: screenKey(),
@@ -296,7 +296,7 @@ function state(): DesktopState {
     local: { enabled: config.local.enabled, state: config.local.enabled ? local.state : 'off', error: local.error, startedHere: !!local.child, nobodyYet: local.state === 'running' ? undefined : nobodyYet(), ...whoIsHere() },
     environments: config.environments.map(({ id, name, addresses, enabled, person }) => ({ id, name, addresses, enabled, person })),
     current: showing(),
-    connection: connection(),
+    connection: link,
     catchesSignIns,
     listensForSignIns: true,
     language: { now: language(), chosen: !!config.language, system: systemLanguages() },
@@ -306,9 +306,14 @@ function state(): DesktopState {
 
 /** Tells the window how things stand now. Called after anything changes. */
 function announce() {
-  checkSelection(connection())
+  const link = connection()
+  const picker = checkSelection(link)
   buildMenu()
-  if (win && !win.isDestroyed()) win.webContents.send('desktop:state', state())
+  if (win && !win.isDestroyed()) {
+    const next = state(link)
+    win.webContents.send('desktop:state', next)
+    if (picker) picker.send('desktop:state', next)
+  }
 }
 
 // The person picked may be found, or lost, with any change to the servers here.
@@ -610,17 +615,17 @@ answer('desktop:set-login-item', (on) => setLoginItem(on === true))
 answer('desktop:set-environment-login-item', (id, on) => setEnvironmentLoginItem(String(id), on === true))
 answer('desktop:open-login-items', () => openLoginItems())
 answer('desktop:can-dictate', () => canDictate())
-ipcMain.handle('desktop:dictate-stop', (event) => { if (fromApp(event)) stopDictation(event.sender) })
-ipcMain.handle('desktop:dictate-cancel', (event) => { if (fromApp(event)) cancelDictation(event.sender) })
+ipcMain.handle('desktop:dictate-stop', (event, id) => { if (fromApp(event)) stopDictation(event.sender, id) })
+ipcMain.handle('desktop:dictate-cancel', (event, id) => { if (fromApp(event)) cancelDictation(event.sender, id) })
 answer('desktop:microphone-settings', () => openMicrophoneSettings())
 // Before a call: the person is asked, the first time, whether the app may use the microphone.
 answer('desktop:microphone', () => FAKE_MICROPHONE || microphone())
 answer('desktop:attention', (count, notices) => attention(count, notices))
 answer('desktop:listen-sign-in', (expect) => listenForSignIn(expect))
 // What is said goes back to the window that asked to listen.
-ipcMain.handle('desktop:dictate', (event, locale) => {
-  if (!fromApp(event)) throw new Error('Not allowed.')
-  return startDictation(event.sender, typeof locale === 'string' ? locale : undefined)
+ipcMain.handle('desktop:dictate', (event, id, locale) => {
+  if (!fromApp(event) || !Number.isSafeInteger(id)) throw new Error('Not allowed.')
+  return startDictation(event.sender, id, typeof locale === 'string' ? locale : undefined)
 })
 answer('desktop:page', (html) => {
   if (typeof html !== 'string' || html.length > 8_000_000) throw new Error('Not a page.')

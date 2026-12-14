@@ -1564,6 +1564,8 @@ export interface About {
   hours?: boolean
   /** Whether the owner can react to a bot's replies with an emoji (Reaction). Missing from older servers, which have nowhere to keep one. */
   reactions?: boolean
+  /** Screen questions have their own identity and cannot dismiss a pending answer. */
+  screenAsk?: boolean
   /** The port, on this computer only, that takes the calls of webhooks: what a tunnel from the internet points at. */
   hooksPort: number
   /** The number the apps compare with their own (packages/shared/src/protocol.ts). */

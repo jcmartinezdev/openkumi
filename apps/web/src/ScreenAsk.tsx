@@ -1,7 +1,7 @@
 // A temporary view on the same conversation as the main window. The original bitmap belongs
 // to ScreenPicker. It never becomes a draft attachment, even when the bot runs on another computer.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import type { Bot, Item, Said, Thread } from '@openkumi/shared'
+import type { Bot, Item, Thread } from '@openkumi/shared'
 import { markRead, unread } from '@openkumi/client/attention'
 import { useBotOrder } from '@openkumi/client/bots'
 import { useDictation } from '@openkumi/client/dictation'
@@ -16,14 +16,13 @@ import { Mascot } from './Mascot'
 import { getPrefs } from './prefs'
 import { ScreenPicker, type Selection } from './ScreenPicker'
 import { beside, drawCrop, type Area } from './screenSelection'
-import { api, mainThread, openThread, request, useStore } from './store'
+import { api, mainThread, openThread, request, stateNow, useStore } from './store'
 import './screenAsk.css'
 
 interface Question {
   thread: string
   id: string
   text: string
-  file?: string
   area: Area
 }
 
@@ -42,18 +41,12 @@ async function upload(bot: string, selection: Selection) {
   return (await staged.json()).id as string
 }
 
-function matches(message: Said, q: Question) {
-  if (message.screenAskId) return message.screenAskId === q.id
-  // An older server still identifies the crop. Identical text cannot identify a follow-up.
-  return !!q.file && message.attachments?.some((a) => a.id === q.file)
-}
-
 // A busy bot can finish an earlier request before our message leaves the queue.
 // Never display its answer, or a later conversation, in the floating window.
 function screenReply(items: Item[] | undefined, question: Question) {
-  const at = items?.findIndex(({ data }) => data.type === 'message' && data.role === 'user' && matches(data, question)) ?? -1
+  const at = items?.findIndex(({ data }) => data.type === 'message' && data.role === 'user' && data.screenAskId === question.id) ?? -1
   let text = ''
-  let error = ''
+  let notice = ''
   let last = 0
   let latest = at >= 0
   if (items && at >= 0) {
@@ -65,12 +58,14 @@ function screenReply(items: Item[] | undefined, question: Question) {
           break
         }
         text = data.text
+        if (data.stopped) notice = t('Stopped')
         last = id
       }
-      if (data.type === 'notice' && data.level === 'error') error = data.text
+      if (data.type === 'notice' && data.level === 'error') notice = data.text
+      if (data.type === 'notice' && data.level === 'info' && data.text === 'Stopped.') notice = t('Stopped')
     }
   }
-  return { text, error, last, latest }
+  return { text, notice, last, latest }
 }
 
 function Answer({ question, botId, thread }: { question: Question; botId: string; thread?: Thread }) {
@@ -78,12 +73,12 @@ function Answer({ question, botId, thread }: { question: Question; botId: string
   const connected = useStore((s) => s.connected)
   const items = useStore((s) => s.items[id])
   const partial = useStore((s) => s.partial[id]?.text)
-  const waiting = useStore((s) => s.queue.some((q) => q.threadId === id && matches(q.message, question)))
+  const waiting = useStore((s) => s.queue.some((q) => q.threadId === id && q.message.screenAskId === question.id))
   const [loadError, setLoadError] = useState('')
   useEffect(() => {
     if (connected) void openThread(id).then(() => setLoadError(''), (e) => setLoadError(reason(e)))
   }, [id, connected])
-  const { text, error, last, latest } = screenReply(items, question)
+  const { text, notice, last, latest } = screenReply(items, question)
   const live = latest && thread?.status === 'running'
   const response = (live && partial) || text
   useEffect(() => {
@@ -95,13 +90,13 @@ function Answer({ question, botId, thread }: { question: Question; botId: string
       return () => window.removeEventListener('focus', read)
     }
   }, [thread, last])
-  let status = loadError || error
+  let status = loadError || notice
   if (!connected) status = t('Offline')
   else if (!status) {
-    if (thread?.flag?.kind === 'answer' || thread?.approvals?.length || thread?.held) status = t('Open the conversation to continue.')
+    if (thread?.approvals?.length || thread?.held) status = t('Open the conversation to continue.')
     else if (waiting) status = t('Waiting for the bot…')
     else if (live || !items) status = t('Working…')
-    else if (!response) status = t('Open the conversation to continue.')
+    else if (!response && thread?.flag?.kind !== 'answer') status = t('Open the conversation to continue.')
   }
   return <>
     <div className="screen-answer" aria-live="polite">
@@ -162,6 +157,7 @@ export function ScreenAsk({ initialBot }: { initialBot: string }) {
   const { listed } = useBotOrder()
   const bots = useStore((s) => s.bots)
   const connected = useStore((s) => s.connected)
+  const supported = useStore((s) => s.about?.screenAsk)
   const [chosen, setChosen] = useState('')
   const [choosing, setChoosing] = useState(false)
   const [question, setQuestion] = useState<Question>()
@@ -203,7 +199,7 @@ export function ScreenAsk({ initialBot }: { initialBot: string }) {
 
   const send = async (value: string, selection?: Selection) => {
     const text = value.trim()
-    if (!bot || !text || !connected || answering || inFlight.current) return
+    if (!bot || !text || !connected || !supported || answering || inFlight.current) return
     const area = selection ? { ...selection.area, x: selection.size.x + selection.area.x, y: selection.size.y + selection.area.y } : question?.area
     if (!area) return
     const base = '/api/bots/' + encodeURIComponent(bot.id)
@@ -215,11 +211,16 @@ export function ScreenAsk({ initialBot }: { initialBot: string }) {
     let file: string | undefined
     try {
       if (selection) file = await upload(bot.id, selection)
+      // The server can reconnect during an upload. Older versions accept a
+      // normal message here and clear an unfinished answer in the main window.
+      const current = stateNow()
+      if (!current.connected) throw new Error(t('Offline'))
+      if (!current.about?.screenAsk) throw new Error(t('Update OpenKumi on the computer running this bot to ask about your screen.'))
       const endpoint = question ? '/api/threads/' + encodeURIComponent(question.thread) : base
       const sent = await api<Thread>('POST', endpoint + '/messages', { text, screenAskId: id, attachments: file ? [file] : [] })
       const thread = question?.thread ?? sent.id
       setDraft('')
-      setQuestion({ thread, id, text, file, area })
+      setQuestion({ thread, id, text, area })
     } catch (e) {
       if (file) void api('DELETE', base + '/attachments/' + file).catch(() => {})
       setError(reason(e))
@@ -253,7 +254,8 @@ export function ScreenAsk({ initialBot }: { initialBot: string }) {
       {question && <Answer key={question.id} question={question} botId={chosen} thread={thread} />}
       {error && <small className="screen-error" role="alert">{error}</small>}
       {!connected && !question && <small role="status">{t('Offline')}</small>}
-      {answering && !question && <small role="status">{t('Open the conversation to continue.')}</small>}
+      {connected && !supported && <small role="status">{t('Update OpenKumi on the computer running this bot to ask about your screen.')}</small>}
+      {answering && <small role="status">{t('Open the conversation to continue.')}</small>}
       {selection && (!environment.local || environment.person) && <small className="screen-target">{[environment.name, environment.person].filter(Boolean).join(' · ')}</small>}
       <DictationFailed dictating={dictating} />
       <div className={question ? 'screen-input follow-up' : 'screen-input'}>
@@ -271,7 +273,7 @@ export function ScreenAsk({ initialBot }: { initialBot: string }) {
             <span className="grow" />
             {listener && !sending && <MicButton start={() => dictating.start(draft, input.current?.selectionStart, input.current?.selectionEnd)} />}
           </>}
-          <button className="primary screen-send" disabled={!connected || !bot || answering || sending || (!speaking && !draft.trim())} onClick={submit} title={t('Send')} aria-label={t('Send')}>
+          <button className="primary screen-send" disabled={!connected || !supported || !bot || answering || sending || (!speaking && !draft.trim())} onClick={submit} title={t('Send')} aria-label={t('Send')}>
             {sending ? <span className="spinner" /> : <Icon name="up" size={17} />}
           </button>
         </div>

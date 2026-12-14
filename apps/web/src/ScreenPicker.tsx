@@ -19,6 +19,13 @@ const point = (e: PointerEvent, size: Area): Point => {
   }
 }
 
+function movement(key: string, precise: boolean) {
+  const step = precise ? 1 : 12
+  const dx = key === 'ArrowLeft' ? -step : key === 'ArrowRight' ? step : 0
+  const dy = key === 'ArrowUp' ? -step : key === 'ArrowDown' ? step : 0
+  return { dx, dy }
+}
+
 function Crop({ image, size, area, marks }: Selection) {
   const canvas = useRef<HTMLCanvasElement>(null)
   useLayoutEffect(() => drawCrop(canvas.current!, image, size, area, marks), [image, size, area, marks])
@@ -30,6 +37,12 @@ function Review({ selection, done }: { selection: Selection; done: (marks: Mark[
   const [tool, setTool] = useState<Mark['kind']>('arrow')
   const [mark, setMark] = useState<Mark | null>(null)
   const { area } = selection
+  const keyHelp = t('Use the arrow keys to move. Press Enter to start and finish a mark.')
+  const [cursor, setCursor] = useState({ x: area.x + area.width / 2, y: area.y + area.height / 2 })
+  const commit = (end: Point) => {
+    if (mark && (end.x !== mark.start.x || end.y !== mark.start.y)) setMarks([...marks, { ...mark, end }])
+    setMark(null)
+  }
   const undo = () => setMarks((list) => list.slice(0, -1))
   const doneRef = useRef<HTMLButtonElement>(null)
   useEffect(() => {
@@ -47,9 +60,26 @@ function Review({ selection, done }: { selection: Selection; done: (marks: Mark[
           <strong className="grow">{t('Review selection')}</strong>
           <button className="icon" aria-label={t('Cancel')} onClick={() => done(selection.marks)}><Icon name="x" /></button>
         </div>
-        <div className="screen-mark"
+        <div className="screen-mark" role="application" tabIndex={0} aria-label={keyHelp}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              if (e.repeat) return
+              if (mark) commit(cursor)
+              else setMark({ kind: tool, start: cursor, end: cursor })
+              return
+            }
+            const { dx, dy } = movement(e.key, e.altKey)
+            if (!dx && !dy) return
+            e.preventDefault()
+            const next = { x: clamp(cursor.x + dx, area.x, area.x + area.width), y: clamp(cursor.y + dy, area.y, area.y + area.height) }
+            setCursor(next)
+            if (mark) setMark({ ...mark, end: next })
+          }}
+          onBlur={() => { if (mark) commit(mark.end) }}
           onPointerDown={(e) => {
             if (e.button !== 0 || !e.isPrimary) return
+            if (mark) commit(mark.end)
             e.currentTarget.setPointerCapture(e.pointerId)
             const start = point(e, area)
             setMark({ kind: tool, start, end: start })
@@ -60,11 +90,10 @@ function Review({ selection, done }: { selection: Selection; done: (marks: Mark[
           onPointerCancel={() => setMark(null)}
           onPointerUp={(e) => {
             if (!mark || !e.currentTarget.hasPointerCapture(e.pointerId)) return
-            const end = point(e, area)
-            if (end.x !== mark.start.x || end.y !== mark.start.y) setMarks([...marks, { ...mark, end }])
-            setMark(null)
+            commit(point(e, area))
           }}>
           <Crop {...selection} marks={mark ? [...marks, mark] : marks} />
+          <i aria-hidden style={{ left: (cursor.x - area.x) / area.width * 100 + '%', top: (cursor.y - area.y) / area.height * 100 + '%' }} />
         </div>
         <div className="screen-row">
           <button aria-pressed={tool === 'arrow'} onClick={() => setTool('arrow')}><Icon name="arrow" size={15} />{t('Arrow')}</button>
@@ -73,7 +102,8 @@ function Review({ selection, done }: { selection: Selection; done: (marks: Mark[
           <span className="grow" />
           <button ref={doneRef} className="primary" onClick={() => done(marks)}>{t('Done')}</button>
         </div>
-        <small>{tool === 'arrow' ? t('Drag to draw an arrow.') : t('Drag to cover private details. The bot only gets the edited image.')}</small>
+        <small className="screen-drag-help">{tool === 'arrow' ? t('Drag to draw an arrow.') : t('Drag to cover private details. The bot only gets the edited image.')}</small>
+        <small className="screen-key-help">{keyHelp}</small>
       </section>
     </div>
   )
@@ -125,9 +155,10 @@ export function ScreenPicker({ locked, children }: Props) {
     if (shot || failed) desktop.screen.ready()
   }, [shot, failed])
 
+  const selected = !!area
   useLayoutEffect(() => {
-    if (area && !editing) prompt.current?.querySelector('textarea')?.focus()
-  }, [area, editing])
+    if (selected && !editing) prompt.current?.querySelector('textarea')?.focus()
+  }, [selected, editing])
 
   useEffect(() => {
     if (!editing) return
@@ -161,9 +192,7 @@ export function ScreenPicker({ locked, children }: Props) {
           else setArea(rect)
           return
         }
-        const step = e.altKey ? 1 : 12
-        const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0
-        const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0
+        const { dx, dy } = movement(e.key, e.altKey)
         if (!dx && !dy) return
         e.preventDefault()
         const next = e.shiftKey
@@ -174,6 +203,8 @@ export function ScreenPicker({ locked, children }: Props) {
       }}
       onPointerDown={(e) => {
         if (locked || e.button !== 0 || !e.isPrimary) return
+        const corner = (e.target as HTMLElement).dataset.corner
+        handle.current = area && corner ? { x: area.x + (corner[1] === 'w' ? area.width : 0), y: area.y + (corner[0] === 'n' ? area.height : 0) } : null
         e.currentTarget.setPointerCapture(e.pointerId)
         origin.current = point(e, view)
         setHover(undefined)
@@ -204,11 +235,7 @@ export function ScreenPicker({ locked, children }: Props) {
       {visible && <div className="screen-area" style={{ left: visible.x, top: visible.y, width: visible.width, height: visible.height }}>
         {selection && !drag && <>
           {marks.length > 0 && <Crop {...selection} />}
-          {['nw', 'ne', 'sw', 'se'].map((corner) => (
-            <i key={corner} className={corner} onPointerDown={() => {
-              handle.current = { x: area.x + (corner[1] === 'w' ? area.width : 0), y: area.y + (corner[0] === 'n' ? area.height : 0) }
-            }} />
-          ))}
+          {['nw', 'ne', 'sw', 'se'].map((corner) => <i key={corner} className={corner} data-corner={corner} />)}
         </>}
       </div>}
     </div>

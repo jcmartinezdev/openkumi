@@ -47,7 +47,11 @@ const searches = new Set<() => void>()
 ipcRenderer.on('desktop:palette', () => searches.forEach((listener) => listener()))
 
 const heard = new Set<(event: DictationEvent) => void>()
-ipcRenderer.on('desktop:dictation', (_event, event: DictationEvent) => heard.forEach((listener) => listener(event)))
+// Another draft can start before a previous session's last event reaches this window.
+let dictationId = 0
+ipcRenderer.on('desktop:dictation', (_event, event: DictationEvent, id: number) => {
+  if (id === dictationId) heard.forEach((listener) => listener(event))
+})
 
 const bridge: DesktopBridge | null = initial && {
   initial,
@@ -94,9 +98,9 @@ const bridge: DesktopBridge | null = initial && {
   endFile: (id, ok) => ipcRenderer.invoke('desktop:end-file', id, ok),
   dictation: {
     available: () => ipcRenderer.invoke('desktop:can-dictate'),
-    start: (locale) => ipcRenderer.invoke('desktop:dictate', locale),
-    stop: () => ipcRenderer.invoke('desktop:dictate-stop'),
-    cancel: () => ipcRenderer.invoke('desktop:dictate-cancel'),
+    start: (locale) => ipcRenderer.invoke('desktop:dictate', ++dictationId, locale),
+    stop: () => ipcRenderer.invoke('desktop:dictate-stop', dictationId),
+    cancel: () => ipcRenderer.invoke('desktop:dictate-cancel', dictationId),
     onEvent(listener) {
       heard.add(listener)
       return () => void heard.delete(listener)

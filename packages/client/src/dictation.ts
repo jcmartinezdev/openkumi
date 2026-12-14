@@ -4,6 +4,7 @@
 // draft is sent, like anything typed. How a device listens is up to each app; this is the part they share.
 import { useEffect, useRef, useState } from 'react'
 import type { DictationEvent, DictationFailure, Listener } from '@openkumi/shared/dictation'
+import { t } from '@openkumi/shared/i18n'
 
 /** A dictation that is forgotten is not left listening for ever: it finishes after this long. */
 export const LIMIT = 10 * 60_000
@@ -71,8 +72,10 @@ export function useDictation(listener: Listener | null, write: (draft: string, c
       setProgress(event.progress)
     } else if (event.type === 'listening') setPhase((phase) => (phase === 'finishing' ? phase : 'listening'))
     else if (event.type === 'text') put(event.settled + event.guess)
-    else if (event.type === 'handoff') end()
-    else if (event.type === 'done') {
+    else if (event.type === 'handoff') {
+      end()
+      if (now.then) setFailure({ code: 'failed', message: t('Dictation stopped. Check your draft and send it again.') })
+    } else if (event.type === 'done') {
       // Nothing was said: the draft is as it was, a selection and all.
       const draft = event.text.trim() ? put(event.text) : (writing.current(now.draft, now.before.length), now.draft)
       end()
@@ -125,7 +128,10 @@ export function useDictation(listener: Listener | null, write: (draft: string, c
       setFailure(null)
       setProgress(0)
       setPhase('starting')
-      listener.start().catch((e: Error) => hearing.current({ type: 'failed', code: 'failed', message: e.message }))
+      const started = session.current
+      listener.start().catch((e: Error) => {
+        if (session.current === started) hearing.current({ type: 'failed', code: 'failed', message: e.message })
+      })
     },
     finish,
     cancel() {

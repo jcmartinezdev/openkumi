@@ -3,6 +3,8 @@
 import type { Translations } from '@openkumi/shared/i18n'
 
 export const de: Translations = {
+  // dictation.ts
+  'Dictation stopped. Check your draft and send it again.': 'Das Diktat wurde beendet. Prüfe deinen Entwurf und sende ihn erneut.',
   // briefing.ts
   'Your day': 'Dein Tag',
   'Good to know': 'Gut zu wissen',

@@ -22,6 +22,7 @@ export function canDictate() {
 }
 
 interface Session {
+  id: number
   to: WebContents
   leave: () => void
   child?: ChildProcess
@@ -42,7 +43,7 @@ function release(s: Session) {
 function tell(s: Session, event: DictationEvent) {
   if (s.cancelled || s.ended) return
   if (event.type === 'done' || event.type === 'failed') s.ended = true
-  if (!s.to.isDestroyed()) s.to.send('desktop:dictation', event)
+  if (!s.to.isDestroyed()) s.to.send('desktop:dictation', event, s.id)
 }
 
 /** Asks the person, the first time, whether the app may use the microphone. Also asked before a call (main.ts). */
@@ -57,14 +58,14 @@ export async function microphone() {
 export function handOffDictation(to: WebContents) {
   if (session?.to !== to) return
   tell(session, { type: 'handoff' })
-  cancelDictation(to)
+  cancelDictation(to, session.id)
 }
 
-export async function startDictation(to: WebContents, locale?: string) {
+export async function startDictation(to: WebContents, id: number, locale?: string) {
   // Within a window its hooks already handed off to the new draft.
-  if (session?.to === to) cancelDictation(to)
+  if (session?.to === to) cancelDictation(to, session.id)
   else if (session) handOffDictation(session.to)
-  const s: Session = { to, leave: () => cancelDictation(to) }
+  const s: Session = { id, to, leave: () => cancelDictation(to, id) }
   session = s
   // The window can go away while the person is deciding about the microphone.
   to.on('destroyed', s.leave)
@@ -96,9 +97,9 @@ export async function startDictation(to: WebContents, locale?: string) {
   child.on('error', gone)
 }
 
-export function stopDictation(to: WebContents) {
+export function stopDictation(to: WebContents, id: number) {
   const s = session
-  if (!s || s.to !== to) return
+  if (!s || s.to !== to || s.id !== id) return
   if (s.child) s.child.stdin!.write('stop\n')
   else {
     // Still asking for the microphone: nothing was heard.
@@ -107,9 +108,9 @@ export function stopDictation(to: WebContents) {
   }
 }
 
-export function cancelDictation(to: WebContents) {
+export function cancelDictation(to: WebContents, id: number) {
   const s = session
-  if (!s || s.to !== to) return
+  if (!s || s.to !== to || s.id !== id) return
   release(s)
   s.cancelled = true
   const child = s.child

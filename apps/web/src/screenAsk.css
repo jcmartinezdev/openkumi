@@ -60,7 +60,12 @@ body:has(.screen-pick) { background: #101113; }
 .screen-review .screen-row { gap: 7px; }
 .screen-review [aria-pressed=true] { background: var(--active); border-color: var(--border-strong); }
 .screen-review small { margin: 9px 1px 0; max-width: 420px; }
-.screen-mark { margin: 10px auto 14px; width: fit-content; touch-action: none; cursor: crosshair; }
+.screen-mark { position: relative; margin: 10px auto 14px; width: fit-content; touch-action: none; cursor: crosshair; }
+.screen-mark:focus-visible i {
+  position: absolute; transform: translate(-50%, -50%); pointer-events: none; border-radius: 50%;
+  width: 10px; height: 10px; border: 2px solid white; box-shadow: 0 0 0 1px black, inset 0 0 0 1px black;
+}
+.screen-mark:focus-visible ~ .screen-drag-help, .screen-mark:not(:focus-visible) ~ .screen-key-help { display: none; }
 .screen-mark canvas { display: block; max-width: min(88vw, 1240px); max-height: 62vh; pointer-events: none; }
 
 .screen-floating {

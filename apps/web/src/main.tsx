@@ -25,7 +25,8 @@ if (!inDesktopApp) {
   root.textContent = t('OpenKumi is a desktop app. Start it with {command}.', { command: '“npm start”' })
 } else if (desktop.initial.screenAsk) {
   // A separate, short-lived view of the same environment. No copies, navigation or notifications.
-  follow(desktop.initial.connection)
+  follow(desktopState().connection)
+  onDesktopState(({ connection }) => follow(connection))
   const { botId } = desktop.initial.screenAsk
   void import('./ScreenAsk').then(({ ScreenAsk }) => createRoot(root).render(<ScreenAsk initialBot={botId} />)).catch(() => window.close())
 } else {

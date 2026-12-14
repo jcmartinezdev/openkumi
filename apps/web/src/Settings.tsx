@@ -416,7 +416,7 @@ function ChatPage() {
             id="screen-shortcut"
             title={t('Global shortcut')}
             description={screenKey.taken ? t('This shortcut is unavailable. Pick another or use the View menu.') : t('Select part of your screen in any app. Only the area you send goes to the bot.')}
-            control={<Pick label={t('Global shortcut')} value={screenKey.key} options={SCREEN_KEYS.map((key) => [key, key ? key.replace('CommandOrControl+', mac ? '⌘' : 'Ctrl+').replace('Alt+', mac ? '⌥' : 'Alt+').replace('Shift+', mac ? '⇧' : 'Shift+') : t('Off')] as const)} onChange={(key) => void desktop.screen.shortcut(key)} />}
+            control={<Pick label={t('Global shortcut')} value={screenKey.key} options={SCREEN_KEYS.map((key) => [key, key ? key.replace('CommandOrControl+', mac ? '⌘' : 'Ctrl+').replace('Alt+', mac ? '⌥' : 'Alt+').replace('Shift+', mac ? '⇧' : 'Shift+') : t('Off')] as const)} onChange={(key) => void desktop.screen.shortcut(key).catch((e) => alert(reason(e)))} />}
           />
         </Section>
       )}

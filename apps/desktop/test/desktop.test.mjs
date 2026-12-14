@@ -1243,7 +1243,8 @@ test('files go with a message: picked or taken out in the composer, pictures mad
   fs.writeFileSync(`${files}/made/plan.pdf`, '%PDF-1.4\n%%EOF\n')
   await win.locator('.composer .composer-input').fill('!tool show_files {"files":["files/made/poster.png","files/made/plan.pdf"]}')
   await win.getByRole('button', { name: 'Send' }).click()
-  const answer = win.locator('.msg.assistant', { hasText: 'Tool result: Shown files/made/poster.png, files/made/plan.pdf to the user' })
+  // Measure the saved reply. Its streaming preview can disappear between the two measurements.
+  const answer = win.locator('.msg.assistant[data-item]', { hasText: 'Tool result: Shown files/made/poster.png, files/made/plan.pdf to the user' })
   await answer.waitFor({ timeout: 30_000 })
   const shown = win.locator('.shown')
   await shown.locator('.gallery.lone .gallery-open img').waitFor()
@@ -5558,6 +5559,22 @@ test('Ask Kumi crops and masks a still on this computer, then follows the answer
   await win.evaluate(() => (location.hash = '/settings/chat'))
   const shortcut = win.getByRole('combobox', { name: 'Global shortcut' })
   assert.equal(await shortcut.inputValue(), process.platform === 'darwin' ? 'Alt+Space' : 'CommandOrControl+Shift+Space')
+  // A failed write must leave both the live shortcut and the saved preference alone.
+  fs.renameSync(`${desktop}/desktop.json`, `${desktop}/previous.json`)
+  fs.mkdirSync(`${desktop}/desktop.json`)
+  try {
+    const alert = win.waitForEvent('dialog', { timeout: 5000 })
+    const change = shortcut.selectOption('')
+    const dialog = await alert
+    assert.match(dialog.message(), /EISDIR|EPERM/)
+    await dialog.accept()
+    await change
+  } finally {
+    fs.rmdirSync(`${desktop}/desktop.json`)
+    fs.renameSync(`${desktop}/previous.json`, `${desktop}/desktop.json`)
+  }
+  await win.evaluate(() => window.openkumiDesktop.setLocal(true))
+  assert.equal(JSON.parse(fs.readFileSync(`${desktop}/desktop.json`, 'utf8')).screenKey, undefined)
   await shortcut.selectOption('')
   await until(() => JSON.parse(fs.readFileSync(`${desktop}/desktop.json`, 'utf8')).screenKey === '', 5000)
   await win.evaluate((id) => (location.hash = `/${id}`), bot.id)
@@ -5578,6 +5595,15 @@ test('Ask Kumi crops and masks a still on this computer, then follows the answer
   await cancelled.locator('.screen-input').waitFor()
   const suggested = await cancelled.locator('.screen-area').boundingBox()
   assert.deepEqual(suggested, { x: 100, y: 100, width: 320, height: 200 })
+  await cancelled.locator('.screen-pick').focus()
+  await cancelled.keyboard.press('ArrowRight')
+  await cancelled.keyboard.press('Shift+ArrowDown')
+  assert.deepEqual(await cancelled.locator('.screen-area').boundingBox(), { x: 112, y: 100, width: 320, height: 212 })
+  await cancelled.keyboard.press('Enter')
+  assert.ok(await cancelled.locator('.screen-input textarea').evaluate((node) => document.activeElement === node))
+  await cancelled.locator('.screen-area .se').click({ button: 'right' })
+  await cancelled.mouse.click(230, 160)
+  assert.deepEqual(await cancelled.locator('.screen-area').boundingBox(), suggested)
   await button(cancelled, 'Choose a bot').click()
   await cancelled.locator('.screen-list').getByText('Kumi', { exact: true }).click()
   await cancelled.locator('.screen-head strong', { hasText: 'Kumi' }).waitFor()
@@ -5616,6 +5642,13 @@ test('Ask Kumi crops and masks a still on this computer, then follows the answer
   if (dictation) {
     await button(win, 'Dictate').click()
     await until(() => app.evaluate(() => globalThis.prompts.length === 3), 5000)
+    // A late event from the previous session must not hide this one's controls.
+    await app.evaluate(({ BrowserWindow }) => {
+      const main = BrowserWindow.getAllWindows()[0].webContents
+      main.send('desktop:dictation', { type: 'handoff' }, 1)
+      main.send('desktop:dictation', { type: 'listening', locale: 'en-US' }, 2)
+    })
+    await win.locator('.listening .rec.on').waitFor({ timeout: 5000 })
   }
   const page = await launchPicker(() => app.evaluate(({ Menu }) => {
     const item = Menu.getApplicationMenu().items.flatMap((i) => i.submenu?.items ?? []).find((i) => i.label === 'Ask about the screen…')
@@ -5646,6 +5679,10 @@ test('Ask Kumi crops and masks a still on this computer, then follows the answer
   await button(page, 'Undo').click()
   assert.ok(await button(page, 'Undo').isDisabled())
   await button(page, 'Hide').click()
+  await page.locator('.screen-mark').focus()
+  for (const key of ['Enter', 'ArrowRight', 'ArrowDown', 'Enter']) await page.keyboard.press(key)
+  assert.ok(await button(page, 'Undo').isEnabled())
+  await button(page, 'Undo').click()
   await draw()
   await button(page, 'Arrow').click()
   await drag(mark.x + 10, mark.y + mark.height / 2, mark.x + mark.width - 10, mark.y + mark.height / 2)
@@ -5693,6 +5730,14 @@ test('Ask Kumi crops and masks a still on this computer, then follows the answer
   assert.equal(followUp.attachments?.length ?? 0, 0)
   assert.match(answer.text, /assistant: user: !seen/)
   await page.locator('.screen-answer', { hasText: 'assistant: user: !seen' }).waitFor()
+
+  // Another client stops an answer while it is being written.
+  await input.fill('!drip First ' + 'later '.repeat(60))
+  await input.press('Enter')
+  await page.locator('.screen-answer p', { hasText: 'First' }).waitFor()
+  await local('POST', url + '/stop', {})
+  await page.locator('.screen-answer [role=status]', { hasText: 'Stopped' }).waitFor()
+  assert.match(await page.locator('.screen-answer p').first().innerText(), /First/)
 
   // A screen question must never count as an answer to a card in the main window.
   await local('POST', url + '/messages', { text: '!tool ask_user {"questions":[{"question":"Who is joining you?"}]}' })

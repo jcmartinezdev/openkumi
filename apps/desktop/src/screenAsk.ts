@@ -36,7 +36,15 @@ function sameTarget(a: Link, b: Link | null) {
 }
 
 export function checkSelection(link: Link | null) {
-  if (current && !sameTarget(current.target, link)) closeSelection()
+  registerShortcut(link)
+  if (!current) return
+  if (!link || !sameTarget(current.target, link)) return closeSelection()
+  // An environment can acquire another address while this window is open.
+  current.target = { ...link, serverId: link.serverId ?? current.target.serverId }
+  return current.window.webContents
+}
+
+function registerShortcut(link: Link | null) {
   // Leave the key free while the app has no environment to ask.
   const key = link ? shortcut() : ''
   if (HIDDEN || !trigger || key === attempted) return
@@ -165,7 +173,7 @@ export function startScreenAsk(main: () => BrowserWindow | null, connection: () 
   }
 
   trigger = () => void open(false)
-  checkSelection(connection())
+  registerShortcut(connection())
   app.on('will-quit', () => { if (registered) globalShortcut.unregister(registered) })
   screen.on('display-removed', (_, display) => { if (current?.display.id === display.id) closeSelection() })
   screen.on('display-metrics-changed', (_, display, changed) => {
@@ -182,8 +190,8 @@ export function startScreenAsk(main: () => BrowserWindow | null, connection: () 
   })
   ipcMain.handle('screen:shortcut', (event, key: ScreenKey) => {
     if (!trusted(event) || event.sender !== main()?.webContents || !SCREEN_KEYS.includes(key)) return
+    save({ ...config, screenKey: key })
     config.screenKey = key
-    save()
     announce()
   })
   ipcMain.handle('screen:snapshot', (event) => {
