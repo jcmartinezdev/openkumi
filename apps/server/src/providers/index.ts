@@ -5,6 +5,7 @@ import type { Bot, CallsInfo, ModelInfo, ProviderInfo } from '@openkumi/shared'
 import { HOME, emit } from '../config.ts'
 import { SUMMARISE } from '../history.ts'
 import { CHOOSE_LOOK } from '../look.ts'
+import { PICK_HEADLINE } from '../artifact-headline.ts'
 import { LOOK, REVIEW } from '../proactive-prompts.ts'
 import { onSettingsChange, settings } from '../settings.ts'
 import { antigravity } from './antigravity.ts'
@@ -28,6 +29,7 @@ import type { ModelEvent, ModelRequest, Provider } from './types.ts'
  * (proactive.ts), it answers with what the last "!proactive <json>" in what it is shown says, and with nothing to say when there is none
  * (and writes what it was shown to OPENKUMI_MOCK_LOOK_SHOWN, when that is set);
  * a "search" in that JSON is a web search it makes first, when it may. Asked to read a week of them, with the last "!review <json>".
+ * Asked for a live artifact's headline, it reads the first source that is a number, else the first numeric column of the first list.
  */
 const mock: Provider = {
   id: 'mock',
@@ -45,6 +47,16 @@ const mock: Provider = {
       const { update, focus } = JSON.parse(last.text)
       const lines = update.text ? [{ kind: update.kind === 'answer' ? 'needs' : 'news', item: update.item, text: [focus, update.text].filter(Boolean).join(' · ') }] : []
       yield { type: 'item', item: { type: 'message', role: 'assistant', text: JSON.stringify({ lines }) } }
+      return
+    }
+    if (req.instructions === PICK_HEADLINE && last?.type === 'message') {
+      const { sources } = JSON.parse(last.text) as { sources: { name: string; type?: string; columns?: Record<string, string> }[] }
+      const number = sources.find(s => s.type === 'number')
+      const list = sources.find(s => s.columns && Object.values(s.columns).includes('number'))
+      const column = list && Object.keys(list.columns!).find(c => list.columns![c] === 'number')
+      const pick = number ? { label: number.name, value: { source: number.name } }
+        : list ? { label: column, value: { source: list.name, column }, series: { source: list.name, column } } : {}
+      yield { type: 'item', item: { type: 'message', role: 'assistant', text: JSON.stringify(pick) } }
       return
     }
     // A look's instructions may end with the language its user reads OpenKumi in (lookLanguage).

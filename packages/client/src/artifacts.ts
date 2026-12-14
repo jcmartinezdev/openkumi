@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Artifact, ArtifactCard, ArtifactSummary, ArtifactRecord, Automation, RecordChange, RecordDraft, RecordValues } from '@openkumi/shared'
+import type { Artifact, ArtifactCard, ArtifactGlance, ArtifactSummary, ArtifactRecord, Automation, Look, RecordChange, RecordDraft, RecordValues } from '@openkumi/shared'
+import { BODY_COLORS, UNDECIDED } from './mascot'
 import { locale, t } from './i18n'
 import { api, stateNow, useStore } from './store'
 
@@ -14,6 +15,8 @@ export function frequency(every: number) {
   if (!every) return t('Manual refresh')
   if (every === 60) return t('Hourly')
   if (every === 1440) return t('Daily')
+  if (every === 10080) return t('Weekly')
+  if (every % 1440 === 0) return t('Every {n} days', { n: every / 1440 })
   if (every % 60 === 0) return t('Every {n} hours', { n: every / 60 })
   return t('Every {n} min', { n: every })
 }
@@ -22,6 +25,70 @@ export function when(at: number) {
   const d = new Date(at)
   const date = d.toDateString() === new Date().toDateString() ? {} : { month: 'short', day: 'numeric' } as const
   return d.toLocaleString(locale(), { ...date, hour: '2-digit', minute: '2-digit' })
+}
+
+// ---- A tile's number, drawn by each app from the glance the server works out.
+
+/** The number as a tile shows it, with its unit. Long ones are shortened, such as 54K. */
+export function glanceNumber({ value, prefix = '', suffix = '' }: ArtifactGlance) {
+  const size = Math.abs(value)
+  const format = size >= 100_000 ? { notation: 'compact', maximumFractionDigits: 1 } as const
+    : { maximumFractionDigits: size < 10 ? 2 : size < 100 ? 1 : 0 }
+  return prefix + new Intl.NumberFormat(locale(), format).format(value) + suffix
+}
+
+/** How the number moved since the period before, and whether that is good news. None without one to compare. */
+export function glanceChange({ value, previous, better }: ArtifactGlance) {
+  if (previous === undefined || previous === 0) return undefined
+  const percent = Math.round(((value - previous) / Math.abs(previous)) * 100)
+  const way = percent > 0 ? 'up' : percent < 0 ? 'down' : 'same'
+  return {
+    way, text: `${way === 'up' ? '▲' : way === 'down' ? '▼' : ''} ${Math.abs(percent)}%`.trim(),
+    tone: way === 'same' ? 'quiet' : (way === better) ? 'good' : 'bad',
+    said: way === 'up' ? t('Up {n}% on the period before', { n: percent }) : way === 'down' ? t('Down {n}% on the period before', { n: -percent }) : t('Same as the period before'),
+  } as const
+}
+
+/**
+ * A tile's chart in a box of this size: a line with the area under it, or bars from zero with the
+ * last `recent` ones strong. Path data, for an SVG on the computer and Skia on the phone.
+ */
+export function glancePaths(values: number[], width: number, height: number, bars: boolean, recent = 0) {
+  const n = values.length
+  if (n < 2 || width <= 0 || height <= 0) return null
+  if (bars) {
+    const hi = Math.max(...values, 0) || 1
+    const gap = n > 40 ? 1 : 3
+    const w = Math.max(1, (width - gap * (n - 1)) / n)
+    const r = Math.min(2.5, w / 2)
+    return {
+      bars: values.map((v, i) => {
+        const x = i * (w + gap)
+        const top = height - Math.max(2, (Math.max(v, 0) / hi) * (height - 4))
+        return {
+          d: `M${f(x)} ${height}V${f(top + r)}Q${f(x)} ${f(top)} ${f(x + r)} ${f(top)}H${f(x + w - r)}Q${f(x + w)} ${f(top)} ${f(x + w)} ${f(top + r)}V${height}Z`,
+          strong: !recent || i >= n - recent,
+        }
+      }),
+    }
+  }
+  const lo = Math.min(...values)
+  const span = Math.max(...values) - lo || 1
+  // The lowest value sits a little above the foot, so the area under the line has some body.
+  const points = values.map((v, i) => [(i / (n - 1)) * width, 3 + (1 - (v - lo) / span) * (height * 0.78 - 3)])
+  const line = 'M' + points.map(([x, y]) => `${f(x)} ${f(y)}`).join('L')
+  return { line, area: `${line}L${f(width)} ${height}L0 ${height}Z`, end: points[n - 1] }
+}
+const f = (n: number) => Math.round(n * 10) / 10
+
+/** A bot's own colour, the colour of its body, which its tiles' charts take. */
+export const botColor = (look: Look | undefined) => BODY_COLORS[(look ?? UNDECIDED).color]?.hex ?? BODY_COLORS.cloud.hex
+
+/** Two colours (#rrggbb) mixed, `amount` of the second: a bot's colour darkened for a line on white. */
+export function mixColor(a: string, b: string, amount: number) {
+  const parse = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16))
+  const [x, y] = [parse(a), parse(b)]
+  return '#' + x.map((c, i) => Math.round(c + (y[i] - c) * amount).toString(16).padStart(2, '0')).join('')
 }
 
 export function useLibrary(botId?: string) {

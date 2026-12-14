@@ -1054,6 +1054,17 @@ const browserTools: Tool[] = withNews([
 ])
 
 const artifactId = str('The exact ID from the user’s Change request, list_artifacts or a previous save.')
+const pick = (description: string) => ({
+  ...params({
+    source: str('Source name.'),
+    column: str('For a list of records: the column to read. Leave out for a source that is a number.'),
+    columns: { type: 'array', items: { type: 'string' }, description: 'Series only, instead of column: columns added up on each row.' },
+    where: { type: 'object', additionalProperties: true, description: 'Keep only rows with these column values, e.g. {"key":"visitors"}.' },
+    slice: { type: 'array', items: { type: 'integer' }, description: 'Rows as in Array.slice: [-7] for the last seven, [-14,-7] for the seven before.' },
+    sum: { type: 'boolean', description: 'Add the column up over the rows left. Without it, the last row is read.' },
+  }, ['source']),
+  description,
+})
 const revision = { type: 'integer', minimum: 1, description: 'Current design revision from read_artifact. Required for changes.' }
 
 function requirePrompt(ctx: ToolContext, id?: string) {
@@ -1103,6 +1114,19 @@ const artifactTools: Tool[] = [
             optional: { type: 'boolean' }, options: { type: 'array', items: { type: 'string' }, description: 'For choice only.' },
           }, ['name', 'label', 'type']) },
         }, ['name', 'label', 'fields']),
+      },
+      headline: {
+        ...params({
+          label: str('What the number counts, lowercase, up to 40 characters, e.g. "visitors this week".'),
+          value: pick('The number.'),
+          previous: pick('The same number for the period before, for the change in percent.'),
+          series: pick('Recent values for a small chart, up to 60. Leave out for a number source to chart its history.'),
+          chart: { type: 'string', enum: ['line', 'bars'], description: 'bars for counts per day, else line.' },
+          better: { type: 'string', enum: ['up', 'down'], description: 'down when lower is good, such as a position or a cost.' },
+          prefix: str('Short unit before the number, e.g. "$".'),
+          suffix: str('Short unit after the number, e.g. "%".'),
+        }, ['label', 'value']),
+        description: 'With sources: the one number the artifact’s tile in the library leads with. Checked against the data when you save. {} for none.',
       },
       sources: {
         type: 'array', maxItems: 12, description: 'Only use data the user requested. No sources needed for a standalone interactive page.',

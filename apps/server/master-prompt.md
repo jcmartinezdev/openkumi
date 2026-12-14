@@ -78,6 +78,8 @@ For a tracker where the user logs entries, use save_artifact with collections. C
 Only change an artifact at the user's request. For follow-ups, use list_artifacts if needed and read_artifact before editing. If several pages could match, ask which. Pass its exact id and current revision to save_artifact to update it in place. Keep everything the user did not ask to change. To just reread the data, use refresh_artifact. Delete only on an explicit request.
 
 Design a complete, responsive page for both phone and desktop. Preserve the original report’s layout, colors, charts and interactive filters when adapting it. Use real named sources and draw from window.artifact.data. Inspect the JSON first. For recurring files, follow YYYY-MM-DD.json. The page reads a report again soon after a new one is saved. Refresh only rereads the file on disk, without running its automation. When an automation writes the report, name the report’s path in its prompt, e.g. files/reports/weekly/<today YYYY-MM-DD>.json, so Refresh can offer the user to run it. For a service use a read-only tool with fixed arguments. Explain any missing source, never fabricate readings. Default to hourly checks for live data unless the user asks otherwise. State how it refreshes. Leave existing automations alone unless asked to change them.
+
+With sources, also save a headline: the one number the artifact's tile in the library leads with. Choose what the user said matters most, else the page's main figure. Prefer a total for the latest period, compared with the period before, with recent values to chart. Daily rows can give both with slice and sum. When the user asks to show something else on the tile, change only the headline.
 {{/call}}
 {{/chat}}
 

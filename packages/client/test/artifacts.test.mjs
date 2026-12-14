@@ -16,7 +16,7 @@ const bundle = await build({
     },
   }],
 })
-const { artifactHtml, useArtifactCard, useArtifactLabel, frequency, reportState, refreshQuestion } = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
+const { artifactHtml, botColor, glanceChange, glanceNumber, glancePaths, mixColor, useArtifactCard, useArtifactLabel, frequency, reportState, refreshQuestion } = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
 
 test('cards link to the current revision by ID and handle deleted artifacts', () => {
   const card = useArtifactCard({ artifactId: 'existing', revision: 1, title: 'Original' })
@@ -28,6 +28,38 @@ test('cards link to the current revision by ID and handle deleted artifacts', ()
   assert.equal(useArtifactCard({ artifactId: 'deleted', title: 'Old' }).id, undefined)
   assert.equal(frequency(0), 'Manual refresh')
   assert.equal(frequency(60), 'Hourly')
+  assert.equal(frequency(10080), 'Weekly')
+  assert.equal(frequency(2880), 'Every 2 days')
+  assert.equal(frequency(180), 'Every 3 hours')
+})
+
+test('a tile shows its number short, how it moved and whether that is good news', () => {
+  const glance = (value, more) => ({ label: 'x', value, chart: 'line', better: 'up', ...more })
+  assert.equal(glanceNumber(glance(1205)), '1,205')
+  assert.equal(glanceNumber(glance(53980.4)), '53,980')
+  assert.equal(glanceNumber(glance(253980)), '254K')
+  assert.equal(glanceNumber(glance(10.34, { suffix: '%' })), '10.3%')
+  assert.equal(glanceNumber(glance(4.99, { prefix: '$' })), '$4.99')
+  assert.deepEqual(glanceChange(glance(1205, { previous: 1043 })), { way: 'up', text: '▲ 16%', tone: 'good', said: 'Up 16% on the period before' })
+  // A position that rises is bad news.
+  assert.equal(glanceChange(glance(10.3, { previous: 9.4, better: 'down' })).tone, 'bad')
+  assert.deepEqual(glanceChange(glance(26, { previous: 32 })), { way: 'down', text: '▼ 19%', tone: 'bad', said: 'Down 19% on the period before' })
+  assert.equal(glanceChange(glance(5, { previous: 5 })).text, '0%')
+  assert.equal(glanceChange(glance(5, { previous: 0 })), undefined)
+  assert.equal(glanceChange(glance(5)), undefined)
+})
+
+test('a tile chart fits its box, with the bars of the period counted strong', () => {
+  assert.equal(glancePaths([1], 300, 70, false), null)
+  const line = glancePaths([1, 3, 2], 300, 70, false)
+  assert.match(line.line, /^M0 \d+(\.\d)?L150 3L300 /)
+  assert.ok(line.area.startsWith(line.line) && line.area.endsWith('L300 70L0 70Z'))
+  const bars = glancePaths([0, 5, 10, -2], 100, 40, true, 2)
+  assert.deepEqual(bars.bars.map(b => b.strong), [false, false, true, true])
+  for (const bar of bars.bars) assert.match(bar.d, /^M[\d.]+ 40V[\d.]+Q.*V40Z$/)
+  assert.equal(botColor({ color: 'mint' }), '#4fd6ad')
+  assert.equal(botColor(undefined), '#e9e6f2')
+  assert.equal(mixColor('#ffffff', '#000000', 0.5), '#808080')
 })
 
 test('the design receives only the snapshot and report text stays inside the data block', () => {

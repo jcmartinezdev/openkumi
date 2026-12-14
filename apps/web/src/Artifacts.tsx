@@ -1,9 +1,12 @@
-import { useRef, useState, type ReactNode } from 'react'
-import type { ArtifactCard as Card, ArtifactSummary } from '@openkumi/shared'
-import { type RecordEditor, changeName, recordSummary, examples, frequency, useArtifact, useArtifactCard, useArtifactLabel, useArtifactPrompt, useLibrary, when } from '@openkumi/client/artifacts'
+import { useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import type { ArtifactCard as Card, ArtifactGlance, ArtifactSummary, Bot } from '@openkumi/shared'
+import {
+  type RecordEditor, botColor, changeName, recordSummary, examples, frequency, glanceChange, glanceNumber, glancePaths,
+  useArtifact, useArtifactCard, useArtifactLabel, useArtifactPrompt, useLibrary, when,
+} from '@openkumi/client/artifacts'
 import { t } from '@openkumi/client/i18n'
 import { Icon } from './Icon'
-import { FaceHead } from './Mascot'
+import { BotHead, FaceHead } from './Mascot'
 import { Dialog } from './Modals'
 import { PageFrame } from './PageFrame'
 import { Page } from './settingsUi'
@@ -34,7 +37,7 @@ function Head({ title, back, openNav, children }: { title: string; back?: boolea
 }
 
 function Library({ bot, creating, openNav }: { bot?: string; creating?: boolean; openNav?: () => void }) {
-  const { pages, searchable, query, setQuery, visible } = useLibrary(creating ? undefined : bot)
+  const { pages, owners, searchable, query, setQuery, visible } = useLibrary(creating ? undefined : bot)
   const connected = useStore(s => s.connected)
   const [show, setShow] = useState(false)
   const button = !!pages?.length && <button className="primary" onClick={() => setShow(true)}><Icon name="plus" size={15} />{t('New artifact')}</button>
@@ -58,14 +61,7 @@ function Library({ bot, creating, openNav }: { bot?: string; creating?: boolean;
             </label>
           )}
           {!visible?.length && <p>{t('No matching artifacts')}</p>}
-          <div className="artifact-grid">{visible?.map(page => (
-            <button key={page.id} className="artifact-tile" onClick={() => openArtifact(page.id)}>
-              <div className="artifact-line"><Owner id={page.botId} /><span className="grow" /><Icon name="chevron" size={15} /></div>
-              <strong>{page.title}</strong>
-              <span>{page.description}</span>
-              <div className="artifact-line"><Status page={page} /><span>{when(page.refreshed)}</span></div>
-            </button>
-          ))}</div>
+          <div className="artifact-grid">{visible?.map(page => <Tile key={page.id} page={page} bot={owners.get(page.botId)} />)}</div>
         </>
       )}
       {show && <Dialog title={t('New artifact')} close={() => setShow(false)}><Prompt initial={bot} /></Dialog>}
@@ -80,15 +76,60 @@ function Library({ bot, creating, openNav }: { bot?: string; creating?: boolean;
   )
 }
 
-function Owner({ id }: { id: string }) {
-  const bot = useStore(s => s.bots.find(b => b.id === id))
-  return bot && <span className="artifact-owner"><FaceHead bot={bot} size={24} />{bot.name}</span>
+/**
+ * An artifact in the library: its bot's head and the one number the page leads with, over a chart
+ * in the bot's own colour. A page without a number says what it is about instead.
+ */
+function Tile({ page, bot }: { page: ArtifactSummary; bot?: Bot }) {
+  const { glance } = page
+  const change = glance && glanceChange(glance)
+  return (
+    <button className={'artifact-tile' + (glance?.series ? ' has-chart' : '')} style={{ '--c': botColor(bot?.look) } as CSSProperties} onClick={() => openArtifact(page.id)}>
+      <div className="artifact-top">
+        {bot && <BotHead bot={bot} className="artifact-face" />}
+        <div className="artifact-names"><strong>{page.title}</strong><span>{bot?.name}</span></div>
+      </div>
+      {glance ? <>
+        <div className="artifact-number">
+          <b>{glanceNumber(glance)}</b>
+          {change && <span className={'artifact-change ' + change.tone} title={change.said} aria-label={change.said}>{change.text}</span>}
+        </div>
+        <div className="artifact-line"><span className="artifact-label">{glance.label}</span><Status page={page} at /></div>
+        {glance.series && <Chart glance={glance} />}
+      </> : <>
+        <span className="artifact-about">{page.description}</span>
+        <div className="artifact-line"><Status page={page} at /></div>
+      </>}
+    </button>
+  )
 }
 
-function Status({ page }: { page: ArtifactSummary }) {
+/** The tile's chart, edge to edge along its foot. */
+function Chart({ glance }: { glance: ArtifactGlance }) {
+  const fill = 'g' + useId().replace(/[^A-Za-z0-9]/g, '')
+  const paths = glancePaths(glance.series!, 300, 72, glance.chart === 'bars', glance.recent)
+  if (!paths) return null
+  return (
+    <svg className={'artifact-chart' + (paths.bars ? ' bars' : '')} viewBox="0 0 300 72" preserveAspectRatio="none" aria-hidden="true">
+      {paths.bars?.map((bar, i) => <path key={i} d={bar.d} className={bar.strong ? 'bar strong' : 'bar'} />)}
+      {paths.area && <>
+        <defs><linearGradient id={fill} x1="0" y1="0" x2="0" y2="1"><stop offset="0" /><stop offset="1" /></linearGradient></defs>
+        <path d={paths.area} fill={`url(#${fill})`} />
+        <path d={paths.line} className="line" vectorEffect="non-scaling-stroke" />
+      </>}
+    </svg>
+  )
+}
+
+function Owner({ id }: { id: string }) {
+  const bot = useStore(s => s.bots.find(b => b.id === id))
+  return bot && <span className="artifact-owner"><FaceHead bot={bot} size={24} /><span>{bot.name}</span></span>
+}
+
+function Status({ page, at }: { page: ArtifactSummary; at?: boolean }) {
   return (
     <span className={'artifact-status' + (page.error ? ' stale' : page.every ? ' live' : '')}>
-      {page.error ? t('Refresh failed') : frequency(page.every)}
+      {page.error ? t('Refresh failed') : frequency(page.every)}{at && ' · ' + when(page.refreshed)}
     </span>
   )
 }

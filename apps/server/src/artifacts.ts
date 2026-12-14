@@ -1,14 +1,22 @@
 import { randomUUID } from 'node:crypto'
-import type { Artifact, ArtifactSnapshot } from '@openkumi/shared'
+import type { Artifact, ArtifactHeadline, ArtifactSnapshot } from '@openkumi/shared'
 import { getBot } from './bots.ts'
 import * as db from './db.ts'
 import { cleanSources, collect, field, namesReport, reportStamp, SourceError, type Source } from './artifact-sources.ts'
+import { cleanHeadline, glance, PICK_HEADLINE, readPick, shapes } from './artifact-headline.ts'
 import * as records from './artifact-records.ts'
 import { emit } from './config.ts'
+import { askOnce, getProvider } from './providers/index.ts'
+import { settings } from './settings.ts'
 import { failed } from './telemetry.ts'
+import { count } from './usage.ts'
 
 export interface StoredArtifact extends Omit<Artifact, 'records'> {
   sources: Source[]
+  /** Where the tile's number is read from, as the bot chose it. */
+  headline?: ArtifactHeadline
+  /** Its bot was asked once to choose a headline it saved without. Asked again only for new sources. */
+  headlineAsked?: boolean
 }
 
 export function get(id: string, botId?: string) {
@@ -19,7 +27,7 @@ export function get(id: string, botId?: string) {
 }
 
 export function view(id: string): Artifact {
-  const { sources, ...page } = get(id)
+  const { sources, headline, headlineAsked, ...page } = get(id)
   const writers = reportWriters(page.botId, sources)
   return { ...page, ...(writers.length && { writers }), ...(page.collections?.length && { records: records.read(id) }) }
 }
@@ -57,8 +65,8 @@ export function eraseArtifact(id: string, revision: number, version: number) {
 
 /** The model edits the definition. It does not get the viewer's readings or account identifiers. */
 export function definition(botId: string, id: string) {
-  const { title, description, revision, html, every, collections, sources } = get(id, botId)
-  return { id, revision, title, description, html, every, collections, sources: sources.map(({ binding, ...source }) => source) }
+  const { title, description, revision, html, every, collections, sources, headline } = get(id, botId)
+  return { id, revision, title, description, html, every, collections, headline, sources: sources.map(({ binding, ...source }) => source) }
 }
 
 function current(botId: string, id: string, revision?: number) {
@@ -69,7 +77,7 @@ function current(botId: string, id: string, revision?: number) {
 
 const due = (every: number, from: number) => every ? from + every * 60_000 : undefined
 
-function snapshot(sources: Source[], reading: Pick<ArtifactSnapshot, 'data' | 'reports'>, at: number, previous?: StoredArtifact) {
+function snapshot(sources: Source[], reading: Pick<ArtifactSnapshot, 'data' | 'reports'>, at: number, previous?: StoredArtifact, headline?: ArtifactHeadline) {
   const history: ArtifactSnapshot['history'] = {}
   for (const source of sources) {
     const { name } = source
@@ -79,10 +87,12 @@ function snapshot(sources: Source[], reading: Pick<ArtifactSnapshot, 'data' | 'r
     if (typeof value === 'number') history[name] = [...points.slice(-287), { at, value }]
     else if (points.length) history[name] = points
   }
-  return { ...reading, history, attempted: at, refreshed: at, error: undefined }
+  // Data that came in does not hide the page's last good number, so the tile shows none instead.
+  const tile = headline && glance(headline, { data: reading.data, history }, sources, false)
+  return { ...reading, history, glance: tile, attempted: at, refreshed: at, error: undefined }
 }
 
-type Design = Pick<StoredArtifact, 'title' | 'description' | 'html' | 'every' | 'sources' | 'collections'>
+type Design = Pick<StoredArtifact, 'title' | 'description' | 'html' | 'every' | 'sources' | 'collections'> & { headline: ArtifactHeadline | null }
 export async function save(botId: string, input: Partial<Design> & { id?: string; revision?: number }, signal: AbortSignal) {
   signal.throwIfAborted()
   const previous = input.id === undefined ? undefined : current(botId, input.id, input.revision)
@@ -99,6 +109,9 @@ export async function save(botId: string, input: Partial<Design> & { id?: string
   if (!Number.isInteger(every) || (every !== 0 && (every < 5 || every > 10080 || !sources.length)))
     throw new Error('Choose a refresh interval of 5–10080 minutes with sources, or 0 for manual only.')
   if (JSON.stringify({ html, sources, collections }).length > 38_000) throw new Error('Shorten the design or source definitions so the bot can read them back.')
+  // {} or null leaves the tile without a number.
+  const none = input.headline === null || (typeof input.headline === 'object' && !Object.keys(input.headline).length)
+  const given = input.headline && !none ? cleanHeadline(input.headline, sources) : undefined
 
   // A cosmetic edit works during a source outage and does not add a history point.
   const changed = !previous || JSON.stringify(sources) !== JSON.stringify(previous.sources)
@@ -106,16 +119,82 @@ export async function save(botId: string, input: Partial<Design> & { id?: string
   signal.throwIfAborted()
   if (!getBot(botId)) throw new Error('Bot no longer available.')
   const latest = previous && current(botId, previous.id, previous.revision)
+  // One kept from before, perhaps chosen in the background meanwhile, has to fit new sources too.
+  const kept = input.headline === undefined ? latest?.headline : undefined
+  const headline = given ?? (kept && fits(() => cleanHeadline(kept, sources)))
   const edited = Math.max(Date.now(), (latest?.edited ?? 0) + 1)
   const page: StoredArtifact = {
     ...(reading ? snapshot(sources, reading, edited, latest) : latest!),
-    id: latest?.id ?? randomUUID(), botId, title, description, html, sources, collections, every, edited,
+    id: latest?.id ?? randomUUID(), botId, title, description, html, sources, collections, every, edited, headline,
+    // Saved without a number on purpose: no one asks for one later.
+    headlineAsked: none || (!changed && latest?.headlineAsked) || undefined,
     revision: (latest?.revision ?? 0) + 1,
     next: !changed && latest?.every === every ? latest.next : due(every, edited),
   }
+  // A new one is checked against the data just read, so the bot hears now what does not fit and can
+  // fix it. One kept from before is not: a figure missing today leaves the tile without a number
+  // without failing an edit the owner asked for.
+  page.glance = headline && glance(headline, page, sources, !kept)
   if (latest) cancel(latest.id)
   db.saveArtifact(page)
+  if (!headline && !none && sources.length) void choose(page.id)
   return page
+}
+
+/** A headline kept from before, which new sources or data may no longer fit. */
+function fits<T>(check: () => T): T {
+  try {
+    return check()
+  } catch (e) {
+    throw new Error(`The headline no longer fits: ${(e as Error).message} Give a new headline, or {} for none.`)
+  }
+}
+
+// ---- A headline for a page saved without one (and for those made before tiles had numbers):
+// its bot is asked once, in the background, one page at a time.
+let choosing = Promise.resolve()
+
+function choose(id: string) {
+  choosing = choosing.then(() => chooseHeadline(id)).catch(e => failed(e, 'background'))
+  return choosing
+}
+
+async function chooseHeadline(id: string) {
+  const page = db.artifact(id)
+  if (!page || page.headline || page.headlineAsked || !page.sources.length) return
+  const bot = getBot(page.botId)
+  if (!bot) return
+  const provider = getProvider(bot.provider)
+  // Unavailable now: asked again when the server next starts.
+  if (settings().disabledProviders.includes(provider.id) || !provider.info().connected) return
+  const answer = await askOnce(provider, {
+    model: bot.model, instructions: PICK_HEADLINE, signal: AbortSignal.timeout(120_000),
+    text: JSON.stringify({ title: page.title, description: page.description, sources: shapes(page.sources, page.data) }),
+    used: ev => count(bot.id, provider.id, { ...ev, model: ev.model || bot.model }),
+  })
+  let headline: ArtifactHeadline | undefined
+  let tile
+  try {
+    const pick = readPick(answer)
+    if (pick && Object.keys(pick).length) {
+      headline = cleanHeadline(pick, page.sources)
+      tile = glance(headline, page, page.sources)
+    }
+  } catch {
+    // An answer that does not fit leaves the tile as it is: the page asks no more.
+    headline = undefined
+    tile = undefined
+  }
+  // Not a change the owner asked for: the design's revision and the time it was edited stay.
+  const latest = db.artifact(id)
+  if (!latest || latest.revision !== page.revision || latest.headline || latest.headlineAsked) return
+  db.saveArtifact({ ...latest, headline, glance: tile, headlineAsked: true })
+}
+
+/** Asks for every page that still has no headline. The server does it a little after it starts. */
+export function chooseMissing() {
+  for (const { id } of db.artifactSummaries()) void choose(id)
+  return choosing
 }
 
 // A manual refresh joining a scheduled check shares the same read. A newer revision,
@@ -136,7 +215,9 @@ async function check(page: StoredArtifact, signal: AbortSignal) {
   const at = Math.max(Date.now(), page.attempted + 1)
   // Refresh now doesn't push back a scheduled check.
   const next = page.next && page.next > at ? page.next : due(page.every, at)
-  db.saveArtifact({ ...page, ...(reading && snapshot(page.sources, reading, at, page)), attempted: at, next })
+  // A headline chosen in the background while this read went on is kept.
+  const { headline, headlineAsked, glance: tile } = latest
+  db.saveArtifact({ ...page, headline, headlineAsked, glance: tile, ...(reading && snapshot(page.sources, reading, at, page, headline)), attempted: at, next })
 }
 
 export function refresh(id: string) {
@@ -233,8 +314,12 @@ export function startArtifacts() {
   tick()
   const timer = setInterval(tick, 15_000)
   timer.unref()
+  // Out of the way of starting up and of the first checks.
+  const later = setTimeout(() => void chooseMissing(), 60_000)
+  later.unref()
   return () => {
     clearInterval(timer)
+    clearTimeout(later)
     for (const id of running.keys()) cancel(id)
   }
 }

@@ -17,8 +17,10 @@
 .artifact-picker select { cursor: pointer; position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
 .artifact-picker:focus-within { outline: 2px solid var(--accent); }
 .artifact-picker > svg { transform: rotate(90deg); }
-.artifact-owner { font-size: 13px; font-weight: 500; color: var(--text); overflow: hidden; white-space: nowrap; }
+/* Ears and hats rise out of a head's box: nothing here may clip them. */
+.artifact-owner { font-size: 13px; font-weight: 500; color: var(--text); white-space: nowrap; min-width: 0; }
 .artifact-owner > * { flex: none; }
+.artifact-owner > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .artifact-examples { display: grid; gap: 3px; margin-top: 16px; }
 .artifact-examples button { height: auto; padding: 9px 10px; white-space: normal; gap: 12px; justify-content: flex-start; font-size: 13px; font-weight: 400; line-height: 1.5; text-align: left; background: transparent; border: none; color: var(--muted); }
 .artifact-examples button:hover:not(:disabled) { color: var(--text); }
@@ -27,12 +29,33 @@
 .artifact-search { max-width: 360px; border: 1px solid var(--border); background: var(--card); border-radius: 10px; padding: 0 10px; }
 .artifact-search input { background: transparent; border: none; flex: 1; min-width: 0; }
 .artifact-library > .artifact-tools, .artifact-search { margin-bottom: 18px; }
-button.artifact-tile { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 5px; height: auto; padding: 18px; background: var(--card); color: var(--muted); font-weight: 400; white-space: normal; overflow-wrap: anywhere; border-radius: 16px; text-align: left; line-height: 1.5; }
+/* A tile in the library (Tile): the bot's head, one number and a chart in the bot's colour, --c. */
+button.artifact-tile { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0; height: auto; min-height: 196px; padding: 18px 18px 16px; overflow: hidden; background: var(--card); color: var(--muted); font-weight: 400; white-space: normal; overflow-wrap: anywhere; border-radius: 18px; text-align: left; line-height: 1.5; }
+button.artifact-tile.has-chart { padding-bottom: 0; }
 button.artifact-tile:hover:not(:disabled) { background: color-mix(in srgb, var(--card) 97%, var(--accent)); border-color: var(--border-strong); }
-.artifact-tile strong { font-size: 17px; color: var(--text); letter-spacing: -.02em; margin-top: 10px; }
-.artifact-tile > span { flex: 1; margin-bottom: 16px; }
+.artifact-top { display: flex; align-items: center; gap: 11px; min-width: 0; padding-top: 2px; }
+/* The sign hangs a fifth of the head below its box. */
+.avatar.head.artifact-face { width: 40px; height: 40px; margin-bottom: 8px; }
+.artifact-names { display: grid; flex: 1; min-width: 0; }
+.artifact-names strong { font-size: 15px; font-weight: 600; color: var(--text); letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.artifact-names span { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.artifact-number { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin-top: 16px; color: var(--text); }
+.artifact-number b { font-size: 40px; line-height: 1.05; font-weight: 700; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.artifact-change { font-size: 12.5px; font-weight: 600; line-height: 1.5; padding: 1px 8px; border-radius: 20px; white-space: nowrap; color: var(--muted); background: var(--hover); }
+.artifact-change.good { color: var(--ok); background: color-mix(in srgb, var(--ok) 13%, transparent); }
+.artifact-change.bad { color: var(--err); background: color-mix(in srgb, var(--err) 13%, transparent); }
 .artifact-line { font-size: 12px; gap: 8px 14px; flex-wrap: wrap; }
-.artifact-tile .artifact-line:last-child { padding-top: 12px; border-top: 1px solid var(--border); justify-content: space-between; }
+.artifact-tile .artifact-line { justify-content: space-between; margin-top: 6px; }
+.artifact-label { font-size: 13px; }
+.artifact-about { flex: 1; margin: 14px 0 12px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.artifact-chart { display: block; width: calc(100% + 36px); height: 86px; padding-top: 14px; margin: auto -18px 0; }
+/* Bars stay inside the padding, clear of the rounded corners; a line runs edge to edge. */
+.artifact-chart.bars { width: 100%; margin: auto 0 0; }
+.artifact-chart .bar { fill: color-mix(in srgb, var(--c) 32%, transparent); }
+.artifact-chart .bar.strong { fill: var(--c); }
+.artifact-chart stop { stop-color: var(--c); stop-opacity: .42; }
+.artifact-chart stop + stop { stop-opacity: 0; }
+.artifact-chart .line { fill: none; stroke: color-mix(in srgb, var(--c) 78%, var(--text)); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .artifact-status { gap: 6px; }
 .artifact-status::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
 .artifact-status.live::before { background: var(--ok); }

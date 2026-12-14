@@ -199,6 +199,101 @@ test('a page reads a new report soon after it is saved, once per written file, a
   for (const date of ['2026-04-01', '2026-04-08', '2026-04-15']) fs.rmSync(path.join(directory, date + '.json'))
 })
 
+test('a tile leads with the headline the bot chose, worked out again at every refresh', async () => {
+  const tiles = path.join(workspaceDir(botId), 'files/tiles')
+  fs.mkdirSync(tiles, { recursive: true })
+  const days = Array.from({ length: 14 }, (_, i) => ({ day: `D${i + 1}`, visits: 10 + i, other: i % 2 ? null : 1 }))
+  const put = (summary) => fs.writeFileSync(path.join(tiles, 'now.json'), JSON.stringify({
+    total: 42, summary, days, apps: [{ imp: 609, impPrev: 511 }, { imp: 136, impPrev: 87 }, { imp: 46, impPrev: 0 }],
+  }))
+  put([{ key: 'visitors', value: 1205, prev: 1043 }, { key: 'clicks', value: 26, prev: 32 }])
+  const target = 'files/tiles/now.json'
+  const sources = [
+    { name: 'total', kind: 'report', target, field: 'total' },
+    { name: 'summary', kind: 'report', target, field: 'summary', columns: ['key', 'value', 'prev'] },
+    { name: 'days', kind: 'report', target, field: 'days', columns: ['day', 'visits', 'other'] },
+    { name: 'apps', kind: 'report', target, field: 'apps', columns: ['imp', 'impPrev'] },
+  ]
+  const visitors = { source: 'summary', where: { key: 'visitors' }, column: 'value' }
+  const headline = { label: 'visitors this week', value: visitors, previous: { ...visitors, column: 'prev' }, series: { source: 'days', column: 'visits' } }
+  const page = await save({ ...design, sources, headline })
+  const visits = days.map(d => d.visits)
+  assert.deepEqual(page.glance, { label: 'visitors this week', value: 1205, previous: 1043, series: visits, chart: 'line', better: 'up' })
+  // It travels with the library entry, which is all the apps load for the list.
+  assert.deepEqual(db.artifactSummaries(botId).find(p => p.id === page.id).glance, page.glance)
+  assert.deepEqual(artifacts.definition(botId, page.id).headline, headline)
+  assert.equal(artifacts.view(page.id).headline, undefined)
+
+  // The bars of the days it adds up stand out; columns of several rows add up.
+  const week = { source: 'days', column: 'visits', slice: [-7], sum: true }
+  const counted = await save({ id: page.id, revision: 1, headline: { label: 'visits', value: week, previous: { ...week, slice: [-14, -7] }, series: { source: 'days', column: 'visits' }, chart: 'bars', better: 'down', suffix: '%' } })
+  assert.deepEqual(counted.glance, { label: 'visits', value: 140, previous: 91, series: visits, chart: 'bars', better: 'down', suffix: '%', recent: 7 })
+  const summed = await save({ id: page.id, revision: 2, headline: { label: 'impressions', value: { source: 'apps', column: 'imp', sum: true }, previous: { source: 'apps', column: 'impPrev', sum: true }, series: { source: 'days', columns: ['visits', 'other'] } } })
+  assert.equal(summed.glance.value, 791)
+  assert.equal(summed.glance.previous, 598)
+  assert.deepEqual(summed.glance.series, days.map(d => d.visits + (d.other ?? 0)))
+  // A number source charts its own history.
+  const own = await save({ id: page.id, revision: 3, headline: { label: 'total', value: { source: 'total' } } })
+  assert.deepEqual(own.glance, { label: 'total', value: 42, chart: 'line', better: 'up' })
+
+  // What does not fit the data is refused, saying what is there, and the design stays as it was.
+  const refused = [
+    [{ label: 'x', value: { ...visitors, where: { key: 'sales' } } }, /Values of key: visitors, clicks/],
+    [{ label: 'x', value: { source: 'summary', column: 'amount' } }, /no column amount\. Its columns: key, value, prev/],
+    [{ label: 'x', value: { source: 'missing' } }, /total, summary, days, apps/],
+    [{ label: 'x', value: { source: 'total', column: 'value' } }, /single value/],
+    [{ label: 'x', value: { source: 'days', column: 'day' } }, /not a number/],
+    [{ label: 'x', value: { source: 'days', column: 'visits', sum: 'yes' } }, /add up/],
+    [{ label: 'x'.repeat(41), value: { source: 'total' } }, /label/],
+    [{ value: { source: 'total' } }, /label/],
+  ]
+  for (const [bad, reason] of refused) await assert.rejects(save({ id: page.id, revision: 4, headline: bad }), reason)
+  await assert.rejects(save({ ...design, sources: [], html: '<p>Hi</p>', headline: { label: 'x', value: { source: 'total' } } }), /needs|Add sources/)
+  assert.equal(artifacts.view(page.id).revision, 4)
+
+  // A refresh reads it again. A figure that is gone leaves the tile without a number, not an old one.
+  await save({ id: page.id, revision: 4, headline })
+  put([{ key: 'visitors', value: 1300, prev: 1205 }])
+  await artifacts.refresh(page.id)
+  assert.equal(artifacts.view(page.id).glance.value, 1300)
+  put([{ key: 'clicks', value: 30, prev: 26 }])
+  await artifacts.refresh(page.id)
+  assert.equal(artifacts.view(page.id).error, undefined)
+  assert.equal(artifacts.view(page.id).glance, undefined)
+  // An edit that keeps it goes through while the figure is missing; new sources it no longer reads must come with a new one.
+  const renamed = await save({ id: page.id, revision: 5, title: 'Renamed' })
+  assert.equal(renamed.glance, undefined)
+  await assert.rejects(save({ id: page.id, revision: 6, sources: sources.slice(0, 1) }), /no longer fits: Use one of the sources for the headline.s value: total\./)
+  // {} takes the number off for good: nobody asks for one later.
+  await save({ id: page.id, revision: 6, headline: {} })
+  await artifacts.chooseMissing()
+  assert.equal(artifacts.view(page.id).glance, undefined)
+  assert.equal(artifacts.definition(botId, page.id).headline, undefined)
+  artifacts.remove(botId, page.id, 7)
+})
+
+test('a page saved without a headline gets one from its bot once, with no new revision', async () => {
+  write('2026-04-01', { total: 15, rows: [{ day: 'Mon', count: 15 }] })
+  const { id } = await save(design)
+  await artifacts.chooseMissing()
+  // The offline model takes the first source that is a number.
+  let page = artifacts.view(id)
+  assert.deepEqual(page.glance, { label: 'total', value: 15, chart: 'line', better: 'up' })
+  assert.equal(page.revision, 1)
+  assert.deepEqual(artifacts.definition(botId, id).headline, { label: 'total', value: { source: 'total' } })
+  // A refresh keeps it and its history fills the chart.
+  write('2026-04-02', { total: 18, rows: [{ day: 'Tue', count: 18 }] })
+  await artifacts.refresh(id)
+  page = artifacts.view(id)
+  assert.deepEqual([page.glance.value, page.glance.series], [18, [15, 18]])
+  // Without a number, a page is asked once, and again only when its sources change.
+  await save({ id, revision: 1, headline: {} })
+  await save({ id, revision: 2, sources: [design.sources[1]] })
+  await artifacts.chooseMissing()
+  assert.deepEqual(artifacts.view(id).glance, { label: 'count', value: 18, chart: 'line', better: 'up' })
+  artifacts.remove(botId, id, 3)
+})
+
 test('refresh cannot restore deleted data or overwrite a concurrent design change', async () => {
   const { id } = await save(design)
   const first = artifacts.refresh(id)

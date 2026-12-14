@@ -444,7 +444,8 @@ test('live artifacts are designed in chat, changed by prompt and refreshed witho
   const writer = await ask(LOCAL_PORT, 'artifact-home', 'POST', '/api/automations', {
     botId: bot.id, title: 'Weekly numbers', prompt: '!say Saved this week in files/weekly/.', trigger: { kind: 'time', schedule: { type: 'daily', time: '07:00', days: [] } },
   })
-  await prompt.fill('!tool save_artifact ' + JSON.stringify({ title: 'Weekly', description: 'Visitors by channel', sources, html }))
+  const headline = { label: 'visits this week', value: { source: 'visits' } }
+  await prompt.fill('!tool save_artifact ' + JSON.stringify({ title: 'Weekly', description: 'Visitors by channel', sources, html, headline }))
   await click('Ask in chat')
   const card = win.locator('.artifact-card')
   await card.first().getByRole('button', { name: 'Open artifact' }).click({ timeout: 10000 })
@@ -521,7 +522,15 @@ test('live artifacts are designed in chat, changed by prompt and refreshed witho
   await view.getByText('1010').waitFor({ timeout: 8000 })
   assert.equal(await page.getByRole('alert').count(), 0)
   await library.click()
-  await win.locator('.artifact-tile', { hasText: 'Weekly visitors' }).waitFor({ timeout: 8000 })
+  // The tile leads with the page's number, over a chart of its readings, with the bot's whole head.
+  const tile = win.locator('.artifact-tile', { hasText: 'Weekly visitors' })
+  await tile.waitFor({ timeout: 8000 })
+  assert.equal(await tile.locator('.artifact-number b').textContent(), '1,010')
+  assert.match(await tile.textContent(), /visits this week/)
+  assert.equal(await tile.locator('.artifact-chart .line').count(), 1)
+  const face = await tile.locator('.artifact-face').boundingBox()
+  const box = await tile.boundingBox()
+  assert.ok(face.y > box.y && face.height >= 40)
   await shot('artifact-library')
   const pages = (await state()).artifacts
   assert.deepEqual(pages.map(p => [p.id, p.revision]), [[id, 2]])
