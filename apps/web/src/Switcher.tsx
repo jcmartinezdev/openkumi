@@ -68,14 +68,39 @@ function placeOf(label: string, whose: string, computer?: string): string {
   return label.startsWith(prefix) ? label.slice(prefix.length) : label
 }
 
-/** The other computers, each once, with whose bots on each: several people's on one computer are under its name together. */
-function byComputer(environments: RemoteEnvironment[]): [string, RemoteEnvironment[]][] {
-  const places = new Map<string, RemoteEnvironment[]>()
-  for (const e of environments) {
-    const place = e.person ? placeOf(e.name, e.person) : e.name
-    places.set(place, [...(places.get(place) ?? []), e])
+/**
+ * Whose bots an environment holds, and the computer they are on: as its server said, or until it
+ * has (it says once it is shown), as the name pairing gave it says, "Ana on mac-mini". A name given
+ * otherwise says neither: it is the computer. `computer` is what that computer calls itself, when it is the one shown.
+ */
+function partsOf(e: RemoteEnvironment, computer?: string): { who?: string; place: string } {
+  if (e.person) return { who: shownName(e.person), place: placeOf(e.name, e.person, computer) }
+  const on = e.name.lastIndexOf(' on ')
+  return on > 0 ? { who: e.name.slice(0, on), place: e.name.slice(on + ' on '.length) } : { place: e.name }
+}
+
+interface Place {
+  place: string
+  /** Whose bots there, by name, where that is known. */
+  items: { environment: RemoteEnvironment; who?: string }[]
+}
+
+/**
+ * The other computers, each once, with whose bots on each: several people's on one computer are
+ * under its name together, however each was named when it was paired (by its host name, or by the
+ * name its owner gave it). The one shown is called what it calls itself.
+ */
+function byComputer(environments: RemoteEnvironment[], current: string | null, computer?: string): Place[] {
+  const places = new Map<string, Place>()
+  for (const environment of environments) {
+    const { who, place } = partsOf(environment, environment.id === current ? computer : undefined)
+    const key = hostOf(place) || place
+    const group = places.get(key) ?? { place, items: [] }
+    if (environment.id === current) group.place = place
+    group.items.push({ environment, who })
+    places.set(key, group)
   }
-  return [...places]
+  return [...places.values()]
 }
 
 /** One choice in the list: someone's bots, by their name. */
@@ -110,8 +135,8 @@ export function Switcher({ picked, compact = false, size }: { picked?: () => voi
   }, [open])
 
   const people = local.enabled ? (local.people ?? []) : []
-  const elsewhere = byComputer(app.environments.filter((e) => e.enabled))
   const computer = useStore((s) => s.about.computer)
+  const elsewhere = byComputer(app.environments.filter((e) => e.enabled), app.current, computer)
   const here = hereName(app, computer)
   const thisOne = /Mac/.test(navigator.platform) ? t('this Mac') : t('this computer')
   const pick = (id: string, person?: string) => {
@@ -151,11 +176,11 @@ export function Switcher({ picked, compact = false, size }: { picked?: () => voi
               )}
             </div>
           )}
-          {/* Then each computer this app is paired with, and whose bots there it shows. */}
-          {elsewhere.map(([place, environments]) => (
-            <div key={place} className="switcher-group" role="group" aria-label={place}>
-              <h4 aria-hidden><Icon name="monitor" size={13} /><span className="switcher-place">{place}</span></h4>
-              {environments.map((e) => <Item key={e.id} name={e.person ? shownName(e.person) : e.name} current={app.current === e.id} onClick={() => pick(e.id)} />)}
+          {/* Then each computer this app is paired with, by its name, and whose bots there it shows; one that has not said whose, by its name alone. */}
+          {elsewhere.map(({ place, items }) => (
+            <div key={items[0].environment.id} className="switcher-group" role="group" aria-label={place}>
+              {items.some((i) => i.who) && <h4 aria-hidden><Icon name="monitor" size={13} /><span className="switcher-place">{place}</span></h4>}
+              {items.map(({ environment, who }) => <Item key={environment.id} name={who ?? environment.name} current={app.current === environment.id} onClick={() => pick(environment.id)} />)}
             </div>
           ))}
           <div className="switcher-sep" />

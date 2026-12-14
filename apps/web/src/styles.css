@@ -1321,6 +1321,8 @@ button.chip { padding: 0 10px; }
 .control-bar.offer .set-input { flex: 1 1 160px; min-width: 0; height: 30px; }
 /* Filling the app's window: over the sidebar and the chat, under the settings and dialogs. */
 .pane.full { position: fixed; inset: 0; z-index: 14; border: none; }
+/* Put away while the settings are open, which leave the rail in view, and back as they close. */
+.app:has(> .set-view) .pane.full { visibility: hidden; }
 html[data-inset] .pane.full .pane-bar { padding-left: 86px; }
 html[data-platform='darwin'] .pane.full .pane-bar { -webkit-app-region: drag; }
 html[data-platform='darwin'] .pane.full .pane-bar :is(button, input) { -webkit-app-region: no-drag; }

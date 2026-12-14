@@ -200,7 +200,8 @@ export function SettingsView({ path, newBot, openUpdates }: { path: string[]; ne
   }, [])
 
   return (
-    <div className="set-view" role="dialog" aria-modal="true" aria-label={t('Settings')}>
+    // Not modal: the rail beside them stays in reach, to leave them by.
+    <div className="set-view" role="dialog" aria-label={t('Settings')}>
       <Nav page={page} openUpdates={openUpdates} />
       <div className="set-main">
         <header className={`set-head ${up ? 'has-back' : ''}`}>

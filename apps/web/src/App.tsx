@@ -237,7 +237,9 @@ export function App() {
         close={() => setNavOpen(false)}
       />
       {navOpen && <div className="scrim" onClick={() => setNavOpen(false)} />}
+      {/* Under the settings, out of reach of the keyboard, which goes from the rail to them. */}
       <main
+        inert={!!current.settings}
         className={`chat ${pane && !pane.full ? 'with-pane' : ''}`}
         style={{
           ...(pane && !pane.full && paneWidth ? { '--pane-width': `${paneWidth}px` } : undefined),

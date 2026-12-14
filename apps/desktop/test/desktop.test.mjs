@@ -153,9 +153,10 @@ const menu = () => app.evaluate(({ Menu }) => Menu.getApplicationMenu().items.fi
 async function switcher(win) {
   await win.locator('.sidebar .switcher-current').click()
   const items = await win.locator('.sidebar .switcher-item').evaluateAll((all) => all.map((item) => {
-    const group = item.closest('.switcher-group')
-    const place = group && `${group.querySelector('.switcher-place').textContent}${group.querySelector('.switcher-here') ? ' (here)' : ''} › `
-    return `${place ?? ''}${item.getAttribute('aria-checked') === 'true' ? '*' : ''}${item.querySelector('.grow').textContent}`
+    // A computer that has not said whose bots it holds is there by its name alone, with no heading.
+    const heading = item.closest('.switcher-group')?.querySelector('h4')
+    const place = heading ? `${heading.querySelector('.switcher-place').textContent}${heading.querySelector('.switcher-here') ? ' (here)' : ''} › ` : ''
+    return `${place}${item.getAttribute('aria-checked') === 'true' ? '*' : ''}${item.querySelector('.grow').textContent}`
   }))
   await win.locator('.sidebar .switcher-current').click()
   return items
