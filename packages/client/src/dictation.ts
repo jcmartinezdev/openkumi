@@ -27,7 +27,7 @@ export interface Dictating {
   /** How much of the speech model is fetched, while preparing (the first time a language is used). */
   progress: number
   /** Why the last dictation ended early, until another starts or it is dismissed. */
-  failure: { code: DictationFailure; message: string } | null
+  failure: { code: DictationFailure | 'interrupted'; message: string } | null
   /** Starts listening. What is said goes into `draft` between `from` and `to` (the cursor, or the selection it replaces). */
   start(draft: string, from?: number, to?: number): void
   /** Stops listening. Once the last words are in, `then` is given the draft (to send it, say). */
@@ -74,7 +74,7 @@ export function useDictation(listener: Listener | null, write: (draft: string, c
     else if (event.type === 'text') put(event.settled + event.guess)
     else if (event.type === 'handoff') {
       end()
-      if (now.then) setFailure({ code: 'failed', message: t('Dictation stopped. Check your draft and send it again.') })
+      if (now.then) setFailure({ code: 'interrupted', message: t('Dictation stopped. Check your draft and send it again.') })
     } else if (event.type === 'done') {
       // Nothing was said: the draft is as it was, a selection and all.
       const draft = event.text.trim() ? put(event.text) : (writing.current(now.draft, now.before.length), now.draft)

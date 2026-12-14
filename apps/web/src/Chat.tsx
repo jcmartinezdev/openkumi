@@ -1191,6 +1191,7 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
     if ((!text && !attached.length) || uploading || !connected) return
     const ids = attached.map((f) => f.id)
     ids.forEach((id) => going.current.add(id))
+    if (dictating.failure?.code === 'interrupted') dictating.dismiss()
     setDraft('')
     setError('')
     stick.current = true

@@ -16,7 +16,7 @@ import { Mascot } from './Mascot'
 import { getPrefs } from './prefs'
 import { ScreenPicker, type Selection } from './ScreenPicker'
 import { beside, drawCrop, type Area } from './screenSelection'
-import { api, mainThread, openThread, request, stateNow, useStore } from './store'
+import { api, mainThread, openThread, request, stateNow, useStore, type State } from './store'
 import './screenAsk.css'
 
 interface Question {
@@ -29,6 +29,19 @@ interface Question {
 const end = () => window.close()
 const cardWidth = 362
 
+// A server can reconnect during encoding or upload. Check right before each
+// POST since older servers would treat the question as an ordinary message.
+function unavailable(state: State) {
+  if (!state.connected) return t('Offline')
+  if (!state.about.screenAsk) return t('Update OpenKumi on the computer running this bot to ask about your screen.')
+  return ''
+}
+
+function checkServer() {
+  const problem = unavailable(stateNow())
+  if (problem) throw new Error(problem)
+}
+
 async function upload(bot: string, selection: Selection) {
   const { image, size, area, marks } = selection
   const canvas = document.createElement('canvas')
@@ -37,6 +50,7 @@ async function upload(bot: string, selection: Selection) {
   if (!png) throw new Error(t('Could not capture the screen.'))
   const { body, name } = await shrink(new File([png], 'selection.png', { type: 'image/png' }))
   if (body.size > 3_750_000) throw new Error(t('Select a smaller area.'))
+  checkServer()
   const staged = await request('POST', '/api/bots/' + encodeURIComponent(bot) + '/attachments?name=' + encodeURIComponent(name), body)
   return (await staged.json()).id as string
 }
@@ -58,7 +72,7 @@ function screenReply(items: Item[] | undefined, question: Question) {
           break
         }
         text = data.text
-        if (data.stopped) notice = t('Stopped')
+        if (data.stopped) notice = t('Open the conversation to continue.')
         last = id
       }
       if (data.type === 'notice' && data.level === 'error') notice = data.text
@@ -157,7 +171,7 @@ export function ScreenAsk({ initialBot }: { initialBot: string }) {
   const { listed } = useBotOrder()
   const bots = useStore((s) => s.bots)
   const connected = useStore((s) => s.connected)
-  const supported = useStore((s) => s.about?.screenAsk)
+  const problem = useStore(unavailable)
   const [chosen, setChosen] = useState('')
   const [choosing, setChoosing] = useState(false)
   const [question, setQuestion] = useState<Question>()
@@ -199,23 +213,20 @@ export function ScreenAsk({ initialBot }: { initialBot: string }) {
 
   const send = async (value: string, selection?: Selection) => {
     const text = value.trim()
-    if (!bot || !text || !connected || !supported || answering || inFlight.current) return
+    if (!bot || !text || problem || answering || inFlight.current) return
     const area = selection ? { ...selection.area, x: selection.size.x + selection.area.x, y: selection.size.y + selection.area.y } : question?.area
     if (!area) return
     const base = '/api/bots/' + encodeURIComponent(bot.id)
     const id = crypto.randomUUID()
     inFlight.current = true
+    if (dictating.failure?.code === 'interrupted') dictating.dismiss()
     setSending(true)
     setError('')
     setChoosing(false)
     let file: string | undefined
     try {
       if (selection) file = await upload(bot.id, selection)
-      // The server can reconnect during an upload. Older versions accept a
-      // normal message here and clear an unfinished answer in the main window.
-      const current = stateNow()
-      if (!current.connected) throw new Error(t('Offline'))
-      if (!current.about?.screenAsk) throw new Error(t('Update OpenKumi on the computer running this bot to ask about your screen.'))
+      checkServer()
       const endpoint = question ? '/api/threads/' + encodeURIComponent(question.thread) : base
       const sent = await api<Thread>('POST', endpoint + '/messages', { text, screenAskId: id, attachments: file ? [file] : [] })
       const thread = question?.thread ?? sent.id
@@ -252,9 +263,8 @@ export function ScreenAsk({ initialBot }: { initialBot: string }) {
         <button className="icon" title={t('Close')} aria-label={t('Close')} onClick={end}><Icon name="x" size={17} /></button>
       </div>
       {question && <Answer key={question.id} question={question} botId={chosen} thread={thread} />}
-      {error && <small className="screen-error" role="alert">{error}</small>}
-      {!connected && !question && <small role="status">{t('Offline')}</small>}
-      {connected && !supported && <small role="status">{t('Update OpenKumi on the computer running this bot to ask about your screen.')}</small>}
+      {error && error !== problem && <small className="screen-error" role="alert">{error}</small>}
+      {problem && (!question || connected) && <small role="status">{problem}</small>}
       {answering && <small role="status">{t('Open the conversation to continue.')}</small>}
       {selection && (!environment.local || environment.person) && <small className="screen-target">{[environment.name, environment.person].filter(Boolean).join(' · ')}</small>}
       <DictationFailed dictating={dictating} />
@@ -273,7 +283,7 @@ export function ScreenAsk({ initialBot }: { initialBot: string }) {
             <span className="grow" />
             {listener && !sending && <MicButton start={() => dictating.start(draft, input.current?.selectionStart, input.current?.selectionEnd)} />}
           </>}
-          <button className="primary screen-send" disabled={!connected || !supported || !bot || answering || sending || (!speaking && !draft.trim())} onClick={submit} title={t('Send')} aria-label={t('Send')}>
+          <button className="primary screen-send" disabled={!!problem || !bot || answering || sending || (!speaking && !draft.trim())} onClick={submit} title={t('Send')} aria-label={t('Send')}>
             {sending ? <span className="spinner" /> : <Icon name="up" size={17} />}
           </button>
         </div>

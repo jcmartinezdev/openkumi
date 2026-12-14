@@ -300,6 +300,7 @@ function Composer({ channel, me, people, setError }: { channel: Channel; me: str
     if ((!words && !ready.length) || uploading || !connected) return
     const naming = keptMentions(channel, words, mentions, people)
     const wasSharing = sharing
+    if (dictating.failure?.code === 'interrupted') dictating.dismiss()
     setText('')
     setMentions([])
     setSharing([])

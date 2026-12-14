@@ -124,6 +124,7 @@ export function ScreenPicker({ locked, children }: Props) {
   const [failed, setFailed] = useState(false)
   const background = useRef<HTMLCanvasElement>(null)
   const prompt = useRef<HTMLDivElement>(null)
+  const keyboardMove = useRef(false)
   const pixels = useRef<ImageData>(null)
   const origin = useRef<Point>(null)
   const handle = useRef<Point>(null)
@@ -155,10 +156,11 @@ export function ScreenPicker({ locked, children }: Props) {
     if (shot || failed) desktop.screen.ready()
   }, [shot, failed])
 
-  const selected = !!area
+  // Keep arrow keys on the picker. A pointer selection or resize is ready for typing.
   useLayoutEffect(() => {
-    if (selected && !editing) prompt.current?.querySelector('textarea')?.focus()
-  }, [selected, editing])
+    if (area && !editing && !keyboardMove.current) prompt.current?.querySelector('textarea')?.focus()
+    keyboardMove.current = false
+  }, [area, editing])
 
   useEffect(() => {
     if (!editing) return
@@ -198,8 +200,10 @@ export function ScreenPicker({ locked, children }: Props) {
         const next = e.shiftKey
           ? { ...rect, width: clamp(rect.width + dx, 6, size.width - rect.x), height: clamp(rect.height + dy, 6, size.height - rect.y) }
           : { ...rect, x: clamp(rect.x + dx, 0, size.width - rect.width), y: clamp(rect.y + dy, 0, size.height - rect.height) }
-        if (area) setArea(next)
-        else setHover(next)
+        if (area) {
+          keyboardMove.current = true
+          setArea(next)
+        } else setHover(next)
       }}
       onPointerDown={(e) => {
         if (locked || e.button !== 0 || !e.isPrimary) return
