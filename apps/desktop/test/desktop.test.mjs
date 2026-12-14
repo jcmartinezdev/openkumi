@@ -4457,6 +4457,9 @@ test('usage: what the bots’ models used by provider, model and bot, what it wo
   await win.locator('.set-view').waitFor()
   const [view, nav] = await Promise.all([win.locator('.set-view').boundingBox(), win.locator('.set-nav').boundingBox()])
   assert.deepEqual([view.x, nav.width], [0, 324], 'over the rail, as wide as the rail and the list')
+  // They take the keyboard: Back has it, and the rail they cover is out of its reach.
+  assert.equal(await win.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Close settings')
+  assert.equal(await win.locator('nav.sidebar').evaluate((nav) => nav.inert), true)
   await win.getByRole('button', { name: 'Close settings' }).click()
   await win.locator('.set-view').waitFor({ state: 'detached' })
   assert.equal(await win.locator('.sidebar a[aria-current="page"]').getAttribute('data-tab'), 'stats')
