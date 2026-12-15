@@ -51,11 +51,13 @@ export function FileCards({ threadId, files }: { threadId: string; files: Attach
 
 /** A name on one line that keeps its end (and so its kind) whatever room there is: only its start gives way. */
 function EndKept({ name, className = '' }: { name: string; className?: string }) {
-  const cut = Math.max(0, name.length - 10)
+  // By characters, not code units, so an emoji is never cut in two.
+  const chars = Array.from(name)
+  const cut = Math.max(0, chars.length - 10)
   return (
     <span className={`end-kept ${className}`} title={name}>
-      <span>{name.slice(0, cut)}</span>
-      <span>{name.slice(cut)}</span>
+      <span>{chars.slice(0, cut).join('')}</span>
+      <span>{chars.slice(cut).join('')}</span>
     </span>
   )
 }
