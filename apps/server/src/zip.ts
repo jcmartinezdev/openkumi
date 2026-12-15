@@ -18,6 +18,8 @@ export interface ZipEntry {
 /** The end record's signature, and the most a comment after it may add. */
 const END = 0x06054b50
 const MOST_TAIL = 22 + 0xffff
+/** The largest list read: one of a ZIP of some hundred thousand files. A larger one is not read at all. */
+const MOST_LIST = 16 * 1024 * 1024
 
 /** What a ZIP file holds, by its own list. Null for a file that is no ZIP, or one too large for a plain list (ZIP64). */
 export function zipEntries(file: string): ZipEntry[] | null {
@@ -38,7 +40,7 @@ export function zipEntries(file: string): ZipEntry[] | null {
     const count = tail.readUInt16LE(end + 10)
     const listSize = tail.readUInt32LE(end + 12)
     const listAt = tail.readUInt32LE(end + 16)
-    if (count === 0xffff || listAt === 0xffffffff || listAt + listSize > size) return null
+    if (count === 0xffff || listAt === 0xffffffff || listAt + listSize > size || listSize > MOST_LIST) return null
     const list = Buffer.alloc(listSize)
     fs.readSync(fd, list, 0, listSize, listAt)
     const entries: ZipEntry[] = []
@@ -52,10 +54,12 @@ export function zipEntries(file: string): ZipEntry[] | null {
       const extra = list.readUInt16LE(p + 30)
       const comment = list.readUInt16LE(p + 32)
       const at = list.readUInt32LE(p + 42)
+      if (p + 46 + nameLength + extra + comment > list.length) return null
       entries.push({ name: list.toString('utf8', p + 46, p + 46 + nameLength), size: unpacked, method, packed, at })
       p += 46 + nameLength + extra + comment
     }
-    return entries
+    // A list that says it has more than it holds is no list to go by.
+    return entries.length === count ? entries : null
   } catch {
     return null
   } finally {

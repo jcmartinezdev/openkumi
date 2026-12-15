@@ -111,6 +111,8 @@ function useCopyOf(source: string, name: string, id: string, kind: FileKind, wan
     return () => {
       current = false
       release(folder)
+      // Given up, the copy may be thrown away for another: when it is wanted again, wait for it again.
+      setGot(null)
     }
   }, [key, kind, wanted])
   return got?.key === key ? got : null

@@ -165,7 +165,12 @@ export function useFileText(threadId: string, file: Pick<Attachment, 'id' | 'siz
 }
 
 /** A name no longer than `most` characters, shortened in the middle so its end (and its kind) still shows. */
-export const middle = (name: string, most = 40) => (name.length <= most ? name : `${name.slice(0, Math.ceil((most - 1) * 0.6))}…${name.slice(-Math.floor((most - 1) * 0.4))}`)
+export function middle(name: string, most = 40): string {
+  // By characters, not code units, so an emoji is never cut in two.
+  const chars = Array.from(name)
+  if (chars.length <= most) return name
+  return `${chars.slice(0, Math.ceil((most - 1) * 0.6)).join('')}…${chars.slice(-Math.floor((most - 1) * 0.4)).join('')}`
+}
 
 /** A line of Markdown as a card writes it: headings bold, lists with their marks. No more is needed to recognise a note. */
 export function markdownLine(line: string): { text: string; heading?: number; done?: boolean } {
@@ -184,5 +189,5 @@ export const firstLines = (text: string, lines = 8) =>
     .replace(/\r\n?/g, '\n')
     .split('\n')
     .slice(0, lines)
-    .map((line) => (line.length > 120 ? `${line.slice(0, 120)}…` : line))
+    .map((line) => (line.length > 120 ? `${Array.from(line).slice(0, 120).join('')}…` : line))
     .join('\n')

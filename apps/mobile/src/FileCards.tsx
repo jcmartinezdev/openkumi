@@ -288,6 +288,8 @@ export function SoundCard({ threadId, file, facts, hold }: { threadId: string; f
           accessibilityRole="adjustable"
           accessibilityLabel={t('Where in {name}', { name: file.name })}
           accessibilityValue={{ text: t('{current} of {total}', { current: clock(at), total: clock(total) }) }}
+          accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+          onAccessibilityAction={(e) => address && run(`a.currentTime = Math.max(0, a.currentTime ${e.nativeEvent.actionName === 'increment' ? '+' : '-'} 5)`)}
           onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}
           onPress={(e) => address && total && width && run(`a.currentTime = ${(e.nativeEvent.locationX / width) * total}`)}
           style={styles.wave}
@@ -314,7 +316,12 @@ export function SoundCard({ threadId, file, facts, hold }: { threadId: string; f
               setAt(m.e === 'ended' ? 0 : m.at)
               if (Number.isFinite(m.length)) setLength(m.length)
               setPlaying(!m.paused && m.e !== 'ended')
-              if (m.e === 'error') setError(t('This recording could not be played here.'))
+              if (m.e === 'error') {
+                // The address may be gone (the computer started again): the next Play asks for a new one.
+                setError(t('This recording could not be played here.'))
+                setAddress(null)
+                setPlaying(false)
+              }
             } catch {
               // Not one of the page's own messages.
             }

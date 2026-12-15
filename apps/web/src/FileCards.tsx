@@ -177,6 +177,13 @@ function SoundCard({ threadId, file, facts }: { threadId: string; file: Attachme
             const box = e.currentTarget.getBoundingClientRect()
             audio.current.currentTime = ((e.clientX - box.left) / box.width) * total
           }}
+          onKeyDown={(e) => {
+            const a = audio.current
+            if (e.key === ' ') return e.preventDefault(), toggle()
+            if (!a || !total || (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft')) return
+            e.preventDefault()
+            a.currentTime = Math.max(0, Math.min(total, a.currentTime + (e.key === 'ArrowRight' ? 5 : -5)))
+          }}
         >
           {peaks.map((p, i) => <i key={i} style={{ height: `${Math.max(10, p * 100)}%` }} className={(i + 0.5) / peaks.length <= at ? 'played' : undefined} />)}
         </div>
@@ -238,12 +245,13 @@ export function FileViewer({ threadId, files, at, close }: { threadId: string; f
   const go = (to: number) => {
     setN((to + files.length) % files.length)
     setWords(false)
+    setError('')
   }
   useEffect(() => {
     if (!many) return
     const onKey = (e: KeyboardEvent) => {
-      // Not while writing, nor inside a PDF's find box.
-      if ((e.target as HTMLElement)?.closest?.('input, textarea, [contenteditable]')) return
+      // Not while writing, inside a PDF's find box, or in a player, whose arrows move along what it plays.
+      if (e.defaultPrevented || (e.target as HTMLElement)?.closest?.('input, textarea, [contenteditable], audio, video, [role="slider"]')) return
       if (e.key === 'ArrowRight') go(n + 1)
       if (e.key === 'ArrowLeft') go(n - 1)
     }
@@ -251,7 +259,13 @@ export function FileViewer({ threadId, files, at, close }: { threadId: string; f
     return () => window.removeEventListener('keydown', onKey)
   })
   const [error, setError] = useState('')
-  const openHere = onServer() && opensInItsApp(file.name) ? () => api('POST', '/api/reveal', { threadId, file: file.id, open: true }).catch((e) => setError((e as Error).message)) : undefined
+  const openHere =
+    onServer() && opensInItsApp(file.name)
+      ? () => {
+          setError('')
+          api('POST', '/api/reveal', { threadId, file: file.id, open: true }).catch((e) => setError((e as Error).message))
+        }
+      : undefined
   return (
     <Dialog title={file.name} close={close} full>
       <div className="fv-bar">
