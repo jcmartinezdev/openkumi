@@ -314,8 +314,9 @@ route('POST', '/api/reveal', (_, body, { req }) => {
     const found = kept(thread.botId, thread.id, String(body.file ?? '')) ?? fail(404, 'No such file')
     const abs = fs.realpathSync(found)
     if (!body.open || !OPENS_IN_ITS_APP.test(abs) || isFinderAlias(abs)) fail(400, `${path.basename(found)} is not a kind of file OpenKumi opens in another app.`)
-    const copy = path.join(os.tmpdir(), 'openkumi-opened', `${thread.id}-${String(body.file)}`, path.basename(found))
-    fs.mkdirSync(path.dirname(copy), { recursive: true })
+    // A folder of its own each time, so a copy opened before, and perhaps changed and saved, is never written over.
+    fs.mkdirSync(path.join(os.tmpdir(), 'openkumi-opened'), { recursive: true })
+    const copy = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-opened', `${thread.id}-`)), path.basename(found))
     fs.copyFileSync(abs, copy, fs.constants.COPYFILE_FICLONE)
     return void launch([copy])
   }

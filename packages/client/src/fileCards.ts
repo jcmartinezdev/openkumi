@@ -133,7 +133,7 @@ export function useFileFacts(threadId: string, file: Pick<Attachment, 'id' | 'na
   return got?.at === at ? got.facts : null
 }
 
-/** The most of a file's text fetched for its card: its first lines are in it. */
+/** The most of a file's text fetched for its card, to show its first lines; a larger one's card has none. */
 export const CARD_TEXT = 512 * 1024
 /** The most of a file's text shown whole; a larger one is shown in part, or saved to be read elsewhere. */
 export const VIEW_TEXT = 2 * 1024 * 1024
@@ -162,6 +162,20 @@ export function useFileText(threadId: string, file: Pick<Attachment, 'id' | 'siz
   }, [at])
   if (wanted && file.size > most) return new Error(t('This file is too large to show here.'))
   return got?.at === at ? got.text : null
+}
+
+/** A name no longer than `most` characters, shortened in the middle so its end (and its kind) still shows. */
+export const middle = (name: string, most = 40) => (name.length <= most ? name : `${name.slice(0, Math.ceil((most - 1) * 0.6))}…${name.slice(-Math.floor((most - 1) * 0.4))}`)
+
+/** A line of Markdown as a card writes it: headings bold, lists with their marks. No more is needed to recognise a note. */
+export function markdownLine(line: string): { text: string; heading?: number; done?: boolean } {
+  const heading = line.match(/^(#{1,6})\s+(.*)/)
+  if (heading) return { text: heading[2], heading: heading[1].length }
+  const task = line.match(/^\s*[-*+]\s+\[([ xX])\]\s+(.*)/)
+  if (task) return { text: `${task[1] === ' ' ? '☐' : '☑'} ${task[2]}`, done: task[1] !== ' ' }
+  const item = line.match(/^(\s*)[-*+]\s+(.*)/)
+  if (item) return { text: `${item[1]}•  ${item[2]}` }
+  return { text: line.replace(/[*_`]/g, '') }
 }
 
 /** The first lines of a text for its card: no more than `lines`, each no longer than a card is wide. */

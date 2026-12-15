@@ -176,9 +176,11 @@ function office(kept: string, ext: string): FileFacts {
   return ext === '.docx' ? { pages: count } : { slides: count }
 }
 
-/** What a ZIP holds: its files, not its folders, nor what the Mac adds to the ZIPs it makes. */
+/** What a ZIP holds: its files, not its folders, nor what the Mac adds to the ZIPs it makes. Nothing for one that cannot be read. */
 function zipped(kept: string): FileFacts {
-  const files = (zipEntries(kept) ?? []).filter((e) => !e.name.endsWith('/') && !e.name.startsWith('__MACOSX/') && !path.posix.basename(e.name).startsWith('.'))
+  const entries = zipEntries(kept)
+  if (!entries) return {}
+  const files = entries.filter((e) => !e.name.endsWith('/') && !e.name.startsWith('__MACOSX/') && path.posix.basename(e.name) !== '.DS_Store')
   return { files: files.length, inside: files.slice(0, INSIDE).map((e) => ({ name: e.name, size: e.size })) }
 }
 

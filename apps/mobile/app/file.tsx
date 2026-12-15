@@ -157,7 +157,8 @@ function FilePage({ threadId, file, showing, words, botName, bottom }: { threadI
   if (kind === 'sound') {
     return (
       <View style={styles.middle}>
-        <SoundCard threadId={threadId} file={file} facts={facts} />
+        {/* Only while it is on screen: swiped away, it stops. */}
+        {showing && <SoundCard threadId={threadId} file={file} facts={facts} />}
       </View>
     )
   }

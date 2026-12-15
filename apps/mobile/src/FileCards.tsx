@@ -10,7 +10,7 @@ import { useRouter } from 'expo-router'
 import { WebView } from 'react-native-webview'
 import type { Attachment, FileFacts } from '@openkumi/shared'
 import { keptAt, mediaAt, previewAt, sizeOf } from '@openkumi/client/attachments'
-import { CARD_TEXT, type CardKind, badgeOf, cardKind, clock, factsLine, firstLines, hasPicture, readsText, useFileFacts, useFileText } from '@openkumi/client/fileCards'
+import { CARD_TEXT, type CardKind, badgeOf, cardKind, clock, factsLine, firstLines, hasPicture, markdownLine, middle, readsText, useFileFacts, useFileText } from '@openkumi/client/fileCards'
 import { readTable } from '@openkumi/client/workspace'
 import { api, request, serverFile, useServerFile, useStore } from '@openkumi/client/store'
 import { t } from '@openkumi/client/i18n'
@@ -139,7 +139,7 @@ function FileCard({ threadId, file, open, hold }: { threadId: string; file: Atta
       <View style={[styles.foot, !picture && !words && styles.footSmall]}>
         {kind !== 'video' && <Badge name={file.name} kind={kind} size={picture || words ? 30 : 42} />}
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={{ color: theme.text, fontSize: 15, fontWeight: '500', lineHeight: 19 }} numberOfLines={2}>{file.name}</Text>
+          <Text style={{ color: theme.text, fontSize: 15, fontWeight: '500', lineHeight: 19 }} numberOfLines={3}>{middle(file.name, 80)}</Text>
           <Text style={{ color: theme.faint, fontSize: 12.5, marginTop: 2 }} numberOfLines={1}>{factsLine(file, kind, facts)}</Text>
         </View>
         {!picture && !words && <Glyph name="chevron" size={14} color={theme.faint} weight={2.2} />}
@@ -176,17 +176,6 @@ function PictureTop({ threadId, file, kind, facts, theme, gone }: { threadId: st
   )
 }
 
-/** A line of Markdown as the card writes it: headings bold, lists with their marks. No more is needed to recognise a note. */
-function mdLine(line: string): { text: string; heading?: number; done?: boolean } {
-  const heading = line.match(/^(#{1,6})\s+(.*)/)
-  if (heading) return { text: heading[2], heading: heading[1].length }
-  const task = line.match(/^\s*[-*+]\s+\[([ xX])\]\s+(.*)/)
-  if (task) return { text: `${task[1] === ' ' ? '☐' : '☑'} ${task[2]}`, done: task[1] !== ' ' }
-  const item = line.match(/^(\s*)[-*+]\s+(.*)/)
-  if (item) return { text: `${item[1]}•  ${item[2]}` }
-  return { text: line.replace(/[*_`]/g, '') }
-}
-
 /** The first rows of a table, or the first lines of a text, written by the app. */
 function TextTop({ threadId, file, kind, theme }: { threadId: string; file: Attachment; kind: CardKind; theme: Theme }) {
   const text = useFileText(threadId, file, true, CARD_TEXT)
@@ -215,7 +204,7 @@ function TextTop({ threadId, file, kind, theme }: { threadId: string; file: Atta
         .split('\n')
         .map((line, n) => {
           if (kind !== 'markdown') return <Text key={n} numberOfLines={1} style={[styles.mono, { color: theme.text }]}>{line || ' '}</Text>
-          const md = mdLine(line)
+          const md = markdownLine(line)
           return (
             <Text key={n} numberOfLines={1} style={{ color: md.done ? theme.faint : theme.text, fontSize: md.heading === 1 ? 15 : 12.5, fontWeight: md.heading ? '700' : '400', lineHeight: md.heading === 1 ? 21 : 17.5, textDecorationLine: md.done ? 'line-through' : 'none' }}>
               {md.text || ' '}
@@ -245,7 +234,7 @@ function FileRow({ threadId, file, first, open, hold }: { threadId: string; file
         <Badge name={file.name} kind={kind} size={42} />
       )}
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={{ color: theme.text, fontSize: 14.5, fontWeight: '500' }} numberOfLines={1}>{file.name}</Text>
+        <Text style={{ color: theme.text, fontSize: 14.5, fontWeight: '500' }} numberOfLines={1} ellipsizeMode="middle">{file.name}</Text>
         <Text style={{ color: theme.faint, fontSize: 12.5, marginTop: 1 }} numberOfLines={1}>{factsLine(file, kind, facts)}</Text>
       </View>
     </Pressable>
@@ -309,7 +298,7 @@ export function SoundCard({ threadId, file, facts, hold }: { threadId: string; f
         </Pressable>
         <Text style={[styles.time, { color: theme.faint }]}>{clock(playing || at ? at : total)}</Text>
       </View>
-      <Text style={[styles.soundName, { color: error ? theme.err : theme.muted }]} numberOfLines={1}>{error || file.name}</Text>
+      <Text style={[styles.soundName, { color: error ? theme.err : theme.muted }]} numberOfLines={error ? 2 : 1} ellipsizeMode={error ? 'tail' : 'middle'}>{error || file.name}</Text>
       {address && (
         <WebView
           ref={player}

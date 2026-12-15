@@ -1541,7 +1541,8 @@ test('file cards: what a card shows of a document, a sound, a video or a ZIP a c
     fs.writeFileSync(kit('note.m4a'), movieOf(44_100, 44_100 * 72))
     fs.writeFileSync(kit('tone.wav'), wavOf(8000, 2))
     fs.writeFileSync(kit('notes.md'), '# Plans')
-    const names = ['letter.pdf', 'plan.docx', 'deck.pptx', 'budget.xlsx', 'passes.zip', 'trip.mp4', 'note.m4a', 'tone.wav', 'notes.md']
+    fs.writeFileSync(kit('broken.zip'), 'not a zip at all')
+    const names = ['letter.pdf', 'plan.docx', 'deck.pptx', 'budget.xlsx', 'passes.zip', 'broken.zip', 'trip.mp4', 'note.m4a', 'tone.wav', 'notes.md']
     const id = await fresh()
     const shown = (await say(id, `!tool show_files ${JSON.stringify({ files: names.map((n) => `files/kit/${n}`) })}`)).findLast((d) => d.type === 'shown').attachments
     const by = Object.fromEntries(shown.map((f) => [f.name, f]))
@@ -1558,6 +1559,7 @@ test('file cards: what a card shows of a document, a sound, a video or a ZIP a c
     assert.deepEqual(await about('deck.pptx'), { slides: 9 })
     assert.deepEqual(await about('budget.xlsx'), { sheets: 3 })
     assert.deepEqual(await about('passes.zip'), { files: 2, inside: [{ name: 'passes/out.pdf', size: 1 }, { name: 'passes/back.pdf', size: 2 }] }, 'its files, not its folders or what a Mac adds')
+    assert.deepEqual(await about('broken.zip'), {}, 'one that cannot be read is not said to be empty')
     assert.deepEqual(await about('trip.mp4'), { seconds: 42.5 })
     assert.deepEqual(await about('note.m4a'), { seconds: 72 }, 'a sound the computer cannot take apart still says how long it is')
     assert.deepEqual(await about('notes.md'), {})

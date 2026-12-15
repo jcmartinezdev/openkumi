@@ -7,7 +7,7 @@
 import { type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import type { Attachment, FileFacts } from '@openkumi/shared'
 import { keptAt, previewAt, sizeOf } from '@openkumi/client/attachments'
-import { CARD_TEXT, type CardKind, badgeOf, cardKind, clock, factsLine, firstLines, hasPicture, pdfWordsAt, readsText, useFileFacts, useFileText } from '@openkumi/client/fileCards'
+import { CARD_TEXT, type CardKind, badgeOf, cardKind, clock, factsLine, firstLines, hasPicture, markdownLine, middle, pdfWordsAt, readsText, useFileFacts, useFileText } from '@openkumi/client/fileCards'
 import { type PdfReading, opensInItsApp, readTable } from '@openkumi/client/workspace'
 import { t } from '@openkumi/client/i18n'
 import { usePicture } from './Attachments'
@@ -68,7 +68,7 @@ function FileCard({ threadId, file, open }: { threadId: string; file: Attachment
       <span className="fc-foot">
         {kind !== 'video' && <Badge name={file.name} kind={kind} big={!top} />}
         <span className="fc-text">
-          <span className="fc-name">{file.name}</span>
+          <span className="fc-name">{middle(file.name, 80)}</span>
           <span className="fc-meta">{factsLine(file, kind, facts)}</span>
         </span>
         {!top && <Icon name="chevron" size={13} />}
@@ -109,7 +109,16 @@ function TextTop({ threadId, file, kind }: { threadId: string; file: Attachment;
   }
   return (
     <span className={`fc-lines${kind === 'markdown' ? ' md' : ''}`}>
-      {kind === 'markdown' ? <Markdown text={firstLines(text, 10)} /> : <pre>{firstLines(text)}</pre>}
+      {kind === 'markdown' ? (
+        firstLines(text, 10)
+          .split('\n')
+          .map((line, n) => {
+            const md = markdownLine(line)
+            return <span key={n} className={`fc-md${md.heading === 1 ? ' h1' : md.heading ? ' h' : ''}${md.done ? ' done' : ''}`}>{md.text || ' '}</span>
+          })
+      ) : (
+        <pre>{firstLines(text)}</pre>
+      )}
       <span className="fc-fade" />
     </span>
   )
@@ -161,7 +170,7 @@ function SoundCard({ threadId, file, facts }: { threadId: string; file: Attachme
         <span className="fc-time">{clock(playing || time ? time : total)}</span>
       </div>
       <div className="fc-sound-name">
-        <span>{file.name}</span>
+        <span title={file.name}>{middle(file.name, 34)}</span>
         <button className="icon" onClick={() => save(threadId, file)} title={t('Save a copy of {name}', { name: file.name })}><Icon name="download" size={13} /></button>
       </div>
       {(failed || broken) && <div className="fc-sound-note">{t('This recording could not be played here. Download it to play it.')}</div>}
@@ -191,7 +200,7 @@ function FileRow({ threadId, file, open }: { threadId: string; file: Attachment;
     <button className="file-row-card" onClick={open} title={t('Open {name}', { name: file.name })}>
       {hasPicture(kind) && !gone ? <span className="fr-thumb">{url && <img src={url} alt="" />}</span> : <Badge name={file.name} kind={kind} big />}
       <span className="fc-text">
-        <span className="fc-name one">{file.name}</span>
+        <span className="fc-name one" title={file.name}>{middle(file.name, 38)}</span>
         <span className="fc-meta">{factsLine(file, kind, facts)}</span>
       </span>
     </button>
