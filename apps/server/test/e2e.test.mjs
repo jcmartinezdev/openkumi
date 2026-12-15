@@ -141,6 +141,80 @@ function pdf(text) {
   return Buffer.from(out, 'latin1')
 }
 
+/** A ZIP of `files` (name → text), deflated, as Word, Excel and PowerPoint files are made. */
+function zipOf(files) {
+  const locals = []
+  const central = []
+  let at = 0
+  for (const [name, text] of Object.entries(files)) {
+    const data = Buffer.from(text)
+    const packed = zlib.deflateRawSync(data)
+    const named = Buffer.from(name)
+    const local = Buffer.alloc(30)
+    local.writeUInt32LE(0x04034b50, 0)
+    local.writeUInt16LE(20, 4)
+    local.writeUInt16LE(8, 8)
+    local.writeUInt32LE(zlib.crc32(data), 14)
+    local.writeUInt32LE(packed.length, 18)
+    local.writeUInt32LE(data.length, 22)
+    local.writeUInt16LE(named.length, 26)
+    locals.push(local, named, packed)
+    const entry = Buffer.alloc(46)
+    entry.writeUInt32LE(0x02014b50, 0)
+    entry.writeUInt16LE(20, 4)
+    entry.writeUInt16LE(20, 6)
+    entry.writeUInt16LE(8, 10)
+    entry.writeUInt32LE(zlib.crc32(data), 16)
+    entry.writeUInt32LE(packed.length, 20)
+    entry.writeUInt32LE(data.length, 24)
+    entry.writeUInt16LE(named.length, 28)
+    entry.writeUInt32LE(at, 42)
+    central.push(entry, named)
+    at += 30 + named.length + packed.length
+  }
+  const list = Buffer.concat(central)
+  const end = Buffer.alloc(22)
+  end.writeUInt32LE(0x06054b50, 0)
+  end.writeUInt16LE(Object.keys(files).length, 8)
+  end.writeUInt16LE(Object.keys(files).length, 10)
+  end.writeUInt32LE(list.length, 12)
+  end.writeUInt32LE(at, 16)
+  return Buffer.concat([...locals, list, end])
+}
+/** The start of an MP4 (or M4A) file: enough of it to say how long it lasts, `duration` at `scale` a second. */
+function movieOf(scale, duration) {
+  const box = (type, body) => {
+    const head = Buffer.alloc(8)
+    head.writeUInt32BE(8 + body.length)
+    head.write(type, 4, 'ascii')
+    return Buffer.concat([head, body])
+  }
+  const mvhd = Buffer.alloc(100)
+  mvhd.writeUInt32BE(scale, 12)
+  mvhd.writeUInt32BE(duration, 16)
+  return Buffer.concat([box('ftyp', Buffer.from('isom\0\0\0\0isom')), box('free', Buffer.alloc(4)), box('moov', box('mvhd', mvhd))])
+}
+/** A WAV of a tone growing louder, `seconds` long at `rate` samples a second. */
+function wavOf(rate, seconds) {
+  const count = rate * seconds
+  const data = Buffer.alloc(count * 2)
+  for (let i = 0; i < count; i++) data.writeInt16LE(Math.round(Math.sin(i / 8) * 30000 * (i / count)), i * 2)
+  const head = Buffer.alloc(44)
+  head.write('RIFF', 0)
+  head.writeUInt32LE(36 + data.length, 4)
+  head.write('WAVEfmt ', 8)
+  head.writeUInt32LE(16, 16)
+  head.writeUInt16LE(1, 20)
+  head.writeUInt16LE(1, 22)
+  head.writeUInt32LE(rate, 24)
+  head.writeUInt32LE(rate * 2, 28)
+  head.writeUInt16LE(2, 32)
+  head.writeUInt16LE(16, 34)
+  head.write('data', 36)
+  head.writeUInt32LE(data.length, 40)
+  return Buffer.concat([head, data])
+}
+
 /** A connection to the server's event stream, as an app's view has. */
 async function openSocket() {
   const socket = new WebSocket(`ws://127.0.0.1:${PORT}/ws?token=${token}`)
@@ -1439,7 +1513,7 @@ test('files shown: a bot shows its owner photos and other files of its own, and 
       assert.deepEqual(Buffer.from(await (await preview(large)).arrayBuffer()), bytes, 'the same one again')
       assert.deepEqual(fs.readdirSync(botPath('private', 'previews', gallery)), [`${large.id}.jpg`], 'kept, with nothing half made left beside it')
     } else assert.equal(small.status, 404)
-    assert.equal((await preview(inGallery[4])).status, 404, 'a PDF has none')
+    assert.equal((await preview(inGallery[4])).status, 404, 'a PDF that is no PDF has none')
 
     // A video plays from an address of its own; a photo does not.
     const address = (file) => fetch(`${BASE}/api/threads/${gallery}/attachments/${file.id}/media`, { method: 'POST', headers: { ...auth(), 'Content-Type': 'application/json' }, body: '{}' })
@@ -1451,6 +1525,76 @@ test('files shown: a bot shows its owner photos and other files of its own, and 
     assert.equal((await address(inGallery[0])).status, 400)
   } finally {
     fs.rmSync(trip(), { recursive: true, force: true })
+  }
+})
+
+test('file cards: what a card shows of a document, a sound, a video or a ZIP a conversation keeps, and what opens it', async () => {
+  const kit = (...parts) => botPath('workspace', 'files', 'kit', ...parts)
+  fs.mkdirSync(kit(), { recursive: true })
+  try {
+    fs.writeFileSync(kit('letter.pdf'), pdf('Einladung'))
+    fs.writeFileSync(kit('plan.docx'), zipOf({ 'word/document.xml': '<w:document/>', 'docProps/app.xml': '<Properties><Pages>3</Pages><Words>412</Words></Properties>' }))
+    fs.writeFileSync(kit('deck.pptx'), zipOf({ 'docProps/app.xml': '<Properties><Slides>9</Slides></Properties>' }))
+    fs.writeFileSync(kit('budget.xlsx'), zipOf({ 'xl/workbook.xml': '<workbook><sheets><sheet name="Budget"/><sheet name="Flights"/><sheet name="Packing"/></sheets></workbook>' }))
+    fs.writeFileSync(kit('passes.zip'), zipOf({ 'passes/': '', 'passes/out.pdf': 'a', 'passes/back.pdf': 'bb', '__MACOSX/passes/._out.pdf': 'x', 'passes/.DS_Store': 'x' }))
+    fs.writeFileSync(kit('trip.mp4'), movieOf(1000, 42_500))
+    fs.writeFileSync(kit('note.m4a'), movieOf(44_100, 44_100 * 72))
+    fs.writeFileSync(kit('tone.wav'), wavOf(8000, 2))
+    fs.writeFileSync(kit('notes.md'), '# Plans')
+    const names = ['letter.pdf', 'plan.docx', 'deck.pptx', 'budget.xlsx', 'passes.zip', 'trip.mp4', 'note.m4a', 'tone.wav', 'notes.md']
+    const id = await fresh()
+    const shown = (await say(id, `!tool show_files ${JSON.stringify({ files: names.map((n) => `files/kit/${n}`) })}`)).findLast((d) => d.type === 'shown').attachments
+    const by = Object.fromEntries(shown.map((f) => [f.name, f]))
+    const at = (name, rest = '') => `${BASE}/api/threads/${id}/attachments/${by[name].id}${rest}`
+    const about = async (name) => {
+      const res = await fetch(at(name, '/about'), { headers: auth() })
+      assert.equal(res.status, 200, name)
+      return res.json()
+    }
+
+    // What each card says besides the name: read from the file itself, never guessed.
+    assert.deepEqual(await about('letter.pdf'), { pages: 1 })
+    assert.deepEqual(await about('plan.docx'), { pages: 3 })
+    assert.deepEqual(await about('deck.pptx'), { slides: 9 })
+    assert.deepEqual(await about('budget.xlsx'), { sheets: 3 })
+    assert.deepEqual(await about('passes.zip'), { files: 2, inside: [{ name: 'passes/out.pdf', size: 1 }, { name: 'passes/back.pdf', size: 2 }] }, 'its files, not its folders or what a Mac adds')
+    assert.deepEqual(await about('trip.mp4'), { seconds: 42.5 })
+    assert.deepEqual(await about('note.m4a'), { seconds: 72 }, 'a sound the computer cannot take apart still says how long it is')
+    assert.deepEqual(await about('notes.md'), {})
+    const tone = await about('tone.wav')
+    if (process.platform === 'darwin') {
+      assert.equal(tone.seconds, 2)
+      assert.equal(tone.peaks.length, 48)
+      assert.equal(Math.max(...tone.peaks), 1)
+      assert.ok(tone.peaks[47] > tone.peaks[4], 'louder towards the end, as it was made')
+    } else assert.deepEqual(tone, {})
+    assert.ok(fs.existsSync(botPath('private', 'previews', id, `${by['letter.pdf'].id}.json`)), 'kept, so it is worked out once')
+    assert.equal((await fetch(`${BASE}/api/threads/${id}/attachments/nope/about`, { headers: auth() })).status, 404)
+
+    // The words of a PDF, as the bot reads them; not of anything else.
+    const words = await (await fetch(at('letter.pdf', '/text'), { headers: auth() })).json()
+    assert.equal(words.pages, 1)
+    assert.match(words.text, /Einladung/)
+    assert.equal((await fetch(at('plan.docx', '/text'), { headers: auth() })).status, 400)
+
+    // A picture of a document's first page, made on a Mac by Quick Look.
+    const page = await fetch(at('letter.pdf', '/preview'), { headers: auth() })
+    if (process.platform === 'darwin') {
+      assert.equal(page.status, 200)
+      assert.deepEqual([...Buffer.from(await page.arrayBuffer()).subarray(0, 2)], [0xff, 0xd8], 'a JPEG')
+    } else assert.equal(page.status, 404)
+    assert.equal((await fetch(at('notes.md', '/preview'), { headers: auth() })).status, 404, 'text is written out by the apps')
+
+    // Sound and video say what they are, so the apps play them.
+    assert.equal((await fetch(at('tone.wav'), { headers: auth() })).headers.get('content-type'), 'audio/wav')
+    assert.equal((await fetch(at('passes.zip'), { headers: auth() })).headers.get('content-type'), 'application/octet-stream')
+
+    // Opened on this Mac only when it is a kind of file that opens in an app of its own.
+    const reveal = (file) => fetch(`${BASE}/api/reveal`, { method: 'POST', headers: { ...auth(), 'Content-Type': 'application/json' }, body: JSON.stringify({ threadId: id, file, open: true }) })
+    assert.equal((await reveal(by['passes.zip'].id)).status, 400)
+    assert.equal((await reveal('nope')).status, 404)
+  } finally {
+    fs.rmSync(kit(), { recursive: true, force: true })
   }
 })
 

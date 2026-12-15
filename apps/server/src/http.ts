@@ -29,7 +29,7 @@ import * as builtin from './builtin.ts'
 import * as uploads from './google/uploads.ts'
 import * as follows from './follow.ts'
 import * as media from './media.ts'
-import { previewOf } from './previews.ts'
+import { factsOf, previewOf } from './previews.ts'
 import { exportRows, readBackup } from './artifact-records.ts'
 import * as artifacts from './artifacts.ts'
 import * as automations from './automations.ts'
@@ -306,6 +306,19 @@ const launch = (args: string[]) => spawn(opener, args, { detached: true, stdio: 
 // With a file of a bot's workspace (`path`), shows that file in its folder, or with `open`, opens it in its app.
 route('POST', '/api/reveal', (_, body, { req }) => {
   if (!fromHere(req)) fail(403, 'Folders can only be opened from the computer running OpenKumi.')
+  // A file a conversation keeps (`threadId` and `file`) is only opened in its app, and as a copy: its
+  // folder is the bot's private one, and what the conversation keeps stays as it was sent, whatever
+  // is done to it in Preview or Word.
+  if (body.threadId !== undefined) {
+    const thread = needThread(String(body.threadId))
+    const found = kept(thread.botId, thread.id, String(body.file ?? '')) ?? fail(404, 'No such file')
+    const abs = fs.realpathSync(found)
+    if (!body.open || !OPENS_IN_ITS_APP.test(abs) || isFinderAlias(abs)) fail(400, `${path.basename(found)} is not a kind of file OpenKumi opens in another app.`)
+    const copy = path.join(os.tmpdir(), 'openkumi-opened', `${thread.id}-${String(body.file)}`, path.basename(found))
+    fs.mkdirSync(path.dirname(copy), { recursive: true })
+    fs.copyFileSync(abs, copy, fs.constants.COPYFILE_FICLONE)
+    return void launch([copy])
+  }
   if (body.path === undefined) return void launch([body.botId ? botDir(needBot(String(body.botId)).id) : HOME])
   const { abs: given, rel } = ws.resolve(needBot(String(body.botId)).id, body.path)
   if (!rel || !fs.existsSync(given) || !fs.statSync(given).isFile()) fail(404, 'No such file')
@@ -796,7 +809,8 @@ route('GET', '/api/threads/:id/attachments/:file', ([id, file], _, { res }) => {
   const found = kept(thread.botId, thread.id, file) ?? fail(404, 'No such file')
   const type = typeOf(found)
   res.writeHead(200, {
-    'Content-Type': isPicture(type) || type === 'application/pdf' ? type : 'application/octet-stream',
+    // Pictures, PDFs, sound and video say what they are, so the apps can show and play them; anything else is only bytes.
+    'Content-Type': isPicture(type) || isMedia(type) || type === 'application/pdf' ? type : 'application/octet-stream',
     'Content-Length': fs.statSync(found).size,
     'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(path.basename(found))}`,
     'X-Content-Type-Options': 'nosniff',
@@ -812,6 +826,19 @@ route('GET', '/api/threads/:id/attachments/:file/preview', async ([id, file], _,
   res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': fs.statSync(preview).size, 'Cache-Control': 'private, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' })
   fs.createReadStream(preview).pipe(res)
   return SENT
+})
+// What a card says of a file a conversation keeps besides its name: pages, length, a sound's wave, what a ZIP holds (previews.ts).
+route('GET', '/api/threads/:id/attachments/:file/about', async ([id, file]) => {
+  const thread = needThread(id)
+  const found = kept(thread.botId, thread.id, file) ?? fail(404, 'No such file')
+  return factsOf(thread.botId, thread.id, file, found)
+})
+// What the bot reads of a PDF a conversation keeps, for its owner to see beside the pages.
+route('GET', '/api/threads/:id/attachments/:file/text', async ([id, file]) => {
+  const thread = needThread(id)
+  const found = kept(thread.botId, thread.id, file) ?? fail(404, 'No such file')
+  if (!/\.pdf$/i.test(found)) fail(400, `${path.basename(found)} is not a PDF.`)
+  return ws.pdfReadingOf(found).catch((e) => fail(400, e.message))
 })
 // An address that plays a video (or sound) a conversation keeps, for a player that cannot send the access code (media.ts).
 route('POST', '/api/threads/:id/attachments/:file/media', ([id, file]) => {

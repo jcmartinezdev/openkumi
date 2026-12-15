@@ -9,11 +9,12 @@ import * as DocumentPicker from 'expo-document-picker'
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator'
 import * as ImagePicker from 'expo-image-picker'
 import type { Attachment } from '@openkumi/shared'
-import { type Pending, type Picked, PICTURE_SIDE, isPicture, keptAt, kindOf, sizeOf } from '@openkumi/client/attachments'
-import { request, useServerFile } from '@openkumi/client/store'
+import { type Pending, type Picked, PICTURE_SIDE, isPicture, keptAt, kindOf } from '@openkumi/client/attachments'
+import { useServerFile } from '@openkumi/client/store'
 import { t } from '@openkumi/client/i18n'
+import { FileCards } from './FileCards'
 import { Glyph } from './icons'
-import { type Saveable, canSave, offerSave, share } from './Save'
+import { type Saveable, canSave, offerSave } from './Save'
 import { useTheme } from './theme'
 
 /** A file on the phone, as bytes to send. */
@@ -121,27 +122,16 @@ export function Tray({ files, remove }: { files: Pending[]; remove: (id: string)
   )
 }
 
-/** Files that are text, which the phone can show as they are. */
-const isText = (type: string) => type.startsWith('text/') || type === 'application/json'
-
 /**
  * The files that went with a message, the owner's or one between bots, or that a bot showed its
- * owner: pictures as pictures in a row of their own, then anything else as a card. A text file
- * opens with `show`; another is shared, to open it in another app or save it to Files. Pressed and
- * held, a picture can be saved to Photos or shared, with the others beside it. They sit at the side
- * the message is on (`side`).
+ * owner: pictures as pictures in a row of their own, then anything else as cards that open the file
+ * (src/FileCards.tsx; an HTML page opens as a page, with `show`). Pressed and held, a picture can be
+ * saved to Photos or shared, with the others beside it. They sit at the side the message is on (`side`).
  */
 export function SentFiles({ threadId, files, show, side = 'end' }: { threadId: string; files: Attachment[]; show: (name: string, text: string) => void; side?: 'start' | 'end' }) {
   const theme = useTheme()
   const router = useRouter()
   const saveable = (f: Attachment): Saveable => ({ path: keptAt(threadId, f.id), name: f.name })
-  const open = (f: Attachment) => {
-    if (!isText(f.type)) {
-      if (canSave) return void share([saveable(f)])
-      return Alert.alert(f.name, t('This kind of file cannot be shown on the phone. On the computer, a copy can be saved from the conversation.'))
-    }
-    request('GET', keptAt(threadId, f.id)).then((res) => res.text()).then((text) => show(f.name, text), (e) => Alert.alert(f.name, (e as Error).message))
-  }
   const pictures = files.filter((f) => isPicture(f.type))
   const others = files.filter((f) => !isPicture(f.type))
   // Save all counts every file Photos takes, a HEIC shown as a card among them.
@@ -158,12 +148,7 @@ export function SentFiles({ threadId, files, show, side = 'end' }: { threadId: s
       )}
       {!!others.length && (
         <View style={row}>
-          {others.map((f) => (
-            <Pressable key={f.id} accessibilityRole="button" accessibilityLabel={isText(f.type) || !canSave ? t('Open {name}', { name: f.name }) : t('Share {name}', { name: f.name })} onPress={() => open(f)} onLongPress={hold(f)} style={[styles.card, { borderColor: theme.border, backgroundColor: theme.raised }]}>
-              <Text style={{ color: theme.text, fontSize: 14 }} numberOfLines={1}>{f.name}</Text>
-              <Text style={{ color: theme.faint, fontSize: 12 }}>{kindOf(f.name, f.type)} · {sizeOf(f.size)}</Text>
-            </Pressable>
-          ))}
+          <FileCards threadId={threadId} files={others} showPage={show} />
         </View>
       )}
     </View>

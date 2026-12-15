@@ -184,8 +184,14 @@ export async function pdfReading(botId: string, given: unknown): Promise<{ text:
   const target = resolve(botId, given)
   const info = stat(target)
   if (info.isDirectory() || !/\.pdf$/i.test(target.rel)) throw new Error(`${target.rel || 'That'} is not a PDF.`)
-  const pages = await pdfPages(target.abs, info)
-  return { text: await pdfText(target.abs, info), pages: pages.length, scanned: !pages.some((page) => page.trim()) }
+  return pdfReadingOf(target.abs)
+}
+
+/** What the bot reads of a PDF anywhere on the server (`abs`), such as one a conversation keeps. */
+export async function pdfReadingOf(abs: string): Promise<{ text: string; pages: number; scanned: boolean }> {
+  const info = fs.statSync(abs)
+  const pages = await pdfPages(abs, info)
+  return { text: await pdfText(abs, info), pages: pages.length, scanned: !pages.some((page) => page.trim()) }
 }
 
 /** A PDF's text, page by page. A scanned PDF has none: its pages are pictures. */

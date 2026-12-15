@@ -949,6 +949,15 @@ export const pt: Translations = {
   'Report saved {time}': 'Relatório salvo às {time}',
   'Running “{automation}”…': 'Executando “{automation}”…',
   'Next report {time}': 'Próximo relatório às {time}',
+  // fileCards.ts
+  'Document': 'Documento',
+  'Video': 'Vídeo',
+  'Sound': 'Áudio',
+  '{count, plural, one {# page} other {# pages}}': '{count, plural, one {# página} other {# páginas}}',
+  '{count, plural, one {# slide} other {# slides}}': '{count, plural, one {# slide} other {# slides}}',
+  '{count, plural, one {# sheet} other {# sheets}}': '{count, plural, one {# planilha} other {# planilhas}}',
+  '{count, plural, one {# file} other {# files}}': '{count, plural, one {# arquivo} other {# arquivos}}',
+  'This file is too large to show here.': 'Este arquivo é grande demais para mostrar aqui.',
 }
 
 export const TRANSLATIONS = { pt }

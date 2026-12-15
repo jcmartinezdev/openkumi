@@ -186,6 +186,38 @@ async function openShareSheet(files: Saveable[]): Promise<boolean> {
   }
 }
 
+/** Whether this build saves into a folder of Files the owner picks; one built before only shares (the share sheet has Save to Files). */
+export const canSaveToFiles = typeof saving?.saveToFiles === 'function'
+
+/** Asks where in Files the files should go and puts copies there. Gives whether they were saved. */
+export function saveToFiles(files: Saveable[]): Promise<boolean> {
+  return alone(false, () => putInFiles(files))
+}
+
+async function putInFiles(files: Saveable[]): Promise<boolean> {
+  if (!saving?.saveToFiles || !files.length) return false
+  let got: Awaited<ReturnType<typeof fetchAll>>
+  try {
+    got = await fetchAll(files)
+  } catch (e) {
+    Alert.alert(files.length === 1 ? t('{name} could not be fetched', { name: files[0].name }) : t('The files could not be fetched'), (e as Error).message)
+    return false
+  }
+  try {
+    const saved = await saving.saveToFiles(got.uris)
+    if (saved) {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+      toast(files.length === 1 ? t('Saved to Files') : t('Saved {count} to Files', { count: files.length }))
+    }
+    return saved
+  } catch (e) {
+    Alert.alert(t('Not saved'), (e as Error).message)
+    return false
+  } finally {
+    forget(got.folder)
+  }
+}
+
 /**
  * What can be done with a file pressed and held: save it to Photos when it is a picture, share it,
  * and save all the pictures it came with (`along`, itself among them) when there are more.

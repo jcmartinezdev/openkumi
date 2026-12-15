@@ -778,6 +778,25 @@ export interface Attachment {
   size: number
 }
 
+/**
+ * What the apps say about a file a conversation keeps, besides its name and size, on its card: worked
+ * out by the computer the first time an app asks (GET …/attachments/<id>/about). Only what could be
+ * worked out is there: a computer that is no Mac gives less.
+ */
+export interface FileFacts {
+  /** How many pages a PDF or Word document has, slides a presentation, sheets a spreadsheet. */
+  pages?: number
+  slides?: number
+  sheets?: number
+  /** How long a sound or video lasts, in seconds. */
+  seconds?: number
+  /** How loud a sound is along its length, in slices from 0 to 1, for its wave. */
+  peaks?: number[]
+  /** What a ZIP holds: its first files, and how many there are in all. */
+  inside?: { name: string; size: number }[]
+  files?: number
+}
+
 export type ThreadStatus = 'idle' | 'running' | 'error'
 
 /**

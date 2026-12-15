@@ -9,6 +9,8 @@ interface Native {
   saveToPhotos(paths: string[]): Promise<string[]>
   /** Opens the share sheet with files on the phone. Resolves when it is closed: whether something was done with them. */
   share(paths: string[]): Promise<boolean>
+  /** There in a build that saves files into Files: asks for a folder and copies the files there. Resolves with whether they were saved. */
+  saveToFiles?(paths: string[]): Promise<boolean>
 }
 
 // Missing from an app built before saving was added: the buttons are then not shown.

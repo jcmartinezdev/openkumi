@@ -7,7 +7,7 @@ import { ActivityIndicator, Linking, ScrollView, StyleSheet, Text, View } from '
 import { WebView } from 'react-native-webview'
 import type { ShouldStartLoadRequest } from 'react-native-webview/lib/WebViewTypes'
 import { Directory, File, Paths } from 'expo-file-system'
-import { sizeOf } from '@openkumi/client/attachments'
+import { keptAt, sizeOf } from '@openkumi/client/attachments'
 import { serverFile, serverOf } from '@openkumi/client/store'
 import { locale, t } from '@openkumi/client/i18n'
 import { type FileKind, type PdfReading, fileUrl, isNumberColumn, kindInWords, nameOf, readTable, tagOf } from '@openkumi/client/workspace'
@@ -34,16 +34,16 @@ const hold = (folder: string) => held.set(folder, (held.get(folder) ?? 0) + 1)
 const release = (folder: string) => ((held.get(folder) ?? 1) > 1 ? held.set(folder, held.get(folder)! - 1) : held.delete(folder))
 const folderOf = (key: string) => new Directory(Paths.cache, 'previews', folderName(key))
 
-/** Fetches a file into a folder of the caches of its own, with a page beside it for sound and video. */
-async function fetchCopy(key: string, botId: string, path: string, kind: FileKind): Promise<{ uri: string; folder: string }> {
+/** Fetches a file of the server (`source`) into a folder of the caches of its own, with a page beside it for sound and video. */
+async function fetchCopy(key: string, source: string, named: string, kind: FileKind): Promise<{ uri: string; folder: string }> {
   const previews = new Directory(Paths.cache, 'previews')
   const folder = folderOf(key)
-  const name = nameOf(path).replace(/[/\\:]/g, '-') || 'file'
+  const name = named.replace(/[/\\:]/g, '-') || 'file'
   const file = new File(folder, name)
   // Kept until the copy is ready, whether or not a screen still waits for it.
   hold(folder.uri)
   try {
-    if (!file.exists) await download(previews, folder, file, botId, path)
+    if (!file.exists) await download(previews, folder, file, source)
     if (kind !== 'sound' && kind !== 'video') return { uri: file.uri, folder: folder.uri }
     const page = new File(folder, 'player.html')
     if (!page.exists) await page.write(player(kind, name))
@@ -54,11 +54,11 @@ async function fetchCopy(key: string, botId: string, path: string, kind: FileKin
 }
 
 /** Fetches the file into its folder, then throws away the copies no screen shows or fetches. */
-async function download(previews: Directory, folder: Directory, file: File, botId: string, path: string) {
+async function download(previews: Directory, folder: Directory, file: File, source: string) {
   if (folder.exists) folder.delete()
   folder.create({ intermediates: true })
   try {
-    const { uri, headers } = await serverFile(`${fileUrl(botId, path)}&download=1`)
+    const { uri, headers } = await serverFile(source)
     await File.downloadFileAsync(uri, file, { headers })
   } catch (e) {
     if (folder.exists) folder.delete()
@@ -79,10 +79,20 @@ async function download(previews: Directory, folder: Directory, file: File, botI
  * The file fetched into the app's caches, to be shown from there. Fetched again when it changed
  * (`version`: when it changed and how big it is); a copy fetched before is used again.
  */
-export function useLocalCopy(botId: string, path: string, version: string, kind: FileKind, wanted: boolean): { uri: string; folder: string; error: string } | null {
+export function useLocalCopy(botId: string, path: string, version: string, kind: FileKind, wanted: boolean): LocalCopy | null {
+  return useCopyOf(`${fileUrl(botId, path)}&download=1`, nameOf(path), `${botId}\n${path}\n${version}`, kind, wanted)
+}
+
+/** A file a conversation keeps, fetched into the app's caches to be shown from there: it never changes, so one copy does. */
+export const useKeptCopy = (threadId: string, file: { id: string; name: string }, kind: FileKind, wanted: boolean) => useCopyOf(keptAt(threadId, file.id), file.name, `${threadId}\n${file.id}`, kind, wanted)
+
+export type LocalCopy = { uri: string; folder: string; error: string }
+
+/** A file of the server (`source`, named `name`), fetched into the caches unless a copy of it is there (by `id`). */
+function useCopyOf(source: string, name: string, id: string, kind: FileKind, wanted: boolean): LocalCopy | null {
   const [got, setGot] = useState<{ key: string; uri: string; folder: string; error: string } | null>(null)
   // Whose server it is matters too: another one paired with later may have a bot and file of the same name.
-  const key = `${serverOf()}\n${botId}\n${path}\n${version}`
+  const key = `${serverOf()}\n${id}`
   useEffect(() => {
     if (!wanted) return
     let current = true
@@ -91,7 +101,7 @@ export function useLocalCopy(botId: string, path: string, version: string, kind:
     hold(folder)
     let job = fetching.get(key)
     if (!job) {
-      job = fetchCopy(key, botId, path, kind).finally(() => fetching.delete(key))
+      job = fetchCopy(key, source, name, kind).finally(() => fetching.delete(key))
       fetching.set(key, job)
     }
     job.then(
@@ -121,7 +131,7 @@ const stayWithin = (folder: string) => (request: ShouldStartLoadRequest) => {
 }
 
 /** A PDF, sound or video from the caches, in a web view that fills the room. */
-export function LocalView({ copy, label, media }: { copy: ReturnType<typeof useLocalCopy>; label: string; media: boolean }) {
+export function LocalView({ copy, label, media, scripts = media, dark }: { copy: LocalCopy | null; label: string; media: boolean; scripts?: boolean; dark?: string }) {
   const theme = useTheme()
   if (!copy) return <ActivityIndicator style={{ marginTop: 40 }} color={theme.muted} />
   if (copy.error) return <Text style={[styles.note, { color: theme.err }]}>{copy.error}</Text>
@@ -135,12 +145,13 @@ export function LocalView({ copy, label, media }: { copy: ReturnType<typeof useL
       originWhitelist={['*']}
       onShouldStartLoadWithRequest={stayWithin(copy.folder)}
       // A PDF needs no script: the phone draws it. The phone's player for sound and video works with
-      // scripts of its own; the page around it (player()) has none.
-      javaScriptEnabled={media}
+      // scripts of its own, as do the sheet tabs the phone draws over a spreadsheet; the page around
+      // a player (player()) has none, and a spreadsheet carries none the phone would run.
+      javaScriptEnabled={scripts}
       setSupportMultipleWindows={false}
       allowsInlineMediaPlayback
       allowsLinkPreview={false}
-      style={{ flex: 1, backgroundColor: theme.bg }}
+      style={{ flex: 1, backgroundColor: dark ?? theme.bg }}
     />
   )
 }

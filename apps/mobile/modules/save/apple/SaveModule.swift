@@ -1,6 +1,6 @@
 // Saving and sharing on the iPhone what the app has downloaded from the server into its caches: a
-// picture or a video into Photos, and any file through the system's share sheet (Save Image, Save to Files,
-// AirDrop, Messages…), several at once.
+// picture or a video into Photos, any file into a folder of Files the owner picks, and any file
+// through the system's share sheet (Save Image, Save to Files, AirDrop, Messages…), several at once.
 //
 // Photos is asked only for leave to add to it (`.addOnly`), never to see what is in it, so the
 // question the owner is asked once says no more than that (NSPhotoLibraryAddUsageDescription).
@@ -61,7 +61,41 @@ public class SaveModule: Module {
       }
       presenter.present(sheet, animated: true)
     }.runOnQueue(.main)
+
+    // Asks where in Files the files should go, and puts copies of them there. Resolves once the owner
+    // has picked a folder or given up: whether they were saved.
+    AsyncFunction("saveToFiles") { (paths: [String], promise: Promise) in
+      guard let presenter = self.appContext?.utilities?.currentViewController() else {
+        promise.reject("ERR_NO_SCREEN", "There is nothing on screen to save from.")
+        return
+      }
+      let picker = UIDocumentPickerViewController(forExporting: paths.map(fileURL), asCopy: true)
+      picker.delegate = PickerAnswer(promise)
+      presenter.present(picker, animated: true)
+    }.runOnQueue(.main)
   }
+}
+
+/// What the owner did with the folder picker: a picker holds its delegate weakly, so this one holds
+/// itself until it has answered.
+private final class PickerAnswer: NSObject, UIDocumentPickerDelegate {
+  private var promise: Promise?
+  private var held: PickerAnswer?
+
+  init(_ promise: Promise) {
+    self.promise = promise
+    super.init()
+    held = self
+  }
+
+  private func answer(_ saved: Bool) {
+    promise?.resolve(saved)
+    promise = nil
+    held = nil
+  }
+
+  func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) { answer(true) }
+  func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { answer(false) }
 }
 
 /// A file on the phone, given as a file:// address (as the app's file system gives them) or as a path.

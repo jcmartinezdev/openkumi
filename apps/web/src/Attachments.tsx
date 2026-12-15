@@ -4,8 +4,9 @@
 // (@openkumi/client/attachments).
 import { useEffect, useState } from 'react'
 import type { Attachment } from '@openkumi/shared'
-import { type Pending, type Picked, PICTURE_SIDE, isPicture, keptAt, kindOf, onRelease, sizeOf } from '@openkumi/client/attachments'
+import { type Pending, type Picked, PICTURE_SIDE, isPicture, keptAt, kindOf, onRelease } from '@openkumi/client/attachments'
 import { t } from '@openkumi/client/i18n'
+import { FileCards } from './FileCards'
 import { Icon } from './Icon'
 import { Dialog } from './Modals'
 import { download, onEnvironmentChange, request } from './store'
@@ -122,7 +123,7 @@ export function usePicture(key: string): { url: string | null; gone: boolean } {
 /** Saves a copy of a file that was sent onto this computer, through the app's usual "save as". */
 const save = (threadId: string, file: Attachment) => void download(keptAt(threadId, file.id), file.name).catch(() => {})
 
-/** The files that went with one of the owner's messages: pictures as pictures, anything else as a card that saves a copy. */
+/** The files that went with a message, or that a bot showed: pictures as pictures, anything else as cards that open it (FileCards.tsx). */
 export function SentFiles({ threadId, files }: { threadId: string; files: Attachment[] }) {
   const [viewing, setViewing] = useState<Attachment | null>(null)
   // Pictures in a row of their own, then the other files: a file's card beside a picture four times its height looks lost.
@@ -137,15 +138,7 @@ export function SentFiles({ threadId, files }: { threadId: string; files: Attach
       )}
       {!!others.length && (
         <div className="sent-row">
-          {others.map((f) => (
-            <button key={f.id} className="sent-file" title={t('Save a copy of {name}', { name: f.name })} onClick={() => save(threadId, f)}>
-              <span className="tray-kind"><Icon name="file" size={16} /></span>
-              <span className="tray-text">
-                <span className="tray-name">{f.name}</span>
-                <span className="tray-meta">{kindOf(f.name, f.type)} · {sizeOf(f.size)}</span>
-              </span>
-            </button>
-          ))}
+          <FileCards threadId={threadId} files={others} />
         </div>
       )}
       {viewing && <PictureViewer threadId={threadId} file={viewing} close={() => setViewing(null)} />}

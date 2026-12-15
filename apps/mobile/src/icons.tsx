@@ -11,6 +11,9 @@ import { useTheme } from './theme'
 // Circles are written as two arcs, which is all a path can say.
 const GLYPHS = {
   check: 'm5 12 5 5 9-10',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
+  archive: 'M6 3h12v18H6zM12 3v2M12 7v2M12 11v2M10.5 15h3v3h-3z',
+  saveFiles: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 10v6M9.5 13.5 12 16l2.5-2.5',
   mic: 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM19 11a7 7 0 0 1-14 0M12 18v3',
   chevron: 'm9 6 6 6-6 6',
   down: 'm6 9 6 6 6-6',

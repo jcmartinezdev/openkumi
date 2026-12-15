@@ -61,7 +61,7 @@ function Tile({ threadId, file, more, lone, view }: { threadId: string; file: At
 }
 
 /** Downloads exactly what is in the gallery into one folder the person picks, saying how far it has got. */
-function DownloadAll({ threadId, files }: { threadId: string; files: Attachment[] }) {
+export function DownloadAll({ threadId, files }: { threadId: string; files: Attachment[] }) {
   const [state, setState] = useState<{ done: number } | { into: string } | { error: string } | null>(null)
   const working = !!state && 'done' in state
   const go = async () => {

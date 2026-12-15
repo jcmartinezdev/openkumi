@@ -389,4 +389,14 @@ export const es: Translations = {
   'Not all were downloaded': 'No se descargaron todos',
   'Download {count}…': 'Descargar {count}…',
   'This photo cannot be shown here.': 'Esta foto no se puede mostrar aquí.',
+  // FileCards.tsx
+  'the bot': 'el bot',
+  'This file is too large to play here. Download it to play it.': 'Este archivo es demasiado grande para reproducirlo aquí. Descárgalo para reproducirlo.',
+  'This kind of file cannot be shown here. Download it, or open it in its app.': 'Este tipo de archivo no se puede mostrar aquí. Descárgalo o ábrelo en su app.',
+  'Inside': 'Contenido',
+  '{count, plural, one {# more file} other {# more files}}': '{count, plural, one {# archivo más} other {# archivos más}}',
+  'OpenKumi cannot open a ZIP. Download it, or ask the bot to unpack it and show you what is inside.': 'OpenKumi no puede abrir un ZIP. Descárgalo o pídele al bot que lo descomprima y te muestre lo que contiene.',
+  'This is the first page. Open it in its app, or download it, to see all of it.': 'Esta es la primera página. Ábrelo en su app o descárgalo para verlo entero.',
+  'This is the first sheet. Open it in its app, or download it, to see all of it.': 'Esta es la primera hoja. Ábrelo en su app o descárgalo para verlo entero.',
+  'This is the first slide. Open it in its app, or download it, to see all of it.': 'Esta es la primera diapositiva. Ábrelo en su app o descárgalo para verlo entero.',
 }
