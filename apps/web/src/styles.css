@@ -902,7 +902,10 @@ button.file-card:focus-visible { outline: 2px solid var(--accent); outline-offse
 .fc-badge.big { width: 40px; height: 40px; border-radius: 10px; font-size: 11px; margin-top: 0; }
 .fc-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .fc-name { font-size: 14px; line-height: 1.3; color: var(--text); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.fc-name.one { -webkit-line-clamp: 1; }
+.end-kept { display: flex; min-width: 0; white-space: nowrap; }
+.end-kept > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.end-kept > span:last-child { flex: none; }
+.fc-name.end-kept { display: flex; }
 .fc-meta { font-size: 12px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fc-table, .fc-lines { position: relative; display: block; height: 150px; overflow: hidden; background: color-mix(in srgb, var(--text) 4%, var(--bg)); }
 .fc-table table { width: 100%; border-collapse: collapse; font-size: 11.5px; line-height: 1.25; font-variant-numeric: tabular-nums; }
@@ -926,7 +929,7 @@ button.fc-sound-play { flex: none; display: grid; place-items: center; width: 36
 .fc-wave i.played { background: var(--text); }
 .fc-time { flex: none; width: 38px; text-align: right; font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; }
 .fc-sound-name { display: flex; align-items: center; gap: 6px; margin: 4px 0 0 46px; font-size: 12.5px; color: var(--muted); }
-.fc-sound-name span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fc-sound-name .end-kept { flex: 1; }
 .fc-sound-name button.icon { width: 24px; height: 24px; }
 .fc-sound-note { margin: 4px 0 0 46px; font-size: 12px; color: var(--err); }
 /* Several files: one list. */

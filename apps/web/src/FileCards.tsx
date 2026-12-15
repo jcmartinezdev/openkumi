@@ -49,6 +49,17 @@ export function FileCards({ threadId, files }: { threadId: string; files: Attach
   )
 }
 
+/** A name on one line that keeps its end (and so its kind) whatever room there is: only its start gives way. */
+function EndKept({ name, className = '' }: { name: string; className?: string }) {
+  const cut = Math.max(0, name.length - 10)
+  return (
+    <span className={`end-kept ${className}`} title={name}>
+      <span>{name.slice(0, cut)}</span>
+      <span>{name.slice(cut)}</span>
+    </span>
+  )
+}
+
 /** A file's badge: a few letters on its kind's colour. */
 function Badge({ name, kind, big }: { name: string; kind: CardKind; big?: boolean }) {
   const { tag, color } = badgeOf(name, kind)
@@ -170,7 +181,7 @@ function SoundCard({ threadId, file, facts }: { threadId: string; file: Attachme
         <span className="fc-time">{clock(playing || time ? time : total)}</span>
       </div>
       <div className="fc-sound-name">
-        <span title={file.name}>{middle(file.name, 34)}</span>
+        <EndKept name={file.name} />
         <button className="icon" onClick={() => save(threadId, file)} title={t('Save a copy of {name}', { name: file.name })}><Icon name="download" size={13} /></button>
       </div>
       {(failed || broken) && <div className="fc-sound-note">{t('This recording could not be played here. Download it to play it.')}</div>}
@@ -200,7 +211,7 @@ function FileRow({ threadId, file, open }: { threadId: string; file: Attachment;
     <button className="file-row-card" onClick={open} title={t('Open {name}', { name: file.name })}>
       {hasPicture(kind) && !gone ? <span className="fr-thumb">{url && <img src={url} alt="" />}</span> : <Badge name={file.name} kind={kind} big />}
       <span className="fc-text">
-        <span className="fc-name one" title={file.name}>{middle(file.name, 38)}</span>
+        <EndKept name={file.name} className="fc-name one" />
         <span className="fc-meta">{factsLine(file, kind, facts)}</span>
       </span>
     </button>
