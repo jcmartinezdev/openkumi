@@ -52,4 +52,4 @@ commands:
   text: By default, a bot cannot run commands on your computer. With the Shell superpower, on a Mac or Linux, it gets a boxed shell, offline, that works on copies of the files it picks.
 memory:
   label: Memory
-  text: Each bot keeps its own notes, as files you can read and change in its Workspace tab. With git on the computer, every change is listed there and can be undone.
+  text: Each bot keeps its own notes, as files you can read and change in its Workspace tab. With git on the computer, every change is listed there, and Undo takes one back unless a later change touched the same lines.

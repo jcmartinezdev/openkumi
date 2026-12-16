@@ -4,8 +4,8 @@ title: "OpenKumi vs OpenClaw: each bot kept to itself, and no shell on your comp
 seoTitle: "OpenKumi vs OpenClaw: an alternative with bots kept apart"
 description: >-
   OpenKumi and OpenClaw are both free, open-source assistants that run on your own computer.
-  OpenKumi keeps each bot to its own folder, Chrome profile and encrypted vault, with no command
-  line on your computer unless you give it a boxed one. OpenClaw starts with no sandbox and no
+  OpenKumi keeps each bot to its own folder, Chrome profile and encrypted vault, and by default
+  gives it no command line on your computer, only a boxed one if you switch it on. OpenClaw starts with no sandbox and no
   approval prompts, and is ahead on reach: chat apps such as WhatsApp and Telegram, Android, and
   servers such as a VPS or a Raspberry Pi.
 seoDescription: >-
@@ -20,8 +20,8 @@ rival:
 card: ./card.png
 answer: >-
   OpenKumi runs your bots on your own computer, free and open source, and from the start keeps each
-  one to its own folder, browser and encrypted vault, with no command line on your computer unless
-  you give it a boxed, offline one. OpenClaw is free and open source too, but by default it runs
+  one to its own folder, browser and encrypted vault, and by default gives it no command line on
+  your computer, only a boxed, offline one if you switch it on. OpenClaw is free and open source too, but by default it runs
   commands on your computer with no sandbox and no approval prompts, keeps its shared secret store
   unencrypted, and lets any agent read every agent's sessions. Its edge is reach: WhatsApp,
   Telegram, Slack and more than 20 other chat apps, an Android app, a full shell for those who want
@@ -29,8 +29,8 @@ answer: >-
 chooseOpenKumi:
   - You want walls between your bots from the first day, not settings to add. Each has its own
     folder, Chrome profile and vault, and reaches another bot only by message.
-  - You want a bot that cannot run commands on your computer unless you give it Shell, a boxed,
-    offline one that works on copies of the files it picks.
+  - You want a bot that, by default, cannot run commands on your computer, and gets only Shell, a
+    boxed, offline one that works on copies of the files it picks, if you switch it on.
   - You want your API keys and passwords in an encrypted vault for each bot. A bot uses a secret by
     its name, and OpenKumi puts the value in, only for the site it is for.
   - You want to decide, app by app and action by action, what a bot does on its own, asks you first
@@ -117,8 +117,8 @@ faq:
     answer: >-
       Yes, if you want your bots walled off from the start. Both are free, open source under the MIT
       License, and run on your own computer. OpenKumi keeps each bot to its own folder, Chrome
-      profile and encrypted vault, gives it no command line on your computer unless you switch on a
-      boxed Shell, and is set up by clicking in its app. OpenClaw is the better fit if you want to
+      profile and encrypted vault, by default gives it no command line on your computer (only a
+      boxed Shell, if you switch it on), and is set up by clicking in its app. OpenClaw is the better fit if you want to
       talk to your assistant in WhatsApp, Telegram or Slack, run it on a VPS, or give it a full
       shell.
   - question: Is OpenKumi free?
@@ -135,7 +135,7 @@ faq:
       solved problem. Its security page counts 2,044 reports filed since January 2026 and 723
       fixed and published advisories, 14 of them critical, all fixed. OpenKumi is not safe from
       everything either, and its [Known limits](https://docs.openkumi.ai/security/limits/) say so,
-      but its bots start with no command line on your computer and walls between them.
+      but by default its bots start with no command line on your computer and walls between them.
   - question: Are OpenClaw's agents kept apart from each other?
     answer: >-
       Not by default. Each has its own workspace and history, but the workspace is "the default cwd,
@@ -157,7 +157,9 @@ faq:
     answer: >-
       In OpenKumi, in a vault for each bot, encrypted on your computer, with the key kept apart from
       your data, such as in the Mac's keychain. A bot uses a secret by its name, OpenKumi puts the
-      value in only for the site it is for, and only you can show, change or remove it. In
+      value in only for the site it is for, and only you can show, change or remove it. The key of
+      an OpenAI-compatible API you run bots on is the exception: it sits unencrypted in `auth.json`,
+      in a file only your account can read. In
       OpenClaw, plain-text keys in its config still work, and its secret store for the whole Gateway
       is "not encrypted at rest", kept behind file permissions. Its `secrets` tool keeps a key you
       type out of the model's context. See [Secrets](https://docs.openkumi.ai/secrets/).
@@ -263,8 +265,10 @@ asking is not stopped.
 Each OpenKumi bot has its own workspace folder, Chrome profile and vault. Its file tools reach that
 folder and nothing else: a path that leads out, by `..` or by a link, is refused, and its rules,
 superpowers and sign-ins sit beside the folder, out of its reach. It reaches another bot only by
-message, which lands in that bot's own conversation with you. The bot that gets it takes it as a
-teammate's request, not your word, and does not buy, send or delete anything on the strength of it.
+message, which lands in that bot's own conversation with you. The bot that gets it is told that it
+is a teammate's request, not your word, and not to buy, send or delete anything because of it; what
+OpenKumi itself holds it to is what you set for each app, so anything set to ask you first still
+asks.
 Files go between bots only as copies, and **Settings → Bots → Bots can message each other**
 switches all of it off. Each bot's browser keeps its own sign-ins, and your own Chrome is never
 touched.
@@ -287,7 +291,8 @@ by its name, and OpenKumi puts the value in as the request leaves, only for the 
 is for, over `https`. When a bot needs a key, it asks on a card in its conversation, and what you
 type goes straight to the vault. A bot cannot read a secret back, replace it or remove it: only you
 can. The vault does not stop a program that runs as you, which can ask for the key as OpenKumi
-does, and a bot's sign-ins to apps and its browser profile are not encrypted
+does, and a bot's sign-ins to apps, its browser profile and the key of an OpenAI-compatible API you
+run bots on are not encrypted
 ([What OpenKumi encrypts](https://docs.openkumi.ai/security/limits/#what-openkumi-encrypts)).
 
 OpenClaw's docs put its side in a line: "Plaintext still works. SecretRefs are opt-in per

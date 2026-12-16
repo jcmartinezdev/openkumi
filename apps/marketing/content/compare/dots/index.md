@@ -29,7 +29,7 @@ chooseOpenKumi:
   - You want a bot for each job, each with its own memory, files, browser sign-ins and vault, so the
     bot that reads your mail cannot use what your shopping bot signed in to.
   - You want to pick the model for each bot and each automation, and see what each one used.
-  - You want to read what a bot remembers, change it, and undo any change the bot made.
+  - You want to read what a bot remembers, change it, and undo a change the bot made.
   - You want to decide, app by app and action by action, what a bot does on its own, asks you first
     or never does, with OpenKumi holding the bot to it.
   - You want your conversations, memory and files on your own computer, with no account and no
@@ -140,8 +140,8 @@ faq:
       Not piece by piece. OpenAI's help pages say: "You currently cannot view, delete, or directly
       modify individual dot memories". To delete them, you delete the dot. You can ask it what it
       remembers, or ask it not to use something. In OpenKumi a bot's notes are files in its
-      **Workspace** tab: you can read and change them, and, with git on the computer, undo any
-      change the bot made.
+      **Workspace** tab: you can read and change them, and, with git on the computer, undo a
+      change the bot made, unless a later change touched the same lines.
   - question: Does OpenAI train on what my dot does?
     answer: >-
       On personal plans it may, unless you switch it off: on Plus and Pro, "Improve the model for
@@ -151,7 +151,8 @@ faq:
       and Edu are off by default. Even with training off, people at OpenAI may review a dot's
       activity in limited cases, such as safety. OpenKumi has no cloud and keeps your
       conversations on your computer. A bot on Codex sends what it works on to OpenAI, where your
-      ChatGPT plan's training setting applies to it too; a bot on a local model sends it nowhere.
+      ChatGPT plan's training setting applies to it too. On a local model, the thinking stays on
+      your computer, though what a bot fetches, browses or does in an app still goes out.
   - question: Can OpenKumi use my ChatGPT plan?
     answer: >-
       Yes, through Codex. Install the Codex CLI on the computer that runs your bots, sign in with
@@ -247,7 +248,7 @@ default model settings do not apply to dots."
 In OpenKumi, each bot keeps its own notes: `AGENTS.md`, its instructions to itself, and a `memory/`
 folder of what it has learnt about how you like things done. They are files you can read and change
 in the bot's **Workspace** tab. With git on the computer, **Changes** lists every change to them and
-who made it, and **Undo** takes one back.
+who made it, and **Undo** takes one back, unless a later change touched the same lines.
 
 A dot's memory is shared with ChatGPT's, both ways, and it can form memories from your connected
 apps "even when you haven't asked a specific question about it." OpenAI's help pages are plain:
@@ -261,8 +262,9 @@ says, is ask your dot what it remembers, or ask it not to use certain informatio
 OpenKumi has no account to make and no cloud of its own. Conversations, memory and files stay on
 the computer that runs your bots. What a bot works on goes to the AI provider you chose, and to the
 apps and sites it uses, and a call sends your voice, the last few messages and the bot's answers to
-OpenAI. A bot on Codex works under your ChatGPT plan's own terms, training setting included; a bot
-on a local model sends what it works on nowhere.
+OpenAI. A bot on Codex works under your ChatGPT plan's own terms, training setting included. On a
+local model, the thinking stays on your computer, though what a bot fetches, browses or does in an
+app still goes out.
 [Where your data goes](https://openkumi.ai/your-data) shows each path.
 
 Your dot lives in OpenAI's cloud and can keep context from your conversations and plugins "for as
