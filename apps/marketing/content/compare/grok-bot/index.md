@@ -1,147 +1,152 @@
 ---
 kind: vs
-title: "OpenKumi vs Grok Bot: bots on your computer, or on xAI's cloud"
-seoTitle: "OpenKumi vs Grok Bot: an open-source alternative"
+title: "OpenKumi vs Grok Bot: your own bots, free, on the AI you already pay for"
+seoTitle: "OpenKumi vs Grok Bot: a free, open-source alternative"
 description: >-
-  OpenKumi and Grok Bot both give you AI bots that do work for you, not only answer. Grok Bot runs
-  them on a cloud computer SpaceXSI (formerly xAI) hosts, with The X Subscription. OpenKumi runs
-  them on a computer of yours, free, on the AI plan you already have.
+  OpenKumi runs your bots on your own computer, free and open source, on the Claude, ChatGPT or
+  Grok plan you already have. Grok Bot is a cloud service from SpaceXSI (formerly xAI), from $30 a
+  month, that picks the model for you and puts all your bots on one shared computer.
 seoDescription: >-
-  OpenKumi vs Grok Bot: where your bots run, which AI they use, what each costs, and who each
-  suits. A free, open-source Grok Bot alternative.
+  OpenKumi vs Grok Bot: a free, open-source alternative that runs your bots on your own computer,
+  on the AI plan you already pay for. Prices, models, privacy.
 publishedAt: 2026-12-16
 checkedAt: 2026-12-16
 rival:
   name: Grok Bot
   site: https://grok.com/product/bot
 answer: >-
-  Grok Bot runs your bots on a cloud computer that SpaceXSI (formerly xAI) hosts in the US. It comes
-  with The X Subscription from $30 a month and keeps working when your laptop is closed. OpenKumi is
-  a free, open-source app that runs your bots on a computer of yours, on the Claude, ChatGPT or Grok
-  plan you already have or a local model, with a separate folder, browser and vault for each bot.
-  Choose Grok Bot for a managed teammate in Slack, Teams and your meetings, and OpenKumi to keep
-  your bots, and the choice of AI, with you.
+  OpenKumi runs your bots on your own computer, free and open source, on the Claude, ChatGPT or
+  Grok plan you already pay for or a model on your computer, and you pick the model for each bot.
+  Each bot gets its own files, browser and vault, and there is no OpenKumi account or cloud. Grok
+  Bot is a paid cloud service, from $30 a month, that picks the model for you and puts all your bots
+  on one shared computer in the US. Its edge is for teams: bots in Slack, Teams and video calls,
+  working while every computer of yours is off.
 chooseOpenKumi:
-  - You already pay for Claude, ChatGPT or Grok and want your bots on that plan, or on a model on
+  - You already pay for Claude, ChatGPT or Grok. Your bots run on that plan, or on a free model on
     your own computer, with no second subscription.
-  - You want to pick the model for each bot, and know which one answered.
-  - You want bots kept apart. Each has its own files, browser and vault, so the bot for your mail
-    cannot use what the bot for your shop signed in to.
-  - You want conversations, memory and files on a computer of yours, with no account to make.
-  - Several people share a computer at home, each with bots of their own and channels to work in
+  - You want to pick the model for each bot and each automation, and see what each one used.
+  - You want each bot kept to itself, with its own files, browser sign-ins and vault, so the bot that
+    reads your mail cannot use what your shopping bot signed in to.
+  - You want to decide, app by app and action by action, what a bot does on its own, asks you first
+    or never does.
+  - You want your conversations, memory and files on your own computer, with no account and no
+    cloud in between.
+  - Your household shares a computer. Everyone gets bots of their own, and channels to work in
     together.
-  - You want to read the code or change it. It is on GitHub under the MIT License.
+  - You want to read the code or change it. OpenKumi is on GitHub under the MIT License.
 chooseRival:
-  - Your bots must keep working when every computer of yours is off. Grok Bot's work on a cloud
-    computer around the clock.
-  - Your team lives in Slack or Microsoft Teams and wants bots there, with roles, single sign-on and
-    one bill.
-  - You want a bot in your Google Meet, Zoom or Teams calls (Super, Ultra, Team and Enterprise plans).
-  - You want bots that run commands, install programs and write code on a computer of their own.
-    OpenKumi's bots have no command line.
-  - You use Android or an iPad, or want to hand a bot a post by tagging **@bot** on X.
-  - You already have The X Subscription at Premium or above, where Grok Bot is included.
+  - Your bots must keep working while every computer of yours is off, and you would rather pay for a
+    cloud computer than keep one of your own on.
+  - Your team works in Slack or Microsoft Teams and wants shared bots there, with single sign-on.
+  - You want a bot in your Google Meet, Zoom or Teams calls (Super, at $100 a month, and above).
 rows:
   - topic: price
     rival: >-
-      Included with The X Subscription: Premium $30, Super $100 and Ultra $200 a month, and team
-      seats at the same prices. Plus ($8) and Free do not include it. The trial is a usage credit.
-  - topic: runs
-    rival: >-
-      A cloud computer SpaceXSI hosts in the US, with apps for Mac, Windows, Linux, iPhone, iPad and
-      Android. A bot runs commands on your own computer only when you allow it.
-  - topic: asleep
-    rival: >-
-      Keeps working. Closing the app, the laptop or the phone stops no task and no routine.
+      From $30 a month: Premium ($30), Super ($100) or Ultra ($200) on The X Subscription, on top of
+      any other AI plan you pay for. No free plan.
   - topic: models
     rival: >-
-      Grok Bot picks the model for each task, one of SpaceXSI's own or another provider's, and does
-      not show which. There is no model picker.
+      Grok Bot picks the model for each task and does not show which. There is no model picker, and
+      a team's list of allowed models does not apply.
   - topic: account
     rival: >-
-      A Grok Build account (Grok Build is Cursor, renamed). An X account only for **@bot** and X Chat.
-  - topic: bots
-    rival: >-
-      About 50 per account, each with its own memory and job. They share one computer: its files,
-      browser sign-ins and Vault.
-  - topic: browser
-    rival: >-
-      One browser on the shared computer: a sign-in for one bot is there for all of them. You take
-      over the screen for a passkey, a CAPTCHA or single sign-on.
-  - topic: secrets
-    rival: >-
-      One Vault for the account, every item open to every bot. A bot never sees a saved password; in
-      the app's chats it can see a saved card's number.
-  - topic: automations
-    rival: >-
-      Routines on a schedule, or when Slack, GitHub, Linear, Gmail, a webhook or a watched page calls,
-      up to 50 a bot. The main bot also checks in on its own and offers to take work on.
-  - topic: apps
-    rival: >-
-      Connectors for Gmail, Google Drive, Slack, Notion, GitHub, Stripe, Shopify and many more, a
-      plugin marketplace, and any MCP server. **Ask first** rules for the actions you name.
-  - topic: people
-    rival: >-
-      Team and Enterprise plans: Team Bots shared in Slack and Teams, with Owner, Manager and
-      Collaborator roles, single sign-on and admin controls.
-  - topic: talk
-    rival: >-
-      The Grok Bot apps, X Chat, **@bot** on X, and Team Bots in Slack and Microsoft Teams.
-  - topic: voice
-    rival: >-
-      Voice chat in the desktop and phone apps. Bots join Meet, Zoom and Teams calls (Super, Ultra,
-      Team and Enterprise) and can phone a business in the US, Canada and the UK.
+      A Grok Build (formerly Cursor) account with SpaceXSI.
   - topic: data
     rival: >-
-      Conversations and memory on SpaceXSI's servers; files and browser sessions on the cloud
-      computer, in the US. With Privacy Mode on, not used for training.
+      Conversations and memory on SpaceXSI's servers; files and browser sign-ins on its cloud
+      computer, in the US.
+  - topic: bots
+    rival: >-
+      About 50 per account, each with its own memory, all on one shared computer. Grok Bot's docs:
+      "Do not use separate Bots as a security boundary."
+  - topic: browser
+    rival: >-
+      One browser for all your bots: a sign-in made for one is there for every one.
+  - topic: secrets
+    rival: >-
+      One Vault for the account, every item open to every bot. In the app's chats a bot can see a
+      saved card's number and security code.
+  - topic: apps
+    rival: >-
+      Connectors and any MCP server, connected for the whole account: an app you connect is there
+      for all your bots.
+  - topic: automations
+    rival: >-
+      Routines on a schedule or when an app calls. Approvals asked for by work you did not start
+      lapse after about 30 minutes.
+  - topic: runs
+    rival: >-
+      SpaceXSI's cloud computer, with apps for Mac, Windows, Linux, iPhone, iPad and Android.
+  - topic: asleep
+    rival: >-
+      Keeps working on the cloud computer.
+  - topic: people
+    rival: >-
+      Team plans, priced per seat, with roles, single sign-on and admin controls.
+  - topic: talk
+    rival: >-
+      The Grok Bot apps, X Chat, **@bot** on X, Slack and Microsoft Teams.
+  - topic: voice
+    rival: >-
+      Voice chat in its apps. Bots join Meet, Zoom and Teams calls on Super, Ultra and team plans.
 faq:
-  - question: Is OpenKumi an alternative to Grok Bot?
+  - question: Is OpenKumi a good alternative to Grok Bot?
     answer: >-
-      Yes, for the personal side of it: bots with a job each, their own browser, automations, and
-      apps such as Gmail and Google Calendar. The difference is where they run. Grok Bot's run on
-      SpaceXSI's cloud computer; OpenKumi's run on a computer of yours, on the AI you pick. For bots
-      inside a company's Slack or Teams, Grok Bot does more.
-  - question: Does OpenKumi cost anything?
+      Yes. OpenKumi gives you the same kind of bots: each with a job, its own browser, automations,
+      and apps such as Gmail, Google Calendar and Notion. They run on your own computer, on the AI
+      plan you already pay for, and OpenKumi itself is free. Grok Bot is the better fit only when
+      your bots must run while all your computers are off, or your team needs them in Slack, Teams
+      or video calls.
+  - question: Is OpenKumi free?
     answer: >-
-      No. OpenKumi is free and open source. Your bots use the Claude, ChatGPT or Grok plan you
-      already pay for, an API key you pay for by use, or a model on your own computer, which costs
-      nothing to run. Grok Bot needs The X Subscription at Premium ($30 a month) or above.
+      Yes, free and open source under the MIT License. Your bots use the Claude, ChatGPT or Grok plan
+      you already pay for, an API key you pay for by use, or a model on your own computer, which
+      costs nothing to run. Grok Bot starts at $30 a month (Premium on The X Subscription) and has no
+      free plan.
+  - question: Can I choose which model Grok Bot uses?
+    answer: >-
+      No. Grok Bot picks a model for each task, its own or another provider's, and does not tell you
+      which. Even a team's list of allowed models does not apply to it. In OpenKumi you pick: each
+      bot has a **Runs on** and a **Model** setting, each automation can use a model of its own, and
+      **Stats → Usage** shows what each one used.
+  - question: Are my bots kept apart in Grok Bot?
+    answer: >-
+      No. All your bots in Grok Bot share one cloud computer, with its files, browser sign-ins and
+      Vault, and an app you connect is connected for all of them. Grok Bot's own documentation says:
+      "Do not use separate Bots as a security boundary." In OpenKumi each bot has its own workspace,
+      Chrome profile and vault, and cannot reach another bot's files.
   - question: Can OpenKumi use my Grok plan?
     answer: >-
       Yes, when your plan includes Grok Build. Install Grok Build on the computer that runs your
-      bots, sign in with `grok login`, and any bot can run on Grok. Its use counts against your plan, as if you used Grok Build yourself. See
-      [What bots run on](https://docs.openkumi.ai/setup/providers/).
-  - question: Do my bots keep working when my laptop is closed?
-    answer: >-
-      With Grok Bot, yes: the work happens on its cloud computer. With OpenKumi, the computer that
-      runs your bots has to be on. Many people run it on a computer that stays on, such as a Mac mini
-      or a Linux box (the server can run alone, with no screen), and reach it from their laptop and
-      iPhone. An automation due while that computer sleeps is marked as missed.
-  - question: Can I choose which model Grok Bot uses?
-    answer: >-
-      No. Grok Bot picks the model for each task, and it does not say which. In OpenKumi each bot has
-      a **Runs on** and a **Model** setting, and each automation can have a model of its own.
+      bots, sign in with `grok login`, and any bot can run on Grok. Its use counts against your plan,
+      as if you used Grok Build yourself, and you can still put other bots on Claude, ChatGPT or a
+      local model. See [What bots run on](https://docs.openkumi.ai/setup/providers/).
   - question: Where does my data go?
     answer: >-
-      With Grok Bot, conversations and memory are on SpaceXSI's servers, and files and browser
-      sessions on its cloud computer in the US. With OpenKumi, they stay on the computer that runs
-      your bots. In both, what a bot works on goes to the model that answers, and to the apps and
-      sites it uses. OpenKumi's [Where your data goes](https://openkumi.ai/your-data) has the
-      details.
-  - question: Can Grok Bot run on my own computer?
+      With OpenKumi, conversations, memory and files stay on your computer, and there is no OpenKumi
+      account or cloud. What a bot works on goes to the AI provider you chose and to the apps it
+      uses. With Grok Bot, conversations and memory are kept on SpaceXSI's servers, and files and
+      sign-ins on its cloud computer in the US. [Where your data goes](https://openkumi.ai/your-data)
+      shows each path OpenKumi's data takes.
+  - question: Do my bots keep working when my laptop is closed?
     answer: >-
-      No. Grok Bot runs only on computers SpaceXSI hosts. With your permission, a bot can run a
-      command on your desktop, and by default it asks each time.
+      Yes, when OpenKumi runs on a computer that stays on, such as a Mac mini or a Linux box (the
+      server can run alone, with no screen). Your laptop and iPhone connect to it. If the only
+      computer running OpenKumi sleeps, its automations wait, and one that was due is marked as
+      missed. Grok Bot's bots work on its cloud computer, so they keep going either way.
   - question: Can bots join my video calls?
     answer: >-
-      Grok Bot's can, in Google Meet, Zoom and Microsoft Teams, on the Super, Ultra, Team and
-      Enterprise plans. OpenKumi's cannot yet. You can call an OpenKumi bot yourself, from the
-      computer, the iPhone or the car, on a ChatGPT plan.
+      Grok Bot's can, in Google Meet, Zoom and Microsoft Teams, on Super, Ultra and team plans.
+      OpenKumi's cannot yet. You can call an OpenKumi bot yourself, from the computer, the iPhone or
+      the car (CarPlay, with the iPhone beta), on a ChatGPT plan.
   - question: Is there an Android app?
     answer: >-
-      Grok Bot has one, and runs on the iPad too. OpenKumi has apps for Mac, Windows and Linux, and
-      an iPhone app in public beta. There is no Android app yet.
+      Not for OpenKumi yet. It has apps for Mac, Windows and Linux, and an iPhone app in public beta.
+      Grok Bot has an Android app and runs on the iPad too.
+  - question: Can Grok Bot run on my own computer?
+    answer: >-
+      No. Grok Bot runs only on SpaceXSI's computers; with your permission, a bot can run a command
+      on your desktop. OpenKumi is the other way round: it runs only on computers of yours.
 sourceUrls:
   - https://grok.com/product/bot
   - https://grok.com/news/grok-bot-1-0
@@ -150,6 +155,7 @@ sourceUrls:
   - https://grok.com/news/designing-grok-bot
   - https://grok.com/news/cursor-is-now-grok-build
   - https://grok.com/product/download
+  - https://grok.com/product/bot/changelog
   - https://docs.grok.com/grok-bot/faq
   - https://docs.grok.com/x-subscription/grok-bot
   - https://docs.grok.com/grok-bot/how-grok-bot-works
@@ -168,87 +174,82 @@ sourceUrls:
   - https://docs.grok.com/grok-bot/security/data-and-privacy
 ---
 
-## Two answers to the same wish
+## Your plan, your model
 
-Both apps start from the same idea: an AI that does things for you, not only one that talks. A
-bot with a job, a browser it stays signed in to, your mail and calendar, and work it does at set
-times without being asked. Where they part is the question of whose computer does the work.
+OpenKumi does not sell you AI. Each bot runs on what you already have: Claude through Claude Code,
+ChatGPT through Codex, Grok through Grok Build, a model in Ollama or LM Studio on your own computer,
+or any OpenAI-compatible API. You choose for each bot and for each automation, so a quick daily
+check can run on a small, cheap model and a long piece of research on the best one you have.
+**Stats → Usage** shows what each bot used, by provider and model, and how much of your Claude and
+ChatGPT plans is gone.
 
-**Grok Bot** gives every account a computer in SpaceXSI's cloud: Debian Linux in the US, with a
-browser, a terminal and a disk that keeps files and sign-ins between tasks. All of your bots work
-on it, around the clock, and the apps on your Mac, PC or phone are windows onto it.
+Grok Bot makes that choice for you. Its documentation says there is no model picker: for each task
+it picks a model, one of SpaceXSI's own or another provider's, and does not show which one answered.
+A team that allows only certain models finds that its list does not apply to Grok Bot.
 
-**OpenKumi** is an app you install. The computer that runs it runs your bots: your Mac, Windows or
-Linux machine, or one that stays on at home. Other computers and the iPhone connect to it.
+## What it costs
 
-Most of what follows comes from that one difference.
+:::stats
+- **$0** for OpenKumi, on the plan you already have
+- **$360** a year, at the least, for Grok Bot
+:::
 
-## The AI, and what you pay for it
+OpenKumi is free. A bot on Claude Code, Codex or Grok Build counts against the plan you already pay
+for, and a bot on a local model costs nothing at all.
 
-Grok Bot is part of The X Subscription. Premium, at $30 a month, includes it, and Super ($100) and
-Ultra ($200) give larger weekly allowances, shared with Grok Build and the Grok apps. Use past the
-allowance is paid for with prepaid credit. Some older SuperGrok and Grok Build (formerly Cursor)
-plans include it too. Grok Bot chooses the model for each task, from
-SpaceXSI or from another provider, and does not show which one it used. A team's list of allowed
-models does not apply to it.
+Grok Bot comes with The X Subscription: Premium at $30 a month, Super at $100 and Ultra at $200.
+There is no free plan, and the $8 Plus plan does not include it. If you already pay for Claude or
+ChatGPT, that is at least $360 a year on top. Its bots also draw on the same weekly allowance as
+your Grok chats and Grok Build, and work past it is paid for with prepaid credit.
 
-OpenKumi costs nothing. Each bot runs on what you already have: Claude through Claude Code, ChatGPT
-through Codex, Grok through Grok Build, a model in Ollama or LM Studio on your own computer, or any
-OpenAI-compatible API. You choose for each bot, and for each automation, and you can see what each
-one used under **Stats → Usage**. A bot on a local model costs nothing to run, and one on a plan counts
-against that plan's limits.
+## Each bot kept to itself
 
-## Keeping bots apart
+In OpenKumi a bot has its own workspace folder, its own Chrome profile and its own vault, encrypted
+on your computer. Its file tools cannot reach another bot's folder, and the AI never sees what is in
+a vault. For every app you give a bot, you choose what it may do there: on its own, ask you first,
+or never. OpenKumi holds the bot to that itself, so a mail or a web page that tells the bot
+otherwise changes nothing.
 
-On Grok Bot, the computer belongs to the person, not the bot. Every bot of yours shares its files,
-its browser sessions and your Vault of logins and cards, so a sign-in made for one is there for all
-of them. That makes handing work between bots easy, and Grok Bot's own documentation says plainly
-what it means: do not use separate bots as a security boundary.
+Grok Bot gives one computer to each person, not to each bot. All your bots share its files, its
+browser sign-ins and your Vault of logins and cards, and you cannot keep an item to one bot. Apps
+are connected for the whole account: to keep one app away from a bot, you disconnect it from every
+bot. In the app's chats, a bot can see a saved card's number and security code. Grok Bot's own
+documentation puts it plainly: "Do not use separate Bots as a security boundary."
 
-OpenKumi keeps each bot to itself. A bot has its own workspace folder, its own Chrome profile and
-its own vault, encrypted on your computer, and its file tools cannot reach another bot's folder.
-Bots can still pass work to each other by message. In both apps the AI never sees a saved password.
+## No account, no cloud
 
-One thing Grok Bot's computer has that OpenKumi does not: a command line. Its bots can run
-programs, install tools and write code there. OpenKumi's bots have no tool for running commands.
-
-## When you are not there
-
-Grok Bot's routines run in the cloud while your laptop is closed, on a schedule or when an app
-calls (Slack, GitHub, Linear, Gmail, a webhook or a page it watches). Your main bot also checks in
-by itself, reads your connected apps and offers to take work on.
-
-OpenKumi's automations work the same way, at set times, when a page changes or when an app calls,
-and a bot can write to you unasked when something needs you. They run on your computer, though, so
-that computer has to be on. Where that matters, run OpenKumi on one that stays on and reach it from
-the others, at home or through Tailscale.
-
-## Teams, families and where you talk
-
-Grok Bot is built for work. Team Bots live in Slack and Microsoft Teams with roles for who may
-change them, and they can join Meet, Zoom and Teams calls on the larger plans. Team plans add
-single sign-on and admin controls, and Enterprise adds audit logs. You can also reach your bots in X Chat, or
-tag **@bot** on X.
-
-OpenKumi is built for a household as much as a desk. Everyone on a computer gets bots of their own
-and channels to work in together, and you talk to them in the OpenKumi app on the computer or the
-iPhone. On a ChatGPT plan you can call one, from the computer, the iPhone or the car through
-CarPlay (with the iPhone beta). It does not reach Slack, Teams or X, and its bots do not join video
-calls.
-
-## What stays and what goes
+OpenKumi has no account to make and no cloud of its own. Conversations, memory and files stay on
+the computer that runs your bots. What a bot works on goes to the AI provider you chose, and to the
+apps and sites it uses. [Where your data goes](https://openkumi.ai/your-data) shows each path.
 
 With Grok Bot, conversations, memory and routines are kept on SpaceXSI's servers, and files and
-browser sessions on the cloud computer in the US. With Privacy Mode on, none of it is used for
-training. Enterprise plans can set how long things are kept and keep processing in the US.
+browser sign-ins on its cloud computer in the US. With Privacy Mode on, they are not used for
+training. Choosing how long things are kept, and keeping all processing in the US, are Enterprise
+features.
 
-With OpenKumi there is no account and no OpenKumi cloud. Conversations, memory and files stay on the
-computer that runs your bots. What a bot works on goes to the AI provider you chose, and to the
-apps and sites it uses, which is true of Grok Bot as well. [Where your data
-goes](https://openkumi.ai/your-data) shows each path.
+## Working while you are away
 
-## Using both
+OpenKumi's automations run at set times, when a page changes or when an app calls, and a bot writes
+to you unasked when something needs you, as often as you set in its settings, or not at all. They run on your computer, so keep
+the one that runs OpenKumi on: a Mac mini or a Linux box with no screen does it, and your laptop and
+iPhone reach it at home or through Tailscale.
 
-They do not exclude each other. OpenKumi can run a bot on Grok through Grok Build, signed in with
-your own account. If your plan includes Grok Build, the same plan can serve a Grok Bot teammate at
-work and OpenKumi bots on your own computer at home, from the same allowance.
+Grok Bot's routines run in its cloud, which is its real strength. Its main bot also checks in by
+itself: every hour of the working day in your first week. Notifications can be switched off, but
+stopping the check-ins themselves takes a message to support. And approvals asked for by work you
+did not start, such as a routine, lapse after about 30 minutes.
+
+## Where Grok Bot is ahead
+
+Grok Bot is built for teams at work, and it shows. Its bots keep working with every computer of
+yours off, and they have a command line on their computer for running programs and writing code,
+which OpenKumi's bots do not. Team Bots live in Slack and Microsoft Teams, with single sign-on and
+admin controls, and join Meet, Zoom and Teams calls on the larger plans. It has Android and iPad
+apps, and you can hand a bot a post by tagging **@bot** on X. If that is what you need, Grok Bot is
+the better fit.
+
+## Already paying for Grok?
+
+Then you can have both. OpenKumi runs bots on Grok through Grok Build, signed in with your own
+account, when your plan includes it, and you keep Claude, ChatGPT or a local model for the bots
+Grok suits less.

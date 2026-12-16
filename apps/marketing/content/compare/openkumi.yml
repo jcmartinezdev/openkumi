@@ -33,8 +33,8 @@ voice:
   label: Voice
   text: Call a bot from the computer, the iPhone or the car (CarPlay), on a ChatGPT plan.
 asleep:
-  label: When your computer sleeps
-  text: Nothing runs. Bots work on the computer that runs OpenKumi, so keep one on (a Mac mini, a Linux box) and reach it from the others.
+  label: When your laptop is closed
+  text: Bots work on the computer that runs OpenKumi, so keep that one on. A Mac mini or a Linux box with no screen does it, and your laptop and iPhone reach it.
 data:
   label: Your data
   text: Conversations, memory and files stay on the computer that runs your bots. What a bot works on goes to the AI provider you chose, and to the apps you set it up with.

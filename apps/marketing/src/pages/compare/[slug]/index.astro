@@ -74,6 +74,7 @@ const publisher = { '@type': 'Organization', name: SITE_NAME, url: Astro.site, l
         <div>
           <h2>The short answer</h2>
           <p set:html={inline(data.answer)} />
+          <a class="button primary get" href="/#download">Get {SITE_NAME}, free</a>
         </div>
       </section>
 
@@ -214,6 +215,10 @@ const publisher = { '@type': 'Organization', name: SITE_NAME, url: Astro.site, l
   .answer h2 {
     margin-bottom: 6px;
     font-size: 18px;
+  }
+  .answer .get {
+    margin-top: 16px;
+    color: #fff;
   }
   .choose {
     display: grid;

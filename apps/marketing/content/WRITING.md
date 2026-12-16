@@ -179,8 +179,12 @@ the usual: `checkedAt`, `sourceUrls`, `answer`, `rival` (name and site), `choose
 
 - **Every claim about another app has a source** in `sourceUrls`, its own pages first, and
   `checkedAt` is the day they were read. The build warns after 90 days.
-- **Fair.** "Choose the other app if" names real reasons, and the table has no "better" marks.
-  A page that only flatters is not believed, by people or by the AI tools that quote it.
+- **On OpenKumi's side, and true.** It is OpenKumi's page, and it makes OpenKumi's case: OpenKumi
+  first in the answer, the table and every section, headings that say what OpenKumi does better,
+  and the other app's weak points, from its own pages. "Choose the other app if" keeps its real
+  reasons, about three, and the page says plainly where the other app is ahead. No "better" marks
+  or scores in the table: a page that only flatters is not believed, by people or by the AI tools
+  that quote it.
 - **`answer` stands alone**: two or three sentences that answer the title for someone who reads
   nothing else.
 - OpenKumi's side of the table is `compare/openkumi.yml`, the same on every page. Change it
