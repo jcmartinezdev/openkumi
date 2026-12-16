@@ -31,7 +31,7 @@ people:
   text: Everyone on a computer has bots of their own, and channels to work in together.
 voice:
   label: Voice
-  text: Call a bot from the computer, the iPhone or the car (CarPlay), on a ChatGPT plan.
+  text: Call a bot from the computer, the iPhone or the car (CarPlay, with the iPhone beta), on a ChatGPT plan.
 asleep:
   label: When your laptop is closed
   text: Bots work on the computer that runs OpenKumi, so keep that one on. A Mac mini set to log in by itself, or a Linux box with no screen, does it, and your laptop and iPhone reach it.
@@ -44,3 +44,12 @@ apps:
 talk:
   label: Where you talk to it
   text: The OpenKumi app on the computer and the iPhone. Not in Slack, Teams, WhatsApp or X.
+setup:
+  label: Setting it up
+  text: Download the app and set bots up by clicking in it. The engine a bot runs on, such as Codex or Claude Code, is installed and signed in once, in a terminal.
+commands:
+  label: Running commands
+  text: By default, a bot cannot run commands on your computer. With the Shell superpower, on a Mac or Linux, it gets a boxed shell, offline, that works on copies of the files it picks.
+memory:
+  label: Memory
+  text: Each bot keeps its own notes, as files you can read and change in its Workspace tab. With git on the computer, every change is listed there and can be undone.

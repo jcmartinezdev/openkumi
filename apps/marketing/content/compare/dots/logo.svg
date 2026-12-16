@@ -1,0 +1,2 @@
+<!-- dots has no logo to use, so its picture (scripts/cards.mjs) shows its name, in the site's own type. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><text x="100" y="124" text-anchor="middle" fill="currentColor" font-family="Display" font-weight="800" font-size="78" letter-spacing="-3">dots</text></svg>
