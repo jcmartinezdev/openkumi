@@ -7,6 +7,7 @@
 //   npm run check -w @openkumi/marketing     (builds first)
 import fs from 'node:fs'
 import path from 'node:path'
+import YAML from 'yaml'
 import { translationProblems } from './translations.mjs'
 
 const here = path.resolve(import.meta.dirname, '..')
@@ -17,6 +18,8 @@ const LANGUAGES = ['en', 'es', 'de', 'fr', 'pt']
 const wrong = []
 const read = (file) => fs.readFileSync(path.join(dist, file), 'utf8')
 const exists = (file) => fs.existsSync(path.join(dist, file))
+/** The fields at the top of an article, as the site reads them. */
+const fieldsOf = (file) => YAML.parse(/^---\r?\n([\s\S]*?)\r?\n---/.exec(fs.readFileSync(file, 'utf8'))?.[1] ?? '') ?? {}
 
 const sitemap = read('sitemap.xml')
 const llms = read('llms.txt')
@@ -37,7 +40,7 @@ for (const section of ['changelog', 'guides', 'compare']) {
     if (!llms.includes(`${SITE}${at}.md`)) wrong.push(`${at} is not in llms.txt`)
     if (exists(`${at}/index.html`) && !read(`${at}/index.html`).includes(`href="${SITE}${at}.md"`)) wrong.push(`${at} does not point to its Markdown version`)
     // A comparison with one other app has a picture of its own (npm run cards), and a shared link shows it.
-    const vs = section === 'compare' && /^kind: vs$/m.test(fs.readFileSync(path.join(folder, slug, 'index.md'), 'utf8'))
+    const vs = section === 'compare' && fieldsOf(path.join(folder, slug, 'index.md')).kind === 'vs'
     if (vs && exists(`${at}/index.html`) && !/<meta property="og:image" content="[^"]*\/_astro\/[^"]+\.png"/.test(read(`${at}/index.html`))) wrong.push(`${at} has no picture of its own for shared links: run npm run cards and set card: ./card.png`)
   }
   // A section's list is there when it has something to list, and only then.

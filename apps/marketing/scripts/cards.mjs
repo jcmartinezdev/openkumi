@@ -24,7 +24,8 @@ const CARDS = [
 const FONTS = `
   @font-face { font-family: Display; src: url(${font('bricolage-grotesque', 'bricolage-grotesque-latin-opsz-normal.woff2')}); font-weight: 200 800; }
   @font-face { font-family: Text; src: url(${font('inter', 'inter-latin-wght-normal.woff2')}); font-weight: 100 900; }`
-const fit = (svg) => svg.replace(/<!--[\s\S]*?-->/g, '').replace('<svg ', '<svg width="100%" height="100%" ')
+/** An SVG filling the box it is in, whatever size its own root says: the first of two same-named attributes is the one kept. */
+const fit = (svg) => svg.replace(/<!--[\s\S]*?-->/g, '').replace(/<svg(?=[\s>])/, '<svg width="100%" height="100%"')
 const escape = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;')
 
 const browser = await chromium.launch({ channel: 'chrome' })
