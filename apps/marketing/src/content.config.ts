@@ -117,6 +117,8 @@ const compare = defineCollection({
       ...article,
       /** `vs` sets OpenKumi beside one other app; `alternatives` lists several. */
       kind: z.enum(['vs', 'alternatives']),
+      /** Shown first and large on /compare, and first wherever comparisons are listed. One at a time. */
+      featured: z.boolean().default(false),
       /** The day every claim about the other apps was last read at its source. */
       checkedAt: z.coerce.date(),
       /** Where each claim about another app comes from: its own pages first. */

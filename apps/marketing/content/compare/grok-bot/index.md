@@ -1,5 +1,6 @@
 ---
 kind: vs
+featured: true
 title: "OpenKumi vs Grok Bot: your own bots, free, on the AI you already pay for"
 seoTitle: "OpenKumi vs Grok Bot: a free, open-source alternative"
 description: >-
@@ -183,8 +184,8 @@ sourceUrls:
 ## Your plan, your model
 
 OpenKumi does not sell you AI. Each bot runs on what you already have: Claude through Claude Code,
-ChatGPT through Codex, Grok through Grok Build, a model in Ollama or LM Studio on your own computer,
-or any OpenAI-compatible API. You choose for each bot and for each automation, so a quick daily
+your ChatGPT plan through Codex, Grok through Grok Build, a model in Ollama or LM Studio on your own
+computer, or any OpenAI-compatible API. You choose for each bot and for each automation, so a quick daily
 check can run on a small, cheap model and a long piece of research on the best one you have.
 **Stats → Usage** shows what each bot used, by provider and model, and how much of your Claude and
 ChatGPT plans is gone.

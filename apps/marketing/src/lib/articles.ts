@@ -86,7 +86,9 @@ export const comparisons = once(async (): Promise<Comparison[]> => {
     const age = (Date.now() - page.data.checkedAt.getTime()) / 86_400_000
     if (age > CHECK_EVERY_DAYS) console.warn(`[compare] ${page.id} was last checked ${Math.round(age)} days ago: read its sources again and set checkedAt.`)
   }
-  return all.sort((a, b) => Number(a.data.kind !== 'vs') - Number(b.data.kind !== 'vs') || a.data.title.localeCompare(b.data.title))
+  const featured = all.filter((page) => page.data.featured)
+  if (featured.length > 1) throw new Error(`Only one comparison can be featured: ${featured.map((page) => page.id).join(', ')} all say \`featured: true\`.`)
+  return all.sort((a, b) => Number(b.data.featured) - Number(a.data.featured) || Number(a.data.kind !== 'vs') - Number(b.data.kind !== 'vs') || a.data.title.localeCompare(b.data.title))
 })
 
 /** Bold, `code` and links in a line from the top of a file, where whole Markdown would be too much. */

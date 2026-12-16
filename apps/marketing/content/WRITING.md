@@ -194,3 +194,5 @@ the usual: `checkedAt`, `sourceUrls`, `answer`, `rival` (name and site), `choose
   (`{ tile: '#17171c', color: '#ffffff' }` for a light mark on a dark tile; left out, ink on
   white), run `npm run cards -w @openkumi/marketing`, and set `card: ./card.png`. It is shown on
   top of the page, on the page's card in `/compare`, and on a shared link.
+- **`featured: true`** puts one comparison first and large on `/compare`, with its short answer,
+  and first in the menu. Only one can be featured; the build stops if two are.

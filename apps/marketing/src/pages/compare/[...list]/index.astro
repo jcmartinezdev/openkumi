@@ -7,7 +7,7 @@ import Layout from '../../../layouts/Layout.astro'
 import Byline from '../../../components/Byline.astro'
 import Icon from '../../../components/Icon.astro'
 import ReadOn from '../../../components/ReadOn.astro'
-import { comparisons } from '../../../lib/articles'
+import { comparisons, plain } from '../../../lib/articles'
 import { longDate } from '../../../lib/release-text'
 import { TILE_COLORS } from '../../../markdown/boxes'
 import { SITE_NAME } from '../../../lib/site'
@@ -17,6 +17,9 @@ export async function getStaticPaths() {
 }
 
 const all = await comparisons()
+/** The comparison to read first, shown large with its short answer; every other one is a card. */
+const lead = all.find((page) => page.data.featured)
+const rest = all.filter((page) => page !== lead)
 const description = `${SITE_NAME} beside other AI assistants and agent apps: what each is, where each is the better pick, and where every claim comes from.`
 ---
 
@@ -34,9 +37,27 @@ const description = `${SITE_NAME} beside other AI assistants and agent apps: wha
         <p class="lede">What each app is and who it suits, with the places it is the better pick. Every claim about another app links to where it comes from.</p>
         <Byline />
       </header>
+      {
+        lead && (
+          <a class="lead" href={`/compare/${lead.id}`}>
+            <div class="text">
+              <p class="meta">
+                <span class="flag">Featured</span>
+                <span>Checked {longDate(lead.data.checkedAt)}</span>
+                <span>{lead.data.sourceUrls.length} sources</span>
+              </p>
+              <h2>{lead.data.title}</h2>
+              <p>{plain(lead.data.answer)}</p>
+              <span class="button primary">Read the comparison<Icon name="arrow" /></span>
+            </div>
+            {lead.data.card && <div class="pic"><Image src={lead.data.card} alt="" widths={[640, 960, 1280]} sizes="(max-width: 860px) 92vw, 560px" loading="eager" fetchpriority="high" /></div>}
+          </a>
+        )
+      }
+      {lead && rest.length > 0 && <h2 class="more">More comparisons</h2>}
       <ul class="cards">
         {
-          all.map((page, index) => (
+          rest.map((page, index) => (
             <li>
               <a href={`/compare/${page.id}`} style={`--c:${TILE_COLORS[index % TILE_COLORS.length]}`}>
                 {page.data.card ? (
@@ -74,6 +95,80 @@ const description = `${SITE_NAME} beside other AI assistants and agent apps: wha
     color: var(--muted);
     font-size: clamp(17px, 2.2vw, 20px);
     line-height: 1.5;
+  }
+  /* The featured comparison, as /guides shows the guide to start with. */
+  .lead {
+    display: grid;
+    grid-template-columns: 1fr 1.1fr;
+    overflow: hidden;
+    border: 2.5px solid var(--ink);
+    border-radius: 26px;
+    background: var(--lemon);
+    box-shadow: var(--shadow-lg);
+    color: inherit;
+    text-decoration: none;
+    transition: transform 0.25s var(--spring), box-shadow 0.25s ease;
+  }
+  .lead:hover {
+    transform: translate(-2px, -3px);
+    box-shadow: 10px 11px 0 var(--ink);
+  }
+  .lead .text {
+    display: grid;
+    align-content: start;
+    justify-items: start;
+    gap: 14px;
+    padding: 34px;
+  }
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    font-size: 14.5px;
+    font-weight: 700;
+  }
+  .flag {
+    padding: 5px 9px;
+    border-radius: 999px;
+    background: var(--ink);
+    color: #fff;
+    font-size: 11.5px;
+    letter-spacing: 0.06em;
+    line-height: 1;
+    text-transform: uppercase;
+  }
+  .lead h2 {
+    font-size: clamp(30px, 4vw, 42px);
+    line-height: 1.02;
+  }
+  .lead p {
+    font-size: 17px;
+    line-height: 1.55;
+  }
+  .lead .button {
+    margin-top: 6px;
+  }
+  .lead .button :global(.icon) {
+    width: 16px;
+    height: 16px;
+  }
+  /* The picture is wider than the column is tall: the column carries on its two halves and the
+     line between them (as scripts/cards.mjs draws them), so it runs top to bottom uncropped. */
+  .lead .pic {
+    display: grid;
+    align-content: center;
+    border-left: 2.5px solid var(--ink);
+    background: linear-gradient(90deg, #dceeff 0 49.75%, #17171c 49.75% 50.25%, #ece9f4 50.25%);
+  }
+  .lead .pic img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .more {
+    margin: 64px 0 20px;
+    font-size: clamp(26px, 3.4vw, 34px);
   }
   .cards {
     display: grid;
@@ -130,5 +225,23 @@ const description = `${SITE_NAME} beside other AI assistants and agent apps: wha
   .cards small {
     color: var(--faint);
     font-size: 13px;
+  }
+  @media (max-width: 860px) {
+    .lead {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .lead .text {
+      padding: 26px 22px;
+    }
+    .lead .pic {
+      order: -1;
+      border-bottom: 2.5px solid var(--ink);
+      border-left: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .lead {
+      transition: none;
+    }
   }
 </style>
