@@ -93,7 +93,7 @@ faq:
   - question: Is OpenKumi a good alternative to Grok Bot?
     answer: >-
       Yes. OpenKumi gives you the same kind of bots: each with a job, its own browser, automations,
-      and apps such as Gmail, Google Calendar and Notion. They run on your own computer, on the AI
+      and apps such as Notion, Todoist, and iCloud Mail and Calendar. They run on your own computer, on the AI
       plan you already pay for, and OpenKumi itself is free. Grok Bot is the better fit only when
       your bots must run while all your computers are off, or your team needs them in Slack, Teams
       or video calls.
@@ -125,15 +125,16 @@ faq:
     answer: >-
       With OpenKumi, conversations, memory and files stay on your computer, and there is no OpenKumi
       account or cloud. What a bot works on goes to the AI provider you chose and to the apps it
-      uses. With Grok Bot, conversations and memory are kept on SpaceXSI's servers, and files and
+      uses, and on a call what you say goes to OpenAI. With Grok Bot, conversations and memory are kept on SpaceXSI's servers, and files and
       sign-ins on its cloud computer in the US. [Where your data goes](https://openkumi.ai/your-data)
       shows each path OpenKumi's data takes.
   - question: Do my bots keep working when my laptop is closed?
     answer: >-
-      Yes, when OpenKumi runs on a computer that stays on, such as a Mac mini or a Linux box (the
-      server can run alone, with no screen). Your laptop and iPhone connect to it. If the only
-      computer running OpenKumi sleeps, its automations wait, and one that was due is marked as
-      missed. Grok Bot's bots work on its cloud computer, so they keep going either way.
+      Yes, when OpenKumi runs on a computer that stays on, such as a Mac mini set to log in by
+      itself or a Linux box (the server can run alone, with no screen). Your laptop and iPhone
+      connect to it. If the only computer running OpenKumi sleeps, an automation set for a time of
+      day it slept through is marked as missed, and one that runs every so often runs once it
+      wakes. Grok Bot's bots work on its cloud computer, so they keep going either way.
   - question: Can bots join my video calls?
     answer: >-
       Grok Bot's can, in Google Meet, Zoom and Microsoft Teams, on Super, Ultra and team plans.
@@ -152,6 +153,7 @@ sourceUrls:
   - https://grok.com/news/grok-bot-1-0
   - https://grok.com/news/x-subscription
   - https://grok.com/pricing
+  - https://docs.grok.com/x-subscription/pricing
   - https://grok.com/news/designing-grok-bot
   - https://grok.com/news/cursor-is-now-grok-build
   - https://grok.com/product/download
@@ -191,23 +193,24 @@ A team that allows only certain models finds that its list does not apply to Gro
 
 :::stats
 - **$0** for OpenKumi, on the plan you already have
-- **$360** a year, at the least, for Grok Bot
+- **$300** a year, at the least, for Grok Bot
 :::
 
 OpenKumi is free. A bot on Claude Code, Codex or Grok Build counts against the plan you already pay
 for, and a bot on a local model costs nothing at all.
 
-Grok Bot comes with The X Subscription: Premium at $30 a month, Super at $100 and Ultra at $200.
-There is no free plan, and the $8 Plus plan does not include it. If you already pay for Claude or
-ChatGPT, that is at least $360 a year on top. Its bots also draw on the same weekly allowance as
+Grok Bot comes with The X Subscription: Premium at $30 a month ($300 paid by the year), Super at
+$100 and Ultra at $200. There is no free plan, and the $8 Plus plan does not include it. If you
+already pay for Claude or ChatGPT, that is at least $300 a year on top. Its bots also draw on the same weekly allowance as
 your Grok chats and Grok Build, and work past it is paid for with prepaid credit.
 
 ## Each bot kept to itself
 
 In OpenKumi a bot has its own workspace folder, its own Chrome profile and its own vault, encrypted
-on your computer. Its file tools cannot reach another bot's folder, and the AI never sees what is in
-a vault. For every app you give a bot, you choose what it may do there: on its own, ask you first,
-or never. OpenKumi holds the bot to that itself, so a mail or a web page that tells the bot
+on your computer. Its file tools cannot reach another bot's folder, and it uses a secret from its
+vault by name while OpenKumi puts the value in. For every app you give a bot, you choose what it may
+do there: on its own, ask you first, or never (a few things, such as deleting mail, always ask).
+OpenKumi holds the bot to that itself, so a mail or a web page that tells the bot
 otherwise changes nothing.
 
 Grok Bot gives one computer to each person, not to each bot. All your bots share its files, its
@@ -220,7 +223,7 @@ documentation puts it plainly: "Do not use separate Bots as a security boundary.
 
 OpenKumi has no account to make and no cloud of its own. Conversations, memory and files stay on
 the computer that runs your bots. What a bot works on goes to the AI provider you chose, and to the
-apps and sites it uses. [Where your data goes](https://openkumi.ai/your-data) shows each path.
+apps and sites it uses; on a call, what you say goes to OpenAI. [Where your data goes](https://openkumi.ai/your-data) shows each path.
 
 With Grok Bot, conversations, memory and routines are kept on SpaceXSI's servers, and files and
 browser sign-ins on its cloud computer in the US. With Privacy Mode on, they are not used for
@@ -231,8 +234,8 @@ features.
 
 OpenKumi's automations run at set times, when a page changes or when an app calls, and a bot writes
 to you unasked when something needs you, as often as you set in its settings, or not at all. They run on your computer, so keep
-the one that runs OpenKumi on: a Mac mini or a Linux box with no screen does it, and your laptop and
-iPhone reach it at home or through Tailscale.
+the one that runs OpenKumi on: a Mac mini set to log in by itself, or a Linux box with no screen,
+does it, and your laptop and iPhone reach it at home or through Tailscale.
 
 Grok Bot's routines run in its cloud, which is its real strength. Its main bot also checks in by
 itself: every hour of the working day in your first week. Notifications can be switched off, but

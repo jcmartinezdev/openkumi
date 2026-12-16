@@ -22,7 +22,7 @@ browser:
   text: Each bot has a Chrome profile of its own and stays signed in to the sites it uses.
 secrets:
   label: Passwords and keys
-  text: A vault for each bot, encrypted on your computer. The AI never sees what is in it.
+  text: A vault for each bot, encrypted on your computer. A bot uses a secret by its name, and OpenKumi puts the value in.
 automations:
   label: Working on its own
   text: Automations at set times, when a page changes or when an app calls, and updates a bot writes unasked.
@@ -34,13 +34,13 @@ voice:
   text: Call a bot from the computer, the iPhone or the car (CarPlay), on a ChatGPT plan.
 asleep:
   label: When your laptop is closed
-  text: Bots work on the computer that runs OpenKumi, so keep that one on. A Mac mini or a Linux box with no screen does it, and your laptop and iPhone reach it.
+  text: Bots work on the computer that runs OpenKumi, so keep that one on. A Mac mini set to log in by itself, or a Linux box with no screen, does it, and your laptop and iPhone reach it.
 data:
   label: Your data
-  text: Conversations, memory and files stay on the computer that runs your bots. What a bot works on goes to the AI provider you chose, and to the apps you set it up with.
+  text: Conversations, memory and files stay on the computer that runs your bots. What a bot works on goes to the AI provider you chose, and to the apps you set it up with. On a call, what you say and the bot's answers go to OpenAI.
 apps:
   label: Other apps
-  text: A lot of superpowers, Gmail, Google Calendar, Notion and Linear among them, switched on per bot. For each thing an app can change, you choose on its own, ask first or never.
+  text: A lot of superpowers, Notion, Linear, Todoist and Home Assistant among them, switched on per bot. For each thing an app can change, you choose on its own, ask first or never; a few, such as deleting mail, always ask.
 talk:
   label: Where you talk to it
   text: The OpenKumi app on the computer and the iPhone. Not in Slack, Teams, WhatsApp or X.
