@@ -234,11 +234,13 @@ sourceUrls:
   - https://docs.openclaw.ai/help/faq-first-run/providers-and-hosting
 ---
 
-## No shell on your computer, unless you give it a boxed one
+## No shell on your computer by default, only a boxed one
 
-In OpenKumi, a bot acts only through OpenKumi's own tools, and each of them checks what it
-reaches. On Claude Code, Codex or Grok, the program is started with its own tools for commands and
-files switched off, so by default a bot cannot run a command on your computer. When a bot needs to
+In OpenKumi, a bot works through OpenKumi's own tools, and each of them checks what it reaches. On
+Claude Code, Codex or Grok, the program is started with its own tools for commands and files
+switched off. Antigravity's own tools cannot be switched off from outside, so each is refused when
+it asks to run, unless your own Antigravity settings let it run without asking. So by default a bot
+cannot run a command on your computer. When a bot needs to
 work through a spreadsheet or compare two files, the **Shell** superpower, on a Mac or Linux, gives
 it a boxed shell: offline, in a virtual filesystem, on copies of the files it picks. Every
 superpower ships with OpenKumi, and only your tap switches one on, for one bot at a time.
@@ -267,8 +269,8 @@ folder and nothing else: a path that leads out, by `..` or by a link, is refused
 superpowers and sign-ins sit beside the folder, out of its reach. It reaches another bot only by
 message, which lands in that bot's own conversation with you. The bot that gets it is told that it
 is a teammate's request, not your word, and not to buy, send or delete anything because of it; what
-OpenKumi itself holds it to is what you set for each app, so anything set to ask you first still
-asks.
+OpenKumi itself holds it to is what you set for each app. Anything set to ask you first still asks,
+and anything set to on its own, such as mail to the people you allowed, it can still do.
 Files go between bots only as copies, and **Settings → Bots → Bots can message each other**
 switches all of it off. Each bot's browser keeps its own sign-ins, and your own Chrome is never
 touched.
