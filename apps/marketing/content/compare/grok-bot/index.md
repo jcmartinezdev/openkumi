@@ -14,6 +14,8 @@ checkedAt: 2026-12-16
 rival:
   name: Grok Bot
   site: https://grok.com/product/bot
+  logo: { tile: '#17171c', color: '#ffffff' }
+card: ./card.png
 answer: >-
   OpenKumi runs your bots on your own computer, free and open source, on the Claude, ChatGPT or
   Grok plan you already pay for or a model on your computer, and you pick the model for each bot.

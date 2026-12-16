@@ -189,3 +189,8 @@ the usual: `checkedAt`, `sourceUrls`, `answer`, `rival` (name and site), `choose
   nothing else.
 - OpenKumi's side of the table is `compare/openkumi.yml`, the same on every page. Change it
   there when the app changes.
+- **A `vs` has a picture**: OpenKumi beside the other app's logo. Put the logo in the folder as
+  `logo.svg` (drawn in `currentColor`, or in its own colours), say how it is drawn in `rival.logo`
+  (`{ tile: '#17171c', color: '#ffffff' }` for a light mark on a dark tile; left out, ink on
+  white), run `npm run cards -w @openkumi/marketing`, and set `card: ./card.png`. It is shown on
+  top of the page, on the page's card in `/compare`, and on a shared link.

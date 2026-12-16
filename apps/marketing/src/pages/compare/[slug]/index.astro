@@ -4,6 +4,7 @@
 // content/compare/<slug>/index.md; the text under them is the longer look. OpenKumi's side of the
 // table is content/compare/openkumi.yml, the same on every page.
 import '../../../styles/article.css'
+import { Image, getImage } from 'astro:assets'
 import { render } from 'astro:content'
 import Layout from '../../../layouts/Layout.astro'
 import Byline from '../../../components/Byline.astro'
@@ -27,13 +28,16 @@ const { Content } = await render(page)
 const table = await rows(page)
 const rival = data.rival?.name
 const address = new URL(`/compare/${page.id}`, Astro.site)
+/** The picture as a shared link shows it: its usual size, and a PNG, which every app that shows links can read. */
+const card = data.card && (await getImage({ src: data.card, width: 1200, height: 630, format: 'png' }))
 const publisher = { '@type': 'Organization', name: SITE_NAME, url: Astro.site, logo: new URL('/icon-512.png', Astro.site) }
 ---
 
 <Layout
   title={data.seoTitle ?? `${data.title} · ${SITE_NAME}`}
   description={data.seoDescription}
-  card="/social-compare.png"
+  card={card ? card.src : '/social-compare.png'}
+  cardAlt={card && rival ? `${SITE_NAME}’s mascot, a blue jelly bear in headphones, and the ${rival} logo, with “vs” between them.` : undefined}
   article={{ published: data.publishedAt, modified: changed(page) }}
   markdown={`/compare/${page.id}.md`}
   schema={[
@@ -54,8 +58,9 @@ const publisher = { '@type': 'Organization', name: SITE_NAME, url: Astro.site, l
       <nav class="crumbs" aria-label="Breadcrumb"><a href="/compare">Compare</a><span aria-hidden="true">/</span><span aria-current="page">{rival ? `${SITE_NAME} vs ${rival}` : data.title}</span></nav>
 
       <header class="head">
+        {data.card && <Image class="cover" src={data.card} alt="" widths={[640, 960, 1440, 1800]} sizes="(max-width: 980px) 92vw, 900px" loading="eager" fetchpriority="high" />}
         {
-          rival && (
+          rival && !data.card && (
             <p class="vs">
               <span class="side"><Mascot id="vs" crop="fit" />{SITE_NAME}</span>
               <b>vs</b>
@@ -162,6 +167,15 @@ const publisher = { '@type': 'Organization', name: SITE_NAME, url: Astro.site, l
   }
   .head {
     padding: 26px 0 32px;
+  }
+  .cover {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin-bottom: 30px;
+    border: 2.5px solid var(--ink);
+    border-radius: 22px;
+    box-shadow: var(--shadow-lg);
   }
   .vs {
     display: flex;

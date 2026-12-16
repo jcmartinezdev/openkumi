@@ -107,27 +107,40 @@ const guides = defineCollection({
     }),
 })
 
+/** A colour as #rrggbb. */
+const hex = z.string().regex(/^#[0-9a-f]{6}$/i)
+
 const compare = defineCollection({
   loader: folders('compare'),
-  schema: z.object({
-    ...article,
-    /** `vs` sets OpenKumi beside one other app; `alternatives` lists several. */
-    kind: z.enum(['vs', 'alternatives']),
-    /** The day every claim about the other apps was last read at its source. */
-    checkedAt: z.coerce.date(),
-    /** Where each claim about another app comes from: its own pages first. */
-    sourceUrls: z.array(z.string().url()).min(1),
-    /** Two or three sentences that answer the title as they stand. */
-    answer: z.string().min(80),
-    rival: z.object({ name: z.string(), site: z.string().url() }).optional(),
-    chooseOpenKumi: z.array(z.string()).default([]),
-    chooseRival: z.array(z.string()).default([]),
-    /** The table: a topic of content/compare/openkumi.yml, and what the other app does there. */
-    rows: z.array(z.object({ topic: z.string(), rival: z.string() })).default([]),
-    faq: z.array(z.object({ question: z.string(), answer: z.string() })).default([]),
-    /** For `alternatives`: the apps, in the order they are shown. */
-    apps: z.array(z.object({ name: z.string(), site: z.string().url(), summary: z.string(), bestFor: z.string(), compare: z.string().optional() })).default([]),
-  }),
+  schema: ({ image }) =>
+    z.object({
+      ...article,
+      /** `vs` sets OpenKumi beside one other app; `alternatives` lists several. */
+      kind: z.enum(['vs', 'alternatives']),
+      /** The day every claim about the other apps was last read at its source. */
+      checkedAt: z.coerce.date(),
+      /** Where each claim about another app comes from: its own pages first. */
+      sourceUrls: z.array(z.string().url()).min(1),
+      /** Two or three sentences that answer the title as they stand. */
+      answer: z.string().min(80),
+      rival: z
+        .object({
+          name: z.string(),
+          site: z.string().url(),
+          /** How logo.svg, beside index.md, is drawn on the picture: in `color` (its currentColor), on a tile of `tile`. Left out, ink on white. */
+          logo: z.object({ tile: hex.optional(), color: hex.optional() }).optional(),
+        })
+        .optional(),
+      /** The picture, OpenKumi beside the other app's logo (`npm run cards`): on top of the page, on its card in /compare, and on a shared link. Every `vs` has one. */
+      card: image().optional(),
+      chooseOpenKumi: z.array(z.string()).default([]),
+      chooseRival: z.array(z.string()).default([]),
+      /** The table: a topic of content/compare/openkumi.yml, and what the other app does there. */
+      rows: z.array(z.object({ topic: z.string(), rival: z.string() })).default([]),
+      faq: z.array(z.object({ question: z.string(), answer: z.string() })).default([]),
+      /** For `alternatives`: the apps, in the order they are shown. */
+      apps: z.array(z.object({ name: z.string(), site: z.string().url(), summary: z.string(), bestFor: z.string(), compare: z.string().optional() })).default([]),
+    }),
 })
 
 /** OpenKumi's side of every comparison's table, so each says the same of it. */

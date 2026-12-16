@@ -1,10 +1,14 @@
 // Draws the picture a shared link to the changelog, a guide or a comparison shows: one card for
-// each of the three, in the website's own look, from the mascot (src/lib/brand.ts).
+// each of the three, in the website's own look, from the mascot (src/lib/brand.ts). Then each
+// comparison's own picture, OpenKumi beside the other app's logo (content/compare/<slug>/logo.svg),
+// into its folder as card.png: the page's `card`, shown on top of it, on its card in /compare and on
+// a shared link.
 //   npm run cards -w @openkumi/marketing
 import fs from 'node:fs'
 import path from 'node:path'
 import { chromium } from 'playwright-core'
 import sharp from 'sharp'
+import YAML from 'yaml'
 import { kumiSvg } from '../src/lib/brand.ts'
 
 const here = path.resolve(import.meta.dirname, '..')
@@ -17,12 +21,16 @@ const CARDS = [
   { file: 'social-compare.png', label: 'Compare', before: 'OpenKumi,', sticker: 'beside', after: 'the others.', line: 'Who should choose which, with sources.', color: '#ffd65c', block: '#ff7eb6' },
 ]
 
+const FONTS = `
+  @font-face { font-family: Display; src: url(${font('bricolage-grotesque', 'bricolage-grotesque-latin-opsz-normal.woff2')}); font-weight: 200 800; }
+  @font-face { font-family: Text; src: url(${font('inter', 'inter-latin-wght-normal.woff2')}); font-weight: 100 900; }`
+const fit = (svg) => svg.replace(/<!--[\s\S]*?-->/g, '').replace('<svg ', '<svg width="100%" height="100%" ')
+const escape = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+
 const browser = await chromium.launch({ channel: 'chrome' })
 const page = await browser.newPage({ viewport: { width: 1200, height: 630 } })
 for (const card of CARDS) {
-  await page.setContent(`<style>
-  @font-face { font-family: Display; src: url(${font('bricolage-grotesque', 'bricolage-grotesque-latin-opsz-normal.woff2')}); font-weight: 200 800; }
-  @font-face { font-family: Text; src: url(${font('inter', 'inter-latin-wght-normal.woff2')}); font-weight: 100 900; }
+  await page.setContent(`<style>${FONTS}
   body { margin: 0; width: 1200px; height: 630px; overflow: hidden; position: relative; background: #faf8f4; color: #17171c; }
   .block { position: absolute; right: 0; top: 0; bottom: 0; width: 400px; border-left: 5px solid #17171c; background: ${card.block}; }
   .kumi { position: absolute; right: 44px; top: 138px; width: 312px; height: 350px; transform: rotate(6deg); }
@@ -36,9 +44,54 @@ for (const card of CARDS) {
 <div class="block"></div>
 <div class="words"><span class="label">${card.label}</span><h1>${card.before} <span class="sticker">${card.sticker}</span> ${card.after}</h1><p>${card.line}</p></div>
 <span class="name">openkumi.ai</span>
-<div class="kumi">${kumiSvg('card').replace('<svg ', '<svg width="100%" height="100%" ')}</div>`)
+<div class="kumi">${fit(kumiSvg('card'))}</div>`)
   await page.evaluate(() => document.fonts.ready)
   fs.writeFileSync(path.join(here, 'public', card.file), await sharp(await page.screenshot()).png({ compressionLevel: 9 }).toBuffer())
   console.log(`marketing/public/${card.file} 1200×630`)
+}
+
+// Each comparison with one other app: the two side by side, OpenKumi first, drawn twice as large
+// so it stays sharp at the top of the page. The site makes the 1200×630 one for links from it.
+const sharp2x = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 2 })
+const compare = path.join(here, 'content/compare')
+for (const slug of fs.readdirSync(compare).filter((name) => fs.existsSync(path.join(compare, name, 'index.md')))) {
+  const folder = path.join(compare, slug)
+  const data = YAML.parse(fs.readFileSync(path.join(folder, 'index.md'), 'utf8').split(/^---$/m)[1])
+  if (data.kind !== 'vs') continue
+  const logo = path.join(folder, 'logo.svg')
+  if (!fs.existsSync(logo)) throw new Error(`content/compare/${slug} has no logo.svg: the other app's logo, for its picture`)
+  const { tile = '#ffffff', color = '#17171c' } = data.rival.logo ?? {}
+  await sharp2x.setContent(`<style>${FONTS}
+  body { margin: 0; width: 1200px; height: 630px; overflow: hidden; position: relative; background: linear-gradient(90deg, #dceeff 0 50%, #ece9f4 50% 100%); color: #17171c; }
+  .split { position: absolute; left: 597px; top: 0; bottom: 0; width: 6px; background: #17171c; }
+  .top { position: absolute; left: 0; right: 0; top: 40px; text-align: center; }
+  .label { display: inline-block; padding: 10px 20px; border: 4px solid #17171c; border-radius: 999px; background: #fff; box-shadow: 5px 5px 0 #17171c; font: 800 24px/1 Text; letter-spacing: .06em; text-transform: uppercase; transform: rotate(-3deg); }
+  .tile { position: absolute; top: 120px; width: 330px; height: 330px; border: 5px solid #17171c; border-radius: 44px; box-shadow: 10px 10px 0 #17171c; display: grid; place-items: center; overflow: hidden; }
+  .ours { left: 140px; background: #5ab8ff; transform: rotate(-4deg); }
+  .ours .art { width: 270px; height: 300px; margin-top: 30px; }
+  .theirs { left: 730px; background: ${tile}; color: ${color}; transform: rotate(4deg); }
+  .theirs .art { width: 200px; height: 200px; }
+  .vs { position: absolute; left: 522px; top: 214px; width: 146px; height: 146px; display: grid; place-items: center; border: 5px solid #17171c; border-radius: 50%; background: #ffd65c; box-shadow: 7px 7px 0 #17171c; font: 800 64px/1 Display; letter-spacing: -0.04em; transform: rotate(-8deg); }
+  .name { position: absolute; top: 500px; width: 440px; font: 800 50px/1.1 Display; letter-spacing: -0.04em; text-align: center; white-space: nowrap; }
+  .n1 { left: 85px; } .n2 { left: 675px; }
+  .site { position: absolute; right: 40px; bottom: 30px; font: 800 22px/1 Display; letter-spacing: -0.03em; color: #55535e; }
+</style>
+<div class="split"></div>
+<div class="top"><span class="label">Compare</span></div>
+<div class="tile ours"><div class="art">${fit(kumiSvg('card'))}</div></div>
+<div class="tile theirs"><div class="art">${fit(fs.readFileSync(logo, 'utf8'))}</div></div>
+<div class="vs">vs</div>
+<div class="name n1">OpenKumi</div><div class="name n2">${escape(data.rival.name)}</div>
+<span class="site">openkumi.ai/compare</span>`)
+  await sharp2x.evaluate(async () => {
+    await document.fonts.ready
+    // A long name is made smaller until it fits under its tile.
+    for (const name of document.querySelectorAll('.name')) {
+      let size = 50
+      while (name.scrollWidth > name.clientWidth && size > 28) name.style.fontSize = `${--size}px`
+    }
+  })
+  fs.writeFileSync(path.join(folder, 'card.png'), await sharp(await sharp2x.screenshot()).png({ compressionLevel: 9 }).toBuffer())
+  console.log(`marketing/content/compare/${slug}/card.png 2400×1260`)
 }
 await browser.close()

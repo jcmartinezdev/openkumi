@@ -17,6 +17,8 @@ interface Props {
   noindex?: boolean
   /** The picture a shared link shows, from the site's root: left out, the site's own card. */
   card?: string
+  /** What that picture shows, for people who cannot see it. */
+  cardAlt?: string
   /** For an article: when it was published and last changed, told to search engines. */
   article?: { published: Date; modified: Date }
   /** The address of the page's Markdown version, from the site's root. */
@@ -27,7 +29,7 @@ interface Props {
   lang?: Language
 }
 
-const { lang = 'en', noindex = false, card = '/social-card.png', article, markdown, schema = [] } = Astro.props
+const { lang = 'en', noindex = false, card = '/social-card.png', cardAlt, article, markdown, schema = [] } = Astro.props
 const { t, rich, link, date } = words(lang)
 const title = Astro.props.title ?? `${SITE_NAME}: ${t(TAGLINE)}`
 const description = Astro.props.description ?? t(DESCRIPTION)
@@ -82,6 +84,7 @@ const vs = (rival: string) => t('OpenKumi vs {rival}', { rival })
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     {card === '/social-card.png' && <meta property="og:image:alt" content={t('OpenKumi’s mascot, a blue jelly bear in headphones, beside the words: Your own crew of AI bots.')} />}
+    {cardAlt && <meta property="og:image:alt" content={cardAlt} />}
     {article && <meta property="article:published_time" content={article.published.toISOString()} />}
     {article && <meta property="article:modified_time" content={article.modified.toISOString()} />}
     <meta name="twitter:card" content="summary_large_image" />
@@ -89,6 +92,7 @@ const vs = (rival: string) => t('OpenKumi vs {rival}', { rival })
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={socialCard} />
+    {cardAlt && <meta name="twitter:image:alt" content={cardAlt} />}
     {schema.map((thing) => <script type="application/ld+json" set:html={JSON.stringify({ '@context': 'https://schema.org', ...thing }).replace(/</g, '\\u003c')} />)}
   </head>
   <body>

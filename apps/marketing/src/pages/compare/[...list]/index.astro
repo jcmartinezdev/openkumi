@@ -2,6 +2,7 @@
 // Every comparison. The page is only made once there is one to list: until then /compare does
 // not exist, and nothing links to it (layouts/Layout.astro, pages/sitemap.xml.ts).
 import '../../../styles/article.css'
+import { Image } from 'astro:assets'
 import Layout from '../../../layouts/Layout.astro'
 import Byline from '../../../components/Byline.astro'
 import Icon from '../../../components/Icon.astro'
@@ -38,7 +39,11 @@ const description = `${SITE_NAME} beside other AI assistants and agent apps: wha
           all.map((page, index) => (
             <li>
               <a href={`/compare/${page.id}`} style={`--c:${TILE_COLORS[index % TILE_COLORS.length]}`}>
-                <span class="vs">{page.data.kind === 'vs' ? 'vs' : 'list'}</span>
+                {page.data.card ? (
+                  <Image class="pic" src={page.data.card} alt="" widths={[480, 720, 960]} sizes="(max-width: 700px) 92vw, 380px" loading={index < 3 ? 'eager' : 'lazy'} />
+                ) : (
+                  <span class="vs">{page.data.kind === 'vs' ? 'vs' : 'list'}</span>
+                )}
                 <h2>{page.data.title}</h2>
                 <p>{page.data.seoDescription}</p>
                 <small>Checked {longDate(page.data.checkedAt)}</small>
@@ -91,6 +96,15 @@ const description = `${SITE_NAME} beside other AI assistants and agent apps: wha
     box-shadow: var(--shadow);
     text-decoration: none;
     transition: transform 0.2s var(--spring), box-shadow 0.2s ease;
+  }
+  /* The picture runs to the card's edges, above the words. */
+  .cards .pic {
+    width: calc(100% + 40px);
+    max-width: none;
+    height: auto;
+    margin: -20px -20px 6px;
+    border-bottom: 2.5px solid var(--ink);
+    border-radius: 19.5px 19.5px 0 0;
   }
   .cards a:hover {
     transform: translate(-2px, -3px);
