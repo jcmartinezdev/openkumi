@@ -37,7 +37,7 @@ asleep:
   text: Bots work on the computer that runs OpenKumi, so keep that one on. A Mac mini set to log in by itself, or a Linux box with no screen, does it, and your laptop and iPhone reach it.
 data:
   label: Your data
-  text: Conversations, memory and files stay on the computer that runs your bots. What a bot works on goes to the AI provider you chose, and to the apps you set it up with. On a call, what you say and the bot's answers go to OpenAI.
+  text: Conversations, memory and files stay on the computer that runs your bots. What a bot works on goes to the AI provider you chose, and to the apps you set it up with. On a call, your voice, the last few messages and the bot's answers go to OpenAI.
 apps:
   label: Other apps
   text: A lot of superpowers, Notion, Linear, Todoist and Home Assistant among them, switched on per bot. For each thing an app can change, you choose on its own, ask first or never; a few, such as deleting mail, always ask.

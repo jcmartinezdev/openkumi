@@ -125,16 +125,18 @@ faq:
     answer: >-
       With OpenKumi, conversations, memory and files stay on your computer, and there is no OpenKumi
       account or cloud. What a bot works on goes to the AI provider you chose and to the apps it
-      uses, and on a call what you say goes to OpenAI. With Grok Bot, conversations and memory are kept on SpaceXSI's servers, and files and
+      uses, and a call sends your voice, the last few messages and the bot's answers to OpenAI. With
+      Grok Bot, conversations and memory are kept on SpaceXSI's servers, and files and
       sign-ins on its cloud computer in the US. [Where your data goes](https://openkumi.ai/your-data)
       shows each path OpenKumi's data takes.
   - question: Do my bots keep working when my laptop is closed?
     answer: >-
       Yes, when OpenKumi runs on a computer that stays on, such as a Mac mini set to log in by
       itself or a Linux box (the server can run alone, with no screen). Your laptop and iPhone
-      connect to it. If the only computer running OpenKumi sleeps, an automation set for a time of
-      day it slept through is marked as missed, and one that runs every so often runs once it
-      wakes. Grok Bot's bots work on its cloud computer, so they keep going either way.
+      connect to it. If the only computer running OpenKumi sleeps, its automations do not run
+      meanwhile. When it wakes, some catch up and others, such as one set for a time of day long
+      gone, are marked as missed: [Automations](https://docs.openkumi.ai/automations/#a-time) has
+      the rules. Grok Bot's bots work on its cloud computer, so they keep going either way.
   - question: Can bots join my video calls?
     answer: >-
       Grok Bot's can, in Google Meet, Zoom and Microsoft Teams, on Super, Ultra and team plans.
@@ -223,7 +225,8 @@ documentation puts it plainly: "Do not use separate Bots as a security boundary.
 
 OpenKumi has no account to make and no cloud of its own. Conversations, memory and files stay on
 the computer that runs your bots. What a bot works on goes to the AI provider you chose, and to the
-apps and sites it uses; on a call, what you say goes to OpenAI. [Where your data goes](https://openkumi.ai/your-data) shows each path.
+apps and sites it uses, and a call sends your voice, the last few messages and the bot's answers to
+OpenAI. [Where your data goes](https://openkumi.ai/your-data) shows each path.
 
 With Grok Bot, conversations, memory and routines are kept on SpaceXSI's servers, and files and
 browser sign-ins on its cloud computer in the US. With Privacy Mode on, they are not used for
