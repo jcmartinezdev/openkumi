@@ -833,6 +833,9 @@ async function opened() {
     apply(events)
     for (const id of interrupted) if (!state.items[id]) loadThread(id).catch(() => {})
   } else {
+    // Nothing held is up to date any more. What a view had fetched meanwhile, while still connected, is fetched again below.
+    for (const id of current) carried.add(id)
+    current.clear()
     set({ ...fresh, ...channelsFrom(fresh), items: {}, older: {}, partial: {}, ...live, channelMessages: {}, channelOlder: {} })
     apply(events)
     for (const id of interrupted) loadThread(id).catch(() => {})

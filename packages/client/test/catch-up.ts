@@ -43,8 +43,11 @@ function hold(part: string) {
   holds.set(part, { asked, gate: new Promise<void>((resolve) => (go = resolve)) })
   return { asked: wasAsked, go: () => (holds.delete(part), go()) }
 }
+/** While set, the state is asked for whole, as from a store that holds nothing: the server sends everything, and what is held goes. */
+let whole = false
 const fetchNow = globalThis.fetch
 globalThis.fetch = async (input, init) => {
+  if (whole && String(input).includes('/api/state?')) input = String(input).replace(/&since=[^&]*&db=[^&]*/, '')
   const res = await fetchNow(input, init)
   const held = [...holds].find(([part]) => String(input).includes(part))?.[1]
   if (held) (held.asked(), await held.gate)
@@ -260,5 +263,18 @@ await catching
 snapshot.go()
 await until(() => texts(conv).at(-1) === 'Echo: seven')
 assert.ok(now.connected)
+
+// 9. The connection moves, the chat is shown again before the state has come (a view asks while still connected),
+// and the state comes whole, which lets go of everything held. The chat is fetched again, and goes on taking in what is said.
+whole = true
+const wholeState = hold('/api/state')
+move()
+await wholeState.asked
+await openThread(conv)
+wholeState.go()
+await until(() => !now.syncing && now.items[conv]?.length)
+whole = false
+await http('POST', `/api/threads/${conv}/messages`, { text: 'eight' })
+await until(() => texts(conv).at(-1) === 'Echo: eight')
 
 process.exit(0)
