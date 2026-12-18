@@ -622,6 +622,7 @@ export function follow(next: Link | null) {
   loading.clear()
   saving.clear()
   current.clear()
+  carried.clear()
   leaving.forEach((fn) => fn())
   // After what is being left was written to its copy, which says how often each thread had been rewritten.
   heldAt.clear()
@@ -680,7 +681,8 @@ function connectTo(url: string) {
 /** Finds an address where the environment's server answers, and connects there. Tries again until one does. */
 async function find() {
   clearTimeout(again)
-  if (!link) return
+  // Connected meanwhile (a second asking, put off while the first was under way): moving is `keep`'s to decide.
+  if (!link || state.connected) return
   // The addresses are being asked already (by `keep`): once that is done, this asks afresh.
   if (finding) return void (again = setTimeout(find, 1000))
   if (link.local) return connectTo(link.addresses[0])
@@ -778,6 +780,9 @@ let waiting: ServerEvent[] | null = null
 
 async function opened() {
   const mine = ++opens
+  // Still connected: the connection moved to another address without dropping, and the views showing a chat
+  // were told nothing. What was up to date, or being brought up to date, is caught up below by the store.
+  if (state.connected) for (const id of [...current, ...loading.keys()]) carried.add(id)
   waiting = []
   // Where each channel held stood when the connection came back: what arrives from now on is laid over it, and the catch-up starts
   // from here. One whose catch-up never finished (the connection went again) starts from where that one did.
@@ -804,6 +809,8 @@ async function opened() {
   // happened while disconnected, so their responses are abandoned and the loads start over.
   const interrupted = [...loading.keys()]
   loading.clear()
+  // Asked for by a view while the connection moved: that view will not ask again.
+  if (state.connected) for (const id of interrupted) carried.add(id)
   const events = waiting ?? []
   waiting = null
   batching = true
@@ -829,6 +836,14 @@ async function opened() {
     set({ ...fresh, ...channelsFrom(fresh), items: {}, older: {}, partial: {}, ...live, channelMessages: {}, channelOlder: {} })
     apply(events)
     for (const id of interrupted) loadThread(id).catch(() => {})
+  }
+  // What was carried over a move is caught up here, as views do after a drop: from the last item held, or afresh.
+  const carry = [...carried]
+  carried.clear()
+  for (const id of carry) {
+    if (loading.has(id) || current.has(id)) continue
+    const held = state.items[id]
+    loadThread(id, held ? (held.at(-1)?.id ?? 0) : undefined).catch(() => {})
   }
   // A server that keeps the language its person reads OpenKumi in, and was never told it, is told
   // this app's: their bots write to them in it. Picking a language in the app tells it again.
@@ -857,6 +872,8 @@ export function receive(data: Report) {
   opens++
   waiting = null
   current.clear()
+  // Views hear of this drop, and open what they show again once the connection is back.
+  carried.clear()
   at = null
   set({ connected: false, syncing: false, address: null, failures: state.connected ? 0 : state.failures + 1 })
   clearTimeout(again)
@@ -933,6 +950,13 @@ export async function loadThread(id: string, after?: number): Promise<Thread | u
 
 /** Threads whose items are up to date: fetched, or caught up, since the connection opened. */
 const current = new Set<string>()
+/**
+ * Threads that were up to date, or on their way, when the connection moved to another address of the
+ * server without dropping (`keep`: home again after Tailscale). Views open a chat again only when
+ * `connected` comes back, which it never left, so without this the chat on screen stopped taking in
+ * what was said there until it was opened afresh. Caught up by the store once the new connection is in.
+ */
+const carried = new Set<string>()
 /** How often each thread had been rewritten (Thread.rewrites) when what is held of it was fetched. */
 const heldAt = new Map<string, number>()
 /**

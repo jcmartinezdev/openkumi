@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { createConnection } from '../src/connection'
+import { type Command, createConnection } from '../src/connection'
 import { follow, loadOlder, onState, openThread, receive, useTransport, type State } from '../src/store'
 
 const [home, port] = process.argv.slice(2)
@@ -23,7 +23,16 @@ let now: State
 const seen: State[] = []
 onState((s) => ((now = s), seen.push(s)))
 const tell = createConnection(receive, () => {})
-useTransport(tell)
+let connecting: Command | null = null
+useTransport((command) => {
+  if (command.type === 'connect') connecting = command
+  tell(command)
+})
+/**
+ * Moves the connection to another address of the same server, as `keep` does when an earlier one
+ * answers again (home after Tailscale): a new socket, and the old one let go without saying it closed.
+ */
+const move = () => tell(connecting!)
 const link = { id: 'check', name: 'check', addresses: [base], token, local: true } as any
 follow(link)
 /** Keeps the store away: the same environment, at an address where nothing answers, until `back`. */
@@ -194,5 +203,21 @@ assert.equal(now.bots.findIndex((b) => b.id === 'checked'), place)
 assert.equal(now.bots.filter((b) => b.id === 'checked').length, 1)
 assert.deepEqual(now.bots[place]!.formerIds, [bot.id])
 assert.equal(now.items[conv], heldThen, 'what is held of its conversation stays as it was')
+
+// 7. The connection moves to another address of the same server while a chat is on screen, and while
+// its bot is at work. The store never counts as disconnected, so the views do not open the chat again:
+// what is said in it, while the connection moves and after, still comes in.
+const moving = seen.length
+move()
+await http('POST', `/api/threads/${conv}/messages`, { text: 'five' })
+await until(() => seen.slice(moving).some((s) => s.syncing) && !now.syncing)
+assert.ok(seen.slice(moving).every((s) => s.connected), 'the views were told of no drop')
+await until(() => texts(conv).at(-1) === 'Echo: five')
+await http('POST', `/api/threads/${conv}/messages`, { text: 'six' })
+await until(() => texts(conv).at(-1) === 'Echo: six')
+assert.deepEqual(texts(conv).slice(-4), ['five', 'Echo: five', 'six', 'Echo: six'])
+const moved = now.items[conv]!.map((i) => i.id)
+assert.deepEqual(moved, [...moved].sort((a, b) => a - b), 'in order, no repeats')
+assert.equal(new Set(moved).size, moved.length)
 
 process.exit(0)
