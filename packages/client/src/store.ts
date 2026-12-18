@@ -900,6 +900,7 @@ export async function loadThread(id: string, after?: number): Promise<Thread | u
   if (loading.has(id)) return
   // While the request is in flight the socket keeps delivering; record it so it can be laid over the response.
   const during: Loading = { items: [], text: '', reasoning: '', cutText: false, cutReasoning: false, upserted: false, held: !!state.items[id] }
+  const connection = opens
   loading.set(id, during)
   if (during.held && !state.catchingUp[id]) set({ catchingUp: catchingUpNow() })
   try {
@@ -938,7 +939,8 @@ export async function loadThread(id: string, after?: number): Promise<Thread | u
       older: fresh ? { ...state.older, [id]: !!res.more } : state.older,
       partial: { ...state.partial, [id]: partial },
     })
-    current.add(id)
+    // Asked for on a connection that has gone since: what was said after its answer and before the next one opened was told to neither.
+    if (connection === opens) current.add(id)
     heldAt.set(id, thread.rewrites ?? 0)
     return thread
   } finally {

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { type Command, createConnection } from '../src/connection'
-import { follow, loadOlder, onState, openThread, receive, useTransport, type State } from '../src/store'
+import { follow, loadOlder, loadThread, onState, openThread, receive, useTransport, type State } from '../src/store'
 
 const [home, port] = process.argv.slice(2)
 const base = `http://127.0.0.1:${port}`
@@ -33,6 +33,23 @@ useTransport((command) => {
  * answers again (home after Tailscale): a new socket, and the old one let go without saying it closed.
  */
 const move = () => tell(connecting!)
+
+/** Answers to the requests whose address has `part`, held back once the server has given them, until `go`. */
+const holds = new Map<string, { asked: () => void; gate: Promise<void> }>()
+function hold(part: string) {
+  let asked!: () => void
+  let go!: () => void
+  const wasAsked = new Promise<void>((resolve) => (asked = resolve))
+  holds.set(part, { asked, gate: new Promise<void>((resolve) => (go = resolve)) })
+  return { asked: wasAsked, go: () => (holds.delete(part), go()) }
+}
+const fetchNow = globalThis.fetch
+globalThis.fetch = async (input, init) => {
+  const res = await fetchNow(input, init)
+  const held = [...holds].find(([part]) => String(input).includes(part))?.[1]
+  if (held) (held.asked(), await held.gate)
+  return res
+}
 const link = { id: 'check', name: 'check', addresses: [base], token, local: true } as any
 follow(link)
 /** Keeps the store away: the same environment, at an address where nothing answers, until `back`. */
@@ -219,5 +236,29 @@ assert.deepEqual(texts(conv).slice(-4), ['five', 'Echo: five', 'six', 'Echo: six
 const moved = now.items[conv]!.map((i) => i.id)
 assert.deepEqual(moved, [...moved].sort((a, b) => a - b), 'in order, no repeats')
 assert.equal(new Set(moved).size, moved.length)
+
+// 8. The chat was being caught up when the connection moved, and the answer, given before the move, comes back
+// only once the new connection has opened. What was said while neither connection was open is fetched all the same.
+const caughtTo = now.items[conv]!.at(-1)!.id
+const late = hold(`/api/threads/${conv}?after=`)
+const catching = loadThread(conv, caughtTo)
+await late.asked
+// The socket let go without saying it closed, as a move does, and a while before the next one opens.
+tell({ type: 'disconnect' })
+await http('POST', `/api/threads/${conv}/messages`, { text: 'seven' })
+for (const end = Date.now() + 20_000; ; ) {
+  const { thread, items } = await http('GET', `/api/threads/${conv}`)
+  if (thread.status === 'idle' && items.at(-1).data.text === 'Echo: seven') break
+  if (Date.now() > end) throw new Error('"seven" was not answered')
+  await new Promise((r) => setTimeout(r, 30))
+}
+const snapshot = hold('/api/state')
+tell(connecting!)
+await snapshot.asked
+late.go()
+await catching
+snapshot.go()
+await until(() => texts(conv).at(-1) === 'Echo: seven')
+assert.ok(now.connected)
 
 process.exit(0)
