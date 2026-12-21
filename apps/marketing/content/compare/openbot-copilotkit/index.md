@@ -56,8 +56,8 @@ rows:
       unless you untick it during setup, is linked to that account.
   - topic: people
     rival: >-
-      The free laptop app is "single-user". Teams pay per active user, with company sign-in (Google,
-      Microsoft, Okta, Apple, SAML or OpenID Connect), roles, SCIM and an audit trail.
+      The free laptop app is "single-user". Teams pay per active user, and single sign-on and
+      role-based access come with the custom annual plan.
   - topic: memory
     rival: >-
       Not in the free laptop app yet. Skills it learns from your recordings and conversations are
@@ -199,8 +199,8 @@ sourceUrls:
 
 OpenKumi is free and open source under the MIT License, all of it: the desktop app, the server your
 bots run on and the iPhone app. There is no paid plan, no account to make and no licence to renew,
-and no feature waits behind a team plan: several people, memory, the iPhone app and calls are free
-like the rest. Your bots run on the Claude, ChatGPT or Grok plan you already pay for, an API
+and no feature waits behind a team plan: several people, memory, the iPhone app and calls (which
+need Codex on a ChatGPT plan) are free like the rest. Your bots run on the Claude, ChatGPT or Grok plan you already pay for, an API
 key, or a model on your own computer.
 
 OpenBot's code is under the MIT License too, but its README calls it an "application template". The
