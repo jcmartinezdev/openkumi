@@ -29,7 +29,8 @@ apps:
       iPhone app in public beta. Each bot has its own folder, Chrome profile and vault, encrypted
       on your computer, and reaches another bot only by message. By default a bot cannot run
       commands on your computer: the **Shell** superpower, on a Mac or Linux, gives it a boxed,
-      offline one. Bots run on the Claude, ChatGPT or Grok plan you already pay for, your Google
+      offline one, and on Antigravity, what your own Antigravity settings let run without asking is
+      the exception. Bots run on the Claude, ChatGPT or Grok plan you already pay for, your Google
       account, an API key or a model on your computer, and you set them up by clicking in the app. You talk to them
       in OpenKumi's own apps, not in WhatsApp or Telegram.
     bestFor: >-
@@ -125,8 +126,8 @@ apps:
       more on Google AI plans. One agent per personal Google account, on Google's models, with
       Gemini History on, and not in the EEA, Switzerland, the UK or Nigeria.
     bestFor: >-
-      People outside Europe whose life is in Google's apps, who want an agent working around the
-      clock, free to start.
+      People whose life is in Google's apps, outside the EEA, Switzerland, the UK and Nigeria, who
+      want an agent working around the clock, free to start.
   - name: Grok Bot
     site: https://grok.com/product/bot
     compare: grok-bot
@@ -175,14 +176,17 @@ faq:
       under the MIT License, and ZeroClaw under the MIT or Apache 2.0 licence. With each you pay
       only for the AI: OpenKumi's bots use the Claude, ChatGPT or Grok plan you already pay for,
       your Google account, an API key, or a model on your own computer, which costs nothing to run.
-      Of the cloud agents, Tasks in Gemini are free with limited use, outside Europe, and Meta says
+      Of the cloud agents, Tasks in Gemini are free with limited use, except in the EEA,
+      Switzerland, the UK and Nigeria, and Meta says
       Muse is free for most of what people need. OpenBot's laptop app is free for one person, on a
       30-day licence. dots, Grok Bot and Claude Cowork come with paid plans.
   - question: Which OpenClaw alternative keeps my computer safest?
     answer: >-
-      None is safe from everything, and each says what it does by default. OpenKumi's bots cannot
-      run commands on your computer unless you switch on its boxed, offline Shell, and each bot has
-      its own folder, browser and encrypted vault. NanoClaw runs commands inside a container for
+      None is safe from everything, and each says what it does by default. By default, OpenKumi's
+      bots cannot run commands on your computer unless you switch on its boxed, offline Shell, and
+      each bot has its own folder, browser and encrypted vault. On Antigravity, what your own
+      Antigravity settings let run without asking is not stopped, so keep them asking
+      ([Known limits](https://docs.openkumi.ai/security/limits/)). NanoClaw runs commands inside a container for
       each agent. ZeroClaw starts "supervised", asking before medium-risk actions and blocking
       high-risk ones. Nanobot and Hermes Agent run commands on your computer by default, as
       OpenClaw does, and PicoClaw asks you not to deploy it to production before version 1.0.
@@ -324,8 +328,8 @@ they come with that maker's account and plan.
 
 Both are free, so you can run OpenKumi beside OpenClaw while you try it. There is no import from
 OpenClaw: make a bot for each job, put what must hold in its **Rules**, and run it on Claude Code,
-Codex, Grok Build or Antigravity, signed in on that computer with the plan you already have. You
-can keep OpenClaw for the chat apps, and give OpenKumi the bots that hold your sign-ins and keys.
+Codex, Grok Build or Antigravity, signed in on that computer with the plan you already have (on
+Antigravity, keep its own permission settings asking). You can keep OpenClaw for the chat apps, and give OpenKumi the bots that hold your sign-ins and keys.
 Any program that runs as you can read OpenKumi's folder and ask for its vault's key, an OpenClaw
 agent running unsandboxed included, so run OpenClaw under another account on that computer, or on
 another machine.

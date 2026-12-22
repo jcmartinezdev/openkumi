@@ -86,6 +86,12 @@ export const comparisons = once(async (): Promise<Comparison[]> => {
     const age = (Date.now() - page.data.checkedAt.getTime()) / 86_400_000
     if (age > CHECK_EVERY_DAYS) console.warn(`[compare] ${page.id} was last checked ${Math.round(age)} days ago: read its sources again and set checkedAt.`)
   }
+  // A list links each app with `compare` to that comparison, and its picture shows that comparison's logo (scripts/cards.mjs).
+  const pictured = new Set(all.filter((page) => page.data.kind === 'vs').map((page) => page.id))
+  for (const page of all) {
+    const missing = page.data.apps.filter((app) => app.compare && !pictured.has(app.compare)).map((app) => app.compare)
+    if (missing.length) throw new Error(`content/compare/${page.id}: there is no comparison with one other app called ${missing.join(', ')}.`)
+  }
   const featured = all.filter((page) => page.data.featured)
   if (featured.length > 1) throw new Error(`Only one comparison can be featured: ${featured.map((page) => page.id).join(', ')} all say \`featured: true\`.`)
   return all.sort((a, b) => Number(b.data.featured) - Number(a.data.featured) || Number(a.data.kind !== 'vs') - Number(b.data.kind !== 'vs') || a.data.title.localeCompare(b.data.title))

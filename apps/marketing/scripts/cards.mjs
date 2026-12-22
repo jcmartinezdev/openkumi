@@ -65,8 +65,10 @@ const compare = path.join(here, 'content/compare')
 async function listCard(folder, data) {
   const logos = []
   for (const app of data.apps ?? []) {
-    const logo = app.compare && path.join(compare, app.compare, 'logo.svg')
-    if (!logo || !fs.existsSync(logo)) continue
+    if (!app.compare) continue
+    // Never skipped for want of a logo: the page names these four as the picture's apps.
+    const logo = path.join(compare, app.compare, 'logo.svg')
+    if (!fs.existsSync(logo)) throw new Error(`content/compare/${app.compare} has no logo.svg, and ${path.relative(here, folder)} lists it`)
     const other = YAML.parse(fs.readFileSync(path.join(compare, app.compare, 'index.md'), 'utf8').split(/^---$/m)[1])
     const { tile = '#ffffff', color = '#17171c' } = other.rival?.logo ?? {}
     logos.push({ svg: fs.readFileSync(logo, 'utf8'), tile, color })
