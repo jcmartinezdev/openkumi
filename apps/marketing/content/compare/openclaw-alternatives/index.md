@@ -14,7 +14,7 @@ publishedAt: 2026-12-22
 checkedAt: 2026-12-21
 card: ./card.png
 answer: >-
-  For OpenClaw's kind of help on your own computer, with walls between bots from the start and no
+  For OpenClaw's kind of help on your own computer, with walls between bots by default and no
   config file to tighten, OpenKumi is free and open source, set up by clicking in its app, and
   runs on the Claude, ChatGPT or Grok plan you already pay for, or your Google account. Hermes Agent, NanoClaw,
   Nanobot, ZeroClaw and PicoClaw are free, open-source agents closer to OpenClaw itself: set up in
@@ -29,8 +29,9 @@ apps:
       iPhone app in public beta. Each bot has its own folder, Chrome profile and vault, encrypted
       on your computer, and reaches another bot only by message. By default a bot cannot run
       commands on your computer: the **Shell** superpower, on a Mac or Linux, gives it a boxed,
-      offline one, and on Antigravity, what your own Antigravity settings let run without asking is
-      the exception. Bots run on the Claude, ChatGPT or Grok plan you already pay for, your Google
+      offline one. A bot on Antigravity is the exception: what your own Antigravity settings let
+      run without asking, commands or files, OpenKumi does not stop, so keep them asking
+      ([Known limits](https://docs.openkumi.ai/security/limits/)). Bots run on the Claude, ChatGPT or Grok plan you already pay for, your Google
       account, an API key or a model on your computer, and you set them up by clicking in the app. You talk to them
       in OpenKumi's own apps, not in WhatsApp or Telegram.
     bestFor: >-
@@ -329,7 +330,7 @@ they come with that maker's account and plan.
 Both are free, so you can run OpenKumi beside OpenClaw while you try it. There is no import from
 OpenClaw: make a bot for each job, put what must hold in its **Rules**, and run it on Claude Code,
 Codex, Grok Build or Antigravity, signed in on that computer with the plan you already have (on
-Antigravity, keep its own permission settings asking). You can keep OpenClaw for the chat apps, and give OpenKumi the bots that hold your sign-ins and keys.
+Antigravity, keep its own permission settings asking, as [Known limits](https://docs.openkumi.ai/security/limits/) explains). You can keep OpenClaw for the chat apps, and give OpenKumi the bots that hold your sign-ins and keys.
 Any program that runs as you can read OpenKumi's folder and ask for its vault's key, an OpenClaw
 agent running unsandboxed included, so run OpenClaw under another account on that computer, or on
 another machine.

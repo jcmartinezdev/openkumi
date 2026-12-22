@@ -296,6 +296,6 @@ task memories one by one. If that is what you need, Gemini is the better fit.
 Then you can have both. OpenKumi's bots can run on Antigravity, Google's agent program, signed in
 with your Google account: free, or on Google AI Pro or Ultra, whose models include Claude's as well
 as Gemini. Their work counts against your Google plan, as if you used Antigravity yourself, and
-Antigravity's own permission settings should stay on asking. Keep
+Antigravity's own permission settings should stay on asking ([Known limits](https://docs.openkumi.ai/security/limits/)). Keep
 Gemini's agent for what lives in your Google account, give OpenKumi the bots that should stay on
 your computer, and keep Claude, ChatGPT, Grok or a local model for the bots Gemini suits less.
