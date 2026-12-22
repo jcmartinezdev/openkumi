@@ -30,6 +30,9 @@ const rival = data.rival?.name
 const address = new URL(`/compare/${page.id}`, Astro.site)
 /** The picture as a shared link shows it: its usual size, and a PNG, which every app that shows links can read. */
 const card = data.card && (await getImage({ src: data.card, width: 1200, height: 630, format: 'png' }))
+/** What the picture shows, for those who cannot see it: beside one app's logo, or a list's title and the first four apps with a comparison of their own (scripts/cards.mjs). */
+const listed = data.apps.filter((app) => app.compare).slice(0, 4).map((app) => app.name)
+const cardAlt = !card ? undefined : rival ? `${SITE_NAME}’s mascot, a blue jelly bear in headphones, and the ${rival} logo, with “vs” between them.` : listed.length ? `“${data.title.split(':')[0]}”, beside ${SITE_NAME}’s mascot, a blue jelly bear in headphones, in front of the logos of ${new Intl.ListFormat('en-GB').format(listed)}.` : undefined
 const publisher = { '@type': 'Organization', name: SITE_NAME, url: Astro.site, logo: new URL('/icon-512.png', Astro.site) }
 ---
 
@@ -37,7 +40,7 @@ const publisher = { '@type': 'Organization', name: SITE_NAME, url: Astro.site, l
   title={data.seoTitle ?? `${data.title} · ${SITE_NAME}`}
   description={data.seoDescription}
   card={card ? card.src : '/social-compare.png'}
-  cardAlt={card && rival ? `${SITE_NAME}’s mascot, a blue jelly bear in headphones, and the ${rival} logo, with “vs” between them.` : undefined}
+  cardAlt={cardAlt}
   article={{ published: data.publishedAt, modified: changed(page) }}
   markdown={`/compare/${page.id}.md`}
   schema={[

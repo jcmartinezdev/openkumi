@@ -10,7 +10,7 @@ runs:
   text: An app on your own Mac, Windows or Linux computer, with an iPhone app in public beta.
 models:
   label: AI it uses
-  text: The Claude, ChatGPT or Grok plan you already have, an API key, or a model on your computer.
+  text: The Claude, ChatGPT or Grok plan you already have, your Google account, an API key, or a model on your computer.
 account:
   label: Account
   text: None. There is no OpenKumi account and no OpenKumi cloud.

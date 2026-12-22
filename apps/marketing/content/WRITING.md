@@ -194,5 +194,10 @@ the usual: `checkedAt`, `sourceUrls`, `answer`, `rival` (name and site), `choose
   (`{ tile: '#17171c', color: '#ffffff' }` for a light mark on a dark tile; left out, ink on
   white), run `npm run cards -w @openkumi/marketing`, and set `card: ./card.png`. It is shown on
   top of the page, on the page's card in `/compare`, and on a shared link.
+- **A list** (`alternatives`) puts OpenKumi first, and gives each other app in `apps` a summary,
+  who it is best for, its site, and `compare: <slug>` when it has a comparison of its own. Its
+  picture is drawn the same way, with `card: ./card.png`: the title up to its colon, large, with
+  the rest of the title under it, beside OpenKumi in front of the logos of the first four apps
+  with a comparison of their own.
 - **`featured: true`** puts one comparison first and large on `/compare`, with its short answer,
   and first in the menu. Only one can be featured; the build stops if two are.

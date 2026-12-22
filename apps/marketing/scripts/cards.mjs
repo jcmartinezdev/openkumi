@@ -55,9 +55,67 @@ for (const card of CARDS) {
 // so it stays sharp at the top of the page. The site makes the 1200×630 one for links from it.
 const sharp2x = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 2 })
 const compare = path.join(here, 'content/compare')
+
+/**
+ * A list of apps (`alternatives`) with a `card`, drawn like the cards of the sections above: the
+ * title up to its colon, large, with its last word on a sticker and the rest of the title under it,
+ * and beside it OpenKumi in front of the logos of the first four apps on the list that have a
+ * comparison of their own, each drawn as on its own picture.
+ */
+async function listCard(folder, data) {
+  const logos = []
+  for (const app of data.apps ?? []) {
+    const logo = app.compare && path.join(compare, app.compare, 'logo.svg')
+    if (!logo || !fs.existsSync(logo)) continue
+    const other = YAML.parse(fs.readFileSync(path.join(compare, app.compare, 'index.md'), 'utf8').split(/^---$/m)[1])
+    const { tile = '#ffffff', color = '#17171c' } = other.rival?.logo ?? {}
+    logos.push({ svg: fs.readFileSync(logo, 'utf8'), tile, color })
+    if (logos.length === 4) break
+  }
+  if (logos.length < 4) throw new Error(`${path.relative(here, folder)}: a list's picture needs four apps with a comparison of their own (compare: <slug>)`)
+  const [head, ...tail] = data.title.split(':')
+  const words = head.trim().split(' ')
+  const last = words.pop()
+  const line = tail.join(':').trim()
+  /** Where the four logos sit around OpenKumi: top left, top right, bottom left, bottom right. */
+  const spots = ['left:772px;top:58px;--r:-9deg', 'left:1000px;top:66px;--r:8deg', 'left:768px;top:398px;--r:7deg', 'left:1004px;top:390px;--r:-8deg']
+  await sharp2x.setContent(`<style>${FONTS}
+  body { margin: 0; width: 1200px; height: 630px; overflow: hidden; position: relative; background: #faf8f4; color: #17171c; }
+  .block { position: absolute; right: 0; top: 0; bottom: 0; width: 470px; border-left: 5px solid #17171c; background: #ece9f4; }
+  .words { position: absolute; left: 70px; top: 0; bottom: 0; width: 620px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 26px; }
+  .label { padding: 10px 20px; border: 4px solid #17171c; border-radius: 999px; background: #fff; box-shadow: 5px 5px 0 #17171c; font: 800 24px/1 Text; letter-spacing: .06em; text-transform: uppercase; transform: rotate(-3deg); }
+  h1 { margin: 0; font: 800 92px/1 Display; letter-spacing: -0.05em; }
+  .sticker { display: inline-block; padding: 0 .16em .06em; border: 5px solid #17171c; border-radius: .2em; background: #ffd65c; box-shadow: 8px 8px 0 #17171c; transform: rotate(-2.5deg); }
+  p { margin: 0; max-width: 520px; font: 500 30px/1.3 Text; color: #55535e; }
+  .site { position: absolute; left: 70px; bottom: 44px; font: 800 26px/1 Display; letter-spacing: -0.03em; }
+  .tile { position: absolute; width: 160px; height: 160px; box-sizing: border-box; border: 5px solid #17171c; border-radius: 35px; box-shadow: 8px 8px 0 #17171c; display: grid; place-items: center; overflow: hidden; transform: rotate(var(--r)); }
+  .tile .art { width: 96px; height: 96px; }
+  .ours { left: 852px; top: 196px; width: 230px; height: 230px; border-radius: 50px; background: #5ab8ff; --r: -3deg; }
+  .ours .art { width: 190px; height: 210px; margin-top: 24px; }
+</style>
+<div class="block"></div>
+<div class="words"><span class="label">Compare</span><h1>${escape(words.join(' '))} <span class="sticker">${escape(last)}</span></h1>${line ? `<p>${escape(line)}.</p>` : ''}</div>
+<span class="site">openkumi.ai</span>
+${logos.map((logo, index) => `<div class="tile" style="${spots[index]};background:${logo.tile};color:${logo.color}"><div class="art">${fit(logo.svg)}</div></div>`).join('')}
+<div class="tile ours"><div class="art">${fit(kumiSvg('card'))}</div></div>`)
+  await sharp2x.evaluate(async () => {
+    await document.fonts.ready
+    // A long title is made smaller until it fits beside the logos, in two lines.
+    const h1 = document.querySelector('h1')
+    let size = 92
+    while ((h1.scrollWidth > h1.clientWidth || h1.offsetHeight > size * 2.2) && size > 48) h1.style.fontSize = `${(size -= 2)}px`
+  })
+  fs.writeFileSync(path.join(folder, 'card.png'), await sharp(await sharp2x.screenshot()).png({ compressionLevel: 9 }).toBuffer())
+  console.log(`marketing/${path.relative(here, folder)}/card.png 2400×1260`)
+}
+
 for (const slug of fs.readdirSync(compare).filter((name) => fs.existsSync(path.join(compare, name, 'index.md')))) {
   const folder = path.join(compare, slug)
   const data = YAML.parse(fs.readFileSync(path.join(folder, 'index.md'), 'utf8').split(/^---$/m)[1])
+  if (data.kind === 'alternatives' && data.card) {
+    await listCard(folder, data)
+    continue
+  }
   if (data.kind !== 'vs') continue
   const logo = path.join(folder, 'logo.svg')
   if (!fs.existsSync(logo)) throw new Error(`content/compare/${slug} has no logo.svg: the other app's logo, for its picture`)
