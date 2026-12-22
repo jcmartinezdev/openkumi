@@ -250,6 +250,7 @@ export const es: Translations = {
   'Other models': 'Otros modelos',
   'search words::api key base url ollama openrouter': 'clave api url base ollama openrouter',
   'search words::rules model delete new bot workspace files memory instructions agents.md changes history secrets vault api keys passwords tokens hide hidden sidebar proactive updates unasked reminders check in keeping an eye on how often looks': 'reglas modelo eliminar nuevo bot espacio de trabajo archivos memoria instrucciones agents.md cambios historial secretos bóveda claves api contraseñas tokens ocultar ocultos barra lateral avisos proactivos sin pedir recordatorios vigilar con qué frecuencia aspecto',
+  'search words::email mail signature line end footer sent with openkumi ai assistant written gmail icloud': 'email correo firma línea final pie enviado con openkumi ia asistente escrito gmail icloud signature line footer sent with ai assistant',
   'search words::messages between bots talk work together pass hand over': 'mensajes entre bots hablar trabajar juntos pasar traspasar',
   'What each bot is for': 'Para qué sirve cada bot',
   'search words::description team hand over handoff delegate other bots': 'descripción equipo pasar traspaso delegar otros bots',

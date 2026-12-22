@@ -4,6 +4,7 @@
 import { Alert, StyleSheet, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import type { Bot } from '@openkumi/shared'
+import { MAIL_LINE_SWITCH } from '@openkumi/client/approvals'
 import { BOT_SORTS, useBotOrder } from '@openkumi/client/bots'
 import { saveSettings, useStore } from '@openkumi/client/store'
 import { setDisplayName, useHasChannels, useMe, usePeople } from '@openkumi/client/channels'
@@ -30,6 +31,8 @@ export default function Settings() {
   const automations = useStore((s) => s.automations)
   const version = useStore((s) => s.about.version)
   const botMessages = useStore((s) => s.settings.botMessages)
+  // Missing from an older server, which still keeps a line for each mailbox of each bot.
+  const mailSignature = useStore((s) => s.settings.mailSignature)
   const telemetry = useStore((s) => s.settings.telemetry)
   const connected = providers.filter((p) => p.connected && p.enabled !== false).length
   const name = server?.name ?? t('the server')
@@ -75,6 +78,16 @@ export default function Settings() {
           {bots.map((bot, i) => <BotRow key={bot.id} bot={bot} main={i === 0 && bots.length > 1} />)}
           {order.choosable && bots.length > 1 && <Row label={t('Order of the bots')} lineInset={16} value={BOT_SORTS.find(([sort]) => sort === order.sort)?.[1]} opens onPress={() => router.push('/settings/order')} />}
           {bots.length > 0 && <SwitchRow label={t('Bots can message each other')} lineInset={16} value={botMessages} onChange={(on) => void saveSettings({ botMessages: on }).catch((e) => Alert.alert(t('Not saved'), (e as Error).message))} />}
+        </Section>
+      )}
+
+      {loaded && mailSignature !== undefined && (
+        <Section title={MAIL_LINE_SWITCH.section} footer={mailSignature === false ? MAIL_LINE_SWITCH.off : MAIL_LINE_SWITCH.on}>
+          <SwitchRow
+            label={MAIL_LINE_SWITCH.name}
+            value={mailSignature !== false}
+            onChange={(on) => void saveSettings({ mailSignature: on }).catch((e) => Alert.alert(t('Not saved'), (e as Error).message))}
+          />
         </Section>
       )}
 

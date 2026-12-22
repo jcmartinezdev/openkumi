@@ -94,6 +94,19 @@ export const SENDING: readonly { id: NonNullable<PowerSettings['sending']>; name
   { id: 'own', name: t('Send on its own'), about: (bot) => t('{bot} sends without asking, to the people you list. Mail to anyone else follows the choice under the list.', { bot }) },
 ]
 
+/**
+ * The line that ends the mail bots write, in every mailbox, and its one switch (the setting
+ * `mailSignature`): Settings › General on the computer, Settings on the phone. The server writes
+ * the same words, in the language the person reads OpenKumi in (apps/server/src/mail/line.ts).
+ */
+export const MAIL_LINE = t('Sent with OpenKumi, my AI assistant')
+export const MAIL_LINE_SWITCH = {
+  section: t('Mail'),
+  name: t('End mail with “Sent with OpenKumi”'),
+  on: t('Mail your bots write ends with “{line}”, so whoever reads it knows an AI wrote it. For every bot and every mailbox.', { line: MAIL_LINE }),
+  off: t('Mail your bots write ends without saying an AI wrote it.'),
+}
+
 export const VIDEO_RENDERERS = {
   remotion: { name: 'Remotion', about: t('Animate React components with frame-by-frame control.') },
   hyperframes: { name: 'HyperFrames', about: t('Animate HTML and CSS in a local browser.') },

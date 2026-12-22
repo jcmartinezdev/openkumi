@@ -418,7 +418,11 @@ export interface PowerSettings {
   dailyLimit?: number
   /** Mail: the address it sends from. */
   sendAs?: string
-  /** Mail: the line added at the end of each mail it writes, or empty for none. YouTube: the line added at the end of each description. */
+  /**
+   * YouTube: the line added at the end of each description, or empty for none. Mail had one too,
+   * until the line became one setting for every mailbox (Settings' `mailSignature`): it is still
+   * in what older versions kept, and not read.
+   */
   signature?: string
   /** Mail: the mailbox's folders, and which the bot reads. */
   folders?: FolderChoice[]
@@ -1454,6 +1458,13 @@ export interface Settings {
    * beside the built-in ones. Which theme a device wears is its own choice. Missing from older servers.
    */
   themes: CustomTheme[]
+  /**
+   * The mail bots write, in every mailbox, ends with “Sent with OpenKumi, my AI assistant”, in the
+   * language the person reads OpenKumi in (apps/server/src/mail/line.ts). Null, which is on, until
+   * the person switches it; false from a start that found they had emptied the line a mail
+   * superpower used to have of its own. Missing from older servers.
+   */
+  mailSignature: boolean | null
 }
 
 export type BotSort = 'created' | 'recent' | 'manual'

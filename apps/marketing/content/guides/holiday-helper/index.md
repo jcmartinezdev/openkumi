@@ -334,8 +334,8 @@ Then ask, in the language the person reads:
 
 Read it, change it with **Edit** if you like, then **Send**. **Save as draft** leaves it in your
 drafts, and **Don't send** drops it. The iPhone shows the same card, and the bot's card on Today
-can have **Send** as well. The line at the end says the bot wrote it: switch **Say it was
-Holiday Helper** off on the superpower's page if you would rather it did not.
+can have **Send** as well. The line at the end says an AI wrote it: switch **End mail with
+"Sent with OpenKumi"** off in **Settings → General** if you would rather it did not.
 
 :::try
 More for the same bot, each with its superpower switched on first:

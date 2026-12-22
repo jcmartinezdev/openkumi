@@ -16,6 +16,7 @@
 import type { CallToolResult } from '@modelcontextprotocol/client'
 import type { Allowance, FolderChoice, PowerSettings, SuperpowerStatus } from '@openkumi/shared'
 import * as accounts from '../accounts.ts'
+import { mailLine } from '../mail/line.ts'
 import * as apple from '../mail/tools.ts'
 import { type Plan, editedByOwner } from '../approvals.ts'
 import type { ServiceTool } from '../mcp.ts'
@@ -105,7 +106,7 @@ export async function lookAt(at: At): Promise<{ folders: Omit<FolderChoice, 'rea
  * that appears later is not until the owner ticks it; one that is gone goes. The rest of the mail
  * settings get their defaults the first time.
  */
-export function withMailbox(settings: PowerSettings, found: { folders: Omit<FolderChoice, 'reads'>[] }, botName: string): PowerSettings {
+export function withMailbox(settings: PowerSettings, found: { folders: Omit<FolderChoice, 'reads'>[] }): PowerSettings {
   const first = !settings.folders?.length
   const folders: FolderChoice[] = found.folders.map((f) => {
     const had = settings.folders?.find((b) => b.path === f.path)
@@ -118,7 +119,6 @@ export function withMailbox(settings: PowerSettings, found: { folders: Omit<Fold
     sendTo: settings.sendTo ?? [],
     otherwise: settings.otherwise ?? 'ask',
     dailyLimit: settings.dailyLimit ?? 20,
-    signature: settings.signature ?? `Sent by ${botName}, an assistant`,
     ownSignature: settings.ownSignature ?? false,
     days: settings.days ?? 90,
   }
@@ -421,7 +421,7 @@ export function tools(setup: Setup): ServiceTool[] {
   all.push(
     planned(
       'send_mail',
-      `Write a mail from the user’s address (${sender}). ${about}${settings.signature ? ` It ends with the line “${settings.signature}”, added for you.` : ''} Write it in plain text.`,
+      `Write a mail from the user’s address (${sender}). ${about}${mailLine() ? ` It ends with the line “${mailLine()}”, added for you.` : ''} Write it in plain text.`,
       {
         to: { type: 'array', items: { type: 'string' }, description: 'Who it goes to: addresses' },
         cc: { type: 'array', items: { type: 'string' }, description: 'Copied to' },
@@ -440,8 +440,9 @@ export function tools(setup: Setup): ServiceTool[] {
         if (/[\r\n]/.test(subject)) throw new Error('A subject is one line.')
         const written = typeof args.body === 'string' ? args.body.replace(/\r\n?/g, '\n').trimEnd() : ''
         if (!written.trim()) throw new Error('The mail has no text.')
-        // The line saying the bot wrote it goes on every mail, except one whose text the owner wrote themselves on its card.
-        const body = settings.signature && !editedByOwner.has(args) ? `${written}\n\n${settings.signature}` : written
+        // The line saying an AI wrote it goes on every mail, except one whose text the owner wrote themselves on its card.
+        const line = mailLine()
+        const body = line && !editedByOwner.has(args) ? `${written}\n\n${line}` : written
         let thread: string | undefined
         if (args.reply_to) {
           const [answered] = threadsOf(args.reply_to)

@@ -195,7 +195,8 @@ test('Gmail: one sign-in with Google in the owner’s own browser activates it, 
     view.settings.folders.map((f) => [f.name, f.reads]),
     [['Inbox', true], ['Starred', true], ['Important', true], ['Sent', true], ['Drafts', false], ['Primary', true], ['Updates', true], ['Forums', true], ['Promotions', false], ['Social', false], ['Receipts', true], ['Spam', false], ['Trash', false]],
   )
-  assert.deepEqual([view.settings.sending, view.settings.otherwise, view.settings.dailyLimit, view.settings.days, view.settings.ownSignature, view.settings.signature], ['ask', 'ask', 20, 90, false, 'Sent by Planner, an assistant'])
+  assert.deepEqual([view.settings.sending, view.settings.otherwise, view.settings.dailyLimit, view.settings.days, view.settings.ownSignature], ['ask', 'ask', 20, 90, false])
+  assert.equal(view.settings.signature, undefined, 'the line at the end of mail is one setting for every bot and mailbox')
   assert.deepEqual(view.settings.actions, { tidy: 'own', spam: 'ask', delete: 'ask' })
   assert.equal((await api('GET', '/api/state')).bots.find((b) => b.id === bot.id).superpowers.includes('gmail'), false)
   await api('PUT', `/api/bots/${bot.id}/superpowers/gmail`, { on: true })
@@ -357,7 +358,7 @@ test('Gmail: a mail the bot writes is a draft, asked about, or sent, as the owne
   assert.deepEqual(callsSince(from), [], 'nothing reaches Google before the owner said yes')
   let [approval] = await waiting()
   assert.equal(approval.asks, undefined)
-  assert.deepEqual([approval.card.kind, approval.card.from, approval.card.to, approval.card.subject, approval.card.body], ['mail', ACCOUNT, ['office@school.example'], 'About Friday', 'We will be there.\n\nSent by Planner, an assistant'])
+  assert.deepEqual([approval.card.kind, approval.card.from, approval.card.to, approval.card.subject, approval.card.body], ['mail', ACCOUNT, ['office@school.example'], 'About Friday', 'We will be there.\n\nSent with OpenKumi, my AI assistant'])
   assert.match(approval.card.why, /set Sending to “Ask me each time” in Gmail/)
 
   // Their yes stands for Google's "Allow once": Google asked as well, and was answered without a second card.
@@ -365,7 +366,7 @@ test('Gmail: a mail the bot writes is a draft, asked about, or sent, as the owne
   assert.equal(done.answer, 'allowed')
   assert.match(done.outcome, /^Sent “About Friday” to office@school\.example\./)
   assert.deepEqual(callsSince(from), ['send_message:new:asked', 'send_message:ALLOW_ONCE:done'])
-  assert.deepEqual(google.state.sent.at(-1), { to: ['office@school.example'], cc: [], bcc: [], subject: 'About Friday', body: 'We will be there.\n\nSent by Planner, an assistant', includeSignature: false })
+  assert.deepEqual(google.state.sent.at(-1), { to: ['office@school.example'], cc: [], bcc: [], subject: 'About Friday', body: 'We will be there.\n\nSent with OpenKumi, my AI assistant', includeSignature: false })
   assert.equal((await waiting()).length, 0)
   assert.deepEqual((await settingsOf('gmail')).settings.sendTo, ['office@school.example'], 'someone the owner said yes to once is on the list')
 

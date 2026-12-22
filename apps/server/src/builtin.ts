@@ -280,14 +280,14 @@ async function lookAgain(botId: string, id: string, account: string, password: s
   }
   if (at) {
     const found = await gmail.lookAt(at)
-    return (settings) => gmail.withMailbox(settings, found, botName)
+    return (settings) => gmail.withMailbox(settings, found)
   }
   if (b.kind === 'calendar') {
     const found = await calendar.calendarsOf((b as { url: string }).url, account, password)
     return (settings) => calendar.withCalendars(settings, found)
   }
   const found = await mail.lookAt(mailAccount(id, { account, password, where }))
-  return (settings) => mail.withMailbox(settings, found, account, botName)
+  return (settings) => mail.withMailbox(settings, found, account)
 }
 
 /**

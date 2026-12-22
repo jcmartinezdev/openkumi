@@ -1,5 +1,6 @@
 // What the settings are made of, by name: their pages, and every setting their search can find. The
 // settings' own search (Settings.tsx) and the window's search (Palette.tsx) both find settings here.
+import { MAIL_LINE_SWITCH } from '@openkumi/client/approvals'
 import { t, tx } from '@openkumi/client/i18n'
 import type { Icon } from './Icon'
 import { pointAt } from './settingsUi'
@@ -37,6 +38,7 @@ export const SEARCH: { page: PageId; id: string; title: string; also?: string; s
   { page: 'general', id: 'default-web-search', title: t('Web search for new bots') },
   { page: 'general', id: 'default-show-browser', title: t('Show the browser window for new bots'), also: tx('search words', 'headless') },
   { page: 'general', id: 'bot-order', title: t('Order of the bots'), also: tx('search words', 'sort sidebar list arrange drag last message recent created manual') },
+  { page: 'general', id: 'mail-signature', title: MAIL_LINE_SWITCH.name, also: tx('search words', 'email mail signature line end footer sent with openkumi ai assistant written gmail icloud') },
   { page: 'general', id: 'confirm-delete', title: t('Confirm before deleting a conversation'), also: tx('search words', 'chat') },
   { page: 'general', id: 'notifications', title: t('Notify me when a bot needs me'), also: tx('search words', 'notification alert banner needs you read this attention dock badge new unread') },
   { page: 'appearance', id: 'language', title: t('Language'), also: tx('search words', 'language idioma español english spanish sprache deutsch german langue français french português portuguese translation') },

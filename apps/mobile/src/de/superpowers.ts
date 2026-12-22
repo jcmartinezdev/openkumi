@@ -186,6 +186,7 @@ export const de: Translations = {
   'Send as': 'Senden als',
   'Any address your mailbox sends from.': 'Jede Adresse, von der dein Postfach sendet.',
   'Say it was {name}': 'Sagen, dass es {name} war',
+  'For every bot and mailbox, in Settings.': 'Für jeden Bot und jedes Postfach, in den Einstellungen.',
   'Ends each mail with the line below.': 'Beendet jede E-Mail mit der Zeile unten.',
   'Mails {name} writes end without saying it wrote them.': 'E-Mails von {name} enden, ohne zu sagen, dass er sie geschrieben hat.',
   'Sent by {name}': 'Gesendet von {name}',

@@ -34,6 +34,8 @@ export const DEFAULTS: Settings = {
   hiddenBots: [],
   language: '',
   themes: [],
+  // On, until the person switches it (or had emptied the line of a mailbox before: mail/line.ts).
+  mailSignature: null,
 }
 
 const FILE = path.join(HOME, 'settings.json')
@@ -130,6 +132,8 @@ const ACCEPT: { [K in keyof Settings]: (v: unknown) => Settings[K] | undefined }
   hiddenBots: ids,
   language: oneOf('', ...Object.keys(LANGUAGES)) as (v: unknown) => Settings['language'] | undefined,
   themes,
+  // Switched, it is on or off from then on: there is no going back to never switched.
+  mailSignature: bool,
 }
 
 function clean(input: Record<string, unknown>): Partial<Settings> {

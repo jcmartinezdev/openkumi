@@ -10,6 +10,7 @@ import { workspaceDir } from './config.ts'
 import { closeAll } from './mcp.ts'
 import * as db from './db.ts'
 import { closeHooks, listen as openHooks } from './hooks.ts'
+import { settleMailSignature } from './mail/line.ts'
 import { startServer } from './http.ts'
 import { onProvidersChanged, refreshProviders } from './providers/index.ts'
 import { enabledSuperpowers, moveToSuperpowers } from './superpowers.ts'
@@ -36,6 +37,8 @@ if (legacy) {
 
 moveOffChatGPTSignIn()
 moveToSuperpowers()
+// The line at the end of the mail bots write became one setting for every mailbox: off for someone who had emptied it.
+settleMailSignature()
 
 for (const bot of listBots()) {
   // A bot folder made by hand may have nothing but bot.md in it.

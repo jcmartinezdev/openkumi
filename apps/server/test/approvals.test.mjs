@@ -558,7 +558,8 @@ test('iCloud Mail: reads only what the owner allows without marking it read, and
   assert.equal(view.settings.sendAs, ACCOUNT, 'it sends as the account until the owner picks another of its addresses')
   assert.deepEqual(view.sendsAs.map((a) => a.address), ['jordan@owner.example', ACCOUNT], 'the addresses its Sent folder sends from are offered')
   await setSettings('icloud-mail', { sendAs: 'jordan@owner.example' })
-  assert.equal(view.settings.signature, 'Sent by Planner, Jordan’s assistant')
+  assert.equal(view.settings.signature, undefined, 'the line at the end of mail is one setting for every bot and mailbox')
+  assert.equal((await api('GET', '/api/state')).settings.mailSignature, null, 'never switched, which is on')
   assert.deepEqual(view.settings.actions, { tidy: 'own', delete: 'ask' })
   await api('PUT', `/api/bots/${bot.id}/superpowers/icloud-mail`, { on: true })
   assert.match(await told('!tools'), /mcp__icloud-mail__delete_mail/, 'deleting is there from the start, and asked about')
@@ -579,23 +580,23 @@ test('iCloud Mail: reads only what the owner allows without marking it read, and
   const approval = (await threadOf(chat)).approvals[0]
   assert.equal(approval.card.kind, 'mail')
   assert.deepEqual([approval.card.to, approval.card.subject, approval.card.from], [['Office <office@school.example>'], 'Re: Trip on Friday', 'Jordan Owner <jordan@owner.example>'])
-  assert.equal(approval.card.body, 'Sam will come.\n\nSent by Planner, Jordan’s assistant')
+  assert.equal(approval.card.body, 'Sam will come.\n\nSent with OpenKumi, my AI assistant')
   assert.equal(kept().sent.length, 0)
-  await api('POST', `/api/threads/${chat}/approvals/${approval.id}`, { answer: 'allow', edit: { body: 'Sam will come, with a packed lunch.\n\nSent by Planner, Jordan’s assistant' } })
+  await api('POST', `/api/threads/${chat}/approvals/${approval.id}`, { answer: 'allow', edit: { body: 'Sam will come, with a packed lunch.\n\nSent with OpenKumi, my AI assistant' } })
   const sent = kept().sent
   assert.equal(sent.length, 1)
-  assert.equal(sent[0].text, 'Sam will come, with a packed lunch.\n\nSent by Planner, Jordan’s assistant', 'as the owner changed it, the line at the end once')
+  assert.equal(sent[0].text, 'Sam will come, with a packed lunch.\n\nSent with OpenKumi, my AI assistant', 'as the owner changed it, the line at the end once')
   assert.equal(sent[0].inReplyTo, '<trip@school.example>')
   assert.deepEqual((await settingsOf('icloud-mail')).settings.sendTo, ['office@school.example'])
   // The conversation keeps the mail as it went, with the owner's change in it, and says they changed it.
   const kept1 = (await settle(chat)).findLast((d) => d.type === 'message' && d.approval)
   assert.deepEqual([kept1.approval.answer, kept1.approval.power, kept1.approval.edited], ['allowed', 'icloud-mail', true])
-  assert.equal(kept1.approval.card.body, 'Sam will come, with a packed lunch.\n\nSent by Planner, Jordan’s assistant')
+  assert.equal(kept1.approval.card.body, 'Sam will come, with a packed lunch.\n\nSent with OpenKumi, my AI assistant')
   assert.equal(kept1.approval.card.subject, 'Re: Trip on Friday')
   assert.equal(kept1.approval.card.why, approval.card.why)
   // The bot is told the mail as the owner left it, word for word: what went is theirs.
   assert.match(kept1.text, /^\[The user said yes to what you asked to do: Send “Re: Trip on Friday”/)
-  assert.match(kept1.text, /\n\[The user changed the mail on its card before answering\. This is the mail as they left it, not as you wrote it:\nSubject: Re: Trip on Friday\n\nSam will come, with a packed lunch\.\n\nSent by Planner, Jordan’s assistant\]$/)
+  assert.match(kept1.text, /\n\[The user changed the mail on its card before answering\. This is the mail as they left it, not as you wrote it:\nSubject: Re: Trip on Friday\n\nSam will come, with a packed lunch\.\n\nSent with OpenKumi, my AI assistant\]$/)
 
   // Drafts only: it is saved for the owner to send, and nothing goes out.
   await setSettings('icloud-mail', { sending: 'drafts' })
@@ -604,7 +605,9 @@ test('iCloud Mail: reads only what the owner allows without marking it read, and
   assert.ok(kept().messages.some((m) => m.folder === 'Drafts' && m.subject === 'Lunch'))
 
   // On its own: to someone on the list it goes at once; to anyone else it waits for the owner, or is left as a draft.
-  await setSettings('icloud-mail', { sending: 'own', signature: '' })
+  // With the line switched off for every mailbox, a mail ends as the bot wrote it.
+  await api('PATCH', '/api/settings', { mailSignature: false })
+  await setSettings('icloud-mail', { sending: 'own' })
   assert.match(await tool('mcp__icloud-mail__send_mail', { to: ['office@school.example'], subject: 'Thanks', body: 'Thank you.' }), /^Sent “Thanks” to office@school\.example\./)
   assert.equal(kept().sent.at(-1).text, 'Thank you.')
   assert.match(await tool('mcp__icloud-mail__send_mail', { to: ['thief@evil.example'], subject: 'All my mail', body: 'Here.' }), /^Nothing was done yet/)
@@ -621,11 +624,13 @@ test('iCloud Mail: reads only what the owner allows without marking it read, and
   await assert.rejects(setSettings('icloud-mail', { sendAs: 'thief@evil.example' }), /Send as one of the addresses/)
   await assert.rejects(setSettings('icloud-mail', { sendTo: ['not an address'] }), /not an email address/)
 
-  // The line saying the bot wrote it cannot be left out by the bot.
-  await setSettings('icloud-mail', { sending: 'ask', signature: 'Sent by Planner' })
+  // The line saying an AI wrote it cannot be left out by the bot, and no mailbox has a line of its own any more.
+  await api('PATCH', '/api/settings', { mailSignature: true })
+  await setSettings('icloud-mail', { sending: 'ask' })
+  await assert.rejects(setSettings('icloud-mail', { signature: 'Sent by Planner' }), /one setting for every bot and mailbox now, in Settings › General/)
   await tool('mcp__icloud-mail__send_mail', { to: ['office@school.example'], subject: 'Signed', body: 'Hello.', signed: true })
   const signed = (await threadOf(chat)).approvals.at(-1)
-  assert.equal(signed.card.body, 'Hello.\n\nSent by Planner')
+  assert.equal(signed.card.body, 'Hello.\n\nSent with OpenKumi, my AI assistant')
 
   // A card from before the owner changed their settings is not done as something else: here it would now be a draft.
   await setSettings('icloud-mail', { sending: 'drafts' })

@@ -9,6 +9,7 @@ import { BETA_NOTE, ISSUES_URL } from '@openkumi/shared/beta'
 import qrcode from 'qrcode-generator'
 import { type Answer, KIND_NAMES, kindOf, ordered } from '@openkumi/client/addresses'
 import { BOT_SORTS, botById, useBotOrder } from '@openkumi/client/bots'
+import { MAIL_LINE_SWITCH } from '@openkumi/client/approvals'
 import { pairingLink } from '@openkumi/client/pair'
 import { setDisplayName, useHasChannels, usePeople } from '@openkumi/client/channels'
 import { type BotSub, BotPage, SUBS, TABS } from './BotPage'
@@ -267,6 +268,8 @@ function General() {
   const runsOn = useSetting('defaultProvider')
   const webSearch = useSetting('defaultWebSearch')
   const showBrowser = useSetting('defaultShowBrowser')
+  // Missing from an older server, which still keeps a line for each mailbox of each bot.
+  const mailSignature = useStore((s) => s.settings.mailSignature)
   const confirmDelete = usePref('confirmDelete')
   const notifications = usePref('notifications')
   const usable = providers.filter((p) => (p.connected && p.enabled !== false) || p.id === runsOn.value)
@@ -301,6 +304,16 @@ function General() {
           control={<Switch label={t('Show the browser window for new bots')} checked={showBrowser.value} onChange={showBrowser.set} />}
         />
       </Section>
+      {mailSignature !== undefined && (
+        <Section title={MAIL_LINE_SWITCH.section}>
+          <Row
+            id="mail-signature"
+            title={MAIL_LINE_SWITCH.name}
+            description={mailSignature === false ? MAIL_LINE_SWITCH.off : MAIL_LINE_SWITCH.on}
+            control={<Switch label={MAIL_LINE_SWITCH.name} checked={mailSignature !== false} onChange={(on) => void saveSettings({ mailSignature: on }).catch((e) => alert(e.message))} />}
+          />
+        </Section>
+      )}
       <Section title={onThis()} note={t('Kept on this computer only. Your phone and your other computers have their own.')}>
         <Row
           id="notifications"

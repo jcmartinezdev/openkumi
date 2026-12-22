@@ -1830,7 +1830,21 @@ test('Gmail: one button signs a bot in with Google in this computer’s browser,
     await row('Google Account').locator('p', { hasText: 'owner@gmail.com' }).waitFor()
     await row('Add my Gmail signature').locator('.switch').click()
     await until(async () => (await ask(LOCAL_PORT, 'local-home', 'GET', `/api/bots/${bot.id}/superpowers/gmail/settings`)).settings.ownSignature === true)
+    // The line at the end of mail is one setting for every bot and mailbox: the page says what it is, and where it is set.
+    assert.match(await row('The line it ends with').locator('p').innerText(), /^“Sent with OpenKumi, my AI assistant”, for every bot and mailbox, as set in Settings › General\.$/)
     await shot('gmail-4-settings')
+    const signsMail = async () => (await ask(LOCAL_PORT, 'local-home', 'GET', '/api/state')).settings.mailSignature
+    assert.equal(await signsMail(), null, 'never switched, which is on')
+    await row('The line it ends with').getByRole('button', { name: 'Change' }).click()
+    const mailLine = win.locator('#mail-signature')
+    await mailLine.waitFor()
+    assert.match(await mailLine.locator('p').innerText(), /^Mail your bots write ends with “Sent with OpenKumi, my AI assistant”/)
+    await shot('gmail-4b-mail-line')
+    await mailLine.getByRole('switch', { name: 'End mail with “Sent with OpenKumi”' }).click()
+    await until(async () => (await signsMail()) === false)
+    await mailLine.locator('p', { hasText: 'Mail your bots write ends without saying an AI wrote it.' }).waitFor()
+    await mailLine.getByRole('switch').click()
+    await until(async () => (await signsMail()) === true)
 
     // In the conversation. A mail under "Ask me each time": the owner's own card, and their Send is all it takes, though Google asks too.
     await win.evaluate(() => (location.hash = '/'))

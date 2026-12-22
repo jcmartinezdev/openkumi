@@ -145,6 +145,8 @@ export const de: Translations = {
   '{count} mails a day': '{count, plural, one {# E-Mail am Tag} other {# E-Mails am Tag}}',
   'Send as': 'Senden als',
   'Any address your mailbox sends from.': 'Jede Adresse, von der dein Postfach sendet.',
+  '“{line}”, for every bot and mailbox, as set in Settings › General.': '„{line}“, für jeden Bot und jedes Postfach, wie in Einstellungen › Allgemein festgelegt.',
+  'Switched off for every bot and mailbox, in Settings › General.': 'Für jeden Bot und jedes Postfach ausgeschaltet, in Einstellungen › Allgemein.',
   'Ends each mail with this line.': 'Beendet jede E-Mail mit dieser Zeile.',
   'Mails {bot} writes end without saying it wrote them.': 'E-Mails von {bot} enden, ohne zu sagen, dass er sie geschrieben hat.',
   'Sent by {bot}': 'Gesendet von {bot}',

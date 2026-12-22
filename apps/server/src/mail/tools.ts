@@ -15,6 +15,7 @@ import type { ServiceTool } from '../mcp.ts'
 import { powerSettings, savePowerSettings } from '../superpowers.ts'
 import type { ToolContext } from '../tools.ts'
 import { writeIn } from '../workspace.ts'
+import { mailLine } from './line.ts'
 import * as box from './mailbox.ts'
 
 /** The service turned the account's password down. */
@@ -78,18 +79,12 @@ export function sendsAs(account: string, settings: PowerSettings): { name: strin
   return all
 }
 
-/** The line a bot ends its mails with until the owner writes their own. */
-function signatureFor(botName: string, sender: { name: string } | undefined): string {
-  const first = sender?.name.trim().split(/\s+/)[0]
-  return first ? `Sent by ${botName}, ${first}’s assistant` : `Sent by ${botName}, an assistant`
-}
-
 /**
  * The settings, with what the mailbox has now: new folders are not read until the owner ticks them
  * (except on activating, when the usual ones are), gone ones are dropped, and the rest of the
  * mail settings get their defaults the first time.
  */
-export function withMailbox(settings: PowerSettings, found: { folders: box.Folder[]; sendsAs: box.Address[] }, account: string, botName: string): PowerSettings {
+export function withMailbox(settings: PowerSettings, found: { folders: box.Folder[]; sendsAs: box.Address[] }, account: string): PowerSettings {
   const first = !settings.folders?.length
   const folders: FolderChoice[] = found.folders.map((f) => {
     const had = settings.folders?.find((b) => b.path === f.path)
@@ -106,7 +101,6 @@ export function withMailbox(settings: PowerSettings, found: { folders: box.Folde
     dailyLimit: settings.dailyLimit ?? 20,
     // The account itself until the owner picks another of its addresses: one found in the Sent folder is only offered.
     sendAs: settings.sendAs && known.some((a) => a.address === settings.sendAs) ? settings.sendAs : account,
-    signature: settings.signature ?? signatureFor(botName, found.sendsAs[0]),
     days: settings.days ?? 90,
     files: settings.files ?? true,
   }
@@ -139,8 +133,7 @@ export function changed(now: PowerSettings, patch: Record<string, unknown>, bool
       if (typeof value !== 'string' || !sendsAs(account, now).some((a) => a.address === value)) throw new Error('Send as one of the addresses the mailbox sends from.')
       out.sendAs = value
     } else if (key === 'signature') {
-      if (typeof value !== 'string' || value.length > 300) throw new Error('The signature is at most 300 characters.')
-      out.signature = value.replace(/\r/g, '').trim()
+      throw new Error('The line at the end of mail is one setting for every bot and mailbox now, in Settings › General.')
     } else if (key === 'folders') {
       if (!Array.isArray(value)) throw new Error('folders is a list.')
       out.folders = (now.folders ?? []).map((f) => {
@@ -471,7 +464,7 @@ export function tools(setup: Setup): ServiceTool[] {
     all.push(
       planned(
         'send_mail',
-        `Write a mail from the user’s address (${sender}). ${about}${settings.signature ? ` It ends with the line “${settings.signature}”, added for you.` : ''} Write it in plain text.`,
+        `Write a mail from the user’s address (${sender}). ${about}${mailLine() ? ` It ends with the line “${mailLine()}”, added for you.` : ''} Write it in plain text.`,
         {
           to: { type: 'array', items: { type: 'string' }, description: 'Who it goes to: addresses, or "Name <address>"' },
           cc: { type: 'array', items: { type: 'string' }, description: 'Copied to' },
@@ -490,8 +483,9 @@ export function tools(setup: Setup): ServiceTool[] {
           if (/[\r\n]/.test(subject)) throw new Error('A subject is one line.')
           const written = typeof args.body === 'string' ? args.body.replace(/\r\n?/g, '\n').trimEnd() : ''
           if (!written.trim()) throw new Error('The mail has no text.')
-          // The line saying the bot wrote it goes on every mail, except one whose text the owner wrote themselves on its card.
-          const body = settings.signature && !editedByOwner.has(args) ? `${written}\n\n${settings.signature}` : written
+          // The line saying an AI wrote it goes on every mail, except one whose text the owner wrote themselves on its card.
+          const line = mailLine()
+          const body = line && !editedByOwner.has(args) ? `${written}\n\n${line}` : written
           let thread: Pick<box.Outgoing, 'inReplyTo' | 'references'> = {}
           if (args.reply_to && typeof args.reply_to === 'object') {
             const folder = folderOf(args.reply_to.folder)

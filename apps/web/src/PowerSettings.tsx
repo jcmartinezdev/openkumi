@@ -11,13 +11,14 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Allowance, Bot, CalendarChoice, MailFound, MailServersAt, PowerSettings, PowerSettingsView, SiteChoice, Superpower } from '@openkumi/shared'
-import { ALLOWANCES, NEW_POSTS, VIDEO_RENDERERS, VIDEO_RENDERER_NOTE, type ReadingQuestion, SENDING, aboutReading, findMail, givePassword, giveUpPassword, mailServerLabel, mailSource, passwordName, usePowerSettings } from '@openkumi/client/approvals'
+import { ALLOWANCES, MAIL_LINE, NEW_POSTS, VIDEO_RENDERERS, VIDEO_RENDERER_NOTE, type ReadingQuestion, SENDING, aboutReading, findMail, givePassword, giveUpPassword, mailServerLabel, mailSource, passwordName, usePowerSettings } from '@openkumi/client/approvals'
 import { locale, richText, t, tx } from '@openkumi/client/i18n'
 import { ServiceQuestionCard } from './Approvals'
 import { desktop, reason } from './desktop'
 import { Icon } from './Icon'
 import { Dialog } from './Modals'
 import { Field, Pick as Select, Row, Section, Switch } from './settingsUi'
+import { goToSetting } from './settingsSearch'
 import { onSignInReturned, serverNow, startedHere, stateOf } from './signIn'
 import { api, useStore } from './store'
 
@@ -574,6 +575,8 @@ function MailSettings({ bot, power, view, change }: { bot: Bot; power: Superpowe
   const labels = !!power.signInWith
   const quiet = (patch: Record<string, unknown>) => void change(patch).catch(() => {})
   const signed = !!settings.signature
+  // The line at the end is one setting for every bot and mailbox; an older server keeps one for each mailbox of each bot.
+  const mailSignature = useStore((s) => s.settings.mailSignature)
   return (
     <>
       <Section title={t('Sending')}>
@@ -600,13 +603,21 @@ function MailSettings({ bot, power, view, change }: { bot: Bot; power: Superpowe
             control={<Select label={t('Send as')} value={settings.sendAs ?? view.sendsAs![0].address} options={view.sendsAs!.map((a) => [a.address, a.address] as const)} onChange={(sendAs) => quiet({ sendAs })} />}
           />
         )}
-        <Row
-          title={t('Say it was {bot}', { bot: bot.name })}
-          description={signed ? t('Ends each mail with this line.') : t('Mails {bot} writes end without saying it wrote them.', { bot: bot.name })}
-          control={<Switch label={t('Say it was {bot}', { bot: bot.name })} checked={signed} onChange={(on) => quiet({ signature: on ? t('Sent by {bot}', { bot: bot.name }) : '' })} />}
-        >
-          {signed && <Field className="set-input set-line" label={t('The line it ends with')} value={settings.signature ?? ''} onCommit={(signature) => change({ signature })} />}
-        </Row>
+        {mailSignature !== undefined ? (
+          <Row
+            title={t('The line it ends with')}
+            description={mailSignature === false ? t('Switched off for every bot and mailbox, in Settings › General.') : t('“{line}”, for every bot and mailbox, as set in Settings › General.', { line: MAIL_LINE })}
+            control={<button onClick={() => goToSetting({ page: 'general', id: 'mail-signature', title: '' })}>{t('Change')}</button>}
+          />
+        ) : (
+          <Row
+            title={t('Say it was {bot}', { bot: bot.name })}
+            description={signed ? t('Ends each mail with this line.') : t('Mails {bot} writes end without saying it wrote them.', { bot: bot.name })}
+            control={<Switch label={t('Say it was {bot}', { bot: bot.name })} checked={signed} onChange={(on) => quiet({ signature: on ? t('Sent by {bot}', { bot: bot.name }) : '' })} />}
+          >
+            {signed && <Field className="set-input set-line" label={t('The line it ends with')} value={settings.signature ?? ''} onCommit={(signature) => change({ signature })} />}
+          </Row>
+        )}
         {labels && (
           <Row
             title={t('Add my {power} signature', { power: power.name })}

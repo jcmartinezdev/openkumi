@@ -11,7 +11,8 @@ import { useEffect, useRef, useState } from 'react'
 import { ActionSheetIOS, Image, Linking, StyleSheet, Switch, Text, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import type { Allowance, Bot, CalendarChoice, PowerSettingsView, Superpower, VideoPrivacy } from '@openkumi/shared'
-import { ALLOWANCES, NEW_POSTS, VIDEO_RENDERERS, VIDEO_RENDERER_NOTE, SENDING, passwordName, usePowerSettings } from '@openkumi/client/approvals'
+import { ALLOWANCES, MAIL_LINE_SWITCH, NEW_POSTS, VIDEO_RENDERERS, VIDEO_RENDERER_NOTE, SENDING, passwordName, usePowerSettings } from '@openkumi/client/approvals'
+import { useStore } from '@openkumi/client/store'
 import { locale, t, tx } from '@openkumi/client/i18n'
 import { Glyph } from './icons'
 import { ICON_INSET, Field, Note, Row, Section, Segments, Slot } from './SettingsUi'
@@ -177,6 +178,8 @@ function MailSettings({ bot, power, view, change }: { bot: Bot; power: Superpowe
   const own = [...new Set([view.account ?? '', settings.sendAs ?? ''].filter(Boolean))]
   const first = power.signInWith?.name
   const signed = !!settings.signature
+  // The line at the end is one setting for every bot and mailbox; an older server keeps one for each mailbox of each bot.
+  const mailSignature = useStore((s) => s.settings.mailSignature)
   const folders = settings.folders ?? []
   const read = folders.filter((f) => f.reads)
   const sendsAs = view.sendsAs ?? []
@@ -242,13 +245,19 @@ function MailSettings({ bot, power, view, change }: { bot: Bot; power: Superpowe
         {sendsAs.length > 0 && !!sendAs && (
           <Row label={t('Send as')} detail={t('Any address your mailbox sends from.')} value={sendAs} opens onPress={() => choose(t('Send as'), sendsAs.map((a) => [a.address, a.address] as const), (address) => quiet({ sendAs: address }))} />
         )}
-        <SwitchSetting
-          label={t('Say it was {name}', { name: bot.name })}
-          detail={signed ? t('Ends each mail with the line below.') : t('Mails {name} writes end without saying it wrote them.', { name: bot.name })}
-          value={signed}
-          set={(on) => change({ signature: on ? t('Sent by {name}', { name: bot.name }) : '' })}
-        />
-        {signed && <Field label={t('Line')} value={settings.signature ?? ''} required onCommit={(signature) => quiet({ signature })} />}
+        {mailSignature !== undefined ? (
+          <Row label={MAIL_LINE_SWITCH.name} detail={t('For every bot and mailbox, in Settings.')} value={mailSignature === false ? t('Off') : t('On')} opens onPress={() => router.push('/settings')} />
+        ) : (
+          <>
+            <SwitchSetting
+              label={t('Say it was {name}', { name: bot.name })}
+              detail={signed ? t('Ends each mail with the line below.') : t('Mails {name} writes end without saying it wrote them.', { name: bot.name })}
+              value={signed}
+              set={(on) => change({ signature: on ? t('Sent by {name}', { name: bot.name }) : '' })}
+            />
+            {signed && <Field label={t('Line')} value={settings.signature ?? ''} required onCommit={(signature) => quiet({ signature })} />}
+          </>
+        )}
         {labels && (
           <SwitchSetting
             label={t('Add my {name} signature', { name: power.name })}
