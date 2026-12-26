@@ -342,8 +342,9 @@ apps/
       browser.ts       one persistent Chrome profile per bot, a window per thread; live view via CDP screencast
       sign-in.ts       signs a bot in with one of its logins (finds the form, fills it in, sends it), and reads
                        a sign-in the owner does by hand, to offer it as a login
-      providers/       what bots run on: the Codex, Claude Code, Grok and Antigravity engines (codex.ts,
-                       claude-code.ts, grok.ts, antigravity.ts), local models, OpenAI-compatible APIs, a mock for tests
+      providers/       what bots run on: the Codex, Claude Code, Grok, Antigravity and OpenCode engines
+                       (codex.ts, claude-code.ts, grok.ts, antigravity.ts, opencode.ts), local models,
+                       OpenAI-compatible APIs, a mock for tests
       tool-endpoint.ts serves a bot's tools to an engine over MCP for the length of one turn
       calls.ts         calls: sets one up through Codex, passes what the voice hands over to the bot,
                        and has the voice say what the bot answers

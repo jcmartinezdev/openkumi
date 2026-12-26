@@ -29,6 +29,7 @@ export interface ModelRequest {
  * since it last ran, and an address where it finds the bot's tools.
  */
 export interface TurnRequest {
+  botId: string
   /** "default" leaves the choice to the engine. */
   model: string
   instructions: string

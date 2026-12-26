@@ -33,7 +33,9 @@ its own tools, and nothing it reads counts as your word.
 - A bot's file tools reach its own workspace and nothing else. Its rules, its superpowers and its
   sign-ins sit outside it, so it cannot grant itself anything.
 - Claude Code, Codex and Grok run with their own tools for commands and files switched off.
-  Antigravity's are refused each time they ask to run. The optional [Shell](/superpowers/#shell)
+  For OpenCode, a generated deny-all configuration and its ACP permission handler keep it to
+  OpenKumi's tools and optional web search, though it runs as your account without an OS sandbox.
+  Antigravity's own tools are refused each time they ask to run. The optional [Shell](/superpowers/#shell)
   superpower runs scripts offline on copies of working files.
 - A bot holds no key to the server, and the address its engine reaches its tools at works for one
   turn, from this computer only.

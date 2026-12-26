@@ -19,7 +19,7 @@ The app is not a web page in a window. Its work is spread out so that no part ca
 | A worker thread in the window | the connection to the environment: it reads what arrives, hands changes to the window at most once per frame, and draws the pictures of a bot's browser straight onto the page |
 | A program of its own (`dictation`), while you dictate | listening, and writing down what is said, on the Mac; the app passes its words to the window |
 | Chrome, one per bot that browses | started by the server, with the bot's own profile |
-| An engine, one per turn | `claude`, `codex app-server` or `grok`, started by the server for a turn of a bot and gone when it ends |
+| An engine, one per turn | `claude`, `codex app-server`, `grok`, `agy acp` or `opencode acp`, started by the server for a turn of a bot and gone when it ends |
 | A Codex process of its own, while you are on a call | setting the call up with your ChatGPT sign-in, and reporting what is said. The sound itself goes between the window and OpenAI directly, never through the server ([How a call works](/how-it-works/calls/)) |
 
 When the app starts with the local environment on, it first looks for an OpenKumi server already

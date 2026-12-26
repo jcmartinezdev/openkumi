@@ -168,6 +168,7 @@ async function chooseHeadline(id: string) {
   // Unavailable now: asked again when the server next starts.
   if (settings().disabledProviders.includes(provider.id) || !provider.info().connected) return
   const answer = await askOnce(provider, {
+    botId: bot.id,
     model: bot.model, instructions: PICK_HEADLINE, signal: AbortSignal.timeout(120_000),
     text: JSON.stringify({ title: page.title, description: page.description, sources: shapes(page.sources, page.data) }),
     used: ev => count(bot.id, provider.id, { ...ev, model: ev.model || bot.model }),

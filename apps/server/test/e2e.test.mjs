@@ -1,5 +1,6 @@
 // End-to-end tests against a real server process, using the scripted mock provider so no model
 // account is needed. The browser test launches a real (headless) Chrome.
+import { opencodeBin } from './fixtures/opencode-bin.mjs'
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
 import { execFileSync, spawn } from 'node:child_process'
@@ -31,6 +32,14 @@ function addPower(id, manifest, instructions) {
   if (instructions) fs.writeFileSync(path.join(powers, id, 'instructions.md'), instructions)
 }
 const removePower = (id) => fs.rmSync(path.join(powers, id), { recursive: true, force: true })
+/** A copy of the fake OpenCode program beside the sidecar that logs its requests (provider children strip FAKE_*). */
+function copyOpencode(dir) {
+  const program = opencodeBin(dir)
+  const log = path.join(dir, 'requests.jsonl')
+  fs.writeFileSync(path.join(dir, 'fake-opencode.json'), JSON.stringify({ log, conversationsOnly: true }))
+  return { dir, program, log }
+}
+const fakeOpencode = copyOpencode(fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-opencode-bin-')))
 // One with nothing to sign in to: instructions only.
 addPower('field-guide', { name: 'Field guide' }, '# Field guide\n\nLook at the beak first.\n')
 let server
@@ -262,6 +271,7 @@ before(async () => {
       CODEX_HOME: codexHome,
       OPENKUMI_GROK_BIN: path.resolve('test/fixtures/fake-grok.mjs'),
       OPENKUMI_AGY_BIN: path.resolve('test/fixtures/fake-agy.mjs'),
+      OPENKUMI_OPENCODE_BIN: fakeOpencode.program,
       // And for Tailscale's, which says this computer is on a tailnet.
       OPENKUMI_TAILSCALE_BIN: path.resolve('test/fixtures/fake-tailscale.mjs'),
     },
@@ -278,6 +288,7 @@ before(async () => {
 after(async () => {
   server.kill('SIGTERM')
   await new Promise((r) => server.on('exit', r))
+  fs.rmSync(fakeOpencode.dir, { recursive: true, force: true })
   fs.rmSync(home, { recursive: true, force: true })
   fs.rmSync(codexHome, { recursive: true, force: true })
   fs.rmSync(powers, { recursive: true, force: true })
@@ -2666,11 +2677,19 @@ test('engines: Claude Code, Codex, Grok and Antigravity are shown as connected a
     [providers['claude-code'], providers.codex, providers.grok, providers.antigravity].map((p) => [p.kind, p.connected, p.detail, p.enabled]),
     [['cli', true, 'test@example.com · Pro plan', true], ['cli', true, 'Signed in with ChatGPT', true], ['cli', true, 'Signed in with grok.com', true], ['cli', true, 'Signed in with Google', true]],
   )
+  // OpenCode is offered after the other installed engines, and before the local and API providers.
+  assert.deepEqual(Object.keys(providers), ['codex', 'claude-code', 'grok', 'antigravity', 'opencode', 'local', 'openai-compatible', 'mock'])
+  assert.deepEqual(
+    [providers.opencode.kind, providers.opencode.name, providers.opencode.connected, providers.opencode.detail, providers.opencode.enabled, providers.opencode.version, path.basename(providers.opencode.path)],
+    ['cli', 'OpenCode', true, 'Signed in with OpenCode', true, '2.6.6', path.basename(fakeOpencode.program)],
+  )
+  assert.equal(providers.opencode.hint, '2 models available.')
   // Only what was found is on: an API with no address given is off, and cannot be chosen for a bot.
   assert.deepEqual([providers['openai-compatible'].connected, providers['openai-compatible'].enabled], [false, false])
   // Each engine says which models it offers, by the names and versions it gives them itself. The
   // one it uses by default leads the list; an earlier model of a kind that has a newer one is marked.
   const offered = async (id) => (await api('GET', `/api/providers/${id}/models`)).map((m) => [m.id, m.name, ...(m.older ? ['older'] : [])])
+  assert.deepEqual(await offered('opencode'), [['default', 'Default'], ['demo/sample', 'demo / sample'], ['demo/other', 'demo / other']])
   assert.deepEqual(await offered('grok'), [['default', 'grok-test'], ['grok-test-fast', 'grok-test-fast']])
   assert.deepEqual(await offered('antigravity'), [['default', 'Gemini Test Pro'], ['gemini-test-flash', 'Gemini Test Flash'], ['claude-test-5-5', 'Claude Test 5.5']])
   assert.deepEqual(await offered('claude-code'), [['default', 'Claude Opus 9'], ['sonnet', 'Claude Sonnet 9'], ['haiku', 'Claude Haiku 9'], ['claude-sonnet-8', 'Claude Sonnet 8', 'older']])
@@ -2862,6 +2881,119 @@ test('engines: a thread can move to another engine, and the tool address only wo
   await new Promise((r) => setTimeout(r, 400))
   await api('POST', `/api/threads/${id}/stop`)
   assert.deepEqual((await settle(id, 5000)).at(-1), { type: 'notice', level: 'info', text: 'Stopped.' })
+})
+
+function conversationRequests(entries, botDir) {
+  const cwd = fs.realpathSync(botDir)
+  const pids = new Set(entries.filter(r => r.event === 'started' && r.cwd === cwd).map(r => r.pid))
+  for (const r of entries) {
+    if (r.method === 'session/new' && !r.params.mcpServers.length) pids.delete(r.pid)
+  }
+  return entries.filter(r => r.event === 'request' && pids.has(r.pid))
+}
+
+test('OpenCode: only accepted prompts advance stored sessions and cursors', async (t) => {
+  await api('POST', '/api/providers/check')
+  const db = new DatabaseSync(path.join(dataOf(home), 'openkumi.db'))
+  const configure = (acp) => fs.writeFileSync(path.join(fakeOpencode.dir, 'fake-opencode.json'), JSON.stringify({ log: fakeOpencode.log, conversationsOnly: true, acp }))
+  t.after(() => {
+    configure({})
+    db.close()
+  })
+  const promptError = { code: -32603, data: { errorName: 'provider.free-limit', status: 429 }, message: 'Free usage limit reached. Upgrade or switch models.' }
+  for (const resumed of [false, true]) {
+    for (const [kind, scenario] of Object.entries({
+      unavailable: { configOptions: [] },
+      quota: { promptError },
+      cancelled: { reply: null, promptResult: { stopReason: 'cancelled' } },
+    })) {
+      const runner = await api('POST', '/api/bots', { name: `Cursor ${kind} ${resumed}`, provider: 'opencode', model: 'demo/other' })
+      const id = await fresh(runner.id)
+      const dir = path.join(dataOf(home), 'bots', runner.id, 'private', 'opencode')
+      const requests = () => {
+        if (!fs.existsSync(dir)) return []
+        const entries = fs.readFileSync(fakeOpencode.log, 'utf8').trim().split('\n').map(line => JSON.parse(line))
+        return conversationRequests(entries, dir)
+      }
+      const markers = () => fs.existsSync(dir) ? fs.readdirSync(dir).filter(name => name.startsWith('.session-')) : []
+      const session = () => JSON.parse(db.prepare('SELECT session FROM threads WHERE id = ?').get(id).session)
+      configure({})
+      if (resumed) assert.equal(lastText(await say(id, 'seed')), 'pong')
+      const before = session()
+      assert.equal(before?.id ?? null, resumed ? 'ses_fake' : null)
+      const original = markers()
+      assert.equal(original.length, Number(resumed))
+      configure(scenario)
+      const at = requests().length
+      const items = await say(id, 'missed-note')
+      if (kind === 'quota') assert.match(lastNotice(items), /Free usage limit reached. Upgrade or switch models/)
+      if (kind === 'unavailable') assert.match(lastNotice(items), /not offered/)
+      assert.equal(requests().slice(at).filter(r => r.method === 'initialize').length, 1, `${kind} resumed=${resumed}`)
+      assert.deepEqual(session(), before)
+      assert.deepEqual(markers(), original)
+      configure({})
+      assert.equal(lastText(await say(id, 'followup')), 'pong')
+      assert.equal(requests().at(-1).params.prompt.at(-1).text.split('missed-note').length, 2)
+      assert.ok(session().upTo > (before?.upTo ?? 0))
+      assert.equal(markers().length, 1)
+
+      if (kind !== 'quota') continue
+      const prior = session()
+      configure({ preUpdates: [{ sessionId: prior.id, update: { sessionUpdate: 'tool_call', toolCallId: 'work', name: 'openkumi_echo' } }], promptError })
+      const start = requests().length
+      await say(id, 'accepted-note')
+      assert.equal(requests().slice(start).filter(r => r.method === 'session/prompt').length, 1)
+      assert.ok(session().upTo > prior.upTo)
+      configure({})
+      await say(id, 'after-work')
+      assert.equal(requests().at(-1).params.prompt.at(-1).text, 'after-work')
+      configure({ missingSession: true, sessionId: 'ses_replacement' })
+      await say(id, 'lost-session')
+      assert.equal(session().id, 'ses_replacement')
+    }
+  }
+})
+
+test('OpenCode: a bot keeps its session, resumes without the transcript, and applies a chosen model and effort', async () => {
+  await api('POST', '/api/providers/check')
+  const runner = await api('POST', '/api/bots', { name: 'On OpenCode', provider: 'opencode' })
+  const id = await fresh(runner.id)
+  const log = () => fs.readFileSync(fakeOpencode.log, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line))
+  const botDir = path.join(dataOf(home), 'bots', runner.id, 'private', 'opencode')
+  const requestsFrom = (at) => conversationRequests(log().slice(at), botDir)
+  const textsOf = (entry) => entry.params.prompt.filter((block) => block.type === 'text').map((block) => block.text)
+
+  const first = 'first note: the passphrase is cedar'
+  let at = log().length
+  assert.equal(lastText(await say(id, first)), 'pong')
+  const opened = requestsFrom(at)
+  assert.deepEqual(opened.map((r) => r.method), ['initialize', 'session/new', 'session/prompt'])
+  assert.equal(textsOf(opened.at(-1)).at(-1), first)
+  assert.equal(opened.at(-1).params.sessionId, 'ses_fake')
+
+  // The next turn resumes the same OpenCode session, and does not send the conversation again.
+  const second = 'second note: what was the passphrase?'
+  at = log().length
+  assert.equal(lastText(await say(id, second)), 'pong')
+  const resumed = requestsFrom(at)
+  assert.deepEqual(resumed.map((r) => r.method), ['initialize', 'session/resume', 'session/prompt'])
+  assert.equal(resumed.find((r) => r.method === 'session/resume').params.sessionId, 'ses_fake')
+  assert.equal(resumed.at(-1).params.sessionId, 'ses_fake')
+  const resumedText = textsOf(resumed.at(-1))
+  assert.deepEqual(resumedText, [second])
+  assert.ok(!JSON.stringify(resumed.at(-1).params).includes(first), 'the earlier user message is not sent again')
+  assert.ok(!JSON.stringify(resumed.at(-1).params).includes('pong'), 'the earlier answer is not sent again')
+
+  // Choosing a model and effort sets them on the resumed session before the prompt.
+  await api('PATCH', `/api/bots/${runner.id}`, { model: 'demo/other', effort: 'high' })
+  at = log().length
+  assert.equal(lastText(await say(id, 'third note: one more')), 'pong')
+  const chosen = requestsFrom(at)
+  assert.deepEqual(chosen.map((r) => r.method), ['initialize', 'session/resume', 'session/set_config_option', 'session/set_config_option', 'session/prompt'])
+  assert.deepEqual(
+    chosen.filter((r) => r.method === 'session/set_config_option').map((r) => ({ configId: r.params.configId, value: r.params.value })),
+    [{ configId: 'model', value: 'demo/other' }, { configId: 'effort', value: 'high' }],
+  )
 })
 
 test('attachments: the conversation keeps what was sent, the bot gets its copy in its inbox, and each model is shown the pictures and PDFs it takes', async () => {
@@ -4965,6 +5097,15 @@ test('settings: changes are checked, kept in settings.json, and take effect', as
   // Putting everything back leaves an empty file.
   assert.deepEqual(await api('PATCH', '/api/settings', defaults), defaults)
   assert.deepEqual(stored(), {})
+})
+
+test('settings: the OpenCode path is persisted and clearing it removes the saved value', async () => {
+  const stored = () => JSON.parse(fs.readFileSync(path.join(dataOf(home), 'settings.json'), 'utf8'))
+  await api('PATCH', '/api/settings', { opencodePath: fakeOpencode.program })
+  assert.equal(stored().opencodePath, fakeOpencode.program)
+  const cleared = await api('PATCH', '/api/settings', { opencodePath: '' })
+  assert.equal(cleared.opencodePath, '')
+  assert.ok(!('opencodePath' in stored()))
 })
 
 test('access: another computer is let in by pairing, with a key of its own that can be taken away', async () => {

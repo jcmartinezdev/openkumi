@@ -39,6 +39,16 @@ with a read-only sandbox of their own (Codex's, on a Mac, reads only the bot's w
 pictures it changes), and that every action goes through OpenKumi's tools, which check where
 they reach.
 
+OpenCode is not run in an operating-system sandbox either. It is started under your computer
+account with a generated deny-all configuration, so its own shell, file, browser, subagent and
+plugin tools are not offered; its personal OpenCode configuration, instructions, skills, plugins
+and MCP servers are left out. Its ACP permission handler allows only the bot's current OpenKumi
+tools, one call at a time, and its own web search when the bot has it; every other request is
+refused. That isolation comes from the generated configuration and the permission handler, not an
+OS boundary: OpenCode and the server run as the same computer account, and OpenCode shares your
+data store (`~/.local/share/opencode` by default). Files and other resources that account can
+reach are therefore not bounded by an operating-system sandbox.
+
 Antigravity's own tools cannot be switched off from outside. When Antigravity offers its `default`
 mode, in which it asks before its own tools run, OpenKumi selects it; it refuses each of them
 when it asks, and refuses the files it would read or write through OpenKumi. A tool that runs
@@ -161,6 +171,6 @@ it, never your keys or other conversations.
 
 ## Engines and services keep their own records
 
-Claude Code, Codex, Grok and Antigravity keep their own records of the conversations they ran, and your AI plan,
-the apps of superpowers and the sites bots visit see what is sent to them, under their own terms.
-OpenKumi cannot delete what they keep.
+Claude Code, Codex, Grok, Antigravity and OpenCode keep their own records of the conversations they
+ran, and your AI plan, the apps of superpowers and the sites bots visit see what is sent to them,
+under their own terms. OpenKumi cannot delete what they keep.

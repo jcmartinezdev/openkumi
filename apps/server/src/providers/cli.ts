@@ -95,7 +95,7 @@ export function launcher(bin: string, read: (file: string) => string = (file) =>
 export function cleanEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {}
   for (const [key, value] of Object.entries(process.env)) {
-    if (!/^(CLAUDECODE$|CLAUDE_CODE_|CLAUDE_AGENT_SDK|CLAUDE_EFFORT$|CLAUDE_PID$|AI_AGENT$|CODEX_SANDBOX|CODEX_THREAD)/.test(key)) env[key] = value
+    if (!/^(CLAUDECODE$|CLAUDE_CODE_|CLAUDE_AGENT_SDK|CLAUDE_EFFORT$|CLAUDE_PID$|AI_AGENT$|CODEX_SANDBOX|CODEX_THREAD|OPENCODE_|OPENCODE$)/.test(key)) env[key] = value
   }
   return { ...env, ...extra }
 }

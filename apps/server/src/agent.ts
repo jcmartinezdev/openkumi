@@ -20,6 +20,7 @@ import { QUESTION_LIMITS, readQuestions } from './questions.ts'
 import { botReacts } from './reactions.ts'
 import { getProvider, learnModels, makesPictures, modelName } from './providers/index.ts'
 import type { ModelEvent, Steering } from './providers/types.ts'
+import { OpenCodeSessionMissing } from './providers/opencode-acp.ts'
 import { index as secretIndex } from './secrets.ts'
 import { settings, theirLanguage } from './settings.ts'
 import { callLookupNames, superpowerIndex, superpowerNames } from './superpowers.ts'
@@ -764,16 +765,18 @@ async function turn(threadId: string, state: Run) {
         reactedTo: seen,
       }
       state.engine = engine
-      let sessionId = session?.id ?? null
+      // OpenCode only announces the session once this prompt has been accepted.
+      let sessionId = provider.id === 'opencode' ? null : session?.id ?? null
       let produced = false
       try {
         const events = provider.turn({
+          botId: bot.id,
           model,
           instructions: instructions(bot, thread, problems, passing, on),
           input,
           // What came with the messages it has not seen yet; earlier files are named in what it is told, and kept in the workspace.
           files: toShow(bot.id, threadId, fresh.flatMap((i) => filesOf(i.data)), provider.sees),
-          session: sessionId,
+          session: session?.id ?? null,
           cwd: workspaceDir(bot.id),
           toolsUrl: engine.endpoint.url,
           effort: on.effort,
@@ -793,6 +796,7 @@ async function turn(threadId: string, state: Run) {
         if (!engine.cut.signal.aborted) {
           // The engine may have lost its record of the conversation. Start a new one, once, from what was said.
           if (!session || produced) throw e
+          if (provider.id === 'opencode' && (sessionId || !(e instanceof OpenCodeSessionMissing))) throw e
           sessionId = null
           db.setSession(threadId, null)
           continue
@@ -801,7 +805,7 @@ async function turn(threadId: string, state: Run) {
         engine.steering.deliver = undefined
         engine.endpoint.close()
         state.engine = undefined
-        // Whatever happened, the engine has now been told everything up to here, and what it was given as it worked.
+        // Advance only a session that received this turn.
         if (sessionId) db.setSession(threadId, { provider: provider.id, id: sessionId, upTo: Math.max(seen, ...engine.given), reactedTo: engine.reactedTo, postedTo: Math.max(postedFrom, ...postedNow.map((i) => i.id)) })
       }
       signal.throwIfAborted()

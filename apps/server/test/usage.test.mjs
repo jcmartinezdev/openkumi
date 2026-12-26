@@ -1,6 +1,7 @@
 // What the usage pages are told (src/usage.ts): the tokens each bot's model used, by provider and
 // model, what they would have cost as API calls, and how much of each plan is used. Each test runs
 // its own server, on the tests' stand-ins for the engines, with a stand-in for the list of prices.
+import { opencodeBin } from './fixtures/opencode-bin.mjs'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
@@ -36,7 +37,7 @@ const fixture = (name) => path.resolve('test/fixtures', name)
 
 async function start(home, env = {}) {
   const server = spawn(process.execPath, ['src/index.ts'], {
-    env: { ...process.env, OPENKUMI_HOME: home, OPENKUMI_PORT: String(PORT), OPENKUMI_MOCK: '1', OPENKUMI_TELEMETRY: '0', OPENKUMI_PRICES_URL: PRICES, OPENKUMI_CLAUDE_BIN: fixture('fake-claude.mjs'), OPENKUMI_CODEX_BIN: fixture('fake-codex.mjs'), OPENKUMI_AGY_BIN: fixture('fake-agy.mjs'), ...env },
+    env: { ...process.env, OPENKUMI_HOME: home, OPENKUMI_PORT: String(PORT), OPENKUMI_MOCK: '1', OPENKUMI_TELEMETRY: '0', OPENKUMI_PRICES_URL: PRICES, OPENKUMI_CLAUDE_BIN: fixture('fake-claude.mjs'), OPENKUMI_CODEX_BIN: fixture('fake-codex.mjs'), OPENKUMI_AGY_BIN: fixture('fake-agy.mjs'), OPENKUMI_OPENCODE_BIN: opencodeBin(), ...env },
     stdio: ['ignore', 'pipe', 'inherit'],
   })
   const exited = new Promise((resolve) => server.on('exit', resolve))
@@ -113,14 +114,18 @@ function table(usage) {
 
 test('what each bot’s model used is counted by provider and model, with what it would cost as API calls', () =>
   withHome(async (home) => {
+    const ready = (server) => until(async () => {
+      const providers = (await server.api('GET', '/api/state')).providers
+      return ['claude-code', 'codex', 'antigravity', 'opencode'].every((id) => providers.find((p) => p.id === id)?.connected)
+    })
     let server = await start(home)
-    await until(async () => (await server.api('GET', '/api/state')).providers.filter((p) => p.connected).length >= 3)
+    await ready(server)
     const before = await server.api('GET', '/api/usage')
     assert.deepEqual([before.rows, before.since], [[], null], 'something was counted before any bot ran')
 
     const began = Date.now()
     const bots = {}
-    for (const provider of ['mock', 'claude-code', 'codex', 'antigravity']) {
+    for (const provider of ['mock', 'claude-code', 'codex', 'antigravity', 'opencode']) {
       bots[provider] = await server.api('POST', '/api/bots', { name: `On ${provider}`, provider, look: { creature: 'cat', color: 'sky', hat: 'none', extra: 'none', clothes: 'navy' } })
       // Twice: both engines count for the whole conversation, and the second turn must only add its own.
       for (const text of ['one', 'two']) await say(server, bots[provider], text)
@@ -148,6 +153,8 @@ test('what each bot’s model used is counted by provider and model, with what i
       ['codex', 'fake-model', 400, 100, 40, 0.00071],
       // The list has no such model.
       ['mock', 'mock-1', 24, 0, 6, null],
+      // OpenCode counts each of its two turns, under the model its session ran.
+      ['opencode', 'demo/sample', 24, 0, 2, null],
     ])
     assert.deepEqual([...new Set(week.rows.map((r) => r.botId))].sort(), Object.values(bots).map((b) => b.id).sort())
     // Counting began with the first turn: in the hour the turns began in, or the one they ended in.
@@ -168,7 +175,7 @@ test('what each bot’s model used is counted by provider and model, with what i
     // Started again, the server still knows where Claude Code's count for the conversation stood: the next turn adds only itself.
     await server.stop()
     server = await start(home)
-    await until(async () => (await server.api('GET', '/api/state')).providers.filter((p) => p.connected).length >= 3)
+    await ready(server)
     await say(server, bots['claude-code'], 'three')
     assert.deepEqual(table(await server.api('GET', '/api/usage?days=30')).find((row) => row[0] === 'claude-code'), ['claude-code', 'claude-test-1', 300, 180, 30, 0.75])
     // The prices are kept: a day has not passed, so they were fetched once.

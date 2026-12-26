@@ -116,6 +116,7 @@ async function contribution({ bot, source, update, context }: Input, now: number
   const model = await lightModel(provider, bot.model)
   signal.throwIfAborted()
   const answer = await askOnce(provider, {
+    botId: bot.id,
     model, signal,
     instructions: `Write your part of the owner's daily briefing in ${language}. The computer's local date and time is ${new Date(now).toString()}.
 Return only JSON {"lines":[{"kind":"news","item":123,"text":"One short sentence"}]}.

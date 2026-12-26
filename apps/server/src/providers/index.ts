@@ -2,7 +2,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import type { Bot, CallsInfo, ModelInfo, ProviderInfo } from '@openkumi/shared'
-import { HOME, emit } from '../config.ts'
+import { HOME, emit, workspaceDir } from '../config.ts'
 import { SUMMARISE } from '../history.ts'
 import { CHOOSE_LOOK } from '../look.ts'
 import { PICK_HEADLINE } from '../artifact-headline.ts'
@@ -14,6 +14,7 @@ import { codex } from './codex.ts'
 import { grok } from './grok.ts'
 import { localModels } from './local.ts'
 import { openaiCompat } from './openai-compat.ts'
+import { opencode } from './opencode.ts'
 import type { ModelEvent, ModelRequest, Provider } from './types.ts'
 
 /**
@@ -160,7 +161,10 @@ const mock: Provider = {
 }
 
 // The order is the order of preference when a new bot runs on neither what Settings names nor what the main assistant runs on.
-const providers: Provider[] = [codex, claudeCode, grok, antigravity, localModels, openaiCompat, ...(process.env.OPENKUMI_MOCK ? [mock] : [])]
+const providers: Provider[] = [
+  codex, claudeCode, grok, antigravity, opencode,
+  localModels, openaiCompat, ...(process.env.OPENKUMI_MOCK ? [mock] : []),
+]
 
 export function getProvider(id: string): Provider {
   const p = providers.find((p) => p.id === id)
@@ -179,6 +183,7 @@ export const makesPictures = (id: string) => providers.find((p) => p.id === id)?
 export async function askOnce(
   provider: Provider,
   ask: {
+    botId?: string
     model: string
     instructions: string
     text: string
@@ -192,12 +197,12 @@ export async function askOnce(
   },
 ): Promise<string> {
   const model = ask.model || (await provider.models())[0]?.id || 'default'
-  const cwd = path.join(HOME, 'asks', 'workspace')
+  const cwd = provider.id === 'opencode' && ask.botId ? workspaceDir(ask.botId) : path.join(HOME, 'asks', 'workspace')
   fs.mkdirSync(cwd, { recursive: true })
   const webSearch = ask.webSearch === true
   const events = provider.stream
     ? provider.stream({ model, instructions: ask.instructions, items: [{ type: 'message', role: 'user', source: 'user', text: ask.text }], tools: [], effort: '', webSearch, sessionId: `ask:${crypto.randomUUID()}`, signal: ask.signal })
-    : provider.turn!({ model, instructions: ask.instructions, input: ask.text, files: [], session: null, cwd, toolsUrl: '', effort: '', webSearch, signal: ask.signal })
+    : provider.turn!({ botId: ask.botId ?? `ask:${crypto.randomUUID()}`, model, instructions: ask.instructions, input: ask.text, files: [], session: null, cwd, toolsUrl: '', effort: '', webSearch, signal: ask.signal })
   let said = ''
   let streamed = ''
   for await (const ev of events) {
@@ -329,6 +334,6 @@ export const providersLooked = () => looked ?? refreshProviders()
 
 onSettingsChange((now, before) => {
   // A new program path has to be looked at; switching a provider on or off only has to be announced.
-  if (now.claudePath !== before.claudePath || now.codexPath !== before.codexPath || now.grokPath !== before.grokPath || now.agyPath !== before.agyPath || now.localUrl !== before.localUrl) void refreshProviders()
+  if (now.claudePath !== before.claudePath || now.codexPath !== before.codexPath || now.grokPath !== before.grokPath || now.agyPath !== before.agyPath || now.opencodePath !== before.opencodePath || now.localUrl !== before.localUrl) void refreshProviders()
   else if (now.disabledProviders.join() !== before.disabledProviders.join()) announceProviders()
 })

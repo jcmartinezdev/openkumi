@@ -58,6 +58,7 @@ export const SEARCH: { page: PageId; id: string; title: string; also?: string; s
   { page: 'providers', id: 'provider-antigravity', sub: 'antigravity', title: 'Antigravity', also: tx('search words', 'google gemini agy ai pro ultra plan program path sign in') },
   { page: 'providers', id: 'provider-local', sub: 'local', title: t('Local models'), also: tx('search words', 'ollama lm studio offline private free') },
   { page: 'providers', id: 'provider-claude-code', sub: 'claude-code', title: 'Claude Code', also: tx('search words', 'anthropic claude plan program path sign in') },
+  { page: 'providers', id: 'provider-opencode', sub: 'opencode', title: 'OpenCode', also: tx('search words', 'opencode auth login sign in model cli program path plan api') },
   { page: 'providers', id: 'provider-openai-compatible', sub: 'openai-compatible', title: t('Other models'), also: tx('search words', 'api key base url ollama openrouter') },
   { page: 'bots', id: 'bots', title: t('Bots'), also: tx('search words', 'rules model delete new bot workspace files memory instructions agents.md changes history secrets vault api keys passwords tokens hide hidden sidebar proactive updates unasked reminders check in keeping an eye on how often looks') },
   { page: 'bots', id: 'bot-messages', title: t('Bots can message each other'), also: tx('search words', 'messages between bots talk work together pass hand over') },

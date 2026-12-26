@@ -346,10 +346,10 @@ export function updateBot(id: string, patch: Record<string, unknown>): Bot {
 }
 
 /** Has a model choose a look and an emoji for a bot of this name and purpose. Null when its answer was no use. */
-async function chooseLook(providerId: string, model: string, name: string, purpose: string, signal: AbortSignal) {
+async function chooseLook(providerId: string, model: string, name: string, purpose: string, signal: AbortSignal, botId?: string) {
   const provider = getProvider(providerId)
   if (!provider.info().connected) throw new Error(`${provider.info().name} is not connected, so it cannot choose a look.`)
-  return readChoice(await askOnce(provider, { model, instructions: CHOOSE_LOOK, text: lookQuestion(name, purpose), signal }))
+  return readChoice(await askOnce(provider, { botId, model, instructions: CHOOSE_LOOK, text: lookQuestion(name, purpose), signal }))
 }
 
 /** A new bot's model chooses its look. Whatever the owner changes meanwhile is kept, and a failure leaves the look it was made with. */
@@ -359,7 +359,7 @@ async function dress(id: string, purpose: string, emoji: boolean) {
   choosing.add(id)
   announce(id)
   try {
-    const choice = await chooseLook(before.provider, before.model, before.name, purpose, AbortSignal.timeout(120_000))
+    const choice = await chooseLook(before.provider, before.model, before.name, purpose, AbortSignal.timeout(120_000), id)
     const now = readSettings(id)
     if (!choice || !now) return
     updateBot(id, {
@@ -391,7 +391,7 @@ export async function pickLook(input: Record<string, unknown>): Promise<{ look: 
     purpose = [bot.description, bot.rules, own.slice(0, 3000)].filter(Boolean).join('\n\n')
   }
   const engine = bot ?? newBotEngine()
-  const choice = await chooseLook(engine.provider, engine.model, name, purpose, AbortSignal.timeout(120_000))
+  const choice = await chooseLook(engine.provider, engine.model, name, purpose, AbortSignal.timeout(120_000), bot?.id)
   if (!choice) throw new Error('The model did not come up with a look. Try again, or choose one yourself.')
   return choice
 }

@@ -104,3 +104,15 @@ test('why something has no cost is said for what applies', () => {
   assert.match(usage.unpricedNote(ROWS, null), /could not be fetched/)
   assert.match(usage.unpricedNote(ROWS, 1), /price list does not have them/)
 })
+
+test('OpenCode has a distinct usage series even without a connected provider', () => {
+  const providers = ['codex', 'claude-code', 'grok', 'local', 'openai-compatible', 'antigravity', 'opencode']
+  const rows = [...providers, 'future-provider'].map((id, i) => row(0, id, 'm', i + 1, 0, 0, 1)).reverse()
+  const chart = usage.columns({ step: 'day', starts: ['2026-11-21'], rows, since: 0, pricedAt: 0 }, 'tokens')
+  assert.deepEqual(chart.series, [...providers, 'other'])
+  assert.deepEqual(chart.values, [[1, 2, 3, 4, 5, 6, 7, 8]])
+  assert.equal(usage.providerName('opencode', []), 'OpenCode')
+  for (const mode of ['light', 'dark']) {
+    assert.equal(new Set(chart.series.map((id) => usage.colorOf(id, mode))).size, chart.series.length)
+  }
+})

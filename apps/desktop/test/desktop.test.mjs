@@ -3,6 +3,7 @@
 //   OPENKUMI_DESKTOP_APP   the program inside a packaged app, to test that instead of the source
 //   OPENKUMI_TEST_SHOW=1   show the window while the tests run
 //   OPENKUMI_TEST_NO_DICTATION=1   leave out dictation, on a Mac whose system could take it but has no speech models
+import { opencodeBin } from '../../server/test/fixtures/opencode-bin.mjs'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import crypto from 'node:crypto'
@@ -53,6 +54,7 @@ const env = {
   OPENKUMI_CODEX_BIN: path.resolve(import.meta.dirname, '../../server/test/fixtures/fake-codex.mjs'),
   OPENKUMI_GROK_BIN: path.resolve(import.meta.dirname, '../../server/test/fixtures/fake-grok.mjs'),
   OPENKUMI_AGY_BIN: path.resolve(import.meta.dirname, '../../server/test/fixtures/fake-agy.mjs'),
+  OPENKUMI_OPENCODE_BIN: path.join(tmp, 'no-such-opencode'),
   // And for Tailscale's, which says the computer is on a tailnet.
   OPENKUMI_TAILSCALE_BIN: path.resolve(import.meta.dirname, '../../server/test/fixtures/fake-tailscale.mjs'),
 }
@@ -3931,6 +3933,30 @@ test('logins: the owner signs in by hand and keeps what they typed, the bot’s 
   await until(async () => !(await up(LOCAL_PORT)), 15_000)
 })
 
+test('the model picker can switch a bot to an OpenCode model', async () => {
+  const data = `${tmp}/opencode-app`
+  fs.mkdirSync(data)
+  fs.writeFileSync(`${data}/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local' }))
+  const win = await launch({
+    ...env,
+    OPENKUMI_DESKTOP_DATA: data,
+    OPENKUMI_HOME: `${tmp}/opencode-home`,
+    OPENKUMI_OPENCODE_BIN: opencodeBin(),
+  })
+  await showsBot(win, 'Kumi')
+  const state = () => ask(LOCAL_PORT, 'opencode-home', 'GET', '/api/state')
+  await until(async () => (await state()).providers.some((p) => p.id === 'opencode' && p.enabled), 20_000)
+  await win.getByRole('button', { name: 'Model', exact: true }).click()
+  await win.getByRole('tab', { name: 'OpenCode', exact: true }).click()
+  await win.locator('.model-row', { hasText: 'demo / sample' }).click()
+  await until(async () => (await state()).bots.some((b) => b.name === 'Kumi' && b.provider === 'opencode' && b.model === 'demo/sample'), 10_000)
+  await win.keyboard.press('Escape')
+  await win.locator('.composer .composer-input').fill('ping')
+  await win.getByRole('button', { name: 'Send', exact: true }).click()
+  await win.locator('.msg.assistant', { hasText: 'pong' }).waitFor({ timeout: 20_000 })
+  await app.close()
+})
+
 test('the model picker offers every provider that is on and its models, and picking one moves the bot to it', async () => {
   fs.writeFileSync(`${tmp}/app/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local' }))
   const win = await launch()
@@ -4035,7 +4061,7 @@ test('the model picker offers every provider that is on and its models, and pick
   // The providers page: all of them down the left with their version and how they stand...
   await win.locator('.prov-item .prov-version').first().waitFor()
   const listed = (await win.locator('.prov-item-text').allInnerTexts()).map((text) => text.replace(/\s*\n\s*/g, ' | '))
-  assert.deepEqual(listed.slice(0, 5), ['Codex | v0.9.0 | Signed in · ChatGPT', 'Claude Code | v2.0.0 | Signed in · test@example.com · Pro plan', 'Grok | v1.2.3 | Signed in · grok.com', 'Antigravity | v1.9.0 | Signed in · Google', 'Local models | Not running'])
+  assert.deepEqual(listed.slice(0, 6), ['Codex | v0.9.0 | Signed in · ChatGPT', 'Claude Code | v2.0.0 | Signed in · test@example.com · Pro plan', 'Grok | v1.2.3 | Signed in · grok.com', 'Antigravity | v1.9.0 | Signed in · Google', 'OpenCode | Not found', 'Local models | Not running'])
   // ...one that was not found is off, and cannot be switched on until it is.
   const notFound = win.getByRole('switch', { name: 'Use Local models for bots' })
   assert.deepEqual([await notFound.isChecked(), await notFound.isDisabled()], [false, true])

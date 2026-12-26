@@ -35,9 +35,12 @@ you can undo it.
 
 ## Commands and server access
 
-When a bot runs on Claude Code, Codex or Grok, the program
+When a bot runs on Claude Code, Codex, Grok or OpenCode, the program
 is started with its own tools for running commands and touching files switched off, its sandbox
 read-only where it has one, and your personal setup left out; it gets OpenKumi's tools instead.
+OpenCode gets a generated deny-all configuration, and its ACP permission handler allows only the
+bot's OpenKumi tools and optional web search. It still runs as your computer account without an
+OS sandbox and shares your OpenCode data store (see [Known limits](/security/limits/#no-operating-system-sandbox)).
 Antigravity's own tools cannot be switched off from outside, so each is refused when it asks to
 run. See [Engines and models](/how-it-works/engines/#what-is-switched-off).
 

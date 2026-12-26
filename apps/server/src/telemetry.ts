@@ -418,7 +418,8 @@ export function fromApp(sender: unknown, events: unknown) {
  */
 export function modelSent(provider: string, reported: string): string {
   if (provider === 'local') return 'local'
-  if (!['codex', 'claude-code', 'grok', 'antigravity'].includes(provider)) return 'other'
+  // OpenCode's provider/model IDs also stay private under the plain-name check below.
+  if (!['codex', 'claude-code', 'grok', 'antigravity', 'opencode'].includes(provider)) return 'other'
   return /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(reported) ? reported : reported ? 'other' : 'default'
 }
 

@@ -26,10 +26,12 @@ export type Measure = 'tokens' | 'cost'
 // the apps' card colours; change them only by checking again.
 // Antigravity, added last, keeps every colour before it where it was: its green passes the same checks
 // next to the magenta before it (validated with the dataviz skill's script, adjacent pairs, both modes).
-const DRAWN = ['codex', 'claude-code', 'grok', 'local', 'openai-compatible', 'antigravity']
+// OpenCode likewise keeps every colour before it: its violet passes the same adjacent-pair colour-blind
+// and card-contrast checks, both modes (test/usage.test.mjs checks the sequence).
+const DRAWN = ['codex', 'claude-code', 'grok', 'local', 'openai-compatible', 'antigravity', 'opencode']
 const COLORS = {
-  light: ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008a17'],
-  dark: ['#3987e5', '#d95926', '#199e70', '#c98500', '#d55181', '#0aac23'],
+  light: ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008a17', '#6250d6'],
+  dark: ['#3987e5', '#d95926', '#199e70', '#c98500', '#d55181', '#0aac23', '#9085e9'],
 }
 const OTHER = { light: '#a1a1aa', dark: '#6b6b74' }
 /** What everything without a colour of its own is drawn as. */
@@ -179,7 +181,7 @@ export function stretch(start: string, step: Usage['step'], long = false): strin
 /** When an allowance starts over: "Starts over tomorrow 14:00". Empty when the provider does not say. */
 export const startsOver = (resetsAt: number | null, now = Date.now()) => (resetsAt ? (resetsAt > now ? t('Starts over {when}', { when: moment(resetsAt, now) }) : t('Starts over any moment')) : '')
 
-const NAMES: Record<string, string> = { codex: 'Codex', 'claude-code': 'Claude Code', grok: 'Grok', antigravity: 'Antigravity', local: t('Local models'), 'openai-compatible': t('OpenAI-compatible API'), [OTHERS]: t('Other') }
+const NAMES: Record<string, string> = { codex: 'Codex', 'claude-code': 'Claude Code', grok: 'Grok', antigravity: 'Antigravity', opencode: 'OpenCode', local: t('Local models'), 'openai-compatible': t('OpenAI-compatible API'), [OTHERS]: t('Other') }
 
 /** What a provider is called, also one that is no longer there. */
 export const providerName = (id: string, providers: ProviderInfo[]) => providers.find((p) => p.id === id)?.name ?? NAMES[id] ?? id

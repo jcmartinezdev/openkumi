@@ -1,6 +1,6 @@
 ---
-title: "Engines and models: Claude Code, Codex, Grok, Antigravity and local models"
-description: "What bots run on: how OpenKumi starts the Claude Code, Codex, Grok and Antigravity programs for a turn, what it switches off in them, and how it runs local models and APIs itself."
+title: "Engines and models: Claude Code, Codex, Grok, Antigravity, OpenCode and local models"
+description: "What bots run on: how OpenKumi starts the Claude Code, Codex, Grok, Antigravity and OpenCode programs for a turn, what it switches off in them, and how it runs local models and APIs itself."
 ---
 
 import { Aside } from '@astrojs/starlight/components'
@@ -9,17 +9,17 @@ import EngineTurn from '../../../components/diagrams/EngineTurn.astro'
 
 Bots run on an **engine** by default: a program that keeps the conversation and runs the
 model-and-tools loop itself. OpenKumi also has a **loop of its own**, which asks a model for one
-step at a time; it is what bots on local models or an OpenAI-compatible API run on. Tool calls are
-carried out and recorded the same way on either path. What changes is whose model and account the
-bot runs on.
+step at a time; it is what bots on local models or an OpenAI-compatible API run on.
+Tool calls are carried out and recorded the same way on either path. What changes is whose model
+and account the bot runs on.
 
 <EngineTurn caption="On an engine, the program runs the model on your sign-in and calls the bot's tools at an address the server opens for that turn. On OpenKumi's own loop, the server asks the model for each step itself." />
 
 ## A turn on an engine
 
-For each turn, OpenKumi starts the `claude`, `codex`, `grok` or `agy` program installed on the computer,
-gives it the bot's instructions and what was said since it last ran, and serves the bot's tools to
-it over MCP at an address that exists only for that turn.
+For each turn, OpenKumi starts the `claude`, `codex`, `grok`, `agy` or `opencode` program installed on the
+computer, gives it the bot's instructions and what was said since it
+last ran, and serves the bot's tools to it over MCP at an address that exists only for that turn.
 
 - **The tools address** is `http://127.0.0.1:4317/mcp/<token>` (at the port of the bot's own
   server, where several people have bots on the computer), with a token made up for the turn
@@ -36,6 +36,14 @@ it over MCP at an address that exists only for that turn.
   apps use it, with a process of its own for each conversation. The bot's tools are given
   to it with the conversation, and the bot's instructions are added to Antigravity's own: it has no
   way to replace them. It runs in a folder of the bot's own (`private/antigravity/`).
+- **OpenCode** also runs as its Agent Client Protocol server (`opencode acp`). Each turn
+  gets a generated configuration in a folder of the bot's own (`private/opencode/`), with its
+  built-in tools denied, OpenKumi's MCP tools allowed one call at a time, and its own web search
+  allowed only when the bot's **Web search** is on. The bot's instructions are sent with the
+  conversation. Personal OpenCode instructions, settings, skills, plugins and MCP servers are left
+  out. It reads pictures, but not PDFs (Claude Code is the only engine that reads PDFs). Its
+  conversations are kept in your OpenCode data store (`~/.local/share/opencode` by default),
+  shared with your own OpenCode use.
 
 When the engine already holds the conversation from an earlier turn, it is sent only what is new.
 When it does not (a new conversation, or a bot moved from another engine), it is sent the most
@@ -45,8 +53,10 @@ recent part of the conversation as a transcript.
 
 Claude Code, Codex and Grok are started with their own tools for running commands and touching
 files switched off, and without your personal setup in them, so a bot on them can do exactly what it
-can do on OpenKumi's own loop. Antigravity's cannot be switched off from outside, so they are
-refused instead, when they ask to run:
+can do on OpenKumi's own loop. OpenCode is started with a generated deny-all configuration and its
+ACP permission handler refuses every request except the bot's current OpenKumi tools and its
+optional web search. Antigravity's cannot be switched off from outside, so they are refused
+instead, when they ask to run:
 
 | | Switched off |
 | --- | --- |
@@ -54,11 +64,14 @@ refused instead, when they ask to run:
 | Codex | the shell, file editing, its tool for opening pictures, its own agents, plugins, apps, browser and computer use, hooks and skills; its memories, which it would otherwise keep once for your account and carry from one bot to another, other people's bots among them; the MCP servers in your Codex config, by name; what you have Codex run when a turn ends. Its sandbox is read-only and it never asks for approval. On a Mac its image generation stays on, so a bot on Codex [makes pictures](#pictures-on-codex). |
 | Antigravity | nothing can be switched off from outside, so it is put in the mode where it asks first (where it offers one), and each of its own tools (commands, files, its browser, its subagents) is refused when it asks to run, as are the MCP servers you set up for it; only OpenKumi's tools, and its web search when the bot has it, go ahead. What your own Antigravity settings let run without asking (commands and file changes among them) is not stopped: see [Known limits](/security/limits/). Files it would read or write through OpenKumi are refused too. Your own Antigravity instructions (`~/.gemini/GEMINI.md`) and skills are still read. |
 | Grok | every built-in tool but web search; its subagents, plan mode, memory and workflows. Its sandbox is read-only. Its skill list is not switched off, but with its tools off a skill there has nothing to act with. |
+| OpenCode | every built-in tool (shell, files, browser, subagents, plugins, MCP servers, skills and commands), by a generated deny-all configuration; personal instructions and settings, project configuration, auto-update and sharing are disabled or left out. Its ACP permission handler allows only the bot's current OpenKumi tools, one call at a time, and its web search when the bot has it; all other permission requests and file or terminal requests are refused. |
 
-- You sign in to each program yourself (`claude`, `codex login`, `grok login`, `agy`); OpenKumi never sees
-  the credentials. Usage counts against that account.
+- You sign in to each program yourself (`claude`, `codex login`, `grok login`, `agy`, and
+  `opencode auth login` for OpenCode); OpenKumi never sees the credentials. Usage counts against
+  that account.
 - Each program keeps its own record of the conversations it ran (under `~/.claude`, `~/.codex`,
-  `~/.grok` and `~/.gemini`).
+  `~/.grok` and `~/.gemini`). OpenCode keeps its records in your shared OpenCode data store
+  instead (`~/.local/share/opencode` by default).
 - Codex's app server reads your own Codex config file. Your default model there is the one a bot on
   "Default" runs on.
 
@@ -73,8 +86,8 @@ else of yours. With Codex installed with npm it cannot read one from a file, and
 pictures in the conversation. On a call a bot passes the work on instead.
 
 On Windows, Codex's sandbox cannot be held to one folder without a setup of its own, and on Linux
-this has not been tried yet, so image generation stays off there. Claude Code, Grok, Antigravity and
-local models do not make pictures.
+this has not been tried yet, so image generation stays off there. Claude Code, Grok, Antigravity,
+OpenCode and local models do not make pictures.
 
 ## OpenKumi's own loop
 

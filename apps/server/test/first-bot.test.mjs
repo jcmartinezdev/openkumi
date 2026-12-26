@@ -4,6 +4,7 @@
 // with Codex keeps Codex, and a Kumi that has answered on its engine keeps it. Each test runs its own
 // server with no scripted mock provider, on the tests' stand-ins for the engines; an engine that is
 // "not installed" is given a path where there is no program.
+import { opencodeBin } from './fixtures/opencode-bin.mjs'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
@@ -21,7 +22,7 @@ after(() => Promise.all([...running].map((server) => new Promise((resolve) => (s
 const fixture = (name) => path.resolve('test/fixtures', name)
 
 /** Starts a server for `home` with these engines ready; the others are not installed. Antigravity can be installed and signed out. */
-async function start(home, { codex = false, claude = false, agy = '' } = {}) {
+async function start(home, { codex = false, claude = false, agy = '', opencode = false } = {}) {
   const missing = path.join(home, 'no-such-program')
   const server = spawn(process.execPath, ['src/index.ts'], {
     env: {
@@ -35,6 +36,7 @@ async function start(home, { codex = false, claude = false, agy = '' } = {}) {
       OPENKUMI_GROK_BIN: missing,
       OPENKUMI_AGY_BIN: agy ? fixture('fake-agy.mjs') : missing,
       OPENKUMI_FAKE_AGY_SIGNED_OUT: agy === 'signed out' ? '1' : '',
+      OPENKUMI_OPENCODE_BIN: opencode ? opencodeBin() : missing,
     },
     stdio: ['ignore', 'pipe', 'inherit'],
   })
@@ -59,7 +61,7 @@ async function start(home, { codex = false, claude = false, agy = '' } = {}) {
   /** The server's state once it has looked at the engines: none of them says "Checking…" any more. */
   const looked = () => until(async () => {
     const state = await api('GET', '/api/state')
-    const engines = state.providers.filter((p) => ['codex', 'claude-code', 'grok', 'antigravity'].includes(p.id))
+    const engines = state.providers.filter((p) => ['codex', 'claude-code', 'grok', 'antigravity', 'opencode'].includes(p.id))
     return engines.every((p) => p.detail !== 'Checking…') && state
   })
   const stop = async () => {
@@ -103,7 +105,8 @@ test('on a fresh install with only Claude Code signed in, Kumi runs on Claude Co
     assert.deepEqual(state.providers.filter((p) => p.connected).map((p) => p.id).filter((id) => id !== 'local'), ['claude-code'])
     // It is the only one that is on: the others were not found, and are off until they are.
     assert.deepEqual(state.providers.filter((p) => p.enabled).map((p) => p.id).filter((id) => id !== 'local'), ['claude-code'])
-    assert.deepEqual(state.providers.filter((p) => p.id !== 'local' && p.id !== 'claude-code').map((p) => p.enabled), [false, false, false, false])
+    const openCode = state.providers.find((p) => p.id === 'opencode')
+    assert.deepEqual([openCode.connected, openCode.enabled, openCode.detail], [false, false, 'Not found'])
     // The look at the engines is announced first, and Kumi's move right after it.
     const kumi = await until(async () => {
       const bot = kumiOf(await server.api('GET', '/api/state'))
@@ -191,6 +194,38 @@ test('with only Antigravity signed in, Kumi runs on the Google plan and answers'
       return now.status === 'idle' && items.find((i) => i.data.type === 'message' && i.data.role === 'assistant')
     })
     assert.equal(said.data.text, 'Echo (turn 1): hello')
+    await server.stop()
+  }))
+
+test('with only OpenCode signed in, Kumi runs on OpenCode and answers', () =>
+  withHome(async (home) => {
+    const server = await start(home, { opencode: true })
+    const state = await server.looked()
+    assert.deepEqual(state.providers.filter((p) => p.connected).map((p) => p.id).filter((id) => id !== 'local'), ['opencode'])
+    assert.deepEqual(state.providers.filter((p) => p.enabled).map((p) => p.id).filter((id) => id !== 'local'), ['opencode'])
+    const kumi = await until(async () => {
+      const bot = kumiOf(await server.api('GET', '/api/state'))
+      return bot.provider === 'opencode' && bot
+    })
+    assert.deepEqual(engineOf(kumi), ['opencode', '', ''])
+    assert.equal(written(home, kumi), 'opencode')
+    const thread = await server.api('POST', `/api/bots/${kumi.id}/messages`, { text: 'hello' })
+    const said = await until(async () => {
+      const { thread: now, items } = await server.api('GET', `/api/threads/${thread.id}`)
+      return now.status === 'idle' && items.find((i) => i.data.type === 'message' && i.data.role === 'assistant')
+    })
+    assert.equal(said.data.text, 'pong')
+    await server.stop()
+  }))
+
+test('with Antigravity and OpenCode signed in, Kumi stays on Antigravity and OpenCode comes after it', () =>
+  withHome(async (home) => {
+    const server = await start(home, { agy: 'signed in', opencode: true })
+    const state = await server.looked()
+    assert.deepEqual(state.providers.filter((p) => p.enabled).map((p) => p.id).filter((id) => id !== 'local'), ['antigravity', 'opencode'])
+    const kumi = kumiOf(state)
+    assert.deepEqual(engineOf(kumi), ['antigravity', '', ''])
+    assert.equal(written(home, kumi), 'antigravity')
     await server.stop()
   }))
 

@@ -13,7 +13,7 @@
 // Nothing here is the user's: the app's data and the server's are in a temporary folder, and
 // the engines are scripted stand-ins (apps/server/test/fixtures). They are not handed to the
 // server by their path, as the tests do: they are installed the way the real ones are, as
-// `claude`, `codex`, `grok` and `agy` on the PATH (on Windows as npm's launcher scripts), so that the
+// `claude`, `codex`, `grok`, `agy` and `opencode` on the PATH (on Windows as npm's launcher scripts), so that the
 // server has to find and start them as it would the real ones.
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -46,18 +46,19 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 // ---- the engines, installed as the real ones are
 
 const bin = path.join(tmp, 'bin')
-fs.mkdirSync(bin, { recursive: true })
-for (const name of ['claude', 'codex', 'grok', 'agy']) {
-  const fixture = path.join(repo, 'apps', 'server', 'test', 'fixtures', `fake-${name}.mjs`)
+const scripts = WINDOWS ? path.join(bin, 'node_modules', 'stand-ins') : bin
+fs.mkdirSync(scripts, { recursive: true })
+// Background requests and the conversation each need their own session marker.
+fs.writeFileSync(path.join(scripts, 'fake-opencode.json'), JSON.stringify({ uniqueSessions: true }))
+for (const name of ['claude', 'codex', 'grok', 'agy', 'opencode']) {
+  const fixture = path.join(scripts, `${name}.mjs`)
+  fs.copyFileSync(path.join(repo, 'apps', 'server', 'test', 'fixtures', `fake-${name}.mjs`), fixture)
   if (!WINDOWS) {
     fs.writeFileSync(path.join(bin, name), `#!/bin/sh\nexec "${process.execPath}" "${fixture}" "$@"\n`, { mode: 0o755 })
     continue
   }
   // What `npm install -g` leaves for a program that is a script for Node: the script among the
   // packages, a launcher beside them, and a script for other systems under the bare name.
-  const scripts = path.join(bin, 'node_modules', 'stand-ins')
-  fs.mkdirSync(scripts, { recursive: true })
-  fs.copyFileSync(fixture, path.join(scripts, `${name}.mjs`))
   fs.writeFileSync(path.join(bin, name), `#!/bin/sh\nexec node "$(dirname "$0")/node_modules/stand-ins/${name}.mjs" "$@"\n`)
   fs.writeFileSync(
     path.join(bin, `${name}.cmd`),
@@ -179,15 +180,19 @@ const steps = [
     await win.keyboard.press('Control+Enter')
     await win.locator('.msg.assistant[data-item]', { hasText: 'Echo: Is anybody there?' }).waitFor({ timeout: 60_000 })
   }],
-  ['It finds Claude Code, Codex, Grok and Antigravity where they are installed', async () => {
-    const engines = ['claude-code', 'codex', 'grok', 'antigravity']
+  ['It finds Claude Code, Codex, Grok, Antigravity and OpenCode where they are installed', async () => {
+    const engines = ['claude-code', 'codex', 'grok', 'antigravity', 'opencode']
     const found = await until('the engines to be looked for', async () => {
       const { providers } = await api('GET', '/api/state')
       const mine = providers.filter((p) => engines.includes(p.id))
-      return mine.every((p) => p.detail !== 'Checking…') && mine
+      return mine.length === engines.length && mine.every((p) => p.detail !== 'Checking…') && mine
     })
     for (const engine of found) assert.ok(engine.connected, `${engine.name} was not found: ${engine.detail}`)
     console.log(found.map((p) => `      ${p.name}: ${p.detail}`).join('\n'))
+  }],
+  ['A bot on OpenCode answers', async () => {
+    const bot = await api('POST', '/api/bots', { name: 'On OpenCode', provider: 'opencode', headless: has('--hidden') })
+    assert.equal(await say(bot.id, 'Is anybody there?'), 'pong')
   }],
   ...['claude-code', 'codex', 'grok', 'antigravity'].map((engine) => [`A bot on ${engine} answers, and was given its instructions whole`, async () => {
     const bot = await api('POST', '/api/bots', { name: `On ${engine}`, provider: engine, headless: has('--hidden') })

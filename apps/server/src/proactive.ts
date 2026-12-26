@@ -550,6 +550,7 @@ async function look(bot: Bot, kind: ProactiveLook['kind'], now = Date.now()): Pr
   try {
     model = await lightModel(provider, bot.model)
     const text = await askOnce(provider, {
+      botId: bot.id,
       model,
       instructions: LOOK + lookLanguage(theirLanguage()),
       text: shown.text,
@@ -703,6 +704,7 @@ async function review(bot: Bot, now = Date.now()): Promise<void> {
     try {
       const model = await lightModel(provider, bot.model)
       const text = await askOnce(provider, {
+        botId: bot.id,
         model,
         instructions: REVIEW,
         text: `${state.taste ? `What was noted before about what this user finds worth hearing:\n${state.taste}\n\n` : ''}${material}`,

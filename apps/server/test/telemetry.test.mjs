@@ -128,7 +128,20 @@ test('nothing is sent until the owner agrees, and then only what is listed', () 
     }
     // Neither the bot's name, nor what was said to it, nor where the data is kept.
     const all = JSON.stringify(received)
-    for (const secret of ['Zanzibar', 'zanzibar', 'xylophone', 'quartz', home, os.homedir(), os.userInfo().username]) assert.ok(!all.includes(secret), `“${secret}” was sent`)
+    for (const secret of ['Zanzibar', 'zanzibar', 'xylophone', 'quartz', home, os.homedir()]) assert.ok(!all.includes(secret), `“${secret}” was sent`)
+    // A test account can itself be named “server” or “user”. Exclude only the
+    // known protocol literals in their expected fields from the username check.
+    const payload = received.map(({ event, properties: { $lib, by, from, ...rest }, ...entry }) => ({
+      ...entry,
+      event: event === 'server started' ? undefined : event,
+      properties: {
+        ...rest,
+        $lib: $lib === 'openkumi-server' ? undefined : $lib,
+        by: event === 'bot created' && ['server', 'user'].includes(by) ? undefined : by,
+        from: event === 'message sent' && from === 'user' ? undefined : from,
+      },
+    }))
+    assert.ok(!JSON.stringify(payload).includes(os.userInfo().username), 'the account name was sent')
 
     const run = received.find((e) => e.event === 'run finished').properties
     assert.equal(run.outcome, 'done')
@@ -394,7 +407,11 @@ test('what a turn used is what its engine added to its own count, and a name tha
   process.env.OPENKUMI_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-telemetry-'))
   after(() => fs.rmSync(process.env.OPENKUMI_HOME, { recursive: true, force: true }))
   const { usedSince } = await import('../src/providers/types.ts')
-  const { modelSent } = await import('../src/telemetry.ts')
+  const { engineName, modelSent } = await import('../src/telemetry.ts')
+  assert.equal(engineName('opencode'), 'opencode')
+  assert.equal(engineName('unknown'), 'other')
+  assert.equal(modelSent('opencode', 'account/private-model'), 'other')
+  assert.equal(modelSent('opencode', 'plain-model'), 'plain-model')
   const at = (input, read, output) => ({ 'claude-x': { inputTokens: input, cacheReadInputTokens: read, cacheCreationInputTokens: 5, outputTokens: output } })
   // A new conversation: all of it. Then only what was added.
   assert.deepEqual(usedSince('s1', false, at(10, 20, 3)), [{ type: 'usage', model: 'claude-x', input: 35, cached: 20, output: 3 }])

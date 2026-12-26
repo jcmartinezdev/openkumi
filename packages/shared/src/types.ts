@@ -1403,6 +1403,7 @@ export interface Settings {
   codexPath: string
   grokPath: string
   agyPath: string
+  opencodePath: string
   /** The address of a local model server, when it is not Ollama or LM Studio at their usual place. */
   localUrl: string
   /** How many model steps one turn may take before it is stopped. */
