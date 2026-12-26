@@ -10,7 +10,7 @@ import { BASE } from '../config.ts'
 import { settings } from '../settings.ts'
 import { findBinary, launcher } from './cli.ts'
 import { discoveryEnv, ensurePrivateDir, generatedConfig, hasProviderKey } from './opencode-env.ts'
-import type { Provider, TurnRequest } from './types.ts'
+import { SessionLost, type Provider, type TurnRequest } from './types.ts'
 
 /** The oldest OpenCode release whose ACP, MCP and session features are tested with OpenKumi. */
 export const MIN_VERSION = '2.6.6'
@@ -197,7 +197,7 @@ async function loadModels(program: string, env: NodeJS.ProcessEnv): Promise<{ li
   return { list: listedModels(result.stdout), code: 0 }
 }
 
-const POLICY_ERROR = 'OpenCode could not confirm safe build permissions. Update OpenCode and refresh providers.'
+const POLICY_ERROR = 'This OpenCode did not confirm the limits OpenKumi sets on it, so it is left off. It may be newer than OpenKumi knows: update OpenKumi and check again.'
 
 // Compare the effective suffix after the last catch-all, including the two
 // browser restrictions appended by OpenCode 2.6.6 on some installations.
@@ -360,6 +360,8 @@ async function listModels(): Promise<ModelInfo[]> {
 // received from session/new in this bot's private directory. The marker has
 // no conversation content; hashing the bot and session IDs also makes a copied marker
 // unusable in another bot and keeps arbitrary IDs out of filesystem paths.
+// A conversation with no marker is not carried on: the turn starts a new one (SessionLost).
+const NOT_THIS_BOTS = 'This OpenCode conversation is unavailable for this bot.'
 function sessionOwner({ cwd: workspace, botId, session }: TurnRequest) {
   const root = path.resolve(workspace, '..', 'private', 'opencode')
   // A bot's address (botId) can itself be renamed by moveFolder. Keep a
@@ -369,9 +371,10 @@ function sessionOwner({ cwd: workspace, botId, session }: TurnRequest) {
   const ownerFile = path.join(root, '.owner')
   const existing = fs.lstatSync(ownerFile, { throwIfNoEntry: false })
   if (!existing) {
-    if (session !== null || !botId) throw new Error('This OpenCode conversation is unavailable for this bot.')
+    if (session !== null) throw new SessionLost(NOT_THIS_BOTS)
+    if (!botId) throw new Error(NOT_THIS_BOTS)
     fs.writeFileSync(ownerFile, JSON.stringify([botId, crypto.randomUUID()]), { flag: 'wx', mode: 0o600 })
-  } else if (!existing.isFile()) throw new Error('This OpenCode conversation is unavailable for this bot.')
+  } else if (!existing.isFile()) throw new Error(NOT_THIS_BOTS)
   const owner = fs.readFileSync(ownerFile, 'utf8')
   // ACP binds sessions to an absolute directory. Keep only an empty working
   // directory outside the movable person tree; config and markers move with it.
@@ -408,20 +411,7 @@ async function* runTurn(req: TurnRequest) {
   }
   const existing = req.session === null ? undefined : sessionOwner(req)
   if (existing && (!req.session || !fs.lstatSync(existing.sessionMarker(req.session), { throwIfNoEntry: false })?.isFile())) {
-    throw new Error('This OpenCode conversation is unavailable for this bot.')
-  }
-  // A stored login can disappear between discovery and a previously enabled turn.
-  const approved = checked
-  const env = await discoveryEnv()
-  const result = await run(program, ['auth', 'list', '--format', 'json'], env)
-  const auth = result.code === 0 ? parseAuthList(result.stdout) : null
-  if (checked !== approved || bin() !== program || approved.signature !== signature(program)) {
-    throw new Error('OpenCode changed during verification. Refresh providers and try again.')
-  }
-  if (!auth || !classifyStatus(program, approved.version, auth, 1, env).connected) {
-    checked = null
-    disconnected(auth ? 'Installed, not signed in' : 'Not answering', SIGN_IN, program, approved.version)
-    throw new Error(SIGN_IN)
+    throw new SessionLost(NOT_THIS_BOTS)
   }
   const { cwd, sessionMarker } = existing ?? sessionOwner(req)
   // Attachment handling in ACP imports the provider registry through the workspace.
@@ -438,6 +428,7 @@ export const opencode: Provider = {
   id: base.id,
   info: () => info,
   sees: { pictures: true },
+  confirmsSession: true,
   models: listModels,
   turn: runTurn,
   refresh,

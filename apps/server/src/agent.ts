@@ -19,8 +19,7 @@ import { masterPrompt } from './prompt.ts'
 import { QUESTION_LIMITS, readQuestions } from './questions.ts'
 import { botReacts } from './reactions.ts'
 import { getProvider, learnModels, makesPictures, modelName } from './providers/index.ts'
-import type { ModelEvent, Steering } from './providers/types.ts'
-import { OpenCodeSessionMissing } from './providers/opencode-acp.ts'
+import { SessionLost, type ModelEvent, type Steering } from './providers/types.ts'
 import { index as secretIndex } from './secrets.ts'
 import { settings, theirLanguage } from './settings.ts'
 import { callLookupNames, superpowerIndex, superpowerNames } from './superpowers.ts'
@@ -765,8 +764,8 @@ async function turn(threadId: string, state: Run) {
         reactedTo: seen,
       }
       state.engine = engine
-      // OpenCode only announces the session once this prompt has been accepted.
-      let sessionId = provider.id === 'opencode' ? null : session?.id ?? null
+      // An engine that confirms its session says so once it has taken this turn's message.
+      let sessionId = provider.confirmsSession ? null : session?.id ?? null
       let produced = false
       try {
         const events = provider.turn({
@@ -796,7 +795,8 @@ async function turn(threadId: string, state: Run) {
         if (!engine.cut.signal.aborted) {
           // The engine may have lost its record of the conversation. Start a new one, once, from what was said.
           if (!session || produced) throw e
-          if (provider.id === 'opencode' && (sessionId || !(e instanceof OpenCodeSessionMissing))) throw e
+          // One that confirms its session keeps it through any other failure, such as a usage limit.
+          if (provider.confirmsSession && (sessionId || !(e instanceof SessionLost))) throw e
           sessionId = null
           db.setSession(threadId, null)
           continue

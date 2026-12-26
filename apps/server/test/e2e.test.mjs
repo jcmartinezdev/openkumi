@@ -2950,6 +2950,12 @@ test('OpenCode: only accepted prompts advance stored sessions and cursors', asyn
       configure({ missingSession: true, sessionId: 'ses_replacement' })
       await say(id, 'lost-session')
       assert.equal(session().id, 'ses_replacement')
+      // So does one whose marker is gone: the bot is not left unable to answer.
+      for (const name of markers()) fs.rmSync(path.join(dir, name))
+      configure({ sessionId: 'ses_unmarked' })
+      assert.equal(lastText(await say(id, 'lost-marker')), 'pong')
+      assert.equal(session().id, 'ses_unmarked')
+      assert.equal(markers().length, 1)
     }
   }
 })

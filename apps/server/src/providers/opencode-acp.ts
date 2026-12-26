@@ -5,7 +5,7 @@ import { VERSION } from '../config.ts'
 import { settings } from '../settings.ts'
 import { end, launcher } from './cli.ts'
 import { prepare } from './opencode-env.ts'
-import type { ModelEvent, TurnRequest } from './types.ts'
+import { SessionLost, type ModelEvent, type TurnRequest } from './types.ts'
 
 /** The one server whose tools OpenKumi lends the turn. */
 const SERVER = 'openkumi'
@@ -66,8 +66,6 @@ function safeName(value: unknown): string {
   return typeof value === 'string' && /^(?:fs\/(?:read|write)_text_file|terminal\/create|websearch|shell|bash|task|-?\d{1,8})$/.test(value) ? value : '<invalid>'
 }
 
-export class OpenCodeSessionMissing extends Error {}
-
 function providerMessage(text: string): string {
   // Drop the rest at the first sign of a credential, header dump or stack trace.
   return text.slice(0, 1024).replace(/[\p{Cc}\p{Cf}]/gu, ' ')
@@ -84,17 +82,20 @@ function rpcError(error: unknown, method: string): Error {
   const quota = name === 'provider.free-limit' || status === 429
   const auth = status === 401 || status === 403
   if (quota || auth || /^provider\.[\w-]+$/.test(name)) {
-    const detail = providerMessage(text)
+    // OpenCode wraps what the model provider said: "Internal error: Free usage limit reached. …".
+    const detail = providerMessage(text).replace(/^internal error:\s*/i, '')
     const hint = quota ? 'Check your usage limit, switch models or try again later.'
       : auth ? `Check your provider access. ${SIGN_IN}` : 'OpenCode provider failed.'
     return new Error(detail && !/^internal error\.?$/i.test(detail) ? `${detail} ${hint}` : hint)
   }
+  // Signed out of every provider since it was last checked: OpenKumi leaves OpenCode's free models off, so none is left.
+  if (name === 'CatalogNotReady' || /no models are available/i.test(text)) return new Error(`OpenCode has no models to run on. ${SIGN_IN}`)
   if (/auth(?:entication)? required|not authenticated|not signed in|unauthori[sz]ed|\b401\b/i.test(text)) {
     return new Error(`OpenCode requires authentication. ${SIGN_IN}`)
   }
-  if (method === 'session/resume' && /^(?:invalid params: )?session not found\.?$/i.test(text.trim())) {
-    return new OpenCodeSessionMissing('OpenCode could not find this conversation.')
-  }
+  // OpenCode refuses a session it no longer has ("Invalid params: session not found: ses_…"), one made in
+  // another folder ("… does not belong to cwd: …") and an id it cannot read, all as invalid params.
+  if (method === 'session/resume' && code === -32602) return new SessionLost('OpenCode could not find this conversation.')
   if (/rate limit|quota|\b429\b/i.test(text)) return new Error('The OpenCode provider reached its usage limit.')
   return new Error('OpenCode refused the request.')
 }

@@ -141,7 +141,7 @@ function Detail({ provider }: { provider: ProviderInfo }) {
             </ul>
           )}
           <p className="faint">{provider.id === 'opencode'
-            ? richText("Runs on providers enabled in OpenCode, including OpenCode Go and Zen. Some free models may retain your data for training. OpenKumi strongly advises against using these models for bots. See <a>OpenCode's privacy information</a> for details on which models train on your data.", {
+            ? richText("Runs on the providers you are signed in to in OpenCode, including OpenCode Go and Zen. OpenKumi leaves OpenCode's free models out, because some of them train on what you send. See <a>OpenCode's privacy information</a>.", {
                 a: (label) => <a href="https://opencode.ai/console/go#privacy" target="_blank" rel="noreferrer">{label}</a>,
               })
             : t('What it reports itself. Choose one for a bot from the box where you write to it.')}</p>
