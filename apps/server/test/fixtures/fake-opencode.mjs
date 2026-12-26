@@ -93,10 +93,11 @@ function receive(message) {
         agentCapabilities: { loadSession: true, mcpCapabilities: { http: true }, sessionCapabilities: { resume: {} } },
       })
     case 'session/new':
+      if (scenario.newError) return send({ id, error: scenario.newError })
       if (config.conversationsOnly && !params.mcpServers.length) return send({ id, error: { code: -32603 } })
       return respond({ sessionId, configOptions: choices })
     case 'session/resume':
-      if (scenario.missingSession) return send({ id, error: { code: -32602, message: 'Invalid params: session not found' } })
+      if (scenario.missingSession) return send({ id, error: { code: -32602, message: `Invalid params: session not found: ${params.sessionId}`, data: { sessionId: params.sessionId } } })
       sessionId = params.sessionId
       return respond({ configOptions: choices })
     case 'session/set_config_option':

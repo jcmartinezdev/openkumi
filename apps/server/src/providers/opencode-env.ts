@@ -180,6 +180,9 @@ function launchEnv(root: string, activeConfigHome: string): NodeJS.ProcessEnv {
     OPENCODE_CONFIG_PROJECT_DISABLE: '1',
     OPENCODE_DISABLE_PROJECT_CONFIG: '1',
     OPENCODE_DISABLE_AUTOUPDATE: '1',
+    // OpenCode offers free models to everyone, signed in or not, and some of them train on what they are
+    // sent. With "Default", OpenCode chooses the model itself, so a bot could land on one unasked.
+    OPENCODE_DISABLE_FREE_MODELS: '1',
     OPENCODE_DISABLE_CLAUDE_CODE: '1',
     OPENCODE_DISABLE_CLAUDE_CODE_PROMPT: '1',
     OPENCODE_DISABLE_CLAUDE_CODE_SKILLS: '1',
@@ -203,10 +206,23 @@ function configure(root: string, home: string, webSearch: boolean, hasInstructio
   return launchEnv(root, home)
 }
 
+/** Removes what turns left behind when the server stopped in the middle of one: each holds a copy of the instructions. */
+function sweepTurns(config: string): void {
+  const old = Date.now() - 24 * 60 * 60_000
+  for (const name of fs.readdirSync(config)) {
+    if (!name.startsWith('turn-')) continue
+    const dir = path.join(config, name)
+    try {
+      if (fs.lstatSync(dir).mtimeMs < old) fs.rmSync(dir, { recursive: true, force: true })
+    } catch {}
+  }
+}
+
 /** Keep cwd and session storage stable, but isolate instructions even across simultaneous asks. */
 export async function prepare(req: TurnRequest) {
   const cwd = path.resolve(req.cwd, '..', 'private', 'opencode')
   prepareRoot(cwd)
+  sweepTurns(path.join(cwd, 'config'))
   const home = fs.mkdtempSync(path.join(cwd, 'config', 'turn-'))
   const cleanup = () => fs.rmSync(home, { recursive: true, force: true })
   try {

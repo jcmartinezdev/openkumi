@@ -12,6 +12,7 @@ process.env.OPENKUMI_HOME = path.join(root, 'kumi-home')
 process.env.XDG_DATA_HOME = path.join(root, 'shared-data')
 fs.mkdirSync(process.env.XDG_DATA_HOME, { recursive: true, mode: 0o700 })
 const { decidePermission, turn } = await import('../src/providers/opencode-acp.ts')
+const { SessionLost } = await import('../src/providers/types.ts')
 after(() => {
   for (const key of Object.keys(process.env)) {
     if (!Object.hasOwn(originalEnv, key)) delete process.env[key]
@@ -419,11 +420,18 @@ test('structured provider errors keep bounded remedies without exposing diagnost
   }
 })
 
-test('turn reports missing resume sessions and never silently starts another', async () => {
+test('turn says to sign in when OpenCode has no models left', async () => {
+  // What OpenCode 2.6.6 answers with nobody signed in and its free models off.
+  const fake = setup('no-models', { newError: { code: -32603, message: 'Internal error: No models are available', data: { errorName: 'CatalogNotReady' } } })
+  await assert.rejects(collect(turn(fake.program, request(fake.workspace, ''))), /OpenCode has no models to run on\. Sign in with `opencode auth login`/)
+  assert.equal(fake.requests('session/prompt').length, 0)
+})
+
+test('turn reports a session OpenCode no longer has as lost, and never silently starts another', async () => {
   const fake = setup('missing', { missingSession: true })
   await assert.rejects(
     collect(turn(fake.program, request(fake.workspace, '', { session: 'ses_gone' }))),
-    /OpenCode could not find this conversation/,
+    (error) => error instanceof SessionLost && /OpenCode could not find this conversation/.test(error.message),
   )
   assert.equal(fake.requests('session/new').length, 0)
   assert.equal(fake.requests('session/prompt').length, 0)

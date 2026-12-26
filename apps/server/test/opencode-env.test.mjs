@@ -107,6 +107,7 @@ test('prepare creates a private per-bot layout and strict default-deny config', 
   assert.equal(env.OPENCODE_CONFIG_PROJECT_DISABLE, '1')
   assert.equal(env.OPENCODE_DISABLE_PROJECT_CONFIG, '1')
   assert.equal(env.OPENCODE_DISABLE_AUTOUPDATE, '1')
+  assert.equal(env.OPENCODE_DISABLE_FREE_MODELS, '1')
   assert.equal(env.OPENCODE_DISABLE_CLAUDE_CODE, '1')
   assert.equal(env.OPENCODE_DISABLE_CLAUDE_CODE_PROMPT, '1')
   assert.equal(env.OPENCODE_DISABLE_CLAUDE_CODE_SKILLS, '1')
@@ -260,7 +261,7 @@ test('prepare and discovery inherit only allowlisted provider API keys and netwo
       'path', 'lang', 'language', 'lc_all', 'lc_ctype', 'lc_messages', 'tz', 'pathext', 'systemroot', 'systemdrive',
       'comspec', 'windir', 'number_of_processors', 'processor_architecture', 'os', 'home', 'xdg_config_home',
       'xdg_data_home', 'xdg_state_home', 'xdg_cache_home', 'tmpdir', 'tmp', 'temp', 'opencode_config_project_disable',
-      'opencode_disable_project_config', 'opencode_disable_autoupdate', 'opencode_disable_claude_code',
+      'opencode_disable_project_config', 'opencode_disable_autoupdate', 'opencode_disable_free_models', 'opencode_disable_claude_code',
       'opencode_disable_claude_code_prompt', 'opencode_disable_claude_code_skills', ...Object.keys(knownKeys).map((key) => key.toLowerCase()),
     ])
     const discovery = await discoveryEnv()
@@ -325,6 +326,21 @@ test('configuration failure after writing instructions removes only the failed t
   assert.equal(fs.readFileSync(path.join(active.env.XDG_CONFIG_HOME, 'instructions.md'), 'utf8'), req.instructions)
   active.cleanup()
   assert.deepEqual(fs.readdirSync(parent), [])
+})
+
+test('a turn’s folder left behind by a stopped server is removed a day later, and a running turn’s is kept', async () => {
+  const req = { ...request(path.join(root, 'bots', 'leftover', 'workspace')), instructions: 'private' }
+  const running = await prepare(req)
+  const parent = path.dirname(running.env.XDG_CONFIG_HOME)
+  const stale = path.join(parent, 'turn-stale')
+  fs.mkdirSync(stale)
+  fs.writeFileSync(path.join(stale, 'instructions.md'), 'old instructions')
+  const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60_000)
+  fs.utimesSync(stale, twoDaysAgo, twoDaysAgo)
+  const next = await prepare(req)
+  assert.deepEqual(fs.readdirSync(parent).sort(), [running.env.XDG_CONFIG_HOME, next.env.XDG_CONFIG_HOME].map((dir) => path.basename(dir)).sort())
+  running.cleanup()
+  next.cleanup()
 })
 
 test('build system references a private file without interpolating literal placeholders or changing permissions', async () => {

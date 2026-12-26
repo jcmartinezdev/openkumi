@@ -80,6 +80,12 @@ export type ModelEvent =
    */
   | { type: 'picture'; path: string }
 
+/**
+ * Thrown by an engine that confirms its session (`confirmsSession`) when the conversation it was
+ * asked to carry on is gone, or is not this bot's: the turn starts a new one from what was said.
+ */
+export class SessionLost extends Error {}
+
 /** What a provider's models can be shown with a message, besides text. Files of other kinds are only named. */
 export interface Sees {
   pictures?: boolean
@@ -98,6 +104,12 @@ export interface Provider {
   toolPictures?: boolean
   /** Its engine makes pictures with a tool of its own, which come as `picture` events. */
   pictures?: boolean
+  /**
+   * Its engine sends the `session` event only once it has taken the turn's message, when carrying a
+   * conversation on too. A turn that fails before that leaves the conversation, and what it has been
+   * told, as they were; only `SessionLost` starts a new one.
+   */
+  confirmsSession?: boolean
   stream?(req: ModelRequest): AsyncGenerator<ModelEvent>
   turn?(req: TurnRequest): AsyncGenerator<ModelEvent>
   /** Looks again at whether the provider is usable (for ones that depend on a program being installed). */

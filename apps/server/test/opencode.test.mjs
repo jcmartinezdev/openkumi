@@ -35,6 +35,7 @@ after(() => {
 const { parseVersion, versionAtLeast, parseAuthList, listedModels, modelName, classifyStatus, opencode } =
   await import('../src/providers/opencode.ts')
 const { settings, updateSettings } = await import('../src/settings.ts')
+const { SessionLost } = await import('../src/providers/types.ts')
 
 const fakeBin = opencodeBin(fakeDir)
 const fakeLog = path.join(fakeDir, 'calls.jsonl')
@@ -304,9 +305,11 @@ test('a shared OpenCode login cannot resume another bot’s conversation', async
   const marker = fs.readdirSync(privatePath('first')).find(name => name.startsWith('.session-'))
   fs.copyFileSync(path.join(privatePath('first'), marker), path.join(privatePath('second'), marker))
   const before = calls()
-  await assert.rejects(run('second', first), /unavailable for this bot/)
-  await assert.rejects(run('first', second), /unavailable for this bot/)
-  await assert.rejects(run('first', '../../personal'), /unavailable for this bot/)
+  // Lost, not a plain failure: the turn then starts a conversation of the bot's own.
+  const notTheirs = (error) => error instanceof SessionLost && /unavailable for this bot/.test(error.message)
+  await assert.rejects(run('second', first), notTheirs)
+  await assert.rejects(run('first', second), notTheirs)
+  await assert.rejects(run('first', '../../personal'), notTheirs)
   assert.deepEqual(calls(), before)
   fs.renameSync(path.join(tmp, 'first'), path.join(tmp, 'renamed'))
   assert.equal(await run('renamed', first), first)
@@ -439,17 +442,6 @@ test('malformed credentials, MCP logins and unrecognized or blank keys cannot en
   }
 })
 
-test('logout after discovery blocks a turn even with free models', async () => {
-  process.env.OPENKUMI_OPENCODE_BIN = fakeBin
-  configure()
-  await opencode.refresh()
-  assert.equal(opencode.info().connected, true)
-  configure({ auth: [] })
-  await assert.rejects(opencode.turn({ session: null }).next(), /auth login/)
-  assert.equal(opencode.info().connected, false)
-  assert.ok(!calls().some(c => c.event === 'started'))
-})
-
 test('both build policies must be readable and deny every other action', async () => {
   process.env.OPENKUMI_OPENCODE_BIN = fakeBin
   for (const scenario of [
@@ -461,7 +453,7 @@ test('both build policies must be readable and deny every other action', async (
     configure(scenario)
     await opencode.refresh()
     assert.equal(opencode.info().detail, 'Incompatible permissions')
-    await assert.rejects(opencode.turn({ session: null }).next(), /safe build permissions/)
+    await assert.rejects(opencode.turn({ session: null }).next(), /did not confirm the limits OpenKumi sets/)
     assert.ok(!calls().some(c => c.event === 'started'))
   }
 })
