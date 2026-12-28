@@ -21,10 +21,16 @@ if (command === 'version' || command === '--version' || command === '-v') {
   process.exit(0)
 }
 
+/** When the background service runs (service.ts): a Mac starts it when you log in, Linux also before that with lingering on. */
+const AFTER_RESTART =
+  process.platform === 'darwin'
+    ? 'while you are\n                              logged in: after a restart, once you log in'
+    : 'also after a\n                              restart: before anyone logs in with lingering on, else once you log in'
+
 const HELP = `
   openkumi start              run the server here, in this terminal: everyone's, where
                               several people have bots on this computer
-  openkumi service install    keep it running in the background, also after a restart
+  openkumi service install    keep it running in the background, ${AFTER_RESTART}
   openkumi service remove     stop that
   openkumi status             whether it runs, which version, and what the bots can run on
   openkumi pair               a code for the OpenKumi app on another computer or phone
@@ -83,18 +89,53 @@ if (command === 'serve') {
   /**
    * Asks the server running on this computer that the command is about, or the one at another
    * port with its own access code. Null when none answers.
+   *
+   * A server that moves to another address (network access switched on or off, here or in the app)
+   * hangs up on everyone, also in the middle of an answer, and listens again a moment later. So an
+   * answer cut off is not taken for one: the question is asked again, for a few seconds, and after
+   * that the command ends saying so. `once` asks only once, and takes any of that for no answer.
    */
-  async function ask<T>(method: string, route: string, body?: unknown, at = { port: PORT, code: accessToken() }): Promise<T | null> {
-    const res = await fetch(`http://127.0.0.1:${at.port}${route}`, {
-      method,
-      headers: { Authorization: `Bearer ${at.code}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
-      body: body ? JSON.stringify(body) : undefined,
-    }).catch(() => null)
-    if (!res) return null
-    const said = await res.json().catch(() => ({}))
-    if (!res.ok) stop(said.error ?? `The server answered ${res.status}.`)
-    return said
+  async function ask<T>(method: string, route: string, body?: unknown, at = { port: PORT, code: accessToken() }, once = false): Promise<T | null> {
+    const since = Date.now()
+    let hungUp = false
+    for (;;) {
+      let res: Response | null = null
+      let text: string | null = null
+      let cut = false
+      try {
+        res = await fetch(`http://127.0.0.1:${at.port}${route}`, {
+          method,
+          headers: { Authorization: `Bearer ${at.code}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+          body: body ? JSON.stringify(body) : undefined,
+        })
+        text = await res.text()
+      } catch (e) {
+        // Cut off in the middle of an answer, or hung up on before one: the server was there. Otherwise
+        // refused: nothing listens there, or not yet.
+        cut = !!res || HUNG_UP.has(((e as Error).cause as { code?: string } | undefined)?.code ?? '')
+      }
+      if (res && text !== null) {
+        let said: { error?: string } = {}
+        try {
+          said = JSON.parse(text)
+        } catch {
+          // An answer with nothing to read in it.
+        }
+        if (!res.ok) stop(said.error ?? `The server answered ${res.status}.`)
+        return said as T
+      }
+      // A server between two addresses refuses for no more than a moment: one that hung up is given longer to come back.
+      hungUp ||= cut
+      if (once || Date.now() - since > (hungUp ? 5000 : 500)) {
+        // Hung up to the last: it is there, but not answering. Refused to the last: it is not running.
+        if (cut && !once) stop(`${whose} hung up before it had answered, and has not answered since. See where it stands with “${typed('status')}”.`)
+        return null
+      }
+      await sleep(100)
+    }
   }
+  /** How a connection ends when the server at the other end hangs up on it. */
+  const HUNG_UP = new Set(['ECONNRESET', 'EPIPE', 'UND_ERR_SOCKET', 'UND_ERR_CLOSED'])
   const starting = RUNTIME ? `Start it with “${typed('start')}”, or keep it running with “${typed('service install')}”.` : `Start it with “${FIRST ? 'npm run server' : `npm run openkumi -- start --for ${PERSON}`}”.`
   const notRunning = () => stop(`${whose} is not running here (port ${PORT}). ${starting}`)
 
@@ -135,7 +176,7 @@ if (command === 'serve') {
     const said = (await ask<{ code: string }>('POST', '/api/pairing')) ?? notRunning()
     // Only for the hint below; a server that went away meanwhile still gave its code.
     const state = await ask<AppState>('GET', '/api/state')
-    const open = !state || state.settings.lan || state.about.lanForced
+    const open = !state?.settings || state.settings.lan || state.about?.lanForced
     showCode(said.code, PORT)
     console.log('\n  In the OpenKumi app on the other computer: Settings > Environments > Add environment.')
     console.log('  The code works once, for the next 10 minutes.')
@@ -145,6 +186,15 @@ if (command === 'serve') {
     const on = rest[0] === 'on' ? true : rest[0] === 'off' ? false : stop(`Say which: “${typed('lan on')}” or “${typed('lan off')}”.`)
     // A running server takes the change at once. With none running, it is written where the next start reads it.
     if (!(await ask('PATCH', '/api/settings', { lan: on }))) (await import('./settings.ts')).updateSettings({ lan: on })
+    else {
+      // It then hangs up on everyone and listens at its new address (http.ts). Done here, before the
+      // next command (“openkumi lan on && openkumi pair”) asks it anything. An older server does not
+      // say when it is done, and what is asked of it then is asked again if it hangs up (ask).
+      for (const until = Date.now() + 5000; Date.now() < until; await sleep(50)) {
+        const access = await ask<{ moving?: boolean }>('GET', '/api/access')
+        if (access && !access.moving) break
+      }
+    }
     const it = several ? `${PERSON}’s OpenKumi` : 'OpenKumi'
     console.log(on ? `\n  Other computers on your network can now reach ${it} here. Each still needs a code: ${typed('pair')}\n` : `\n  Only this computer can reach ${it} here now.\n`)
   } else if (command === 'telemetry') {
@@ -178,10 +228,11 @@ if (command === 'serve') {
       // No answer means it went away in the middle. It may have started the new version already,
       // or it may not have got that far: which of the two is not known here, so neither is claimed.
       const gone = () => stop(`The server stopped answering while it was updating. See where it stands with “${typed('status')}”.`)
-      let info = (await ask<ServerUpdate>('POST', '/api/update', { now: flag('--now') })) ?? gone()
+      // Asked once each: a server that came back meanwhile could be the new version, which knows nothing of this.
+      let info = (await ask<ServerUpdate>('POST', '/api/update', { now: flag('--now') }, undefined, true)) ?? gone()
       while (info.state === 'checking' || info.state === 'downloading') {
         await sleep(1000)
-        info = (await ask<ServerUpdate>('GET', '/api/update')) ?? gone()
+        info = (await ask<ServerUpdate>('GET', '/api/update', undefined, undefined, true)) ?? gone()
       }
       if (info.state === 'failed') stop(info.error)
       // An earlier version is in place, but the one asked for now could not be fetched: that is not a success.
@@ -206,7 +257,7 @@ if (command === 'serve') {
         const { running } = service.serviceStatus()
         if (!running && (await ask('GET', '/api/update'))) stop(`${whose} is already running here, started by hand. Stop it (Ctrl-C in the terminal it runs in, which stops every server started there) and run this again.`)
         const notes = service.installService()
-        console.log(`\n  ${whose} now runs in the background, and starts by itself after a restart.`)
+        console.log(`\n  ${whose} now runs in the background.`)
         for (const note of notes) console.log(`  ${note}`)
         console.log(`  What it prints: ${typed('logs')}\n`)
       } else if (what === 'remove' || what === 'uninstall') {
@@ -294,7 +345,7 @@ if (command === 'serve') {
           } catch (e) {
             stop(`${(e as Error).message}\n  Start it by hand with “openkumi start --for ${person.name}”, or try the service again with “openkumi service install --for ${person.name}”.`)
           }
-          console.log('  It runs in the background, and starts by itself after a restart.')
+          console.log('  It runs in the background.')
           for (const note of notes) console.log(`  ${note}`)
           // Its access code is made when it first listens, which takes a moment.
           let code: string | null = null

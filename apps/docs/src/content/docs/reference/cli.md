@@ -10,7 +10,7 @@ app. From a clone of the repository, the same commands run as `npm run openkumi 
 | Command | What it does |
 | --- | --- |
 | `openkumi start` | runs the server here, in this terminal. Where several people have bots on this computer, it runs everyone's, each line marked with whose server printed it. Ctrl-C stops them all. |
-| `openkumi service install` | keeps it running in the background, also after a restart: a launchd agent on a Mac, a systemd unit of your user on Linux |
+| `openkumi service install` | keeps it running in the background. On a Mac it is a launchd agent, which runs while you are logged in: after a restart, once you log in (automatic login in System Settings → Users & Groups does that by itself, unless FileVault is on). On Linux it is a systemd unit of your user, which also starts before anyone logs in and keeps running after you log out when lingering is on; it switches lingering on where it can. |
 | `openkumi service remove` | stops that, and removes the service. Your bots and data are untouched. |
 | `openkumi service status` | whether the background service is set up and running |
 | `openkumi status` | whether the server runs and which version, where its data is, whether other computers can reach it, what the bots can run on, whether Chrome was found, and whether an update is waiting |

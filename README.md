@@ -255,8 +255,14 @@ Every step, with pictures: [Set up your first bot](https://openkumi.ai/guides/se
   and Linux automatically, but nobody has used OpenKumi there day to day yet. If something is
   off, [tell us](https://github.com/jcmartinezdev/openkumi/issues).
 - **Your bots work while the app runs.** On a Mac, closing the window leaves OpenKumi running;
-  quitting it stops the bots. On Windows and Linux, closing the window quits it. OpenKumi does not
-  start by itself when the computer starts, and a computer that is asleep runs no automations.
+  quitting it stops the bots. On Windows and Linux, closing the window quits it. After a restart,
+  OpenKumi opens by itself only if you said so: the first time you run your bots on a computer, it
+  asks **Keep your crew working after a restart?**, and **Open at login** in
+  **Settings → Environments** changes the answer later. It is off until you choose it, and it
+  opens once you log in to that computer. For a Mac nobody sits at, switch on automatic login in
+  **System Settings → Users & Groups**; a Mac with FileVault on does not offer it. The server
+  alone runs while you are logged in (see [On a computer with no screen](#on-a-computer-with-no-screen)).
+  A computer that is asleep runs no automations.
 - **Gmail, Google Calendar, Google Search Console and YouTube** are in the app, but for now Google
   lets only a few test accounts sign in to OpenKumi. Other mail and calendars (iCloud, Fastmail,
   any IMAP mailbox) are not affected.
@@ -329,9 +335,12 @@ A few things to know:
   at the Mac's screen, or over screen sharing: over ssh alone macOS does not take the service, and
   you have to run `openkumi start` yourself. After a restart, nothing runs until someone logs in,
   and until then the keychain does not give a bot its secrets either. For a Mac nobody sits at,
-  switch on automatic login in **System Settings → Users & Groups**.
-- **On Linux, the service stops when you log out** unless lingering is on for your user
-  (`sudo loginctl enable-linger <you>`); the installer says so when it could not switch it on.
+  switch on automatic login in **System Settings → Users & Groups**; a Mac with FileVault on does
+  not offer it.
+- **On Linux, the service runs while you are logged in**, unless lingering is on for your user:
+  then it starts after a restart before anyone logs in, and keeps running when you log out. The
+  installer switches lingering on, and says so when it could not
+  (`sudo loginctl enable-linger <you>` does it then).
 
 ### From the source
 
