@@ -248,7 +248,9 @@ route('POST', '/api/update', (_, body) => updateNow(body.now === true).catch((e)
 route('GET', '/api/login-item', () => loginItemInfo())
 route('POST', '/api/login-item', (_, body) => setLoginItem(body.on === true).catch((e) => fail(409, e.message)))
 // How other computers get in: whether they can reach this one, where, and which ones are paired.
-route('GET', '/api/access', () => ({ on: lanOn(), port: PORT, addresses: homeAddresses(), computers: listComputers() }))
+// `moving`: for a moment after `on` changes, the server still listens where it did, and then hangs
+// up on everyone to listen where `on` says (startServer). `openkumi lan` waits for that to be done.
+route('GET', '/api/access', () => ({ on: lanOn(), moving: moving(), port: PORT, addresses: homeAddresses(), computers: listComputers() }))
 // Where the other devices can reach this server on the local network, for them to keep. A device
 // learns these while connected. Away from home it uses an https address its owner added by hand.
 route('GET', '/api/addresses', () => ({ addresses: lanOn() ? homeAddresses().map((host) => `http://${host}:${PORT}`) : [] }))
@@ -954,6 +956,8 @@ route('POST', '/api/bots/:id/browser/:action', async ([id, action], body) => {
 
 /** Ends the connections a paired computer has open. Set once the server exists. */
 let hangUp = (_who: string) => {}
+/** Whether it has yet to listen at the address the network setting asks for. Set once it listens (startServer). */
+let moving = () => false
 
 /** What someone sees who opens the server's address in a browser. */
 const NOTE = `This is an OpenKumi server. It has no page of its own.
@@ -1177,6 +1181,9 @@ export function startServer(): http.Server {
   const { server, hangUp } = createServer()
   const wanted = () => (lanOn() ? '0.0.0.0' : '127.0.0.1')
   let host = wanted()
+  /** The address it listens at: none between hanging up on one and listening at the next. */
+  let bound: string | null = null
+  moving = () => bound !== wanted()
   const describe = () => {
     // Run by the desktop app, what is printed goes into a log file, and the app shows the link itself.
     if (host === '127.0.0.1' || parent) return
@@ -1188,6 +1195,7 @@ export function startServer(): http.Server {
     process.exit(1)
   })
   server.listen(PORT, host, () => {
+    bound = host
     // Made now rather than at the first request, so the app on this computer can read it.
     accessToken()
     console.log(`\n  The OpenKumi server is running at http://127.0.0.1:${PORT}`)
@@ -1202,8 +1210,10 @@ export function startServer(): http.Server {
     host = wanted()
     // The request that changed the setting is answered first; then everyone is moved over.
     setTimeout(() => {
+      bound = null
       server.close(() =>
         server.listen(PORT, host, () => {
+          bound = host
           console.log(host === '127.0.0.1' ? '  Network access is off: only this computer is served.\n' : '  Network access is on.')
           describe()
         }),

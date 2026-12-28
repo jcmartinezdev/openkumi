@@ -169,7 +169,8 @@ export function installService(who = PERSON): string[] {
     } catch (e) {
       throw new Error(`macOS did not take the service: ${why(e)}. It can only be set up while you are logged in at this Mac’s screen (or with screen sharing), not over ssh alone.`)
     }
-    notes.push('It runs while you are logged in at this Mac. For a Mac nobody sits at, switch on automatic login in System Settings › Users & Groups.')
+    // A launchd agent of the person's own: macOS starts it when they log in, not when the Mac starts.
+    notes.push('It runs while you are logged in at this Mac, so after a restart it starts once you log in. For a Mac nobody sits at, switch on automatic login in System Settings › Users & Groups. A Mac with FileVault on does not offer it.')
     return notes
   }
   const file = unitOf(who)
@@ -182,8 +183,10 @@ export function installService(who = PERSON): string[] {
   } catch (e) {
     throw new Error(`systemd did not take the service: ${why(e)}`)
   }
-  // Without this, a user's services stop when that user logs out.
-  if (!works('loginctl', ['enable-linger', os.userInfo().username])) notes.push(`It stops when you log out. To keep it running, an administrator can run: sudo loginctl enable-linger ${os.userInfo().username}`)
+  // Without this, a user's services start only when that user logs in, and stop when they log out.
+  // With it, systemd starts them when the computer starts, before anyone logs in.
+  if (works('loginctl', ['enable-linger', os.userInfo().username])) notes.push('Lingering is on for your user, so it starts after a restart before anyone logs in, and keeps running when you log out.')
+  else notes.push(`It runs while you are logged in: after a restart it starts once you log in, and it stops when you log out. To keep it running, an administrator can run: sudo loginctl enable-linger ${os.userInfo().username}`)
   return notes
 }
 

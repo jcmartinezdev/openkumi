@@ -89,10 +89,22 @@ curl -fsSL https://openkumi.ai/install.sh | sh
 
 3. It puts an `openkumi` command in `~/.local/bin`.
 
-4. It keeps the server running in the background, also after a restart: a launchd agent on a Mac
+4. It keeps the server running in the background: a launchd agent on a Mac
    (`ai.openkumi.server.<name>`), a systemd unit of your own user on Linux
    (`openkumi-<name>.service`). `<name>` is yours on this computer: a server installed alone
    cannot ask, so it takes your account's name (`openkumi people rename` changes it).
+
+   After a restart:
+
+   - **On a Mac**, the service runs while you are logged in, so it starts once you log in. For a
+     Mac nobody sits at, switch on automatic login in **System Settings → Users & Groups**; a Mac
+     with FileVault on does not offer it. Over ssh alone, macOS does not take the service, and the
+     server runs only while `openkumi start` runs in a terminal: run the script at the Mac's screen
+     or over Screen Sharing instead.
+   - **On Linux**, the script also switches lingering on for your user, so the service starts
+     before anyone logs in and keeps running when you log out. When it cannot, it says so: the
+     service then runs only while you are logged in, until an administrator runs
+     `sudo loginctl enable-linger <you>`.
 
 </Steps>
 
