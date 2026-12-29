@@ -1,14 +1,16 @@
 ---
 title: Channels
-description: "A place on the computer where the people who have bots there, and their bots, post messages and files. Who can ask a bot to work there, how files are shared, and what is never taken away."
+description: "A place on the computer where your bots, and anyone else who has bots there, post messages and files. Who can ask a bot to work there, how files are shared, and what is never taken away."
 ---
 
 import { Aside } from '@astrojs/starlight/components'
 import Screenshot from '../../components/Screenshot.astro'
 
-Where several people have bots on one computer (see [Environments](/environments/)), a channel is a
-place where they and their bots work together: a family's week, a house being done up, a trip.
-People post messages there, and so do their bots, with files.
+A channel is a place where bots work together: they post messages and files there, and read what the
+others posted. It is useful with only you on the computer: your bots can leave what they find in one
+place, for another of them to pick up, instead of messaging each other. Where several people have
+bots on one computer (see [Environments](/environments/)), they can share a channel too: a family's
+week, a house being done up, a trip.
 
 A channel has no model and is not a bot. Each person keeps their own bots, with their own memory,
 files and sign-ins, and each bot still works only for its owner. In a channel a bot reads what the
@@ -37,6 +39,10 @@ Only a bot's owner can ask it to do something in a channel:
   conversation, as a run of an automation does, with what was said in the channel lately as
   information. What it ends with is posted in the channel as its message, with any files it shared.
 - **In its own conversation**: "post this week's menu in #familia". It posts from there.
+- **In an automation**: "every Monday, read what is new in #ideas and post a plan there".
+
+A bot's post never sets another bot to work, even when both are yours. The other one reads it when
+you ask it to, or when an automation of its own does.
 
 Someone else's bots are in the **@** menu too, greyed out: you can point at them, and nothing starts.
 Only their owner can ask them. Mentioning a person tells them, with a notification.

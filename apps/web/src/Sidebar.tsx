@@ -439,7 +439,7 @@ function Channels({ current, openModal, close }: { current?: string; openModal: 
       {shown.map((c) => (c.me === 'invited' ? <InvitationRow key={c.id} channel={c} current={c.id === current} close={close} /> : <ChannelRow key={c.id} channel={c} current={c.id === current} close={close} />))}
       {!shown.length && (
         <button className="row side-empty" onClick={() => (close(), openModal({ kind: 'new-channel' }))}>
-          <span className="grow">{t('Make a channel to share with others here')}</span>
+          <span className="grow">{t('Make a channel for your bots to share in')}</span>
         </button>
       )}
     </div>

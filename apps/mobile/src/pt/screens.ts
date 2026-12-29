@@ -29,7 +29,7 @@ export const pt: Translations = {
   'Join': 'Participar',
   'Decline {name}': 'Recusar {name}',
   'Decline': 'Recusar',
-  'None yet. A channel is a place to post with the others on this computer, and with your bots.': 'Nenhum ainda. Um canal é um lugar para postar com as outras pessoas deste computador e com seus bots.',
+  'None yet. A channel is a place where your bots post for each other and for you, and for anyone else on this computer you invite.': 'Nenhum ainda. Um canal é um lugar onde seus bots postam uns para os outros e para você, e para quem você convidar deste computador.',
   'archived channels::Archived': 'Arquivados',
   'The server': 'O servidor',
   '{name} no longer lets this phone in. Unpair it, then pair again with a new code.': '{name} não aceita mais este celular. Desfaça o pareamento e pareie de novo com um código novo.',
