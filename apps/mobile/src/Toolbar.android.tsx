@@ -1,9 +1,9 @@
 // The bar at the top of a screen, on Android: the same parts as the iPhone's (src/Toolbar.tsx),
 // written the same way, drawn with the app's own icons. Expo Router's for Android takes neither the
 // iPhone's icon names nor a button that is only a word, and would leave those buttons out.
-import { Children, Fragment, type ReactElement, type ReactNode, isValidElement } from 'react'
+import { Children, Fragment, type ReactElement, type ReactNode, isValidElement, useLayoutEffect } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { Stack } from 'expo-router'
+import { Stack, useNavigation } from 'expo-router'
 import { type MenuItem, openMenu } from './dialogs'
 import { Glyph, type GlyphName } from './icons'
 import { useTheme } from './theme'
@@ -86,6 +86,9 @@ function Own({ children }: { hidesSharedBackground?: boolean; children?: ReactNo
 }
 
 function Bar({ placement, children }: { placement: 'left' | 'right'; children?: ReactNode }) {
+  const navigation = useNavigation()
+  // What a screen says of its bar stays when the part that said it goes: buttons drawn only at times are taken out here.
+  useLayoutEffect(() => (placement === 'right' ? () => navigation.setOptions({ headerRight: undefined }) : undefined), [navigation, placement])
   // On the left is a title of ours, which goes where Android's own is: beside the back button.
   if (placement === 'left') return <Stack.Screen options={{ headerTitle: () => <>{children}</>, headerTitleAlign: 'left' }} />
   return <Stack.Screen options={{ headerRight: () => <View style={styles.right}>{children}</View> }} />

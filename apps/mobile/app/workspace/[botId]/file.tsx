@@ -22,7 +22,7 @@ import { ScreenTitle } from '../../../src/ScreenTitle'
 import { Segments } from '../../../src/SettingsUi'
 import { useTheme } from '../../../src/theme'
 import { Toolbar } from '../../../src/Toolbar'
-import { MONO } from '../../../src/platform'
+import { DRAWS_DOCUMENTS, MONO } from '../../../src/platform'
 
 interface OpenFile {
   path: string
@@ -67,7 +67,7 @@ export default function FileScreen() {
   const pdf = usePdfReading(botId, path, kind === 'pdf')
   // Each PDF opens on its pages, and a scanned one has no words to show.
   useEffect(() => setPdfShows('pages'), [path])
-  const showsText = kind === 'pdf' && pdfShows === 'text' && !pdf.reading?.scanned
+  const showsText = kind === 'pdf' && (!DRAWS_DOCUMENTS || (pdfShows === 'text' && !pdf.reading?.scanned))
   const inView = previewed && !showsText
   const copy = useLocalCopy(botId, path, `${file?.modified ?? ''}:${file?.size ?? ''}`, kind, inView && !!file && !tooLarge)
   const dirty = editing && !!file && draft !== file.content
@@ -130,7 +130,7 @@ export default function FileScreen() {
   const elsewhere = canSave
     ? t('Share it to open it in another app or save it to Files, or open it on the computer, in {name}’s workspace.', { name: bot.name })
     : t('It opens on the computer, in {name}’s workspace.', { name: bot.name })
-  const pdfSwitch = kind === 'pdf' && (
+  const pdfSwitch = kind === 'pdf' && DRAWS_DOCUMENTS && (
     <View style={styles.switch}>
       <Segments
         label={t('Pages or text')}
@@ -235,7 +235,7 @@ export default function FileScreen() {
 
           {kind === 'pdf' && pdf.reading?.scanned && <ScanNote pages={pdf.reading.pages} botName={bot.name} />}
           {pdfSwitch}
-          {kind === 'pdf' ? (
+          {kind === 'pdf' ? !pdf.reading?.scanned && (
             <PdfWords reading={pdf.reading} error={pdf.error} botName={bot.name} />
           ) : !file ? (
             error ? <Text style={[styles.note, { color: theme.err }]}>{error}</Text> : <ActivityIndicator style={{ marginTop: 40 }} color={theme.muted} />

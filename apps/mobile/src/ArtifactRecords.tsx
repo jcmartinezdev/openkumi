@@ -1,7 +1,7 @@
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { type RecordEditor, changeName, recordSummary, when } from '@openkumi/client/artifacts'
 import { t } from '@openkumi/client/i18n'
-import { share } from './Save'
+import { canSave, share } from './Save'
 import { Glyph } from './icons'
 import { DatePick } from './DatePick'
 import { PageModal } from './PageModal'
@@ -43,7 +43,7 @@ export function ArtifactRecords({ editor: e }: { editor: RecordEditor }) {
               button(c.label, () => e.choose(c.name), c === collection ? 'main' : 'plain'))}</View>}
             <View style={styles.line}>
               {button(panel === 'list' ? t('History') : t('Records'), () => open(panel === 'list' ? 'history' : 'list'))}
-              {panel !== 'backup' && button(t('Export'), () => open('export'))}
+              {panel !== 'backup' && canSave && button(t('Export'), () => open('export'))}
               <View style={{ flex: 1 }} />
               {panel !== 'backup' && button(t('New entry'), e.add, 'main')}
             </View>

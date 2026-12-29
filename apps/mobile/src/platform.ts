@@ -40,3 +40,6 @@ export function useKeyboardUp(): boolean {
   }, [])
   return up
 }
+
+/** Whether the phone's web view draws PDFs, Word, Excel and the like: the iPhone's does, Android's shows an empty page. */
+export const DRAWS_DOCUMENTS = !ANDROID

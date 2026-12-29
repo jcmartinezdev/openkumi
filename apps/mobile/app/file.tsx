@@ -15,17 +15,17 @@ import type { PdfReading } from '@openkumi/client/workspace'
 import { api, useStore } from '@openkumi/client/store'
 import { t } from '@openkumi/client/i18n'
 import { Badge, SoundCard, openedFiles } from '../src/FileCards'
-import { LocalView, PdfWords, PhoneCard, PhoneTable, useKeptCopy } from '../src/FilePreview'
+import { LocalView, PdfWords, PhoneCard, PhoneTable, ScanNote, useKeptCopy } from '../src/FilePreview'
 import { Glyph } from '../src/icons'
 import { Markdown, copy } from '../src/Markdown'
 import { canSave, canSaveToFiles, saveToFiles, share } from '../src/Save'
 import { ToastHost, toast } from '../src/Toast'
 import { useTheme } from '../src/theme'
 import { chooseOne } from '../src/dialogs'
-import { MONO } from '../src/platform'
+import { DRAWS_DOCUMENTS, MONO } from '../src/platform'
 
 /** Kinds the phone draws itself from a copy of the file. */
-const drawn = (kind: CardKind) => kind === 'pdf' || kind === 'document' || kind === 'sheet' || kind === 'slides'
+const drawn = (kind: CardKind) => DRAWS_DOCUMENTS && (kind === 'pdf' || kind === 'document' || kind === 'sheet' || kind === 'slides')
 
 export default function FileScreen() {
   const { key, at } = useLocalSearchParams<{ key: string; at?: string }>()
@@ -51,12 +51,12 @@ export default function FileScreen() {
   if (!opened || !file) return <View style={{ flex: 1, backgroundColor: theme.bg }} />
   const saveable = { path: keptAt(threadId, file.id), name: file.name }
   const asText = words.has(file.id)
+  const actions: [string, () => void][] = [
+    ...(kind === 'pdf' && DRAWS_DOCUMENTS ? [[asText ? t('Show the pages') : t('Show as text'), () => setWords((w) => (w.has(file.id) ? new Set([...w].filter((id) => id !== file.id)) : new Set([...w, file.id])))] as [string, () => void]] : []),
+    ...(bot && file.path ? [[t('Show in {name}’s files', { name: bot.name }), () => router.push({ pathname: '/workspace/[botId]/file', params: { botId: bot.id, path: file.path } })] as [string, () => void]] : []),
+    ...(canSave ? [[t('Share…'), () => void share([saveable])] as [string, () => void]] : []),
+  ]
   const more = () => {
-    const actions: [string, () => void][] = [
-      ...(kind === 'pdf' ? [[asText ? t('Show the pages') : t('Show as text'), () => setWords((w) => (w.has(file.id) ? new Set([...w].filter((id) => id !== file.id)) : new Set([...w, file.id])))] as [string, () => void]] : []),
-      ...(bot && file.path ? [[t('Show in {name}’s files', { name: bot.name }), () => router.push({ pathname: '/workspace/[botId]/file', params: { botId: bot.id, path: file.path } })] as [string, () => void]] : []),
-      ...(canSave ? [[t('Share…'), () => void share([saveable])] as [string, () => void]] : []),
-    ]
     chooseOne({ title: file.name, options: [...actions.map(([label]) => label), t('Cancel')], cancelButtonIndex: actions.length }, (choice) => actions[choice]?.[1]())
   }
   const text = readsText(kind)
@@ -85,9 +85,13 @@ export default function FileScreen() {
         )}
       />
       <View style={[styles.top, { top: insets.top + 6 }]} pointerEvents="box-none">
-        <Pressable accessibilityRole="button" accessibilityLabel={t('More')} hitSlop={10} onPress={more} style={[styles.circle, { backgroundColor: theme.raised, borderColor: theme.border }]}>
-          <Glyph name="more" size={22} color={theme.text} weight={3} />
-        </Pressable>
+        {actions.length > 0 ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={t('More')} hitSlop={10} onPress={more} style={[styles.circle, { backgroundColor: theme.raised, borderColor: theme.border }]}>
+            <Glyph name="more" size={22} color={theme.text} weight={3} />
+          </Pressable>
+        ) : (
+          <View style={{ width: 44 }} />
+        )}
         <View style={styles.title} pointerEvents="none">
           <Text style={[styles.name, { color: theme.text }]} numberOfLines={1} ellipsizeMode="middle">{file.name}</Text>
           <Text style={{ color: theme.faint, fontSize: 12.5 }} numberOfLines={1}>
@@ -146,7 +150,7 @@ function FilePage({ threadId, file, showing, words, botName, bottom }: { threadI
     if (showing) setWanted(true)
   }, [showing])
   const local = useKeptCopy(threadId, file, 'other', wanted && drawn(kind) && !words)
-  if (kind === 'pdf' && words) return <ScrollView contentContainerStyle={{ paddingBottom: bottom }}><PdfText threadId={threadId} file={file} botName={botName} /></ScrollView>
+  if (kind === 'pdf' && (words || !DRAWS_DOCUMENTS)) return <ScrollView contentContainerStyle={{ paddingBottom: bottom }}><PdfText threadId={threadId} file={file} botName={botName} /></ScrollView>
   if (drawn(kind)) {
     return (
       <View style={{ flex: 1, paddingBottom: bottom - 16 }}>
@@ -202,6 +206,7 @@ function PdfText({ threadId, file, botName }: { threadId: string; file: Attachme
     )
     return () => void (live = false)
   }, [threadId, file.id])
+  if (state.reading?.scanned) return <ScanNote pages={state.reading.pages} botName={botName} />
   return <PdfWords reading={state.reading} error={state.error} botName={botName} />
 }
 

@@ -151,8 +151,9 @@ const BASE =
 /**
  * Runs before anything of the page's own. It sets the colours (from the address, then from the
  * app), reports the page's height whenever it changes, and, in the desktop app, hands clicked
- * links to the app, which opens them in the computer's browser. On the phone a tapped link is left
- * to the web view, which tells a tap from a script and sends only taps to Safari.
+ * links to the app, which opens them in the computer's browser. On the iPhone a tapped link is left
+ * to the web view, which tells a tap from a script and sends only taps to Safari. Android's web view
+ * does not tell, so there a link is handed to the app as well, when it was really tapped.
  */
 const BOOTSTRAP = (initial: Appearance) => `(function(){
 var root=document.documentElement,last=0;
@@ -163,10 +164,10 @@ window.addEventListener("message",function(e){var d=e.data;if(d&&d.openkumi==="t
 function size(){var h=Math.ceil(root.scrollHeight>root.clientHeight?root.scrollHeight:root.getBoundingClientRect().height);if(h!==last){last=h;post({openkumi:"size",height:h});}}
 if(window.ResizeObserver)new ResizeObserver(size).observe(root);
 document.addEventListener("DOMContentLoaded",size);window.addEventListener("load",size);
-if(window.ReactNativeWebView)return;
+var phone=!!window.ReactNativeWebView;if(phone&&!/Android/.test(navigator.userAgent))return;
 function open(u){try{u=new URL(u,location.href);}catch(x){return;}if(/^https?:$/.test(u.protocol))post({openkumi:"open",url:u.href});}
-document.addEventListener("click",function(e){var a=e.target&&e.target.closest?e.target.closest("a[href]"):null;if(!a)return;var h=a.getAttribute("href");if(h.charAt(0)==="#")return;e.preventDefault();open(h);},true);
-window.open=function(u){open(String(u));return null;};
+document.addEventListener("click",function(e){if(phone&&!e.isTrusted)return;var a=e.target&&e.target.closest?e.target.closest("a[href]"):null;if(!a)return;var h=a.getAttribute("href");if(h.charAt(0)==="#")return;e.preventDefault();open(h);},true);
+if(!phone)window.open=function(u){open(String(u));return null;};
 })();`
 
 /**

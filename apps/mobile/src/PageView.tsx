@@ -13,22 +13,26 @@ import { PageModal } from './PageModal'
 import { ANDROID } from './platform'
 import { useAppearance, useTheme } from './theme'
 
-/** How long after a finger was last on a page a link it follows is taken to be the one tapped, on Android. */
+/** How long after a finger was last on a page it may say that a link was tapped, on Android. */
 const TAPPED = 1000
 
 /**
  * The page is the only thing a view shows. A link that was tapped opens in the phone's browser; a
  * page cannot go anywhere by itself. Android's web view does not say whether a link was tapped, so
- * there it is one that is followed right after a touch (`touched`, when that was). It asks about the
- * link before the app hears of the touch, so the app looks a moment later.
+ * there the page says it (`tapped`).
  */
-function stay(request: ShouldStartLoadRequest, touched: { current: number }) {
+function stay(request: ShouldStartLoadRequest) {
   if (/^(about|data|blob):/.test(request.url)) return true
-  if (!/^https?:/.test(request.url)) return false
-  const open = () => void Linking.openURL(request.url)
-  if (ANDROID) setTimeout(() => Date.now() - touched.current < TAPPED && open(), 100)
-  else if (request.navigationType === 'click') open()
+  if (!ANDROID && /^https?:/.test(request.url) && request.navigationType === 'click') void Linking.openURL(request.url)
   return false
+}
+
+/**
+ * Opens a link a page says was tapped, on Android. A script of the page's own could say so too, so
+ * a finger must just have been on it. The app hears of that a moment after the page speaks.
+ */
+function tapped(url: string, touched: { current: number }) {
+  setTimeout(() => Date.now() - touched.current < TAPPED && void Linking.openURL(url), 100)
 }
 
 function Web({ html, fit, onHeight, artifact = false, onRecord }: { artifact?: boolean; onRecord?: (request: RecordRequest) => void; html: string; fit: boolean; onHeight?: (height: number) => void }) {
@@ -46,6 +50,7 @@ function Web({ html, fit, onHeight, artifact = false, onRecord }: { artifact?: b
   const message = (e: WebViewMessageEvent) => {
     const m = readPageMessage(e.nativeEvent.data)
     if (artifact && m?.kind === 'record') onRecord?.(m.request)
+    if (ANDROID && !artifact && m?.kind === 'open') tapped(m.url, touched)
     if (m?.kind === 'size') onHeight?.(m.height)
   }
   return (
@@ -53,7 +58,7 @@ function Web({ html, fit, onHeight, artifact = false, onRecord }: { artifact?: b
       source={source}
       originWhitelist={['*']}
       onMessage={message}
-      onShouldStartLoadWithRequest={artifact ? (request) => request.url === 'about:blank' : (request) => stay(request, touched)}
+      onShouldStartLoadWithRequest={artifact ? (request) => request.url === 'about:blank' : stay}
       onOpenWindow={artifact ? () => {} : undefined}
       onTouchEnd={() => { touched.current = Date.now() }}
       incognito={artifact}
