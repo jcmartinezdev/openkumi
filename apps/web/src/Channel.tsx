@@ -359,6 +359,7 @@ function Composer({ channel, me, people, reply, setReply, onSent, setError }: { 
     if ((!words && !ready.length) || uploading || !connected) return
     const naming = keptMentions(channel, words, mentions, people)
     const wasSharing = sharing
+    const led = named.current
     if (dictating.failure?.code === 'interrupted') dictating.dismiss()
     setText('')
     setMentions([])
@@ -375,6 +376,9 @@ function Composer({ channel, me, people, reply, setReply, onSent, setError }: { 
       setText(now ? `${value}\n\n${now}` : value)
       setMentions((later) => [...naming, ...later.filter((m) => !naming.some((n) => JSON.stringify(n) === JSON.stringify(m)))])
       setSharing((later) => [...wasSharing, ...later])
+      // As it was, with the name it was led by or without: taking up the answer again adds none.
+      named.current = led
+      answered.current = reply
       setReply((now) => now ?? reply)
     }
   }
@@ -571,7 +575,8 @@ function Messages({ channel, covered }: { channel: Channel; covered: boolean }) 
     // Once: what is loaded after that leaves the reader where they are.
     setSought(null)
     stick.current = false
-    found.scrollIntoView({ block: 'center' })
+    // Once the long ones above it are folded.
+    requestAnimationFrame(() => found.scrollIntoView({ block: 'center' }))
     found.classList.add('found')
     setTimeout(() => found.classList.remove('found'), 2400)
   }, [sought, first])

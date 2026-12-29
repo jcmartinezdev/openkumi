@@ -257,6 +257,8 @@ export default function ChannelScreen() {
     const naming = keptMentions(channel, message, mentions, people)
     const wasGoing = going
     const wasReply = reply
+    const led = named.current
+    named.current = ''
     setText('')
     setReply(null)
     setMentions([])
@@ -271,6 +273,7 @@ export default function ChannelScreen() {
       setMentions((now) => [...naming, ...now.filter((m) => !naming.some((n) => JSON.stringify(n) === JSON.stringify(m)))])
       setGoing((now) => [...wasGoing, ...now])
       setReply((now) => now ?? wasReply)
+      named.current = led
     }
     setSending(false)
   }
