@@ -206,7 +206,7 @@ function PdfText({ threadId, file, botName }: { threadId: string; file: Attachme
     )
     return () => void (live = false)
   }, [threadId, file.id])
-  if (state.reading?.scanned) return <ScanNote pages={state.reading.pages} botName={botName} />
+  if (!DRAWS_DOCUMENTS && state.reading?.scanned) return <ScanNote pages={state.reading.pages} botName={botName} />
   return <PdfWords reading={state.reading} error={state.error} botName={botName} />
 }
 
