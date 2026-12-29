@@ -115,9 +115,9 @@ export function sentByRuns(items: Item[]): { lines: Map<number, RunSent>; within
   return { lines, within }
 }
 
-/** "Inbox triage messaged Travel and Chef", for such a line. `b` draws the names. */
+/** "Inbox triage messaged Travel, Chef", for such a line. `b` draws the names. The iPhone's engine has no Intl.ListFormat. */
 export const runSentWords = (line: RunSent, b: (inside: ReactNode) => ReactNode): ReactNode =>
-  richText('<b>{title}</b> messaged <b>{bots}</b>', { title: line.run.title, bots: new Intl.ListFormat(locale()).format(line.to.map((bot) => bot.name)), b })
+  richText('<b>{title}</b> messaged <b>{bots}</b>', { title: line.run.title, bots: line.to.map((bot) => bot.name).join(', '), b })
 
 /** What began a message between bots, as its card says it. `b` draws the part that names it. */
 export function originWords(origin: Origin, b: (inside: ReactNode) => ReactNode): ReactNode {

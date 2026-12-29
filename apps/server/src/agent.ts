@@ -981,10 +981,7 @@ export function messageBot(from: Thread, sender: Bot, to: unknown, text: unknown
   }
   const fromRun = from.kind === 'automation'
   if (fromRun) {
-    // The owner writing in the run afterwards begins the count again.
-    const items = db.listItems(from.id).map((i) => i.data)
-    const wrote = items.findLastIndex((d) => d.type === 'message' && d.role === 'user' && d.source === 'user')
-    if (items.slice(wrote + 1).filter((d) => d.type === 'sent').length >= MAX_FROM_RUN) {
+    if (db.listItems(from.id).filter((i) => i.data.type === 'sent').length >= MAX_FROM_RUN) {
       throw new Error(`This run has sent ${MAX_FROM_RUN} messages to other bots, which is as many as one may. Send no more: say what is left in your final message.`)
     }
   }
@@ -1015,12 +1012,12 @@ export function messageBot(from: Thread, sender: Bot, to: unknown, text: unknown
     discard(target.id, conversationId, sent)
     throw e
   }
-  const record: Extract<ItemData, { type: 'sent' }> = { type: 'sent', to: { id: target.id, name: target.name }, threadId: conversationId, text: words, replyWanted, key, ...(sent.length ? { attachments: sent } : {}), ...(userSaid.length ? { userSaid: true } : {}), ...(answers ? { answers } : {}) }
+  const record: Extract<ItemData, { type: 'sent' }> = { type: 'sent', to: { id: target.id, name: target.name }, threadId: conversationId, text: words, replyWanted, key, ...(sent.length ? { attachments: sent } : {}), ...(userSaid.length ? { userSaid: true } : {}), ...(answers ? { answers } : {}), ...(origin ? { origin } : {}) }
   if (fromRun) {
     // A reply goes to the conversation, so the run's own record does not wait for one.
     db.addItem(from.id, { ...record, replyWanted: false })
-    db.addItem(conversation(sender.id).id, { ...record, ...(origin ? { origin } : {}), run: { id: from.id, title: from.title } })
-  } else db.addItem(from.id, { ...record, ...(origin ? { origin } : {}) })
+    db.addItem(conversation(sender.id).id, { ...record, run: { id: from.id, title: from.title } })
+  } else db.addItem(from.id, record)
   return { ...delivery, bot: target, sent, userSaid }
 }
 

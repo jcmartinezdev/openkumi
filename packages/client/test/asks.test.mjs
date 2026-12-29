@@ -1,7 +1,7 @@
 // What one bot asked another and what came back, put together for the asker's conversation.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { ASK_CARD, CARD_WORDS, askState, asksIn, cardTime, cardWhat, hasWork, mayBeAnswering, receivedState, sentByRuns, sentState } from '../src/asks.ts'
+import { ASK_CARD, CARD_WORDS, askState, asksIn, cardTime, cardWhat, hasWork, mayBeAnswering, receivedState, runSentWords, sentByRuns, sentState } from '../src/asks.ts'
 
 let n = 0
 const item = (data) => ({ id: ++n, threadId: 't_me', data, createdAt: n })
@@ -122,5 +122,13 @@ test('what a run sent without asking for a reply is one line, however many bots 
   const { lines, within } = sentByRuns(items)
   assert.deepEqual([...lines], [[one.id, { run, to: [one.data.to, two.data.to], ids: [one.id, two.id, again.id] }]])
   assert.deepEqual([...within], [two.id, again.id])
+  // The iPhone's engine (Hermes) has no Intl.ListFormat: the line is worded without it.
+  const { ListFormat } = Intl
+  delete Intl.ListFormat
+  try {
+    assert.ok(runSentWords(lines.get(one.id), (name) => name))
+  } finally {
+    Intl.ListFormat = ListFormat
+  }
   assert.deepEqual([...asksIn(items).asks].map(([id, ask]) => [id, ask.origin.title]), [[asks.id, 'Inbox']])
 })
