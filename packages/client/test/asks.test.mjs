@@ -1,7 +1,7 @@
 // What one bot asked another and what came back, put together for the asker's conversation.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { ASK_CARD, CARD_WORDS, askState, asksIn, cardTime, cardWhat, hasWork, mayBeAnswering, receivedState, sentState } from '../src/asks.ts'
+import { ASK_CARD, CARD_WORDS, askState, asksIn, cardTime, cardWhat, hasWork, mayBeAnswering, receivedState, sentByRuns, sentState } from '../src/asks.ts'
 
 let n = 0
 const item = (data) => ({ id: ++n, threadId: 't_me', data, createdAt: n })
@@ -109,4 +109,18 @@ test('a card’s time: the time on the day itself, then Yesterday, then the date
   assert.equal(cardTime(new Date(2026, 11, 2, 23, 59).getTime(), now), 'Yesterday')
   assert.equal(cardTime(new Date(2026, 10, 28, 8, 0).getTime(), now), '28 Nov')
   assert.equal(cardTime(new Date(2025, 11, 31, 8, 0).getTime(), now), '31 Dec 2025')
+})
+
+test('what a run sent without asking for a reply is one line, however many bots it wrote to; a question it asked is a card', () => {
+  const run = { id: 't_run', title: 'Inbox' }
+  const one = sent('x1', { replyWanted: false, run })
+  const chat = sent('x2', { replyWanted: false })
+  const two = sent('x3', { replyWanted: false, run, to: { id: 'chef', name: 'Chef' } })
+  const again = sent('x4', { replyWanted: false, run })
+  const asks = sent('x5', { run, origin: { kind: 'automation', bot: { id: 'me', name: 'Me' }, title: 'Inbox', threadId: 't_run' } })
+  const items = [one, chat, two, again, asks]
+  const { lines, within } = sentByRuns(items)
+  assert.deepEqual([...lines], [[one.id, { run, to: [one.data.to, two.data.to], ids: [one.id, two.id, again.id] }]])
+  assert.deepEqual([...within], [two.id, again.id])
+  assert.deepEqual([...asksIn(items).asks].map(([id, ask]) => [id, ask.origin.title]), [[asks.id, 'Inbox']])
 })

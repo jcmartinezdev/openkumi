@@ -785,7 +785,9 @@ route('GET', '/api/messages/:key', ([key]) => {
   const place = (item?: { threadId: string; id: number }) => (item ? { botId: db.getThread(item.threadId)?.botId, threadId: item.threadId, itemId: item.id } : null)
   const received = found.find((i) => i.data.type === 'message')
   // Whether the other bot is at work on this very message now, which its conversation being at work does not say.
-  return { sent: place(found.find((i) => i.data.type === 'sent')), received: place(received), answering: !!received && agent.isAnswering(received.threadId, received.id) }
+  // One a run of an automation sent is recorded in the run too: the conversation's record is the one to show.
+  const sent = found.filter((i) => i.data.type === 'sent')
+  return { sent: place(sent.find((i) => i.data.type === 'sent' && i.data.run) ?? sent[0]), received: place(received), answering: !!received && agent.isAnswering(received.threadId, received.id) }
 })
 /** How many items of the asked bot's turn are looked through for its steps. */
 const WORK_SHOWN = 400

@@ -508,6 +508,7 @@ function failed(automation: Automation, seen: watching.Seen | null, error: unkno
   if (pause) {
     agent.postMessage(agent.conversation(automation.botId).id, {
       source: 'automation',
+      origin: { kind: 'automation', bot: { id: automation.botId, name: getBot(automation.botId)?.name ?? automation.botId }, title: automation.title },
       text: `<automation_result>\nAutomation "${automation.title}" (automation: ${automation.id}) — paused\nIt was paused because what it watches could not be looked at: ${reason}\nNothing ran. Once that is put right it can be turned on again, and it will catch up with what changed meanwhile.\n</automation_result>`,
     })
     plan()
@@ -584,6 +585,7 @@ export function finishRun(thread: Thread) {
   const conversation = agent.conversation(thread.botId)
   agent.postMessage(conversation.id, {
     source: 'automation',
+    origin: { kind: 'automation', bot: { id: thread.botId, name: getBot(thread.botId)?.name ?? thread.botId }, title: thread.title, threadId: thread.id },
     text: `<automation_result>\nAutomation "${thread.title}" (automation: ${thread.automationId}, run: ${thread.id}) — ${status}\n${body}\n</automation_result>`,
   })
 }

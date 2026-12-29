@@ -27,6 +27,23 @@ folds it again. A message sent with no reply asked says **Read** once the other 
 In the conversation it came to, a question says **Asks for a reply**, then **Answered** once the
 bot has written back. A long message is cut to a few lines, with **Show the whole message**.
 
+## What began it
+
+Under its header, every card says what began the work, however many bots passed it on: **Started by
+you, in Kumi's chat**, which opens what you wrote, or **Started by Inbox triage, Kumi's
+automation**, which opens that run. An answer that is folded shows it once it is opened. Messages
+from before OpenKumi kept this have no such line.
+
+## From an automation
+
+A run of an automation can message the other bots itself. The message goes into the other bot's
+conversation as any other does, and the bot is told that an automation began it. The bot whose
+automation it is does not wake up: its conversation gets one line, **Inbox triage messaged
+Property**, which opens the run. When the run asked for a reply, the conversation has the whole card
+instead, and the answer arrives there, since the run is over by then; the bot goes on from it.
+
+One run sends at most **five** messages.
+
 <BotThreads caption="Kumi passes a job to Travel. Travel works on it in its own conversation, as itself, and writes back only if Kumi asked for a reply." />
 
 <Screenshot name="between-bots" alt="In Kumi's conversation: a card headed by Travel's head and name, Question from Kumi, Answered; Kumi asked for two hotels in Lisbon; a line that unfolds what Travel did; Travel's answer with two hotels; and below it Kumi passing them on to you." caption="What it looks like in Kumi's conversation, the card opened. Travel's has the same two messages as cards of their own: Question for Travel, and Reply from Travel." />
@@ -40,8 +57,8 @@ bot has written back. A long message is cut to a few lines, with **Show the whol
   asked for; anything else is refused. When it answers you, it may message any bot.
 - **Twenty messages** leading from one to the next, without you saying anything in between, is
   where a chain ends.
-- **Only a bot's own conversation can send one**: not a subagent, and not a run of an automation
-  (whose result reaches the conversation, which can).
+- **A subagent cannot send one**, nor can work you asked of a bot in a channel: they say what they
+  came to, and the bot takes it from there.
 - **A busy bot can refuse.** At most ten messages wait for a bot; one more is refused, and the
   sender is told to try later or tell you. A reply a bot asked for always gets in.
 - **Settings → Bots → Bots can message each other** switches it all off.

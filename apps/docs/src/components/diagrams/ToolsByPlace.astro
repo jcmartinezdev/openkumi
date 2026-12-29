@@ -17,7 +17,7 @@ const places = [
 ] as const
 const rows: { tools: string; cells: Cell[] }[] = [
   { tools: 'list_bots', cells: ['y', 'y', 'y', 'y', 'y'] },
-  { tools: 'message_bot', cells: ['y', 1, 'n', 'n', 'y'] },
+  { tools: 'message_bot', cells: ['y', 1, 'n', 10, 'y'] },
   { tools: 'create_bot, update_bot', cells: [2, 'n', 'n', 'n', 2] },
   { tools: 'subagent tools', cells: ['y', 'y', 3, 3, 4] },
   { tools: 'automation tools', cells: ['y', 'y', 'y', 'y', 5] },
@@ -43,6 +43,7 @@ const notes = [
   'such a bot, to read and to take copies, not to post',
   'a card only you answer, on your word; the main assistant for any bot',
   'only a few that only read, where the superpower lists them for calls',
+  'at most five messages a run',
 ]
 const LEFT = 196
 const col = (i: number) => LEFT + 18 + i * 94 + 47

@@ -29,15 +29,15 @@ reach](/security/bots/)). Each tool's result is cut at 40,000 characters.
 
 A bot does not have every tool everywhere:
 
-<ToolsByPlace caption="Where nobody reads the thread (a subagent, a run of an automation), the tools that reach you are left out. On a call the bot passes work on, and only looks a few things up itself. With Bots can message each other off, nobody has message_bot. Work you ask of a bot in a channel has what a run of an automation has." />
+<ToolsByPlace caption="Where nobody reads the thread (a subagent, a run of an automation), the tools that reach you are left out. On a call the bot passes work on, and only looks a few things up itself. With Bots can message each other off, nobody has message_bot. Work you ask of a bot in a channel has what a run of an automation has, but for message_bot." />
 
 | Where the bot is | What it does not have |
 | --- | --- |
 | Its conversation, answering you | nothing is withheld; `create_bot` and `update_bot` only for the main assistant, and only in a turn that answers something you wrote; `activate_superpower` and `deactivate_superpower` only in such a turn, and for another bot only from the main assistant |
 | Its conversation, answering another bot | `create_bot`, `update_bot`, `activate_superpower`, `deactivate_superpower`; `message_bot` reaches only the bot that wrote, and only if it asked for a reply |
 | A subagent | `message_bot`, `create_bot`, `update_bot`, `notify_user`, `ask_user`, `react`, `ask_secret`, `ask_login`, `find_superpowers`, `activate_superpower`, `deactivate_superpower` (nobody reads its thread); at the last level of subagents, the subagent tools |
-| A run of an automation | `message_bot`, `create_bot`, `update_bot`, `notify_user`, `ask_user`, `react`, `browser_ask_user`, `ask_secret`, `ask_login`, `find_superpowers`, `activate_superpower` and `deactivate_superpower` (nobody is watching) |
-| Work you asked of it in a channel | the same as a run of an automation: what it ends with is posted in the channel, and its conversation keeps the record |
+| A run of an automation | `create_bot`, `update_bot`, `notify_user`, `ask_user`, `react`, `browser_ask_user`, `ask_secret`, `ask_login`, `find_superpowers`, `activate_superpower` and `deactivate_superpower` (nobody is watching) |
+| Work you asked of it in a channel | the same as a run of an automation, and `message_bot`: what it ends with is posted in the channel, and its conversation keeps the record |
 | A turn that answers something asked on a call | everything but `list_bots`, `message_bot`, `create_bot`, `update_bot`, the subagent tools (but `wait_subagents`), the automation tools, the superpower cards, and the superpower tools that only read and that their superpower lists for calls (each stopped after 8 seconds); automations it makes must start at a time. No web search. |
 | Any thread, when **Bots can message each other** is off | `message_bot`, and `create_bot`'s first message |
 | Any thread of a bot that is in no channel | the channel tools |

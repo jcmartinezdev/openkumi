@@ -79,7 +79,7 @@ test('the team: who wrote to whom and how often, what ran, and nothing anyone wr
   await say(id, `!tool ask_user ${JSON.stringify({ questions: [{ question: 'Which colour?', options: ['Red', 'Blue'] }] })}`)
   await say(id, '!tool spawn_subagent {"name":"Look","task":"!say done"}')
   await say(id, `!tool web_fetch ${JSON.stringify({ url: `http://127.0.0.1:${page.address().port}/` })}`)
-  const run = await api('POST', '/api/automations', { botId: writer.id, title: 'Morning draft', prompt: '!say Drafted.', trigger: { kind: 'time', schedule: { type: 'daily', time: '09:00', days: [] } } })
+  const run = await api('POST', '/api/automations', { botId: writer.id, title: 'Morning draft', prompt: `!tool message_bot ${JSON.stringify({ bot_id: scout.id, message: '!say Seen.', reply_wanted: true })}`, trigger: { kind: 'time', schedule: { type: 'daily', time: '09:00', days: [] } } })
   await api('POST', `/api/automations/${run.id}/run`)
   await quiet()
 
@@ -91,7 +91,7 @@ test('the team: who wrote to whom and how often, what ran, and nothing anyone wr
   const got = await api('GET', '/api/team?days=7')
   const of = (kind) => got.events.filter((e) => e.kind === kind)
   assert.equal(of('mine').filter((e) => e.to === planner.id).length, 5, 'each message the owner wrote the planner')
-  assert.deepEqual(of('message').map((e) => [e.from, e.to, e.ask]), [[planner.id, writer.id, true], [planner.id, scout.id, false]])
+  assert.deepEqual(of('message').map((e) => [e.from, e.to, e.ask]), [[planner.id, writer.id, true], [planner.id, scout.id, false], [writer.id, scout.id, true]], 'what a run sent counts once')
   assert.deepEqual(of('question').map((e) => e.from), [planner.id])
   assert.deepEqual(of('helper').map((e) => e.bot), [planner.id])
   assert.deepEqual(of('run').map((e) => [e.bot, e.title]), [[writer.id, 'Morning draft']])

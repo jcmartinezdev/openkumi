@@ -3,8 +3,10 @@
 // words. The conversation holds the two halves apart (the asker's record of its message, and the
 // reply as a message from the other bot, which names the message it answers); here they are put
 // together. A message that asks for no reply, and one a bot sends unasked, stay as they are.
-import type { Attachment, BotRef, Item, ItemData, Queued, Said, Thread } from '@openkumi/shared'
+import type { Attachment, BotRef, Item, ItemData, Origin, Queued, Said, Thread } from '@openkumi/shared'
 import { locale, t, tx } from '@openkumi/shared/i18n'
+import type { ReactNode } from 'react'
+import { richText } from '@openkumi/client/i18n'
 
 type Sent = Extract<ItemData, { type: 'sent' }>
 
@@ -13,6 +15,8 @@ export interface Ask {
   at: number
   /** The bot that was asked. */
   bot: BotRef
+  /** What began it. Missing from older servers. */
+  origin?: Origin
   /** The key of the question, which the other bot's conversation has too. Missing when the question is further back than the app holds. */
   key?: string
   question?: {
@@ -58,7 +62,7 @@ export function asksIn(items: Item[]): { asks: Map<number, Ask>; within: Set<num
         latest.delete(data.to.id)
         continue
       }
-      const ask: Ask = { at: id, bot: data.to, key: data.key, question: questionOf(id, createdAt, data) }
+      const ask: Ask = { at: id, bot: data.to, key: data.key, question: questionOf(id, createdAt, data), ...(data.origin ? { origin: data.origin } : {}) }
       asks.set(id, ask)
       open.set(data.key, ask)
       latest.set(data.to.id, ask)
@@ -67,7 +71,7 @@ export function asksIn(items: Item[]): { asks: Map<number, Ask>; within: Set<num
       const ask = open.get(data.answers)
       if (!ask) {
         // Its question is further back than what is held, or it wrote back a second time: the answer stands by itself.
-        asks.set(id, { at: id, bot: data.bot ?? { id: '', name: t('Another bot') }, answer })
+        asks.set(id, { at: id, bot: data.bot ?? { id: '', name: t('Another bot') }, answer, ...(data.origin ? { origin: data.origin } : {}) })
         continue
       }
       open.delete(data.answers)
@@ -80,6 +84,47 @@ export function asksIn(items: Item[]): { asks: Map<number, Ask>; within: Set<num
 }
 
 const questionOf = (id: number, at: number, data: Sent) => ({ id, at, text: data.text, threadId: data.threadId, withWords: !!data.userSaid, latest: true, ...(data.attachments?.length ? { files: data.attachments } : {}) })
+
+/** What a run of an automation sent to other bots without asking for a reply, as the conversation of its bot shows it: a line. */
+export interface RunSent {
+  run: { id: string; title: string }
+  /** The bots it wrote to, each once. */
+  to: BotRef[]
+  /** Every record the line stands for, by its id: the one it is drawn at first. */
+  ids: number[]
+}
+
+/** The lines for what runs sent, by the item each is drawn at (a run has one, however many bots it wrote to), and the items drawn as part of one. */
+export function sentByRuns(items: Item[]): { lines: Map<number, RunSent>; within: Set<number> } {
+  const lines = new Map<number, RunSent>()
+  const within = new Set<number>()
+  const byRun = new Map<string, RunSent>()
+  for (const { id, data } of items) {
+    if (data.type !== 'sent' || !data.run || data.replyWanted) continue
+    const line = byRun.get(data.run.id)
+    if (!line) {
+      const first = { run: data.run, to: [data.to], ids: [id] }
+      byRun.set(data.run.id, first)
+      lines.set(id, first)
+      continue
+    }
+    within.add(id)
+    line.ids.push(id)
+    if (!line.to.some((b) => b.id === data.to.id)) line.to.push(data.to)
+  }
+  return { lines, within }
+}
+
+/** "Inbox triage messaged Travel and Chef", for such a line. `b` draws the names. */
+export const runSentWords = (line: RunSent, b: (inside: ReactNode) => ReactNode): ReactNode =>
+  richText('<b>{title}</b> messaged <b>{bots}</b>', { title: line.run.title, bots: new Intl.ListFormat(locale()).format(line.to.map((bot) => bot.name)), b })
+
+/** What began a message between bots, as its card says it. `b` draws the part that names it. */
+export function originWords(origin: Origin, b: (inside: ReactNode) => ReactNode): ReactNode {
+  const name = origin.bot.name
+  if (origin.kind === 'automation') return richText('Started by <b>{title}</b>, {name}’s automation', { title: origin.title ?? '', name, b })
+  return origin.via === 'call' ? richText('Started by <b>you</b>, on a call with {name}', { name, b }) : richText('Started by <b>you</b>, in {name}’s chat', { name, b })
+}
 
 /**
  * How a question stands: answered; the other bot is at work on it; it waits its turn there, or is

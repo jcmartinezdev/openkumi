@@ -1099,6 +1099,8 @@ export function teamItems(from: number): TeamItem[] {
          json_extract(i.data, '$.approval') IS NOT NULL AS approval
        FROM items i JOIN threads t ON t.id = i.thread_id
        WHERE i.id >= ? AND i.created_at >= ? AND json_extract(i.data, '$.type') IN ('message', 'sent', 'call', 'function_call', 'web_search_call')
+         -- A run's message to another bot is counted by its record in the bot's conversation.
+         AND NOT (t.kind = 'automation' AND json_extract(i.data, '$.type') = 'sent')
        ORDER BY i.id`,
     )
     .all(firstItemAt(from), from) as unknown as TeamItem[]

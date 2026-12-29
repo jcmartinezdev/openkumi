@@ -956,6 +956,22 @@ export interface BotRef {
 }
 
 /**
+ * What began the work a message between bots belongs to, however many bots passed it on: the
+ * owner, by something they wrote or said (`threadId` and `itemId` are where), or an automation
+ * (`threadId` is its run, `title` its name). `bot` is the one the owner wrote to, or the one that
+ * does the automation. `threadId` is missing when nothing ran (a watch that was paused).
+ */
+export interface Origin {
+  kind: 'user' | 'automation'
+  bot: BotRef
+  title?: string
+  threadId?: string
+  itemId?: number
+  /** The owner said it on a call. */
+  via?: 'call'
+}
+
+/**
  * Something said to a bot. Who it is from: the owner; the thread above, handing a subagent its
  * task; a subagent reporting back; an automation handing a run its prompt ('trigger'); a run of
  * one reporting back to the bot's conversation ('automation'); another bot ('bot'); or OpenKumi,
@@ -982,6 +998,8 @@ export interface Said {
   chain?: number
   /** From another bot: the `key` of the message it answers, when that message asked this bot for a reply. */
   answers?: string
+  /** From another bot, or an automation's report: what began it. Missing from older servers. */
+  origin?: Origin
   /**
    * From another bot: what the owner wrote to that bot in the turn it sent this from, word for
    * word and oldest first. The server put it there from its own record, at the sender's asking, so
@@ -1056,8 +1074,10 @@ export type ItemData =
    * A message this bot sent to another bot with message_bot, for the owner to read here. It went to
    * the conversation `threadId`, where the message with the same `key` is. `attachments` are the
    * files that went with it: that conversation's copies, each with the `path` it had in this bot's workspace.
+   * One sent by a run of an automation is kept twice: in the run's thread, and in the bot's
+   * conversation with `run` saying which run, since that is where its owner reads and a reply arrives.
    */
-  | { type: 'sent'; to: BotRef; threadId: string; text: string; replyWanted: boolean; key: string; attachments?: Attachment[]; /** What the owner wrote in this turn went with it (see Said.userSaid). */ userSaid?: boolean; /** It answers a message of that bot's that asked for a reply: that message's `key` (see Said.answers). Missing from older servers. */ answers?: string }
+  | { type: 'sent'; to: BotRef; threadId: string; text: string; replyWanted: boolean; key: string; attachments?: Attachment[]; /** What the owner wrote in this turn went with it (see Said.userSaid). */ userSaid?: boolean; /** It answers a message of that bot's that asked for a reply: that message's `key` (see Said.answers). Missing from older servers. */ answers?: string; /** What began it. Missing from older servers. */ origin?: Origin; /** In the bot's conversation: a run of an automation sent it, this one. */ run?: { id: string; title: string } }
   /**
    * Files from the bot's workspace that it showed its owner with show_files: photos, pictures it
    * made, PDFs. The conversation keeps a copy of each, at /api/threads/<thread>/attachments/<id>,

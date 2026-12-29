@@ -110,6 +110,10 @@ test('the master prompt OpenKumi comes with fills in for every kind of thread', 
   // How a bot reaches the others depends on where it is, and on whether the owner lets bots message each other.
   assert.match(told, /To give one of them something to do, or to tell it something, call message_bot with its bot_id\.[\s\S]*A message from another bot arrives as a <bot_message>\./)
   assert.match(masterPrompt({ ...fill, can_message: false }), /books\nMessages between bots are switched off, so you cannot pass work to them\./)
+  // A run of an automation can message them too: a reply goes to the conversation, and one a bot made still sends nothing to a person.
+  const ran = masterPrompt({ ...fill, chat: false, automation: true })
+  assert.match(ran, /its answer then arrives in your conversation with the user, where you go on with it, so finish this run without it\. One run can send at most five messages\./)
+  assert.match(ran, /sending a message to a person or deleting something, do not do that part[^\n]*Messaging another of the user's bots needs no go-ahead\./)
   // A bot that sends proactive updates is told what one is, in its own conversation only; the main assistant can switch them for the user.
   assert.doesNotMatch(masterPrompt(fill), /proactive update/)
   assert.match(masterPrompt({ ...fill, proactive: true }), /That is a proactive update\. You are told of each as a <proactive_update>, before what is said to you next\.[^\n]*and can switch these off there\. When they tell you/)

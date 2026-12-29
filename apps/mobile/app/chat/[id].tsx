@@ -7,7 +7,7 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { useHeaderHeight } from 'expo-router/react-navigation'
 import { TextInputWrapper } from 'expo-paste-input'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import type { Attachment, Bot, BotRef, CallLine, Follow, Item, OwnWords, ProactiveMark, Question, Said, Thread, Upload } from '@openkumi/shared'
+import type { Attachment, Bot, BotRef, CallLine, Follow, Item, Origin, OwnWords, ProactiveMark, Question, Said, Thread, Upload } from '@openkumi/shared'
 import { followNoteWords } from '@openkumi/client/follows'
 import { useArtifactCard, useArtifactLabel } from '@openkumi/client/artifacts'
 import { useBotId } from '@openkumi/client/bots'
@@ -21,7 +21,7 @@ import { openApprovals, usePowerIcon } from '@openkumi/client/approvals'
 import { shownAsUpload } from '@openkumi/client/youtube'
 import { moment, momentFromToday, runBrief } from '@openkumi/client/automations'
 import { useDictation } from '@openkumi/client/dictation'
-import { type Ask, type CardState, ASK_CARD, CARD_WORDS, askState, asksIn, cardTime, cardWhat, hasWork, mayBeAnswering, receivedState, sentState } from '@openkumi/client/asks'
+import { type Ask, type CardState, type RunSent, ASK_CARD, CARD_WORDS, askState, asksIn, cardTime, cardWhat, hasWork, mayBeAnswering, originWords, receivedState, runSentWords, sentByRuns, sentState } from '@openkumi/client/asks'
 import { bothEnds, canTakeBack, fromWhom, letGo, sendNow, takeBack, useAnswering, useWaiting, waitingText, workOf } from '@openkumi/client/queue'
 import { callLength, useCalling } from '@openkumi/client/calls'
 import { type Report, type ReportTile, clockFace, parseReport, reportLine, reportPreview, reportState, reportTile, reportTrouble } from '@openkumi/client/reports'
@@ -80,7 +80,9 @@ type Row =
   /** The owner's answer to something the bot asked them to allow: the card as answered, or a line. */
   | { key: string; kind: 'answered'; said: NonNullable<Said['approval']>; at: number }
   /** A message between bots: one that came from another bot (`from`), or one this bot sent (`to`). */
-  | { key: string; kind: 'between'; at: number; from?: BotRef; to?: BotRef; text: string; replyWanted: boolean; /** Sent: it answers a message of that bot's. Came: this bot has answered it. */ answers?: boolean; answered?: boolean; messageKey?: string; attachments?: Attachment[]; threadId?: string; /** What the owner wrote to the bot that sent it, which came with it. */ userSaid?: OwnWords[]; /** Sent: what the owner wrote in that turn went with it. */ withWords?: boolean }
+  | { key: string; kind: 'between'; at: number; from?: BotRef; to?: BotRef; text: string; replyWanted: boolean; /** Sent: it answers a message of that bot's. Came: this bot has answered it. */ answers?: boolean; answered?: boolean; messageKey?: string; attachments?: Attachment[]; threadId?: string; /** What the owner wrote to the bot that sent it, which came with it. */ userSaid?: OwnWords[]; /** Sent: what the owner wrote in that turn went with it. */ withWords?: boolean; /** What began it. */ origin?: Origin }
+  /** What a run of an automation sent to other bots. */
+  | { key: string; kind: 'runSent'; line: RunSent; at: number }
   /** What this bot asked another, with what came back (asks.ts). `threadId` is this conversation, which keeps the files of the answer. */
   | { key: string; kind: 'ask'; ask: Ask; threadId: string }
   /** What the bot posted in a channel when its owner asked it there, and how that work ended. */
@@ -128,12 +130,18 @@ function rows(items: Item[], running: boolean, open: Question[]): Row[] {
   }
   // What this bot asked another and what came back are one row, where the answer is.
   const { asks, within, replied } = asksIn(items)
+  const runLines = sentByRuns(items)
   // Likewise what it asked its owner (ask_user) and what they answered; what still waits is the card at the end.
   const asked = questionsIn(items, open, running)
   for (const item of items) {
     const d = item.data
     const key = String(item.id)
-    if (within.has(item.id)) continue
+    if (within.has(item.id) || runLines.within.has(item.id)) continue
+    const line = runLines.lines.get(item.id)
+    if (line) {
+      out.push({ key, kind: 'runSent', line, at: item.createdAt })
+      continue
+    }
     const ask = asks.get(item.id)
     if (ask) {
       // By the question's key while it has one: the row moves to where the answer is when that arrives, and stays as it was unfolded.
@@ -150,7 +158,7 @@ function rows(items: Item[], running: boolean, open: Question[]): Row[] {
     else if (d.type === 'message' && d.role === 'user' && asked.answers.has(item.id)) out.push({ key, kind: 'asked', ...asked.answers.get(item.id)!, at: item.createdAt, reaction: reactionsOn(reactions, item.id).bot })
     // OpenKumi waking the bot once a superpower it offered was activated: its card says it all.
     else if (d.type === 'message' && d.role === 'user' && d.source === 'superpower') continue
-    else if (d.type === 'message' && d.role === 'user' && d.source === 'bot') out.push({ key, kind: 'between', at: item.createdAt, from: d.bot ?? { id: '', name: t('Another bot') }, text: d.text, replyWanted: !!d.replyWanted, answered: !!d.key && replied.has(d.key), messageKey: d.key, attachments: d.attachments, threadId: item.threadId, userSaid: d.userSaid })
+    else if (d.type === 'message' && d.role === 'user' && d.source === 'bot') out.push({ key, kind: 'between', at: item.createdAt, from: d.bot ?? { id: '', name: t('Another bot') }, text: d.text, replyWanted: !!d.replyWanted, answered: !!d.key && replied.has(d.key), messageKey: d.key, attachments: d.attachments, threadId: item.threadId, userSaid: d.userSaid, origin: d.origin })
     else if (d.type === 'message') {
       const on = reactionsOn(reactions, item.id)
       out.push(
@@ -161,7 +169,7 @@ function rows(items: Item[], running: boolean, open: Question[]): Row[] {
         : { key, kind: 'notice', text: (d.source === 'trigger' && channelBrief(d.text)) || t('{source, select, parent {From the chat above} subagent {From a subagent} trigger {Automation} other {From an automation}}: {text}', { source: d.source, text: d.source === 'trigger' ? brief(d.text) : d.text }) },
       )
     }
-    else if (d.type === 'sent') out.push({ key, kind: 'between', at: item.createdAt, to: d.to, text: d.text, replyWanted: d.replyWanted, answers: !!d.answers, messageKey: d.key, attachments: d.attachments, threadId: d.threadId, withWords: !!d.userSaid })
+    else if (d.type === 'sent') out.push({ key, kind: 'between', at: item.createdAt, to: d.to, text: d.text, replyWanted: d.replyWanted, answers: !!d.answers, messageKey: d.key, attachments: d.attachments, threadId: d.threadId, withWords: !!d.userSaid, origin: d.origin })
     // What the bot asked its owner is said to them, like a reply: it stands in the conversation, not among the steps. A call that failed asked nothing.
     // Answered, it is drawn with the answer; while it waits, it is the card at the end.
     else if (d.type === 'function_call' && d.name === 'ask_user' && (asked.hidden.has(item.id) || asked.unanswered.has(item.id))) {
@@ -726,7 +734,7 @@ function CardChip({ state, theme }: { state: CardState; theme: Theme }) {
  * head and name, what the card is, how it stands and when; what it holds; a footer. The header and
  * the arrow open the other end, in that bot's conversation.
  */
-function BotCard({ other, what, state, at, open, foot, folded = false, theme, scale, children }: { other: BotRef; what: string; state: CardState; at: number; open: () => void; foot?: React.ReactNode; /** Only its header and a line: no footer. */ folded?: boolean; theme: Theme; scale: number; children: React.ReactNode }) {
+function BotCard({ other, what, state, at, open, foot, folded = false, origin, theme, scale, children }: { other: BotRef; what: string; state: CardState; at: number; open: () => void; foot?: React.ReactNode; /** Only its header and a line: no footer, and not what began it. */ folded?: boolean; origin?: Origin; theme: Theme; scale: number; children: React.ReactNode }) {
   const bot = useStore((s) => s.bots).find((b) => b.id === other.id)
   return (
     <View style={[styles.card, { borderColor: theme.border, backgroundColor: theme.card }]}>
@@ -746,6 +754,7 @@ function BotCard({ other, what, state, at, open, foot, folded = false, theme, sc
         <CardChip state={state} theme={theme} />
         {at > 0 && <Text style={{ color: theme.faint, fontSize: 12, fontVariant: ['tabular-nums'] }}>{cardTime(at)}</Text>}
       </Pressable>
+      {origin && !folded && <StartedBy origin={origin} theme={theme} scale={scale} />}
       {children}
       {!folded && (
         <View style={[styles.cardFoot, { borderTopColor: theme.border }]}>
@@ -757,6 +766,34 @@ function BotCard({ other, what, state, at, open, foot, folded = false, theme, sc
         </View>
       )}
     </View>
+  )
+}
+
+/** Opens what began a message between bots. */
+const OpenOrigin = createContext<(origin: Origin) => void>(() => {})
+
+/** What began a message between bots, however many bots passed it on: opens the automation's run, or what the owner wrote. */
+function StartedBy({ origin, theme, scale }: { origin: Origin; theme: Theme; scale: number }) {
+  const open = useContext(OpenOrigin)
+  return (
+    <Pressable accessibilityRole={origin.threadId ? 'button' : undefined} disabled={!origin.threadId} onPress={() => open(origin)} style={[styles.cardOrigin, { borderBottomColor: theme.border }]}>
+      <Glyph name={origin.kind === 'automation' ? 'clock' : origin.via === 'call' ? 'handset' : 'compose'} size={13} color={theme.faint} />
+      <Text style={{ flexShrink: 1, color: theme.muted, fontSize: 13 * scale }}>{originWords(origin, (name) => <Text style={{ color: theme.text, fontWeight: '500' }}>{name}</Text>)}</Text>
+      {!!origin.threadId && <Glyph name="chevron" size={12} color={theme.faint} />}
+    </Pressable>
+  )
+}
+
+/** What a run of an automation sent to other bots, in a line: opens the run, which has the messages. */
+function RunSentLine({ row, theme, scale }: { row: Row & { kind: 'runSent' }; theme: Theme; scale: number }) {
+  const open = useContext(OpenRun)
+  return (
+    <Pressable accessibilityRole="button" hitSlop={6} onPress={() => open(row.line.run.id)} style={styles.runSent}>
+      <Glyph name="arrow" size={13} color={theme.faint} />
+      <Text style={{ flex: 1, color: theme.muted, fontSize: 13 * scale }}>{runSentWords(row.line, (name) => <Text style={{ color: theme.text, fontWeight: '500' }}>{name}</Text>)}</Text>
+      <Text style={{ color: theme.faint, fontSize: 12, fontVariant: ['tabular-nums'] }}>{cardTime(row.at)}</Text>
+      <Glyph name="chevron" size={12} color={theme.faint} />
+    </Pressable>
   )
 }
 
@@ -815,7 +852,7 @@ function Between({ row, theme, scale }: { row: Row & { kind: 'between' }; theme:
   const state = row.to ? sentState(row.messageKey, row.threadId ?? '', threads, queue) : receivedState(row.replyWanted, row.messageKey, new Set(row.answered && row.messageKey ? [row.messageKey] : []))
   const what = cardWhat({ sent: !!row.to, me, question: row.replyWanted, reply: !!row.answers })
   return (
-    <BotCard other={other} what={what} state={state} at={row.at} open={() => open(row)} foot={row.withWords && <YourWords theme={theme} />} theme={theme} scale={scale}>
+    <BotCard other={other} what={what} state={state} at={row.at} open={() => open(row)} foot={row.withWords && <YourWords theme={theme} />} origin={row.origin} theme={theme} scale={scale}>
       <View style={styles.cardBody}>
         <CardWords line={row.key} text={row.text} theirs={!!row.from} theme={theme} scale={scale} />
         {row.userSaid?.map((said) => (
@@ -881,7 +918,7 @@ function AskCard({ row, theme, scale }: { row: Row & { kind: 'ask' }; theme: The
     </>
   )
   return (
-    <BotCard other={ask.bot} what={what} state={ASK_CARD[state]} at={answer?.at ?? question?.at ?? 0} open={() => open(other())} foot={foot} folded={folded} theme={theme} scale={scale}>
+    <BotCard other={ask.bot} what={what} state={ASK_CARD[state]} at={answer?.at ?? question?.at ?? 0} open={() => open(other())} foot={foot} folded={folded} origin={ask.origin} theme={theme} scale={scale}>
       {folded && (
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: false }} accessibilityLabel={preview} onPress={() => unfold(true)} style={styles.cardFold}>
           <Text style={{ flex: 1, color: theme.muted, fontSize: 14 * scale, lineHeight: 20 * scale }} numberOfLines={1}>{preview}</Text>
@@ -1060,6 +1097,7 @@ function ArtifactCard({ row, theme, scale }: { row: Row & { kind: 'artifact' }; 
 const Line = memo(function Line({ row, theme, scale }: { row: Row; theme: Theme; scale: number }) {
   if (row.kind === 'user') return <Said row={row as Row & { kind: 'user' }} theme={theme} scale={scale} />
   if (row.kind === 'between') return <Between row={row} theme={theme} scale={scale} />
+  if (row.kind === 'runSent') return <RunSentLine row={row} theme={theme} scale={scale} />
   if (row.kind === 'ask') return <AskCard row={row} theme={theme} scale={scale} />
   if (row.kind === 'bot') {
     return (
@@ -1206,7 +1244,7 @@ function Conversation() {
     const key = sought.current
     if (!key) return
     // A question drawn with its answer is found by either of them.
-    const isIt = (row: Row) => row.key === key || (row.kind === 'ask' && [row.ask.at, row.ask.question?.id].some((id) => String(id) === key))
+    const isIt = (row: Row) => row.key === key || (row.kind === 'ask' && [row.ask.at, row.ask.question?.id].some((id) => String(id) === key)) || (row.kind === 'runSent' && row.line.ids.some((id) => String(id) === key))
     if (!shown.some(isIt)) {
       const first = items?.[0]?.id ?? 0
       if (tried.current.first !== first) tried.current = { first, n: 0 }
@@ -1266,6 +1304,16 @@ function Conversation() {
       )
     },
     [threads],
+  )
+  const openOrigin = useMemo(
+    () => ({ bot, threadId, itemId }: Origin) => {
+      if (!threadId) return
+      if (threadId === thread?.id && itemId) return goTo(itemId)
+      // A bot's own conversation is opened as that; it may have another id by now, which its thread says.
+      const at = threads.find((t) => t.id === threadId)?.botId ?? bot.id
+      router.push({ pathname: '/chat/[id]', params: { id: mainThread(threads, at)?.id === threadId ? `bot:${at}` : threadId, ...(itemId ? { item: String(itemId) } : {}) } })
+    },
+    [threads, thread?.id, goTo],
   )
   const running = thread?.status === 'running'
   // The subagents and runs at work beneath it, or done and not taken in yet; a turn's line waits until its own are out of here.
@@ -1411,6 +1459,7 @@ function Conversation() {
         <FileLinks.Provider value={openFile}>
         <ShowText.Provider value={showText}>
         <OpenOtherEnd.Provider value={otherEnd}>
+        <OpenOrigin.Provider value={openOrigin}>
         <OpenRun.Provider value={openRun}>
         <InTray.Provider value={inTray}>
         <BotName.Provider value={bot?.name ?? t('the bot')}>
@@ -1469,6 +1518,7 @@ function Conversation() {
         </BotName.Provider>
         </InTray.Provider>
         </OpenRun.Provider>
+        </OpenOrigin.Provider>
         </OpenOtherEnd.Provider>
         </ShowText.Provider>
         </FileLinks.Provider>
@@ -1648,6 +1698,8 @@ const styles = StyleSheet.create({
   cardHead: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingLeft: 12, paddingRight: 10, paddingVertical: 9, borderBottomWidth: StyleSheet.hairlineWidth },
   cardQuestion: { paddingHorizontal: 14, paddingVertical: 10, gap: 2, borderBottomWidth: StyleSheet.hairlineWidth },
   cardBody: { paddingHorizontal: 14, paddingTop: 10, paddingBottom: 12, gap: 10 },
+  cardOrigin: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 14, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },
+  runSent: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
   cardFold: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 9 },
   cardFoot: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 38, paddingLeft: 14, paddingRight: 12, borderTopWidth: StyleSheet.hairlineWidth },
   /** The last paragraph's own space under it: the card's edge gives enough. */

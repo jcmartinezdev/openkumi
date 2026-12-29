@@ -1075,6 +1075,58 @@ test('the other bots: each bot is told who the others are and what each is for',
   assert.ok(!(await told()).includes('Travel'))
 })
 
+test('messages between bots: a run of an automation writes to another bot itself, and every message says what began it', async () => {
+  const travel = await api('POST', '/api/bots', { name: 'Travel', emoji: '🧳', provider: 'mock' })
+  const run = async (prompt) => {
+    const automation = await api('POST', '/api/automations', { botId: bot.id, title: 'Inbox', prompt, onlyNews: true, trigger: { kind: 'time', schedule: { type: 'daily', time: '09:00', days: [] } } })
+    await api('POST', `/api/automations/${automation.id}/run`)
+    const thread = await until(async () => (await api('GET', '/api/state')).threads.find((t) => t.automationId === automation.id))
+    return { id: thread.id, items: await settle(thread.id) }
+  }
+  try {
+    const mine = await fresh()
+    // It asks for a reply, which the other bot gives: the answer reaches the conversation, not the run.
+    const reply = `!tool message_bot ${JSON.stringify({ bot_id: bot.id, message: 'Booked.' })}`
+    const { id: runId, items } = await run(`!tool message_bot ${JSON.stringify({ bot_id: 'travel', message: reply, reply_wanted: true })}`)
+    assert.match(items.find((d) => d.type === 'function_call_output').output, /^Delivered\. Travel has started on it\. Its reply will arrive in your conversation with the user, not in this run/)
+    const began = { kind: 'automation', bot: { id: 'tester', name: 'Tester' }, title: 'Inbox', threadId: runId }
+    const theirs = await until(() => conversationOf(travel.id))
+    const got = (await settle(theirs.id))[0]
+    assert.deepEqual([got.source, got.chain, got.origin], ['bot', 1, began])
+    const back = await until(async () => (await settle(mine)).find((d) => d.source === 'bot'))
+    assert.deepEqual([back.text, back.answers, back.origin], ['Booked.', got.key, began], 'an answer has what began the question')
+    // The conversation has a record of what the run sent, and that is the one found from the other bot's side; the run keeps its own.
+    const sent = (await settle(mine)).filter((d) => d.type === 'sent')
+    assert.deepEqual(sent.map((d) => [d.key, d.replyWanted, d.run, d.origin]), [[got.key, true, { id: runId, title: 'Inbox' }, began]])
+    assert.equal((await settle(runId)).find((d) => d.type === 'sent').replyWanted, false, 'the run waits for no reply')
+    assert.equal((await api('GET', `/api/messages/${got.key}`)).sent.threadId, mine)
+    // Its bot is told what it sent, before the answer; and the bot it wrote to, that an automation began it.
+    const told = lastText(await say(mine, '!sent'))
+    assert.match(told, /<automation_message automation="Inbox"> A run of this automation of yours sent Travel \(travel\) this, and asked for a reply/)
+    assert.ok(told.indexOf('<automation_message') < told.indexOf('<bot_message from="Travel"'))
+    assert.match(told, /<bot_message from="Travel" bot_id="travel" started_by="the automation “Inbox” of Tester" reply_wanted="no">/)
+
+    // One run sends five at most.
+    const many = await run(`!calls ${JSON.stringify(Array.from({ length: 6 }, (_, n) => ['message_bot', { bot_id: 'travel', message: `!say ${n}` }]))}`)
+    const outputs = many.items.filter((d) => d.type === 'function_call_output').map((d) => d.output)
+    assert.equal(outputs.filter((o) => o.startsWith('Delivered')).length, 5)
+    assert.match(outputs.find((o) => o.startsWith('Error')), /^Error: This run has sent 5 messages to other bots/)
+
+    // What the run came to is news, which its bot answers.
+    await until(async () => (await settle(mine)).some((d) => d.source === 'automation'))
+    await settle(mine)
+
+    // What the owner began says so, and where they wrote it.
+    const id = await fresh()
+    await say(id, '!tool message_bot {"bot_id":"travel","message":"!say hello"}')
+    const asked = (await settle((await conversationOf(travel.id)).id)).findLast((d) => d.source === 'bot')
+    const first = (await api('GET', `/api/threads/${id}`)).items[0]
+    assert.deepEqual(asked.origin, { kind: 'user', bot: { id: 'tester', name: 'Tester' }, threadId: id, itemId: first.id })
+  } finally {
+    await api('DELETE', '/api/bots/travel')
+  }
+})
+
 test('messages between bots: one bot writes into another’s conversation, which answers it in its turn; the owner sees it on both sides', async () => {
   const travel = await api('POST', '/api/bots', { name: 'Travel', emoji: '🧳', provider: 'mock', description: 'Plans trips and books travel.' })
   const send = (args, from = bot.id) => tool('message_bot', args, from)
@@ -1092,7 +1144,7 @@ test('messages between bots: one bot writes into another’s conversation, which
     assert.equal((await conversationOf(travel.id)).title, 'plan a trip to Lisbon')
     // The sender's conversation keeps a record of it, and each is found from the other.
     const sent = (await settle(id)).find((d) => d.type === 'sent')
-    assert.deepEqual(sent, { type: 'sent', to: { id: 'travel', name: 'Travel' }, threadId: theirs.id, text: 'plan a trip to Lisbon', replyWanted: false, key: got[0].key })
+    assert.deepEqual(sent, { type: 'sent', to: { id: 'travel', name: 'Travel' }, threadId: theirs.id, text: 'plan a trip to Lisbon', replyWanted: false, key: got[0].key, origin: got[0].origin })
     const where = await api('GET', `/api/messages/${sent.key}`)
     assert.deepEqual([where.sent.botId, where.sent.threadId, where.received.botId, where.received.threadId], ['tester', id, 'travel', theirs.id])
     const { items } = await api('GET', `/api/threads/${theirs.id}`)
