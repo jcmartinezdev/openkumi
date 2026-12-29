@@ -13,6 +13,7 @@ import { chooseFiles } from './Attachments'
 import { Glyph, type GlyphName } from './icons'
 import { type Saveable, chosen, isPhoto, saveToPhotos, share } from './Save'
 import { Row } from './SettingsUi'
+import { askLine } from './dialogs'
 import { useTheme } from './theme'
 
 const ICONS: Record<ReturnType<typeof kindOfFile>, GlyphName> = { instructions: 'book', markdown: 'file', picture: 'image', table: 'table', text: 'file', pdf: 'pdf', sound: 'sound', video: 'video', other: 'file' }
@@ -186,25 +187,19 @@ export function Author({ change, botName }: { change: HistoryEntry; botName: str
 export function useAdd(botId: string) {
   const router = useRouter()
   const newNote = () =>
-    Alert.prompt(t('New note'), t('A note in the bot’s memory. What is it about?'), [
-      { text: t('Cancel'), style: 'cancel' },
-      {
-        text: t('Create'),
-        onPress: (name?: string) => {
-          const title = (name ?? '').trim().replace(/[/\\]/g, '-')
-          if (!title) return
-          const path = `memory/${/\.(md|markdown|txt)$/i.test(title) ? title : `${title}.md`}`
-          api<{ content: string }>('GET', fileUrl(botId, path)).then(
-            () => Alert.alert(t('{name} is there already', { name: nameOf(path) }), t('Give the note another name, or open that one.')),
-            () =>
-              api('PUT', fileUrl(botId, path), { content: '' }).then(
-                () => router.push({ pathname: '/workspace/[botId]/file', params: { botId, path, edit: '1' } }),
-                (e) => Alert.alert(t('The note was not made'), (e as Error).message),
-              ),
-          )
-        },
-      },
-    ])
+    askLine({ title: t('New note'), message: t('A note in the bot’s memory. What is it about?'), yes: t('Create') }, (name) => {
+      const title = name.trim().replace(/[/\\]/g, '-')
+      if (!title) return
+      const path = `memory/${/\.(md|markdown|txt)$/i.test(title) ? title : `${title}.md`}`
+      api<{ content: string }>('GET', fileUrl(botId, path)).then(
+        () => Alert.alert(t('{name} is there already', { name: nameOf(path) }), t('Give the note another name, or open that one.')),
+        () =>
+          api('PUT', fileUrl(botId, path), { content: '' }).then(
+            () => router.push({ pathname: '/workspace/[botId]/file', params: { botId, path, edit: '1' } }),
+            (e) => Alert.alert(t('The note was not made'), (e as Error).message),
+          ),
+      )
+    })
   const addFile = () =>
     chooseFiles(10, (picked) => {
       for (const file of picked) {

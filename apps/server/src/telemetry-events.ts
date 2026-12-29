@@ -59,7 +59,7 @@ export const SCREENS = [
 
 /** Sent with every event an app recorded, besides what is sent with every event. */
 export const FROM_APP = {
-  app: { is: ['desktop', 'iphone', 'other'], what: 'Which app.' },
+  app: { is: ['desktop', 'iphone', 'android', 'other'], what: 'Which app.' },
   app_version: { is: 'version', what: 'The version of the app.' },
   app_os: { is: ['macos', 'windows', 'linux', 'ios', 'android', 'other'], what: 'What the app runs on.' },
 } as const satisfies Record<string, Carried>
@@ -98,7 +98,7 @@ export const EVENTS = {
   'app connected': {
     when: 'When an app connects, at most once a day for each app.',
     carries: {
-      app: { is: ['desktop', 'iphone', 'other'], what: 'Which app.' },
+      app: { is: ['desktop', 'iphone', 'android', 'other'], what: 'Which app.' },
       app_version: { is: 'version', what: 'The version of the app.' },
       app_os: { is: ['macos', 'windows', 'linux', 'ios', 'android', 'other'], what: 'What the app runs on.' },
       local: { is: 'flag', what: 'Whether the app is on the same computer as the server.' },

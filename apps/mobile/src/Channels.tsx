@@ -20,6 +20,7 @@ import { LocalView, PhoneCard, PhoneTable } from './FilePreview'
 import { Sheet } from './PageView'
 import { type Theme, useTheme } from './theme'
 import { t, tx } from '@openkumi/client/i18n'
+import { DRAWS_DOCUMENTS, MONO } from './platform'
 
 // ---- people and channels, as marks
 
@@ -322,7 +323,7 @@ export function ChannelFileSheet({ channel, path, version: given, me, people, cl
   // The latest is fetched by its own version once the versions are known, so a copy kept from an older latest is never shown for it.
   const exact = version || versions?.[0]?.version || ''
   const picture = useServerFile(`/api/channels/${encodeURIComponent(channel.id)}/file?path=${encodeURIComponent(path)}${exact ? `&version=${exact}` : ''}`)
-  const copy = useChannelCopy(channel.id, path, exact, kind, versions !== null && (kind === 'pdf' || kind === 'sound' || kind === 'video'))
+  const copy = useChannelCopy(channel.id, path, exact, kind, versions !== null && ((kind === 'pdf' && DRAWS_DOCUMENTS) || kind === 'sound' || kind === 'video'))
   useEffect(() => {
     let current = true
     // Without them the file is still shown, as it is now.
@@ -370,7 +371,7 @@ export function ChannelFileSheet({ channel, path, version: given, me, people, cl
         <ScrollView maximumZoomScale={4} contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 16 }}>
           <Image accessibilityLabel={fileName(path)} source={{ uri: picture.uri, headers: picture.headers }} style={{ width: '100%', aspectRatio: 1 }} resizeMode="contain" />
         </ScrollView>
-      ) : kind === 'pdf' || kind === 'sound' || kind === 'video' ? (
+      ) : (kind === 'pdf' && DRAWS_DOCUMENTS) || kind === 'sound' || kind === 'video' ? (
         <LocalView copy={copy} label={fileName(path)} media={kind !== 'pdf'} />
       ) : asText ? (
         text === null ? (
@@ -379,7 +380,7 @@ export function ChannelFileSheet({ channel, path, version: given, me, people, cl
           <ScrollView contentContainerStyle={{ padding: 16 }}><PhoneTable text={text} tabs={/\.tsv$/i.test(path)} /></ScrollView>
         ) : (
           <ScrollView contentContainerStyle={{ padding: 16 }}>
-            {kind === 'markdown' || kind === 'instructions' ? <FileLinks.Provider value={null}><Markdown text={text} /></FileLinks.Provider> : <Text selectable style={{ color: theme.text, fontFamily: 'Menlo', fontSize: 13, lineHeight: 19 }}>{text}</Text>}
+            {kind === 'markdown' || kind === 'instructions' ? <FileLinks.Provider value={null}><Markdown text={text} /></FileLinks.Provider> : <Text selectable style={{ color: theme.text, fontFamily: MONO, fontSize: 13, lineHeight: 19 }}>{text}</Text>}
           </ScrollView>
         )
       ) : (

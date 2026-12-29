@@ -151,8 +151,9 @@ const BASE =
 /**
  * Runs before anything of the page's own. It sets the colours (from the address, then from the
  * app), reports the page's height whenever it changes, and, in the desktop app, hands clicked
- * links to the app, which opens them in the computer's browser. On the phone a tapped link is left
- * to the web view, which tells a tap from a script and sends only taps to Safari.
+ * links to the app, which opens them in the computer's browser. On the iPhone a tapped link is left
+ * to the web view, which tells a tap from a script and sends only taps to Safari. Android's web view
+ * does not tell, so there a link is handed to the app as well, when it was really tapped.
  */
 const BOOTSTRAP = (initial: Appearance) => `(function(){
 var root=document.documentElement,last=0;
@@ -163,11 +164,33 @@ window.addEventListener("message",function(e){var d=e.data;if(d&&d.openkumi==="t
 function size(){var h=Math.ceil(root.scrollHeight>root.clientHeight?root.scrollHeight:root.getBoundingClientRect().height);if(h!==last){last=h;post({openkumi:"size",height:h});}}
 if(window.ResizeObserver)new ResizeObserver(size).observe(root);
 document.addEventListener("DOMContentLoaded",size);window.addEventListener("load",size);
-if(window.ReactNativeWebView)return;
+var phone=!!window.ReactNativeWebView;if(phone&&!/Android/.test(navigator.userAgent))return;
 function open(u){try{u=new URL(u,location.href);}catch(x){return;}if(/^https?:$/.test(u.protocol))post({openkumi:"open",url:u.href});}
-document.addEventListener("click",function(e){var a=e.target&&e.target.closest?e.target.closest("a[href]"):null;if(!a)return;var h=a.getAttribute("href");if(h.charAt(0)==="#")return;e.preventDefault();open(h);},true);
-window.open=function(u){open(String(u));return null;};
+document.addEventListener("click",function(e){if(phone&&!e.isTrusted)return;var a=e.target&&e.target.closest?e.target.closest("a[href]"):null;if(!a)return;var h=a.getAttribute("href");if(h.charAt(0)==="#")return;e.preventDefault();open(h);},true);
+if(!phone)window.open=function(u){open(String(u));return null;};
 })();`
+
+/**
+ * Runs first in an artifact. Calls between browsers (WebRTC) are not covered by a page's policy, and
+ * no artifact has a use for them, so what makes one is taken away.
+ */
+const NO_CALLS = 'delete window.RTCPeerConnection;delete window.webkitRTCPeerConnection;'
+
+/**
+ * An artifact's document inside a frame that allows scripts and nothing else, for a web view that
+ * shows a document as a page of its own. The browser then stops it from going anywhere, without
+ * having to ask the app.
+ */
+export function boxed(page: string): string {
+  const quoted = page.replace(/&/g, '&amp;').replace(/"/g, '&quot;')
+  return (
+    '<!doctype html><html><head><meta charset="utf-8">' +
+    `<meta http-equiv="Content-Security-Policy" content="${ARTIFACT_POLICY}">` +
+    '<meta name="viewport" content="width=device-width, initial-scale=1">' +
+    '<style>html,body{margin:0;height:100%}iframe{display:block;border:0;width:100%;height:100%}</style></head>' +
+    `<body><iframe sandbox="allow-scripts" srcdoc="${quoted}"></iframe></body></html>`
+  )
+}
 
 /** Wraps a bot's page for drawing. `appearance` is used until the app says otherwise (see themeMessage). */
 export function pageDocument(html: string, appearance: Appearance = 'dark', artifact = false): string {
@@ -176,7 +199,7 @@ export function pageDocument(html: string, appearance: Appearance = 'dark', arti
     `<meta http-equiv="Content-Security-Policy" content="${artifact ? ARTIFACT_POLICY : PAGE_POLICY}">` +
     (!artifact && /<meta\s[^>]*name\s*=\s*["']?viewport/i.test(html) ? '' : '<meta name="viewport" content="width=device-width, initial-scale=1">') +
     `<style id="openkumi-base">${BASE}</style>` +
-    `<script>${BOOTSTRAP(appearance)}</script>`
+    `<script>${artifact ? NO_CALLS : ''}${BOOTSTRAP(appearance)}</script>`
   if (artifact) return `<!doctype html><html><head>${head}</head><body>${html}</body></html>`
   // Put first in <head> (so before any script or style of the page's own), but after a doctype,
   // which has to stay first or the page is drawn in the old "quirks" way.

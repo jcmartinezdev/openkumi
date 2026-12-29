@@ -13,6 +13,7 @@ import { ScreenTitle } from '../../../../src/ScreenTitle'
 import { Segments } from '../../../../src/SettingsUi'
 import { useTheme } from '../../../../src/theme'
 import { useTextScale } from '../../../../src/prefs'
+import { MONO } from '../../../../src/platform'
 
 export default function SkillFile() {
   const theme = useTheme()
@@ -76,7 +77,7 @@ export default function SkillFile() {
 const styles = StyleSheet.create({
   bar: { paddingHorizontal: 16, paddingTop: 2, paddingBottom: 10, borderBottomWidth: StyleSheet.hairlineWidth },
   read: { paddingHorizontal: 20, paddingTop: 14 },
-  mono: { fontFamily: 'Menlo' },
+  mono: { fontFamily: MONO },
   failed: { alignItems: 'center', gap: 5, paddingTop: 48, paddingHorizontal: 24 },
   failedTitle: { fontSize: 16.5, fontWeight: '600' },
   failedText: { fontSize: 14, lineHeight: 19, textAlign: 'center' },

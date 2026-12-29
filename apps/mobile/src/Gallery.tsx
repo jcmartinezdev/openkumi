@@ -5,7 +5,7 @@
 // through. Tiles are drawn from the small previews the computer makes, or the photo itself where
 // it makes none.
 import { useState } from 'react'
-import { ActivityIndicator, ActionSheetIOS, Image, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native'
+import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native'
 import { useRouter } from 'expo-router'
 import type { Attachment } from '@openkumi/shared'
 import { galleryTiles, galleryWords, isVideo, keptAt, previewAt } from '@openkumi/client/attachments'
@@ -14,6 +14,7 @@ import { t } from '@openkumi/client/i18n'
 import { Glyph } from './icons'
 import { type Saveable, canSave, goesToPhotos, offerSave, saveToPhotos, useSavedMarks, wasSaved } from './Save'
 import { useTheme } from './theme'
+import { chooseOne } from './dialogs'
 
 /** A gallery the full-screen view was opened on, by the key it was given. Kept while the app runs. */
 export interface Opened {
@@ -111,7 +112,7 @@ function SaveAll({ files }: { files: Saveable[] }) {
   }
   if (saved) {
     const again = () =>
-      ActionSheetIOS.showActionSheetWithOptions(
+      chooseOne(
         { title: t('These are in Photos already'), options: [t('{count, plural, one {Save it again} other {Save all # again}}', { count: photos.length }), t('Cancel')], cancelButtonIndex: 1 },
         (choice) => choice === 0 && save(photos),
       )

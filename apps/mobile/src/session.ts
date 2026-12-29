@@ -3,7 +3,7 @@
 // home network, on Tailscale, or ones put in by hand. The connection and the state kept from it
 // are the same code the desktop app uses (packages/client); here the connection runs where the app does.
 import { useSyncExternalStore } from 'react'
-import { AppState, Platform } from 'react-native'
+import { AppState } from 'react-native'
 import Constants from 'expo-constants'
 import * as Crypto from 'expo-crypto'
 import * as SecureStore from 'expo-secure-store'
@@ -12,6 +12,7 @@ import { type Picture, createConnection } from '@openkumi/client/connection'
 import { forgetCopy, keepCopies, saveCopyNow } from '@openkumi/client/copies'
 import { pair, parseAddress } from '@openkumi/client/pair'
 import { follow, onLearn, receive, recheck, send, useApp, useStore, useTransport } from '@openkumi/client/store'
+import { ANDROID } from './platform'
 import { shelf } from './shelf'
 import { t } from '@openkumi/client/i18n'
 
@@ -127,7 +128,7 @@ export function watch(botId: string, tabId: string, fn: (picture: Picture) => vo
 }
 
 // Which app this is, for the server to count: the phone app, its version and what it runs on.
-useApp({ app: 'iphone', version: Constants.expoConfig?.version ?? '', os: Platform.OS === 'ios' ? 'ios' : Platform.OS === 'android' ? 'android' : 'other' })
+useApp({ app: ANDROID ? 'android' : 'iphone', version: Constants.expoConfig?.version ?? '', os: ANDROID ? 'android' : 'ios' })
 
 useTransport(
   createConnection(receive, (picture) => {

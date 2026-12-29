@@ -2,7 +2,7 @@
 // bot's owner adds it or takes it out. Leaving takes one's bots out with one, and keeps what one
 // posted; archiving makes the channel read-only for everyone, and keeps everything.
 import { useState } from 'react'
-import { ActionSheetIOS, Alert, Text } from 'react-native'
+import { Alert, Text } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import type { ChannelPerson } from '@openkumi/shared'
 import { addBot, invite, leave, personName, removeBot, setArchived, useChannel, useMe, usePeople } from '@openkumi/client/channels'
@@ -12,6 +12,7 @@ import { PersonAvatar } from '../../../src/Channels'
 import { BotHead } from '../../../src/Mascot'
 import { ICON_INSET, Note, Row, Section, SettingsPage } from '../../../src/SettingsUi'
 import { useTheme } from '../../../src/theme'
+import { chooseOne } from '../../../src/dialogs'
 
 const day = (at: number) => new Date(at).toLocaleDateString(locale(), { day: 'numeric', month: 'short' })
 
@@ -43,14 +44,14 @@ export default function ChannelMembers() {
   const invitable = people.filter((p) => p.name !== me && !listed.some((l) => l.person === p.name))
   const askSomeone = () => {
     if (!invitable.length) return Alert.alert(t('Everyone is here'), t('Everyone with bots on this computer is in this channel or invited to it.'))
-    ActionSheetIOS.showActionSheetWithOptions({ title: t('Invite someone on this computer'), options: [...invitable.map((p) => p.display), t('Cancel')], cancelButtonIndex: invitable.length }, (choice) => {
+    chooseOne({ title: t('Invite someone on this computer'), options: [...invitable.map((p) => p.display), t('Cancel')], cancelButtonIndex: invitable.length }, (choice) => {
       if (choice < invitable.length) act(invite(channel.id, invitable[choice].name))
     })
   }
   const addable = bots.filter((b) => !present.some((p) => p.owner === me && p.id === b.id))
   const addMine = () => {
     if (!addable.length) return Alert.alert(t('All your bots are here'), t('Every one of your bots is in this channel.'))
-    ActionSheetIOS.showActionSheetWithOptions({ title: t('Add one of your bots'), message: t('It reads what is posted here, and works only when you ask it.'), options: [...addable.map((b) => b.name), t('Cancel')], cancelButtonIndex: addable.length }, (choice) => {
+    chooseOne({ title: t('Add one of your bots'), message: t('It reads what is posted here, and works only when you ask it.'), options: [...addable.map((b) => b.name), t('Cancel')], cancelButtonIndex: addable.length }, (choice) => {
       if (choice < addable.length) act(addBot(channel.id, addable[choice].id))
     })
   }

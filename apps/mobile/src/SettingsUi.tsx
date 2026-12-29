@@ -3,11 +3,12 @@
 // to open, a switch, a choice with a check, a field or a fact.
 // Each change is saved as it is made, as on the computer; nothing waits for a Save button.
 import { Children, Fragment, type ReactNode, isValidElement, useEffect, useState } from 'react'
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native'
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Glyph, type GlyphName } from './icons'
 import { ScreenTitle } from './ScreenTitle'
 import { TabTitle } from './Today'
+import { Toggle } from './Toggle'
 import { useTheme } from './theme'
 import type { Bot } from '@openkumi/shared'
 import { BotHead } from './Mascot'
@@ -159,7 +160,7 @@ export function SwitchRow({ value, onChange, disabled, ...row }: Omit<RowProps, 
   const theme = useTheme()
   return (
     <Row {...row} disabled={disabled}>
-      <Switch accessibilityLabel={row.label} value={value} onValueChange={onChange} disabled={disabled} trackColor={{ true: theme.switch }} />
+      <Toggle accessibilityLabel={row.label} value={value} onValueChange={onChange} disabled={disabled} on={theme.switch} />
     </Row>
   )
 }

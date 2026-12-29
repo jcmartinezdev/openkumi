@@ -9,6 +9,14 @@ import type { CallsInfo } from '@openkumi/shared'
 import { type Calling, Denied, type Phone, call, hearVoice, usePhone } from '@openkumi/client/calls'
 import { t } from '@openkumi/client/i18n'
 import { type Route, callAudio } from '../modules/call-audio'
+import { ANDROID } from './platform'
+
+/**
+ * Whether this phone calls bots. Not on Android yet: a call there needs something of the system's to
+ * go on with the screen off, and to say where its sound comes out, which modules/call-audio has only
+ * for the iPhone. Nothing of calls is offered where there are none.
+ */
+export const canCall = !ANDROID || !!callAudio
 
 /** Where the call's sound comes out. */
 export interface CallSound {

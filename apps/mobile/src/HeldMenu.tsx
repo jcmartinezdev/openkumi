@@ -43,7 +43,7 @@ export function HeldMenu({ frame, label, row, items, close }: { frame: HeldFrame
   const top = below ? frame.y + frame.height + GAP : Math.max(insets.top + GAP, frame.y - GAP - tall)
   const left = Math.min(frame.x + INSET, window.width - WIDTH - INSET)
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={close} supportedOrientations={['portrait', 'landscape']}>
+    <Modal visible transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={close} supportedOrientations={['portrait', 'landscape']}>
       {/* VoiceOver closes it with its escape gesture too. */}
       <View style={StyleSheet.absoluteFill} accessibilityViewIsModal onAccessibilityEscape={close}>
         <Pressable

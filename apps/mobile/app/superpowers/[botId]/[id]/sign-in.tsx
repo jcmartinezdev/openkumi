@@ -110,7 +110,7 @@ export default function SignInSheet() {
       <View style={[styles.card, { backgroundColor: theme.groupCard }]}>
         {!power.botBrowserOnly && (
           <>
-            <Choice icon="phone" label={t('Sign in on this phone')} detail={t('With an account you use in Safari on this phone.')} busy={starting === 'app'} disabled={!!starting} onPress={() => void choose('app')} />
+            <Choice icon="phone" label={t('Sign in on this phone')} detail={t('With an account you use in this phone’s browser.')} busy={starting === 'app'} disabled={!!starting} onPress={() => void choose('app')} />
             <View style={[styles.line, { backgroundColor: theme.border }]} />
           </>
         )}

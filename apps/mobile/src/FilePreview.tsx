@@ -13,6 +13,7 @@ import { locale, t } from '@openkumi/client/i18n'
 import { type FileKind, type PdfReading, fileUrl, isNumberColumn, kindInWords, nameOf, readTable, tagOf } from '@openkumi/client/workspace'
 import { Glyph } from './icons'
 import { useTheme } from './theme'
+import { MONO } from './platform'
 
 /** The most fetched onto the phone to show; a larger file is shared to another app instead. */
 export const MAX_ON_PHONE = 200 * 1024 * 1024
@@ -240,7 +241,7 @@ const styles = StyleSheet.create({
   note: { marginHorizontal: 20, marginTop: 12, fontSize: 13.5, lineHeight: 19 },
   read: { paddingHorizontal: 20, paddingTop: 12 },
   lead: { fontSize: 13, lineHeight: 18, marginBottom: 10 },
-  mono: { fontFamily: 'Menlo', fontSize: 12.5, lineHeight: 19 },
+  mono: { fontFamily: MONO, fontSize: 12.5, lineHeight: 19 },
   tableLead: { marginHorizontal: 20, marginBottom: 8 },
   tableScroll: { paddingHorizontal: 16 },
   table: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, overflow: 'hidden' },

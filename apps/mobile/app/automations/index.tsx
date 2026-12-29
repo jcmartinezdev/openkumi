@@ -4,7 +4,7 @@
 // with what needs a look above them. Each opens to its runs and a form to change it; + makes a new one.
 // Opened from a bot's settings (`bot`), it lists that bot's alone, and + makes one for it.
 import { Alert, StyleSheet, Switch, Text, View } from 'react-native'
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
+import { useLocalSearchParams, useRouter } from 'expo-router'
 import type { Automation } from '@openkumi/shared'
 import { api, useStore } from '@openkumi/client/store'
 import { bySoonest, groupByBot, localZone, needsLook, overview, problem, standing, triggerLabel, trouble } from '@openkumi/client/automations'
@@ -15,6 +15,7 @@ import { useSession } from '../../src/session'
 import { Avatar, Note, Row, Section, SettingsPage } from '../../src/SettingsUi'
 import { useTheme } from '../../src/theme'
 import { t } from '@openkumi/client/i18n'
+import { Toolbar } from '../../src/Toolbar'
 
 export default function Automations() {
   const router = useRouter()
@@ -34,11 +35,11 @@ export default function Automations() {
 
   return (
     <SettingsPage title={t('Automations')} subtitle={ofBot?.name ?? server?.name} buttons={1}>
-      <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button icon="plus" accessibilityLabel={t('New automation')} disabled={!all.length} onPress={() => router.push({ pathname: '/automations/[id]', params: { id: 'new', ...(only ? { botId: only } : {}) } })}>
+      <Toolbar placement="right">
+        <Toolbar.Button icon="plus" accessibilityLabel={t('New automation')} disabled={!all.length} onPress={() => router.push({ pathname: '/automations/[id]', params: { id: 'new', ...(only ? { botId: only } : {}) } })}>
           {t('New automation')}
-        </Stack.Toolbar.Button>
-      </Stack.Toolbar>
+        </Toolbar.Button>
+      </Toolbar>
 
       {automations.length > 0 && <Note>{overview(automations).join(' · ')}</Note>}
 

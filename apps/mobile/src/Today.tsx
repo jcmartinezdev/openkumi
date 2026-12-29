@@ -15,6 +15,7 @@ import { t } from '@openkumi/client/i18n'
 import { BetaBadge } from './Beta'
 import { BotHead } from './Mascot'
 import { type Theme, useTheme } from './theme'
+import { Toolbar } from './Toolbar'
 
 /** The two marks said in words, in their colours: amber needs the owner, blue is to be read. */
 export function MarkPill({ mark, theme, small = false }: { mark: 'needs' | 'read'; theme: Theme; small?: boolean }) {
@@ -37,15 +38,15 @@ export function TabTitle({ title, beta = false, buttons = 1 }: { title: string; 
     <>
       {/* Nothing is drawn where a title goes; the menu of the back button still names the screen (headerBackTitle). */}
       <Stack.Screen options={{ title: '', headerBackTitle: title, headerTitle: () => null }} />
-      <Stack.Toolbar placement="left">
-        <Stack.Toolbar.View hidesSharedBackground>
+      <Toolbar placement="left">
+        <Toolbar.View hidesSharedBackground>
           <View accessible accessibilityRole="header" accessibilityLabel={beta ? `${title}. ${t('OpenKumi, beta')}` : title} style={[styles.title, { maxWidth: width - 48 - 44 * buttons }]}>
             {/* A bar is one line high: its words grow with the phone's text size only as far as they fit it. */}
             <Text maxFontSizeMultiplier={1.25} style={[styles.greeting, { color: theme.text }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{title}</Text>
             {beta && <BetaBadge />}
           </View>
-        </Stack.Toolbar.View>
-      </Stack.Toolbar>
+        </Toolbar.View>
+      </Toolbar>
     </>
   )
 }

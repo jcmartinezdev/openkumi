@@ -8,6 +8,7 @@ import { useBotId } from '@openkumi/client/bots'
 import { useStore, useSuperpowers } from '@openkumi/client/store'
 import { t } from '@openkumi/client/i18n'
 import { useTheme } from '../../../../src/theme'
+import { MONO } from '../../../../src/platform'
 
 export default function Problem() {
   const theme = useTheme()
@@ -45,6 +46,6 @@ const styles = StyleSheet.create({
   sheet: { paddingHorizontal: 20, paddingTop: 24, paddingBottom: 34, gap: 14 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 18 },
   title: { flex: 1, fontSize: 17, fontWeight: '700' },
-  error: { fontFamily: 'Menlo', fontSize: 13.5, lineHeight: 20 },
+  error: { fontFamily: MONO, fontSize: 13.5, lineHeight: 20 },
   note: { fontSize: 13.5, lineHeight: 18 },
 })

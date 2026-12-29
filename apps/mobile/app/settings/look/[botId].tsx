@@ -2,7 +2,7 @@
 // colour and what it wears, each choice shown on the bot's own head. Saved as it is chosen.
 import { type ReactNode, useEffect, useState } from 'react'
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
-import { Stack, useLocalSearchParams } from 'expo-router'
+import { useLocalSearchParams } from 'expo-router'
 import * as Haptics from 'expo-haptics'
 import type { Look } from '@openkumi/shared'
 import { useBotId } from '@openkumi/client/bots'
@@ -12,6 +12,7 @@ import { t } from '@openkumi/client/i18n'
 import { Mascot } from '../../../src/Mascot'
 import { Section, SettingsPage } from '../../../src/SettingsUi'
 import { useTheme } from '../../../src/theme'
+import { Toolbar } from '../../../src/Toolbar'
 
 interface Dress {
   look: Look
@@ -89,10 +90,10 @@ export default function LookSettings() {
 
   return (
     <SettingsPage title={t('Look')} subtitle={stored.name} buttons={2}>
-      <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button icon="sparkles" accessibilityLabel={t('Pick for me')} disabled={picking} onPress={pick}>{t('Pick for me')}</Stack.Toolbar.Button>
-        <Stack.Toolbar.Button icon="dice" accessibilityLabel={t('Surprise me')} disabled={picking} onPress={() => change(surprise())}>{t('Surprise me')}</Stack.Toolbar.Button>
-      </Stack.Toolbar>
+      <Toolbar placement="right">
+        <Toolbar.Button icon="sparkles" accessibilityLabel={t('Pick for me')} disabled={picking} onPress={pick}>{t('Pick for me')}</Toolbar.Button>
+        <Toolbar.Button icon="dice" accessibilityLabel={t('Surprise me')} disabled={picking} onPress={() => change(surprise())}>{t('Surprise me')}</Toolbar.Button>
+      </Toolbar>
 
       <View style={styles.hero}>
         <Mascot look={dress.look} emoji={dress.emoji} size={150} live />

@@ -6,9 +6,8 @@
 // changes not saved asks first. What its runs work on is its bot's model, or one picked for it in the
 // model sheet, which writes into this form too.
 import { useEffect, useState } from 'react'
-import { ActionSheetIOS, ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
-import { Stack, useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router'
-import DateTimePicker from '@react-native-community/datetimepicker'
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router'
 import * as Haptics from 'expo-haptics'
 import type { Schedule, Automation, Between, RunsOn } from '@openkumi/shared'
 import { api, useStore, useSuperpowers } from '@openkumi/client/store'
@@ -16,8 +15,11 @@ import { runsOnLabel, useModelLists } from '@openkumi/client/models'
 import { DAY_LETTERS, DAY_NAMES, type HomeTrigger, WEEK, homeToSend, hoursDays, hoursLabel, hoursTrouble, lastRunStatus, localZone, lookLabel, madeBy, moment, nextRun, onHomeByRule, runStatus, runTime, trouble, useRuns, watchEvery, watchLabel } from '@openkumi/client/automations'
 import { useHandoff } from '../../src/handoff'
 import { Avatar, Field, Note, Row, Section, Segments, SettingsPage, SwitchRow } from '../../src/SettingsUi'
-import { useAppearance, useTheme } from '../../src/theme'
-import { locale, t, tx } from '@openkumi/client/i18n'
+import { useTheme } from '../../src/theme'
+import { t, tx } from '@openkumi/client/i18n'
+import { DatePick } from '../../src/DatePick'
+import { Toolbar } from '../../src/Toolbar'
+import { chooseOne } from '../../src/dialogs'
 
 interface Draft {
   botId: string
@@ -106,7 +108,6 @@ const KINDS = [['daily', t('At a time')], ['interval', t('Every so often')], ['o
 
 export default function AutomationPage() {
   const theme = useTheme()
-  const appearance = useAppearance()
   const router = useRouter()
   const { id, botId } = useLocalSearchParams<{ id: string; botId?: string }>()
   const automation = useStore((s) => s.automations.find((t) => t.id === id))
@@ -185,7 +186,7 @@ export default function AutomationPage() {
       { text: t('Delete'), style: 'destructive', onPress: () => void run(async () => (await api('DELETE', `/api/automations/${automation.id}`), setDraft(draftOf(automation, automation.botId)), setLeaving(true))) },
     ])
   const pickBot = () =>
-    ActionSheetIOS.showActionSheetWithOptions({ title: t('The bot that does the automation'), options: [...bots.map((b) => `${b.emoji} ${b.name}`), t('Cancel')], cancelButtonIndex: bots.length }, (i) => i < bots.length && change({ botId: bots[i].id }))
+    chooseOne({ title: t('The bot that does the automation'), options: [...bots.map((b) => `${b.emoji} ${b.name}`), t('Cancel')], cancelButtonIndex: bots.length }, (i) => i < bots.length && change({ botId: bots[i].id }))
   // An environment that has not been updated yet runs every automation on its bot's model, and says nothing of it.
   const ownModel = !automation || automation.runsOn !== undefined
   // The sheet the composer opens, here for the automation: its first choice is the bot's own model.
@@ -214,17 +215,17 @@ export default function AutomationPage() {
   /** A row with a time of day on the clock of the computer running OpenKumi, picked as the daily time is. */
   const timeRow = (label: string, value: string, set: (time: string) => void) => (
     <Row label={label}>
-      <DateTimePicker accessibilityLabel={label} value={clockDate(value)} mode="time" display="compact" locale={locale()} themeVariant={appearance} onValueChange={(_, d) => set(clockOf(d))} />
+      <DatePick accessibilityLabel={label} value={clockDate(value)} mode="time" onChange={(d) => set(clockOf(d))} />
     </Row>
   )
 
   return (
     <SettingsPage title={automation ? automation.title : t('New automation')} subtitle={automation ? bot?.name : t('Automation')} buttons={1}>
-      <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button variant="done" disabled={busy || !ready || (!!automation && !changed.length)} onPress={save}>
+      <Toolbar placement="right">
+        <Toolbar.Button variant="done" disabled={busy || !ready || (!!automation && !changed.length)} onPress={save}>
           {automation ? t('Save') : t('Create')}
-        </Stack.Toolbar.Button>
-      </Stack.Toolbar>
+        </Toolbar.Button>
+      </Toolbar>
 
       {!!error && <Note tone="error">{error}</Note>}
 
@@ -308,14 +309,7 @@ export default function AutomationPage() {
         {watch && <Row label={t('Looks')} value={watchEvery(watch)} />}
         {draft.kind === 'daily' && (
           <Row label={t('Time')}>
-            <DateTimePicker
-              value={clockDate(draft.time)}
-              mode="time"
-              display="compact"
-              locale={locale()}
-              themeVariant={appearance}
-              onValueChange={(_, d) => change({ time: clockOf(d) })}
-            />
+            <DatePick value={clockDate(draft.time)} mode="time" onChange={(d) => change({ time: clockOf(d) })} />
           </Row>
         )}
         {draft.kind === 'daily' && days}
@@ -343,7 +337,7 @@ export default function AutomationPage() {
         {hours && days}
         {draft.kind === 'once' && (
           <Row label={t('Date')}>
-            <DateTimePicker value={new Date(draft.at)} mode="datetime" display="compact" locale={locale()} minimumDate={new Date()} themeVariant={appearance} onValueChange={(_, d) => change({ at: d.getTime() })} />
+            <DatePick value={new Date(draft.at)} mode="datetime" minimumDate={new Date()} onChange={(d) => change({ at: d.getTime() })} />
           </Row>
         )}
         <SwitchRow label={t('Turned on')} detail={t('When off, it does not run by itself. It can still be run by hand.')} value={draft.enabled} onChange={(enabled) => change({ enabled })} />

@@ -4,7 +4,7 @@
 // name, and thrown away once the system has it. The phone remembers which of a conversation's
 // files it saved to Photos, so a gallery can say it is saved.
 import { useSyncExternalStore } from 'react'
-import { ActionSheetIOS, Alert, Linking } from 'react-native'
+import { Alert, Linking } from 'react-native'
 import * as Haptics from 'expo-haptics'
 import { Directory, File, Paths } from 'expo-file-system'
 import Storage from 'expo-sqlite/kv-store'
@@ -12,6 +12,7 @@ import { serverFile } from '@openkumi/client/store'
 import { t } from '@openkumi/client/i18n'
 import { saving } from '../modules/save'
 import { clearToast, toast } from './Toast'
+import { chooseOne } from './dialogs'
 
 /** A file of the server to save or share: where it is fetched from, and its name. */
 export interface Saveable {
@@ -230,7 +231,7 @@ export function offerSave(file: Saveable, along: Saveable[] = [file]) {
     [t('Share…'), () => void share([file])],
     ...(photos.length > 1 ? [[t('Save all {count} to Photos', { count: photos.length }), () => void saveToPhotos(photos)] as [string, () => void]] : []),
   ]
-  ActionSheetIOS.showActionSheetWithOptions({ title: file.name, options: [...actions.map(([label]) => label), t('Cancel')], cancelButtonIndex: actions.length }, (choice) => actions[choice]?.[1]())
+  chooseOne({ title: file.name, options: [...actions.map(([label]) => label), t('Cancel')], cancelButtonIndex: actions.length }, (choice) => actions[choice]?.[1]())
 }
 
 /** How many of what is chosen, in words: "4 photos", "1 file", "2 photos and a file". */

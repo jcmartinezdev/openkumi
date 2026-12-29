@@ -1522,7 +1522,7 @@ export interface TelemetryReport {
 
 /** What an app says about itself when it connects, for the server to count which apps are in use. */
 export interface AppInfo {
-  app: 'desktop' | 'iphone'
+  app: 'desktop' | 'iphone' | 'android'
   version: string
   os: 'macos' | 'windows' | 'linux' | 'ios' | 'android' | 'other'
 }

@@ -4,13 +4,14 @@
 // shows its site, its user name and its password instead.
 import { useEffect, useState } from 'react'
 import { Alert } from 'react-native'
-import { Stack, useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router'
+import { useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router'
 import * as Haptics from 'expo-haptics'
 import { useBotId } from '@openkumi/client/bots'
 import { NEW_LOGIN, NEW_SECRET, addLogin, addSecret, howKept, howLogins, howPasswordKept, removeSecret, saveSecret, secretStanding, siteName, useSecrets } from '@openkumi/client/secrets'
 import { useStore } from '@openkumi/client/store'
 import { t, tx } from '@openkumi/client/i18n'
 import { Field, Note, Row, Section, SettingsPage } from '../../../../src/SettingsUi'
+import { Toolbar } from '../../../../src/Toolbar'
 
 export default function SecretPage() {
   const router = useRouter()
@@ -80,11 +81,11 @@ export default function SecretPage() {
 
   return (
     <SettingsPage title={login ? (secret ? siteName(secret.sites[0]) : t('New login')) : isNew ? t('New secret') : given} subtitle={isNew ? bot.name : `${bot.name} · ${login ? t('Login') : t('Secret')}`} buttons={1}>
-      <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button variant="done" disabled={busy || !changed} onPress={() => void save()}>
+      <Toolbar placement="right">
+        <Toolbar.Button variant="done" disabled={busy || !changed} onPress={() => void save()}>
           {isNew ? t('Add') : t('Save')}
-        </Stack.Toolbar.Button>
-      </Stack.Toolbar>
+        </Toolbar.Button>
+      </Toolbar>
       {!!(error || fetchError) && <Note tone="error">{error || fetchError}</Note>}
       {!!secret?.problem && <Note tone="error">{secret.problem}</Note>}
 

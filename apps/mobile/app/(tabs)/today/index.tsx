@@ -3,13 +3,12 @@
 // today. Its tab counts the bots that wait. Holding one of today's automations offers to leave it
 // out of Today (it keeps running), its settings, or all of them.
 import { useRef, useState } from 'react'
-import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View, type ViewInstance } from 'react-native'
-import { Stack, useRouter } from 'expo-router'
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View, type ViewInstance } from 'react-native'
+import { useRouter } from 'expo-router'
 import * as Haptics from 'expo-haptics'
-import DateTimePicker from '@react-native-community/datetimepicker'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { type Briefing, type Entry, type Filter, filters, sourceLabel, repeats, topics, useBriefing, useBriefingForm, words } from '@openkumi/client/briefing'
-import { locale, t, tx } from '@openkumi/client/i18n'
+import { t, tx } from '@openkumi/client/i18n'
 import type { Automation } from '@openkumi/shared'
 import { MARK_WORDS } from '@openkumi/client/attention'
 import { api, useStore } from '@openkumi/client/store'
@@ -20,8 +19,11 @@ import { FaceHead } from '../../../src/Mascot'
 import { HELD_INSET, type HeldFrame, type HeldItem, HeldMenu } from '../../../src/HeldMenu'
 import { Avatar, Field, Note, Row, Section, Segments, SwitchRow } from '../../../src/SettingsUi'
 import { TabTitle, WaitingBots } from '../../../src/Today'
-import { useAppearance, useTheme } from '../../../src/theme'
+import { useTheme } from '../../../src/theme'
 import { useInFront } from '../../../src/useInFront'
+import { PageModal } from '../../../src/PageModal'
+import { DatePick } from '../../../src/DatePick'
+import { Toolbar } from '../../../src/Toolbar'
 
 /** How far the frame given to the menu reaches past a row of today's automations: the menu draws its box HELD_INSET inside that. */
 const LIFT = 2 * HELD_INSET
@@ -132,9 +134,9 @@ function BriefingScreen() {
   </>
   return <>
     <TabTitle title={t('Today')} />
-    {supported && main && <Stack.Toolbar placement="right">
-      <Stack.Toolbar.Button icon="slider.horizontal.3" accessibilityLabel={words.customize} onPress={() => setEditing(true)}>{words.customize}</Stack.Toolbar.Button>
-    </Stack.Toolbar>}
+    {supported && main && <Toolbar placement="right">
+      <Toolbar.Button icon="slider.horizontal.3" accessibilityLabel={words.customize} onPress={() => setEditing(true)}>{words.customize}</Toolbar.Button>
+    </Toolbar>}
     <ScrollView style={{ backgroundColor: theme.bg }} contentContainerStyle={[styles.page, { paddingBottom: insets.bottom + 30 }]}>
       <Morning bot={main} art={view.art}>{color => <>
         <Text style={{ color, fontSize: 13, fontWeight: '500' }}>{date}</Text>
@@ -187,7 +189,7 @@ function BriefingScreen() {
       row={<View style={[styles.row, { paddingHorizontal: LIFT }]}>{runBody(heldRun)}</View>}
       items={runMenu(heldRun.automation)} close={() => setHeld(null)} />}
     {editing && <Customize view={view} close={() => setEditing(false)} />}
-    {filter && <Modal presentationStyle="pageSheet" visible onRequestClose={() => setFilter(undefined)} animationType="slide">
+    {filter && <PageModal background={theme.bg} close={() => setFilter(undefined)}>
       <View style={[styles.bar, { backgroundColor: theme.bg }]}>
         <Text style={[styles.name, { color: theme.text }]}>{model.title} · {model.wanted}</Text>
         {link(t('Done'), () => setFilter(undefined))}
@@ -198,13 +200,12 @@ function BriefingScreen() {
         {filter !== 'tasks' && <View>{label(words.events + ' · ' + model.events.length)}{model.events.map(entry)}</View>}
         {filter !== 'events' && <View>{label(words.tasks + ' · ' + model.tasks.length)}{model.tasks.map(entry)}{carry}</View>}
       </ScrollView>
-    </Modal>}
+    </PageModal>}
   </>
 }
 
 function Customize({ view, close }: { view: Briefing; close: () => void }) {
   const theme = useTheme()
-  const appearance = useAppearance()
   const zone = useStore((s) => s.about.timeZone)
   const { draft, picked, bot, topic, exclude, change, error, busy, valid, save } = useBriefingForm(view.plan, view.listed)
   const [hour, minute] = draft.time.split(':').map(Number)
@@ -213,7 +214,7 @@ function Customize({ view, close }: { view: Briefing; close: () => void }) {
   const disabled = !valid || busy || !view.connected
   const submit = () => void save(close)
   return (
-    <Modal presentationStyle="pageSheet" visible onRequestClose={close} animationType="slide">
+    <PageModal background={theme.group} close={close}>
       <View style={[styles.bar, { backgroundColor: theme.group }]}>
         <Pressable accessibilityRole="button" hitSlop={8} onPress={close}><Text style={{ color: theme.accent, fontSize: 16 }}>{t('Cancel')}</Text></Pressable>
         <Text accessibilityRole="header" style={[styles.name, { color: theme.text, textAlign: 'center' }]}>{words.title}</Text>
@@ -237,14 +238,13 @@ function Customize({ view, close }: { view: Briefing; close: () => void }) {
         <Section title={words.schedule} footer={view.disclosure}>
           <Segments label={words.schedule} value={draft.schedule} options={repeats} onChange={(schedule) => change({ schedule })} />
           {draft.schedule !== 'off' && <Row label={words.time} detail={zone}>
-            <DateTimePicker accessibilityLabel={words.time} value={clock} mode="time" display="compact"
-              locale={locale()} themeVariant={appearance} onValueChange={(_, d) => change({ time: [d.getHours(), d.getMinutes()].map((n) => String(n).padStart(2, '0')).join(':') })} />
+            <DatePick accessibilityLabel={words.time} value={clock} mode="time" onChange={(d) => change({ time: [d.getHours(), d.getMinutes()].map((n) => String(n).padStart(2, '0')).join(':') })} />
           </Row>}
           <Field label={words.focus} placeholder={words.example} value={draft.focus} maxLength={300} onChange={(focus) => change({ focus })} multiline />
         </Section>
         {!!view.stamped && <Note>{words.clears}</Note>}
       </ScrollView>
-    </Modal>
+    </PageModal>
   )
 }
 

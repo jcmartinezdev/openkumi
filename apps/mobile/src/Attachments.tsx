@@ -3,7 +3,7 @@
 // keeps them whatever the bot did with its own copies, and the ones a bot showed its owner. Which
 // files wait, and how they go up, is shared with the computer (@openkumi/client/attachments).
 import { useState } from 'react'
-import { ActionSheetIOS, ActivityIndicator, Alert, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Alert, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import * as DocumentPicker from 'expo-document-picker'
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator'
@@ -16,6 +16,7 @@ import { FileCards } from './FileCards'
 import { Glyph } from './icons'
 import { type Saveable, canSave, offerSave } from './Save'
 import { useTheme } from './theme'
+import { chooseOne } from './dialogs'
 
 /** A file on the phone, as bytes to send. */
 const bytesOf = async (uri: string) => (await fetch(uri)).blob()
@@ -55,7 +56,7 @@ function document(asset: DocumentPicker.DocumentPickerAsset): Picked {
 /** Asks where the files should come from (Photos, the camera or Files), and hands over the ones picked. */
 export function chooseFiles(room: number, add: (picked: Picked[]) => void) {
   if (room <= 0) return Alert.alert(t('That is as many as can go'), t('One message can take ten files. Send these first, or take some out.'))
-  ActionSheetIOS.showActionSheetWithOptions({ options: [t('Photo Library'), t('Take Photo'), t('Choose Files'), t('Cancel')], cancelButtonIndex: 3 }, async (choice) => {
+  chooseOne({ options: [t('Photo Library'), t('Take Photo'), t('Choose Files'), t('Cancel')], cancelButtonIndex: 3 }, async (choice) => {
     try {
       if (choice === 0) {
         const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: room, quality: 1 })
@@ -63,7 +64,7 @@ export function chooseFiles(room: number, add: (picked: Picked[]) => void) {
       } else if (choice === 1) {
         const { granted } = await ImagePicker.requestCameraPermissionsAsync()
         if (!granted) {
-          return Alert.alert(t('OpenKumi cannot use the camera'), t('You can let it in the iPhone’s Settings.'), [{ text: t('Not now'), style: 'cancel' }, { text: t('Settings'), onPress: () => void Linking.openSettings() }])
+          return Alert.alert(t('OpenKumi cannot use the camera'), t('You can let it in the phone’s Settings.'), [{ text: t('Not now'), style: 'cancel' }, { text: t('Settings'), onPress: () => void Linking.openSettings() }])
         }
         const result = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 1 })
         if (!result.canceled) add(result.assets.map((a) => photo(a.uri)))

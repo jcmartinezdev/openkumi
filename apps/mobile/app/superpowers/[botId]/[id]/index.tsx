@@ -5,7 +5,7 @@
 // Once the main button scrolls away, the bar repeats it.
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
+import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import * as Haptics from 'expo-haptics'
 import type { Bot, Superpower, SuperpowerStatus } from '@openkumi/shared'
@@ -21,6 +21,7 @@ import { ScreenTitle } from '../../../../src/ScreenTitle'
 import { ICON_INSET, Row, Section } from '../../../../src/SettingsUi'
 import { activate, check, deactivate, signInWithAccount, signsInWithAccountHere, useAttempt } from '../../../../src/superpowers'
 import { type Theme, useTheme } from '../../../../src/theme'
+import { Toolbar } from '../../../../src/Toolbar'
 
 /** The top's main button, which the bar repeats once it has scrolled away, in fewer words. */
 interface Main {
@@ -113,15 +114,15 @@ export default function SuperpowerScreen() {
     <>
       <ScreenTitle title={power.name} subtitle={bot.name} reserve={past && main ? (main.busy ? 44 : main.short.length * 10 + 32) : 0} />
       {past && main && (
-        <Stack.Toolbar placement="right">
+        <Toolbar placement="right">
           {main.busy ? (
-            <Stack.Toolbar.View>
+            <Toolbar.View>
               <ActivityIndicator accessibilityLabel={main.label} color={theme.muted} style={{ width: 44 }} />
-            </Stack.Toolbar.View>
+            </Toolbar.View>
           ) : (
-            <Stack.Toolbar.Button accessibilityLabel={main.label} onPress={main.run}>{main.short}</Stack.Toolbar.Button>
+            <Toolbar.Button accessibilityLabel={main.label} onPress={main.run}>{main.short}</Toolbar.Button>
           )}
-        </Stack.Toolbar>
+        </Toolbar>
       )}
       <ScrollView
         style={{ flex: 1, backgroundColor: theme.group }}
@@ -201,7 +202,7 @@ export default function SuperpowerScreen() {
 
         <Section title={t('About')} inset={ICON_INSET}>
           <View style={styles.about}><Markdown text={unwrap(power.about)} /></View>
-          {!!site && <Row icon="globe" label={site} detail={t('Opens in Safari')} onPress={() => void Linking.openURL(power.site)} />}
+          {!!site && <Row icon="globe" label={site} detail={t('Opens in your browser')} onPress={() => void Linking.openURL(power.site)} />}
         </Section>
       </ScrollView>
     </>

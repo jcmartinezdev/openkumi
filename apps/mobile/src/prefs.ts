@@ -8,6 +8,7 @@ import * as SecureStore from 'expo-secure-store'
 import type { CustomTheme } from '@openkumi/shared'
 import { DEFAULT_THEME } from '@openkumi/client/themes'
 import { t } from '@openkumi/client/i18n'
+import { MONO } from './platform'
 
 export interface Prefs {
   theme: 'system' | 'light' | 'dark'
@@ -30,7 +31,7 @@ export const THEME_LABEL: Record<Prefs['theme'], string> = { system: t('System')
 export const TEXT_SIZE_LABEL: Record<Prefs['textSize'], string> = { small: t('Small'), default: t('Default'), large: t('Large') }
 export const FONT_LABEL: Record<Prefs['font'], string> = { default: t('Default'), serif: t('Serif'), mono: t('Mono') }
 /** The font family for each, as iOS names it; the phone's own for Default. Rounded is the computer's alone: the text view messages are drawn in finds no rounded font by name. */
-export const FONT_FAMILY: Record<Prefs['font'], string | undefined> = { default: undefined, serif: 'Georgia', mono: 'Menlo' }
+export const FONT_FAMILY: Record<Prefs['font'], string | undefined> = { default: undefined, serif: 'Georgia', mono: MONO }
 /** How much bigger than usual messages are written at each size. */
 const TEXT_SCALE: Record<Prefs['textSize'], number> = { small: 0.9, default: 1, large: 1.15 }
 

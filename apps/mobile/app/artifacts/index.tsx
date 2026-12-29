@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { TextInput, View } from 'react-native'
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
+import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useLibrary } from '@openkumi/client/artifacts'
 import { t } from '@openkumi/client/i18n'
 import { useStore } from '@openkumi/client/store'
@@ -8,6 +8,7 @@ import { Note, SettingsPage } from '../../src/SettingsUi'
 import { ArtifactPrompt } from '../../src/ArtifactPrompt'
 import { ArtifactTile } from '../../src/ArtifactTile'
 import { useTheme } from '../../src/theme'
+import { Toolbar } from '../../src/Toolbar'
 
 export default function Artifacts({ tab = false }: { tab?: boolean }) {
   const { bot } = useLocalSearchParams<{ bot?: string }>()
@@ -19,9 +20,9 @@ export default function Artifacts({ tab = false }: { tab?: boolean }) {
   const library = !!pages?.length && !creating
   return (
     <SettingsPage tab={tab} title={creating ? t('New artifact') : t('Live artifacts')} subtitle={bot ? owners.get(bot)?.name : undefined} buttons={library ? 1 : 0}>
-      {library && <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button icon="plus" accessibilityLabel={t('New artifact')} onPress={() => setCreating(true)}>{t('New artifact')}</Stack.Toolbar.Button>
-      </Stack.Toolbar>}
+      {library && <Toolbar placement="right">
+        <Toolbar.Button icon="plus" accessibilityLabel={t('New artifact')} onPress={() => setCreating(true)}>{t('New artifact')}</Toolbar.Button>
+      </Toolbar>}
       {!pages ? <Note>{t('Reconnecting…')}</Note> : !library ? (
         <ArtifactPrompt initial={bot} close={creating ? () => setCreating(false) : undefined} />
       ) : (

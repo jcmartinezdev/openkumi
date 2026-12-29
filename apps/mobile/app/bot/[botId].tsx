@@ -10,7 +10,7 @@ import { useCalling, useVoiceChoices } from '@openkumi/client/calls'
 import { api, mainThread, useStore } from '@openkumi/client/store'
 import { ACTIVE } from '@openkumi/client/superpowers'
 import { t, tx } from '@openkumi/client/i18n'
-import { startCall } from '../../src/calls'
+import { canCall, startCall } from '../../src/calls'
 import { Glyph, type GlyphName } from '../../src/icons'
 import { BotHead } from '../../src/Mascot'
 import { useBotModel } from '../../src/ModelChip'
@@ -79,7 +79,7 @@ function Card({ botId }: { botId: string }) {
         <Status bot={bot} running={running} theme={theme} />
       </View>
       <View style={styles.tiles}>
-        <Tile icon="handset" label={onCall ? t('Show the call') : t('Call')} theme={theme} onPress={call} />
+        {canCall && <Tile icon="handset" label={onCall ? t('Show the call') : t('Call')} theme={theme} onPress={call} />}
         <Tile icon="globe" label={t('Browser')} theme={theme} onPress={() => go({ pathname: '/browser/[botId]', params: { botId: bot.id, threadId: thread?.id ?? '' } })} />
         <Tile icon="compose" label={t('Start fresh')} theme={theme} disabled={running || !said} onPress={startFresh} />
         <Tile icon="sliders" label={t('Settings')} theme={theme} onPress={() => go({ pathname: '/settings/bot/[botId]', params: { botId: bot.id } })} />
@@ -96,14 +96,14 @@ function Card({ botId }: { botId: string }) {
         {artifacts !== undefined && <Row icon="layers" label={t('Live artifacts')} trailing={<Count n={artifacts} />} opens onPress={() => go({ pathname: '/artifacts', params: { bot: bot.id } })} />}
         <Row icon="clock" label={t('Automations')} trailing={<Count n={automations} />} opens onPress={() => go({ pathname: '/automations', params: { bot: bot.id } })} />
         <Row icon="folder" label={t('Workspace')} opens onPress={() => go({ pathname: '/workspace/[botId]', params: { botId: bot.id } })} />
-        <Row
+        {canCall && <Row
           icon="speaker"
           label={t('Voice')}
           value={voices?.find(([voice]) => voice === (bot.voice ?? ''))?.[1] ?? (bot.voice || t('Usual'))}
           disabled={!voices}
           opens
           onPress={() => go({ pathname: '/settings/voice/[botId]', params: { botId: bot.id } })}
-        />
+        />}
       </Section>
     </View>
   )

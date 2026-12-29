@@ -1,7 +1,7 @@
 // A bot's conversation (or the thread of one of its subagents): what was said, what the bot did,
 // its reply as it is written, and a place to answer.
 import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { ActionSheetIOS, ActivityIndicator, Alert, Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, type TextInputInstance, View } from 'react-native'
+import { ActivityIndicator, Alert, Keyboard, KeyboardAvoidingView, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, type TextInputInstance, View } from 'react-native'
 import { LegendList, type LegendListRef } from '@legendapp/list/react-native'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { useHeaderHeight } from 'expo-router/react-navigation'
@@ -38,7 +38,7 @@ import { FileLinks, Markdown, copy } from '../../src/Markdown'
 import { SelectableText } from '../../src/SelectableText'
 import { BrowserPip } from '../../src/BrowserPip'
 import { useCallBarRoom } from '../../src/CallBar'
-import { startCall } from '../../src/calls'
+import { canCall, startCall } from '../../src/calls'
 import { ListeningBar, MicButton, listener, useDictationChecks } from '../../src/Dictation'
 import { ModelChip } from '../../src/ModelChip'
 import { PageSheet, PageView, Sheet } from '../../src/PageView'
@@ -56,6 +56,9 @@ import { BotColors, type Theme, useTheme } from '../../src/theme'
 import { useInFront } from '../../src/useInFront'
 import { Bobbing, BotHead, FaceHead, Mascot } from '../../src/Mascot'
 import { InTray, SubagentLine, SubagentTray } from '../../src/Subagents'
+import { Toolbar } from '../../src/Toolbar'
+import { chooseOne } from '../../src/dialogs'
+import { ANDROID, BAR, MONO, useKeyboardUp } from '../../src/platform'
 
 /** What one line of the chat shows. Tool results and the bot's private reasoning are left out on a phone. */
 type Row =
@@ -199,7 +202,7 @@ function rows(items: Item[], running: boolean, open: Question[]): Row[] {
 
 /** Long press on a question one bot asked another, cut to a few lines: copy it. */
 const offerCopy = (text: string) =>
-  ActionSheetIOS.showActionSheetWithOptions({ options: [t('Copy'), t('Cancel')], cancelButtonIndex: 1 }, (choice) => {
+  chooseOne({ options: [t('Copy'), t('Cancel')], cancelButtonIndex: 1 }, (choice) => {
     if (choice === 0) void copy(text)
   })
 
@@ -656,17 +659,6 @@ function CopyReply({ text, theme }: { text: string; theme: Theme }) {
       <Text style={{ color: theme.faint, fontSize: 13 }}>{copied ? t('Copied') : t('Copy')}</Text>
     </Pressable>
   )
-}
-
-/** Whether the keyboard is up, so what sits above it can drop the room it keeps for the home indicator. */
-function useKeyboardUp() {
-  const [up, setUp] = useState(false)
-  useEffect(() => {
-    const shown = Keyboard.addListener('keyboardWillShow', () => setUp(true))
-    const hidden = Keyboard.addListener('keyboardWillHide', () => setUp(false))
-    return () => (shown.remove(), hidden.remove())
-  }, [])
-  return up
 }
 
 /** Shows a text file that was sent, by its name, in the sheet the chat opens files in. */
@@ -1413,8 +1405,8 @@ function Conversation() {
   )
 
   return (
-    // Its offset is where the screen starts: under the bar, unless the bar is see-through.
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={forBot ? 0 : insets.top + 44 + callBarRoom}>
+    // Its offset is where the screen starts: under the bar, unless the bar is see-through. On Android the whole app ends above the keyboard (app/_layout.tsx).
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={ANDROID ? undefined : 'padding'} keyboardVerticalOffset={forBot ? 0 : insets.top + BAR + callBarRoom}>
       {/* A bot's conversation has the bot at the top, as Messages has the person you write to, and one button a side
           (src/BotTop.tsx). A subagent's thread says whose it is beside the back button, as on the computer. */}
       {forBot ? (
@@ -1424,6 +1416,8 @@ function Conversation() {
           options={{
             title: bot?.name ?? '',
             headerTitle: () => (bot ? <BarHead bot={bot} working={running} onPress={openCard} /> : null),
+            // Android puts a title beside the back button unless told otherwise.
+            headerTitleAlign: 'center',
             headerTransparent: true,
             headerStyle: { backgroundColor: 'transparent' },
             scrollEdgeEffects: { top: 'hidden' },
@@ -1433,18 +1427,18 @@ function Conversation() {
         <ScreenTitle title={thread?.title ?? ''} subtitle={thread?.kind === 'channel' ? t('{name} · In #{channel}', { name: bot?.name ?? '', channel: channelName ?? thread.channelId ?? '' }) : bot?.name} buttons={1} />
       )}
       {/* Each button has its word as well as its icon: iOS shows the word if it ever has to fold the button into a menu of its own. */}
-      {bot && (
-        <Stack.Toolbar placement="right">
+      {bot && (canCall || !forBot) && (
+        <Toolbar placement="right">
           {forBot ? (
-            <Stack.Toolbar.Button icon={onCall ? 'phone.fill' : 'phone'} accessibilityLabel={onCall ? t('Show the call with {name}', { name: bot.name }) : t('Call {name}', { name: bot.name })} onPress={callBot}>
+            <Toolbar.Button icon={onCall ? 'phone.fill' : 'phone'} accessibilityLabel={onCall ? t('Show the call with {name}', { name: bot.name }) : t('Call {name}', { name: bot.name })} onPress={callBot}>
               {onCall ? t('Show the call') : t('Call')}
-            </Stack.Toolbar.Button>
+            </Toolbar.Button>
           ) : (
-            <Stack.Toolbar.Button icon="globe" accessibilityLabel={t('{name}’s browser', { name: bot.name })} onPress={() => router.push({ pathname: '/browser/[botId]', params: { botId: bot.id, threadId: thread?.id ?? '' } })}>
+            <Toolbar.Button icon="globe" accessibilityLabel={t('{name}’s browser', { name: bot.name })} onPress={() => router.push({ pathname: '/browser/[botId]', params: { botId: bot.id, threadId: thread?.id ?? '' } })}>
               {t('Browser')}
-            </Stack.Toolbar.Button>
+            </Toolbar.Button>
           )}
-        </Stack.Toolbar>
+        </Toolbar>
       )}
       <View style={{ flex: 1 }}>
       {bot && (!thread || items?.length === 0) ? (
@@ -1551,7 +1545,7 @@ function Conversation() {
       {file && !/\.html?$/i.test(file.path) && (
         <Sheet title={fileName} visible close={() => setFile(null)}>
           <ScrollView contentContainerStyle={{ padding: 16 }}>
-            {/\.(md|markdown)$/i.test(file.path) ? <Markdown text={file.content} /> : <Text selectable style={{ color: theme.text, fontFamily: 'Menlo', fontSize: 13, lineHeight: 19 }}>{file.content}</Text>}
+            {/\.(md|markdown)$/i.test(file.path) ? <Markdown text={file.content} /> : <Text selectable style={{ color: theme.text, fontFamily: MONO, fontSize: 13, lineHeight: 19 }}>{file.content}</Text>}
           </ScrollView>
         </Sheet>
       )}
