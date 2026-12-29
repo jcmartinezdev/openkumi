@@ -1,19 +1,20 @@
 // Channels on the phone (@openkumi/client/channels): the pieces the list of bots, a channel, its
 // files and its members are drawn with. A channel is a place on the computer where people and
 // their bots post; it has no model and is not a bot. People are a coloured circle with their
-// initial, as on the computer; bots are their heads. A bot's post is a card that says whose bot it
-// is and who asked it. Only a bot's owner can ask it, so the @ sheet greys everyone else's.
-import { useEffect, useMemo, useState } from 'react'
+// initial, as on the computer; bots are their heads. What both post reads as one stream, as there
+// (streamOf). Only a bot's owner can ask it, so the @ sheet greys everyone else's.
+import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Canvas, LinearGradient, Rect, vec } from '@shopify/react-native-skia'
 import { Directory, File, Paths } from 'expo-file-system'
 import type { Channel, ChannelFile, ChannelFileVersion, ChannelMessage, PersonCard } from '@openkumi/shared'
-import { type MentionChoice, askedWords, fileName, fileSource, fileText, fileVersions, ownerWord, personName, withMentions } from '@openkumi/client/channels'
+import { type MentionChoice, type StreamRow, askedWords, authorName, botOf, fileName, fileSource, fileText, fileVersions, inALine, lineWords, ownerWord, personName, readingMinutes, withMentions } from '@openkumi/client/channels'
 import { serverOf, useServerFile } from '@openkumi/client/store'
 import { type FileKind, kindOfFile } from '@openkumi/client/workspace'
 import { cardTime } from '@openkumi/client/asks'
 import { literalRanges, within } from '@openkumi/client/markdown'
 import { Glyph } from './icons'
-import { BotHead } from './Mascot'
+import { BotHead, FaceHead } from './Mascot'
 import { FileLinks, Markdown, type Mention, mentionLink } from './Markdown'
 import { SelectableText } from './SelectableText'
 import { LocalView, PhoneCard, PhoneTable } from './FilePreview'
@@ -118,82 +119,129 @@ export function FileTag({ path, size = 30 }: { path: string; size?: number }) {
   )
 }
 
-/** Something a person posted. The reader's own is a bubble on the right, as in a bot's conversation; anyone else's has their circle and name. */
-export function PersonPost({ channel, message, people, me, scale, open }: { channel: Channel; message: ChannelMessage; people: PersonCard[]; me: string; scale: number; open: (file: ChannelFile) => void }) {
+/** How much of a long post is shown before it is asked for whole. Folded only when there is a good deal more. */
+const FOLD = 230
+const FADE = 56
+
+/** A post's words, folded when they run long, so that one long post does not push the rest of the channel away. */
+function Words({ text, whole, setWhole, children }: { text: string; whole: boolean; setWhole: (whole: boolean) => void; children: ReactNode }) {
   const theme = useTheme()
-  const person = message.author.kind === 'person' ? message.author.person : ''
-  const files = message.files.length > 0 && <View style={styles.files}>{message.files.map((f) => <FileChip key={f.path} file={f} open={open} />)}</View>
-  if (person === me) {
-    return (
-      <View style={styles.mine}>
-        {files}
-        {!!message.text && (
-          <View style={[styles.bubble, styles.mineBubble, { backgroundColor: theme.bubble }]}>
-            <MentionText channel={channel} message={message} people={people} me={me} />
-          </View>
-        )}
-        <Text style={[styles.time, { color: theme.faint }]}>{cardTime(message.at)}</Text>
-      </View>
-    )
-  }
+  const [size, setSize] = useState({ width: 0, height: 0 })
+  const long = size.height > FOLD * 1.4
+  const cut = long && !whole
+  const minutes = readingMinutes(text)
   return (
-    <View style={styles.theirs}>
-      <PersonAvatar person={person} people={people} size={26} />
-      <View style={{ flexShrink: 1, gap: 3 }}>
-        <Text style={{ color: theme.muted, fontSize: 12.5 }}>
-          <Text style={{ color: theme.text, fontWeight: '600', fontSize: 13.5 }}>{personName(people, person)}</Text>  {cardTime(message.at)}
-        </Text>
-        {!!message.text && (
-          <View style={[styles.bubble, styles.theirBubble, { backgroundColor: theme.bubble }]}>
-            <MentionText channel={channel} message={message} people={people} me={me} />
+    <View>
+      <View style={cut && { height: FOLD, overflow: 'hidden' }}>
+        {/* Taken out of the flow while it is cut: inside a box of a set height it would be measured as no taller than that. */}
+        <View style={cut && styles.cutWords} onLayout={(e) => setSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>{children}</View>
+        {cut && (
+          <View pointerEvents="none" accessibilityElementsHidden style={styles.fade}>
+            <Canvas style={{ width: size.width, height: FADE }}>
+              <Rect x={0} y={0} width={size.width} height={FADE}>
+                <LinearGradient start={vec(0, 0)} end={vec(0, FADE)} colors={[theme.bg + '00', theme.bg]} />
+              </Rect>
+            </Canvas>
           </View>
         )}
-        {files}
       </View>
+      {long && (
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: whole }} hitSlop={8} style={styles.more} onPress={() => setWhole(!whole)}>
+          <Text style={{ color: theme.muted, fontSize: 13.5, fontWeight: '600' }}>{whole ? t('Show less') : minutes ? t('Read the rest · {minutes} min', { minutes }) : t('Read the rest')}</Text>
+          {!whole && <Glyph name="down" size={13} color={theme.muted} weight={2} />}
+        </Pressable>
+      )}
     </View>
   )
 }
 
 /**
- * Something a bot posted, as a card: its head, its name and whose it is, when; what it posted, as
- * Markdown; its files; who asked it, and for the reader's own bot, a way to its conversation, where
+ * One message, a person's or a bot's alike, on one edge: whose face it is, their name and the time,
+ * what it answers, what it says and its files. Posted right after another of theirs (not `first`),
+ * it goes without the face and the name. A bot of the reader's own opens its chat by its face, where
  * the work was done.
  */
-export function BotPost({ channel, message, people, me, scale, open, openChat }: { channel: Channel; message: ChannelMessage; people: PersonCard[]; me: string; scale: number; open: (file: ChannelFile) => void; openChat: (botId: string) => void }) {
+export function ChannelPost({ channel, message, first, found, people, me, scale, whole, setWhole, open, openChat, answer, jump }: {
+  channel: Channel
+  message: ChannelMessage
+  first: boolean
+  /** Just looked for from an answer to it: marked for a moment. */
+  found: boolean
+  people: PersonCard[]
+  me: string
+  scale: number
+  whole: boolean
+  setWhole: (whole: boolean) => void
+  open: (file: ChannelFile) => void
+  openChat: (botId: string) => void
+  /** Missing where nothing can be answered: an archived channel, an older server. */
+  answer?: (message: ChannelMessage) => void
+  jump: (id: number) => void
+}) {
   const theme = useTheme()
-  if (message.author.kind !== 'bot') return null
-  const { owner, botId } = message.author
-  const card = channel.bots.find((b) => b.owner === owner && b.id === botId)
-  const name = card?.name ?? botId
-  const asked = askedWords(message, me, people)
-  const mine = owner === me
+  const { author, reply } = message
+  const name = authorName(channel, author, me, people)
+  const card = author.kind === 'bot' ? botOf(channel, author.owner, author.botId) : undefined
+  const ownBot = author.kind === 'bot' && author.owner === me ? author.botId : ''
+  const face = author.kind === 'person' ? <PersonAvatar person={author.person} people={people} size={34} /> : <FaceHead bot={card} size={34} />
   return (
-    <View style={[styles.card, { borderColor: theme.border, backgroundColor: theme.card }]}>
-      <View style={[styles.cardHead, { borderBottomColor: theme.border, backgroundColor: theme.side }]}>
-        <BotHead bot={card} size={22} />
-        <Text style={{ color: theme.text, fontSize: 14 * scale, fontWeight: '600', flexShrink: 1 }} numberOfLines={1}>
-          {name} <Text style={{ color: theme.muted, fontWeight: '400' }}>· {ownerWord(owner, me, people)}</Text>
-        </Text>
-        <View style={{ flex: 1 }} />
-        <Text style={{ color: theme.faint, fontSize: 12, fontVariant: ['tabular-nums'] }}>{cardTime(message.at)}</Text>
+    <View style={[styles.post, first && styles.postFirst]}>
+      <View style={styles.postFace}>
+        {first && (ownBot ? <Pressable accessibilityRole="link" accessibilityLabel={t('In {name}’s chat', { name })} hitSlop={6} onPress={() => openChat(ownBot)}>{face}</Pressable> : face)}
       </View>
-      <View style={styles.cardBody}>
-        {/* A link in it to a file is to the bot's own workspace, which is not this channel's: it opens nothing here. */}
-        {!!message.text && <View style={styles.mdEnd}><FileLinks.Provider value={null}><Markdown text={message.text} /></FileLinks.Provider></View>}
+      <View style={styles.postBody}>
+        {first && (
+          <View style={styles.postHead}>
+            <Text style={{ color: theme.text, fontSize: 15 * scale, fontWeight: '600', flexShrink: 1 }} numberOfLines={1}>{name}</Text>
+            {author.kind === 'bot' && !ownBot && <Text style={{ color: theme.muted, fontSize: 12.5 }}>{ownerWord(author.owner, me, people)}</Text>}
+            <Text style={{ color: theme.faint, fontSize: 12.5, fontVariant: ['tabular-nums'] }}>{clockOf(message.at)}</Text>
+            {message.asked?.via === 'automation' && <View accessible accessibilityRole="image" accessibilityLabel={askedWords(message, me, people)}><Glyph name="clock" size={12} color={theme.faint} weight={2} /></View>}
+          </View>
+        )}
+        {reply && (
+          <Pressable accessibilityRole="button" accessibilityHint={t('Shows the message it answers')} hitSlop={4} style={styles.reply} onPress={() => jump(reply.id)}>
+            <Glyph name="undo" size={12} color={theme.faint} weight={2} />
+            <Text style={{ color: theme.faint, fontSize: 13, flexShrink: 1 }} numberOfLines={1}><Text style={{ color: theme.muted, fontWeight: '600' }}>{authorName(channel, reply.author, me, people)}</Text> {inALine(reply.text)}</Text>
+          </Pressable>
+        )}
+        {!!message.text && (
+          <Words text={message.text} whole={whole} setWhole={setWhole}>
+            {author.kind === 'person' ? (
+              <MentionText channel={channel} message={message} people={people} me={me} />
+            ) : (
+              // A link in it to a file is to the bot's own workspace, which is not this channel's: it opens nothing here.
+              <View style={styles.mdEnd}><FileLinks.Provider value={null}><Markdown text={message.text} /></FileLinks.Provider></View>
+            )}
+          </Words>
+        )}
         {message.files.length > 0 && <View style={styles.files}>{message.files.map((f) => <FileChip key={f.path} file={f} open={open} />)}</View>}
       </View>
-      {(!!asked || mine) && (
-        <View style={[styles.cardFoot, { borderTopColor: theme.border }]}>
-          <Text style={{ color: theme.muted, fontSize: 12.5 }}>{asked}</Text>
-          <View style={{ flex: 1 }} />
-          {mine && (
-            <Pressable accessibilityRole="link" accessibilityLabel={t('In {name}’s chat', { name })} hitSlop={8} style={styles.footLink} onPress={() => openChat(botId)}>
-              <Text style={{ color: theme.muted, fontSize: 12.5 }}>{t('In {name}’s chat', { name })}</Text>
-              <Glyph name="chevron" size={13} color={theme.faint} />
-            </Pressable>
-          )}
-        </View>
+      {answer && (
+        <Pressable accessibilityRole="button" accessibilityLabel={t('Reply to {name}', { name })} hitSlop={12} style={styles.answer} onPress={() => answer(message)}>
+          <Glyph name="undo" size={15} color={theme.faint} weight={1.8} />
+        </Pressable>
       )}
+      {/* Over the post and not behind it, so that a folded one’s fade is tinted with the rest. */}
+      {found && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: 10, backgroundColor: theme.found }]} />}
+    </View>
+  )
+}
+
+/** The time of day something was posted; its day is said above it. */
+const clockOf = (at: number) => {
+  const d = new Date(at)
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
+/** A line across the messages: a day, and where what is new starts. */
+export function StreamLine({ row }: { row: StreamRow & { kind: 'day' | 'new' } }) {
+  const theme = useTheme()
+  const rule = <View style={[styles.rule, { backgroundColor: row.fresh ? theme.fresh : theme.border }, !!row.fresh && { opacity: 0.4 }]} />
+  return (
+    <View style={styles.line}>
+      {rule}
+      <Text style={{ color: row.fresh ? theme.freshText : theme.faint, fontSize: 12.5, fontWeight: row.fresh ? '600' : '400' }}>{lineWords(row)}</Text>
+      {rule}
     </View>
   )
 }
@@ -396,17 +444,18 @@ const styles = StyleSheet.create({
   file: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingLeft: 7, paddingRight: 12, paddingVertical: 6, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, alignSelf: 'flex-start', maxWidth: '100%' },
   files: { gap: 6 },
   tag: { borderRadius: 4, alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 3 },
-  mine: { alignSelf: 'flex-end', alignItems: 'flex-end', maxWidth: '86%', marginVertical: 5, gap: 4 },
-  theirs: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, maxWidth: '92%', marginVertical: 5 },
-  bubble: { paddingHorizontal: 13, paddingVertical: 8 },
-  mineBubble: { borderRadius: 18 },
-  theirBubble: { borderRadius: 16, borderTopLeftRadius: 5, alignSelf: 'flex-start' },
-  time: { fontSize: 11.5 },
-  card: { marginVertical: 6, borderWidth: StyleSheet.hairlineWidth, borderRadius: 16, overflow: 'hidden' },
-  cardHead: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 12, paddingRight: 12, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },
-  cardBody: { paddingHorizontal: 13, paddingTop: 9, paddingBottom: 11, gap: 8 },
-  cardFoot: { flexDirection: 'row', alignItems: 'center', minHeight: 34, paddingHorizontal: 13, borderTopWidth: StyleSheet.hairlineWidth },
-  footLink: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  post: { flexDirection: 'row', gap: 11, paddingVertical: 3, marginHorizontal: -8, paddingHorizontal: 8, borderRadius: 10 },
+  postFirst: { marginTop: 12 },
+  postFace: { width: 34, paddingTop: 2 },
+  postBody: { flex: 1, minWidth: 0, gap: 4 },
+  postHead: { flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: -2 },
+  reply: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  answer: { width: 18, alignItems: 'center', paddingTop: 5 },
+  more: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 4, paddingVertical: 4 },
+  cutWords: { position: 'absolute', top: 0, left: 0, right: 0 },
+  fade: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  line: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 14, paddingBottom: 2 },
+  rule: { flex: 1, height: StyleSheet.hairlineWidth },
   mdEnd: { marginBottom: -10 },
   sheetPane: { borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, paddingTop: 10, paddingBottom: 8, marginBottom: 8, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } },
   sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingBottom: 2 },

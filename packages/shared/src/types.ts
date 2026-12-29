@@ -1925,6 +1925,8 @@ export interface ChannelMessage {
    * of its automations, which nobody asked for at the time.
    */
   asked?: { by: string; via: 'channel' | 'chat' | 'automation'; /** For 'channel': the run it was posted from, in its owner's server. */ run?: string }
+  /** The message it answers, with who wrote that and its start in a line, so it can be shown without fetching it. */
+  reply?: { id: number; author: ChannelAuthor; text: string }
 }
 
 /** A person in a channel, and how they stand: asked to join, in it, or gone. */
@@ -1965,6 +1967,8 @@ export interface Channel {
   unread: number
   /** Among the unread ones, one names this server's person or one of their bots. */
   mentioned: boolean
+  /** The server keeps what a message answers. Missing from older servers, which would drop it. */
+  replies?: boolean
   /** The newest message that names this server's person (or a bot of theirs) and is unread, for a notification. */
   mention: Pick<ChannelMessage, 'id' | 'at' | 'author' | 'text'> | null
   /** How many files it has. */

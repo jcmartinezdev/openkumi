@@ -1,10 +1,10 @@
 // A channel: a place on the computer where people and their bots post (@openkumi/client/channels).
-// It has no model and is not a bot, so its composer has no model to choose. People post as
-// themselves; bots post as cards that say whose they are and who asked. Mentioning a bot of one's
+// It has no model and is not a bot, so its composer has no model to choose. What
+// people and bots post reads as one stream, and a message can say which one it answers. Mentioning a bot of one's
 // own sets it to work; anyone else's is only named. Until its person has joined, it is an
 // invitation; once it is archived, it is only read.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, type TextInputInstance, View } from 'react-native'
 import { LegendList, type LegendListRef } from '@legendapp/list/react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -14,28 +14,35 @@ import type { Picked } from '@openkumi/client/attachments'
 import {
   type MentionChoice,
   addBot,
+  authorName,
   completeMention,
   decline,
+  fileName,
+  inALine,
   join,
   keptMentions,
+  loadBackTo,
   loadOlderMessages,
   markSeen,
   mentionChoices,
   personName,
   post,
+  replyMention,
   setArchived,
   shareFile,
+  streamOf,
   typingMention,
   useChannel,
   useChannelMessages,
   useMe,
+  useNewFrom,
   useOlderMessages,
   usePeople,
 } from '@openkumi/client/channels'
 import { useStore } from '@openkumi/client/store'
 import { locale, richText, t } from '@openkumi/client/i18n'
 import { chooseFiles, pasteFiles } from '../../../src/Attachments'
-import { BotPost, ChannelFileSheet, HashTile, MentionSheet, PersonAvatar, PersonPost, whoIsIn } from '../../../src/Channels'
+import { ChannelFileSheet, ChannelPost, HashTile, MentionSheet, PersonAvatar, StreamLine, whoIsIn } from '../../../src/Channels'
 import { Glyph } from '../../../src/icons'
 import { Bobbing, BotHead } from '../../../src/Mascot'
 import { useTextScale } from '../../../src/prefs'
@@ -52,18 +59,6 @@ interface Going {
   file?: ChannelFile
   error?: string
 }
-
-/** A day apart from the one before, said once above its first message. */
-const dayOf = (at: number) => {
-  const d = new Date(at)
-  const today = new Date()
-  const yesterday = new Date(Date.now() - 86_400_000)
-  if (d.toDateString() === today.toDateString()) return t('Today')
-  if (d.toDateString() === yesterday.toDateString()) return t('Yesterday')
-  return d.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' })
-}
-
-type Row = { key: string; kind: 'day'; day: string } | { key: string; kind: 'message'; message: ChannelMessage }
 
 export default function ChannelScreen() {
   const theme = useTheme()
@@ -93,25 +88,59 @@ export default function ChannelScreen() {
 
   // Read while it is in front: the server is told how far, so the mark goes on every device.
   const inFront = useInFront()
+  const [newFrom, clearNew] = useNewFrom(channel, inFront)
   const last = messages?.at(-1)?.id ?? 0
   useEffect(() => {
     if (!channel || channel.me !== 'joined' || !inFront || !connected || !last) return
     if (last > channel.readTo || channel.unread) void markSeen(channel.id, last)
   }, [channel?.id, channel?.readTo, channel?.unread, inFront, connected, last])
 
-  const rows = useMemo(() => {
-    const out: Row[] = []
-    let day = ''
-    for (const message of messages ?? []) {
-      const d = dayOf(message.at)
-      if (d !== day) out.push({ key: `day-${message.id}`, kind: 'day', day: (day = d) })
-      out.push({ key: String(message.id), kind: 'message', message })
-    }
-    return out
-  }, [messages])
+  const rows = useMemo(() => streamOf(messages ?? [], { newFrom, older }), [messages, newFrom, older])
+  /** The long posts opened whole, kept here since a post scrolled away is taken down. */
+  const [whole, setWhole] = useState<ReadonlySet<number>>(new Set())
 
   // Work the reader asked of their own bots here that is still going on.
   const working = threads.filter((t) => t.kind === 'channel' && t.channelId === id && t.status === 'running' && bots.some((b) => b.id === t.botId))
+
+  // The message another one answers, brought into view and marked for a moment, fetched first when it is older than what is held.
+  const [sought, setSought] = useState<{ id: number } | null>(null)
+  const [found, setFound] = useState(0)
+  useEffect(() => {
+    if (!sought) return
+    const at = rows.findIndex((row) => row.kind === 'message' && row.message.id === sought.id)
+    if (at < 0) return
+    void list.current?.scrollToIndex({ index: at, animated: true, viewPosition: 0.3 })
+    setFound(sought.id)
+    setSought(null)
+  }, [sought, rows])
+  useEffect(() => {
+    if (!found) return
+    const fade = setTimeout(() => setFound(0), 2400)
+    return () => clearTimeout(fade)
+  }, [found])
+  const jump = (to: number) => {
+    setSought({ id: to })
+    loadBackTo(id, to).catch((e) => (setSought(null), setError((e as Error).message)))
+  }
+
+  // What is being answered. One of the reader's own bots works only when it is named, so the draft starts with its name,
+  // there to be taken out: written over nothing but the name an earlier choice put there.
+  const [reply, setReply] = useState<ChannelMessage | null>(null)
+  const named = useRef('')
+  const draft = useRef(text)
+  draft.current = text
+  const input = useRef<TextInputInstance>(null)
+  const answer = (message: ChannelMessage | null) => {
+    if (!channel) return
+    setReply(message)
+    const naming = message && replyMention(channel, me, message)
+    if (!draft.current.trim() || draft.current === named.current) {
+      named.current = naming ? `@${naming.label} ` : ''
+      setText(named.current)
+      if (naming) setMentions((had) => [...had.filter((m) => JSON.stringify(m) !== JSON.stringify(naming.mention)), naming.mention])
+    }
+    if (message) input.current?.focus()
+  }
 
   const [fetchingOlder, setFetchingOlder] = useState(false)
   const fetching = useRef(false)
@@ -227,17 +256,21 @@ export default function ChannelScreen() {
     // whatever was written since, so neither is lost.
     const naming = keptMentions(channel, message, mentions, people)
     const wasGoing = going
+    const wasReply = reply
     setText('')
+    setReply(null)
     setMentions([])
     setGoing([])
     try {
-      await post(channel.id, { text: message, mentions: naming, files })
+      await post(channel.id, { text: message, mentions: naming, files, replyTo: wasReply?.id })
+      clearNew()
       void list.current?.scrollToEnd({ animated: true })
     } catch (e) {
       setError((e as Error).message)
       setText((now) => (now ? `${text}\n\n${now}` : text))
       setMentions((now) => [...naming, ...now.filter((m) => !naming.some((n) => JSON.stringify(n) === JSON.stringify(m)))])
       setGoing((now) => [...wasGoing, ...now])
+      setReply((now) => now ?? wasReply)
     }
     setSending(false)
   }
@@ -284,15 +317,27 @@ export default function ChannelScreen() {
           data={rows}
           keyExtractor={(row) => row.key}
           renderItem={({ item }) =>
-            item.kind === 'day' ? (
-              <Text style={[styles.day, { color: theme.faint }]}>{item.day}</Text>
-            ) : item.message.author.kind === 'bot' ? (
-              <BotPost channel={channel} message={item.message} people={people} me={me} scale={scale} open={setShown} openChat={openChat} />
+            item.kind === 'message' ? (
+              <ChannelPost
+                channel={channel}
+                message={item.message}
+                first={item.first}
+                found={found === item.message.id}
+                people={people}
+                me={me}
+                scale={scale}
+                whole={whole.has(item.message.id)}
+                setWhole={(on) => setWhole((had) => new Set(on ? [...had, item.message.id] : [...had].filter((x) => x !== item.message.id)))}
+                open={setShown}
+                openChat={openChat}
+                answer={archived || !channel.replies ? undefined : answer}
+                jump={jump}
+              />
             ) : (
-              <PersonPost channel={channel} message={item.message} people={people} me={me} scale={scale} open={setShown} />
+              <StreamLine row={item} />
             )
           }
-          extraData={`${theme.bg}-${scale}-${channel.bots.length}-${people.length}`}
+          extraData={`${theme.bg}-${scale}-${channel.bots.length}-${people.length}-${found}-${[...whole].join()}-${archived}-${!!channel.replies}`}
           estimatedItemSize={72}
           recycleItems={false}
           initialScrollAtEnd
@@ -318,6 +363,17 @@ export default function ChannelScreen() {
           <Archived channelId={channel.id} by={channel.archivedBy && channel.archivedBy !== me ? personName(people, channel.archivedBy) : ''} byMe={!!channel.archivedBy && channel.archivedBy === me} at={channel.archivedAt!} theme={theme} onError={setError} />
         ) : (
           <View style={[styles.composer, { backgroundColor: theme.raised, borderColor: theme.border }]}>
+            {reply && (
+              <View style={styles.answering}>
+                <Glyph name="undo" size={13} color={theme.muted} weight={2} />
+                <Text style={{ color: theme.muted, fontSize: 13.5, flex: 1 }} numberOfLines={1}>
+                  {richText('Replying to <b>{name}</b>', { name: authorName(channel, reply.author, me, people), b: (s) => <Text style={{ color: theme.text, fontWeight: '600' }}>{s}</Text> })} {inALine(reply.text) || fileName(reply.files[0]?.path ?? '')}
+                </Text>
+                <Pressable accessibilityRole="button" accessibilityLabel={t('Do not reply to it')} hitSlop={10} onPress={() => answer(null)}>
+                  <Glyph name="x" size={14} color={theme.muted} weight={2} />
+                </Pressable>
+              </View>
+            )}
             {going.length > 0 && (
               <View style={styles.going}>
                 {going.map((g) => (
@@ -334,6 +390,7 @@ export default function ChannelScreen() {
             {/* Pictures pasted (a screenshot, a photo copied in Photos) are shared with the message. */}
             <TextInputWrapper onPaste={(pasted) => pasted.type === 'images' && pasteFiles(10 - going.length, pasted.uris, addFiles)}>
             <TextInput
+              ref={input}
               accessibilityLabel={t('Message')}
               style={[styles.input, { color: theme.text }]}
               value={text}
@@ -420,12 +477,12 @@ const styles = StyleSheet.create({
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 4, paddingRight: 10, paddingVertical: 3, borderRadius: 999, borderWidth: StyleSheet.hairlineWidth },
   answer: { alignSelf: 'stretch', gap: 10, marginTop: 6 },
   big: { height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  day: { alignSelf: 'center', fontSize: 12, paddingVertical: 6 },
   older: { alignItems: 'center', justifyContent: 'center', minHeight: 32 },
   working: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8 },
   note: { fontSize: 13, lineHeight: 18, paddingVertical: 6 },
   dock: { paddingHorizontal: 10, paddingTop: 6 },
   composer: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 26 },
+  answering: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 18, paddingRight: 16, paddingTop: 12 },
   going: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: 12, paddingTop: 10 },
   goingChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, maxWidth: '100%' },
   input: { minHeight: 44, maxHeight: 160, paddingHorizontal: 18, paddingTop: 14, paddingBottom: 4, fontSize: 17, lineHeight: 22 },

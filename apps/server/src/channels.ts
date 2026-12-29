@@ -53,7 +53,7 @@ const SCHEMA = `
   CREATE TABLE IF NOT EXISTS bots (owner TEXT NOT NULL, bot_id TEXT NOT NULL, card TEXT NOT NULL, added_at INTEGER NOT NULL, removed_at INTEGER, PRIMARY KEY (owner, bot_id));
   CREATE TABLE IF NOT EXISTS messages (
     id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, author TEXT NOT NULL, text TEXT NOT NULL,
-    files TEXT NOT NULL DEFAULT '[]', mentions TEXT NOT NULL DEFAULT '[]', asked TEXT
+    files TEXT NOT NULL DEFAULT '[]', mentions TEXT NOT NULL DEFAULT '[]', asked TEXT, reply INTEGER
   );
   CREATE TABLE IF NOT EXISTS reads (person TEXT PRIMARY KEY, read_to INTEGER NOT NULL);
 `
@@ -101,6 +101,10 @@ function connect(id: string): DatabaseSync {
     if (format > FORMAT) throw new Error(`it was written by a newer version of OpenKumi (format ${format})`)
     db.exec('PRAGMA journal_mode = WAL')
     db.exec(SCHEMA)
+    // A channel made before messages said what they answer. A server from then goes on reading and writing it: it leaves the column alone.
+    const answers = () => db.prepare("SELECT 1 FROM pragma_table_info('messages') WHERE name = 'reply'").get()
+    // Looked at again under the lock, since another server may be adding it at the same time.
+    if (!answers()) inOne(db, () => void (answers() || db.exec('ALTER TABLE messages ADD COLUMN reply INTEGER')))
     return db
   } catch (e) {
     db.close()
@@ -201,9 +205,18 @@ const parse = <T>(text: string | null, fallback: T): T => {
   }
 }
 
-function toMessage(channelId: string, r: any): ChannelMessage {
+function toMessage(channelId: string, db: DatabaseSync, r: any): ChannelMessage {
   const asked = parse<ChannelMessage['asked'] | null>(r.asked, null)
-  return { id: r.id, channelId, at: r.at, author: parse<ChannelAuthor>(r.author, { kind: 'person', person: '' }), text: r.text, files: parse(r.files, []), mentions: parse(r.mentions, []), ...(asked ? { asked } : {}) }
+  const reply = r.reply ? answered(db, r.reply) : null
+  return { id: r.id, channelId, at: r.at, author: parse<ChannelAuthor>(r.author, { kind: 'person', person: '' }), text: r.text, files: parse(r.files, []), mentions: parse(r.mentions, []), ...(asked ? { asked } : {}), ...(reply ? { reply } : {}) }
+}
+
+/** The message another one answers, as it is shown above it: who wrote it, and its first words in a line, or its first file's name. */
+function answered(db: DatabaseSync, id: number): ChannelMessage['reply'] | null {
+  const r = db.prepare('SELECT author, text, files FROM messages WHERE id = ?').get(id) as { author: string; text: string; files: string } | undefined
+  if (!r) return null
+  const line = r.text.slice(0, 600).replace(/\s+/g, ' ').trim()
+  return { id, author: parse<ChannelAuthor>(r.author, { kind: 'person', person: '' }), text: line.slice(0, 160) || path.basename(parse<ChannelFile[]>(r.files, [])[0]?.path ?? '') }
 }
 
 const isMine = (author: ChannelAuthor, person = PERSON) => author.kind === 'person' && author.person === person
@@ -261,6 +274,7 @@ function summaryOf(id: string, h: Held): Channel | null {
     readTo,
     unread: unread.length,
     mentioned: naming.length > 0,
+    replies: true,
     mention: naming.length ? short(naming.at(-1)) : null,
     files: joined ? countFiles(id) : 0,
     filesRev: joined ? Number(about.files_rev ?? 0) : 0,
@@ -305,12 +319,12 @@ export function messagesOf(id: string, { before, after, limit = PAGE }: { before
   const n = Math.min(Math.max(1, Math.floor(limit)), 400)
   if (after !== undefined) {
     const rows = h.db.prepare('SELECT * FROM messages WHERE id > ? ORDER BY id LIMIT ?').all(after, n + 1) as any[]
-    return { messages: rows.slice(0, n).map((r) => toMessage(id, r)), more: rows.length > n }
+    return { messages: rows.slice(0, n).map((r) => toMessage(id, h.db, r)), more: rows.length > n }
   }
   const rows = (before !== undefined
     ? h.db.prepare('SELECT * FROM messages WHERE id < ? ORDER BY id DESC LIMIT ?').all(before, n + 1)
     : h.db.prepare('SELECT * FROM messages ORDER BY id DESC LIMIT ?').all(n + 1)) as any[]
-  return { messages: rows.slice(0, n).reverse().map((r) => toMessage(id, r)), more: rows.length > n }
+  return { messages: rows.slice(0, n).reverse().map((r) => toMessage(id, h.db, r)), more: rows.length > n }
 }
 
 // ---- telling the apps
@@ -325,7 +339,7 @@ function refresh(id: string, h: Held, { quiet = false } = {}) {
   const summary = summaryOf(id, h)
   if (summary?.me === 'joined') {
     for (let rows: any[]; (rows = h.db.prepare('SELECT * FROM messages WHERE id > ? ORDER BY id LIMIT 500').all(h.seen) as any[]).length; ) {
-      if (!quiet) for (const r of rows) emit({ type: 'channel.message', message: toMessage(id, r) })
+      if (!quiet) for (const r of rows) emit({ type: 'channel.message', message: toMessage(id, h.db, r) })
       h.seen = Number(rows.at(-1).id)
     }
   } else {
@@ -696,26 +710,34 @@ function mayWrite(db: DatabaseSync, author: ChannelAuthor) {
   if (author.kind === 'bot' && !db.prepare('SELECT 1 FROM bots WHERE owner = ? AND bot_id = ? AND removed_at IS NULL').get(author.owner, author.botId)) refuse(404, 'You are not in that channel. Your owner adds you to a channel.')
 }
 
-function insert(id: string, h: Held, author: ChannelAuthor, text: string, files: ChannelFile[], mentions: ChannelMention[], asked?: ChannelMessage['asked']): ChannelMessage {
+function insert(id: string, h: Held, author: ChannelAuthor, text: string, files: ChannelFile[], mentions: ChannelMention[], { asked, reply = null }: { asked?: ChannelMessage['asked']; reply?: number | null } = {}): ChannelMessage {
   const at = Date.now()
   const row = inOne(h.db, () => {
     mayWrite(h.db, author)
-    const r = h.db.prepare('INSERT INTO messages (at, author, text, files, mentions, asked) VALUES (?, ?, ?, ?, ?, ?) RETURNING id').get(at, JSON.stringify(author), text, JSON.stringify(files), JSON.stringify(mentions), asked ? JSON.stringify(asked) : null) as { id: number }
+    const r = h.db.prepare('INSERT INTO messages (at, author, text, files, mentions, asked, reply) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING *').get(at, JSON.stringify(author), text, JSON.stringify(files), JSON.stringify(mentions), asked ? JSON.stringify(asked) : null, reply) as any
     // Whoever posts has read everything up to what they posted.
     if (author.kind === 'person') h.db.prepare('INSERT INTO reads (person, read_to) VALUES (?, ?) ON CONFLICT (person) DO UPDATE SET read_to = MAX(read_to, excluded.read_to)').run(author.person, r.id)
     return r
   })
   changed(id, h)
-  return toMessage(id, { id: row.id, at, author: JSON.stringify(author), text, files: JSON.stringify(files), mentions: JSON.stringify(mentions), asked: asked ? JSON.stringify(asked) : null })
+  return toMessage(id, h.db, row)
 }
 
-/** Posts a message of this server's person. Mentions of their own bots there are what channel-runs.ts acts on. */
-export function post(id: string, given: { text?: unknown; files?: unknown; mentions?: unknown }): ChannelMessage {
+/** The message another one answers, which has to be in the channel; null when it answers none. */
+function cleanReply(h: Held, given: unknown): number | null {
+  if (given === undefined || given === null) return null
+  const id = Number(given)
+  if (!Number.isInteger(id) || !h.db.prepare('SELECT 1 FROM messages WHERE id = ?').get(id)) refuse(400, `There is no message ${String(given).slice(0, 20)} in the channel to answer.`)
+  return id
+}
+
+/** Posts a message of this server's person, answering another (`replyTo`) or none. Mentions of their own bots there are what channel-runs.ts acts on. */
+export function post(id: string, given: { text?: unknown; files?: unknown; mentions?: unknown; replyTo?: unknown }): ChannelMessage {
   const { h, channel } = open(id)
   const text = cleanText(given.text, MAX_TEXT)
   const files = cleanFiles(id, given.files)
   if (!text && !files.length) refuse(400, 'A message needs some text or a file.')
-  return insert(id, h, { kind: 'person', person: PERSON }, text, files, cleanMentions(channel, given.mentions))
+  return insert(id, h, { kind: 'person', person: PERSON }, text, files, cleanMentions(channel, given.mentions), { reply: cleanReply(h, given.replyTo) })
 }
 
 /**
@@ -741,17 +763,24 @@ export function postOfRun(id: string, runId: string): ChannelMessage | null {
   const h = hold(id)
   if (!h) return null
   const row = h.db.prepare('SELECT * FROM messages WHERE asked LIKE ? ORDER BY id DESC LIMIT 1').get(`%"run":${JSON.stringify(runId)}%`)
-  return row ? toMessage(id, row) : null
+  return row ? toMessage(id, h.db, row) : null
+}
+
+/** One message of a channel, by its id, or null when there is none. */
+export function messageOf(id: string, messageId: number): ChannelMessage | null {
+  const { h } = mine(id)
+  const row = h.db.prepare('SELECT * FROM messages WHERE id = ?').get(messageId)
+  return row ? toMessage(id, h.db, row) : null
 }
 
 /** Posts a message of a bot of this server's person, which has to be in the channel. */
-export function botPost(id: string, botId: string, given: { text: string; files?: ChannelFile[]; asked?: ChannelMessage['asked'] }): ChannelMessage {
+export function botPost(id: string, botId: string, given: { text: string; files?: ChannelFile[]; asked?: ChannelMessage['asked']; replyTo?: number }): ChannelMessage {
   const { h, channel } = botIn(id, botId)
   if (channel.archivedAt) refuse(409, `#${channel.name} is archived, so nothing new can be posted there.`)
   const text = cleanText(given.text, MAX_TEXT)
   const files = cleanFiles(id, given.files)
   if (!text && !files.length) refuse(400, 'A message needs some text or a file.')
-  return insert(id, h, { kind: 'bot', owner: PERSON, botId }, text, files, [], given.asked)
+  return insert(id, h, { kind: 'bot', owner: PERSON, botId }, text, files, [], { asked: given.asked, reply: cleanReply(h, given.replyTo) })
 }
 
 /** What a bot of this server's person may read of a channel it is in: a page of messages. */

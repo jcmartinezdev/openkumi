@@ -19,8 +19,11 @@ const CONTEXT = 15
 const heldFiles = new Map<string, ChannelFile[]>()
 /** What a run posted itself in its channel, with channel_post: then its final reply is not posted as well. */
 const postedBy = new Map<string, ChannelMessage>()
-/** What the owner asked, by run, for the record in the bot's conversation. Lost on a restart, when the run's title stands in. */
-const asks = new Map<string, string>()
+/** What the owner asked, by run, for the record in the bot's conversation and for what it posts to answer. Lost on a restart, when the run's title stands in. */
+const asks = new Map<string, ChannelMessage>()
+
+/** The message a run in a channel answers: the one its owner asked in. */
+export const answering = (thread: Thread, channelId: string): number | undefined => (thread.kind === 'channel' && thread.channelId === channelId ? asks.get(thread.id)?.id : undefined)
 
 const inALine = (text: string) => {
   const line = text.replace(/\s+/g, ' ').trim()
@@ -49,7 +52,7 @@ export function asTranscript(channel: Channel, messages: ChannelMessage[], botId
   return messages
     .map((m) => {
       const files = m.files.length ? `\n[files: ${m.files.map((f) => f.path).join(', ')}]` : ''
-      return `[${when(m.at)}] ${quoted(authorName(channel, m.author, botId))} (message ${m.id}): ${quoted(m.text)}${quoted(files)}`
+      return `[${when(m.at)}] ${quoted(authorName(channel, m.author, botId))} (message ${m.id}${m.reply ? `, answering message ${m.reply.id}` : ''}): ${quoted(m.text)}${quoted(files)}`
     })
     .join('\n')
 }
@@ -68,13 +71,16 @@ function start(channel: Channel, botId: string, message: ChannelMessage) {
   if (!bot) return
   const conversation = agent.conversation(bot.id)
   const thread = db.createThread({ botId: bot.id, parentId: conversation.id, kind: 'channel', channelId: channel.id, title: inALine(message.text) })
-  asks.set(thread.id, message.text)
+  asks.set(thread.id, message)
   const before = channels.messagesOf(channel.id, { before: message.id, limit: CONTEXT }).messages
+  // What the request answers goes with it, however long ago it was posted.
+  const about = message.reply && !before.some((m) => m.id === message.reply!.id) ? channels.messageOf(channel.id, message.reply.id) : null
+  if (about) before.unshift(about)
   const files = message.files.length ? `\n[files: ${message.files.map((f) => f.path).join(', ')}]` : ''
   const text =
     `<channel_request channel="#${quoted(channel.name)}">\n` +
     (before.length ? `<recent_messages>\n${asTranscript(channel, before, bot.id)}\n</recent_messages>\n` : '') +
-    `<request>\n[${when(message.at)}] the user (${quoted(displayOf(PERSON))}) (message ${message.id}): ${quoted(message.text)}${quoted(files)}\n</request>\n` +
+    `<request>\n[${when(message.at)}] the user (${quoted(displayOf(PERSON))}) (message ${message.id}${message.reply ? `, answering message ${message.reply.id}` : ''}): ${quoted(message.text)}${quoted(files)}\n</request>\n` +
     `</channel_request>`
   agent.postMessage(thread.id, { source: 'trigger', text })
 }
@@ -174,7 +180,8 @@ export function finishChannelRun(thread: Thread, { stopped = false } = {}) {
   const { status, body } = stopped ? { status: 'stopped' as const, body: '(stopped before producing a result)' } : outcome
   const held = heldFiles.get(thread.id) ?? []
   heldFiles.delete(thread.id)
-  const asked = asks.get(thread.id) ?? thread.title
+  const request = asks.get(thread.id)
+  const asked = request?.text ?? thread.title
   asks.delete(thread.id)
   // What it posted itself stands for what it came to: its final reply is only what it told its owner. Found in the channel
   // too, by the run it names, after a restart that lost what this server held of it.
@@ -196,7 +203,7 @@ export function finishChannelRun(thread: Thread, { stopped = false } = {}) {
       if (status === 'completed' && (said || held.length)) {
         // The files it shared, as they are now: shared again since, the newest is the one named.
         const files = await channels.asTheyAreNow(channelId, held)
-        const sent = channels.botPost(channelId, thread.botId, { text: said, files, asked: { by: PERSON, via: 'channel', run: thread.id } })
+        const sent = channels.botPost(channelId, thread.botId, { text: said, files, asked: { by: PERSON, via: 'channel', run: thread.id }, replyTo: request?.id })
         // Files it shared after what it posted itself go on their own; the record stays what it posted.
         posted = already ?? sent
       }

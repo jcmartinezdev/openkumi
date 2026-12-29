@@ -476,7 +476,7 @@ a.row { text-decoration: none; }
 
 .msg { overflow-wrap: anywhere; }
 /* What is said in a conversation is in the font picked for messages; the rest keeps the app's. */
-.scroller .md, .msg.user, .ch-bubble { font-family: var(--chat-font); }
+.scroller .md, .msg.user { font-family: var(--chat-font); }
 .msg.user { align-self: flex-end; max-width: 85%; padding: 8px 14px; border-radius: 16px; background: var(--user); white-space: pre-wrap; }
 /* What a person wrote, drawn as Markdown in their bubble: code sits a step back from the bubble. */
 .md.own { white-space: normal; }
@@ -2839,22 +2839,44 @@ button.ch-faces { flex: none; height: 30px; padding: 0 4px 0 10px; border: none;
 .ch-face .avatar.head { width: 22px; height: 22px; border-radius: 0; }
 .ch-more { margin-left: 4px; font-size: 11.5px; color: var(--faint); }
 
-/* Messages: people's on the left with their face, yours on the right, bots' as cards. */
-.ch-day { align-self: center; font-size: 12px; color: var(--faint); padding: 4px 0 0; }
-.ch-said { display: flex; align-items: flex-start; gap: 10px; max-width: 88%; }
-.ch-said > .avatar { border-radius: 50%; margin-top: 2px; }
-.ch-said-body { display: grid; gap: 3px; min-width: 0; }
-.ch-who { display: flex; align-items: baseline; gap: 6px; font-size: 12.5px; color: var(--faint); line-height: 1.3; }
-.ch-who b { font-size: 13.5px; font-weight: 600; color: var(--text); }
-.ch-bubble { justify-self: start; padding: 7px 13px; border-radius: 4px 16px 16px 16px; background: var(--user); white-space: pre-wrap; overflow-wrap: anywhere; }
-.ch-mine { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; align-self: flex-end; max-width: 85%; }
-.ch-mine .msg.user { max-width: 100%; }
-.ch-mine-time { font-size: 11.5px; color: var(--faint); }
+/* Messages: people and bots in one stream on one edge, each with their face and name; what one of them posts right after goes without. */
+.ch-stream { display: flex; flex-direction: column; }
+/* A line across the messages: a day, and where what is new starts. */
+.ch-day { display: flex; align-items: center; gap: 12px; padding: 14px 0 2px; font-size: 12px; color: var(--faint); }
+.ch-day:first-child { padding-top: 0; }
+.ch-day::before, .ch-day::after { content: ''; flex: 1; border-top: 1px solid var(--border); }
+.ch-day.new { color: var(--new); font-weight: 600; }
+.ch-day.new::before, .ch-day.new::after { border-color: color-mix(in srgb, var(--new) 40%, transparent); }
+.ch-post { position: relative; display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 0 12px; margin: 0 -10px; padding: 3px 10px; border-radius: 10px; }
+.ch-post.first { margin-top: 12px; }
+.ch-post:is(:hover, :focus-within) { background: color-mix(in srgb, var(--hover) 60%, transparent); }
+/* A bot's face starts at its jelly's top, level with the name; a hat rises above it. */
+.ch-post-face { padding-top: 3px; }
+.ch-post-face > .avatar { border-radius: 50%; }
+.ch-post-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; }
+.ch-who { display: flex; align-items: baseline; gap: 7px; margin-bottom: -5px; font-size: 12.5px; color: var(--faint); line-height: 1.45; }
+.ch-who b { font-size: 1.08em; font-weight: 650; color: var(--text); }
+.ch-time { font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ch-post > .ch-time { justify-self: end; padding-top: 4px; font-size: 11px; opacity: 0; }
+.ch-post:is(:hover, :focus-within) > .ch-time { opacity: 1; }
+.ch-auto { align-self: center; display: inline-flex; margin-left: -2px; }
+.ch-words { min-width: 0; }
+.ch-words > .md > :last-child, .ch-words > .md > .md-piece:last-child > :last-child { margin-bottom: 0; }
+.ch-words.cut { max-height: 13em; overflow: hidden; -webkit-mask-image: linear-gradient(to bottom, #000 65%, transparent); mask-image: linear-gradient(to bottom, #000 65%, transparent); }
+.ch-post-body > button.bm-more { margin-top: -2px; }
+/* What a message answers, in a line above it, and the same over the composer while an answer is written. */
+button.ch-reply { justify-self: start; display: flex; max-width: 100%; height: 20px; padding: 0; gap: 6px; border: none; font-size: 12.5px; font-weight: 400; color: var(--faint); }
+button.ch-reply:hover:not(:disabled) { background: none; color: var(--text); }
+.ch-reply > span, .ch-answering > .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-reply b { font-weight: 600; color: var(--muted); }
+.ch-answering { display: flex; align-items: center; gap: 8px; padding: 8px 8px 0 14px; font-size: 12.5px; color: var(--muted); }
+.ch-answering b { font-weight: 600; color: var(--text); }
+/* What can be done with a message, on its corner while it is pointed at. */
+.ch-acts { position: absolute; top: -10px; right: 8px; z-index: 2; display: flex; gap: 1px; padding: 2px; border: 1px solid var(--border); border-radius: 9px; background: var(--raised); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1); opacity: 0; pointer-events: none; transition: opacity 0.12s; }
+.ch-post:hover .ch-acts, .ch-acts:focus-within { opacity: 1; pointer-events: auto; }
 .ch-mention { color: var(--new); font-weight: 600; }
 .ch-mention.me { padding: 0 4px; border-radius: 5px; background: color-mix(in srgb, var(--new) 14%, transparent); }
-.msg.bot-card.ch-post .bm-body { gap: 8px; }
 .ch-files { display: flex; flex-wrap: wrap; gap: 8px; }
-.ch-mine .ch-files { justify-content: flex-end; }
 button.ch-file { height: auto; padding: 6px 12px 6px 7px; gap: 10px; border-radius: 10px; background: var(--bg); text-align: left; justify-content: flex-start; max-width: 100%; }
 .ch-file-text { display: grid; min-width: 0; line-height: 1.3; }
 .ch-file-text b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; }

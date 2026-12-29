@@ -2,9 +2,9 @@
 // messages and files (apps/server/src/channels.ts). A channel has no model and is not a bot. Only a
 // bot's owner can ask it to do something there, by mentioning it; mentioning anyone else's bot
 // only points at it. Nothing posted is ever taken away: a channel can only be archived.
-import { useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Bot, Channel, ChannelAuthor, ChannelBot, ChannelFile, ChannelFileEntry, ChannelFileVersion, ChannelMention, ChannelMessage, PersonCard } from '@openkumi/shared'
-import { t } from '@openkumi/shared/i18n'
+import { locale, t } from '@openkumi/shared/i18n'
 import { api, dropChannel, loadChannelPage, putChannel, putChannelMessage, putPeople, request, serverFile, stateNow, useStore } from './store'
 
 const at = (id: string) => `/api/channels/${encodeURIComponent(id)}`
@@ -161,6 +161,11 @@ export async function loadOlderMessages(id: string): Promise<boolean> {
   return loadChannelPage(id, `${at(id)}/messages?before=${held[0].id}`)
 }
 
+/** Fetches everything back to a message, for it to be shown. */
+export async function loadBackTo(id: string, messageId: number): Promise<void> {
+  while ((stateNow().channelMessages[id]?.[0]?.id ?? 0) > messageId && (await loadOlderMessages(id)));
+}
+
 /** The messages held of a channel, opened when a view shows it. Undefined until they come. */
 export function useChannelMessages(id: string | undefined): ChannelMessage[] | undefined {
   const messages = useStore((s) => (id ? s.channelMessages[id] : undefined))
@@ -175,7 +180,7 @@ export function useChannelMessages(id: string | undefined): ChannelMessage[] | u
 export const useOlderMessages = (id: string | undefined) => useStore((s) => (id ? !!s.channelOlder[id] : false))
 
 /** Posts a message as this environment's person. Mentions of their own bots set those to work. */
-export async function post(id: string, given: { text: string; mentions?: ChannelMention[]; files?: ChannelFile[] }): Promise<ChannelMessage> {
+export async function post(id: string, given: { text: string; mentions?: ChannelMention[]; files?: ChannelFile[]; /** The message it answers. */ replyTo?: number }): Promise<ChannelMessage> {
   const message = await api<ChannelMessage>('POST', `${at(id)}/messages`, given)
   putChannelMessage(message)
   return message
@@ -187,6 +192,109 @@ export async function markSeen(id: string, upTo: number) {
   if (!channel || channel.me !== 'joined' || (upTo <= channel.readTo && !channel.unread)) return
   putChannel({ ...channel, readTo: Math.max(channel.readTo, upTo), unread: 0, mentioned: false, mention: null })
   await api('POST', `${at(id)}/seen`, { upTo }).catch(() => {})
+}
+
+// ---- the messages as one conversation, the same in both apps
+
+/** Posts of one author this close together share one face and name. */
+const TOGETHER = 10 * 60_000
+
+const sameAuthor = (a: ChannelAuthor, b: ChannelAuthor) => (a.kind === 'person' ? b.kind === 'person' && a.person === b.person : b.kind === 'bot' && a.owner === b.owner && a.botId === b.botId)
+const sameDay = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString()
+
+/** Where what is new starts: after message `after`, and how many there were when the reader came. */
+export interface NewFrom {
+  after: number
+  count: number
+}
+
+export type StreamRow =
+  | { key: string; kind: 'day'; at: number; /** What is new starts with this day: how many. */ fresh: number }
+  | { key: string; kind: 'new'; fresh: number }
+  /** `first`: with its author's face and name; the ones after it, close together, go without. */
+  | { key: string; kind: 'message'; message: ChannelMessage; first: boolean }
+
+/**
+ * A channel's messages as rows: each day said once, a line where what is new starts, and the posts
+ * of one author close together under one name. `older` says there are messages before the ones held:
+ * the line waits until it is known where it goes.
+ */
+export function streamOf(messages: ChannelMessage[], { newFrom = null, older = false }: { newFrom?: NewFrom | null; older?: boolean } = {}): StreamRow[] {
+  const out: StreamRow[] = []
+  let was: ChannelMessage | undefined
+  let marked = !newFrom?.count || (older && !!messages.length && messages[0].id > newFrom.after)
+  for (const message of messages) {
+    const fresh = !marked && message.id > newFrom!.after ? newFrom!.count : 0
+    if (fresh) marked = true
+    const newDay = !was || !sameDay(was.at, message.at)
+    if (newDay) out.push({ key: `day-${message.id}`, kind: 'day', at: message.at, fresh })
+    else if (fresh) out.push({ key: `new-${message.id}`, kind: 'new', fresh })
+    const follows =
+      !newDay && !fresh && !!was && sameAuthor(was.author, message.author) && message.at - was.at < TOGETHER &&
+      // One that answers something else, or that an automation posted and the one before not, says so beside its name.
+      (!message.reply || message.reply.id === was.reply?.id) && (message.asked?.via === 'automation') === (was.asked?.via === 'automation')
+    out.push({ key: String(message.id), kind: 'message', message, first: !follows })
+    was = message
+  }
+  return out
+}
+
+/**
+ * Where what is new to the reader starts in the channel they look at. It stays while they read,
+ * though the messages count as read at once, and moves on when more comes while they are away.
+ */
+export function useNewFrom(channel: Channel | undefined, looking: boolean): [NewFrom | null, () => void] {
+  const now = (): NewFrom | null => (channel?.me === 'joined' && channel.unread ? { after: channel.readTo, count: channel.unread } : null)
+  const [from, setFrom] = useState(now)
+  // An app that opens on the channel knows it only once the server has answered: taken then, before it counts as read.
+  const known = useRef(!!channel)
+  if (!known.current && channel) {
+    known.current = true
+    setFrom(now())
+  }
+  useEffect(() => {
+    if (!looking && channel?.unread) setFrom(now())
+  }, [looking, channel?.readTo, channel?.unread])
+  return [from, () => setFrom(null)]
+}
+
+/** A day in the channel, as it is said above what was posted then. */
+export function dayWords(at: number): string {
+  const now = new Date()
+  if (sameDay(at, now.getTime())) return t('Today')
+  if (sameDay(at, new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 12).getTime())) return t('Yesterday')
+  const date = new Date(at)
+  return date.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', ...(date.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) })
+}
+
+/** What a line across the messages says: the day, how many are new from there, or both. */
+export function lineWords(row: StreamRow & { kind: 'day' | 'new' }): string {
+  const fresh = row.fresh ? t('{count, plural, one {# new} other {# new}}', { count: row.fresh }) : ''
+  return row.kind === 'new' ? fresh : [dayWords(row.at), fresh].filter(Boolean).join(' · ')
+}
+
+/** What the draft starts with when a message is answered: the name of the reader's own bot that wrote it, since a bot works only when it is named. Null for anyone else's. */
+export function replyMention(channel: Channel, me: string, message: ChannelMessage): { mention: ChannelMention; label: string } | null {
+  const author = message.author
+  if (author.kind !== 'bot' || author.owner !== me) return null
+  const bot = botOf(channel, author.owner, author.botId)
+  return bot && !bot.removedAt ? { mention: { kind: 'bot', owner: me, botId: bot.id }, label: bot.name } : null
+}
+
+/** The words of a message in a line, for where one is named: Markdown's marks are left out. */
+export const inALine = (text: string) =>
+  text
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/^[-*+]\s+/, '')
+    .replace(/(^|\s)(#{1,6}|>)\s+/g, '$1')
+    .replace(/\*\*|~~|`+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+/** How long a text takes to read, in minutes, said for the ones that take two or more; 0 for the rest. */
+export function readingMinutes(text: string): number {
+  const minutes = Math.round(text.split(/\s+/).filter(Boolean).length / 220)
+  return minutes >= 2 ? minutes : 0
 }
 
 // ---- making and changing channels

@@ -314,6 +314,7 @@ export const es: Translations = {
   'yours': 'tuyo',
   "{person}'s": 'de {person}',
   'From an automation': 'De una automatización',
+  '{count, plural, one {# new} other {# new}}': '{count, plural, one {# nuevo} other {# nuevos}}',
   'Asked by you': 'Pedido por ti',
   'Asked by {person}': 'Pedido por {person}',
   'Your bots in #{channel}': 'Tus bots en #{channel}',
