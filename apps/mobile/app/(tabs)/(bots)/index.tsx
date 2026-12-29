@@ -89,8 +89,7 @@ export default function Home() {
       <Stack.Toolbar.Button icon="gearshape" accessibilityLabel={t('Settings')} onPress={() => router.push('/settings')}>{t('Settings')}</Stack.Toolbar.Button>
     </Stack.Toolbar>
   )
-  // ---- channels: shown where someone else has bots on this computer too, or once there is one
-  const showChannels = hasChannels && (people.length > 1 || channels.length > 0)
+  // ---- channels: always shown, so that the first one can be made here; a server from before channels has none
   const invitations = channels.filter((c) => c.me === 'invited')
   const open = channels.filter((c) => c.me === 'joined' && !c.archivedAt)
   const archived = channels.filter((c) => c.me === 'joined' && !!c.archivedAt)
@@ -122,7 +121,7 @@ export default function Home() {
     )
   }
   const answer = (doing: Promise<unknown>) => void doing.catch((e) => Alert.alert(t('That did not work'), (e as Error).message))
-  const channelSection = showChannels && (
+  const channelSection = hasChannels && (
     <View style={styles.channels}>
       <View style={styles.sectionHead}>
         <Text accessibilityRole="header" style={[styles.sectionTitle, { color: theme.muted }]}>{t('Channels')}</Text>
@@ -151,7 +150,7 @@ export default function Home() {
         )
       })}
       {open.map(channelRow)}
-      {!open.length && !invitations.length && <Text style={[styles.none, { color: theme.faint }]}>{t('None yet. A channel is a place to post with the others on this computer, and with your bots.')}</Text>}
+      {!open.length && !invitations.length && <Text style={[styles.none, { color: theme.faint }]}>{t('None yet. A channel is a place where your bots post for each other and for you, and for anyone else on this computer you invite.')}</Text>}
       {archived.length > 0 && (
         <>
           <Pressable accessibilityRole="button" accessibilityState={{ expanded: archivedOpen }} style={styles.hiddenHead} onPress={() => setArchivedOpen(!archivedOpen)}>

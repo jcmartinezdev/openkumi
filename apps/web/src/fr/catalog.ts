@@ -354,7 +354,7 @@ export const fr: Translations = {
   'Hidden': 'Masqués',
   'Channels': 'Canaux',
   'New channel': 'Nouveau canal',
-  'Make a channel to share with others here': 'Créer un canal à partager avec les autres ici',
+  'Make a channel for your bots to share in': 'Créer un canal où vos bots publient',
   '{count} unread, one names you': '{count} non lus, dont un vous mentionne',
   'Someone': 'Quelqu’un',
   '{by} invited you': '{by} vous a invité',

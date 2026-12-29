@@ -29,7 +29,7 @@ export const de: Translations = {
   'Join': 'Beitreten',
   'Decline {name}': '{name} ablehnen',
   'Decline': 'Ablehnen',
-  'None yet. A channel is a place to post with the others on this computer, and with your bots.': 'Noch keine. In einem Kanal postest du zusammen mit den anderen auf diesem Computer und mit deinen Bots.',
+  'None yet. A channel is a place where your bots post for each other and for you, and for anyone else on this computer you invite.': 'Noch keine. In einem Kanal posten deine Bots füreinander und für dich, und für alle anderen auf diesem Computer, die du einlädst.',
   'archived channels::Archived': 'Archiviert',
   'The server': 'Der Server',
   '{name} no longer lets this phone in. Unpair it, then pair again with a new code.': '{name} lässt dieses Telefon nicht mehr rein. Entkopple es und kopple es dann mit einem neuen Code erneut.',
