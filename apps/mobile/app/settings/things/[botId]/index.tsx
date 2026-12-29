@@ -2,7 +2,7 @@
 // Each opens to all there is to know about it and a way to stop following it (the ⓘ), as the
 // phone's Bluetooth settings put a device's details and Forget behind one. Pressed and held, it
 // can be stopped from here. Opened from Keeping an eye on, under a bot's Proactive updates.
-import { ActionSheetIOS, StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, Text, View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import type { Bot, ProactiveThing } from '@openkumi/shared'
 import { useBotId } from '@openkumi/client/bots'
@@ -13,6 +13,7 @@ import { Glyph } from '../../../../src/icons'
 import { Note, Row, Section, SettingsPage } from '../../../../src/SettingsUi'
 import { askToStop, thingIcon } from '../../../../src/things'
 import { useTheme } from '../../../../src/theme'
+import { chooseOne } from '../../../../src/dialogs'
 
 export default function Things() {
   const params = useLocalSearchParams<{ botId: string }>()
@@ -65,7 +66,7 @@ function ThingRow({ bot, thing }: { bot: Bot; thing: ProactiveThing }) {
       accessibilityHint={t('Shows all there is to know about it, and a way to stop following it')}
       onPress={() => router.push({ pathname: '/settings/things/[botId]/[id]', params: { botId: bot.id, id: thing.id } })}
       onLongPress={() =>
-        ActionSheetIOS.showActionSheetWithOptions({ title: thing.title, options: [t('Stop following'), t('Cancel')], destructiveButtonIndex: 0, cancelButtonIndex: 1 }, (choice) => {
+        chooseOne({ title: thing.title, options: [t('Stop following'), t('Cancel')], destructiveButtonIndex: 0, cancelButtonIndex: 1 }, (choice) => {
           if (choice === 0) askToStop(bot, thing)
         })
       }

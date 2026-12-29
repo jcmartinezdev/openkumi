@@ -8,7 +8,7 @@
 // password is typed and what the bot may use is picked first. One signed out of Google signs in
 // again on the phone (signInWithAccount in superpowers.ts).
 import { useEffect, useRef, useState } from 'react'
-import { ActionSheetIOS, Image, Linking, StyleSheet, Switch, Text, View } from 'react-native'
+import { Image, Linking, StyleSheet, Text, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import type { Allowance, Bot, CalendarChoice, PowerSettingsView, Superpower, VideoPrivacy } from '@openkumi/shared'
 import { ALLOWANCES, MAIL_LINE_SWITCH, NEW_POSTS, VIDEO_RENDERERS, VIDEO_RENDERER_NOTE, SENDING, passwordName, usePowerSettings } from '@openkumi/client/approvals'
@@ -16,7 +16,9 @@ import { useStore } from '@openkumi/client/store'
 import { locale, t, tx } from '@openkumi/client/i18n'
 import { Glyph } from './icons'
 import { ICON_INSET, Field, Note, Row, Section, Segments, Slot } from './SettingsUi'
+import { Toggle } from './Toggle'
 import { useTheme } from './theme'
+import { chooseOne } from './dialogs'
 
 type Change = (patch: Record<string, unknown>) => Promise<void>
 
@@ -37,7 +39,7 @@ const OTHERWISE: readonly (readonly ['ask' | 'drafts', string])[] = [
 
 /** One of a few choices, from the sheet the phone slides up. */
 function choose<T>(title: string, options: readonly (readonly [T, string])[], chosen: (value: T) => void, message?: string) {
-  ActionSheetIOS.showActionSheetWithOptions({ title, message, options: [...options.map(([, name]) => name), t('Cancel')], cancelButtonIndex: options.length }, (i) => i < options.length && chosen(options[i][0]))
+  chooseOne({ title, message, options: [...options.map(([, name]) => name), t('Cancel')], cancelButtonIndex: options.length }, (i) => i < options.length && chosen(options[i][0]))
 }
 
 /**
@@ -81,7 +83,7 @@ function SwitchSetting({ label, detail, value, set }: { label: string; detail?: 
   const [shown, show] = useShown(value)
   return (
     <Row label={label} detail={detail}>
-      <Switch accessibilityLabel={label} value={shown} onValueChange={(on) => show(on, set(on))} trackColor={{ true: theme.switch }} />
+      <Toggle accessibilityLabel={label} value={shown} onValueChange={(on) => show(on, set(on))} on={theme.switch} />
     </Row>
   )
 }
@@ -185,7 +187,7 @@ function MailSettings({ bot, power, view, change }: { bot: Bot; power: Superpowe
   const sendsAs = view.sendsAs ?? []
   const sendAs = settings.sendAs ?? sendsAs[0]?.address
   const remove = (address: string) =>
-    ActionSheetIOS.showActionSheetWithOptions(
+    chooseOne(
       { title: address, message: t('{name} asks again before it writes to this address on its own.', { name: bot.name }), options: [t('Remove'), t('Cancel')], destructiveButtonIndex: 0, cancelButtonIndex: 1 },
       (i) => i === 0 && void editList((now) => now.filter((a) => a !== address)),
     )
@@ -519,7 +521,7 @@ export function PowerSettingsSections({ bot, power, replace }: { bot: Bot; power
           <Row
             icon="globe"
             label={t('Revoke it at Apple too')}
-            detail={t('Deactivating forgets the password here. To be sure it works nowhere, also delete it at Apple. Changing your Apple Account password deletes every app password at once. Opens {site} in Safari.', { site: new URL(power.password.link.url).host })}
+            detail={t('Deactivating forgets the password here. To be sure it works nowhere, also delete it at Apple. Changing your Apple Account password deletes every app password at once. Opens {site} in your browser.', { site: new URL(power.password.link.url).host })}
             onPress={() => void Linking.openURL(power.password!.link.url)}
           />
         </Section>
@@ -531,7 +533,7 @@ export function PowerSettingsSections({ bot, power, replace }: { bot: Bot; power
           <Row
             icon="globe"
             label={t('Remove OpenKumi at {name} too', { name: power.signInWith.name })}
-            detail={t('Deactivating forgets the sign-in here. To be sure it works nowhere, also remove OpenKumi under your {name} Account’s connections. Opens {site} in Safari.', { name: power.signInWith.name, site: new URL(power.signInWith.manage).host })}
+            detail={t('Deactivating forgets the sign-in here. To be sure it works nowhere, also remove OpenKumi under your {name} Account’s connections. Opens {site} in your browser.', { name: power.signInWith.name, site: new URL(power.signInWith.manage).host })}
             onPress={() => void Linking.openURL(power.signInWith!.manage)}
           />
         </Section>

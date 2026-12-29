@@ -1,7 +1,7 @@
 // A picture of your team to share from the phone: the same picture the computer saves
 // (apps/web/src/TeamPicture.tsx), drawn with Skia off the screen and handed to the share sheet
 // (Save Image, Messages, AirDrop…). Names and numbers only, never what anyone wrote.
-import { ActionSheetIOS, Alert } from 'react-native'
+import { Alert } from 'react-native'
 import { ImageFormat, PaintStyle, Skia, StrokeCap, TileMode, matchFont } from '@shopify/react-native-skia'
 import { Directory, File, Paths } from 'expo-file-system'
 import type { Team } from '@openkumi/shared'
@@ -9,6 +9,8 @@ import { SIGN, VIEWS, mascotSvg } from '@openkumi/client/mascot'
 import { type Fact, type Tally, YOU, layout, onLine, thickness } from '@openkumi/client/team'
 import { locale, t } from '@openkumi/client/i18n'
 import { saving } from '../modules/save'
+import { chooseOne } from './dialogs'
+import { ANDROID } from './platform'
 
 const WIDTH = 1080
 const HEIGHT = 1350
@@ -24,9 +26,12 @@ const fill = (colour: string, alpha = 1) => {
   return paint
 }
 
+/** Whether this build of the app can share the picture; Android's cannot yet, and offers no button for it. */
+export const canShareTeam = !ANDROID || !!saving
+
 /** Asks whether the bots' names go in the picture, as the computer's Show the bots' names does, and shares it. */
 export function askToShare(what: { team: Team; counted: Tally; facts: Fact[] }) {
-  ActionSheetIOS.showActionSheetWithOptions(
+  chooseOne(
     { options: [t('Share with the bots’ names'), t('Share without names'), t('Cancel')], cancelButtonIndex: 2, title: t('Share your team') },
     (picked) => picked < 2 && void shareTeam({ ...what, names: picked === 0 }),
   )

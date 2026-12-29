@@ -2,7 +2,7 @@
 // Select (or a file pressed and held) lets files be chosen, to save the pictures among them to
 // Photos or share them all at once.
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { Stack, useLocalSearchParams } from 'expo-router'
+import { useLocalSearchParams } from 'expo-router'
 import { useBotId } from '@openkumi/client/bots'
 import { useChanges, useFiles, useStore } from '@openkumi/client/store'
 import { childrenOf, isRecorded, nameOf } from '@openkumi/client/workspace'
@@ -11,6 +11,7 @@ import { canSave } from '../../../src/Save'
 import { ICON_INSET, Row, Section, SettingsPage } from '../../../src/SettingsUi'
 import { CHOOSING_INSET, ChoosingBar, FileRow, useChoosing } from '../../../src/Workspace'
 import { useTheme } from '../../../src/theme'
+import { Toolbar } from '../../../src/Toolbar'
 
 export default function Folder() {
   const theme = useTheme()
@@ -28,13 +29,13 @@ export default function Folder() {
   return (
     <SettingsPage title={nameOf(path)} subtitle={t('{name}’s workspace', { name: bot.name })} buttons={canSave && (files.length || choosing.on) ? 1 : 0} bar={choosing.on && <ChoosingBar files={choosing.files} done={choosing.stop} />}>
       {canSave && (!!files.length || choosing.on) && (
-        <Stack.Toolbar placement="right">
+        <Toolbar placement="right">
           {choosing.on ? (
-            <Stack.Toolbar.Button variant="done" onPress={choosing.stop}>{t('Done')}</Stack.Toolbar.Button>
+            <Toolbar.Button variant="done" onPress={choosing.stop}>{t('Done')}</Toolbar.Button>
           ) : (
-            <Stack.Toolbar.Button onPress={() => choosing.start()}>{t('Select')}</Stack.Toolbar.Button>
+            <Toolbar.Button onPress={() => choosing.start()}>{t('Select')}</Toolbar.Button>
           )}
-        </Stack.Toolbar>
+        </Toolbar>
       )}
       <Section
         inset={choosing.on ? CHOOSING_INSET : ICON_INSET}

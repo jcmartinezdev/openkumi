@@ -2,11 +2,12 @@
 // (or where a pairing link opens). The computer shows its address and a code (and both as a QR
 // code); the code works once and is checked on both sides.
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import * as Device from 'expo-constants'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { ScreenTitle } from '../src/ScreenTitle'
 import { pairWith } from '../src/session'
+import { ANDROID } from '../src/platform'
 import { useTheme } from '../src/theme'
 import { t } from '@openkumi/client/i18n'
 
@@ -24,7 +25,7 @@ export default function Pair() {
     setError('')
     setBusy(true)
     try {
-      await pairWith(to, using, Device.default.deviceName ?? 'iPhone')
+      await pairWith(to, using, Device.default.deviceName ?? (ANDROID ? 'Android' : 'iPhone'))
     } catch (e) {
       setError((e as Error).message)
     }
@@ -39,7 +40,7 @@ export default function Pair() {
 
   const input = [styles.input, { color: theme.text, borderColor: theme.border, backgroundColor: theme.card }]
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={ANDROID ? undefined : 'padding'}>
       <ScreenTitle title={t('Pair with your computer')} />
       <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
         <Text style={[styles.lead, { color: theme.muted }]}>

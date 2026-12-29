@@ -106,7 +106,7 @@ export default function AppearanceSettings() {
       </Section>
 
       {/* A list, as there are more languages than a row of segments has room for. */}
-      <Section title={t('Language')} footer={t('Phone follows the iPhone’s language. The app starts again in the one you pick.')}>
+      <Section title={t('Language')} footer={t('Phone follows the language of this phone. The app starts again in the one you pick.')}>
         {[['phone', t('Phone ({language})', { language: LANGUAGES.find((l) => l.id === phoneLanguage())!.name })] as const, ...LANGUAGES.map((l) => [l.id, l.name] as const)].map(([choice, name]) => (
           <Row
             key={choice}

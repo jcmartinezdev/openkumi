@@ -2,13 +2,14 @@
 // of one's own to put in it. The people picked get an invitation, to join or decline; one's own
 // bots are in it at once. Other people's bots join only when their owners add them.
 import { useState } from 'react'
-import { Stack, useRouter } from 'expo-router'
+import { useRouter } from 'expo-router'
 import { createChannel, useMe, usePeople } from '@openkumi/client/channels'
 import { useStore } from '@openkumi/client/store'
 import { t } from '@openkumi/client/i18n'
 import { PersonAvatar } from '../../src/Channels'
 import { BotHead } from '../../src/Mascot'
 import { Field, Note, Row, Section, SettingsPage } from '../../src/SettingsUi'
+import { Toolbar } from '../../src/Toolbar'
 
 export default function NewChannel() {
   const router = useRouter()
@@ -39,9 +40,9 @@ export default function NewChannel() {
 
   return (
     <SettingsPage title={t('New channel')}>
-      <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button variant="done" disabled={busy || !name.trim()} onPress={() => void make()}>{t('Make')}</Stack.Toolbar.Button>
-      </Stack.Toolbar>
+      <Toolbar placement="right">
+        <Toolbar.Button variant="done" disabled={busy || !name.trim()} onPress={() => void make()}>{t('Make')}</Toolbar.Button>
+      </Toolbar>
       {!!error && <Note tone="error">{error}</Note>}
       <Section footer={t('Its name is written in small letters, with dashes for spaces: “Familia” becomes #familia.')}>
         <Field label={t('Name')} value={name} onChange={setName} placeholder="familia" autoCapitalize="none" maxLength={40} autoFocus />

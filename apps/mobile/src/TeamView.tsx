@@ -18,7 +18,7 @@ import { t } from '@openkumi/client/i18n'
 import { Glyph, PathGlyph } from './icons'
 import { BotHead, Mascot } from './Mascot'
 import { Note, Section, Segments } from './SettingsUi'
-import { askToShare } from './teamPicture'
+import { askToShare, canShareTeam } from './teamPicture'
 import { useAppearance, useTheme } from './theme'
 
 const PERSON = 'M8 8a4 4 0 1 0 8 0 4 4 0 1 0-8 0M4.5 20.5a7.5 7.5 0 0 1 15 0'
@@ -347,10 +347,10 @@ function Stage({ team, counted, placed, fresh, range, facts }: { team: Team; cou
             <Text style={[styles.badgeText, { color: mode === 'live' ? theme.okText : theme.muted }]}>{mode === 'live' ? t('Live') : t('Replay')}</Text>
           </View>
           <View style={{ flex: 1 }} />
-          <Pressable accessibilityRole="button" accessibilityLabel={t('Share')} onPress={() => askToShare({ team, counted, facts })} style={[styles.share, { backgroundColor: theme.primary }]}>
+          {canShareTeam && <Pressable accessibilityRole="button" accessibilityLabel={t('Share')} onPress={() => askToShare({ team, counted, facts })} style={[styles.share, { backgroundColor: theme.primary }]}>
             <Glyph name="share" size={15} color={theme.onPrimary} />
             <Text style={[styles.shareText, { color: theme.onPrimary }]}>{t('Share')}</Text>
-          </Pressable>
+          </Pressable>}
         </View>
         <View
           style={[styles.stage, { aspectRatio: placed.width / placed.height, backgroundColor: theme.group }]}

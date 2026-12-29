@@ -16,10 +16,9 @@ import { WebBlock } from './PageView'
 import { useMessageFont, useTextScale } from './prefs'
 import { SelectableText } from './SelectableText'
 import { type Theme, useAppearance, useTheme } from './theme'
+import { MONO } from './platform'
 
 type Appearance = 'light' | 'dark'
-
-const MONO = 'Menlo'
 
 /** Puts text on the clipboard, with a tap to say so. */
 export async function copy(text: string) {

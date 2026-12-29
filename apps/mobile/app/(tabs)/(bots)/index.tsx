@@ -35,6 +35,7 @@ import { HashTile } from '../../../src/Channels'
 import { OlderServer } from '../../../src/OlderServer'
 import { type HeldFrame, type HeldItem, HeldMenu } from '../../../src/HeldMenu'
 import { t, tx } from '@openkumi/client/i18n'
+import { Toolbar } from '../../../src/Toolbar'
 
 /** A bot's row at the usual size of text: its name over two lines of what it last said. A channel's keeps one line. */
 const ROW = 84
@@ -85,9 +86,9 @@ export default function Home() {
   const notSaved = (e: Error) => Alert.alert(t('Not saved'), e.message)
   const manual = sort === 'manual'
   const header = (
-    <Stack.Toolbar placement="right">
-      <Stack.Toolbar.Button icon="gearshape" accessibilityLabel={t('Settings')} onPress={() => router.push('/settings')}>{t('Settings')}</Stack.Toolbar.Button>
-    </Stack.Toolbar>
+    <Toolbar placement="right">
+      <Toolbar.Button icon="gearshape" accessibilityLabel={t('Settings')} onPress={() => router.push('/settings')}>{t('Settings')}</Toolbar.Button>
+    </Toolbar>
   )
   // ---- channels: always shown, so that the first one can be made here; a server from before channels has none
   const invitations = channels.filter((c) => c.me === 'invited')

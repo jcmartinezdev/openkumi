@@ -4,11 +4,12 @@
 // automations, logins, secrets, channels) are a row each with how many there are, and open on a
 // page of their own, so this page stays short.
 import { useEffect, useState } from 'react'
-import { ActionSheetIOS, Alert, Pressable, StyleSheet, Text } from 'react-native'
+import { Alert, Pressable, StyleSheet, Text } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import type { Bot, ProactivePace } from '@openkumi/shared'
 import { windowCount } from '@openkumi/client/browser'
 import { useVoiceChoices } from '@openkumi/client/calls'
+import { canCall } from '../../../src/calls'
 import { useBotId, useBotOrder } from '@openkumi/client/bots'
 import { api, useFiles, useStore, useSuperpowers } from '@openkumi/client/store'
 import { moment } from '@openkumi/client/automations'
@@ -25,6 +26,7 @@ import { Count, Field, ICON_INSET, Row, Section, SettingsPage, Slot, SwitchRow }
 import { check, standingOf, useStatuses } from '../../../src/superpowers'
 import { useTheme } from '../../../src/theme'
 import { Mascot } from '../../../src/Mascot'
+import { askLine, chooseOne } from '../../../src/dialogs'
 
 const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
@@ -78,36 +80,26 @@ export default function BotSettings() {
   }
   // The id is what the other bots, automations and links name the bot by: changed only with a yes, never by a field that was merely left.
   const changeId = () =>
-    Alert.prompt(
-      t('Change id'),
-      t('What the other bots and automations call {name} by, and the name of its folder: lower-case letters, digits and “-”. The old id still reaches it.', { name: bot.name }),
-      [
-        { text: t('Cancel'), style: 'cancel' },
-        {
-          text: t('Change'),
-          onPress: (typed?: string) => {
-            const id = (typed ?? '').trim()
-            if (!id || id === bot.id) return
-            setMoving(true)
-            api('POST', `/api/bots/${bot.id}/move`, { id })
-              .catch((e) => Alert.alert(t('Id not changed'), (e as Error).message))
-              .finally(() => setMoving(false))
-          },
-        },
-      ],
-      'plain-text',
-      bot.id,
+    askLine(
+      {
+        title: t('Change id'),
+        message: t('What the other bots and automations call {name} by, and the name of its folder: lower-case letters, digits and “-”. The old id still reaches it.', { name: bot.name }),
+        yes: t('Change'),
+        initial: bot.id,
+      },
+      (typed) => {
+        const id = typed.trim()
+        if (!id || id === bot.id) return
+        setMoving(true)
+        api('POST', `/api/bots/${bot.id}/move`, { id })
+          .catch((e) => Alert.alert(t('Id not changed'), (e as Error).message))
+          .finally(() => setMoving(false))
+      },
     )
   const describe = () =>
-    Alert.prompt(
-      t('What it is for'),
-      t('One line. The other bots are told it, so they know what to pass on to this bot.'),
-      [
-        { text: t('Cancel'), style: 'cancel' },
-        { text: t('Save'), onPress: (typed?: string) => (typed ?? '').trim() !== bot.description && save({ description: (typed ?? '').trim() }) },
-      ],
-      'plain-text',
-      bot.description,
+    askLine(
+      { title: t('What it is for'), message: t('One line. The other bots are told it, so they know what to pass on to this bot.'), yes: t('Save'), initial: bot.description },
+      (typed) => typed.trim() !== bot.description && save({ description: typed.trim() }),
     )
   const openLook = () => router.push({ pathname: '/settings/look/[botId]', params: { botId: bot.id } })
   const remove = () =>
@@ -170,7 +162,7 @@ export default function BotSettings() {
               opens
               onPress={() => {
                 const options = paceOptions(proactive?.current)
-                ActionSheetIOS.showActionSheetWithOptions({ title: t('How often it looks'), message: ABOUT_AUTOMATIC(bot.name), options: [...options.map(([, label]) => label), t('Cancel')], cancelButtonIndex: options.length }, (choice) => {
+                chooseOne({ title: t('How often it looks'), message: ABOUT_AUTOMATIC(bot.name), options: [...options.map(([, label]) => label), t('Cancel')], cancelButtonIndex: options.length }, (choice) => {
                   if (choice < options.length) save({ proactive: { ...bot.proactive, pace: options[choice][0] as ProactivePace } })
                 })
               }}
@@ -202,7 +194,7 @@ export default function BotSettings() {
       <Section title={t('Model and voice')} inset={ICON_INSET} footer={calls?.available === false && calls.reason ? calls.reason : t('The voice on a call comes with your ChatGPT plan, through Codex, whatever {name} itself runs on.', { name: bot.name })}>
         <ModelRow bot={bot} open={() => router.push({ pathname: '/model/[botId]', params: { botId: bot.id } })} />
         <SwitchRow icon="globe" label={t('Web search')} detail={t('Use the model’s built-in search.')} value={bot.webSearch} onChange={(webSearch) => save({ webSearch })} />
-        <Row icon="speaker" label={t('Voice')} value={voices?.find(([voice]) => voice === (bot.voice ?? ''))?.[1] ?? (bot.voice || t('Usual'))} disabled={!voices} opens onPress={() => router.push({ pathname: '/settings/voice/[botId]', params: { botId: bot.id } })} />
+        {canCall && <Row icon="speaker" label={t('Voice')} value={voices?.find(([voice]) => voice === (bot.voice ?? ''))?.[1] ?? (bot.voice || t('Usual'))} disabled={!voices} opens onPress={() => router.push({ pathname: '/settings/voice/[botId]', params: { botId: bot.id } })} />}
       </Section>
 
       <Section title={t('What it has')} inset={ICON_INSET}>

@@ -20,6 +20,7 @@ import { LocalView, PhoneCard, PhoneTable } from './FilePreview'
 import { Sheet } from './PageView'
 import { type Theme, useTheme } from './theme'
 import { t, tx } from '@openkumi/client/i18n'
+import { MONO } from './platform'
 
 // ---- people and channels, as marks
 
@@ -379,7 +380,7 @@ export function ChannelFileSheet({ channel, path, version: given, me, people, cl
           <ScrollView contentContainerStyle={{ padding: 16 }}><PhoneTable text={text} tabs={/\.tsv$/i.test(path)} /></ScrollView>
         ) : (
           <ScrollView contentContainerStyle={{ padding: 16 }}>
-            {kind === 'markdown' || kind === 'instructions' ? <FileLinks.Provider value={null}><Markdown text={text} /></FileLinks.Provider> : <Text selectable style={{ color: theme.text, fontFamily: 'Menlo', fontSize: 13, lineHeight: 19 }}>{text}</Text>}
+            {kind === 'markdown' || kind === 'instructions' ? <FileLinks.Provider value={null}><Markdown text={text} /></FileLinks.Provider> : <Text selectable style={{ color: theme.text, fontFamily: MONO, fontSize: 13, lineHeight: 19 }}>{text}</Text>}
           </ScrollView>
         )
       ) : (

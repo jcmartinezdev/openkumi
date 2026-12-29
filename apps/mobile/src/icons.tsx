@@ -12,6 +12,12 @@ import { useTheme } from './theme'
 const GLYPHS = {
   check: 'm5 12 5 5 9-10',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
+  // Android's own way of drawing "more" in a bar, a gear, and a die and sparkles for a look picked by chance or by the bot.
+  moreUp: 'M12 5h.01M12 12h.01M12 19h.01',
+  expand: 'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7',
+  gear: 'M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0M10.3 3h3.4l.5 2.5 1.6.9 2.4-.8 1.7 2.9-1.9 1.7v1.8l1.9 1.7-1.7 2.9-2.4-.8-1.6.9-.5 2.5h-3.4l-.5-2.5-1.6-.9-2.4.8-1.7-2.9L6 12.9v-1.8L4.100 9.400l1.700-2.900 2.400.8 1.600-.9z',
+  dice: 'M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM8.500 8.500h.01M15.500 8.500h.01M12 12h.01M8.500 15.500h.01M15.500 15.500h.01',
+  sparkles: 'M10 5l1.700 4.300L16 11l-4.300 1.700L10 17l-1.700-4.300L4 11l4.300-1.700zM18 3v4M16 5h4M18.500 16v4M16.500 18h4',
   archive: 'M6 3h12v18H6zM12 3v2M12 7v2M12 11v2M10.5 15h3v3h-3z',
   saveFiles: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 10v6M9.5 13.5 12 16l2.5-2.5',
   mic: 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM19 11a7 7 0 0 1-14 0M12 18v3',

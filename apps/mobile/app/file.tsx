@@ -5,7 +5,7 @@
 // Markdown note are written out by the app; a sound plays where it is. Several files opened together
 // are swiped through. A video is not here: it opens in the photo viewer, with its player.
 import { useEffect, useRef, useState } from 'react'
-import { ActionSheetIOS, ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { Attachment } from '@openkumi/shared'
@@ -21,6 +21,8 @@ import { Markdown, copy } from '../src/Markdown'
 import { canSave, canSaveToFiles, saveToFiles, share } from '../src/Save'
 import { ToastHost, toast } from '../src/Toast'
 import { useTheme } from '../src/theme'
+import { chooseOne } from '../src/dialogs'
+import { MONO } from '../src/platform'
 
 /** Kinds the phone draws itself from a copy of the file. */
 const drawn = (kind: CardKind) => kind === 'pdf' || kind === 'document' || kind === 'sheet' || kind === 'slides'
@@ -55,7 +57,7 @@ export default function FileScreen() {
       ...(bot && file.path ? [[t('Show in {name}’s files', { name: bot.name }), () => router.push({ pathname: '/workspace/[botId]/file', params: { botId: bot.id, path: file.path } })] as [string, () => void]] : []),
       ...(canSave ? [[t('Share…'), () => void share([saveable])] as [string, () => void]] : []),
     ]
-    ActionSheetIOS.showActionSheetWithOptions({ title: file.name, options: [...actions.map(([label]) => label), t('Cancel')], cancelButtonIndex: actions.length }, (choice) => actions[choice]?.[1]())
+    chooseOne({ title: file.name, options: [...actions.map(([label]) => label), t('Cancel')], cancelButtonIndex: actions.length }, (choice) => actions[choice]?.[1]())
   }
   const text = readsText(kind)
   const button = [styles.button, { backgroundColor: theme.raised, borderColor: theme.border }]
@@ -182,11 +184,11 @@ function FilePage({ threadId, file, showing, words, botName, bottom }: { threadI
             </View>
           )}
         </View>
-        <Text style={[styles.note, { color: theme.faint }]}>{t('OpenKumi cannot open a ZIP. Save it to Files, or ask the bot to unpack it and show you what is inside.')}</Text>
+        <Text style={[styles.note, { color: theme.faint }]}>{canSaveToFiles ? t('OpenKumi cannot open a ZIP. Save it to Files, or ask the bot to unpack it and show you what is inside.') : t('OpenKumi cannot open a ZIP. Ask the bot to unpack it and show you what is inside.')}</Text>
       </ScrollView>
     )
   }
-  return <PhoneCard path={file.name} size={file.size} note={t('This kind of file cannot be shown on the phone. Save it to Files, or share it to open it in another app.')} />
+  return <PhoneCard path={file.name} size={file.size} note={canSaveToFiles ? t('This kind of file cannot be shown on the phone. Save it to Files, or share it to open it in another app.') : t('This kind of file cannot be shown on the phone. Open it on the computer.')} />
 }
 
 /** The words the bot reads of a PDF the conversation keeps. */
@@ -240,5 +242,5 @@ const styles = StyleSheet.create({
   insideHead: { paddingHorizontal: 14, paddingTop: 10, paddingBottom: 6, fontSize: 12, fontWeight: '600', letterSpacing: 0.5, textTransform: 'uppercase' },
   insideRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth },
   note: { marginTop: 16, fontSize: 13.5, lineHeight: 19, textAlign: 'center' },
-  mono: { fontFamily: 'Menlo', fontSize: 12.5, lineHeight: 19 },
+  mono: { fontFamily: MONO, fontSize: 12.5, lineHeight: 19 },
 })

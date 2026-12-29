@@ -5,6 +5,7 @@ import { NativeTabs } from 'expo-router/native-tabs'
 import { useWaiting } from '@openkumi/client/briefing'
 import { t } from '@openkumi/client/i18n'
 import { useStore } from '@openkumi/client/store'
+import { ANDROID } from '../../src/platform'
 import { useTheme } from '../../src/theme'
 
 export default function Tabs() {
@@ -23,16 +24,16 @@ export default function Tabs() {
   return (
     <NativeTabs tintColor={theme.accent} minimizeBehavior="never" hidden={!ready}>
       <NativeTabs.Trigger name="(bots)">
-        <NativeTabs.Trigger.Icon sf={{ default: 'bubble.left.and.bubble.right', selected: 'bubble.left.and.bubble.right.fill' }} />
+        <NativeTabs.Trigger.Icon {...(ANDROID ? { src: require('../../assets/tabs/bots.png') } : { sf: { default: 'bubble.left.and.bubble.right', selected: 'bubble.left.and.bubble.right.fill' } })} />
         <NativeTabs.Trigger.Label>{t('Bots')}</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="today">
-        <NativeTabs.Trigger.Icon sf={{ default: 'sun.max', selected: 'sun.max.fill' }} />
+        <NativeTabs.Trigger.Icon {...(ANDROID ? { src: require('../../assets/tabs/today.png') } : { sf: { default: 'sun.max', selected: 'sun.max.fill' } })} />
         <NativeTabs.Trigger.Label>{t('Today')}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Badge hidden={!waiting}>{waiting ? String(waiting) : undefined}</NativeTabs.Trigger.Badge>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="library" hidden={!available}>
-        <NativeTabs.Trigger.Icon sf={{ default: 'square.stack', selected: 'square.stack.fill' }} />
+        <NativeTabs.Trigger.Icon {...(ANDROID ? { src: require('../../assets/tabs/artifacts.png') } : { sf: { default: 'square.stack', selected: 'square.stack.fill' } })} />
         <NativeTabs.Trigger.Label>{t('Artifacts')}</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
     </NativeTabs>

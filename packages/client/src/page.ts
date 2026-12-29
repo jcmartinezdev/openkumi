@@ -169,6 +169,28 @@ document.addEventListener("click",function(e){var a=e.target&&e.target.closest?e
 window.open=function(u){open(String(u));return null;};
 })();`
 
+/**
+ * Runs first in an artifact. Calls between browsers (WebRTC) are not covered by a page's policy, and
+ * no artifact has a use for them, so what makes one is taken away.
+ */
+const NO_CALLS = 'delete window.RTCPeerConnection;delete window.webkitRTCPeerConnection;'
+
+/**
+ * An artifact's document inside a frame that allows scripts and nothing else, for a web view that
+ * shows a document as a page of its own. The browser then stops it from going anywhere, without
+ * having to ask the app.
+ */
+export function boxed(page: string): string {
+  const quoted = page.replace(/&/g, '&amp;').replace(/"/g, '&quot;')
+  return (
+    '<!doctype html><html><head><meta charset="utf-8">' +
+    `<meta http-equiv="Content-Security-Policy" content="${ARTIFACT_POLICY}">` +
+    '<meta name="viewport" content="width=device-width, initial-scale=1">' +
+    '<style>html,body{margin:0;height:100%}iframe{display:block;border:0;width:100%;height:100%}</style></head>' +
+    `<body><iframe sandbox="allow-scripts" srcdoc="${quoted}"></iframe></body></html>`
+  )
+}
+
 /** Wraps a bot's page for drawing. `appearance` is used until the app says otherwise (see themeMessage). */
 export function pageDocument(html: string, appearance: Appearance = 'dark', artifact = false): string {
   const head =
@@ -176,7 +198,7 @@ export function pageDocument(html: string, appearance: Appearance = 'dark', arti
     `<meta http-equiv="Content-Security-Policy" content="${artifact ? ARTIFACT_POLICY : PAGE_POLICY}">` +
     (!artifact && /<meta\s[^>]*name\s*=\s*["']?viewport/i.test(html) ? '' : '<meta name="viewport" content="width=device-width, initial-scale=1">') +
     `<style id="openkumi-base">${BASE}</style>` +
-    `<script>${BOOTSTRAP(appearance)}</script>`
+    `<script>${artifact ? NO_CALLS : ''}${BOOTSTRAP(appearance)}</script>`
   if (artifact) return `<!doctype html><html><head>${head}</head><body>${html}</body></html>`
   // Put first in <head> (so before any script or style of the page's own), but after a doctype,
   // which has to stay first or the page is drawn in the old "quirks" way.

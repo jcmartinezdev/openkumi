@@ -1,15 +1,16 @@
-import { Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native'
-import DateTimePicker from '@react-native-community/datetimepicker'
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { type RecordEditor, changeName, recordSummary, when } from '@openkumi/client/artifacts'
 import { t } from '@openkumi/client/i18n'
 import { share } from './Save'
 import { Glyph } from './icons'
-import { useAppearance, useTheme } from './theme'
+import { DatePick } from './DatePick'
+import { PageModal } from './PageModal'
+import { Toggle } from './Toggle'
+import { useTheme } from './theme'
 
 /** Outside the WebView, so the design cannot press Save, change the controls, or see a draft. */
 export function ArtifactRecords({ editor: e }: { editor: RecordEditor }) {
   const theme = useTheme()
-  const appearance = useAppearance()
   const { entry, collection, panel, open } = e
   const listing = panel === 'list' || panel === 'history' || panel === 'backup'
   const deleting = panel === 'erase' || panel === 'remove'
@@ -24,7 +25,7 @@ export function ArtifactRecords({ editor: e }: { editor: RecordEditor }) {
     </Pressable>
   )
   return (
-    <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={close}>
+    <PageModal background={theme.group} close={close}>
       <View style={{ flex: 1, backgroundColor: theme.group }}>
         <View style={[styles.line, styles.head, { borderBottomColor: theme.border }]}>
           <Text accessibilityRole="header" style={{ flex: 1, color: theme.text, fontSize: 22, fontWeight: '700' }}>{e.title}</Text>
@@ -75,13 +76,13 @@ export function ArtifactRecords({ editor: e }: { editor: RecordEditor }) {
             const value = entry.values[f.name] ?? ''
             return <View style={{ gap: 7 }} key={f.name}>
               <Text style={{ color: theme.muted, fontSize: 14, fontWeight: '500' }}>{f.label}{f.optional && ' · ' + t('Optional')}</Text>
-              {f.type === 'boolean' ? <Switch accessibilityLabel={f.label} value={value === true} onValueChange={v => e.set(f.name, v)} />
+              {f.type === 'boolean' ? <Toggle accessibilityLabel={f.label} value={value === true} onValueChange={v => e.set(f.name, v)} />
                 : f.type === 'choice' ? <View style={styles.line}>
                     {f.options?.map(o => button(o, () => e.set(f.name, o === value && f.optional ? '' : o), o === value ? 'main' : 'plain'))}
                   </View>
                 : f.type === 'date' && !f.optional && Number.isFinite(Date.parse(String(value) + 'T12:00:00')) ?
-                  <DateTimePicker accessibilityLabel={f.label} mode="date" display="compact" themeVariant={appearance} value={new Date(String(value) + 'T12:00:00')}
-                    onValueChange={(_, d) => e.set(f.name, new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10))} />
+                  <DatePick accessibilityLabel={f.label} mode="date" value={new Date(String(value) + 'T12:00:00')}
+                    onChange={(d) => e.set(f.name, new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10))} />
                 : <TextInput accessibilityLabel={f.label} value={String(value)} onChangeText={v => e.set(f.name, v)} maxLength={2048} style={input}
                     placeholder={f.type === 'date' ? 'YYYY-MM-DD' : f.type === 'number' ? '0.00' : f.label} placeholderTextColor={theme.faint}
                     keyboardType={f.type === 'number' ? 'numbers-and-punctuation' : 'default'} />}
@@ -100,7 +101,7 @@ export function ArtifactRecords({ editor: e }: { editor: RecordEditor }) {
           {(deleting || panel === 'export') && button(panel === 'export' ? t('Back') : t('Cancel'), back)}
         </ScrollView>
       </View>
-    </Modal>
+    </PageModal>
   )
 }
 

@@ -8,6 +8,7 @@ import { locale, t } from '@openkumi/client/i18n'
 import { useAppUpdate } from '../../src/appUpdates'
 import { useUpdateRows } from '../../src/serverUpdate'
 import { useSession } from '../../src/session'
+import { ANDROID } from '../../src/platform'
 import { Row, Section, SettingsPage } from '../../src/SettingsUi'
 
 export default function About() {
@@ -22,8 +23,8 @@ export default function About() {
         <Row label={t('Report a problem')} tone="action" accessibilityHint={t('Opens OpenKumi’s issues on GitHub')} onPress={() => void Linking.openURL(ISSUES_URL)} />
       </Section>
 
-      <Section title={t('This phone')} footer={update ? t('Most updates arrive by themselves and are used the next time the app starts. Bigger ones come as a new version, through TestFlight.') : undefined}>
-        <Row label={t('OpenKumi for iPhone')} value={Constants.expoConfig?.version ?? ''} />
+      <Section title={t('This phone')} footer={update ? (ANDROID ? t('Most updates arrive by themselves and are used the next time the app starts. Bigger ones come as a new version of the app.') : t('Most updates arrive by themselves and are used the next time the app starts. Bigger ones come as a new version, through TestFlight.')) : undefined}>
+        <Row label={ANDROID ? t('OpenKumi for Android') : t('OpenKumi for iPhone')} value={Constants.expoConfig?.version ?? ''} />
         {update?.state === 'ready' ? (
           <Row label={t('Restart to update')} detail={t('An update is downloaded.')} tone="action" onPress={update.restart} />
         ) : update ? (

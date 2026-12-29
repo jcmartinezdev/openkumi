@@ -5,7 +5,7 @@
 // opened, shared, saved to Files, or found among the bot's own files. What each kind shows is
 // shared with the computer (@openkumi/client/fileCards).
 import { useMemo, useRef, useState } from 'react'
-import { ActionSheetIOS, ActivityIndicator, Alert, Image, type LayoutChangeEvent, Pressable, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Alert, Image, type LayoutChangeEvent, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { WebView } from 'react-native-webview'
 import type { Attachment, FileFacts } from '@openkumi/shared'
@@ -18,6 +18,8 @@ import { useOpenGallery } from './Gallery'
 import { Glyph } from './icons'
 import { type Saveable, canSave, canSaveToFiles, saveToFiles, share } from './Save'
 import { type Theme, useTheme } from './theme'
+import { chooseOne } from './dialogs'
+import { MONO } from './platform'
 
 /** A card is as wide as a lone photo. */
 export const CARD_WIDTH = 272
@@ -69,7 +71,7 @@ export function useHoldFile() {
       ...(canSaveToFiles ? [[t('Save to Files'), () => void saveToFiles([saveable(threadId, file)])] as [string, () => void]] : []),
       ...(bot && file.path ? [[t('Show in {name}’s files', { name: bot.name }), () => router.push({ pathname: '/workspace/[botId]/file', params: { botId: bot.id, path: file.path } })] as [string, () => void]] : []),
     ]
-    ActionSheetIOS.showActionSheetWithOptions({ title: file.name, options: [...actions.map(([label]) => label), t('Cancel')], cancelButtonIndex: actions.length }, (choice) => actions[choice]?.[1]())
+    chooseOne({ title: file.name, options: [...actions.map(([label]) => label), t('Cancel')], cancelButtonIndex: actions.length }, (choice) => actions[choice]?.[1]())
   }
 }
 
@@ -345,7 +347,7 @@ const styles = StyleSheet.create({
   badge: { alignItems: 'center', justifyContent: 'center' },
   tag: { color: '#fff', fontWeight: '800', letterSpacing: 0.3 },
   lines: { paddingHorizontal: 14, paddingTop: 12 },
-  mono: { fontFamily: 'Menlo', fontSize: 11.5, lineHeight: 16.5 },
+  mono: { fontFamily: MONO, fontSize: 11.5, lineHeight: 16.5 },
   miniRow: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth },
   miniCell: { paddingHorizontal: 9, paddingVertical: 6, fontSize: 11.5, fontVariant: ['tabular-nums'] },
   list: { borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },

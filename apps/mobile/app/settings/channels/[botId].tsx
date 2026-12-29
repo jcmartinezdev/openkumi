@@ -1,6 +1,6 @@
 // The channels a bot is in: places on the computer where people and their bots post. Each can be
 // left (or opened, once archived), and the bot added to another. Opened from Channels on the bot's settings.
-import { ActionSheetIOS, Alert, Text } from 'react-native'
+import { Alert, Text } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useBotId } from '@openkumi/client/bots'
 import { useStore } from '@openkumi/client/store'
@@ -9,6 +9,7 @@ import { locale, t } from '@openkumi/client/i18n'
 import { HashTile } from '../../../src/Channels'
 import { Row, Section, SettingsPage } from '../../../src/SettingsUi'
 import { useTheme } from '../../../src/theme'
+import { chooseOne } from '../../../src/dialogs'
 
 export default function BotChannels() {
   const theme = useTheme()
@@ -58,7 +59,7 @@ export default function BotChannels() {
           onPress={() => {
             const open = channels.filter((c) => c.me === 'joined' && !c.archivedAt && !channelsOfBot([c], me, bot.id).length)
             if (!open.length) return Alert.alert(t('Nowhere to add it'), t('{name} is in every channel you are in.', { name: bot.name }))
-            ActionSheetIOS.showActionSheetWithOptions({ title: t('Add {name} to a channel', { name: bot.name }), options: [...open.map((c) => `#${c.name}`), t('Cancel')], cancelButtonIndex: open.length }, (choice) => {
+            chooseOne({ title: t('Add {name} to a channel', { name: bot.name }), options: [...open.map((c) => `#${c.name}`), t('Cancel')], cancelButtonIndex: open.length }, (choice) => {
               if (choice < open.length) void addBot(open[choice].id, bot.id).catch((e) => Alert.alert(t('Not added'), (e as Error).message))
             })
           }}

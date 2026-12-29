@@ -6,7 +6,7 @@
 // to another app or to Files, and a picture can be saved to Photos.
 import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
-import { Stack, useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router'
+import { useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import * as Haptics from 'expo-haptics'
 import { useBotId } from '@openkumi/client/bots'
@@ -21,6 +21,8 @@ import { LocalView, MAX_ON_PHONE, PdfWords, PhoneCard, PhoneTable, ScanNote, use
 import { ScreenTitle } from '../../../src/ScreenTitle'
 import { Segments } from '../../../src/SettingsUi'
 import { useTheme } from '../../../src/theme'
+import { Toolbar } from '../../../src/Toolbar'
+import { MONO } from '../../../src/platform'
 
 interface OpenFile {
   path: string
@@ -177,27 +179,27 @@ export default function FileScreen() {
   return (
     <>
       <ScreenTitle title={nameOf(path)} subtitle={`${folderOf(path) || t('workspace')} · ${bot.name}`} buttons={(text ? 1 : 0) + (sharing ? 1 : 0) + 1} />
-      <Stack.Toolbar placement="right">
-        {sharing && <Stack.Toolbar.Button icon="square.and.arrow.up" accessibilityLabel={t('Share')} onPress={() => void share([saveable])}>{t('Share')}</Stack.Toolbar.Button>}
+      <Toolbar placement="right">
+        {sharing && <Toolbar.Button icon="square.and.arrow.up" accessibilityLabel={t('Share')} onPress={() => void share([saveable])}>{t('Share')}</Toolbar.Button>}
         {text &&
           (editing ? (
-            <Stack.Toolbar.Button variant="done" disabled={busy} onPress={dirty ? save : () => setEditing(false)}>{dirty ? t('Save') : t('Done')}</Stack.Toolbar.Button>
+            <Toolbar.Button variant="done" disabled={busy} onPress={dirty ? save : () => setEditing(false)}>{dirty ? t('Save') : t('Done')}</Toolbar.Button>
           ) : (
-            <Stack.Toolbar.Button onPress={() => setEditing(true)}>{t('Edit')}</Stack.Toolbar.Button>
+            <Toolbar.Button onPress={() => setEditing(true)}>{t('Edit')}</Toolbar.Button>
           ))}
-        <Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel={t('More')}>
-          <Stack.Toolbar.Label>{t('More')}</Stack.Toolbar.Label>
+        <Toolbar.Menu icon="ellipsis" accessibilityLabel={t('More')}>
+          <Toolbar.Label>{t('More')}</Toolbar.Label>
           {sharing && isPhoto(path) && (
-            <Stack.Toolbar.MenuAction icon="square.and.arrow.down" onPress={() => void saveToPhotos([saveable])}>{t('Save to Photos')}</Stack.Toolbar.MenuAction>
+            <Toolbar.MenuAction icon="square.and.arrow.down" onPress={() => void saveToPhotos([saveable])}>{t('Save to Photos')}</Toolbar.MenuAction>
           )}
           {isRecorded(path) && (
-            <Stack.Toolbar.MenuAction icon="clock.arrow.circlepath" onPress={() => router.push({ pathname: '/workspace/[botId]/changes', params: { botId: bot.id } })}>
+            <Toolbar.MenuAction icon="clock.arrow.circlepath" onPress={() => router.push({ pathname: '/workspace/[botId]/changes', params: { botId: bot.id } })}>
               {t('Changes')}
-            </Stack.Toolbar.MenuAction>
+            </Toolbar.MenuAction>
           )}
-          <Stack.Toolbar.MenuAction icon="trash" destructive onPress={remove}>{t('Delete file')}</Stack.Toolbar.MenuAction>
-        </Stack.Toolbar.Menu>
-      </Stack.Toolbar>
+          <Toolbar.MenuAction icon="trash" destructive onPress={remove}>{t('Delete file')}</Toolbar.MenuAction>
+        </Toolbar.Menu>
+      </Toolbar>
 
       {inView ? (
         <View style={{ flex: 1, backgroundColor: theme.bg }}>
@@ -283,7 +285,7 @@ const styles = StyleSheet.create({
   note: { marginHorizontal: 20, marginTop: 12, fontSize: 13.5, lineHeight: 19 },
   read: { paddingHorizontal: 20, paddingTop: 12 },
   editor: { minHeight: 320, paddingHorizontal: 20, paddingTop: 14, fontSize: 16.5, lineHeight: 23, textAlignVertical: 'top' },
-  mono: { fontFamily: 'Menlo', fontSize: 13.5, lineHeight: 20 },
+  mono: { fontFamily: MONO, fontSize: 13.5, lineHeight: 20 },
   picture: { margin: 16 },
   switch: { marginHorizontal: 16, marginTop: 10 },
   view: { flex: 1, marginTop: 10 },

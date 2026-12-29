@@ -45,6 +45,16 @@
       },
       "appleTeamId": "48U5Q483NS"
     },
+    "android": {
+      "package": "ai.openkumi.mobile",
+      "allowBackup": false,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"]
+    },
     "plugins": [
       "expo-router",
       "expo-secure-store",
@@ -67,7 +77,8 @@
         }
       ],
       "expo-sqlite",
-      "./modules/car/plugin"
+      "./modules/car/plugin",
+      "./modules/shell/android-plugin"
     ],
     "extra": {
       "eas": {

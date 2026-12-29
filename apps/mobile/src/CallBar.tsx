@@ -13,6 +13,7 @@ import { useStore } from '@openkumi/client/store'
 import { t } from '@openkumi/client/i18n'
 import { Glyph } from './icons'
 import { Bobbing, BotHead } from './Mascot'
+import { BAR } from './platform'
 import { useTheme } from './theme'
 
 /** The red of hanging up, the same in light and dark: white reads on it. */
@@ -63,7 +64,7 @@ export function CallBar() {
 
   if (onItsScreen) return null
   // Under the bar at the top of a screen, which every screen a call can be seen from has, in the room the screens leave for it.
-  const place = [styles.bar, { top: insets.top + 50, backgroundColor: theme.raised, borderColor: theme.border }]
+  const place = [styles.bar, { top: insets.top + BAR + 6, backgroundColor: theme.raised, borderColor: theme.border }]
 
   if (!mine && !elsewhere) {
     if (!calling.error || denied) return null

@@ -4,9 +4,9 @@
 // own sets it to work; anyone else's is only named. Until its person has joined, it is an
 // invitation; once it is archived, it is only read.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, Alert, Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { LegendList, type LegendListRef } from '@legendapp/list/react-native'
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
+import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { TextInputWrapper } from 'expo-paste-input'
 import type { ChannelFile, ChannelMention, ChannelMessage } from '@openkumi/shared'
@@ -42,6 +42,8 @@ import { useTextScale } from '../../../src/prefs'
 import { ScreenTitle } from '../../../src/ScreenTitle'
 import { type Theme, useTheme } from '../../../src/theme'
 import { useInFront } from '../../../src/useInFront'
+import { Toolbar } from '../../../src/Toolbar'
+import { ANDROID, BAR, useKeyboardUp } from '../../../src/platform'
 
 /** A file on its way into the channel's files from the composer, and what came of it. */
 interface Going {
@@ -49,17 +51,6 @@ interface Going {
   name: string
   file?: ChannelFile
   error?: string
-}
-
-/** Whether the keyboard is up, so the composer can drop the room it keeps for the home indicator. */
-function useKeyboardUp() {
-  const [up, setUp] = useState(false)
-  useEffect(() => {
-    const shown = Keyboard.addListener('keyboardWillShow', () => setUp(true))
-    const hidden = Keyboard.addListener('keyboardWillHide', () => setUp(false))
-    return () => (shown.remove(), hidden.remove())
-  }, [])
-  return up
 }
 
 /** A day apart from the one before, said once above its first message. */
@@ -272,12 +263,12 @@ export default function ChannelScreen() {
   )
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={insets.top + 44}>
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={ANDROID ? undefined : 'padding'} keyboardVerticalOffset={insets.top + BAR}>
       <ScreenTitle title={`# ${channel.name}`} subtitle={archived ? t('Archived') : whoIsIn(channel, me, people)} buttons={2} />
-      <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button icon="folder" accessibilityLabel={t('Files')} onPress={() => router.push({ pathname: '/channel/[id]/files', params: { id: channel.id } })}>{t('Files')}</Stack.Toolbar.Button>
-        <Stack.Toolbar.Button icon="person.2" accessibilityLabel={t('Members')} onPress={() => router.push({ pathname: '/channel/[id]/members', params: { id: channel.id } })}>{t('Members')}</Stack.Toolbar.Button>
-      </Stack.Toolbar>
+      <Toolbar placement="right">
+        <Toolbar.Button icon="folder" accessibilityLabel={t('Files')} onPress={() => router.push({ pathname: '/channel/[id]/files', params: { id: channel.id } })}>{t('Files')}</Toolbar.Button>
+        <Toolbar.Button icon="person.2" accessibilityLabel={t('Members')} onPress={() => router.push({ pathname: '/channel/[id]/members', params: { id: channel.id } })}>{t('Members')}</Toolbar.Button>
+      </Toolbar>
       {!messages ? (
         <View style={styles.center}><ActivityIndicator color={theme.muted} /></View>
       ) : !messages.length ? (

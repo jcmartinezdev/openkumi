@@ -13,6 +13,7 @@ import { answerLoginOffer, control, driverOf, hostOf, loginOfferText, sessionNam
 import { api, mainThread, send, useStore } from '@openkumi/client/store'
 import { fit, useLivePage } from '../../src/LivePage'
 import { ScreenTitle } from '../../src/ScreenTitle'
+import { ANDROID, BAR, useKeyboardUp } from '../../src/platform'
 import { useTheme } from '../../src/theme'
 import { richText, t } from '@openkumi/client/i18n'
 
@@ -87,12 +88,7 @@ export default function Browser() {
   const [opening, setOpening] = useState(false)
   const [box, setBox] = useState({ width: 0, height: 0 })
   // Above the keyboard, the bottom bar drops the room it keeps for the home indicator.
-  const [keyboard, setKeyboard] = useState(false)
-  useEffect(() => {
-    const shown = Keyboard.addListener('keyboardWillShow', () => setKeyboard(true))
-    const hidden = Keyboard.addListener('keyboardWillHide', () => setKeyboard(false))
-    return () => (shown.remove(), hidden.remove())
-  }, [])
+  const keyboard = useKeyboardUp()
 
   const win = windowOf(browser, threadId)
   const tabs = win ? browser.tabs.filter((t) => t.windowId === win.id) : []
@@ -151,7 +147,7 @@ export default function Browser() {
 
   return (
     // Typing into the page happens in the bar at the bottom, which, with Hand back, stays above the keyboard.
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={insets.top + 44 + callBarRoom}>
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={ANDROID ? undefined : 'padding'} keyboardVerticalOffset={insets.top + BAR + callBarRoom}>
       <ScreenTitle title={t('Browser')} subtitle={bot ? `${bot.name} · ${name}` : name} />
       <View style={[styles.bar, { borderBottomColor: theme.border }]}>
         <Pressable accessibilityRole="button" accessibilityLabel={t('Back')} disabled={!drive} hitSlop={8} onPress={() => act('back')}><Text style={[styles.icon, { color: drive ? theme.text : theme.faint }]}>‹</Text></Pressable>

@@ -11,6 +11,7 @@ import { type DiffLine, authorOf, nameOf, parseDiff } from '@openkumi/client/wor
 import { t, tx } from '@openkumi/client/i18n'
 import { ICON_INSET, Note, Row, Section, SettingsPage } from '../../../src/SettingsUi'
 import { useTheme } from '../../../src/theme'
+import { MONO } from '../../../src/platform'
 
 export default function Change() {
   const router = useRouter()
@@ -109,7 +110,7 @@ const styles = StyleSheet.create({
   line: { flexDirection: 'row', paddingHorizontal: 14 },
   first: { paddingTop: 10 },
   last: { paddingBottom: 10 },
-  mono: { fontFamily: 'Menlo', fontSize: 13, lineHeight: 20 },
+  mono: { fontFamily: MONO, fontSize: 13, lineHeight: 20 },
   sign: { width: 16 },
   text: { flex: 1 },
 })

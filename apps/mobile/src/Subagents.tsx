@@ -2,7 +2,7 @@
 // while they work and until what they came to is taken in, and the line a turn's subagents leave in
 // the conversation after that.
 import { createContext, useContext, useEffect, useState } from 'react'
-import { ActionSheetIOS, ActivityIndicator, Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import type { Thread } from '@openkumi/shared'
 import { momentFromToday } from '@openkumi/client/automations'
 import { type Part, type Spawned, type SubagentState, STATE_WORD, elapsed, foldsByItself, hideable, lineWords, stateOf, trayWords } from '@openkumi/client/subagents'
@@ -10,6 +10,7 @@ import { api, loadThread, useStore } from '@openkumi/client/store'
 import { t } from '@openkumi/client/i18n'
 import { Glyph } from './icons'
 import type { Theme } from './theme'
+import { chooseOne } from './dialogs'
 
 /** The ids of what is in the tray of the conversation shown: their turn's line waits until they are all out of it. */
 export const InTray = createContext<ReadonlySet<string>>(new Set())
@@ -103,7 +104,7 @@ export function SubagentTray({ list, theme, scale, keyboard, open, onError }: { 
     setChosen({ key, open: keyboard || !unfolded })
   }
   const stop = (thread: Thread) =>
-    ActionSheetIOS.showActionSheetWithOptions({ title: thread.title, options: [t('Stop'), t('Cancel')], destructiveButtonIndex: 0, cancelButtonIndex: 1 }, (choice) => {
+    chooseOne({ title: thread.title, options: [t('Stop'), t('Cancel')], destructiveButtonIndex: 0, cancelButtonIndex: 1 }, (choice) => {
       if (choice === 0) api('POST', `/api/threads/${thread.id}/stop`).catch((e) => onError((e as Error).message))
     })
 

@@ -3,8 +3,7 @@
 // player), the rest of what goes with it behind Details, and what the owner can change before
 // saying yes; and in the conversation as it goes up, which the computer does.
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { ActionSheetIOS, ActivityIndicator, type DimensionValue, Image, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, type TextInputInstance, View } from 'react-native'
-import DateTimePicker from '@react-native-community/datetimepicker'
+import { ActivityIndicator, type DimensionValue, Image, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, type TextInputInstance, View } from 'react-native'
 import { WebView } from 'react-native-webview'
 import type { Upload, VideoCard, VideoPrivacy } from '@openkumi/shared'
 import { shortWhen } from '@openkumi/client/actionCards'
@@ -17,7 +16,9 @@ import { Glyph, type GlyphName, SuperpowerIcon } from './icons'
 import { copy } from './Markdown'
 import { Sheet } from './PageView'
 import { Row, Section, Segments } from './SettingsUi'
-import { type Theme, useAppearance } from './theme'
+import type { Theme } from './theme'
+import { DatePick } from './DatePick'
+import { chooseOne } from './dialogs'
 
 /** What the owner changed of a video on its card (shared with the computer, which reckons what changed the same way). */
 export type VideoEdit = VideoChanges
@@ -39,7 +40,7 @@ const WHEN = [
 
 /** Who can see a video, from the sheet the phone slides up. One that goes public at a time is public then: another choice takes the time away. */
 function choosePrivacy(video: VideoCard, chosen: (privacy: VideoPrivacy) => void) {
-  ActionSheetIOS.showActionSheetWithOptions(
+  chooseOne(
     {
       title: t('Who can see it'),
       message: video.publishAt ? t('It goes public on {when}. Unlisted or Private take that time away.', { when: whenWords(video.publishAt) }) : undefined,
@@ -313,7 +314,6 @@ const tomorrow = () => Math.ceil((Date.now() + 86_400_000) / 3_600_000) * 3_600_
  * see it, and when it goes public. One that goes public later is public then, and private until.
  */
 export function VideoEditor({ edit, set, theme, scale }: { edit: VideoEdit; set: (edit: VideoEdit) => void; theme: Theme; scale: number }) {
-  const appearance = useAppearance()
   const text = useRef<TextInputInstance>(null)
   // The time it was put to go public at, to go back to after Now and Later again.
   const lastTime = useRef(edit.publishAt)
@@ -369,14 +369,12 @@ export function VideoEditor({ edit, set, theme, scale }: { edit: VideoEdit; set:
         </View>
         {later && (
           <Row label={t('Goes public')}>
-            <DateTimePicker
+            <DatePick
               accessibilityLabel={t('When it goes public')}
               value={new Date(edit.publishAt!)}
               mode="datetime"
-              display="compact"
               minimumDate={new Date(Date.now() + 5 * 60_000)}
-              themeVariant={appearance}
-              onValueChange={(_, d) => set({ ...edit, publishAt: d.getTime() })}
+              onChange={(d) => set({ ...edit, publishAt: d.getTime() })}
             />
           </Row>
         )}

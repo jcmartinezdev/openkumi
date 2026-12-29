@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Alert } from 'react-native'
-import { Stack, useLocalSearchParams } from 'expo-router'
+import { useLocalSearchParams } from 'expo-router'
 import { frequency, useArtifact, when } from '@openkumi/client/artifacts'
 import { t } from '@openkumi/client/i18n'
 import { useStore } from '@openkumi/client/store'
@@ -8,6 +8,7 @@ import { ArtifactRecords } from '../../src/ArtifactRecords'
 import { ArtifactPrompt } from '../../src/ArtifactPrompt'
 import { PageView } from '../../src/PageView'
 import { Note, Row, Section, SettingsPage } from '../../src/SettingsUi'
+import { Toolbar } from '../../src/Toolbar'
 
 export default function ArtifactPage() {
   const { id, draft } = useLocalSearchParams<{ id: string; draft?: string }>()
@@ -33,20 +34,20 @@ function Viewer({ id, draft }: { id: string; draft?: string }) {
   return (
     <SettingsPage key={changing ? 'prompt' : 'viewer'} plain={!changing} title={summary?.title ?? t('Live artifacts')} subtitle={subtitle}
       buttons={summary && !changing ? 1 : 0} refresh={summary && connected ? { busy, run: reread } : undefined}>
-      {summary && !changing && <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel={t('More')}>
-          <Stack.Toolbar.Label>{t('More')}</Stack.Toolbar.Label>
-          {editor.enabled && <Stack.Toolbar.MenuAction icon="tablecells" onPress={() => editor.open('list')}>
+      {summary && !changing && <Toolbar placement="right">
+        <Toolbar.Menu icon="ellipsis" accessibilityLabel={t('More')}>
+          <Toolbar.Label>{t('More')}</Toolbar.Label>
+          {editor.enabled && <Toolbar.MenuAction icon="tablecells" onPress={() => editor.open('list')}>
             {`${t('Records')} · ${editor.count}`}
-          </Stack.Toolbar.MenuAction>}
-          <Stack.Toolbar.MenuAction icon="arrow.clockwise" subtitle={[refreshed, next].filter(Boolean).join(' · ')} disabled={busy || !connected} onPress={refresh}>
+          </Toolbar.MenuAction>}
+          <Toolbar.MenuAction icon="arrow.clockwise" subtitle={[refreshed, next].filter(Boolean).join(' · ')} disabled={busy || !connected} onPress={refresh}>
             {busy ? t('Checking…') : t('Refresh now')}
-          </Stack.Toolbar.MenuAction>
-          <Stack.Toolbar.MenuAction icon="square.and.pencil" subtitle={t('Ask in chat')} disabled={!connected} onPress={() => setChanging(true)}>
+          </Toolbar.MenuAction>
+          <Toolbar.MenuAction icon="square.and.pencil" subtitle={t('Ask in chat')} disabled={!connected} onPress={() => setChanging(true)}>
             {t('Change')}
-          </Stack.Toolbar.MenuAction>
-        </Stack.Toolbar.Menu>
-      </Stack.Toolbar>}
+          </Toolbar.MenuAction>
+        </Toolbar.Menu>
+      </Toolbar>}
       {!!error && <Note tone="error">{error}</Note>}
       {!!error && summary && connected && <Section><Row icon="reload" label={t('Retry')} onPress={retry} /></Section>}
       {summary && <>

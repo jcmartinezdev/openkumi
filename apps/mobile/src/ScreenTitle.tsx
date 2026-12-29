@@ -3,6 +3,7 @@
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { Stack } from 'expo-router'
 import { useTheme } from './theme'
+import { Toolbar } from './Toolbar'
 
 /** `buttons` is how many buttons the bar has on its right, which the title leaves room for; `reserve` is room for a wider one, such as a word. */
 export function ScreenTitle({ title, subtitle, buttons = 0, reserve = 0 }: { title: string; subtitle?: string; buttons?: number; reserve?: number }) {
@@ -12,14 +13,14 @@ export function ScreenTitle({ title, subtitle, buttons = 0, reserve = 0 }: { tit
     <>
       {/* The title is an item on the left of the bar; without this the back button would give way to it. */}
       <Stack.Screen options={{ title: '', headerBackVisible: true }} />
-      <Stack.Toolbar placement="left">
-        <Stack.Toolbar.View hidesSharedBackground>
+      <Toolbar placement="left">
+        <Toolbar.View hidesSharedBackground>
           <View accessible accessibilityRole="header" accessibilityLabel={subtitle ? `${title}, ${subtitle}` : title} style={[styles.box, { maxWidth: width - 96 - (buttons && 16 + 44 * buttons) - (reserve && 16 + reserve) }]}>
             <Text style={[styles.title, { color: theme.text }]} numberOfLines={1}>{title}</Text>
             {!!subtitle && <Text style={[styles.subtitle, { color: theme.faint }]} numberOfLines={1}>{subtitle}</Text>}
           </View>
-        </Stack.Toolbar.View>
-      </Stack.Toolbar>
+        </Toolbar.View>
+      </Toolbar>
     </>
   )
 }

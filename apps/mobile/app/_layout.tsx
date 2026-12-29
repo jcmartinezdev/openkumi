@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { View } from 'react-native'
 import { StatusBar } from 'expo-status-bar'
 import * as SecureStore from 'expo-secure-store'
 import { note, screen, wentWrong } from '@openkumi/client/telemetry'
@@ -11,6 +12,8 @@ import { CALL_BAR, CallBar, useCallBar } from '../src/CallBar'
 // Gives the app its way of making calls.
 import '../src/calls'
 import { restore, useSession } from '../src/session'
+import { DialogHost } from '../src/dialogs'
+import { useKeyboardRoom } from '../src/platform'
 import { ToastHost } from '../src/Toast'
 import { useTelemetryQuestion } from '../src/Telemetry'
 import { useAppearance, useTheme } from '../src/theme'
@@ -56,6 +59,8 @@ export default function Layout() {
   // A call under way has a bar across the top, under the title: every screen starts below it, so it covers nothing.
   const callBar = useCallBar() && !!server
 
+  const keyboardRoom = useKeyboardRoom()
+
   useEffect(() => void restore(), [])
   useUpdateChecks()
   useTelemetryQuestion()
@@ -71,6 +76,7 @@ export default function Layout() {
     // Navigation draws its bars and their buttons and menus light unless told the app is dark.
     <ThemeProvider value={appearance === 'dark' ? DarkTheme : DefaultTheme}>
       <StatusBar style="auto" />
+      <View style={{ flex: 1, backgroundColor: theme.bg, paddingBottom: keyboardRoom }}>
       <Stack
         screenOptions={({ route }) => {
           const background = grouped(route.name) ? theme.group : theme.bg
@@ -104,10 +110,13 @@ export default function Layout() {
         {/* A file from a conversation that is no photo, in the app's own colours (app/file.tsx). */}
         <Stack.Screen name="file" options={{ presentation: 'fullScreenModal', headerShown: false }} />
       </Stack>
+      </View>
       {/* A call under way, small, over whatever screen is showing. */}
       {!!server && <CallBar />}
       {/* A few words that go by themselves ("Saved to Photos"), over whatever screen is showing. */}
       <ToastHost />
+      {/* What the phone asks, on Android, where the app draws it (src/dialogs.tsx). */}
+      <DialogHost />
     </ThemeProvider>
   )
 }
