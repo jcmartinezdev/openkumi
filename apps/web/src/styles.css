@@ -510,6 +510,8 @@ button.bm-origin:hover:not(:disabled) { background: color-mix(in srgb, var(--hov
 /* What a run of an automation sent, in its bot's conversation: a line, since nobody here did anything. */
 button.run-sent { display: flex; align-items: center; gap: 8px; width: 100%; height: auto; min-height: 28px; padding: 4px 2px; border: none; font-size: 12.5px; font-weight: 400; color: var(--muted); text-align: left; white-space: normal; }
 button.run-sent:hover:not(:disabled) { background: none; color: var(--text); }
+/* A message looked for from the other bot's conversation is one of those the line stands for. */
+.run-sent:has(> .found) { animation: sought 2.4s ease-out; border-radius: 10px; }
 .msg.ask.is-working .bm-head { background: color-mix(in srgb, var(--run) 5%, transparent); }
 /* How it stands, in a word: as the chips on what a bot asks its owner to allow. */
 .bm-chip { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 9px; border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap; line-height: 1; }

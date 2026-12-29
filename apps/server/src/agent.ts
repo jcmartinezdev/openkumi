@@ -925,16 +925,21 @@ export function basisOf(thread: Thread): Basis {
   // Woken by its own subagents, by work it follows, or by a superpower it offered being activated, a bot goes on with what it was doing:
   // that is still the answer to what came before them.
   const goesOn = (m: Said) => m.source === 'subagent' || m.source === 'follow' || m.source === 'superpower'
-  let items = (running.get(thread.id)?.asked ?? []).filter((i) => !goesOn(i.data as Said))
-  if (!items.length) items = db.listItems(thread.id).filter(({ data: d }) => d.type === 'message' && d.role === 'user' && !goesOn(d)).slice(-1)
-  const causes = items.map((i) => i.data as Said)
+  const answering = (skip: (m: Said) => unknown) => {
+    const now = (running.get(thread.id)?.asked ?? []).filter((i) => !skip(i.data as Said))
+    return now.length ? now : db.listItems(thread.id).filter(({ data: d }) => d.type === 'message' && d.role === 'user' && !skip(d)).slice(-1)
+  }
+  const causes = answering(goesOn).map((i) => i.data as Said)
   const bots = causes.filter((m) => m.source === 'bot')
   const origin = (to: string): Origin | undefined => {
     const own = { id: thread.botId, name: getBot(thread.botId)?.name ?? thread.botId }
+    // An answer on a card began nothing either: it lets the bot go on with what it asked about.
+    const items = answering((m) => goesOn(m) || m.approval)
+    const began = items.map((i) => i.data as Said)
     const wrote = items.findLast((i) => (i.data as Said).source === 'user')
     if (wrote) return { kind: 'user', bot: own, threadId: thread.id, itemId: wrote.id, ...((wrote.data as Said).via === 'call' ? { via: 'call' as const } : {}) }
     if (thread.kind === 'automation') return { kind: 'automation', bot: own, title: thread.title, threadId: thread.id }
-    return (bots.findLast((m) => m.replyWanted && m.bot && (findBot(m.bot.id)?.id ?? m.bot.id) === to) ?? causes.findLast((m) => m.origin))?.origin
+    return (began.findLast((m) => m.source === 'bot' && m.replyWanted && m.bot && (findBot(m.bot.id)?.id ?? m.bot.id) === to) ?? began.findLast((m) => m.origin))?.origin
   }
   // The owner's word, an automation of its own, or nothing at all: it may message whom it likes.
   if (!bots.length || causes.some((m) => m.source === 'user')) return { owner, mayMessage: null, chain: 0, said, origin }
