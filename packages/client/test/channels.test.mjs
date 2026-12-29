@@ -16,10 +16,40 @@ const noStore = {
     bundling.onLoad({ filter: /.*/, namespace: 'left-out' }, () => ({ contents: ['api', 'dropChannel', 'loadChannelPage', 'putChannel', 'putChannelMessage', 'putPeople', 'request', 'serverFile', 'stateNow', 'useStore'].map((n) => `export const ${n} = () => {}`).join('\n'), loader: 'js' }))
   },
 }
+// React's hooks for one component, called by `drawn` below: enough for a hook that only keeps where something starts.
+const slots = []
+let slot = 0
+let effects = []
+globalThis.channelsTestHooks = {
+  useState: (first) => {
+    const at = slot++
+    slots[at] ??= { value: typeof first === 'function' ? first() : first }
+    return [slots[at].value, (value) => (slots[at].value = value)]
+  },
+  useRef: (current) => (slots[slot++] ??= { current }),
+  useEffect: (run, on) => {
+    const at = slot++
+    if (!slots[at] || on.some((v, i) => v !== slots[at].on[i])) effects.push(run)
+    slots[at] = { on }
+  },
+}
+function drawn(hook) {
+  const draw = () => ((slot = 0), hook())
+  draw()
+  for (const run of effects.splice(0)) run()
+  return draw()
+}
+const ownReact = {
+  name: 'own-react',
+  setup(bundling) {
+    bundling.onResolve({ filter: /^react$/ }, () => ({ path: 'react', namespace: 'own-react' }))
+    bundling.onLoad({ filter: /.*/, namespace: 'own-react' }, () => ({ contents: 'export const { useState, useRef, useEffect } = globalThis.channelsTestHooks', loader: 'js' }))
+  },
+}
 let channels
 before(async () => {
   const bundle = path.join(out, 'channels.mjs')
-  await build({ entryPoints: [path.join(import.meta.dirname, '../src/channels.ts')], bundle: true, platform: 'node', format: 'esm', outfile: bundle, logLevel: 'warning', plugins: [noStore], banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url)" } })
+  await build({ entryPoints: [path.join(import.meta.dirname, '../src/channels.ts')], bundle: true, platform: 'node', format: 'esm', outfile: bundle, logLevel: 'warning', plugins: [noStore, ownReact], banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url)" } })
   channels = await import(bundle)
 })
 after(() => fs.rmSync(out, { recursive: true, force: true }))
@@ -68,4 +98,26 @@ test('answering one of the reader’s own bots names it, since only that sets it
   assert.equal(from({ kind: 'bot', owner: 'ana', botId: 'chef' }), null)
   assert.equal(from({ kind: 'bot', owner: 'juan', botId: 'old' }), null, 'it left the channel')
   assert.equal(from(juan), null)
+})
+
+test('a draft is led by the bot that is answered, in place of the one before it, and keeps what was written', () => {
+  const lead = channels.leadWith
+  assert.deepEqual(lead('', '', 'Kumi'), { text: '@Kumi ', led: '@Kumi ' })
+  assert.deepEqual(lead('two bags', '', 'Kumi'), { text: '@Kumi two bags', led: '@Kumi ' })
+  assert.deepEqual(lead('@Kumi two bags', '@Kumi ', 'Chef'), { text: '@Chef two bags', led: '@Chef ' })
+  assert.deepEqual(lead('@Kumi two bags', '@Kumi '), { text: 'two bags', led: '' })
+  assert.deepEqual(lead('ask @Kumi', '', 'Kumi'), { text: 'ask @Kumi', led: '' }, 'named by the reader')
+  assert.deepEqual(lead('@Kumi two bags', ''), { text: '@Kumi two bags', led: '' }, 'and then it is not taken out')
+})
+
+test('what came while the reader was away, or cut off, is new to them, and what comes in front of them is not', () => {
+  const at = (unread, looking, readTo = 4) => drawn(() => channels.useNewFrom({ me: 'joined', unread, readTo }, looking))[0]
+  assert.equal(at(0, true), null)
+  assert.equal(at(1, true), null, 'posted while they look')
+  assert.equal(at(0, true, 5), null)
+  // An iPhone back from a pocket: the connection and what came meanwhile are known in one step.
+  assert.equal(at(0, false, 5), null)
+  assert.deepEqual(at(2, true, 5), { after: 5, count: 2 })
+  assert.deepEqual(at(0, true, 7), { after: 5, count: 2 }, 'read by now, and still marked')
+  assert.deepEqual(at(1, false, 7), { after: 7, count: 1 })
 })

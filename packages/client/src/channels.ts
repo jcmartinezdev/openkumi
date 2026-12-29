@@ -241,7 +241,9 @@ export function streamOf(messages: ChannelMessage[], { newFrom = null, older = f
 
 /**
  * Where what is new to the reader starts in the channel they look at. It stays while they read,
- * though the messages count as read at once, and moves on when more comes while they are away.
+ * though the messages count as read at once, and moves on when more comes while they are away:
+ * `looking` is with the channel in front and the server connected. What came meanwhile may be known
+ * only once they are back, in the same step as the connection is.
  */
 export function useNewFrom(channel: Channel | undefined, looking: boolean): [NewFrom | null, () => void] {
   const now = (): NewFrom | null => (channel?.me === 'joined' && channel.unread ? { after: channel.readTo, count: channel.unread } : null)
@@ -252,8 +254,10 @@ export function useNewFrom(channel: Channel | undefined, looking: boolean): [New
     known.current = true
     setFrom(now())
   }
+  const looked = useRef(looking)
   useEffect(() => {
-    if (!looking && channel?.unread) setFrom(now())
+    if (!(looking && looked.current) && channel?.unread) setFrom(now())
+    looked.current = looking
   }, [looking, channel?.readTo, channel?.unread])
   return [from, () => setFrom(null)]
 }
@@ -279,6 +283,13 @@ export function replyMention(channel: Channel, me: string, message: ChannelMessa
   if (author.kind !== 'bot' || author.owner !== me) return null
   const bot = botOf(channel, author.owner, author.botId)
   return bot && !bot.removedAt ? { mention: { kind: 'bot', owner: me, botId: bot.id }, label: bot.name } : null
+}
+
+/** The draft once another message is answered, or none: led by that bot's name (`label`) in place of the one the last choice put there (`led`), with what was written after it kept. Named already, it stays as it is. */
+export function leadWith(draft: string, led: string, label = ''): { text: string; led: string } {
+  const words = led && draft.startsWith(led) ? draft.slice(led.length) : draft
+  const lead = label && !words.includes(`@${label}`) ? `@${label} ` : ''
+  return { text: lead + words, led: lead }
 }
 
 /** The words of a message in a line, for where one is named: Markdown's marks are left out. */

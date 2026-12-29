@@ -3,7 +3,7 @@
 // one stream (streamOf), and a message can say which one it answers. Only a bot's owner can set it
 // to work here, by mentioning it; anyone else's bot can be named, and that starts nothing. Nothing
 // posted is ever taken away: a channel can only be archived, which makes it read-only for everyone.
-import { type ReactNode, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type Dispatch, type ReactNode, type SetStateAction, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Bot, Channel, ChannelBot, ChannelFile, ChannelFileEntry, ChannelFileVersion, ChannelMention, ChannelMessage, ItemData, PersonCard } from '@openkumi/shared'
 import {
   type MentionChoice,
@@ -22,6 +22,8 @@ import {
   invite,
   join,
   keptMentions,
+  leadWith,
+  loadBackTo,
   leave,
   lineWords,
   listFiles,
@@ -267,7 +269,7 @@ interface Sharing {
  * Where people write in a channel. There is no model to pick: a channel has none. The @ menu
  * names people and bots; only this person's own bots start working when named.
  */
-function Composer({ channel, me, people, reply, setReply, onSent, setError }: { channel: Channel; me: string; people: PersonCard[]; /** The message being answered. */ reply: ChannelMessage | null; setReply: (reply: ChannelMessage | null) => void; onSent: () => void; setError: (message: string) => void }) {
+function Composer({ channel, me, people, reply, setReply, onSent, setError }: { channel: Channel; me: string; people: PersonCard[]; /** The message being answered. */ reply: ChannelMessage | null; setReply: Dispatch<SetStateAction<ChannelMessage | null>>; onSent: () => void; setError: (message: string) => void }) {
   const ownBots = useStore((s) => s.bots)
   const connected = useStore((s) => s.connected)
   const prefs = usePrefs()
@@ -289,20 +291,21 @@ function Composer({ channel, me, people, reply, setReply, onSent, setError }: { 
   }, [mentions, reply])
 
   // One of this person's own bots works only when it is named, so answering it starts the draft with its name, there to be
-  // taken out. Written over nothing but the name an earlier choice put there, and taken back out when nothing was added to it.
+  // taken out. It goes again with the answer, and the name of whoever is answered instead takes its place.
   const answered = useRef(reply)
-  const named = useRef('')
+  const lead = reply && replyMention(channel, me, reply)
+  // The name it put there: also in a draft from before, come back to.
+  const named = useRef(lead && text.startsWith(`@${lead.label} `) ? `@${lead.label} ` : '')
   useEffect(() => {
     if (answered.current === reply) return
     answered.current = reply
     const naming = reply && replyMention(channel, me, reply)
-    if (!text.trim() || text === named.current) {
-      named.current = naming ? `@${naming.label} ` : ''
-      if (naming) setMentions((all) => [...all.filter((m) => JSON.stringify(m) !== JSON.stringify(naming.mention)), naming.mention])
-      if (text !== named.current) {
-        cursor.current = named.current.length
-        setText(named.current)
-      }
+    if (naming) setMentions((all) => [...all.filter((m) => JSON.stringify(m) !== JSON.stringify(naming.mention)), naming.mention])
+    const next = leadWith(text, named.current, naming?.label)
+    named.current = next.led
+    if (text !== next.text) {
+      cursor.current = next.text.length
+      setText(next.text)
     }
     if (reply) input.current?.focus()
   }, [reply])
@@ -372,7 +375,7 @@ function Composer({ channel, me, people, reply, setReply, onSent, setError }: { 
       setText(now ? `${value}\n\n${now}` : value)
       setMentions((later) => [...naming, ...later.filter((m) => !naming.some((n) => JSON.stringify(n) === JSON.stringify(m)))])
       setSharing((later) => [...wasSharing, ...later])
-      if (!drafts.get(channel.id)?.reply) setReply(reply)
+      setReply((now) => now ?? reply)
     }
   }
 
@@ -507,6 +510,7 @@ function Messages({ channel, covered }: { channel: Channel; covered: boolean }) 
   const stick = useRef(true)
   const fetching = useRef(false)
   const [fetchingOlder, setFetchingOlder] = useState(false)
+  const [sought, setSought] = useState<{ id: number } | null>(null)
   const anchor = useRef<{ first: number; height: number; top: number } | null>(null)
   const first = messages?.[0]?.id
   const last = messages?.at(-1)?.id ?? 0
@@ -517,20 +521,21 @@ function Messages({ channel, covered }: { channel: Channel; covered: boolean }) 
 
   // Read while it is in front of its person: the server is told, so the mark goes on every device.
   const inFront = useInFront()
-  const [newFrom, clearNew] = useNewFrom(channel, inFront && !covered)
+  const [newFrom, clearNew] = useNewFrom(channel, inFront && !covered && connected)
   useEffect(() => {
     if (connected && inFront && !covered && last && (last > channel.readTo || channel.unread)) void markSeen(channel.id, last)
   }, [connected, inFront, covered, last, channel.readTo, channel.unread])
 
+  const fetchOlder = (work: Promise<unknown>) => {
+    fetching.current = true
+    setFetchingOlder(true)
+    work.catch((e) => ((anchor.current = null), setSought(null), setError(e.message))).finally(() => ((fetching.current = false), setFetchingOlder(false)))
+  }
   const showOlder = () => {
     const el = scroller.current
     if (!messages?.length || !el || fetching.current) return
-    fetching.current = true
     anchor.current = { first: messages[0].id, height: el.scrollHeight, top: el.scrollTop }
-    setFetchingOlder(true)
-    loadOlderMessages(channel.id)
-      .catch((e) => ((anchor.current = null), setError(e.message)))
-      .finally(() => ((fetching.current = false), setFetchingOlder(false)))
+    fetchOlder(loadOlderMessages(channel.id))
   }
 
   // What is new is followed while the reader is at the foot; older messages put in above leave what was on screen where it was.
@@ -540,7 +545,10 @@ function Messages({ channel, covered }: { channel: Channel; covered: boolean }) 
     const kept = anchor.current
     if (kept && first !== kept.first) {
       anchor.current = null
-      el.scrollTop = kept.top + el.scrollHeight - kept.height
+      const keep = () => (el.scrollTop = kept.top + el.scrollHeight - kept.height)
+      keep()
+      // And once the long ones among them are folded, which they are before anything is drawn.
+      requestAnimationFrame(keep)
     } else if (stick.current) el.scrollTop = el.scrollHeight
     if (older && el.scrollHeight <= el.clientHeight) showOlder()
   }, [messages, working])
@@ -553,17 +561,19 @@ function Messages({ channel, covered }: { channel: Channel; covered: boolean }) 
   }, [])
 
   // The message another one answers, brought into view and marked for a moment. If it is older than what is held, everything back to it is fetched first.
-  const [sought, setSought] = useState<{ id: number } | null>(null)
+  const jump = (id: number) => {
+    setSought({ id })
+    if (first && id < first) fetchOlder(loadBackTo(channel.id, id))
+  }
   useEffect(() => {
-    if (!sought || !messages) return
-    if (older && !messages.some((m) => m.id === sought.id)) return showOlder()
-    const found = scroller.current?.querySelector(`[data-message="${sought.id}"]`)
+    const found = sought && scroller.current?.querySelector(`[data-message="${sought.id}"]`)
     if (!found) return
+    // Once: what is loaded after that leaves the reader where they are.
+    setSought(null)
     stick.current = false
     found.scrollIntoView({ block: 'center' })
     found.classList.add('found')
-    const fade = setTimeout(() => found.classList.remove('found'), 2400)
-    return () => (clearTimeout(fade), found.classList.remove('found'))
+    setTimeout(() => found.classList.remove('found'), 2400)
   }, [sought, first])
 
   const rows = useMemo(() => streamOf(messages ?? [], { newFrom, older }), [messages, newFrom, older])
@@ -599,7 +609,7 @@ function Messages({ channel, covered }: { channel: Channel; covered: boolean }) 
             <div className="ch-stream">
               {rows.map((row) =>
                 row.kind === 'message' ? (
-                  <Message key={row.key} channel={channel} message={row.message} first={row.first} me={me} people={people} answer={answer} jump={(id) => setSought({ id })} />
+                  <Message key={row.key} channel={channel} message={row.message} first={row.first} me={me} people={people} answer={answer} jump={jump} />
                 ) : (
                   <div key={row.key} className={`ch-day ${row.fresh ? 'new' : ''}`}>{lineWords(row)}</div>
                 ),

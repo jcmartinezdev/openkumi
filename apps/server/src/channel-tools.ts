@@ -156,8 +156,9 @@ const postTool: Tool = {
     if (channel.archivedAt) throw new Error(`#${channel.name} is archived: nothing new can be posted there.`)
     const text = secrets.scrub(ctx.bot.id, String(args.text ?? '').trim())
     // Before any file goes in, so that a wrong id shares nothing.
-    if (typeof args.reply_to === 'number' && !channels.messageOf(id, args.reply_to)) throw new Error(`There is no message ${args.reply_to} in #${channel.name} to answer.`)
-    const replyTo = typeof args.reply_to === 'number' ? args.reply_to : answering(ctx.thread, id)
+    const given = args.reply_to ?? null
+    if (given !== null && !channels.messageOf(id, Number(given))) throw new Error(`There is no message ${given} in #${channel.name} to answer.`)
+    const replyTo = given !== null ? Number(given) : answering(ctx.thread, id)
     const files = await share(id, ctx.bot.id, args.files, text ? text.slice(0, 120) : 'Shared', ctx.signal)
     // Stopped while the files went in (it may have waited for another server): nothing is posted after that.
     if (ctx.signal.aborted) throw new Error('Stopped by the user.')

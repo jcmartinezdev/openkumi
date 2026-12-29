@@ -21,6 +21,7 @@ import {
   inALine,
   join,
   keptMentions,
+  leadWith,
   loadBackTo,
   loadOlderMessages,
   markSeen,
@@ -88,7 +89,7 @@ export default function ChannelScreen() {
 
   // Read while it is in front: the server is told how far, so the mark goes on every device.
   const inFront = useInFront()
-  const [newFrom, clearNew] = useNewFrom(channel, inFront)
+  const [newFrom, clearNew] = useNewFrom(channel, inFront && connected)
   const last = messages?.at(-1)?.id ?? 0
   useEffect(() => {
     if (!channel || channel.me !== 'joined' || !inFront || !connected || !last) return
@@ -124,7 +125,7 @@ export default function ChannelScreen() {
   }
 
   // What is being answered. One of the reader's own bots works only when it is named, so the draft starts with its name,
-  // there to be taken out: written over nothing but the name an earlier choice put there.
+  // there to be taken out. It goes again with the answer, and the name of whoever is answered instead takes its place.
   const [reply, setReply] = useState<ChannelMessage | null>(null)
   const named = useRef('')
   const draft = useRef(text)
@@ -134,11 +135,10 @@ export default function ChannelScreen() {
     if (!channel) return
     setReply(message)
     const naming = message && replyMention(channel, me, message)
-    if (!draft.current.trim() || draft.current === named.current) {
-      named.current = naming ? `@${naming.label} ` : ''
-      setText(named.current)
-      if (naming) setMentions((had) => [...had.filter((m) => JSON.stringify(m) !== JSON.stringify(naming.mention)), naming.mention])
-    }
+    if (naming) setMentions((had) => [...had.filter((m) => JSON.stringify(m) !== JSON.stringify(naming.mention)), naming.mention])
+    const next = leadWith(draft.current, named.current, naming?.label)
+    named.current = next.led
+    setText(next.text)
     if (message) input.current?.focus()
   }
 
