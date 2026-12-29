@@ -132,7 +132,7 @@ const listBotsTool: Tool = {
 }
 
 /** How a message to another bot stands, as the bot that sent it is told. */
-function delivered({ place, held, bot, sent, userSaid }: ReturnType<typeof agent.messageBot>, replyWanted: boolean): string {
+function delivered({ place, held, bot, sent, userSaid }: ReturnType<typeof agent.messageBot>, replyWanted: boolean, run: boolean): string {
   const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')}`
   const where = held
     ? `Delivered, but ${bot.name} was stopped and what waits for it is held back until the user lets it go on. Tell the user.`
@@ -141,10 +141,10 @@ function delivered({ place, held, bot, sent, userSaid }: ReturnType<typeof agent
       : `Delivered. ${bot.name} has started on it.`
   const files = sent.length ? ` When it reads the message, ${bot.name} gets its own copy of ${sent.map((file) => file.path).join(', ')} in its files/inbox/.` : ''
   const words = userSaid.length ? ` What the user wrote to you went with it, marked as their own words.` : ''
-  return `${where}${files}${words} ${replyWanted ? 'Its reply will arrive here as a message from it, which wakes you: end your turn rather than wait.' : `It answers the user in its own conversation, not you.`}`
+  return `${where}${files}${words} ${replyWanted && run ? 'Its reply will arrive in your conversation with the user, not in this run: finish the run without it.' : replyWanted ? 'Its reply will arrive here as a message from it, which wakes you: end your turn rather than wait.' : `It answers the user in its own conversation, not you.`}`
 }
 
-/** Messaging another bot: offered in a bot's own conversation, while the owner has it switched on. Who may be written to when is decided in agent.ts. */
+/** Messaging another bot: offered in a bot's own conversation and in a run of an automation, while the owner has it switched on. Who may be written to when is decided in agent.ts. */
 const messageBotTool: Tool = {
   name: 'message_bot',
   description:
@@ -158,7 +158,7 @@ const messageBotTool: Tool = {
       message: str('What you ask of it or tell it, complete in itself'),
       reply_wanted: {
         type: 'boolean',
-        description: 'Set it when you need what comes of this: the bot then writes back to you. Without it, it answers the user in its own conversation.',
+        description: 'Set it when you need what comes of this: the bot then writes back to you, in your conversation with the user. Without it, it answers the user in its own conversation.',
       },
       files: {
         type: 'array',
@@ -179,7 +179,7 @@ const messageBotTool: Tool = {
   ),
   run: (a, ctx) => {
     try {
-      return delivered(agent.messageBot(ctx.thread, ctx.bot, a.bot_id, a.message, a.reply_wanted === true, a.files, a.user_words === true), a.reply_wanted === true)
+      return delivered(agent.messageBot(ctx.thread, ctx.bot, a.bot_id, a.message, a.reply_wanted === true, a.files, a.user_words === true), a.reply_wanted === true, ctx.thread.kind === 'automation')
     } catch (e) {
       if (e instanceof agent.Busy) throw new Error(`${e.message} Try again later, or tell the user.`)
       throw e

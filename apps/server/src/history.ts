@@ -37,7 +37,9 @@ export function heard(data: Said): string {
   }
   if (data.source !== 'bot') return data.text
   const from = data.bot ? ` from="${nameOf(data.bot.name)}" bot_id="${data.bot.id}"` : ''
-  return `<bot_message${from} reply_wanted="${data.replyWanted ? 'yes' : 'no'}">\n${fromBot(data)}\n</bot_message>`
+  // Begun by an automation, nobody asked for it just now: the bot is told, also when others passed it on.
+  const began = data.origin?.kind === 'automation' ? ` started_by="the automation “${nameOf(data.origin.title ?? '')}” of ${nameOf(data.origin.bot.name)}"` : ''
+  return `<bot_message${from}${began} reply_wanted="${data.replyWanted ? 'yes' : 'no'}">\n${fromBot(data)}\n</bot_message>`
 }
 
 /** Text with nothing in it that reads as the start or end of a block the server writes around a message between bots. */
@@ -282,12 +284,20 @@ export function proactiveNote(data: Extract<ItemData, { type: 'message'; role: '
 
 /**
  * What the bot is told of something that was put in its conversation without a turn of its own:
- * what it posted in a channel, or a proactive update. Null for anything else.
+ * what it posted in a channel, what a run of its automation sent another bot, or a proactive
+ * update. Null for anything else.
  */
 export function outsideNote(data: ItemData): string | null {
   if (data.type === 'posted') return postedNote(data)
+  if (data.type === 'sent' && data.run) return runSentNote(data, data.run.title)
   if (data.type === 'message' && data.role === 'assistant' && data.proactive) return proactiveNote(data)
   return null
+}
+
+/** What the bot is told of a message a run of one of its automations sent to another bot: its conversation has no record of it otherwise, and a reply to it arrives there. */
+function runSentNote(data: Extract<ItemData, { type: 'sent' }>, title: string): string {
+  const q = (text: string) => text.replace(/</g, '‹').replace(/>/g, '›')
+  return `<automation_message automation="${nameOf(title)}">\nA run of this automation of yours sent ${nameOf(data.to.name)} (${data.to.id}) this${data.replyWanted ? ', and asked for a reply, which arrives here' : ', and asked for no reply'}:\n${q(data.text.slice(0, 6000))}\n</automation_message>`
 }
 
 /** What the bot is told of something it posted in a channel when its owner asked it there (a 'posted' item). */

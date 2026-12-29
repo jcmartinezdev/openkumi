@@ -7,7 +7,7 @@
 // reporting back) waits in the thread's queue and is let in one message at a time: the bot answers each in a
 // turn of its own. The owner can have a waiting message read at once, by the bot as it works.
 import crypto from 'node:crypto'
-import type { Attachment, Bot, Flag, Item, ItemData, OwnWords, Partial, Queued, Question, RunsOn, Said, Thread } from '@openkumi/shared'
+import type { Attachment, Bot, Flag, Item, ItemData, Origin, OwnWords, Partial, Queued, Question, RunsOn, Said, Thread } from '@openkumi/shared'
 import { attach, discard, handOver, keepMade, outgoing, stageCopy, toShow, unstage, withFiles } from './attachments.ts'
 import { findBot, getBot, listBots } from './bots.ts'
 import { browserFor, retireWindow } from './browser.ts'
@@ -133,8 +133,8 @@ export function runsOn(thread: Pick<Thread, 'provider' | 'model' | 'effort'>, bo
   return { provider: bot.provider, model: thread.model || bot.model, effort: bot.effort }
 }
 
-/** Whether a thread's bot can message the other bots from it: from its own conversation, while that is switched on. */
-export const canMessage = (thread: Thread) => thread.kind === 'chat' && settings().botMessages
+/** Whether a thread's bot can message the other bots from it: from its own conversation or a run of an automation, while that is switched on. */
+export const canMessage = (thread: Thread) => (thread.kind === 'chat' || thread.kind === 'automation') && settings().botMessages
 
 /**
  * The system prompt: the master prompt, filled in from the bot's folder on every step so its own edits take effect at once.
@@ -891,6 +891,9 @@ function finished(thread: Thread) {
 /** How many messages may go between bots, one leading to the next, without the owner saying anything. */
 export const MAX_CHAIN = 20
 
+/** How many messages one run of an automation may send: nobody is watching it, and a watch can start one every few minutes. */
+export const MAX_FROM_RUN = 5
+
 /** What the turn under way in a thread is the answer to, and what that allows the bot. */
 export interface Basis {
   /** The owner said something in it. Only then may the main assistant create a bot. */
@@ -901,6 +904,8 @@ export interface Basis {
   chain: number
   /** What the owner wrote in it, oldest first: what a message to another bot can carry as their own words. */
   said: OwnWords[]
+  /** What began it, for a message to another bot to say (see Origin). `to` is the bot it goes to: an answer has what began the message it answers. */
+  origin: (to: string) => Origin | undefined
 }
 
 /** How much of what the owner wrote goes with a message to another bot: their latest messages of the turn, each up to this length. */
@@ -920,17 +925,31 @@ export function basisOf(thread: Thread): Basis {
   // Woken by its own subagents, by work it follows, or by a superpower it offered being activated, a bot goes on with what it was doing:
   // that is still the answer to what came before them.
   const goesOn = (m: Said) => m.source === 'subagent' || m.source === 'follow' || m.source === 'superpower'
-  let causes = asked.filter((m) => !goesOn(m))
-  if (!causes.length) causes = db.listItems(thread.id).map((i) => i.data).filter((d): d is Said => d.type === 'message' && d.role === 'user' && !goesOn(d)).slice(-1)
+  const answering = (skip: (m: Said) => unknown) => {
+    const now = (running.get(thread.id)?.asked ?? []).filter((i) => !skip(i.data as Said))
+    return now.length ? now : db.listItems(thread.id).filter(({ data: d }) => d.type === 'message' && d.role === 'user' && !skip(d)).slice(-1)
+  }
+  const causes = answering(goesOn).map((i) => i.data as Said)
   const bots = causes.filter((m) => m.source === 'bot')
+  const origin = (to: string): Origin | undefined => {
+    const own = { id: thread.botId, name: getBot(thread.botId)?.name ?? thread.botId }
+    // An answer on a card began nothing either: it lets the bot go on with what it asked about.
+    const items = answering((m) => goesOn(m) || m.approval)
+    const began = items.map((i) => i.data as Said)
+    const wrote = items.findLast((i) => (i.data as Said).source === 'user')
+    if (wrote) return { kind: 'user', bot: own, threadId: thread.id, itemId: wrote.id, ...((wrote.data as Said).via === 'call' ? { via: 'call' as const } : {}) }
+    if (thread.kind === 'automation') return { kind: 'automation', bot: own, title: thread.title, threadId: thread.id }
+    return (began.findLast((m) => m.source === 'bot' && m.replyWanted && m.bot && (findBot(m.bot.id)?.id ?? m.bot.id) === to) ?? began.findLast((m) => m.origin))?.origin
+  }
   // The owner's word, an automation of its own, or nothing at all: it may message whom it likes.
-  if (!bots.length || causes.some((m) => m.source === 'user')) return { owner, mayMessage: null, chain: 0, said }
+  if (!bots.length || causes.some((m) => m.source === 'user')) return { owner, mayMessage: null, chain: 0, said, origin }
   return {
     owner,
     // Under the id the bot has now: it may have changed since it wrote (move.ts).
     mayMessage: new Map(bots.filter((m) => m.replyWanted && m.bot).map((m) => [findBot(m.bot!.id)?.id ?? m.bot!.id, m.key ?? ''])),
     chain: Math.max(...bots.map((m) => m.chain ?? 1)),
     said,
+    origin,
   }
 }
 
@@ -941,7 +960,9 @@ export function basisOf(thread: Thread): Basis {
  * as it does of a file the owner sends it, and never reaches the sender's folder. With `withWords`,
  * what the owner wrote to the sender in this turn goes with it, taken from the server's own record
  * of the turn: the sender cannot word it, and a turn the owner wrote nothing in has none to send.
- * Gives how the message stands, the bot it went to, and the files that went with it.
+ * A run of an automation keeps the record in its own thread and in its bot's conversation, where
+ * the owner reads it and a reply arrives. Gives how the message stands, the bot it went to, and the
+ * files that went with it.
  */
 export function messageBot(from: Thread, sender: Bot, to: unknown, text: unknown, replyWanted: boolean, files?: unknown, withWords = false): Delivery & { bot: Bot; sent: Attachment[]; userSaid: OwnWords[] } {
   if (!canMessage(from)) throw new Error('Bots cannot message each other from here.')
@@ -963,6 +984,12 @@ export function messageBot(from: Thread, sender: Bot, to: unknown, text: unknown
     db.addItem(from.id, { type: 'notice', level: 'info', text: `${MAX_CHAIN} messages have gone between bots without you saying anything, so ${sender.name} was not let send another. Write to it to carry on.` })
     throw new Error(`${MAX_CHAIN} messages have gone between bots, one leading to the next, without the user saying anything. Send no more: tell the user where things stand, in your reply.`)
   }
+  const fromRun = from.kind === 'automation'
+  if (fromRun) {
+    if (db.listItems(from.id).filter((i) => i.data.type === 'sent').length >= MAX_FROM_RUN) {
+      throw new Error(`This run has sent ${MAX_FROM_RUN} messages to other bots, which is as many as one may. Send no more: say what is left in your final message.`)
+    }
+  }
   if (withWords && !basis.said.length) {
     throw new Error('The user wrote nothing to you in this turn, so there are no words of theirs to send along. Send the message without user_words, and say in it what they asked for.')
   }
@@ -972,6 +999,7 @@ export function messageBot(from: Thread, sender: Bot, to: unknown, text: unknown
   const conversationId = conversation(target.id).id
   // A reply says which message it answers, so that whoever asked can tell it from anything else the bot writes, and the owner can tell it here.
   const answers = basis.mayMessage?.get(target.id)
+  const origin = basis.origin(target.id)
   // The copies wait on the other bot's side, as files the owner picked for it do. The record here says where each came from.
   const sent: Attachment[] = []
   let delivery: Delivery
@@ -980,7 +1008,7 @@ export function messageBot(from: Thread, sender: Bot, to: unknown, text: unknown
     // A reply that was asked for always gets in: the bot that asked is waiting for it.
     delivery = postMessage(
       conversationId,
-      { source: 'bot', text: words, bot: { id: sender.id, name: sender.name }, replyWanted, key, chain: basis.chain + 1, ...(answers ? { answers } : {}), ...(userSaid.length ? { userSaid } : {}) },
+      { source: 'bot', text: words, bot: { id: sender.id, name: sender.name }, replyWanted, key, chain: basis.chain + 1, ...(answers ? { answers } : {}), ...(origin ? { origin } : {}), ...(userSaid.length ? { userSaid } : {}) },
       { always: !!basis.mayMessage, files: sent.map((file) => file.id) },
     )
   } catch (e) {
@@ -989,7 +1017,12 @@ export function messageBot(from: Thread, sender: Bot, to: unknown, text: unknown
     discard(target.id, conversationId, sent)
     throw e
   }
-  db.addItem(from.id, { type: 'sent', to: { id: target.id, name: target.name }, threadId: conversationId, text: words, replyWanted, key, ...(sent.length ? { attachments: sent } : {}), ...(userSaid.length ? { userSaid: true } : {}), ...(answers ? { answers } : {}) })
+  const record: Extract<ItemData, { type: 'sent' }> = { type: 'sent', to: { id: target.id, name: target.name }, threadId: conversationId, text: words, replyWanted, key, ...(sent.length ? { attachments: sent } : {}), ...(userSaid.length ? { userSaid: true } : {}), ...(answers ? { answers } : {}), ...(origin ? { origin } : {}) }
+  if (fromRun) {
+    // A reply goes to the conversation, so the run's own record does not wait for one.
+    db.addItem(from.id, { ...record, replyWanted: false })
+    db.addItem(conversation(sender.id).id, { ...record, run: { id: from.id, title: from.title } })
+  } else db.addItem(from.id, record)
   return { ...delivery, bot: target, sent, userSaid }
 }
 

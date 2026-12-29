@@ -1,6 +1,6 @@
 import { firstPrompts } from '@openkumi/shared/templates'
 import { type ReactNode, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { Attachment, Bot, BotRef, Item, ItemData, OwnWords, ProactiveMark, Question, Thread } from '@openkumi/shared'
+import type { Attachment, Bot, BotRef, Item, ItemData, Origin, OwnWords, ProactiveMark, Question, Thread } from '@openkumi/shared'
 import { note } from '@openkumi/client/telemetry'
 import { locale, richText, t } from '@openkumi/client/i18n'
 import { MAX, addFiles, inGallery, ready, removeFile, sent, usePending } from '@openkumi/client/attachments'
@@ -30,7 +30,7 @@ import { Answered, Approvals } from './Approvals'
 import { UploadCard } from './Videos'
 import { FollowCard, FollowNoteLine } from './Follows'
 import { OfferCard } from './Superpowers'
-import { type Ask, type CardState, ASK_CARD, CARD_WORDS, askState, asksIn, cardTime, cardWhat, hasWork, mayBeAnswering, receivedState, sentState } from '@openkumi/client/asks'
+import { type Ask, type CardState, type RunSent, ASK_CARD, CARD_WORDS, askState, asksIn, cardTime, cardWhat, hasWork, mayBeAnswering, originWords, receivedState, runSentWords, sentByRuns, sentState } from '@openkumi/client/asks'
 import { bothEnds, canTakeBack, fromWhom, letGo, sendNow, takeBack, useAnswering, useWaiting, waitingText, workOf } from '@openkumi/client/queue'
 import { type ReportTile, clockFace, parseReport, reportLine, reportPreview, reportState, reportTile, reportTrouble } from '@openkumi/client/reports'
 import { type SecretAsk, answerSecret, declineSecret, isSecretAsk, secretAsk } from '@openkumi/client/secrets'
@@ -295,7 +295,7 @@ function CardChip({ state }: { state: CardState }) {
  * name and what the card is (what this bot sent it, or what came from it), how it stands and when;
  * then what it holds; then a footer that opens the other end, in that bot's conversation.
  */
-function BotCard({ id, className, other, what, state, at, open, foot, folded = false, error, children }: {
+function BotCard({ id, className, other, what, state, at, open, foot, folded = false, origin, error, children }: {
   id: number
   className: string
   /** The other bot: the one written to, or the one that wrote. */
@@ -305,8 +305,10 @@ function BotCard({ id, className, other, what, state, at, open, foot, folded = f
   at: number
   open: () => void
   foot?: ReactNode
-  /** Only its header and a line: no footer. */
+  /** Only its header and a line: no footer, and not what began it. */
   folded?: boolean
+  /** What began it. Missing from older servers. */
+  origin?: Origin
   error: string
   children: ReactNode
 }) {
@@ -319,6 +321,7 @@ function BotCard({ id, className, other, what, state, at, open, foot, folded = f
         <CardChip state={state} />
         {at > 0 && <span className="bm-time" title={new Date(at).toLocaleString(locale())}>{cardTime(at)}</span>}
       </div>
+      {origin && !folded && <StartedBy origin={origin} />}
       {children}
       {error && <div className="bm-error">{error}</div>}
       {!folded && (
@@ -329,6 +332,30 @@ function BotCard({ id, className, other, what, state, at, open, foot, folded = f
         </div>
       )}
     </div>
+  )
+}
+
+/** What began a message between bots, however many bots passed it on: opens the automation's run, or what the owner wrote. */
+function StartedBy({ origin }: { origin: Origin }) {
+  // The bot may have another id by now, which its thread says.
+  const botId = useStore((s) => s.threads).find((thread) => thread.id === origin.threadId)?.botId ?? origin.bot.id
+  const words = <span>{originWords(origin, (name) => <b>{name}</b>)}</span>
+  const icon = <Icon name={origin.kind === 'automation' ? 'clock' : origin.via === 'call' ? 'phone' : 'message'} size={12} />
+  if (!origin.threadId) return <div className="bm-origin">{icon}{words}</div>
+  return <button className="bm-origin" onClick={() => navigate(botId, origin.threadId, origin.itemId)}>{icon}{words}<Icon name="chevron" size={12} /></button>
+}
+
+/** What a run of an automation sent to other bots, in a line: opens the run, which has the messages. */
+function RunSentLine({ line, at, botId }: { line: RunSent; at: number; botId: string }) {
+  return (
+    <button className="run-sent" onClick={() => navigate(botId, line.run.id)}>
+      {/* Each record it stands for is found here when it is looked for from the other bot's conversation. */}
+      {line.ids.map((id) => <span key={id} data-item={id} />)}
+      <Icon name="arrow" size={13} />
+      <span className="grow">{runSentWords(line, (name) => <b>{name}</b>)}</span>
+      <span className="bm-time" title={new Date(at).toLocaleString(locale())}>{cardTime(at)}</span>
+      <Icon name="chevron" size={12} />
+    </button>
   )
 }
 
@@ -409,9 +436,10 @@ function CopyAnswer({ text }: { text: string }) {
  * read there or still waiting its turn, or one that came to it (`from`), which may ask for a reply
  * that this bot has given (`replied`).
  */
-function BotMessage({ id, at, from, to, name, text, replyWanted, answers, replied, messageKey, files, keptIn, userSaid, withWords }: {
+function BotMessage({ id, at, from, to, name, text, replyWanted, answers, replied, messageKey, files, keptIn, userSaid, withWords, origin }: {
   id: number
   at: number
+  origin?: Origin
   /** What the owner wrote to the bot that sent it, which came with it. */
   userSaid?: OwnWords[]
   /** Sent: what the owner wrote in that turn went with it. */
@@ -438,7 +466,7 @@ function BotMessage({ id, at, from, to, name, text, replyWanted, answers, replie
   const state = to ? sentState(messageKey, keptIn, threads, queue) : receivedState(replyWanted, messageKey, replied)
   const what = cardWhat({ sent: !!to, me: name, question: replyWanted, reply: !!answers })
   return (
-    <BotCard id={id} className={`between ${to ? 'to' : 'from'}`} other={other} what={what} state={state} at={at} open={open} error={error} foot={withWords && <YourWords />}>
+    <BotCard id={id} className={`between ${to ? 'to' : 'from'}`} other={other} what={what} state={state} at={at} open={open} error={error} foot={withWords && <YourWords />} origin={origin}>
       <div className="bm-body">
         <CardWords text={text} theirs={!!from} />
         {userSaid?.map((said) => (
@@ -490,7 +518,7 @@ function AskBlock({ ask, name, keptIn }: { ask: Ask; name: string; keptIn: strin
     </>
   )
   return (
-    <BotCard id={ask.at} className={`ask is-${state}`} other={ask.bot} what={what} state={ASK_CARD[state]} at={answer?.at ?? question?.at ?? 0} open={open} error={error} foot={foot} folded={folded}>
+    <BotCard id={ask.at} className={`ask is-${state}`} other={ask.bot} what={what} state={ASK_CARD[state]} at={answer?.at ?? question?.at ?? 0} open={open} error={error} foot={foot} folded={folded} origin={ask.origin}>
       {folded && (
         <button className="bm-fold" aria-expanded={false} onClick={() => setOpened(true)}>
           <span className="bm-preview">{preview}</span>
@@ -661,6 +689,7 @@ function Items({ items, running, openFile, bot, reactable, open }: { items: Item
 
   // What this bot asked another and what came back are drawn as one block, where the answer is.
   const { asks, within, replied } = useMemo(() => asksIn(items), [items])
+  const runLines = useMemo(() => sentByRuns(items), [items])
   // Likewise what it asked its owner (ask_user) and what they answered; what still waits is the card at the end.
   const asked = useMemo(() => questionsIn(items, open, running), [items, open, running])
 
@@ -703,6 +732,13 @@ function Items({ items, running, openFile, bot, reactable, open }: { items: Item
       )
     }
     if (within.has(id)) continue
+    const line = runLines.lines.get(id)
+    if (line) {
+      flush(id)
+      blocks.push(<RunSentLine key={id} line={line} at={createdAt} botId={bot.id} />)
+      continue
+    }
+    if (runLines.within.has(id)) continue
     const ask = asks.get(id)
     if (ask) {
       flush(id)
@@ -761,7 +797,7 @@ function Items({ items, running, openFile, bot, reactable, open }: { items: Item
       else if (data.approval) blocks.push(<Answered key={id} id={id} at={createdAt} said={data.approval} botId={bot.id} />)
       // The owner's answers to what the bot asked them: the questions with what they chose, not the message they went as.
       else if (asked.answers.has(id)) blocks.push(<AskedRecord key={id} id={id} {...asked.answers.get(id)!} at={createdAt} reaction={reactionsOn(reactions, id).bot} name={name} />)
-      else if (data.source === 'bot') blocks.push(<BotMessage key={id} id={id} at={createdAt} from={data.bot ?? { id: '', name: t('Another bot') }} name={name} text={data.text} replyWanted={!!data.replyWanted} replied={replied} messageKey={data.key} files={data.attachments} keptIn={threadId} userSaid={data.userSaid} />)
+      else if (data.source === 'bot') blocks.push(<BotMessage key={id} id={id} at={createdAt} from={data.bot ?? { id: '', name: t('Another bot') }} name={name} text={data.text} replyWanted={!!data.replyWanted} replied={replied} messageKey={data.key} files={data.attachments} keptIn={threadId} userSaid={data.userSaid} origin={data.origin} />)
       else if (data.source === 'subagent' || data.source === 'automation') blocks.push(<Report key={id} id={id} at={createdAt} text={data.text} />)
       // OpenKumi waking the bot once a superpower it offered was activated: its card says it all.
       else if (data.source === 'superpower') continue
@@ -830,7 +866,7 @@ function Items({ items, running, openFile, bot, reactable, open }: { items: Item
         </div>,
       )
     } else if (data.type === 'sent') {
-      blocks.push(<BotMessage key={id} id={id} at={createdAt} to={data.to} name={name} text={data.text} replyWanted={data.replyWanted} answers={!!data.answers} replied={replied} messageKey={data.key} files={data.attachments} keptIn={data.threadId} withWords={!!data.userSaid} />)
+      blocks.push(<BotMessage key={id} id={id} at={createdAt} to={data.to} name={name} text={data.text} replyWanted={data.replyWanted} answers={!!data.answers} replied={replied} messageKey={data.key} files={data.attachments} keptIn={data.threadId} withWords={!!data.userSaid} origin={data.origin} />)
     } else if (data.type === 'call') {
       blocks.push(<CallRecord key={id} id={id} seconds={data.seconds} lines={data.lines} name={name} />)
     } else if (data.type === 'posted') {
