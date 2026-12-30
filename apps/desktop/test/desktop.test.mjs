@@ -4331,7 +4331,8 @@ test('channels: one is made from the sidebar, its owner’s bot is mentioned and
   assert.equal(await written(box), '@Stork ')
   await box.pressSequentially('!say Closed on Friday.')
   await box.press('Enter')
-  await win.locator('.ch-post', { hasText: '!say Closed on Friday.' }).waitFor()
+  // By its own words: the bot's answer, which may be here already, quotes them too.
+  await win.locator('.ch-post .ch-words', { hasText: '!say Closed on Friday.' }).waitFor()
   // Only its owner's mention sets it to work: what it came to is posted under its name, answering the message that asked.
   const posts = win.locator('.ch-post')
   const card = posts.nth(1)
@@ -4798,6 +4799,8 @@ test('code is written as code: ``` begins a block, Tab indents, ``` ends it, pas
   const win = await launch()
   await showsBot(win, 'Kumi')
   const bot = await ask(LOCAL_PORT, 'local-home', 'POST', '/api/bots', { name: 'Coder', provider: 'mock' })
+  // The address of a bot the window has not heard of yet opens the first bot instead.
+  await win.locator('.sidebar .row.bot', { hasText: 'Coder' }).waitFor()
   await win.evaluate((id) => (location.hash = `/${id}`), bot.id)
   const box = win.locator('.composer .composer-input')
   await box.click()
