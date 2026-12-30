@@ -86,7 +86,9 @@ delete env.OPENKUMI_MOCK
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 async function until(check, what, timeoutMs = 60_000) {
   const deadline = Date.now() + timeoutMs
-  while (!(await check())) {
+  for (;;) {
+    const found = await check()
+    if (found) return found
     if (Date.now() > deadline) throw new Error(`Gave up waiting for ${what}`)
     await sleep(250)
   }
@@ -216,18 +218,18 @@ async function shareAChannel() {
   const at = `/api/channels/${channel.id}`
   await sam('POST', `${at}/join`)
   await sam('PUT', `${at}/bots/${handy.id}`)
-  await sam('POST', `${at}/messages`, { text: 'The boiler engineer comes on Tuesday morning. Can someone be in?' })
-  await api('POST', `${at}/messages`, { text: 'I work from home on Tuesday, I’ll let him in.' })
+  const boiler = await sam('POST', `${at}/messages`, { text: 'The boiler engineer comes on Tuesday morning. Can someone be in?' })
+  await api('POST', `${at}/messages`, { text: 'I work from home on Tuesday, I’ll let him in.', replyTo: boiler.id })
   // Chef is Alex's, so Alex's mention sets it to work: it shares its shopping list, and what it ends with is posted.
   await api('POST', `${at}/messages`, { text: '@Chef post next week’s dinners here, with the shopping list.', mentions: [{ kind: 'bot', owner: 'alex', botId: bots.chef.id }] })
-  await until(async () => (await api('GET', `${at}/messages`)).messages.some((m) => m.author.kind === 'bot'), 'Chef to post in the channel')
+  const dinners = await until(async () => (await api('GET', `${at}/messages`)).messages.find((m) => m.author.kind === 'bot'), 'Chef to post in the channel')
   await idle()
   // Sam shares the list again with one thing more: a second version of the same file, with the first one kept.
   const list = fs.readFileSync(path.join(home, 'channels', channel.id, 'files/shopping/week-49.md'), 'utf8')
   const token = JSON.parse(fs.readFileSync(path.join(dataOf(home, SAM.person), 'auth.json'), 'utf8')).accessToken
   const shared = await fetch(`http://127.0.0.1:${SAM.port}${at}/files?path=${encodeURIComponent('shopping/week-49.md')}`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: `${list.trimEnd()}\n- Oat milk\n` })
   if (!shared.ok) throw new Error(`Sam could not share the list: ${shared.status} ${await shared.text()}`)
-  const last = await sam('POST', `${at}/messages`, { text: 'No mushrooms, at last. I added oat milk to the list, and I’ll do the shopping on Saturday.', files: [{ path: 'shopping/week-49.md' }] })
+  const last = await sam('POST', `${at}/messages`, { text: 'No mushrooms, at last. I added oat milk to the list, and I’ll do the shopping on Saturday.', files: [{ path: 'shopping/week-49.md' }], replyTo: dinners.id })
   await api('POST', `${at}/seen`, { upTo: last.id })
   bots.channel = channel
   other.kill('SIGTERM')

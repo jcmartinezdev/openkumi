@@ -179,6 +179,7 @@ test('only a bot’s owner sets it to work in a channel: what it ends with is po
   assert.deepEqual(answer.author, { kind: 'bot', owner: 'juan', botId: family.id })
   assert.deepEqual([answer.text, answer.asked.by, answer.asked.via], ['Closed on Fri 12 Dec.', 'juan', 'channel'])
   assert.match(answer.asked.run, /^t_/, 'it names the run it came from')
+  assert.deepEqual(answer.reply, { id: asked.id, author: { kind: 'person', person: 'juan' }, text: asked.text }, 'and the message it answers')
   await until(async () => (await messages(ana)).some((m) => m.id === answer.id))
 
   // The work was done in a thread of its own beneath the bot's conversation, which keeps a record of it.
@@ -245,6 +246,7 @@ test('only a bot’s owner sets it to work in a channel: what it ends with is po
   // It names the run it came from, so a restart that loses what the server held still finds it.
   const ownRecord = await until(async () => (await juan.api('GET', `/api/threads/${conversation.id}`)).items.map((i) => i.data).findLast((d) => d.type === 'posted' && d.messageId === after[0].id))
   assert.equal(after[0].asked.run, ownRecord.threadId)
+  assert.equal(after[0].reply.id, self.id, 'it answers the request without being told to')
   assert.deepEqual([itself.text, itself.messageId, itself.outcome], ['Posted it myself.', after[0].id, 'posted'])
 
   // Cut off by a restart while its subagent worked: once the server is back it is finished, not left waiting for a result
@@ -265,6 +267,60 @@ test('only a bot’s owner sets it to work in a channel: what it ends with is po
   assert.equal(killedRecord.outcome, 'stopped')
   await new Promise((r) => setTimeout(r, 1500))
   assert.ok(!(await messages(juan)).some((m) => m.author.kind === 'bot' && m.id > killed.id))
+})
+
+test('a message says which one it answers, to everyone and to the bots, in a channel from before it could too', async () => {
+  const [first] = await messages(juan)
+  const hers = await ana.api('POST', '/api/channels/familia/messages', { text: 'Thanks!', replyTo: first.id })
+  assert.deepEqual(hers.reply, { id: first.id, author: { kind: 'person', person: 'juan' }, text: 'Welcome!' })
+  assert.deepEqual((await until(async () => (await messages(juan)).find((m) => m.id === hers.id))).reply, hers.reply)
+  assert.equal((await channelOf(juan)).replies, true)
+  for (const replyTo of [999_999, 'x', 1.5]) assert.equal((await ana.call('POST', '/api/channels/familia/messages', { text: 'To nobody', replyTo })).status, 400)
+  assert.equal((await ana.api('POST', '/api/channels/familia/messages', { text: 'To all', replyTo: null })).reply, undefined)
+
+  // A bot asked about an old message is given it, though it was posted before the ones it is given anyway.
+  const asked = await juan.api('POST', '/api/channels/familia/messages', { text: '@Family Manager !say As I said there', mentions: [{ kind: 'bot', owner: 'juan', botId: family.id }], replyTo: first.id })
+  const answer = await until(async () => (await messages(juan)).find((m) => m.author.kind === 'bot' && m.id > asked.id))
+  assert.equal(answer.reply.id, asked.id)
+  const trigger = (await juan.api('GET', `/api/threads/${answer.asked.run}`)).items[0].data.text
+  assert.match(trigger, new RegExp(`<recent_messages>\\n\\[[^\\]]+\\] the user \\(Juan\\) \\(message ${first.id}\\): Welcome!`))
+  assert.match(trigger, new RegExp(`\\(message ${hers.id}, answering message ${first.id}\\): Thanks!`))
+  assert.match(trigger, new RegExp(`<request>\\n\\[[^\\]]+\\] the user \\(Juan\\) \\(message ${asked.id}, answering message ${first.id}\\)`))
+
+  // From its own conversation, a bot answers a message by its id; a wrong one shares and posts nothing.
+  const tell = async (args) => {
+    const { id } = await juan.api('POST', `/api/bots/${family.id}/messages`, { text: `!tool channel_post ${JSON.stringify({ channel: 'familia', ...args })}` })
+    return id
+  }
+  await tell({ text: 'For Ana', reply_to: hers.id })
+  assert.equal((await until(async () => (await messages(ana)).find((m) => m.text === 'For Ana'))).reply.id, hers.id)
+  const thread = await tell({ text: 'For no one', reply_to: 999_999, files: [{ path: 'AGENTS.md', as: 'never.md' }] })
+  await until(async () => (await juan.api('GET', `/api/threads/${thread}`)).items.some((i) => i.data.type === 'function_call_output' && /There is no message 999999 in #familia to answer/.test(i.data.output)))
+  assert.ok(!fs.existsSync(path.join(home, 'channels', 'familia', 'files', 'never.md')))
+
+  // A channel an older version made has nowhere to keep it: the place is added, and that version goes on writing beside it.
+  const folder = path.join(home, 'channels', 'older')
+  fs.mkdirSync(folder)
+  const old = new DatabaseSync(path.join(folder, 'channel.db'))
+  old.exec(`PRAGMA journal_mode = WAL;
+    CREATE TABLE about (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    CREATE TABLE people (person TEXT PRIMARY KEY, state TEXT NOT NULL, invited_by TEXT NOT NULL, at INTEGER NOT NULL);
+    CREATE TABLE bots (owner TEXT NOT NULL, bot_id TEXT NOT NULL, card TEXT NOT NULL, added_at INTEGER NOT NULL, removed_at INTEGER, PRIMARY KEY (owner, bot_id));
+    CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, author TEXT NOT NULL, text TEXT NOT NULL, files TEXT NOT NULL DEFAULT '[]', mentions TEXT NOT NULL DEFAULT '[]', asked TEXT);
+    CREATE TABLE reads (person TEXT PRIMARY KEY, read_to INTEGER NOT NULL);
+    INSERT INTO about VALUES ('format', '1'), ('name', 'older'), ('created_by', 'juan'), ('created_at', '1');
+    INSERT INTO people VALUES ('juan', 'joined', '', 1), ('ana', 'joined', 'juan', 1);`)
+  const write = old.prepare("INSERT INTO messages (at, author, text, files, mentions, asked) VALUES (?, ?, ?, '[]', '[]', NULL)")
+  write.run(1, JSON.stringify({ kind: 'person', person: 'ana' }), 'From before')
+  await until(() => channelOf(juan, 'older'))
+  await until(() => channelOf(ana, 'older'))
+  const [before] = await messages(juan, 'older')
+  assert.deepEqual([before.text, before.reply], ['From before', undefined])
+  assert.equal((await juan.api('POST', '/api/channels/older/messages', { text: 'Answered', replyTo: before.id })).reply.text, 'From before')
+  write.run(2, JSON.stringify({ kind: 'person', person: 'ana' }), 'Still written')
+  old.close()
+  await until(async () => (await messages(ana, 'older')).map((m) => [m.text, m.reply?.id]).join() === 'From before,,Answered,1,Still written,')
+  for (const server of [juan, ana]) await server.api('POST', '/api/channels/older/leave')
 })
 
 test('a bot posts and shares copies of its files only in channels it is in, and is told about them', async () => {

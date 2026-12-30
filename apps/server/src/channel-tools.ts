@@ -5,7 +5,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { ChannelFile, Thread } from '@openkumi/shared'
-import { asTranscript, authorName, holdFiles, notePost, quoted, takeHeld } from './channel-runs.ts'
+import { answering, asTranscript, authorName, holdFiles, notePost, quoted, takeHeld } from './channel-runs.ts'
 import * as channels from './channels.ts'
 import { PERSON, displayOf } from './config.ts'
 import * as secrets from './secrets.ts'
@@ -141,6 +141,7 @@ const postTool: Tool = {
     {
       channel: str('The channel, such as "familia".'),
       text: str('What to post, in Markdown. Optional when files go with it.'),
+      reply_to: { type: 'number', description: 'Optional: the id of the message this answers, as channel_read gives it, when it answers one. In work asked of you in that channel it is the request, unless you say otherwise.' },
       files: {
         type: 'array',
         description: "Optional: files from your workspace to share. Each is copied into the channel's files, at `as` (a path there, such as menus/week-50.md) or under its own name; sharing at a path that has a file adds a new version.",
@@ -154,6 +155,10 @@ const postTool: Tool = {
     const channel = channels.getChannel(id)
     if (channel.archivedAt) throw new Error(`#${channel.name} is archived: nothing new can be posted there.`)
     const text = secrets.scrub(ctx.bot.id, String(args.text ?? '').trim())
+    // Before any file goes in, so that a wrong id shares nothing.
+    const given = args.reply_to ?? null
+    if (given !== null && !channels.messageOf(id, Number(given))) throw new Error(`There is no message ${given} in #${channel.name} to answer.`)
+    const replyTo = given !== null ? Number(given) : answering(ctx.thread, id)
     const files = await share(id, ctx.bot.id, args.files, text ? text.slice(0, 120) : 'Shared', ctx.signal)
     // Stopped while the files went in (it may have waited for another server): nothing is posted after that.
     if (ctx.signal.aborted) throw new Error('Stopped by the user.')
@@ -165,7 +170,7 @@ const postTool: Tool = {
     const all = await channels.asTheyAreNow(id, [...files, ...takeHeld(ctx.thread, id)].filter((f, i, list) => list.findIndex((o) => o.path === f.path) === i))
     if (ctx.signal.aborted) throw new Error('Stopped by the user.')
     const asked = { by: PERSON, via: viaOf(ctx.thread), ...(ctx.thread.kind === 'channel' && ctx.thread.channelId === id ? { run: ctx.thread.id } : {}) }
-    const message = channels.botPost(id, ctx.bot.id, { text, files: all.slice(0, MAX_FILES), asked })
+    const message = channels.botPost(id, ctx.bot.id, { text, files: all.slice(0, MAX_FILES), asked, replyTo })
     notePost(ctx.thread, message)
     // More than a message names go in one of their own after it.
     if (all.length > MAX_FILES) channels.botPost(id, ctx.bot.id, { text: '', files: all.slice(MAX_FILES), asked })
