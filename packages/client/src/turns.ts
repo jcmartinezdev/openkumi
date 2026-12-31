@@ -53,7 +53,7 @@ export interface TurnLine<T> {
   /** When it began (for a turn under way, when the bot was last set off), and how long it took. */
   began: number
   took: number
-  /** While the bot is at it: what it said last, and what it is doing. */
+  /** While the bot is at it: what it said last, unless that stands in the conversation, and what it is doing. */
   live?: { said: string; step: string }
 }
 
@@ -109,10 +109,11 @@ function lineOf<T>(turn: Piece<T>[], behind: Piece<T>[], live: boolean): TurnLin
   const seen = new Set(causes.flatMap((c) => (c.kind === 'bot' ? [c.bot.id] : [])))
   const to = behind.flatMap((p) => (p.is === 'sent' && !seen.has(p.to.id) ? (seen.add(p.to.id), [p.to]) : []))
   const steps = behind.filter((p) => p.is === 'step')
-  // Under way, the time is counted from what set it off last: the bot may have been done for a day when that came.
-  const began = (live ? turn.findLast(begins) : undefined)?.at ?? turn[0].at
-  const said = behind.findLast((p) => p.is === 'words')
-  const doing = behind.findLast((p) => p.is === 'step' || p.is === 'sent')
+  // Under way, the time is counted from what set it off last, and only what came after that is what the bot is at: it may have been done for a day by then.
+  const now = live ? turn.slice(Math.max(0, turn.findLastIndex(begins))) : turn
+  const began = now[0].at
+  const said = now.findLast((p) => p.is === 'words')
+  const doing = now.findLast((p) => p.is === 'step' || p.is === 'sent')
   return {
     key: `turn-${turn[0].id}`,
     pieces: behind,
@@ -121,7 +122,7 @@ function lineOf<T>(turn: Piece<T>[], behind: Piece<T>[], live: boolean): TurnLin
     steps: steps.length,
     began,
     took: Math.max(...turn.map((p) => p.at)) - began,
-    ...(live && { live: { said: said?.text.replace(/\s+/g, ' ').trim() ?? '', step: doing?.is === 'step' ? doing.label : doing?.is === 'sent' ? t('Write to {bot}', { bot: doing.to.name }) : '' } }),
+    ...(live && { live: { said: said && behind.includes(said) ? said.text.replace(/\s+/g, ' ').trim() : '', step: doing?.is === 'step' ? doing.label : doing?.is === 'sent' ? t('Write to {bot}', { bot: doing.to.name }) : '' } }),
   }
 }
 

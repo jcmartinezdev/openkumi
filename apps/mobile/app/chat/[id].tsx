@@ -123,8 +123,6 @@ const shows = (row: Row, id: string) =>
 
 function rows(items: Item[], running: boolean, open: Question[]): Row[] {
   const failed = new Set(items.flatMap(({ data: d }) => (d.type === 'function_call_output' && d.output.startsWith('Error:') ? [d.call_id] : [])))
-  /** The calls that came back. */
-  const done = new Set(items.flatMap(({ data: d }) => (d.type === 'function_call_output' ? [d.call_id] : [])))
   const outputs = new Map(items.flatMap(({ data: d }) => (d.type === 'function_call_output' ? [[d.call_id, d.output] as const] : [])))
   // How the subagents went, as the conversation says, for the ones older than the app was sent.
   const outcomes = outcomesIn(items)

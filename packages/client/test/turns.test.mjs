@@ -114,6 +114,14 @@ test('a live line with nothing said says what the bot is doing, once', () => {
   assert.deepEqual([flat(now), then], ['Travel answered', ['3s']])
 })
 
+test('a live line says nothing that is over: not what was done before what set the bot off last, nor words older than the last', () => {
+  const live = (...list) => liveParts(inTurns(made(...list), true).find((e) => 'line' in e).line, '', 9000, (inside) => inside)
+  const back = live(you('Ask'), sent(travel, 'Q'), from(travel, 'answered', 'A'))
+  assert.deepEqual([flat(back.now), back.then], ['Travel answered', ['7s']])
+  const long = live(you('Go'), words('Let me look.'), step('Search the web'), words('x'.repeat(LONG_WORDS + 1)), step('Read sbb.ch'))
+  assert.deepEqual(long, { now: 'Read sbb.ch', then: ['2 steps', '9s'] })
+})
+
 test('only the last turn is under way: one written to as it works begins another', () => {
   const pieces = made(you('Go'), step('Search the web'), you('Only trains'), step('Read sbb.ch'))
   const entries = inTurns(pieces, true)
