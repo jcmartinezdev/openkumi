@@ -289,7 +289,6 @@ export const pt: Translations = {
   'FILE': 'ARQUIVO',
   'In {name}’s chat': 'No chat de {name}',
   'Mention': 'Mencionar',
-  'Nobody in this channel goes by that name.': 'Ninguém neste canal tem esse nome.',
   'A bot': 'Um bot',
   'file version::Latest': 'Mais recente',
   'Version {number}': 'Versão {number}',

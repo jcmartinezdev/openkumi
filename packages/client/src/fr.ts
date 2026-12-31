@@ -325,6 +325,9 @@ export const fr: Translations = {
   'gets a notification': 'reçoit une notification',
   "{person}'s bots": 'Bots de {person}',
   'only {person} can ask it': 'réservé à {person}',
+  '{count, plural, one {# bot will start} other {# bots will start}}': '{count, plural, one {# bot va démarrer} other {# bots vont démarrer}}',
+  '{count, plural, one {{names} will start} other {{names} will start}}': '{count, plural, one {{names} va démarrer} other {{names} vont démarrer}}',
+  '{name} is {person}’s, so it won’t start': '{name} est à {person} et ne démarrera pas',
   '{author} in #{channel}': '{author} dans #{channel}',
   // follows.ts
   'Following': 'Suivi en cours',

@@ -12,7 +12,6 @@ import {
   authorName,
   botOf,
   byFolder,
-  completeMention,
   createChannel,
   decline,
   fileName,
@@ -22,15 +21,13 @@ import {
   inALine,
   invite,
   join,
-  keptMentions,
-  leadWith,
   loadBackTo,
   leave,
   lineWords,
   listFiles,
   loadOlderMessages,
   markSeen,
-  mentionChoices,
+  nameable,
   ownerWord,
   personName,
   post,
@@ -38,18 +35,20 @@ import {
   removeBot,
   replyMention,
   setArchived,
+  sendingStarts,
   shareFile,
   streamOf,
-  typingMention,
   useChannel,
   useChannelLists,
   useChannelMessages,
   useMe,
+  useMentionMenu,
   useNewFrom,
   useOlderMessages,
   usePeople,
   withMentions,
 } from '@openkumi/client/channels'
+import { type Draft, type Named, EMPTY, begun, edited, leadWith, putBack, sameMention, tagged, tagsOf, toSend, typedAt, unbegun, untagged } from '@openkumi/client/tags'
 import { moment, momentFromToday } from '@openkumi/client/automations'
 import { literalRanges, within } from '@openkumi/client/markdown'
 import { cardTime } from '@openkumi/client/asks'
@@ -257,7 +256,7 @@ function Working({ channel }: { channel: Channel }) {
 }
 
 /** Unsent words per channel, so going to a bot and back does not lose them. */
-const drafts = new Map<string, { text: string; mentions: ChannelMention[]; reply: ChannelMessage | null }>()
+const drafts = new Map<string, { draft: Draft; reply: ChannelMessage | null }>()
 onEnvironmentChange(() => drafts.clear())
 
 /** A file being shared from the composer: on its way to the channel's files, or there. */
@@ -270,45 +269,49 @@ interface Sharing {
 
 /**
  * Where people write in a channel. There is no model to pick: a channel has none. The @ menu
- * names people and bots; only this person's own bots start working when named.
+ * names people and bots, as many as wanted; only this person's own bots start working when named,
+ * which is said beside the send button before anything is sent.
  */
 function Composer({ channel, me, people, reply, setReply, onSent, setError }: { channel: Channel; me: string; people: PersonCard[]; /** The message being answered. */ reply: ChannelMessage | null; setReply: Dispatch<SetStateAction<ChannelMessage | null>>; onSent: () => void; setError: (message: string) => void }) {
   const ownBots = useStore((s) => s.bots)
   const connected = useStore((s) => s.connected)
   const prefs = usePrefs()
   const kept = drafts.get(channel.id)
-  const [text, setTextState] = useState(kept?.text ?? '')
-  const [mentions, setMentions] = useState<ChannelMention[]>(kept?.mentions ?? [])
+  const [draft, setDraftState] = useState<Draft>(kept?.draft ?? EMPTY)
+  const { text } = draft
   const [sharing, setSharing] = useState<Sharing[]>([])
   const [picked, setPicked] = useState(0)
-  const [menuClosed, setMenuClosed] = useState(false)
   const input = useRef<EditorHandle>(null)
   const filePicker = useRef<HTMLInputElement>(null)
-  const setText = (value: string) => {
-    setTextState(value)
-    setMenuClosed(false)
-    drafts.set(channel.id, { text: value, mentions, reply })
+  /** The draft as it is by now, for what waits on the server before it changes it. */
+  const latest = useRef(draft)
+  const setDraft = (next: Draft) => {
+    latest.current = next
+    setDraftState(next)
+    drafts.set(channel.id, { draft: next, reply })
   }
   useEffect(() => {
-    drafts.set(channel.id, { text, mentions, reply })
-  }, [mentions, reply])
+    drafts.set(channel.id, { draft: latest.current, reply })
+  }, [reply])
+
+  // Who can be named here, and who is: by a tag, or by a whole name just written.
+  const who = useMemo(() => nameable(channel, me, people), [channel, me, people])
+  const tags = useMemo(() => tagsOf(draft, who), [draft, who])
 
   // One of this person's own bots works only when it is named, so answering it starts the draft with its name, there to be
   // taken out. It goes again with the answer, and the name of whoever is answered instead takes its place.
   const answered = useRef(reply)
-  const lead = reply && replyMention(channel, me, reply)
+  const lead = reply && replyMention(channel, me, people, reply)
   // The name it put there: also in a draft from before, come back to.
   const named = useRef(lead && text.startsWith(`@${lead.label} `) ? `@${lead.label} ` : '')
   useEffect(() => {
     if (answered.current === reply) return
     answered.current = reply
-    const naming = reply && replyMention(channel, me, reply)
-    if (naming) setMentions((all) => [...all.filter((m) => JSON.stringify(m) !== JSON.stringify(naming.mention)), naming.mention])
-    const next = leadWith(text, named.current, naming?.label)
+    const next = leadWith(latest.current, named.current, reply && replyMention(channel, me, people, reply))
     named.current = next.led
-    if (text !== next.text) {
-      cursor.current = next.text.length
-      setText(next.text)
+    if (text !== next.draft.text) {
+      cursor.current = next.draft.text.length
+      setDraft(next.draft)
     }
     if (reply) input.current?.focus()
   }, [reply])
@@ -316,13 +319,37 @@ function Composer({ channel, me, people, reply, setReply, onSent, setError }: { 
   // Speaking instead of typing: the words go into the draft as they are heard.
   const listener = useListener()
   const cursor = useRef<number | null>(null)
-  const dictating = useDictation(listener, (words, at) => ((cursor.current = at), setText(words)))
+  const dictating = useDictation(listener, (words, at) => ((cursor.current = at), setDraft(edited(latest.current, words))))
   const speaking = dictating.phase !== 'off'
 
-  const typed = typingMention(text)
-  const groups = useMemo(() => (typed === null || menuClosed ? [] : mentionChoices(channel, me, people, ownBots, typed)), [typed, menuClosed, channel, me, people, ownBots])
+  // The @ menu: open for the @ being written, wherever in the text it is; or from its button, to pick several.
+  const [caret, setCaretState] = useState<number | null>(null)
+  const place = useRef(caret)
+  const setCaret = (at: number | null) => {
+    place.current = at
+    setCaretState(at)
+  }
+  const [several, setSeveral] = useState(false)
+  const { writing, groups, close } = useMentionMenu({ channel, me, people, ownBots, draft, caret: speaking ? null : caret, several })
   const choices = groups.flatMap((g) => g.choices)
-  useEffect(() => setPicked(0), [typed])
+  useEffect(() => {
+    if (writing) setPicked(0)
+  }, [writing?.typed])
+  const isTagged = (choice: Named) => tags.some((tag) => sameMention(tag.named.mention, choice.mention))
+  /** Changes the draft from the menu, which stays open for more when several are picked. */
+  const picking = useRef(false)
+  const edit = ({ caret: at, ...next }: Draft & { caret: number }) => {
+    picking.current = true
+    input.current?.edit(next, at)
+    picking.current = false
+  }
+  /** Closes the menu that picks several; an @ its button wrote, and nobody was picked for, goes with it. */
+  const done = () => {
+    setSeveral(false)
+    close()
+    const next = unbegun(latest.current, place.current)
+    if (next.text !== latest.current.text) edit(next)
+  }
 
   // Words that were spoken in leave the cursor after them.
   useLayoutEffect(() => {
@@ -338,8 +365,10 @@ function Composer({ channel, me, people, reply, setReply, onSent, setError }: { 
     } catch (e: any) {
       return setError(e.message)
     }
-    setMentions((all) => (all.some((m) => JSON.stringify(m) === JSON.stringify(choice.mention)) ? all : [...all, choice.mention]))
-    setText(completeMention(text, choice.label))
+    const now = latest.current
+    const at = place.current ?? now.text.length
+    if (several && !writing?.typed && isTagged(choice)) edit(untagged({ ...now, tags }, choice.mention, at))
+    else edit(tagged(now, (writing && typedAt(now, at)?.from) ?? at, at, choice))
     input.current?.focus()
   }
 
@@ -358,26 +387,24 @@ function Composer({ channel, me, people, reply, setReply, onSent, setError }: { 
   const uploading = sharing.some((s) => !s.file && !s.error)
   const ready = sharing.filter((s) => s.file).map((s) => s.file!)
   const send = async (value = text) => {
-    const words = value.trim()
+    const going = value !== text ? edited(latest.current, value) : several ? unbegun(latest.current, place.current) : latest.current
+    const { text: words, mentions } = toSend(going, who)
     if ((!words && !ready.length) || uploading || !connected) return
-    const naming = keptMentions(channel, words, mentions, people)
     const wasSharing = sharing
     const led = named.current
     if (dictating.failure?.code === 'interrupted') dictating.dismiss()
-    setText('')
-    setMentions([])
+    setDraft(EMPTY)
+    setSeveral(false)
     setSharing([])
     setReply(null)
     try {
-      await post(channel.id, { text: words, mentions: naming, files: ready, replyTo: reply?.id })
+      await post(channel.id, { text: words, mentions, files: ready, replyTo: reply?.id })
       setError('')
       onSent()
     } catch (e: any) {
       setError(e.message)
       // Put back in front of whatever was written or added since, so neither is lost.
-      const now = drafts.get(channel.id)?.text ?? ''
-      setText(now ? `${value}\n\n${now}` : value)
-      setMentions((later) => [...naming, ...later.filter((m) => !naming.some((n) => JSON.stringify(n) === JSON.stringify(m)))])
+      setDraft(putBack(going, drafts.get(channel.id)?.draft ?? EMPTY))
       setSharing((later) => [...wasSharing, ...later])
       // As it was, with the name it was led by or without: taking up the answer again adds none.
       named.current = led
@@ -385,22 +412,31 @@ function Composer({ channel, me, people, reply, setReply, onSent, setError }: { 
       setReply((now) => now ?? reply)
     }
   }
+  const starts = sendingStarts(tags, people, 3)
 
   return (
-    <div className="composer ch-composer">
+    <div className="composer ch-composer" onBlur={(e) => several && !e.currentTarget.contains(e.relatedTarget) && done()}>
       <DictationFailed dictating={dictating} />
       {choices.length > 0 && (
-        <div className="ch-menu" role="listbox" aria-label={t('Mention')}>
+        <div className="ch-menu" role="listbox" aria-label={t('Mention')} aria-multiselectable={several || undefined}>
+          {several && (
+            <div className="ch-menu-top">
+              <b className="grow">{t('Mention')}</b>
+              <button onMouseDown={(e) => e.preventDefault()} onClick={done}>{t('Done')}</button>
+            </div>
+          )}
           {groups.map((g) => (
             <div key={g.title} role="group" aria-label={g.title}>
               <div className="ch-menu-head">{g.title}</div>
               {g.choices.map((c) => {
                 const index = choices.indexOf(c)
+                const has = isTagged(c)
                 return (
                   <button
                     key={JSON.stringify(c.mention)}
                     role="option"
                     aria-selected={index === picked}
+                    aria-checked={several ? has : undefined}
                     className={`ch-menu-item ${index === picked ? 'on' : ''} ${c.off ? 'off' : ''}`}
                     onMouseEnter={() => setPicked(index)}
                     onMouseDown={(e) => e.preventDefault()}
@@ -409,6 +445,7 @@ function Composer({ channel, me, people, reply, setReply, onSent, setError }: { 
                     {c.mention.kind === 'person' ? <Avatar name={c.mention.person} size={20} /> : <CardHead bot={c.bot as Pick<Bot, 'look' | 'emoji'>} />}
                     <span className="grow">{c.label}</span>
                     <small>{c.hint}</small>
+                    {(several || has) && <span className={`ch-tick ${has ? 'has' : ''}`}>{has && <Icon name="check" size={12} />}</span>}
                   </button>
                 )
               })}
@@ -437,10 +474,17 @@ function Composer({ channel, me, people, reply, setReply, onSent, setError }: { 
       <MessageEditor
         ref={input}
         value={text}
+        tags={draft.tags}
+        named={who}
         readOnly={speaking}
         label={t('Message')}
         placeholder={speaking ? t('Listening…') : !connected ? t('Offline. You can send once the connection is back.') : t('Message #{channel}', { channel: channel.name })}
-        onChange={setText}
+        onCaret={setCaret}
+        onChange={(text, tags) => {
+          setDraft({ text, tags })
+          // Writing on, but not after an @, is done with picking.
+          if (several && !picking.current && !typedAt({ text, tags }, place.current)) setSeveral(false)
+        }}
         enterSends={prefs.enterSends}
         onFiles={share}
         onKey={(e) => {
@@ -449,8 +493,10 @@ function Composer({ channel, me, people, reply, setReply, onSent, setError }: { 
               setPicked((p) => (p + (e.key === 'ArrowDown' ? 1 : choices.length - 1)) % choices.length)
               return true
             }
+            // With somebody picked already and no @ being written, Enter is done with picking.
+            if (e.key === 'Enter' && !e.isComposing && !writing) return done(), true
             if ((e.key === 'Enter' && !e.isComposing) || e.key === 'Tab') return void choose(choices[picked]), true
-            if (e.key === 'Escape') return setMenuClosed(true), true
+            if (e.key === 'Escape') return several ? done() : close(), true
           }
           if (speaking && e.key === 'Escape') return dictating.cancel(), true
           if (reply && e.key === 'Escape') return setReply(null), true
@@ -467,15 +513,26 @@ function Composer({ channel, me, people, reply, setReply, onSent, setError }: { 
           className="icon attach"
           title={t('Mention someone')}
           aria-label={t('Mention someone')}
+          aria-expanded={several}
+          disabled={speaking}
+          onMouseDown={(e) => e.preventDefault()}
           onClick={() => {
-            const next = text && !/\s$/.test(text) ? `${text} @` : `${text}@`
-            setText(next)
+            if (several) return done()
+            setSeveral(true)
+            if (!writing) edit(begun(latest.current, input.current?.selection().end ?? text.length))
             input.current?.focus()
           }}
         >
           <Icon name="at" size={18} />
         </button>
-        <span className="grow" />
+        <span className="ch-starts grow" aria-live="polite">
+          {starts && !speaking && (
+            <>
+              {starts.bots.length > 0 && <span className="ch-starts-faces">{starts.bots.slice(0, 4).map((n) => n.bot && <BotHead key={JSON.stringify(n.mention)} bot={n.bot} sign={false} />)}</span>}
+              <span>{starts.words}</span>
+            </>
+          )}
+        </span>
         {speaking && listener ? (
           <Listening dictating={dictating} listener={listener} />
         ) : (

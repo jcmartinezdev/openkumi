@@ -12,15 +12,17 @@ import { Icon } from './Icon'
 import { Dialog } from './Modals'
 import { openSettings, useStore } from './store'
 
-/** A person's mark: the first letter of their name, on a colour of their own, the same wherever their name is shown. */
-export function Avatar({ name, size = 24 }: { name: string; size?: number }) {
+/** What a person's mark is made of: the first letter of their name, and a colour of their own. */
+export function personMark(name: string): { letter: string; background: string } {
   let hue = 0
   for (const char of name) hue = (hue * 31 + char.charCodeAt(0)) % 360
-  return (
-    <span className="avatar" style={{ width: size, height: size, fontSize: Math.round(size * 0.45), background: `hsl(${hue} 42% 46%)` }} aria-hidden>
-      {name.trim()[0]?.toUpperCase() ?? '?'}
-    </span>
-  )
+  return { letter: name.trim()[0]?.toUpperCase() ?? '?', background: `hsl(${hue} 42% 46%)` }
+}
+
+/** A person's mark, the same wherever their name is shown. */
+export function Avatar({ name, size = 24 }: { name: string; size?: number }) {
+  const { letter, background } = personMark(name)
+  return <span className="avatar" style={{ width: size, height: size, fontSize: Math.round(size * 0.45), background }} aria-hidden>{letter}</span>
 }
 
 /** Whose bots the window shows, as they are called, and the computer they are on, by its name. */

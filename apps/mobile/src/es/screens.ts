@@ -289,7 +289,6 @@ export const es: Translations = {
   'FILE': 'ARCH',
   'In {name}’s chat': 'En el chat de {name}',
   'Mention': 'Mencionar',
-  'Nobody in this channel goes by that name.': 'Nadie en este canal se llama así.',
   'A bot': 'Un bot',
   'file version::Latest': 'Última',
   'Version {number}': 'Versión {number}',

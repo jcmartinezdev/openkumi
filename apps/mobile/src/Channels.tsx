@@ -253,19 +253,19 @@ export function StreamLine({ row }: { row: StreamRow & { kind: 'day' | 'new' } }
  * reader's bots in the channel, which start working; their other bots, added when picked; the
  * people, who are notified; everyone else's bots, named only, greyed with whose they are. It sits
  * above the composer rather than over it, so what is typed after the @ stays in sight and narrows it.
+ * With `several`, it stays for more than one to be picked: each is ticked, or taken out again, until Done.
  */
-export function MentionSheet({ groups, pick, close, me, people }: { groups: { title: string; choices: MentionChoice[] }[]; pick: (choice: MentionChoice) => void; close: () => void; me: string; people: PersonCard[] }) {
+export function MentionSheet({ groups, pick, close, several, isTagged, me, people }: { groups: { title: string; choices: MentionChoice[] }[]; pick: (choice: MentionChoice) => void; close: () => void; several: boolean; isTagged: (choice: MentionChoice) => boolean; me: string; people: PersonCard[] }) {
   const theme = useTheme()
   return (
     <View style={[styles.sheetPane, { backgroundColor: theme.raised, borderColor: theme.border }]}>
       <View style={styles.sheetHead}>
         <Text accessibilityRole="header" style={[styles.sheetTitle, { color: theme.text }]}>{t('Mention')}</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel={t('Close')} hitSlop={10} onPress={close}>
-          <Glyph name="x" size={16} color={theme.muted} weight={2} />
+        <Pressable accessibilityRole="button" accessibilityLabel={several ? t('Done') : t('Close')} hitSlop={10} onPress={close}>
+          {several ? <Text style={{ color: theme.freshText, fontSize: 17, fontWeight: '600' }}>{t('Done')}</Text> : <Glyph name="x" size={16} color={theme.muted} weight={2} />}
         </Pressable>
       </View>
-      <ScrollView style={{ maxHeight: 300 }} keyboardShouldPersistTaps="handled">
-        {!groups.length && <Text style={[styles.sheetHint, { color: theme.faint }]}>{t('Nobody in this channel goes by that name.')}</Text>}
+      <ScrollView style={{ maxHeight: 300, flexShrink: 1 }} keyboardShouldPersistTaps="handled">
         {groups.map((group) => (
           <View key={group.title}>
             <Text style={[styles.sheetGroup, { color: theme.muted }]}>{group.title}</Text>
@@ -274,12 +274,14 @@ export function MentionSheet({ groups, pick, close, me, people }: { groups: { ti
                 key={choice.mention.kind === 'person' ? `p:${choice.mention.person}` : `b:${choice.mention.owner}:${choice.mention.botId}`}
                 accessibilityRole="button"
                 accessibilityLabel={`${choice.label}, ${choice.hint}`}
+                accessibilityState={{ selected: isTagged(choice) }}
                 style={({ pressed }) => [styles.choice, choice.off && { opacity: 0.5 }, pressed && { backgroundColor: theme.bubble }]}
                 onPress={() => pick(choice)}
               >
                 {choice.bot ? <BotHead bot={choice.bot} size={30} /> : <PersonAvatar person={choice.mention.kind === 'person' ? choice.mention.person : me} people={people} size={30} />}
                 <Text style={{ flex: 1, color: theme.text, fontSize: 16 }} numberOfLines={1}>{choice.label}</Text>
                 <Text style={{ color: theme.faint, fontSize: 13 }} numberOfLines={1}>{choice.hint}</Text>
+                {several && <View style={[styles.tick, { borderColor: theme.faint }, isTagged(choice) && { borderColor: theme.fresh, backgroundColor: theme.fresh }]}>{isTagged(choice) && <Glyph name="check" size={13} color={theme.raised} weight={3.2} />}</View>}
               </Pressable>
             ))}
           </View>
@@ -457,11 +459,12 @@ const styles = StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 14, paddingBottom: 2 },
   rule: { flex: 1, height: StyleSheet.hairlineWidth },
   mdEnd: { marginBottom: -10 },
-  sheetPane: { borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, paddingTop: 10, paddingBottom: 8, marginBottom: 8, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } },
+  // Gives way to the composer under it, where the keyboard leaves too little room for both.
+  sheetPane: { flexShrink: 1, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, paddingTop: 10, paddingBottom: 8, marginBottom: 8, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } },
   sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingBottom: 2 },
   sheetTitle: { fontSize: 17, fontWeight: '600' },
   sheetGroup: { fontSize: 13, fontWeight: '600', paddingHorizontal: 18, paddingTop: 10, paddingBottom: 2 },
-  sheetHint: { fontSize: 14, paddingHorizontal: 18, paddingVertical: 12 },
+  tick: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   choice: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, paddingVertical: 8 },
   versions: { paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth },
   version: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, maxWidth: 220 },

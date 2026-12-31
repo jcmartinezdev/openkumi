@@ -590,10 +590,17 @@ const SCENES = [
     await click(win.locator('.side-channels .row', { hasText: bots.channel.name }).first())
     await sized(SIZE.width, 760, async () => {
       await shoot('channel', { settle: () => scroll('end') })
-      await click(win.getByRole('button', { name: 'Mention someone' }))
-      // The menu scrolls past six or so: shown whole here, for the picture to have every kind of name in it.
-      await win.locator('.ch-menu').evaluate((el) => (el.style.maxHeight = 'none'))
-      await shoot('channel-mention', { el: '.ch-menu', also: ['.ch-composer'], pad: 16 })
+      // Opened from its button the menu stays, for more than one to be ticked, for as long as the keyboard is in the composer.
+      const ticked = async () => {
+        await win.locator('.ch-composer .composer-input').fill('')
+        await click(win.getByRole('button', { name: 'Mention someone' }))
+        for (const name of ['Chef', 'Sam']) await win.locator('.ch-menu-item', { hasText: name }).first().click()
+        // The menu scrolls past six or so: shown whole here, for the picture to have every kind of name in it.
+        await win.locator('.ch-menu').evaluate((el) => (el.style.maxHeight = 'none'))
+        await win.mouse.move(2, 2)
+        await sleep(300)
+      }
+      await shoot('channel-mention', { settle: ticked, el: '.ch-menu', also: ['.ch-composer'], pad: 16 })
       await win.keyboard.press('Escape')
       await win.locator('.ch-composer .composer-input').fill('')
     })
