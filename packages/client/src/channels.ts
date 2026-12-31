@@ -2,10 +2,10 @@
 // messages and files (apps/server/src/channels.ts). A channel has no model and is not a bot. Only a
 // bot's owner can ask it to do something there, by mentioning it; mentioning anyone else's bot
 // only points at it. Nothing posted is ever taken away: a channel can only be archived.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Bot, Channel, ChannelAuthor, ChannelBot, ChannelFile, ChannelFileEntry, ChannelFileVersion, ChannelMention, ChannelMessage, PersonCard } from '@openkumi/shared'
 import { locale, t } from '@openkumi/shared/i18n'
-import { api, dropChannel, loadChannelPage, putChannel, putChannelMessage, putPeople, request, serverFile, stateNow, useStore } from './store'
+import { api, dropChannel, loadChannelPage, putChannel, putChannelMessage, putPeople, request, saveSettings, serverFile, stateNow, useStore } from './store'
 
 const at = (id: string) => `/api/channels/${encodeURIComponent(id)}`
 
@@ -131,11 +131,34 @@ export const useMe = () => useStore((s) => s.about?.person ?? '')
 /** Whether the server keeps channels at all: one from before them sends none of this. */
 export const useHasChannels = () => useStore((s) => s.loaded && Array.isArray((s as { people?: unknown }).people) && s.people.length > 0)
 
-/** What a channel row says beside its name: an @ for a mention, a count of unread, nothing. */
-export function rowMark(channel: Channel): { kind: 'mention' | 'count' | 'invited' | null; count: number } {
+/** The channels as both apps list them: the open ones, with the invitations, the ones their person hid, and the archived ones. */
+export function channelLists(channels: Channel[], hidden: string[] | undefined): { listed: Channel[]; hidden: Channel[]; archived: Channel[] } {
+  // An invitation waits for an answer, and an archived channel has a place of its own: neither is hidden.
+  const tucked = (c: Channel) => c.me === 'joined' && !!hidden?.includes(c.id)
+  const open = channels.filter((c) => !c.archivedAt)
+  return { listed: open.filter((c) => !tucked(c)), hidden: open.filter(tucked), archived: channels.filter((c) => c.archivedAt && c.me === 'joined') }
+}
+
+/** The channels in their lists, kept up to date; and whether the server can hide one: one from before that would not keep it. */
+export function useChannelLists() {
+  const channels = useChannels()
+  const hiding = useStore((s) => s.settings.hiddenChannels)
+  const hidable = useStore((s) => s.defaults.hiddenChannels !== undefined)
+  const lists = useMemo(() => channelLists(channels, hiding), [channels, hiding])
+  return { ...lists, hidable }
+}
+
+/** Hides a channel from this person's list, on every device, or lists it again. Nothing changes for the bots and people in it. */
+export function hideChannel(id: string, hide: boolean): Promise<void> {
+  const rest = (stateNow().settings.hiddenChannels ?? []).filter((other) => other !== id)
+  return saveSettings({ hiddenChannels: hide ? [...rest, id] : rest })
+}
+
+/** What a channel row says beside its name: an @ for a mention, a count of unread, nothing. A hidden one's posts are not counted. */
+export function rowMark(channel: Channel, hidden = false): { kind: 'mention' | 'count' | 'invited' | null; count: number } {
   if (channel.me === 'invited') return { kind: 'invited', count: 0 }
   if (channel.mentioned) return { kind: 'mention', count: channel.unread }
-  if (channel.unread) return { kind: 'count', count: channel.unread }
+  if (channel.unread && !hidden) return { kind: 'count', count: channel.unread }
   return { kind: null, count: 0 }
 }
 
@@ -310,9 +333,12 @@ export function readingMinutes(text: string): number {
 
 // ---- making and changing channels
 
-export async function createChannel(given: { name: string; purpose?: string; invite?: string[]; bots?: string[] }): Promise<Channel> {
+/** Makes a channel, hidden from its maker's list from the start with `hide`. */
+export async function createChannel({ hide, ...given }: { name: string; purpose?: string; invite?: string[]; bots?: string[]; hide?: boolean }): Promise<Channel> {
   const channel = await api<Channel>('POST', '/api/channels', given)
   putChannel(channel)
+  // It is made either way: not hidden, it is listed, and can be hidden from there.
+  if (hide) await hideChannel(channel.id, true).catch(() => {})
   return channel
 }
 

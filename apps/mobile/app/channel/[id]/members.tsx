@@ -5,12 +5,12 @@ import { useState } from 'react'
 import { Alert, Text } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import type { ChannelPerson } from '@openkumi/shared'
-import { addBot, invite, leave, personName, removeBot, setArchived, useChannel, useMe, usePeople } from '@openkumi/client/channels'
+import { addBot, hideChannel, invite, leave, personName, removeBot, setArchived, useChannel, useChannelLists, useMe, usePeople } from '@openkumi/client/channels'
 import { useStore } from '@openkumi/client/store'
 import { locale, t } from '@openkumi/client/i18n'
 import { PersonAvatar } from '../../../src/Channels'
 import { BotHead } from '../../../src/Mascot'
-import { ICON_INSET, Note, Row, Section, SettingsPage } from '../../../src/SettingsUi'
+import { ICON_INSET, Note, Row, Section, SettingsPage, SwitchRow } from '../../../src/SettingsUi'
 import { useTheme } from '../../../src/theme'
 import { chooseOne } from '../../../src/dialogs'
 
@@ -24,6 +24,7 @@ export default function ChannelMembers() {
   const people = usePeople()
   const me = useMe()
   const bots = useStore((s) => s.bots)
+  const { hidden, hidable } = useChannelLists()
   const [error, setError] = useState('')
   if (!channel) return <SettingsPage title={t('Members')}><Note>{t('This channel is no longer yours to see.')}</Note></SettingsPage>
 
@@ -98,6 +99,13 @@ export default function ChannelMembers() {
         {!present.length && <Row label={t('No bots yet')} />}
         {!archived && <Row icon="plus" label={t('Add my bots')} tone="action" onPress={addMine} />}
       </Section>
+
+      {/* An archived channel is folded away already; a server from before channels could be hidden keeps every one listed. */}
+      {hidable && !archived && (
+        <Section footer={t('For a channel your bots use between them. It moves to Hidden, at the bottom of the list of bots here and in your computer’s sidebar, and new posts are not counted. You are still told when someone mentions you.')}>
+          <SwitchRow label={t('Hide from the list')} value={hidden.some((c) => c.id === channel.id)} onChange={(hide) => act(hideChannel(channel.id, hide))} />
+        </Section>
+      )}
 
       <Section inset={ICON_INSET} footer={archived ? t('Archived: read-only for everyone. Messages and files stay.') : t('Archiving is for everyone in it, and keeps everything.')}>
         <Row icon="inbox" label={archived ? t('Unarchive') : t('Archive')} tone="action" onPress={archive} />

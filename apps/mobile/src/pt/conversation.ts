@@ -186,6 +186,9 @@ export const pt: Translations = {
   'No bots yet': 'Nenhum bot ainda',
   'Add my bots': 'Adicionar meus bots',
   'Archived: read-only for everyone. Messages and files stay.': 'Arquivado: somente leitura para todos. Mensagens e arquivos continuam.',
+  'Hide from the list': 'Ocultar da lista',
+  'For a channel your bots use between them. It moves to Hidden, at the bottom of the list of bots here and in your computer’s sidebar, and new posts are not counted. You are still told when someone mentions you.':
+    'Para um canal que seus bots usam entre eles. Ele vai para Ocultos, no fim da lista de bots aqui e na barra lateral do seu computador, e as mensagens novas não são contadas. Você ainda é avisado quando alguém menciona você.',
   'Archiving is for everyone in it, and keeps everything.': 'Arquivar vale para todos no canal e mantém tudo.',
 
   // app/channel/[id]/files.tsx

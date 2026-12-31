@@ -323,6 +323,24 @@ test('a message says which one it answers, to everyone and to the bots, in a cha
   for (const server of [juan, ana]) await server.api('POST', '/api/channels/older/leave')
 })
 
+test('a person hides a channel for themselves alone, and one they leave is not hidden when they are asked back', async () => {
+  const { defaults, settings } = await juan.api('GET', '/api/state')
+  // An app learns from the defaults that this server can hide channels at all.
+  assert.deepEqual([defaults.hiddenChannels, settings.hiddenChannels], [[], []])
+  await juan.api('POST', '/api/channels', { name: 'Between bots', invite: ['ana'] })
+  await until(() => channelOf(ana, 'between-bots'))
+  await ana.api('POST', '/api/channels/between-bots/join')
+  assert.deepEqual((await juan.api('PATCH', '/api/settings', { hiddenChannels: ['between-bots', 'familia', 'between-bots', '../etc', 7] })).hiddenChannels, ['between-bots', 'familia'])
+  assert.deepEqual((await ana.api('GET', '/api/state')).settings.hiddenChannels, [])
+  // Hidden or not it is sent like any other, with what is unread in it: only the apps list it apart.
+  await ana.api('POST', '/api/channels/between-bots/messages', { text: 'Hello' })
+  await until(async () => (await channelOf(juan, 'between-bots')).unread === 1)
+  await juan.api('POST', '/api/channels/between-bots/leave')
+  assert.deepEqual((await juan.api('GET', '/api/state')).settings.hiddenChannels, ['familia'])
+  await juan.api('PATCH', '/api/settings', { hiddenChannels: [] })
+  await ana.api('POST', '/api/channels/between-bots/leave')
+})
+
 test('a bot posts and shares copies of its files only in channels it is in, and is told about them', async () => {
   const say = async (bot, text) => {
     const before = (await juan.api('GET', '/api/state')).threads.find((t) => t.botId === bot.id && t.kind === 'chat' && !t.archivedAt)

@@ -7,7 +7,7 @@ import { t } from '@openkumi/client/i18n'
 import { screen } from '@openkumi/client/telemetry'
 import { BrowserPane, BrowserPip } from './BrowserPane'
 import { CallPanel } from './Call'
-import { ChannelView, NewChannel } from './Channel'
+import { ChannelMembers, ChannelView, NewChannel } from './Channel'
 import { Chat } from './Chat'
 import { desktop, useDesktop } from './desktop'
 import { Gate } from './Gate'
@@ -30,7 +30,7 @@ import { Stats } from './Stats'
 import { UpdatesDialog } from './Updates'
 import { type Route, loadThread, mainThread, navigate, openSettings, useRoute, useStore } from './store'
 
-export type Modal = { kind: 'templates'; request?: TemplateRequest; database: string } | { kind: 'new-bot' } | { kind: 'updates' } | { kind: 'new-channel' } | null
+export type Modal = { kind: 'templates'; request?: TemplateRequest; database: string } | { kind: 'new-bot' } | { kind: 'updates' } | { kind: 'new-channel' } | { kind: 'channel-members'; id: string } | null
 
 /** How a bot's browser is showing: beside the chat or filling the window, and whose window (null: the chat's own). */
 interface PaneState {
@@ -319,6 +319,7 @@ export function App() {
       {modal?.kind === 'templates' && modal.database === database && <Templates request={modal.request} database={database} close={() => setModal(null)} blank={() => setModal({ kind: 'new-bot' })} />}
       {modal?.kind === 'new-bot' && <NewBot browse={() => setModal({ kind: 'templates', database })} close={() => setModal(null)} created={(made) => ((current.settings ? openSettings('bots', made.id) : navigate(made.id)), setModal(null))} />}
       {modal?.kind === 'new-channel' && <NewChannel close={() => setModal(null)} />}
+      {modal?.kind === 'channel-members' && <ChannelMembers id={modal.id} close={() => setModal(null)} />}
       {/* Everything there is to update, opened from the arrow at the foot of the sidebar. */}
       {modal?.kind === 'updates' && <UpdatesDialog close={() => setModal(null)} />}
       {searching && (

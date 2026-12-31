@@ -119,6 +119,9 @@ export function openChannel(id: string, files = false, path = '') {
   location.hash = `/${CHANNEL}/${encodeURIComponent(id)}${files ? `/files${path ? `/${path.split('/').map(encodeURIComponent).join('/')}` : ''}` : ''}`
 }
 
+/** Whether a channel is what the window is showing now. */
+export const showsChannel = (id: string) => parseHash().channel?.id === id
+
 /** The address of a channel, for a link. */
 export const channelAddress = (id: string) => `#/${CHANNEL}/${encodeURIComponent(id)}`
 

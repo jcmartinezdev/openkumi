@@ -1469,6 +1469,12 @@ export interface Settings {
    */
   hiddenBots: string[]
   /**
+   * Channels this person hid from the list, as channel ids: ones their bots use between them. Both
+   * apps list them under Hidden, beside the hidden bots, and do not count what is new in them; a
+   * message that names the person shows and notifies them as anywhere. Missing from older servers.
+   */
+  hiddenChannels: string[]
+  /**
    * The language the person reads OpenKumi in ("en", "es"), which their bots write to them in:
    * "" until an app has said. An app says it when it first finds it unsaid, and when the person
    * picks a language in it. Missing from older servers.

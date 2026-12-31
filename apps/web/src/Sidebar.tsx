@@ -3,7 +3,7 @@ import type { Bot, BotSort, Thread } from '@openkumi/shared'
 import { type Attention, MARK_WORDS, attentionOf } from '@openkumi/client/attention'
 import { useWaiting } from '@openkumi/client/briefing'
 import { BOT_SORTS, useBotOrder } from '@openkumi/client/bots'
-import { decline, join, personName, rowMark, useChannels, useHasChannels, usePeople, useMe } from '@openkumi/client/channels'
+import { decline, hideChannel, join, personName, rowMark, useChannelLists, useHasChannels, usePeople, useMe } from '@openkumi/client/channels'
 import { t, tx } from '@openkumi/client/i18n'
 import type { Channel } from '@openkumi/shared'
 import { ChannelTile } from './Channel'
@@ -122,18 +122,20 @@ function SortMenu({ sort, choose }: { sort: BotSort; choose: (sort: BotSort) => 
   )
 }
 
-/** The menu a right-click on a bot's row opens, where it opens. */
-interface BotMenuAt {
-  bot: Bot
+/** Where a row's menu opens. */
+interface Spot {
   x: number
   y: number
 }
 
-/**
- * What a bot's row offers on a right-click: hiding it from the list, or listing it again, and its
- * settings. The main assistant is always listed.
- */
-function BotMenu({ at, main, hidden, hide, settings, close }: { at: BotMenuAt; main: boolean; hidden: boolean; hide: () => void; settings: () => void; close: () => void }) {
+/** Where to open a row's menu: at the pointer, or, from the keyboard (the menu key, or Shift+F10) and from a button, under what was pressed. */
+function spotOf(e: ReactMouseEvent<HTMLElement>): Spot {
+  const box = e.currentTarget.getBoundingClientRect()
+  return e.type === 'contextmenu' && (e.clientX || e.clientY) ? { x: e.clientX, y: e.clientY } : { x: box.left + (e.type === 'contextmenu' ? 24 : 0), y: box.bottom }
+}
+
+/** The menu of a row in the sidebar, whose items are its `children`. Escape, or a press anywhere else, closes it. */
+function RowMenu({ at, label, close, children }: { at: Spot; label: string; close: () => void; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const away = (e: MouseEvent) => !box.current?.contains(e.target as Node) && close()
@@ -151,7 +153,19 @@ function BotMenu({ at, main, hidden, hide, settings, close }: { at: BotMenuAt; m
   // Kept inside the window.
   const style = { left: Math.max(4, Math.min(at.x, window.innerWidth - 244)), top: Math.max(4, Math.min(at.y, window.innerHeight - 112)) }
   return (
-    <div ref={box} className="sort-menu bot-menu" role="menu" aria-label={at.bot.name} style={style}>
+    <div ref={box} className="sort-menu bot-menu" role="menu" aria-label={label} style={style}>
+      {children}
+    </div>
+  )
+}
+
+/**
+ * What a bot's row offers on a right-click: hiding it from the list, or listing it again, and its
+ * settings. The main assistant is always listed.
+ */
+function BotMenu({ bot, at, main, hidden, hide, settings, close }: { bot: Bot; at: Spot; main: boolean; hidden: boolean; hide: () => void; settings: () => void; close: () => void }) {
+  return (
+    <RowMenu at={at} label={bot.name} close={close}>
       <button role="menuitem" className="sort-item" disabled={main} onClick={() => (close(), hide())}>
         <Icon name={hidden ? 'eye' : 'eyeOff'} size={15} />
         <span className="grow">
@@ -163,7 +177,28 @@ function BotMenu({ at, main, hidden, hide, settings, close }: { at: BotMenuAt; m
         <Icon name="sliders" size={15} />
         <span className="grow">{t('Bot settings')}</span>
       </button>
-    </div>
+    </RowMenu>
+  )
+}
+
+/** What a channel's row offers, on a right-click or from its button: hiding it from the list, or listing it again, and who is in it. */
+function ChannelMenu({ channel, at, hidden, hidable, hide, members, close }: { channel: Channel; at: Spot; hidden: boolean; hidable: boolean; hide: () => void; members: () => void; close: () => void }) {
+  return (
+    <RowMenu at={at} label={`#${channel.name}`} close={close}>
+      {hidable && (
+        <button role="menuitem" className="sort-item" onClick={() => (close(), hide())}>
+          <Icon name={hidden ? 'eye' : 'eyeOff'} size={15} />
+          <span className="grow">
+            {hidden ? t('Show in the sidebar') : t('Hide from the sidebar')}
+            <small>{hidden ? t('Back among your channels') : t('For a channel your bots use between them')}</small>
+          </span>
+        </button>
+      )}
+      <button role="menuitem" className="sort-item" onClick={() => (close(), members())}>
+        <Icon name="people" size={15} />
+        <span className="grow">{t('Members')}</span>
+      </button>
+    </RowMenu>
   )
 }
 
@@ -179,14 +214,15 @@ interface Dragging {
  * in its tab bar, then the automations and the stats), with Settings alone at its foot; whose bots
  * these are is the mark at its top. Beside the rail, while the bots' tab is showing, the bots, one
  * row each: a bot has a single conversation, so there is nothing to pick beneath it. The other tabs
- * have the whole window, and the settings are laid over all of it, rail included. The bots their
- * owner hid, ones they use through their other bots, are pinned at the foot of the list under
- * Hidden, folded away unless it is opened (on this device).
+ * have the whole window, and the settings are laid over all of it, rail included. What the owner
+ * hid, bots they use through their other bots and channels their bots use between them, is pinned
+ * at the foot of the list under Hidden, folded away unless it is opened (on this device).
  */
 export function Sidebar({ bot, thread, place, list, channelId, openModal, openSearch, numbers, open, covered, close }: Props) {
   const { listed: bots, hidden, sort, choosable, hidable, choose, move, hide } = useBotOrder()
   // The main assistant, the first bot as the server sends them, is always listed.
   const mainBotId = useStore((s) => s.bots[0]?.id)
+  const { listed: channels, hidden: hiddenChannels, archived, hidable: channelsHidable } = useChannelLists()
   const { hiddenOpen } = usePrefs()
   const threads = useStore((s) => s.threads)
   const browsers = useStore((s) => s.browsers)
@@ -205,29 +241,29 @@ export function Sidebar({ bot, thread, place, list, channelId, openModal, openSe
   // Here, not in the arrow: the settings show an arrow of their own while this one stays put underneath.
   useLookingAtServers()
 
-  // A hidden bot opened from anywhere else (the search, a notification, another bot's answer), or
-  // hidden while it is open, unfolds Hidden: its row stays in sight.
-  const currentHidden = hidden.some((b) => b.id === currentBotId)
+  // A hidden bot or channel opened from anywhere else (the search, a notification, another bot's
+  // answer), or hidden while it is open, unfolds Hidden: its row stays in sight.
+  const currentHidden = channelId ? hiddenChannels.some((c) => c.id === channelId) : hidden.some((b) => b.id === currentBotId)
   useEffect(() => {
     if (currentHidden && !getPrefs().hiddenOpen) setPrefs({ hiddenOpen: true })
-  }, [currentBotId, currentHidden])
+  }, [currentBotId, channelId, currentHidden])
   // Folded, Hidden says when one of its bots needs its owner or has something for them to read now.
-  // What else a hidden bot says is mostly to the bots that use it.
+  // What else a hidden bot says is mostly to the bots that use it. So does a channel where someone names them.
+  const mentioned = hiddenChannels.find((c) => c.mentioned)
   const calling = hidden
     .map((b) => ({ bot: b, attention: attentionOf(b.id, { threads, browsers, queue }) }))
     .sort((a, b) => Number(b.attention.mark === 'needs') - Number(a.attention.mark === 'needs'))
     .find((h) => h.attention.mark === 'needs' || h.attention.mark === 'read')
 
-  const [menu, setMenu] = useState<BotMenuAt | null>(null)
+  const [menu, setMenu] = useState<(Spot & { bot: Bot }) | (Spot & { channel: Channel }) | null>(null)
   const closeMenu = useRef(() => setMenu(null)).current
   const openMenu = (e: ReactMouseEvent<HTMLElement>, b: Bot) => {
     // A server from before bots could be hidden has nothing to offer here.
     if (!hidable) return
     e.preventDefault()
-    // From the keyboard (the menu key, or Shift+F10) there is no pointer: it opens under the row.
-    const box = e.currentTarget.getBoundingClientRect()
-    setMenu(e.clientX || e.clientY ? { bot: b, x: e.clientX, y: e.clientY } : { bot: b, x: box.left + 24, y: box.bottom })
+    setMenu({ bot: b, ...spotOf(e) })
   }
+  const openChannelMenu = (e: ReactMouseEvent<HTMLElement>, channel: Channel) => (e.preventDefault(), setMenu({ channel, ...spotOf(e) }))
 
   // In the owner's own order a bot is dragged to its place, or moved a place with Alt and an arrow.
   const manual = sort === 'manual' && bots.length > 1
@@ -377,34 +413,52 @@ export function Sidebar({ bot, thread, place, list, channelId, openModal, openSe
           >
             {bots.map((b, i) => row(b, i))}
             <PendingTemplates openModal={openModal} />
-            <Channels current={channelId} openModal={openModal} close={close} />
+            <Channels listed={channels} none={!channels.length && !hiddenChannels.length} current={channelId} openModal={openModal} openMenu={openChannelMenu} close={close} />
           </div>
-          <ArchivedChannels current={channelId} close={close} />
-          {hidden.length > 0 && (
+          <ArchivedChannels archived={archived} current={channelId} close={close} />
+          {hidden.length + hiddenChannels.length > 0 && (
             <div className="hidden-bots">
               <button
                 className="hidden-head"
                 aria-expanded={hiddenOpen}
-                title={hiddenOpen ? t('Fold the bots you hid') : t('Show the bots you hid: ones you use through your other bots')}
+                title={hiddenOpen ? t('Fold the bots and channels you hid') : t('Show the bots and channels you hid')}
                 onClick={() => setPrefs({ hiddenOpen: !hiddenOpen })}
               >
                 <Icon name="chevron" size={12} />
                 <span>{t('Hidden')}</span>
-                <span className="hidden-count">{hidden.length}</span>
+                <span className="hidden-count">{hidden.length + hiddenChannels.length}</span>
                 <span className="grow" />
+                {!hiddenOpen && mentioned && <span className="ch-at" title={`#${mentioned.name}`} aria-label={t('Someone mentions you in #{channel}', { channel: mentioned.name })}>@</span>}
                 {!hiddenOpen && calling && (
                   <span className={`pill mark ${calling.attention.mark === 'needs' ? 'warn' : 'new'}`} title={`${calling.bot.name}: ${calling.attention.reason}`}>
                     {MARK_WORDS[calling.attention.mark!]}
                   </span>
                 )}
               </button>
-              {hiddenOpen && <div className="hidden-list">{hidden.map((b) => row(b, -1, true))}</div>}
+              {hiddenOpen && (
+                <div className="hidden-list">
+                  {hidden.map((b) => row(b, -1, true))}
+                  {hiddenChannels.map((c) => <ChannelRow key={c.id} channel={c} current={c.id === channelId} close={close} openMenu={openChannelMenu} hidden />)}
+                </div>
+              )}
             </div>
           )}
         </div>
       )}
-      {menu && (
+      {menu && 'channel' in menu && (
+        <ChannelMenu
+          channel={menu.channel}
+          at={menu}
+          hidden={hiddenChannels.some((c) => c.id === menu.channel.id)}
+          hidable={channelsHidable}
+          hide={() => void hideChannel(menu.channel.id, !hiddenChannels.some((c) => c.id === menu.channel.id)).catch(failed)}
+          members={() => (close(), openModal({ kind: 'channel-members', id: menu.channel.id }))}
+          close={closeMenu}
+        />
+      )}
+      {menu && 'bot' in menu && (
         <BotMenu
+          bot={menu.bot}
           at={menu}
           main={menu.bot.id === mainBotId}
           hidden={hidden.some((b) => b.id === menu.bot.id)}
@@ -419,15 +473,13 @@ export function Sidebar({ bot, thread, place, list, channelId, openModal, openSe
 
 /**
  * The channels this person is in or is asked to join, under the bots: places on this computer
- * where people and their bots post. An invitation is answered from its row. The archived ones fold
- * away at the foot of the sidebar.
+ * where people and their bots post. An invitation is answered from its row. The ones they hid, and
+ * the archived ones, fold away at the foot of the sidebar.
  */
-function Channels({ current, openModal, close }: { current?: string; openModal: (m: Modal) => void; close: () => void }) {
-  const channels = useChannels()
+function Channels({ listed, none, current, openModal, openMenu, close }: { listed: Channel[]; /** There is not one yet, hidden or listed. */ none: boolean; current?: string; openModal: (m: Modal) => void; openMenu: OpenChannelMenu; close: () => void }) {
   const has = useHasChannels()
   // A server from before channels has none to show, and nowhere to make one.
   if (!has) return null
-  const shown = channels.filter((c) => !c.archivedAt)
   return (
     <div className="side-channels">
       <div className="side-caption in-scroll">
@@ -436,8 +488,8 @@ function Channels({ current, openModal, close }: { current?: string; openModal: 
           <Icon name="plus" size={14} />
         </button>
       </div>
-      {shown.map((c) => (c.me === 'invited' ? <InvitationRow key={c.id} channel={c} current={c.id === current} close={close} /> : <ChannelRow key={c.id} channel={c} current={c.id === current} close={close} />))}
-      {!shown.length && (
+      {listed.map((c) => (c.me === 'invited' ? <InvitationRow key={c.id} channel={c} current={c.id === current} close={close} /> : <ChannelRow key={c.id} channel={c} current={c.id === current} close={close} openMenu={openMenu} />))}
+      {none && (
         <button className="row side-empty" onClick={() => (close(), openModal({ kind: 'new-channel' }))}>
           <span className="grow">{t('Make a channel for your bots to share in')}</span>
         </button>
@@ -446,29 +498,40 @@ function Channels({ current, openModal, close }: { current?: string; openModal: 
   )
 }
 
-/** A channel's row: its name, and an @ when something unread names you, how many are unread, or when it was last posted in. */
-function ChannelRow({ channel, current, close, tucked }: { channel: Channel; current: boolean; close: () => void; tucked?: boolean }) {
-  const mark = rowMark(channel)
+type OpenChannelMenu = (e: ReactMouseEvent<HTMLElement>, channel: Channel) => void
+
+/**
+ * A channel's row, slighter than a bot's: a # and its name, in bold while something in it is
+ * unread, with how many are, or an @ when one of them names you. A hidden one is not counted. Its
+ * menu opens on a right-click or from the button at its end; an archived one has none.
+ */
+function ChannelRow({ channel, current, close, hidden, openMenu }: { channel: Channel; current: boolean; close: () => void; hidden?: boolean; openMenu?: OpenChannelMenu }) {
+  const mark = rowMark(channel, hidden)
   return (
-    <a
-      className={`row channel ${mark.kind && mark.kind !== 'invited' ? 'unread' : ''} ${tucked ? 'tucked' : ''} ${current ? 'active' : ''}`}
-      href={channelAddress(channel.id)}
-      aria-current={current ? 'page' : undefined}
-      title={channel.purpose || undefined}
-      onClick={close}
-    >
-      <ChannelTile />
-      <span className="grow name">{channel.name}</span>
-      <span className="meta">
-        {mark.kind === 'mention' ? (
-          <span className="ch-at" aria-label={t('{count} unread, one names you', { count: mark.count })}>@</span>
-        ) : mark.kind === 'count' ? (
-          <span className="ch-count" aria-label={t('{count} unread', { count: mark.count })}>{mark.count > 99 ? '99+' : mark.count}</span>
-        ) : (
-          <span className="time">{ago(channel.last?.at ?? channel.createdAt)}</span>
-        )}
-      </span>
-    </a>
+    <div className="item" onContextMenu={openMenu && ((e) => openMenu(e, channel))}>
+      <a
+        className={`row channel ${mark.kind ? 'unread' : ''} ${current ? 'active' : ''}`}
+        href={channelAddress(channel.id)}
+        aria-current={current ? 'page' : undefined}
+        title={channel.purpose || undefined}
+        onClick={close}
+      >
+        <span className="ch-hash" aria-hidden><Icon name="hash" size={14} /></span>
+        <span className="grow name">{channel.name}</span>
+        <span className="meta">
+          {mark.kind === 'mention' ? (
+            <span className="ch-at" aria-label={t('{count} unread, one names you', { count: mark.count })}>@</span>
+          ) : mark.kind === 'count' ? (
+            <span className="ch-count" aria-label={t('{count} unread', { count: mark.count })}>{mark.count > 99 ? '99+' : mark.count}</span>
+          ) : null}
+        </span>
+      </a>
+      {openMenu && (
+        <button className="icon reveal" title={t('Options')} aria-label={t('Options for #{channel}', { channel: channel.name })} aria-haspopup="menu" onClick={(e) => openMenu(e, channel)}>
+          <Icon name="more" />
+        </button>
+      )}
+    </div>
   )
 }
 
@@ -499,8 +562,7 @@ function InvitationRow({ channel, current, close }: { channel: Channel; current:
 }
 
 /** The archived channels, folded away at the foot of the sidebar like the hidden bots: read-only, kept whole. */
-function ArchivedChannels({ current, close }: { current?: string; close: () => void }) {
-  const archived = useChannels().filter((c) => c.archivedAt && c.me === 'joined')
+function ArchivedChannels({ archived, current, close }: { archived: Channel[]; current?: string; close: () => void }) {
   const { archivedOpen } = usePrefs()
   // One opened from anywhere else unfolds them, so its row stays in sight.
   const opened = archived.some((c) => c.id === current)
@@ -515,7 +577,7 @@ function ArchivedChannels({ current, close }: { current?: string; close: () => v
         <span>{tx('archived channels', 'Archived')}</span>
         <span className="hidden-count">{archived.length}</span>
       </button>
-      {archivedOpen && <div className="hidden-list">{archived.map((c) => <ChannelRow key={c.id} channel={c} current={c.id === current} close={close} tucked />)}</div>}
+      {archivedOpen && <div className="hidden-list">{archived.map((c) => <ChannelRow key={c.id} channel={c} current={c.id === current} close={close} />)}</div>}
     </div>
   )
 }

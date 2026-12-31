@@ -406,7 +406,12 @@ route('PATCH', '/api/channels/:id', ([id], body) => {
 })
 route('POST', '/api/channels/:id/join', ([id]) => channels.answerInvitation(id, true))
 route('POST', '/api/channels/:id/decline', ([id]) => (channels.answerInvitation(id, false), {}))
-route('POST', '/api/channels/:id/leave', ([id]) => channels.leave(id))
+route('POST', '/api/channels/:id/leave', ([id]) => {
+  channels.leave(id)
+  // Asked back later, they find it among their channels again.
+  const { hiddenChannels } = settings()
+  if (hiddenChannels.includes(id)) updateSettings({ hiddenChannels: hiddenChannels.filter((other) => other !== id) })
+})
 route('POST', '/api/channels/:id/invite', ([id], body) => channels.invite(id, String(body.person ?? '')))
 // Only a bot's owner adds it to a channel, or takes it out.
 route('PUT', '/api/channels/:id/bots/:bot', ([id, bot]) => channels.addBot(id, needBot(bot)))

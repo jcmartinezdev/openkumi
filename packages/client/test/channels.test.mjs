@@ -13,7 +13,7 @@ const noStore = {
   name: 'no-store',
   setup(bundling) {
     bundling.onResolve({ filter: /^\.\/store$/ }, () => ({ path: 'store', namespace: 'left-out' }))
-    bundling.onLoad({ filter: /.*/, namespace: 'left-out' }, () => ({ contents: ['api', 'dropChannel', 'loadChannelPage', 'putChannel', 'putChannelMessage', 'putPeople', 'request', 'serverFile', 'stateNow', 'useStore'].map((n) => `export const ${n} = () => {}`).join('\n'), loader: 'js' }))
+    bundling.onLoad({ filter: /.*/, namespace: 'left-out' }, () => ({ contents: ['api', 'dropChannel', 'loadChannelPage', 'putChannel', 'putChannelMessage', 'putPeople', 'request', 'saveSettings', 'serverFile', 'stateNow', 'useStore'].map((n) => `export const ${n} = () => {}`).join('\n'), loader: 'js' }))
   },
 }
 // React's hooks for one component, called by `drawn` below: enough for a hook that only keeps where something starts.
@@ -27,6 +27,7 @@ globalThis.channelsTestHooks = {
     return [slots[at].value, (value) => (slots[at].value = value)]
   },
   useRef: (current) => (slots[slot++] ??= { current }),
+  useMemo: (work) => work(),
   useEffect: (run, on) => {
     const at = slot++
     if (!slots[at] || on.some((v, i) => v !== slots[at].on[i])) effects.push(run)
@@ -43,7 +44,7 @@ const ownReact = {
   name: 'own-react',
   setup(bundling) {
     bundling.onResolve({ filter: /^react$/ }, () => ({ path: 'react', namespace: 'own-react' }))
-    bundling.onLoad({ filter: /.*/, namespace: 'own-react' }, () => ({ contents: 'export const { useState, useRef, useEffect } = globalThis.channelsTestHooks', loader: 'js' }))
+    bundling.onLoad({ filter: /.*/, namespace: 'own-react' }, () => ({ contents: 'export const { useState, useRef, useEffect, useMemo } = globalThis.channelsTestHooks', loader: 'js' }))
   },
 }
 let channels
@@ -61,6 +62,17 @@ const juan = { kind: 'person', person: 'juan' }
 const said = (id, author, minutes, more = {}) => ({ id, channelId: 'c', at: NOON + minutes * MINUTE, author, text: `m${id}`, files: [], mentions: [], ...more })
 /** The rows in short: "day", "new 2", and each message's id, with a + when it follows under the same name. */
 const short = (rows) => rows.map((r) => (r.kind === 'message' ? `${r.first ? '' : '+'}${r.message.id}` : `${r.kind}${r.fresh ? ` ${r.fresh}` : ''}`))
+
+test('a hidden channel leaves the list for Hidden, uncounted unless it names its reader; an invitation and an archived one stay in their places', () => {
+  const channel = (id, more = {}) => ({ id, me: 'joined', archivedAt: null, unread: 0, mentioned: false, ...more })
+  const all = [channel('talk', { unread: 2 }), channel('brief', { unread: 3 }), channel('trip', { me: 'invited' }), channel('done', { archivedAt: 5 })]
+  const lists = (hidden) => Object.fromEntries(Object.entries(channels.channelLists(all, hidden)).map(([list, of]) => [list, of.map((c) => c.id)]))
+  assert.deepEqual(lists(['brief', 'trip', 'done', 'gone']), { listed: ['talk', 'trip'], hidden: ['brief'], archived: ['done'] })
+  assert.deepEqual(lists(undefined), { listed: ['talk', 'brief', 'trip'], hidden: [], archived: ['done'] }, 'an older server hides none')
+  assert.deepEqual(channels.rowMark(all[1]), { kind: 'count', count: 3 })
+  assert.deepEqual(channels.rowMark(all[1], true), { kind: null, count: 0 })
+  assert.deepEqual(channels.rowMark({ ...all[1], mentioned: true }, true), { kind: 'mention', count: 3 })
+})
 
 test('posts of one author close together share a name; another author, a pause, a day or an answer starts afresh', () => {
   const rows = (list) => short(channels.streamOf(list))

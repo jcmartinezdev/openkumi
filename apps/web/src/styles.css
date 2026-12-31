@@ -2310,7 +2310,7 @@ button.icon.team-play:hover:not(:disabled) { background: var(--primary); color: 
   .set-area { height: auto; }
   .set-reset { width: 32px; height: 32px; }
   .row { min-height: 38px; }
-  .row.sub, .row.more { min-height: 34px; }
+  .row.sub, .row.more, .row.channel { min-height: 34px; }
   button.icon { width: 40px; height: 40px; }
   .send { width: 38px; height: 38px; }
   .picker { height: 36px; }
@@ -2335,7 +2335,7 @@ button.icon.team-play:hover:not(:disabled) { background: var(--primary); color: 
   .scrim { display: block; position: fixed; inset: 0; z-index: 11; background: rgba(0, 0, 0, 0.45); animation: fade 0.15s; }
   .menu { display: inline-flex; }
   .row { min-height: 38px; }
-  .row.sub { min-height: 34px; }
+  .row.sub, .row.channel { min-height: 34px; }
 
   .parts > header { padding: 0 8px 0 14px; }
   .scroller { padding: 16px 14px 8px; scrollbar-gutter: auto; }
@@ -2808,10 +2808,11 @@ p.model-reasoning { margin: 0; font-size: 12.5px; }
 .ch-tile.big { width: 64px; height: 64px; border-radius: 18px; }
 .side-channels { margin-top: 10px; }
 .side-caption.in-scroll { margin: 0 0 2px; }
-.row.channel { color: var(--text); font-weight: 500; }
-.row.channel.unread .name { font-weight: 650; }
-.row.channel.tucked .name { color: var(--muted); font-weight: 500; }
-.row.channel.tucked:is(:hover, .active) .name { color: var(--text); }
+/* Slighter than a bot's row: a # where a bot has its head, and the name, which stands out only while something is unread. */
+.row.channel { min-height: 28px; }
+.row.channel.unread { color: var(--text); font-weight: 650; }
+.ch-hash { flex: none; display: grid; place-items: center; width: 22px; color: var(--faint); }
+.row.channel:is(.unread, .active) .ch-hash { color: var(--muted); }
 /* The hint for a list with no channels yet: on as many lines as the sidebar needs, never cut off. */
 .row.side-empty { color: var(--faint); font-size: 12.5px; white-space: normal; line-height: 1.4; padding-block: 6px; }
 /* Something unread names you: an @ in a blue disc; else how many are unread. */
@@ -2982,6 +2983,9 @@ button.ch-version.on { background: var(--raised); border-color: var(--border); }
 .ch-name-field:focus-within { border-color: var(--border-strong); }
 .ch-name-field input { flex: 1; border: none; padding-left: 0; font-size: 14px; font-weight: 400; color: var(--text); }
 .ch-pick h4 { margin-bottom: 4px; font-size: 12px; font-weight: 500; color: var(--muted); }
+/* Whether it is hidden from the list: what that does, and the switch. */
+.ch-hide { display: flex; align-items: flex-start; gap: 16px; padding: 10px 0 2px; border-top: 1px solid var(--border); font-size: 14px; }
+.ch-hide input.switch { flex: none; margin-top: 1px; }
 .form label.ch-check { display: flex; align-items: center; gap: 9px; padding: 4px 0; font-size: 14px; font-weight: 400; color: var(--text); cursor: pointer; }
 .form label.ch-check input { width: auto; height: auto; flex: none; margin: 0; }
 .ch-check .avatar { border-radius: 50%; }

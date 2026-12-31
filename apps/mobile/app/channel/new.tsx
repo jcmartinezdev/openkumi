@@ -3,12 +3,12 @@
 // bots are in it at once. Other people's bots join only when their owners add them.
 import { useState } from 'react'
 import { useRouter } from 'expo-router'
-import { createChannel, useMe, usePeople } from '@openkumi/client/channels'
+import { createChannel, useChannelLists, useMe, usePeople } from '@openkumi/client/channels'
 import { useStore } from '@openkumi/client/store'
 import { t } from '@openkumi/client/i18n'
 import { PersonAvatar } from '../../src/Channels'
 import { BotHead } from '../../src/Mascot'
-import { Field, Note, Row, Section, SettingsPage } from '../../src/SettingsUi'
+import { Field, Note, Row, Section, SettingsPage, SwitchRow } from '../../src/SettingsUi'
 import { Toolbar } from '../../src/Toolbar'
 
 export default function NewChannel() {
@@ -20,6 +20,8 @@ export default function NewChannel() {
   const [purpose, setPurpose] = useState('')
   const [invited, setInvited] = useState<string[]>([])
   const [mine, setMine] = useState<string[]>([])
+  const [hide, setHide] = useState(false)
+  const { hidable } = useChannelLists()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const others = people.filter((p) => p.name !== me)
@@ -30,7 +32,7 @@ export default function NewChannel() {
     setBusy(true)
     setError('')
     try {
-      const channel = await createChannel({ name: name.trim(), purpose: purpose.trim(), invite: invited, bots: mine })
+      const channel = await createChannel({ name: name.trim(), purpose: purpose.trim(), invite: invited, bots: mine, hide })
       router.replace({ pathname: '/channel/[id]', params: { id: channel.id } })
     } catch (e) {
       setError((e as Error).message)
@@ -62,6 +64,12 @@ export default function NewChannel() {
           {bots.map((b) => (
             <Row key={b.id} leading={<BotHead bot={b} size={32} />} label={b.name} checked={mine.includes(b.id)} onPress={() => toggle(mine, setMine, b.id)} />
           ))}
+        </Section>
+      )}
+
+      {hidable && (
+        <Section footer={t('For a channel your bots use between them. It moves to Hidden, at the bottom of the list of bots here and in your computer’s sidebar, and new posts are not counted. You are still told when someone mentions you.')}>
+          <SwitchRow label={t('Hide from the list')} value={hide} onChange={setHide} />
         </Section>
       )}
     </SettingsPage>
