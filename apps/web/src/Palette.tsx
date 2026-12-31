@@ -216,7 +216,7 @@ export function Palette({ close, current, browserOpen, openBrowser, openChat, ne
   const places = (): Entry[] => {
     const on = automations.filter((a) => a.enabled).length
     // The channels this person is in go with the places, by their names with a #.
-    const unread = (c: Channel) => rowMark(c, hiddenChannels?.includes(c.id)).count
+    const unread = (c: Channel) => rowMark(c, !c.archivedAt && hiddenChannels?.includes(c.id)).count
     const channelPlaces: Entry[] = channels.filter((c) => c.me === 'joined').map((c) => ({
       key: `channel:${c.id}`,
       group: 'places',

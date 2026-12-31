@@ -876,7 +876,12 @@ function TextPreview({ channelId, entry, version, kind }: { channelId: string; e
 /** Who is in a channel, opened from its row in the sidebar. Gone when the channel is, or is no longer theirs. */
 export function ChannelMembers({ id, close }: { id: string; close: () => void }) {
   const channel = useChannel(id)
-  return channel?.me === 'joined' ? <Members channel={channel} close={close} /> : null
+  const joined = channel?.me === 'joined'
+  // Left or gone meanwhile, from another device say: the dialog goes with it.
+  useEffect(() => {
+    if (!joined) close()
+  }, [joined])
+  return joined ? <Members channel={channel} close={close} /> : null
 }
 
 /** Whether a channel is hidden from its person's list: in its members, and as one is made. */
@@ -1016,8 +1021,16 @@ export function NewChannel({ close }: { close: () => void }) {
   const make = () => {
     setBusy(true)
     setError('')
-    createChannel({ name, purpose, invite: invited, bots, hide })
-      .then((made) => (close(), openChannel(made.id)), (e) => setError(e.message))
+    createChannel({ name, purpose, invite: invited, bots })
+      .then(
+        (made) => {
+          close()
+          openChannel(made.id)
+          // It is made either way: when it could not be hidden it is listed, and can be hidden from there.
+          if (hide) hideChannel(made.id, true).catch((e: Error) => alert(e.message))
+        },
+        (e) => setError(e.message),
+      )
       .finally(() => setBusy(false))
   }
   return (

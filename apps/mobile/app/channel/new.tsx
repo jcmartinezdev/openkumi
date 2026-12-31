@@ -2,8 +2,9 @@
 // of one's own to put in it. The people picked get an invitation, to join or decline; one's own
 // bots are in it at once. Other people's bots join only when their owners add them.
 import { useState } from 'react'
+import { Alert } from 'react-native'
 import { useRouter } from 'expo-router'
-import { createChannel, useChannelLists, useMe, usePeople } from '@openkumi/client/channels'
+import { createChannel, hideChannel, useChannelLists, useMe, usePeople } from '@openkumi/client/channels'
 import { useStore } from '@openkumi/client/store'
 import { t } from '@openkumi/client/i18n'
 import { PersonAvatar } from '../../src/Channels'
@@ -32,7 +33,9 @@ export default function NewChannel() {
     setBusy(true)
     setError('')
     try {
-      const channel = await createChannel({ name: name.trim(), purpose: purpose.trim(), invite: invited, bots: mine, hide })
+      const channel = await createChannel({ name: name.trim(), purpose: purpose.trim(), invite: invited, bots: mine })
+      // It is made either way: when it could not be hidden it is listed, and can be hidden from there.
+      if (hide) void hideChannel(channel.id, true).catch((e: Error) => Alert.alert(t('Not saved'), e.message))
       router.replace({ pathname: '/channel/[id]', params: { id: channel.id } })
     } catch (e) {
       setError((e as Error).message)

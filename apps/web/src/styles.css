@@ -400,6 +400,8 @@ button.rail-tab:hover:not(:disabled), a.rail-tab:hover { background: none; color
 .row.bot { color: var(--text); font-weight: 600; }
 .row.thread { padding-left: 38px; }
 .row.sub { font-size: 12.5px; min-height: 28px; }
+/* Slighter than a bot's row; higher on touch screens and small windows, further down. */
+.row.channel { min-height: 28px; }
 .side-spin { position: absolute; inset: -4px; border-radius: 50%; border: 1.5px solid transparent; border-top-color: var(--text); animation: spin 0.8s linear infinite; }
 .side-dot { position: absolute; top: -3px; right: -4px; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--side); }
 .side-dot.warn { background: var(--run); }
@@ -2808,8 +2810,7 @@ p.model-reasoning { margin: 0; font-size: 12.5px; }
 .ch-tile.big { width: 64px; height: 64px; border-radius: 18px; }
 .side-channels { margin-top: 10px; }
 .side-caption.in-scroll { margin: 0 0 2px; }
-/* Slighter than a bot's row: a # where a bot has its head, and the name, which stands out only while something is unread. */
-.row.channel { min-height: 28px; }
+/* A # where a bot has its head, and the name, which stands out only while something is unread. */
 .row.channel.unread { color: var(--text); font-weight: 650; }
 .ch-hash { flex: none; display: grid; place-items: center; width: 22px; color: var(--faint); }
 .row.channel:is(.unread, .active) .ch-hash { color: var(--muted); }

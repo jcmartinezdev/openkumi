@@ -333,12 +333,9 @@ export function readingMinutes(text: string): number {
 
 // ---- making and changing channels
 
-/** Makes a channel, hidden from its maker's list from the start with `hide`. */
-export async function createChannel({ hide, ...given }: { name: string; purpose?: string; invite?: string[]; bots?: string[]; hide?: boolean }): Promise<Channel> {
+export async function createChannel(given: { name: string; purpose?: string; invite?: string[]; bots?: string[] }): Promise<Channel> {
   const channel = await api<Channel>('POST', '/api/channels', given)
   putChannel(channel)
-  // It is made either way: not hidden, it is listed, and can be hidden from there.
-  if (hide) await hideChannel(channel.id, true).catch(() => {})
   return channel
 }
 
