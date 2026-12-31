@@ -1,0 +1,62 @@
+---
+title: Widgets on the iPhone
+description: "An artifact's number on the Home Screen and the Lock Screen, and shortcuts to ask a bot, call one or run an automation."
+---
+
+import { Aside } from '@astrojs/starlight/components'
+import Screenshot from '../../../components/Screenshot.astro'
+
+OpenKumi has widgets for the iPhone's Home Screen and Lock Screen, from iOS 17 on: numbers from
+your [live artifacts](/artifacts/), and shortcuts to your bots.
+
+<Screenshot name="widgets" width={360} alt="A page of an iPhone's Home Screen with four widgets. Website visits, by Scout: 1,391 visits this week, up 21 percent, with a rising line, daily, read at 7:13 PM. Ask Kumi, a field with a microphone button beside it, over the faces of Kumi, Scout, Penny and Coach. Call Kumi, with Kumi's picture. And Weekly spending report, last run at 7:42 PM, with a button Run now." caption="An artifact's number, and shortcuts to ask a bot, call one and run an automation." />
+
+To add one, hold an empty place on the Home Screen, tap **Edit**, then **Add Widget**, and search for
+OpenKumi. To choose what it shows, hold the widget and tap **Edit Widget**. The iPhone has to be
+[paired with the computer](/environments/#on-an-iphone) that runs your bots, and the app opened
+once since.
+
+## Numbers
+
+| Widget | Shows | Sizes |
+| --- | --- | --- |
+| **Artifact** | the number an artifact leads with, how it moved and, on the Home Screen, its chart; a tap opens the page | small, medium, Lock Screen |
+| **Artifacts** | the numbers of the three artifacts changed last; a tap on one opens it | medium |
+
+It is the same number as on the artifact's tile in the library. An artifact without one shows its
+title and when it was refreshed: ask its bot to lead with a number.
+
+The widgets ask your computer for the numbers themselves, with the app closed. iOS decides when they
+may, usually every 15 to 60 minutes, and they follow at once while the app is open. For the time a
+number is from, look at the medium size or open the page. When the iPhone cannot reach your
+computer, the last numbers stay, and once they are more than an hour old the widget says when they
+are from.
+
+## Shortcuts
+
+| Widget | Does | Sizes |
+| --- | --- | --- |
+| **Ask a bot** | opens a conversation with the keyboard up, or listening (the microphone): your main assistant's, or that of the bot you choose. Under it are up to four of your bots to open | medium |
+| **Call a bot** | [calls](/calls/#on-the-iphone) your main assistant, or the bot you choose | small, Lock Screen |
+| **Run an automation** | runs the [automation](/automations/) you choose, without opening the app, and shows when it last ran and whether that worked | small |
+
+From iOS 18 on there is also a button that calls your main assistant, for Control Center, the
+foot of the Lock Screen and the Action button: look for OpenKumi among the controls.
+
+A run started from a widget is a run like any other: it uses the bot's model, and what comes of it is
+in the bot's conversation. The widget starts nothing until you have chosen an automation.
+
+<Aside title="On a locked iPhone">
+  Lock Screen widgets can be read without unlocking. To hide the numbers there, turn off **Lock
+  Screen Widgets** under **Allow Access When Locked**, in the iPhone's Settings under **Face ID &
+  Passcode**. Calling a bot and running an automation always ask you to unlock.
+</Aside>
+
+## When a widget says something else
+
+- **Open OpenKumi once to set up its widgets.** The app hands its widgets what they need when it
+  opens. If this stays, the iPhone is not paired: the app then asks you to pair it.
+- **Update OpenKumi on your computer to use widgets.** The computer runs a version from before them.
+  See [Updates](/install/#updates).
+- **Your computer no longer lets this iPhone in.** It was removed from the computer's list of
+  devices. Pair it again.

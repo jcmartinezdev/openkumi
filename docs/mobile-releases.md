@@ -14,7 +14,7 @@ and nearly everything we change is the JavaScript. So there are two ways a chang
 Which of the two a change needs is not left to anyone's judgment. The app has a **fingerprint**: a
 hash of everything native about it (its native packages and their versions, the settings in
 `app.json`, the dictation module in `packages/dictation`, the call sound module in
-`apps/mobile/modules/call-audio`, the car's screen in `apps/mobile/modules/car`). A build remembers the fingerprint it was
+`apps/mobile/modules/call-audio`, the car's screen in `apps/mobile/modules/car`, the widgets in `apps/mobile/modules/widgets`). A build remembers the fingerprint it was
 made with, and an update over the air is only offered to builds with the same one. It cannot land
 on an app it does not fit.
 
@@ -195,6 +195,32 @@ comes back after it, once. And of ending a call, with the phone locked in a pock
 the ringing and brings the list back at once while it still rings, that the call's screen has no
 close button in its corner, and that a call lasts longer than a minute (the computer ends one it
 has had no sign of life from for forty seconds).
+
+## Widgets
+
+The widgets (`apps/mobile/modules/widgets`) are a program of their own beside the app, in Swift, which
+iOS starts for a moment when a widget is due. They ask the server themselves (`GET /api/widgets`), so
+their numbers move with the app closed.
+
+- **Signing.** The program has an identifier of its own, `ai.openkumi.mobile.widgets`, which needs a
+  provisioning profile of its own on EAS. Expo finds it in `extra.eas.build.experimental.ios.appExtensions`
+  in `app.json`. A build without questions, as the release job's is, can register the identifier but
+  not give it its first certificate: it fails with "Credentials are not set up". So that is done once,
+  by hand, before the first release with widgets:
+  `npx eas-cli credentials:configure-build -p ios -e production` in `apps/mobile`, taking the
+  distribution certificate there is for the new target. After that the release job makes and renews
+  the profile alone.
+- **What they are handed.** `apps/mobile/src/widgets.ts` hands them the server's addresses, the
+  phone's key and a picture of each bot, through a part of the keychain only the app and its widgets
+  can open (`keychain-access-groups`, which needs nothing switched on at Apple; an App Group would).
+  They check who answers at an address before they send the key, as the app does
+  (`extension/Computer.swift` is `packages/client/src/addresses.ts` in Swift: change both).
+- **What a tap does.** A widget's tap is a link, `openkumi://widget/…`, which `src/widgets.ts` acts on
+  once the app knows its server. One that has the microphone listen (a call, saying something to a
+  bot) carries a pass made on the phone: without it the link only opens the conversation, so a web
+  page cannot start a call. The control for Control Center is an intent built into both programs.
+- **How it is built.** `plugin.js` adds the program to the Xcode project at each prebuild. An `ios`
+  folder made before it is made anew once: `npx expo prebuild --platform ios --clean`.
 
 ## Versions
 

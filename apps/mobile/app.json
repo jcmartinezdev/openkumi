@@ -78,11 +78,21 @@
       ],
       "expo-sqlite",
       "./modules/car/plugin",
+      "./modules/widgets/plugin",
       "./modules/shell/android-plugin"
     ],
     "extra": {
       "eas": {
-        "projectId": "bae421da-a415-4c22-b526-0b274963cf3c"
+        "projectId": "bae421da-a415-4c22-b526-0b274963cf3c",
+        "build": {
+          "experimental": {
+            "ios": {
+              "appExtensions": [
+                { "targetName": "OpenKumiWidgets", "bundleIdentifier": "ai.openkumi.mobile.widgets" }
+              ]
+            }
+          }
+        }
       }
     }
   }

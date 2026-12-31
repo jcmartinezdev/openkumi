@@ -41,6 +41,7 @@ import { BrowserPip } from '../../src/BrowserPip'
 import { useCallBarRoom } from '../../src/CallBar'
 import { canCall, startCall } from '../../src/calls'
 import { ListeningBar, MicButton, listener, useDictationChecks } from '../../src/Dictation'
+import { doneAsking, useAsked } from '../../src/widgets'
 import { ModelChip } from '../../src/ModelChip'
 import { PageSheet, PageView, Sheet } from '../../src/PageView'
 import { AskedRecord, Questions, WritingAnswer } from '../../src/Questions'
@@ -1441,6 +1442,8 @@ function Conversation() {
   // Speaking instead of typing: the words go into the draft as they are heard, where the cursor was.
   const dictating = useDictation(listener, (draft) => setText(draft))
   const speaking = dictating.phase !== 'off'
+  // On a call the microphone is the call's. An answer to a question is typed.
+  const canDictate = !!listener && !speaking && calling.phase === 'off' && !writing
   const selection = useRef({ start: 0, end: 0 })
   useDictationChecks(dictating)
   // A bot is called from its own conversation. The microphone is the call's from then on.
@@ -1457,6 +1460,22 @@ function Conversation() {
     note({ event: 'dictation started' })
     dictating.start(text, Math.min(start, text.length), Math.min(end, text.length))
   }
+  // Opened from a widget, to write or to say something: once the screen has come in, the keyboard is up, or it listens.
+  const asked = useAsked(forBot ? bot?.id : undefined)
+  const begin = useRef(() => {})
+  begin.current = () => {
+    if (asked?.how === 'speak' && canDictate) startDictating()
+    else if (!speaking) input.current?.focus()
+  }
+  useEffect(() => {
+    if (!asked || !inFront) return
+    const soon = setTimeout(() => (begin.current(), doneAsking(asked)), 450)
+    return () => {
+      clearTimeout(soon)
+      // Left before that: not when one comes back, either.
+      doneAsking(asked)
+    }
+  }, [asked, inFront])
 
   const send = async () => {
     const message = text.trim()
@@ -1720,8 +1739,7 @@ function Conversation() {
                 )}
                 <View style={{ flex: 1 }} />
                 {bot && <ModelChip bot={bot} onPress={() => (Keyboard.dismiss(), router.push({ pathname: '/model/[botId]', params: { botId: bot.id } }))} />}
-                {/* On a call the microphone is the call's. */}
-                {bot && listener && calling.phase === 'off' && !writing && <MicButton onPress={startDictating} />}
+                {bot && canDictate && <MicButton onPress={startDictating} />}
                 {running && (
                   <Pressable accessibilityRole="button" accessibilityLabel={t('Stop')} style={[styles.send, { backgroundColor: theme.bubble }]} onPress={() => api('POST', `/api/threads/${thread!.id}/stop`).catch((e) => setError(e.message))}>
                     <View style={{ width: 12, height: 12, borderRadius: 2.5, backgroundColor: theme.text }} />

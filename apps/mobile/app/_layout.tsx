@@ -17,6 +17,7 @@ import { useKeyboardRoom } from '../src/platform'
 import { ToastHost } from '../src/Toast'
 import { useTelemetryQuestion } from '../src/Telemetry'
 import { useAppearance, useTheme } from '../src/theme'
+import { useWidgetTaps } from '../src/widgets'
 import { language, t } from '@openkumi/client/i18n'
 import { phoneTags } from '../src/language'
 
@@ -64,6 +65,7 @@ export default function Layout() {
   useEffect(() => void restore(), [])
   useUpdateChecks()
   useTelemetryQuestion()
+  useWidgetTaps()
   // Once paired the welcome is left, and once unpaired it is back. Either way the app starts over,
   // with nothing left behind to go back to.
   useEffect(() => {

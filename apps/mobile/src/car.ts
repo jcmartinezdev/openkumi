@@ -23,17 +23,16 @@
 // (modules/car/apple/CarTimers.swift keeps them going now), and a car that is not told the call has
 // ended goes on ringing.
 import { AppRegistry } from 'react-native'
-import { ImageFormat, Skia } from '@shopify/react-native-skia'
 import { permissions } from 'react-native-webrtc'
 import type { Bot } from '@openkumi/shared'
 import { call, callingNow, dismissCallError, hangUp, mute, onCalling } from '@openkumi/client/calls'
 import { type CarAlert, carScreen, microphoneAlert, pictureOf } from '@openkumi/client/car'
-import { UNDECIDED, mascotPicture } from '@openkumi/client/mascot'
 import { onState, recheck, stateNow } from '@openkumi/client/store'
 import { car } from '../modules/car'
+import { botPicture } from './botPicture'
 // Gives the app its way of making calls.
 import './calls'
-import { onSession, restore, sessionNow } from './session'
+import { known, onSession, restore, sessionNow } from './session'
 
 // What the app is started with when a car is its only screen (modules/car/apple/CarSceneDelegate.swift):
 // it draws nothing. The phone's screens come when the phone is looked at.
@@ -62,17 +61,9 @@ function draw(kind: 'head' | 'whole', bot: Bot) {
   const name = pictureOf(kind, bot.look)
   if (drawn.has(name)) return
   drawn.add(name)
-  try {
-    const { svg: markup, emoji } = mascotPicture(bot.look ?? UNDECIDED, kind)
-    const svg = Skia.SVG.MakeFromString(markup)
-    const surface = Skia.Surface.Make(FACE, FACE)
-    if (!svg || !surface) return
-    surface.getCanvas().drawSvg(svg, FACE, FACE)
-    surface.flush()
-    void car?.keep(name, surface.makeImageSnapshot().encodeToBase64(ImageFormat.PNG, 100), emoji).catch(() => {})
-  } catch {
-    // The emoji it is, then.
-  }
+  const picture = botPicture(kind, bot.look, FACE)
+  // The emoji it is, then.
+  if (picture) void car?.keep(name, picture.png, picture.emoji).catch(() => {})
 }
 
 /** Draws the bots whole, one at a time with room in between for whatever else the app has to do: a tap on the car's screen, say. */
@@ -152,7 +143,7 @@ async function pick(botId: string, tap: number) {
     }
     // A bot tapped in the list from last time, while the app was starting, is called once the app
     // knows it, and not if it turns out to be gone.
-    if (!(await known(botId))) return
+    if (!(await known((state) => state.bots.some((bot) => bot.id === botId)))) return
     // Asking took a moment, in which the call may have been ended on the car's screen, the car gone, or another call begun.
     if (mine !== picks || !connected || callingNow().phase !== 'off') return
     said = microphoneAlert(microphone)
@@ -163,36 +154,6 @@ async function pick(botId: string, tap: number) {
   } finally {
     hand(tap)
   }
-}
-
-/**
- * Whether the bot can be called: once the phone has read which computer it is paired with, and what
- * it holds of it (its copy, or the computer itself), the bot is among them. Waits ten seconds at most.
- */
-function known(botId: string): Promise<boolean> {
-  /** True or false once it is known; undefined while it is not yet. */
-  const now = () => {
-    const { server, ready, locked } = sessionNow()
-    if (locked || (ready && !server)) return false
-    const state = stateNow()
-    return ready && state.loaded ? state.bots.some((bot) => bot.id === botId) : undefined
-  }
-  const first = now()
-  if (first !== undefined) return Promise.resolve(first)
-  return new Promise((resolve) => {
-    const look = () => {
-      const answer = now()
-      if (answer === undefined) return
-      clearTimeout(late)
-      stops.forEach((stop) => stop())
-      resolve(answer)
-    }
-    const stops = [onSession(look), onState(look)]
-    const late = setTimeout(() => {
-      stops.forEach((stop) => stop())
-      resolve(false)
-    }, 10_000)
-  })
 }
 
 /** Whether what the app knows is being followed yet: it is from the first car on, and not at all in an app no car shows. */

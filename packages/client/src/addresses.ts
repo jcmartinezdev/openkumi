@@ -138,6 +138,7 @@ export const isServer = (said: { app?: unknown } | null | undefined) => said?.ap
 
 /** How long an address has to answer: a home address answers at once or not at all. */
 const PATIENCE: Record<Kind, number> = { 'this computer': 1500, home: 2500, tailscale: 5000, internet: 6000 }
+export const patienceFor = (url: string) => PATIENCE[kindOf(url)]
 
 /**
  * Asks who is at `url`, without sending the key. `serverId` is the id of the server the key came
@@ -147,7 +148,7 @@ export async function probe(url: string, key: string, serverId?: string): Promis
   if (refusal(url)) return { url, answer: 'blocked' }
   const challenge = hex(random())
   const stop = new AbortController()
-  const late = setTimeout(() => stop.abort(), PATIENCE[kindOf(url)])
+  const late = setTimeout(() => stop.abort(), patienceFor(url))
   try {
     // Whatever is at this address has to answer for itself. Were it allowed to send the question
     // on to the real server, it would come back with that server's proof, and be sent the key.
