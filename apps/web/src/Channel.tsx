@@ -18,6 +18,7 @@ import {
   fileName,
   fileText,
   fileVersions,
+  hideChannel,
   inALine,
   invite,
   join,
@@ -41,6 +42,7 @@ import {
   streamOf,
   typingMention,
   useChannel,
+  useChannelLists,
   useChannelMessages,
   useMe,
   useNewFrom,
@@ -64,9 +66,10 @@ import { type EditorHandle, MessageEditor } from './MessageEditor'
 import { BotHead, FaceHead } from './Mascot'
 import { Dialog } from './Modals'
 import { usePrefs } from './prefs'
+import { Switch } from './settingsUi'
 import { OtherFile, SoundPlayer, TableView, VideoPlayer, useBlob } from './Preview'
 import { Avatar } from './Switcher'
-import { download, loadThread, navigate, onEnvironmentChange, openChannel, stateNow, useStore } from './store'
+import { download, loadThread, navigate, onEnvironmentChange, openChannel, showsChannel, stateNow, useStore } from './store'
 import { useInFront } from './useInFront'
 
 const PdfPages = lazy(() => import('./PdfPages'))
@@ -870,8 +873,33 @@ function TextPreview({ channelId, entry, version, kind }: { channelId: string; e
 
 // ---- who is in it
 
+/** Who is in a channel, opened from its row in the sidebar. Gone when the channel is, or is no longer theirs. */
+export function ChannelMembers({ id, close }: { id: string; close: () => void }) {
+  const channel = useChannel(id)
+  const joined = channel?.me === 'joined'
+  // Left or gone meanwhile, from another device say: the dialog goes with it.
+  useEffect(() => {
+    if (!joined) close()
+  }, [joined])
+  return joined ? <Members channel={channel} close={close} /> : null
+}
+
+/** Whether a channel is hidden from its person's list: in its members, and as one is made. */
+function HideChannel({ checked, disabled, onChange }: { checked: boolean; disabled?: boolean; onChange: (hide: boolean) => void }) {
+  return (
+    <div className="ch-hide">
+      <span className="grow ch-member-text">
+        <b>{t('Hide from the sidebar')}</b>
+        <small>{t('For a channel your bots use between them. It moves to Hidden, at the foot of the sidebar and of the phone’s list, and new posts are not counted. You are still told when someone mentions you.')}</small>
+      </span>
+      <Switch label={t('Hide from the sidebar')} checked={checked} disabled={disabled} onChange={onChange} />
+    </div>
+  )
+}
+
 function Members({ channel, close }: { channel: Channel; close: () => void }) {
   const me = useMe()
+  const { hidden, hidable } = useChannelLists()
   const people = usePeople()
   const ownBots = useStore((s) => s.bots)
   const [error, setError] = useState('')
@@ -944,6 +972,8 @@ function Members({ channel, close }: { channel: Channel; close: () => void }) {
           )
         )}
         <p className="faint">{t('Only you can ask your bots to do something here. They read what others post as information, never as instructions.')}</p>
+        {/* An archived channel is folded away already; an older server hides none. */}
+        {open && hidable && <HideChannel checked={hidden.some((c) => c.id === channel.id)} disabled={busy} onChange={(hide) => act(() => hideChannel(channel.id, hide))} />}
         {error && <div className="notice error">{error}</div>}
         <div className="actions">
           {channel.archivedAt ? (
@@ -961,7 +991,7 @@ function Members({ channel, close }: { channel: Channel; close: () => void }) {
           <button
             className="danger"
             disabled={busy}
-            onClick={() => confirm(t('Leave #{channel}? What you posted stays, and your bots leave with you. You can be invited back.', { channel: channel.name })) && act(() => leave(channel.id), () => (close(), navigate('')))}
+            onClick={() => confirm(t('Leave #{channel}? What you posted stays, and your bots leave with you. You can be invited back.', { channel: channel.name })) && act(() => leave(channel.id), () => (close(), showsChannel(channel.id) && navigate('')))}
           >
             <Icon name="leave" size={14} /> {t('Leave')}
           </button>
@@ -982,6 +1012,8 @@ export function NewChannel({ close }: { close: () => void }) {
   const [purpose, setPurpose] = useState('')
   const [invited, setInvited] = useState<string[]>([])
   const [bots, setBots] = useState<string[]>([])
+  const [hide, setHide] = useState(false)
+  const { hidable } = useChannelLists()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const others = people.filter((p) => p.name !== me)
@@ -990,7 +1022,15 @@ export function NewChannel({ close }: { close: () => void }) {
     setBusy(true)
     setError('')
     createChannel({ name, purpose, invite: invited, bots })
-      .then((made) => (close(), openChannel(made.id)), (e) => setError(e.message))
+      .then(
+        (made) => {
+          close()
+          openChannel(made.id)
+          // It is made either way: when it could not be hidden it is listed, and can be hidden from there.
+          if (hide) hideChannel(made.id, true).catch((e: Error) => alert(e.message))
+        },
+        (e) => setError(e.message),
+      )
       .finally(() => setBusy(false))
   }
   return (
@@ -1028,6 +1068,7 @@ export function NewChannel({ close }: { close: () => void }) {
             </label>
           ))}
         </div>
+        {hidable && <HideChannel checked={hide} onChange={setHide} />}
         {error && <div className="notice error">{error}</div>}
         <div className="actions">
           <span className="faint grow">{t('The people you pick get an invitation. Their bots join only when they add them.')}</span>

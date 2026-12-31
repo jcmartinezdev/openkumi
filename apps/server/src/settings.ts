@@ -33,6 +33,7 @@ export const DEFAULTS: Settings = {
   botSort: 'created',
   botOrder: [],
   hiddenBots: [],
+  hiddenChannels: [],
   language: '',
   themes: [],
   // On, until the person switches it (or had emptied the line of a mailbox before: mail/line.ts).
@@ -53,7 +54,7 @@ const text = (max: number) => (v: unknown) => (typeof v === 'string' ? v.trim().
 const oneOf = (...allowed: string[]) => (v: unknown) => (allowed.includes(v as string) ? (v as string) : undefined)
 const whole = (min: number, max: number) => (v: unknown) =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : undefined
-/** Ids as bots have them (bots.ts), each once. */
+/** Ids as bots have them (bots.ts), and channels (channels.ts), each once. */
 const ids = (v: unknown) => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(x)))].slice(0, 1000) : undefined)
 
 function briefing(value: unknown): BriefingSettings | undefined {
@@ -132,6 +133,7 @@ const ACCEPT: { [K in keyof Settings]: (v: unknown) => Settings[K] | undefined }
   botSort: oneOf('created', 'recent', 'manual') as (v: unknown) => Settings['botSort'] | undefined,
   botOrder: ids,
   hiddenBots: ids,
+  hiddenChannels: ids,
   language: oneOf('', ...Object.keys(LANGUAGES)) as (v: unknown) => Settings['language'] | undefined,
   themes,
   // Switched, it is on or off from then on: there is no going back to never switched.

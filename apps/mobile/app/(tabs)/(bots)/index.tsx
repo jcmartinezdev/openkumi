@@ -2,20 +2,21 @@
 // bots, and nothing over them. Each bot has one conversation, so a bot is a row, like a chat in
 // Messages, which says the last thing the bot told its owner. What waits for its owner, what the
 // day holds and which automations run today are on Today, the next tab; the artifacts on the last.
-// Under the bots the channels this server's person is in, with the ones they are asked to join to
-// answer there and the archived ones folded away. Settings is the gear.
+// Under the bots the channels this server's person is in, slighter than the bots: a # and a name.
+// The ones they are asked to join are answered there, and the archived ones are folded away.
+// Settings is the gear.
 // Their order is chosen in Settings (settings/order.tsx); in the owner's own order, a bot that is
 // held can be dragged to its place. Holding a bot opens its menu: hide it from the list (or show
 // it again), or its settings; in the owner's own order, when it is let go without being moved.
-// The bots their owner hid, ones they use through their other bots, come last, under Hidden,
-// folded away unless opened.
+// What their owner hid, bots they use through their other bots and channels their bots use between
+// them, comes last, under Hidden, folded away unless opened. A channel is hidden from its menu too.
 import { useRef, useState } from 'react'
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View, type ViewInstance, useWindowDimensions } from 'react-native'
 import { Stack, useRouter } from 'expo-router'
 import * as Haptics from 'expo-haptics'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { Bot, Channel } from '@openkumi/shared'
-import { authorName, decline, join, personName, rowMark, useChannels, useHasChannels, useMe, usePeople } from '@openkumi/client/channels'
+import { decline, hideChannel, join, personName, rowMark, useChannelLists, useChannels, useHasChannels, useMe, usePeople } from '@openkumi/client/channels'
 import { mainThread, useStore } from '@openkumi/client/store'
 import { type Attention, MARK_WORDS, attentionOf } from '@openkumi/client/attention'
 import { useBotOrder } from '@openkumi/client/bots'
@@ -37,9 +38,9 @@ import { type HeldFrame, type HeldItem, HeldMenu } from '../../../src/HeldMenu'
 import { t, tx } from '@openkumi/client/i18n'
 import { Toolbar } from '../../../src/Toolbar'
 
-/** A bot's row at the usual size of text: its name over two lines of what it last said. A channel's keeps one line. */
+/** A bot's row at the usual size of text: its name over two lines of what it last said. A channel's is its name alone. */
 const ROW = 84
-const CHANNEL_ROW = 66
+const CHANNEL_ROW = 44
 /** How much larger than usual a row's words grow with the phone's text size; the row grows with them. */
 const LARGEST = 1.6
 
@@ -78,7 +79,7 @@ export default function Home() {
   const meName = useMe()
   const hasChannels = useHasChannels()
   const [archivedOpen, setArchivedOpen] = useState(false)
-  // The bot whose menu is open, and where its row is; each row's view, to find where it is.
+  // The bot or channel whose menu is open, and where its row is; each row's view, to find where it is: a bot's by its id, a channel's with a # before it.
   const [held, setHeld] = useState<{ id: string; frame: HeldFrame } | null>(null)
   const rows = useRef(new Map<string, ViewInstance>()).current
 
@@ -90,34 +91,52 @@ export default function Home() {
       <Toolbar.Button icon="gearshape" accessibilityLabel={t('Settings')} onPress={() => router.push('/settings')}>{t('Settings')}</Toolbar.Button>
     </Toolbar>
   )
+  /** Opens a row's menu over it. Held in the owner's own order, a bot's row being picked up already said so. */
+  const openMenu = (id: string, buzz: boolean) => {
+    rows.get(id)?.measureInWindow((x, y, width, height) => {
+      if (buzz) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)
+      setHeld({ id, frame: { x, y, width, height } })
+    })
+  }
   // ---- channels: always shown, so that the first one can be made here; a server from before channels has none
   const invitations = channels.filter((c) => c.me === 'invited')
-  const open = channels.filter((c) => c.me === 'joined' && !c.archivedAt)
-  const archived = channels.filter((c) => c.me === 'joined' && !!c.archivedAt)
+  const { listed: listedChannels, hidden: hiddenChannels, archived, hidable: channelsHidable } = useChannelLists()
+  const open = listedChannels.filter((c) => c.me === 'joined')
+  const isHidden = (c: Channel) => hiddenChannels.some((h) => h.id === c.id)
+  const hideOrShowChannel = (c: Channel) => void hideChannel(c.id, !isHidden(c)).catch(notSaved)
+  /** What a channel's row shows, like one in Slack: a # and its name, in bold while something in it is unread, and how many are, or an @ when one names its reader. */
+  const channelBody = (c: Channel) => {
+    const mark = rowMark(c, isHidden(c))
+    return (
+      <>
+        <View style={styles.hash}><Glyph name="hash" size={18} color={mark.kind ? theme.text : theme.faint} weight={2} /></View>
+        <Text maxFontSizeMultiplier={LARGEST} style={[styles.channelName, { color: mark.kind ? theme.text : theme.muted }, !!mark.kind && styles.unreadName]} numberOfLines={1}>{c.name}</Text>
+        {!!mark.kind && (
+          <View style={[styles.badge, { backgroundColor: theme.fresh }]}><Text maxFontSizeMultiplier={LARGEST} style={styles.badgeText}>{mark.kind === 'mention' ? '@' : mark.count > 99 ? '99+' : mark.count}</Text></View>
+        )}
+      </>
+    )
+  }
   const channelRow = (c: Channel) => {
-    const mark = rowMark(c)
-    const preview = c.last ? `${authorName(c, c.last.author, meName, people)}: ${c.last.text.replace(/\s+/g, ' ')}` : c.purpose
-    const unread = mark.kind === 'count' || mark.kind === 'mention'
+    const mark = rowMark(c, isHidden(c))
+    // An archived one is folded away already, and has no menu; nor is there one on a server from before channels could be hidden.
+    const menu = channelsHidable && !c.archivedAt
+    const actions = menu ? [isHidden(c) ? { name: 'show', label: t('Show in the list') } : { name: 'hide', label: t('Hide from the list') }] : undefined
     return (
       <Pressable
         key={c.id}
+        ref={(view) => void (view ? rows.set(`#${c.id}`, view) : rows.delete(`#${c.id}`))}
         accessibilityRole="button"
+        accessibilityHint={menu ? t('Hold for its menu') : undefined}
+        accessibilityActions={actions}
+        onAccessibilityAction={() => hideOrShowChannel(c)}
         accessibilityLabel={t('Channel {name}{mark, select, mention {, mentions you} count {, {count} unread} other {}}', { name: c.name, mark: mark.kind === 'mention' ? 'mention' : mark.count ? 'count' : 'none', count: mark.count })}
         style={({ pressed }) => [styles.channel, pressed && { backgroundColor: theme.side }]}
         onPress={() => router.push({ pathname: '/channel/[id]', params: { id: c.id } })}
+        delayLongPress={300}
+        onLongPress={menu ? () => openMenu(`#${c.id}`, true) : undefined}
       >
-        <HashTile size={40} />
-        <View style={{ flex: 1 }}>
-          <Text style={[styles.botName, { color: c.archivedAt ? theme.muted : theme.text }, !unread && styles.tuckedName]} numberOfLines={1}>{c.name}</Text>
-          {!!preview && <Text style={{ color: theme.muted, fontSize: 13, lineHeight: 17 }} numberOfLines={1}>{preview}</Text>}
-        </View>
-        {mark.kind === 'mention' ? (
-          <View style={[styles.badge, { backgroundColor: theme.fresh }]}><Text style={styles.badgeText}>@</Text></View>
-        ) : mark.kind === 'count' ? (
-          <View style={[styles.badge, { backgroundColor: theme.fresh }]}><Text style={styles.badgeText}>{mark.count > 99 ? '99+' : mark.count}</Text></View>
-        ) : (
-          !!c.last && <Text style={{ color: theme.faint, fontSize: 13 }}>{ago(c.last.at)}</Text>
-        )}
+        {channelBody(c)}
       </Pressable>
     )
   }
@@ -151,7 +170,7 @@ export default function Home() {
         )
       })}
       {open.map(channelRow)}
-      {!open.length && !invitations.length && <Text style={[styles.none, { color: theme.faint }]}>{t('None yet. A channel is a place where your bots post for each other and for you, and for anyone else on this computer you invite.')}</Text>}
+      {!open.length && !invitations.length && !hiddenChannels.length && <Text style={[styles.none, { color: theme.faint }]}>{t('None yet. A channel is a place where your bots post for each other and for you, and for anyone else on this computer you invite.')}</Text>}
       {archived.length > 0 && (
         <>
           <Pressable accessibilityRole="button" accessibilityState={{ expanded: archivedOpen }} style={styles.hiddenHead} onPress={() => setArchivedOpen(!archivedOpen)}>
@@ -256,13 +275,6 @@ export default function Home() {
     )
   }
 
-  /** Opens a bot's menu over its row. Held in the owner's own order, the row being picked up already said so. */
-  const openMenu = (id: string, buzz: boolean) => {
-    rows.get(id)?.measureInWindow((x, y, width, height) => {
-      if (buzz) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)
-      setHeld({ id, frame: { x, y, width, height } })
-    })
-  }
   const hideOrShow = (id: string, hiding: boolean) => void hide(id, hiding).catch(notSaved)
   /** What a bot's menu offers. The main assistant is always listed; a server from before bots could be hidden hides none. */
   const menuOf = (bot: Bot): HeldItem[] => {
@@ -320,24 +332,35 @@ export default function Home() {
 
   // Gone while its menu was open (deleted elsewhere, say): the menu goes with it.
   const heldBot = held && bots.find((b) => b.id === held.id)
+  const heldChannel = held && [...open, ...hiddenChannels].find((c) => `#${c.id}` === held.id)
+  /** What a channel's menu offers. */
+  const channelMenuOf = (c: Channel): HeldItem[] => [
+    isHidden(c)
+      ? { label: t('Show in the list'), detail: t('Back among your channels'), icon: 'eye', onPress: () => hideOrShowChannel(c) }
+      : { label: t('Hide from the list'), detail: t('For a channel your bots use between them'), icon: 'eyeOff', onPress: () => hideOrShowChannel(c) },
+    { label: t('Members'), icon: 'people', onPress: () => router.push({ pathname: '/channel/[id]/members', params: { id: c.id } }) },
+  ]
   // Folded, Hidden says when one of its bots needs its owner or has something for them to read now.
-  // What else a hidden bot says is mostly to the bots that use it.
+  // What else a hidden bot says is mostly to the bots that use it. So it does when someone names them in a hidden channel.
+  const mentioned = hiddenChannels.some((c) => c.mentioned)
   const calling = hidden
     .map((bot) => ({ bot, attention: attentionOf(bot.id, standing) }))
     .sort((a, b) => Number(b.attention.mark === 'needs') - Number(a.attention.mark === 'needs'))
     .find((h) => h.attention.mark === 'needs' || h.attention.mark === 'read')
-  const hiddenSection = hidden.length > 0 && (
+  const hiddenCount = hidden.length + hiddenChannels.length
+  const hiddenSection = hiddenCount > 0 && (
     <View style={[styles.hidden, { borderTopColor: theme.border }]}>
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded: hiddenOpen }}
-        accessibilityLabel={t('Hidden, {count, plural, one {# bot} other {# bots}}{calling, select, true {, {name} {mark}} other {}}', {
-          count: hidden.length,
+        accessibilityLabel={t('Hidden, {count}{calling, select, true {, {name} {mark}} other {}}{mentioned, select, true {, someone mentions you} other {}}', {
+          count: hiddenCount,
+          mentioned,
           calling: !!calling,
           name: calling?.bot.name ?? '',
           mark: calling ? MARK_WORDS[calling.attention.mark!].toLowerCase() : '',
         })}
-        accessibilityHint={t('Bots you use through your other bots')}
+        accessibilityHint={t('The bots and channels you hid')}
         style={styles.hiddenHead}
         onPress={() => setPref('hiddenOpen', !hiddenOpen)}
       >
@@ -345,11 +368,13 @@ export default function Home() {
           <Glyph name="chevron" size={14} color={theme.muted} weight={2} />
         </View>
         <Text style={[styles.hiddenTitle, { color: theme.muted }]}>{tx('hidden bots', 'Hidden')}</Text>
-        <Text style={[styles.hiddenCount, { color: theme.faint }]}>{hidden.length}</Text>
+        <Text style={[styles.hiddenCount, { color: theme.faint }]}>{hiddenCount}</Text>
         <View style={{ flex: 1 }} />
+        {!hiddenOpen && mentioned && <View style={[styles.badge, { backgroundColor: theme.fresh }]}><Text maxFontSizeMultiplier={LARGEST} style={styles.badgeText}>@</Text></View>}
         {!hiddenOpen && calling && <MarkPill mark={calling.attention.mark as 'needs' | 'read'} theme={theme} />}
       </Pressable>
       {hiddenOpen && hidden.map((bot) => <View key={bot.id} style={{ height: rowHeight }}>{botRow(bot)}</View>)}
+      {hiddenOpen && hiddenChannels.map(channelRow)}
     </View>
   )
 
@@ -390,6 +415,15 @@ export default function Home() {
           close={() => setHeld(null)}
         />
       )}
+      {heldChannel && (
+        <HeldMenu
+          frame={held!.frame}
+          label={`#${heldChannel.name}`}
+          row={<View style={[styles.channel, { height: held!.frame.height }]}>{channelBody(heldChannel)}</View>}
+          items={channelMenuOf(heldChannel)}
+          close={() => setHeld(null)}
+        />
+      )}
     </>
   )
 }
@@ -398,7 +432,11 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28, gap: 14 },
   lead: { fontSize: 15, lineHeight: 22, textAlign: 'center' },
   bot: { flexDirection: 'row', alignItems: 'center', gap: 11, paddingLeft: 13, paddingRight: 16, height: ROW, borderRadius: 14 },
-  channel: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, height: CHANNEL_ROW, borderRadius: 14 },
+  // Higher at a larger size of text.
+  channel: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, minHeight: CHANNEL_ROW, borderRadius: 14 },
+  hash: { width: 20, alignItems: 'center' },
+  channelName: { flex: 1, fontSize: 16.5 },
+  unreadName: { fontWeight: '600' },
   // As high as the row, so the line under it is the line between two rows.
   words: { flex: 1, alignSelf: 'stretch', justifyContent: 'center', gap: 2, borderBottomWidth: StyleSheet.hairlineWidth },
   // With something said under them, the names stand at one height, whether that is one line or two.

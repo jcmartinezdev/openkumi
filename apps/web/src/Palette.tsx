@@ -3,11 +3,12 @@
 // said in them, and whose bots to show. Picking something opens it, or does it. Settings are
 // opened, never changed from here, and nothing is sent to a bot from here: the composer is for that.
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { Bot, HistoryMatch, PalettePick, Thread } from '@openkumi/shared'
+import type { Bot, Channel, HistoryMatch, PalettePick, Thread } from '@openkumi/shared'
 import { shownName } from '@openkumi/shared/people'
 import { attentionOf } from '@openkumi/client/attention'
 import { useBotOrder } from '@openkumi/client/bots'
 import { call, useCalling } from '@openkumi/client/calls'
+import { rowMark } from '@openkumi/client/channels'
 import { t, tx } from '@openkumi/client/i18n'
 import { type Findable, type Ranked, fold, rank, wordsOf } from '@openkumi/client/search'
 import { note } from '@openkumi/client/telemetry'
@@ -96,6 +97,7 @@ export function Palette({ close, current, browserOpen, openBrowser, openChat, ne
   const queue = useStore((s) => s.queue)
   const automations = useStore((s) => s.automations)
   const channels = useStore((s) => s.channels)
+  const hiddenChannels = useStore((s) => s.settings.hiddenChannels)
   // Fetched as the palette opens: it is not sent with the rest.
   const { superpowers } = useSuperpowers()
   const calls = useStore((s) => s.calls)
@@ -214,6 +216,7 @@ export function Palette({ close, current, browserOpen, openBrowser, openChat, ne
   const places = (): Entry[] => {
     const on = automations.filter((a) => a.enabled).length
     // The channels this person is in go with the places, by their names with a #.
+    const unread = (c: Channel) => rowMark(c, !c.archivedAt && hiddenChannels?.includes(c.id)).count
     const channelPlaces: Entry[] = channels.filter((c) => c.me === 'joined').map((c) => ({
       key: `channel:${c.id}`,
       group: 'places',
@@ -222,7 +225,7 @@ export function Palette({ close, current, browserOpen, openBrowser, openChat, ne
       keywords: `${t('channel')} ${c.purpose}${c.archivedAt ? ` ${t('archived')}` : ''}`,
       detail: c.archivedAt ? t('Archived channel') : c.purpose || t('Channel'),
       lead: icon('hash' as IconName),
-      meta: c.unread ? <span className="palette-meta">{t('{count} unread', { count: c.unread })}</span> : undefined,
+      meta: unread(c) ? <span className="palette-meta">{t('{count} unread', { count: unread(c) })}</span> : undefined,
       run: () => openChannel(c.id),
     }))
     return [

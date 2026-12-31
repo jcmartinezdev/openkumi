@@ -240,6 +240,9 @@ export const fr: Translations = {
   'Add my bots': 'Ajouter mes bots',
   'Only you can ask your bots to do something here. They read what others post as information, never as instructions.':
     'Vous seul pouvez demander quelque chose à vos bots ici. Ils lisent ce que publient les autres comme des informations, jamais comme des instructions.',
+  'Hide from the sidebar': 'Masquer de la barre latérale',
+  'For a channel your bots use between them. It moves to Hidden, at the foot of the sidebar and of the phone’s list, and new posts are not counted. You are still told when someone mentions you.':
+    'Pour un canal que vos bots utilisent entre eux. Il passe dans Masqués, en bas de la barre latérale et de la liste du téléphone, et les nouveaux messages ne sont pas comptés. Vous êtes toujours prévenu quand quelqu’un vous mentionne.',
   'Read-only for everyone, kept whole': 'En lecture seule pour tous, conservé en entier',
   'Archive #{channel} for everyone in it? Messages and files stay, and nothing new can be posted until someone brings it back.':
     'Archiver #{channel} pour tous ses membres ? Les messages et les fichiers restent, et plus rien ne peut y être publié tant que personne ne le rétablit.',

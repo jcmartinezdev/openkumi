@@ -591,7 +591,8 @@ const SCENES = [
       await win.locator('.ch-composer .composer-input').fill('')
     })
     await click(win.getByRole('button', { name: 'Members' }))
-    await shoot('channel-members', { el: '.dialog', pad: 24 })
+    // High enough for all of it, down to the switch that hides the channel.
+    await sized(SIZE.width, 900, () => shoot('channel-members', { el: '.dialog', pad: 24 }))
     await win.keyboard.press('Escape')
     // Wide enough for a file beside its versions; the sidebar is left out of the picture.
     await sized(1200, 600, async () => {
@@ -609,7 +610,7 @@ const SCENES = [
     await dialog.locator('input').nth(1).fill('The trip in March: flights, the hotel and what to see')
     await dialog.locator('.ch-check', { hasText: 'Sam' }).locator('input').check()
     await dialog.locator('.ch-check', { hasText: 'Travel' }).locator('input').check()
-    await sized(SIZE.width, 700, () => shoot('channel-new', { el: '.dialog', pad: 24 }))
+    await sized(SIZE.width, 900, () => shoot('channel-new', { el: '.dialog', pad: 24 }))
     await win.keyboard.press('Escape')
   }],
 
