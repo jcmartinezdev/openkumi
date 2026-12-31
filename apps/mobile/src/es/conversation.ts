@@ -10,7 +10,6 @@ export const es: Translations = {
   'The conversation has grown long: the bot now works from a summary of its older part.': 'La conversación se ha alargado: el bot ahora trabaja con un resumen de su parte más antigua.',
   'Copy': 'Copiar',
   'Cancel': 'Cancelar',
-  '{count, plural, one {# step} other {# steps}}': '{count, plural, one {# paso} other {# pasos}}',
   'the bot': 'el bot',
   '{kind, select, subagent {Open the subagent} other {Open the run}}': '{kind, select, subagent {Abrir el subagente} other {Abrir la ejecución}}',
   'Automation settings': 'Ajustes de la automatización',

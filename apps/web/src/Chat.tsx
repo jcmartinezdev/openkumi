@@ -1,6 +1,6 @@
 import { firstPrompts } from '@openkumi/shared/templates'
-import { type ReactNode, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { Attachment, Bot, BotRef, Item, ItemData, Origin, OwnWords, ProactiveMark, Question, Thread } from '@openkumi/shared'
+import { Fragment, type ReactNode, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { Attachment, Bot, BotRef, Item, ItemData, Origin, OwnWords, Partial, ProactiveMark, Question, Thread } from '@openkumi/shared'
 import { note } from '@openkumi/client/telemetry'
 import { locale, richText, t } from '@openkumi/client/i18n'
 import { MAX, addFiles, inGallery, ready, removeFile, sent, usePending } from '@openkumi/client/attachments'
@@ -29,6 +29,7 @@ import { BotReaction, YourReaction } from './Reactions'
 import { Answered, Approvals } from './Approvals'
 import { UploadCard } from './Videos'
 import { FollowCard, FollowNoteLine } from './Follows'
+import { followNoteWords } from '@openkumi/client/follows'
 import { OfferCard } from './Superpowers'
 import { type Ask, type CardState, type RunSent, ASK_CARD, CARD_WORDS, askState, asksIn, cardTime, cardWhat, hasWork, mayBeAnswering, originWords, receivedState, runSentWords, sentByRuns, sentState } from '@openkumi/client/asks'
 import { bothEnds, canTakeBack, fromWhom, letGo, sendNow, takeBack, useAnswering, useWaiting, waitingText, workOf } from '@openkumi/client/queue'
@@ -36,6 +37,7 @@ import { type ReportTile, clockFace, parseReport, reportLine, reportPreview, rep
 import { type SecretAsk, answerSecret, declineSecret, isSecretAsk, secretAsk } from '@openkumi/client/secrets'
 import { isPowerOffer, powerOffer } from '@openkumi/client/offers'
 import { describe, parse, site } from '@openkumi/client/steps'
+import { type Cause, type Piece, type TurnLine, holds, inTurns, lineMark, lineParts, liveParts } from '@openkumi/client/turns'
 import { type Part, type Spawned, type SubagentState, STATE_WORD, countWords, hideable, lineWords, outcomesIn, spawnedBy, stateOf, trayOf, waitingFor } from '@openkumi/client/subagents'
 import { ArtifactCard, ArtifactLabel } from './Artifacts'
 import { api, loadOlder, loadThread, mainThread, navigate, onEnvironmentChange, openAutomations, openArtifact, openSettings, openThread, rootOf, useStore } from './store'
@@ -582,8 +584,7 @@ function AskWork({ askKey, name, live, upTo }: { askKey: string; name: string; l
     if (data.type === 'function_call') return data.name === 'message_bot' && !outputs.get(data.call_id)?.startsWith('Error:') ? [] : [<ToolStep key={id} call={data} output={outputs.get(data.call_id)} running={live} />]
     if (data.type === 'reasoning') return [<Step key={id} icon="thought" label={t('Thought')}><Markdown text={data.summary} /></Step>]
     if (data.type === 'web_search_call') {
-      const action = data.action as { query?: string; url?: string } | null
-      return [<Step key={id} icon="search" label={action?.query ? t('Search “{query}”', { query: action.query }) : action?.url ? t('Read {site}', { site: site(action.url) }) : t('Search the web')} />]
+      return [<Step key={id} icon="search" label={webSearch(data.action)} />]
     }
     return []
   })
@@ -643,36 +644,75 @@ function Waiting({ thread, bot, setError }: { thread: Thread; bot: Bot; setError
   )
 }
 
-const isStep = (d: ItemData) => d.type === 'function_call' || d.type === 'web_search_call' || (d.type === 'reasoning' && !!d.summary)
-
-const duration = (ms: number) => {
-  const s = Math.round(ms / 1000)
-  return s < 60 ? t('{s}s', { s }) : t('{m}m {s}s', { m: Math.floor(s / 60), s: String(s % 60).padStart(2, '0') })
+const webSearch = (raw: unknown) => {
+  const action = raw as { query?: string; url?: string } | null
+  return action?.query ? t('Search “{query}”', { query: action.query }) : action?.url ? t('Read {site}', { site: site(action.url) }) : t('Search the web')
 }
 
+const bold = (inside: ReactNode) => <b>{inside}</b>
+
+/** What the bot is thinking right now, as it is told. */
+const Thinking = ({ text }: { text: string }) => <Step icon="thought" label={t('Thinking')}><Markdown text={text} live /></Step>
+
+/** The bot is at it, with nothing to show for it yet. */
+const Working = ({ bot, doing }: { bot: Bot; doing: string }) => <div className="working"><BotHead bot={bot} sign={false} className="bob" /> {doing || t('Working')}</div>
+
 /**
- * What the bot did between two messages. A long run of steps is folded into one line once it is
- * over ("12 steps · 1m 04s"), so the conversation reads as what was said; the run that is under
- * way stays open.
+ * How the bot got to its answer, in one line over it: what set the turn off, how many steps it
+ * took and for how long. It unfolds to all of it, in order. While the bot is at it, the line says
+ * what it said last and what it is doing.
  */
-function Activity({ steps, took, live }: { steps: ReactNode[]; took: number; live: boolean }) {
-  const open = usePrefs().expandSteps
-  if (live || steps.length <= 3) return <div className="activity">{steps}</div>
+function HowLine({ line, bot, doing, thinking }: { line: TurnLine<ReactNode>; bot: Bot; doing: string; /** What it is thinking right now, when the line is the last thing in the conversation. */ thinking: string }) {
+  const bots = useStore((s) => s.bots)
+  const pref = usePrefs().expandSteps
+  const [opened, setOpened] = useState<boolean | null>(null)
+  // A message behind it that is looked for opens it, once each time it becomes the one sought.
+  const sought = useContext(Sought)
+  const target = sought && holds(line, sought) ? sought : 0
+  const [met, setMet] = useState(0)
+  if (target !== met) {
+    setMet(target)
+    if (target) setOpened(true)
+  }
+  const open = opened ?? pref
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    if (!line.live) return
+    setNow(Date.now())
+    const tick = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(tick)
+  }, [!!line.live])
+  const live = line.live && liveParts(line, thinking ? t('Thinking') : doing, now, bold)
+  const mark = lineMark(line)
+  const other = 'bot' in mark ? bots.find((b) => b.id === mark.bot.id) : undefined
   return (
-    <div className="activity">
-      <details className="step steps" open={open || undefined}>
-        <summary className="step-head">
-          <Icon name="steps" size={14} />
-          <span className="step-label">{took >= 1000 ? t('{count, plural, one {# step} other {# steps}} · {took}', { count: steps.length, took: duration(took) }) : t('{count, plural, one {# step} other {# steps}}', { count: steps.length })}</span>
+    <div className="activity how">
+      <details className={`step steps${live ? ' live' : ''}`} open={open}>
+        {/* Kept by the app rather than the browser, so that it also opens for a message that is looked for. */}
+        <summary className="step-head" onClick={(e) => (e.preventDefault(), setOpened(!open))}>
+          {live ? <BotHead bot={bot} sign={false} className="bob" /> : other ? <BotHead bot={other} /> : <Icon name={'icon' in mark ? mark.icon : 'agents'} size={14} />}
+          {live ? (
+            <span className="how-live">
+              <span className="how-now">{live.now}</span>
+              <span className="how-then">{live.then.join(' · ')}</span>
+            </span>
+          ) : (
+            <span className="step-label">{lineParts(line, bold).map((part, i) => <Fragment key={i}>{i > 0 && ' · '}{part}</Fragment>)}</span>
+          )}
           <Icon name="chevron" size={12} />
         </summary>
-        <div className="steps-body">{steps}</div>
+        {open && (
+          <div className="steps-body">
+            {line.pieces.map((piece) => (piece.is === 'words' ? <div key={piece.id} data-item={piece.id} className="how-said"><Markdown text={piece.text} /></div> : <Fragment key={`${piece.is}${piece.id}`}>{piece.node}</Fragment>))}
+            {thinking && <Thinking text={thinking} />}
+          </div>
+        )}
       </details>
     </div>
   )
 }
 
-function Items({ items, running, openFile, bot, reactable, open }: { items: Item[]; running: boolean; openFile: OpenFile; bot: Bot; reactable: boolean; open: Question[] }) {
+function Items({ items, running, openFile, bot, reactable, open, doing, partial }: { items: Item[]; running: boolean; openFile: OpenFile; bot: Bot; reactable: boolean; open: Question[]; /** What the bot waits for, when it does. */ doing: string; /** What it is thinking and writing right now. */ partial?: Partial }) {
   const { name } = bot
   // When each message was written: a proactive update says which day it goes back to.
   const written = useMemo(() => writtenAt(items), [items])
@@ -690,6 +730,8 @@ function Items({ items, running, openFile, bot, reactable, open }: { items: Item
   // What this bot asked another and what came back are drawn as one block, where the answer is.
   const { asks, within, replied } = useMemo(() => asksIn(items), [items])
   const runLines = useMemo(() => sentByRuns(items), [items])
+  /** What runs of automations sent: no part of what the bot did here, so it is not drawn with its turns. */
+  const fromRuns = useMemo(() => new Set(items.flatMap(({ id, data }) => (data.type === 'sent' && data.run ? [id] : []))), [items])
   // Likewise what it asked its owner (ask_user) and what they answered; what still waits is the card at the end.
   const asked = useMemo(() => questionsIn(items, open, running), [items, open, running])
 
@@ -703,17 +745,15 @@ function Items({ items, running, openFile, bot, reactable, open }: { items: Item
     return map
   }, [items])
 
-  // Consecutive tool calls and thoughts collapse into one quiet activity log between messages.
-  const blocks: ReactNode[] = []
-  let steps: ReactNode[] = []
+  // Everything the conversation draws, with what it is to its turn; which of it goes behind the turn's line is decided at the end.
+  const pieces: Piece<ReactNode>[] = []
+  const stays = (id: number, at: number, node: ReactNode) => pieces.push({ id, at, node, is: 'stays' })
   /** The subagents the steps so far started: a line of their own after the steps, once they are out of the tray. */
   let spawned: Spawned[] = []
-  let began = 0
-  let last = 0
-  const flush = (key: number, live = false) => {
-    if (steps.length) blocks.push(<Activity key={`a${key}`} steps={steps} took={last - began} live={live} />)
-    if (spawned.length) blocks.push(<SubagentLine key={`s${key}`} spawned={spawned} />)
-    steps = []
+  /** The step that started the last of them. */
+  let spawnedIn = { id: 0, at: 0 }
+  const flush = () => {
+    if (spawned.length) pieces.push({ ...spawnedIn, node: <SubagentLine spawned={spawned} />, is: 'work' })
     spawned = []
   }
   let marked = false
@@ -723,27 +763,33 @@ function Items({ items, running, openFile, bot, reactable, open }: { items: Item
     if (data.type === 'function_call' && (data.name === 'show_page' || data.name === 'save_artifact' || data.name === 'propose_artifact_entry' || data.name === 'show_files' || data.name === 'message_bot' || data.name === 'react') && !outputs.get(data.call_id)?.startsWith('Error:')) continue
     if (summary && !marked && id > summary.upTo) {
       marked = true
-      flush(-id)
-      blocks.push(
+      flush()
+      stays(
+        -id,
+        createdAt,
         <details key="summary" className="summarised">
           <summary><span>{t('Above here, the bot works from a summary')}</span><Icon name="chevron" size={12} /></summary>
           <Markdown text={summary.text} />
         </details>,
       )
     }
-    if (within.has(id)) continue
+    // A question that was answered is drawn with its answer. The turn that asked it keeps what was sent, too, unless a run of an automation sent it.
+    if (within.has(id) && !(data.type === 'sent' && !data.run)) continue
     const line = runLines.lines.get(id)
     if (line) {
-      flush(id)
-      blocks.push(<RunSentLine key={id} line={line} at={createdAt} botId={bot.id} />)
+      flush()
+      stays(id, createdAt, <RunSentLine key={id} line={line} at={createdAt} botId={bot.id} />)
       continue
     }
     if (runLines.within.has(id)) continue
     const ask = asks.get(id)
     if (ask) {
-      flush(id)
-      // By the question's key while it has one: the block moves to where the answer is when that arrives, and stays as it was unfolded.
-      blocks.push(<AskBlock key={ask.key ? `ask-${ask.key}` : id} ask={ask} name={name} keptIn={threadId} />)
+      flush()
+      const node = <AskBlock key={id} ask={ask} name={name} keptIn={threadId} />
+      if (ask.answer) pieces.push({ id, at: createdAt, node, ...(ask.question && fromRuns.has(ask.question.id) ? { also: ask.question.id } : {}), is: 'cause', cause: { kind: 'bot', bot: ask.bot, how: 'answered' } })
+      // What a run of an automation asked is no part of what the bot is doing here.
+      else if (data.type === 'sent' && data.run) stays(id, createdAt, node)
+      else pieces.push({ id, at: createdAt, node, is: 'sent', to: ask.bot })
       continue
     }
     // What the bot asked its owner is said to them, like a reply: it stands in the conversation, not among the steps. A call that failed asked nothing.
@@ -751,16 +797,16 @@ function Items({ items, running, openFile, bot, reactable, open }: { items: Item
     if (asked.hidden.has(id)) continue
     const unanswered = asked.unanswered.get(id)
     if (unanswered) {
-      flush(id)
-      blocks.push(<AskedRecord key={id} id={id} questions={unanswered.questions} state={unanswered.state} />)
+      flush()
+      stays(id, createdAt, <AskedRecord key={id} id={id} questions={unanswered.questions} state={unanswered.state} />)
       continue
     }
     // A bot asking for a secret is answered in a card, where its owner types it. One that could not be asked is a step like any that failed.
     if (data.type === 'function_call' && isSecretAsk(data.name)) {
       const ask = secretAsk(data, outputs.get(data.call_id), running)
       if (ask.state !== 'failed') {
-        flush(id)
-        blocks.push(<SecretCard key={id} id={id} ask={ask} name={name} />)
+        flush()
+        stays(id, createdAt, <SecretCard key={id} id={id} ask={ask} name={name} />)
         continue
       }
     }
@@ -768,46 +814,63 @@ function Items({ items, running, openFile, bot, reactable, open }: { items: Item
     if (data.type === 'function_call' && isPowerOffer(data.name)) {
       const offer = powerOffer(data, outputs.get(data.call_id), running, bot.id, threadId)
       if (offer.state !== 'none') {
-        flush(id)
-        blocks.push(<OfferCard key={id} id={id} offer={offer} />)
+        flush()
+        stays(id, createdAt, <OfferCard key={id} id={id} offer={offer} />)
         continue
       }
     }
-    if (isStep(data)) {
-      if (!steps.length) began = createdAt
-      last = Math.max(createdAt, data.type === 'function_call' ? (ended.get(data.call_id) ?? createdAt) : createdAt)
-      if (data.type === 'function_call') {
-        steps.push(<ToolStep key={id} call={data} output={outputs.get(data.call_id)} running={running} openFile={openFile} />)
-        const made = spawnedBy(data, outputs.get(data.call_id))
-        if (made) spawned.push({ ...made, outcome: outcomes.get(made.id) })
-      }
-      else if (data.type === 'reasoning') steps.push(<Step key={id} icon="thought" label={t('Thought')}><Markdown text={data.summary} /></Step>)
-      else if (data.type === 'web_search_call') {
-        const action = data.action as { query?: string; url?: string } | null
-        steps.push(<Step key={id} icon="search" label={action?.query ? t('Search “{query}”', { query: action.query }) : action?.url ? t('Read {site}', { site: site(action.url) }) : t('Search the web')} />)
+    if (data.type === 'function_call') {
+      const output = outputs.get(data.call_id)
+      pieces.push({ id, at: ended.get(data.call_id) ?? createdAt, node: <ToolStep key={id} call={data} output={output} running={running} openFile={openFile} />, is: 'step', label: describe(data) })
+      const made = spawnedBy(data, output)
+      if (made) {
+        spawned.push({ ...made, outcome: outcomes.get(made.id) })
+        spawnedIn = { id, at: createdAt }
       }
       continue
     }
-    flush(id)
+    if (data.type === 'reasoning') {
+      if (data.summary) pieces.push({ id, at: createdAt, node: <Step key={id} icon="thought" label={t('Thought')}><Markdown text={data.summary} /></Step>, is: 'step', label: t('Thought') })
+      continue
+    }
+    if (data.type === 'web_search_call') {
+      const label = webSearch(data.action)
+      pieces.push({ id, at: createdAt, node: <Step key={id} icon="search" label={label} />, is: 'step', label })
+      continue
+    }
+    flush()
     if (data.type === 'message') {
+      const start = (node: ReactNode) => pieces.push({ id, at: createdAt, node, is: 'start' })
+      const cause = (node: ReactNode, cause: Cause) => pieces.push({ id, at: createdAt, node, is: 'cause', cause })
       if (data.role === 'assistant') {
-        blocks.push(<Reply key={id} id={id} threadId={threadId} text={data.text} reactions={reactionsOn(reactions, id)} reactable={reactable} proactive={data.proactive} bot={bot} at={createdAt} written={written} />)
+        const on = reactionsOn(reactions, id)
+        const reply = <Reply key={id} id={id} threadId={threadId} text={data.text} reactions={on} reactable={reactable} proactive={data.proactive} bot={bot} at={createdAt} written={written} />
+        // One written unasked is no part of the turn before it.
+        if (data.proactive) stays(id, createdAt, reply)
+        else pieces.push({ id, at: createdAt, node: reply, is: 'words', text: data.text, kept: !!on.user })
       }
       // The owner's answer to something the bot asked them to allow: the card as they answered it, not their own words.
-      else if (data.approval) blocks.push(<Answered key={id} id={id} at={createdAt} said={data.approval} botId={bot.id} />)
+      else if (data.approval) start(<Answered key={id} id={id} at={createdAt} said={data.approval} botId={bot.id} />)
       // The owner's answers to what the bot asked them: the questions with what they chose, not the message they went as.
-      else if (asked.answers.has(id)) blocks.push(<AskedRecord key={id} id={id} {...asked.answers.get(id)!} at={createdAt} reaction={reactionsOn(reactions, id).bot} name={name} />)
-      else if (data.source === 'bot') blocks.push(<BotMessage key={id} id={id} at={createdAt} from={data.bot ?? { id: '', name: t('Another bot') }} name={name} text={data.text} replyWanted={!!data.replyWanted} replied={replied} messageKey={data.key} files={data.attachments} keptIn={threadId} userSaid={data.userSaid} origin={data.origin} />)
-      else if (data.source === 'subagent' || data.source === 'automation') blocks.push(<Report key={id} id={id} at={createdAt} text={data.text} />)
-      // OpenKumi waking the bot once a superpower it offered was activated: its card says it all.
-      else if (data.source === 'superpower') continue
+      else if (asked.answers.has(id)) start(<AskedRecord key={id} id={id} {...asked.answers.get(id)!} at={createdAt} reaction={reactionsOn(reactions, id).bot} name={name} />)
+      else if (data.source === 'bot') cause(<BotMessage key={id} id={id} at={createdAt} from={data.bot ?? { id: '', name: t('Another bot') }} name={name} text={data.text} replyWanted={!!data.replyWanted} replied={replied} messageKey={data.key} files={data.attachments} keptIn={threadId} userSaid={data.userSaid} origin={data.origin} />, { kind: 'bot', bot: data.bot ?? { id: '', name: t('Another bot') }, how: data.replyWanted ? 'asked' : 'wrote' })
+      else if (data.source === 'subagent' || data.source === 'automation') {
+        const node = <Report key={id} id={id} at={createdAt} text={data.text} />
+        const report = parseReport(data.text)
+        // One that did not simply finish is for its owner to see.
+        if (report?.status === 'completed') cause(node, { kind: report.kind === 'subagent' ? 'subagent' : 'run', title: report.name })
+        else start(node)
+      }
+      // OpenKumi waking the bot once a superpower it offered was activated: its card says it all. It begins a turn all the same.
+      else if (data.source === 'superpower') start(null)
       // OpenKumi waking the bot about work it follows: a line, since the work's card says the rest.
-      else if (data.source === 'follow') blocks.push(data.follow ? <FollowNoteLine key={id} id={id} note={data.follow} /> : <div key={id} data-item={id} className="notice">{data.text.replace(/<\/?follow_update>/g, '').trim()}</div>)
-      else if (data.source === 'parent') blocks.push(<div key={id} className="msg task"><div className="eyebrow">{t('Task')}</div>{data.text}</div>)
+      else if (data.source === 'follow' && data.follow) cause(<FollowNoteLine key={id} id={id} note={data.follow} />, { kind: 'follow', words: followNoteWords(data.follow) })
+      else if (data.source === 'follow') start(<div key={id} data-item={id} className="notice">{data.text.replace(/<\/?follow_update>/g, '').trim()}</div>)
+      else if (data.source === 'parent') start(<div key={id} className="msg task"><div className="eyebrow">{t('Task')}</div>{data.text}</div>)
       else if (data.source === 'trigger' && channelRequest(data.text)) {
         // What its owner asked of the bot in a channel, with what was said there before it.
         const asked = channelRequest(data.text)!
-        blocks.push(
+        start(
           <div key={id} className="msg task">
             <div className="eyebrow">{t('Asked in #{channel}', { channel: asked.channel })}</div>
             {asked.request}
@@ -822,11 +885,11 @@ function Items({ items, running, openFile, bot, reactable, open }: { items: Item
       }
       else if (data.source === 'trigger') {
         const { prompt, change, heading } = runBrief(data.text)
-        blocks.push(<div key={id} className="msg task"><div className="eyebrow">{t('Automation')}</div>{prompt}{change && <div className="watch-change"><div className="eyebrow">{heading}</div>{change}</div>}</div>)
+        start(<div key={id} className="msg task"><div className="eyebrow">{t('Automation')}</div>{prompt}{change && <div className="watch-change"><div className="eyebrow">{heading}</div>{change}</div>}</div>)
       }
       else if (data.via === 'call') {
         // Said out loud, on a call: the voice passed it on, and read the answer out.
-        blocks.push(
+        start(
           <div key={id} data-item={id} className="said">
             <div className="via"><Icon name="phone" size={11} /> {t('On a call')}</div>
             <div className="msg user"><Markdown text={data.text} own /></div>
@@ -837,9 +900,9 @@ function Items({ items, running, openFile, bot, reactable, open }: { items: Item
         // What the bot put on it, if anything, sits on its corner: on the words, or on the files when there are none.
         const reacted = reactionsOn(reactions, id).bot
         const badge = reacted && <BotReaction emoji={reacted} name={name} />
-        if (!data.artifactId && !data.attachments?.length) blocks.push(<div key={id} data-item={id} className={`msg user${reacted ? ' reacted' : ''}`}><Markdown text={data.text} own />{badge}</div>)
+        if (!data.artifactId && !data.attachments?.length) start(<div key={id} data-item={id} className={`msg user${reacted ? ' reacted' : ''}`}><Markdown text={data.text} own />{badge}</div>)
         else {
-          blocks.push(
+          start(
             <div key={id} data-item={id} className={`said${reacted && !data.text ? ' reacted' : ''}`}>
               {data.artifactId && <ArtifactLabel id={data.artifactId} />}
               {!!data.attachments?.length && <SentFiles threadId={threadId} files={data.attachments} />}
@@ -850,35 +913,49 @@ function Items({ items, running, openFile, bot, reactable, open }: { items: Item
         }
       }
     } else if (data.type === 'notice') {
-      blocks.push(<div key={id} className={`notice ${data.level}`}>{data.text}</div>)
+      stays(id, createdAt, <div key={id} className={`notice ${data.level}`}>{data.text}</div>)
     } else if (data.type === 'artifact') {
-      blocks.push(<ArtifactCard key={id} item={id} card={data} />)
+      stays(id, createdAt, <ArtifactCard key={id} item={id} card={data} />)
     } else if (data.type === 'page') {
-      blocks.push(<div key={id} data-item={id}><PageFrame title={data.title} html={data.html} height={data.height} /></div>)
+      stays(id, createdAt, <div key={id} data-item={id}><PageFrame title={data.title} html={data.html} height={data.height} /></div>)
     } else if (data.type === 'shown') {
       // Files the bot showed: on its side, kept by this conversation. Its photos and videos are one gallery, anything else cards under it.
       const gallery = data.attachments.filter((f) => inGallery(f.type))
       const others = data.attachments.filter((f) => !inGallery(f.type))
-      blocks.push(
+      stays(
+        id,
+        createdAt,
         <div key={id} data-item={id} className="shown">
           {!!gallery.length && <Gallery threadId={threadId} files={gallery} />}
           {!!others.length && <SentFiles threadId={threadId} files={others} />}
         </div>,
       )
     } else if (data.type === 'sent') {
-      blocks.push(<BotMessage key={id} id={id} at={createdAt} to={data.to} name={name} text={data.text} replyWanted={data.replyWanted} answers={!!data.answers} replied={replied} messageKey={data.key} files={data.attachments} keptIn={data.threadId} withWords={!!data.userSaid} origin={data.origin} />)
+      const node = <BotMessage key={id} id={id} at={createdAt} to={data.to} name={name} text={data.text} replyWanted={data.replyWanted} answers={!!data.answers} replied={replied} messageKey={data.key} files={data.attachments} keptIn={data.threadId} withWords={!!data.userSaid} origin={data.origin} />
+      if (data.run) stays(id, createdAt, node)
+      else pieces.push({ id, at: createdAt, node, is: 'sent', to: data.to })
     } else if (data.type === 'call') {
-      blocks.push(<CallRecord key={id} id={id} seconds={data.seconds} lines={data.lines} name={name} />)
+      stays(id, createdAt, <CallRecord key={id} id={id} seconds={data.seconds} lines={data.lines} name={name} />)
     } else if (data.type === 'posted') {
-      blocks.push(<PostedReport key={id} id={id} at={createdAt} data={data} botName={name} />)
+      stays(id, createdAt, <PostedReport key={id} id={id} at={createdAt} data={data} botName={name} />)
     } else if (data.type === 'upload') {
-      blocks.push(<UploadCard key={id} id={id} at={createdAt} upload={data} botId={bot.id} />)
+      stays(id, createdAt, <UploadCard key={id} id={id} at={createdAt} upload={data} botId={bot.id} />)
     } else if (data.type === 'follow') {
-      blocks.push(<FollowCard key={id} id={id} at={createdAt} follow={data} botId={bot.id} />)
+      stays(id, createdAt, <FollowCard key={id} id={id} at={createdAt} follow={data} botId={bot.id} />)
     }
   }
-  flush(-1, running)
-  return <>{blocks}</>
+  flush()
+  const entries = inTurns(pieces, running)
+  const last = entries.at(-1)
+  const thinking = (running && partial?.reasoning) || ''
+  // The line of the turn under way says what the bot is doing while it is the last thing here; with anything after it, that is said at the end.
+  const said = !!last && 'line' in last && !!last.line.live
+  return (
+    <>
+      {entries.map((entry) => ('line' in entry ? <HowLine key={entry.line.key} line={entry.line} bot={bot} doing={doing} thinking={entry === last ? thinking : ''} /> : <Fragment key={`${entry.piece.is}${entry.piece.id}`}>{entry.piece.node}</Fragment>))}
+      {!said && (thinking ? <div className="activity"><Thinking text={thinking} /></div> : running && !partial?.text && <Working bot={bot} doing={doing} />)}
+    </>
+  )
 }
 
 /**
@@ -1371,17 +1448,9 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
               )}
             </div>
           )}
-          {items && <InTray.Provider value={inTray}><Sought.Provider value={focus}><Items items={items} running={running} openFile={openFile} bot={bot} reactable={reactable} open={asking.questions} /></Sought.Provider></InTray.Provider>}
-          {partial?.reasoning && (
-            <div className="activity">
-              <details className="step">
-                <summary className="step-head"><span className="spinner" /><span className="step-label">{t('Thinking')}</span><Icon name="chevron" size={12} /></summary>
-                <div className="step-body"><Markdown text={partial.reasoning} live /></div>
-              </details>
-            </div>
-          )}
+          {items && <InTray.Provider value={inTray}><Sought.Provider value={focus}><Items items={items} running={running} openFile={openFile} bot={bot} reactable={reactable} open={asking.questions} doing={(thread && waitingFor(items, threads, thread)) ?? ''} partial={partial} /></Sought.Provider></InTray.Provider>}
+          {running && !items && <Working bot={bot} doing="" />}
           {partial?.text && <div className="msg assistant"><Markdown text={partial.text} live /></div>}
-          {running && !partial?.text && !partial?.reasoning && <div className="working"><BotHead bot={bot} sign={false} className="bob" /> {(thread && items && waitingFor(items, threads, thread)) || t('Working')}</div>}
           {thread && <Waiting thread={thread} bot={bot} setError={setError} />}
           {/* What the bot asked, to answer by choosing: after what the bot is saying and what waits for it: the last thing in the conversation until it is answered, written to, or cleared. */}
           {main && thread && <Questions bot={bot} thread={thread} asking={asking} connected={connected} setError={setError} writeOwn={() => input.current?.focus()} />}

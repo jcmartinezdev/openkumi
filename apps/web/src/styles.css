@@ -805,8 +805,20 @@ summary.step-head:hover { background: var(--hover); color: var(--text); }
 summary.step-head:hover > .ic:last-child, details[open] > summary.step-head > .ic:last-child { opacity: 0.7; }
 details[open] > summary.step-head > .ic:last-child { transform: rotate(90deg); }
 .step-body { margin: 2px 0 8px 6px; padding: 2px 0 2px 15px; border-left: 1px solid var(--border); display: grid; gap: 8px; }
-/* A long run of steps, folded into one line once it is over. */
-.steps-body { display: flex; flex-direction: column; gap: 1px; margin: 2px 0 6px 6px; padding-left: 15px; border-left: 1px solid var(--border); }
+/* How a bot got to its answer, in one line over it: its steps, and what was said on the way. */
+.how { margin-bottom: -4px; }
+.how b { font-weight: 500; color: var(--text); }
+.how .steps > .step-head > .avatar { flex: none; width: 18px; height: 18px; }
+.steps-body { display: flex; flex-direction: column; gap: 4px; margin: 2px 0 10px 6px; padding-left: 15px; border-left: 1px solid var(--border); }
+.how-said { padding: 4px 0; font-size: 13px; line-height: 1.5; color: var(--text); }
+.steps-body .msg.bot-card, .steps-body .msg.report-card { margin: 4px 0; font-size: 13px; color: var(--text); }
+/* While the bot is at it: what it said last, over what it is doing. */
+.how .live > .step-head { min-height: 40px; }
+.how .live > .step-head > .avatar { width: 24px; height: 24px; }
+.how-live { flex: 0 1 auto; min-width: 0; display: grid; line-height: 1.4; }
+.how-now, .how-then { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.how-now { color: var(--text); }
+.how-then { font-size: 12px; font-variant-numeric: tabular-nums; }
 .step-body pre { margin: 0; font: 12px/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 280px; overflow-y: auto; color: var(--muted); }
 .working { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; min-height: 28px; }
 

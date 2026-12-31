@@ -1,6 +1,6 @@
 // A bot's conversation (or the thread of one of its subagents): what was said, what the bot did,
 // its reply as it is written, and a place to answer.
-import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { type ComponentRef, Fragment, createContext, memo, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Alert, Keyboard, KeyboardAvoidingView, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, type TextInputInstance, View } from 'react-native'
 import { LegendList, type LegendListRef } from '@legendapp/list/react-native'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
@@ -29,6 +29,7 @@ import { type SecretAsk, answerSecret, declineSecret, isSecretAsk, secretAsk } f
 import { type PowerOffer, declineOffer, isPowerOffer, offeredBot, offeredPower, powerOffer, useAcceptedOffer } from '@openkumi/client/offers'
 import { describe } from '@openkumi/client/steps'
 import { useSync } from '@openkumi/client/sync'
+import { type Cause, type Piece, type TurnLine, holds, inTurns, lineMark, lineParts, liveParts } from '@openkumi/client/turns'
 import { api, loadOlder, loadThread, mainThread, openThread, useStore, useSuperpowers } from '@openkumi/client/store'
 import { type Spawned, outcomesIn, spawnedBy, trayOf, waitingFor } from '@openkumi/client/subagents'
 import { SentFiles, Tray, chooseFiles, pasteFiles } from '../../src/Attachments'
@@ -55,7 +56,7 @@ import { PILL_ROOM, SyncNote } from '../../src/SyncNote'
 import { BotColors, type Theme, useTheme } from '../../src/theme'
 import { useInFront } from '../../src/useInFront'
 import { Bobbing, BotHead, FaceHead, Mascot } from '../../src/Mascot'
-import { InTray, SubagentLine, SubagentTray } from '../../src/Subagents'
+import { InTray, SubagentLine, SubagentTray, useNow } from '../../src/Subagents'
 import { Toolbar } from '../../src/Toolbar'
 import { chooseOne } from '../../src/dialogs'
 import { ANDROID, BAR, MONO, useKeyboardUp } from '../../src/platform'
@@ -64,8 +65,12 @@ import { ANDROID, BAR, MONO, useKeyboardUp } from '../../src/platform'
 type Row =
   /** `id` is the message's, and `reaction` the emoji on it: the owner's on a reply of the bot's, the bot's on what the owner said. */
   | { key: string; kind: 'user' | 'bot' | 'notice'; text: string; error?: boolean; attachments?: Attachment[]; threadId?: string; onCall?: boolean; artifactId?: string; id?: number; reaction?: string; /** A reply the bot wrote unasked: what stands over it, and the message it goes back to. */ proactive?: ProactiveMark; back?: { text: string; itemId: number } | null }
-  /** What the bot did between two messages, folded into one line, and the subagents it started then. */
-  | { key: string; kind: 'steps'; steps: string[]; spawned: Spawned[] }
+  /** How the bot got to an answer, in one line: its steps, and what was said on the way (turns.ts). */
+  | { key: string; kind: 'turn'; line: TurnLine<Row> }
+  /** One thing the bot did, behind that line. */
+  | { key: string; kind: 'step'; text: string }
+  /** The subagents a turn started, behind that line. */
+  | { key: string; kind: 'subagents'; spawned: Spawned[] }
   | { key: string; kind: 'page'; title: string; html: string; height: number }
   | { key: string; kind: 'artifact'; item: number; card: Extract<Item['data'], { type: 'artifact' }> }
   /** Files the bot showed its owner (show_files), kept by the conversation `threadId`. */
@@ -109,10 +114,15 @@ const channelBrief = (text: string): string | null => {
   return channel && asked !== undefined ? t('Asked in #{channel}: {asked}', { channel, asked }) : null
 }
 
+/** Whether a message, by its id, is what the row draws or holds. A question drawn with its answer is found by either of them. */
+const shows = (row: Row, id: string) =>
+  row.key === id ||
+  (row.kind === 'ask' && [row.ask.at, row.ask.question?.id].some((x) => String(x) === id)) ||
+  (row.kind === 'runSent' && row.line.ids.some((x) => String(x) === id)) ||
+  (row.kind === 'turn' && holds(row.line, Number(id)))
+
 function rows(items: Item[], running: boolean, open: Question[]): Row[] {
   const failed = new Set(items.flatMap(({ data: d }) => (d.type === 'function_call_output' && d.output.startsWith('Error:') ? [d.call_id] : [])))
-  /** The calls that came back. */
-  const done = new Set(items.flatMap(({ data: d }) => (d.type === 'function_call_output' ? [d.call_id] : [])))
   const outputs = new Map(items.flatMap(({ data: d }) => (d.type === 'function_call_output' ? [[d.call_id, d.output] as const] : [])))
   // How the subagents went, as the conversation says, for the ones older than the app was sent.
   const outcomes = outcomesIn(items)
@@ -124,80 +134,117 @@ function rows(items: Item[], running: boolean, open: Question[]): Row[] {
   const reactions = reactionsOf(items)
   // When each message was written: a proactive update says which day it goes back to.
   const written = writtenAt(items)
-  const out: Row[] = []
-  const step = (key: string, text: string, spawned?: Spawned | null) => {
-    const last = out.at(-1)
-    if (last?.kind === 'steps') last.steps.push(text)
-    else out.push({ key, kind: 'steps', steps: [text], spawned: [] })
-    if (spawned) (out.at(-1) as Row & { kind: 'steps' }).spawned.push(spawned)
+  // When each call came back, so that a turn can say how long it took.
+  const ended = new Map(items.flatMap(({ data: d, createdAt }) => (d.type === 'function_call_output' ? [[d.call_id, createdAt] as const] : [])))
+  // Everything the conversation shows, with what it is to its turn; which of it goes behind the turn's line is decided at the end.
+  const pieces: Piece<Row>[] = []
+  /** The subagents the steps so far started: a line of their own after the steps, once they are out of the tray. */
+  let started: Spawned[] = []
+  let startedIn = { id: 0, at: 0 }
+  const flush = () => {
+    if (started.length) pieces.push({ ...startedIn, node: { key: `s${startedIn.id}`, kind: 'subagents', spawned: started }, is: 'work' })
+    started = []
   }
   // What this bot asked another and what came back are one row, where the answer is.
   const { asks, within, replied } = asksIn(items)
   const runLines = sentByRuns(items)
+  /** What runs of automations sent: no part of what the bot did here, so it is not shown with its turns. */
+  const fromRuns = new Set(items.flatMap(({ id, data: d }) => (d.type === 'sent' && d.run ? [id] : [])))
   // Likewise what it asked its owner (ask_user) and what they answered; what still waits is the card at the end.
   const asked = questionsIn(items, open, running)
   for (const item of items) {
-    const d = item.data
-    const key = String(item.id)
-    if (within.has(item.id) || runLines.within.has(item.id)) continue
-    const line = runLines.lines.get(item.id)
+    const { id, data: d, createdAt: at, threadId } = item
+    const key = String(id)
+    const step = (text: string, at: number) => pieces.push({ id, at, node: { key, kind: 'step', text }, is: 'step', label: text })
+    const stays = (node: Row) => (flush(), pieces.push({ id, at, node, is: 'stays' }))
+    const start = (node: Row | null) => (flush(), pieces.push({ id, at, node, is: 'start' }))
+    const cause = (node: Row, cause: Cause, also?: number) => (flush(), pieces.push({ id, at, node, also, is: 'cause', cause }))
+    // A question that was answered is shown with its answer. The turn that asked it keeps what was sent, too, unless a run of an automation sent it.
+    if (runLines.within.has(id) || (within.has(id) && !(d.type === 'sent' && !d.run))) continue
+    const line = runLines.lines.get(id)
     if (line) {
-      out.push({ key, kind: 'runSent', line, at: item.createdAt })
+      stays({ key, kind: 'runSent', line, at })
       continue
     }
-    const ask = asks.get(item.id)
+    const ask = asks.get(id)
     if (ask) {
-      // By the question's key while it has one: the row moves to where the answer is when that arrives, and stays as it was unfolded.
-      out.push({ key: ask.key ? `ask-${ask.key}` : key, kind: 'ask', ask, threadId: item.threadId })
+      // By the question's key while it has one: the row stays as it was unfolded when the answer arrives.
+      const row: Row = { key: ask.key ? `ask-${ask.key}` : key, kind: 'ask', ask, threadId }
+      if (ask.answer) cause(row, { kind: 'bot', bot: ask.bot, how: 'answered' }, ask.question && fromRuns.has(ask.question.id) ? ask.question.id : undefined)
+      // What a run of an automation asked is no part of what the bot is doing here.
+      else if (d.type === 'sent' && d.run) stays(row)
+      else (flush(), pieces.push({ id, at, node: row, is: 'sent', to: ask.bot }))
       continue
     }
-    const report = d.type === 'message' && d.role === 'user' && (d.source === 'subagent' || d.source === 'automation') ? parseReport(d.text) : null
-    if (report) out.push({ key, kind: 'report', report, at: item.createdAt })
-    // An answer that started an upload, or says how one ended, is the upload's card further on.
-    else if (d.type === 'message' && d.role === 'user' && d.approval) {
-      if (!shownAsUpload(d.approval)) out.push({ key, kind: 'answered', said: d.approval, at: item.createdAt })
+    if (d.type === 'message' && d.role === 'assistant') {
+      const reaction = reactionsOn(reactions, id).user
+      const row: Row = { key, kind: 'bot', text: d.text, id, reaction, ...(d.proactive ? { proactive: d.proactive, back: goesBackTo(d.proactive, written) } : {}) }
+      // One written unasked is no part of the turn before it.
+      if (d.proactive) stays(row)
+      else (flush(), pieces.push({ id, at, node: row, is: 'words', text: d.text, kept: !!reaction }))
+    } else if (d.type === 'message') {
+      const report = d.source === 'subagent' || d.source === 'automation' ? parseReport(d.text) : null
+      const notice = (text: string): Row => ({ key, kind: 'notice', text })
+      if (report) {
+        const row: Row = { key, kind: 'report', report, at }
+        // One that did not simply finish is for its owner to see.
+        if (report.status !== 'completed') start(row)
+        else cause(row, { kind: report.kind === 'subagent' ? 'subagent' : 'run', title: report.name })
+      }
+      // An answer that started an upload, or says how one ended, is the upload's card further on. It begins a turn all the same.
+      else if (d.approval) start(shownAsUpload(d.approval) ? null : { key, kind: 'answered', said: d.approval, at })
+      // The owner's answers to what the bot asked them: the questions with what they chose, not the message they went as.
+      else if (asked.answers.has(id)) start({ key, kind: 'asked', ...asked.answers.get(id)!, at, reaction: reactionsOn(reactions, id).bot })
+      // OpenKumi waking the bot once a superpower it offered was activated: its card says it all.
+      else if (d.source === 'superpower') start(null)
+      else if (d.source === 'bot') {
+        const from = d.bot ?? { id: '', name: t('Another bot') }
+        cause({ key, kind: 'between', at, from, text: d.text, replyWanted: !!d.replyWanted, answered: !!d.key && replied.has(d.key), messageKey: d.key, attachments: d.attachments, threadId, userSaid: d.userSaid, origin: d.origin }, { kind: 'bot', bot: from, how: d.replyWanted ? 'asked' : 'wrote' })
+      }
+      else if (d.source === 'user') start({ key, kind: 'user', text: d.text, attachments: d.attachments, threadId, onCall: d.via === 'call', artifactId: d.artifactId, id, reaction: reactionsOn(reactions, id).bot })
+      // OpenKumi waking the bot about work it follows: a line, since the work's card says the rest.
+      else if (d.source === 'follow' && d.follow) cause(notice(followNoteWords(d.follow)), { kind: 'follow', words: followNoteWords(d.follow) })
+      else if (d.source === 'follow') start(notice(d.text.replace(/<\/?follow_update>/g, '').trim()))
+      else start(notice((d.source === 'trigger' && channelBrief(d.text)) || t('{source, select, parent {From the chat above} subagent {From a subagent} trigger {Automation} other {From an automation}}: {text}', { source: d.source, text: d.source === 'trigger' ? brief(d.text) : d.text })))
     }
-    // The owner's answers to what the bot asked them: the questions with what they chose, not the message they went as.
-    else if (d.type === 'message' && d.role === 'user' && asked.answers.has(item.id)) out.push({ key, kind: 'asked', ...asked.answers.get(item.id)!, at: item.createdAt, reaction: reactionsOn(reactions, item.id).bot })
-    // OpenKumi waking the bot once a superpower it offered was activated: its card says it all.
-    else if (d.type === 'message' && d.role === 'user' && d.source === 'superpower') continue
-    else if (d.type === 'message' && d.role === 'user' && d.source === 'bot') out.push({ key, kind: 'between', at: item.createdAt, from: d.bot ?? { id: '', name: t('Another bot') }, text: d.text, replyWanted: !!d.replyWanted, answered: !!d.key && replied.has(d.key), messageKey: d.key, attachments: d.attachments, threadId: item.threadId, userSaid: d.userSaid, origin: d.origin })
-    else if (d.type === 'message') {
-      const on = reactionsOn(reactions, item.id)
-      out.push(
-        d.role === 'assistant' ? { key, kind: 'bot', text: d.text, id: item.id, reaction: on.user, ...(d.proactive ? { proactive: d.proactive, back: goesBackTo(d.proactive, written) } : {}) }
-        : d.source === 'user' ? { key, kind: 'user', text: d.text, attachments: d.attachments, threadId: item.threadId, onCall: d.via === 'call', artifactId: d.artifactId, id: item.id, reaction: on.bot }
-        // OpenKumi waking the bot about work it follows: a line, since the work's card says the rest.
-        : d.source === 'follow' ? { key, kind: 'notice', text: d.follow ? followNoteWords(d.follow) : d.text.replace(/<\/?follow_update>/g, '').trim() }
-        : { key, kind: 'notice', text: (d.source === 'trigger' && channelBrief(d.text)) || t('{source, select, parent {From the chat above} subagent {From a subagent} trigger {Automation} other {From an automation}}: {text}', { source: d.source, text: d.source === 'trigger' ? brief(d.text) : d.text }) },
-      )
+    else if (d.type === 'sent') {
+      const row: Row = { key, kind: 'between', at, to: d.to, text: d.text, replyWanted: d.replyWanted, answers: !!d.answers, messageKey: d.key, attachments: d.attachments, threadId: d.threadId, withWords: !!d.userSaid, origin: d.origin }
+      if (d.run) stays(row)
+      else (flush(), pieces.push({ id, at, node: row, is: 'sent', to: d.to }))
     }
-    else if (d.type === 'sent') out.push({ key, kind: 'between', at: item.createdAt, to: d.to, text: d.text, replyWanted: d.replyWanted, answers: !!d.answers, messageKey: d.key, attachments: d.attachments, threadId: d.threadId, withWords: !!d.userSaid, origin: d.origin })
     // What the bot asked its owner is said to them, like a reply: it stands in the conversation, not among the steps. A call that failed asked nothing.
     // Answered, it is drawn with the answer; while it waits, it is the card at the end.
-    else if (d.type === 'function_call' && d.name === 'ask_user' && (asked.hidden.has(item.id) || asked.unanswered.has(item.id))) {
-      const left = asked.unanswered.get(item.id)
-      if (left) out.push({ key, kind: 'asked', ...left })
+    else if (d.type === 'function_call' && d.name === 'ask_user' && (asked.hidden.has(id) || asked.unanswered.has(id))) {
+      const left = asked.unanswered.get(id)
+      if (left) stays({ key, kind: 'asked', ...left })
     }
     // A bot asking for a secret is answered in a card; one that could not be asked is a step like any that failed.
-    else if (d.type === 'function_call' && isSecretAsk(d.name) && !failed.has(d.call_id)) out.push({ key, kind: 'secret', ask: secretAsk(d, outputs.get(d.call_id), running) })
+    else if (d.type === 'function_call' && isSecretAsk(d.name) && !failed.has(d.call_id)) stays({ key, kind: 'secret', ask: secretAsk(d, outputs.get(d.call_id), running) })
     // A superpower the bot offers is answered in a card; one that showed no card is a step like any other. Its bot, when it names none, is this conversation's.
-    else if (d.type === 'function_call' && isPowerOffer(d.name) && powerOffer(d, outputs.get(d.call_id), running, '', item.threadId).state !== 'none') out.push({ key, kind: 'offer', offer: powerOffer(d, outputs.get(d.call_id), running, '', item.threadId) })
+    else if (d.type === 'function_call' && isPowerOffer(d.name) && powerOffer(d, outputs.get(d.call_id), running, '', threadId).state !== 'none') stays({ key, kind: 'offer', offer: powerOffer(d, outputs.get(d.call_id), running, '', threadId) })
     // A page stands for the call that showed it, files for the call that showed them, a message to another bot for the call that sent it, and an emoji on the owner's message for the call that put it there; the call is only listed when it failed.
-    else if (d.type === 'function_call' && ((d.name !== 'show_page' && d.name !== 'save_artifact' && d.name !== 'propose_artifact_entry' && d.name !== 'show_files' && d.name !== 'message_bot' && d.name !== 'react') || failed.has(d.call_id))) step(key, describe(d), spawned(d))
-    else if (d.type === 'web_search_call') step(key, t('Search the web'))
-    else if (d.type === 'page') out.push({ key, kind: 'page', title: d.title, html: d.html, height: d.height })
-    else if (d.type === 'artifact') out.push({ key, kind: 'artifact', item: item.id, card: d })
-    else if (d.type === 'shown') out.push({ key, kind: 'shown', attachments: d.attachments, threadId: item.threadId })
-    else if (d.type === 'posted') out.push({ key, kind: 'posted', posted: d, at: item.createdAt })
-    else if (d.type === 'upload') out.push({ key, kind: 'upload', id: item.id, upload: d, at: item.createdAt })
-    else if (d.type === 'follow') out.push({ key, kind: 'follow', follow: d, at: item.createdAt })
-    else if (d.type === 'notice') out.push({ key, kind: 'notice', text: d.text, error: d.level === 'error' })
-    else if (d.type === 'summary') out.push({ key, kind: 'notice', text: t('The conversation has grown long: the bot now works from a summary of its older part.') })
+    else if (d.type === 'function_call' && ((d.name !== 'show_page' && d.name !== 'save_artifact' && d.name !== 'propose_artifact_entry' && d.name !== 'show_files' && d.name !== 'message_bot' && d.name !== 'react') || failed.has(d.call_id))) {
+      step(describe(d), ended.get(d.call_id) ?? at)
+      const made = spawned(d)
+      if (made) {
+        started.push(made)
+        startedIn = { id, at }
+      }
+    }
+    else if (d.type === 'web_search_call') step(t('Search the web'), at)
+    else if (d.type === 'page') stays({ key, kind: 'page', title: d.title, html: d.html, height: d.height })
+    else if (d.type === 'artifact') stays({ key, kind: 'artifact', item: id, card: d })
+    else if (d.type === 'shown') stays({ key, kind: 'shown', attachments: d.attachments, threadId })
+    else if (d.type === 'posted') stays({ key, kind: 'posted', posted: d, at })
+    else if (d.type === 'upload') stays({ key, kind: 'upload', id, upload: d, at })
+    else if (d.type === 'follow') stays({ key, kind: 'follow', follow: d, at })
+    else if (d.type === 'notice') stays({ key, kind: 'notice', text: d.text, error: d.level === 'error' })
+    else if (d.type === 'summary') stays({ key, kind: 'notice', text: t('The conversation has grown long: the bot now works from a summary of its older part.') })
     // What was asked on a call is here as messages of its own; this is the call itself.
-    else if (d.type === 'call') out.push({ key, kind: 'call', seconds: d.seconds, lines: d.lines, at: item.createdAt })
+    else if (d.type === 'call') stays({ key, kind: 'call', seconds: d.seconds, lines: d.lines, at })
   }
-  return out
+  flush()
+  return inTurns(pieces, running).map((entry) => ('line' in entry ? { key: entry.line.key, kind: 'turn', line: entry.line } : entry.piece.node))
 }
 
 /** Long press on a question one bot asked another, cut to a few lines: copy it. */
@@ -205,19 +252,6 @@ const offerCopy = (text: string) =>
   chooseOne({ options: [t('Copy'), t('Cancel')], cancelButtonIndex: 1 }, (choice) => {
     if (choice === 0) void copy(text)
   })
-
-function Steps({ steps, theme }: { steps: string[]; theme: Theme }) {
-  const [open, setOpen] = useState(false)
-  if (steps.length === 1) return <Text style={[styles.step, { color: theme.muted }]} numberOfLines={1}>· {steps[0]}</Text>
-  return (
-    <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)}>
-      <Text style={[styles.step, { color: theme.muted }]} numberOfLines={1}>
-        · {t('{count, plural, one {# step} other {# steps}}', { count: steps.length })}{open ? '' : ` — ${steps.at(-1)}`} <Text style={{ color: theme.faint }}>{open ? '⌃' : '⌄'}</Text>
-      </Text>
-      {open && steps.map((text, i) => <Text key={i} style={[styles.step, styles.inner, { color: theme.muted, borderLeftColor: theme.border }]} numberOfLines={2}>{text}</Text>)}
-    </Pressable>
-  )
-}
 
 /** The subagents a turn started, as a line of their own once they are out of the tray. */
 function TurnSubagents({ spawned, theme }: { spawned: Spawned[]; theme: Theme }) {
@@ -795,10 +829,11 @@ function RunSentLine({ row, theme, scale }: { row: Row & { kind: 'runSent' }; th
  * was, not whole first and cut a moment later, which would change its height under the list. A
  * question's card keeps here whether it was unfolded; it has no height to keep.
  */
-const WordsSeen = createContext(new Map<string, { height?: number; whole: boolean }>())
+type Seen = Map<string, { height?: number; whole: boolean; /** The message behind a turn's line that it was opened for. */ met?: { id: string } }>
+const WordsSeen = createContext<Seen>(new Map())
 
-/** The message this conversation was opened for (the other end of a message between bots), by its id. */
-const Sought = createContext<string | undefined>(undefined)
+/** The message this conversation was opened for (the other end of a message between bots), or was last brought to, by its id. */
+const Sought = createContext<{ id: string } | undefined>(undefined)
 
 /** Words a bot wrote, cut to a few lines when they run long, with a way to read them all. They are selected where they are, as a reply's are. */
 function CardWords({ line, text, theirs, theme, scale }: { /** The row's key. */ line: string; text: string; /** Another bot's: a link to a file in it is to that bot's workspace, so it opens nothing here. */ theirs: boolean; theme: Theme; scale: number }) {
@@ -826,6 +861,66 @@ function CardWords({ line, text, theirs, theme, scale }: { /** The row's key. */
         </Pressable>
       )}
     </>
+  )
+}
+
+/** What the bot waits for right now, when it does, for the line of the turn under way. */
+const Doing = createContext('')
+
+/** Where the message looked for is drawn when it is behind a turn's line: the line's own view and, in it, the message's. */
+type Place = Record<'line' | 'piece', ComponentRef<typeof View> | null>
+const SoughtAt = createContext<Place>({ line: null, piece: null })
+
+/**
+ * How the bot got to its answer, in one line over it: what set the turn off, how many steps it took
+ * and for how long. A tap unfolds all of it, in order. While the bot is at it, the line says what it
+ * said last and what it is doing.
+ */
+function Turn({ row, theme, scale }: { row: Row & { kind: 'turn' }; theme: Theme; scale: number }) {
+  const { line } = row
+  const bot = useContext(Whose)
+  const bots = useStore((s) => s.bots)
+  const doing = useContext(Doing)
+  const seen = useContext(WordsSeen)
+  const sought = useContext(Sought)
+  const soughtAt = useContext(SoughtAt)
+  const [open, setOpen] = useState(() => seen.get(row.key)?.whole ?? false)
+  const unfold = (next: boolean) => (seen.set(row.key, { ...seen.get(row.key), whole: next }), setOpen(next))
+  // Each time a message behind it is looked for, it opens; after that it stays as it is left.
+  const target = sought && holds(line, Number(sought.id)) ? sought : undefined
+  if (target && seen.get(row.key)?.met !== target) {
+    seen.set(row.key, { whole: true, met: target })
+    if (!open) setOpen(true)
+  }
+  const now = useNow(!!line.live)
+  const b = (inside: React.ReactNode) => <Text style={{ color: theme.text, fontWeight: '500' }}>{inside}</Text>
+  const live = line.live && liveParts(line, doing, now, b)
+  const mark = lineMark(line)
+  const other = 'bot' in mark ? bots.find((x) => x.id === mark.bot.id) : undefined
+  return (
+    <View style={styles.turn} collapsable={false} ref={target ? (view) => void (soughtAt.line = view) : undefined}>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} hitSlop={6} onPress={() => unfold(!open)} style={styles.turnHead}>
+        {live && bot ? <Bobbing><BotHead bot={bot} size={24} sign={false} /></Bobbing> : other ? <BotHead bot={other} size={18} /> : <Glyph name={'icon' in mark ? mark.icon : 'agents'} size={15} color={theme.muted} />}
+        {live ? (
+          <View style={styles.turnLive}>
+            <Text style={{ color: theme.text, fontSize: 14 * scale, lineHeight: 19 * scale }} numberOfLines={1}>{live.now}</Text>
+            <Text style={{ color: theme.muted, fontSize: 12.5 * scale, lineHeight: 17 * scale, fontVariant: ['tabular-nums'] }} numberOfLines={1}>{live.then.join(' · ')}</Text>
+          </View>
+        ) : (
+          <Text style={{ flexShrink: 1, color: theme.muted, fontSize: 13.5 * scale, lineHeight: 19 * scale }} numberOfLines={1}>{lineParts(line, b).map((part, i) => <Fragment key={i}>{i > 0 && ' · '}{part}</Fragment>)}</Text>
+        )}
+        <Glyph name={open ? 'down' : 'chevron'} size={12} color={theme.faint} weight={2.2} />
+      </Pressable>
+      {open && (
+        <View style={[styles.turnBody, { borderLeftColor: theme.border }]}>
+          {line.pieces.map((piece) => piece.node && (
+            <View key={piece.node.key} collapsable={false} ref={target && (piece.id === Number(target.id) || piece.also === Number(target.id)) ? (view) => void (soughtAt.piece = view) : undefined}>
+              {piece.is === 'words' ? <View style={styles.turnSaid}><Markdown text={piece.text} /></View> : <Line row={piece.node} theme={theme} scale={scale} />}
+            </View>
+          ))}
+        </View>
+      )}
+    </View>
   )
 }
 
@@ -896,7 +991,7 @@ function AskCard({ row, theme, scale }: { row: Row & { kind: 'ask' }; theme: The
   const [opened, setOpened] = useState(() => seen.get(row.key)?.whole ?? false)
   const unfold = (next: boolean) => (seen.set(row.key, { whole: next }), setOpened(next))
   // Sought, it opens once (also when the answer it is sought by comes after the card was drawn); after that it stays as it is left.
-  if (!seen.has(row.key) && !!sought && [ask.at, question?.id].some((id) => String(id) === sought)) unfold(true)
+  if (!seen.has(row.key) && !!sought && [ask.at, question?.id].some((id) => String(id) === sought.id)) unfold(true)
   const preview = answer ? reportPreview(answer.text) : ''
   const folds = !!preview
   const folded = folds && !opened
@@ -1101,15 +1196,9 @@ const Line = memo(function Line({ row, theme, scale }: { row: Row; theme: Theme;
       </View>
     )
   }
-  if (row.kind === 'steps') {
-    if (!row.spawned.length) return <Steps steps={row.steps} theme={theme} />
-    return (
-      <View>
-        <Steps steps={row.steps} theme={theme} />
-        <TurnSubagents spawned={row.spawned} theme={theme} />
-      </View>
-    )
-  }
+  if (row.kind === 'turn') return <Turn row={row} theme={theme} scale={scale} />
+  if (row.kind === 'step') return <Text style={[styles.step, { color: theme.muted }]} numberOfLines={2}>{row.text}</Text>
+  if (row.kind === 'subagents') return <TurnSubagents spawned={row.spawned} theme={theme} />
   if (row.kind === 'page') return <PageView title={row.title} html={row.html} height={row.height} />
   if (row.kind === 'artifact') return <ArtifactCard row={row} theme={theme} scale={scale} />
   if (row.kind === 'shown') return <Shown row={row} />
@@ -1221,23 +1310,43 @@ function Conversation() {
   const reactable = useStore((s) => canReact(thread, s.about))
   const reacting = useMemo(() => ({ threadId: thread?.id ?? '', can: reactable }), [thread?.id, reactable])
   // Another conversation starts with none of its cards seen.
-  const wordsSeen = useMemo(() => new Map<string, { height?: number; whole: boolean }>(), [thread?.id])
+  const wordsSeen = useMemo<Seen>(() => new Map(), [thread?.id])
 
   // Opened for one message (the other end of a message between bots, or what a bot keeps an eye on comes from): it is
   // brought into view once it is there. One further back than what is held is fetched first, everything back to it.
   const sought = useRef(item)
+  /** The same, for what shows it: a turn's line it is behind opens. */
+  const [aim, setAim] = useState(item ? { id: item } : undefined)
+  const soughtAt = useRef<Place>({ line: null, piece: null }).current
+  /** How much of the top of the conversation is under the bar. */
+  const covered = useRef(0)
   const fetchedBack = useRef(false)
   /** Tries at fetching back to it, counted afresh whenever the oldest message held changes (a page came in). */
   const tried = useRef({ first: 0, n: 0 })
   const [tries, setTries] = useState(0)
   const latest = useRef(shown)
   latest.current = shown
+  /** Brings the list to a message, or says that it is not here. One behind a turn's line is somewhere in it, which is known once the line is drawn, open. */
+  const bringTo = (key: string, animated: boolean) => {
+    const find = () => latest.current.findIndex((row) => shows(row, key))
+    const at = find()
+    if (at < 0) return false
+    const inLine = latest.current[at].kind === 'turn'
+    const brought = list.current?.scrollToIndex({ index: at, animated: animated && !inLine, viewPosition: inLine ? 0 : 0.3 })
+    if (inLine) {
+      void brought?.then(() =>
+        setTimeout(() => {
+          const { line, piece } = soughtAt
+          if (line) piece?.measureLayout(line, (_x, y, _width, height) => void list.current?.scrollIndexIntoView({ index: find(), itemOffset: y, itemLength: height, viewportMargin: { start: covered.current + 12, end: 12 }, animated: false }))
+        }, 150),
+      )
+    }
+    return true
+  }
   useEffect(() => {
     const key = sought.current
     if (!key) return
-    // A question drawn with its answer is found by either of them.
-    const isIt = (row: Row) => row.key === key || (row.kind === 'ask' && [row.ask.at, row.ask.question?.id].some((id) => String(id) === key)) || (row.kind === 'runSent' && row.line.ids.some((id) => String(id) === key))
-    if (!shown.some(isIt)) {
+    if (!shown.some((row) => shows(row, key))) {
       const first = items?.[0]?.id ?? 0
       if (tried.current.first !== first) tried.current = { first, n: 0 }
       if (thread && older && items?.length && !fetchedBack.current && tried.current.n < 3 && /^\d+$/.test(key)) {
@@ -1256,10 +1365,7 @@ function Conversation() {
     sought.current = undefined
     // After the list has laid itself out at its end. Not called off when the rows change meanwhile (what
     // was said while away arriving): the row is found again where it then is.
-    setTimeout(() => {
-      const at = latest.current.findIndex(isIt)
-      if (at >= 0) void list.current?.scrollToIndex({ index: at, animated: false, viewPosition: 0.3 })
-    }, 350)
+    setTimeout(() => bringTo(key, false), 350)
   }, [shown, older, thread?.id, tries])
 
   // A proactive update names the message it goes back to: that one is brought into view, fetched first when it is further back than what is held.
@@ -1267,8 +1373,8 @@ function Conversation() {
   held.current = { shown, older }
   const goTo = useMemo(
     () => (itemId: number) => {
-      const at = held.current.shown.findIndex((row) => row.key === String(itemId))
-      if (at >= 0) return void list.current?.scrollToIndex({ index: at, animated: true, viewPosition: 0.3 })
+      setAim({ id: String(itemId) })
+      if (bringTo(String(itemId), true)) return
       if (!thread || !held.current.older) return
       sought.current = String(itemId)
       loadOlder(thread.id, itemId).catch((e) => setError(e.message))
@@ -1384,6 +1490,7 @@ function Conversation() {
   const bar = useHeaderHeight()
   const [nameRoom, setNameRoom] = useState(NAME_ROOM)
   const clear = forBot ? bar + nameRoom : 0
+  covered.current = clear
 
   // An answer of one's own, sent from the composer: on to the next question, the keyboard down to show its options; after the last, the answers go.
   const answerOn = () => {
@@ -1393,10 +1500,15 @@ function Conversation() {
     asking.next()
   }
 
+  // The line of the turn under way says what the bot is doing while it is the last thing here; with anything after it, that is said at the end.
+  const doing = (thread && items && waitingFor(items, threads, thread)) ?? ''
+  const last = shown.at(-1)
+  const said = last?.kind === 'turn' && !!last.line.live
+
   const tail = (
     <View style={{ paddingBottom: 12 }}>
       {!!partial?.text && <View style={styles.bot}><Markdown text={partial.text} live /></View>}
-      {running && !partial?.text && <View style={styles.working}>{bot ? <Bobbing><BotHead bot={bot} size={24} sign={false} /></Bobbing> : <ActivityIndicator size="small" color={theme.muted} />}<Text style={{ color: theme.muted, fontSize: 14 }}>{(thread && items && waitingFor(items, threads, thread)) || t('Working')}</Text></View>}
+      {running && !partial?.text && !said && <View style={styles.working}>{bot ? <Bobbing><BotHead bot={bot} size={24} sign={false} /></Bobbing> : <ActivityIndicator size="small" color={theme.muted} />}<Text style={{ color: theme.muted, fontSize: 14 }}>{doing || t('Working')}</Text></View>}
       {thread && bot && <Waiting thread={thread} bot={bot} theme={theme} onError={setError} />}
       {/* What the bot asked, to answer by choosing: after what the bot is saying and what waits for it: the last thing in the chat until it is answered, written to, or cleared. */}
       {bot && thread && <Questions bot={bot} thread={thread} asking={asking} connected={connected} onError={setError} writeOwn={() => input.current?.focus()} />}
@@ -1461,7 +1573,9 @@ function Conversation() {
         <GoTo.Provider value={goTo}>
         <Reacting.Provider value={reacting}>
         <WordsSeen.Provider value={wordsSeen}>
-        <Sought.Provider value={item}>
+        <Sought.Provider value={aim}>
+        <SoughtAt.Provider value={soughtAt}>
+        <Doing.Provider value={doing}>
         <LegendList
           ref={list}
           data={shown}
@@ -1504,6 +1618,8 @@ function Conversation() {
           // With the keyboard up for an answer of one's own, a tap on the card counts the first time.
           keyboardShouldPersistTaps="handled"
         />
+        </Doing.Provider>
+        </SoughtAt.Provider>
         </Sought.Provider>
         </WordsSeen.Provider>
         </Reacting.Provider>
@@ -1655,6 +1771,12 @@ const styles = StyleSheet.create({
   source: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 26, paddingHorizontal: 9, borderRadius: 13, borderWidth: StyleSheet.hairlineWidth, maxWidth: '100%' },
   reacted: { marginBottom: 12 },
   step: { fontSize: 13.5, paddingVertical: 3 },
+  // How a bot got to its answer: a line over it, and what is behind it.
+  turn: { marginVertical: 2 },
+  turnHead: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 32 },
+  turnLive: { flexShrink: 1 },
+  turnBody: { marginLeft: 7, marginBottom: 8, paddingLeft: 14, borderLeftWidth: StyleSheet.hairlineWidth },
+  turnSaid: { paddingTop: 4, marginBottom: -6 },
   inner: { marginLeft: 4, paddingLeft: 10, borderLeftWidth: StyleSheet.hairlineWidth },
   notice: { fontSize: 13, lineHeight: 18, paddingVertical: 6 },
   report: { marginTop: 12, marginBottom: 6, paddingHorizontal: 14, paddingTop: 9, paddingBottom: 11, borderWidth: StyleSheet.hairlineWidth, borderRadius: 16 },

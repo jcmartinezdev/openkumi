@@ -131,24 +131,32 @@ To talk out loud and hear the bot answer, [call it](/calls/).
 
 ## What you see while it works
 
-- **Steps.** Each thing the bot does (a page opened, a file written, a search) shows as a step.
-  Once a turn is over, its steps fold into one line ("12 steps · 1m 04s"). **Settings → Chat →
-  Show the details of each step** chooses how much a step shows.
+- **How it got there.** You see the answer. Everything on the way to it is one line above it, on
+  the computer and the phone: "12 steps · 1m 04s", "**Travel** answered · 3 steps". Click or tap
+  the line to unfold it all, in order: each thing the bot did (a page opened, a file written, a
+  search), its thoughts (on the computer), the short things it said in between, and what it and
+  other bots wrote each other. While the bot works, the line says what it said last, what it is
+  doing and for how long.
 
-  <Screenshot name="steps" alt="Travel's answer about trains from Lisbon to Porto, after a folded line, 4 steps, opened to show them: two pages fetched, a look in its files, and a file written, with View." />
+  <Screenshot name="steps" alt="Travel's answer about trains from Lisbon to Porto, under a line, 4 steps, opened to show them: two pages fetched, a look in its files, and a file written, with View." />
+
+  What is meant for you never goes behind the line: questions and approvals, files, pages and
+  artifacts, a message the bot sent you by itself, errors, a longer text it wrote before its last
+  word, and anything you reacted to. To have the lines open from the start, with the details of
+  every step, turn on **Settings → Chat → Show the details of each step** on the computer.
 - **Its browser.** When the bot starts browsing, a small live view of its browser floats over the
   chat. See [A bot's browser](/using/browser/).
 - **Subagents.** A bot can split work into parallel subagents, each in a thread of its own beneath
   the conversation. Watch them live, open one to read or write to it, or stop it. What each comes
-  to arrives back in the conversation as a report. See [Subagents](/how-it-works/subagents/).
+  to arrives back in the conversation as a report, behind the line of the bot's answer to it. See [Subagents](/how-it-works/subagents/).
 
-  <Screenshot name="subagents" alt="Researcher's conversation: three subagent reports, Lisbon, Porto and Seville, each completed with Open; Researcher's comparison as a table and its pick, Lisbon; and in the sidebar, the three subagents listed under Researcher." caption="Researcher sent three subagents out at once, one per city, and compared what they found." />
+  <Screenshot name="subagents" alt="Researcher's conversation: one line says Lisbon, Porto and Seville reported back; under it Researcher's comparison as a table and its pick, Lisbon; and in the sidebar, the three subagents listed under Researcher." caption="Researcher sent three subagents out at once, one per city, and compared what they found." />
 - **Messages between bots.** A bot passing work to another shows it as a card in both
   conversations, under the other bot's head and name, with how it stands and when; either opens
   the other end. What a bot asked another, and the answer, share one card, with what that bot did
-  to unfold. Once answered, the card folds to the answer's first line until you open it.
+  to unfold. The cards are behind the line of the answer they led to, which says who wrote.
 
-  <Screenshot name="between-bots" alt="In Kumi's conversation: a card headed by Travel's head and name, Question from Kumi, Answered; Kumi asked for two hotels in Lisbon; a line that unfolds what Travel did; Travel's answer with two hotels; and below it Kumi passing them on." />
+  <Screenshot name="between-bots" alt="In Kumi's conversation: the line Travel answered, unfolded to a card headed by Travel's head and name, Question from Kumi, Answered; Kumi asked for two hotels in Lisbon; a line that unfolds what Travel did; Travel's answer with two hotels; and below it Kumi passing them on." />
 - **Automation results** arrive as cards, with the bot's word on them.
 - **What you asked of it in a channel** is kept as a record: what you asked, what it posted there,
   and the way to the steps it took. See [Channels](/channels/#asking-a-bot).

@@ -62,7 +62,7 @@ export const es: Translations = {
   'Offer a few example messages when a chat is empty.': 'Ofrece algunos mensajes de ejemplo cuando un chat está vacío.',
   'Activity': 'Actividad',
   'Show the details of each step': 'Mostrar los detalles de cada paso',
-  'Open tool calls and thoughts as they appear, instead of one line each.': 'Abre las llamadas a herramientas y los razonamientos a medida que aparecen, en lugar de una línea para cada uno.',
+  'Open how a bot got to each answer, with its tool calls and thoughts, instead of one line.': 'Muestra abierto cómo llegó el bot a cada respuesta, con sus llamadas a herramientas y razonamientos, en lugar de una línea.',
   // Settings.tsx: Bots
   'Each bot is a folder with its own instructions, memory, files and browser. Open one to change its rules, model and superpowers. What all of them are told is under <a>Master prompt</a>.': 'Cada bot es una carpeta con sus propias instrucciones, memoria, archivos y navegador. Abre uno para cambiar sus reglas, su modelo y sus superpoderes. Lo que se les dice a todos está en <a>Prompt principal</a>.',
   'New bot': 'Bot nuevo',
