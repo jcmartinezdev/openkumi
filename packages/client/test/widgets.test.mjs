@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
+import { LANGUAGES } from '../../shared/src/i18n.ts'
 import { allowed, tapOf, widgetNews } from '../src/widgets.ts'
 
 test('a widget’s link says what was tapped, and no other link is one', () => {
@@ -52,7 +53,7 @@ test('every text of the widgets is in every language the app is in', () => {
   assert.deepEqual(Object.keys(strings).filter((text) => !texts.has(text)), [], 'texts that are not shown any more')
   const blanks = (text) => [...text.matchAll(/%(?:@|lld|%)/g)].map(([blank]) => blank).sort()
   for (const text of texts) {
-    for (const language of ['es', 'de', 'fr', 'pt']) {
+    for (const { id: language } of LANGUAGES) {
       const translated = strings[text]?.localizations[language]?.stringUnit.value
       assert.ok(translated, `“${text}” is not translated to ${language}`)
       assert.deepEqual(blanks(translated), blanks(text), `“${text}” in ${language}`)

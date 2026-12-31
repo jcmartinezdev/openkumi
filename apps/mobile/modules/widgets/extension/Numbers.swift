@@ -49,7 +49,8 @@ func glanceBars(_ values: [Double], width: Double, height: Double, recent: Int) 
   let high = max(values.max()!, 0), low = min(values.min()!, 0)
   let span = high - low == 0 ? 1 : high - low
   let zero = 4 + (high / span) * (height - 4)
-  let gap = n > 40 ? 1.0 : 3.0
+  // Narrower than the app's tile: bars that would not fit with three between them get one.
+  let gap = n > 40 || Double(4 * n - 3) > width ? 1.0 : 3.0
   let wide = max(1, (width - gap * Double(n - 1)) / Double(n))
   return values.enumerated().map { i, value in
     let tall = max(2, abs(value) / span * (height - 4))
