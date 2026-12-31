@@ -3,7 +3,7 @@
 // people and bots post reads as one stream, and a message can say which one it answers. Mentioning a bot of one's
 // own sets it to work; anyone else's is only named. Until its person has joined, it is an
 // invitation; once it is archived, it is only read.
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, type TextInputInstance, View } from 'react-native'
 import { LegendList, type LegendListRef } from '@legendapp/list/react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
@@ -147,13 +147,23 @@ export default function ChannelScreen() {
   const settling = useRef(false)
   const { writing, groups, close } = useMentionMenu({ channel, me, people, ownBots: bots, draft, caret, several })
   const input = useRef<TextInputInstance>(null)
+  /** Where the text field's cursor goes once it holds the text it was given: left to itself it keeps its distance from the end. */
+  const goTo = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    if (goTo.current !== null) input.current?.setSelection(goTo.current, goTo.current)
+    goTo.current = null
+  }, [draft])
+  const put = ({ caret: at, ...next }: Draft & { caret: number }) => {
+    setDraft(next)
+    setCaret(at)
+    goTo.current = at
+  }
   const answer = (message: ChannelMessage | null) => {
     if (!channel) return
     setReply(message)
     const next = leadWith(latest.current, named.current, message && replyMention(channel, me, people, message))
     named.current = next.led
-    setDraft(next.draft)
-    setCaret(next.draft.text.length)
+    put({ ...next.draft, caret: next.draft.text.length })
     if (message) input.current?.focus()
   }
 
@@ -225,10 +235,6 @@ export default function ChannelScreen() {
 
   // ---- the @ sheet
   const isTagged = (choice: MentionChoice) => tags.some((tag) => sameMention(tag.named.mention, choice.mention))
-  const put = ({ caret: at, ...next }: Draft & { caret: number }) => {
-    setDraft(next)
-    setCaret(at)
-  }
   const name = (choice: MentionChoice) => {
     const at = place.current ?? latest.current.text.length
     put(tagged(latest.current, (writing && typedAt(latest.current, at)?.from) ?? at, at, choice))

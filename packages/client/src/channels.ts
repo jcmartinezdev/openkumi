@@ -118,9 +118,7 @@ export function useMentionMenu({ channel, me, people, ownBots, draft, caret, sev
     const fitting = channel && typed ? mentionChoices(channel, me, people, ownBots, typed.typed) : []
     return fitting.length ? [typed, fitting] : [null, channel && several ? mentionChoices(channel, me, people, ownBots) : []]
   }, [channel, me, people, ownBots, from, typed?.typed, several])
-  useEffect(() => {
-    if (!writing) setClosed(false)
-  }, [!writing])
+  useEffect(() => setClosed(false), [writing?.from])
   return { writing, groups: closed && !several ? [] : groups, close: () => setClosed(!!writing) }
 }
 
