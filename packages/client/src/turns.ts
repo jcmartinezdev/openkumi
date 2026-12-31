@@ -53,8 +53,8 @@ export interface TurnLine<T> {
   /** When it began (for a turn under way, when the bot was last set off), and how long it took. */
   began: number
   took: number
-  /** While the bot is at it: what it said last, unless that stands in the conversation, and what it is doing. */
-  live?: { said: string; step: string }
+  /** While the bot is at it: what set it off last, what it said since, unless that stands in the conversation, and what it is doing. */
+  live?: { cause?: Cause; said: string; step: string }
 }
 
 export type Entry<T> = { piece: Piece<T> & { node: T } } | { line: TurnLine<T> }
@@ -122,7 +122,7 @@ function lineOf<T>(turn: Piece<T>[], behind: Piece<T>[], live: boolean): TurnLin
     steps: steps.length,
     began,
     took: Math.max(...turn.map((p) => p.at)) - began,
-    ...(live && { live: { said: said && behind.includes(said) ? said.text.replace(/\s+/g, ' ').trim() : '', step: doing?.is === 'step' ? doing.label : doing?.is === 'sent' ? t('Write to {bot}', { bot: doing.to.name }) : '' } }),
+    ...(live && { live: { ...(now[0].is === 'cause' && { cause: now[0].cause }), said: said && behind.includes(said) ? said.text.replace(/\s+/g, ' ').trim() : '', step: doing?.is === 'step' ? doing.label : doing?.is === 'sent' ? t('Write to {bot}', { bot: doing.to.name }) : '' } }),
   }
 }
 
@@ -177,7 +177,7 @@ export function lineMark(line: TurnLine<unknown>): { bot: BotRef } | { icon: 'cl
 export function liveParts(line: TurnLine<unknown>, doing: string, at: number, b: (inside: ReactNode) => ReactNode): { now: ReactNode; then: string[] } {
   const said = line.live?.said ?? ''
   const step = doing || line.live?.step || ''
-  const [cause] = line.causes
+  const cause = line.live?.cause
   const now = said || (cause ? causeWords(cause, b) : step)
   return { now: now || t('Working'), then: [...(now !== step && step ? [step] : []), ...(line.steps ? [stepsWords(line.steps)] : []), duration(at - line.began)] }
 }
