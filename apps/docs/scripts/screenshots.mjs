@@ -500,6 +500,12 @@ const atTop = (locator) => locator.evaluate((el) => {
 /** A bot's settings, on one of its tabs. */
 const botPage = (bot, tab = 'bot') => go(`/settings/bots/${bot.id}/${tab}`)
 const click = async (locator) => (await locator.click(), await sleep(700))
+/** Opens the last line over an answer that says this ("Travel answered"), with what the bot did to get there. */
+const unfold = async (words) => {
+  const line = win.locator('.how details.steps', { has: win.locator(':scope > summary > .step-label', { hasText: words }) }).last()
+  if ((await line.getAttribute('open')) === null) await click(line.locator(':scope > summary'))
+  await win.mouse.move(2, 2)
+}
 /** Runs a scene with the window at another size, and puts it back afterwards. */
 async function sized(width, height, run) {
   await resize(width, height)
@@ -526,10 +532,11 @@ const SCENES = [
   [['between-bots'], async () => {
     await open(bots.kumi)
     await scroll('end')
-    // Answered, the card is folded: opened, it shows the question, the steps and the answer.
+    // The card is behind the line over Kumi's answer. Answered, it is folded: opened, it shows the question, the steps and the answer.
+    await unfold('Travel answered')
     const fold = win.locator('.msg.ask .bm-fold')
     if (await fold.count()) await click(fold)
-    await shoot('between-bots', { settle: () => scroll('end'), el: '.msg.ask', also: [win.locator('.msg.assistant').last()], pad: 14 })
+    await shoot('between-bots', { settle: () => scroll('end'), el: win.locator('.how', { has: win.locator('.msg.ask') }), also: [win.locator('.msg.assistant').last()], pad: 14 })
   }],
   [['history'], async () => {
     await open(bots.kumi)
@@ -628,11 +635,10 @@ const SCENES = [
   [['steps'], async () => {
     await open(bots.travel)
     await scroll('end')
-    const folded = win.locator('details.steps').last()
     const asked = win.locator('.msg.user', { hasText: 'trains from Lisbon' }).last()
     await sized(SIZE.width, 900, () =>
       shoot('steps', {
-        settle: async () => ((await folded.getAttribute('open')) === null && (await click(folded.locator('summary').first())), await atTop(asked)),
+        settle: async () => (await unfold(/^4 steps/), await atTop(asked)),
         el: asked,
         also: [win.locator('.msg.assistant', { hasText: 'Alfa Pendular' }).last()],
         pad: 14,
@@ -645,7 +651,8 @@ const SCENES = [
     // One answer picked already, as someone part way through.
     await click(win.locator('.questions button', { hasText: 'Tuesday morning' }).first())
     await shoot('question', { el: '.questions', also: ['.composer'], pad: 16 })
-    const report = win.locator('.msg.report-card', { hasText: 'Morning briefing' }).last()
+    await unfold('Morning briefing ran')
+    const report = win.locator('.how', { has: win.locator('.msg.report-card', { hasText: 'Morning briefing' }) }).last()
     // Framed close under the bot's message, as the question card over the message box comes right after it.
     const told = win.locator('.msg.assistant', { hasText: 'Your morning briefing' }).last()
     await sized(SIZE.width, 1000, async () => {
@@ -1218,7 +1225,7 @@ function explore() {
       forced = null
     }
   }
-  const helpers = { win, app, api, state, itemsOf, say, go, open, closeAll, botPage, atTop, snap, shoot, scene, section, scroll, click, sized, tidy, ring, unring, resize, sleep, until, bots, SAM, tmp, home, dataOf, path, fs, sharp }
+  const helpers = { win, app, api, state, itemsOf, say, go, open, closeAll, botPage, atTop, snap, shoot, scene, section, scroll, click, unfold, sized, tidy, ring, unring, resize, sleep, until, bots, SAM, tmp, home, dataOf, path, fs, sharp }
   const AsyncFunction = (async () => {}).constructor
   return new Promise((resolve, reject) => {
     const server = http.createServer(async (req, res) => {

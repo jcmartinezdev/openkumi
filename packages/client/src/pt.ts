@@ -620,6 +620,16 @@ export const pt: Translations = {
   'Request failed ({status})': 'A solicitação falhou ({status})',
   '{name} cannot be reached right now.': '{name} não está acessível no momento.',
   'The environment cannot be reached right now.': 'O ambiente não está acessível no momento.',
+  // turns.ts
+  '<b>{title}</b> ran': '<b>{title}</b> foi executada',
+  '<b>{title}</b> reported back': '<b>{title}</b> trouxe o resultado',
+  '<b>{name}</b> answered': '<b>{name}</b> respondeu',
+  '<b>{name}</b> asked': '<b>{name}</b> perguntou',
+  '<b>{name}</b> wrote': '<b>{name}</b> escreveu',
+  'Wrote to <b>{bots}</b>': 'Escreveu para <b>{bots}</b>',
+  '{s}s': '{s}s',
+  '{m}m {s}s': '{m} min {s}s',
+  '{count, plural, one {# step} other {# steps}}': '{count, plural, one {# passo} other {# passos}}',
   // subagents.ts
   '{count, plural, one {# subagent} other {# subagents}}': '{count, plural, one {# subagente} other {# subagentes}}',
   '{count, plural, one {# automation run} other {# automation runs}}': '{count, plural, one {# execução de automação} other {# execuções de automação}}',

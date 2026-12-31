@@ -16,7 +16,7 @@ import { chooseOne } from './dialogs'
 export const InTray = createContext<ReadonlySet<string>>(new Set())
 
 /** Ticks once a second while `ticking`, for the clocks of the ones at work. */
-function useNow(ticking: boolean): number {
+export function useNow(ticking: boolean): number {
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     if (!ticking) return

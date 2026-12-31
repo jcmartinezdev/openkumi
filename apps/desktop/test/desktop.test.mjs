@@ -118,6 +118,19 @@ async function until(check, timeoutMs = 40_000) {
   }
 }
 
+/** The line over a bot's answer that says how it got there, by what it says; the last that says so. */
+const how = (win, words) => win.locator('.how details.steps:not(.live)', { has: win.locator(':scope > summary > .step-label', { hasText: words }) }).last()
+
+/** Unfolds that line, once the bot has answered, and waits for something behind it. */
+async function unfold(win, words, inside) {
+  await until(async () => {
+    const line = how(win, words)
+    // The line of the turn before says the same until this one is over.
+    if ((await line.count()) && (await line.getAttribute('open')) === null) await line.locator(':scope > summary').click()
+    return inside.isVisible()
+  }, 30_000)
+}
+
 /**
  * Waits for an activation popup to say the sign-in is done. Only its last line says so: the line
  * that explains the sign-in before it starts ("Once it is signed in, … is active for …") has the
@@ -779,12 +792,16 @@ test('replies are drawn with code in colour, diagrams, formulas and tables, and 
   await win.evaluate(() => history.back())
   await win.locator('.composer .composer-input').waitFor()
 
-  // A long run of steps is folded into one line once it is over.
+  // What the bot did is one line over its answer, once it is over, and unfolds to every step.
   await send('!steps 5')
-  const folded = win.locator('.activity details.steps').last()
+  const folded = how(win, /^5 steps/)
   await folded.waitFor({ timeout: 30_000 })
-  assert.match(await folded.locator(':scope > summary').innerText(), /^5 steps/)
+  assert.equal(await folded.locator('.steps-body').count(), 0)
+  assert.ok((await folded.boundingBox()).y < (await win.locator('.msg.assistant[data-item]').last().boundingBox()).y, 'over the answer')
+  await folded.locator(':scope > summary').click()
   assert.equal(await folded.locator('.steps-body .step').count(), 5)
+  await folded.locator(':scope > summary').click()
+  await folded.locator('.steps-body').waitFor({ state: 'detached' })
 
   // A page: it takes the app's colours, is fitted to its height, and its links open in the browser.
   const html = `<div id="c" style="height:180px"></div><a id="out" href="https://example.com/more">More</a><script>
@@ -798,7 +815,7 @@ test('replies are drawn with code in colour, diagrams, formulas and tables, and 
   assert.match(await inside.locator('#c').innerText(), /^#(3987e5|2a78d6)$/)
   await until(async () => (await win.locator('.page-frame').evaluate((el) => el.offsetHeight)) > 200, 10_000)
   // The page stands for the call that showed it, which is not listed as a step.
-  assert.equal(await win.locator('.activity', { hasText: 'show_page' }).count(), 0)
+  assert.equal(await win.locator('.how + div:has(.page)').count(), 0)
   // The reply after it is written out first, so the page has stopped moving; and the turn is over,
   // so nothing below it comes or goes (the "Working" line) and moves it while its link is clicked.
   await win.locator('.msg.assistant[data-item]', { hasText: 'Tool result: Shown “Sales”' }).waitFor()
@@ -1258,7 +1275,7 @@ test('files go with a message: picked or taken out in the composer, pictures mad
   const shown = win.locator('.shown')
   await shown.locator('.gallery.lone .gallery-open img').waitFor()
   await shown.locator('.file-card', { hasText: 'plan.pdf' }).waitFor()
-  assert.equal(await win.locator('.step-label', { hasText: /show you/i }).count(), 0)
+  assert.equal(await win.locator('.how').count(), 0)
   assert.ok(Math.abs((await shown.boundingBox()).x - (await answer.boundingBox()).x) < 2, 'on the bot’s side')
   if (process.env.OPENKUMI_TEST_SHOTS) await win.screenshot({ path: path.join(process.env.OPENKUMI_TEST_SHOTS, 'shown-files.png') })
   // They are the conversation's copies: the bot deleting its own changes nothing in it.
@@ -2436,9 +2453,9 @@ test('a bot has one conversation: starting fresh sets it aside, and earlier ones
   assert.equal(await win.locator('.heading').innerText(), 'Scout\nSolo')
   await win.getByRole('button', { name: 'Back to the conversation' }).click()
   await until(async () => (await here()) === `#/${solo.id}`, 10_000)
-  // Its report arrives in the conversation when it is done.
+  // Its report arrives in the conversation when it is done, behind the line of what the bot makes of it.
   const scout = win.locator('.msg.report-card', { hasText: 'Scout' })
-  await scout.waitFor({ timeout: 20_000 })
+  await unfold(win, /^Scout reported back/, scout)
   assert.match(await scout.locator('.rc-line').textContent(), /^Subagent · \d\d:\d\d$/)
   assert.equal(await scout.locator('.rc-tile.subagent').count(), 1)
 
@@ -2700,6 +2717,13 @@ test('what is said to a busy bot waits in view, to be taken back, sent now or le
   await waiting('read this now').waitFor()
   assert.deepEqual(await win.locator('.waiting-card .waiting-text').allInnerTexts(), ['never mind', 'read this now'])
   assert.match(await win.locator('.waiting-head').innerText(), /^waiting\s+Busy reads these, one at a time, when it is done with what it is doing\.$/i)
+  // What the bot is doing is one line, which counts its steps and the time as they go; none of them stands in the conversation.
+  const live = win.locator('.how details.live')
+  await until(async () => /^\d+ steps · \d+s$/.test(await live.locator('.how-then').innerText()), 20_000)
+  assert.equal(await live.count(), 1)
+  assert.equal(await win.locator('.working').count(), 0, 'said once')
+  assert.equal(await win.locator('.step:not(.steps)').count(), 0)
+  if (process.env.OPENKUMI_TEST_SHOTS) await win.screenshot({ path: path.join(process.env.OPENKUMI_TEST_SHOTS, 'how-live.png') })
   // One is taken back, and never read; the other is sent now, and read as the bot works.
   await waiting('never mind').getByRole('button', { name: 'Take this message back' }).click()
   await waiting('never mind').waitFor({ state: 'detached' })
@@ -2729,8 +2753,11 @@ test('what is said to a busy bot waits in view, to be taken back, sent now or le
   fs.writeFileSync(`${trip}/plan.md`, 'Day 1: Alfama')
   fs.writeFileSync(`${trip}/map.png`, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))
   await send(`!tool message_bot {"bot_id":"${other.id}","message":"plan a trip to Lisbon","reply_wanted":true,"files":["files/trip/plan.md","files/trip/map.png"]}`)
+  // All of it is behind the line over the bot's reply, which names the other bot.
   const sent = win.locator('.msg.ask', { hasText: 'plan a trip to Lisbon' })
-  await sent.waitFor({ timeout: 20_000 })
+  await how(win, /^Wrote to Other/).waitFor({ timeout: 20_000 })
+  assert.equal(await sent.count(), 0)
+  await unfold(win, /^Wrote to Other/, sent)
   await sent.locator('.file-card', { hasText: 'plan.md' }).waitFor()
   await sent.locator('.sent-picture img').waitFor()
   // The other bot only echoes it: it never writes back, and the card says so.
@@ -2764,7 +2791,7 @@ test('what is said to a busy bot waits in view, to be taken back, sent now or le
   const asking = `!tool message_bot ${JSON.stringify({ bot_id: other.id, message: back, reply_wanted: true, user_words: true })}`
   await send(asking)
   const answered = win.locator('.msg.ask.is-answered', { hasText: 'is planned' })
-  await answered.waitFor({ timeout: 30_000 })
+  await unfold(win, /^Other answered/, answered)
   // Answered, it folds to its header and the answer's first line in plain words, with no footer; a click opens it whole.
   assert.equal(await answered.locator('.bm-preview').innerText(), 'Lisbon is planned')
   assert.equal(await answered.locator('.bm-q, .bm-body, .bm-foot').count(), 0)
@@ -2775,7 +2802,7 @@ test('what is said to a busy bot waits in view, to be taken back, sent now or le
   assert.equal(await answered.locator('.bm-chip').innerText(), 'Answered')
   assert.equal(await answered.locator('.bm-words').innerText(), 'Your words went with it')
   await answered.locator('.bm-copy', { hasText: 'Copy answer' }).waitFor()
-  assert.equal(await win.locator('.msg.between', { hasText: 'is planned' }).count(), 0, 'the answer is not shown a second time as a card')
+  assert.equal(await win.locator('.msg.between.from', { hasText: 'is planned' }).count(), 0, 'the answer is not shown a second time as a card')
   await answered.locator('summary', { hasText: 'What Other did' }).click()
   await answered.locator('.steps-body', { hasText: 'Other answered without using any tools.' }).waitFor({ timeout: 10_000 })
   await shot('between-answered')
@@ -2791,20 +2818,20 @@ test('what is said to a busy bot waits in view, to be taken back, sent now or le
   await answer.locator('.bm-chip', { hasText: 'Read' }).waitFor({ timeout: 20_000 })
   assert.equal(await answer.locator('.bm-body strong').innerText(), 'Lisbon')
   await shot('between-own-words')
-  // Opened again from that end, the folded card comes open, the question in view.
+  // From that end, the question opens where it was asked: the line it is behind comes open, and it is in view and marked.
   await win.locator('.msg.between.from', { hasText: 'is planned' }).locator('.bm-open').click()
-  // The question is what that end points at: it is in view and marked.
-  await answered.locator('.bm-q.found').waitFor({ timeout: 20_000 })
-  // Show less folds it again.
+  await win.locator('.how .msg.between.to.found', { hasText: 'is planned' }).waitFor({ timeout: 20_000 })
+  assert.equal(await win.locator('.how details[open]').count(), 1, 'only that line')
+  // The card with its answer comes open, too, once the line it is behind is. Show less folds it again.
+  await unfold(win, /^Other answered/, answered)
   await answered.locator('.bm-more', { hasText: 'Show less' }).click()
   await answered.locator('.bm-preview').waitFor()
   await win.locator('.sidebar .row.bot', { hasText: 'Busy' }).click()
-  await win.locator('.msg.ask.is-answered', { hasText: 'is planned' }).waitFor({ timeout: 20_000 })
 
   // A message that asks for no reply is a card where it was sent, under the head of the bot it went to, read once that bot took it in.
   await send(`!tool message_bot {"bot_id":"${other.id}","message":"no need to answer","user_words":true}`)
   const told = win.locator('.msg.between.to', { hasText: 'no need to answer' })
-  await told.waitFor({ timeout: 20_000 })
+  await unfold(win, /^Wrote to Other/, told)
   assert.equal(await told.locator('.bm-what').innerText(), 'Other · Message from Busy')
   assert.equal(await told.locator('.bm-words').innerText(), 'Your words went with it')
   await told.locator('.bm-chip', { hasText: 'Read' }).waitFor({ timeout: 20_000 })
@@ -2814,7 +2841,7 @@ test('what is said to a busy bot waits in view, to be taken back, sent now or le
   const long = Array.from({ length: 30 }, (_, i) => `Line ${i + 1} of a long note.`).join('\n\n')
   await send(`!tool message_bot ${JSON.stringify({ bot_id: other.id, message: long })}`)
   const cut = win.locator('.msg.between.to', { hasText: 'Line 1 of a long note.' })
-  await cut.waitFor({ timeout: 20_000 })
+  await unfold(win, /^Wrote to Other/, cut)
   await cut.locator('.bm-text.cut').waitFor()
   const shown = async () => cut.locator('.bm-text').evaluate((el) => el.getBoundingClientRect().height)
   const short = await shown()
@@ -3075,7 +3102,7 @@ test('reactions: an emoji picked under a reply goes on it and comes off again, t
   assert.equal(await badge.innerText(), '🎉')
   assert.equal(await badge.getAttribute('title'), 'Reactor reacted')
   await win.locator('.msg.assistant', { hasText: 'Tool result: Done' }).waitFor()
-  assert.equal(await win.locator('.step-label', { hasText: /react/i }).count(), 0)
+  assert.equal(await win.locator('.how').count(), 0)
 
   // Under a reply, React opens the emoji to pick from; one picked goes on it and stays in view.
   await send('Find me flights to Lisbon')
@@ -3355,7 +3382,7 @@ test('automations: made on their page, listed under their bot, run, and each run
   await win.locator('.rail-tab[data-tab="bots"]').click()
   await win.locator('.sidebar .row.bot', { hasText: 'Helper' }).click()
   const report = win.locator('.msg.report-card', { hasText: 'Morning brief' })
-  await report.waitFor({ timeout: 20_000 })
+  await unfold(win, /^Morning brief ran/, report)
   // A card like a notification: a clock face for one that runs at a time of day, what starts it, and the report's first line until it is unfolded.
   assert.equal(await report.locator('.rc-tile.face').count(), 1)
   assert.match(await report.locator('.rc-line').textContent(), /^Mon, Wed, Fri at 07:30( · \d\d:\d\d)?$/)

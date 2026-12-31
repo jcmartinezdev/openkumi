@@ -437,7 +437,7 @@ function ChatPage() {
         <Row
           id="expand-steps"
           title={t('Show the details of each step')}
-          description={t('Open tool calls and thoughts as they appear, instead of one line each.')}
+          description={t('Open how a bot got to each answer, with its tool calls and thoughts, instead of one line.')}
           reset={expandSteps.reset}
           control={<Switch label={t('Show the details of each step')} checked={expandSteps.value} onChange={expandSteps.set} />}
         />

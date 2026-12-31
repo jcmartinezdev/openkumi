@@ -12,6 +12,7 @@
     "./pair": "./src/pair.ts",
     "./addresses": "./src/addresses.ts",
     "./steps": "./src/steps.ts",
+    "./turns": "./src/turns.ts",
     "./highlight": "./src/highlight.ts",
     "./markdown": "./src/markdown.ts",
     "./page": "./src/page.ts",
