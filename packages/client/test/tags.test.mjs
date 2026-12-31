@@ -122,8 +122,12 @@ test('the composer holds a tag as one character, and gives the same text and tag
 
 test('on the phone, a name written by hand is a tag once the cursor leaves it, and the cursor is not put down within one', () => {
   const kept = (text) => drawn(tags.adopted(plain(text.replace('|', '')), all, text.includes('|') ? text.indexOf('|') : null))
-  assert.equal(kept('@Chef|'), '@Chef', '"@Chef Pro" may be coming')
-  assert.equal(kept('@Chef |'), '[@Chef] ')
+  /** Typed a letter at a time, as the phone hears of it. */
+  const typed = (text) => drawn({ ...[...text].reduce((d, _, i) => tags.adopted(tags.edited(d, text.slice(0, i + 1)), all, i + 1), tags.EMPTY), caret: undefined })
+  assert.equal(typed('@Chef '), '@Chef ', '"@Chef Pro" may be coming')
+  assert.equal(typed('@Chef Pro go'), '[@Chef Pro] go')
+  assert.equal(typed('@Chef plan it'), '[@Chef] plan it')
+  assert.equal(typed('@Travel '), '[@Travel] ')
   assert.equal(kept('ask |@Chef'), 'ask [@Chef]')
   assert.equal(kept('@Chef and @Tra|vel'), '[@Chef] and @Travel')
   assert.equal(kept('@Chef and @Travel'), '[@Chef] and [@Travel]')

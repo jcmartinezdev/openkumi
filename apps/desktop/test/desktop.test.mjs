@@ -4564,6 +4564,13 @@ test('channels: several are tagged in one message, wherever the cursor is, from 
   await win.getByRole('button', { name: 'Done' }).click()
   await menu.waitFor({ state: 'detached' })
   assert.equal(await written(box), '@Dunlin ')
+  // The next goes after the last, also when that was picked for an @ and one letter, as wide in the editor as the tag and its space.
+  await box.fill('')
+  await box.pressSequentially('@c')
+  await win.getByRole('button', { name: 'Mention someone' }).click()
+  await menu.getByRole('option', { name: /Curlew/ }).click()
+  await menu.getByRole('option', { name: /Dunlin/ }).click()
+  assert.deepEqual(await tags(), ['@Curlew', '@Dunlin'])
   await box.fill('')
 
   await local('POST', '/api/channels/marsh/leave')

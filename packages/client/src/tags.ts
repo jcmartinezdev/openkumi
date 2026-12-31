@@ -77,9 +77,16 @@ export function tagsOf({ text, tags }: Draft, named: Named[]): Tag[] {
   return [...tags, ...written.filter((t) => !within(literal, t.from))].sort((a, b) => a.from - b.from)
 }
 
-/** A draft whose whole names written by hand are tags like the picked ones, but for one the cursor is still at: more of it may be coming. */
+/** Where the @ is that the cursor is still writing a name after, even when it is a whole one already ("Chef", when there is a "Chef Pro" too). Null when none is. */
+export function namingAt(text: string, named: Named[], caret: number | null): number | null {
+  const at = typedAt({ text, tags: [] }, caret)
+  return at && named.some((n) => n.label.toLowerCase().startsWith(at.typed.toLowerCase())) ? at.from : null
+}
+
+/** A draft whose whole names written by hand are tags like the picked ones, but for the one still being written. */
 export function adopted(draft: Draft, named: Named[], caret: number | null): Draft {
-  const tags = tagsOf(draft, named).filter((t) => draft.tags.includes(t) || caret === null || caret <= t.from || caret > t.to)
+  const writing = namingAt(draft.text, named, caret)
+  const tags = tagsOf(draft, named).filter((t) => draft.tags.includes(t) || t.from !== writing)
   return tags.length === draft.tags.length ? draft : { text: draft.text, tags }
 }
 

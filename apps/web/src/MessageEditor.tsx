@@ -20,7 +20,7 @@ import { EditorContent, useEditor } from '@tiptap/react'
 import { type Block, blocksOf, closesCode, layoutOf, opensCode } from '@openkumi/client/composer'
 import { highlightRuns, languageName } from '@openkumi/client/highlight'
 import { literalRanges, within } from '@openkumi/client/markdown'
-import { type Draft, type Named, type Tag, namesIn, typedAt } from '@openkumi/client/tags'
+import { type Draft, type Named, type Tag, namesIn, namingAt } from '@openkumi/client/tags'
 import { UNDECIDED, drawMascot } from '@openkumi/client/mascot'
 import { personMark } from './Switcher'
 
@@ -135,11 +135,10 @@ const tagsWritten = (who: () => Named[]) =>
             const names = namesIn(text, named)
             if (!names.length) return
             const literal = literalRanges(text, true)
-            const writing = empty && $from.parent === block ? typedAt({ text, tags: [] }, $from.parentOffset) : null
-            const more = writing && named.some((n) => n.label.toLowerCase().startsWith(writing.typed.toLowerCase()))
+            const writing = empty && $from.parent === block ? namingAt(text, named, $from.parentOffset) : null
             for (const { from, to, named: one } of names) {
               const at = offset + 1 + from
-              if ((more && writing.from === from) || within(literal, from) || state.doc.rangeHasMark(at, at + 1, state.schema.marks.code)) continue
+              if (writing === from || within(literal, from) || state.doc.rangeHasMark(at, at + 1, state.schema.marks.code)) continue
               tr.replaceWith(tr.mapping.map(at), tr.mapping.map(offset + 1 + to), state.schema.nodes.tag.create({ named: one }))
             }
           })
@@ -393,6 +392,8 @@ export const MessageEditor = forwardRef<EditorHandle, Props>(function MessageEdi
     // A draft taken up again goes on where it ends.
     onMount: ({ editor }) => void editor.view.dispatch(editor.state.tr.setSelection(Selection.atEnd(editor.state.doc)).setMeta('addToHistory', false)),
     onUpdate: ({ editor }) => {
+      // A tag takes one place here: put in for an @ and a letter, it leaves the cursor at the same one, which is another in the text.
+      caret(editor.state)
       const { text, tags } = placesOf(editor.state.doc)
       if (text === told.current && !tags.length) return
       told.current = text
