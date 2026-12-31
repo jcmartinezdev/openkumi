@@ -55,6 +55,7 @@
     "./actionCards": "./src/actionCards.ts",
     "./approvals": "./src/approvals.ts",
     "./car": "./src/car.ts",
+    "./widgets": "./src/widgets.ts",
     "./sync": "./src/sync.ts",
     "./channels": "./src/channels.ts",
     "./proactive": "./src/proactive.ts",

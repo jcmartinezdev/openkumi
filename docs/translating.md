@@ -55,8 +55,9 @@ id: `es` for Spanish, `de` for German, `fr` for French, `pt` for Brazilian Portu
 | a superpower's tagline and what it can do | its superpower.json, under `translations.<lang>` |
 | the iPhone's questions for permission (camera, microphone…) | apps/mobile/locales/`<lang>`.json |
 | the car's call screen, drawn in Swift | `said(…)` in apps/mobile/modules/car/apple/CarCallScreen.swift |
+| the iPhone's widgets | apps/mobile/modules/widgets/extension/Localizable.xcstrings (a test looks for what is missing) |
 
-The last two are part of the iPhone app's build: a change to them comes with a new build from
+The last three are part of the iPhone app's build: a change to them comes with a new build from
 TestFlight, not over the air.
 
 Still in English whatever the language: what the server writes itself (its error messages, a
@@ -116,7 +117,8 @@ A language is added in all these places at once; the tests say when one is missi
 - **The superpowers**: `translations.<lang>` in every superpower.json under apps/server/superpowers.
 - **The iPhone's build**: apps/mobile/locales/`<lang>`.json, its line under `locales` in
   apps/mobile/app.json and its id in `CFBundleLocalizations` there; the car's call screen, `said(…)`
-  in apps/mobile/modules/car/apple/CarCallScreen.swift. These come with a new TestFlight build.
+  in apps/mobile/modules/car/apple/CarCallScreen.swift; the widgets, in
+  apps/mobile/modules/widgets/extension/Localizable.xcstrings. These come with a new TestFlight build.
 - **The server**: its English name in `LANGUAGES` in apps/server/src/settings.ts (the server ships
   without the shared package); its AGENTS.md starter and OpenKumi's own purposes in `STARTERS` and
   `OWN_PURPOSES` in apps/server/src/workspace.ts; how a run says it has nothing to report

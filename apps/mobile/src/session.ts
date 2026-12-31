@@ -11,7 +11,7 @@ import { type SavedAddress, checkNew, ordered, refusal, useRandom, withFound } f
 import { type Picture, createConnection } from '@openkumi/client/connection'
 import { forgetCopy, keepCopies, saveCopyNow } from '@openkumi/client/copies'
 import { pair, parseAddress } from '@openkumi/client/pair'
-import { follow, onLearn, receive, recheck, send, useApp, useStore, useTransport } from '@openkumi/client/store'
+import { type State, follow, onLearn, onState, receive, recheck, send, stateNow, useApp, useStore, useTransport } from '@openkumi/client/store'
 import { ANDROID } from './platform'
 import { shelf } from './shelf'
 import { t } from '@openkumi/client/i18n'
@@ -85,6 +85,37 @@ export const useSession = () => useSyncExternalStore(subscribe, () => snapshot)
 /** The same outside of any view (a car's screen). */
 export const sessionNow = () => snapshot
 export const onSession = subscribe
+
+/**
+ * What `look` finds in what the phone holds of its computer, for what is asked of the app while it
+ * may only be starting (a bot tapped in a car, a widget): once the phone has read which computer it
+ * is paired with, and has its copy of it or the computer itself. `look` says undefined to wait for
+ * more. Undefined when there is no computer, or after ten seconds.
+ */
+export function known<T>(look: (state: State) => T | undefined): Promise<T | undefined> {
+  const now = (): { found?: T } | undefined => {
+    const { server, ready, locked } = snapshot
+    if (locked || (ready && !server)) return {}
+    const state = stateNow()
+    const found = ready && state.loaded ? look(state) : undefined
+    return found === undefined ? undefined : { found }
+  }
+  const first = now()
+  if (first) return Promise.resolve(first.found)
+  return new Promise((resolve) => {
+    const done = (found?: T) => {
+      clearTimeout(late)
+      stops.forEach((stop) => stop())
+      resolve(found)
+    }
+    const again = () => {
+      const answer = now()
+      if (answer) done(answer.found)
+    }
+    const stops = [onSession(again), onState(again)]
+    const late = setTimeout(done, 10_000)
+  })
+}
 
 /** How the connection to the server stands, in a few words and in one, and whether that is good. */
 export function useServerStatus(): { text: string; word: string; ok: boolean } {

@@ -1314,6 +1314,21 @@ export interface Automation {
   updatedAt: number
 }
 
+/**
+ * What a phone's widgets show (GET /api/widgets): an artifact's number, and the bots and automations
+ * they are shortcuts to. The widgets ask for it themselves, with the app closed, and the phone gives
+ * them little time and memory: so this and no more, rather than the whole AppState.
+ */
+export interface WidgetState {
+  /** The main assistant's id. */
+  main: string
+  /** In the owner's order, or as they were made. The ones hidden from the lists are marked. */
+  bots: (Pick<Bot, 'id' | 'name' | 'emoji' | 'formerIds'> & { hidden?: true })[]
+  /** The one changed last first, as in the library. */
+  artifacts: (Pick<ArtifactSummary, 'id' | 'botId' | 'title' | 'every' | 'refreshed' | 'glance'> & { failed?: true })[]
+  automations: Pick<Automation, 'id' | 'botId' | 'title' | 'lastRunAt' | 'lastStatus'>[]
+}
+
 /** A message found by searching a bot's conversations, the current one and the archived ones. */
 export interface HistoryMatch {
   /** The bot whose conversation it is in. Missing from older servers. */

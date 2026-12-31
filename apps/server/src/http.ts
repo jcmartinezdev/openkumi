@@ -46,6 +46,7 @@ import { VERSION, updateInfo, updateNow } from './update.ts'
 import * as usage from './usage.ts'
 import * as team from './team.ts'
 import { deleteTheme, pickTheme, putTheme } from './themes.ts'
+import { widgetState } from './widgets.ts'
 import * as ws from './workspace.ts'
 import * as channels from './channels.ts'
 import { startFor as startChannelRuns } from './channel-runs.ts'
@@ -206,6 +207,9 @@ route('GET', '/api/state', (_, __, { url }): AppState => {
     people: peopleCards(),
   }
 })
+
+// What a phone's widgets show, asked for by the widgets while the app is closed.
+route('GET', '/api/widgets', () => widgetState())
 
 route('POST', '/api/briefing', (_, body) => {
   const { briefing } = settings()

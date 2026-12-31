@@ -378,8 +378,9 @@ apps/
       dictation.ts     runs the Mac's dictation program and passes what it hears to the window
   mobile/            the iPhone app (Expo, React Native): pairing, each bot's conversation, calls, a bot's
                      browser, settings and automations. Its own native modules (Swift) are
-                     `modules/call-audio`, where a call's sound comes out, and `modules/car`, the app
-                     on a car's screen (see [In a car](mobile-releases.md#in-a-car))
+                     `modules/call-audio`, where a call's sound comes out, `modules/car`, the app
+                     on a car's screen (see [In a car](mobile-releases.md#in-a-car)), and
+                     `modules/widgets`, its widgets (see [Widgets](mobile-releases.md#widgets))
   marketing/         the website at openkumi.ai (Astro, built to static pages). Its articles (the
                      changelog, the guides, the comparisons) are the Markdown folders in `content/`,
                      and `content/WRITING.md` says how one is written; `npm run check` builds the

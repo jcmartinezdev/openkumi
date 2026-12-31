@@ -138,9 +138,13 @@ export default function AutomationPage() {
   )
   useEffect(() => void (leaving && !unsaved && router.back()), [leaving])
 
-  // Deleted, here or elsewhere, while open.
   // Before anything returns: a hook after it would not run every time. The catalog names what an app calls about.
   useSuperpowers()
+  const { runs, more, showOlder, error: runsError } = useRuns(automation?.id)
+  const hook = automation?.trigger.kind === 'hook' ? automation.trigger.hook : undefined
+  /** What the app calls about, by name, for the ones this automation runs on. */
+  const caller = useStore((s) => s.superpowers.find((p) => p.id === hook?.power))
+  // Deleted, here or elsewhere, while open.
   if (id !== 'new' && !automation) return null
 
   // Only what was changed is sent, so that an automation's schedule is not started over by renaming it, and a watch stays as it is.
@@ -150,12 +154,8 @@ export default function AutomationPage() {
   const hours = draft.kind === 'interval' && draft.hours
   const hoursWrong = hours ? hoursTrouble(minutesOf(draft), hoursOf(draft)) : null
   const ready = !!body.title && !!body.prompt && !!bot && (draft.kind !== 'interval' || Number(draft.every) > 0) && !hoursWrong
-  const { runs, more, showOlder, error: runsError } = useRuns(automation?.id)
   const running = automation?.lastStatus === 'running'
   const watch = automation?.trigger.kind === 'watch' ? automation.trigger.watch : undefined
-  const hook = automation?.trigger.kind === 'hook' ? automation.trigger.hook : undefined
-  /** What the app calls about, by name, for the ones this automation runs on. */
-  const caller = useStore((s) => s.superpowers.find((p) => p.id === hook?.power))
   const called = caller?.hooks?.events ?? []
   const otherZone = !!zone && zone !== localZone()
 
