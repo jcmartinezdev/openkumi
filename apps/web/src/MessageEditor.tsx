@@ -2,8 +2,10 @@
 // that ``` begins, drawn as code while they are written (in colour, Tab to indent, Enter for a new
 // line in them). What it holds is the Markdown text of the message (@openkumi/client/composer), which
 // is what is sent and what the conversation keeps as its draft; the blocks are only how it is shown.
+// In a channel it also holds the people and bots the message names (@openkumi/client/tags), each
+// drawn as one thing: its face and name, that the cursor steps over and Backspace takes out whole.
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react'
-import { Extension, type JSONContent, mergeAttributes } from '@tiptap/core'
+import { Extension, type JSONContent, Node as Kind, mergeAttributes } from '@tiptap/core'
 import Code from '@tiptap/extension-code'
 import CodeBlock from '@tiptap/extension-code-block'
 import Document from '@tiptap/extension-document'
@@ -17,6 +19,10 @@ import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import { EditorContent, useEditor } from '@tiptap/react'
 import { type Block, blocksOf, closesCode, layoutOf, opensCode } from '@openkumi/client/composer'
 import { highlightRuns, languageName } from '@openkumi/client/highlight'
+import { literalRanges, within } from '@openkumi/client/markdown'
+import { type Draft, type Named, type Tag, namesIn, typedAt } from '@openkumi/client/tags'
+import { UNDECIDED, drawMascot } from '@openkumi/client/mascot'
+import { personMark } from './Switcher'
 
 export interface EditorHandle {
   focus(): void
@@ -24,12 +30,20 @@ export interface EditorHandle {
   selection(): { start: number; end: number }
   /** Puts the cursor at a place in the text, and keeps it in view. */
   place(at: number): void
+  /** Changes the message as writing in it would, to be undone like it, and puts the cursor at a place in it. */
+  edit(draft: Draft, at: number): void
 }
 
 interface Props {
   /** The message, as Markdown text. */
   value: string
-  onChange(value: string): void
+  /** Who it names, and where. */
+  tags?: Tag[]
+  onChange(value: string, tags: Tag[]): void
+  /** Who can be named: a whole name written after an @ becomes a tag. */
+  named?: Named[]
+  /** Where the cursor is, as a place in the text; null while words are selected. */
+  onCaret?(at: number | null): void
   /** Enter (or ⌘/Ctrl+Enter) asks for the message to go. */
   onSubmit(): void
   /** Files pasted in (a screenshot, a file copied in Finder). Without it, only text is pasted. */
@@ -50,6 +64,90 @@ const CodeBlockShown = CodeBlock.extend({
     return ['pre', mergeAttributes(this.options.HTMLAttributes, HTMLAttributes, { spellcheck: 'false', 'data-language': languageName(language) || null }), ['code', {}, 0]]
   },
 }).configure({ enableTabIndentation: true, tabSize: 2, languageClassPrefix: null, HTMLAttributes: { class: 'composer-code' } })
+
+/** The face on a tag, as BotHead and Avatar draw them, for the editor's own page. */
+let faces = 0
+function faceOf({ mention, bot }: Named): HTMLElement {
+  const face = document.createElement('span')
+  face.setAttribute('aria-hidden', 'true')
+  if (mention.kind === 'person') {
+    const { letter, background } = personMark(mention.person)
+    face.className = 'avatar'
+    face.style.background = background
+    face.textContent = letter
+    return face
+  }
+  const { viewBox, body } = drawMascot(bot?.look ?? UNDECIDED, '', { crop: 'head', id: `tag${++faces}`, bare: true })
+  face.className = 'avatar head'
+  face.innerHTML = `<svg class="mascot" viewBox="${viewBox}">${body}</svg>`
+  return face
+}
+
+/** Someone the message names. As text it is still "@Chef"; its look says whether naming them does anything. */
+const TagShown = Kind.create({
+  name: 'tag',
+  group: 'inline',
+  inline: true,
+  atom: true,
+  selectable: false,
+  addAttributes: () => ({ named: { default: null } }),
+  renderText: ({ node }) => `@${(node.attrs.named as Named).label}`,
+  renderHTML: ({ node }) => ['span', {}, `@${(node.attrs.named as Named).label}`],
+  addNodeView: () => ({ node }) => {
+    const named = node.attrs.named as Named
+    const dom = document.createElement('span')
+    dom.className = `composer-tag ${named.off ? 'off' : ''}`
+    dom.contentEditable = 'false'
+    // The face stands for the @, which is still read out.
+    const at = document.createElement('span')
+    at.className = 'at'
+    at.textContent = '@'
+    dom.append(faceOf(named), at, named.label)
+    return { dom }
+  },
+  addKeyboardShortcuts() {
+    const take = (side: 'nodeBefore' | 'nodeAfter') => () => {
+      const { state, view } = this.editor
+      const { $from, empty, from } = state.selection
+      if (!empty || $from[side]?.type.name !== 'tag') return false
+      view.dispatch((side === 'nodeBefore' ? state.tr.delete(from - 1, from) : state.tr.delete(from, from + 1)).scrollIntoView())
+      return true
+    }
+    return { Backspace: take('nodeBefore'), Delete: take('nodeAfter') }
+  },
+})
+
+/** Makes tags of the whole names written after an @, but for the one still being written: it may go on to a longer name, and the @ menu is open for it. */
+const tagsWritten = (who: () => Named[]) =>
+  Extension.create({
+    name: 'tagsWritten',
+    addProseMirrorPlugins: () => [
+      new Plugin({
+        appendTransaction(changes, _, state) {
+          const named = who()
+          if (!named.length || !changes.some((c) => c.docChanged || c.selectionSet)) return null
+          const { $from, empty } = state.selection
+          const { tr } = state
+          state.doc.forEach((block, offset) => {
+            if (block.type.name === 'codeBlock' || !block.textContent.includes('@')) return
+            // A tag is one character here, as it is in the block's content.
+            const text = block.textBetween(0, block.content.size, undefined, '\ufffc')
+            const names = namesIn(text, named)
+            if (!names.length) return
+            const literal = literalRanges(text, true)
+            const writing = empty && $from.parent === block ? typedAt({ text, tags: [] }, $from.parentOffset) : null
+            const more = writing && named.some((n) => n.label.toLowerCase().startsWith(writing.typed.toLowerCase()))
+            for (const { from, to, named: one } of names) {
+              const at = offset + 1 + from
+              if ((more && writing.from === from) || within(literal, from) || state.doc.rangeHasMark(at, at + 1, state.schema.marks.code)) continue
+              tr.replaceWith(tr.mapping.map(at), tr.mapping.map(offset + 1 + to), state.schema.nodes.tag.create({ named: one }))
+            }
+          })
+          return tr.docChanged ? tr : null
+        },
+      }),
+    ],
+  })
 
 /** Code coloured as it is in replies, kept for the blocks that have not changed. */
 const colours = new PluginKey<DecorationSet>('code colours')
@@ -96,7 +194,7 @@ const jsonOf = (blocks: Block[]): JSONContent => ({
   content: blocks.map((block) =>
     block.kind === 'code'
       ? { type: 'codeBlock', attrs: { language: block.language || null }, content: block.text ? [{ type: 'text', text: block.text }] : [] }
-      : { type: 'paragraph', content: block.runs.filter((r) => r.text).map((r) => ({ type: 'text', text: r.text, ...(r.code ? { marks: [{ type: 'code' }] } : {}) })) },
+      : { type: 'paragraph', content: block.runs.filter((r) => r.text).map((r) => (r.tag ? { type: 'tag', attrs: { named: r.tag } } : { type: 'text', text: r.text, ...(r.code ? { marks: [{ type: 'code' }] } : {}) })) },
   ),
 })
 
@@ -108,7 +206,10 @@ function blocksIn(nodes: Fragment): Block[] {
   nodes.forEach((node) => {
     if (node.type.name === 'codeBlock') return void blocks.push({ kind: 'code', language: (node.attrs.language as string | null) ?? '', text: node.textContent })
     const runs: Block & { kind: 'line' } = { kind: 'line', runs: [] }
-    node.forEach((child) => runs.runs.push({ text: child.text ?? '', code: child.marks.some((m) => m.type.name === 'code') }))
+    node.forEach((child) => {
+      const tag = child.type.name === 'tag' ? (child.attrs.named as Named) : undefined
+      runs.runs.push(tag ? { text: `@${tag.label}`, tag } : { text: child.text ?? '', code: child.marks.some((m) => m.type.name === 'code') })
+    })
     blocks.push(runs)
   })
   return blocks
@@ -116,10 +217,9 @@ function blocksIn(nodes: Fragment): Block[] {
 
 /** The places in the text each block's content takes, by where the block starts in the composer. */
 function placesOf(doc: Node) {
-  const { text, at, spans } = layoutOf(blocksIn(doc.content))
   const starts: number[] = []
   doc.forEach((_, offset) => void starts.push(offset + 1))
-  return { text, at, spans, starts }
+  return { ...layoutOf(blocksIn(doc.content)), starts }
 }
 
 /**
@@ -132,7 +232,8 @@ function textAt(doc: Node, pos: number, end = false): number {
   if ($pos.depth === 0) return $pos.index() < spans.length ? spans[$pos.index()][0] : spans[spans.length - 1][1]
   const places = at[$pos.index(0)]
   const i = Math.min(places.length - 1, $pos.parentOffset)
-  return end && i > 0 ? places[i - 1] + 1 : places[i]
+  const tag = $pos.nodeBefore?.type.name === 'tag' ? ($pos.nodeBefore.attrs.named as Named) : null
+  return end && i > 0 ? places[i - 1] + (tag ? tag.label.length + 1 : 1) : places[i]
 }
 
 /**
@@ -221,7 +322,7 @@ function enter(view: EditorView, event: KeyboardEvent, props: Props): boolean {
   }
   // ``` (and a language) alone on a line begins a block of code.
   const language = empty && $from.parentOffset === block.content.size ? opensCode(block.textContent) : null
-  if (language !== null && !block.content.content.some((n) => n.marks.length)) {
+  if (language !== null && !block.content.content.some((n) => n.marks.length || !n.isText)) {
     const tr = state.tr.replaceWith($from.before(), $from.after(), state.schema.nodes.codeBlock.create({ language: language || null }))
     return view.dispatch(tr.setSelection(TextSelection.create(tr.doc, $from.before() + 1)).scrollIntoView()), true
   }
@@ -235,6 +336,7 @@ export const MessageEditor = forwardRef<EditorHandle, Props>(function MessageEdi
   now.current = props
   /** The text the composer last said it holds, to tell its own changes from those made outside it. */
   const told = useRef(props.value)
+  const caret = (state: EditorState) => now.current.onCaret?.(state.selection.empty ? textAt(state.doc, state.selection.from) : null)
 
   const editor = useEditor({
     extensions: [
@@ -244,10 +346,12 @@ export const MessageEditor = forwardRef<EditorHandle, Props>(function MessageEdi
       Code,
       CodeBlockShown,
       CodeColours,
+      TagShown,
+      tagsWritten(() => now.current.named ?? []),
       UndoRedo,
       Placeholder.configure({ placeholder: () => now.current.placeholder, showOnlyWhenEditable: false }),
     ],
-    content: jsonOf(blocksOf(props.value)),
+    content: jsonOf(blocksOf(props.value, props.tags)),
     editable: !props.readOnly,
     // The composer's own clipboard text is the message's Markdown (below).
     enableCoreExtensions: { clipboardTextSerializer: false },
@@ -289,11 +393,12 @@ export const MessageEditor = forwardRef<EditorHandle, Props>(function MessageEdi
     // A draft taken up again goes on where it ends.
     onMount: ({ editor }) => void editor.view.dispatch(editor.state.tr.setSelection(Selection.atEnd(editor.state.doc)).setMeta('addToHistory', false)),
     onUpdate: ({ editor }) => {
-      const text = placesOf(editor.state.doc).text
-      if (text === told.current) return
+      const { text, tags } = placesOf(editor.state.doc)
+      if (text === told.current && !tags.length) return
       told.current = text
-      now.current.onChange(text)
+      now.current.onChange(text, tags)
     },
+    onSelectionUpdate: ({ editor }) => caret(editor.state),
   })
 
   // Text changed outside the composer (sent, spoken into, another conversation's draft): shown anew,
@@ -301,11 +406,12 @@ export const MessageEditor = forwardRef<EditorHandle, Props>(function MessageEdi
   useLayoutEffect(() => {
     if (!editor || props.value === told.current) return
     told.current = props.value
-    const shown = reset(editor.view, props.value)
-    if (shown !== props.value) {
-      told.current = shown
-      now.current.onChange(shown)
+    const { text, tags } = reset(editor.view, props.value, props.tags)
+    if (text !== props.value) {
+      told.current = text
+      now.current.onChange(text, tags)
     }
+    caret(editor.state)
   }, [editor, props.value])
 
   useEffect(() => {
@@ -335,14 +441,20 @@ export const MessageEditor = forwardRef<EditorHandle, Props>(function MessageEdi
       const { state } = editor.view
       editor.view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, posAt(state.doc, at))).scrollIntoView())
     },
+    edit: ({ text, tags }, at) => {
+      if (!editor) return
+      const { state } = editor.view
+      const tr = state.tr.replaceWith(0, state.doc.content.size, docOf(state.schema, blocksOf(text, tags)).content)
+      editor.view.dispatch(tr.setSelection(TextSelection.create(tr.doc, posAt(tr.doc, at))).scrollIntoView())
+    },
   }), [editor, props.value])
 
   return <EditorContent editor={editor} className="composer-editor" />
 })
 
-/** Shows a message's text in the composer, as if it had just been opened, and gives the text as the composer holds it. */
-function reset(view: EditorView, text: string): string {
-  const doc = docOf(view.state.schema, blocksOf(text))
+/** Shows a message's text in the composer, as if it had just been opened, and gives it as the composer holds it. */
+function reset(view: EditorView, value: string, tags?: Tag[]): { text: string; tags: Tag[] } {
+  const doc = docOf(view.state.schema, blocksOf(value, tags))
   view.updateState(EditorState.create({ schema: view.state.schema, doc, plugins: view.state.plugins, selection: Selection.atEnd(doc) }))
-  return placesOf(doc).text
+  return placesOf(doc)
 }

@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Bot, Channel, ChannelAuthor, ChannelBot, ChannelFile, ChannelFileEntry, ChannelFileVersion, ChannelMention, ChannelMessage, PersonCard } from '@openkumi/shared'
 import { locale, t } from '@openkumi/shared/i18n'
+import { type Draft, type Named, type Tag, sameMention, typedAt } from './tags'
 import { api, dropChannel, loadChannelPage, putChannel, putChannelMessage, putPeople, request, saveSettings, serverFile, stateNow, useStore } from './store'
 
 const at = (id: string) => `/api/channels/${encodeURIComponent(id)}`
@@ -69,16 +70,11 @@ export function withMentions(channel: Channel | undefined, message: Pick<Channel
   return out
 }
 
-/** One choice in the @ menu. `wakes`: mentioning it sets it to work. `off`: it can be named, and that starts nothing. */
-export interface MentionChoice {
-  mention: ChannelMention
-  label: string
+/** One choice in the @ menu. */
+export interface MentionChoice extends Named {
   hint: string
-  wakes: boolean
-  off: boolean
   /** A bot of this person's that is not in the channel: choosing it adds it first. */
   adds?: boolean
-  bot?: ChannelBot | Bot
 }
 
 /**
@@ -107,18 +103,38 @@ export function mentionChoices(channel: Channel, me: string, people: PersonCard[
   return groups.filter((g) => g.choices.length)
 }
 
-/** The word being typed after an @ at the end of a draft, or null when there is none: what the @ menu narrows to. */
-export function typingMention(draft: string): string | null {
-  const m = /(?:^|\s)@([^\s@]{0,30})$/.exec(draft)
-  return m ? m[1] : null
+/** Who can be named in the channel as it is, the reader's own bots first: a whole name after an @ is one of them. */
+export const nameable = (channel: Channel, me: string, people: PersonCard[]): Named[] => mentionChoices(channel, me, people, []).flatMap((g) => g.choices)
+
+/**
+ * The @ menu of a draft: who it offers for the @ being written where the cursor is (`writing`, what
+ * a pick goes in place of), until it is closed for that one; or, opened to pick several, everyone.
+ */
+export function useMentionMenu({ channel, me, people, ownBots, draft, caret, several }: { channel: Channel | undefined; me: string; people: PersonCard[]; ownBots: Bot[]; draft: Draft; caret: number | null; several: boolean }) {
+  const [closed, setClosed] = useState(false)
+  const typed = typedAt(draft, caret)
+  const from = typed?.from
+  const [writing, groups] = useMemo(() => {
+    const fitting = channel && typed ? mentionChoices(channel, me, people, ownBots, typed.typed) : []
+    return fitting.length ? [typed, fitting] : [null, channel && several ? mentionChoices(channel, me, people, ownBots) : []]
+  }, [channel, me, people, ownBots, from, typed?.typed, several])
+  useEffect(() => {
+    if (!writing) setClosed(false)
+  }, [!writing])
+  return { writing, groups: closed && !several ? [] : groups, close: () => setClosed(!!writing) }
 }
 
-/** A draft with the @word being typed replaced by the chosen name, and a space after it. */
-export const completeMention = (draft: string, label: string) => draft.replace(/@([^\s@]{0,30})$/, `@${label} `)
-
-/** The mentions a draft still holds: those whose @name is in its text. */
-export const keptMentions = (channel: Channel | undefined, draft: string, mentions: ChannelMention[], people: PersonCard[]) =>
-  mentions.filter((m) => draft.includes(mentionText(channel, m, people)))
+/** What sending a draft does with the bots it names, said beside the send button: who starts, by name for up to `most` of them; or, when none does, that the one named is not the reader's to ask. Null when it names no bot. */
+export function sendingStarts(tags: Tag[], people: PersonCard[], most: number): { bots: Named[]; words: string } | null {
+  const bots = tags.map((tag) => tag.named).filter((n, i, all) => n.mention.kind === 'bot' && all.findIndex((o) => sameMention(o.mention, n.mention)) === i)
+  const starting = bots.filter((n) => n.wakes)
+  const names = starting.map((n) => n.label)
+  // The iPhone's engine has no Intl.ListFormat, and names one.
+  if (names.length > most) return { bots: starting, words: t('{count, plural, one {# bot will start} other {# bots will start}}', { count: names.length }) }
+  if (names.length) return { bots: starting, words: t('{count, plural, one {{names} will start} other {{names} will start}}', { count: names.length, names: names.length > 1 ? new Intl.ListFormat(locale(), { type: 'conjunction' }).format(names) : names[0] }) }
+  const [other] = bots
+  return other?.mention.kind === 'bot' ? { bots: [], words: t('{name} is {person}’s, so it won’t start', { name: other.label, person: personName(people, other.mention.owner) }) } : null
+}
 
 // ---- the list
 
@@ -300,19 +316,9 @@ export function lineWords(row: StreamRow & { kind: 'day' | 'new' }): string {
   return row.kind === 'new' ? fresh : [dayWords(row.at), fresh].filter(Boolean).join(' · ')
 }
 
-/** What the draft starts with when a message is answered: the name of the reader's own bot that wrote it, since a bot works only when it is named. Null for anyone else's. */
-export function replyMention(channel: Channel, me: string, message: ChannelMessage): { mention: ChannelMention; label: string } | null {
-  const author = message.author
-  if (author.kind !== 'bot' || author.owner !== me) return null
-  const bot = botOf(channel, author.owner, author.botId)
-  return bot && !bot.removedAt ? { mention: { kind: 'bot', owner: me, botId: bot.id }, label: bot.name } : null
-}
-
-/** The draft once another message is answered, or none: led by that bot's name (`label`) in place of the one the last choice put there (`led`), with what was written after it kept. Named already, it stays as it is. */
-export function leadWith(draft: string, led: string, label = ''): { text: string; led: string } {
-  const words = led && draft.startsWith(led) ? draft.slice(led.length) : draft
-  const lead = label && !words.includes(`@${label}`) ? `@${label} ` : ''
-  return { text: lead + words, led: lead }
+/** Who a draft starts with when a message is answered: the reader's own bot that wrote it, since a bot works only when it is named. Null for anyone else's. */
+export function replyMention(channel: Channel, me: string, people: PersonCard[], { author }: ChannelMessage): Named | null {
+  return (author.kind === 'bot' && nameable(channel, me, people).find((n) => n.wakes && sameMention(n.mention, author))) || null
 }
 
 /** The words of a message in a line, for where one is named: Markdown's marks are left out. */

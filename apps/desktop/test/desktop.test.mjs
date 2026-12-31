@@ -4505,6 +4505,73 @@ test('channels: one is made from the sidebar, its owner’s bot is mentioned and
   await win.locator('.sidebar .row.channel', { hasText: 'nest-test' }).waitFor({ state: 'detached' })
 })
 
+test('channels: several are tagged in one message, wherever the cursor is, from the @ button, or by a name written by hand, and each tag is drawn apart from the text', async () => {
+  fs.mkdirSync(`${tmp}/app`, { recursive: true })
+  fs.writeFileSync(`${tmp}/app/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local' }))
+  const win = await launch()
+  await showsBot(win, 'Kumi')
+  const local = (method, url, body) => ask(LOCAL_PORT, 'local-home', method, url, body)
+  const made = []
+  for (const name of ['Curlew', 'Dunlin']) made.push(await local('POST', '/api/bots', { name, provider: 'mock' }))
+  await local('POST', '/api/channels', { name: 'marsh', bots: made.map((b) => b.id) })
+  await win.locator('.sidebar .row.channel', { hasText: 'marsh' }).click()
+  const box = win.locator('.ch-composer .composer-input')
+  const menu = win.getByRole('listbox', { name: 'Mention' })
+  /** Who the line beside the buttons says will start, without the faces before it. */
+  const starts = () => win.locator('.ch-starts').evaluate((el) => el.lastElementChild?.textContent ?? '')
+  const tags = () => box.locator('.composer-tag').allTextContents()
+  /** The last message its person posted: its words, and who it names. */
+  const posted = async () => {
+    const mine = (await local('GET', '/api/channels/marsh/messages')).messages.filter((m) => m.author.kind === 'person')
+    return mine.length ? `${mine.length}: ${mine.at(-1).text} → ${mine.at(-1).mentions.map((m) => made.find((b) => b.id === m.botId)?.name).join()}` : ''
+  }
+
+  // Two typed one after the other, the second in front of what is there already: a tag each, and both start.
+  await box.pressSequentially('@cur')
+  await menu.getByRole('option', { name: /Curlew/ }).waitFor()
+  await box.press('Enter')
+  await box.pressSequentially('count the nests')
+  for (let i = 0; i < 'count the nests'.length; i++) await box.press('ArrowLeft')
+  await box.pressSequentially('and @dun')
+  await menu.getByRole('option', { name: /Dunlin/ }).waitFor()
+  await box.press('Enter')
+  await menu.waitFor({ state: 'detached' })
+  assert.deepEqual(await tags(), ['@Curlew', '@Dunlin'])
+  assert.equal(await written(box), '@Curlew and @Dunlin count the nests')
+  assert.equal(await starts(), 'Curlew and Dunlin will start')
+  await win.locator('.ch-composer').getByRole('button', { name: 'Send' }).click()
+  await until(async () => (await posted()) === '1: @Curlew and @Dunlin count the nests → Curlew,Dunlin', 10_000)
+  assert.equal(await starts(), '')
+
+  // Written by hand, a whole name is a tag too; one key takes it out whole, and in code it is only text.
+  await box.pressSequentially('`@Curlew` or @dunlin, and @Curlew ')
+  await until(async () => (await tags()).join() === '@Dunlin,@Curlew', 5_000)
+  await box.press('Backspace')
+  await box.press('Backspace')
+  assert.deepEqual(await tags(), ['@Dunlin'])
+  assert.equal(await starts(), 'Dunlin will start')
+  await box.pressSequentially('go')
+  await box.press('Enter')
+  await until(async () => (await posted()) === '2: `@Curlew` or @Dunlin, and go → Dunlin', 10_000)
+
+  // From the button the menu stays, for several to be ticked and taken out again, until Done.
+  await win.getByRole('button', { name: 'Mention someone' }).click()
+  await menu.getByRole('option', { name: /Curlew/ }).click()
+  await menu.getByRole('option', { name: /Dunlin/ }).click()
+  assert.deepEqual(await tags(), ['@Curlew', '@Dunlin'])
+  await menu.getByRole('option', { name: /Curlew/ }).click()
+  assert.deepEqual(await tags(), ['@Dunlin'])
+  await win.getByRole('button', { name: 'Done' }).click()
+  await menu.waitFor({ state: 'detached' })
+  assert.equal(await written(box), '@Dunlin ')
+  await box.fill('')
+
+  await local('POST', '/api/channels/marsh/leave')
+  for (const bot of made) await local('DELETE', `/api/bots/${bot.id}`)
+  await app.close()
+  await until(async () => !(await up(LOCAL_PORT)), 15_000)
+})
+
 test('master prompt: each bot’s line set from one page, and all a bot is told read there, with nothing to change it', async () => {
   fs.writeFileSync(`${tmp}/app/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local' }))
   const win = await launch()

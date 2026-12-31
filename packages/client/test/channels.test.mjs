@@ -104,22 +104,12 @@ test('a message is named in a line without Markdown’s marks, and a long one sa
 })
 
 test('answering one of the reader’s own bots names it, since only that sets it to work', () => {
-  const channel = { bots: [{ ...kumi, id: 'kumi', name: 'Kumi', removedAt: null }, { owner: 'ana', id: 'chef', name: 'Chef', removedAt: null }, { owner: 'juan', id: 'old', name: 'Old', removedAt: 5 }] }
-  const from = (author) => channels.replyMention(channel, 'juan', said(1, author, 0))
-  assert.deepEqual(from(kumi), { mention: kumi, label: 'Kumi' })
+  const channel = { people: [], bots: [{ ...kumi, id: 'kumi', name: 'Kumi', removedAt: null }, { owner: 'ana', id: 'chef', name: 'Chef', removedAt: null }, { owner: 'juan', id: 'old', name: 'Old', removedAt: 5 }] }
+  const from = (author) => channels.replyMention(channel, 'juan', [], said(1, author, 0))
+  assert.deepEqual(from(kumi).mention, kumi)
   assert.equal(from({ kind: 'bot', owner: 'ana', botId: 'chef' }), null)
   assert.equal(from({ kind: 'bot', owner: 'juan', botId: 'old' }), null, 'it left the channel')
   assert.equal(from(juan), null)
-})
-
-test('a draft is led by the bot that is answered, in place of the one before it, and keeps what was written', () => {
-  const lead = channels.leadWith
-  assert.deepEqual(lead('', '', 'Kumi'), { text: '@Kumi ', led: '@Kumi ' })
-  assert.deepEqual(lead('two bags', '', 'Kumi'), { text: '@Kumi two bags', led: '@Kumi ' })
-  assert.deepEqual(lead('@Kumi two bags', '@Kumi ', 'Chef'), { text: '@Chef two bags', led: '@Chef ' })
-  assert.deepEqual(lead('@Kumi two bags', '@Kumi '), { text: 'two bags', led: '' })
-  assert.deepEqual(lead('ask @Kumi', '', 'Kumi'), { text: 'ask @Kumi', led: '' }, 'named by the reader')
-  assert.deepEqual(lead('@Kumi two bags', ''), { text: '@Kumi two bags', led: '' }, 'and then it is not taken out')
 })
 
 test('what came while the reader was away, or cut off, is new to them, and what comes in front of them is not', () => {

@@ -2,11 +2,13 @@
 // the composer shows: a line of text (with `code` in it), or a block of code that ``` began. The
 // message itself stays plain Markdown, so the bot, the phone and the server see what they always
 // did; only the composer draws the code as code while it is written.
+import type { Named, Tag } from './tags'
 
-/** A stretch of a line: plain words, or `code`. */
+/** A stretch of a line: plain words, `code`, or the name of someone it names, which the composer holds as one thing. */
 export interface Run {
   text: string
   code?: boolean
+  tag?: Named
 }
 
 /** One line of the message, or a block of code with its language ("ts", or "" when none was named). */
@@ -71,8 +73,8 @@ export function runsOf(line: string): Run[] {
   return runs
 }
 
-/** The message's blocks: each line, with a block of code wherever ``` opens one (to its closing ```, or the end). */
-export function blocksOf(text: string): Block[] {
+/** The message's blocks: each line, with a block of code wherever ``` opens one (to its closing ```, or the end), and its tags in the lines. */
+export function blocksOf(text: string, tags: Tag[] = []): Block[] {
   const lines = text.replace(/\r\n?/g, '\n').split('\n')
   const blocks: Block[] = []
   for (let i = 0; i < lines.length; ) {
@@ -88,7 +90,29 @@ export function blocksOf(text: string): Block[] {
     blocks.push({ kind: 'code', language: opening[2], text: lines.slice(i + 1, end).join('\n') })
     i = end + 1
   }
-  return blocks
+  return tags.length ? withTags(blocks, tags) : blocks
+}
+
+/** Blocks with each tag a run of its own, cut out of the plain words it is in. */
+function withTags(blocks: Block[], tags: Tag[]): Block[] {
+  const { at } = layoutOf(blocks)
+  return blocks.map((block, b) => {
+    if (block.kind === 'code') return block
+    const runs: Run[] = []
+    let place = 0
+    for (const run of block.runs) {
+      const start = at[b][place]
+      place += run.text.length
+      let done = 0
+      for (const { from, to, named } of run.code ? [] : tags) {
+        if (from < start + done || to > start + run.text.length || run.text[from - start] !== '@') continue
+        runs.push({ text: run.text.slice(done, from - start) }, { text: `@${named.label}`, tag: named })
+        done = to - start
+      }
+      runs.push(done ? { text: run.text.slice(done) } : run)
+    }
+    return { kind: 'line', runs: runs.filter((r) => r.text) }
+  })
 }
 
 /** Backticks around code that has `n` of its own in a row: one more than that. */
@@ -101,11 +125,12 @@ const ticks = (text: string, least: number, atLineStart = false) => {
 /**
  * The message as Markdown, and where each block stands in it: for each block, the position in the
  * text of each place in its content (`at[i]` is where the place before its i-th character is), so a
- * cursor in the composer can be found in the text and back; and the whole of it (`spans`, a block
- * of code with its fences).
+ * cursor in the composer can be found in the text and back; the whole of it (`spans`, a block of
+ * code with its fences); and where its tags are, each of which is one character of the content.
  */
-export function layoutOf(blocks: Block[]): { text: string; at: number[][]; spans: [number, number][] } {
+export function layoutOf(blocks: Block[]): { text: string; at: number[][]; spans: [number, number][]; tags: Tag[] } {
   let text = ''
+  const tags: Tag[] = []
   const at: number[][] = []
   const spans: [number, number][] = []
   blocks.forEach((block, b) => {
@@ -121,6 +146,12 @@ export function layoutOf(blocks: Block[]): { text: string; at: number[][]; spans
     } else {
       for (const run of block.runs) {
         if (!run.text) continue
+        if (run.tag) {
+          places.push(text.length)
+          tags.push({ from: text.length, to: text.length + run.text.length, named: run.tag })
+          text += run.text
+          continue
+        }
         if (!run.code) {
           for (let i = 0; i < run.text.length; i++) places.push(text.length + i)
           text += run.text
@@ -137,7 +168,7 @@ export function layoutOf(blocks: Block[]): { text: string; at: number[][]; spans
     at.push(places)
     spans.push([from, text.length])
   })
-  return { text, at, spans }
+  return { text, at, spans, tags }
 }
 
 /** The message as Markdown. */

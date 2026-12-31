@@ -9,37 +9,36 @@ import { LegendList, type LegendListRef } from '@legendapp/list/react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { TextInputWrapper } from 'expo-paste-input'
-import type { ChannelFile, ChannelMention, ChannelMessage } from '@openkumi/shared'
+import type { ChannelFile, ChannelMessage } from '@openkumi/shared'
 import type { Picked } from '@openkumi/client/attachments'
 import {
   type MentionChoice,
   addBot,
   authorName,
-  completeMention,
   decline,
   fileName,
   inALine,
   join,
-  keptMentions,
-  leadWith,
   loadBackTo,
   loadOlderMessages,
   markSeen,
-  mentionChoices,
+  nameable,
   personName,
   post,
   replyMention,
   setArchived,
+  sendingStarts,
   shareFile,
   streamOf,
-  typingMention,
   useChannel,
   useChannelMessages,
   useMe,
+  useMentionMenu,
   useNewFrom,
   useOlderMessages,
   usePeople,
 } from '@openkumi/client/channels'
+import { type Draft, EMPTY, adopted, besideTag, edited, leadWith, putBack, sameMention, tagged, inPieces, tagsOf, toSend, typedAt, unbegun, untagged } from '@openkumi/client/tags'
 import { useStore } from '@openkumi/client/store'
 import { locale, richText, t } from '@openkumi/client/i18n'
 import { chooseFiles, pasteFiles } from '../../../src/Attachments'
@@ -78,12 +77,11 @@ export default function ChannelScreen() {
   const loaded = useStore((s) => s.loaded)
   const connected = useStore((s) => s.connected)
   const list = useRef<LegendListRef>(null)
-  const [text, setText] = useState('')
-  const [mentions, setMentions] = useState<ChannelMention[]>([])
+  const [draft, setDraftState] = useState<Draft>(EMPTY)
+  const { text } = draft
   const [going, setGoing] = useState<Going[]>([])
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
-  const [sheet, setSheet] = useState(false)
   const [shown, setShown] = useState<ChannelFile | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -128,17 +126,34 @@ export default function ChannelScreen() {
   // there to be taken out. It goes again with the answer, and the name of whoever is answered instead takes its place.
   const [reply, setReply] = useState<ChannelMessage | null>(null)
   const named = useRef('')
-  const draft = useRef(text)
-  draft.current = text
+  /** The draft as it is by now, for what waits on the server before it changes it. */
+  const latest = useRef(draft)
+  const setDraft = (next: Draft) => {
+    latest.current = next
+    setDraftState(next)
+  }
+  // Who can be named here, and who is: by a tag, or by a whole name written by hand.
+  const who = useMemo(() => (channel ? nameable(channel, me, people) : []), [channel, me, people])
+  const tags = useMemo(() => tagsOf(draft, who), [draft, who])
+  // The @ sheet: open for the @ being written, wherever in the text it is; or from its button, to pick several.
+  const [caret, setCaretState] = useState<number | null>(0)
+  const place = useRef(caret)
+  const setCaret = (at: number | null) => {
+    place.current = at
+    setCaretState(at)
+  }
+  const [several, setSeveral] = useState(false)
+  /** The text field is being given other text than was typed in it: where its cursor says it is until then is not where it will be. */
+  const settling = useRef(false)
+  const { writing, groups, close } = useMentionMenu({ channel, me, people, ownBots: bots, draft, caret, several })
   const input = useRef<TextInputInstance>(null)
   const answer = (message: ChannelMessage | null) => {
     if (!channel) return
     setReply(message)
-    const naming = message && replyMention(channel, me, message)
-    if (naming) setMentions((had) => [...had.filter((m) => JSON.stringify(m) !== JSON.stringify(naming.mention)), naming.mention])
-    const next = leadWith(draft.current, named.current, naming?.label)
+    const next = leadWith(latest.current, named.current, message && replyMention(channel, me, people, message))
     named.current = next.led
-    setText(next.text)
+    setDraft(next.draft)
+    setCaret(next.draft.text.length)
     if (message) input.current?.focus()
   }
 
@@ -208,11 +223,19 @@ export default function ChannelScreen() {
     )
   }
 
-  // ---- the @ sheet: what is being typed after an @ narrows it
-  const typed = typingMention(text)
-  const groups = mentionChoices(channel, me, people, bots, typed ?? '')
+  // ---- the @ sheet
+  const isTagged = (choice: MentionChoice) => tags.some((tag) => sameMention(tag.named.mention, choice.mention))
+  const put = ({ caret: at, ...next }: Draft & { caret: number }) => {
+    setDraft(next)
+    setCaret(at)
+  }
+  const name = (choice: MentionChoice) => {
+    const at = place.current ?? latest.current.text.length
+    put(tagged(latest.current, (writing && typedAt(latest.current, at)?.from) ?? at, at, choice))
+  }
   const pick = async (choice: MentionChoice) => {
-    if (choice.off) return Alert.alert(t('Only {person} can ask {name}', { person: personName(people, choice.mention.kind === 'bot' ? choice.mention.owner : me), name: choice.label }), t('You can name it, and it reads the channel, but it works only when its owner asks.'), [{ text: t('Name it anyway'), onPress: () => put(choice) }, { text: t('Cancel'), style: 'cancel' }])
+    if (several && !writing?.typed && isTagged(choice)) return put(untagged({ ...latest.current, tags }, choice.mention, place.current ?? text.length))
+    if (choice.off) return Alert.alert(t('Only {person} can ask {name}', { person: personName(people, choice.mention.kind === 'bot' ? choice.mention.owner : me), name: choice.label }), t('You can name it, and it reads the channel, but it works only when its owner asks.'), [{ text: t('Name it anyway'), onPress: () => name(choice) }, { text: t('Cancel'), style: 'cancel' }])
     if (choice.adds && choice.mention.kind === 'bot') {
       try {
         await addBot(channel.id, choice.mention.botId)
@@ -220,12 +243,13 @@ export default function ChannelScreen() {
         return setError((e as Error).message)
       }
     }
-    put(choice)
+    name(choice)
   }
-  const put = (choice: MentionChoice) => {
-    setText((draft) => (typingMention(draft) !== null ? completeMention(draft, choice.label) : `${draft}${draft && !/\s$/.test(draft) ? ' ' : ''}@${choice.label} `))
-    setMentions((had) => [...had.filter((m) => JSON.stringify(m) !== JSON.stringify(choice.mention)), choice.mention])
-    setSheet(false)
+  /** Closes the sheet; an @ written for it, and nobody was picked for, goes when several were being picked. */
+  const done = () => {
+    close()
+    if (several) put(unbegun(latest.current, place.current))
+    setSeveral(false)
   }
 
   // ---- files from the phone, into the channel's files as they are picked
@@ -248,35 +272,39 @@ export default function ChannelScreen() {
   const files = going.flatMap((g) => (g.file ? [g.file] : []))
 
   const send = async () => {
-    const message = text.trim()
+    const written = several ? unbegun(latest.current, place.current) : latest.current
+    const { text: message, mentions } = toSend(written, who)
     if ((!message && !files.length) || uploading || !connected) return
     setSending(true)
     setError('')
     // Taken out of the composer at once, so whatever is typed while it goes stays. If it fails, it is put back in front of
     // whatever was written since, so neither is lost.
-    const naming = keptMentions(channel, message, mentions, people)
     const wasGoing = going
     const wasReply = reply
     const led = named.current
     named.current = ''
-    setText('')
+    setDraft(EMPTY)
+    setCaret(0)
+    setSeveral(false)
     setReply(null)
-    setMentions([])
     setGoing([])
     try {
-      await post(channel.id, { text: message, mentions: naming, files, replyTo: wasReply?.id })
+      await post(channel.id, { text: message, mentions, files, replyTo: wasReply?.id })
       clearNew()
       void list.current?.scrollToEnd({ animated: true })
     } catch (e) {
       setError((e as Error).message)
-      setText((now) => (now ? `${text}\n\n${now}` : text))
-      setMentions((now) => [...naming, ...now.filter((m) => !naming.some((n) => JSON.stringify(n) === JSON.stringify(m)))])
+      setDraft(putBack(written, latest.current))
+      setCaret(latest.current.text.length)
       setGoing((now) => [...wasGoing, ...now])
       setReply((now) => now ?? wasReply)
       named.current = led
     }
     setSending(false)
   }
+
+  // Room for one name; more are counted.
+  const starts = sendingStarts(tags, people, 1)
 
   const openChat = (botId: string) => router.push({ pathname: '/chat/[id]', params: { id: `bot:${botId}` } })
   const archived = !!channel.archivedAt
@@ -317,6 +345,8 @@ export default function ChannelScreen() {
       ) : (
         <LegendList
           ref={list}
+          // The room the composer leaves, whatever it holds: only then does the @ sheet keep its height until there is none.
+          style={{ flexBasis: 0 }}
           data={rows}
           keyExtractor={(row) => row.key}
           renderItem={({ item }) =>
@@ -361,7 +391,7 @@ export default function ChannelScreen() {
       )}
       {(!messages || !messages.length) && tail}
       <View style={[styles.dock, { paddingBottom: keyboard ? 8 : Math.max(insets.bottom, 10) }]}>
-        {sheet && !archived && <MentionSheet groups={groups} pick={(choice) => void pick(choice)} close={() => setSheet(false)} me={me} people={people} />}
+        {groups.length > 0 && !archived && <MentionSheet groups={groups} pick={(choice) => void pick(choice)} close={done} several={several} isTagged={isTagged} me={me} people={people} />}
         {archived ? (
           <Archived channelId={channel.id} by={channel.archivedBy && channel.archivedBy !== me ? personName(people, channel.archivedBy) : ''} byMe={!!channel.archivedBy && channel.archivedBy === me} at={channel.archivedAt!} theme={theme} onError={setError} />
         ) : (
@@ -396,16 +426,32 @@ export default function ChannelScreen() {
               ref={input}
               accessibilityLabel={t('Message')}
               style={[styles.input, { color: theme.text }]}
-              value={text}
               onChangeText={(next) => {
-                setText(next)
-                // An @ typed opens the sheet; the word after it narrows it.
-                if (typingMention(next) !== null && typingMention(text) === null) setSheet(true)
+                const { caret: at, ...after } = edited(latest.current, next)
+                settling.current = after.text !== next
+                setDraft(adopted(after, who, at))
+                setCaret(at)
+                // Writing on, but not after an @, is done with picking.
+                if (several && !typedAt(after, at)) setSeveral(false)
+              }}
+              onSelectionChange={({ nativeEvent: { selection } }) => {
+                if (settling.current) return void (settling.current = false)
+                if (selection.start !== selection.end) return setCaret(null)
+                const was = place.current
+                const now = selection.end
+                setDraft(adopted(latest.current, who, now))
+                // A tap can't put the cursor within a name, where writing on would undo it. One moved there a letter at a time stays.
+                const at = was !== null && Math.abs(now - was) > 1 ? besideTag(latest.current, now) : now
+                if (at !== now) input.current?.setSelection(at, at)
+                setCaret(at)
               }}
               placeholder={!connected ? t('Offline. You can send once the connection is back.') : t('Message #{channel}', { channel: channel.name })}
               placeholderTextColor={theme.faint}
               multiline
-            />
+            >
+              {/* The names in it are coloured. A text field holds no faces: those are beside the send button. */}
+              {tags.length ? inPieces(text, tags).map(({ words, tag }, i) => (tag ? <Text key={i} style={{ color: tag.named.off ? theme.muted : theme.freshText, fontWeight: '600' }}>{words}</Text> : words)) : text}
+            </TextInput>
             </TextInputWrapper>
             <View style={styles.bar}>
               <Pressable
@@ -423,11 +469,15 @@ export default function ChannelScreen() {
                 accessibilityHint={t('Your own bots start working when you mention them')}
                 hitSlop={6}
                 style={({ pressed }) => [styles.round, { borderColor: theme.border }, pressed && { backgroundColor: theme.bubble }]}
-                onPress={() => setSheet(true)}
+                accessibilityState={{ expanded: several }}
+                onPress={() => (several ? done() : setSeveral(true))}
               >
                 <Text style={{ color: theme.text, fontSize: 18, fontWeight: '500', marginTop: -2 }}>@</Text>
               </Pressable>
-              <View style={{ flex: 1 }} />
+              <View style={styles.starts} accessibilityLiveRegion="polite">
+                {starts?.bots.slice(0, 3).map((n, i) => <View key={JSON.stringify(n.mention)} style={i > 0 && { marginLeft: -11 }}><BotHead bot={n.bot} size={20} sign={false} /></View>)}
+                {starts && <Text style={{ color: theme.muted, fontSize: 13, flexShrink: 1 }} numberOfLines={1}>{starts.words}</Text>}
+              </View>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={!connected ? t('Send, once the connection is back') : uploading ? t('Send, once the files are shared') : t('Send')}
@@ -483,13 +533,14 @@ const styles = StyleSheet.create({
   older: { alignItems: 'center', justifyContent: 'center', minHeight: 32 },
   working: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8 },
   note: { fontSize: 13, lineHeight: 18, paddingVertical: 6 },
-  dock: { paddingHorizontal: 10, paddingTop: 6 },
+  dock: { flexShrink: 1, paddingHorizontal: 10, paddingTop: 6 },
   composer: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 26 },
   answering: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 18, paddingRight: 16, paddingTop: 12 },
   going: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: 12, paddingTop: 10 },
   goingChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, maxWidth: '100%' },
   input: { minHeight: 44, maxHeight: 160, paddingHorizontal: 18, paddingTop: 14, paddingBottom: 4, fontSize: 17, lineHeight: 22 },
   bar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 8, paddingRight: 8, paddingBottom: 8 },
+  starts: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
   round: { width: 36, height: 36, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   send: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   archived: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth },
