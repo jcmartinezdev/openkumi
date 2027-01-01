@@ -74,6 +74,7 @@ Once you have the new iPhone app, open it once. Then hold an empty place on the 
 
 :::know
 - They need iOS 17 or later, the new iPhone app, and OpenKumi 0.1.3 on the computer that runs your bots.
+- Listening needs iOS 26 or later, as dictation in the app does. Before that, the microphone in **Ask a bot** opens the keyboard.
 - iOS decides when a widget may ask for new numbers, usually every 15 to 60 minutes. When the iPhone can't reach your computer, the last numbers stay, and after an hour the widget says when they are from.
 - Lock Screen widgets can be read without unlocking. Calling a bot and running an automation always ask you to unlock first.
 - **Run an automation** does nothing until you have chosen one. A run it starts counts against the bot's model like any other.
