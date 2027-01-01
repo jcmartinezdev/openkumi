@@ -109,6 +109,8 @@ export default function Layout() {
         <Stack.Screen name="telemetry" options={{ presentation: 'formSheet', headerShown: false, sheetAllowedDetents: 'fitToContents', sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: theme.group } }} />
         {/* A picture from a conversation, on black, whatever the app's appearance. */}
         <Stack.Screen name="picture" options={{ presentation: 'fullScreenModal', animation: 'fade', headerShown: false, statusBarStyle: 'light', contentStyle: { backgroundColor: '#000' } }} />
+        {/* A month with your bots, told a page at a time, each in a colour of its own. */}
+        <Stack.Screen name="story" options={{ presentation: 'fullScreenModal', headerShown: false }} />
         {/* A file from a conversation that is no photo, in the app's own colours (app/file.tsx). */}
         <Stack.Screen name="file" options={{ presentation: 'fullScreenModal', headerShown: false }} />
       </Stack>

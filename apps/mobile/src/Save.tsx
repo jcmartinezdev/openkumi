@@ -87,7 +87,7 @@ async function alone<T>(idle: T, job: () => Promise<T>): Promise<T> {
 async function fetchAll(files: Saveable[]): Promise<{ folder: Directory; uris: string[] }> {
   const folder = new Directory(Paths.cache, 'outgoing', `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`)
   let busy = 0
-  const slow = setTimeout(() => (busy = toast(files.length === 1 ? t('Getting {name}…', { name: files[0].name }) : t('Getting {count} files…', { count: files.length }), true)), 400)
+  const slow = setTimeout(() => (busy = toast(files.length === 1 ? t('Getting {name}…', { name: files[0].name }) : t('Getting {count} files…', { count: files.length }), { busy: true })), 400)
   try {
     folder.create({ intermediates: true })
     const uris: string[] = []

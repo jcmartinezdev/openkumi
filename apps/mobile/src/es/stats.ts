@@ -48,4 +48,47 @@ export const es = {
   'Share with the bots’ names': 'Compartir con los nombres de los bots',
   'Share without names': 'Compartir sin nombres',
   'Share your team': 'Comparte tu equipo',
+
+  // app/story.tsx
+  'Page {page} of {count}': 'Página {page} de {count}',
+  'There is not enough to tell about your month yet. Come back once you and your bots have done more together.': 'Todavía no hay suficiente que contar sobre tu mes. Vuelve cuando tú y tus bots hayan hecho más cosas juntos.',
+
+  // src/StoryCard.tsx
+  '{month} with your bots, so far': '{month} con tus bots, hasta ahora',
+  '{month} with your bots': '{month} con tus bots',
+  'Your month as a story': 'Tu mes contado como una historia',
+
+  // src/StoryPages.tsx
+  'so far': 'hasta ahora',
+  'with your bots': 'con tus bots',
+  'What you and your bots got up to, a page at a time. Only who, when and how much: nothing anyone wrote is in it.': 'Lo que hicieron tú y tus bots, página a página. Solo quién, cuándo y cuánto: nada de lo que alguien escribió aparece aquí.',
+  '{name} had the most to do': '{name} fue quien más tuvo que hacer',
+  'messages, calls and automation runs': 'mensajes, llamadas y ejecuciones de automatizaciones',
+  '{first} asked {second} for help': '{first} pidió ayuda a {second}',
+  'times': 'veces',
+  'Your automations ran by themselves': 'Tus automatizaciones se ejecutaron solas',
+  '{count, plural, one {time} other {times}}': '{count, plural, one {vez} other {veces}}',
+  '{name} had the most: {count}': '{name} tuvo más que nadie: {count}',
+  'When you wrote and called most': 'Cuándo escribiste y llamaste más',
+  '{count, plural, one {# message or call} other {# messages and calls}} between {from} and {to}': '{count, plural, one {# mensaje o llamada} other {# mensajes y llamadas}} entre las {from} y las {to}',
+  'messages, questions, calls and automation runs, more than on any other day': 'mensajes, preguntas, llamadas y ejecuciones de automatizaciones, más que ningún otro día',
+  'Your bots used {name} most': 'Lo que más usaron tus bots fue {name}',
+  'times, or a few more': 'veces, o alguna más',
+  '{name} joined your team': '{name} se unió a tu equipo',
+  'New on your team': 'Nuevos en tu equipo',
+  '{count, plural, one {new bot} other {new bots}}': '{count, plural, one {bot nuevo} other {bots nuevos}}',
+  'More went through {model} than any other model': '{model} se usó más que ningún otro modelo',
+  'of the tokens your bots used': 'de los tokens que usaron tus bots',
+  'Your month in a picture': 'Tu mes en una imagen',
+  'The picture: how much you and your bots did together, and the bots with their names': 'La imagen: cuánto hicieron juntos tú y tus bots, y los bots con sus nombres',
+  'The picture: how much you and your bots did together, and the bots without their names': 'La imagen: cuánto hicieron juntos tú y tus bots, y los bots sin sus nombres',
+  'Show the bots’ names': 'Mostrar los nombres de los bots',
+  'Nothing leaves your phone until you share it.': 'Nada sale de tu teléfono hasta que lo compartes.',
+
+  // src/storyPicture.ts, src/storyWords.ts
+  'with my bots': 'con mis bots',
+  'Had the most to do': 'Quien más tuvo que hacer',
+  'Busiest hour': 'La hora más activa',
+  'Photos did not take it.': 'Fotos no la aceptó.',
+  'since {date}': 'desde el {date}',
 }

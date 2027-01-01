@@ -12,7 +12,7 @@ import { followNoteWords } from '@openkumi/client/follows'
 import { useArtifactCard, useArtifactLabel } from '@openkumi/client/artifacts'
 import { useBotId } from '@openkumi/client/bots'
 import { note } from '@openkumi/client/telemetry'
-import { MAX, addFiles, inGallery, ready, removeFile, sent, usePending } from '@openkumi/client/attachments'
+import { type Picked, MAX, addFiles, inGallery, ready, removeFile, sent, usePending } from '@openkumi/client/attachments'
 import { useWriting, write, writingAt } from '@openkumi/client/drafts'
 import { botPlace } from '@openkumi/client/unsent'
 import { clearFlag, markRead, unread } from '@openkumi/client/attention'
@@ -23,7 +23,6 @@ import { PROACTIVE_UPDATE, goesBackTo, stopFollowing, writtenAt } from '@openkum
 import { openApprovals, usePowerIcon } from '@openkumi/client/approvals'
 import { shownAsUpload } from '@openkumi/client/youtube'
 import { moment, momentFromToday, runBrief } from '@openkumi/client/automations'
-import { useDictation } from '@openkumi/client/dictation'
 import { type Ask, type CardState, type RunSent, ASK_CARD, CARD_WORDS, askState, asksIn, cardTime, cardWhat, hasWork, mayBeAnswering, originWords, receivedState, runSentWords, sentByRuns, sentState } from '@openkumi/client/asks'
 import { bothEnds, canTakeBack, fromWhom, letGo, sendNow, takeBack, useAnswering, useWaiting, waitingText, workOf } from '@openkumi/client/queue'
 import { callLength, useCalling } from '@openkumi/client/calls'
@@ -36,6 +35,7 @@ import { type Cause, type Piece, type TurnLine, holds, inTurns, lineMark, linePa
 import { api, loadOlder, loadThread, mainThread, openThread, useStore, useSuperpowers } from '@openkumi/client/store'
 import { type Spawned, outcomesIn, spawnedBy, trayOf, waitingFor } from '@openkumi/client/subagents'
 import { NotGoing, SentFiles, Tray, chooseFiles, pasteFiles } from '../../src/Attachments'
+import { useChatCamera } from '../../src/ChatCamera'
 import { Gallery } from '../../src/Gallery'
 import { Glyph, PathGlyph, SuperpowerIcon } from '../../src/icons'
 import { FileLinks, Markdown, copy } from '../../src/Markdown'
@@ -43,7 +43,7 @@ import { SelectableText } from '../../src/SelectableText'
 import { BrowserPip } from '../../src/BrowserPip'
 import { useCallBarRoom } from '../../src/CallBar'
 import { canCall, startCall } from '../../src/calls'
-import { ListeningBar, MicButton, listener, useDictationChecks } from '../../src/Dictation'
+import { ListeningRow, MicButton, SpokenWords, listener, useSpeaking } from '../../src/Dictation'
 import { doneAsking, useAsked } from '../../src/widgets'
 import { ModelChip } from '../../src/ModelChip'
 import { NoModel } from '../../src/NoModel'
@@ -1454,12 +1454,14 @@ function Conversation() {
   const wait = waitsFor({ connected, noModel: stuck, uploading })
 
   // Speaking instead of typing: the words go into the draft as they are heard, where the cursor was.
-  const dictating = useDictation(listener, (draft) => setText(draft))
-  const speaking = dictating.phase !== 'off'
+  const selection = useRef({ start: 0, end: 0 })
+  const dictating = useSpeaking({
+    write: (draft, cursor) => (setText(draft), (selection.current = { start: cursor, end: cursor })),
+    send: (draft) => void send(draft),
+  })
+  const { speaking } = dictating
   // On a call the microphone is the call's. An answer to a question is typed.
   const canDictate = !!listener && !speaking && calling.phase === 'off' && !writing
-  const selection = useRef({ start: 0, end: 0 })
-  useDictationChecks(dictating)
   // A bot is called from its own conversation. The microphone is the call's from then on.
   const callBot = () => {
     if (!bot) return
@@ -1491,8 +1493,17 @@ function Conversation() {
     }
   }, [asked, inFront])
 
-  const send = async () => {
-    const message = text.trim()
+  // A photo is taken over the lower half of the chat, in the composer's place.
+  const addPicked = (picked: Picked[]) => bot && addFiles(place, bot.id, picked)
+  const camera = useChatCamera(addPicked, () => input.current?.focus())
+  /** What leads away from the composer stops a dictation first, with what was said kept in the draft. */
+  const settled = (then: () => void) => () => {
+    if (speaking) dictating.stop()
+    then()
+  }
+
+  const send = async (draft = text) => {
+    const message = draft.trim()
     // The files go once they are all on the server; any that failed stay behind in the composer.
     const going = files.filter((f) => f.staged)
     if ((!message && !going.length) || wait || !bot) return
@@ -1502,7 +1513,10 @@ function Conversation() {
       await api('POST', forBot ? `/api/bots/${forBot}/messages` : `/api/threads/${thread!.id}/messages`, { text: message, attachments: going.map((f) => f.staged) })
       // What was written on with while it went stays.
       const now = writingAt(place).text
-      setText(now.startsWith(text) ? now.slice(text.length).trimStart() : now)
+      const rest = now.startsWith(draft) ? now.slice(draft.length).trimStart() : now
+      // Emptied in the field as well: on the iPhone it otherwise stays as tall as the message was.
+      if (!rest) input.current?.clear()
+      setText(rest)
       sent(place, going.map((f) => f.id))
       void list.current?.scrollToEnd({ animated: true })
     } catch (e) {
@@ -1511,12 +1525,15 @@ function Conversation() {
     setSending(false)
   }
 
+  /** With nothing to send yet; while it listens, what is being said is what there is to send. */
+  const unsendable = sending || dictating.sending || !!wait || (!speaking && !text.trim() && !sendable)
+
   // The bot's card: calling it, its browser, starting fresh, its settings and its pages.
   // Dictation stops, with what was said kept in the draft: the card can start a call, which needs the microphone.
   const openCard = () => {
     if (!bot) return
     Keyboard.dismiss()
-    if (speaking) dictating.finish()
+    if (speaking) dictating.stop()
     router.push({ pathname: '/bot/[botId]', params: { botId: bot.id } })
   }
 
@@ -1622,6 +1639,7 @@ function Conversation() {
         <Doing.Provider value={doing}>
         <LegendList
           ref={list}
+          {...camera.behind}
           data={shown}
           keyExtractor={(row) => row.key}
           renderItem={({ item }) => <Line row={item} theme={theme} scale={scale} />}
@@ -1710,7 +1728,7 @@ function Conversation() {
         </Sheet>
       )}
       {/* A card with the message on top and, under it, what the bot runs on and the send button. Above the keyboard it sits close to it. */}
-      <View style={[styles.dock, { paddingBottom: keyboard ? 8 : Math.max(insets.bottom, 10) }]}>
+      <View style={[styles.dock, { paddingBottom: keyboard ? 8 : Math.max(insets.bottom, 10) }, camera.up && { display: 'none' }]}>
         {/* Only what the bot said it cannot go on without, when it asked nothing to choose from. It stays until its owner writes, or clears it here. */}
         {/* What the bot waits for the owner's yes to: one card at a time, until nothing waits. */}
         {bot && thread && openApprovals(thread).length > 0 && <Approvals bot={bot} thread={thread} connected={connected} keyboard={keyboard} onError={setError} />}
@@ -1734,7 +1752,9 @@ function Conversation() {
           {!writing && bot && <NotGoing place={place} botId={bot.id} files={files} />}
           <WritingAnswer asking={asking} theme={theme} />
           {/* Pictures pasted (a screenshot, a photo copied in Photos) go with the message; an answer goes without them. */}
-          <TextInputWrapper onPaste={(pasted) => pasted.type === 'images' && bot && !writing && pasteFiles(MAX - files.length, pasted.uris, (picked) => addFiles(place, bot.id, picked))}>
+          {/* While it listens, the words are the microphone's to write, and the field is not there to type in. */}
+          {speaking ? <SpokenWords text={text} dictating={dictating} /> : (
+          <TextInputWrapper onPaste={(pasted) => pasted.type === 'images' && bot && !writing && pasteFiles(MAX - files.length, pasted.uris, addPicked)}>
           <TextInput
             ref={input}
             accessibilityLabel={writing ? t('Your own answer…') : t('Message')}
@@ -1742,33 +1762,30 @@ function Conversation() {
             value={writing ? writing.reply.written : text}
             onChangeText={writing ? writing.write : setText}
             onSelectionChange={(e) => (selection.current = e.nativeEvent.selection)}
-            // While it listens, the words are the microphone's to write.
-            editable={!speaking}
-            placeholder={writing ? t('Your own answer…') : speaking ? t('Listening…') : !connected ? t('Offline. You can send once the connection is back.') : noModel ? t('Connect a model to start chatting.') : gone && bot ? goneWords(gone, bot.name).title : thread?.kind === 'subagent' ? t('Message this subagent') : bot ? t('Message {name}', { name: bot.name }) : t('Message')}
+            placeholder={writing ? t('Your own answer…') : !connected ? t('Offline. You can send once the connection is back.') : noModel ? t('Connect a model to start chatting.') : gone && bot ? goneWords(gone, bot.name).title : thread?.kind === 'subagent' ? t('Message this subagent') : bot ? t('Message {name}', { name: bot.name }) : t('Message')}
             placeholderTextColor={theme.faint}
             multiline
           />
           </TextInputWrapper>
+          )}
+          {speaking && <ListeningRow dictating={dictating} />}
           <View style={styles.bar}>
-            {speaking && listener ? (
-              <ListeningBar dictating={dictating} listener={listener} />
-            ) : (
-              <>
                 {bot && !writing && (
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={t('Add photos and files')}
                     hitSlop={6}
                     style={({ pressed }) => [styles.attach, { borderColor: theme.border }, pressed && { backgroundColor: theme.bubble }]}
-                    onPress={() => chooseFiles(MAX - files.length, (picked) => addFiles(place, bot.id, picked))}
+                    onPress={settled(() => chooseFiles(MAX - files.length, addPicked, camera.open))}
                   >
                     <Glyph name="plus" size={18} color={theme.text} weight={2} />
                   </Pressable>
                 )}
                 <View style={{ flex: 1 }} />
-                {bot && <ModelChip bot={bot} onPress={() => (Keyboard.dismiss(), router.push({ pathname: '/model/[botId]', params: { botId: bot.id } }))} />}
-                {bot && canDictate && <MicButton onPress={startDictating} />}
-                {running && (
+                {bot && <ModelChip bot={bot} onPress={settled(() => (Keyboard.dismiss(), router.push({ pathname: '/model/[botId]', params: { botId: bot.id } })))} />}
+                {bot && (canDictate || speaking) && <MicButton dictating={dictating} start={startDictating} />}
+                {/* One button that stops at a time: the bot's is back once the dictation is over. */}
+                {running && !speaking && (
                   <Pressable accessibilityRole="button" accessibilityLabel={t('Stop')} style={[styles.send, { backgroundColor: theme.bubble }]} onPress={() => api('POST', `/api/threads/${thread!.id}/stop`).catch((e) => setError(e.message))}>
                     <View style={{ width: 12, height: 12, borderRadius: 2.5, backgroundColor: theme.text }} />
                   </Pressable>
@@ -1784,22 +1801,23 @@ function Conversation() {
                   >
                     <Glyph name="up" size={19} color={theme.onPrimary} weight={2.4} />
                   </Pressable>
-                ) : /* What is sent while the bot works waits its turn, so there is something to send then too. */ (!running || !!text.trim() || sendable) && (
+                ) : /* What is sent while the bot works waits its turn, so there is something to send then too. */ (!running || speaking || !!text.trim() || sendable) && (
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={sendLabel(wait)}
-                    disabled={sending || !!wait || (!text.trim() && !sendable)}
-                    style={[styles.send, { backgroundColor: theme.primary, opacity: sending || wait || (!text.trim() && !sendable) ? 0.35 : 1 }]}
-                    onPress={send}
+                    accessibilityState={{ disabled: unsendable, busy: dictating.sending }}
+                    disabled={unsendable}
+                    style={[styles.send, { backgroundColor: theme.primary, opacity: unsendable && !dictating.sending ? 0.35 : 1 }]}
+                    // While it listens, sending finishes that first, and sends once the last words are in.
+                    onPress={() => (speaking ? dictating.finishAndSend() : void send())}
                   >
-                    <Glyph name="up" size={19} color={theme.onPrimary} weight={2.4} />
+                    {dictating.sending ? <ActivityIndicator size="small" color={theme.onPrimary} /> : <Glyph name="up" size={19} color={theme.onPrimary} weight={2.4} />}
                   </Pressable>
                 )}
-              </>
-            )}
           </View>
         </View>
       </View>
+      {camera.view}
     </KeyboardAvoidingView>
   )
 }

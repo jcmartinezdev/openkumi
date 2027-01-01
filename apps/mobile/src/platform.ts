@@ -1,6 +1,6 @@
 // The few numbers and names that differ between the iPhone and Android, so no screen has to know them.
 import { useEffect, useState } from 'react'
-import { Keyboard, Platform } from 'react-native'
+import { AccessibilityInfo, Keyboard, Platform } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 export const ANDROID = Platform.OS === 'android'
@@ -39,6 +39,17 @@ export function useKeyboardUp(): boolean {
     return () => (shown.remove(), hidden.remove())
   }, [])
   return up
+}
+
+/** Whether the phone is asked for less motion (Reduce Motion, Remove animations); null until it has said. */
+export function useReduceMotion(): boolean | null {
+  const [less, setLess] = useState<boolean | null>(null)
+  useEffect(() => {
+    void AccessibilityInfo.isReduceMotionEnabled().then(setLess)
+    const watching = AccessibilityInfo.addEventListener('reduceMotionChanged', setLess)
+    return () => watching.remove()
+  }, [])
+  return less
 }
 
 /** Whether the phone's web view draws PDFs, Word, Excel and the like: the iPhone's does, Android's shows an empty page. */

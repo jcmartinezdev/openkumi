@@ -20,6 +20,18 @@ export const PICTURE_SIDE = 2048
 export const MAX = 10
 
 /**
+ * The middle of a picture that has the shape of what was seen of it, as a camera fills its place on
+ * the screen: where it starts and how large it is. Null when it has that shape already.
+ */
+export function cropTo(picture: { width: number; height: number }, seen: { width: number; height: number }): { originX: number; originY: number; width: number; height: number } | null {
+  const scale = Math.min(picture.width / seen.width, picture.height / seen.height)
+  const width = Math.round(seen.width * scale)
+  const height = Math.round(seen.height * scale)
+  if (!(width > 0 && height > 0) || (picture.width - width) / picture.width + (picture.height - height) / picture.height < 0.02) return null
+  return { originX: Math.floor((picture.width - width) / 2), originY: Math.floor((picture.height - height) / 2), width, height }
+}
+
+/**
  * A file picked on the device: what it is called, and how to read it. A picture is read made
  * smaller, which can change its kind (a large PNG becomes a JPEG), so its name comes with it, and
  * where the smaller one is on the device, when it is a file there.
