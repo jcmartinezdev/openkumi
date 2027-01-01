@@ -112,7 +112,7 @@ class SetupActivity : Activity() {
       is ArtifactWidget -> {
         row(card(), scene, Choice("", words(R.string.widget_face), null, null), Switch(this), { setup.face }) { setup = setup.copy(face = !setup.face) }
         val card = card(R.string.widget_artifact)
-        all.forEach { row(card, scene, it, RadioButton(this), { setup.artifact == it.id }) { setup = setup.copy(artifact = it.id) } }
+        all.forEach { row(card, scene, it, RadioButton(this), { setup.artifact == it.id }) { setup = setup.copy(artifact = it.id, picked = true) } }
       }
       is AskWidget -> {
         // By the ids they have now: one may have had another when it was chosen.

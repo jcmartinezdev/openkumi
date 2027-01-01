@@ -10,11 +10,11 @@ class ArtifactWidget : OurWidget() {
     val (words, state) = scene.words to scene.shown.state
     if (state == null) return message(scene, words.trouble(scene.shown.trouble ?: Trouble.Unreachable))
     val setup = Setup.read(scene.context, id)
-    val page = if (setup.artifact != null) state.artifacts.firstOrNull { it.id == setup.artifact } else state.ranked.firstOrNull()
+    val page = state.artifacts.firstOrNull { it.id == setup.artifact } ?: state.ranked.firstOrNull()?.takeIf { !setup.picked }
     // One that was picked and is gone is not made up for with another.
     if (page == null) return if (state.artifacts.isEmpty()) message(scene, words(R.string.widget_no_artifacts)) else message(scene, words(R.string.widget_artifact_gone), SetupActivity.tap(scene.context, id))
     // None was picked: it stays with the one it began with, rather than go along with whichever changed last.
-    if (setup.artifact == null) Setup.write(scene.context, id, setup.copy(artifact = page.id))
+    if (setup.artifact != page.id) Setup.write(scene.context, id, setup.copy(artifact = page.id))
     val views = when {
       size.height < LOW -> low(scene, page, size)
       size.width >= 250 -> wide(scene, page, size)

@@ -132,10 +132,10 @@ object Handed {
   @Synchronized
   fun readLatest(context: Context): JSONObject? = runCatching { JSONObject(String(latest(context).readFully())) }.getOrNull()
 
-  /** Unless the phone has left the computer since, or is paired with another. */
+  /** Unless the phone has left the computer since, or is paired with another. Not kept, on a full phone, it is asked for again. */
   @Synchronized
   fun writeLatest(context: Context, of: Paired, value: JSONObject) {
-    if (readPaired(context)?.pass == of.pass) latest(context).put(value.toString().toByteArray())
+    if (readPaired(context)?.pass == of.pass) runCatching { latest(context).put(value.toString().toByteArray()) }
   }
 }
 

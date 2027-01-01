@@ -24,7 +24,7 @@ class RunWidget : OurWidget() {
       setTextViewText(R.id.widget_title, automation.title)
       face(scene, state.bot(automation.botId), 32f)
       val refused = Runs.refused(automation.id)
-      foot(scene, refused ?: status(automation, words), if (refused != null || automation.lastStatus == "failed") R.color.widget_bad else R.color.widget_muted)
+      foot(scene, refused ?: status(automation, words), if (refused != null || automation.lastStatus == "failed") R.color.widget_bad else R.color.widget_muted, first = refused != null)
       setTextViewText(R.id.widget_button, words(if (running) R.string.widget_running else R.string.widget_run_now))
       ink(scene, R.id.widget_button, if (running) R.color.widget_muted else R.color.widget_card)
       setInt(R.id.widget_button, "setBackgroundResource", if (running) R.drawable.widget_button_off else R.drawable.widget_button)
@@ -55,7 +55,7 @@ object Runs {
   private const val LASTS = 60_000L
   private class Refusal(val why: String, val at: Long)
 
-  /** Tapped, and the computer has not answered yet. */
+  /** Tapped, and the computer has not answered yet. Only these are run (Work.kt). */
   val starting: MutableSet<String> = ConcurrentHashMap.newKeySet()
   private val refusals = ConcurrentHashMap<String, Refusal>()
 

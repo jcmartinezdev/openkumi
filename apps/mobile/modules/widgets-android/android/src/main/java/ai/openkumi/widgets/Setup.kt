@@ -8,8 +8,9 @@ import org.json.JSONObject
 import java.io.File
 
 data class Setup(
-  /** The artifact whose number is shown, and whether its bot's face is. */
+  /** The artifact whose number is shown, whether its owner picked it or it was the first there, and whether its bot's face is shown. */
   val artifact: String? = null,
+  val picked: Boolean = false,
   val face: Boolean = true,
   /** The bot to ask; none: the main assistant. */
   val ask: String? = null,
@@ -17,11 +18,11 @@ data class Setup(
   val bots: List<String> = emptyList(),
   val automation: String? = null,
 ) {
-  fun toJson(): JSONObject = JSONObject().put("artifact", artifact).put("face", face).put("ask", ask).put("bots", JSONArray(bots)).put("automation", automation)
+  fun toJson(): JSONObject = JSONObject().put("artifact", artifact).put("picked", picked).put("face", face).put("ask", ask).put("bots", JSONArray(bots)).put("automation", automation)
 
   companion object {
     fun of(json: JSONObject) = Setup(
-      json.text("artifact"), json.optBoolean("face", true), json.text("ask"),
+      json.text("artifact"), json.optBoolean("picked"), json.optBoolean("face", true), json.text("ask"),
       json.optJSONArray("bots")?.let { bots -> (0 until bots.length()).map(bots::getString) }.orEmpty(), json.text("automation"),
     )
 

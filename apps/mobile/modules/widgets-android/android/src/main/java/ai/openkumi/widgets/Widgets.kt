@@ -67,9 +67,12 @@ object Widgets {
   /** Draws them all, or those of `ids`. */
   fun show(context: Context, shown: Shown) = all.forEach { show(context, shown, it, placed(context, it)) }
 
+  /** One after the other, for none to be drawn from a computer the phone left while it was asked. */
+  @Synchronized
   fun show(context: Context, shown: Shown, widget: OurWidget, ids: IntArray) {
     // Not heard from the computer yet: they stay empty for the moment that takes.
     if (ids.isEmpty() || (shown.state == null && shown.trouble == null)) return
+    if (shown.paired?.pass != Handed.readPaired(context)?.pass) return
     val manager = AppWidgetManager.getInstance(context)
     val scene = Scene(context, shown)
     for (id in ids) {

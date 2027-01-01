@@ -63,7 +63,10 @@ class WidgetsModule : Module() {
       )
       if (now != before) {
         // Another computer: what is kept of the one before goes.
-        if (before?.key != now.key) Handed.forgetAll(context)
+        if (before?.key != now.key) {
+          Work.stop(context)
+          Handed.forgetAll(context)
+        }
         Handed.write(context, now)
         reload()
       }

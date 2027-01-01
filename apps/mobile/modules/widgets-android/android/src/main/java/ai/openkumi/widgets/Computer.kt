@@ -15,8 +15,9 @@ import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.RequestBody
 import okhttp3.Response
+import okio.BufferedSink
 import org.json.JSONObject
 import java.io.IOException
 import java.security.MessageDigest
@@ -49,6 +50,13 @@ sealed class Trouble(val name: String) : Exception(name) {
 }
 
 class Computer(private val paired: Paired) {
+  /** What a request to do something says. Never sent a second time when the line drops: it may have been done. */
+  private object Once : RequestBody() {
+    override fun contentType() = "application/json".toMediaType()
+    override fun isOneShot() = true
+    override fun writeTo(sink: BufferedSink) { sink.writeUtf8("{}") }
+  }
+
   private enum class Answer { ITSELF, REFUSED, NO, LATE }
   private class Heard(val status: Int, val body: String)
 
@@ -67,10 +75,12 @@ class Computer(private val paired: Paired) {
     private val line = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).build()
   }
 
-  suspend fun ask(method: String, path: String): String {
+  /** `still`: whether it is wanted yet, by the time the computer was found. */
+  suspend fun ask(method: String, path: String, still: () -> Boolean = { true }): String {
     val address = reach()
+    if (!still()) throw Trouble.Unpaired
     val request = Request.Builder().url(address + path).header("Authorization", "Bearer ${paired.key}")
-      .method(method, if (method == "POST") "{}".toRequestBody("application/json".toMediaType()) else null).build()
+      .method(method, if (method == "POST") Once else null).build()
     val heard = send(request, PATIENCE) ?: throw Trouble.Unreachable
     if (heard.status in 200..299) return heard.body
     if (heard.status == 401 || heard.status == 403) throw Trouble.Refused

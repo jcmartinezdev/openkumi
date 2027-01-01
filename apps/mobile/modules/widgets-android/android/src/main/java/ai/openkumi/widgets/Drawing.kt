@@ -69,10 +69,10 @@ fun RemoteViews.line(view: Int, text: String?) {
   setTextViewText(view, text ?: "")
 }
 
-/** The line under a number; or, while the computer cannot be reached, since when what is shown stands. */
-fun RemoteViews.foot(scene: Scene, text: String?, @ColorRes color: Int = R.color.widget_muted) {
+/** The line under a number; or, while the computer cannot be reached, since when what is shown stands. `first`: the line comes before that. */
+fun RemoteViews.foot(scene: Scene, text: String?, @ColorRes color: Int = R.color.widget_muted, first: Boolean = false) {
   val words = scene.words
-  val from = scene.shown.since?.let { words(R.string.widget_from, words.whenAt(it)) }
+  val from = scene.shown.since?.takeIf { !first }?.let { words(R.string.widget_from, words.whenAt(it)) }
   line(R.id.widget_foot, from ?: text)
   ink(scene, R.id.widget_foot, if (from == null) color else R.color.widget_muted)
   setTextViewCompoundDrawablesRelative(R.id.widget_foot, if (from == null) 0 else R.drawable.widget_offline, 0, 0, 0)

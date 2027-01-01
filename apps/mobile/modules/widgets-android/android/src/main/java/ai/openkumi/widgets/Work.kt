@@ -11,6 +11,7 @@ import android.content.Context
 import android.os.Build
 import android.os.PersistableBundle
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -24,7 +25,7 @@ class Work : JobService() {
 
   override fun onStartJob(job: JobParameters): Boolean {
     val app = applicationContext
-    going[job.jobId] = scope.launch {
+    val work = scope.launch(start = CoroutineStart.LAZY) {
       var shown: Shown? = null
       try {
         job.extras.getString(RUN)?.let { start(app, it) }
@@ -37,13 +38,19 @@ class Work : JobService() {
         }
       }
     }
+    going[job.jobId] = work
+    work.start()
     return true
   }
 
-  /** Put off by Android, or asked for anew. An automation is not run a second time for that. */
+  /** Put off by Android, or asked for anew. An automation is not run a second time for that, only how it stands is asked. */
   override fun onStopJob(job: JobParameters): Boolean {
     going.remove(job.jobId)?.cancel()
-    return job.extras.getString(RUN) == null
+    val run = job.extras.getString(RUN) ?: return true
+    // Its work may not have begun, and then does not do this itself.
+    Runs.starting.remove(run)
+    now(applicationContext)
+    return false
   }
 
   override fun onDestroy() {
@@ -51,7 +58,12 @@ class Work : JobService() {
     super.onDestroy()
   }
 
+  /**
+   * Once for a tap. Android has a job done again when the app's program ends halfway, which can be
+   * after the computer was told: the tap is gone by then, as it is only remembered by the program.
+   */
   private suspend fun start(context: Context, automation: String) {
+    if (automation !in Runs.starting) return
     try {
       Latest.run(context, automation)
     } catch (trouble: Trouble) {
@@ -64,7 +76,7 @@ class Work : JobService() {
   companion object {
     private const val NOW = 73_001
     private const val LATER = 73_002
-    /** The first of 1,000 numbers, for a run each: one is not to take the place of another. */
+    /** The first of the numbers for runs, each of which has its own: one is not to take the place of another. */
     private const val RUNS = 74_000
     private const val RUN = "run"
     private const val MINUTE = 60_000L
@@ -72,13 +84,20 @@ class Work : JobService() {
     /** Every widget asks the computer again. */
     fun now(context: Context) = schedule(context, NOW, 0)
     fun later(context: Context, wait: Long) = schedule(context, LATER, wait)
-    fun run(context: Context, automation: String) = schedule(context, RUNS + Math.floorMod(automation.hashCode(), 1000), 0, automation)
-
-    fun stop(context: Context) {
-      val scheduler = context.getSystemService(JobScheduler::class.java)
-      scheduler.cancel(NOW)
-      scheduler.cancel(LATER)
+    fun run(context: Context, automation: String) {
+      val taken = ours(context).map { it.id }
+      schedule(context, generateSequence(RUNS) { it + 1 }.first { it !in taken }, 0, automation)
     }
+
+    /** The phone leaves its computer: nothing more is asked of it, nor run on it. */
+    fun stop(context: Context) {
+      Runs.starting.clear()
+      val scheduler = context.getSystemService(JobScheduler::class.java)
+      ours(context).forEach { scheduler.cancel(it.id) }
+    }
+
+    /** The jobs there are, under way or waiting, leaving out those of other parts of the app. */
+    private fun ours(context: Context) = context.getSystemService(JobScheduler::class.java).allPendingJobs.filter { it.service.className == Work::class.java.name }
 
     private fun schedule(context: Context, id: Int, wait: Long, run: String? = null) {
       val scheduler = context.getSystemService(JobScheduler::class.java)

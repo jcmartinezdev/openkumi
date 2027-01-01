@@ -11,7 +11,7 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
-/** The number as a tile shows it, with its unit. Long ones are shortened, such as 540K. A half goes to the even number, as in the app. */
+/** The number as a tile shows it, with its unit. Long ones are shortened, such as 540K. A half goes up, as in the app on Android. */
 fun glanceNumber(glance: Glance, locale: Locale): String {
   val size = abs(glance.value)
   val format = if (size >= 100_000) {
@@ -23,7 +23,7 @@ fun glanceNumber(glance: Glance, locale: Locale): String {
     NumberFormat.getInstance(locale).apply { maximumFractionDigits = if (size < 10) 2 else if (size < 100) 1 else 0 }
   }
   format.minimumFractionDigits = 0
-  format.roundingMode = BigDecimal.ROUND_HALF_EVEN
+  format.roundingMode = BigDecimal.ROUND_HALF_UP
   return glance.prefix + format.format(glance.value) + glance.suffix
 }
 
