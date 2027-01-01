@@ -219,7 +219,9 @@ export function tokens(items: ItemData[]): number {
 export function cut(all: Item[], limit: number): { older: Item[]; summary: Summary | null } | null {
   if (tokens(prepare(all)) <= limit) return null
   const { summary, items } = live(all)
-  const asks = items.flatMap((item, at) => (at > 0 && item.data.type === 'message' && item.data.role === 'user' ? [at] : []))
+  const said = (at: number) => (items[at]?.data.type === 'message' && items[at].data.role === 'user' ? items[at].data : undefined)
+  // Messages let in together are answered in one turn: it begins with the first of them.
+  const asks = items.flatMap((_, at) => (at > 0 && said(at) && !(said(at)!.together && said(at)!.together === said(at - 1)?.together) ? [at] : []))
   if (!asks.length) return null
   const keep = limit / 3
   // The earliest ask from which what follows still fits; failing that, the newest ask of all.

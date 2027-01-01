@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
 import { useRandom } from '../src/addresses'
-import { addFiles } from '../src/attachments'
+import { addFiles, sent } from '../src/attachments'
 import { createConnection } from '../src/connection'
 import { type Shelf as CopyShelf, keepCopies, saveCopyNow } from '../src/copies'
 import { keepFiles, write as putDown, writingAt } from '../src/drafts'
@@ -333,6 +333,27 @@ if (mode === 'looked') {
   await comeBack()
   await empty(botPlace(pantry))
   assert.deepEqual((await said(pantry)).filter((s) => s === 'Hello?').length, 2)
+
+  // Nor is a photo taken for another one that was sent before it, which the bot is at, when neither has more of its own to tell it by.
+  const larder = await newBot('Larder')
+  const shelves = botPlace(larder)
+  const show = async (name: string) => {
+    addFiles(shelves, larder, [photo(name)])
+    await until(() => writingAt(shelves).files[0]?.staged)
+    write(larder, '!slow', writingAt(shelves).files)
+    sent(shelves, writingAt(shelves).files.map((f) => f.id))
+  }
+  await show('top.jpg')
+  await until(() => mainThread(now.threads, larder)?.status === 'running' && !kept(shelves))
+  tries = 0
+  await show('bottom.jpg')
+  await until(() => tries > 0)
+  await goAway()
+  await comeBack()
+  await empty(shelves)
+  await said(larder)
+  const shown = (await http('GET', `/api/threads/${mainThread(now.threads, larder)!.id}`)).items.flatMap((i: any) => i.data.role === 'user' ? i.data.attachments.map((a: any) => a.name) : [])
+  assert.deepEqual(shown, ['top.jpg', 'bottom.jpg'])
 
   // In a channel too; and when the channel is not its owner's to see by then, it says so instead of trying for ever.
   await http('POST', '/api/channels', { name: 'pages', purpose: '', bots: [] })

@@ -13,7 +13,7 @@
 // computer said no to is said to have failed, with what it said, and stays until its owner tries
 // again, changes it or deletes it. The ones after it go on.
 import { useMemo, useSyncExternalStore } from 'react'
-import type { ChannelMention, ChannelMessage, Item, Outbox, OutboxResult, OutboxTo, Queued, Thread, Unsent } from '@openkumi/shared'
+import type { ChannelFile, ChannelMention, ChannelMessage, Item, Outbox, OutboxResult, OutboxTo, Queued, Thread, Unsent } from '@openkumi/shared'
 import { t } from '@openkumi/shared/i18n'
 import { alsoHeldBy, deleteDraft, letGo, sendOne, takeBack } from './attachments'
 import { botById } from './bots'
@@ -50,8 +50,10 @@ interface Before {
   named?: true
   /** The last thing the conversation or the channel had. */
   last: number
-  /** How many messages with the same words waited for the bot. They come after `last` too, as they are let in. */
+  /** How many messages like it waited for the bot. They come after `last` too, as they are let in. */
   same: number
+  /** The files it went with, as the server calls them, which also tells two photos without a word apart. */
+  files: string[]
 }
 
 interface Line {
@@ -392,20 +394,23 @@ async function sendOneMessage(place: string, m: Kept): Promise<OutboxResult[]> {
 /** The messages whose files were sent up again. For an older server, not a second time. */
 const again = new Set<string>()
 
-/** Whether something in a conversation or a channel has the words of a message, and as many files. */
-const sameAs = (m: Kept) => (text: string, files: number) => text === m.text && files === m.files.length
+/** What the server calls a file: the same as it waits there and once its message is in. */
+const called = (f: ChannelFile) => `${f.path} ${f.version}`
+/** Whether something in a conversation or a channel has the words and the files a message went with. */
+const sameAs = (m: Kept, sent: string[]) => (text: string, files: string[]) => text === m.text && files.join('\n') === sent.join('\n')
 
 /** How things stand where a message goes, as far as this device knows. */
 function before(to: OutboxTo, m: Kept): Before {
   const { items, channelMessages, channels } = stateNow()
-  if (to.kind === 'channel') return { last: channelMessages[to.id]?.at(-1)?.id ?? channels.find((c) => c.id === to.id)?.last?.id ?? 0, same: 0 }
+  const files = m.files.map((f) => (f.shared ? called(f.shared) : f.staged!))
+  if (to.kind === 'channel') return { last: channelMessages[to.id]?.at(-1)?.id ?? channels.find((c) => c.id === to.id)?.last?.id ?? 0, same: 0, files }
   const thread = threadOf(to)
-  if (!thread) return { last: 0, same: 0 }
-  return { last: Math.max(items[thread.id]?.at(-1)?.id ?? 0, thread.told ?? 0), same: waiting(thread, m) }
+  if (!thread) return { last: 0, same: 0, files }
+  return { last: Math.max(items[thread.id]?.at(-1)?.id ?? 0, thread.told ?? 0), same: waiting(thread, m, files), files }
 }
-const isLike = ({ source, text, attachments }: Queued['message'], m: Kept) => source === 'user' && sameAs(m)(text, attachments?.length ?? 0)
-/** How many messages with the words of this one wait for the bot. */
-const waiting = (thread: Thread, m: Kept) => stateNow().queue.filter((w) => w.threadId === thread.id && isLike(w.message, m)).length
+const isLike = ({ source, text, attachments }: Queued['message'], m: Kept, sent: string[]) => source === 'user' && sameAs(m, sent)(text, (attachments ?? []).map((a) => a.id))
+/** How many messages like this one wait for the bot. */
+const waiting = (thread: Thread, m: Kept, sent: string[]) => stateNow().queue.filter((w) => w.threadId === thread.id && isLike(w.message, m, sent)).length
 
 /** Looks for a message an older server never answered: 'taken' when it is there, 'files' when it has to be sent. */
 async function look(place: string, m: Kept, tried: Before): Promise<OutboxResult> {
@@ -416,13 +421,13 @@ async function look(place: string, m: Kept, tried: Before): Promise<OutboxResult
   }
 }
 
-/** Whether what came after a message was first sent has one more with its words than waited by then. All of it is looked at, however many pages it takes. */
-async function isThere(to: OutboxTo, m: Kept, { last, same }: Before): Promise<boolean> {
+/** Whether what came after a message was first sent has one more like it than waited by then. All of it is looked at, however many pages it takes. */
+async function isThere(to: OutboxTo, m: Kept, { last, same, files }: Before): Promise<boolean> {
   if (to.kind === 'channel') {
     const me = stateNow().about.person
     for (let after = last; ; ) {
       const { messages, more } = await api<{ messages: ChannelMessage[]; more?: boolean }>('GET', `/api/channels/${encodeURIComponent(to.id)}/messages?after=${after}`)
-      if (messages.some((p) => p.author.kind === 'person' && p.author.person === me && sameAs(m)(p.text, p.files.length))) return true
+      if (messages.some((p) => p.author.kind === 'person' && p.author.person === me && sameAs(m, files)(p.text, p.files.map(called)))) return true
       if (!more || !messages.length) return false
       after = messages.at(-1)!.id
     }
@@ -433,14 +438,14 @@ async function isThere(to: OutboxTo, m: Kept, { last, same }: Before): Promise<b
   // When more came than one page holds, it is the newest page, and the ones before it are asked for until they meet what was there.
   let page = await api<{ items: Item[]; gap?: boolean; more?: boolean }>('GET', `/api/threads/${thread.id}?after=${last}`)
   for (let whole = !page.gap; ; ) {
-    found += page.items.filter(({ id, data }) => id > last && data.type === 'message' && data.role === 'user' && isLike(data, m)).length
+    found += page.items.filter(({ id, data }) => id > last && data.type === 'message' && data.role === 'user' && isLike(data, m, files)).length
     const first = page.items[0]?.id ?? 0
     if (found > same) return true
     if (whole || first <= last) break
     page = await api('GET', `/api/threads/${thread.id}?before=${first}`)
     whole = !page.more
   }
-  return found + waiting(thread, m) > same
+  return found + waiting(thread, m, files) > same
 }
 
 onState(nudge)
