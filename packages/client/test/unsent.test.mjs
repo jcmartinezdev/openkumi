@@ -75,12 +75,15 @@ function tell(change) {
 /** The app, started: nothing of what ran before is left but what the device keeps. `keeps`: whether it keeps files too, as the phone does. */
 let starts = 0
 async function start({ keeps = true, bots = store.state.bots } = {}) {
+  const run = ++starts
+  // An app that was closed writes no more. Here its timers still run, and would write into the next test.
+  const whileOpen = (place) => Object.fromEntries(Object.entries(place).map(([name, fn]) => [name, (...args) => (run === starts ? fn(...args) : undefined)]))
   store.onState = []
   store.leaving = []
   store.state = { loaded: false, connected: false, bots: [], database: store.state.database }
-  const app = await import(`${bundle}?${++starts}`)
-  app.keepUnsent(shelf)
-  if (keeps) app.keepFiles(copies)
+  const app = await import(`${bundle}?${run}`)
+  app.keepUnsent(whileOpen(shelf))
+  if (keeps) app.keepFiles(whileOpen(copies))
   tell({ loaded: true, connected: true, bots })
   return app
 }
@@ -95,6 +98,7 @@ const settled = () => new Promise((done) => setTimeout(done, 20))
 
 let uploads
 beforeEach(() => {
+  starts++
   entries = new Map()
   files = new Map()
   uploads = []
