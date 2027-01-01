@@ -283,16 +283,25 @@ function newBotEngine(): Engine {
  * ready, chosen as for a new bot; but only while it has no model chosen and has never answered
  * anything, so an engine it has worked on, or that someone chose a model of, is kept. Installs made
  * before this was done, whose main assistant was left on Codex with nothing to run it, move too.
+ *
+ * So do the other bots made while there was no model at all, which are on Codex for the same
+ * reason. They move only where Codex is not installed: one that someone put on an engine which is
+ * only signed out, or on a local model that is not running, stays where it was put.
  */
-export function settleMainEngine() {
-  const main = mainBot()
-  if (!main || main.model) return
-  const usable = providerInfos().filter((p) => p.connected && p.enabled !== false)
-  if (!usable.length || usable.some((p) => p.id === main.provider)) return
-  if (db.hasAnswered(main.id)) return
-  const engine = newBotEngine()
-  updateBot(main.id, engine)
-  console.log(`${main.name} was on ${main.provider}, which is not ready, and has never answered: it runs on ${engine.provider} now.`)
+export function settleEngines() {
+  const providers = providerInfos()
+  const usable = providers.filter((p) => p.connected && p.enabled !== false)
+  if (!usable.length) return
+  const noFallback = !providers.find((p) => p.id === FALLBACK)?.path
+  // The main assistant is the first of them, so the others find it on its new engine and follow it there.
+  for (const [i, bot] of listBots().entries()) {
+    if (bot.model || usable.some((p) => p.id === bot.provider)) continue
+    if (i > 0 && !(bot.provider === FALLBACK && noFallback)) continue
+    if (db.hasAnswered(bot.id)) continue
+    const engine = newBotEngine()
+    updateBot(bot.id, engine)
+    console.log(`${bot.name} was on ${bot.provider}, which is not ready, and has never answered: it runs on ${engine.provider} now.`)
+  }
 }
 
 /**

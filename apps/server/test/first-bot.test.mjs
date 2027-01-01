@@ -1,5 +1,5 @@
 // The main assistant, Kumi, is made when OpenKumi first starts, before it has looked at which
-// providers are installed and signed in (bots.ts, settleMainEngine). Once they are known it must
+// providers are installed and signed in (bots.ts, settleEngines). Once they are known it must
 // run on one that is ready: someone with only Claude Code signed in can talk to it at once, someone
 // with Codex keeps Codex, and a Kumi that has answered on its engine keeps it. Each test runs its own
 // server with no scripted mock provider, on the tests' stand-ins for the engines; an engine that is
@@ -21,7 +21,7 @@ after(() => Promise.all([...running].map((server) => new Promise((resolve) => (s
 
 const fixture = (name) => path.resolve('test/fixtures', name)
 
-/** Starts a server for `home` with these engines ready; the others are not installed. Antigravity can be installed and signed out. */
+/** Starts a server for `home` with these engines ready; the others are not installed. Antigravity and Codex can be installed and signed out. */
 async function start(home, { codex = false, claude = false, agy = '', opencode = false } = {}) {
   const missing = path.join(home, 'no-such-program')
   const server = spawn(process.execPath, ['src/index.ts'], {
@@ -32,6 +32,7 @@ async function start(home, { codex = false, claude = false, agy = '', opencode =
       OPENKUMI_MOCK: '',
       OPENKUMI_TELEMETRY: '0',
       OPENKUMI_CODEX_BIN: codex ? fixture('fake-codex.mjs') : missing,
+      OPENKUMI_FAKE_CODEX_SIGNED_OUT: codex === 'signed out' ? '1' : '',
       OPENKUMI_CLAUDE_BIN: claude ? fixture('fake-claude.mjs') : missing,
       OPENKUMI_GROK_BIN: missing,
       OPENKUMI_AGY_BIN: agy ? fixture('fake-agy.mjs') : missing,
@@ -176,6 +177,44 @@ test('a Kumi whose model was chosen keeps its engine when it is not ready, thoug
     await server.looked()
     await server.api('POST', '/api/providers/check')
     assert.deepEqual(engineOf(kumiOf(await server.api('GET', '/api/state'))), ['codex', 'gpt-test', ''])
+    await server.stop()
+  }))
+
+test('bots made while there was no model at all move to the first one that is installed, and one put on an engine of its own stays there', () =>
+  withHome(async (home) => {
+    let server = await start(home)
+    const state = await server.looked()
+    assert.deepEqual(state.providers.filter((p) => p.connected).map((p) => p.id).filter((id) => id !== 'local'), [])
+    const kumi = kumiOf(state)
+    const travel = await server.api('POST', '/api/bots', { name: 'Travel' })
+    const chosen = await server.api('POST', '/api/bots', { name: 'Chosen', provider: 'grok' })
+    const named = await server.api('POST', '/api/bots', { name: 'Named', provider: 'codex', model: 'gpt-test' })
+    assert.deepEqual([kumi, travel].map(engineOf), [['codex', '', ''], ['codex', '', '']])
+    // Written to before there was anything to answer, as an app from before this could.
+    const thread = await server.api('POST', `/api/bots/${kumi.id}/messages`, { text: 'hello' })
+    await until(async () => (await server.api('GET', `/api/threads/${thread.id}`)).thread.status === 'error')
+    await server.stop()
+
+    server = await start(home, { claude: true })
+    await server.looked()
+    await server.api('POST', '/api/providers/check')
+    const { bots } = await server.api('GET', '/api/state')
+    const now = (bot) => engineOf(bots.find((b) => b.id === bot.id))
+    assert.deepEqual([kumi, travel].map(now), [['claude-code', '', ''], ['claude-code', '', '']])
+    assert.equal(written(home, travel), 'claude-code')
+    assert.deepEqual([chosen, named].map(now), [['grok', '', ''], ['codex', 'gpt-test', '']])
+    await server.stop()
+  }))
+
+test('a bot on a Codex that is installed but signed out stays on it', () =>
+  withHome(async (home) => {
+    const server = await start(home, { claude: true, codex: 'signed out' })
+    const codex = (await server.looked()).providers.find((p) => p.id === 'codex')
+    assert.deepEqual([codex.connected, codex.detail], [false, 'Installed, not signed in'])
+    const bot = await server.api('POST', '/api/bots', { name: 'On ChatGPT', provider: 'codex' })
+    await server.api('POST', '/api/providers/check')
+    const { bots } = await server.api('GET', '/api/state')
+    assert.deepEqual(engineOf(bots.find((b) => b.id === bot.id)), ['codex', '', ''])
     await server.stop()
   }))
 

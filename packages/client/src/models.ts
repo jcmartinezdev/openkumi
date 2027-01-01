@@ -50,6 +50,14 @@ export const EFFORT_LABEL: Record<Exclude<Effort, ''>, string> = { minimal: t('M
 /** The reasoning levels to offer for a model: its own when the provider says, else the three most models take. */
 export const effortsOf = (model: ModelInfo | undefined): Exclude<Effort, ''>[] => model?.efforts ?? ['low', 'medium', 'high']
 
+/**
+ * Whether nothing can answer for a bot: its own provider is not ready, and no other one is that it
+ * could be put on, as on a new computer with no model installed. False until the environment has
+ * looked for them ("Checking…"), since a model may yet be found.
+ */
+export const noModelReady = (bot: Pick<Bot, 'provider'>, providers: ProviderInfo[]): boolean =>
+  providers.length > 0 && !providers.some((p) => p.detail === 'Checking…' || (p.connected && (p.enabled !== false || p.id === bot.provider)))
+
 /** One model a bot can be put on, as a picker offers it. */
 export interface Choice {
   provider: ProviderInfo

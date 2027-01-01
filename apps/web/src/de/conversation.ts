@@ -132,6 +132,8 @@ export const de: Translations = {
   'Choosing its look…': 'Wählt sein Aussehen…',
   'Earlier conversations': 'Frühere Unterhaltungen',
   'Connect a model to start chatting.': 'Verbinde ein Modell, um loszuchatten.',
+  'On the computer running OpenKumi, install one of these and sign in to it: Claude Code, Codex, Grok, Antigravity or OpenCode. Or run a local model there with Ollama or LM Studio.': 'Installiere auf dem Computer, auf dem OpenKumi läuft, eines dieser Programme und melde dich darin an: Claude Code, Codex, Grok, Antigravity oder OpenCode. Oder nutze dort ein lokales Modell mit Ollama oder LM Studio.',
+  'How to set one up': 'So richtest du eins ein',
   'Connect': 'Verbinden',
   'Thinking': 'Denkt nach',
   'Working': 'Arbeitet',

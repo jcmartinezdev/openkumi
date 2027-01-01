@@ -34,6 +34,10 @@ if (args[0] === '--version') {
 }
 
 if (args[0] === 'login' && args[1] === 'status') {
+  if (process.env.OPENKUMI_FAKE_CODEX_SIGNED_OUT) {
+    console.log('Not logged in')
+    process.exit(1)
+  }
   console.log('Logged in using ChatGPT')
   process.exit(0)
 }
