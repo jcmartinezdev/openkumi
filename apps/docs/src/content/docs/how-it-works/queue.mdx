@@ -1,10 +1,10 @@
 ---
 title: "The queue: one message at a time"
-description: "How messages to a busy bot wait, and how Send now changes its course."
+description: "How messages to a busy bot wait, and how Read now changes its course."
 ---
 
 import QueueFlow from '../../../components/diagrams/QueueFlow.astro'
-import SendNow from '../../../components/diagrams/SendNow.astro'
+import ReadNow from '../../../components/diagrams/ReadNow.astro'
 import Screenshot from '../../../components/Screenshot.astro'
 
 Everything said to a bot waits in a queue on the server before it becomes part of the
@@ -12,11 +12,11 @@ conversation: what you write, what another bot writes, and what the bot's own su
 automations report back. The server lets in one message at a time, and the bot answers it in a
 turn of its own before the next goes in. A bot that is idle takes a message up at once.
 
-<QueueFlow caption="Everything said to a bot joins the end of its queue. The bot takes the oldest when it is done with a message; Send now has it read one at once, while it works." />
+<QueueFlow caption="Everything said to a bot joins the end of its queue. The bot takes the oldest when it is done with a message; Read now has it read one at once, while it works." />
 
 - **Waiting messages are in view**, at the foot of the conversation, on the computer and the
   phone. The **×** takes one back before the bot has read it: yours, or one from another bot.
-- **Send now** has the bot read a waiting message as it works, ahead of the others, so that you can
+- **Read now** has the bot read a waiting message as it works, ahead of the others, so that you can
   change its course without stopping it. A model OpenKumi asks itself (a local model, an API) gets
   it before its next step. Codex and Claude Code take it into the turn that is running: Codex as
   soon as it is sent (`turn/steer`), Claude Code after the tool call under way (a message marked
@@ -26,9 +26,9 @@ turn of its own before the next goes in. A bot that is idle takes a message up a
   take one. Nothing a tool is doing is cut off half way; `wait_subagents`, which only waits, gives
   way at once.
 
-<Screenshot name="queue" alt="Two messages waiting at the foot of Kumi's conversation while it works, each with Send now and a cross to take it back." caption="The queue as you see it: what waits, in order, with Send now and × on each." />
+<Screenshot name="queue" alt="Two messages waiting at the foot of Kumi's conversation while it works, each with Read now and a cross to take it back." caption="The queue as you see it: what waits, in order, with Read now and × on each." />
 
-<SendNow caption="Send now pressed while the bot waits on a tool call. Each engine takes the message in at a different moment; nothing a tool is doing is cut off." />
+<ReadNow caption="Read now pressed while the bot waits on a tool call. Each engine takes the message in at a different moment; nothing a tool is doing is cut off." />
 
 - **At most ten messages wait** for a bot. One more is refused: you are told the bot is busy and
   keep what you wrote; a bot is told to try later or tell you. What the bot's own work reports, and

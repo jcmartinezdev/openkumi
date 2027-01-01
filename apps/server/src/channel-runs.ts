@@ -9,6 +9,7 @@ import { getBot } from './bots.ts'
 import * as channels from './channels.ts'
 import { PERSON, displayOf } from './config.ts'
 import * as db from './db.ts'
+import { LATE_AFTER } from './history.ts'
 import { scrub } from './secrets.ts'
 import { track } from './telemetry.ts'
 
@@ -57,30 +58,47 @@ export function asTranscript(channel: Channel, messages: ChannelMessage[], botId
     .join('\n')
 }
 
-/** Sets to work the bots of this server's person that a message of theirs mentions. */
-export function startFor(message: ChannelMessage) {
-  if (message.author.kind !== 'person' || message.author.person !== PERSON) return
-  const wanted = message.mentions.filter((m) => m.kind === 'bot' && m.owner === PERSON)
-  if (!wanted.length) return
-  const channel = channels.getChannel(message.channelId)
-  for (const m of wanted) if (m.kind === 'bot') start(channel, m.botId, message)
+/**
+ * Sets to work the bots of this server's person that a message of theirs mentions. Several posted
+ * in one go (outbox.ts) that mention the same bot are one request, done in one run. `age` is how
+ * long before it was posted a message was written, when its owner's phone kept it until then.
+ */
+export function startFor(posts: { message: ChannelMessage; age?: number }[]) {
+  const wanted = new Map<string, Set<ChannelMessage>>()
+  const late = new Map<number, number>()
+  for (const { message, age = 0 } of posts) {
+    if (message.author.kind !== 'person' || message.author.person !== PERSON) continue
+    if (age >= LATE_AFTER) late.set(message.id, message.at - age)
+    for (const m of message.mentions) if (m.kind === 'bot' && m.owner === PERSON) wanted.set(m.botId, (wanted.get(m.botId) ?? new Set()).add(message))
+  }
+  if (!wanted.size) return
+  const channel = channels.getChannel(posts[0].message.channelId)
+  for (const [botId, asking] of wanted) start(channel, botId, [...asking], late)
 }
 
-function start(channel: Channel, botId: string, message: ChannelMessage) {
+/** `late`: when each message that was written well before it was posted was written. */
+function start(channel: Channel, botId: string, asking: ChannelMessage[], late: Map<number, number>) {
   const bot = getBot(botId)
   if (!bot) return
   const conversation = agent.conversation(bot.id)
-  const thread = db.createThread({ botId: bot.id, parentId: conversation.id, kind: 'channel', channelId: channel.id, title: inALine(message.text) })
+  const message = asking.at(-1)!
+  const thread = db.createThread({ botId: bot.id, parentId: conversation.id, kind: 'channel', channelId: channel.id, title: inALine(asking[0].text) })
   asks.set(thread.id, message)
-  const before = channels.messagesOf(channel.id, { before: message.id, limit: CONTEXT }).messages
+  const requested = new Set(asking.map((m) => m.id))
+  const before = channels.messagesOf(channel.id, { before: message.id, limit: CONTEXT }).messages.filter((m) => !requested.has(m.id))
   // What the request answers goes with it, however long ago it was posted.
-  const about = message.reply && !before.some((m) => m.id === message.reply!.id) ? channels.messageOf(channel.id, message.reply.id) : null
-  if (about) before.unshift(about)
-  const files = message.files.length ? `\n[files: ${message.files.map((f) => f.path).join(', ')}]` : ''
+  for (const { reply } of asking) {
+    const about = reply && !requested.has(reply.id) && !before.some((m) => m.id === reply.id) ? channels.messageOf(channel.id, reply.id) : null
+    if (about) before.unshift(about)
+  }
+  const request = asking.map((m) => {
+    const files = m.files.length ? `\n[files: ${m.files.map((f) => f.path).join(', ')}]` : ''
+    return `[${when(m.at)}] the user (${quoted(displayOf(PERSON))}) (message ${m.id}${m.reply ? `, answering message ${m.reply.id}` : ''}${late.has(m.id) ? `, written on their phone at ${when(late.get(m.id)!)}, which could only send it now` : ''}): ${quoted(m.text)}${quoted(files)}`
+  })
   const text =
     `<channel_request channel="#${quoted(channel.name)}">\n` +
     (before.length ? `<recent_messages>\n${asTranscript(channel, before, bot.id)}\n</recent_messages>\n` : '') +
-    `<request>\n[${when(message.at)}] the user (${quoted(displayOf(PERSON))}) (message ${message.id}${message.reply ? `, answering message ${message.reply.id}` : ''}): ${quoted(message.text)}${quoted(files)}\n</request>\n` +
+    `<request>\n${request.join('\n')}\n</request>\n` +
     `</channel_request>`
   agent.postMessage(thread.id, { source: 'trigger', text })
 }

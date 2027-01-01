@@ -2727,7 +2727,7 @@ test('what is said to a busy bot waits in view, to be taken back, sent now or le
   // One is taken back, and never read; the other is sent now, and read as the bot works.
   await waiting('never mind').getByRole('button', { name: 'Take this message back' }).click()
   await waiting('never mind').waitFor({ state: 'detached' })
-  await waiting('read this now').getByRole('button', { name: 'Send now' }).click()
+  await waiting('read this now').getByRole('button', { name: 'Read now' }).click()
   await win.locator('.msg.assistant', { hasText: 'Echo: read this now' }).waitFor({ timeout: 30_000 })
   await win.locator('.waiting').waitFor({ state: 'detached' })
   assert.equal(await win.locator('.msg.user', { hasText: 'never mind' }).count(), 0)

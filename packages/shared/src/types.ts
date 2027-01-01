@@ -1026,6 +1026,30 @@ export interface Said {
    * of it. Missing from older servers.
    */
   power?: { id: string; name: string; promptId?: number }
+  /**
+   * The name the app gave it, when it came from the messages an app keeps until they have arrived
+   * (Unsent): how the app knows its own again. Missing from older servers, and from what was sent
+   * any other way.
+   */
+  sentId?: string
+  /** The owner had written it well before it arrived, or before they saw what the bot said since. Missing from older servers. */
+  late?: Late
+  /** It arrived in one go with others, which the bot reads in the same turn: the same for each of them. */
+  together?: string
+}
+
+/**
+ * A message that reached the server some time after its owner wrote it: their phone could not reach
+ * it until then. `written` is by the server's clock, whatever the phone's says.
+ */
+export interface Late {
+  written: number
+  sent: number
+  /**
+   * What they had not seen when they wrote it: something the bot said since, or something it asked
+   * them, which still waits for an answer.
+   */
+  unseen?: 'reply' | 'question'
 }
 
 /** What a message that wakes a bot about work it follows says of it, for the apps (see Said.follow). */
@@ -1196,6 +1220,53 @@ export interface Queued {
   /** The owner asked for it to be read now, ahead of the others, by the bot as it works. */
   now: boolean
   createdAt: number
+}
+
+/**
+ * Messages an app kept until it could reach the server (POST /api/outbox): to one bot, one of its
+ * threads, or one channel, in the order they were written. Each has a name of its own, by which the
+ * server knows one it already has, so that an app which never got the answer can send it again.
+ * What is sent to a bot in one go is read by it in one turn.
+ */
+export interface Outbox {
+  to: OutboxTo
+  messages: Unsent[]
+}
+
+export interface OutboxTo {
+  kind: 'bot' | 'thread' | 'channel'
+  id: string
+}
+
+/** One message as an app sends it from what it kept. */
+export interface Unsent {
+  /** The app's own name for it, made when it was written and never used again. */
+  id: string
+  text: string
+  /** How long ago it was written, in milliseconds: a length of time, since the two clocks may differ. */
+  age: number
+  /** To a bot or a thread: the ids of its files, which wait on the server by now (POST /api/bots/:id/attachments). */
+  attachments?: string[]
+  /** To a bot or a thread: what the app held of the conversation when it was written: its last item, and when what the bot had raised was raised (Flag.at). */
+  seen?: { item: number; flag: number | null }
+  /** To a channel: whom it names, the files it names there, and what it answers. */
+  mentions?: ChannelMention[]
+  files?: { path: string }[]
+  replyTo?: number
+}
+
+/**
+ * What became of one message of an outbox. 'taken': the server has it, now or from before. 'later':
+ * it cannot be taken yet, because as many messages as may already wait for the bot, or because one
+ * before it did not get in. 'files': some of its files no longer wait here, so they have to go up
+ * again. 'refused': it cannot be taken, and why, in words.
+ */
+export interface OutboxResult {
+  id: string
+  state: 'taken' | 'later' | 'files' | 'refused'
+  /** Why it was refused: there is no such bot, thread or channel for them any more; it is archived; or something else. */
+  why?: 'gone' | 'archived' | 'other'
+  reason?: string
 }
 
 export interface Item {
@@ -1638,6 +1709,8 @@ export interface About {
   reactions?: boolean
   /** Screen questions have their own identity and cannot dismiss a pending answer. */
   screenAsk?: boolean
+  /** Whether it takes messages an app kept (Outbox). Missing from older servers, which are sent them one at a time, as they always were. */
+  outbox?: boolean
   /** The port, on this computer only, that takes the calls of webhooks: what a tunnel from the internet points at. */
   hooksPort: number
   /** The number the apps compare with their own (packages/shared/src/protocol.ts). */

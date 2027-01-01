@@ -1080,7 +1080,7 @@ function AskWork({ askKey, name, live, upTo, theme }: { askKey: string; name: st
 
 /**
  * What waits for the bot in this thread, under what it is doing now: each message is read in its
- * turn, unless it is taken back first or sent now, to be read as the bot works. When the bot was
+ * turn, unless it is taken back first or read now, as the bot works. When the bot was
  * stopped, or failed, they are held back until the owner writes or lets them go.
  */
 function Waiting({ thread, bot, theme, onError }: { thread: Thread; bot: Bot; theme: Theme; onError: (message: string) => void }) {
@@ -1111,7 +1111,7 @@ function Waiting({ thread, bot, theme, onError }: { thread: Thread; bot: Bot; th
           </View>
           {!w.now && (
             <Pressable accessibilityRole="button" accessibilityHint={t('Has {name} read it now, as it works', { name: bot.name })} hitSlop={6} style={[styles.pill, { borderColor: theme.border }]} onPress={() => act(sendNow(w.id))}>
-              <Text style={{ color: theme.text, fontSize: 13 }}>{t('Send now')}</Text>
+              <Text style={{ color: theme.text, fontSize: 13 }}>{t('Read now')}</Text>
             </Pressable>
           )}
           {canTakeBack(w.message) && (

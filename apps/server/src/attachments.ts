@@ -206,6 +206,9 @@ export function unstage(botId: string, id: string) {
   if (ID.test(id)) fs.rmSync(path.join(waiting(botId), id), { recursive: true, force: true })
 }
 
+/** Whether a file still waits to be sent: one that waited over a day may have been cleared away. */
+export const isWaiting = (botId: string, id: unknown) => typeof id === 'string' && ID.test(id) && !!only(path.join(waiting(botId), id))
+
 /** Checks that the files a message names are waiting to be sent, before anything is done with them. */
 export function checkWaiting(botId: string, given: unknown, most = MAX_FILES): string[] {
   if (given === undefined || given === null) return []
@@ -213,7 +216,7 @@ export function checkWaiting(botId: string, given: unknown, most = MAX_FILES): s
   if (given.length > most) throw new Error(`At most ${most} files can go with one message.`)
   const ids = [...new Set(given as string[])]
   for (const id of ids) {
-    if (!ID.test(id) || !only(path.join(waiting(botId), id))) throw new Error('A file is no longer waiting to be sent. Add it again.')
+    if (!isWaiting(botId, id)) throw new Error('A file is no longer waiting to be sent. Add it again.')
   }
   return ids
 }

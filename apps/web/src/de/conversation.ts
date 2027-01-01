@@ -81,7 +81,7 @@ export const de: Translations = {
   'next': 'als Nächstes',
   'Have {name} read it now, as it works': 'Jetzt von {name} lesen lassen, noch während er arbeitet',
   'Have {name} read this one now': 'Diese jetzt von {name} lesen lassen',
-  'Send now': 'Jetzt senden',
+  'Read now': 'Jetzt lesen',
   'Take it back': 'Zurücknehmen',
   'Take this message back': 'Diese Nachricht zurücknehmen',
   'Above here, the bot works from a summary': 'Was darüber steht, kennt der Bot nur als Zusammenfassung',

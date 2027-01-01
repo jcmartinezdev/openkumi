@@ -72,7 +72,7 @@ export const pt: Translations = {
   'asks for a reply': 'pede resposta',
   'next': 'próxima',
   'Has {name} read it now, as it works': 'Faz {name} ler agora, enquanto trabalha',
-  'Send now': 'Enviar agora',
+  'Read now': 'Ler agora',
   'Take this message back': 'Retirar esta mensagem',
   'The bot that sent this is gone, and its conversation with it.': 'O bot que enviou isto não existe mais, nem a conversa com ele.',
   'Working': 'Trabalhando',

@@ -75,6 +75,9 @@ db.exec(`
     id INTEGER PRIMARY KEY AUTOINCREMENT, thread_id TEXT NOT NULL, data TEXT NOT NULL, now INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL
   );
   CREATE INDEX IF NOT EXISTS queue_thread ON queue (thread_id, id);
+  -- The messages that came from the ones an app keeps until they have arrived (outbox.ts), by the
+  -- name the app gave each: one sent again, since the answer never got back to it, is not taken twice.
+  CREATE TABLE IF NOT EXISTS arrived (id TEXT PRIMARY KEY, at INTEGER NOT NULL);
   -- A message between bots is found by its key, from the sender's record of it and back.
   CREATE INDEX IF NOT EXISTS items_key ON items (json_extract(data, '$.key')) WHERE json_extract(data, '$.key') IS NOT NULL;
   -- What the bots' models used, added up by the hour (\`hour\` is when it began), bot, provider and
@@ -824,7 +827,9 @@ export function threadsWithQueue(): string[] {
 
 export function addQueued(threadId: string, message: Said): Queued {
   const createdAt = Date.now()
-  const r = db.prepare('INSERT INTO queue (thread_id, data, created_at) VALUES (?, ?, ?)').run(threadId, JSON.stringify(message), createdAt)
+  const add = () => db.prepare('INSERT INTO queue (thread_id, data, created_at) VALUES (?, ?, ?)').run(threadId, JSON.stringify(message), createdAt)
+  // One an app kept is noted as arrived with the same stroke, so that it is never here twice, nor noted and not here.
+  const r = message.sentId ? noting(message.sentId, add) : add()
   const waiting: Queued = { id: Number(r.lastInsertRowid), threadId, message, now: false, createdAt }
   emit({ type: 'queue.upsert', message: waiting })
   return waiting
@@ -844,6 +849,30 @@ export function updateQueued(id: number, patch: { message?: Said; now?: boolean 
 export function removeQueued(id: number) {
   db.prepare('DELETE FROM queue WHERE id = ?').run(id)
   emit({ type: 'queue.remove', id })
+}
+
+// ---- messages an app kept until they could arrive (outbox.ts)
+
+/** Whether a message is here already, by the name its app gave it. */
+export const hasArrived = (id: string) => !!db.prepare('SELECT 1 FROM arrived WHERE id = ?').get(id)
+
+/** Notes that a message is here. */
+export function noteArrived(id: string) {
+  db.prepare('INSERT OR IGNORE INTO arrived (id, at) VALUES (?, ?)').run(id, Date.now())
+}
+
+/** Takes a message in with `add` and notes that it arrived: both or neither. */
+export function noting<T>(id: string, add: () => T): T {
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    const added = add()
+    noteArrived(id)
+    db.exec('COMMIT')
+    return added
+  } catch (e) {
+    db.exec('ROLLBACK')
+    throw e
+  }
 }
 
 // ---- automations (the rules for them are in automations.ts)

@@ -2,12 +2,15 @@
 // every time: old tool results are trimmed, and once the whole passes the limit in Settings its
 // older part is replaced by a summary. The items themselves stay in the database, where the
 // owner can read them and the bot can look them up with search_history.
-import type { Item, ItemData, Said } from '@openkumi/shared'
+import type { Item, ItemData, Late, Said } from '@openkumi/shared'
 import { isPicture, withFiles } from './attachments.ts'
 import * as db from './db.ts'
 import type { ModelEvent, Provider } from './providers/types.ts'
 
 type Summary = Extract<ItemData, { type: 'summary' }>
+
+/** How long after it was written a message counts as late, in milliseconds. The apps have their own copy (packages/client/src/outbox.ts). */
+export const LATE_AFTER = 3 * 60_000
 
 /** The newest summary of a thread, and the items it does not cover. */
 function live(items: Item[]): { summary: Summary | null; items: Item[] } {
@@ -26,9 +29,32 @@ function parse(json: string): Record<string, unknown> {
 /**
  * What was said to the bot, as its model reads it. A message from another bot says whose it is and
  * whether it asked to be written back to; one the owner said on a call says so, with what was
- * said on the call just before. The conversation keeps only the words.
+ * said on the call just before; one that arrived late says when it was written. The conversation
+ * keeps only the words.
  */
 export function heard(data: Said): string {
+  return (data.late ? lateNote(data.late) : '') + words(data)
+}
+
+const clock = (at: number, day: boolean) => new Date(at).toLocaleString('en-GB', { ...(day ? { weekday: 'short', day: 'numeric', month: 'short' } : {}), hour: '2-digit', minute: '2-digit' })
+
+/** What the bot is told before a message that was written well before it arrived, or before its owner saw what the bot said since. */
+function lateNote({ written, sent, unseen }: Late): string {
+  const sameDay = new Date(written).toDateString() === new Date(sent).toDateString()
+  const times =
+    sent - written >= LATE_AFTER
+      ? `The user wrote this at ${clock(written, true)}. Their phone could not reach you then, so it was only sent at ${clock(sent, !sameDay)}.`
+      : 'The user wrote this on their phone just before it could reach you.'
+  const since =
+    unseen === 'question'
+      ? ' They had not seen what you asked them since: that question is still open on their screen, so do not take this for the answer to it.'
+      : unseen === 'reply'
+        ? ' They had not seen what you said since.'
+        : ''
+  return `[${times}${since}]\n`
+}
+
+function words(data: Said): string {
   if (data.artifactId === 'new') return '[From Live artifacts. Create a new artifact with save_artifact when ready.]\n' + data.text
   if (data.artifactId) return `[From Change. Use read_artifact and update this live artifact in place, id ${data.artifactId}.]\n${data.text}`
   if (data.via === 'call') {
@@ -139,7 +165,7 @@ export function prepare(all: Item[]): ItemData[] {
     // A page the bot showed a while ago is not sent again in full: it is in the conversation, and can be read there.
     if (data.type === 'function_call' && (data.name === 'show_page' || data.name === 'save_artifact') && !recent.has(data.call_id) && data.arguments.length > 3000) {
       out.push({ ...data, arguments: JSON.stringify({ title: parse(data.arguments).title, html: '[shown earlier; left out here]' }) })
-    } else if (data.type === 'message' && data.role === 'user' && (notes.has(id) || data.artifactId || data.source === 'bot' || data.via === 'call')) {
+    } else if (data.type === 'message' && data.role === 'user' && (notes.has(id) || data.artifactId || data.late || data.source === 'bot' || data.via === 'call')) {
       out.push({ ...data, text: (notes.get(id) ?? '') + heard(data) })
     } else out.push(data)
     if (data.type !== 'function_call') continue
@@ -156,7 +182,7 @@ export function transcript(all: Item[]): string {
   const { summary, items } = live(all)
   const { notes } = reactionNotes(all)
   const turns = items.flatMap(({ id, data }) =>
-    outsideNote(data) !== null ? [outsideNote(data)!] : data.type !== 'message' ? [] : data.role === 'assistant' ? [`You: ${data.text}`] : [(notes.get(id) ?? '') + (data.source === 'bot' ? withFiles(heard(data), data) : `User: ${withFiles(data.artifactId ? heard(data) : data.text, data)}`)],
+    outsideNote(data) !== null ? [outsideNote(data)!] : data.type !== 'message' ? [] : data.role === 'assistant' ? [`You: ${data.text}`] : [(notes.get(id) ?? '') + (data.source === 'bot' ? withFiles(heard(data), data) : `User: ${withFiles(data.artifactId || data.late ? heard(data) : data.text, data)}`)],
   )
   if (!turns.length && !summary) return ''
   const said = turns.join('\n\n')

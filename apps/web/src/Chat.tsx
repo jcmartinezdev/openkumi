@@ -637,7 +637,7 @@ function Waiting({ thread, bot, setError }: { thread: Thread; bot: Bot; setError
             {!!w.message.attachments?.length && <div className="faint">{w.message.attachments.map((a) => a.name).join(', ')}</div>}
           </div>
           {!w.now && (
-            <button className="quiet" title={running ? t('Have {name} read it now, as it works', { name: bot.name }) : t('Have {name} read this one now', { name: bot.name })} onClick={() => act(sendNow(w.id))}>{t('Send now')}</button>
+            <button className="quiet" title={running ? t('Have {name} read it now, as it works', { name: bot.name }) : t('Have {name} read this one now', { name: bot.name })} onClick={() => act(sendNow(w.id))}>{t('Read now')}</button>
           )}
           {canTakeBack(w.message) && (
             <button className="icon" title={t('Take it back')} aria-label={t('Take this message back')} onClick={() => act(takeBack(w.id))}><Icon name="x" size={14} /></button>

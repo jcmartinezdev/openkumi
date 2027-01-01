@@ -7,14 +7,14 @@
 // reporting back) waits in the thread's queue and is let in one message at a time: the bot answers each in a
 // turn of its own. The owner can have a waiting message read at once, by the bot as it works.
 import crypto from 'node:crypto'
-import type { Attachment, Bot, Flag, Item, ItemData, Origin, OwnWords, Partial, Queued, Question, RunsOn, Said, Thread } from '@openkumi/shared'
+import type { Attachment, Bot, Flag, Item, ItemData, Late, Origin, OwnWords, Partial, Queued, Question, RunsOn, Said, Thread } from '@openkumi/shared'
 import { attach, discard, handOver, keepMade, outgoing, stageCopy, toShow, unstage, withFiles } from './attachments.ts'
 import { findBot, getBot, listBots } from './bots.ts'
 import { browserFor, retireWindow } from './browser.ts'
 import { emit, sharedComputer, workspaceDir } from './config.ts'
 import * as approvals from './approvals.ts'
 import * as db from './db.ts'
-import { heard, isOverflow, outsideNote, prepare, reactionNotes, shorten, tokens, transcript } from './history.ts'
+import { LATE_AFTER, heard, isOverflow, outsideNote, prepare, reactionNotes, shorten, tokens, transcript } from './history.ts'
 import { masterPrompt } from './prompt.ts'
 import { QUESTION_LIMITS, readQuestions } from './questions.ts'
 import { botReacts } from './reactions.ts'
@@ -286,6 +286,15 @@ function emptied(threadId: string) {
   if (db.getThread(threadId)?.held && !db.queueOf(threadId).length) db.updateThread(threadId, { held: false })
 }
 
+/** The messages to let in for one turn: the one that is next, with the others that arrived with it in one go (outbox.ts). One the owner had read at once goes in alone. */
+function nextOnes(thread: Thread): Queued[] {
+  const first = next(thread)
+  if (!first) return []
+  const { together } = first.message
+  if (!together || first.now) return [first]
+  return [first, ...db.queueOf(thread.id).filter((w) => w.id !== first.id && !w.now && w.message.together === together)]
+}
+
 /** Lets a waiting message into its conversation, for the bot to answer. */
 function letIn(waiting: Queued, thread: Thread): Item {
   const { message } = withCopies(waiting, thread)
@@ -306,7 +315,8 @@ function letIn(waiting: Queued, thread: Thread): Item {
   db.removeQueued(waiting.id)
   emptied(thread.id)
   // The owner has written since the bot raised something for them: it is not put on the conversation after all.
-  const state = message.source === 'user' && !message.approval ? running.get(thread.id) : undefined
+  // Not so when they had written it long before, and it only arrived now.
+  const state = message.source === 'user' && !message.approval && !message.late ? running.get(thread.id) : undefined
   if (state) state.flag = undefined
   track('message sent', { from: message.source, engine: getBot(thread.botId)?.provider, attachments: message.attachments?.length ?? 0, on_call: message.via === 'call' })
   const answer = awaited.get(waiting.id)
@@ -327,6 +337,26 @@ export interface Delivery {
   held: boolean
 }
 
+/** When the owner wrote a message that an app kept for them, and what of the conversation the app held then. */
+export interface Written {
+  /** How long ago, in milliseconds. */
+  age: number
+  /** The last item it held, and when what the bot had raised was raised (Flag.at); null when the bot had raised nothing. */
+  seen?: { item: number; flag: number | null }
+}
+
+/** Whether what stands raised on a conversation came after the owner wrote a message: they have not seen it, so the message does not clear it. */
+const raisedSince = (thread: Thread, seen: Written['seen']) => !!seen && !!thread.flag && thread.flag.at !== seen.flag
+
+/** What is kept of a message that took its time to arrive: nothing when it came soon, and the owner had seen whatever the bot asked them. */
+function lateness(thread: Thread, { age, seen }: Written): Late | undefined {
+  const sent = Date.now()
+  const asked = raisedSince(thread, seen) && thread.flag!.kind === 'answer' && !thread.flag!.approval
+  if (age < LATE_AFTER && !asked) return
+  const unseen = asked ? 'question' : seen && db.lastTold(thread.id) > seen.item ? 'reply' : undefined
+  return { written: sent - age, sent, ...(unseen ? { unseen } : {}) }
+}
+
 /** Thrown when a queue is full. */
 export class Busy extends Error {}
 
@@ -334,12 +364,14 @@ export class Busy extends Error {}
  * Says something to a thread: the message joins the thread's queue, and the thread is set to work
  * if it is not at work already. `files` are the ids of files the owner sent with it, waiting to go
  * (see attachments.ts). `always` lets it in however many are waiting. `answer` is told what the
- * bot answers to it.
+ * bot answers to it. `written` is of a message an app kept until it could arrive (outbox.ts): how
+ * long ago the owner wrote it, and what they had seen by then. `more` says that others come right
+ * after it: the thread is not set to work yet (see `run`).
  */
 export function postMessage(
   threadId: string,
   said: Omit<Said, 'type' | 'role' | 'attachments'>,
-  opts: { files?: string[]; always?: boolean; answer?: Answer } = {},
+  opts: { files?: string[]; always?: boolean; answer?: Answer; written?: Written; more?: boolean } = {},
 ): Delivery {
   const thread = db.getThread(threadId)
   if (!thread) throw new Error('No such thread')
@@ -360,18 +392,22 @@ export function postMessage(
   // The owner writing to their bot has read what is there, and answers whatever it raised for them. What they
   // ask on a call answers it too, but they have read nothing: a call is listened to, not looked at.
   // An answer to a card is not the owner writing: what else waits for them, and what they have not read, stay as they are.
+  // So does what came after they wrote a message that took its time to arrive: they have neither read it nor answered it.
+  const late = opts.written && lateness(thread, opts.written)
   if (said.source === 'user' && thread.kind === 'chat' && !said.approval) {
-    const upTo = said.via === 'call' ? 0 : db.lastItem(threadId)
-    if (thread.flag || upTo > (thread.readTo ?? 0)) db.markThread(threadId, { readTo: Math.max(upTo, thread.readTo ?? 0), flag: null })
+    const seen = opts.written?.seen
+    const upTo = said.via === 'call' ? 0 : Math.min(db.lastItem(threadId), seen?.item ?? Infinity)
+    const flag = raisedSince(thread, seen) ? thread.flag : null
+    if (thread.flag !== flag || upTo > (thread.readTo ?? 0)) db.markThread(threadId, { readTo: Math.max(upTo, thread.readTo ?? 0), flag })
     // What still waits for their yes still needs them.
     approvals.reflag(threadId)
   }
   const attachments = opts.files?.length ? attach(thread.botId, thread.id, opts.files) : []
-  const waiting = db.addQueued(threadId, { type: 'message', role: 'user', ...said, ...(attachments.length ? { attachments } : {}) })
+  const waiting = db.addQueued(threadId, { type: 'message', role: 'user', ...said, ...(attachments.length ? { attachments } : {}), ...(late ? { late } : {}) })
   if (opts.answer) awaited.set(waiting.id, { ...opts.answer, threadId })
   // The owner writing to a bot lets go what was held back for it, which goes in first.
   if (said.source === 'user' && thread.held) db.updateThread(threadId, { held: false })
-  run(threadId)
+  if (!opts.more) run(threadId)
   const place = db.queueOf(threadId).findIndex((w) => w.id === waiting.id) + 1
   return { place, held: place > 0 && !!db.getThread(threadId)?.held }
 }
@@ -495,7 +531,7 @@ function keepPartial(threadId: string, state: Run) {
   state.partial = { text: '', reasoning: '' }
 }
 
-/** Works through a thread's queue: each message is let in and answered in a turn of its own, until none is left. */
+/** Works through a thread's queue: each message is let in and answered in a turn of its own (those that arrived in one go, together in one), until none is left. */
 async function loop(threadId: string, state: Run) {
   const { signal } = state.abort
   let status: Thread['status'] = 'idle'
@@ -506,11 +542,12 @@ async function loop(threadId: string, state: Run) {
   try {
     for (;;) {
       const thread = db.getThread(threadId)
-      const waiting = thread && next(thread)
-      if (!waiting) break
-      const item = letIn(waiting, thread)
+      const waiting = thread ? nextOnes(thread) : []
+      if (!waiting.length) break
+      // The conversation is looked up for each: the first may have named it.
+      const items = waiting.map((one) => letIn(one, db.getThread(threadId)!))
       // A turn that was cut short for this message is not over: its answer is to what it was asked before, too.
-      state.asked = state.cutShort ? [...state.asked, item] : [item]
+      state.asked = state.cutShort ? [...state.asked, ...items] : items
       await turn(threadId, state)
       // A turn that was cut short for the next message answers that one too, when it is over.
       if (!state.cutShort) answered(threadId, state.asked)
@@ -925,7 +962,7 @@ export function basisOf(thread: Thread): Basis {
     .slice(-OWN_WORDS.messages)
     .map((item) => {
       const text = (item.data as Said).text.trim()
-      return { text: text.length > OWN_WORDS.characters ? `${text.slice(0, OWN_WORDS.characters)}…` : text, at: item.createdAt }
+      return { text: text.length > OWN_WORDS.characters ? `${text.slice(0, OWN_WORDS.characters)}…` : text, at: (item.data as Said).late?.written ?? item.createdAt }
     })
   // Woken by its own subagents, by work it follows, or by a superpower it offered being activated, a bot goes on with what it was doing:
   // that is still the answer to what came before them.
