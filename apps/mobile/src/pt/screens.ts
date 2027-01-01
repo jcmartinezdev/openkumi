@@ -332,4 +332,20 @@ export const pt: Translations = {
   'Hide from Today': 'Ocultar de Hoje',
   'It keeps running. It just isn’t listed here.': 'Ela continua em execução. Só não aparece mais aqui.',
   'every automation::All': 'Todas',
+  // Messages that are not sent yet, in the list
+  'Can’t reach your computer': 'Não foi possível se conectar ao seu computador',
+  'Can’t reach {name}': 'Não foi possível se conectar a {name}',
+  '{how} · {count, plural, one {# message not sent yet} other {# messages not sent yet}}': '{how} · {count, plural, one {# mensagem não enviada} other {# mensagens não enviadas}}',
+  '{count, plural, one {# message not sent yet} other {# messages not sent yet}}': '{count, plural, one {# mensagem não enviada} other {# mensagens não enviadas}}',
+  '{count, plural, one {# message couldn’t be sent} other {# messages couldn’t be sent}}': '{count, plural, one {# mensagem não pôde ser enviada} other {# mensagens não puderam ser enviadas}}',
+  '{count, plural, one {# message you wrote is not sent yet. It goes once the computer can be reached.} other {# messages you wrote are not sent yet. They go once the computer can be reached.}}':
+    '{count, plural, one {# mensagem que você escreveu ainda não foi enviada. Ela vai quando der para se conectar ao computador.} other {# mensagens que você escreveu ainda não foram enviadas. Elas vão quando der para se conectar ao computador.}}',
+  '{count, plural, one {A message that is not sent yet goes with it.} other {# messages that are not sent yet go with it.}}':
+    '{count, plural, one {Uma mensagem ainda não enviada se perde.} other {# mensagens ainda não enviadas se perdem.}}',
+  'Couldn’t be sent': 'Não foi possível enviar',
+  '1 of {count}': '1 de {count}',
+  'You are no longer in #{name}, so this has nowhere to go.': 'Você não está mais em #{name}, então isto não tem para onde ir.',
+  '{name} was deleted, so this has nowhere to go.': '{name} foi excluído, então isto não tem para onde ir.',
+  'Send to {name}': 'Enviar para {name}',
+  'Send to another bot': 'Enviar para outro bot',
 }

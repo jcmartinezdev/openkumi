@@ -144,6 +144,24 @@ test('stopping keeps the words without sending, and giving up puts the draft bac
   app.unmount()
 })
 
+test('what stopping it was for waits for the last words, and does not come between a message and its going', async () => {
+  const done = []
+  await speak('Can you')
+  now().stop(() => done.push(composer.draft))
+  await settle()
+  assert.deepEqual(done, [], 'the last words are still on their way')
+  await say({ type: 'done', text: 'Can you help?' })
+  assert.deepEqual([done, composer.sent], [['Hi. Can you help?'], []])
+
+  await speak('Please')
+  now().finishAndSend()
+  await settle()
+  now().stop(() => done.push('too late'))
+  await say({ type: 'done', text: 'Please.' })
+  assert.deepEqual([done.length, composer.sent], [1, ['Hi. Can you help? Please.']])
+  app.unmount()
+})
+
 test('Send after Stop still sends, and going into the background does not undo it', async () => {
   await speak('Can you help')
   now().stop()

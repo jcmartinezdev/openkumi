@@ -5,9 +5,11 @@ import { useState } from 'react'
 import { Alert } from 'react-native'
 import { useRouter } from 'expo-router'
 import { KIND_NAMES, kindOf, ordered } from '@openkumi/client/addresses'
+import { useNotSent } from '@openkumi/client/outbox'
 import { useStore } from '@openkumi/client/store'
 import { t } from '@openkumi/client/i18n'
 import { addAddress, forget, hostOf, removeAddress, rename, useServerStatus, useSession } from '../../src/session'
+import { goesToo } from '../../src/NotSent'
 import { Field, Row, Section, SettingsPage, Tag } from '../../src/SettingsUi'
 import { useUpdateRows } from '../../src/serverUpdate'
 
@@ -17,13 +19,14 @@ export default function ServerSettings() {
   const status = useServerStatus()
   const about = useStore((s) => s.about)
   const inUse = useStore((s) => s.address)
+  const notSent = useNotSent()
   const [note, setNote] = useState('')
   const updates = useUpdateRows(server?.name ?? t('The server'))
   if (!server) return null
   const host = hostOf(server)
 
   const unpair = () =>
-    Alert.alert(t('Unpair this phone?'), t('The phone forgets {name}. To use it again, pair it again with a new code.', { name: server.name }), [
+    Alert.alert(t('Unpair this phone?'), [t('The phone forgets {name}. To use it again, pair it again with a new code.', { name: server.name }), goesToo(notSent)].filter(Boolean).join(' '), [
       { text: t('Cancel'), style: 'cancel' },
       // Back to the first screen before the server is forgotten, which then makes way for the welcome.
       { text: t('Unpair'), style: 'destructive', onPress: () => (router.dismissAll(), void forget()) },

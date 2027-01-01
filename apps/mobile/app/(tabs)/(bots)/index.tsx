@@ -11,6 +11,8 @@
 // What their owner hid, bots they use through their other bots and channels their bots use between
 // them, comes last, under Hidden, folded away unless opened. A channel is hidden from its menu too.
 // A bot or channel in which something was written and not sent has a pencil, and its menu can delete it.
+// One to which messages were sent that are not on the computer yet has a phone beside it with how many,
+// and a red mark with those the computer said no to (src/NotSent.tsx).
 import { useRef, useState } from 'react'
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View, type ViewInstance, useWindowDimensions } from 'react-native'
 import { Stack, useRouter } from 'expo-router'
@@ -23,12 +25,14 @@ import { deleteDraft } from '@openkumi/client/attachments'
 import { type Attention, MARK_WORDS, attentionOf } from '@openkumi/client/attention'
 import { useBotOrder } from '@openkumi/client/bots'
 import { draftWords, useUnsentPlaces } from '@openkumi/client/drafts'
+import { useNotSent, useOutboxMarks } from '@openkumi/client/outbox'
 import { useSync } from '@openkumi/client/sync'
 import { botPlace, channelPlace } from '@openkumi/client/unsent'
 import { startingNote } from '@openkumi/client/serverUpdate'
 import { rowLine } from '@openkumi/client/today'
 import { AppTitle } from '../../../src/Beta'
 import { Glyph } from '../../../src/icons'
+import { NotSentSign, StrandedCard, goesToo, withNotSent } from '../../../src/NotSent'
 import { setPref, usePrefs } from '../../../src/prefs'
 import { forget, useSession } from '../../../src/session'
 import { type RowHandle, SortableList } from '../../../src/SortableList'
@@ -87,15 +91,18 @@ export default function Home() {
   const [held, setHeld] = useState<{ id: string; frame: HeldFrame } | null>(null)
   const rows = useRef(new Map<string, ViewInstance>()).current
 
-  const unpair = () => Alert.alert(t('Unpair this phone?'), t('The phone forgets the server. To use it again, pair it again.'), [{ text: t('Cancel'), style: 'cancel' }, { text: t('Unpair'), style: 'destructive', onPress: () => void forget() }])
+  const notSent = useNotSent()
+  const unpair = () => Alert.alert(t('Unpair this phone?'), [t('The phone forgets the server. To use it again, pair it again.'), goesToo(notSent)].filter(Boolean).join(' '), [{ text: t('Cancel'), style: 'cancel' }, { text: t('Unpair'), style: 'destructive', onPress: () => void forget() }])
   const notSaved = (e: Error) => Alert.alert(t('Not saved'), e.message)
   // ---- what was written and not sent: a pencil says so, in grey, as it is nothing to hurry for
   const unsent = useUnsentPlaces()
   const pencil = (place: string) => unsent.has(place) && <Glyph name="pencil" size={15} color={theme.muted} weight={2} />
   /** What a row's menu offers for it, with what would go: the menu itself was asked for, so it does not ask again. */
   const draftItem = (place: string): HeldItem[] => (unsent.has(place) ? [{ label: t('Delete draft'), detail: draftWords(place), icon: 'trash', onPress: () => deleteDraft(place) }] : [])
-  /** How a row is read out when it has one. */
-  const withDraft = (place: string, label: string) => (unsent.has(place) ? t('{row}, with a draft not sent', { row: label }) : label)
+  // ---- what was sent and is not on the computer yet
+  const marks = useOutboxMarks()
+  /** How a row is read out when it has either. */
+  const withDraft = (place: string, label: string) => withNotSent(marks.get(place), unsent.has(place) ? t('{row}, with a draft not sent', { row: label }) : label)
   const manual = sort === 'manual'
   const header = (
     <Toolbar placement="right">
@@ -123,6 +130,7 @@ export default function Home() {
         <View style={styles.hash}><Glyph name="hash" size={18} color={mark.kind ? theme.text : theme.faint} weight={2} /></View>
         <Text maxFontSizeMultiplier={LARGEST} style={[styles.channelName, { color: mark.kind ? theme.text : theme.muted }, !!mark.kind && styles.unreadName]} numberOfLines={1}>{c.name}</Text>
         {pencil(channelPlace(c.id))}
+        <NotSentSign mark={marks.get(channelPlace(c.id))} most={LARGEST} />
         {!!mark.kind && (
           <View style={[styles.badge, { backgroundColor: theme.fresh }]}><Text maxFontSizeMultiplier={LARGEST} style={styles.badgeText}>{mark.kind === 'mention' ? '@' : mark.count > 99 ? '99+' : mark.count}</Text></View>
         )}
@@ -230,6 +238,7 @@ export default function Home() {
           <>
             {!refused && <ActivityIndicator color={theme.muted} />}
             <Text accessibilityRole="alert" style={[styles.lead, { color: theme.muted }]}>{lead}</Text>
+            {notSent > 0 && !refused && <Text style={[styles.lead, { color: theme.muted }]}>{t('{count, plural, one {# message you wrote is not sent yet. It goes once the computer can be reached.} other {# messages you wrote are not sent yet. They go once the computer can be reached.}}', { count: notSent })}</Text>}
           </>
         )}
         {refused && (
@@ -277,6 +286,7 @@ export default function Home() {
             <Text maxFontSizeMultiplier={LARGEST} style={[styles.botName, styles.rowName, { color: tucked ? theme.muted : theme.text }, tucked && styles.tuckedName]} numberOfLines={1}>{bot.name}</Text>
             {!line.text && dot}
             {pencil(botPlace(bot.id))}
+            <NotSentSign mark={marks.get(botPlace(bot.id))} most={LARGEST} />
             {!!thread && <Text maxFontSizeMultiplier={LARGEST} style={[styles.time, { color: marked ?? theme.faint }, !!marked && styles.markedTime]}>{ago(thread.updatedAt)}</Text>}
           </View>
           {!!line.text && (
@@ -414,7 +424,8 @@ export default function Home() {
     <>
       {header}
       <TabTitle title={t('Bots')} beta />
-      <SyncNote sync={sync} />
+      <SyncNote sync={sync} notSent={notSent} />
+      <StrandedCard />
       <SortableList
         // The list places its rows by one height: at another text size it starts over with the new one.
         key={rowHeight}

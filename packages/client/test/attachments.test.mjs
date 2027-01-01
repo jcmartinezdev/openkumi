@@ -8,7 +8,7 @@ import { build } from 'esbuild'
 
 const out = fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-client-attachments-'))
 /** What the files it is bundled with take from the store. Nothing of it is used here. */
-const NAMES = ['ApiError', 'api', 'currentLink', 'onEnvironmentChange', 'onState', 'request', 'saveSettings', 'stateNow', 'useStore']
+const NAMES = ['ApiError', 'api', 'currentLink', 'onEnvironmentChange', 'onState', 'passing', 'request', 'saveSettings', 'stateNow', 'useStore']
 const noStore = {
   name: 'no-store',
   setup(bundling) {

@@ -53,7 +53,7 @@ const SCHEMA = `
   CREATE TABLE IF NOT EXISTS bots (owner TEXT NOT NULL, bot_id TEXT NOT NULL, card TEXT NOT NULL, added_at INTEGER NOT NULL, removed_at INTEGER, PRIMARY KEY (owner, bot_id));
   CREATE TABLE IF NOT EXISTS messages (
     id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, author TEXT NOT NULL, text TEXT NOT NULL,
-    files TEXT NOT NULL DEFAULT '[]', mentions TEXT NOT NULL DEFAULT '[]', asked TEXT, reply INTEGER
+    files TEXT NOT NULL DEFAULT '[]', mentions TEXT NOT NULL DEFAULT '[]', asked TEXT, reply INTEGER, sent TEXT
   );
   CREATE TABLE IF NOT EXISTS reads (person TEXT PRIMARY KEY, read_to INTEGER NOT NULL);
 `
@@ -101,10 +101,13 @@ function connect(id: string): DatabaseSync {
     if (format > FORMAT) throw new Error(`it was written by a newer version of OpenKumi (format ${format})`)
     db.exec('PRAGMA journal_mode = WAL')
     db.exec(SCHEMA)
-    // A channel made before messages said what they answer. A server from then goes on reading and writing it: it leaves the column alone.
-    const answers = () => db.prepare("SELECT 1 FROM pragma_table_info('messages') WHERE name = 'reply'").get()
-    // Looked at again under the lock, since another server may be adding it at the same time.
-    if (!answers()) inOne(db, () => void (answers() || db.exec('ALTER TABLE messages ADD COLUMN reply INTEGER')))
+    // A channel made before messages said what they answer, or what the app that sent them calls them. A server from then goes on reading and writing it: it leaves the columns alone.
+    for (const [column, type] of [['reply', 'INTEGER'], ['sent', 'TEXT']]) {
+      const has = () => db.prepare("SELECT 1 FROM pragma_table_info('messages') WHERE name = ?").get(column)
+      // Looked at again under the lock, since another server may be adding it at the same time.
+      if (!has()) inOne(db, () => void (has() || db.exec(`ALTER TABLE messages ADD COLUMN ${column} ${type}`)))
+    }
+    db.exec('CREATE INDEX IF NOT EXISTS messages_sent ON messages (sent) WHERE sent IS NOT NULL')
     return db
   } catch (e) {
     db.close()
@@ -710,11 +713,11 @@ function mayWrite(db: DatabaseSync, author: ChannelAuthor) {
   if (author.kind === 'bot' && !db.prepare('SELECT 1 FROM bots WHERE owner = ? AND bot_id = ? AND removed_at IS NULL').get(author.owner, author.botId)) refuse(404, 'You are not in that channel. Your owner adds you to a channel.')
 }
 
-function insert(id: string, h: Held, author: ChannelAuthor, text: string, files: ChannelFile[], mentions: ChannelMention[], { asked, reply = null }: { asked?: ChannelMessage['asked']; reply?: number | null } = {}): ChannelMessage {
+function insert(id: string, h: Held, author: ChannelAuthor, text: string, files: ChannelFile[], mentions: ChannelMention[], { asked, reply = null, sent = null }: { asked?: ChannelMessage['asked']; reply?: number | null; sent?: string | null } = {}): ChannelMessage {
   const at = Date.now()
   const row = inOne(h.db, () => {
     mayWrite(h.db, author)
-    const r = h.db.prepare('INSERT INTO messages (at, author, text, files, mentions, asked, reply) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING *').get(at, JSON.stringify(author), text, JSON.stringify(files), JSON.stringify(mentions), asked ? JSON.stringify(asked) : null, reply) as any
+    const r = h.db.prepare('INSERT INTO messages (at, author, text, files, mentions, asked, reply, sent) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING *').get(at, JSON.stringify(author), text, JSON.stringify(files), JSON.stringify(mentions), asked ? JSON.stringify(asked) : null, reply, sent) as any
     // Whoever posts has read everything up to what they posted.
     if (author.kind === 'person') h.db.prepare('INSERT INTO reads (person, read_to) VALUES (?, ?) ON CONFLICT (person) DO UPDATE SET read_to = MAX(read_to, excluded.read_to)').run(author.person, r.id)
     return r
@@ -731,13 +734,20 @@ function cleanReply(h: Held, given: unknown): number | null {
   return id
 }
 
-/** Posts a message of this server's person, answering another (`replyTo`) or none. Mentions of their own bots there are what channel-runs.ts acts on. */
-export function post(id: string, given: { text?: unknown; files?: unknown; mentions?: unknown; replyTo?: unknown }): ChannelMessage {
+/** Posts a message of this server's person, answering another (`replyTo`) or none. Mentions of their own bots there are what channel-runs.ts acts on. `sent` is the name of one that an app kept (outbox.ts). */
+export function post(id: string, given: { text?: unknown; files?: unknown; mentions?: unknown; replyTo?: unknown }, sent?: string): ChannelMessage {
   const { h, channel } = open(id)
   const text = cleanText(given.text, MAX_TEXT)
   const files = cleanFiles(id, given.files)
   if (!text && !files.length) refuse(400, 'A message needs some text or a file.')
-  return insert(id, h, { kind: 'person', person: PERSON }, text, files, cleanMentions(channel, given.mentions), { reply: cleanReply(h, given.replyTo) })
+  return insert(id, h, { kind: 'person', person: PERSON }, text, files, cleanMentions(channel, given.mentions), { reply: cleanReply(h, given.replyTo), sent })
+}
+
+/** The message that was posted under the name an app gave it, or null when there is none. */
+export function postedAs(id: string, sent: string): ChannelMessage | null {
+  const { h } = mine(id)
+  const row = h.db.prepare('SELECT * FROM messages WHERE sent = ?').get(sent)
+  return row ? toMessage(id, h.db, row) : null
 }
 
 /**

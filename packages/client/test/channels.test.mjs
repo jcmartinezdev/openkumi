@@ -123,3 +123,15 @@ test('what came while the reader was away, or cut off, is new to them, and what 
   assert.deepEqual(at(0, true, 7), { after: 5, count: 2 }, 'read by now, and still marked')
   assert.deepEqual(at(1, false, 7), { after: 7, count: 1 })
 })
+
+test('what a bot was asked in a channel is read without who wrote it and when, for every message that asked', () => {
+  const given = (...request) => `<channel_request channel="#kitchen">\n<recent_messages>\n[Fri, 1 Jan, 14:01] the user ("Juan") (message 3): hello\n</recent_messages>\n<request>\n${request.join('\n')}\n</request>\n</channel_request>`
+  const asked = (...request) => channels.channelRequest(given(...request)).request
+  assert.deepEqual(channels.channelRequest(given('[Fri, 1 Jan, 14:05] the user ("Juan") (message 4): @Chef plan dinner\nfor six')), { channel: 'kitchen', request: '@Chef plan dinner\nfor six', before: '[Fri, 1 Jan, 14:01] the user ("Juan") (message 3): hello' })
+  assert.equal(asked('[Fri, 1 Jan, 14:05] the user ("Juan (home)") (message 4, answering message 2): @Chef this one'), '@Chef this one')
+  assert.equal(
+    asked('[Fri, 1 Jan, 19:32] the user ("Juan") (message 4, answering message 2, written on their phone at Fri, 1 Jan, 14:05, which could only send it now): @Chef plan dinner', '[Fri, 1 Jan, 19:32] the user ("Juan") (message 6): @Chef and a cake: chocolate'),
+    '@Chef plan dinner\n@Chef and a cake: chocolate',
+  )
+  assert.equal(channels.channelRequest('Dinner for six'), null)
+})

@@ -332,4 +332,20 @@ export const fr: Translations = {
   'Hide from Today': 'Masquer d’Aujourd’hui',
   'It keeps running. It just isn’t listed here.': 'Elle continue de s’exécuter. Elle n’est simplement plus listée ici.',
   'every automation::All': 'Toutes',
+  // Messages that are not sent yet, in the list
+  'Can’t reach your computer': 'Impossible de joindre votre ordinateur',
+  'Can’t reach {name}': 'Impossible de joindre {name}',
+  '{how} · {count, plural, one {# message not sent yet} other {# messages not sent yet}}': '{how} · {count, plural, one {# message pas encore envoyé} other {# messages pas encore envoyés}}',
+  '{count, plural, one {# message not sent yet} other {# messages not sent yet}}': '{count, plural, one {# message pas encore envoyé} other {# messages pas encore envoyés}}',
+  '{count, plural, one {# message couldn’t be sent} other {# messages couldn’t be sent}}': '{count, plural, one {# message n’a pas pu être envoyé} other {# messages n’ont pas pu être envoyés}}',
+  '{count, plural, one {# message you wrote is not sent yet. It goes once the computer can be reached.} other {# messages you wrote are not sent yet. They go once the computer can be reached.}}':
+    '{count, plural, one {# message que vous avez écrit n’est pas encore envoyé. Il partira dès que l’ordinateur sera joignable.} other {# messages que vous avez écrits ne sont pas encore envoyés. Ils partiront dès que l’ordinateur sera joignable.}}',
+  '{count, plural, one {A message that is not sent yet goes with it.} other {# messages that are not sent yet go with it.}}':
+    '{count, plural, one {Un message pas encore envoyé sera perdu.} other {# messages pas encore envoyés seront perdus.}}',
+  'Couldn’t be sent': 'Envoi impossible',
+  '1 of {count}': '1 sur {count}',
+  'You are no longer in #{name}, so this has nowhere to go.': 'Vous n’êtes plus dans #{name}, ce message n’a donc nulle part où aller.',
+  '{name} was deleted, so this has nowhere to go.': '{name} a été supprimé, ce message n’a donc nulle part où aller.',
+  'Send to {name}': 'Envoyer à {name}',
+  'Send to another bot': 'Envoyer à un autre bot',
 }

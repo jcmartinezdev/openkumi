@@ -1,5 +1,5 @@
 ---
-// When a message sent with Send now reaches a bot that is at work, on each kind of engine: the
+// When a waiting message reaches a bot that is at work, once you press Read now on it, on each kind of engine: the
 // same turn, pressed during a tool call.
 import Arrow from '../diagram/Arrow.astro'
 import Box from '../diagram/Box.astro'
@@ -17,9 +17,9 @@ const ly = (i: number) => 62 + i * 66
 const PRESS = 330
 ---
 
-<Figure width={680} height={330} title="When a message sent with Send now reaches a bot at work, on each kind of engine, if it is pressed during a tool call" caption={caption}>
+<Figure width={680} height={330} title="When a waiting message reaches a bot at work, on each kind of engine, if Read now is pressed on it during a tool call" caption={caption}>
   <Arrow points={[[PRESS, 30], [PRESS, ly(3) + 34]]} bare dashed kind="ours" />
-  <Note x={PRESS} y={22} align="middle" kind="ours" lines={['You press Send now']} />
+  <Note x={PRESS} y={22} align="middle" kind="ours" lines={['You press Read now']} />
 
   {
     lanes.map((l, i) => (

@@ -62,8 +62,14 @@ export const keepFiles = (place: Copies) => void (copies = place)
 /** The server throws a file that waits away after a day, when another comes: one waiting about that long goes up again. */
 export const STALE = 20 * 60 * 60_000
 
+/** What is written down of files: not how they are shown, which is found again. */
+export const packed = (files: Pending[]) => files.filter((f) => f.copy !== undefined).map(({ preview, lost, ...file }) => (lost ? { ...file, error: undefined } : file))
+
+/** What is written down of names: who it is, not all that is known about them, which may be another by the time it is read. */
+export const packedTags = (tags: Tag[]): Tag[] => tags.map(({ from, to, named: { mention, label, wakes, off } }) => ({ from, to, named: { mention, label, wakes, off } }))
+
 /** A file as it was kept: shown by the copy, and up on the server for as long as it waits there. */
-function back(file: Pending): Pending {
+export function back(file: Pending): Pending {
   const uri = file.copy ? (copies?.uri(file.copy) ?? null) : null
   const copy = uri && file.copy
   const waits = !!file.shared || (!!file.staged && Date.now() - (file.stagedAt ?? 0) < STALE)
@@ -78,15 +84,14 @@ function back(file: Pending): Pending {
 
 const writings = remembered<Writing>('draft', {
   save({ text, tags, reply, led, files }) {
-    const kept = files.filter((f) => f.copy !== undefined)
+    const kept = packed(files)
     if (!text && !reply && !kept.length) return null
     return {
       text,
-      // Who it names, not all that is known about them: that may be another by the time it is read.
-      ...(tags.length && { tags: tags.map(({ from, to, named: { mention, label, wakes, off } }) => ({ from, to, named: { mention, label, wakes, off } })) }),
+      ...(tags.length && { tags: packedTags(tags) }),
       ...(reply && { reply }),
       ...(led && { led }),
-      ...(kept.length && { files: kept.map(({ preview, lost, ...file }) => (lost ? { ...file, error: undefined } : file)) }),
+      ...(kept.length && { files: kept }),
     }
   },
   load({ text = '', tags = [] as Tag[], reply = null, led = '', files = [] as Pending[] }) {
@@ -110,6 +115,9 @@ export function write(place: string, change: Partial<Writing>) {
 
 /** Takes away all that is being written at a place. Its files are let go of in attachments.ts. */
 export const unwrite = (place: string) => writings.set(place, null)
+
+/** The places where something is being written, as it stands. */
+export const placesWritten = (): string[] => [...writings.all().keys()]
 
 // ---- which chats have something unsent, for the lists
 

@@ -9,8 +9,8 @@ import type { Attachment, ChannelFile } from '@openkumi/shared'
 import { t } from '@openkumi/shared/i18n'
 import { botById } from './bots'
 import { type Pending, STALE, copies, unwrite, useWriting, write, writingAt } from './drafts'
-import { ApiError, api, onEnvironmentChange, request, stateNow, useStore } from './store'
-import { placeNow } from './unsent'
+import { ApiError, api, onEnvironmentChange, passing, request, stateNow, useStore } from './store'
+import { homeOf, placeNow } from './unsent'
 
 export type { Pending }
 
@@ -50,11 +50,23 @@ export const onRelease = (fn: (preview: string) => void) => void (release = fn)
 /** The files picked since the app was opened, and how to read them. One from before is read from its copy. */
 const reading = new Map<string, Pick<Picked, 'read' | 'preview'>>()
 /** The files on their way up now. */
-const going = new Set<string>()
+const going = new Map<string, Promise<'trouble' | void>>()
 
-const channelOf = (place: string) => (place.startsWith('channel:') ? place.slice(8) : '')
-const fileAt = (place: string, id: string) => writingAt(place).files.find((f) => f.id === id)
-const patch = (place: string, id: string, values: Partial<Pending>) => write(place, { files: writingAt(place).files.map((f) => (f.id === id ? { ...f, ...values } : f)) })
+/** Messages kept until they can be sent (outbox.ts) have files too: one sent from a draft as its files were still on their way up takes them along. */
+interface Holder {
+  find(id: string): Pending | undefined
+  patch(id: string, values: Partial<Pending>): void
+}
+let holder: Holder | undefined
+export const alsoHeldBy = (other: Holder) => void (holder = other)
+
+const channelOf = (place: string) => (place.startsWith('channel:') ? homeOf(place).slice(8) : '')
+const inDraft = (place: string, id: string) => writingAt(place).files.find((f) => f.id === id)
+const fileAt = (place: string, id: string) => inDraft(place, id) ?? holder?.find(id)
+function patch(place: string, id: string, values: Partial<Pending>) {
+  if (inDraft(place, id)) write(place, { files: writingAt(place).files.map((f) => (f.id === id ? { ...f, ...values } : f)) })
+  if (holder?.find(id)) holder.patch(id, values)
+}
 
 /** A file's bytes again, from the copy the device keeps. */
 async function fromCopy({ copy, name }: Pending): ReturnType<Picked['read']> {
@@ -63,11 +75,17 @@ async function fromCopy({ copy, name }: Pending): ReturnType<Picked['read']> {
   return { body: await (await fetch(uri)).blob(), name }
 }
 
-/** Sends one file up to wait for its message, once the device has its own copy of it. */
-async function sendOne(from: string, file: Pending) {
+/** Sends one file up to wait for its message, once the device has its own copy of it. Settles when it is there or did not get there, which the file then says: with 'trouble' when that was the server's. */
+export function sendOne(from: string, file: Pending): Promise<'trouble' | void> {
+  const already = going.get(file.id)
+  if (already) return already
+  const way = goUp(from, file)
+  going.set(file.id, way)
+  return way
+}
+
+async function goUp(from: string, file: Pending): Promise<'trouble' | void> {
   const { id } = file
-  if (going.has(id)) return
-  going.add(id)
   /** Where it is by now: the bot's id may change while it is on its way. */
   let place = from
   let read = false
@@ -88,8 +106,8 @@ async function sendOne(from: string, file: Pending) {
     const botId = botById(stateNow().bots, file.botId)?.id ?? file.botId ?? ''
     const send = () =>
       channel
-        ? request('POST', `/api/channels/${encodeURIComponent(channel)}/files?path=${encodeURIComponent(name)}`, body, 'application/octet-stream')
-        : request('POST', `/api/bots/${encodeURIComponent(botId)}/attachments?name=${encodeURIComponent(name)}`, body)
+        ? request('POST', `/api/channels/${encodeURIComponent(channel)}/files?path=${encodeURIComponent(name)}`, body, 'application/octet-stream', true)
+        : request('POST', `/api/bots/${encodeURIComponent(botId)}/attachments?name=${encodeURIComponent(name)}`, body, undefined, true)
     // Once more when the connection went while it was on its way, and is back by now.
     const res = await send().catch((e) => (e instanceof ApiError || !stateNow().connected ? Promise.reject(e) : send()))
     const saved: Pick<Attachment, 'id' | 'type'> & ChannelFile = await res.json()
@@ -99,9 +117,10 @@ async function sendOne(from: string, file: Pending) {
     patch(place, id, channel ? { staged: saved.path, shared: saved } : { staged: saved.id, stagedAt: Date.now(), type: saved.type })
   } catch (e) {
     place = placeNow(from)
-    const unreached = read && !(e instanceof ApiError)
-    // Out of reach is nothing wrong with the file: it waits, and goes up once the connection is back.
+    const unreached = read && passing(e)
+    // Out of reach, or a server in trouble, is nothing wrong with the file: it waits, and goes up when it can.
     if (!unreached || stateNow().connected) patch(place, id, { error: (e as Error).message || t('Could not be sent'), ...(unreached && { unreached }) })
+    if (unreached && e instanceof ApiError) return 'trouble'
   } finally {
     going.delete(id)
   }
@@ -148,9 +167,10 @@ export function addFiles(place: string, botId: string, picked: Picked[]) {
 
 const forget = (botId: string, staged: string) => void api('DELETE', `/api/bots/${encodeURIComponent(botId)}/attachments/${staged}`).catch(() => {})
 
-/** Lets go of what the device holds of files that are no longer in a draft. */
+/** Lets go of what the device holds of files that are no longer in a draft. One that a message kept to be sent has too stays. */
 export function letGo(files: Pending[]) {
   for (const { id, preview, copy } of files) {
+    if (holder?.find(id)) continue
     reading.delete(id)
     if (preview) release(preview)
     if (copy) copies?.remove(copy)
@@ -158,11 +178,11 @@ export function letGo(files: Pending[]) {
 }
 
 /** Throws files away on the server that were to go to a bot. What a channel was given stays in its files. */
-const takeBack = (files: Pending[]) => files.forEach((f) => f.staged && f.botId && forget(f.botId, f.staged))
+export const takeBack = (files: Pending[]) => files.forEach((f) => f.staged && f.botId && !holder?.find(f.id) && forget(f.botId, f.staged))
 
 /** Takes a file out of a draft, and throws it away on the server if it got there. */
 export function removeFile(place: string, id: string) {
-  const file = fileAt(place, id)
+  const file = inDraft(place, id)
   if (!file) return
   write(place, { files: writingAt(place).files.filter((f) => f.id !== id) })
   takeBack([file])

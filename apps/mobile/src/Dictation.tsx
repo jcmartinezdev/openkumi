@@ -26,8 +26,8 @@ export interface Speaking extends Omit<Dictating, 'finish' | 'failure' | 'dismis
   speaking: boolean
   /** It was finished by sending: the message goes once the last words are in. */
   sending: boolean
-  /** Stops listening, with what was said left in the draft. */
-  stop: () => void
+  /** Stops listening, with what was said left in the draft, and does `then` once the last words are in it. */
+  stop: (then?: () => void) => void
   /** Stops listening and sends what was said. With nothing heard, or if it fails, nothing is sent and the draft stays. */
   finishAndSend: () => void
 }
@@ -47,10 +47,13 @@ export function useSpeaking({ write, send }: { write: (draft: string, cursor: nu
   latest.current = { send, phase }
 
   const speaking = phase !== 'off'
-  const stop = () => {
+  const stop = (then?: () => void) => {
     // Already finishing: what it was finished for stays.
     if (latest.current.phase === 'finishing') return
-    finish((_, heard) => void (heard || toast(t('Nothing was heard'), { mark: 'info' })))
+    finish((_, heard) => {
+      if (!heard) toast(t('Nothing was heard'), { mark: 'info' })
+      then?.()
+    })
   }
   // On Android only once it listens: there the app is in the background, too, while the phone asks whether
   // it may use the microphone, or may fetch a speech model. (Left for real by then, it does not begin.)
@@ -60,7 +63,7 @@ export function useSpeaking({ write, send }: { write: (draft: string, cursor: nu
     const watch = AppState.addEventListener('change', (state) => state === 'background' && stop())
     return () => watch.remove()
   }, [leavable])
-  useFocusEffect(useCallback(() => stop, []))
+  useFocusEffect(useCallback(() => () => stop(), []))
 
   useEffect(() => {
     if (!failure) return

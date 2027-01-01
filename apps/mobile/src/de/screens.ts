@@ -332,4 +332,21 @@ export const de: Translations = {
   'Hide from Today': 'Aus „Heute“ ausblenden',
   'It keeps running. It just isn’t listed here.': 'Sie läuft weiter. Sie steht nur nicht mehr hier.',
   'every automation::All': 'Alle',
+  // Messages that are not sent yet, in the list
+  'Can’t reach your computer': 'Dein Computer ist nicht erreichbar',
+  'Can’t reach {name}': '{name} ist nicht erreichbar',
+  '{how} · {count, plural, one {# message not sent yet} other {# messages not sent yet}}': '{how} · {count, plural, one {# Nachricht noch nicht gesendet} other {# Nachrichten noch nicht gesendet}}',
+  '{count, plural, one {# message not sent yet} other {# messages not sent yet}}': '{count, plural, one {# Nachricht noch nicht gesendet} other {# Nachrichten noch nicht gesendet}}',
+  '{count, plural, one {# message couldn’t be sent} other {# messages couldn’t be sent}}':
+    '{count, plural, one {# Nachricht konnte nicht gesendet werden} other {# Nachrichten konnten nicht gesendet werden}}',
+  '{count, plural, one {# message you wrote is not sent yet. It goes once the computer can be reached.} other {# messages you wrote are not sent yet. They go once the computer can be reached.}}':
+    '{count, plural, one {# Nachricht von dir ist noch nicht gesendet. Sie geht raus, sobald der Computer erreichbar ist.} other {# Nachrichten von dir sind noch nicht gesendet. Sie gehen raus, sobald der Computer erreichbar ist.}}',
+  '{count, plural, one {A message that is not sent yet goes with it.} other {# messages that are not sent yet go with it.}}':
+    '{count, plural, one {Eine noch nicht gesendete Nachricht geht dabei verloren.} other {# noch nicht gesendete Nachrichten gehen dabei verloren.}}',
+  'Couldn’t be sent': 'Konnte nicht gesendet werden',
+  '1 of {count}': '1 von {count}',
+  'You are no longer in #{name}, so this has nowhere to go.': 'Du bist nicht mehr in #{name}, also kann das nirgendwohin.',
+  '{name} was deleted, so this has nowhere to go.': '{name} wurde gelöscht, also kann das nirgendwohin.',
+  'Send to {name}': 'An {name} senden',
+  'Send to another bot': 'An einen anderen Bot senden',
 }

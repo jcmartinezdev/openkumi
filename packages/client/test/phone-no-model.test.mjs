@@ -1,6 +1,7 @@
 // What the iPhone app does while no model is ready to answer, or a bot's own is gone
-// (apps/mobile/src/NoModel.tsx and sending.ts): nothing is sent, it says what to do, and a model is
-// looked for meanwhile. When that is so is the same for both apps, and is tested in models.test.mjs.
+// (apps/mobile/src/NoModel.tsx): it says what to do, and a model is looked for meanwhile. When that
+// is so is the same for both apps, and is tested in models.test.mjs; that what was sent before waits
+// until then, in outbox.test.mjs.
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -48,7 +49,6 @@ before(async () => {
   const contents = [
     `export { NoModel } from './src/NoModel'`,
     `export { lookForModel, modelGone } from '@openkumi/client/models'`,
-    `export { sendLabel, waitsFor } from './src/sending'`,
     `export { startLanguage } from '@openkumi/shared/i18n'`,
     `export { createElement } from 'react'`,
     `export { renderToStaticMarkup } from 'react-dom/server'`,
@@ -72,19 +72,6 @@ beforeEach(() => {
 
 /** The words the note shows, a line for each text. */
 const words = (props) => app.renderToStaticMarkup(app.createElement(app.NoModel, props)).replace(/<\/p>/g, '\n').replace(/<[^>]+>/g, '').replace(/&#x27;/g, "'").trim().split('\n')
-
-test('a message waits while no model is ready, and the send button says for what', () => {
-  const ready = { connected: true, noModel: false, uploading: false }
-  const label = (now) => app.sendLabel(app.waitsFor({ ...ready, ...now }))
-  assert.equal(app.waitsFor(ready), null)
-  assert.equal(label({}), 'Send')
-  assert.equal(app.waitsFor({ ...ready, noModel: true }), 'model')
-  assert.equal(label({ noModel: true }), 'Send, once a model is connected')
-  // As before, it waits for its files too; and offline, whether there is a model is not known.
-  assert.equal(label({ uploading: true }), 'Send, once the files are added')
-  assert.equal(app.waitsFor({ ...ready, noModel: true, uploading: true }), 'model')
-  assert.equal(label({ connected: false, noModel: true }), 'Send, once the connection is back')
-})
 
 test('it says what to install, and leads to the providers and to the page that explains it', () => {
   for (const middle of [true, false]) {
@@ -171,7 +158,6 @@ test('every language names everything that can be installed', () => {
     assert.equal(said.length, english.length, lang)
     said.forEach((line, i) => assert.notEqual(line, english[i], `${lang}: “${line}” is in English`))
     for (const name of ['OpenKumi', 'Claude Code', 'Codex', 'Grok', 'Antigravity', 'OpenCode', 'Ollama', 'LM Studio']) assert.ok(said[1].includes(name), `${name} in ${lang}`)
-    assert.notEqual(app.sendLabel('model'), 'Send, once a model is connected', lang)
   }
 })
 

@@ -1,6 +1,6 @@
 // What a bot's conversation shows while no model is there to answer, or the bot's own is gone: what to
 // do about it, the way to the providers or to the bot's model, and the page that explains it. Nothing
-// is sent meanwhile (src/sending.ts), and what was written stays in the message box.
+// is sent meanwhile, and what was written stays in the message box.
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import type { Bot } from '@openkumi/shared'

@@ -8,6 +8,7 @@
 // at once, so what is kept is there when a chat is first drawn, and is written before the app is
 // left. Each entry belongs to an environment and has a key of its kind and where it was written:
 //   draft/<place>      what is being written there
+//   outbox/<place>     the messages sent from there that have not arrived yet (outbox.ts)
 //   answers/<place>    what was answered on the card there
 import { useSyncExternalStore } from 'react'
 import { botById } from './bots'
@@ -54,6 +55,12 @@ const LOCAL = 'db:'
 /** Where something is written: a bot's conversation, whichever thread that is now; a thread of its own (a subagent's), by its id; or a channel. */
 export const botPlace = (botId: string) => `bot:${botId}`
 export const channelPlace = (channelId: string) => `channel:${channelId}`
+
+/** Where a message that waits to be sent is changed: apart from what else is being written there. */
+export const changePlace = (place: string) => `${place}${CHANGE}`
+const CHANGE = '#change'
+/** The place itself, of one where a message is changed. */
+export const homeOf = (place: string) => (place.endsWith(CHANGE) ? place.slice(0, -CHANGE.length) : place)
 
 /** The same place by the name it has now: a bot's id may have changed since (Bot.formerIds). */
 export function placeNow(place: string): string {
@@ -143,9 +150,9 @@ export interface Remembered<T> {
 
 /**
  * Keeps things of one kind (`kind` begins their keys). `save` says what is written of one, null for
- * nothing; `load` makes one from that again, null when it cannot.
+ * nothing; `load` makes one from that again, null when it cannot. What `outlives` its place stays when the bot is deleted.
  */
-export function remembered<T>(kind: string, { save, load }: { save: (value: T) => unknown; load: (saved: any, place: string) => T | null }): Remembered<T> {
+export function remembered<T>(kind: string, { save, load, outlives = false }: { save: (value: T) => unknown; load: (saved: any, place: string) => T | null; outlives?: boolean }): Remembered<T> {
   const values = new Map<string, T>()
   const listeners = new Set<() => void>()
   /** The environment whose things are in `values`. */
@@ -197,7 +204,7 @@ export function remembered<T>(kind: string, { save, load }: { save: (value: T) =
   onPlaceMoved((from, to) => {
     read()
     const value = values.get(from)
-    if (value === undefined) return
+    if (value === undefined || (to === null && outlives)) return
     put(from, null)
     if (to !== null && !values.has(to)) put(to, value)
     changed()

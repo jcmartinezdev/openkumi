@@ -208,9 +208,28 @@ export function brought(draft: Draft, named: Named[]): Draft {
 
 /** What is sent of a draft: its text, each name written as its owner writes it, and who it names, once each. */
 export function toSend(draft: Draft, named: Named[]): { text: string; mentions: ChannelMention[] } {
-  const tags = tagsOf(draft, named)
-  let { text } = draft
-  for (const t of [...tags].reverse()) text = `${text.slice(0, t.from)}@${t.named.label}${text.slice(t.to)}`
+  const { text, mentions } = asSent(draft, named)
+  return { text, mentions }
+}
+
+/** The same, with where the names are in it: a message that waits to be sent can still be changed. */
+export function asSent(draft: Draft, named: Named[]): Draft & { mentions: ChannelMention[] } {
+  const was = tagsOf(draft, named)
+  let text = ''
+  let at = 0
+  const tags = was.map((t): Tag => {
+    text += draft.text.slice(at, t.from)
+    const from = text.length
+    text += `@${t.named.label}`
+    at = t.to
+    return { ...t, from, to: text.length }
+  })
+  text += draft.text.slice(at)
+  const before = text.length - text.trimStart().length
   const mentions = tags.map((t) => t.named.mention)
-  return { text: text.trim(), mentions: mentions.filter((m, i) => mentions.findIndex((o) => sameMention(o, m)) === i) }
+  return {
+    text: text.trim(),
+    tags: tags.map((t) => ({ ...t, from: t.from - before, to: t.to - before })),
+    mentions: mentions.filter((m, i) => mentions.findIndex((o) => sameMention(o, m)) === i),
+  }
 }

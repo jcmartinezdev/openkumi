@@ -67,8 +67,10 @@ function inTurn<T>(job: () => Promise<T>): Promise<T> {
 /**
  * The parts of the state that are kept. The live state of the bots' browsers is not, nor the
  * superpower catalog, which is fetched by the views that show it (and can do nothing offline).
+ * Of the channels it is the list with the last post of each, to write in one and see what waits
+ * there: the rest of what was posted in them is not kept.
  */
-const KEPT = ['bots', 'threads', 'automations', 'hooks', 'providers', 'superpowerStatus', 'home', 'settings', 'defaults', 'about'] as const
+const KEPT = ['bots', 'threads', 'channels', 'people', 'automations', 'hooks', 'providers', 'superpowerStatus', 'home', 'settings', 'defaults', 'about'] as const
 
 const stateKey = (environment: string) => `${environment}/state`
 const threadKey = (environment: string, id: string) => `${environment}/thread/${id}`

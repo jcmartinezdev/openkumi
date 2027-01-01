@@ -10,7 +10,7 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator'
 import * as ImagePicker from 'expo-image-picker'
 import type { Attachment } from '@openkumi/shared'
 import { type Pending, type Picked, MAX, PICTURE_SIDE, addFiles, isPicture, keptAt, kindOf, removeFile, tryAgain } from '@openkumi/client/attachments'
-import { useServerFile } from '@openkumi/client/store'
+import { useServerFile, useStore } from '@openkumi/client/store'
 import { t } from '@openkumi/client/i18n'
 import { FileCards } from './FileCards'
 import { Glyph } from './icons'
@@ -105,6 +105,8 @@ export function pasteFiles(room: number, uris: readonly string[], add: (picked: 
 /** What waits in the composer to go with the message, with a way to take each out. */
 export function Tray({ files, remove }: { files: Pending[]; remove: (id: string) => void }) {
   const theme = useTheme()
+  // Out of reach nothing is on its way: it goes with the message, whenever that is.
+  const connected = useStore((s) => s.connected)
   if (!files.length) return null
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.tray}>
@@ -123,7 +125,7 @@ export function Tray({ files, remove }: { files: Pending[]; remove: (id: string)
               <Text style={{ color: f.error ? theme.err : theme.faint, fontSize: 10.5 }} numberOfLines={1}>{f.error ? t('Not sent') : kindOf(f.name, f.type)}</Text>
             </View>
           )}
-          {!f.staged && !f.error && <View style={styles.wait}><ActivityIndicator color="#fff" /></View>}
+          {!f.staged && !f.error && connected && <View style={styles.wait}><ActivityIndicator color="#fff" /></View>}
           <Pressable accessibilityRole="button" accessibilityLabel={t('Remove {name}', { name: f.name })} hitSlop={10} style={styles.x} onPress={() => remove(f.id)}>
             <Glyph name="x" size={10} color="#fff" weight={2.6} />
           </Pressable>

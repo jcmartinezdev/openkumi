@@ -17,6 +17,7 @@ import { FIRST, FROM_REPOSITORY, HOME, HOME_LABEL, LAN, PERSON, PORT, PeopleBusy
 import { beginPairing, computerWith, finishPairing, listComputers, newPairingCode, proveTo, removeComputer } from './clients.ts'
 import * as mcp from './mcp.ts'
 import * as db from './db.ts'
+import { takeIn } from './outbox.ts'
 import { homeAddresses, served, tailscaleAddresses } from './network.ts'
 import { announceProviders, callsInfo, getProvider, lookAgain, providerInfos, refreshProviders } from './providers/index.ts'
 import * as secrets from './secrets.ts'
@@ -201,7 +202,7 @@ route('GET', '/api/state', (_, __, { url }): AppState => {
     briefing: currentBriefing(),
     settings: settings(),
     defaults: DEFAULTS,
-    about: { version: VERSION, node: process.version, platform: `${SYSTEMS[process.platform] ?? process.platform} ${os.release()}`, port: PORT, lanForced: LAN, timeZone: automations.TIME_ZONE, hours: true, reactions: true, screenAsk: true, hooksPort: hooks.HOOKS_PORT, protocol: PROTOCOL, telemetry: telemetry.telemetryInfo(), person: PERSON, computer: computerName() },
+    about: { version: VERSION, node: process.version, platform: `${SYSTEMS[process.platform] ?? process.platform} ${os.release()}`, port: PORT, lanForced: LAN, timeZone: automations.TIME_ZONE, hours: true, reactions: true, screenAsk: true, outbox: true, hooksPort: hooks.HOOKS_PORT, protocol: PROTOCOL, telemetry: telemetry.telemetryInfo(), person: PERSON, computer: computerName() },
     update: updateInfo(),
     channels: channels.listChannels(),
     people: peopleCards(),
@@ -425,7 +426,7 @@ route('GET', '/api/channels/:id/messages', ([id], _, { url }) => channels.messag
 // A message of this server's person. Their own bots it mentions go to work (channel-runs.ts).
 route('POST', '/api/channels/:id/messages', ([id], body) => {
   const message = channels.post(id, body)
-  startChannelRuns(message)
+  startChannelRuns([{ message }])
   return message
 })
 route('POST', '/api/channels/:id/seen', ([id], body) => channels.markSeen(id, Number(body.upTo) || 0))
@@ -779,6 +780,9 @@ route('POST', '/api/threads/:id/messages', ([id], body) => {
   if (artifactId && artifactId !== thread.flag?.artifactId) fail(400, 'This question is no longer waiting for an answer.')
   unless(() => agent.postMessage(thread.id, { source: 'user', text, artifactId, screenAskId }, { files }))
 })
+
+// What an app kept for its owner until it could reach this server: to a bot, a thread or a channel (outbox.ts).
+route('POST', '/api/outbox', (_, body) => checked(() => ({ results: takeIn(body) })))
 
 // ---- what waits for a bot: each message is read in its turn, unless the owner takes it back or has it read now
 const needQueued = (id: string) => db.getQueued(Number(id)) ?? fail(404, 'That message is no longer waiting')

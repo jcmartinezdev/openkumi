@@ -995,6 +995,8 @@ export const de: Translations = {
   '{count, plural, one {# sheet} other {# sheets}}': '{count, plural, one {# Blatt} other {# Blätter}}',
   '{count, plural, one {# file} other {# files}}': '{count, plural, one {# Datei} other {# Dateien}}',
   'This file is too large to show here.': 'Diese Datei ist zu groß, um sie hier anzuzeigen.',
+  // A message that arrived well after it was written
+  'Written {written}, sent {sent}': 'Geschrieben {written}, gesendet {sent}',
 }
 
 export const TRANSLATIONS = { de }

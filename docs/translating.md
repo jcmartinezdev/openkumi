@@ -180,7 +180,8 @@ The words it keeps to:
 | browser · take control · hand back | navegador · tomar el control · devolver el control |
 | report | informe |
 | follow (a thread) | seguir |
-| queue · Send now | cola · Enviar ya |
+| queue · Read now | cola · Leer ya |
+| not sent yet (on the phone) · Couldn’t be sent | aún sin enviar · No se pudo enviar |
 | reaction | reacción |
 | beta | beta |
 | Add · Remove · Delete | Añadir · Quitar · Eliminar |
@@ -245,7 +246,8 @@ The words it keeps to:
 | browser · take control · hand back | Browser · Steuerung übernehmen · Steuerung zurückgeben |
 | report | Bericht |
 | follow (a thread) | folgen |
-| queue · Send now | Warteschlange · Jetzt senden |
+| queue · Read now | Warteschlange · Jetzt lesen |
+| not sent yet (on the phone) · Couldn’t be sent | noch nicht gesendet · Konnte nicht gesendet werden |
 | reaction | Reaktion |
 | hand-over | Übergabe |
 | beta | Beta |
@@ -311,7 +313,8 @@ The words it keeps to:
 | browser · take control · hand back | navigateur · prendre le contrôle · rendre le contrôle |
 | report | rapport |
 | follow (a thread) | suivre |
-| queue · Send now | file d’attente · Envoyer maintenant |
+| queue · Read now | file d’attente · Lire maintenant |
+| not sent yet (on the phone) · Couldn’t be sent | pas encore envoyé · Envoi impossible |
 | reaction | réaction |
 | hand-over | passation |
 | beta | bêta |
@@ -379,7 +382,8 @@ The words it keeps to:
 | browser · take control · hand back | navegador · assumir o controle · devolver o controle |
 | report | relatório |
 | follow (a thread) | acompanhar |
-| queue · Send now | fila · Enviar agora |
+| queue · Read now | fila · Ler agora |
+| not sent yet (on the phone) · Couldn’t be sent | ainda não enviada · Não foi possível enviar |
 | reaction | reação |
 | hand-over | repasse |
 | beta | beta |
