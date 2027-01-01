@@ -26,5 +26,5 @@ interface Native {
   addListener(name: 'onLeft', listener: () => void): { remove(): void }
 }
 
-// Missing from an app built before it had a share sheet, and on Android.
-export const share = requireOptionalNativeModule<Native>('OpenKumiShare')
+// Missing from an app built before it had a share sheet, and on Android, where `OpenKumiShare` is something else (modules/share-android).
+export const share = requireOptionalNativeModule<Native>('OpenKumiShareSheet')

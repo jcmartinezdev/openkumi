@@ -4,7 +4,7 @@ import ExpoModulesCore
 
 public class ShareModule: Module {
   public func definition() -> ModuleDefinition {
-    Name("OpenKumiShare")
+    Name("OpenKumiShareSheet")
 
     // Something the sheet left, or iOS gave up on, is the app's to send: `left` has it.
     Events("onLeft")
