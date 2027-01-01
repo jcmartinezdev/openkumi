@@ -5,6 +5,7 @@ import type { DesktopState } from '@openkumi/shared/desktop'
 import { keepCopies, keepOnlyCopies, saveCopyNow } from '@openkumi/client/copies'
 import { language, t } from '@openkumi/client/i18n'
 import { note, wentWrong } from '@openkumi/client/telemetry'
+import { keepOnlyUnsent, keepUnsent, saveUnsentNow } from '@openkumi/client/unsent'
 import { deviceLanguage } from '@openkumi/shared/i18n'
 import { App } from './App'
 import { watchAttention } from './attention'
@@ -12,6 +13,7 @@ import { desktop, desktopState, inDesktopApp, onDesktopState } from './desktop'
 import { systemTags } from './language'
 import { shelf } from './shelf'
 import { passSignIn } from './signIn'
+import { unsent } from './unsent'
 import { checkConnection, follow, onLearn, recheck } from './store'
 import './styles.css'
 // The rounded font messages can be written in (Settings › Appearance); its files load only when it is picked.
@@ -50,12 +52,21 @@ if (!inDesktopApp) {
   // while it cannot be reached. It is written now when the window is hidden or goes, rather than
   // within the next few seconds; a removed environment's copy goes with it.
   keepCopies(shelf)
-  document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && void saveCopyNow())
-  addEventListener('pagehide', () => void saveCopyNow())
+  // What was written in this window and not sent is kept too, apart from that copy (@openkumi/client/unsent).
+  keepUnsent(unsent)
+  const leaving = () => {
+    saveUnsentNow()
+    void saveCopyNow()
+  }
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && leaving())
+  addEventListener('pagehide', leaving)
   let environments = ''
   const tidy = (state: DesktopState) => {
     const ids = state.environments.map((e) => e.id)
-    if (ids.join() !== environments) void keepOnlyCopies(ids).catch(() => {})
+    if (ids.join() !== environments) {
+      void keepOnlyCopies(ids).catch(() => {})
+      keepOnlyUnsent(ids)
+    }
     environments = ids.join()
   }
   tidy(desktopState())

@@ -181,6 +181,7 @@ export const es: Translations = {
   'Yesterday': 'Ayer',
   // attachments.ts
   'Could not be sent': 'No se pudo enviar',
+  'No longer on this device': 'Ya no está en este dispositivo',
   'File': 'Archivo',
   // attention.ts
   'Needs you': 'Te necesita',

@@ -43,6 +43,8 @@ export const pt: Translations = {
   'Show in the list': 'Mostrar na lista',
   'Back among your bots, where it was': 'De volta entre seus bots, onde estava',
   'Hide from the list': 'Ocultar da lista',
+  'Delete draft': 'Excluir rascunho',
+  '{row}, with a draft not sent': '{row}, com um rascunho não enviado',
   'Your main assistant is always listed': 'Seu assistente principal sempre aparece na lista',
   'For a bot you use through your other bots': 'Para um bot que você usa por meio dos seus outros bots',
   'Back among your channels': 'De volta entre seus canais',

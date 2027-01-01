@@ -3,7 +3,7 @@
 // one stream (streamOf), and a message can say which one it answers. Only a bot's owner can set it
 // to work here, by mentioning it; anyone else's bot can be named, and that starts nothing. Nothing
 // posted is ever taken away: a channel can only be archived, which makes it read-only for everyone.
-import { type Dispatch, type ReactNode, type SetStateAction, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Bot, Channel, ChannelBot, ChannelFile, ChannelFileEntry, ChannelFileVersion, ChannelMention, ChannelMessage, ItemData, PersonCard } from '@openkumi/shared'
 import {
   type MentionChoice,
@@ -48,7 +48,9 @@ import {
   usePeople,
   withMentions,
 } from '@openkumi/client/channels'
-import { type Draft, type Named, EMPTY, begun, edited, leadWith, putBack, sameMention, tagged, tagsOf, toSend, typedAt, unbegun, untagged } from '@openkumi/client/tags'
+import { useReplying, useWriting, write, writingAt } from '@openkumi/client/drafts'
+import { channelPlace } from '@openkumi/client/unsent'
+import { type Draft, type Named, EMPTY, begun, brought, edited, leadWith, putBack, sameMention, tagged, tagsOf, toSend, typedAt, unbegun, untagged } from '@openkumi/client/tags'
 import { moment, momentFromToday } from '@openkumi/client/automations'
 import { literalRanges, within } from '@openkumi/client/markdown'
 import { cardTime } from '@openkumi/client/asks'
@@ -68,7 +70,7 @@ import { usePrefs } from './prefs'
 import { Switch } from './settingsUi'
 import { OtherFile, SoundPlayer, TableView, VideoPlayer, useBlob } from './Preview'
 import { Avatar } from './Switcher'
-import { download, loadThread, navigate, onEnvironmentChange, openChannel, showsChannel, stateNow, useStore } from './store'
+import { download, loadThread, navigate, openChannel, showsChannel, stateNow, useStore } from './store'
 import { useInFront } from './useInFront'
 
 const PdfPages = lazy(() => import('./PdfPages'))
@@ -255,10 +257,6 @@ function Working({ channel }: { channel: Channel }) {
   )
 }
 
-/** Unsent words per channel, so going to a bot and back does not lose them. */
-const drafts = new Map<string, { draft: Draft; reply: ChannelMessage | null }>()
-onEnvironmentChange(() => drafts.clear())
-
 /** A file being shared from the composer: on its way to the channel's files, or there. */
 interface Sharing {
   key: string
@@ -272,12 +270,17 @@ interface Sharing {
  * names people and bots, as many as wanted; only this person's own bots start working when named,
  * which is said beside the send button before anything is sent.
  */
-function Composer({ channel, me, people, reply, setReply, onSent, setError }: { channel: Channel; me: string; people: PersonCard[]; /** The message being answered. */ reply: ChannelMessage | null; setReply: Dispatch<SetStateAction<ChannelMessage | null>>; onSent: () => void; setError: (message: string) => void }) {
+function Composer({ channel, me, people, reply, setReply, onSent, setError }: { channel: Channel; me: string; people: PersonCard[]; /** The message being answered. */ reply: ChannelMessage | null; setReply: (message: ChannelMessage | null) => void; onSent: () => void; setError: (message: string) => void }) {
   const ownBots = useStore((s) => s.bots)
   const connected = useStore((s) => s.connected)
   const prefs = usePrefs()
-  const kept = drafts.get(channel.id)
-  const [draft, setDraftState] = useState<Draft>(kept?.draft ?? EMPTY)
+  // What is written here stays until it is sent: after going to a bot and back, and after the app was closed.
+  const here = channelPlace(channel.id)
+  const kept = useWriting(here)
+  // Who can be named here, and who is: by a tag, or by a whole name just written.
+  const who = useMemo(() => nameable(channel, me, people), [channel, me, people])
+  // In a draft from before, those it names are looked up again: a bot may have left the channel since.
+  const draft = useMemo<Draft>(() => (kept.before && who.length ? brought(kept, who) : kept), [kept, who])
   const { text } = draft
   const [sharing, setSharing] = useState<Sharing[]>([])
   const [picked, setPicked] = useState(0)
@@ -285,30 +288,21 @@ function Composer({ channel, me, people, reply, setReply, onSent, setError }: { 
   const filePicker = useRef<HTMLInputElement>(null)
   /** The draft as it is by now, for what waits on the server before it changes it. */
   const latest = useRef(draft)
-  const setDraft = (next: Draft) => {
-    latest.current = next
-    setDraftState(next)
-    drafts.set(channel.id, { draft: next, reply })
+  latest.current = draft
+  const setDraft = ({ text, tags }: Draft) => {
+    latest.current = { text, tags }
+    write(here, { text, tags, before: false })
   }
-  useEffect(() => {
-    drafts.set(channel.id, { draft: latest.current, reply })
-  }, [reply])
-
-  // Who can be named here, and who is: by a tag, or by a whole name just written.
-  const who = useMemo(() => nameable(channel, me, people), [channel, me, people])
   const tags = useMemo(() => tagsOf(draft, who), [draft, who])
 
   // One of this person's own bots works only when it is named, so answering it starts the draft with its name, there to be
   // taken out. It goes again with the answer, and the name of whoever is answered instead takes its place.
   const answered = useRef(reply)
-  const lead = reply && replyMention(channel, me, people, reply)
-  // The name it put there: also in a draft from before, come back to.
-  const named = useRef(lead && text.startsWith(`@${lead.label} `) ? `@${lead.label} ` : '')
   useEffect(() => {
     if (answered.current === reply) return
     answered.current = reply
-    const next = leadWith(latest.current, named.current, reply && replyMention(channel, me, people, reply))
-    named.current = next.led
+    const next = leadWith(latest.current, writingAt(here).led, reply && replyMention(channel, me, people, reply))
+    write(here, { led: next.led })
     if (text !== next.draft.text) {
       cursor.current = next.draft.text.length
       setDraft(next.draft)
@@ -391,7 +385,7 @@ function Composer({ channel, me, people, reply, setReply, onSent, setError }: { 
     const { text: words, mentions } = toSend(going, who)
     if ((!words && !ready.length) || uploading || !connected) return
     const wasSharing = sharing
-    const led = named.current
+    const { led } = writingAt(here)
     if (dictating.failure?.code === 'interrupted') dictating.dismiss()
     setDraft(EMPTY)
     setSeveral(false)
@@ -404,12 +398,12 @@ function Composer({ channel, me, people, reply, setReply, onSent, setError }: { 
     } catch (e: any) {
       setError(e.message)
       // Put back in front of whatever was written or added since, so neither is lost.
-      setDraft(putBack(going, drafts.get(channel.id)?.draft ?? EMPTY))
+      setDraft(putBack(going, writingAt(here)))
       setSharing((later) => [...wasSharing, ...later])
       // As it was, with the name it was led by or without: taking up the answer again adds none.
-      named.current = led
-      answered.current = reply
-      setReply((now) => now ?? reply)
+      const again = writingAt(here).reply ?? reply
+      answered.current = again
+      write(here, { reply: again, led })
     }
   }
   const starts = sendingStarts(tags, people, 3)
@@ -581,7 +575,9 @@ function Messages({ channel, covered }: { channel: Channel; covered: boolean }) 
   // Work under way shows under the last message: the view follows it there too.
   const working = useStore((s) => s.threads.filter((t) => t.kind === 'channel' && t.channelId === channel.id && t.status === 'running').length)
 
-  const [reply, setReply] = useState(() => drafts.get(channel.id)?.reply ?? null)
+  // Kept with what is being written.
+  const reply = useReplying(channelPlace(channel.id))
+  const setReply = useCallback((reply: ChannelMessage | null) => write(channelPlace(channel.id), { reply }), [channel.id])
 
   // Read while it is in front of its person: the server is told, so the mark goes on every device.
   const inFront = useInFront()

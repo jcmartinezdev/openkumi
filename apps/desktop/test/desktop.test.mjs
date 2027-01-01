@@ -4744,6 +4744,73 @@ test('channels: several are tagged in one message, wherever the cursor is, from 
   await until(async () => !(await up(LOCAL_PORT)), 15_000)
 })
 
+test('what is written and not sent is there after the app was closed: in a bot’s chat, on its card, and in a channel with who it names and what it answers', async () => {
+  fs.mkdirSync(`${tmp}/app`, { recursive: true })
+  fs.writeFileSync(`${tmp}/app/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local' }))
+  let win = await launch()
+  await showsBot(win, 'Kumi')
+  const local = (method, url, body) => ask(LOCAL_PORT, 'local-home', method, url, body)
+  const made = []
+  for (const name of ['Plover', 'Avocet']) made.push(await local('POST', '/api/bots', { name, provider: 'mock' }))
+  const [plover, avocet] = made
+  await local('POST', '/api/channels', { name: 'dunes', bots: made.map((b) => b.id) })
+  await local('POST', '/api/channels/dunes/messages', { text: 'Who counts on Friday?', mentions: [] })
+  await local('POST', `/api/bots/${avocet.id}/messages`, { text: '!tool ask_user {"questions":[{"question":"Which beach?","options":["North","South"]},{"question":"Who comes along?"}]}' })
+  await showsBot(win, 'Avocet')
+  const go = (hash) => win.evaluate((to) => (location.hash = to), hash)
+  const chat = () => win.locator('.composer:not(.ch-composer) .composer-input')
+  const box = () => win.locator('.ch-composer .composer-input')
+  const answer = () => win.locator('.scroller .questions.in-chat')
+
+  await go(`/${avocet.id}`)
+  await answer().getByText('South', { exact: true }).click()
+  await go('/-channel/dunes')
+  const post = win.locator('.ch-post', { hasText: 'Who counts on Friday?' })
+  await post.hover()
+  await post.getByRole('button', { name: /^Reply/ }).click()
+  await box().pressSequentially('@Plover and @Avocet, both of you')
+  await until(async () => (await win.locator('.ch-starts').innerText()).includes('Plover and Avocet will start'), 5_000)
+  await go(`/${plover.id}`)
+  // And closed right after the last letter.
+  await chat().fill('Could you count the nests\nbefore the tide?')
+  await app.close()
+  await until(async () => !(await up(LOCAL_PORT)), 15_000)
+
+  win = await launch()
+  await showsBot(win, 'Plover')
+  await go(`/${plover.id}`)
+  // A line each.
+  await until(async () => (await chat().locator('p').allTextContents()).join('|') === 'Could you count the nests|before the tide?', 10_000)
+  await go('/-channel/dunes')
+  await until(async () => (await written(box())) === '@Plover and @Avocet, both of you', 10_000)
+  assert.deepEqual(await box().locator('.composer-tag').allTextContents(), ['@Plover', '@Avocet'])
+  assert.match(await win.locator('.ch-starts').innerText(), /Plover and Avocet will start/)
+  assert.match(await win.locator('.ch-answering').innerText(), /Who counts on Friday\?/)
+  await go(`/${avocet.id}`)
+  await answer().waitFor()
+  assert.equal(await answer().locator('[aria-checked="true"], [aria-pressed="true"]').innerText().then((text) => text.includes('South')), true)
+
+  // Sent, it is gone for good.
+  await go(`/${plover.id}`)
+  await chat().press('Enter')
+  await win.locator('.scroller', { hasText: 'before the tide?' }).waitFor()
+  await until(async () => (await written(chat())) === '', 5_000)
+  await go('/-channel/dunes')
+  await box().fill('')
+  await win.locator('.ch-answering button').click()
+  await win.reload()
+  await showsBot(win, 'Plover')
+  await go(`/${plover.id}`)
+  await chat().waitFor()
+  assert.equal(await written(chat()), '')
+  assert.deepEqual(await win.evaluate(() => Object.keys(localStorage).filter((key) => key.includes('/draft/'))), [])
+
+  await local('POST', '/api/channels/dunes/leave')
+  for (const bot of made) await local('DELETE', `/api/bots/${bot.id}`)
+  await app.close()
+  await until(async () => !(await up(LOCAL_PORT)), 15_000)
+})
+
 test('master prompt: each bot’s line set from one page, and all a bot is told read there, with nothing to change it', async () => {
   fs.writeFileSync(`${tmp}/app/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local' }))
   const win = await launch()

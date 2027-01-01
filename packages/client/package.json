@@ -32,6 +32,8 @@
     "./themes": "./src/themes.ts",
     "./browser": "./src/browser.ts",
     "./attachments": "./src/attachments.ts",
+    "./unsent": "./src/unsent.ts",
+    "./drafts": "./src/drafts.ts",
     "./fileCards": "./src/fileCards.ts",
     "./composer": "./src/composer.ts",
     "./tags": "./src/tags.ts",

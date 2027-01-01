@@ -11,9 +11,11 @@ import { type SavedAddress, checkNew, ordered, refusal, useRandom, withFound } f
 import { type Picture, createConnection } from '@openkumi/client/connection'
 import { forgetCopy, keepCopies, saveCopyNow } from '@openkumi/client/copies'
 import { pair, parseAddress } from '@openkumi/client/pair'
+import { forgetUnsent, saveUnsentNow } from '@openkumi/client/unsent'
 import { type State, follow, onLearn, onState, receive, recheck, send, stateNow, useApp, useStore, useTransport } from '@openkumi/client/store'
 import { ANDROID } from './platform'
 import { shelf } from './shelf'
+import { removeAllKept, startUnsent } from './unsent'
 import { t } from '@openkumi/client/i18n'
 
 export interface Server {
@@ -44,7 +46,13 @@ const PAIRED = 'paired'
 // server cannot be reached. It is written when the app goes to the background, which iOS may
 // end it from, rather than within the next few seconds.
 keepCopies(shelf)
-AppState.addEventListener('change', (now) => now === 'background' && void saveCopyNow())
+// What is written here and not sent is kept too, apart from that copy (src/unsent.ts).
+startUnsent()
+AppState.addEventListener('change', (now) => {
+  // Before the copy, which takes longer: iOS may not wait for it.
+  if (now !== 'active') saveUnsentNow()
+  if (now === 'background') void saveCopyNow()
+})
 let server: Server | null = null
 /** False until the keychain has been read, so the first screen is not drawn on a guess. */
 let ready = false
@@ -212,15 +220,28 @@ export async function restore() {
   if (found && !rest.open) void SecureStore.setItemAsync(SAVED, JSON.stringify(found), KEPT).catch(() => {})
 }
 
+/** Throws away what was written here for the paired server and not sent, with its files. */
+function forgetWritten() {
+  forgetUnsent(PAIRED)
+  try {
+    removeAllKept()
+  } catch {
+    // What could not be removed is in the app's own folder, which goes with the app.
+  }
+}
+
 /** Pairs this phone with a server, using the code its owner's computer shows, and remembers it. */
 export async function pairWith(address: string, code: string, phone: string) {
   const url = parseAddress(address)
   const refused = refusal(url)
   if (refused) throw new Error(refused)
   const { key, serverId, called } = await pair(url, code, phone, () => Crypto.getRandomBytes(16))
-  // Pairing again with the same server keeps its name and the addresses it had; another server's copy goes.
+  // Pairing again with the same server keeps its name and the addresses it had, and what is unsent; another server's goes.
   const again = server && serverId && server.serverId === serverId ? server : null
-  if (!again) await forgetCopy(PAIRED)
+  if (!again) {
+    await forgetCopy(PAIRED)
+    forgetWritten()
+  }
   // Called what it was called before, or what the server says it is: the computer it is on, and whose it is there.
   await keep({ name: again?.name ?? called ?? new URL(url).host, addresses: [...(again?.addresses.filter((a) => a.url !== url) ?? []), { url }], key, serverId })
 }
@@ -257,5 +278,6 @@ export async function removeAddress(url: string) {
 export async function forget() {
   await SecureStore.deleteItemAsync(SAVED)
   set(null)
+  forgetWritten()
   await forgetCopy(PAIRED)
 }

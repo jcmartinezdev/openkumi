@@ -9,6 +9,7 @@ import type { Item, Question, Thread } from '@openkumi/shared'
 import { t } from './i18n'
 import { parse } from './steps'
 import { api } from './store'
+import { remembered, useRemembered } from './unsent'
 
 const NONE: Question[] = []
 
@@ -213,18 +214,33 @@ export interface Answering {
   write: (text: string) => void
 }
 
+/** How far the answering of a set of questions is. */
+interface Answers {
+  /** When they were asked: answers to others say nothing about these. */
+  since: number
+  at: number
+  replies: (Reply | undefined)[]
+}
+
+/** What was answered so far and not sent, for each conversation, so that it is there after its owner looked elsewhere, or closed the app (unsent.ts). */
+const unsent = remembered<Answers>('answers', { save: (answers) => answers, load: ({ since, at, replies }) => ({ since, at, replies: replies.map((r: Reply | null) => r ?? undefined) }) })
+
 /**
- * Answering a set of questions, one in front at a time. It starts over when other questions take
- * their place (`since` is when they were asked).
+ * Answering a conversation's questions, one in front at a time. It starts over when other
+ * questions take their place (`since` is when they were asked).
  */
-export function useAnswering(questions: Question[], since: number): Answering | null {
-  const [state, setState] = useState<{ at: number; replies: (Reply | undefined)[] }>({ at: 0, replies: [] })
-  useEffect(() => setState({ at: 0, replies: [] }), [since])
+export function useAnswering(threadId: string, questions: Question[], since: number): Answering | null {
+  const kept = useRemembered(unsent, threadId)
   return useMemo(() => {
     if (!questions.length) return null
+    const state: Answers = kept?.since === since ? kept : { since, at: 0, replies: [] }
+    const setState = (change: (now: Answers) => Answers) => {
+      const now = unsent.get(threadId)
+      unsent.set(threadId, change(now?.since === since ? now : { since, at: 0, replies: [] }))
+    }
     const at = Math.min(state.at, questions.length - 1)
     const question = questions[at]
-    const set = (reply: Reply) => setState((now) => ({ at, replies: Object.assign([...now.replies], { [at]: reply }) }))
+    const set = (reply: Reply) => setState((now) => ({ since, at, replies: Object.assign([...now.replies], { [at]: reply }) }))
     return {
       at,
       question,
@@ -236,7 +252,7 @@ export function useAnswering(questions: Question[], since: number): Answering | 
       pick: (label) => set(choose(question, state.replies[at], label)),
       write: (text) => set(write(question, state.replies[at], text)),
     }
-  }, [questions, state])
+  }, [threadId, questions, since, kept])
 }
 
 /**
@@ -262,15 +278,20 @@ export interface Asking {
 export function useAsking(thread: Thread | undefined, connected: boolean, onError: (message: string) => void): Asking {
   const questions = openQuestions(thread)
   const since = thread?.flag?.at ?? 0
-  const answering = useAnswering(questions, since)
+  const answering = useAnswering(thread?.id ?? '', questions, since)
   const [sending, setSending] = useState(false)
   /** Which question the composer writes to, by its place. One with nothing to choose from is answered there from when it is in front. */
   const [writing, setWriting] = useState<number | null>(null)
   const writtenOnly = (at: number) => (questions[at] && !questions[at].options.length ? at : null)
   useEffect(() => {
     setSending(false)
-    setWriting(writtenOnly(0))
+    // Come back to, it goes on with the question that was in front.
+    setWriting(writtenOnly(answering?.at ?? 0))
   }, [since])
+  // Answered by now, here or elsewhere, or asked something else: what was kept for it goes.
+  useEffect(() => {
+    if (connected && thread && unsent.get(thread.id) && unsent.get(thread.id)!.since !== since) unsent.set(thread.id, null)
+  }, [connected, thread?.id, since])
   const submit = (replies: (Reply | undefined)[]) => {
     if (!thread || !replies.some(replied) || sending || !connected) return
     setSending(true)
