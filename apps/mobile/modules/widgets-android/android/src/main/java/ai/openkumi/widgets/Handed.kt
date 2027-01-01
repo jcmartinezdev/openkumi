@@ -149,9 +149,10 @@ object Handed {
   fun take(context: Context, tap: String, of: Paired): Boolean {
     if (readPaired(context)?.pass != of.pass) return false
     val taps = File(folder(context), "taps").apply { mkdirs() }
-    // By the next day, a job is long done.
-    taps.listFiles().orEmpty().filter { System.currentTimeMillis() - it.lastModified() > 86_400_000 }.forEach { it.delete() }
-    return runCatching { File(taps, tap).createNewFile() }.getOrDefault(false)
+    if (!runCatching { File(taps, tap).createNewFile() }.getOrDefault(false)) return false
+    // After a month no job of theirs is left to be done again.
+    taps.listFiles().orEmpty().filter { System.currentTimeMillis() - it.lastModified() > 30 * 86_400_000L }.forEach { it.delete() }
+    return true
   }
 }
 

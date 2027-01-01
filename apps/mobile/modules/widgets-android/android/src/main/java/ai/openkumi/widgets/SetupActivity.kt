@@ -77,7 +77,8 @@ class SetupActivity : Activity() {
   private fun done() {
     val app = applicationContext
     // What was ticked when this was opened is picked too, now that its owner has seen it.
-    Setup.write(app, id, setup.copy(picked = setup.artifact != null))
+    val ticked = setup.artifact != null && buttons.any { (button, on) -> button is RadioButton && on() }
+    Setup.write(app, id, setup.copy(picked = setup.picked || ticked))
     widget?.let { Widgets.show(app, Latest.kept(app), it, intArrayOf(id)) }
     Work.now(app)
     setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
