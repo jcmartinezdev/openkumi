@@ -67,6 +67,9 @@ test('a whole name written by hand names someone; part of one, or one in code, d
   assert.equal(tags.tagsOf(plain('@Kumi hi'), all)[0].named, kumi)
   assert.equal(tags.tagsOf({ text: '@Kumi hi', tags: [{ from: 0, to: 5, named: theirs }] }, all)[0].named, theirs)
   assert.deepEqual(tags.toSend(plain(' @chef and @Travel, @Chef? '), all), { text: '@Chef and @Travel, @Chef?', mentions: [chef.mention, travel.mention] })
+  // Where the names are in what is sent, to go on writing it from there.
+  const sent = tags.asSent(plain(' @chef and @Travel, @Chef? '), all)
+  assert.deepEqual(sent.tags.map((t) => sent.text.slice(t.from, t.to)), ['@Chef', '@Travel', '@Chef'])
 })
 
 test('a tag stays on its name as the text around it changes, and goes whole', () => {

@@ -9,10 +9,12 @@ import { Canvas, LinearGradient, Rect, vec } from '@shopify/react-native-skia'
 import { Directory, File, Paths } from 'expo-file-system'
 import type { Channel, ChannelFile, ChannelFileVersion, ChannelMessage, PersonCard } from '@openkumi/shared'
 import { type MentionChoice, type StreamRow, askedWords, authorName, botOf, fileName, fileSource, fileText, fileVersions, inALine, lineWords, ownerWord, personName, readingMinutes, withMentions } from '@openkumi/client/channels'
+import type { Shown } from '@openkumi/client/outbox'
 import { serverOf, useServerFile } from '@openkumi/client/store'
 import { type FileKind, kindOfFile } from '@openkumi/client/workspace'
 import { cardTime } from '@openkumi/client/asks'
 import { literalRanges, within } from '@openkumi/client/markdown'
+import { KeptFiles, KeptWords } from './NotSent'
 import { Glyph } from './icons'
 import { BotHead, FaceHead } from './Mascot'
 import { FileLinks, Markdown, type Mention, mentionLink } from './Markdown'
@@ -161,10 +163,14 @@ function Words({ text, whole, setWhole, children }: { text: string; whole: boole
  * it goes without the face and the name. A bot of the reader's own opens its chat by its face, where
  * the work was done.
  */
-export function ChannelPost({ channel, message, first, found, people, me, scale, whole, setWhole, open, openChat, answer, jump }: {
+export function ChannelPost({ channel, message, first, kept, foot, found, people, me, scale, whole, setWhole, open, openChat, answer, jump }: {
   channel: Channel
   message: ChannelMessage
   first: boolean
+  /** One of the reader's that is not sent yet: how it stands. */
+  kept?: Shown
+  /** Under it, for one of those. */
+  foot?: ReactNode
   /** Just looked for from an answer to it: marked for a moment. */
   found: boolean
   people: PersonCard[]
@@ -194,7 +200,7 @@ export function ChannelPost({ channel, message, first, found, people, me, scale,
           <View style={styles.postHead}>
             <Text style={{ color: theme.text, fontSize: 15 * scale, fontWeight: '600', flexShrink: 1 }} numberOfLines={1}>{name}</Text>
             {author.kind === 'bot' && !ownBot && <Text style={{ color: theme.muted, fontSize: 12.5 }}>{ownerWord(author.owner, me, people)}</Text>}
-            <Text style={{ color: theme.faint, fontSize: 12.5, fontVariant: ['tabular-nums'] }}>{clockOf(message.at)}</Text>
+            <Text style={{ color: theme.faint, fontSize: 12.5, fontVariant: ['tabular-nums'] }}>{clockOf(kept?.message.at ?? message.at)}</Text>
             {message.asked?.via === 'automation' && <View accessible accessibilityRole="image" accessibilityLabel={askedWords(message, me, people)}><Glyph name="clock" size={12} color={theme.faint} weight={2} /></View>}
           </View>
         )}
@@ -204,7 +210,9 @@ export function ChannelPost({ channel, message, first, found, people, me, scale,
             <Text style={{ color: theme.faint, fontSize: 13, flexShrink: 1 }} numberOfLines={1}><Text style={{ color: theme.muted, fontWeight: '600' }}>{authorName(channel, reply.author, me, people)}</Text> {inALine(reply.text)}</Text>
           </Pressable>
         )}
-        {!!message.text && (
+        {kept && !!message.text && <KeptWords shown={kept}><MentionText channel={channel} message={message} people={people} me={me} /></KeptWords>}
+        {kept && <KeptFiles shown={kept} side="start" />}
+        {!kept && !!message.text && (
           <Words text={message.text} whole={whole} setWhole={setWhole}>
             {author.kind === 'person' ? (
               <MentionText channel={channel} message={message} people={people} me={me} />
@@ -215,6 +223,7 @@ export function ChannelPost({ channel, message, first, found, people, me, scale,
           </Words>
         )}
         {message.files.length > 0 && <View style={styles.files}>{message.files.map((f) => <FileChip key={f.path} file={f} open={open} />)}</View>}
+        {foot}
       </View>
       {answer && (
         <Pressable accessibilityRole="button" accessibilityLabel={t('Reply to {name}', { name })} hitSlop={12} style={styles.answer} onPress={() => answer(message)}>

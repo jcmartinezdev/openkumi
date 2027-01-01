@@ -10,9 +10,10 @@ import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { TextInputWrapper } from 'expo-paste-input'
 import type { ChannelFile, ChannelMessage } from '@openkumi/shared'
-import { MAX, type Picked, addFiles, letGo, ready, removeFile, usePending } from '@openkumi/client/attachments'
+import { MAX, type Picked, addFiles, removeFile, sent, usePending } from '@openkumi/client/attachments'
 import {
   type MentionChoice,
+  type StreamRow,
   addBot,
   authorName,
   decline,
@@ -24,7 +25,6 @@ import {
   markSeen,
   nameable,
   personName,
-  post,
   replyMention,
   setArchived,
   sendingStarts,
@@ -38,12 +38,14 @@ import {
   usePeople,
 } from '@openkumi/client/channels'
 import { useWriting, write, writingAt } from '@openkumi/client/drafts'
-import { channelPlace } from '@openkumi/client/unsent'
-import { type Draft, EMPTY, adopted, besideTag, brought, edited, leadWith, putBack, sameMention, tagged, inPieces, tagsOf, toSend, typedAt, unbegun, untagged } from '@openkumi/client/tags'
+import { type Shown, beginChange, endChange, goingWith, keepToSend, saveChange, useOutbox } from '@openkumi/client/outbox'
+import { changePlace, channelPlace } from '@openkumi/client/unsent'
+import { type Draft, EMPTY, adopted, asSent, besideTag, brought, edited, leadWith, sameMention, tagged, inPieces, tagsOf, typedAt, unbegun, untagged } from '@openkumi/client/tags'
 import { useStore } from '@openkumi/client/store'
 import { locale, richText, t } from '@openkumi/client/i18n'
 import { NotGoing, chooseFiles, pasteFiles } from '../../../src/Attachments'
 import { ChannelFileSheet, ChannelPost, HashTile, MentionSheet, PersonAvatar, StreamLine, whoIsIn } from '../../../src/Channels'
+import { ChangingHead, UnderKept } from '../../../src/NotSent'
 import { Glyph } from '../../../src/icons'
 import { Bobbing, BotHead } from '../../../src/Mascot'
 import { useTextScale } from '../../../src/prefs'
@@ -72,11 +74,15 @@ export default function ChannelScreen() {
   const list = useRef<LegendListRef>(null)
   // What is written here stays until it is sent, also when this is left, or the app closed: with who it
   // names, the message it answers, and the files that go with it, in the channel's files as they are picked.
-  const place = channelPlace(id)
+  const home = channelPlace(id)
+  // What was sent from here and is not in the channel yet. One of them can be changed: meanwhile the composer is
+  // that message's, and what else was being written here is back after it.
+  const notSent = useOutbox(home)
+  const changing = notSent.some((s) => s.changing)
+  const place = changing ? changePlace(home) : home
   const kept = useWriting(place)
   const { reply } = kept
   const going = usePending(place)
-  const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
   const [shown, setShown] = useState<ChannelFile | null>(null)
   const [busy, setBusy] = useState(false)
@@ -90,7 +96,12 @@ export default function ChannelScreen() {
     if (last > channel.readTo || channel.unread) void markSeen(channel.id, last)
   }, [channel?.id, channel?.readTo, channel?.unread, inFront, connected, last])
 
-  const rows = useMemo(() => streamOf(messages ?? [], { newFrom, older }), [messages, newFrom, older])
+  // What is not sent stands after all that was posted, whenever it was written.
+  const rows = useMemo(() => {
+    const posted = messages ?? []
+    const from = posted.at(-1)?.at ?? 0
+    return streamOf([...posted, ...notSent.map((s, i) => asPost(s, i, id, me, from))], { newFrom, older })
+  }, [messages, newFrom, older, notSent, id, me])
   /** The long posts opened whole, kept here since a post scrolled away is taken down. */
   const [whole, setWhole] = useState<ReadonlySet<number>>(new Set())
 
@@ -175,6 +186,9 @@ export default function ChannelScreen() {
       .finally(() => ((fetching.current = false), setFetchingOlder(false)))
   }
 
+  // Left in the middle of changing one that is not sent: it is as it was.
+  useEffect(() => () => endChange(home), [home])
+
   if (!channel) {
     return (
       <View style={styles.center}>
@@ -256,38 +270,39 @@ export default function ChannelScreen() {
   }
 
   const addPicked = (picked: Picked[]) => addFiles(place, '', picked)
-  const uploading = !ready(going)
-  const files = going.flatMap((g) => (g.shared ? [g.shared] : []))
+  // For any time: what cannot go yet is kept, and goes later.
+  const canSend = !!text.trim() || goingWith(going).length > 0
 
-  const send = async () => {
-    const written = several ? unbegun(latest.current, cursor.current) : latest.current
-    const { text: message, mentions } = toSend(written, who)
-    if ((!message && !files.length) || uploading || !connected) return
-    setSending(true)
-    setError('')
-    // Taken out of the composer at once, so whatever is typed while it goes stays. If it fails, it is put back in front of
-    // whatever was written since, so neither is lost.
+  const send = () => {
     const was = writingAt(place)
-    // A file that did not get there stays, as in a bot's chat.
-    const shared = was.files.filter((f) => f.shared)
-    write(place, { files: was.files.filter((f) => !f.shared), reply: null, led: '' })
-    setDraft(EMPTY)
+    const { text: words, tags: named, mentions } = asSent(several ? unbegun(latest.current, cursor.current) : latest.current, who)
+    const files = goingWith(was.files)
+    if (!words && !files.length) return
+    setError('')
+    const message = { text: words, tags: named, mentions, files, reply: was.reply, led: was.led }
     setCaret(0)
     setSeveral(false)
-    try {
-      await post(channel.id, { text: message, mentions, files, replyTo: was.reply?.id })
-      letGo(shared)
-      clearNew()
-      void list.current?.scrollToEnd({ animated: true })
-    } catch (e) {
-      setError((e as Error).message)
-      const now = writingAt(place)
-      write(place, { files: [...shared, ...now.files], reply: now.reply ?? was.reply, led: was.led })
-      setDraft(putBack(written, now))
-      setCaret(latest.current.text.length)
-    }
-    setSending(false)
+    // Kept on the phone first, and only then out of the composer: nothing can come between that loses it.
+    if (changing) return saveChange(home, message)
+    keepToSend(home, channel.name, message)
+    write(place, { reply: null, led: '' })
+    setDraft(EMPTY)
+    sent(place, files.map((f) => f.id))
+    clearNew()
+    setTimeout(() => void list.current?.scrollToEnd({ animated: true }), 50)
   }
+  /** Takes one that is not sent back into the composer. */
+  const change = (messageId: string) => {
+    const writing = beginChange(home, messageId)
+    if (!writing) return
+    setSeveral(false)
+    setCaret(null)
+    setTimeout(() => input.current?.focus(), 50)
+  }
+  /** What the going of those that wait sets off: the reader's own bots they name start on it then. */
+  const wakes = sendingStarts(notSent.filter((s) => s.standing !== 'refused').flatMap((s) => s.message.tags ?? []), people, 1)?.bots.map((n) => n.label) ?? []
+  const then = wakes.length ? t('{count, plural, one {{name} starts on it then.} other {# bots start on it then.}}', { count: wakes.length, name: wakes[0] }) : undefined
+  const keptOf = (row: StreamRow): Shown | undefined => (row.kind === 'message' && row.message.id < 0 ? notSent[-1 - row.message.id] : undefined)
 
   // Room for one name; more are counted.
   const starts = sendingStarts(tags, people, 1)
@@ -319,9 +334,9 @@ export default function ChannelScreen() {
         <Toolbar.Button icon="folder" accessibilityLabel={t('Files')} onPress={() => router.push({ pathname: '/channel/[id]/files', params: { id: channel.id } })}>{t('Files')}</Toolbar.Button>
         <Toolbar.Button icon="person.2" accessibilityLabel={t('Members')} onPress={() => router.push({ pathname: '/channel/[id]/members', params: { id: channel.id } })}>{t('Members')}</Toolbar.Button>
       </Toolbar>
-      {!messages ? (
+      {!messages && !notSent.length ? (
         <View style={styles.center}><ActivityIndicator color={theme.muted} /></View>
-      ) : !messages.length ? (
+      ) : !messages?.length && !notSent.length ? (
         <View style={[styles.center, { gap: 8 }]}>
           <HashTile size={56} />
           <Text style={{ color: theme.text, fontSize: 20, fontWeight: '600' }}>#{channel.name}</Text>
@@ -334,13 +349,28 @@ export default function ChannelScreen() {
           // The room the composer leaves, whatever it holds: only then does the @ sheet keep its height until there is none.
           style={{ flexBasis: 0 }}
           data={rows}
-          keyExtractor={(row) => row.key}
-          renderItem={({ item }) =>
-            item.kind === 'message' ? (
+          // One that is not sent goes by its own name: its place among the others changes as they go.
+          keyExtractor={(row) => keptOf(row)?.message.id ?? row.key}
+          renderItem={({ item }) => {
+            const kept = keptOf(item)
+            return item.kind === 'message' ? (
               <ChannelPost
                 channel={channel}
                 message={item.message}
                 first={item.first}
+                kept={kept}
+                foot={
+                  kept && (
+                    <UnderKept
+                      place={home}
+                      shown={kept}
+                      among={notSent}
+                      then={then}
+                      why={archived ? (channel.archivedBy && channel.archivedBy !== me ? t('{person} archived this channel.', { person: personName(people, channel.archivedBy) }) : t('This channel is archived.')) : undefined}
+                      change={archived ? undefined : () => change(kept.message.id)}
+                    />
+                  )
+                }
                 found={found === item.message.id}
                 people={people}
                 me={me}
@@ -349,13 +379,13 @@ export default function ChannelScreen() {
                 setWhole={(on) => setWhole((had) => new Set(on ? [...had, item.message.id] : [...had].filter((x) => x !== item.message.id)))}
                 open={setShown}
                 openChat={openChat}
-                answer={archived || !channel.replies ? undefined : answer}
+                answer={archived || !channel.replies || kept ? undefined : answer}
                 jump={jump}
               />
             ) : (
               <StreamLine row={item} />
             )
-          }
+          }}
           extraData={`${theme.bg}-${scale}-${channel.bots.length}-${people.length}-${found}-${[...whole].join()}-${archived}-${!!channel.replies}`}
           estimatedItemSize={72}
           recycleItems={false}
@@ -375,13 +405,14 @@ export default function ChannelScreen() {
           keyboardDismissMode="interactive"
         />
       )}
-      {(!messages || !messages.length) && tail}
+      {!messages?.length && !notSent.length && tail}
       <View style={[styles.dock, { paddingBottom: keyboard ? 8 : Math.max(insets.bottom, 10) }]}>
         {groups.length > 0 && !archived && <MentionSheet groups={groups} pick={(choice) => void pick(choice)} close={done} several={several} isTagged={isTagged} me={me} people={people} />}
         {archived ? (
           <Archived channelId={channel.id} by={channel.archivedBy && channel.archivedBy !== me ? personName(people, channel.archivedBy) : ''} byMe={!!channel.archivedBy && channel.archivedBy === me} at={channel.archivedAt!} theme={theme} onError={setError} />
         ) : (
           <View style={[styles.composer, { backgroundColor: theme.raised, borderColor: theme.border }]}>
+            {changing && <ChangingHead leave={() => (endChange(home), setCaret(null))} />}
             {reply && (
               <View style={styles.answering}>
                 <Glyph name="undo" size={13} color={theme.muted} weight={2} />
@@ -397,7 +428,7 @@ export default function ChannelScreen() {
               <View style={styles.going}>
                 {going.map((g) => (
                   <View key={g.id} style={[styles.goingChip, { backgroundColor: theme.bubble }]}>
-                    {!g.staged && !g.error && <ActivityIndicator size="small" color={theme.muted} />}
+                    {!g.staged && !g.error && connected && <ActivityIndicator size="small" color={theme.muted} />}
                     <Text style={{ color: g.error ? theme.err : theme.text, fontSize: 13, flexShrink: 1 }} numberOfLines={1}>{g.error ? `${g.name}: ${g.error}` : g.name}</Text>
                     <Pressable accessibilityRole="button" accessibilityLabel={t('Leave {name} out', { name: g.name })} hitSlop={8} onPress={() => removeFile(place, g.id)}>
                       <Glyph name="x" size={13} color={theme.muted} weight={2} />
@@ -432,7 +463,7 @@ export default function ChannelScreen() {
                 if (at !== now) input.current?.setSelection(at, at)
                 setCaret(at)
               }}
-              placeholder={!connected ? t('Offline. You can send once the connection is back.') : t('Message #{channel}', { channel: channel.name })}
+              placeholder={!connected ? t('Offline. You can still write here.') : t('Message #{channel}', { channel: channel.name })}
               placeholderTextColor={theme.faint}
               multiline
             >
@@ -467,9 +498,9 @@ export default function ChannelScreen() {
               </View>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={!connected ? t('Send, once the connection is back') : uploading ? t('Send, once the files are shared') : t('Send')}
-                disabled={sending || uploading || !connected || (!text.trim() && !files.length)}
-                style={[styles.send, { backgroundColor: theme.primary, opacity: sending || uploading || !connected || (!text.trim() && !files.length) ? 0.35 : 1 }]}
+                accessibilityLabel={t('Send')}
+                disabled={!canSend}
+                style={[styles.send, { backgroundColor: theme.primary, opacity: canSend ? 1 : 0.35 }]}
                 onPress={send}
               >
                 <Glyph name="up" size={19} color={theme.onPrimary} weight={2.4} />
@@ -482,6 +513,22 @@ export default function ChannelScreen() {
     </KeyboardAvoidingView>
   )
 }
+
+/**
+ * One that is not sent, as a post of its writer's, to stand among the others: the `i`th of them has
+ * the id -1 - i, which no post has. It is as late as the last one posted (`from`), or later, so that
+ * it stands under the day it is now, whenever it was written.
+ */
+const asPost = ({ message: m }: Shown, i: number, channelId: string, me: string, from: number): ChannelMessage => ({
+  id: -1 - i,
+  channelId,
+  at: Math.max(m.at, from),
+  author: { kind: 'person', person: me },
+  text: m.text,
+  files: [],
+  mentions: m.mentions ?? [],
+  ...(m.reply && { reply: { id: m.reply.id, author: m.reply.author, text: inALine(m.reply.text) } }),
+})
 
 /** In place of the composer, once a channel is archived: who archived it (`byMe`: the reader), and a way to bring it back. */
 function Archived({ channelId, by, byMe, at, theme, onError }: { channelId: string; by: string; byMe: boolean; at: number; theme: Theme; onError: (message: string) => void }) {

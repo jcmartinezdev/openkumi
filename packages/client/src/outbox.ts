@@ -17,11 +17,11 @@ import type { ChannelMention, ChannelMessage, Item, Outbox, OutboxResult, Outbox
 import { t } from '@openkumi/shared/i18n'
 import { alsoHeldBy, deleteDraft, letGo, sendOne, takeBack } from './attachments'
 import { botById } from './bots'
-import { type Pending, type Writing, back, copies, packed, write, writingAt } from './drafts'
+import { type Pending, type Writing, back, copies, packed, packedTags, placesWritten, write, writingAt } from './drafts'
 import { modelGone, noModelReady } from './models'
 import { ApiError, api, mainThread, onEnvironmentChange, onState, putChannelMessage, stateNow } from './store'
 import { type Tag, putBack } from './tags'
-import { botPlace, changePlace, channelPlace, environmentNow, placeNow, remembered, saveUnsentNow } from './unsent'
+import { botPlace, changePlace, channelPlace, environmentNow, homeOf, placeNow, remembered, saveUnsentNow } from './unsent'
 
 /** A message that was sent and has not arrived. */
 export interface Kept {
@@ -52,7 +52,7 @@ interface Line {
 
 const lines = remembered<Line>('outbox', {
   outlives: true,
-  save: ({ name, messages }) => (messages.length ? { name, messages: messages.map(({ files, ...m }) => ({ ...m, ...(files.length && { files: packed(files) }) })) } : null),
+  save: ({ name, messages }) => (messages.length ? { name, messages: messages.map(({ files, tags, ...m }) => ({ ...m, ...(tags?.length && { tags: packedTags(tags) }), ...(files.length && { files: packed(files) }) })) } : null),
   load: ({ name = '', messages = [] }) => (messages.length ? { name, messages: messages.map((m: Kept) => ({ ...m, files: (m.files ?? []).map(back) })) } : null),
 })
 
@@ -153,6 +153,7 @@ function nudge() {
   const all = lines.all()
   if (!all.size) return
   const { connected, syncing, loaded } = stateNow()
+  if (loaded) leaveChanges()
   // Not before what changed while away is known: a bot may be gone, or called by another id.
   if (!connected || syncing || !loaded) return
   for (const place of all.keys()) {
@@ -164,6 +165,15 @@ function nudge() {
     resting.delete(place)
     void deliver(place)
   }
+}
+
+/** The environment whose unfinished changes were looked at. */
+let looked: string | null = null
+/** A change that was under way as the app was closed is not gone on with: the message is as it was. */
+function leaveChanges() {
+  if (looked === environmentNow()) return
+  looked = environmentNow()
+  for (const place of placesWritten()) if (homeOf(place) !== place && !changing.has(homeOf(place))) deleteDraft(place)
 }
 
 function rest(place: string, ms: number, waiting?: number) {
@@ -355,6 +365,9 @@ onEnvironmentChange(() => {
 /** A name no other message has: when it was written, and enough chance that no other device picks the same. */
 const newName = () => `${Date.now().toString(36)}-${[1, 2, 3].map(() => Math.random().toString(36).slice(2, 10).padEnd(8, '0')).join('')}`
 
+/** The files that go with what is sent now, also when they are still on their way up. One the computer said no to, or that is no longer on the device, stays behind in the composer, which says so. */
+export const goingWith = (files: Pending[]): Pending[] => files.filter((f) => !f.lost && (!f.error || f.unreached))
+
 /** Keeps a message to send and sends it as soon as it can go: at once, when the computer can be reached. */
 export function keepToSend(place: string, name: string, message: Omit<Kept, 'id' | 'at' | 'refused' | 'tried'>) {
   put(place, [...at(place), { ...message, id: newName(), at: Date.now() }], name)
@@ -436,7 +449,7 @@ export function beginChange(place: string, id: string): Writing | null {
   if (!m || going.has(id)) return null
   endChange(place)
   changing.set(place, id)
-  write(changePlace(place), { text: m.text, tags: m.tags ?? [], reply: m.reply ?? null, led: m.led ?? '', files: m.files })
+  write(changePlace(place), { text: m.text, tags: m.tags ?? [], reply: m.reply ?? null, led: m.led ?? '', files: m.files, before: !!m.tags?.length })
   changed()
   return writingAt(changePlace(place))
 }
@@ -547,6 +560,8 @@ export interface Mark {
   waiting: number
   refused: number
 }
+/** What a mark counts, in the order it is shown. */
+export const MARK_KEYS = ['waiting', 'refused'] as const
 const marks = memoed(() =>
   [...lines.all()].flatMap(([place, { messages }]): [string, Mark][] => {
     const standing = messages.map((m) => standingOf(place, m))
@@ -559,6 +574,9 @@ export function useOutboxMarks(): ReadonlyMap<string, Mark> {
   const list = useSyncExternalStore(subscribe, marks)
   return useMemo(() => new Map(list), [list])
 }
+
+/** How many messages wait on this phone in all, the ones the computer said no to among them. */
+export const useNotSent = (): number => [...useOutboxMarks().values()].reduce((sum, { waiting, refused }) => sum + waiting + refused, 0)
 
 /** Messages with nowhere to go: their bot was deleted, or the channel is no longer its owner's to see. */
 export interface Stranded {

@@ -220,6 +220,11 @@ if (mode === 'closing') {
   addFiles(botPlace(chef), chef, [photo()])
   await until(() => keptPhotos() === 1, 'the phone to have its own copy')
   write(chef, 'What can we cook?', writingAt(botPlace(chef)).files)
+  // Closed in the middle of changing it, too: it is as it was, and what was added goes.
+  beginChange(botPlace(chef), outboxAt(botPlace(chef)).at(-1)!.message.id)
+  addFiles(changePlace(botPlace(chef)), chef, [photo('shelf.jpg')])
+  await until(() => keptPhotos() === 2)
+  saveUnsentNow()
   // The draft is as good as gone; nothing else is called before the app is closed.
   process.exit(0)
 }
@@ -234,6 +239,8 @@ if (mode === 'reopened') {
   const [{ message }] = outboxAt(place)
   assert.equal(message.text, 'What can we cook?')
   assert.match(message.files[0].preview!, /^data:/)
+  assert.equal(writingAt(changePlace(place)).text, '')
+  assert.equal(keptPhotos(), 1)
   await comeBack()
   await empty(place)
   assert.deepEqual((await said(chef)).slice(2, 3), ['What can we cook?'])
