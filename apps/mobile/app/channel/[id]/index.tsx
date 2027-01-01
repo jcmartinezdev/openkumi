@@ -401,6 +401,8 @@ export default function ChannelScreen() {
           ListFooterComponent={tail}
           contentContainerStyle={{ paddingHorizontal: 14, paddingTop: 10 }}
           keyboardDismissMode="interactive"
+          // With the keyboard up, a tap on what is under a message counts the first time.
+          keyboardShouldPersistTaps="handled"
         />
       )}
       {!messages?.length && !notSent.length && tail}

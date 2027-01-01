@@ -703,6 +703,12 @@ function CopyReply({ text, theme }: { text: string; theme: Theme }) {
   )
 }
 
+/** In place of a conversation this phone has no copy of, while it cannot be fetched. It can be written to all the same. */
+function NotHere() {
+  const theme = useTheme()
+  return <Text style={[styles.notHere, { color: theme.muted }]}>{t('What was said here shows once your computer can be reached.')}</Text>
+}
+
 /** Shows a text file that was sent, by its name, in the sheet the chat opens files in. */
 const ShowText = createContext<(name: string, text: string) => void>(() => {})
 
@@ -1560,7 +1566,7 @@ function Conversation() {
       {thread && bot && <Waiting thread={thread} bot={bot} theme={theme} onError={setError} />}
       {/* What the bot asked, to answer by choosing: after what the bot is saying and what waits for it: the last thing in the chat until it is answered, written to, or cleared. */}
       {bot && thread && <Questions bot={bot} thread={thread} asking={asking} connected={connected} onError={setError} writeOwn={() => input.current?.focus()} />}
-      {bot && <KeptMessages place={home} list={notSent} name={bot.name} change={change} />}
+      <KeptMessages place={home} list={notSent} name={bot?.name ?? ''} change={bot && change} />
       {!!error && <Text accessibilityRole="alert" style={[styles.notice, { color: theme.err }]}>{error}</Text>}
     </View>
   )
@@ -1619,11 +1625,11 @@ function Conversation() {
         // What was written to it before any of it was here, as in a conversation that has not begun, is there all the same.
         notSent.length ? (
           <ScrollView ref={early} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: clear + 12 }} keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled">
-            {!!thread && connected && <View style={styles.older}><ActivityIndicator size="small" color={theme.muted} /></View>}
+            {!!thread && (connected ? <View style={styles.older}><ActivityIndicator size="small" color={theme.muted} /></View> : <NotHere />)}
             {tail}
           </ScrollView>
         ) : (
-          <View style={styles.empty}><ActivityIndicator color={theme.muted} /></View>
+          <View style={styles.empty}>{connected ? <ActivityIndicator color={theme.muted} /> : <NotHere />}</View>
         )
       ) : (
         <FileLinks.Provider value={openFile}>
@@ -1831,6 +1837,7 @@ function Conversation() {
 const styles = StyleSheet.create({
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10 },
   nothingYet: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: 10 },
+  notHere: { fontSize: 14, lineHeight: 20, textAlign: 'center', paddingHorizontal: 32, paddingVertical: 14 },
   older: { alignItems: 'center', justifyContent: 'center', minHeight: 32 },
   said: { alignSelf: 'flex-end', alignItems: 'flex-end', maxWidth: '86%', marginVertical: 6, gap: 6 },
   user: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 18 },

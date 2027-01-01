@@ -119,7 +119,7 @@ export function KeptWords({ shown, children }: { shown: Shown; children: ReactNo
 }
 
 /** The messages to a bot that are not sent, in the order they were written, at the end of its chat. */
-export function KeptMessages({ place, list, name, change }: { place: string; list: Shown[]; name: string; change: (id: string) => void }) {
+export function KeptMessages({ place, list, name, change }: { place: string; list: Shown[]; name: string; /** Missing once the bot is gone. */ change?: (id: string) => void }) {
   const theme = useTheme()
   return list.map((shown) => (
     <View key={shown.message.id} style={styles.said}>
@@ -131,7 +131,7 @@ export function KeptMessages({ place, list, name, change }: { place: string; lis
           </View>
         )}
       </View>
-      <UnderKept place={place} shown={shown} among={list} name={name} change={() => change(shown.message.id)} />
+      <UnderKept place={place} shown={shown} among={list} name={name} change={change && (() => change(shown.message.id))} />
     </View>
   ))
 }
