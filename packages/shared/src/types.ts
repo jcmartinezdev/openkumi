@@ -1273,6 +1273,16 @@ export interface OutboxResult {
   posted?: ChannelMessage
 }
 
+/**
+ * What a phone's share sheet sends, with its files, in one sealed piece (POST /api/parcel, read by
+ * apps/server/src/parcels.ts): what it is, which comes first in it. Its files follow in this order.
+ */
+export interface Parcel {
+  to: OutboxTo
+  message: Omit<Unsent, 'attachments' | 'files' | 'seen' | 'replyTo'>
+  files: { name: string; size: number }[]
+}
+
 export interface Item {
   id: number
   threadId: string
