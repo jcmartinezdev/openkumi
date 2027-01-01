@@ -12,7 +12,7 @@ const MOBILE = path.resolve(import.meta.dirname, '../../../apps/mobile')
 const out = fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-phone-dictation-'))
 
 /** What the phone was asked to do and what it showed, and its listener, which the test speaks through. */
-const phone = (globalThis.phone = { asked: [], alerts: [], toasts: [], hear: null, away: null, os: 'ios' })
+const phone = (globalThis.phone = { asked: [], alerts: [], toasts: [], hear: null, away: null, covered: null, os: 'ios' })
 
 // React's hooks for one component at a time, run again whenever something it keeps changes.
 const REACT = `
@@ -26,7 +26,7 @@ const REACT = `
     return [own.value, own.set]
   }
   export const useRef = (first) => cell(() => ({ current: first }))
-  export const useMemo = (make) => make(), createElement = () => null, Fragment = null
+  export const useCallback = (fn) => fn, useMemo = (make) => make(), createElement = () => null, Fragment = null
   export const useEffect = (effect, deps) => {
     const own = cell(() => ({}))
     if (changed(own.deps, deps)) due.push(() => { own.undo?.(); own.undo = effect() })
@@ -51,6 +51,9 @@ const STANDINS = {
     export const Linking = {}, StyleSheet = { create: (styles) => styles }
     export const ActivityIndicator = null, Pressable = null, ScrollView = null, Text = null, View = null, useWindowDimensions = () => ({})`,
   '@shopify/react-native-skia': 'export const Canvas = null, LinearGradient = null, Path = null, Skia = null, vec = null',
+  'expo-router': `
+    import { useEffect } from 'react'
+    export const useFocusEffect = (effect) => useEffect(() => { const left = effect(); globalThis.phone.covered = left; return left }, [])`,
   'expo-haptics': 'export const impactAsync = async () => {}, ImpactFeedbackStyle = {}',
   '@openkumi/dictation': `
     const ask = (what) => async () => void globalThis.phone.asked.push(what)
@@ -183,5 +186,35 @@ test('on the iPhone, leaving stops it from the start', async () => {
   phone.away('background')
   await settle()
   assert.deepEqual(phone.asked, ['start', 'stop'])
+  app.unmount()
+})
+
+test('another screen opening over the composer stops it, and a message on its way still goes', async () => {
+  await speak('Can you help')
+  phone.covered()
+  await say({ type: 'done', text: 'Can you help?' })
+  assert.deepEqual([phone.asked, composer.draft, composer.sent], [['start', 'stop'], 'Hi. Can you help?', []])
+
+  await speak('Please')
+  now().finishAndSend()
+  await settle()
+  phone.covered()
+  await say({ type: 'done', text: 'Please.' })
+  assert.deepEqual(composer.sent, ['Hi. Can you help? Please.'])
+  app.unmount()
+})
+
+test('the time running out while the last words are on their way does not keep the message back', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const turn = () => new Promise((resolve) => setImmediate(resolve))
+  now().start(composer.draft)
+  phone.hear({ type: 'listening' })
+  await turn()
+  now().finishAndSend()
+  await turn()
+  t.mock.timers.tick(11 * 60_000)
+  phone.hear({ type: 'done', text: 'Can you help?' })
+  await turn()
+  assert.deepEqual(composer.sent, ['Hi. Can you help?'])
   app.unmount()
 })

@@ -1470,6 +1470,8 @@ function Conversation() {
     void startCall(bot.id, { calls, calling, show: () => router.push('/call') })
   }
   const startDictating = () => {
+    // Not while a message goes: it is in the draft until it has gone, and would be spoken on to.
+    if (sending) return
     Keyboard.dismiss()
     const { start, end } = selection.current
     // That it was used, which the server cannot tell: only the words ever reach it, as a message like any other.
@@ -1783,7 +1785,7 @@ function Conversation() {
                 )}
                 <View style={{ flex: 1 }} />
                 {bot && <ModelChip bot={bot} onPress={settled(() => (Keyboard.dismiss(), router.push({ pathname: '/model/[botId]', params: { botId: bot.id } })))} />}
-                {bot && (canDictate || speaking) && <MicButton dictating={dictating} start={startDictating} />}
+                {bot && (canDictate || speaking) && <MicButton dictating={dictating} start={sending ? undefined : startDictating} />}
                 {/* One button that stops at a time: the bot's is back once the dictation is over. */}
                 {running && !speaking && (
                   <Pressable accessibilityRole="button" accessibilityLabel={t('Stop')} style={[styles.send, { backgroundColor: theme.bubble }]} onPress={() => api('POST', `/api/threads/${thread!.id}/stop`).catch((e) => setError(e.message))}>

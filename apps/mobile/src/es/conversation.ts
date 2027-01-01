@@ -305,6 +305,7 @@ export const es: Translations = {
   'There is no microphone to listen with.': 'No hay ningún micrófono con el que escuchar.',
   'This phone cannot write down any of your languages on its own yet.': 'Este teléfono todavía no puede transcribir ninguno de tus idiomas por sí solo.',
   'The speech model for your language is not on the phone yet. Try again in a few minutes.': 'El modelo de voz de tu idioma todavía no está en el teléfono. Inténtalo de nuevo en unos minutos.',
+  'The phone’s speech recognition stopped.': 'El reconocimiento de voz del teléfono se detuvo.',
   'Nothing was sent. What was heard is in your draft.': 'No se envió nada. Lo que se oyó está en tu borrador.',
   'Nothing was heard, so nothing was sent': 'No se oyó nada, así que no se envió nada',
   'Stop dictation': 'Detener el dictado',

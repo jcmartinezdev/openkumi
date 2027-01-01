@@ -106,6 +106,9 @@ test('the models are shares of the month’s tokens, and say nothing when there 
   assert.equal(page(story.storyOf({ ...told, usage: { ...usage, since: dec(9) } }, NOW), 'model'), undefined)
   assert.equal(page(story.storyOf({ ...told, usage: null }, NOW), 'model'), undefined)
   assert.equal(page(story.storyOf({ ...told, usage: { ...usage, rows: [used(0, 'default', 700), used(1, 'sonnet', 300)] } }, NOW), 'model'), undefined)
+  assert.equal(page(story.storyOf({ ...told, since: { ...since, from: since.from - 6 * HOUR } }, NOW), 'model'), undefined, 'the computer’s month began six hours before the phone’s')
+  const most = page(story.storyOf({ ...told, usage: { ...usage, rows: [used(0, 'opus', 99_800), used(1, 'sonnet', 200)] } }, NOW), 'model')
+  assert.deepEqual([most.share, most.all[0].share], [99, 99])
 })
 
 test('two in the first place, and nobody is said to be first', () => {

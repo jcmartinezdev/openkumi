@@ -168,8 +168,10 @@ function tell({ since, lately, usage }: Told, month: Month, now: number): Story 
   const fresh = bots.filter((bot) => !bot.gone && bot.id !== main && bot.joined >= month.start && joined(bot) >= bot.joined).sort((a, b) => a.joined - b.joined)
   if (fresh.length) pages.push({ kind: 'joined', bots: fresh.map((bot) => ({ id: bot.id, at: bot.joined })) })
 
-  // What was used before the counting began is not known, so it has to have begun with the month.
-  const model = usage?.since && usage.since < (began ?? month.start) + DAY ? modelsOf(usage, month) : null
+  // What was used before the counting began is not known, so it has to have begun with the month. And it is
+  // counted by the day on the computer's calendar, whose month has to begin when this device's does.
+  const same = (soFar ? lately : since).from === month.start
+  const model = same && usage?.since && usage.since < (began ?? month.start) + DAY ? modelsOf(usage, month) : null
   if (model) pages.push(model)
 
   if (pages.length < ENOUGH.pages) return null
@@ -241,9 +243,9 @@ function modelsOf(usage: Usage, month: Month): Page | null {
   // "default" is what a provider that does not say is down as: no name to tell.
   if (!top || all.length < 2 || top.model === 'default') return null
   const whole = all.reduce((sum, m) => sum + m.count, 0)
-  const share = (count: number) => Math.round((count / whole) * 100)
   // Not all of it while another had some.
-  return { kind: 'model', share: Math.min(99, share(top.count)), top: { provider: top.provider, model: top.model }, all: all.map(({ provider, model, count }) => ({ provider, model, share: share(count) })) }
+  const share = (count: number) => Math.min(99, Math.round((count / whole) * 100))
+  return { kind: 'model', share: share(top.count), top: { provider: top.provider, model: top.model }, all: all.map(({ provider, model, count }) => ({ provider, model, share: share(count) })) }
 }
 
 // ---- fetching

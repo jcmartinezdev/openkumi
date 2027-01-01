@@ -117,6 +117,7 @@ export function useDictation(listener: Listener | null, write: (draft: string, c
     const now = session.current
     if (!now || !listener) return
     now.then = then
+    clearTimeout(now.limit)
     setPhase('finishing')
     void listener.stop()
   }

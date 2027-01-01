@@ -132,7 +132,7 @@ export function StoryPage({ story, page, dress, current, still }: Props) {
       )
     case 'runs':
       return (
-        <Told title={t('Your automations ran by themselves')} number={page.count} caption={t('{count, plural, one {time} other {times}}', { count: page.count })} dress={dress} star={star(page.top?.id)}>
+        <Told title={t('Your automations ran')} number={page.count} caption={t('{count, plural, one {time} other {times}}', { count: page.count })} dress={dress} star={star(page.top?.id)}>
           <Calendar days={page.days} start={story.month.start} dress={dress} on={on} />
           {page.top && <Text style={[styles.caption, { color: dress.ink }]}>{t('{name} had the most: {count}', { name: name(page.top.id), count: page.top.count })}</Text>}
         </Told>
@@ -319,6 +319,8 @@ export function SharePage({ story, dress, current }: { story: Story; dress: Dres
       setUri(drawCard(story, names))
       setError('')
     } catch (e) {
+      // Not the one from before: it may have the names in it.
+      setUri(null)
       setError((e as Error).message)
     }
   }, [story, names, wanted.current])
@@ -352,7 +354,7 @@ export function SharePage({ story, dress, current }: { story: Story; dress: Dres
     <>
       <Text style={[styles.title, { color: dress.ink }]} accessibilityRole="header">{t('Your month in a picture')}</Text>
       <View style={styles.card}>
-        {uri ? <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="contain" accessible accessibilityLabel={names ? t('The picture: how much you and your bots did together, and the bots with their names') : t('The picture: how much you and your bots did together, and the bots without their names')} /> : <ActivityIndicator color={dress.ink} />}
+        {uri ? <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="contain" accessible accessibilityLabel={names ? t('The picture: how much you and your bots did together, and the bots with their names') : t('The picture: how much you and your bots did together, and the bots without their names')} /> : !error && <ActivityIndicator color={dress.ink} />}
       </View>
       {!!error && <Text accessibilityRole="alert" style={[styles.caption, { color: dress.ink }]}>{error}</Text>}
       <View style={styles.names} accessible accessibilityRole="switch" accessibilityState={{ checked: names }} accessibilityLabel={t('Show the bots’ names')} accessibilityActions={[{ name: 'activate' }]} onAccessibilityAction={() => setNames(!names)}>

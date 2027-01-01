@@ -33,7 +33,7 @@ import java.util.Locale
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 class Dictation(private val context: Context, private val send: (Map<String, Any>) -> Unit) {
   companion object {
-    /** How long the last words may take once the microphone is off, before what there is has to do. */
+    /** How long the last words may take once the microphone is off. */
     private const val LAST_WORDS = 5_000L
     /** How long a language's model may take to come, when the phone fetches it without saying how far it is. */
     private const val FETCHING = 90_000L
@@ -85,7 +85,7 @@ class Dictation(private val context: Context, private val send: (Map<String, Any
     // The service hears the recording to its end, and says so; one that does not is not waited for for ever.
     microphone.stop()
     main.postDelayed({ if (!over) recognizer?.stopListening() }, LAST_WORDS / 2)
-    main.postDelayed({ if (!over) finish() }, LAST_WORDS)
+    main.postDelayed({ fail("failed", "The phone’s speech recognition did not answer.") }, LAST_WORDS)
   }
 
   /** Gives up: nothing more is said, not even what was heard last. */
@@ -261,7 +261,12 @@ class Dictation(private val context: Context, private val send: (Map<String, Any
       SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> return fail("language", "Dictation does not know that language.")
       SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> return fail("denied", "OpenKumi is not allowed to use the microphone.")
     }
-    if (stopping && microphone?.played != false) return finish()
+    if (stopping) {
+      // Ending in silence is no failure. After any other, words may be missing, and that is not passed off as all that was said.
+      val whole = error == null || error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+      if (!whole) return fail("failed", "The phone’s speech recognition stopped (error $error).")
+      if (microphone?.played != false) return finish()
+    }
     empty = if (recording.heard || SystemClock.elapsedRealtime() - recording.since > 2_000) 0 else empty + 1
     if (empty >= TRIES) return fail("failed", "The phone’s speech recognition stopped (error ${error ?: 0}).")
     // A service that is busy, or was just restarted, is given a moment.

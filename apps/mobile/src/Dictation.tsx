@@ -4,10 +4,11 @@
 // as it is heard. Sending finishes it: the message goes once the last words are in. What is said is
 // written down on the phone (@openkumi/dictation) and goes into the draft (@openkumi/client/dictation);
 // only the words are ever sent, and only when sent.
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Alert, AppState, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { Canvas, LinearGradient, Path, Skia, vec } from '@shopify/react-native-skia'
 import * as Haptics from 'expo-haptics'
+import { useFocusEffect } from 'expo-router'
 import { type Dictating, useDictation } from '@openkumi/client/dictation'
 import { listener } from '@openkumi/dictation'
 import { t } from '@openkumi/client/i18n'
@@ -33,8 +34,9 @@ export interface Speaking extends Omit<Dictating, 'finish' | 'failure' | 'dismis
 
 /**
  * Dictation into one composer's draft. `write` is given the draft as it changes, and where its cursor
- * goes; `send` the whole of it, to send. It also stops when the app goes into the background, where the
- * phone stops listening anyway, and says why when it stopped early.
+ * goes; `send` the whole of it, to send. It also stops when another screen opens over the composer and
+ * when the app goes into the background, where the phone stops listening anyway, and says why when it
+ * stopped early.
  */
 export function useSpeaking({ write, send }: { write: (draft: string, cursor: number) => void; send: (draft: string) => void }): Speaking {
   const { failure, dismiss, finish, ...dictating } = useDictation(listener, write)
@@ -58,6 +60,7 @@ export function useSpeaking({ write, send }: { write: (draft: string, cursor: nu
     const watch = AppState.addEventListener('change', (state) => state === 'background' && stop())
     return () => watch.remove()
   }, [leavable])
+  useFocusEffect(useCallback(() => stop, []))
 
   useEffect(() => {
     if (!failure) return
@@ -73,7 +76,8 @@ export function useSpeaking({ write, send }: { write: (draft: string, cursor: nu
       'no-microphone': t('There is no microphone to listen with.'),
       language: t('This phone cannot write down any of your languages on its own yet.'),
       later: t('The speech model for your language is not on the phone yet. Try again in a few minutes.'),
-      failed: failure.message,
+      // Apple's come in the phone's language, Android's are numbers.
+      failed: Platform.OS === 'android' ? t('The phone’s speech recognition stopped.') : failure.message,
       interrupted: failure.message,
     }[failure.code]
     Alert.alert(t('Dictation stopped'), sending ? `${why} ${t('Nothing was sent. What was heard is in your draft.')}` : why)
@@ -92,14 +96,14 @@ export function useSpeaking({ write, send }: { write: (draft: string, cursor: nu
   }
 }
 
-/** The microphone, and the button in its place that stops it. */
-export function MicButton({ dictating, start }: { dictating: Speaking; start: () => void }) {
+/** The microphone, and the button in its place that stops it. Without `start` it cannot be used just now. */
+export function MicButton({ dictating, start }: { dictating: Speaking; start?: () => void }) {
   const theme = useTheme()
   const { speaking, sending, phase, stop } = dictating
   if (!speaking) {
     // A button of its own, with its own key: Android would go on calling it busy, as the other one was last.
     return (
-      <Pressable key="start" accessibilityRole="button" accessibilityLabel={t('Dictate')} hitSlop={6} style={({ pressed }) => [styles.round, pressed && { backgroundColor: theme.bubble }]} onPress={() => (tap(), start())}>
+      <Pressable key="start" accessibilityRole="button" accessibilityLabel={t('Dictate')} accessibilityState={{ disabled: !start }} disabled={!start} hitSlop={6} style={({ pressed }) => [styles.round, pressed && { backgroundColor: theme.bubble }, !start && { opacity: 0.35 }]} onPress={() => (tap(), start?.())}>
         <Glyph name="mic" size={20} color={theme.text} weight={1.9} />
       </Pressable>
     )

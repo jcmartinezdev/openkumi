@@ -66,7 +66,7 @@ export const fr = {
   'messages, calls and automation runs': 'messages, appels et exécutions d’automatisations',
   '{first} asked {second} for help': '{first} a demandé de l’aide à {second}',
   'times': 'fois',
-  'Your automations ran by themselves': 'Vos automatisations se sont exécutées toutes seules',
+  'Your automations ran': 'Vos automatisations se sont exécutées',
   '{count, plural, one {time} other {times}}': '{count, plural, one {fois} other {fois}}',
   '{name} had the most: {count}': '{name} en a eu le plus : {count}',
   'When you wrote and called most': 'Quand vous avez le plus écrit et appelé',
