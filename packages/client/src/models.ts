@@ -51,12 +51,12 @@ export const EFFORT_LABEL: Record<Exclude<Effort, ''>, string> = { minimal: t('M
 export const effortsOf = (model: ModelInfo | undefined): Exclude<Effort, ''>[] => model?.efforts ?? ['low', 'medium', 'high']
 
 /**
- * Whether nothing can answer for a bot: its own provider is not ready, and no other one is that it
- * could be put on, as on a new computer with no model installed. False until the environment has
- * looked for them ("Checking…"), since a model may yet be found.
+ * Whether no model can answer any bot, as on a new computer with none installed: no provider is
+ * ready and switched on (the server refuses one that is switched off, also for a bot already on
+ * it). False until the environment has looked for them ("Checking…"), since a model may yet be found.
  */
-export const noModelReady = (bot: Pick<Bot, 'provider'>, providers: ProviderInfo[]): boolean =>
-  providers.length > 0 && !providers.some((p) => p.detail === 'Checking…' || (p.connected && (p.enabled !== false || p.id === bot.provider)))
+export const noModelReady = (providers: ProviderInfo[]): boolean =>
+  providers.length > 0 && !providers.some((p) => p.detail === 'Checking…' || (p.connected && p.enabled !== false))
 
 /** One model a bot can be put on, as a picker offers it. */
 export interface Choice {

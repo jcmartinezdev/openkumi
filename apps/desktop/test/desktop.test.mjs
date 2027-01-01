@@ -4018,6 +4018,12 @@ test('on a computer with no model nothing is sent: what to install is said, and 
   await composer.click()
   await win.keyboard.press('Enter')
   await win.locator('.msg.assistant', { hasText: 'hello' }).waitFor({ timeout: 20_000 })
+
+  // Switched off, the only one there is no help: the server would refuse it.
+  await ask(LOCAL_PORT, 'no-model-home', 'PATCH', '/api/settings', { disabledProviders: ['claude-code'] })
+  await over.waitFor({ timeout: 10_000 })
+  await ask(LOCAL_PORT, 'no-model-home', 'PATCH', '/api/settings', { disabledProviders: [] })
+  await over.waitFor({ state: 'detached', timeout: 10_000 })
   await app.close()
 })
 

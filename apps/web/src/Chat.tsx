@@ -1158,7 +1158,7 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
   const providers = useStore((s) => s.providers)
   const provider = providers.find((p) => p.id === bot.provider)
   /** No model is there to answer, this bot's or another: nothing is sent, and what to install is said instead. */
-  const noModel = noModelReady(bot, providers)
+  const noModel = noModelReady(providers)
   const archived = !!thread?.archivedAt
   /** The bot's own conversation, as opposed to a subagent's thread or an earlier conversation. */
   const main = !thread || (!thread.parentId && !archived)
@@ -1442,7 +1442,7 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
               <div className="empty-mascot"><Mascot look={bot.look} emoji={bot.emoji} live /></div>
               <h1>{bot.name}</h1>
               {bot.choosingLook && <p className="faint">{t('Choosing its look…')}</p>}
-              {provider?.connected ? (
+              {provider?.connected && !noModel ? (
                 <>
                   {prefs.suggestions && (
                     <div className="suggestions">

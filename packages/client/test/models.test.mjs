@@ -27,25 +27,22 @@ after(() => fs.rmSync(out, { recursive: true, force: true }))
 
 const on = (id) => ({ id, name: id, kind: 'cli', connected: true, detail: 'Signed in', enabled: true })
 const gone = (id, detail = 'Not installed') => ({ id, name: id, kind: 'cli', connected: false, detail, enabled: false })
-const kumi = { provider: 'codex' }
 
 test('no model is ready where none was found, and only there', () => {
-  const none = (...providers) => models.noModelReady(kumi, providers)
+  const none = (...providers) => models.noModelReady(providers)
   assert.equal(none(gone('codex'), gone('claude-code', 'Installed, not signed in'), gone('local', 'Not running')), true)
   assert.equal(none(on('codex'), gone('claude-code')), false)
   // Another one is ready: the bot can be put on it, or moves there by itself.
   assert.equal(none(gone('codex'), on('claude-code')), false)
 })
 
-test('a provider that is switched off is no help to a bot, except to one already on it', () => {
-  const off = (id) => ({ ...on(id), enabled: false })
-  assert.equal(models.noModelReady(kumi, [gone('codex'), off('claude-code')]), true)
-  assert.equal(models.noModelReady({ provider: 'claude-code' }, [gone('codex'), off('claude-code')]), false)
+test('a provider that is switched off is not ready, as the server refuses it', () => {
+  assert.equal(models.noModelReady([gone('codex'), { ...on('claude-code'), enabled: false }]), true)
 })
 
 test('nothing is said of it until the environment has looked, nor by an older server that does not say what is on', () => {
-  assert.equal(models.noModelReady(kumi, []), false)
-  assert.equal(models.noModelReady(kumi, [gone('codex', 'Checking…'), gone('claude-code')]), false)
+  assert.equal(models.noModelReady([]), false)
+  assert.equal(models.noModelReady([gone('codex', 'Checking…'), gone('claude-code')]), false)
   const { enabled, ...older } = on('claude-code')
-  assert.equal(models.noModelReady(kumi, [gone('codex'), older]), false)
+  assert.equal(models.noModelReady([gone('codex'), older]), false)
 })
