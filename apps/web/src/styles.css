@@ -472,6 +472,7 @@ a.row { text-decoration: none; }
 
 .empty { margin: auto; padding: 24px 0 48px; display: grid; gap: 14px; justify-items: center; text-align: center; color: var(--muted); }
 .empty h1 { color: var(--text); }
+.empty-how { max-width: 460px; font-size: 13px; line-height: 1.5; text-wrap: pretty; }
 .suggestions { display: grid; gap: 6px; width: min(100%, 420px); margin-top: 6px; }
 .suggestions button { height: auto; padding: 9px 12px; justify-content: flex-start; text-align: left; white-space: normal; font-weight: 400; color: var(--muted); }
 .suggestions button:hover { color: var(--text); }

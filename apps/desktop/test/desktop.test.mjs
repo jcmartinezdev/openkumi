@@ -3960,6 +3960,73 @@ test('logins: the owner signs in by hand and keeps what they typed, the bot’s 
   await until(async () => !(await up(LOCAL_PORT)), 15_000)
 })
 
+test('on a computer with no model nothing is sent: what to install is said, and once one is there the bot runs on it', async () => {
+  const data = `${tmp}/no-model-app`
+  const programs = `${tmp}/no-model-programs`
+  const person = `${tmp}/no-model-home/people/someone`
+  for (const dir of [data, programs, person]) fs.mkdirSync(dir, { recursive: true })
+  fs.writeFileSync(`${data}/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local' }))
+  fs.writeFileSync(`${tmp}/no-model-home/people.json`, JSON.stringify([{ name: 'someone', port: 4317 }]))
+  // Nothing answers there, so a model that runs on the computer of whoever runs the tests is not found.
+  fs.writeFileSync(`${person}/settings.json`, JSON.stringify({ localUrl: 'http://127.0.0.1:1/v1' }))
+  const missing = Object.fromEntries(['CODEX', 'CLAUDE', 'GROK', 'AGY', 'OPENCODE'].map((name) => [`OPENKUMI_${name}_BIN`, `${programs}/${name.toLowerCase()}`]))
+  const win = await launch({ ...env, ...missing, OPENKUMI_MOCK: '', OPENKUMI_DESKTOP_DATA: data, OPENKUMI_HOME: `${tmp}/no-model-home` })
+  await showsBot(win, 'Kumi')
+  const state = () => ask(LOCAL_PORT, 'no-model-home', 'GET', '/api/state')
+
+  // The empty conversation says what to install, and where it is explained.
+  const how = win.locator('.empty .empty-how')
+  await how.waitFor({ timeout: 20_000 })
+  assert.match(await how.innerText(), /install one of these and sign in to it: Claude Code, Codex, Grok, Antigravity or OpenCode\..*Ollama or LM Studio\. How to set one up/)
+  assert.equal(await how.locator('a').getAttribute('href'), 'https://docs.openkumi.ai/setup/providers/')
+  // What is written stays in the box: neither Enter nor the button sends it.
+  const composer = win.locator('.composer .composer-input')
+  await composer.click()
+  await win.keyboard.type('hello')
+  assert.equal(await win.getByRole('button', { name: 'Send', exact: true }).isDisabled(), true)
+  await win.keyboard.press('Enter')
+  await new Promise((r) => setTimeout(r, 500))
+  assert.equal(await written(composer), 'hello')
+  assert.deepEqual((await state()).threads, [])
+
+  // A conversation that already failed for want of a model says it over the message box.
+  const kumi = (await state()).bots[0]
+  await ask(LOCAL_PORT, 'no-model-home', 'POST', `/api/bots/${kumi.id}/messages`, { text: 'sent by an app from before' })
+  await win.locator('.notice.error', { hasText: 'Codex is not installed on this computer.' }).waitFor()
+  const over = win.locator('footer .no-model')
+  await over.waitFor()
+  assert.match(await over.innerText(), /^Connect a model to start chatting\. On the computer running OpenKumi, install one of these/)
+  assert.equal(await how.count(), 0)
+  await over.getByRole('button', { name: 'Connect' }).click()
+  await win.locator('.prov-page').waitFor()
+  await win.evaluate((id) => (location.hash = `/${id}`), kumi.id)
+  await over.waitFor()
+
+  // Installed while the window was behind another one, it is found on coming back, with nothing pressed.
+  await win.evaluate(() => {
+    document.hasFocus = () => false
+    dispatchEvent(new Event('blur'))
+  })
+  fs.symlinkSync(env.OPENKUMI_CLAUDE_BIN, missing.OPENKUMI_CLAUDE_BIN)
+  await win.evaluate(() => {
+    document.hasFocus = () => true
+    dispatchEvent(new Event('focus'))
+  })
+  await over.waitFor({ state: 'detached', timeout: 20_000 })
+  await until(async () => (await state()).bots[0].provider === 'claude-code', 10_000)
+  assert.equal(await written(composer), 'hello')
+  await composer.click()
+  await win.keyboard.press('Enter')
+  await win.locator('.msg.assistant', { hasText: 'hello' }).waitFor({ timeout: 20_000 })
+
+  // Switched off, the only one there is no help: the server would refuse it.
+  await ask(LOCAL_PORT, 'no-model-home', 'PATCH', '/api/settings', { disabledProviders: ['claude-code'] })
+  await over.waitFor({ timeout: 10_000 })
+  await ask(LOCAL_PORT, 'no-model-home', 'PATCH', '/api/settings', { disabledProviders: [] })
+  await over.waitFor({ state: 'detached', timeout: 10_000 })
+  await app.close()
+})
+
 test('the model picker can switch a bot to an OpenCode model', async () => {
   const data = `${tmp}/opencode-app`
   fs.mkdirSync(data)

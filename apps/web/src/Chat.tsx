@@ -5,6 +5,7 @@ import { note } from '@openkumi/client/telemetry'
 import { locale, richText, t } from '@openkumi/client/i18n'
 import { MAX, addFiles, inGallery, ready, removeFile, sent, usePending } from '@openkumi/client/attachments'
 import { clearFlag, markRead, unread } from '@openkumi/client/attention'
+import { noModelReady } from '@openkumi/client/models'
 import { openQuestions, questionsIn, useAsking } from '@openkumi/client/questions'
 import { type Reactions, canReact, reactionsOf, reactionsOn } from '@openkumi/client/reactions'
 import { PROACTIVE_UPDATE, goesBackTo, stopFollowing, writtenAt } from '@openkumi/client/proactive'
@@ -1126,6 +1127,10 @@ const SUGGESTIONS = [
   t('Remember that I like short answers with sources'),
 ]
 
+/** What to do on a computer where no model was found. */
+const TO_INSTALL = t('On the computer running OpenKumi, install one of these and sign in to it: Claude Code, Codex, Grok, Antigravity or OpenCode. Or run a local model there with Ollama or LM Studio.')
+const SetUpGuide = () => <a href="https://docs.openkumi.ai/setup/providers/" target="_blank" rel="noreferrer">{t('How to set one up')}</a>
+
 interface Props {
   bot: Bot
   /** The bot's conversation (none until something is said), a subagent's thread, or an earlier conversation. */
@@ -1150,7 +1155,10 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
   const partial = useStore((s) => (thread ? s.partial[thread.id] : undefined))
   const threads = useStore((s) => s.threads)
   const channels = useStore((s) => s.channels)
-  const provider = useStore((s) => s.providers).find((p) => p.id === bot.provider)
+  const providers = useStore((s) => s.providers)
+  const provider = providers.find((p) => p.id === bot.provider)
+  /** No model is there to answer, this bot's or another: nothing is sent, and what to install is said instead. */
+  const noModel = noModelReady(providers)
   const archived = !!thread?.archivedAt
   /** The bot's own conversation, as opposed to a subagent's thread or an earlier conversation. */
   const main = !thread || (!thread.parentId && !archived)
@@ -1216,6 +1224,10 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
   // A conversation in front of its owner is read: the server is told, so the bot's mark goes on every
   // device. What the bot says while they look at it is read as it comes, before it is drawn as new.
   const inFront = useInFront()
+  // A model is installed, or signed in to, in another window: they are looked for again on coming back from it.
+  useEffect(() => {
+    if (noModel && connected && inFront) api('POST', '/api/providers/check').catch(() => {})
+  }, [noModel, connected, inFront])
   // Not before what the bot last said is among what is shown: a conversation just opened is still being fetched.
   const fetched = !!thread && (items?.at(-1)?.id ?? 0) >= (thread.told ?? 0)
   const reading = !!thread && connected && inFront && !covered && fetched && unread(thread)
@@ -1306,7 +1318,7 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
     const text = value.trim()
     // The files go once they are all on the server; any that failed stay behind in the composer.
     const attached = files.filter((f) => f.staged && !going.current.has(f.id))
-    if ((!text && !attached.length) || uploading || !connected) return
+    if ((!text && !attached.length) || uploading || !connected || noModel) return
     const ids = attached.map((f) => f.id)
     ids.forEach((id) => going.current.add(id))
     if (dictating.failure?.code === 'interrupted') dictating.dismiss()
@@ -1430,7 +1442,7 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
               <div className="empty-mascot"><Mascot look={bot.look} emoji={bot.emoji} live /></div>
               <h1>{bot.name}</h1>
               {bot.choosingLook && <p className="faint">{t('Choosing its look…')}</p>}
-              {provider?.connected ? (
+              {provider?.connected && !noModel ? (
                 <>
                   {prefs.suggestions && (
                     <div className="suggestions">
@@ -1443,6 +1455,7 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
               ) : (
                 <>
                   <p>{t('Connect a model to start chatting.')}</p>
+                  {noModel && <p className="empty-how">{TO_INSTALL} <SetUpGuide /></p>}
                   <button className="primary" onClick={() => openSettings('providers')}>{t('Connect')}</button>
                 </>
               )}
@@ -1486,6 +1499,13 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
               <button title={t('Clear this without answering')} onClick={() => clearFlag(thread.id).catch((e) => setError(e.message))}>{t('Clear')}</button>
             </div>
           )}
+          {/* In an empty conversation this is said in the middle of it. */}
+          {noModel && !!items?.length && (
+            <div className="needs-you no-model" role="status">
+              <span className="grow"><strong>{t('Connect a model to start chatting.')}</strong> {TO_INSTALL} <SetUpGuide /></span>
+              <button onClick={() => openSettings('providers')}>{t('Connect')}</button>
+            </div>
+          )}
           <div className="composer">
             <DictationFailed dictating={dictating} />
             {/* The files of the message being written wait, out of sight: an answer goes without them. */}
@@ -1497,7 +1517,7 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
               onChange={writing ? writing.write : setDraft}
               // While it listens, the words are the microphone's to write.
               readOnly={speaking}
-              placeholder={writing ? t('Your own answer…') : speaking ? t('Listening…') : !connected ? t('Offline. You can send once the connection is back.') : thread?.kind === 'subagent' ? t('Message this subagent') : thread?.kind === 'automation' || thread?.kind === 'channel' ? t('Message this run') : t('Message {name}', { name: bot.name })}
+              placeholder={writing ? t('Your own answer…') : speaking ? t('Listening…') : !connected ? t('Offline. You can send once the connection is back.') : noModel ? t('Connect a model to start chatting.') : thread?.kind === 'subagent' ? t('Message this subagent') : thread?.kind === 'automation' || thread?.kind === 'channel' ? t('Message this run') : t('Message {name}', { name: bot.name })}
               label={writing ? t('Your own answer…') : t('Message')}
               enterSends={prefs.enterSends}
               // Files pasted (a screenshot, a picture copied from a page, a file copied in Finder) are attached; an answer goes without them.
@@ -1558,9 +1578,9 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
                 // Not taking focus keeps the phone keyboard up after sending.
                 <button
                   className="send"
-                  title={!connected ? t('Offline') : uploading ? t('Waiting for the files') : t('Send')}
+                  title={!connected ? t('Offline') : noModel ? t('Connect a model to start chatting.') : uploading ? t('Waiting for the files') : t('Send')}
                   aria-label={t('Send')}
-                  disabled={(!draft.trim() && !sendable && !speaking) || uploading || !connected}
+                  disabled={(!draft.trim() && !sendable && !speaking) || uploading || !connected || noModel}
                   onPointerDown={(e) => e.preventDefault()}
                   onClick={() => (speaking ? dictating.finish((text) => submit(text)) : submit())}
                 >

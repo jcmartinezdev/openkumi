@@ -111,8 +111,14 @@ export const es: Translations = {
   'Add photos and files': 'Añadir fotos y archivos',
   'Stop': 'Detener',
   'Send, once the connection is back': 'Enviar cuando vuelva la conexión',
+  'Send, once a model is connected': 'Enviar cuando haya un modelo conectado',
   'Send, once the files are added': 'Enviar cuando se añadan los archivos',
   'Send': 'Enviar',
+
+  // src/NoModel.tsx
+  'Connect a model to start chatting.': 'Conecta un modelo para empezar a chatear.',
+  'On the computer running OpenKumi, install one of these and sign in to it: Claude Code, Codex, Grok, Antigravity or OpenCode. Or run a local model there with Ollama or LM Studio.': 'En la computadora donde está OpenKumi, instala uno de estos programas e inicia sesión en él: Claude Code, Codex, Grok, Antigravity u OpenCode. O usa ahí un modelo local con Ollama o LM Studio.',
+  'How to set one up': 'Cómo configurarlo',
 
   // app/channel/[id]/index.tsx
   'Today': 'Hoy',

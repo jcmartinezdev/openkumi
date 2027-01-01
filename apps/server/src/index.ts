@@ -3,7 +3,7 @@ import './alone.ts'
 import fs from 'node:fs'
 import path from 'node:path'
 import * as agent from './agent.ts'
-import { createBot, importLegacyBots, listBots, moveOffChatGPTSignIn, settleMainEngine } from './bots.ts'
+import { createBot, importLegacyBots, listBots, moveOffChatGPTSignIn, settleEngines } from './bots.ts'
 import { closeIdleBrowsers, stopAllBrowsers } from './browser.ts'
 import { currentCall, endCalls } from './calls.ts'
 import { workspaceDir } from './config.ts'
@@ -82,8 +82,9 @@ const stopIdleBrowsers = closeIdleBrowsers(agent.isRunning)
 
 // Whether Claude Code and Codex are installed and signed in; found out in the background. The main
 // assistant, made above before any of that was known, moves to a provider that is ready if its own
-// is not and it has never answered; again whenever the providers change, such as after a sign-in.
-onProvidersChanged(settleMainEngine)
+// is not and it has never answered, and so do bots made while there was no model at all; again
+// whenever the providers change, such as after a sign-in.
+onProvidersChanged(settleEngines)
 void refreshProviders()
 
 // What its makers are told of how it is used, once its owner has agreed (telemetry.ts): counts, never names.
