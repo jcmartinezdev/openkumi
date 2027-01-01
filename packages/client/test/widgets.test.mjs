@@ -60,3 +60,30 @@ test('every text of the widgets is in every language the app is in', () => {
     }
   }
 })
+
+test('every text of Android’s widgets is in every language too, in the words the iPhone’s have', () => {
+  const modules = path.resolve(import.meta.dirname, '../../../apps/mobile/modules')
+  const main = path.join(modules, 'widgets-android/android/src/main')
+  const texts = (language) => new Map([...fs.readFileSync(path.join(main, `res/values${language === 'en' ? '' : `-${language}`}/strings.xml`), 'utf8').matchAll(/<string name="([^"]+)">([^<]*)</g)].map(([, name, text]) => [name, text]))
+  const blanks = (text) => [...text.matchAll(/%(?:\d\$[sd]|%)/g)].map(([blank]) => blank).sort()
+  // As the iPhone's are written, to compare the two.
+  const plain = (text) => text.replace(/%\d\$s/g, '%@').replace(/%\d\$d/g, '%lld').replaceAll("\\'", "'").replaceAll('&amp;', '&')
+
+  const english = texts('en')
+  assert.ok(english.size > 50, `only ${english.size} texts were found`)
+  const used = fs.readdirSync(main, { recursive: true }).filter((file) => /\.(kt|xml)$/.test(file) && !file.endsWith('strings.xml')).map((file) => fs.readFileSync(path.join(main, file), 'utf8')).join('\n')
+  const shown = new Set([...used.matchAll(/(?:R\.|@)string[./](widget_\w+)/g)].map(([, name]) => name))
+  assert.deepEqual([...english.keys()].filter((name) => !shown.has(name)), [], 'texts that are not shown any more')
+  assert.deepEqual([...shown].filter((name) => !english.has(name)), [], 'texts that are missing')
+
+  const { strings } = JSON.parse(fs.readFileSync(path.join(modules, 'widgets/extension/Localizable.xcstrings'), 'utf8'))
+  for (const { id: language } of LANGUAGES) {
+    const translated = texts(language)
+    assert.deepEqual([...translated.keys()], [...english.keys()], `the texts in ${language}`)
+    for (const [name, text] of english) {
+      assert.deepEqual(blanks(translated.get(name)), blanks(text), `${name} in ${language}`)
+      const iphone = strings[plain(text)]?.localizations[language]?.stringUnit.value
+      if (iphone) assert.equal(plain(translated.get(name)), iphone, `${name} in ${language}, which the iPhone says too`)
+    }
+  }
+})

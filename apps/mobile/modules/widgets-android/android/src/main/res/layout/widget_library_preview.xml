@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The artifacts in the list of widgets to add. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" style="@style/WidgetCard" android:id="@android:id/background" android:clipToOutline="true" android:gravity="center_vertical" android:orientation="vertical" android:paddingStart="16dp" android:paddingTop="9dp" android:paddingEnd="16dp" android:paddingBottom="9dp">
+  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:baselineAligned="false" android:gravity="center_vertical" android:minHeight="46dp" android:orientation="horizontal">
+    <ImageView android:layout_width="32dp" android:layout_height="32dp" android:layout_marginEnd="10dp" android:importantForAccessibility="no" android:src="@drawable/widget_sample_kumi" />
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+      <TextView style="@style/WidgetText.Title" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/widget_sample_title" />
+      <TextView style="@style/WidgetText.Small" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:text="@string/widget_sample_label" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="end" android:orientation="vertical">
+      <TextView style="@style/WidgetText.Number" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="862" android:textSize="15sp" />
+      <TextView style="@style/WidgetText.Change" android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@null" android:paddingStart="0dp" android:paddingTop="0dp" android:paddingEnd="0dp" android:paddingBottom="0dp" android:text="▲ 12%" android:textColor="@color/widget_good" android:textSize="11sp" />
+    </LinearLayout>
+  </LinearLayout>
+  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:baselineAligned="false" android:gravity="center_vertical" android:minHeight="46dp" android:orientation="horizontal">
+    <ImageView android:layout_width="32dp" android:layout_height="32dp" android:layout_marginEnd="10dp" android:importantForAccessibility="no" android:src="@drawable/widget_sample_penny" />
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+      <TextView style="@style/WidgetText.Title" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/widget_sample_spending" />
+      <TextView style="@style/WidgetText.Small" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:text="@string/widget_sample_spending_label" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="end" android:orientation="vertical">
+      <TextView style="@style/WidgetText.Number" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="$412" android:textSize="15sp" />
+      <TextView style="@style/WidgetText.Change" android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@null" android:paddingStart="0dp" android:paddingTop="0dp" android:paddingEnd="0dp" android:paddingBottom="0dp" android:text="▼ 9%" android:textColor="@color/widget_good" android:textSize="11sp" />
+    </LinearLayout>
+  </LinearLayout>
+  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:baselineAligned="false" android:gravity="center_vertical" android:minHeight="46dp" android:orientation="horizontal">
+    <ImageView android:layout_width="32dp" android:layout_height="32dp" android:layout_marginEnd="10dp" android:importantForAccessibility="no" android:src="@drawable/widget_sample_coach" />
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+      <TextView style="@style/WidgetText.Title" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/widget_sample_habits" />
+      <TextView style="@style/WidgetText.Small" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:text="@string/widget_sample_habits_label" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="end" android:orientation="vertical">
+      <TextView style="@style/WidgetText.Number" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="80%" android:textSize="15sp" />
+      <TextView style="@style/WidgetText.Change" android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@null" android:paddingStart="0dp" android:paddingTop="0dp" android:paddingEnd="0dp" android:paddingBottom="0dp" android:text="▲ 14%" android:textColor="@color/widget_good" android:textSize="11sp" />
+    </LinearLayout>
+  </LinearLayout>
+</LinearLayout>

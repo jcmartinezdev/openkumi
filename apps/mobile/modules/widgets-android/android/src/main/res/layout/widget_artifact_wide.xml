@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- An artifact's number beside its chart, with its bot and when it was read. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" style="@style/WidgetCard" android:id="@android:id/background" android:clipToOutline="true" android:baselineAligned="false" android:gravity="bottom" android:orientation="horizontal" android:padding="16dp">
+  <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:baselineAligned="false" android:gravity="center_vertical" android:orientation="horizontal">
+      <ImageView android:id="@+id/widget_face" android:layout_width="36dp" android:layout_height="36dp" android:layout_marginEnd="9dp" android:importantForAccessibility="no" android:src="@drawable/widget_sample_kumi" />
+      <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+        <TextView android:id="@+id/widget_title" style="@style/WidgetText.Title" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="14sp" />
+        <TextView android:id="@+id/widget_bot" style="@style/WidgetText.Small" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" />
+      </LinearLayout>
+    </LinearLayout>
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+      <TextView android:id="@+id/widget_number" style="@style/WidgetText.Number" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="33sp" />
+      <TextView android:id="@+id/widget_change" style="@style/WidgetText.Change" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp" />
+    </LinearLayout>
+    <TextView android:id="@+id/widget_label" style="@style/WidgetText.Small" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:textSize="12sp" />
+    <TextView android:id="@+id/widget_foot" style="@style/WidgetText.Small" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:drawablePadding="4dp" />
+  </LinearLayout>
+  <ImageView android:id="@+id/widget_chart" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:importantForAccessibility="no" />
+</LinearLayout>

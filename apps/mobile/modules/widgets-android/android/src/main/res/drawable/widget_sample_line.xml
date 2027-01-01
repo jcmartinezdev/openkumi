@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The chart in the list of widgets to add. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:width="160dp" android:height="56dp" android:viewportWidth="160" android:viewportHeight="56">
+  <path android:pathData="M0,43.700 L14.500,36.500 L29.100,40.100 L43.600,31.200 L58.200,33.800 L72.700,25.100 L87.300,27.800 L101.800,22.500 L116.400,24.100 L130.900,13.300 L145.500,15.700 L160,3 L160,56 L0,56 Z">
+    <aapt:attr name="android:fillColor">
+      <gradient android:type="linear" android:startX="0" android:startY="0" android:endX="0" android:endY="56" android:startColor="#6b8b7cf6" android:endColor="#008b7cf6" />
+    </aapt:attr>
+  </path>
+  <path android:strokeColor="#7c6fdd" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M0,43.700 L14.500,36.500 L29.100,40.100 L43.600,31.200 L58.200,33.800 L72.700,25.100 L87.300,27.800 L101.800,22.500 L116.400,24.100 L130.900,13.300 L145.500,15.700 L160,3" />
+</vector>

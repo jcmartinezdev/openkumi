@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's own colours (apps/mobile/src/theme.ts), as on the iPhone's widgets (modules/widgets/extension/Drawing.swift). -->
+<resources>
+  <color name="widget_card">#ffffff</color>
+  <color name="widget_text">#18181b</color>
+  <color name="widget_muted">#63636c</color>
+  <color name="widget_fill">#efeff1</color>
+  <color name="widget_good">#15803d</color>
+  <color name="widget_good_tint">#1f15803d</color>
+  <color name="widget_bad">#dc2626</color>
+  <color name="widget_bad_tint">#1fdc2626</color>
+  <color name="widget_quiet_tint">#1f63636c</color>
+  <color name="widget_press">#33808080</color>
+  <!-- The screen that sets a widget up. -->
+  <color name="widget_group">#f2f2f5</color>
+  <color name="widget_rule">#1a000000</color>
+  <color name="widget_accent">#2563eb</color>
+</resources>

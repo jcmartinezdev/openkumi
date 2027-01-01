@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="widget_artifact">Artefato</string>
+  <string name="widget_artifact_about">O número principal de um dos seus artefatos dinâmicos.</string>
+  <string name="widget_artifacts">Artefatos</string>
+  <string name="widget_artifacts_about">Os números dos últimos artefatos que você alterou.</string>
+  <string name="widget_ask">Perguntar a um bot</string>
+  <string name="widget_ask_about">Escreva a um bot, ou abra outro.</string>
+  <string name="widget_run">Executar uma automação</string>
+  <string name="widget_run_about">Executa uma automação com um toque, sem abrir o app.</string>
+
+  <string name="widget_sample_title">Meu site</string>
+  <string name="widget_sample_label">Visitas nesta semana</string>
+  <string name="widget_sample_spending">Gastos</string>
+  <string name="widget_sample_spending_label">Este mês</string>
+  <string name="widget_sample_habits">Hábitos</string>
+  <string name="widget_sample_habits_label">Feitos hoje</string>
+  <string name="widget_sample_automation">Notícias da manhã</string>
+
+  <string name="widget_refreshed">Atualizado: %1$s</string>
+  <string name="widget_refresh_failed">Falha ao atualizar</string>
+  <string name="widget_manual">Atualização manual</string>
+  <string name="widget_hourly">A cada hora</string>
+  <string name="widget_daily">Diariamente</string>
+  <string name="widget_weekly">Semanalmente</string>
+  <string name="widget_every_days">A cada %1$d dias</string>
+  <string name="widget_every_hours">A cada %1$d horas</string>
+  <string name="widget_every_minutes">A cada %1$d min</string>
+  <string name="widget_up">%1$d%% a mais que o período anterior</string>
+  <string name="widget_down">%1$d%% a menos que o período anterior</string>
+  <string name="widget_unmoved">Igual ao período anterior</string>
+  <string name="widget_from">De: %1$s</string>
+  <string name="widget_no_artifacts">Ainda não há artefatos dinâmicos. Peça a um bot para criar um.</string>
+  <string name="widget_artifact_gone">Este artefato não existe mais. Toque para escolher outro.</string>
+
+  <string name="widget_ask_bot">Pergunte a %1$s…</string>
+
+  <string name="widget_run_now">Executar agora</string>
+  <string name="widget_running">Em execução…</string>
+  <string name="widget_not_run">Ainda não foi executada</string>
+  <string name="widget_started">Começou: %1$s</string>
+  <string name="widget_failed">Falhou: %1$s</string>
+  <string name="widget_stopped">Parada: %1$s</string>
+  <string name="widget_missed">Não executada: %1$s</string>
+  <string name="widget_last_run">Última vez: %1$s</string>
+  <string name="widget_unlock">Desbloqueie o celular para executá-la.</string>
+  <string name="widget_pick_automation">Toque para escolher uma automação.</string>
+  <string name="widget_no_automations">Ainda não há automações. Peça a um bot para configurar uma.</string>
+  <string name="widget_automation_gone">Esta automação não existe mais. Toque para escolher outra.</string>
+
+  <string name="widget_unpaired">Abra o OpenKumi uma vez para configurar os widgets.</string>
+  <string name="widget_unreachable">Não foi possível acessar seu computador.</string>
+  <string name="widget_refused">Seu computador não aceita mais este celular.</string>
+  <string name="widget_older">Atualize o OpenKumi no seu computador para usar os widgets.</string>
+
+  <string name="widget_face">Rosto do bot</string>
+  <string name="widget_bot_to_ask">Bot para perguntar</string>
+  <string name="widget_bots_below">Bots abaixo</string>
+  <string name="widget_bots_below_about">Até quatro. Se nenhum for escolhido, os primeiros da sua lista.</string>
+  <string name="widget_main_assistant">Assistente principal</string>
+  <string name="widget_done">Concluído</string>
+</resources>

@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The widgets’ text. What a widget itself says is in the language the app is in (Words.kt), the rest in the phone’s. -->
+<resources>
+  <!-- In the list of widgets to add, in the phone’s language. -->
+  <string name="widget_artifact">Artifact</string>
+  <string name="widget_artifact_about">The number one of your live artifacts leads with.</string>
+  <string name="widget_artifacts">Artifacts</string>
+  <string name="widget_artifacts_about">The numbers of the artifacts you changed last.</string>
+  <string name="widget_ask">Ask a bot</string>
+  <string name="widget_ask_about">Write to a bot, or open another.</string>
+  <string name="widget_run">Run an automation</string>
+  <string name="widget_run_about">Runs an automation in one tap, without opening the app.</string>
+
+  <!-- What the widgets there show, before there is anything of one’s own. -->
+  <string name="widget_sample_title">My website</string>
+  <string name="widget_sample_label">Visits this week</string>
+  <string name="widget_sample_spending">Spending</string>
+  <string name="widget_sample_spending_label">This month</string>
+  <string name="widget_sample_habits">Habits</string>
+  <string name="widget_sample_habits_label">Done today</string>
+  <string name="widget_sample_automation">Morning news</string>
+
+  <!-- An artifact. -->
+  <string name="widget_refreshed">Refreshed %1$s</string>
+  <string name="widget_refresh_failed">Refresh failed</string>
+  <string name="widget_manual">Manual refresh</string>
+  <string name="widget_hourly">Hourly</string>
+  <string name="widget_daily">Daily</string>
+  <string name="widget_weekly">Weekly</string>
+  <string name="widget_every_days">Every %1$d days</string>
+  <string name="widget_every_hours">Every %1$d hours</string>
+  <string name="widget_every_minutes">Every %1$d min</string>
+  <string name="widget_up">Up %1$d%% on the period before</string>
+  <string name="widget_down">Down %1$d%% on the period before</string>
+  <string name="widget_unmoved">Same as the period before</string>
+  <string name="widget_from">From %1$s</string>
+  <string name="widget_no_artifacts">No live artifacts yet. Ask a bot to make one.</string>
+  <string name="widget_artifact_gone">This artifact is no longer there. Tap to pick another.</string>
+
+  <!-- Asking a bot. -->
+  <string name="widget_ask_bot">Ask %1$s…</string>
+
+  <!-- Running an automation. -->
+  <string name="widget_run_now">Run now</string>
+  <string name="widget_running">Running…</string>
+  <string name="widget_not_run">Has not run yet</string>
+  <string name="widget_started">Started %1$s</string>
+  <string name="widget_failed">Failed %1$s</string>
+  <string name="widget_stopped">Stopped %1$s</string>
+  <string name="widget_missed">Missed %1$s</string>
+  <string name="widget_last_run">Last run %1$s</string>
+  <string name="widget_unlock">Unlock your phone to run it.</string>
+  <string name="widget_pick_automation">Tap to pick an automation.</string>
+  <string name="widget_no_automations">No automations yet. Ask a bot to set one up.</string>
+  <string name="widget_automation_gone">This automation is no longer there. Tap to pick another.</string>
+
+  <!-- When there is nothing to show. -->
+  <string name="widget_unpaired">Open OpenKumi once to set up its widgets.</string>
+  <string name="widget_unreachable">Your computer cannot be reached.</string>
+  <string name="widget_refused">Your computer no longer lets this phone in.</string>
+  <string name="widget_older">Update OpenKumi on your computer to use widgets.</string>
+
+  <!-- Setting one up. -->
+  <string name="widget_face">Bot’s face</string>
+  <string name="widget_bot_to_ask">Bot to ask</string>
+  <string name="widget_bots_below">Bots below</string>
+  <string name="widget_bots_below_about">Up to four. With none picked, the first ones in your list.</string>
+  <string name="widget_main_assistant">Main assistant</string>
+  <string name="widget_done">Done</string>
+</resources>

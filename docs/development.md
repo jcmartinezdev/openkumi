@@ -380,7 +380,9 @@ apps/
                      browser, settings and automations. Its own native modules (Swift) are
                      `modules/call-audio`, where a call's sound comes out, `modules/car`, the app
                      on a car's screen (see [In a car](mobile-releases.md#in-a-car)), and
-                     `modules/widgets`, its widgets (see [Widgets](mobile-releases.md#widgets))
+                     `modules/widgets`, its widgets (see [Widgets](mobile-releases.md#widgets)).
+                     Android's widgets are in Kotlin, in `modules/widgets-android` (see
+                     [Widgets on Android](mobile-releases.md#widgets-on-android))
   marketing/         the website at openkumi.ai (Astro, built to static pages). Its articles (the
                      changelog, the guides, the comparisons) are the Markdown folders in `content/`,
                      and `content/WRITING.md` says how one is written; `npm run check` builds the

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <receiver android:name=".ArtifactWidget" android:exported="false" android:label="@string/widget_artifact">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_artifact" />
+    </receiver>
+    <receiver android:name=".LibraryWidget" android:exported="false" android:label="@string/widget_artifacts">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_artifacts" />
+    </receiver>
+    <receiver android:name=".AskWidget" android:exported="false" android:label="@string/widget_ask">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_ask" />
+    </receiver>
+    <receiver android:name=".RunWidget" android:exported="false" android:label="@string/widget_run">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_run" />
+    </receiver>
+
+    <!-- The button that runs an automation. -->
+    <receiver android:name=".RunTap" android:exported="false" />
+
+    <!-- Asking the computer with the app closed. -->
+    <service android:name=".Work" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+
+    <!-- Setting one up: when it is added, and from its settings when it is held. Apart from the app's own screen. -->
+    <activity
+      android:name=".SetupActivity"
+      android:excludeFromRecents="true"
+      android:exported="false"
+      android:taskAffinity=""
+      android:theme="@style/WidgetSetup">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" /></intent-filter>
+    </activity>
+  </application>
+</manifest>

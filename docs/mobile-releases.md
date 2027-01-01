@@ -214,13 +214,43 @@ their numbers move with the app closed.
   phone's key and a picture of each bot, through a part of the keychain only the app and its widgets
   can open (`keychain-access-groups`, which needs nothing switched on at Apple; an App Group would).
   They check who answers at an address before they send the key, as the app does
-  (`extension/Computer.swift` is `packages/client/src/addresses.ts` in Swift: change both).
+  (`extension/Computer.swift` is `packages/client/src/addresses.ts` in Swift, and Android has one in
+  Kotlin: change all three).
 - **What a tap does.** A widget's tap is a link, `openkumi://widget/…`, which `src/widgets.ts` acts on
   once the app knows its server. One that has the microphone listen (a call, saying something to a
   bot) carries a pass made on the phone: without it the link only opens the conversation, so a web
   page cannot start a call. The control for Control Center is an intent built into both programs.
 - **How it is built.** `plugin.js` adds the program to the Xcode project at each prebuild. An `ios`
   folder made before it is made anew once: `npx expo prebuild --platform ios --clean`.
+
+## Widgets on Android
+
+Android's widgets (`apps/mobile/modules/widgets-android`, in Kotlin) are the iPhone's, without the
+ones that need the microphone: an artifact, your artifacts, asking a bot, and running an automation.
+The Android app has no calls and no dictation yet.
+
+- **A folder of their own.** They answer to the same name as the iPhone's (`OpenKumiWidgets`), so
+  `src/widgets.ts` is one for both. They are not in `modules/widgets` because all of that folder is
+  in the iPhone's fingerprint, whatever the file: there, a change to Android's widgets would send
+  the next release of the iPhone app through TestFlight.
+- **How they are drawn.** By the app's own program, which Android starts for it, as `RemoteViews`:
+  `Drawing.kt` has the parts, and a file for each widget puts them together, once for each size its
+  launcher may show it in.
+- **When they ask.** `Work.kt` asks the server as a job, so Android can put it off while the phone
+  lies asleep: every 30 minutes, every 15 while the computer is out of reach, and soon after a run
+  was started, to say how it went. With the app open they are drawn anew as things change.
+- **What they are handed.** The same as on the iPhone. The key is kept in the app's own files,
+  enciphered by one in Android's keystore, and is left out of backups. `Computer.kt` is
+  `packages/client/src/addresses.ts` in Kotlin: who answers at an address is checked before the key
+  is sent, and a change to one is a change to both, and to the iPhone's.
+- **Setting one up.** `SetupActivity.kt` is the screen behind a widget's Edit button. A widget that
+  runs an automation shows it when it is added: it runs what its owner picked, and nothing else.
+- **What a tap does.** The same link as on the iPhone. Android keeps the link an app was opened with,
+  and gives it again when the app starts over: `WidgetsPackage.kt` sees to it that a tap is done once,
+  also when Android had stopped the app in the meantime.
+- **Before the app goes on Google Play.** Play leaves out the texts in languages the phone is not in,
+  and the widgets are in the language OpenKumi is set to, which can be another: turn that off for
+  languages in the app's Gradle build (`bundle { language { enableSplit = false } }`).
 
 ## Versions
 

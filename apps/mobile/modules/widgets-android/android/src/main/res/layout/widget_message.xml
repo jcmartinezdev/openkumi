@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A few words in the middle of a widget with nothing to show. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" style="@style/WidgetCard" android:id="@android:id/background" android:clipToOutline="true" android:padding="14dp">
+  <TextView android:id="@+id/widget_text" style="@style/WidgetText.Small" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:maxLines="6" android:textAlignment="center" android:textSize="13sp" />
+</FrameLayout>

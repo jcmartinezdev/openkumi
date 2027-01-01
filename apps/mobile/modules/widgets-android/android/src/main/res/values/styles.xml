@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <style name="WidgetText" parent="">
+    <item name="android:textColor">@color/widget_text</item>
+    <item name="android:maxLines">1</item>
+    <item name="android:ellipsize">end</item>
+    <item name="android:includeFontPadding">false</item>
+    <item name="android:textAlignment">viewStart</item>
+  </style>
+  <style name="WidgetText.Title">
+    <item name="android:textSize">13sp</item>
+    <item name="android:fontFamily">sans-serif-medium</item>
+  </style>
+  <style name="WidgetText.Small">
+    <item name="android:textSize">11.5sp</item>
+    <item name="android:textColor">@color/widget_muted</item>
+  </style>
+  <style name="WidgetText.Number">
+    <item name="android:textSize">29sp</item>
+    <item name="android:textStyle">bold</item>
+    <item name="android:letterSpacing">-0.03</item>
+    <item name="android:fontFeatureSettings">tnum</item>
+  </style>
+  <style name="WidgetText.Change">
+    <item name="android:textSize">10.5sp</item>
+    <item name="android:fontFamily">sans-serif-medium</item>
+    <item name="android:fontFeatureSettings">tnum</item>
+    <item name="android:textColor">@color/widget_good</item>
+    <item name="android:background">@drawable/widget_good</item>
+    <item name="android:paddingStart">6dp</item>
+    <item name="android:paddingEnd">6dp</item>
+    <item name="android:paddingTop">2dp</item>
+    <item name="android:paddingBottom">2dp</item>
+  </style>
+
+  <!-- The card every widget is on. -->
+  <style name="WidgetCard" parent="">
+    <item name="android:layout_width">match_parent</item>
+    <item name="android:layout_height">match_parent</item>
+    <item name="android:background">@drawable/widget_card</item>
+  </style>
+
+  <!-- The screen that sets a widget up. -->
+  <style name="WidgetSetup" parent="@android:style/Theme.Material.Light.NoActionBar">
+    <item name="android:windowBackground">@color/widget_group</item>
+    <item name="android:colorAccent">@color/widget_accent</item>
+    <item name="android:statusBarColor">@android:color/transparent</item>
+    <item name="android:windowLightStatusBar">true</item>
+  </style>
+  <style name="WidgetText.Head">
+    <item name="android:textSize">13sp</item>
+    <item name="android:fontFamily">sans-serif-medium</item>
+    <item name="android:textColor">@color/widget_muted</item>
+  </style>
+</resources>
