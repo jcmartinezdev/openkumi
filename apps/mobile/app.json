@@ -90,7 +90,11 @@
             "ios": {
               "appExtensions": [
                 { "targetName": "OpenKumiWidgets", "bundleIdentifier": "ai.openkumi.mobile.widgets" },
-                { "targetName": "OpenKumiShare", "bundleIdentifier": "ai.openkumi.mobile.share" }
+                {
+                  "targetName": "OpenKumiShare",
+                  "bundleIdentifier": "ai.openkumi.mobile.share",
+                  "entitlements": { "com.apple.security.application-groups": ["group.ai.openkumi.mobile"] }
+                }
               ]
             }
           }

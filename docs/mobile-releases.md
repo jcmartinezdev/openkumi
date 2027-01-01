@@ -269,6 +269,9 @@ Swift, drawn over the other app. It sends what was shared to the server itself, 
   4. In `apps/mobile`, `npx eas-cli credentials:configure-build -p ios -e production`: a new profile for each
      of the two, on the distribution certificate there is. Look at the app's new one for the CarPlay
      entitlement (above) and the group before the release.
+
+  Expo's tool switches off at Apple what `app.json` does not name for a program beside the app. So the group is
+  also in `appExtensions` there, under the sheet's `entitlements`.
 - **What they are handed.** The phone's key and the server's addresses, and the bots' pictures, through the
   keychain the widgets use. Whom the sheet offers is a file in the shared folder, which `apps/mobile/src/share.ts`
   writes (worked out in `packages/client/src/share.ts`, tried by its test). It is good only for the computer it
