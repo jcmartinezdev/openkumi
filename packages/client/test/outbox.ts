@@ -336,8 +336,12 @@ if (mode === 'looked') {
   await until(() => now.channels.some((c) => c.id === 'pages'))
   const channel = channelPlace('pages')
   const post = (text: string) => keepToSend(channel, 'pages', { text, files: [], mentions: [] })
-  await sendUnanswered(() => post('Dinner at eight'))
-  for (let n = 0; n < 120; n++) await http('POST', '/api/channels/pages/messages', { text: `post ${n}` })
+  tries = 0
+  post('Dinner at eight')
+  await until(() => tries > 0)
+  await goAway()
+  // Found among what came since, and not on its first page.
+  for (const text of [...Array.from({ length: 120 }, (_, n) => `post ${n}`), 'Dinner at eight']) await http('POST', '/api/channels/pages/messages', { text })
   await comeBack()
   await empty(channel)
   const all = [...(await http('GET', '/api/channels/pages/messages?after=0')).messages, ...(await http('GET', '/api/channels/pages/messages')).messages]

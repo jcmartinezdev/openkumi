@@ -293,16 +293,21 @@ test('in a channel each is posted once, and a bot named in several of them does 
   // The others come along, also the one after the last that names the bot.
   assert.match(data.text, /<recent_messages>\n.*Back at seven\n.*We are eight\n<\/recent_messages>/)
 
-  // The server went down right after one was posted, before its bot was set to work: sent again it is not posted again, and the bot starts.
-  await stop()
-  const db = new DatabaseSync(path.join(home, 'people', person, 'openkumi.db'))
-  assert.equal(db.prepare('DELETE FROM arrived WHERE id = ?').run(messages[2].id).changes, 1)
-  db.close()
-  await start()
-  assert.deepEqual((await send(to, messages[2])).map(({ state, posted }) => [state, posted.id]), [['taken', 3]])
+  // One was posted, and its bot could not be set to work: sent again it is not posted again, and the bot starts.
+  const change = (sql) => {
+    const db = new DatabaseSync(path.join(home, 'people', person, 'openkumi.db'))
+    db.exec(sql)
+    db.close()
+  }
+  const one = kept('@Chef and a cake', { mentions })
+  change("CREATE TRIGGER no_work BEFORE INSERT ON threads WHEN NEW.kind = 'channel' BEGIN SELECT RAISE(ABORT, 'No work today'); END")
+  assert.deepEqual(await call('POST', '/api/outbox', { to, messages: [one] }), { status: 400, json: { error: 'No work today' } })
+  change('DROP TRIGGER no_work')
+  const there = (await posts()).filter((m) => m.text === one.text)
+  assert.deepEqual((await send(to, one)).map(({ state, posted }) => [state, posted.id]), [['taken', there[0].id]])
   await until(async () => (await api('GET', '/api/state')).threads.filter((t) => t.kind === 'channel').length === 2)
-  assert.equal((await posts()).filter((m) => m.text === messages[2].text).length, 1)
-  assert.deepEqual(await send(to, messages[2]), [TAKEN])
+  assert.equal((await posts()).filter((m) => m.text === one.text).length, 1)
+  assert.deepEqual(await send(to, one), [TAKEN])
 
   await api('PATCH', '/api/channels/kitchen', { archived: true })
   const [refused] = await send(to, kept('too late'))

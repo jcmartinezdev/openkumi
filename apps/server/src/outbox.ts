@@ -93,11 +93,8 @@ function toChannel(channelId: string, messages: Unsent[]): OutboxResult[] {
       return refused(m.id, status === 404 ? 'gone' : status === 409 ? 'archived' : 'other', (e as Error).message)
     }
   })
-  try {
-    if (posted.length) startChannelRuns(posted)
-  } finally {
-    // Only now: had the server gone down before, the app would send them again, and the bots would still start.
-    for (const { id, posted } of results) if (posted) db.noteArrived(id)
-  }
+  if (posted.length) startChannelRuns(posted)
+  // Only now: when the server went down, or could not start the bots, the app sends them again and the bots start then.
+  for (const { id, posted } of results) if (posted) db.noteArrived(id)
   return results
 }

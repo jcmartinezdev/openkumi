@@ -567,8 +567,7 @@ export function saveChange(place: string, message: Omit<Kept, 'id' | 'at' | 'ref
   const goes = (f: Pending) => message.files.some((kept) => kept.id === f.id)
   const stay = writingAt(changePlace(place)).files.filter((f) => !goes(f))
   // As it was, it may be there by now. Under the same name, the computer would take the other words for the ones it has.
-  const same = unchanged(was, message)
-  const now: Kept = { ...was, ...message, id: was.tried && !same ? newName() : was.id, refused: undefined, tried: same ? was.tried : undefined }
+  const now: Kept = { ...was, ...message, refused: undefined, ...(!unchanged(was, message) && { id: newName(), tried: undefined }) }
   put(place, at(place).map((m) => (m.id === was.id ? now : m)))
   write(changePlace(place), { files: [] })
   if (stay.length) write(place, { files: [...writingAt(place).files, ...stay] })

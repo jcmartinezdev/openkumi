@@ -317,7 +317,7 @@ function letIn(waiting: Queued, thread: Thread): Item {
   // The owner has written since the bot raised something for them: it is not put on the conversation after all.
   // Not so when they had written it long before and it only arrived now, or when it was waiting here as the bot raised it.
   const state = message.source === 'user' && !message.approval && !message.late ? running.get(thread.id) : undefined
-  if (state?.flag && state.flag.at <= waiting.createdAt) state.flag = undefined
+  if (state?.flag && state.flag.at < waiting.createdAt) state.flag = undefined
   track('message sent', { from: message.source, engine: getBot(thread.botId)?.provider, attachments: message.attachments?.length ?? 0, on_call: message.via === 'call' })
   const answer = awaited.get(waiting.id)
   if (answer) {
