@@ -11,7 +11,12 @@ const sameDay = (a: number, b: number) => new Date(a).toDateString() === new Dat
 /** "Written 14:05, sent 19:32", with the day of each when they are not the same; empty for one that was not late. */
 export function lateLine(late: Late | undefined, now = Date.now()): string {
   if (!late || late.sent - late.written < LATE_AFTER) return ''
-  const clock = (at: number, day: boolean) => new Date(at).toLocaleString(locale(), { ...(day ? { weekday: 'short', day: 'numeric', month: 'short' } : {}), hour: '2-digit', minute: '2-digit' })
+  const two = (n: number) => String(n).padStart(2, '0')
+  const clock = (at: number, day: boolean) => {
+    const d = new Date(at)
+    const time = `${two(d.getHours())}:${two(d.getMinutes())}`
+    return day ? `${d.toLocaleDateString(locale('en-GB'), { weekday: 'short', day: 'numeric', month: 'short' })}, ${time}` : time
+  }
   const apart = !sameDay(late.written, late.sent)
   return t('Written {written}, sent {sent}', { written: clock(late.written, apart || !sameDay(late.written, now)), sent: clock(late.sent, apart) })
 }

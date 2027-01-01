@@ -332,4 +332,20 @@ export const es: Translations = {
   'Hide from Today': 'Ocultar de Hoy',
   'It keeps running. It just isn’t listed here.': 'Sigue en marcha. Solo deja de aparecer aquí.',
   'every automation::All': 'Todas',
+  // Messages that are not sent yet, in the list
+  'Can’t reach your computer': 'No se puede conectar con tu computadora',
+  'Can’t reach {name}': 'No se puede conectar con {name}',
+  '{how} · {count, plural, one {# message not sent yet} other {# messages not sent yet}}': '{how} · {count, plural, one {# mensaje sin enviar} other {# mensajes sin enviar}}',
+  '{count, plural, one {# message not sent yet} other {# messages not sent yet}}': '{count, plural, one {# mensaje sin enviar} other {# mensajes sin enviar}}',
+  '{count, plural, one {# message couldn’t be sent} other {# messages couldn’t be sent}}': '{count, plural, one {# mensaje no se pudo enviar} other {# mensajes no se pudieron enviar}}',
+  '{count, plural, one {# message you wrote is not sent yet. It goes once the computer can be reached.} other {# messages you wrote are not sent yet. They go once the computer can be reached.}}':
+    '{count, plural, one {# mensaje que escribiste sigue sin enviar. Saldrá cuando se pueda conectar con la computadora.} other {# mensajes que escribiste siguen sin enviar. Saldrán cuando se pueda conectar con la computadora.}}',
+  '{count, plural, one {A message that is not sent yet goes with it.} other {# messages that are not sent yet go with it.}}':
+    '{count, plural, one {También se pierde un mensaje que aún no se ha enviado.} other {También se pierden # mensajes que aún no se han enviado.}}',
+  'Couldn’t be sent': 'No se pudo enviar',
+  '1 of {count}': '1 de {count}',
+  'You are no longer in #{name}, so this has nowhere to go.': 'Ya no estás en #{name}, así que esto no tiene adónde ir.',
+  '{name} was deleted, so this has nowhere to go.': '{name} se eliminó, así que esto no tiene adónde ir.',
+  'Send to {name}': 'Enviar a {name}',
+  'Send to another bot': 'Enviar a otro bot',
 }
