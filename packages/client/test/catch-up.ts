@@ -22,7 +22,12 @@ const http = async (method: string, url: string, body?: unknown) => {
 let now: State
 const seen: State[] = []
 onState((s) => ((now = s), seen.push(s)))
-const tell = createConnection(receive, () => {})
+/** While set, what the socket brings waits here, an event at a time: it is slower than the answers to requests. */
+let lagging: Parameters<typeof receive>[0][] | null = null
+const tell = createConnection((data) => {
+  if (!lagging || data.type !== 'events') return receive(data)
+  for (const event of data.events) lagging.push({ ...data, events: [event] })
+}, () => {})
 let connecting: Command | null = null
 useTransport((command) => {
   if (command.type === 'connect') connecting = command
@@ -276,5 +281,34 @@ await until(() => !now.syncing && now.items[conv]?.length)
 whole = false
 await http('POST', `/api/threads/${conv}/messages`, { text: 'eight' })
 await until(() => texts(conv).at(-1) === 'Echo: eight')
+
+// 10. The answer to a catch-up overtakes the socket: it has a reply whose words are still coming in, and which the
+// socket tells of only later. The reply is there once, and not beside itself as one that is being written.
+await idle(conv)
+const slow: NonNullable<typeof lagging> = (lagging = [])
+const before = now.items[conv]!.at(-1)!.id
+await http('POST', `/api/threads/${conv}/messages`, { text: 'nine herons by the lake' })
+const kind = (data: (typeof slow)[number]) => {
+  const event = data.type === 'events' ? data.events[0] : undefined
+  return event?.type === 'item.add' && event.item.data.type === 'message' ? event.item.data.role : event?.type
+}
+await until(() => slow.some((data) => kind(data) === 'assistant'))
+lagging = null
+const reply = slow.findIndex((data) => kind(data) === 'assistant')
+const words = slow.findIndex((data) => kind(data) === 'stream.delta')
+assert.ok(words >= 0 && reply - words > 1, 'the words come in more than one piece')
+const overtaking = hold(`/api/threads/${conv}?after=`)
+const overtaken = loadThread(conv, before)
+await overtaking.asked
+// The first words come in while the answer is on its way, the others after it.
+for (const data of slow.slice(0, words + 1)) receive(data)
+overtaking.go()
+await overtaken
+assert.equal(now.threads.find((t) => t.id === conv)!.status, 'running', 'as far as the store was told')
+assert.deepEqual([texts(conv).at(-1), now.partial[conv]!.text], ['Echo: nine herons by the lake', ''])
+for (const data of slow.slice(words + 1, reply + 1)) receive(data)
+assert.deepEqual([texts(conv).slice(-2), now.partial[conv]!.text], [['nine herons by the lake', 'Echo: nine herons by the lake'], ''])
+for (const data of slow.slice(reply + 1)) receive(data)
+await idle(conv)
 
 process.exit(0)

@@ -470,14 +470,14 @@ function handle(ev: ServerEvent) {
       // device, or one from before a drop): put after what is held it would leave a gap, and
       // catching the thread up when it is shown fetches it anyway.
       if (!list || !current.has(threadId)) return
-      if ((list.at(-1)?.id ?? 0) >= ev.item.id) return
       const partial = state.partial[threadId]
       const cleared =
         partial && data.type === 'message' && data.role === 'assistant' ? { ...partial, text: '' }
         : partial && data.type === 'reasoning' ? { ...partial, reasoning: '' }
         : partial
       return set({
-        items: { ...state.items, [threadId]: [...list, ev.item] },
+        // One that a page fetched meanwhile held already is there; what came here of its words goes all the same.
+        items: (list.at(-1)?.id ?? 0) >= ev.item.id ? state.items : { ...state.items, [threadId]: [...list, ev.item] },
         partial: cleared ? { ...state.partial, [threadId]: cleared } : state.partial,
       })
     }
@@ -942,9 +942,12 @@ export async function loadThread(id: string, after?: number): Promise<Thread | u
     // A status the socket reported is newer than the response's.
     const thread = (during.upserted && state.threads.find((t) => t.id === id)) || res.thread
     const running = thread.status === 'running'
+    // The page may end with the very message whose words were still coming in here: it is not being written any more.
+    const end = res.items.at(-1)?.data
+    const written = !res.partial.text && end?.type === 'message' && end.role === 'assistant' && end.text.includes(during.text)
     // A finished message that arrived meanwhile supersedes the server's streaming text for it.
     const partial = {
-      text: !running ? '' : during.cutText ? during.text : join(res.partial.text, during.text),
+      text: !running ? '' : during.cutText ? during.text : written ? '' : join(res.partial.text, during.text),
       reasoning: !running ? '' : during.cutReasoning ? during.reasoning : join(res.partial.reasoning, during.reasoning),
     }
     // Done, in the same change that shows it.
