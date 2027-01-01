@@ -33,15 +33,6 @@
   <img src="apps/marketing/src/assets/screenshots/conversation-light.png" alt="The OpenKumi window: a sidebar of bots, each shown by its mascot's head, and the Researcher bot comparing Lisbon, Porto and Seville with three subagents, then picking one.">
 </picture>
 
-<!--
-  FOR JUAN: this is the app's real screenshot from the website (apps/marketing/src/assets/screenshots).
-  A short moving picture would sell it better on GitHub, which cannot play the film in
-  apps/marketing/public/film from the repository. Suggested: record 10–15 seconds of one bot at
-  work (a message sent, subagents starting, the answer as a table), and either save it as a GIF
-  under apps/marketing/src/assets/ or drag the video into a GitHub comment and paste the
-  user-attachments link here. Nothing has been recorded yet.
--->
-
 ## What it does
 
 OpenKumi is a desktop app where you keep a small crew of AI bots. Each bot is someone you talk to,
@@ -153,21 +144,21 @@ Every step, with pictures: [Set up your first bot](https://openkumi.ai/guides/se
 
 ## Why I built this
 
-> [!NOTE]
-> **PLACEHOLDER: Juan writes this section himself.** Do not fill it in with AI-written text:
-> several directories reject it. A few sentences in your own words: what you wanted, what was
-> missing elsewhere, who it is for.
+I liked Grok bot, but I didn't like Grok, nor the fact that it wasn't private at all, and I thought
+security there was like a second thing, if not a 10th.
 
-<!-- JUAN: replace the box above with your own words. -->
+I wanted an open-source version, inspired by T3 Code. I know many platforms offer bots now, but I
+can focus more on user experience, and with my background in identity and security I can build
+something for the tinkerers, for those that prefer privacy, for those that prefer local models, or
+those that want bots that work for them, safely, without giving too much control.
 
 ## How AI was used to build OpenKumi
 
-> [!NOTE]
-> **PLACEHOLDER: Juan writes this section himself.** Do not fill it in with AI-written text:
-> several directories ask for an honest, human-written disclosure here. Say which tools were
-> used, for what (code, tests, docs, pictures), and what you review and decide yourself.
-
-<!-- JUAN: replace the box above with your own words. -->
+Most of OpenKumi's code, tests and docs are written by AI coding agents: usually Claude Code,
+sometimes Codex, mostly run through T3 Code. A second AI model reviews most changes, and so does
+CodeRabbit. Pull requests an agent wrote say so, apart from a few of the first ones. I decide what
+gets built, how it should work and what gets merged, and I try every change myself. The videos and
+posts on OpenKumi's own accounts are made by one of my OpenKumi bots.
 
 ---
 
@@ -413,10 +404,9 @@ Markdown files in `apps/docs/src/content/docs`.
 
 ## Not built yet
 
-A tool for running commands (in a sandbox or otherwise), adding superpowers of your own (every
-superpower ships with the app), answering the confirmations other services can ask for (MCP
-elicitation; Google's are answered with a card), native Anthropic and Gemini API providers,
-notifications on the iPhone, and the iPhone app in the App Store.
+Adding superpowers of your own (every superpower ships with the app), answering the confirmations
+other services can ask for (MCP elicitation; Google's are answered with a card), native Anthropic
+and Gemini API providers, notifications on the iPhone, and the iPhone app in the App Store.
 
 ## Contributing
 
