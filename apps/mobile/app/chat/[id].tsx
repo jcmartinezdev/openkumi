@@ -15,6 +15,7 @@ import { note } from '@openkumi/client/telemetry'
 import { MAX, addFiles, inGallery, ready, removeFile, sent, usePending } from '@openkumi/client/attachments'
 import { clearFlag, markRead, unread } from '@openkumi/client/attention'
 import { type AskedState, type Reply, openQuestions, questionsIn, useAsking } from '@openkumi/client/questions'
+import { noModelReady } from '@openkumi/client/models'
 import { canReact, reactionsOf, reactionsOn } from '@openkumi/client/reactions'
 import { PROACTIVE_UPDATE, goesBackTo, stopFollowing, writtenAt } from '@openkumi/client/proactive'
 import { openApprovals, usePowerIcon } from '@openkumi/client/approvals'
@@ -43,6 +44,7 @@ import { canCall, startCall } from '../../src/calls'
 import { ListeningBar, MicButton, listener, useDictationChecks } from '../../src/Dictation'
 import { doneAsking, useAsked } from '../../src/widgets'
 import { ModelChip } from '../../src/ModelChip'
+import { NoModel, useLookForModel } from '../../src/NoModel'
 import { PageSheet, PageView, Sheet } from '../../src/PageView'
 import { AskedRecord, Questions, WritingAnswer } from '../../src/Questions'
 import { BotReaction, ReplyFoot, Reacting } from '../../src/Reactions'
@@ -54,6 +56,7 @@ import { richText, t } from '@openkumi/client/i18n'
 import { ScreenTitle } from '../../src/ScreenTitle'
 import { BarHead, NAME_ROOM, NamePill, TopFade } from '../../src/BotTop'
 import { PILL_ROOM, SyncNote } from '../../src/SyncNote'
+import { sendLabel, waitsFor } from '../../src/sending'
 import { BotColors, type Theme, useTheme } from '../../src/theme'
 import { useInFront } from '../../src/useInFront'
 import { Bobbing, BotHead, FaceHead, Mascot } from '../../src/Mascot'
@@ -1248,6 +1251,8 @@ function Conversation() {
   const older = useStore((s) => (thread ? !!s.older[thread.id] : false))
   const partial = useStore((s) => (thread ? s.partial[thread.id] : undefined))
   const connected = useStore((s) => s.connected)
+  /** No model is there to answer, this bot's or another: nothing is sent, and what to install is said instead. */
+  const noModel = useStore((s) => noModelReady(s.providers))
   // Back in front after a while (its owner was at the computer, say): reconnecting, then catching up on what was said meanwhile.
   const sync = useSync(thread?.id)
   const threads = useStore((s) => s.threads)
@@ -1284,6 +1289,7 @@ function Conversation() {
   // A conversation in front of its owner is read: the server is told, so the bot's mark goes on every
   // device. What the bot says while they look at it is read as it comes.
   const inFront = useInFront()
+  useLookForModel(noModel && connected && inFront)
   // Not before what the bot last said is among what is shown: a conversation just opened is still being fetched.
   const fetched = !!thread && (items?.at(-1)?.id ?? 0) >= (thread.told ?? 0)
   const reading = !!thread && connected && inFront && fetched && unread(thread)
@@ -1438,6 +1444,8 @@ function Conversation() {
   const files = usePending(id)
   const uploading = !ready(files)
   const sendable = files.some((f) => f.staged)
+  /** What a message waits for before it can go, while it does. */
+  const wait = waitsFor({ connected, noModel, uploading })
 
   // Speaking instead of typing: the words go into the draft as they are heard, where the cursor was.
   const dictating = useDictation(listener, (draft) => setText(draft))
@@ -1481,7 +1489,7 @@ function Conversation() {
     const message = text.trim()
     // The files go once they are all on the server; any that failed stay behind in the composer.
     const going = files.filter((f) => f.staged)
-    if ((!message && !going.length) || uploading || !bot || !connected) return
+    if ((!message && !going.length) || wait || !bot) return
     setError('')
     setSending(true)
     try {
@@ -1523,6 +1531,8 @@ function Conversation() {
   const doing = (thread && items && waitingFor(items, threads, thread)) ?? ''
   const last = shown.at(-1)
   const said = last?.kind === 'turn' && !!last.line.live
+  /** Nothing was said here yet: the bot stands in the middle of the screen. */
+  const nothingYet = bot && (!thread || items?.length === 0)
 
   const tail = (
     <View style={{ paddingBottom: 12 }}>
@@ -1572,12 +1582,19 @@ function Conversation() {
         </Toolbar>
       )}
       <View style={{ flex: 1 }}>
-      {bot && (!thread || items?.length === 0) ? (
-        <View style={[styles.empty, { paddingTop: clear }]}>
-          <Mascot look={bot.look} emoji={bot.emoji} size={130} live />
-          <Text style={{ color: theme.text, fontSize: 20, fontWeight: '600' }}>{bot.name}</Text>
-          {bot.choosingLook && <Text style={{ color: theme.faint, fontSize: 14 }}>{t('Choosing its look…')}</Text>}
-        </View>
+      {nothingYet ? (
+        // It scrolls where there is not the room for what to install, as on a small phone with the keyboard up.
+        <ScrollView contentContainerStyle={[styles.nothingYet, { paddingTop: clear }]} alwaysBounceVertical={false} keyboardShouldPersistTaps="handled">
+          {/* The bot makes way for what to install while the keyboard is up: its face and name are in the bar too. */}
+          {!(noModel && keyboard) && (
+            <>
+              <Mascot look={bot.look} emoji={bot.emoji} size={130} live />
+              <Text style={{ color: theme.text, fontSize: 20, fontWeight: '600' }}>{bot.name}</Text>
+              {bot.choosingLook && <Text style={{ color: theme.faint, fontSize: 14 }}>{t('Choosing its look…')}</Text>}
+            </>
+          )}
+          {noModel && <NoModel middle />}
+        </ScrollView>
       ) : !items ? (
         <View style={styles.empty}><ActivityIndicator color={theme.muted} /></View>
       ) : (
@@ -1701,6 +1718,8 @@ function Conversation() {
         )}
         {/* The subagents at work beneath it, or done and not taken in yet. */}
         <SubagentTray list={tray} theme={theme} scale={scale} keyboard={keyboard} open={openRun} onError={setError} />
+        {/* With nothing said yet, this is in the middle of the screen instead. */}
+        {noModel && !nothingYet && <NoModel keyboard={keyboard} />}
         <View style={[styles.composer, { backgroundColor: theme.raised, borderColor: writing ? theme.runText : theme.border }]}>
           {/* The files of the message being written wait, out of sight: an answer goes without them. */}
           {!writing && <Tray files={files} remove={(file) => removeFile(id, file)} />}
@@ -1716,7 +1735,7 @@ function Conversation() {
             onSelectionChange={(e) => (selection.current = e.nativeEvent.selection)}
             // While it listens, the words are the microphone's to write.
             editable={!speaking}
-            placeholder={writing ? t('Your own answer…') : speaking ? t('Listening…') : !connected ? t('Offline. You can send once the connection is back.') : thread?.kind === 'subagent' ? t('Message this subagent') : bot ? t('Message {name}', { name: bot.name }) : t('Message')}
+            placeholder={writing ? t('Your own answer…') : speaking ? t('Listening…') : !connected ? t('Offline. You can send once the connection is back.') : noModel ? t('Connect a model to start chatting.') : thread?.kind === 'subagent' ? t('Message this subagent') : bot ? t('Message {name}', { name: bot.name }) : t('Message')}
             placeholderTextColor={theme.faint}
             multiline
           />
@@ -1759,9 +1778,9 @@ function Conversation() {
                 ) : /* What is sent while the bot works waits its turn, so there is something to send then too. */ (!running || !!text.trim() || sendable) && (
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={!connected ? t('Send, once the connection is back') : uploading ? t('Send, once the files are added') : t('Send')}
-                    disabled={sending || uploading || !connected || (!text.trim() && !sendable)}
-                    style={[styles.send, { backgroundColor: theme.primary, opacity: sending || uploading || !connected || (!text.trim() && !sendable) ? 0.35 : 1 }]}
+                    accessibilityLabel={sendLabel(wait)}
+                    disabled={sending || !!wait || (!text.trim() && !sendable)}
+                    style={[styles.send, { backgroundColor: theme.primary, opacity: sending || wait || (!text.trim() && !sendable) ? 0.35 : 1 }]}
                     onPress={send}
                   >
                     <Glyph name="up" size={19} color={theme.onPrimary} weight={2.4} />
@@ -1778,6 +1797,7 @@ function Conversation() {
 
 const styles = StyleSheet.create({
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10 },
+  nothingYet: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: 10 },
   older: { alignItems: 'center', justifyContent: 'center', minHeight: 32 },
   said: { alignSelf: 'flex-end', alignItems: 'flex-end', maxWidth: '86%', marginVertical: 6, gap: 6 },
   user: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 18 },
