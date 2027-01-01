@@ -259,16 +259,16 @@ The Android app has no calls and no dictation yet.
 What the share sheet of other apps opens (`apps/mobile/modules/share`) is a program of its own too, in
 Swift, drawn over the other app. It sends what was shared to the server itself, with the app closed.
 
-- **Signing: once, by hand, before the first release with it.** The app and the sheet share a folder, which
+- **Signing: set up by hand, once, on 2027-01-02.** The app and the sheet share a folder, which
   is an **App Group** at Apple: `group.ai.openkumi.mobile`. A build without questions cannot make one.
-  So, at <https://developer.apple.com/account/resources/identifiers/list>, as the account holder or an Admin:
+  Should it have to be done again, at <https://developer.apple.com/account/resources/identifiers/list>, as the account holder or an Admin:
   1. Register the App Group `group.ai.openkumi.mobile` (Identifiers › + › App Groups).
   2. Register the identifier `ai.openkumi.mobile.share` (Identifiers › + › App IDs › App), if a build has not yet.
   3. In both `ai.openkumi.mobile` and `ai.openkumi.mobile.share`, tick the capability **App Groups**, press
      **Configure** and choose the group. That makes the profiles made before invalid.
   4. In `apps/mobile`, `npx eas-cli credentials:configure-build -p ios -e production`: a new profile for each
-     of the two, on the distribution certificate there is. Look at the app's new one for the CarPlay
-     entitlement (above) and the group before the release.
+     of the two, on the distribution certificate there is (answer no to reusing the old one). Look at the
+     app's new one for the CarPlay entitlement (above) and the group before the release.
 
   Expo's tool switches off at Apple what `app.json` does not name for a program beside the app. So the group is
   also in `appExtensions` there, under the sheet's `entitlements`.
