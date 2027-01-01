@@ -1517,7 +1517,7 @@ function Conversation() {
   /** Takes one that is not sent back into the composer. */
   const change = (messageId: string) => {
     if (speaking) dictating.finish()
-    if (beginChange(home, messageId)) setTimeout(() => input.current?.focus(), 50)
+    beginChange(home, messageId)
   }
   // Left in the middle of changing one: it is as it was.
   useEffect(() => () => endChange(home), [home])
@@ -1757,6 +1757,9 @@ function Conversation() {
           {/* Pictures pasted (a screenshot, a photo copied in Photos) go with the message; an answer goes without them. */}
           <TextInputWrapper onPaste={(pasted) => pasted.type === 'images' && bot && !writing && pasteFiles(MAX - files.length, pasted.uris, (picked) => addFiles(place, bot.id, picked))}>
           <TextInput
+            // Another field for a message that is changed: one that is given other words is not made as high as they need.
+            key={changing ? 'changing' : 'message'}
+            autoFocus={changing}
             ref={input}
             accessibilityLabel={writing ? t('Your own answer…') : t('Message')}
             style={[styles.input, { color: theme.text }, writing && { paddingTop: 8 }]}

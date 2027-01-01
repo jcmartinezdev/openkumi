@@ -293,11 +293,9 @@ export default function ChannelScreen() {
   }
   /** Takes one that is not sent back into the composer. */
   const change = (messageId: string) => {
-    const writing = beginChange(home, messageId)
-    if (!writing) return
+    if (!beginChange(home, messageId)) return
     setSeveral(false)
     setCaret(null)
-    setTimeout(() => input.current?.focus(), 50)
   }
   /** What the going of those that wait sets off: the reader's own bots they name start on it then. */
   const wakes = sendingStarts(notSent.filter((s) => s.standing !== 'refused').flatMap((s) => s.message.tags ?? []), people, 1)?.bots.map((n) => n.label) ?? []
@@ -441,6 +439,9 @@ export default function ChannelScreen() {
             {/* Pictures pasted (a screenshot, a photo copied in Photos) are shared with the message. */}
             <TextInputWrapper onPaste={(pasted) => pasted.type === 'images' && pasteFiles(MAX - going.length, pasted.uris, addPicked)}>
             <TextInput
+              // Another field for a message that is changed: one that is given other words is not made as high as they need.
+              key={changing ? 'changing' : 'message'}
+              autoFocus={changing}
               ref={input}
               accessibilityLabel={t('Message')}
               style={[styles.input, { color: theme.text }]}
