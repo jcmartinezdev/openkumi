@@ -44,6 +44,7 @@
   <string name="widget_missed">Manquée : %1$s</string>
   <string name="widget_last_run">Dernière fois : %1$s</string>
   <string name="widget_unlock">Déverrouillez votre téléphone pour l’exécuter.</string>
+  <string name="widget_not_started">Impossible de la démarrer. Réessayez.</string>
   <string name="widget_pick_automation">Touchez pour choisir une automatisation.</string>
   <string name="widget_no_automations">Pas encore d’automatisations. Demandez à un bot d’en configurer une.</string>
   <string name="widget_automation_gone">Cette automatisation n’existe plus. Touchez pour en choisir une autre.</string>

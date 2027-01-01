@@ -17,6 +17,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -60,6 +61,8 @@ class Work : JobService() {
       Latest.run(context, automation, tap)
     } catch (trouble: Trouble) {
       Runs.refuse(automation, Words(context, Handed.readPaired(context)).trouble(trouble))
+    } catch (e: IOException) {
+      Runs.refuse(automation, Words(context, Handed.readPaired(context))(R.string.widget_not_started))
     } finally {
       Runs.starting.remove(automation)
     }

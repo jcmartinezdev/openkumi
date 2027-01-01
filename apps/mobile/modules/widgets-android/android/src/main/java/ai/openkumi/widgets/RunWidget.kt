@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.util.SizeF
+import android.view.View
 import android.widget.RemoteViews
 import java.util.concurrent.ConcurrentHashMap
 
@@ -22,7 +23,10 @@ class RunWidget : OurWidget() {
     val running = automation.lastStatus == "running" || automation.id in Runs.starting
     return scene.views(R.layout.widget_run).apply {
       setTextViewText(R.id.widget_title, automation.title)
-      face(scene, state.bot(automation.botId), 32f)
+      // In the lowest, its place goes to how the last run went.
+      val roomy = size.height >= 28 + 32 + 4 + scene.tall(11.5f) + 6 + 40
+      if (roomy) face(scene, state.bot(automation.botId), 32f) else setViewVisibility(R.id.widget_face, View.GONE)
+      setInt(R.id.widget_title, "setMaxLines", if (roomy) 2 else 1)
       val refused = Runs.refused(automation.id)
       foot(scene, refused ?: status(automation, words), if (refused != null || automation.lastStatus == "failed") R.color.widget_bad else R.color.widget_muted, first = refused != null)
       setTextViewText(R.id.widget_button, words(if (running) R.string.widget_running else R.string.widget_run_now))
@@ -78,11 +82,14 @@ class RunTap : BroadcastReceiver() {
       Work.later(app, 60_000)
     } else if (Runs.starting.add(automation)) {
       Runs.clear(automation)
-      if (!Work.run(app, automation)) Runs.starting.remove(automation)
+      if (!Work.run(app, automation)) {
+        Runs.starting.remove(automation)
+        Runs.refuse(automation, Words(app, Handed.readPaired(app))(R.string.widget_not_started))
+      }
     }
     // At once: the tap shows before the computer has answered.
     val widget = RunWidget()
-    Widgets.show(app, Latest.kept(app), widget, Widgets.placed(app, widget))
+    Widgets.redraw(app, widget, Widgets.placed(app, widget))
   }
 
   companion object {

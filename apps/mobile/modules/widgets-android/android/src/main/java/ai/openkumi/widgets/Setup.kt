@@ -3,6 +3,7 @@
 package ai.openkumi.widgets
 
 import android.content.Context
+import android.util.AtomicFile
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -29,8 +30,8 @@ data class Setup(
     // Not in what the phone copies to another one: a widget there has another number, or the same one by chance.
     private fun file(context: Context, id: Int) = File(File(context.noBackupFilesDir, "widget-setups"), id.toString())
 
-    fun read(context: Context, id: Int): Setup = runCatching { of(JSONObject(file(context, id).readText())) }.getOrDefault(Setup())
-    fun write(context: Context, id: Int, setup: Setup) = file(context, id).run { parentFile?.mkdirs(); writeText(setup.toJson().toString()) }
-    fun forget(context: Context, id: Int) { file(context, id).delete() }
+    fun read(context: Context, id: Int): Setup = runCatching { of(JSONObject(String(AtomicFile(file(context, id)).readFully()))) }.getOrDefault(Setup())
+    fun write(context: Context, id: Int, setup: Setup) = file(context, id).run { parentFile?.mkdirs(); AtomicFile(this).put(setup.toJson().toString().toByteArray()) }
+    fun forget(context: Context, id: Int) = AtomicFile(file(context, id)).delete()
   }
 }

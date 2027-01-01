@@ -238,7 +238,8 @@ The Android app has no calls and no dictation yet.
   launcher may show it in.
 - **When they ask.** `Work.kt` asks the server as a job, so Android can put it off while the phone
   lies asleep: every 30 minutes, every 15 while the computer is out of reach, and soon after a run
-  was started, to say how it went. With the app open they are drawn anew as things change.
+  was started, to say how it went. Where there are only widgets to ask a bot, every six hours, as
+  bots change far less. With the app open they are drawn anew as things change.
 - **What they are handed.** The same as on the iPhone. The key is kept in the app's own files,
   enciphered by one in Android's keystore, and is left out of backups. `Computer.kt` is
   `packages/client/src/addresses.ts` in Kotlin: who answers at an address is checked before the key

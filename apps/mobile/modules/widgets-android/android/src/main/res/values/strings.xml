@@ -50,6 +50,7 @@
   <string name="widget_missed">Missed %1$s</string>
   <string name="widget_last_run">Last run %1$s</string>
   <string name="widget_unlock">Unlock your phone to run it.</string>
+  <string name="widget_not_started">It could not be started. Try again.</string>
   <string name="widget_pick_automation">Tap to pick an automation.</string>
   <string name="widget_no_automations">No automations yet. Ask a bot to set one up.</string>
   <string name="widget_automation_gone">This automation is no longer there. Tap to pick another.</string>

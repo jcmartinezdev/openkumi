@@ -30,14 +30,14 @@ abstract class OurWidget : AppWidgetProvider() {
   /** One was added, the phone was started, or the app is a newer one. */
   override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
     val app = context.applicationContext
-    aside { Widgets.show(app, Latest.kept(app), this, ids) }
+    aside { Widgets.redraw(app, this, ids) }
     Work.now(app)
   }
 
   /** It was made larger or smaller. */
   override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) {
     val app = context.applicationContext
-    aside { Widgets.show(app, Latest.kept(app), this, intArrayOf(id)) }
+    aside { Widgets.redraw(app, this, intArrayOf(id)) }
   }
 
   override fun onDeleted(context: Context, ids: IntArray) = ids.forEach { Setup.forget(context, it) }
@@ -63,6 +63,12 @@ object Widgets {
 
   /** The ones on the home screen. */
   fun placed(context: Context, widget: OurWidget): IntArray = AppWidgetManager.getInstance(context)?.getAppWidgetIds(ComponentName(context, widget.javaClass)) ?: IntArray(0)
+
+  /** Draws them anew from what was heard last, which is read when it is their turn: by then it may be newer. */
+  fun redraw(context: Context) = all.forEach { redraw(context, it, placed(context, it)) }
+
+  @Synchronized
+  fun redraw(context: Context, widget: OurWidget, ids: IntArray) = show(context, Latest.kept(context), widget, ids)
 
   /** Draws them all, or those of `ids`. */
   fun show(context: Context, shown: Shown) = all.forEach { show(context, shown, it, placed(context, it)) }

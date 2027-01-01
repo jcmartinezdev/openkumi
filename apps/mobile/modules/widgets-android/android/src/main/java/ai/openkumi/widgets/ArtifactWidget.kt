@@ -15,13 +15,17 @@ class ArtifactWidget : OurWidget() {
     if (page == null) return if (state.artifacts.isEmpty()) message(scene, words(R.string.widget_no_artifacts)) else message(scene, words(R.string.widget_artifact_gone), SetupActivity.tap(scene.context, id))
     // None was picked: it stays with the one it began with, rather than go along with whichever changed last.
     if (setup.artifact != page.id) Setup.write(scene.context, id, setup.copy(artifact = page.id))
+    val wide = size.width >= 250
+    val low = size.height < LOW || (wide && size.height < 32 + 36 + scene.tall(33f) + 2 + scene.tall(12f) + 3 + scene.tall(11.5f))
+    // In the narrowest, its place goes to the number.
+    val face = setup.face && (!low || size.width >= 160)
     val views = when {
-      size.height < LOW -> low(scene, page, size)
-      size.width >= 250 -> wide(scene, page, size)
-      else -> small(scene, page, size, setup.face)
+      low -> low(scene, page, size, face)
+      wide -> wide(scene, page, size)
+      else -> small(scene, page, size, face)
     }
     val bot = state.bot(page.botId)
-    if (setup.face) views.face(scene, bot, 36f) else views.setViewVisibility(R.id.widget_face, View.GONE)
+    if (face) views.face(scene, bot, 36f) else views.setViewVisibility(R.id.widget_face, View.GONE)
     views.setTextViewText(R.id.widget_title, page.title)
     views.setOnClickPendingIntent(android.R.id.background, scene.tap("artifact", page.id))
     return views
@@ -48,14 +52,15 @@ class ArtifactWidget : OurWidget() {
     chart(scene, glance, color(scene, page), chart, (size.height * 0.5f).coerceIn(50f, 130f))
   }
 
-  /** One row high. */
-  private fun low(scene: Scene, page: Artifact, size: SizeF) = scene.views(R.layout.widget_artifact_low).apply {
+  /** One row high, or not much more. */
+  private fun low(scene: Scene, page: Artifact, size: SizeF, face: Boolean) = scene.views(R.layout.widget_artifact_low).apply {
     val (words, glance) = scene.words to page.glance
     val chart = if (drawable(glance) && size.width >= 250) size.width * 0.26f else 0f
-    val face = if (size.width >= 130) 46f else 0f
-    number(scene, glance, 20f, size.width - 28 - face - (if (chart > 0) chart + 12 else 0f))
+    number(scene, glance, 20f, size.width - 28 - (if (face) 46 else 0) - (if (chart > 0) chart + 12 else 0f))
     val room = size.height - 12 >= scene.tall(13f) + scene.tall(20f) + scene.tall(11.5f)
     foot(scene, (if (glance == null) words(R.string.widget_refreshed, words.whenAt(page.refreshed)) else glance.label).takeIf { room || glance == null })
+    // That a number is an old one is said all the same, in the place of what it is called.
+    setViewVisibility(R.id.widget_title, if (!room && glance != null && scene.shown.since != null) View.GONE else View.VISIBLE)
     chart(scene, glance, color(scene, page), chart, minOf(size.height * 0.5f, 44f), last = 20)
   }
 

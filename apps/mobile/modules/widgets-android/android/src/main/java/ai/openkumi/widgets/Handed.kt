@@ -143,20 +143,20 @@ object Handed {
   /**
    * Whether the computer may be told of this tap, which it is once: not if it was before, nor if the
    * phone has left it since. Kept on the phone, as Android has a tap's job done again when the app's
-   * program ended halfway (Work.kt).
+   * program ended halfway (Work.kt). Where that cannot be kept, on a full phone, it throws.
    */
   @Synchronized
   fun take(context: Context, tap: String, of: Paired): Boolean {
     if (readPaired(context)?.pass != of.pass) return false
     val taps = File(folder(context), "taps").apply { mkdirs() }
-    if (!runCatching { File(taps, tap).createNewFile() }.getOrDefault(false)) return false
+    if (!File(taps, tap).createNewFile()) return false
     // After a month no job of theirs is left to be done again.
     taps.listFiles().orEmpty().filter { System.currentTimeMillis() - it.lastModified() > 30 * 86_400_000L }.forEach { it.delete() }
     return true
   }
 }
 
-private fun AtomicFile.put(content: ByteArray) {
+fun AtomicFile.put(content: ByteArray) {
   val out = startWrite()
   try {
     out.write(content)

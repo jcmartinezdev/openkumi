@@ -44,6 +44,7 @@
   <string name="widget_missed">Verpasst: %1$s</string>
   <string name="widget_last_run">Zuletzt: %1$s</string>
   <string name="widget_unlock">Entsperre dein Telefon, um sie auszuführen.</string>
+  <string name="widget_not_started">Der Start ist fehlgeschlagen. Versuche es erneut.</string>
   <string name="widget_pick_automation">Tippe, um eine Automatisierung auszusuchen.</string>
   <string name="widget_no_automations">Noch keine Automatisierungen. Bitte einen Bot, eine einzurichten.</string>
   <string name="widget_automation_gone">Diese Automatisierung gibt es nicht mehr. Tippe, um eine andere auszusuchen.</string>

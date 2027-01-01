@@ -44,6 +44,7 @@
   <string name="widget_missed">Não executada: %1$s</string>
   <string name="widget_last_run">Última vez: %1$s</string>
   <string name="widget_unlock">Desbloqueie o celular para executá-la.</string>
+  <string name="widget_not_started">Não foi possível iniciar. Tente novamente.</string>
   <string name="widget_pick_automation">Toque para escolher uma automação.</string>
   <string name="widget_no_automations">Ainda não há automações. Peça a um bot para configurar uma.</string>
   <string name="widget_automation_gone">Esta automação não existe mais. Toque para escolher outra.</string>

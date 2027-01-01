@@ -81,6 +81,7 @@ test('every text of Android’s widgets is in every language too, in the words t
     const translated = texts(language)
     assert.deepEqual([...translated.keys()], [...english.keys()], `the texts in ${language}`)
     for (const [name, text] of english) {
+      assert.ok(translated.get(name).trim(), `${name} in ${language} is empty`)
       assert.deepEqual(blanks(translated.get(name)), blanks(text), `${name} in ${language}`)
       const iphone = strings[plain(text)]?.localizations[language]?.stringUnit.value
       if (iphone) assert.equal(plain(translated.get(name)), iphone, `${name} in ${language}, which the iPhone says too`)

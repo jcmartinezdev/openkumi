@@ -77,7 +77,7 @@ class WidgetsModule : Module() {
     AsyncFunction("forget") {
       Work.stop(context)
       Handed.forgetAll(context)
-      Widgets.show(context, Latest.kept(context))
+      Widgets.redraw(context)
     }
 
     // The bots there are pictures of, each with the label it was drawn with.

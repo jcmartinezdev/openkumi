@@ -44,8 +44,9 @@ fun glanceChange(glance: Glance): Change? {
 /** `down`: below zero it hangs, and its foot is the round one. `strong`: one of the values the number is about. */
 class Bar(val x: Float, val y: Float, val width: Float, val height: Float, val down: Boolean, val strong: Boolean)
 
-/** Bars from zero, up or (for values below it) down, in a box of this size. */
-fun glanceBars(values: List<Double>, width: Float, height: Float, recent: Int): List<Bar> {
+/** Bars from zero, up or (for values below it) down, in a box of this size: of the newest values, where there is no place for all. */
+fun glanceBars(all: List<Double>, width: Float, height: Float, recent: Int): List<Bar> {
+  val values = all.takeLast(((width + 1) / 2).toInt().coerceAtLeast(0))
   val n = values.size
   if (n < 2 || width <= 0 || height <= 0) return emptyList()
   val high = max(values.max(), 0.0)
