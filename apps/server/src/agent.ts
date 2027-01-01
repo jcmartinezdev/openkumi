@@ -18,7 +18,7 @@ import { heard, isOverflow, outsideNote, prepare, reactionNotes, shorten, tokens
 import { masterPrompt } from './prompt.ts'
 import { QUESTION_LIMITS, readQuestions } from './questions.ts'
 import { botReacts } from './reactions.ts'
-import { getProvider, learnModels, makesPictures, modelName } from './providers/index.ts'
+import { getProvider, learnModels, lookAgain, makesPictures, modelName } from './providers/index.ts'
 import { SessionLost, type ModelEvent, type Steering } from './providers/types.ts'
 import { index as secretIndex } from './secrets.ts'
 import { settings, theirLanguage } from './settings.ts'
@@ -539,6 +539,8 @@ async function loop(threadId: string, state: Run) {
       track('run finished', { engine, outcome: status === 'error' ? 'failed' : broken ? 'stopped' : 'done', seconds: (Date.now() - state.startedAt) / 1000, steps: state.steps, error })
       // What it cost in tokens, whether it finished or not: counted by model, never by conversation.
       for (const [model, sum] of state.used) track('tokens used', { engine, model: modelSent(engine ?? '', model), input_tokens: sum.input, cached_tokens: sum.cached, output_tokens: sum.output, total_tokens: sum.input + sum.output })
+      // What it runs on may be gone (removed, signed out of, or not running): the apps then hold the next message back, where it would fail as well.
+      if (status === 'error' && engine) void lookAgain(engine).catch(() => {})
     }
     // Stopped or failed, the bot does not start again by itself on what was waiting: that is held
     // back for the owner to let go, except what its own work came back with, which is put in the

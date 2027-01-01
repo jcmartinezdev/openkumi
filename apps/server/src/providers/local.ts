@@ -19,16 +19,18 @@ let found: { config: Config; models: string[] } | null = null
 async function refresh() {
   const custom = settings().localUrl
   const places = custom ? [{ name: new URL(custom).host, baseUrl: custom }] : USUAL
-  found = null
+  // What was found before stands until the look is over: a bot may be starting on it meanwhile.
   for (const place of places) {
     const models = await modelsAt({ baseUrl: place.baseUrl, apiKey: '' }, 1500)
     if (!models) continue
     found = { config: { baseUrl: place.baseUrl, apiKey: '' }, models }
     info = models.length
-      ? { ...base, connected: true, detail: `${place.name} · ${models.length} ${models.length === 1 ? 'model' : 'models'}`, baseUrl: place.baseUrl }
+      // Ollama refuses a model it does not have. LM Studio and other programs may answer with the one they have loaded.
+      ? { ...base, connected: true, detail: `${place.name} · ${models.length} ${models.length === 1 ? 'model' : 'models'}`, baseUrl: place.baseUrl, ...(place.name === 'Ollama' ? { models } : {}) }
       : { ...base, connected: false, detail: `${place.name} is running, with no models`, hint: place.name === 'Ollama' ? 'Download one in a terminal, for example “ollama pull qwen3”.' : 'Download a model in that program first.', baseUrl: place.baseUrl }
     return
   }
+  found = null
   info = custom
     ? { ...base, connected: false, detail: 'Not answering', hint: `Nothing answers at ${custom}. Start the program, or correct the address.` }
     : { ...base, connected: false, detail: 'Not running', hint: 'Install Ollama (ollama.com) or LM Studio on this computer and start it. It is found by itself.' }

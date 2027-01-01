@@ -1675,6 +1675,11 @@ export interface ProviderInfo {
   path?: string
   version?: string
   baseUrl?: string
+  /**
+   * The ids of its models, where a bot on any other one cannot answer: Ollama runs only what was
+   * downloaded. Missing where that is not known, as with the programs, which take models they do not list.
+   */
+  models?: string[]
 }
 
 /**

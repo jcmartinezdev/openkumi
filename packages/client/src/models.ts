@@ -3,9 +3,9 @@
 // pickers open with what is already known and fill in the rest. Shared by the desktop app's model
 // picker and the phone's model sheet, so both offer the same choices by the same rules.
 import { useEffect, useSyncExternalStore } from 'react'
-import type { Bot, Effort, ModelInfo, ProviderInfo, RunsOn } from '@openkumi/shared'
+import type { Bot, Effort, ModelInfo, ProviderInfo, RunsOn, Thread } from '@openkumi/shared'
 import { t } from '@openkumi/shared/i18n'
-import { api, onEnvironmentChange } from './store'
+import { api, onEnvironmentChange, useStore } from './store'
 
 const known = new Map<string, ModelInfo[]>()
 const asking = new Map<string, Promise<void>>()
@@ -50,13 +50,109 @@ export const EFFORT_LABEL: Record<Exclude<Effort, ''>, string> = { minimal: t('M
 /** The reasoning levels to offer for a model: its own when the provider says, else the three most models take. */
 export const effortsOf = (model: ModelInfo | undefined): Exclude<Effort, ''>[] => model?.efforts ?? ['low', 'medium', 'high']
 
+/** Ready and switched on: the server refuses a provider that is switched off, also for a bot already on it. */
+const usable = (p: ProviderInfo) => p.connected && p.enabled !== false
+/** Whether the environment has looked for what there is to run on. Until then ("Checking…") nothing is said to be missing: it may yet be found. */
+const looked = (providers: ProviderInfo[]) => providers.length > 0 && !providers.some((p) => p.detail === 'Checking…')
+
+/** Whether no model can answer any bot, as on a new computer with none installed: no provider is ready and switched on. */
+export const noModelReady = (providers: ProviderInfo[]): boolean => looked(providers) && !providers.some(usable)
+
+/** What a bot runs on is not there to answer, though something else is: why, and where. */
+export interface ModelGone {
+  why: 'off' | 'not installed' | 'signed out' | 'not running' | 'not downloaded' | 'not ready'
+  /** Missing when the environment has no such provider. */
+  provider?: ProviderInfo
+  /** The thread was given this model for itself (a run of an automation with its own, a subagent): another one for the bot changes nothing here. */
+  own: boolean
+}
+
 /**
- * Whether no model can answer any bot, as on a new computer with none installed: no provider is
- * ready and switched on (the server refuses one that is switched off, also for a bot already on
- * it). False until the environment has looked for them ("Checking…"), since a model may yet be found.
+ * Whether what answers in a conversation is gone: the program was removed or signed out of, its
+ * provider switched off, a local model deleted or not running. The bot stays on it, since its owner
+ * chose it or it has answered there, so nothing would answer until it is back or they pick another.
+ * Null while it is ready, and while no model is at all (`noModelReady`), which is said instead.
  */
-export const noModelReady = (providers: ProviderInfo[]): boolean =>
-  providers.length > 0 && !providers.some((p) => p.detail === 'Checking…' || (p.connected && p.enabled !== false))
+export function modelGone(bot: Pick<Bot, 'provider' | 'model'>, thread: Pick<Thread, 'provider' | 'model'> | undefined, providers: ProviderInfo[]): ModelGone | null {
+  if (!looked(providers) || !providers.some(usable)) return null
+  // As the server has it (runsOn in apps/server/src/agent.ts).
+  const on = thread?.provider ? { provider: thread.provider, model: thread.model } : { provider: bot.provider, model: thread?.model || bot.model }
+  const provider = providers.find((p) => p.id === on.provider)
+  const gone = (why: ModelGone['why']) => ({ why, provider, own: !!(thread?.provider || thread?.model) })
+  if (!provider) return gone('not ready')
+  if (provider.connected) {
+    if (provider.enabled === false) return gone('off')
+    // Ollama takes a name without its tag for the latest one.
+    const { models } = provider
+    return on.model && models && !models.includes(on.model) && !models.includes(`${on.model}:latest`) ? gone('not downloaded') : null
+  }
+  if (provider.detail === 'Not installed') return gone('not installed')
+  if (provider.detail === 'Installed, not signed in') return gone('signed out')
+  // One that runs, with an address but no models, has nothing downloaded.
+  if (provider.kind === 'local') return gone(provider.baseUrl ? 'not downloaded' : 'not running')
+  return gone('not ready')
+}
+
+/** What a conversation says while its bot's model is gone: that it cannot answer and why, how to get that model back, and the button for picking another. */
+export function goneWords({ why, provider }: ModelGone, bot: string): { title: string; fix: string; another: string } {
+  const names = { bot, provider: provider?.name ?? '' }
+  const said = (title: string, fix: string) => ({ title, fix, another: t('Pick another model') })
+  switch (why) {
+    case 'off': return said(t('{bot} can’t answer: {provider} is switched off.', names), t('Switch it back on in Settings › Providers.'))
+    case 'not installed': return said(t('{bot} can’t answer: {provider} isn’t installed.', names), t('Install it again on the computer running OpenKumi.'))
+    case 'signed out': return said(t('{bot} can’t answer: {provider} isn’t signed in.', names), t('Sign in to it again on the computer running OpenKumi.'))
+    case 'not running': return said(t('{bot} can’t answer: its local model isn’t running.', names), t('Start the program that runs it, such as Ollama or LM Studio.'))
+    case 'not downloaded': return said(t('{bot} can’t answer: its local model isn’t installed.', names), t('Install it again on the computer running OpenKumi.'))
+    case 'not ready': return said(t('{bot} can’t answer: its model isn’t ready.', names), t('See what it needs in Settings › Providers.'))
+  }
+}
+
+/** How often a model is looked for while a conversation that has none stays in front. */
+const EVERY = 15_000
+
+/**
+ * Has the server look for a model (at one provider, when it is known which), now and then every so
+ * often, until the function it returns is called. It may be installed or started on another computer
+ * than this one, so coming back to the app cannot be what has it looked for.
+ */
+export function lookForModel(provider?: string): () => void {
+  let looking = false
+  const look = () => {
+    if (looking) return
+    looking = true
+    api('POST', '/api/providers/check', provider ? { provider } : undefined)
+      .catch(() => {})
+      .finally(() => (looking = false))
+  }
+  look()
+  const every = setInterval(look, EVERY)
+  return () => clearInterval(every)
+}
+
+/**
+ * Whether there is a model to answer in a conversation: `noModel` when there is none for any bot,
+ * `gone` when this bot's is not there. Nothing is sent while either is so. While it is, and the
+ * conversation is in front of its owner (`inFront`), the model is looked for, so that it goes on by itself.
+ */
+export function useModelStanding(bot: Bot | undefined, thread: Thread | undefined, inFront: boolean): { noModel: boolean; gone: ModelGone | null } {
+  const providers = useStore((s) => s.providers)
+  const connected = useStore((s) => s.connected)
+  const noModel = noModelReady(providers)
+  const gone = bot ? modelGone(bot, thread, providers) : null
+  const provider = providers.find((p) => p.id === (thread?.provider || bot?.provider))
+  const id = provider?.id
+  // One that is switched off comes back by being switched on, which every app is told of.
+  const missing = noModel || (!!gone && gone.why !== 'off')
+  // A local model server is often stopped and started, and asking it is quick: it is looked at each time the conversation comes in front.
+  const local = provider?.kind === 'local' && !gone
+  useEffect(() => {
+    if (!connected || !inFront) return
+    if (noModel) return lookForModel()
+    if (missing && id) return lookForModel(id)
+    if (local && id) api('POST', '/api/providers/check', { provider: id }).catch(() => {})
+  }, [connected, inFront, noModel, missing, local, id])
+  return { noModel, gone }
+}
 
 /** One model a bot can be put on, as a picker offers it. */
 export interface Choice {

@@ -119,6 +119,7 @@ export const es: Translations = {
   'Connect a model to start chatting.': 'Conecta un modelo para empezar a chatear.',
   'On the computer running OpenKumi, install one of these and sign in to it: Claude Code, Codex, Grok, Antigravity or OpenCode. Or run a local model there with Ollama or LM Studio.': 'En la computadora donde está OpenKumi, instala uno de estos programas e inicia sesión en él: Claude Code, Codex, Grok, Antigravity u OpenCode. O usa ahí un modelo local con Ollama o LM Studio.',
   'How to set one up': 'Cómo configurarlo',
+  'Or pick another model for {bot}.': 'O elige otro modelo para {bot}.',
 
   // app/channel/[id]/index.tsx
   'Today': 'Hoy',
