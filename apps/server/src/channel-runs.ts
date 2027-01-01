@@ -73,11 +73,11 @@ export function startFor(posts: { message: ChannelMessage; age?: number }[]) {
   }
   if (!wanted.size) return
   const channel = channels.getChannel(posts[0].message.channelId)
-  for (const [botId, asking] of wanted) start(channel, botId, [...asking], late)
+  for (const [botId, asking] of wanted) start(channel, botId, [...asking], late, posts.at(-1)!.message.id)
 }
 
-/** `late`: when each message that was written well before it was posted was written. */
-function start(channel: Channel, botId: string, asking: ChannelMessage[], late: Map<number, number>) {
+/** `late`: when each message that was written well before it was posted was written. `last` is the last one posted with these, which may add to them without naming the bot. */
+function start(channel: Channel, botId: string, asking: ChannelMessage[], late: Map<number, number>, last: number) {
   const bot = getBot(botId)
   if (!bot) return
   const conversation = agent.conversation(bot.id)
@@ -85,7 +85,7 @@ function start(channel: Channel, botId: string, asking: ChannelMessage[], late: 
   const thread = db.createThread({ botId: bot.id, parentId: conversation.id, kind: 'channel', channelId: channel.id, title: inALine(asking[0].text) })
   asks.set(thread.id, message)
   const requested = new Set(asking.map((m) => m.id))
-  const before = channels.messagesOf(channel.id, { before: message.id, limit: CONTEXT }).messages.filter((m) => !requested.has(m.id))
+  const before = channels.messagesOf(channel.id, { before: last + 1, limit: CONTEXT + asking.length }).messages.filter((m) => !requested.has(m.id))
   // What the request answers goes with it, however long ago it was posted.
   for (const { reply } of asking) {
     const about = reply && !requested.has(reply.id) && !before.some((m) => m.id === reply.id) ? channels.messageOf(channel.id, reply.id) : null

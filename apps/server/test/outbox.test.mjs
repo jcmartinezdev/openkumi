@@ -244,10 +244,10 @@ test('in a channel each is posted once, and a bot named in several of them does 
   await api('POST', '/api/channels', { name: 'kitchen', purpose: '', bots: [chef.id] })
   const to = { kind: 'channel', id: 'kitchen' }
   const mentions = [{ kind: 'bot', owner: person, botId: chef.id }]
-  const messages = [kept('@Chef plan dinner', { mentions, age: 20 * MINUTE }), kept('Back at seven'), kept('@Chef !sent', { mentions })]
+  const messages = [kept('@Chef plan dinner', { mentions, age: 20 * MINUTE }), kept('Back at seven'), kept('@Chef !sent', { mentions }), kept('We are eight')]
   // What was posted comes back with the answer, to be shown without waiting for it.
   assert.deepEqual((await send(to, ...messages)).map(({ state, posted }) => [state, posted.text]), messages.map((m) => ['taken', m.text]))
-  assert.deepEqual(await send(to, ...messages), [TAKEN, TAKEN, TAKEN])
+  assert.deepEqual(await send(to, ...messages), messages.map(() => TAKEN))
   const posts = () => api('GET', '/api/channels/kitchen/messages').then((r) => r.messages)
   const run = await until(async () => (await api('GET', '/api/state')).threads.find((t) => t.kind === 'channel' && t.status === 'idle'))
   await until(async () => (await posts()).some((m) => m.author.kind === 'bot'))
@@ -258,7 +258,8 @@ test('in a channel each is posted once, and a bot named in several of them does 
   assert.equal(request.length, 2)
   assert.match(request[0], /\(message 1, written on their phone at .*, which could only send it now\): @Chef plan dinner$/)
   assert.match(request[1], /\(message 3\): @Chef !sent$/)
-  assert.match(data.text, /<recent_messages>\n.*Back at seven\n<\/recent_messages>/)
+  // The others come along, also the one after the last that names the bot.
+  assert.match(data.text, /<recent_messages>\n.*Back at seven\n.*We are eight\n<\/recent_messages>/)
 
   await api('PATCH', '/api/channels/kitchen', { archived: true })
   const [refused] = await send(to, kept('too late'))
