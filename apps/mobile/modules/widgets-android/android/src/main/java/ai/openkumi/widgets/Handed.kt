@@ -137,6 +137,22 @@ object Handed {
   fun writeLatest(context: Context, of: Paired, value: JSONObject) {
     if (readPaired(context)?.pass == of.pass) runCatching { latest(context).put(value.toString().toByteArray()) }
   }
+
+  // ---- the taps on Run now the computer was told of
+
+  /**
+   * Whether the computer may be told of this tap, which it is once: not if it was before, nor if the
+   * phone has left it since. Kept on the phone, as Android has a tap's job done again when the app's
+   * program ended halfway (Work.kt).
+   */
+  @Synchronized
+  fun take(context: Context, tap: String, of: Paired): Boolean {
+    if (readPaired(context)?.pass != of.pass) return false
+    val taps = File(folder(context), "taps").apply { mkdirs() }
+    // By the next day, a job is long done.
+    taps.listFiles().orEmpty().filter { System.currentTimeMillis() - it.lastModified() > 86_400_000 }.forEach { it.delete() }
+    return runCatching { File(taps, tap).createNewFile() }.getOrDefault(false)
+  }
 }
 
 private fun AtomicFile.put(content: ByteArray) {

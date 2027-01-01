@@ -75,10 +75,10 @@ class Computer(private val paired: Paired) {
     private val line = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).build()
   }
 
-  /** `still`: whether it is wanted yet, by the time the computer was found. */
+  /** `still`: whether it is to be told, asked once it was found. If not, it is not, and says nothing. */
   suspend fun ask(method: String, path: String, still: () -> Boolean = { true }): String {
     val address = reach()
-    if (!still()) throw Trouble.Unpaired
+    if (!still()) return ""
     val request = Request.Builder().url(address + path).header("Authorization", "Bearer ${paired.key}")
       .method(method, if (method == "POST") Once else null).build()
     val heard = send(request, PATIENCE) ?: throw Trouble.Unreachable

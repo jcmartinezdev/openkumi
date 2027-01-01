@@ -55,7 +55,7 @@ object Runs {
   private const val LASTS = 60_000L
   private class Refusal(val why: String, val at: Long)
 
-  /** Tapped, and the computer has not answered yet. Only these are run (Work.kt). */
+  /** Tapped, and the computer has not answered yet. */
   val starting: MutableSet<String> = ConcurrentHashMap.newKeySet()
   private val refusals = ConcurrentHashMap<String, Refusal>()
 
@@ -78,7 +78,7 @@ class RunTap : BroadcastReceiver() {
       Work.later(app, 60_000)
     } else if (Runs.starting.add(automation)) {
       Runs.clear(automation)
-      Work.run(app, automation)
+      if (!Work.run(app, automation)) Runs.starting.remove(automation)
     }
     // At once: the tap shows before the computer has answered.
     val widget = RunWidget()

@@ -17,6 +17,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 class Work : JobService() {
@@ -28,7 +29,7 @@ class Work : JobService() {
     val work = scope.launch(start = CoroutineStart.LAZY) {
       var shown: Shown? = null
       try {
-        job.extras.getString(RUN)?.let { start(app, it) }
+        job.extras.getString(RUN)?.let { start(app, it, job.extras.getString(TAP)!!) }
         shown = Latest.shown(app).also { Widgets.show(app, it) }
       } finally {
         // Stopped halfway, Android knows, and a newer one may have its place.
@@ -43,14 +44,10 @@ class Work : JobService() {
     return true
   }
 
-  /** Put off by Android, or asked for anew. An automation is not run a second time for that, only how it stands is asked. */
+  /** Put off by Android, which has it done again. */
   override fun onStopJob(job: JobParameters): Boolean {
     going.remove(job.jobId)?.cancel()
-    val run = job.extras.getString(RUN) ?: return true
-    // Its work may not have begun, and then does not do this itself.
-    Runs.starting.remove(run)
-    now(applicationContext)
-    return false
+    return true
   }
 
   override fun onDestroy() {
@@ -58,14 +55,9 @@ class Work : JobService() {
     super.onDestroy()
   }
 
-  /**
-   * Once for a tap. Android has a job done again when the app's program ends halfway, which can be
-   * after the computer was told: the tap is gone by then, as it is only remembered by the program.
-   */
-  private suspend fun start(context: Context, automation: String) {
-    if (automation !in Runs.starting) return
+  private suspend fun start(context: Context, automation: String, tap: String) {
     try {
-      Latest.run(context, automation)
+      Latest.run(context, automation, tap)
     } catch (trouble: Trouble) {
       Runs.refuse(automation, Words(context, Handed.readPaired(context)).trouble(trouble))
     } finally {
@@ -78,15 +70,19 @@ class Work : JobService() {
     private const val LATER = 73_002
     /** The first of the numbers for runs, each of which has its own: one is not to take the place of another. */
     private const val RUNS = 74_000
+    /** The automation to run, and the tap it is for: Android has a job done again when it ended halfway, which can be after the computer was told. */
     private const val RUN = "run"
+    private const val TAP = "tap"
     private const val MINUTE = 60_000L
 
     /** Every widget asks the computer again. */
-    fun now(context: Context) = schedule(context, NOW, 0)
-    fun later(context: Context, wait: Long) = schedule(context, LATER, wait)
-    fun run(context: Context, automation: String) {
+    fun now(context: Context) { schedule(context, NOW, 0) }
+    fun later(context: Context, wait: Long) { schedule(context, LATER, wait) }
+    /** False if Android will not have it. */
+    fun run(context: Context, automation: String): Boolean {
       val taken = ours(context).map { it.id }
-      schedule(context, generateSequence(RUNS) { it + 1 }.first { it !in taken }, 0, automation)
+      val extras = PersistableBundle().apply { putString(RUN, automation); putString(TAP, UUID.randomUUID().toString()) }
+      return schedule(context, generateSequence(RUNS) { it + 1 }.first { it !in taken }, 0, extras)
     }
 
     /** The phone leaves its computer: nothing more is asked of it, nor run on it. */
@@ -99,13 +95,13 @@ class Work : JobService() {
     /** The jobs there are, under way or waiting, leaving out those of other parts of the app. */
     private fun ours(context: Context) = context.getSystemService(JobScheduler::class.java).allPendingJobs.filter { it.service.className == Work::class.java.name }
 
-    private fun schedule(context: Context, id: Int, wait: Long, run: String? = null) {
+    private fun schedule(context: Context, id: Int, wait: Long, extras: PersistableBundle = PersistableBundle.EMPTY): Boolean {
       val scheduler = context.getSystemService(JobScheduler::class.java)
-      fun job() = JobInfo.Builder(id, ComponentName(context, Work::class.java)).setExtras(PersistableBundle().apply { putString(RUN, run) })
+      fun job() = JobInfo.Builder(id, ComponentName(context, Work::class.java)).setExtras(extras)
       // At once, for which Android has an allowance: past it, as soon as it will.
-      if (wait <= 0 && Build.VERSION.SDK_INT >= 31 && scheduler.schedule(job().setExpedited(true).build()) == JobScheduler.RESULT_SUCCESS) return
+      if (wait <= 0 && Build.VERSION.SDK_INT >= 31 && scheduler.schedule(job().setExpedited(true).build()) == JobScheduler.RESULT_SUCCESS) return true
       // By some time, or Android may wait for the phone to be charged and idle.
-      scheduler.schedule(job().setMinimumLatency(wait).setOverrideDeadline(wait + if (wait > 0) 10 * MINUTE else 0).build())
+      return scheduler.schedule(job().setMinimumLatency(wait).setOverrideDeadline(wait + if (wait > 0) 10 * MINUTE else 0).build()) == JobScheduler.RESULT_SUCCESS
     }
 
     /** In how long they are due again. None: there is none to draw, or no computer to ask, and the app says when there is. */

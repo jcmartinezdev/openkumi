@@ -76,7 +76,8 @@ class SetupActivity : Activity() {
 
   private fun done() {
     val app = applicationContext
-    Setup.write(app, id, setup)
+    // What was ticked when this was opened is picked too, now that its owner has seen it.
+    Setup.write(app, id, setup.copy(picked = setup.artifact != null))
     widget?.let { Widgets.show(app, Latest.kept(app), it, intArrayOf(id)) }
     Work.now(app)
     setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
@@ -112,7 +113,7 @@ class SetupActivity : Activity() {
       is ArtifactWidget -> {
         row(card(), scene, Choice("", words(R.string.widget_face), null, null), Switch(this), { setup.face }) { setup = setup.copy(face = !setup.face) }
         val card = card(R.string.widget_artifact)
-        all.forEach { row(card, scene, it, RadioButton(this), { setup.artifact == it.id }) { setup = setup.copy(artifact = it.id, picked = true) } }
+        all.forEach { row(card, scene, it, RadioButton(this), { setup.artifact == it.id }) { setup = setup.copy(artifact = it.id) } }
       }
       is AskWidget -> {
         // By the ids they have now: one may have had another when it was chosen.

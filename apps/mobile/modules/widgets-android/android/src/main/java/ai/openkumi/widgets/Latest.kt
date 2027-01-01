@@ -55,8 +55,9 @@ object Latest {
     kept.text("trouble")?.let { Trouble.of(it, kept.text("why")) },
   )
 
-  /** Runs an automation now, unless the phone leaves its computer before that is told to. */
-  suspend fun run(context: Context, automation: String) {
-    Computer(Handed.readPaired(context) ?: throw Trouble.Unpaired).ask("POST", "/api/automations/${Uri.encode(automation)}/run") { automation in Runs.starting }
+  /** Runs an automation now, once for a tap. */
+  suspend fun run(context: Context, automation: String, tap: String) {
+    val paired = Handed.readPaired(context) ?: return
+    Computer(paired).ask("POST", "/api/automations/${Uri.encode(automation)}/run") { Handed.take(context, tap, paired) }
   }
 }
