@@ -105,7 +105,6 @@ export const pt: Translations = {
   'Clear': 'Limpar',
   'Message': 'Mensagem',
   'Listening…': 'Ouvindo…',
-  'Offline. You can send once the connection is back.': 'Offline. Você pode enviar quando a conexão voltar.',
   'Message this subagent': 'Mensagem para este subagente',
   'Message {name}': 'Mensagem para {name}',
   'Add photos and files': 'Adicionar fotos e arquivos',

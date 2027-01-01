@@ -122,7 +122,7 @@ const LANDS = 8_000
 const going = new Map<string, { file?: { at: number; of: number } }>()
 /** The places whose messages are on their way. */
 const busy = new Set<string>()
-/** The places that are left alone until a time, and how many waited for the bot then, when that was why. */
+/** The places that are left alone until a time, and the most that waited for the bot since, when that was why. */
 const resting = new Map<string, { until: number; waiting?: number }>()
 /** Messages that arrived, until the conversation shows them. */
 let landing: { place: string; message: Kept; until: number }[] = []
@@ -160,7 +160,15 @@ function nudge() {
     if (busy.has(place) || !ready(place).length) continue
     const rest = resting.get(place)
     const to = goesTo(place)
-    if (rest && Date.now() < rest.until && !(rest.waiting !== undefined && waitingFor(to) < rest.waiting)) continue
+    if (rest && Date.now() < rest.until) {
+      if (rest.waiting === undefined) continue
+      // The computer may have said it was full before word of what waits there got here: fewer than the most there were since is fewer.
+      const waiting = waitingFor(to)
+      if (waiting >= rest.waiting) {
+        rest.waiting = waiting
+        continue
+      }
+    }
     if (unanswerable(to)) continue
     resting.delete(place)
     void deliver(place)
@@ -185,13 +193,17 @@ async function deliver(place: string) {
   const environment = environmentNow()
   const elsewhere = () => environmentNow() !== environment
   busy.add(place)
+  /** The messages it has on their way. */
+  let ids: string[] = []
+  const settled = () => ids.forEach((id) => going.delete(id))
   try {
     for (;;) {
+      settled()
       const batch = ready(place)
       if (!batch.length || unanswerable(goesTo(place))) break
       // One at a time to a server that does not know what it is sent together.
       const together = !!stateNow().about.outbox
-      const ids = (together ? batch : batch.slice(0, 1)).map((m) => m.id)
+      ids = (together ? batch : batch.slice(0, 1)).map((m) => m.id)
       for (const id of ids) going.set(id, {})
       changed()
       if (!(await filesUp(place, ids))) break
@@ -208,9 +220,9 @@ async function deliver(place: string) {
     // No answer at all: it did not get through, or nobody can say. An answer that is not about the message is the server's trouble.
     rest(place, e instanceof ApiError ? REST.trouble : REST.lost)
   } finally {
-    busy.delete(place)
+    settled()
     if (!elsewhere()) {
-      for (const { id } of at(place)) going.delete(id)
+      busy.delete(place)
       changed()
       // What came meanwhile, or is called otherwise by now.
       queueMicrotask(nudge)
@@ -255,7 +267,16 @@ const words = (place: string, m: Kept): Unsent => ({
 
 async function sendAll(place: string, messages: Kept[]): Promise<OutboxResult[]> {
   const body: Outbox = { to: goesTo(place), messages: messages.map((m) => words(place, m)) }
-  return (await api<{ results: OutboxResult[] }>('POST', '/api/outbox', body, true)).results
+  try {
+    return (await api<{ results: OutboxResult[] }>('POST', '/api/outbox', body, true)).results
+  } catch (e) {
+    // No to all of it at once, as for more words than it takes in one go: each is sent by itself, and the one it is about is said to have failed.
+    if (!(e instanceof ApiError) || (e.status !== 400 && e.status !== 413)) throw e
+    if (messages.length === 1) return [{ id: messages[0].id, state: 'refused', why: 'other', reason: e.message }]
+    const results: OutboxResult[] = []
+    for (const m of messages) results.push(...(await sendAll(place, [m])))
+    return results
+  }
 }
 
 /** What came of messages that were sent. False when the rest have to wait. */
@@ -268,8 +289,15 @@ function took(place: string, sent: Kept[], results: OutboxResult[]): boolean {
       arrived(place, find(place, m.id) ?? m)
     } else if (result?.state === 'refused') patch(place, m.id, { refused: { why: result.why ?? 'other', reason: result.reason ?? '' }, tried: undefined })
     // They waited there too long and were cleared away: they go up again from the phone's own copies.
-    else if (result?.state === 'files') patch(place, m.id, { files: m.files.map(({ staged: _, stagedAt: _at, ...f }) => f) })
-    else if (result?.state === 'later') {
+    else if (result?.state === 'files') {
+      patch(place, m.id, { files: m.files.map(({ staged: _, stagedAt: _at, ...f }) => f) })
+      // Not over and over at once, should they never stay there.
+      if (again.has(m.id)) {
+        rest(place, REST.full)
+        on = false
+      }
+      again.add(m.id)
+    } else if (result?.state === 'later') {
       // As many as may wait for the bot already do, unless it only waits for the files of one before it.
       if (!results.some((r) => r.state === 'files')) {
         rest(place, REST.full, waitingFor(goesTo(place)))
@@ -315,11 +343,11 @@ async function sendOneMessage(place: string, m: Kept): Promise<OutboxResult[]> {
     const reason = e.message
     if (e.status === 409 && FULL.test(reason)) return result({ state: 'later' })
     // Files that waited over a day are gone there, which it says in the same way as anything else that is wrong with a message.
-    if (e.status === 400 && m.files.some((f) => f.staged && f.copy) && !again.has(m.id)) return again.add(m.id), result({ state: 'files' })
+    if (e.status === 400 && m.files.some((f) => f.staged && f.copy) && !again.has(m.id)) return result({ state: 'files' })
     return result({ state: 'refused', why: e.status === 404 ? 'gone' : e.status === 409 ? 'archived' : 'other', reason })
   }
 }
-/** The messages whose files were sent up again for an older server: not a second time. */
+/** The messages whose files were sent up again. For an older server, not a second time. */
 const again = new Set<string>()
 
 /** The last thing a conversation or a channel has, as far as this device knows. */

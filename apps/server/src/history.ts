@@ -9,7 +9,7 @@ import type { ModelEvent, Provider } from './providers/types.ts'
 
 type Summary = Extract<ItemData, { type: 'summary' }>
 
-/** How long after it was written a message counts as late, in milliseconds. The apps have their own copy (packages/client/src/outbox.ts). */
+/** How long after it was written a message counts as late, in milliseconds. The apps have their own copy (packages/client/src/late.ts). */
 export const LATE_AFTER = 3 * 60_000
 
 /** The newest summary of a thread, and the items it does not cover. */

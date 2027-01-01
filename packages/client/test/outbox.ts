@@ -335,6 +335,17 @@ if (mode === 'refused') {
   assert.equal(moved.text, 'Dinner for six')
   assert.equal(moved.files[0].botId, other)
   assert.equal(keptPhotos(), 1, 'its photo goes along')
+
+  // One that is no good says no to all that is sent with it: the others go all the same, in their order.
+  const pantry = botPlace(other)
+  await goAway()
+  keepToSend(pantry, 'Pantry', { text: 'flour', files: [] })
+  handIn({ id: 'short', to: { kind: 'bot', id: other, name: 'Pantry' }, text: 'no name to speak of', files: [], writtenAt: Date.now() })
+  keepToSend(pantry, 'Pantry', { text: 'eggs', files: [] })
+  await comeBack()
+  await until(() => left(pantry).length === 1, 'the good ones to go')
+  assert.deepEqual(left(pantry).map((s) => [s.message.text, s.standing, s.message.refused!.why]), [['no name to speak of', 'refused', 'other']])
+  assert.deepEqual((await said(other)).filter((s) => !s.startsWith('Echo')), ['flour', 'eggs'])
 }
 
 if (mode === 'full') {
