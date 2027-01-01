@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <color name="widget_card">#1a1a1d</color>
+  <color name="widget_text">#ededef</color>
+  <color name="widget_muted">#a0a0a9</color>
+  <color name="widget_fill">#2a2a2e</color>
+  <color name="widget_good">#4ade80</color>
+  <color name="widget_good_tint">#1f4ade80</color>
+  <color name="widget_bad">#f87171</color>
+  <color name="widget_bad_tint">#1ff87171</color>
+  <color name="widget_quiet_tint">#1fa0a0a9</color>
+  <color name="widget_group">#0c0c0d</color>
+  <color name="widget_rule">#17ffffff</color>
+  <color name="widget_accent">#6aa9ff</color>
+</resources>

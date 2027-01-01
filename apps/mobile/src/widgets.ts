@@ -1,4 +1,5 @@
-// The app's widgets on the Home Screen and the Lock Screen (modules/widgets), from the app's side.
+// The app's widgets on the Home Screen and the Lock Screen (modules/widgets, and on Android
+// modules/widgets-android), from the app's side.
 // They ask the computer themselves, with the app closed. The app hands them how to reach it and what
 // the bots look like, has them drawn anew when it sees something change while it is open, and does
 // what a tap on one asks for. It runs from when the app starts (index.js).
@@ -14,6 +15,7 @@ import { language, locale } from '@openkumi/client/i18n'
 import { type State, onState, stateNow } from '@openkumi/client/store'
 import { type Tap, allowed, faceOf, tapOf, widgetNews } from '@openkumi/client/widgets'
 import { widgets } from '../modules/widgets'
+import { linkDone } from '../modules/widgets-android'
 import { botPicture } from './botPicture'
 import { startCall } from './calls'
 import { known, onSession, sessionNow } from './session'
@@ -149,6 +151,7 @@ export function takeLink(link: string): boolean {
   // The phone keeps the last link for the app to start with, and it starts over by itself too (another
   // language, an update): what was tapped once would be done again, up to calling a bot.
   clearInitialURL()
+  linkDone()
   setTapped({ tap, ours: false })
   return true
 }

@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'ai.openkumi'
+version = '1.0.0'
+
+android {
+  namespace "ai.openkumi.widgets"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
+
+dependencies {
+  // The one React Native and expo-updates bring along.
+  implementation "com.squareup.okhttp3:okhttp:4.9.2"
+}
