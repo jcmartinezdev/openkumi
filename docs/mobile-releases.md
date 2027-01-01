@@ -205,11 +205,11 @@ their numbers move with the app closed.
 - **Signing.** The program has an identifier of its own, `ai.openkumi.mobile.widgets`, which needs a
   provisioning profile of its own on EAS. Expo finds it in `extra.eas.build.experimental.ios.appExtensions`
   in `app.json`. A build without questions, as the release job's is, can register the identifier but
-  not give it its first certificate: it fails with "Credentials are not set up". So that is done once,
-  by hand, before the first release with widgets:
+  not give it its first certificate: it fails with "Credentials are not set up". So that was done once,
+  by hand, on 2027-01-01, before the first release with widgets (0.1.3):
   `npx eas-cli credentials:configure-build -p ios -e production` in `apps/mobile`, taking the
-  distribution certificate there is for the new target. After that the release job makes and renews
-  the profile alone.
+  distribution certificate there is for the new target. From then on the release job renews the
+  profile alone. Another program beside the app, with an identifier of its own, needs the same.
 - **What they are handed.** `apps/mobile/src/widgets.ts` hands them the server's addresses, the
   phone's key and a picture of each bot, through a part of the keychain only the app and its widgets
   can open (`keychain-access-groups`, which needs nothing switched on at Apple; an App Group would).
