@@ -51,6 +51,7 @@ function toThread(to: Outbox['to'], messages: Unsent[]): OutboxResult[] {
   const results = messages.map((m): OutboxResult => {
     if (db.hasArrived(m.id)) return { id: m.id, state: 'taken' }
     if (none) return refused(m.id, 'gone', none)
+    if (m.ask) return { id: m.id, state: 'files' }
     if (waits) return { id: m.id, state: 'later' }
     const text = typeof m.text === 'string' ? m.text.trim() : ''
     const files = Array.isArray(m.attachments) ? m.attachments : []
@@ -81,16 +82,22 @@ function toChannel(channelId: string, messages: Unsent[]): OutboxResult[] {
   const results = messages.map((m): OutboxResult => {
     if (db.hasArrived(m.id)) return { id: m.id, state: 'taken' }
     try {
-      // The channel has a database of its own, so the two are not one stroke; nothing comes between them but the computer itself going down.
-      const message = channels.post(channelId, { text: m.text, files: m.files, mentions: m.mentions, replyTo: m.replyTo })
-      db.noteArrived(m.id)
-      posted.push({ message, age: ageOf(m) })
+      // The channel has a database of its own, and keeps the name with the message. One that is there but is not noted here was posted as the server went down: its bots are still to be set to work.
+      const there = channels.postedAs(channelId, m.id)
+      if (!there && m.ask) return { id: m.id, state: 'files' }
+      const message = there ?? channels.post(channelId, { text: m.text, files: m.files, mentions: m.mentions, replyTo: m.replyTo }, m.id)
+      posted.push({ message, age: Math.max(0, ageOf(m) - (Date.now() - message.at)) })
       return { id: m.id, state: 'taken', posted: message }
     } catch (e) {
       const status = channels.isChannelError(e) ? e.status : 0
       return refused(m.id, status === 404 ? 'gone' : status === 409 ? 'archived' : 'other', (e as Error).message)
     }
   })
-  if (posted.length) startChannelRuns(posted)
+  try {
+    if (posted.length) startChannelRuns(posted)
+  } finally {
+    // Only now: had the server gone down before, the app would send them again, and the bots would still start.
+    for (const { id, posted } of results) if (posted) db.noteArrived(id)
+  }
   return results
 }

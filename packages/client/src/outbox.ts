@@ -6,14 +6,14 @@
 // The messages of one place (a bot's conversation, a thread, a channel) go in the order they were
 // written, together: the bot reads them in one turn. Each has a name of its own, by which the server
 // knows one it already has, so that one whose answer got lost is sent again and is there once. A
-// server from before that is sent them one at a time, and is looked at first for one whose answer
-// never came.
+// server from before that is sent them one at a time, and is looked through first for one whose
+// answer never came.
 //
 // Not being able to reach the computer is never a failure: the message waits. Only what the
 // computer said no to is said to have failed, with what it said, and stays until its owner tries
 // again, changes it or deletes it. The ones after it go on.
 import { useMemo, useSyncExternalStore } from 'react'
-import type { ChannelMention, ChannelMessage, Item, Outbox, OutboxResult, OutboxTo, Thread, Unsent } from '@openkumi/shared'
+import type { ChannelMention, ChannelMessage, Item, Outbox, OutboxResult, OutboxTo, Queued, Thread, Unsent } from '@openkumi/shared'
 import { t } from '@openkumi/shared/i18n'
 import { alsoHeldBy, deleteDraft, letGo, sendOne, takeBack } from './attachments'
 import { botById } from './bots'
@@ -40,8 +40,18 @@ export interface Kept {
   tags?: Tag[]
   /** The computer said no to it: why, in its words. */
   refused?: { why: NonNullable<OutboxResult['why']>; reason: string }
-  /** It was on its way to an older server, and no answer came: the last thing that was there before, to look for it after. */
-  tried?: number
+  /** It was on its way, and no answer came so far: it may be there. */
+  tried?: Before
+}
+
+/** What was there before a message was sent, to find out later whether it got there all the same. */
+interface Before {
+  /** It went to a server that knows it by its name, and only has to be asked. An older one is looked through, by what follows. */
+  named?: true
+  /** The last thing the conversation or the channel had. */
+  last: number
+  /** How many messages with the same words waited for the bot. They come after `last` too, as they are let in. */
+  same: number
 }
 
 interface Line {
@@ -206,11 +216,15 @@ async function deliver(place: string) {
       ids = (together ? batch : batch.slice(0, 1)).map((m) => m.id)
       for (const id of ids) going.set(id, {})
       changed()
+      await lookFor(place, ids, elsewhere)
+      if (elsewhere()) return
       if (!(await filesUp(place, ids))) break
       if (elsewhere()) return
       // Taken out, or wanted back to change, while its files were on their way.
       const now = ready(place).filter((m) => ids.includes(m.id) && m.files.every((f) => f.staged))
       if (!now.length) continue
+      for (const m of now) if (!m.tried) patch(place, m.id, { tried: { ...(together && { named: true }), ...before(goesTo(place), m) } })
+      saveUnsentNow()
       const results = together ? await sendAll(place, now) : await sendOneMessage(place, now[0])
       if (elsewhere()) return
       if (!took(place, now, results)) break
@@ -227,6 +241,25 @@ async function deliver(place: string) {
       // What came meanwhile, or is called otherwise by now.
       queueMicrotask(nudge)
     }
+  }
+}
+
+/**
+ * Finds out about messages that were sent before and never answered, ahead of their files: one that
+ * is there has none waiting any more, nor do they have to be on this phone still. What is there is
+ * done with; the rest are sent as if for the first time.
+ */
+async function lookFor(place: string, ids: string[], elsewhere: () => boolean) {
+  for (const id of ids) {
+    const m = find(place, id)
+    if (!m?.tried) continue
+    const named = m.tried.named && !!stateNow().about.outbox
+    // With its files still there, sending it again is asking.
+    if (named && m.files.every((f) => f.staged)) continue
+    const result = named ? await ask(place, id) : await look(place, m, m.tried)
+    if (elsewhere()) return
+    if (result.state === 'files') patch(place, id, { tried: undefined })
+    else took(place, [m], [result])
   }
 }
 
@@ -279,6 +312,12 @@ async function sendAll(place: string, messages: Kept[]): Promise<OutboxResult[]>
   }
 }
 
+/** Asks the server about a message by its name alone: 'taken' when it has it, 'files' when it has to be sent. */
+async function ask(place: string, id: string): Promise<OutboxResult> {
+  const body: Outbox = { to: goesTo(place), messages: [{ id, text: '', age: 0, ask: true }] }
+  return (await api<{ results: OutboxResult[] }>('POST', '/api/outbox', body, true)).results[0]
+}
+
 /** What came of messages that were sent. False when the rest have to wait. */
 function took(place: string, sent: Kept[], results: OutboxResult[]): boolean {
   let on = true
@@ -290,7 +329,7 @@ function took(place: string, sent: Kept[], results: OutboxResult[]): boolean {
     } else if (result?.state === 'refused') patch(place, m.id, { refused: { why: result.why ?? 'other', reason: result.reason ?? '' }, tried: undefined })
     // They waited there too long and were cleared away: they go up again from the phone's own copies.
     else if (result?.state === 'files') {
-      patch(place, m.id, { files: m.files.map(({ staged: _, stagedAt: _at, ...f }) => f) })
+      patch(place, m.id, { files: m.files.map(({ staged: _, stagedAt: _at, ...f }) => f), tried: undefined })
       // Not over and over at once, should they never stay there.
       if (again.has(m.id)) {
         rest(place, REST.full)
@@ -298,6 +337,7 @@ function took(place: string, sent: Kept[], results: OutboxResult[]): boolean {
       }
       again.add(m.id)
     } else if (result?.state === 'later') {
+      patch(place, m.id, { tried: undefined })
       // As many as may wait for the bot already do, unless it only waits for the files of one before it.
       if (!results.some((r) => r.state === 'files')) {
         rest(place, REST.full, waitingFor(goesTo(place)))
@@ -325,52 +365,80 @@ function arrived(place: string, m: Kept) {
 /** What an older server says when as many messages as may wait for a bot already do. */
 const FULL = /is busy: \d+ messages/
 
+/** What an older server's no to a message means. What is no answer about the message is thrown on. */
+function no(e: unknown): Omit<OutboxResult, 'id'> {
+  if (!(e instanceof ApiError) || e.status >= 500 || e.status === 401) throw e
+  return { state: 'refused', why: e.status === 404 ? 'gone' : e.status === 409 ? 'archived' : 'other', reason: e.message }
+}
+
 async function sendOneMessage(place: string, m: Kept): Promise<OutboxResult[]> {
   const to = goesTo(place)
   const result = (r: Omit<OutboxResult, 'id'>): OutboxResult[] => [{ id: m.id, ...r }]
-  if (m.tried !== undefined && (await isThere(to, m))) return result({ state: 'taken' })
-  patch(place, m.id, { tried: lastThere(to) })
-  saveUnsentNow()
   try {
     const { attachments, mentions, files, replyTo } = words(place, m)
     if (to.kind === 'channel') return result({ state: 'taken', posted: await api<ChannelMessage>('POST', `/api/channels/${encodeURIComponent(to.id)}/messages`, { text: m.text, mentions, files, replyTo }, true) })
     await api('POST', to.kind === 'bot' ? `/api/bots/${encodeURIComponent(to.id)}/messages` : `/api/threads/${encodeURIComponent(to.id)}/messages`, { text: m.text, attachments }, true)
     return result({ state: 'taken' })
   } catch (e) {
-    if (!(e instanceof ApiError) || e.status >= 500 || e.status === 401) throw e
-    // It was answered, so it is not there.
-    patch(place, m.id, { tried: undefined })
-    const reason = e.message
-    if (e.status === 409 && FULL.test(reason)) return result({ state: 'later' })
+    const refused = no(e)
+    if (refused.why === 'archived' && FULL.test(refused.reason!)) return result({ state: 'later' })
     // Files that waited over a day are gone there, which it says in the same way as anything else that is wrong with a message.
-    if (e.status === 400 && m.files.some((f) => f.staged && f.copy) && !again.has(m.id)) return result({ state: 'files' })
-    return result({ state: 'refused', why: e.status === 404 ? 'gone' : e.status === 409 ? 'archived' : 'other', reason })
+    if ((e as ApiError).status === 400 && m.files.some((f) => f.staged && f.copy) && !again.has(m.id)) return result({ state: 'files' })
+    return result(refused)
   }
 }
 /** The messages whose files were sent up again. For an older server, not a second time. */
 const again = new Set<string>()
 
-/** The last thing a conversation or a channel has, as far as this device knows. */
-function lastThere(to: OutboxTo): number {
+/** Whether something in a conversation or a channel has the words of a message, and as many files. */
+const sameAs = (m: Kept) => (text: string, files: number) => text === m.text && files === m.files.length
+
+/** How things stand where a message goes, as far as this device knows. */
+function before(to: OutboxTo, m: Kept): Before {
   const { items, channelMessages, channels } = stateNow()
-  if (to.kind === 'channel') return channelMessages[to.id]?.at(-1)?.id ?? channels.find((c) => c.id === to.id)?.last?.id ?? 0
+  if (to.kind === 'channel') return { last: channelMessages[to.id]?.at(-1)?.id ?? channels.find((c) => c.id === to.id)?.last?.id ?? 0, same: 0 }
   const thread = threadOf(to)
-  return thread ? Math.max(items[thread.id]?.at(-1)?.id ?? 0, thread.told ?? 0) : 0
+  if (!thread) return { last: 0, same: 0 }
+  return { last: Math.max(items[thread.id]?.at(-1)?.id ?? 0, thread.told ?? 0), same: waiting(thread, m) }
+}
+const isLike = ({ source, text, attachments }: Queued['message'], m: Kept) => source === 'user' && sameAs(m)(text, attachments?.length ?? 0)
+/** How many messages with the words of this one wait for the bot. */
+const waiting = (thread: Thread, m: Kept) => stateNow().queue.filter((w) => w.threadId === thread.id && isLike(w.message, m)).length
+
+/** Looks for a message an older server never answered: 'taken' when it is there, 'files' when it has to be sent. */
+async function look(place: string, m: Kept, tried: Before): Promise<OutboxResult> {
+  try {
+    return { id: m.id, state: (await isThere(goesTo(place), m, tried)) ? 'taken' : 'files' }
+  } catch (e) {
+    return { id: m.id, ...no(e) }
+  }
 }
 
-/** Whether a message an older server never answered got there all the same: the same words, after what was there before it was sent. */
-async function isThere(to: OutboxTo, m: Kept): Promise<boolean> {
-  const same = (text: string, files: number) => text === m.text && files === m.files.length
+/** Whether what came after a message was first sent has one more with its words than waited by then. All of it is looked at, however many pages it takes. */
+async function isThere(to: OutboxTo, m: Kept, { last, same }: Before): Promise<boolean> {
   if (to.kind === 'channel') {
-    const { messages } = await api<{ messages: ChannelMessage[] }>('GET', `/api/channels/${encodeURIComponent(to.id)}/messages?after=${m.tried}`)
     const me = stateNow().about.person
-    return messages.some((p) => p.author.kind === 'person' && p.author.person === me && same(p.text, p.files.length))
+    for (let after = last; ; ) {
+      const { messages, more } = await api<{ messages: ChannelMessage[]; more?: boolean }>('GET', `/api/channels/${encodeURIComponent(to.id)}/messages?after=${after}`)
+      if (messages.some((p) => p.author.kind === 'person' && p.author.person === me && sameAs(m)(p.text, p.files.length))) return true
+      if (!more || !messages.length) return false
+      after = messages.at(-1)!.id
+    }
   }
   const thread = threadOf(to)
   if (!thread) return false
-  if (stateNow().queue.some(({ threadId, message }) => threadId === thread.id && message.source === 'user' && same(message.text, message.attachments?.length ?? 0))) return true
-  const { items } = await api<{ items: Item[] }>('GET', `/api/threads/${thread.id}?after=${m.tried}`)
-  return items.some(({ id, data }) => id > m.tried! && data.type === 'message' && data.role === 'user' && data.source === 'user' && same(data.text, data.attachments?.length ?? 0))
+  let found = 0
+  // When more came than one page holds, it is the newest page, and the ones before it are asked for until they meet what was there.
+  let page = await api<{ items: Item[]; gap?: boolean; more?: boolean }>('GET', `/api/threads/${thread.id}?after=${last}`)
+  for (let whole = !page.gap; ; ) {
+    found += page.items.filter(({ id, data }) => id > last && data.type === 'message' && data.role === 'user' && isLike(data, m)).length
+    const first = page.items[0]?.id ?? 0
+    if (found > same) return true
+    if (whole || first <= last) break
+    page = await api('GET', `/api/threads/${thread.id}?before=${first}`)
+    whole = !page.more
+  }
+  return found + waiting(thread, m) > same
 }
 
 onState(nudge)
@@ -482,13 +550,29 @@ export function beginChange(place: string, id: string): Writing | null {
   return writingAt(changePlace(place))
 }
 
-/** Puts a changed message where the one it was is: it keeps its place, and when it was first written. */
+/** Whether a message as it was changed is the one it was. */
+const unchanged = (was: Kept, now: Pick<Kept, 'text' | 'files' | 'mentions' | 'reply'>) => {
+  const said = ({ text, files, mentions, reply }: typeof now) => JSON.stringify([text, files.map((f) => f.id), mentions ?? [], reply?.id ?? 0])
+  return said(was) === said(now)
+}
+
+/**
+ * Puts a changed message where the one it was is: it keeps its place, and when it was first written.
+ * A file the computer said no to does not go with it, and waits in the composer, as when a message is sent.
+ */
 export function saveChange(place: string, message: Omit<Kept, 'id' | 'at' | 'refused' | 'tried' | 'seen'>) {
   const id = changing.get(place)
   const was = id && find(place, id)
   if (!was) return endChange(place)
-  patch(place, was.id, { ...message, refused: undefined, tried: undefined })
-  const left = was.files.filter((f) => !message.files.some((kept) => kept.id === f.id))
+  const goes = (f: Pending) => message.files.some((kept) => kept.id === f.id)
+  const stay = writingAt(changePlace(place)).files.filter((f) => !goes(f))
+  // As it was, it may be there by now. Under the same name, the computer would take the other words for the ones it has.
+  const same = unchanged(was, message)
+  const now: Kept = { ...was, ...message, id: was.tried && !same ? newName() : was.id, refused: undefined, tried: same ? was.tried : undefined }
+  put(place, at(place).map((m) => (m.id === was.id ? now : m)))
+  write(changePlace(place), { files: [] })
+  if (stay.length) write(place, { files: [...writingAt(place).files, ...stay] })
+  const left = was.files.filter((f) => !goes(f) && !stay.some((s) => s.id === f.id))
   takeBack(left)
   letGo(left)
   endChange(place)

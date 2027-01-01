@@ -1188,12 +1188,3 @@ export function channelOfThread(channels: Channel[], channelId: string | null | 
   const channel = channels.find((c) => c.id === channelId)
   return `#${channel?.name ?? channelId ?? t('a channel')}`
 }
-
-/** The request a run in a channel was given, taken apart: the channel, what was asked, and what was said before it. */
-export function channelRequest(text: string): { channel: string; request: string; before: string } | null {
-  if (!text.startsWith('<channel_request')) return null
-  const channel = /^<channel_request channel="#?([^"]*)">/.exec(text)?.[1] ?? ''
-  const request = /<request>\n([\s\S]*?)\n<\/request>/.exec(text)?.[1] ?? ''
-  const before = /<recent_messages>\n([\s\S]*?)\n<\/recent_messages>/.exec(text)?.[1] ?? ''
-  return { channel, request: request.replace(/^\[[^\]]*\] [^:]*?\(message \d+\): /, ''), before }
-}

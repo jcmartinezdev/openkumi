@@ -42,9 +42,10 @@ turn of its own before the next goes in. A bot that is idle takes a message up a
   it is, for the bot to see when it goes on.
 - The queue is kept in the database, so what waits when the server stops is read after it starts
   again, unless it was held back.
-- **What the phone kept goes in as one turn.** Messages sent while the phone could not reach the
-  computer are handed over together, each with a name of its own, so that one sent twice over a bad
-  connection is taken once. They join the queue in the order they were written, and the bot reads
-  them in one turn. One written more than three minutes before it arrived tells the bot when that
+- **What the phone kept goes in together.** Messages sent while the phone could not reach the
+  computer are handed over up to ten at a time, in the order they were written, each with a name of
+  its own, so that one sent twice over a bad connection is taken once. The bot reads those that came
+  together in one turn. What does not fit in the queue stays on the phone until there is room, and
+  is read in a later turn. One written more than three minutes before it arrived tells the bot when that
   was, and that what the bot said since had not been seen. See [Sending while your computer is out
   of reach](/using/conversation/#sending-while-your-computer-is-out-of-reach).

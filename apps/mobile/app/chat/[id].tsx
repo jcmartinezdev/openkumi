@@ -11,6 +11,7 @@ import type { Attachment, Bot, BotRef, CallLine, Follow, Item, Origin, OwnWords,
 import { followNoteWords } from '@openkumi/client/follows'
 import { useArtifactCard, useArtifactLabel } from '@openkumi/client/artifacts'
 import { useBotId } from '@openkumi/client/bots'
+import { channelRequest } from '@openkumi/client/channels'
 import { note } from '@openkumi/client/telemetry'
 import { MAX, addFiles, inGallery, removeFile, sent, usePending } from '@openkumi/client/attachments'
 import { useWriting, write, writingAt } from '@openkumi/client/drafts'
@@ -117,9 +118,8 @@ const brief = (text: string) => {
 
 /** What work asked in a channel was given, as its first notice shows it: where, and what was asked, not what was said there before (channel-runs.ts on the server). */
 const channelBrief = (text: string): string | null => {
-  const channel = /^<channel_request channel="#([^"]+)">/.exec(text)?.[1]
-  const asked = /<request>\n\[[^\]]*\] [^\n]*?\(message \d+\): ([\s\S]*?)\n<\/request>/.exec(text)?.[1]
-  return channel && asked !== undefined ? t('Asked in #{channel}: {asked}', { channel, asked }) : null
+  const asked = channelRequest(text)
+  return asked && t('Asked in #{channel}: {asked}', { channel: asked.channel, asked: asked.request })
 }
 
 /** Whether a message, by its id, is what the row draws or holds. A question drawn with its answer is found by either of them. */
@@ -1522,8 +1522,14 @@ function Conversation() {
   }
   /** Takes one that is not sent back into the composer. */
   const change = (messageId: string) => {
-    if (speaking) dictating.finish()
-    beginChange(home, messageId)
+    // The last words are still being written down, and belong to what is being written now.
+    if (speaking) dictating.finish(() => beginChange(home, messageId))
+    else beginChange(home, messageId)
+  }
+  /** Leaves it as it was, and what is being said with it. */
+  const leaveChange = () => {
+    if (speaking) dictating.cancel()
+    endChange(home)
   }
   // Left in the middle of changing one: it is as it was.
   useEffect(() => () => endChange(home), [home])
@@ -1756,7 +1762,7 @@ function Conversation() {
         {stuck && !nothingYet && <NoModel bot={bot} gone={gone} keyboard={keyboard} />}
         <View style={[styles.composer, { backgroundColor: theme.raised, borderColor: writing ? theme.runText : theme.border }]}>
           {/* The files of the message being written wait, out of sight: an answer goes without them. */}
-          {changing && !writing && <ChangingHead leave={() => endChange(home)} />}
+          {changing && !writing && <ChangingHead leave={leaveChange} />}
           {!writing && <Tray files={files} remove={(file) => removeFile(place, file)} />}
           {!writing && bot && <NotGoing place={place} botId={bot.id} files={files} />}
           <WritingAnswer asking={asking} theme={theme} />

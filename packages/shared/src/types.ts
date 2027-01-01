@@ -1253,6 +1253,8 @@ export interface Unsent {
   mentions?: ChannelMention[]
   files?: { path: string }[]
   replyTo?: number
+  /** Only asks whether the message of this name is there, which was sent before without an answer: 'taken' when it is, 'files' when it has to be sent. */
+  ask?: true
 }
 
 /**

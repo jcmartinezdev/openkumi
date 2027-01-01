@@ -64,7 +64,7 @@ interface Run {
   /** The tokens the run used so far, by model as the engine names it ('' for the model the bot was set to). */
   used: Map<string, { input: number; cached: number; output: number }>
   /** What the bot raised to reach its owner (notify_user, ask_user): put on its conversation once the run is over, when its reply is there to read. */
-  flag?: Pick<Flag, 'kind' | 'reason' | 'questions' | 'artifactId'>
+  flag?: Pick<Flag, 'kind' | 'reason' | 'questions' | 'artifactId' | 'at'>
 }
 
 const running = new Map<string, Run>()
@@ -315,9 +315,9 @@ function letIn(waiting: Queued, thread: Thread): Item {
   db.removeQueued(waiting.id)
   emptied(thread.id)
   // The owner has written since the bot raised something for them: it is not put on the conversation after all.
-  // Not so when they had written it long before, and it only arrived now.
+  // Not so when they had written it long before and it only arrived now, or when it was waiting here as the bot raised it.
   const state = message.source === 'user' && !message.approval && !message.late ? running.get(thread.id) : undefined
-  if (state) state.flag = undefined
+  if (state?.flag && state.flag.at <= waiting.createdAt) state.flag = undefined
   track('message sent', { from: message.source, engine: getBot(thread.botId)?.provider, attachments: message.attachments?.length ?? 0, on_call: message.via === 'call' })
   const answer = awaited.get(waiting.id)
   if (answer) {
@@ -351,7 +351,9 @@ const raisedSince = (thread: Thread, seen: Written['seen']) => !!seen && !!threa
 /** What is kept of a message that took its time to arrive: nothing when it came soon, and the owner had seen whatever the bot asked them. */
 function lateness(thread: Thread, { age, seen }: Written): Late | undefined {
   const sent = Date.now()
-  const asked = raisedSince(thread, seen) && thread.flag!.kind === 'answer' && !thread.flag!.approval
+  // Also what it asks in the turn it is at, which only stands on the conversation once that is over.
+  const asking = running.get(thread.id)?.flag
+  const asked = (raisedSince(thread, seen) && thread.flag!.kind === 'answer' && !thread.flag!.approval) || (asking?.kind === 'answer' && asking.at > sent - age)
   if (age < LATE_AFTER && !asked) return
   const unseen = asked ? 'question' : seen && db.lastTold(thread.id) > seen.item ? 'reply' : undefined
   return { written: sent - age, sent, ...(unseen ? { unseen } : {}) }
@@ -640,7 +642,7 @@ export function raise(thread: Thread, kind: unknown, reason: unknown): { asked: 
   const state = running.get(thread.id)
   // What it asked in this turn stands: the owner is told that it needs them, with its question.
   if (state?.flag?.questions) return { asked: true }
-  if (state) state.flag = { kind, reason: inALine(text) }
+  if (state) state.flag = { kind, reason: inALine(text), at: Date.now() }
   return { asked: false }
 }
 
@@ -678,7 +680,7 @@ export function askOwner(thread: Thread, given: unknown): Question[] {
     throw new Error(`At most ${QUESTION_LIMITS.questions} questions can wait for the user at once, and ${before.length} of yours already do from this turn. Those stand: ask the rest once they are answered.`)
   }
   const questions = [...before, ...asked]
-  if (state) state.flag = { kind: 'answer', reason: inALine(questions[0].question), questions, artifactId }
+  if (state) state.flag = { kind: 'answer', reason: inALine(questions[0].question), questions, artifactId, at: Date.now() }
   return questions
 }
 

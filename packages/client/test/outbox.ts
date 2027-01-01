@@ -10,7 +10,7 @@ import { useRandom } from '../src/addresses'
 import { addFiles } from '../src/attachments'
 import { createConnection } from '../src/connection'
 import { type Shelf as CopyShelf, keepCopies, saveCopyNow } from '../src/copies'
-import { keepFiles, writingAt } from '../src/drafts'
+import { keepFiles, write as putDown, writingAt } from '../src/drafts'
 import { beginChange, deleteKept, endChange, handIn, keepToSend, moveTo, outboxAt, saveChange, seenOf, tryAgain } from '../src/outbox'
 import { pair } from '../src/pair'
 import { type State, follow, mainThread, onState, openThread, receive, useTransport } from '../src/store'
@@ -52,14 +52,17 @@ const comeBack = async () => {
   cut = false
   await until(() => now.connected && !now.syncing)
 }
-/** What the app asks for, and what becomes of it. `lose` has the server take a request and its answer never arrive. */
+/** What the app asks for, and what becomes of it. `lose` has the server take a request and its answer never arrive, `drop` has the request never arrive, `deny` has the server not know of it. */
 const asked: string[] = []
 let lose: ((what: string) => boolean) | null = null
+let drop: ((what: string) => boolean) | null = null
+let deny: ((what: string) => boolean) | null = null
 let older = false
 globalThis.fetch = async (input, init) => {
   const what = `${init?.method ?? 'GET'} ${String(input).replace(/^https?:\/\/[^/]+/, '').replace(/\?.*/, '')}`
   asked.push(what)
-  if (older && what === 'POST /api/outbox') return new Response('{"error":"Not found"}', { status: 404 })
+  if ((older && what === 'POST /api/outbox') || deny?.(what)) return new Response('{"error":"Not found"}', { status: 404 })
+  if (drop?.(what)) throw new TypeError('Network request failed')
   const res = await askServer(input, init)
   if (lose?.(what)) {
     await res.text()
@@ -279,6 +282,135 @@ if (mode === 'lost' || mode === 'older') {
     await until(() => standing('bot:nobody')[0] === 'refused')
     assert.deepEqual(outboxAt('bot:nobody')[0].message.refused, { why: 'gone', reason: 'No such bot' })
   }
+}
+
+/** Has the next message that is sent get there without its answer, and the connection go with it. */
+async function sendUnanswered(send: () => void) {
+  let took = false
+  lose = (what) => /^POST .*(outbox|messages)$/.test(what) && !took && (took = true)
+  send()
+  await until(() => took, 'it to be sent')
+  await goAway()
+  lose = null
+}
+
+if (mode === 'looked') {
+  // An older server is looked through for one it never answered, however much came after it.
+  older = true
+  await start()
+  const chef = await newBot()
+  const place = botPlace(chef)
+  const times = async (text: string) => (await said(chef)).filter((s) => s === text).length
+  await sendUnanswered(() => write(chef, 'Dinner for six'))
+  await said(chef)
+  // More than comes in one page: the newest of it says nothing of what came first.
+  for (let n = 0; n < 4; n++) {
+    await http('POST', `/api/bots/${chef}/messages`, { text: `${n} ${'x'.repeat(600_000)}` })
+    await said(chef)
+  }
+  const conv = (await http('GET', '/api/state')).threads.find((t: any) => t.botId === chef)
+  assert.equal((await http('GET', `/api/threads/${conv.id}?after=0`)).gap, true)
+  await comeBack()
+  await empty(place)
+  const whole = (await http('GET', `/api/threads/${conv.id}?from=0`)).items
+  assert.equal(whole.filter((i: any) => i.data.text === 'Dinner for six').length, 1)
+
+  // One that never got there is sent, whatever waited with the same words by then and was read since.
+  const pantry = await newBot('Pantry')
+  write(pantry, '!slow')
+  await until(() => mainThread(now.threads, pantry)?.status === 'running')
+  write(pantry, 'Hello?')
+  await until(() => now.queue.some((w) => w.message.text === 'Hello?'))
+  let tries = 0
+  drop = (what) => what.endsWith('messages') && what.startsWith('POST') && tries++ === 0
+  write(pantry, 'Hello?')
+  await until(() => tries > 0)
+  await goAway()
+  await said(pantry)
+  await comeBack()
+  await empty(botPlace(pantry))
+  assert.deepEqual((await said(pantry)).filter((s) => s === 'Hello?').length, 2)
+
+  // In a channel too; and when the channel is not its owner's to see by then, it says so instead of trying for ever.
+  await http('POST', '/api/channels', { name: 'pages', purpose: '', bots: [] })
+  await until(() => now.channels.some((c) => c.id === 'pages'))
+  const channel = channelPlace('pages')
+  const post = (text: string) => keepToSend(channel, 'pages', { text, files: [], mentions: [] })
+  await sendUnanswered(() => post('Dinner at eight'))
+  for (let n = 0; n < 120; n++) await http('POST', '/api/channels/pages/messages', { text: `post ${n}` })
+  await comeBack()
+  await empty(channel)
+  const all = [...(await http('GET', '/api/channels/pages/messages?after=0')).messages, ...(await http('GET', '/api/channels/pages/messages')).messages]
+  assert.equal(new Set(all.filter((m: any) => m.text === 'Dinner at eight').map((m: any) => m.id)).size, 1)
+  await sendUnanswered(() => post('Anyone?'))
+  deny = (what) => what === 'GET /api/channels/pages/messages'
+  await comeBack()
+  await until(() => standing(channel)[0] === 'refused', 'it to be said')
+  assert.deepEqual(outboxAt(channel)[0].message.refused, { why: 'gone', reason: 'Not found' })
+}
+
+if (mode === 'unanswered') {
+  // Sent with a photo and never answered; by the next start the photo waits nowhere any more.
+  await start()
+  const chef = await newBot()
+  const place = botPlace(chef)
+  addFiles(place, chef, [photo()])
+  await until(() => writingAt(place).files[0]?.staged)
+  await saveCopyNow()
+  await sendUnanswered(() => write(chef, 'What can we cook?', writingAt(place).files))
+  write(chef, 'We are eight', [])
+  fs.writeFileSync(path.join(dir, 'chef'), chef)
+  saveUnsentNow()
+  for (const [key, value] of Object.entries(unsent.held)) unsent.held[key] = value.replace(/"stagedAt":\d+/g, '"stagedAt":1')
+  unsent.write()
+  fs.rmSync(photos, { recursive: true })
+  process.exit(0)
+}
+if (mode === 'asking') {
+  const chef = fs.readFileSync(path.join(dir, 'chef'), 'utf8')
+  cut = true
+  await start()
+  await until(() => now?.loaded, 'the copy to be shown')
+  assert.equal(outboxAt(botPlace(chef))[0].message.files[0].lost, true)
+  await comeBack()
+  await empty(botPlace(chef))
+  assert.ok(!asked.some((a) => a.includes('attachments')), 'no file is sent again')
+  const all = (await said(chef)).filter((s) => !s.startsWith('Echo'))
+  assert.deepEqual(all, ['What can we cook?', 'We are eight'])
+}
+
+if (mode === 'rewritten') {
+  // Changed after it may have got there: the other words are a message of their own, and never dropped as one that is there.
+  await start()
+  const chef = await newBot()
+  const place = botPlace(chef)
+  await sendUnanswered(() => write(chef, 'Dinner for six'))
+  const [{ message }] = left(place)
+  beginChange(place, message.id)
+  saveChange(place, { text: 'Dinner for six', files: [] })
+  assert.equal(left(place)[0].message.id, message.id, 'nothing was changed')
+  beginChange(place, message.id)
+  saveChange(place, { text: 'Dinner for eight', files: [] })
+  assert.notEqual(left(place)[0].message.id, message.id)
+  await comeBack()
+  await empty(place)
+  assert.deepEqual((await said(chef)).filter((s) => !s.startsWith('Echo')), ['Dinner for six', 'Dinner for eight'])
+
+  // A file that did not go up stays to be seen to, as when a message is sent.
+  await goAway()
+  addFiles(place, chef, [photo(), photo('shelf.jpg')])
+  await until(() => keptPhotos() === 2)
+  const both = writingAt(place).files
+  putDown(place, { text: 'something else', files: [] })
+  write(chef, 'What can we cook?', both)
+  beginChange(place, left(place)[0].message.id)
+  const [good, bad] = writingAt(changePlace(place)).files
+  putDown(changePlace(place), { files: [good, { ...bad, error: 'Too big' }] })
+  saveChange(place, { text: 'What can we cook tonight?', files: [good] })
+  assert.deepEqual(left(place)[0].message.files.map((f) => f.name), ['fridge.jpg'])
+  assert.deepEqual([writingAt(place).text, writingAt(place).files.map((f) => [f.name, f.error])], ['something else', [['shelf.jpg', 'Too big']]])
+  assert.equal(writingAt(changePlace(place)).files.length, 0)
+  assert.equal(keptPhotos(), 2, 'the phone still has both')
 }
 
 if (mode === 'change') {

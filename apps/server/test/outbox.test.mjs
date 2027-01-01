@@ -9,6 +9,7 @@ import fs from 'node:fs'
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { after, before, test } from 'node:test'
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-outbox-'))
@@ -37,6 +38,11 @@ async function start() {
   const [{ name }] = JSON.parse(fs.readFileSync(path.join(home, 'people.json'), 'utf8'))
   token = JSON.parse(fs.readFileSync(path.join(home, 'people', name, 'auth.json'), 'utf8')).accessToken
   return name
+}
+async function stop() {
+  const gone = new Promise((resolve) => server.on('exit', resolve))
+  server.kill('SIGTERM')
+  await gone
 }
 let person
 
@@ -100,9 +106,7 @@ test('a message sent again after its answer got lost is here once, also after a 
   assert.deepEqual(await chef.said(), ['Dinner for six on Friday', 'Echo: Dinner for six on Friday'])
   // The apps know it again by the name it was given.
   assert.equal((await chef.items())[0].data.sentId, one.id)
-  const gone = new Promise((resolve) => server.on('exit', resolve))
-  server.kill('SIGTERM')
-  await gone
+  await stop()
   await start()
   assert.deepEqual(await send(chef.to, one, kept('And a cake')), [TAKEN, TAKEN])
   assert.deepEqual(await chef.said(), ['Dinner for six on Friday', 'Echo: Dinner for six on Friday', 'And a cake', 'Echo: And a cake'])
@@ -191,6 +195,34 @@ test('a question the bot asked after a message was written still waits, and what
   assert.equal((await chef.thread()).flag, null)
 })
 
+test('a question asked while a message already waited for the bot is not answered by it', async () => {
+  const chef = await newBot()
+  const ask = (question) => `!tool ask_user ${JSON.stringify({ questions: [{ question, options: ['Yes', 'No'] }] })}`
+  await send(chef.to, kept('!slow'))
+  // All of them wait as the first is answered, and the bot asks before it reads the last.
+  await send(chef.to, kept(ask('Shall I book it?')))
+  await send(chef.to, kept('We are eight now'))
+  assert.equal((await chef.said()).at(-1), 'Echo: We are eight now')
+  assert.equal((await chef.thread()).flag.questions[0].question, 'Shall I book it?')
+  await send(chef.to, kept('Yes'))
+  await chef.items()
+  assert.equal((await chef.thread()).flag, null)
+})
+
+test('an app can ask whether a message is there, which sends nothing', async () => {
+  const chef = await newBot()
+  await api('POST', '/api/channels', { name: `asked-${chef.id}`, purpose: '', bots: [] })
+  for (const to of [chef.to, { kind: 'channel', id: `asked-${chef.id}` }]) {
+    const one = kept('Dinner for six')
+    const ask = { id: one.id, text: '', age: 0, ask: true }
+    assert.deepEqual(await send(to, ask), [{ state: 'files' }])
+    assert.equal((await send(to, one))[0].state, 'taken')
+    assert.deepEqual(await send(to, ask), [TAKEN])
+  }
+  assert.deepEqual(await chef.said(), ['Dinner for six', 'Echo: Dinner for six'])
+  assert.equal((await api('GET', `/api/channels/asked-${chef.id}/messages`)).messages.length, 1)
+})
+
 test('files go with a message, and one whose files were cleared away meanwhile asks for them again', async () => {
   const chef = await newBot()
   const up = async (name) => (await api('POST', `/api/bots/${chef.id}/attachments?name=${name}`, undefined, 'what is in it')).id
@@ -261,8 +293,32 @@ test('in a channel each is posted once, and a bot named in several of them does 
   // The others come along, also the one after the last that names the bot.
   assert.match(data.text, /<recent_messages>\n.*Back at seven\n.*We are eight\n<\/recent_messages>/)
 
+  // The server went down right after one was posted, before its bot was set to work: sent again it is not posted again, and the bot starts.
+  await stop()
+  const db = new DatabaseSync(path.join(home, 'people', person, 'openkumi.db'))
+  assert.equal(db.prepare('DELETE FROM arrived WHERE id = ?').run(messages[2].id).changes, 1)
+  db.close()
+  await start()
+  assert.deepEqual((await send(to, messages[2])).map(({ state, posted }) => [state, posted.id]), [['taken', 3]])
+  await until(async () => (await api('GET', '/api/state')).threads.filter((t) => t.kind === 'channel').length === 2)
+  assert.equal((await posts()).filter((m) => m.text === messages[2].text).length, 1)
+  assert.deepEqual(await send(to, messages[2]), [TAKEN])
+
   await api('PATCH', '/api/channels/kitchen', { archived: true })
   const [refused] = await send(to, kept('too late'))
   assert.deepEqual([refused.state, refused.why], ['refused', 'archived'])
   assert.equal((await send({ kind: 'channel', id: 'nowhere' }, kept('hello')))[0].why, 'gone')
+})
+
+test('a channel from before messages kept the name their app gave them takes them too', async () => {
+  await api('POST', '/api/channels', { name: 'pantry', purpose: '', bots: [] })
+  await api('POST', '/api/channels/pantry/messages', { text: 'from before' })
+  await stop()
+  const db = new DatabaseSync(path.join(home, 'channels', 'pantry', 'channel.db'))
+  db.exec('DROP INDEX messages_sent; ALTER TABLE messages DROP COLUMN sent; ALTER TABLE messages DROP COLUMN reply')
+  db.close()
+  await start()
+  const one = kept('We are out of flour')
+  for (let n = 0; n < 2; n++) assert.equal((await send({ kind: 'channel', id: 'pantry' }, one))[0].state, 'taken')
+  assert.deepEqual((await api('GET', '/api/channels/pantry/messages')).messages.map((m) => m.text), ['from before', 'We are out of flour'])
 })

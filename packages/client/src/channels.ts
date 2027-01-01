@@ -439,3 +439,18 @@ export async function setDisplayName(display: string): Promise<PersonCard[]> {
   putPeople(people)
   return people
 }
+
+// ---- work asked in a channel
+
+/**
+ * The request a run in a channel was given (channel-runs.ts on the server), taken apart: the channel,
+ * what was asked, and what was said before it. Several messages may have asked for it together. Who
+ * wrote each and when, which the bot reads in front of it, is left out.
+ */
+export function channelRequest(text: string): { channel: string; request: string; before: string } | null {
+  if (!text.startsWith('<channel_request')) return null
+  const channel = /^<channel_request channel="#?([^"]*)">/.exec(text)?.[1] ?? ''
+  const request = /<request>\n([\s\S]*?)\n<\/request>/.exec(text)?.[1] ?? ''
+  const before = /<recent_messages>\n([\s\S]*?)\n<\/recent_messages>/.exec(text)?.[1] ?? ''
+  return { channel, request: request.replace(/^\[[^\]\n]*\] the user \([^\n]*?\) \(message \d+[^)\n]*\): /gm, ''), before }
+}

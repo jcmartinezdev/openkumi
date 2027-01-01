@@ -54,6 +54,12 @@ async function run(scenario, dir = scenario) {
 test('outbox', { concurrency: 4 }, async (t) => {
   await Promise.all([
     t.test('messages written out of reach go together once the computer is back, and are shown until the conversation has them', () => run('away')),
+    t.test('one with a photo that got there unanswered is asked after by its name, its photo gone from everywhere by then', async () => {
+      await run('unanswered', 'unanswered')
+      await run('asking', 'unanswered')
+    }),
+    t.test('an older server is looked through for it to the end, and what it was sent before is not taken for it', () => run('looked')),
+    t.test('one changed after it may have got there is a message of its own, and a file it cannot take stays with its owner', () => run('rewritten')),
     t.test('they are kept when the app is closed, photos too, and go at its next start', async () => {
       await run('closing', 'closed')
       await run('reopened', 'closed')

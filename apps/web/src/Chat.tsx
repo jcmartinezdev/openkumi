@@ -14,6 +14,7 @@ import { moment, momentFromToday, runBrief } from '@openkumi/client/automations'
 import { useDictation } from '@openkumi/client/dictation'
 import { useWriting, write } from '@openkumi/client/drafts'
 import { botPlace } from '@openkumi/client/unsent'
+import { channelRequest } from '@openkumi/client/channels'
 import { SentFiles, Tray, picked } from './Attachments'
 import { Gallery } from './Gallery'
 import { CallButton, CallRecord } from './Call'
@@ -48,7 +49,7 @@ import { pointAt } from './settingsUi'
 import { api, loadOlder, loadThread, mainThread, navigate, openAutomations, openArtifact, openSettings, openThread, rootOf, useStore } from './store'
 import { useInFront } from './useInFront'
 import { BotHead, FaceHead, Mascot } from './Mascot'
-import { ChannelTile, PostedReport, channelOfThread, channelRequest } from './Channel'
+import { ChannelTile, PostedReport, channelOfThread } from './Channel'
 
 type Call = Extract<ItemData, { type: 'function_call' }>
 
