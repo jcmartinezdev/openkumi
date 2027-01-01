@@ -78,6 +78,14 @@ test('a local model is gone when its server stopped, or when it was deleted from
   // Without its tag it is the latest one, and a bot with none named is on the first there is.
   assert.equal(why({ provider: 'local', model: 'gemma' }, [local({ models })]), null)
   assert.equal(why({ provider: 'local' }, [local({ models })]), null)
+  // The other ways Ollama takes a name, and those it runs in its cloud without listing them: none of these is missing.
+  for (const model of ['library/gemma', 'registry.ollama.ai/library/gemma:latest', 'https://registry.ollama.ai/library/gemma', 'Gemma:Latest', 'library/qwen3:8b', 'qwen3:8b:local', 'glm:cloud', 'gpt-oss:120b-cloud']) {
+    assert.equal(why({ provider: 'local', model }, [local({ models }), on('codex')]), null, model)
+  }
+  // Another size, and the same name from someone else, are other models.
+  for (const model of ['qwen3', 'qwen3:14b', 'someone/gemma', 'hf.co/library/gemma', 'localhost:5000/library/gemma', 'my-cloud']) {
+    assert.equal(why({ provider: 'local', model }, [local({ models }), on('codex')]), 'not downloaded', model)
+  }
   // Another program may take a model it does not list: nothing is held back for that.
   assert.equal(why(qwen, [local({})]), null)
 })

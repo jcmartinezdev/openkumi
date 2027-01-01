@@ -254,6 +254,34 @@ test('a bot that has answered stays on its engine when that is removed, and the 
     }
   }))
 
+test('a turn that fails has the engine it ran on looked at, also when the bot was given another meanwhile', () =>
+  withHome(async (home) => {
+    const programs = fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-first-bot-programs-'))
+    try {
+      // Notes down each process of it, for the test to end the one that is answering.
+      const codex = path.join(programs, 'codex')
+      const started = path.join(programs, 'started')
+      fs.writeFileSync(codex, `#!/bin/sh\necho "$$ $*" >> '${started}'\nexec '${process.execPath}' '${fixture('fake-codex.mjs')}' "$@"\n`, { mode: 0o755 })
+      const server = await start(home, { codex, claude: true })
+      const kumi = kumiOf(await server.looked())
+      const codexNow = async () => (await server.api('GET', '/api/state')).providers.find((p) => p.id === 'codex').detail
+      assert.equal(await codexNow(), 'Signed in with ChatGPT')
+      const known = fs.readFileSync(started, 'utf8').length
+      const { id } = await server.api('POST', `/api/bots/${kumi.id}/messages`, { text: '!slow' })
+      const answering = () => fs.readFileSync(started, 'utf8').slice(known).split('\n').filter((line) => line.includes('app-server')).map((line) => parseInt(line))
+      await until(() => answering().length)
+      await server.api('PATCH', `/api/bots/${kumi.id}`, { provider: 'claude-code', model: '' })
+      fs.rmSync(codex)
+      for (const pid of answering()) process.kill(pid, 'SIGKILL')
+      await until(async () => (await server.api('GET', `/api/threads/${id}`)).thread.status === 'error')
+      assert.equal(engineOf(kumiOf(await server.api('GET', '/api/state')))[0], 'claude-code')
+      await until(async () => (await codexNow()) === 'Not installed')
+      await server.stop()
+    } finally {
+      fs.rmSync(programs, { recursive: true, force: true })
+    }
+  }))
+
 test('a look at the local models alone tells the apps when their server stopped, and when it is back', () =>
   withHome(async (home) => {
     const model = http.createServer((req, res) => {

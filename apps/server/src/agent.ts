@@ -52,6 +52,8 @@ interface Run {
   /** What the turn under way is the answer to: the message let in for it, and any the owner had it read since. */
   asked: Item[]
   engine?: EngineTurn
+  /** The provider of the turn under way, or of the last one: the bot may have been given another since it began. */
+  provider?: string
   /** The turn before was cut short for the message that is read next; the engine is told so with it. */
   cutShort: boolean
   /** Fires when the owner wants a message read now, so that a tool that only waits gives way. A new one is made each time. */
@@ -535,7 +537,7 @@ async function loop(threadId: string, state: Run) {
     if (!closing) {
       const ended = db.getThread(threadId)
       const owner = ended && getBot(ended.botId)
-      const engine = ended && owner ? runsOn(ended, owner).provider : undefined
+      const engine = state.provider ?? (ended && owner ? runsOn(ended, owner).provider : undefined)
       track('run finished', { engine, outcome: status === 'error' ? 'failed' : broken ? 'stopped' : 'done', seconds: (Date.now() - state.startedAt) / 1000, steps: state.steps, error })
       // What it cost in tokens, whether it finished or not: counted by model, never by conversation.
       for (const [model, sum] of state.used) track('tokens used', { engine, model: modelSent(engine ?? '', model), input_tokens: sum.input, cached_tokens: sum.cached, output_tokens: sum.output, total_tokens: sum.input + sum.output })
@@ -684,6 +686,7 @@ async function turn(threadId: string, state: Run) {
     if (step >= maxSteps) throw new Error(`Stopped after ${maxSteps} steps without finishing. The limit is in Settings, under Advanced.`)
 
     const on = (began ??= runsOn(thread, bot))
+    state.provider = on.provider
     const provider = getProvider(on.provider)
     if (disabledProviders.includes(provider.id)) throw new Error(`${provider.info().name} is switched off in Settings.`)
     const model = on.model || (await provider.models())[0]?.id

@@ -67,6 +67,14 @@ export interface ModelGone {
   own: boolean
 }
 
+/** A model's name in full, as Ollama reads it: its own address, "library/" and "latest" can be left out, and capitals make no difference. */
+function ollamaName(name: string): string {
+  const short = name.trim().toLowerCase().replace(/:local$/, '').replace(/^(https?:\/\/)?registry\.ollama\.ai\//, '').replace(/^library\//, '')
+  return /:[^/]*$/.test(short) ? short : `${short}:latest`
+}
+/** Ollama sends these to its own cloud, so they run without being downloaded ("qwen3:cloud", "qwen3:8b-cloud"). */
+const inOllamaCloud = (name: string) => /:([^/:]*-)?cloud$/i.test(name.trim())
+
 /**
  * Whether what answers in a conversation is gone: the program was removed or signed out of, its
  * provider switched off, a local model deleted or not running. The bot stays on it, since its owner
@@ -82,9 +90,9 @@ export function modelGone(bot: Pick<Bot, 'provider' | 'model'>, thread: Pick<Thr
   if (!provider) return gone('not ready')
   if (provider.connected) {
     if (provider.enabled === false) return gone('off')
-    // Ollama takes a name without its tag for the latest one.
     const { models } = provider
-    return on.model && models && !models.includes(on.model) && !models.includes(`${on.model}:latest`) ? gone('not downloaded') : null
+    if (!on.model || !models || inOllamaCloud(on.model)) return null
+    return models.map(ollamaName).includes(ollamaName(on.model)) ? null : gone('not downloaded')
   }
   if (provider.detail === 'Not installed') return gone('not installed')
   if (provider.detail === 'Installed, not signed in') return gone('signed out')

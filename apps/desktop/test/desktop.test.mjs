@@ -4027,7 +4027,7 @@ test('on a computer with no model nothing is sent: what to install is said, and 
   await app.close()
 })
 
-test('a bot whose own model is gone is not written to: what to do is said, and it stays on that model until its owner picks another', async () => {
+test('a bot whose own model is gone is not written to: what to do is said, and it stays on that model until its owner picks another', async (t) => {
   const data = `${tmp}/model-gone-app`
   const programs = `${tmp}/model-gone-programs`
   const person = `${tmp}/model-gone-home/people/someone`
@@ -4037,6 +4037,11 @@ test('a bot whose own model is gone is not written to: what to do is said, and i
   // A model that runs on this computer, stood in for by a server the test can stop.
   const tiny = http.createServer((req, res) => res.end(req.url === '/v1/models' ? JSON.stringify({ data: [{ id: 'tiny-local' }] }) : ''))
   const listen = (port) => new Promise((resolve) => tiny.listen(port, '127.0.0.1', resolve))
+  // Also when the test fails half-way: left listening, it would keep the run from ending.
+  t.after(() => {
+    tiny.closeAllConnections()
+    tiny.close()
+  })
   await listen(0)
   const { port } = tiny.address()
   fs.writeFileSync(`${person}/settings.json`, JSON.stringify({ localUrl: `http://127.0.0.1:${port}/v1` }))
@@ -4117,8 +4122,6 @@ test('a bot whose own model is gone is not written to: what to do is said, and i
   await listen(port)
   await over.waitFor({ state: 'detached', timeout: 30_000 })
   assert.equal((await kumi()).provider, 'local')
-  tiny.closeAllConnections()
-  tiny.close()
   await app.close()
 })
 
