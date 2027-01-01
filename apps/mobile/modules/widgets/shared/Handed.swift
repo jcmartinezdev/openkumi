@@ -1,9 +1,10 @@
-// What the app hands its widgets: how to reach the computer it is paired with, and what each bot
-// looks like. The widgets are a program of their own, with files of their own, so it goes through a
-// part of the phone's keychain that only the two of them can open (plugin.js names it in both). The
-// key a phone reaches its computer with is a secret, and the keychain is where the app keeps it too.
+// What the app hands its widgets and its share sheet (modules/share): how to reach the computer it is
+// paired with, and what each bot looks like. Each of them is a program of its own, with files of its
+// own, so it goes through a part of the phone's keychain that only the app and they can open
+// (modules/shell/program.js names it in all). The key a phone reaches its computer with is a secret,
+// and the keychain is where the app keeps it too.
 //
-// Built into both: the app writes (app/WidgetsModule.swift), the widgets read.
+// Built into all of them: the app writes (app/WidgetsModule.swift), the others read.
 import Foundation
 import Security
 

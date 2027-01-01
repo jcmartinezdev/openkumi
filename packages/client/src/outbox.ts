@@ -494,12 +494,18 @@ export interface HandedIn {
 
 /**
  * Takes a message in that no chat here wrote, to send it as any other. To be called once it is known
- * which computer is shown. False when it could not be kept: then whoever had it still has to.
+ * which computer is shown. False when it could not be kept: then whoever had it still has to, and
+ * hands it in again later. With no room on the device to write it down it is sent all the same, from
+ * memory: should it get through, the server knows it by its name when it comes again.
  */
 export function handIn({ id, to, text, files, mentions, writtenAt }: HandedIn): boolean {
   if (!environmentNow()) return false
   const place = placeNow(to.kind === 'bot' ? botPlace(to.id) : channelPlace(to.id))
-  if (find(place, id)) return true
+  if (find(place, id)) {
+    // Here already: written down once more, in case there was no room the last time.
+    put(place, [...at(place)])
+    return saveUnsentNow()
+  }
   const kept: Pending[] = []
   try {
     for (const [n, file] of files.entries()) {
@@ -516,9 +522,9 @@ export function handIn({ id, to, text, files, mentions, writtenAt }: HandedIn): 
   // Its writer saw nothing of the conversation: what the bot asked there stays asked.
   const more = to.kind === 'bot' ? { seen: { item: 0, flag: null } } : { mentions: mentions ?? [] }
   put(place, [...at(place), { id, text, at: writtenAt, files: kept, ...more }], to.name)
-  saveUnsentNow()
+  const written = saveUnsentNow()
   nudge()
-  return true
+  return written
 }
 
 /** What is known of a conversation as its owner writes in it, for the server to tell what came after that. */

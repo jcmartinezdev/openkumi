@@ -99,9 +99,12 @@ const copyShelf: CopyShelf = {
 }
 keepCopies(copyShelf)
 const unsent = jsonFile('unsent.json')
+/** The phone's storage is full. */
+let full = false
 keepUnsent({
   all: (environment) => Object.entries(unsent.held).filter(([k]) => k.startsWith(`${environment} `)).map(([k, v]) => [k.slice(environment.length + 1), v]),
   set(environment, key, value) {
+    if (full) throw new Error('database or disk is full')
     if (value === null) delete unsent.held[`${environment} ${key}`]
     else unsent.held[`${environment} ${key}`] = value
     unsent.write()
@@ -609,6 +612,30 @@ if (mode === 'handed') {
   // One whose file is gone is not taken, and nothing of it stays.
   assert.equal(handIn({ ...given, id: crypto.randomUUID(), files: [{ uri: path.join(dir, 'none.jpg'), name: 'none.jpg', type: 'image/jpeg' }] }), false)
   assert.equal(kept(place), '')
+
+  // With no room to write it down, whoever handed it in keeps it, until there is.
+  await goAway()
+  const later = { ...given, id: crypto.randomUUID(), text: 'no room yet', files: [] }
+  full = true
+  assert.equal(handIn(later), false)
+  assert.equal(handIn(later), false)
+  assert.equal(outboxAt(place).filter((s) => s.message.id === later.id).length, 1)
+  full = false
+  assert.equal(handIn(later), true)
+  assert.ok(kept(place).includes(later.id))
+  await comeBack()
+  await empty(place)
+  // It goes from memory as well, and handed in once more after that it is still there once.
+  const never = { ...given, id: crypto.randomUUID(), text: 'never any room', files: [] }
+  await goAway()
+  full = true
+  assert.equal(handIn(never), false)
+  await comeBack()
+  await until(async () => (await said(chef)).includes(never.text))
+  full = false
+  assert.equal(handIn(never), true)
+  await empty(place)
+  assert.deepEqual((await said(chef)).filter((s) => !s.startsWith('Echo')), ['from Photos', 'no room yet', 'never any room'])
 }
 saveUnsentNow()
 process.exit(0)

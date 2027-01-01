@@ -18,6 +18,10 @@ interface Native {
   drawn(): Promise<Record<string, string>>
   draw(id: string, label: string, color: string, emoji: string, head: Picture, whole: Picture): Promise<void>
   erase(id: string): Promise<void>
+  /** The owner wrote to this bot: iOS may offer it at the top of its share sheet. Missing from an app built before it had one of its own. */
+  talked?(id: string, name: string): void
+  /** It is not to offer this one there, whatever was written to it before. */
+  untalked?(id: string): void
   /** Has every widget ask the computer again. */
   reload(): void
   /** When the call button was tapped, in seconds since 1970, if this was not asked since. */

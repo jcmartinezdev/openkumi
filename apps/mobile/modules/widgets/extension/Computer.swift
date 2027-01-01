@@ -17,6 +17,13 @@ enum Trouble: Error {
   case said(String)
 }
 
+extension Paired {
+  /** What only the computer and this phone know: the key's hash, which the computer keeps in its place. */
+  var hash: String { hex(SHA256.hash(data: Data(key.utf8))) }
+  /** What the phone names itself by to an address that has not shown yet that it is the computer. */
+  var tag: String { hex(SHA256.hash(data: Data("device:\(hash)".utf8))) }
+}
+
 struct Computer {
   let paired: Paired
 
@@ -59,7 +66,7 @@ struct Computer {
   private enum Answer { case itself, refused, no, late }
 
   /** Asks every address at once, and gives the first, in their order, where the computer answered, as soon as the ones before it have answered too or had their head start. */
-  private func reach() async throws -> String {
+  func reach() async throws -> String {
     let urls = paired.addresses
     return try await withThrowingTaskGroup(of: (Int, Answer).self) { group in
       defer { group.cancelAll() }
@@ -91,9 +98,7 @@ struct Computer {
 
   private func probe(_ address: Paired.Address) async -> Answer {
     let challenge = SymmetricKey(size: .bits128).withUnsafeBytes { hex($0) }
-    let hash = hex(SHA256.hash(data: Data(paired.key.utf8)))
-    let tag = hex(SHA256.hash(data: Data("device:\(hash)".utf8)))
-    guard let url = URL(string: "\(address.url)/api/hello?challenge=\(challenge)&device=\(tag)") else { return .no }
+    guard let url = URL(string: "\(address.url)/api/hello?challenge=\(challenge)&device=\(paired.tag)") else { return .no }
     var request = URLRequest(url: url)
     request.timeoutInterval = address.patience
     guard let (data, response) = try? await Self.line.data(for: request), (response as? HTTPURLResponse)?.statusCode == 200,
@@ -102,7 +107,7 @@ struct Computer {
     guard device.known == true else { return .refused }
     // Says it knows this phone, but cannot sign with the key's hash: it is not the computer.
     guard let proof = device.proof.flatMap(bytes) else { return .no }
-    return HMAC<SHA256>.isValidAuthenticationCode(proof, authenticating: Data("server:\(id):\(challenge)".utf8), using: SymmetricKey(data: Data(hash.utf8))) ? .itself : .no
+    return HMAC<SHA256>.isValidAuthenticationCode(proof, authenticating: Data("server:\(id):\(challenge)".utf8), using: SymmetricKey(data: Data(paired.hash.utf8))) ? .itself : .no
   }
 }
 

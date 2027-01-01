@@ -1,0 +1,8 @@
+{
+  "platforms": ["apple"],
+  "apple": {
+    "modules": ["ShareModule"],
+    "appDelegateSubscribers": ["ShareDelegate"],
+    "podspecPath": "OpenKumiShareBridge.podspec"
+  }
+}
