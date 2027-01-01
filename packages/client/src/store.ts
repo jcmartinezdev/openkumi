@@ -186,14 +186,23 @@ export class ApiError extends Error {
 
 /**
  * A request to the environment, carrying its access code. `body` is sent as it is. Made while no
- * address has shown it is the server (the connection is being made again), it waits for one.
+ * address has shown it is the server (the connection is being made again), it waits for one. With
+ * `whileHere` it is given up when the connection drops, rather than wait a minute for an address
+ * that is gone: for what is sent again once there is a connection.
  */
-export async function request(method: string, path: string, body?: BodyInit, type?: string): Promise<Response> {
+export async function request(method: string, path: string, body?: BodyInit, type?: string, whileHere = false): Promise<Response> {
   if (!link) throw new Error(t('No environment is connected.'))
   const base = at ?? (await arrival())
-  const res = await fetch(base + path, { method, headers: { Authorization: `Bearer ${link!.token}`, ...(type ? { 'Content-Type': type } : {}) }, body })
+  const res = await fetch(base + path, { method, headers: { Authorization: `Bearer ${link!.token}`, ...(type ? { 'Content-Type': type } : {}) }, body, ...(whileHere ? { signal: here.signal } : {}) })
   if (!res.ok) throw new ApiError(res.status, (await res.json().catch(() => ({}))).error ?? t('Request failed ({status})', { status: res.status }))
   return res
+}
+
+/** Aborted when the address requests go to is left. */
+let here = new AbortController()
+function leave() {
+  here.abort()
+  here = new AbortController()
 }
 
 /** The server requests go to, by its own id ('' until it is known): the same whatever address it is reached at. */
@@ -209,8 +218,8 @@ export async function serverFile(path: string): Promise<{ uri: string; headers: 
   return { uri: base + path, headers: { Authorization: `Bearer ${link!.token}` } }
 }
 
-export async function api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
-  const res = body ? await request(method, path, JSON.stringify(body), 'application/json') : await request(method, path)
+export async function api<T = any>(method: string, path: string, body?: unknown, whileHere = false): Promise<T> {
+  const res = body ? await request(method, path, JSON.stringify(body), 'application/json', whileHere) : await request(method, path, undefined, undefined, whileHere)
   return res.json().catch(() => ({}))
 }
 
@@ -616,6 +625,7 @@ export function follow(next: Link | null) {
   caughtUpTo.clear()
   waiting = null
   at = null
+  leave()
   arrived(null)
   clearTimeout(again)
   // Whatever was being fetched, or saved, belonged to the environment that is being left.
@@ -670,6 +680,7 @@ let finding = false
 let again: ReturnType<typeof setTimeout> | undefined
 
 function connectTo(url: string) {
+  if (at !== url) leave()
   at = url
   set({ address: url })
   const who = app ? `&app=${app.app}&appVersion=${encodeURIComponent(app.version)}&os=${app.os}` : ''
@@ -878,6 +889,7 @@ export function receive(data: Report) {
   // Views hear of this drop, and open what they show again once the connection is back.
   carried.clear()
   at = null
+  leave()
   set({ connected: false, syncing: false, address: null, failures: state.connected ? 0 : state.failures + 1 })
   clearTimeout(again)
   // A socket that did not answer was closed here, after waiting for it already: the server is asked for again at once.

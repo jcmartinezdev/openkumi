@@ -1267,6 +1267,8 @@ export interface OutboxResult {
   /** Why it was refused: there is no such bot, thread or channel for them any more; it is archived; or something else. */
   why?: 'gone' | 'archived' | 'other'
   reason?: string
+  /** To a channel: the message as it was posted just now. */
+  posted?: ChannelMessage
 }
 
 export interface Item {

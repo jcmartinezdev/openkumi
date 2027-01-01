@@ -85,7 +85,7 @@ function toChannel(channelId: string, messages: Unsent[]): OutboxResult[] {
       const message = channels.post(channelId, { text: m.text, files: m.files, mentions: m.mentions, replyTo: m.replyTo })
       db.noteArrived(m.id)
       posted.push({ message, age: ageOf(m) })
-      return { id: m.id, state: 'taken' }
+      return { id: m.id, state: 'taken', posted: message }
     } catch (e) {
       const status = channels.isChannelError(e) ? e.status : 0
       return refused(m.id, status === 404 ? 'gone' : status === 409 ? 'archived' : 'other', (e as Error).message)

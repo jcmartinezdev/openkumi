@@ -245,7 +245,8 @@ test('in a channel each is posted once, and a bot named in several of them does 
   const to = { kind: 'channel', id: 'kitchen' }
   const mentions = [{ kind: 'bot', owner: person, botId: chef.id }]
   const messages = [kept('@Chef plan dinner', { mentions, age: 20 * MINUTE }), kept('Back at seven'), kept('@Chef !sent', { mentions })]
-  assert.deepEqual(await send(to, ...messages), [TAKEN, TAKEN, TAKEN])
+  // What was posted comes back with the answer, to be shown without waiting for it.
+  assert.deepEqual((await send(to, ...messages)).map(({ state, posted }) => [state, posted.text]), messages.map((m) => ['taken', m.text]))
   assert.deepEqual(await send(to, ...messages), [TAKEN, TAKEN, TAKEN])
   const posts = () => api('GET', '/api/channels/kitchen/messages').then((r) => r.messages)
   const run = await until(async () => (await api('GET', '/api/state')).threads.find((t) => t.kind === 'channel' && t.status === 'idle'))
