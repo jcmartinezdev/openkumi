@@ -1,5 +1,6 @@
-// What a dictation on the device says while it runs: the same from the Mac's program and from the
-// iPhone's module (packages/dictation/apple/Dictation.swift sends these).
+// What a dictation on the device says while it runs: the same from the Mac's program, from the
+// iPhone's module (packages/dictation/apple/Dictation.swift sends these) and from Android's
+// (apps/mobile/modules/dictation-android).
 
 export type DictationEvent =
   /** Fetching the speech model for the language, which happens the first time only. `progress` is 0–1. */
@@ -18,9 +19,10 @@ export type DictationEvent =
 
 /**
  * Why a dictation could not go on: the device cannot take dictation, the app may not use the
- * microphone, there is no microphone, no model knows the language, or anything else.
+ * microphone, there is no microphone, no model knows the language, the language's model has not come
+ * yet, or anything else.
  */
-export type DictationFailure = 'unavailable' | 'denied' | 'no-microphone' | 'language' | 'failed'
+export type DictationFailure = 'unavailable' | 'denied' | 'no-microphone' | 'language' | 'later' | 'failed'
 
 /** A device's way of taking dictation. One dictation runs at a time; starting another ends the one before. */
 export interface Listener {

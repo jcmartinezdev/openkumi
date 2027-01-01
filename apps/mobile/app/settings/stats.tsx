@@ -1,12 +1,13 @@
 // Stats on the phone: how you and your bots work together (Team View, what it opens on), and what
 // their models used (Usage). Both look over the same stretch of time, held here, as on the
-// computer's Stats (apps/web/src/Stats.tsx).
+// computer's Stats (apps/web/src/Stats.tsx). The story of a month with your bots opens from Team View.
 import { useEffect, useState } from 'react'
 import { RANGES, type Range, useUsage } from '@openkumi/client/usage'
 import { useTeam } from '@openkumi/client/team'
 import { t } from '@openkumi/client/i18n'
 import { useSession } from '../../src/session'
 import { Segments, SettingsPage } from '../../src/SettingsUi'
+import { StoryCard } from '../../src/StoryCard'
 import { TeamView } from '../../src/TeamView'
 import { UsageView } from '../../src/UsageView'
 
@@ -36,6 +37,7 @@ export default function StatsScreen() {
         options={RANGES.map(([days, label]) => [String(days), label] as const)}
         onChange={(days) => setRange((rememberedRange = Number(days) as Range))}
       />
+      {side === 'team' && <StoryCard />}
       {side === 'team' ? <TeamView fetched={team} usage={usage.usage} range={range} /> : <UsageView fetched={usage} name={server?.name ?? t('the server')} />}
     </SettingsPage>
   )

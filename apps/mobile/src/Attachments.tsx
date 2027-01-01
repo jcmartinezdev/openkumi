@@ -40,7 +40,7 @@ const photoName = () => {
   return `Photo ${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())} at ${two(now.getHours())}.${two(now.getMinutes())}.${two(now.getSeconds())}`
 }
 
-function photo(uri: string, fileName?: string | null): Picked {
+export function photo(uri: string, fileName?: string | null): Picked {
   // Only a name the photo came with has an extension to take off: the one made here ends in its seconds.
   const name = `${fileName ? fileName.replace(/\.[^.]+$/, '') : photoName()}.jpg`
   return { name, type: 'image/jpeg', preview: uri, read: async () => ({ ...(await shrink(uri)), name }) }
@@ -53,8 +53,12 @@ function document(asset: DocumentPicker.DocumentPickerAsset): Picked {
   return { name: asset.name, type, read: async () => ({ body: await bytesOf(asset.uri), name: asset.name, uri: asset.uri }) }
 }
 
-/** Asks where the files should come from (Photos, the camera or Files), and hands over the ones picked. */
-export function chooseFiles(room: number, add: (picked: Picked[]) => void) {
+/**
+ * Asks where the files should come from (Photos, the camera or Files), and hands over the ones picked.
+ * `camera` opens a camera of the screen's own (src/ChatCamera.tsx), which adds the photo itself; without
+ * one it is the phone's, over the whole screen.
+ */
+export function chooseFiles(room: number, add: (picked: Picked[]) => void, camera?: () => void) {
   if (room <= 0) return Alert.alert(t('That is as many as can go'), t('One message can take ten files. Send these first, or take some out.'))
   chooseOne({ options: [t('Photo Library'), t('Take Photo'), t('Choose Files'), t('Cancel')], cancelButtonIndex: 3 }, async (choice) => {
     try {
@@ -66,6 +70,7 @@ export function chooseFiles(room: number, add: (picked: Picked[]) => void) {
         if (!granted) {
           return Alert.alert(t('OpenKumi cannot use the camera'), t('You can let it in the phone’s Settings.'), [{ text: t('Not now'), style: 'cancel' }, { text: t('Settings'), onPress: () => void Linking.openSettings() }])
         }
+        if (camera) return camera()
         const result = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 1 })
         if (!result.canceled) add(result.assets.map((a) => photo(a.uri)))
       } else if (choice === 2) {
