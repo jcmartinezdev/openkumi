@@ -18,6 +18,7 @@ const STANDINS = {
     const store = globalThis.unsentTestStore
     export class ApiError extends Error { constructor(status, message) { super(message); this.status = status } }
     store.ApiError = ApiError
+    export const passing = (e) => !(e instanceof ApiError) || e.status >= 500 || e.status === 401
     export const request = (...args) => store.request(...args)
     export const api = (...args) => (store.asked.push(args.slice(0, 2).join(' ')), Promise.resolve({}))
     export const currentLink = () => store.link

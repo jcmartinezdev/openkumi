@@ -9,7 +9,7 @@ import type { Attachment, ChannelFile } from '@openkumi/shared'
 import { t } from '@openkumi/shared/i18n'
 import { botById } from './bots'
 import { type Pending, STALE, copies, unwrite, useWriting, write, writingAt } from './drafts'
-import { ApiError, api, onEnvironmentChange, request, stateNow, useStore } from './store'
+import { ApiError, api, onEnvironmentChange, passing, request, stateNow, useStore } from './store'
 import { homeOf, placeNow } from './unsent'
 
 export type { Pending }
@@ -38,7 +38,7 @@ export const onRelease = (fn: (preview: string) => void) => void (release = fn)
 /** The files picked since the app was opened, and how to read them. One from before is read from its copy. */
 const reading = new Map<string, Pick<Picked, 'read' | 'preview'>>()
 /** The files on their way up now. */
-const going = new Map<string, Promise<void>>()
+const going = new Map<string, Promise<'trouble' | void>>()
 
 /** Messages kept until they can be sent (outbox.ts) have files too: one sent from a draft as its files were still on their way up takes them along. */
 interface Holder {
@@ -63,8 +63,8 @@ async function fromCopy({ copy, name }: Pending): ReturnType<Picked['read']> {
   return { body: await (await fetch(uri)).blob(), name }
 }
 
-/** Sends one file up to wait for its message, once the device has its own copy of it. Settles when it is there or did not get there, which the file then says. */
-export function sendOne(from: string, file: Pending): Promise<void> {
+/** Sends one file up to wait for its message, once the device has its own copy of it. Settles when it is there or did not get there, which the file then says: with 'trouble' when that was the server's. */
+export function sendOne(from: string, file: Pending): Promise<'trouble' | void> {
   const already = going.get(file.id)
   if (already) return already
   const way = goUp(from, file)
@@ -72,7 +72,7 @@ export function sendOne(from: string, file: Pending): Promise<void> {
   return way
 }
 
-async function goUp(from: string, file: Pending) {
+async function goUp(from: string, file: Pending): Promise<'trouble' | void> {
   const { id } = file
   /** Where it is by now: the bot's id may change while it is on its way. */
   let place = from
@@ -105,9 +105,10 @@ async function goUp(from: string, file: Pending) {
     patch(place, id, channel ? { staged: saved.path, shared: saved } : { staged: saved.id, stagedAt: Date.now(), type: saved.type })
   } catch (e) {
     place = placeNow(from)
-    const unreached = read && !(e instanceof ApiError)
-    // Out of reach is nothing wrong with the file: it waits, and goes up once the connection is back.
+    const unreached = read && passing(e)
+    // Out of reach, or a server in trouble, is nothing wrong with the file: it waits, and goes up when it can.
     if (!unreached || stateNow().connected) patch(place, id, { error: (e as Error).message || t('Could not be sent'), ...(unreached && { unreached }) })
+    if (unreached && e instanceof ApiError) return 'trouble'
   } finally {
     going.delete(id)
   }

@@ -19,7 +19,7 @@ import { alsoHeldBy, deleteDraft, letGo, sendOne, takeBack } from './attachments
 import { botById } from './bots'
 import { type Pending, type Writing, back, copies, packed, packedTags, placesWritten, write, writingAt } from './drafts'
 import { modelGone, noModelReady } from './models'
-import { ApiError, api, mainThread, onEnvironmentChange, onState, putChannelMessage, stateNow } from './store'
+import { ApiError, api, mainThread, onEnvironmentChange, onState, passing, putChannelMessage, stateNow } from './store'
 import { type Tag, putBack } from './tags'
 import { botPlace, changePlace, channelPlace, environmentNow, homeOf, placeNow, remembered, saveUnsentNow } from './unsent'
 
@@ -274,7 +274,7 @@ async function filesUp(place: string, ids: string[]): Promise<boolean> {
     if (!now || now.staged) continue
     for (const one of ids) going.set(one, { file: { at: done, of: files.length } })
     changed()
-    if (!now.lost) await sendOne(place, now)
+    const trouble = now.lost ? undefined : await sendOne(place, now)
     const after = find(place, id)?.files.find((f) => f.id === file.id)
     if (!after || after.staged) continue
     if (after.lost || (after.error && !after.unreached)) {
@@ -282,7 +282,7 @@ async function filesUp(place: string, ids: string[]): Promise<boolean> {
       continue
     }
     patch(place, id, { files: find(place, id)!.files.map((f) => (f.id === file.id ? { ...f, error: undefined, unreached: undefined } : f)) })
-    rest(place, REST.lost)
+    rest(place, trouble ? REST.trouble : REST.lost)
     return false
   }
   for (const one of ids) if (going.has(one)) going.set(one, {})
@@ -307,7 +307,8 @@ async function sendAll(place: string, messages: Kept[]): Promise<OutboxResult[]>
     if (!(e instanceof ApiError) || (e.status !== 400 && e.status !== 413)) throw e
     if (messages.length === 1) return [{ id: messages[0].id, state: 'refused', why: 'other', reason: e.message }]
     const results: OutboxResult[] = []
-    for (const m of messages) results.push(...(await sendAll(place, [m])))
+    // Up to one that has to wait: they are read in the order they were written.
+    for (const m of messages) results.push(...(results.some((r) => r.state === 'files' || r.state === 'later') ? [{ id: m.id, state: 'later' as const }] : await sendAll(place, [m])))
     return results
   }
 }
@@ -367,8 +368,9 @@ const FULL = /is busy: \d+ messages/
 
 /** What an older server's no to a message means. What is no answer about the message is thrown on. */
 function no(e: unknown): Omit<OutboxResult, 'id'> {
-  if (!(e instanceof ApiError) || e.status >= 500 || e.status === 401) throw e
-  return { state: 'refused', why: e.status === 404 ? 'gone' : e.status === 409 ? 'archived' : 'other', reason: e.message }
+  if (passing(e)) throw e
+  const { status, message } = e as ApiError
+  return { state: 'refused', why: status === 404 ? 'gone' : status === 409 ? 'archived' : 'other', reason: message }
 }
 
 async function sendOneMessage(place: string, m: Kept): Promise<OutboxResult[]> {
@@ -592,7 +594,7 @@ export function moveTo(place: string, id: string, botId: string) {
   if (!m) return
   const to = botPlace(botId)
   const now = writingAt(to)
-  const files = m.files.map(({ staged: _, stagedAt: _at, shared: _shared, error: _error, unreached: _unreached, ...f }) => ({ ...f, botId }))
+  const files = m.files.map(({ staged: _, stagedAt: _at, shared: _shared, error, unreached: _unreached, ...f }) => ({ ...f, botId, ...(f.lost && { error }) }))
   write(to, { ...putBack({ text: m.text, tags: [] }, { text: now.text, tags: now.tags }), files: [...now.files, ...files] })
   put(place, at(place).filter((other) => other.id !== id))
   saveUnsentNow()

@@ -1630,7 +1630,8 @@ function Conversation() {
       ) : !items ? (
         // What was written to it before any of it was here, as in a conversation that has not begun, is there all the same.
         notSent.length ? (
-          <ScrollView ref={early} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: clear + 12 }} keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled">
+          // Under the line that says the computer cannot be reached, which floats there.
+          <ScrollView ref={early} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: clear + (connected ? 12 : 44) }} keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled">
             {!!thread && (connected ? <View style={styles.older}><ActivityIndicator size="small" color={theme.muted} /></View> : <NotHere />)}
             {tail}
           </ScrollView>

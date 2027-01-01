@@ -57,11 +57,14 @@ const asked: string[] = []
 let lose: ((what: string) => boolean) | null = null
 let drop: ((what: string) => boolean) | null = null
 let deny: ((what: string) => boolean) | null = null
+/** Has something in front of the server answer in its place, as when it starts again. */
+let trouble: ((what: string) => boolean) | null = null
 let older = false
 globalThis.fetch = async (input, init) => {
   const what = `${init?.method ?? 'GET'} ${String(input).replace(/^https?:\/\/[^/]+/, '').replace(/\?.*/, '')}`
   asked.push(what)
   if ((older && what === 'POST /api/outbox') || deny?.(what)) return new Response('{"error":"Not found"}', { status: 404 })
+  if (trouble?.(what)) return new Response('<html>Bad gateway</html>', { status: 502 })
   if (drop?.(what)) throw new TypeError('Network request failed')
   const res = await askServer(input, init)
   if (lose?.(what)) {
@@ -381,6 +384,29 @@ if (mode === 'asking') {
   assert.ok(!asked.some((a) => a.includes('attachments')), 'no file is sent again')
   const all = (await said(chef)).filter((s) => !s.startsWith('Echo'))
   assert.deepEqual(all, ['What can we cook?', 'We are eight'])
+}
+
+if (mode === 'trouble') {
+  // Whatever stands in front of the server is in trouble as a photo goes up: nothing was said about the photo, so it waits, and what was written after it too.
+  await start()
+  const chef = await newBot()
+  const place = botPlace(chef)
+  await goAway()
+  addFiles(place, chef, [photo()])
+  await until(() => keptPhotos() === 1)
+  write(chef, 'What can we cook?', writingAt(place).files)
+  write(chef, 'We are eight')
+  trouble = (what) => what.endsWith('/attachments')
+  await comeBack()
+  await new Promise((r) => setTimeout(r, 500))
+  assert.ok(asked.some((a) => a.endsWith('/attachments')))
+  assert.deepEqual(standing(place), ['waiting', 'waiting'])
+  // A new connection is a new chance, without waiting any longer.
+  trouble = null
+  await goAway()
+  await comeBack()
+  await empty(place)
+  assert.deepEqual((await said(chef)).filter((s) => !s.startsWith('Echo')), ['What can we cook?', 'We are eight'])
 }
 
 if (mode === 'rewritten') {

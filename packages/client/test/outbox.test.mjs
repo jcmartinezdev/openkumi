@@ -59,6 +59,7 @@ test('outbox', { concurrency: 4 }, async (t) => {
       await run('asking', 'unanswered')
     }),
     t.test('an older server is looked through for it to the end, and what it was sent before is not taken for it', () => run('looked')),
+    t.test('a photo the server could not take just then waits, with what was written after it', () => run('trouble')),
     t.test('one changed after it may have got there is a message of its own, and a file it cannot take stays with its owner', () => run('rewritten')),
     t.test('they are kept when the app is closed, photos too, and go at its next start', async () => {
       await run('closing', 'closed')

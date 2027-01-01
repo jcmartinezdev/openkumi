@@ -184,6 +184,9 @@ export class ApiError extends Error {
   }
 }
 
+/** Whether what went wrong with a request says nothing about what was asked: it got no answer, or the server, or something in front of it, was in trouble. */
+export const passing = (e: unknown) => !(e instanceof ApiError) || e.status >= 500 || e.status === 401
+
 /**
  * A request to the environment, carrying its access code. `body` is sent as it is. Made while no
  * address has shown it is the server (the connection is being made again), it waits for one. With
