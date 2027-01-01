@@ -190,6 +190,22 @@ export function putBack(sent: Draft, since: Draft): Draft {
   return { text, tags: [...sent.tags, ...tags] }
 }
 
+/**
+ * A draft from before, with the ones it names as they are by now: someone who is no longer there to
+ * be named is left as plain words, and one called something else since goes by that name.
+ */
+export function brought(draft: Draft, named: Named[]): Draft {
+  let next: Draft = { text: draft.text, tags: [] }
+  for (const t of [...draft.tags].reverse()) {
+    const now = named.find((n) => sameMention(n.mention, t.named.mention))
+    if (!now) continue
+    const words = `@${now.label}`
+    next = draft.text.slice(t.from, t.to) === words ? next : spliced(next, t.from, t.to, words)
+    next = { text: next.text, tags: [{ from: t.from, to: t.from + words.length, named: now }, ...next.tags] }
+  }
+  return next
+}
+
 /** What is sent of a draft: its text, each name written as its owner writes it, and who it names, once each. */
 export function toSend(draft: Draft, named: Named[]): { text: string; mentions: ChannelMention[] } {
   const tags = tagsOf(draft, named)

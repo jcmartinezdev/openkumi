@@ -10,6 +10,7 @@
 // it again), or its settings; in the owner's own order, when it is let go without being moved.
 // What their owner hid, bots they use through their other bots and channels their bots use between
 // them, comes last, under Hidden, folded away unless opened. A channel is hidden from its menu too.
+// A bot or channel in which something was written and not sent has a pencil, and its menu can delete it.
 import { useRef, useState } from 'react'
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View, type ViewInstance, useWindowDimensions } from 'react-native'
 import { Stack, useRouter } from 'expo-router'
@@ -18,9 +19,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { Bot, Channel } from '@openkumi/shared'
 import { decline, hideChannel, join, personName, rowMark, useChannelLists, useChannels, useHasChannels, useMe, usePeople } from '@openkumi/client/channels'
 import { mainThread, useStore } from '@openkumi/client/store'
+import { deleteDraft } from '@openkumi/client/attachments'
 import { type Attention, MARK_WORDS, attentionOf } from '@openkumi/client/attention'
 import { useBotOrder } from '@openkumi/client/bots'
+import { draftWords, useUnsentPlaces } from '@openkumi/client/drafts'
 import { useSync } from '@openkumi/client/sync'
+import { botPlace, channelPlace } from '@openkumi/client/unsent'
 import { startingNote } from '@openkumi/client/serverUpdate'
 import { rowLine } from '@openkumi/client/today'
 import { AppTitle } from '../../../src/Beta'
@@ -85,6 +89,13 @@ export default function Home() {
 
   const unpair = () => Alert.alert(t('Unpair this phone?'), t('The phone forgets the server. To use it again, pair it again.'), [{ text: t('Cancel'), style: 'cancel' }, { text: t('Unpair'), style: 'destructive', onPress: () => void forget() }])
   const notSaved = (e: Error) => Alert.alert(t('Not saved'), e.message)
+  // ---- what was written and not sent: a pencil says so, in grey, as it is nothing to hurry for
+  const unsent = useUnsentPlaces()
+  const pencil = (place: string) => unsent.has(place) && <Glyph name="pencil" size={15} color={theme.muted} weight={2} />
+  /** What a row's menu offers for it, with what would go: the menu itself was asked for, so it does not ask again. */
+  const draftItem = (place: string): HeldItem[] => (unsent.has(place) ? [{ label: t('Delete draft'), detail: draftWords(place), icon: 'trash', onPress: () => deleteDraft(place) }] : [])
+  /** How a row is read out when it has one. */
+  const withDraft = (place: string, label: string) => (unsent.has(place) ? t('{row}, with a draft not sent', { row: label }) : label)
   const manual = sort === 'manual'
   const header = (
     <Toolbar placement="right">
@@ -111,6 +122,7 @@ export default function Home() {
       <>
         <View style={styles.hash}><Glyph name="hash" size={18} color={mark.kind ? theme.text : theme.faint} weight={2} /></View>
         <Text maxFontSizeMultiplier={LARGEST} style={[styles.channelName, { color: mark.kind ? theme.text : theme.muted }, !!mark.kind && styles.unreadName]} numberOfLines={1}>{c.name}</Text>
+        {pencil(channelPlace(c.id))}
         {!!mark.kind && (
           <View style={[styles.badge, { backgroundColor: theme.fresh }]}><Text maxFontSizeMultiplier={LARGEST} style={styles.badgeText}>{mark.kind === 'mention' ? '@' : mark.count > 99 ? '99+' : mark.count}</Text></View>
         )}
@@ -119,18 +131,22 @@ export default function Home() {
   }
   const channelRow = (c: Channel) => {
     const mark = rowMark(c, isHidden(c))
-    // An archived one is folded away already, and has no menu; nor is there one on a server from before channels could be hidden.
-    const menu = channelsHidable && !c.archivedAt
-    const actions = menu ? [isHidden(c) ? { name: 'show', label: t('Show in the list') } : { name: 'hide', label: t('Hide from the list') }] : undefined
+    // An archived one is folded away already, and a server from before channels could be hidden hides none: only a draft gives those a menu.
+    const place = channelPlace(c.id)
+    const menu = (channelsHidable && !c.archivedAt) || unsent.has(place)
+    const actions = [
+      ...(unsent.has(place) ? [{ name: 'delete', label: t('Delete draft') }] : []),
+      ...(channelsHidable && !c.archivedAt ? [isHidden(c) ? { name: 'show', label: t('Show in the list') } : { name: 'hide', label: t('Hide from the list') }] : []),
+    ]
     return (
       <Pressable
         key={c.id}
         ref={(view) => void (view ? rows.set(`#${c.id}`, view) : rows.delete(`#${c.id}`))}
         accessibilityRole="button"
         accessibilityHint={menu ? t('Hold for its menu') : undefined}
-        accessibilityActions={actions}
-        onAccessibilityAction={() => hideOrShowChannel(c)}
-        accessibilityLabel={t('Channel {name}{mark, select, mention {, mentions you} count {, {count} unread} other {}}', { name: c.name, mark: mark.kind === 'mention' ? 'mention' : mark.count ? 'count' : 'none', count: mark.count })}
+        accessibilityActions={actions.length ? actions : undefined}
+        onAccessibilityAction={(e) => (e.nativeEvent.actionName === 'delete' ? deleteDraft(place) : hideOrShowChannel(c))}
+        accessibilityLabel={withDraft(place, t('Channel {name}{mark, select, mention {, mentions you} count {, {count} unread} other {}}', { name: c.name, mark: mark.kind === 'mention' ? 'mention' : mark.count ? 'count' : 'none', count: mark.count }))}
         style={({ pressed }) => [styles.channel, pressed && { backgroundColor: theme.side }]}
         onPress={() => router.push({ pathname: '/channel/[id]', params: { id: c.id } })}
         delayLongPress={300}
@@ -260,6 +276,7 @@ export default function Home() {
           <View style={styles.nameLine}>
             <Text maxFontSizeMultiplier={LARGEST} style={[styles.botName, styles.rowName, { color: tucked ? theme.muted : theme.text }, tucked && styles.tuckedName]} numberOfLines={1}>{bot.name}</Text>
             {!line.text && dot}
+            {pencil(botPlace(bot.id))}
             {!!thread && <Text maxFontSizeMultiplier={LARGEST} style={[styles.time, { color: marked ?? theme.faint }, !!marked && styles.markedTime]}>{ago(thread.updatedAt)}</Text>}
           </View>
           {!!line.text && (
@@ -281,6 +298,7 @@ export default function Home() {
     const tucked = hidden.some((b) => b.id === bot.id)
     const main = bot.id === mainId
     return [
+      ...draftItem(botPlace(bot.id)),
       ...(!hidable
         ? []
         : tucked
@@ -301,6 +319,7 @@ export default function Home() {
     const said = line.tone === 'plain' || (line.tone === 'new' && !attention.reason) ? line.text : ''
     // For VoiceOver, which cannot drag: a place up or down; and what the menu would hide or show.
     const actions = [
+      ...(unsent.has(botPlace(bot.id)) ? [{ name: 'delete', label: t('Delete draft') }] : []),
       ...(sortable ? [...(place > 0 ? [{ name: 'up', label: t('Move up') }] : []), ...(place < listed.length - 1 ? [{ name: 'down', label: t('Move down') }] : [])] : []),
       ...(hidable && bot.id !== mainId ? [tucked ? { name: 'show', label: t('Show in the list') } : { name: 'hide', label: t('Hide from the list') }] : []),
     ]
@@ -308,14 +327,15 @@ export default function Home() {
       <Pressable
         ref={(view) => void (view ? rows.set(bot.id, view) : rows.delete(bot.id))}
         accessibilityRole="button"
-        accessibilityLabel={labelOf(bot, attention, tucked)}
+        accessibilityLabel={withDraft(botPlace(bot.id), labelOf(bot, attention, tucked))}
         // The last thing it said, read out after its name: the label has the rest (the mark, and what that is about).
         accessibilityValue={said ? { text: said } : undefined}
         accessibilityHint={sortable ? t('Hold, then drag, to move it in the list. Hold and let go for its menu') : t('Hold for its menu')}
         accessibilityActions={actions.length ? actions : undefined}
         onAccessibilityAction={(e) => {
           const name = e.nativeEvent.actionName
-          if (name === 'hide' || name === 'show') hideOrShow(bot.id, name === 'hide')
+          if (name === 'delete') deleteDraft(botPlace(bot.id))
+          else if (name === 'hide' || name === 'show') hideOrShow(bot.id, name === 'hide')
           else if (name === 'up' || name === 'down') void move(bot.id, place + (name === 'up' ? -1 : 1)).catch(notSaved)
         }}
         style={({ pressed }) => [styles.bot, { height: rowHeight }, pressed && { backgroundColor: theme.side }]}
@@ -332,12 +352,15 @@ export default function Home() {
 
   // Gone while its menu was open (deleted elsewhere, say): the menu goes with it.
   const heldBot = held && bots.find((b) => b.id === held.id)
-  const heldChannel = held && [...open, ...hiddenChannels].find((c) => `#${c.id}` === held.id)
-  /** What a channel's menu offers. */
+  const heldChannel = held && [...open, ...hiddenChannels, ...archived].find((c) => `#${c.id}` === held.id)
+  /** What a channel's menu offers. An archived one is folded away already, and a server from before channels could be hidden hides none. */
   const channelMenuOf = (c: Channel): HeldItem[] => [
-    isHidden(c)
-      ? { label: t('Show in the list'), detail: t('Back among your channels'), icon: 'eye', onPress: () => hideOrShowChannel(c) }
-      : { label: t('Hide from the list'), detail: t('For a channel your bots use between them'), icon: 'eyeOff', onPress: () => hideOrShowChannel(c) },
+    ...draftItem(channelPlace(c.id)),
+    ...(!channelsHidable || c.archivedAt
+      ? []
+      : isHidden(c)
+        ? [{ label: t('Show in the list'), detail: t('Back among your channels'), icon: 'eye' as const, onPress: () => hideOrShowChannel(c) }]
+        : [{ label: t('Hide from the list'), detail: t('For a channel your bots use between them'), icon: 'eyeOff' as const, onPress: () => hideOrShowChannel(c) }]),
     { label: t('Members'), icon: 'people', onPress: () => router.push({ pathname: '/channel/[id]/members', params: { id: c.id } }) },
   ]
   // Folded, Hidden says when one of its bots needs its owner or has something for them to read now.

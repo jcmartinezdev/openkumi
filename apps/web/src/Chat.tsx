@@ -12,6 +12,8 @@ import { PROACTIVE_UPDATE, goesBackTo, stopFollowing, writtenAt } from '@openkum
 import { openApprovals, usePowerIcon } from '@openkumi/client/approvals'
 import { moment, momentFromToday, runBrief } from '@openkumi/client/automations'
 import { useDictation } from '@openkumi/client/dictation'
+import { useWriting, write } from '@openkumi/client/drafts'
+import { botPlace } from '@openkumi/client/unsent'
 import { SentFiles, Tray, picked } from './Attachments'
 import { Gallery } from './Gallery'
 import { CallButton, CallRecord } from './Call'
@@ -42,7 +44,7 @@ import { type Cause, type Piece, type TurnLine, holds, inTurns, lineMark, linePa
 import { type Part, type Spawned, type SubagentState, STATE_WORD, countWords, hideable, lineWords, outcomesIn, spawnedBy, stateOf, trayOf, waitingFor } from '@openkumi/client/subagents'
 import { ArtifactCard, ArtifactLabel } from './Artifacts'
 import { pointAt } from './settingsUi'
-import { api, loadOlder, loadThread, mainThread, navigate, onEnvironmentChange, openAutomations, openArtifact, openSettings, openThread, rootOf, useStore } from './store'
+import { api, loadOlder, loadThread, mainThread, navigate, openAutomations, openArtifact, openSettings, openThread, rootOf, useStore } from './store'
 import { useInFront } from './useInFront'
 import { BotHead, FaceHead, Mascot } from './Mascot'
 import { ChannelTile, PostedReport, channelOfThread, channelRequest } from './Channel'
@@ -1152,11 +1154,6 @@ interface Props {
   covered: boolean
 }
 
-/** Unsent text per conversation, so looking at a subagent and coming back does not lose it. */
-const drafts = new Map<string, string>()
-// Chats in another environment can have the same ids.
-onEnvironmentChange(() => drafts.clear())
-
 export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, covered }: Props) {
   const items = useStore((s) => (thread ? s.items[thread.id] : undefined))
   const older = useStore((s) => (thread ? !!s.older[thread.id] : false))
@@ -1173,12 +1170,10 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
   const main = !thread || (!thread.parentId && !archived)
   // The owner reacts to the bot's replies in its own conversation, on a server that keeps reactions.
   const reactable = useStore((s) => canReact(thread, s.about))
-  const draftKey = main ? bot.id : thread.id
-  const [draft, setDraftState] = useState(drafts.get(draftKey) ?? '')
-  const setDraft = (text: string) => {
-    drafts.set(draftKey, text)
-    setDraftState(text)
-  }
+  // What is written here stays until it is sent: after looking at a subagent or another bot, and after the app was closed.
+  const place = main ? botPlace(bot.id) : thread.id
+  const { text: draft } = useWriting(place)
+  const setDraft = (text: string) => write(place, { text })
   const [error, setError] = useState('')
   const scroller = useRef<HTMLDivElement>(null)
   const stick = useRef(!focus)
@@ -1189,12 +1184,12 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
   const parent = thread?.parentId ? threads.find((t) => t.id === thread.parentId) : undefined
 
   // Files to send with the message, each on its way to the server from when it is picked.
-  const files = usePending(draftKey)
+  const files = usePending(place)
   const attach = (list: Iterable<File>) => {
     const chosen = [...list]
     if (!chosen.length) return
     if (files.length + chosen.length > MAX) setError(t('At most {max} files can go with one message.', { max: MAX }))
-    addFiles(draftKey, bot.id, picked(chosen))
+    addFiles(place, bot.id, picked(chosen))
     input.current?.focus()
   }
   const filePicker = useRef<HTMLInputElement>(null)
@@ -1332,7 +1327,7 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
     try {
       // What is said to the bot goes to its one conversation, which begins with the first message.
       await api('POST', main ? `/api/bots/${bot.id}/messages` : `/api/threads/${thread.id}/messages`, { text, attachments: attached.map((f) => f.staged) })
-      sent(draftKey, ids)
+      sent(place, ids)
     } catch (e: any) {
       setError(e.message)
       setDraft(text)
@@ -1513,7 +1508,7 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
           <div className="composer">
             <DictationFailed dictating={dictating} />
             {/* The files of the message being written wait, out of sight: an answer goes without them. */}
-            {!writing && <Tray files={files} remove={(id) => removeFile(draftKey, id)} />}
+            {!writing && <Tray files={files} remove={(id) => removeFile(place, id)} />}
             <WritingAnswer asking={asking} />
             <MessageEditor
               ref={input}

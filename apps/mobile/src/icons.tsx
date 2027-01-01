@@ -51,6 +51,7 @@ const GLYPHS = {
   sound: 'M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2',
   video: 'M5.5 5h13A2.5 2.5 0 0 1 21 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16.5v-9A2.5 2.5 0 0 1 5.5 5zM10 9.2l5 2.8-5 2.8z',
   book: 'M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11',
+  imageOff: 'M3 3l18 18M8 4h11a2 2 0 0 1 2 2v10M19 20H5a2 2 0 0 1-2-2V6M21 16l-4-4M13 13l-7 7',
   image: 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM7 10a2 2 0 1 0 4 0 2 2 0 1 0-4 0M21 16l-5-5-9 9',
   // A box with an arrow out of it (share) or into it (save), as the iPhone draws them.
   share: 'M12 3v12M8 7l4-4 4 4M8.5 10H7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-1.5',
@@ -78,6 +79,7 @@ const GLYPHS = {
   // Round and back to the start: what repeats, as the computer draws it.
   reload: 'M21 12a9 9 0 1 1-9-9c2.5 0 4.9 1 6.7 2.7L21 8M21 3v5h-5',
   trash: 'M4 7h16M9 7V4h6v3M18 7l-1 13H7L6 7',
+  pencil: 'M4 20l.9-4L15.8 5.1a2.2 2.2 0 0 1 3.1 3.1L8 19.1zM13.6 7.3l3.1 3.1',
   compose: 'M12 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-6M17.5 3.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4z',
   // Who can see a video (globe, lock, and a link for unlisted), and what opens it elsewhere or copies its address.
   link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',

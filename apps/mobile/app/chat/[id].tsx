@@ -13,6 +13,8 @@ import { useArtifactCard, useArtifactLabel } from '@openkumi/client/artifacts'
 import { useBotId } from '@openkumi/client/bots'
 import { note } from '@openkumi/client/telemetry'
 import { MAX, addFiles, inGallery, ready, removeFile, sent, usePending } from '@openkumi/client/attachments'
+import { useWriting, write, writingAt } from '@openkumi/client/drafts'
+import { botPlace } from '@openkumi/client/unsent'
 import { clearFlag, markRead, unread } from '@openkumi/client/attention'
 import { type AskedState, type Reply, openQuestions, questionsIn, useAsking } from '@openkumi/client/questions'
 import { goneWords, useModelStanding } from '@openkumi/client/models'
@@ -33,7 +35,7 @@ import { useSync } from '@openkumi/client/sync'
 import { type Cause, type Piece, type TurnLine, holds, inTurns, lineMark, lineParts, liveParts } from '@openkumi/client/turns'
 import { api, loadOlder, loadThread, mainThread, openThread, useStore, useSuperpowers } from '@openkumi/client/store'
 import { type Spawned, outcomesIn, spawnedBy, trayOf, waitingFor } from '@openkumi/client/subagents'
-import { SentFiles, Tray, chooseFiles, pasteFiles } from '../../src/Attachments'
+import { NotGoing, SentFiles, Tray, chooseFiles, pasteFiles } from '../../src/Attachments'
 import { Gallery } from '../../src/Gallery'
 import { Glyph, PathGlyph, SuperpowerIcon } from '../../src/icons'
 import { FileLinks, Markdown, copy } from '../../src/Markdown'
@@ -1264,7 +1266,11 @@ function Conversation() {
   // Lines take the theme and the text size as props, and the list draws them again only when its data or
   // this changes: without the theme, a switch to light or dark left them in the old colours.
   const look = useMemo(() => ({ theme, scale }), [theme, scale])
-  const [text, setText] = useState('')
+  // What is written here stays until it is sent, also when this is left, or the app closed. A bot's conversation is
+  // one place to write, whichever thread it is by now and whatever it was opened by.
+  const place = forBot ? botPlace(forBot) : thread && mainThread(threads, thread.botId)?.id === thread.id ? botPlace(thread.botId) : id
+  const { text } = useWriting(place)
+  const setText = (text: string) => write(place, { text })
   const [error, setError] = useState('')
   const [sending, setSending] = useState(false)
   const list = useRef<LegendListRef>(null)
@@ -1440,8 +1446,8 @@ function Conversation() {
   const fileName = file?.path.split('/').pop() ?? ''
   const parent = thread?.parentId ? threads.find((t) => t.id === thread.parentId) : undefined
 
-  // Files to send with the message, each on its way to the server from when it is picked. Kept per conversation, like on the computer.
-  const files = usePending(id)
+  // Files to send with the message, each on its way to the server from when it is picked. Kept with what is written.
+  const files = usePending(place)
   const uploading = !ready(files)
   const sendable = files.some((f) => f.staged)
   /** What a message waits for before it can go, while it does. */
@@ -1494,8 +1500,10 @@ function Conversation() {
     setSending(true)
     try {
       await api('POST', forBot ? `/api/bots/${forBot}/messages` : `/api/threads/${thread!.id}/messages`, { text: message, attachments: going.map((f) => f.staged) })
-      setText('')
-      sent(id, going.map((f) => f.id))
+      // What was written on with while it went stays.
+      const now = writingAt(place).text
+      setText(now.startsWith(text) ? now.slice(text.length).trimStart() : now)
+      sent(place, going.map((f) => f.id))
       void list.current?.scrollToEnd({ animated: true })
     } catch (e) {
       setError((e as Error).message)
@@ -1722,10 +1730,11 @@ function Conversation() {
         {stuck && !nothingYet && <NoModel bot={bot} gone={gone} keyboard={keyboard} />}
         <View style={[styles.composer, { backgroundColor: theme.raised, borderColor: writing ? theme.runText : theme.border }]}>
           {/* The files of the message being written wait, out of sight: an answer goes without them. */}
-          {!writing && <Tray files={files} remove={(file) => removeFile(id, file)} />}
+          {!writing && <Tray files={files} remove={(file) => removeFile(place, file)} />}
+          {!writing && bot && <NotGoing place={place} botId={bot.id} files={files} />}
           <WritingAnswer asking={asking} theme={theme} />
           {/* Pictures pasted (a screenshot, a photo copied in Photos) go with the message; an answer goes without them. */}
-          <TextInputWrapper onPaste={(pasted) => pasted.type === 'images' && bot && !writing && pasteFiles(MAX - files.length, pasted.uris, (picked) => addFiles(id, bot.id, picked))}>
+          <TextInputWrapper onPaste={(pasted) => pasted.type === 'images' && bot && !writing && pasteFiles(MAX - files.length, pasted.uris, (picked) => addFiles(place, bot.id, picked))}>
           <TextInput
             ref={input}
             accessibilityLabel={writing ? t('Your own answer…') : t('Message')}
@@ -1751,7 +1760,7 @@ function Conversation() {
                     accessibilityLabel={t('Add photos and files')}
                     hitSlop={6}
                     style={({ pressed }) => [styles.attach, { borderColor: theme.border }, pressed && { backgroundColor: theme.bubble }]}
-                    onPress={() => chooseFiles(MAX - files.length, (picked) => addFiles(id, bot.id, picked))}
+                    onPress={() => chooseFiles(MAX - files.length, (picked) => addFiles(place, bot.id, picked))}
                   >
                     <Glyph name="plus" size={18} color={theme.text} weight={2} />
                   </Pressable>

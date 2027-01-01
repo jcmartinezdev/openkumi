@@ -10,7 +10,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { TextInputWrapper } from 'expo-paste-input'
 import type { ChannelFile, ChannelMessage } from '@openkumi/shared'
-import type { Picked } from '@openkumi/client/attachments'
+import { MAX, type Picked, addFiles, letGo, ready, removeFile, usePending } from '@openkumi/client/attachments'
 import {
   type MentionChoice,
   addBot,
@@ -28,7 +28,6 @@ import {
   replyMention,
   setArchived,
   sendingStarts,
-  shareFile,
   streamOf,
   useChannel,
   useChannelMessages,
@@ -38,10 +37,12 @@ import {
   useOlderMessages,
   usePeople,
 } from '@openkumi/client/channels'
-import { type Draft, EMPTY, adopted, besideTag, edited, leadWith, putBack, sameMention, tagged, inPieces, tagsOf, toSend, typedAt, unbegun, untagged } from '@openkumi/client/tags'
+import { useWriting, write, writingAt } from '@openkumi/client/drafts'
+import { channelPlace } from '@openkumi/client/unsent'
+import { type Draft, EMPTY, adopted, besideTag, brought, edited, leadWith, putBack, sameMention, tagged, inPieces, tagsOf, toSend, typedAt, unbegun, untagged } from '@openkumi/client/tags'
 import { useStore } from '@openkumi/client/store'
 import { locale, richText, t } from '@openkumi/client/i18n'
-import { chooseFiles, pasteFiles } from '../../../src/Attachments'
+import { NotGoing, chooseFiles, pasteFiles } from '../../../src/Attachments'
 import { ChannelFileSheet, ChannelPost, HashTile, MentionSheet, PersonAvatar, StreamLine, whoIsIn } from '../../../src/Channels'
 import { Glyph } from '../../../src/icons'
 import { Bobbing, BotHead } from '../../../src/Mascot'
@@ -51,14 +52,6 @@ import { type Theme, useTheme } from '../../../src/theme'
 import { useInFront } from '../../../src/useInFront'
 import { Toolbar } from '../../../src/Toolbar'
 import { ANDROID, BAR, useKeyboardUp } from '../../../src/platform'
-
-/** A file on its way into the channel's files from the composer, and what came of it. */
-interface Going {
-  key: string
-  name: string
-  file?: ChannelFile
-  error?: string
-}
 
 export default function ChannelScreen() {
   const theme = useTheme()
@@ -77,9 +70,12 @@ export default function ChannelScreen() {
   const loaded = useStore((s) => s.loaded)
   const connected = useStore((s) => s.connected)
   const list = useRef<LegendListRef>(null)
-  const [draft, setDraftState] = useState<Draft>(EMPTY)
-  const { text } = draft
-  const [going, setGoing] = useState<Going[]>([])
+  // What is written here stays until it is sent, also when this is left, or the app closed: with who it
+  // names, the message it answers, and the files that go with it, in the channel's files as they are picked.
+  const place = channelPlace(id)
+  const kept = useWriting(place)
+  const { reply } = kept
+  const going = usePending(place)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
   const [shown, setShown] = useState<ChannelFile | null>(null)
@@ -122,24 +118,24 @@ export default function ChannelScreen() {
     loadBackTo(id, to).catch((e) => (setSought(null), setError((e as Error).message)))
   }
 
-  // What is being answered. One of the reader's own bots works only when it is named, so the draft starts with its name,
-  // there to be taken out. It goes again with the answer, and the name of whoever is answered instead takes its place.
-  const [reply, setReply] = useState<ChannelMessage | null>(null)
-  const named = useRef('')
-  /** The draft as it is by now, for what waits on the server before it changes it. */
-  const latest = useRef(draft)
-  const setDraft = (next: Draft) => {
-    latest.current = next
-    setDraftState(next)
-  }
   // Who can be named here, and who is: by a tag, or by a whole name written by hand.
   const who = useMemo(() => (channel ? nameable(channel, me, people) : []), [channel, me, people])
+  // In one from before, those it names are looked up again: a bot may have left the channel since.
+  const draft = useMemo<Draft>(() => (kept.before && who.length ? brought(kept, who) : kept), [kept, who])
+  const { text } = draft
   const tags = useMemo(() => tagsOf(draft, who), [draft, who])
+  /** The draft as it is by now, for what waits on the server before it changes it. */
+  const latest = useRef(draft)
+  latest.current = draft
+  const setDraft = ({ text, tags }: Draft) => {
+    latest.current = { text, tags }
+    write(place, { text, tags, before: false })
+  }
   // The @ sheet: open for the @ being written, wherever in the text it is; or from its button, to pick several.
-  const [caret, setCaretState] = useState<number | null>(0)
-  const place = useRef(caret)
+  const [caret, setCaretState] = useState<number | null>(text ? null : 0)
+  const cursor = useRef(caret)
   const setCaret = (at: number | null) => {
-    place.current = at
+    cursor.current = at
     setCaretState(at)
   }
   const [several, setSeveral] = useState(false)
@@ -158,11 +154,12 @@ export default function ChannelScreen() {
     setCaret(at)
     goTo.current = at
   }
+  // What is being answered. One of the reader's own bots works only when it is named, so the draft starts with its name,
+  // there to be taken out. It goes again with the answer, and the name of whoever is answered instead takes its place.
   const answer = (message: ChannelMessage | null) => {
     if (!channel) return
-    setReply(message)
-    const next = leadWith(latest.current, named.current, message && replyMention(channel, me, people, message))
-    named.current = next.led
+    const next = leadWith(latest.current, writingAt(place).led, message && replyMention(channel, me, people, message))
+    write(place, { reply: message, led: next.led })
     put({ ...next.draft, caret: next.draft.text.length })
     if (message) input.current?.focus()
   }
@@ -236,11 +233,11 @@ export default function ChannelScreen() {
   // ---- the @ sheet
   const isTagged = (choice: MentionChoice) => tags.some((tag) => sameMention(tag.named.mention, choice.mention))
   const name = (choice: MentionChoice) => {
-    const at = place.current ?? latest.current.text.length
+    const at = cursor.current ?? latest.current.text.length
     put(tagged(latest.current, (writing && typedAt(latest.current, at)?.from) ?? at, at, choice))
   }
   const pick = async (choice: MentionChoice) => {
-    if (several && !writing?.typed && isTagged(choice)) return put(untagged({ ...latest.current, tags }, choice.mention, place.current ?? text.length))
+    if (several && !writing?.typed && isTagged(choice)) return put(untagged({ ...latest.current, tags }, choice.mention, cursor.current ?? text.length))
     if (choice.off) return Alert.alert(t('Only {person} can ask {name}', { person: personName(people, choice.mention.kind === 'bot' ? choice.mention.owner : me), name: choice.label }), t('You can name it, and it reads the channel, but it works only when its owner asks.'), [{ text: t('Name it anyway'), onPress: () => name(choice) }, { text: t('Cancel'), style: 'cancel' }])
     if (choice.adds && choice.mention.kind === 'bot') {
       try {
@@ -254,57 +251,40 @@ export default function ChannelScreen() {
   /** Closes the sheet; an @ written for it, and nobody was picked for, goes when several were being picked. */
   const done = () => {
     close()
-    if (several) put(unbegun(latest.current, place.current))
+    if (several) put(unbegun(latest.current, cursor.current))
     setSeveral(false)
   }
 
-  // ---- files from the phone, into the channel's files as they are picked
-  const addFiles = (picked: Picked[]) => {
-    for (const file of picked) {
-      const key = Math.random().toString(36).slice(2)
-      setGoing((g) => [...g, { key, name: file.name }])
-      void (async () => {
-        try {
-          const { body, name } = await file.read()
-          const shared = await shareFile(channel.id, name, body)
-          setGoing((g) => g.map((x) => (x.key === key ? { ...x, file: shared } : x)))
-        } catch (e) {
-          setGoing((g) => g.map((x) => (x.key === key ? { ...x, error: (e as Error).message } : x)))
-        }
-      })()
-    }
-  }
-  const uploading = going.some((g) => !g.file && !g.error)
-  const files = going.flatMap((g) => (g.file ? [g.file] : []))
+  const addPicked = (picked: Picked[]) => addFiles(place, '', picked)
+  const uploading = !ready(going)
+  const files = going.flatMap((g) => (g.shared ? [g.shared] : []))
 
   const send = async () => {
-    const written = several ? unbegun(latest.current, place.current) : latest.current
+    const written = several ? unbegun(latest.current, cursor.current) : latest.current
     const { text: message, mentions } = toSend(written, who)
     if ((!message && !files.length) || uploading || !connected) return
     setSending(true)
     setError('')
     // Taken out of the composer at once, so whatever is typed while it goes stays. If it fails, it is put back in front of
     // whatever was written since, so neither is lost.
-    const wasGoing = going
-    const wasReply = reply
-    const led = named.current
-    named.current = ''
+    const was = writingAt(place)
+    // A file that did not get there stays, as in a bot's chat.
+    const shared = was.files.filter((f) => f.shared)
+    write(place, { files: was.files.filter((f) => !f.shared), reply: null, led: '' })
     setDraft(EMPTY)
     setCaret(0)
     setSeveral(false)
-    setReply(null)
-    setGoing([])
     try {
-      await post(channel.id, { text: message, mentions, files, replyTo: wasReply?.id })
+      await post(channel.id, { text: message, mentions, files, replyTo: was.reply?.id })
+      letGo(shared)
       clearNew()
       void list.current?.scrollToEnd({ animated: true })
     } catch (e) {
       setError((e as Error).message)
-      setDraft(putBack(written, latest.current))
+      const now = writingAt(place)
+      write(place, { files: [...shared, ...now.files], reply: now.reply ?? was.reply, led: was.led })
+      setDraft(putBack(written, now))
       setCaret(latest.current.text.length)
-      setGoing((now) => [...wasGoing, ...now])
-      setReply((now) => now ?? wasReply)
-      named.current = led
     }
     setSending(false)
   }
@@ -416,18 +396,19 @@ export default function ChannelScreen() {
             {going.length > 0 && (
               <View style={styles.going}>
                 {going.map((g) => (
-                  <View key={g.key} style={[styles.goingChip, { backgroundColor: theme.bubble }]}>
-                    {!g.file && !g.error && <ActivityIndicator size="small" color={theme.muted} />}
+                  <View key={g.id} style={[styles.goingChip, { backgroundColor: theme.bubble }]}>
+                    {!g.staged && !g.error && <ActivityIndicator size="small" color={theme.muted} />}
                     <Text style={{ color: g.error ? theme.err : theme.text, fontSize: 13, flexShrink: 1 }} numberOfLines={1}>{g.error ? `${g.name}: ${g.error}` : g.name}</Text>
-                    <Pressable accessibilityRole="button" accessibilityLabel={t('Leave {name} out', { name: g.name })} hitSlop={8} onPress={() => setGoing((all) => all.filter((x) => x.key !== g.key))}>
+                    <Pressable accessibilityRole="button" accessibilityLabel={t('Leave {name} out', { name: g.name })} hitSlop={8} onPress={() => removeFile(place, g.id)}>
                       <Glyph name="x" size={13} color={theme.muted} weight={2} />
                     </Pressable>
                   </View>
                 ))}
               </View>
             )}
+            <NotGoing place={place} botId="" files={going} />
             {/* Pictures pasted (a screenshot, a photo copied in Photos) are shared with the message. */}
-            <TextInputWrapper onPaste={(pasted) => pasted.type === 'images' && pasteFiles(10 - going.length, pasted.uris, addFiles)}>
+            <TextInputWrapper onPaste={(pasted) => pasted.type === 'images' && pasteFiles(MAX - going.length, pasted.uris, addPicked)}>
             <TextInput
               ref={input}
               accessibilityLabel={t('Message')}
@@ -443,7 +424,7 @@ export default function ChannelScreen() {
               onSelectionChange={({ nativeEvent: { selection } }) => {
                 if (settling.current) return void (settling.current = false)
                 if (selection.start !== selection.end) return setCaret(null)
-                const was = place.current
+                const was = cursor.current
                 const now = selection.end
                 setDraft(adopted(latest.current, who, now))
                 // A tap can't put the cursor within a name, where writing on would undo it. One moved there a letter at a time stays.
@@ -465,7 +446,7 @@ export default function ChannelScreen() {
                 accessibilityLabel={t('Share photos and files')}
                 hitSlop={6}
                 style={({ pressed }) => [styles.round, { borderColor: theme.border }, pressed && { backgroundColor: theme.bubble }]}
-                onPress={() => chooseFiles(10 - going.length, addFiles)}
+                onPress={() => chooseFiles(MAX - going.length, addPicked)}
               >
                 <Glyph name="plus" size={18} color={theme.text} weight={2} />
               </Pressable>

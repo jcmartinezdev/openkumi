@@ -18,6 +18,13 @@ const noStore = {
       contents: `
         const store = globalThis.questionsTestStore
         export const api = (...args) => store.api(...args)
+        // For where answers are kept until they are sent: nowhere, here.
+        export const currentLink = () => null
+        export const stateNow = () => ({ bots: [] })
+        export const onState = () => {}
+        export const onEnvironmentChange = () => {}
+        export const saveSettings = () => {}
+        export const useStore = () => {}
         export const assume = () => {}`,
       loader: 'js',
     }))
