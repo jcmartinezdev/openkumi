@@ -4027,6 +4027,104 @@ test('on a computer with no model nothing is sent: what to install is said, and 
   await app.close()
 })
 
+test('a bot whose own model is gone is not written to: what to do is said, and it stays on that model until its owner picks another', async (t) => {
+  const data = `${tmp}/model-gone-app`
+  const programs = `${tmp}/model-gone-programs`
+  const person = `${tmp}/model-gone-home/people/someone`
+  for (const dir of [data, programs, person]) fs.mkdirSync(dir, { recursive: true })
+  fs.writeFileSync(`${data}/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local' }))
+  fs.writeFileSync(`${tmp}/model-gone-home/people.json`, JSON.stringify([{ name: 'someone', port: 4317 }]))
+  // A model that runs on this computer, stood in for by a server the test can stop.
+  const tiny = http.createServer((req, res) => res.end(req.url === '/v1/models' ? JSON.stringify({ data: [{ id: 'tiny-local' }] }) : ''))
+  const listen = (port) => new Promise((resolve) => tiny.listen(port, '127.0.0.1', resolve))
+  // Also when the test fails half-way: left listening, it would keep the run from ending.
+  t.after(() => {
+    tiny.closeAllConnections()
+    tiny.close()
+  })
+  await listen(0)
+  const { port } = tiny.address()
+  fs.writeFileSync(`${person}/settings.json`, JSON.stringify({ localUrl: `http://127.0.0.1:${port}/v1` }))
+  const bin = Object.fromEntries(['CODEX', 'CLAUDE', 'GROK', 'AGY', 'OPENCODE'].map((name) => [`OPENKUMI_${name}_BIN`, `${programs}/${name.toLowerCase()}`]))
+  const install = (name) => fs.symlinkSync(env[`OPENKUMI_${name}_BIN`], bin[`OPENKUMI_${name}_BIN`])
+  install('CODEX')
+  install('CLAUDE')
+  const win = await launch({ ...env, ...bin, OPENKUMI_MOCK: '', OPENKUMI_DESKTOP_DATA: data, OPENKUMI_HOME: `${tmp}/model-gone-home` })
+  await showsBot(win, 'Kumi')
+  const api = (...asked) => ask(LOCAL_PORT, 'model-gone-home', ...asked)
+  const kumi = async () => (await api('GET', '/api/state')).bots[0]
+  const composer = win.locator('.composer .composer-input')
+  const send = async (text) => {
+    await composer.click()
+    await win.keyboard.type(text)
+    await win.keyboard.press('Enter')
+  }
+  const answer = (text) => win.locator('.msg.assistant', { hasText: text }).waitFor({ timeout: 20_000 })
+  await win.locator('.empty .suggestions').waitFor({ timeout: 20_000 })
+  await send('hello')
+  await answer('hello')
+  const { id } = await kumi()
+  const said = async () => (await api('GET', `/api/threads/${(await api('GET', '/api/state')).threads.find((t) => t.botId === id).id}`)).items.filter((i) => i.data.type === 'message' && i.data.role === 'user').length
+
+  // Removed since the server last looked: the first message after that fails, and the next ones are kept.
+  fs.rmSync(bin.OPENKUMI_CODEX_BIN)
+  await send('still there?')
+  const over = win.locator('footer .no-model')
+  await over.waitFor({ timeout: 20_000 })
+  assert.match(await over.innerText(), /^Kumi can’t answer: Codex isn’t installed\. Install it again on the computer running OpenKumi\. Or pick another model under “Runs on” in Kumi’s settings\. How to set one up/)
+  assert.equal(await over.locator('a').getAttribute('href'), 'https://docs.openkumi.ai/setup/providers/')
+  const before = await said()
+  await send('kept')
+  assert.equal(await win.getByRole('button', { name: 'Send', exact: true }).isDisabled(), true)
+  await new Promise((r) => setTimeout(r, 500))
+  assert.equal(await written(composer), 'kept')
+  assert.equal(await said(), before)
+  // Claude Code is ready, and it has answered on Codex: it is not moved there by itself.
+  assert.equal((await kumi()).provider, 'codex')
+
+  // The button leads to what it runs on. Once another is picked there, what was written can go.
+  await over.getByRole('button', { name: 'Pick another model' }).click()
+  await win.locator('#bot-runs-on.found').waitFor()
+  await win.locator('#bot-runs-on select').selectOption('claude-code')
+  await until(async () => (await kumi()).provider === 'claude-code', 10_000)
+  await win.evaluate((bot) => (location.hash = `/${bot}`), id)
+  await over.waitFor({ state: 'detached', timeout: 10_000 })
+  assert.equal(await written(composer), 'kept')
+  await composer.click()
+  await win.keyboard.press('Enter')
+  await answer('kept')
+
+  // Switched off in Settings, with another one ready.
+  install('CODEX')
+  await api('POST', '/api/providers/check')
+  await api('PATCH', '/api/settings', { disabledProviders: ['claude-code'] })
+  await over.waitFor({ timeout: 10_000 })
+  assert.match(await over.innerText(), /^Kumi can’t answer: Claude Code is switched off\. Switch it back on in Settings › Providers\./)
+  await api('PATCH', '/api/settings', { disabledProviders: [] })
+  await over.waitFor({ state: 'detached', timeout: 10_000 })
+
+  // A local model's server stopped while the window was behind another one: it is looked at on coming back, before anything is sent.
+  await api('PATCH', `/api/bots/${id}`, { provider: 'local', model: 'tiny-local' })
+  await win.locator('.model-button', { hasText: 'tiny-local' }).waitFor()
+  await win.evaluate(() => {
+    document.hasFocus = () => false
+    dispatchEvent(new Event('blur'))
+  })
+  tiny.closeAllConnections()
+  await new Promise((resolve) => tiny.close(resolve))
+  await win.evaluate(() => {
+    document.hasFocus = () => true
+    dispatchEvent(new Event('focus'))
+  })
+  await over.waitFor({ timeout: 10_000 })
+  assert.match(await over.innerText(), /^Kumi can’t answer: its local model isn’t running\. Start the program that runs it, such as Ollama or LM Studio\./)
+  // Started again, it is found with nothing pressed and the window left as it is.
+  await listen(port)
+  await over.waitFor({ state: 'detached', timeout: 30_000 })
+  assert.equal((await kumi()).provider, 'local')
+  await app.close()
+})
+
 test('the model picker can switch a bot to an OpenCode model', async () => {
   const data = `${tmp}/opencode-app`
   fs.mkdirSync(data)

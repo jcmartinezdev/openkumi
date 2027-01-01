@@ -1,64 +1,55 @@
-// What a bot's conversation shows while no model is there to answer: what to install on the computer
-// that runs OpenKumi, how its providers stand, and the page that explains it. Nothing is sent
-// meanwhile (src/sending.ts), and what was written stays in the message box.
-import { useEffect } from 'react'
+// What a bot's conversation shows while no model is there to answer, or the bot's own is gone: what to
+// do about it, the way to the providers or to the bot's model, and the page that explains it. Nothing
+// is sent meanwhile (src/sending.ts), and what was written stays in the message box.
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useRouter } from 'expo-router'
+import type { Bot } from '@openkumi/shared'
 import { t } from '@openkumi/client/i18n'
-import { api } from '@openkumi/client/store'
+import { type ModelGone, goneWords } from '@openkumi/client/models'
 import { useTextScale } from './prefs'
 import { useTheme } from './theme'
 
 /** Where setting a model up is explained. */
 const GUIDE_URL = 'https://docs.openkumi.ai/setup/providers/'
-/** How often a model is looked for while the conversation stays in front. */
-const EVERY = 15_000
 
-/**
- * Has the server look for a model, now and then every so often, until the function it returns is
- * called. A model is installed on the computer, not here: the phone beside it may never leave this
- * screen, so coming back to it cannot be what has it looked for.
- */
-export function lookForModel(): () => void {
-  let looking = false
-  const look = () => {
-    if (looking) return
-    looking = true
-    api('POST', '/api/providers/check')
-      .catch(() => {})
-      .finally(() => (looking = false))
-  }
-  look()
-  const every = setInterval(look, EVERY)
-  return () => clearInterval(every)
-}
+/** What is said while there is no model at all: what to install. Signing in to one is done on the computer: what the phone has is how each of them stands. */
+const noneWords = () => ({
+  title: t('Connect a model to start chatting.'),
+  how: t('On the computer running OpenKumi, install one of these and sign in to it: Claude Code, Codex, Grok, Antigravity or OpenCode. Or run a local model there with Ollama or LM Studio.'),
+  action: t('Providers'),
+  to: '/settings/providers' as const,
+})
 
-/** Looks for a model while `wanted`: there is none, and the conversation is in front of its owner. */
-export function useLookForModel(wanted: boolean) {
-  useEffect(() => (wanted ? lookForModel() : undefined), [wanted])
+/** What is said while this bot's own model is gone: how to get it back, or to pick another, which opens on one that is ready. */
+function goneNote(gone: ModelGone, bot: Bot) {
+  const { title, fix, another } = goneWords(gone, bot.name)
+  // What this thread runs on was chosen for it, so another model for the bot would not help here.
+  if (gone.own) return { ...noneWords(), title, how: fix }
+  return { title, how: `${fix} ${t('Or pick another model for {bot}.', { bot: bot.name })}`, action: another, to: { pathname: '/model/[botId]' as const, params: { botId: bot.id, another: '1' } } }
 }
 
 /**
- * `middle` is how it stands in an empty conversation, under the bot; otherwise it is a card over the
- * message box, which leaves out what to install while the keyboard is up, to leave room for what was said.
+ * `gone` is why the bot's own model cannot answer, when another one could. `middle` is how it stands
+ * in an empty conversation, under the bot; otherwise it is a card over the message box, which leaves
+ * out what to do while the keyboard is up, to leave room for what was said.
  */
-export function NoModel({ middle = false, keyboard = false }: { middle?: boolean; keyboard?: boolean }) {
+export function NoModel({ bot, gone, middle = false, keyboard = false }: { bot?: Bot; gone?: ModelGone | null; middle?: boolean; keyboard?: boolean }) {
   const theme = useTheme()
   const scale = useTextScale()
   const router = useRouter()
   const align = middle ? 'center' : 'left'
+  const { title, how, action, to } = gone && bot ? goneNote(gone, bot) : noneWords()
   return (
     <View style={middle ? styles.middle : [styles.card, { backgroundColor: theme.runTint }]}>
-      <Text style={{ color: theme.text, fontSize: (middle ? 15 : 13.5) * scale, lineHeight: (middle ? 21 : 18) * scale, fontWeight: '600', textAlign: align }}>{t('Connect a model to start chatting.')}</Text>
+      <Text style={{ color: theme.text, fontSize: (middle ? 15 : 13.5) * scale, lineHeight: (middle ? 21 : 18) * scale, fontWeight: '600', textAlign: align }}>{title}</Text>
       {(middle || !keyboard) && (
         <Text style={{ color: middle ? theme.muted : theme.text, fontSize: 13.5 * scale, lineHeight: 19 * scale, textAlign: align }}>
-          {t('On the computer running OpenKumi, install one of these and sign in to it: Claude Code, Codex, Grok, Antigravity or OpenCode. Or run a local model there with Ollama or LM Studio.')}
+          {how}
         </Text>
       )}
       <View style={[styles.ways, middle && styles.centred]}>
-        {/* Signing in to one is done on the computer: what the phone has is how each of them stands. */}
-        <Pressable accessibilityRole="button" hitSlop={6} style={[styles.pill, { borderColor: middle ? theme.border : theme.faint }]} onPress={() => router.push('/settings/providers')}>
-          <Text style={{ color: theme.text, fontSize: 13.5, fontWeight: '500' }}>{t('Providers')}</Text>
+        <Pressable accessibilityRole="button" hitSlop={6} style={[styles.pill, { borderColor: middle ? theme.border : theme.faint }]} onPress={() => router.push(to)}>
+          <Text style={{ color: theme.text, fontSize: 13.5, fontWeight: '500' }}>{action}</Text>
         </Pressable>
         <Pressable accessibilityRole="link" hitSlop={10} style={styles.guide} onPress={() => void Linking.openURL(GUIDE_URL).catch(() => {})}>
           <Text style={{ color: theme.text, fontSize: 13.5, textDecorationLine: 'underline' }}>{t('How to set one up')}</Text>

@@ -5,7 +5,8 @@
 // that provider. Each choice is saved at once and the sheet stays open, so a model and its
 // reasoning can be picked in one go. Opened from an automation's form (with `for`), it chooses what
 // that automation's runs work on instead: nothing about the bot changes, the choice goes into
-// the form, for the form's Save, and the first choice is to run on whatever the bot runs on.
+// the form, for the form's Save, and the first choice is to run on whatever the bot runs on. Opened
+// because the bot's own model is gone (with `another`), it starts at a provider that is ready.
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Alert, type LayoutChangeEvent, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
@@ -23,7 +24,7 @@ import { t, tx } from '@openkumi/client/i18n'
 export default function ModelSheet() {
   const theme = useTheme()
   const router = useRouter()
-  const { botId: given, for: form } = useLocalSearchParams<{ botId: string; for?: string }>()
+  const { botId: given, for: form, another } = useLocalSearchParams<{ botId: string; for?: string; another?: string }>()
   // Its id may change while this is open: the screen goes on with the bot.
   const botId = useBotId(given)
   const bots = useStore((s) => s.bots)
@@ -48,7 +49,7 @@ export default function ModelSheet() {
   const favorites = useFavorites()
   /** What was just picked, shown at once instead of when the server has said so. */
   const [picked, setPicked] = useState<Partial<Bot> | null>(null)
-  const [chosenTab, setTab] = useState(() => (providers.some((p) => p.id === stored?.provider) ? stored!.provider : (providers[0]?.id ?? '')))
+  const [chosenTab, setTab] = useState(() => (another && providers.find((p) => p.connected)?.id) || (providers.some((p) => p.id === stored?.provider) ? stored!.provider : (providers[0]?.id ?? '')))
   // A provider that is no longer listed (the bot left it) gives way to the first that is.
   const tab = chosenTab === 'favorites' || providers.some((p) => p.id === chosenTab) ? chosenTab : (providers[0]?.id ?? '')
   /** Picks for the automation: a model with its reasoning, or null to follow its bot again. */

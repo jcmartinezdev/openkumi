@@ -8,6 +8,7 @@ import { opencodeBin } from './fixtures/opencode-bin.mjs'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
+import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { after, test } from 'node:test'
@@ -21,7 +22,7 @@ after(() => Promise.all([...running].map((server) => new Promise((resolve) => (s
 
 const fixture = (name) => path.resolve('test/fixtures', name)
 
-/** Starts a server for `home` with these engines ready; the others are not installed. Antigravity and Codex can be installed and signed out. */
+/** Starts a server for `home` with these engines ready; the others are not installed. Antigravity and Codex can be installed and signed out; Codex can be at a path of the test's own, for it to remove. */
 async function start(home, { codex = false, claude = false, agy = '', opencode = false } = {}) {
   const missing = path.join(home, 'no-such-program')
   const server = spawn(process.execPath, ['src/index.ts'], {
@@ -31,7 +32,7 @@ async function start(home, { codex = false, claude = false, agy = '', opencode =
       OPENKUMI_PORT: String(PORT),
       OPENKUMI_MOCK: '',
       OPENKUMI_TELEMETRY: '0',
-      OPENKUMI_CODEX_BIN: codex ? fixture('fake-codex.mjs') : missing,
+      OPENKUMI_CODEX_BIN: path.isAbsolute(String(codex)) ? codex : codex ? fixture('fake-codex.mjs') : missing,
       OPENKUMI_FAKE_CODEX_SIGNED_OUT: codex === 'signed out' ? '1' : '',
       OPENKUMI_CLAUDE_BIN: claude ? fixture('fake-claude.mjs') : missing,
       OPENKUMI_GROK_BIN: missing,
@@ -216,6 +217,107 @@ test('a bot on a Codex that is installed but signed out stays on it', () =>
     const { bots } = await server.api('GET', '/api/state')
     assert.deepEqual(engineOf(bots.find((b) => b.id === bot.id)), ['codex', '', ''])
     await server.stop()
+  }))
+
+test('a bot that has answered stays on its engine when that is removed, and the apps are told once a message to it has failed', () =>
+  withHome(async (home) => {
+    const programs = fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-first-bot-programs-'))
+    try {
+      const codex = path.join(programs, 'codex')
+      fs.symlinkSync(fixture('fake-codex.mjs'), codex)
+      const server = await start(home, { codex, claude: true })
+      const kumi = kumiOf(await server.looked())
+      const ask = async (text, ends) => {
+        const { id } = await server.api('POST', `/api/bots/${kumi.id}/messages`, { text })
+        await until(async () => (await server.api('GET', `/api/threads/${id}`)).thread.status === ends)
+      }
+      const standing = async () => {
+        const state = await server.api('GET', '/api/state')
+        const { connected, detail } = state.providers.find((p) => p.id === 'codex')
+        return [engineOf(kumiOf(state)), connected, detail]
+      }
+      await ask('hello', 'idle')
+      fs.rmSync(codex)
+      // Nothing has looked since: what the apps know is from before.
+      assert.deepEqual(await standing(), [['codex', '', ''], true, 'Signed in with ChatGPT'])
+      await ask('hello?', 'error')
+      await until(async () => (await standing())[1] === false)
+      assert.deepEqual(await standing(), [['codex', '', ''], false, 'Not installed'])
+      // Installed again, a look at it alone finds it, and the bot goes on where it was.
+      fs.symlinkSync(fixture('fake-codex.mjs'), codex)
+      await server.api('POST', '/api/providers/check', { provider: 'codex' })
+      assert.deepEqual(await standing(), [['codex', '', ''], true, 'Signed in with ChatGPT'])
+      await ask('hello again', 'idle')
+      await server.stop()
+    } finally {
+      fs.rmSync(programs, { recursive: true, force: true })
+    }
+  }))
+
+test('a turn that fails has the engine it ran on looked at, also when the bot was given another meanwhile', () =>
+  withHome(async (home) => {
+    const programs = fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-first-bot-programs-'))
+    try {
+      // Notes down each process of it, for the test to end the one that is answering.
+      const codex = path.join(programs, 'codex')
+      const started = path.join(programs, 'started')
+      fs.writeFileSync(codex, `#!/bin/sh\necho "$$ $*" >> '${started}'\nexec '${process.execPath}' '${fixture('fake-codex.mjs')}' "$@"\n`, { mode: 0o755 })
+      const server = await start(home, { codex, claude: true })
+      const kumi = kumiOf(await server.looked())
+      const codexNow = async () => (await server.api('GET', '/api/state')).providers.find((p) => p.id === 'codex').detail
+      assert.equal(await codexNow(), 'Signed in with ChatGPT')
+      const known = fs.readFileSync(started, 'utf8').length
+      const { id } = await server.api('POST', `/api/bots/${kumi.id}/messages`, { text: '!slow' })
+      const answering = () => fs.readFileSync(started, 'utf8').slice(known).split('\n').filter((line) => line.includes('app-server')).map((line) => parseInt(line))
+      await until(() => answering().length)
+      await server.api('PATCH', `/api/bots/${kumi.id}`, { provider: 'claude-code', model: '' })
+      fs.rmSync(codex)
+      for (const pid of answering()) process.kill(pid, 'SIGKILL')
+      await until(async () => (await server.api('GET', `/api/threads/${id}`)).thread.status === 'error')
+      assert.equal(engineOf(kumiOf(await server.api('GET', '/api/state')))[0], 'claude-code')
+      await until(async () => (await codexNow()) === 'Not installed')
+      await server.stop()
+    } finally {
+      fs.rmSync(programs, { recursive: true, force: true })
+    }
+  }))
+
+test('a look at the local models alone tells the apps when their server stopped, and when it is back', () =>
+  withHome(async (home) => {
+    const model = http.createServer((req, res) => {
+      if (req.url === '/v1/models') return res.end(JSON.stringify({ data: [{ id: 'tiny-local' }] }))
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+      res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: 'Here.' } }] })}\n\ndata: [DONE]\n\n`)
+    })
+    const listen = (port) => new Promise((resolve) => model.listen(port, '127.0.0.1', resolve))
+    await listen(0)
+    const { port } = model.address()
+    try {
+      const server = await start(home, { claude: true })
+      await server.looked()
+      await server.api('PATCH', '/api/settings', { localUrl: `http://127.0.0.1:${port}/v1` })
+      const local = async () => (await server.api('GET', '/api/state')).providers.find((p) => p.id === 'local')
+      await until(async () => (await local()).connected)
+      const bot = await server.api('POST', '/api/bots', { name: 'Private', provider: 'local', model: 'tiny-local' })
+      // Only what Ollama has is all there is: another program may take a model it does not list.
+      assert.equal((await local()).models, undefined)
+
+      model.closeAllConnections()
+      await new Promise((resolve) => model.close(resolve))
+      assert.equal((await local()).connected, true)
+      await server.api('POST', '/api/providers/check', { provider: 'local' })
+      assert.deepEqual([(await local()).connected, (await local()).detail], [false, 'Not answering'])
+      const { bots } = await server.api('GET', '/api/state')
+      assert.deepEqual(engineOf(bots.find((b) => b.id === bot.id)), ['local', 'tiny-local', ''])
+
+      await listen(port)
+      await server.api('POST', '/api/providers/check', { provider: 'local' })
+      assert.equal((await local()).connected, true)
+      await server.stop()
+    } finally {
+      model.closeAllConnections()
+      model.close()
+    }
   }))
 
 test('with only Antigravity signed in, Kumi runs on the Google plan and answers', () =>

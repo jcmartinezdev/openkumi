@@ -302,8 +302,13 @@ export function onProvidersChanged(fn: () => void) {
   listeners.push(fn)
 }
 
+/** What the UI was last told of the providers. */
+let announced = ''
+
 export function announceProviders() {
-  emit({ type: 'providers', providers: providerInfos(), calls: callsInfo() })
+  const infos = providerInfos()
+  announced = JSON.stringify(infos)
+  emit({ type: 'providers', providers: infos, calls: callsInfo() })
   if (!known) return
   for (const fn of listeners) {
     try {
@@ -324,6 +329,15 @@ export function refreshProviders(): Promise<void> {
     announceProviders()
   })
   return looked
+}
+
+/**
+ * Looks again at one provider, and tells the UI when it does not stand as it did: a local model
+ * server comes and goes, and a program may have been removed or signed out of.
+ */
+export async function lookAgain(id: string): Promise<void> {
+  await getProvider(id).refresh?.()
+  if (JSON.stringify(providerInfos()) !== announced) announceProviders()
 }
 
 /**

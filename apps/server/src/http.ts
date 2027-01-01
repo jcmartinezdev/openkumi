@@ -18,7 +18,7 @@ import { beginPairing, computerWith, finishPairing, listComputers, newPairingCod
 import * as mcp from './mcp.ts'
 import * as db from './db.ts'
 import { homeAddresses, served, tailscaleAddresses } from './network.ts'
-import { announceProviders, callsInfo, getProvider, providerInfos, refreshProviders } from './providers/index.ts'
+import { announceProviders, callsInfo, getProvider, lookAgain, providerInfos, refreshProviders } from './providers/index.ts'
 import * as secrets from './secrets.ts'
 import { DEFAULTS, onSettingsChange, settings, updateSettings } from './settings.ts'
 import * as offers from './power-offers.ts'
@@ -918,8 +918,8 @@ route('DELETE', '/api/calls/samples/:id', ([id]) => calls.endSample(id))
 
 // ---- providers
 route('GET', '/api/providers/:id/models', async ([id]) => getProvider(id).models())
-// Claude Code and Codex are programs on this computer; this looks again at whether they are installed and signed in.
-route('POST', '/api/providers/check', () => refreshProviders())
+// Claude Code and Codex are programs on this computer; this looks again at whether they are installed and signed in. With `provider`, only at that one.
+route('POST', '/api/providers/check', (_, body) => (typeof body.provider === 'string' ? lookAgain(body.provider) : refreshProviders()))
 route('PUT', '/api/providers/openai-compatible', (_, body) => {
   const baseUrl = typeof body.baseUrl === 'string' ? body.baseUrl.trim() : ''
   if (baseUrl && !/^https?:\/\//.test(baseUrl)) fail(400, 'Base URL must start with http:// or https://')

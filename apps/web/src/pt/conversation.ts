@@ -134,6 +134,7 @@ export const pt: Translations = {
   'Connect a model to start chatting.': 'Conecte um modelo para começar a conversar.',
   'On the computer running OpenKumi, install one of these and sign in to it: Claude Code, Codex, Grok, Antigravity or OpenCode. Or run a local model there with Ollama or LM Studio.': 'No computador que roda o OpenKumi, instale um destes programas e entre na sua conta nele: Claude Code, Codex, Grok, Antigravity ou OpenCode. Ou use ali um modelo local com o Ollama ou o LM Studio.',
   'How to set one up': 'Como configurar',
+  'Or pick another model under “Runs on” in {bot}’s settings.': 'Ou escolha outro modelo em “Roda com”, nos ajustes de {bot}.',
   'Connect': 'Conectar',
   'Thinking': 'Pensando',
   'Working': 'Trabalhando',
