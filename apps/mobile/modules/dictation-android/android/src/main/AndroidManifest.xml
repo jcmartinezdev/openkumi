@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.RECORD_AUDIO" />
+  <!-- A phone without a microphone can still have the app. -->
+  <uses-feature android:name="android.hardware.microphone" android:required="false" />
+
+  <!-- To be let see the phone's own speech service, which does the writing down. -->
+  <queries>
+    <intent><action android:name="android.speech.RecognitionService" /></intent>
+  </queries>
+</manifest>

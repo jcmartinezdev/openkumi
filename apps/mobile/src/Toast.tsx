@@ -14,6 +14,8 @@ interface Shown {
   text: string
   /** Stays up, with a spinner, until it is cleared or another takes its place. */
   busy: boolean
+  /** What it starts with: a check for something done, or a plain word of note. */
+  mark: 'check' | 'info'
 }
 
 let shown: Shown | null = null
@@ -25,11 +27,11 @@ let hostCount = 0
 const changed = () => listeners.forEach((fn) => fn())
 
 /** Shows a few words for a moment, or until cleared when `busy`. Gives its id, to clear it with. */
-export function toast(text: string, busy = false): number {
+export function toast(text: string, { busy = false, mark = 'check' }: { busy?: boolean; mark?: Shown['mark'] } = {}): number {
   if (timer) clearTimeout(timer)
-  shown = { id: ++count, text, busy }
+  shown = { id: ++count, text, busy, mark }
   const id = shown.id
-  if (!busy) timer = setTimeout(() => clearToast(id), 1800)
+  if (!busy) timer = setTimeout(() => clearToast(id), mark === 'info' ? 2600 : 1800)
   changed()
   return id
 }
@@ -70,7 +72,7 @@ export function ToastHost({ below = 58 }: { below?: number }) {
   return (
     <Animated.View pointerEvents="none" style={[styles.wrap, { top: insets.top + below, opacity: fade, transform: [{ translateY: fade.interpolate({ inputRange: [0, 1], outputRange: [-8, 0] }) }] }]}>
       <View accessibilityLiveRegion="polite" accessible accessibilityLabel={last.text} style={styles.pill}>
-        {last.busy ? <ActivityIndicator size="small" color="#fff" /> : <Glyph name="check" size={16} color="#4ade80" weight={2.6} />}
+        {last.busy ? <ActivityIndicator size="small" color="#fff" /> : last.mark === 'info' ? <Glyph name="info" size={17} color="#d4d4d8" weight={2} /> : <Glyph name="check" size={16} color="#4ade80" weight={2.6} />}
         <Text style={styles.text}>{last.text}</Text>
       </View>
     </Animated.View>

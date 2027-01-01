@@ -1,5 +1,6 @@
-// Speaking a message instead of typing it. The device writes down what is said (a Mac or an iPhone,
-// with Apple's speech models: packages/dictation), and the words go into the draft as they are
+// Speaking a message instead of typing it. The device writes down what is said (a Mac or an iPhone
+// with Apple's speech models: packages/dictation; an Android phone with its own:
+// apps/mobile/modules/dictation-android), and the words go into the draft as they are
 // heard, where the cursor was. No sound leaves the device, and the words only leave it when the
 // draft is sent, like anything typed. How a device listens is up to each app; this is the part they share.
 import { useEffect, useRef, useState } from 'react'
@@ -30,8 +31,11 @@ export interface Dictating {
   failure: { code: DictationFailure | 'interrupted'; message: string } | null
   /** Starts listening. What is said goes into `draft` between `from` and `to` (the cursor, or the selection it replaces). */
   start(draft: string, from?: number, to?: number): void
-  /** Stops listening. Once the last words are in, `then` is given the draft (to send it, say). */
-  finish(then?: (draft: string) => void): void
+  /**
+   * Stops listening. Once the last words are in, `then` is given the draft (to send it, say), and
+   * whether anything was heard at all. It is not called when the dictation fails or is given up.
+   */
+  finish(then?: (draft: string, heard: boolean) => void): void
   /** Gives up, and puts the draft back as it was. */
   cancel(): void
   dismiss(): void
@@ -47,7 +51,7 @@ export function useDictation(listener: Listener | null, write: (draft: string, c
   const [progress, setProgress] = useState(0)
   const [failure, setFailure] = useState<Dictating['failure']>(null)
   const [me] = useState(() => Symbol('draft'))
-  const session = useRef<{ before: string; after: string; draft: string; then?: (draft: string) => void; limit: ReturnType<typeof setTimeout> } | null>(null)
+  const session = useRef<{ before: string; after: string; draft: string; then?: (draft: string, heard: boolean) => void; limit: ReturnType<typeof setTimeout> } | null>(null)
   const writing = useRef(write)
   writing.current = write
 
@@ -77,9 +81,10 @@ export function useDictation(listener: Listener | null, write: (draft: string, c
       if (now.then) setFailure({ code: 'interrupted', message: t('Dictation stopped. Check your draft and send it again.') })
     } else if (event.type === 'done') {
       // Nothing was said: the draft is as it was, a selection and all.
-      const draft = event.text.trim() ? put(event.text) : (writing.current(now.draft, now.before.length), now.draft)
+      const heard = !!event.text.trim()
+      const draft = heard ? put(event.text) : (writing.current(now.draft, now.before.length), now.draft)
       end()
-      now.then?.(draft)
+      now.then?.(draft, heard)
     } else if (event.type === 'failed') {
       // What was said before it failed stays in the draft.
       end()
@@ -108,10 +113,11 @@ export function useDictation(listener: Listener | null, write: (draft: string, c
     }
   }, [listener])
 
-  const finish = (then?: (draft: string) => void) => {
+  const finish = (then?: (draft: string, heard: boolean) => void) => {
     const now = session.current
     if (!now || !listener) return
     now.then = then
+    clearTimeout(now.limit)
     setPhase('finishing')
     void listener.stop()
   }

@@ -44,6 +44,7 @@ import { type Draft, EMPTY, adopted, asSent, besideTag, brought, edited, leadWit
 import { useStore } from '@openkumi/client/store'
 import { locale, richText, t } from '@openkumi/client/i18n'
 import { NotGoing, chooseFiles, pasteFiles } from '../../../src/Attachments'
+import { useChatCamera } from '../../../src/ChatCamera'
 import { ChannelFileSheet, ChannelPost, HashTile, MentionSheet, PersonAvatar, StreamLine, whoIsIn } from '../../../src/Channels'
 import { ChangingHead, UnderKept } from '../../../src/NotSent'
 import { Glyph } from '../../../src/icons'
@@ -270,6 +271,8 @@ export default function ChannelScreen() {
   }
 
   const addPicked = (picked: Picked[]) => addFiles(place, '', picked)
+  // A photo is taken over the lower half of the channel, in the composer's place.
+  const camera = useChatCamera(addPicked, () => input.current?.focus())
   // For any time: what cannot go yet is kept, and goes later.
   const canSend = !!text.trim() || goingWith(going).length > 0
 
@@ -286,6 +289,8 @@ export default function ChannelScreen() {
     if (changing) return saveChange(home, message)
     keepToSend(home, channel.name, message)
     write(place, { reply: null, led: '' })
+    // Emptied in the field as well: on the iPhone it otherwise stays as tall as the message was.
+    input.current?.clear()
     setDraft(EMPTY)
     sent(place, files.map((f) => f.id))
     clearNew()
@@ -344,6 +349,7 @@ export default function ChannelScreen() {
       ) : (
         <LegendList
           ref={list}
+          {...camera.behind}
           // The room the composer leaves, whatever it holds: only then does the @ sheet keep its height until there is none.
           style={{ flexBasis: 0 }}
           data={rows}
@@ -406,7 +412,7 @@ export default function ChannelScreen() {
         />
       )}
       {!messages?.length && !notSent.length && tail}
-      <View style={[styles.dock, { paddingBottom: keyboard ? 8 : Math.max(insets.bottom, 10) }]}>
+      <View style={[styles.dock, { paddingBottom: keyboard ? 8 : Math.max(insets.bottom, 10) }, camera.up && { display: 'none' }]}>
         {groups.length > 0 && !archived && <MentionSheet groups={groups} pick={(choice) => void pick(choice)} close={done} several={several} isTagged={isTagged} me={me} people={people} />}
         {archived ? (
           <Archived channelId={channel.id} by={channel.archivedBy && channel.archivedBy !== me ? personName(people, channel.archivedBy) : ''} byMe={!!channel.archivedBy && channel.archivedBy === me} at={channel.archivedAt!} theme={theme} onError={setError} />
@@ -480,7 +486,7 @@ export default function ChannelScreen() {
                 accessibilityLabel={t('Share photos and files')}
                 hitSlop={6}
                 style={({ pressed }) => [styles.round, { borderColor: theme.border }, pressed && { backgroundColor: theme.bubble }]}
-                onPress={() => chooseFiles(MAX - going.length, addPicked)}
+                onPress={() => chooseFiles(MAX - going.length, addPicked, camera.open)}
               >
                 <Glyph name="plus" size={18} color={theme.text} weight={2} />
               </Pressable>
@@ -513,6 +519,7 @@ export default function ChannelScreen() {
         )}
       </View>
       {shown && <ChannelFileSheet channel={channel} path={shown.path} version={shown.version} me={me} people={people} close={() => setShown(null)} />}
+      {camera.view}
     </KeyboardAvoidingView>
   )
 }

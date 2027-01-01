@@ -381,8 +381,11 @@ apps/
                      `modules/call-audio`, where a call's sound comes out, `modules/car`, the app
                      on a car's screen (see [In a car](mobile-releases.md#in-a-car)), and
                      `modules/widgets`, its widgets (see [Widgets](mobile-releases.md#widgets)).
-                     Android's widgets are in Kotlin, in `modules/widgets-android` (see
-                     [Widgets on Android](mobile-releases.md#widgets-on-android))
+                     What only Android needs (Kotlin) is in folders of its own, so that the iPhone
+                     app's fingerprint stays as it is: `modules/widgets-android`, its widgets (see
+                     [Widgets on Android](mobile-releases.md#widgets-on-android)),
+                     `modules/dictation-android`, dictation with Android's own speech models, and
+                     `modules/share-android`, sharing and saving a picture
   marketing/         the website at openkumi.ai (Astro, built to static pages). Its articles (the
                      changelog, the guides, the comparisons) are the Markdown folders in `content/`,
                      and `content/WRITING.md` says how one is written; `npm run check` builds the
@@ -400,7 +403,8 @@ packages/
   client/            what every app needs to talk to a server: the connection, the state
                      kept from it, pairing. Used by the desktop window and the phone app
   dictation/         dictation on the device (Swift, Apple's speech models): one engine, run by the
-                     desktop app as a small program on a Mac and built into the phone app as an Expo module
+                     desktop app as a small program on a Mac and built into the iPhone app as an Expo
+                     module. On Android the same calls are answered by `apps/mobile/modules/dictation-android`
 ```
 
 ## Diagrams in the documentation

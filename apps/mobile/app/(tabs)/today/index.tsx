@@ -19,6 +19,7 @@ import { FaceHead } from '../../../src/Mascot'
 import { HELD_INSET, type HeldFrame, type HeldItem, HeldMenu } from '../../../src/HeldMenu'
 import { Avatar, Field, Note, Row, Section, Segments, SwitchRow } from '../../../src/SettingsUi'
 import { TabTitle, WaitingBots } from '../../../src/Today'
+import { StoryCard } from '../../../src/StoryCard'
 import { useTheme } from '../../../src/theme'
 import { useInFront } from '../../../src/useInFront'
 import { PageModal } from '../../../src/PageModal'
@@ -143,6 +144,7 @@ function BriefingScreen() {
         <Text accessibilityRole="header" style={[styles.greeting, { color }]}>{hello}</Text>
       </>}</Morning>
       <WaitingBots waiting={waiting} connected={connected} label={waitingLabel} open={(w) => open(w.bot.id, w.item)} />
+      <StoryCard onToday />
       {model.hasDay && <View style={[styles.day, { backgroundColor: theme.bubble }]}>
         <Pressable accessibilityRole="button" onPress={() => setFilter('all')} style={[styles.by, { minHeight: 36 }]}>
           <Text style={[styles.name, { color: theme.text, flex: 1 }]}>{model.title}</Text>
