@@ -181,6 +181,7 @@ The words it keeps to:
 | report | informe |
 | follow (a thread) | seguir |
 | queue · Read now | cola · Leer ya |
+| not sent yet (on the phone) · Couldn’t be sent | aún sin enviar · No se pudo enviar |
 | reaction | reacción |
 | beta | beta |
 | Add · Remove · Delete | Añadir · Quitar · Eliminar |
@@ -246,6 +247,7 @@ The words it keeps to:
 | report | Bericht |
 | follow (a thread) | folgen |
 | queue · Read now | Warteschlange · Jetzt lesen |
+| not sent yet (on the phone) · Couldn’t be sent | noch nicht gesendet · Konnte nicht gesendet werden |
 | reaction | Reaktion |
 | hand-over | Übergabe |
 | beta | Beta |
@@ -312,6 +314,7 @@ The words it keeps to:
 | report | rapport |
 | follow (a thread) | suivre |
 | queue · Read now | file d’attente · Lire maintenant |
+| not sent yet (on the phone) · Couldn’t be sent | pas encore envoyé · Envoi impossible |
 | reaction | réaction |
 | hand-over | passation |
 | beta | bêta |
@@ -380,6 +383,7 @@ The words it keeps to:
 | report | relatório |
 | follow (a thread) | acompanhar |
 | queue · Read now | fila · Ler agora |
+| not sent yet (on the phone) · Couldn’t be sent | ainda não enviada · Não foi possível enviar |
 | reaction | reação |
 | hand-over | repasse |
 | beta | beta |

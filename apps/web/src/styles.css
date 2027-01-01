@@ -2434,6 +2434,8 @@ button.icon.team-play:hover:not(:disabled) { background: var(--primary); color: 
 button.icon.calling, button.icon.calling:hover:not(:disabled) { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
 /* Said on a call: marked above the owner's words. */
 .said > .via { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--faint); margin-bottom: -2px; }
+/* When a late message was written and sent, under it. */
+.said > .via:last-child { margin: -2px 0 0; }
 .call-lines { display: flex; flex-direction: column; gap: 10px; }
 .call-lines p { margin: 0; overflow-wrap: anywhere; }
 .call-lines p.user { color: var(--muted); }

@@ -37,8 +37,14 @@ turn of its own before the next goes in. A bot that is idle takes a message up a
   sight; the bot gets its copies in `files/inbox/` when the message goes in. Taking the message back
   throws them away.
 - **Stop means stop.** A bot that is stopped, or fails, does not start again by itself on what was
-  waiting: those messages are held back until you write to it, press **Resume**, or send one of
-  them now. What its own subagents and automations had to report is put in the conversation as
+  waiting: those messages are held back until you write to it, press **Resume**, or press **Read
+  now** on one. What its own subagents and automations had to report is put in the conversation as
   it is, for the bot to see when it goes on.
 - The queue is kept in the database, so what waits when the server stops is read after it starts
   again, unless it was held back.
+- **What the phone kept goes in as one turn.** Messages sent while the phone could not reach the
+  computer are handed over together, each with a name of its own, so that one sent twice over a bad
+  connection is taken once. They join the queue in the order they were written, and the bot reads
+  them in one turn. One written more than three minutes before it arrived tells the bot when that
+  was, and that what the bot said since had not been seen. See [Sending while your computer is out
+  of reach](/using/conversation/#sending-while-your-computer-is-out-of-reach).

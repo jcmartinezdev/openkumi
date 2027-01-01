@@ -33,6 +33,7 @@ import { Answered, Approvals } from './Approvals'
 import { UploadCard } from './Videos'
 import { FollowCard, FollowNoteLine } from './Follows'
 import { followNoteWords } from '@openkumi/client/follows'
+import { lateLine } from '@openkumi/client/late'
 import { OfferCard } from './Superpowers'
 import { type Ask, type CardState, type RunSent, ASK_CARD, CARD_WORDS, askState, asksIn, cardTime, cardWhat, hasWork, mayBeAnswering, originWords, receivedState, runSentWords, sentByRuns, sentState } from '@openkumi/client/asks'
 import { bothEnds, canTakeBack, fromWhom, letGo, sendNow, takeBack, useAnswering, useWaiting, waitingText, workOf } from '@openkumi/client/queue'
@@ -610,7 +611,7 @@ function AskWork({ askKey, name, live, upTo }: { askKey: string; name: string; l
 
 /**
  * What waits for the bot in this thread, under what it is doing now: each message is read in its
- * turn, unless it is taken back first or sent now, to be read as the bot works. When the bot was
+ * turn, unless it is taken back first or read now, as the bot works. When the bot was
  * stopped, or failed, they are held back until the owner writes or lets them go.
  */
 function Waiting({ thread, bot, setError }: { thread: Thread; bot: Bot; setError: (message: string) => void }) {
@@ -904,7 +905,8 @@ function Items({ items, running, openFile, bot, reactable, open, doing, partial 
         // What the bot put on it, if anything, sits on its corner: on the words, or on the files when there are none.
         const reacted = reactionsOn(reactions, id).bot
         const badge = reacted && <BotReaction emoji={reacted} name={name} />
-        if (!data.artifactId && !data.attachments?.length) start(<div key={id} data-item={id} className={`msg user${reacted ? ' reacted' : ''}`}><Markdown text={data.text} own />{badge}</div>)
+        const late = lateLine(data.late)
+        if (!data.artifactId && !data.attachments?.length && !late) start(<div key={id} data-item={id} className={`msg user${reacted ? ' reacted' : ''}`}><Markdown text={data.text} own />{badge}</div>)
         else {
           start(
             <div key={id} data-item={id} className={`said${reacted && !data.text ? ' reacted' : ''}`}>
@@ -912,6 +914,7 @@ function Items({ items, running, openFile, bot, reactable, open, doing, partial 
               {!!data.attachments?.length && <SentFiles threadId={threadId} files={data.attachments} />}
               {data.text && <div className={`msg user${reacted ? ' reacted' : ''}`}><Markdown text={data.text} own />{badge}</div>}
               {!data.text && badge}
+              {late && <div className="via">{late}</div>}
             </div>,
           )
         }
