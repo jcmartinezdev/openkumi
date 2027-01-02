@@ -8,6 +8,7 @@
 // typed it (the identity provider signed that), shows the email, and ties that person to the
 // account only on a yes at the computer: the service saw the code, so a service someone broke into
 // could approve a registration with an account of its own, but it cannot forge that signature.
+import crypto from 'node:crypto'
 import type { ConnectStatus } from '@openkumi/shared'
 import { computerName } from '../computer.ts'
 import { PERSON, VERSION, displayOf, people } from '../config.ts'
@@ -33,7 +34,7 @@ export function status(now = kept()): ConnectStatus {
       registeredAt: now.registeredAt,
       ...(now.by ? { by: now.by } : {}),
       ...(tied && tied.issuer === now.auth.issuer ? { account: tied.email || tied.sub } : {}),
-      ...(now.claim ? { claim: { person: now.claim.person, email: now.claim.email } } : {}),
+      ...(now.claim ? { claim: { id: now.claim.id, person: now.claim.person, email: now.claim.email } } : {}),
       ...(now.unchecked ? { unchecked: now.unchecked } : {}),
     }
   }
@@ -47,13 +48,19 @@ export function status(now = kept()): ConnectStatus {
  */
 export async function register(claims: string | null): Promise<ConnectStatus> {
   if (claims !== null && !people().some((p) => p.name === claims)) throw new Error(`Nobody called “${claims}” has bots on this computer.`)
-  let now = kept()
-  if (now?.state === 'registered') throw new Error('This computer is registered with OpenKumi Connect already.')
-  // The first time, after the service let it go, or when the setting names another service: a new key, and what that service says of itself.
-  if (!now || now.state === 'gone' || (NAMED && now.service !== NAMED)) {
+  const registered = () => new Error('This computer is registered with OpenKumi Connect already.')
+  /** The first time, after the service let it go, or when the setting names another service: a new key, and what that service says of itself. */
+  const anew = (k: Kept | null) => !k || k.state === 'gone' || (!!NAMED && k.service !== NAMED)
+  const before = kept()
+  if (before?.state === 'registered') throw registered()
+  let now: Kept
+  if (before && !anew(before)) now = before
+  else {
     if (!NAMED) throw new Error('No setting names where OpenKumi Connect is (OPENKUMI_CONNECT_URL).')
     const found = await discover(NAMED)
-    now = keep(() => ({ service: NAMED, key: newKey(), ...found, state: 'asking' }))!
+    // Decided on what is kept now, not on what was before the service was asked about itself: a registration made meanwhile, at the window or in a terminal, is never written over.
+    now = keep((k) => (k && (k.state === 'registered' || !anew(k)) ? k : { service: NAMED, key: newKey(), ...found, state: 'asking' }))!
+    if (now.state === 'registered') throw registered()
   }
   const { status: answered, said } = await call(now, 'POST', '/api/computer/registration', {
     name: computerName().slice(0, 60),
@@ -104,7 +111,7 @@ export async function check(): Promise<ConnectStatus> {
         registeredAt: Date.now(),
         ...(who ? { by: who.email } : {}),
         // Tied only on a yes at this computer (confirm).
-        ...(asked.claims && who ? { claim: { person: asked.claims, ...who } } : {}),
+        ...(asked.claims && who ? { claim: { id: crypto.randomBytes(9).toString('base64url'), person: asked.claims, ...who } } : {}),
         ...(asked.claims && !who ? { unchecked: asked.claims } : {}),
       }
     })
@@ -127,11 +134,13 @@ export async function check(): Promise<ConnectStatus> {
 /**
  * The answer, at this computer, to whether the account that typed the code is the person who said
  * they were registering. On yes their folder is tied to it, which the service learns from the next
- * report. On no nobody is tied, and the computer stays registered.
+ * report. On no nobody is tied, and the computer stays registered. `id` is the question that was
+ * read (`claim.id` in the status): were the computer registered again meanwhile, with another
+ * account's question in its place, a yes to the one before ties nobody.
  */
-export function confirm(yes: boolean): ConnectStatus {
+export function confirm(yes: boolean, id: string): ConnectStatus {
   const next = keep((k) => {
-    if (!k?.claim) return k
+    if (!k?.claim || k.claim.id !== id) throw new Error('That question is no longer the one this computer asks. Look at how it stands, and answer again.')
     const { claim, ...rest } = k
     if (yes) {
       if (!folderOf(claim.person)) throw new Error(`${claim.person} no longer has bots on this computer.`)
@@ -169,6 +178,7 @@ export async function unregister(): Promise<{ told: boolean; why: string }> {
       }
     }
   }
-  keep(() => null)
+  // What is taken away is what was there when this began: a registration made anew while the service was told is another one, and stays.
+  keep((k) => (k && k.key.public === now?.key.public ? null : k))
   return { told, why }
 }

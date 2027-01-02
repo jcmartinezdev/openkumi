@@ -292,7 +292,7 @@ route('POST', '/api/connect/registration', (_, body, call) => (atComputer(call),
 route('POST', '/api/connect/claim', (_, body, call) => {
   atComputer(call)
   try {
-    return registration.confirm(body.yes === true)
+    return registration.confirm(body.yes === true, String(body.id ?? ''))
   } catch (e) {
     return connectFailed(e as Error)
   }
@@ -1047,13 +1047,15 @@ function createServer() {
         return void json(200, { results: [await receive(url.searchParams.get('device') ?? '', url.searchParams.get('id') ?? '', req)] })
       }
       // Signing in to OpenKumi Connect: a device that has no key yet is shown that this is the
-      // computer the service told it of, then shows its sign-in, which this server checks itself
-      // (connect/sign-in.ts). It gets in as a pairing does, never as this computer. There is
-      // nothing here while no setting names the service and this computer never registered.
+      // computer the service told it of, then shows its sign-in and that the sign-in is its own,
+      // which this server checks itself (connect/sign-in.ts). It gets in as a pairing does, never
+      // as this computer. There is nothing here while no setting names the service and this
+      // computer never registered.
       if (req.method === 'POST' && url.pathname === '/api/connect/hello' && connectOn()) return void json(200, signIns.proof(String((await readJson(req)).nonce ?? '')))
       if (req.method === 'POST' && url.pathname === '/api/connect/sign-in' && connectOn()) {
         const body = await readJson(req)
-        return void json(200, { ...(await signIns.signIn(String(body.token ?? ''), String(body.name ?? ''))), name: placeName(), person: PERSON })
+        const shown = { token: String(body.token ?? ''), device: String(body.device ?? ''), proof: String(body.proof ?? ''), value: String(body.value ?? ''), name: String(body.name ?? '') }
+        return void json(200, { ...(await signIns.signIn(shown, req.socket.remoteAddress ?? '')), name: placeName(), person: PERSON })
       }
     } catch (e: any) {
       if (e instanceof NotOurs) return void json(401, { error: 'The access code was not accepted.' })

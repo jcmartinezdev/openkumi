@@ -19,6 +19,8 @@ import { CopyButton, Page, Pick, Qr, Row, Section, useSetting } from './settings
 import { api, openSettings, useStore } from './store'
 
 const clock = (time: number) => new Date(time).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' })
+/** When a sign-in that waits runs out: the hour when that is within a day, the day otherwise. */
+const until = (time: number) => (time - Date.now() < 24 * 60 * 60_000 ? new Date(time).toLocaleString(locale(), { weekday: 'long', hour: 'numeric', minute: '2-digit' }) : new Date(time).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' }))
 const day = (time: number) => new Date(time).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' })
 /** An address as it is read: without what every one of them starts with. */
 const read = (url: string) => url.replace(/^https?:\/\//, '')
@@ -41,6 +43,8 @@ export function ConnectPage() {
   const [claims, setClaims] = useState(me)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  /** What went wrong the last time it was asked how it stands: gone again once it answers. */
+  const [away, setAway] = useState('')
   const [note, setNote] = useState('')
   /** Counts what was asked for here, so that an answer from before it is not shown over its own. */
   const turn = useRef(0)
@@ -53,8 +57,10 @@ export function ConnectPage() {
     let current = true
     const load = async () => {
       const asked = turn.current
-      const now = await api<ConnectStatus>('GET', '/api/connect').catch((e) => (current && asked === turn.current && setError(e.message), null))
-      if (now && current && asked === turn.current) setStatus(now)
+      const now = await api<ConnectStatus>('GET', '/api/connect').catch((e) => (current && asked === turn.current && setAway(e.message), null))
+      if (!now || !current || asked !== turn.current) return
+      setAway('')
+      setStatus(now)
     }
     void load()
     const timer = setInterval(load, waits ? 3000 : 30_000)
@@ -67,6 +73,7 @@ export function ConnectPage() {
   const change = async <T extends ConnectStatus>(work: () => Promise<T>): Promise<T | null> => {
     turn.current++
     setError('')
+    setAway('')
     setNote('')
     setBusy(true)
     try {
@@ -82,14 +89,15 @@ export function ConnectPage() {
     }
   }
   const register = (who = claims) => void change(() => api<ConnectStatus>('POST', '/api/connect/registration', { claims: who || null }))
-  const answer = (yes: boolean) => void change(() => api<ConnectStatus>('POST', '/api/connect/claim', { yes }))
+  const answer = (yes: boolean) => void change(() => api<ConnectStatus>('POST', '/api/connect/claim', { yes, id: status?.claim?.id }))
   const unregister = async () => {
     if (!confirm(t('Take this computer out of {group}? Everyone’s bots, data and devices stay as they are. People can no longer get in by signing in until it is registered again.', { group: status?.group ?? 'OpenKumi Connect' }))) return
     const now = await change(() => api<ConnectStatus & { told?: boolean; why?: string }>('DELETE', '/api/connect'))
     if (now && now.told === false) setNote(t('OpenKumi Connect could not be told: {why} This computer has forgotten its key all the same. An admin can take it off the list on the Connect page.', { why: now.why ?? '' }))
   }
 
-  if (!status) return <Page>{error ? <div className="notice error">{error}</div> : <p className="set-intro">{t('Checking…')}</p>}</Page>
+  const wrong = error || away
+  if (!status) return <Page>{wrong ? <div className="notice error">{wrong}</div> : <p className="set-intro">{t('Checking…')}</p>}</Page>
 
   const web = status.web ?? ''
   const link = (words: string) => <a href={web} target="_blank" rel="noreferrer">{words}</a>
@@ -109,7 +117,7 @@ export function ConnectPage() {
     const lanOn = about.lanForced || lan.value
     return (
       <Page>
-        {error && <div className="notice error">{error}</div>}
+        {wrong && <div className="notice error">{wrong}</div>}
         {status.unchecked && <div className="notice">{t('This computer is registered, but who typed the code could not be checked, so {person} was not tied to an account. To tie them, unregister this computer and register it again.', { person: called(status.unchecked) })}</div>}
         {claim && (
           <Section title={t('One more answer, at this computer')}>
@@ -186,7 +194,7 @@ export function ConnectPage() {
   )
   return (
     <Page>
-      {error && <div className="notice error">{error}</div>}
+      {wrong && <div className="notice error">{wrong}</div>}
       {note && <div className="notice">{note}</div>}
       {status.state === 'gone' && (
         <div className="notice">
@@ -276,6 +284,7 @@ const PLACE: Record<SignedInPlace['state'], { pill: string; label: string }> = {
 /** What a sign-in found, place by place: a person's bots on a computer. */
 function Places({ found }: { found: Found }) {
   const app = useDesktop()
+  const [error, setError] = useState('')
   /** One that waited when it was found may have been added since, or forgotten: the list goes on saying how each stands. */
   const now = (place: SignedInPlace): SignedInPlace | null => {
     if (place.state !== 'waiting' || app.connect?.waiting.some((waits) => waits.id === place.id)) return place
@@ -305,11 +314,15 @@ function Places({ found }: { found: Found }) {
             <p className="faint">{about(place)}</p>
           </div>
           {place.state === 'added' && place.environment && app.current !== place.environment && <button onClick={() => void desktop.open(place.environment!)}>{t('Open')}</button>}
-          {place.state === 'waiting' && <button onClick={() => void desktop.connect!.forget(place.id).catch(() => {})}>{t('Forget')}</button>}
+          {place.state === 'waiting' && <button onClick={() => void desktop.connect!.forget(place.id).then(() => setError(''), (e) => setError(reason(e)))}>{t('Forget')}</button>}
         </div>
       ))}
+      {error && <div className="notice error">{error}</div>}
       {places.some((place) => place.state === 'waiting') && (
-        <p className="faint">{t('Your sign-in is kept on this computer only until what waits has been added, 30 days at most, and then thrown away. The keys are what let this computer in from then on.')}</p>
+        <p className="faint">
+          {t('Your sign-in is kept on this computer only until what waits has been added, and then thrown away. The keys are what let this computer in from then on.')}
+          {app.connect?.until && <> {t('It waits until {when}. After that, sign in again.', { when: until(app.connect.until) })}</>}
+        </p>
       )}
     </div>
   )
@@ -349,7 +362,8 @@ export function WaitingPlaces({ without }: { without?: SignedInPlace[] }) {
           key={place.id}
           title={<><Icon name="monitor" size={15} />{place.name}<span className="pill warn">{t('Waiting for its network')}</span></>}
           description={t('Not reached yet. It is added the first time this computer is on the same network as {computer}.', { computer: place.computer })}
-          control={<button onClick={() => void desktop.connect!.forget(place.id).catch((e) => setError(reason(e)))}>{t('Forget')}</button>}
+          status={app.connect?.until ? t('It waits until {when}. After that, sign in again.', { when: until(app.connect.until) }) : undefined}
+          control={<button onClick={() => void desktop.connect!.forget(place.id).then(() => setError(''), (e) => setError(reason(e)))}>{t('Forget')}</button>}
         />
       ))}
     </>

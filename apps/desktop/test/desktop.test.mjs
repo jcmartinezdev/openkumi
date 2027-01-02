@@ -6266,8 +6266,20 @@ test('OpenKumi Connect: nothing of it shows without its setting; with it, this c
   fs.mkdirSync(`${tmp}/${home}/people/someone`, { recursive: true })
   fs.writeFileSync(`${tmp}/${home}/people.json`, JSON.stringify([{ name: 'someone', port: 4317 }]))
   fs.mkdirSync(desktop)
-  fs.writeFileSync(`${desktop}/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local', loginItemAsked: true }))
-  const plain = { ...env, OPENKUMI_HOME: `${tmp}/${home}`, OPENKUMI_DESKTOP_DATA: desktop, OPENKUMI_FAKE_LOGIN_ITEM: `${tmp}/connect-login.json` }
+  // A sign-in that waited for a computer when the app was last open, from a time the setting named the service.
+  const waited = {
+    service: connect.address,
+    refresh: 'kept-from-before',
+    email: ana.email,
+    at: Date.now(),
+    waiting: [{ computer: { id: 'cmp_before', name: 'Studio Mac', key: crypto.randomBytes(32).toString('base64url') }, group: { id: 'grp_1', name: 'Casa Martinez' }, person: { name: 'ana', display: 'Ana', port: 4317 }, addresses: ['127.0.0.1'] }],
+    id: 'eyJ.kept-from-before.x',
+    key: { public: crypto.randomBytes(32).toString('base64url'), private: crypto.randomBytes(32).toString('base64url') },
+    expires: Date.now() + 60 * 60_000,
+  }
+  fs.writeFileSync(`${desktop}/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local', loginItemAsked: true, connect: waited }))
+  // Said to be unset, whatever whoever runs the tests has set for themselves.
+  const plain = { ...env, OPENKUMI_HOME: `${tmp}/${home}`, OPENKUMI_DESKTOP_DATA: desktop, OPENKUMI_FAKE_LOGIN_ITEM: `${tmp}/connect-login.json`, OPENKUMI_CONNECT_URL: '' }
   const pages = (win) => win.locator('.set-nav-item').evaluateAll((all) => all.map((item) => item.textContent.trim()))
   const kept = () => JSON.parse(fs.readFileSync(`${desktop}/desktop.json`, 'utf8'))
   let far
@@ -6280,7 +6292,12 @@ test('OpenKumi Connect: nothing of it shows without its setting; with it, this c
     await win.click('.set-section-head button:has-text("Add environment")')
     await win.locator('input[aria-label="Address of the other computer"]').waitFor()
     assert.equal(await win.locator('#sign-in').count(), 0, 'and no signing in where an environment is added')
+    assert.equal(await win.getByText('Waiting for its network').count(), 0, 'nothing waits to be added')
     assert.equal(fs.existsSync(`${tmp}/${home}/connect.json`), false)
+    // Nothing of it runs, so nothing is kept for it: the sign-in that waited is thrown away, and the service is asked nothing.
+    await until(() => kept().connect === undefined)
+    assert.doesNotMatch(JSON.stringify(kept()), /kept-from-before/)
+    assert.equal(connect.refreshed, 0)
     await app.close()
     await until(async () => !(await up(LOCAL_PORT)), 15_000)
 
@@ -6315,8 +6332,9 @@ test('OpenKumi Connect: nothing of it shows without its setting; with it, this c
     await until(() => up(REMOTE_PORT))
     const there = (method, url, body) => ask(REMOTE_PORT, 'connect-far', method, url, body)
     const studio = connect.approve((await there('POST', '/api/connect/registration', { claims: 'ana' })).code, ana)
-    await until(async () => (await there('GET', '/api/connect')).claim?.email === ana.email)
-    await there('POST', '/api/connect/claim', { yes: true })
+    let question
+    await until(async () => (question = (await there('GET', '/api/connect')).claim)?.email === ana.email)
+    await there('POST', '/api/connect/claim', { yes: true, id: question.id })
     await until(async () => {
       await there('POST', '/api/connect/wake')
       return studio.report?.people[0].account?.sub === ana.sub
@@ -6337,6 +6355,7 @@ test('OpenKumi Connect: nothing of it shows without its setting; with it, this c
     await until(async () => (url = (await app.evaluate(() => globalThis.opened.splice(0)))[0]))
     assert.match(url, /redirect_uri=http%3A%2F%2F127\.0\.0\.1%3A4281[789]%2Fcallback/, 'the browser comes back to this computer, at one of the three ports')
     assert.match(url, /code_challenge_method=S256/)
+    assert.match(url, /[?&]nonce=[\w-]{43}(&|$)/, 'and the sign-in is asked to name a key this app made for it')
     // The identity provider signs her in and sends the browser back to where the app listens.
     assert.equal((await fetch(url)).status, 200)
     await win.locator('.signed-in-place', { hasText: 'Ana on Studio Mac' }).waitFor({ timeout: 60_000 })

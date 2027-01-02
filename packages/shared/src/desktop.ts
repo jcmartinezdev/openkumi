@@ -218,10 +218,11 @@ export interface DesktopState {
   loginItem?: LoginItem
   /**
    * Signing in is offered as a way to add environments: a setting names where OpenKumi Connect is.
-   * `waiting` are the places a sign-in found that this computer could not reach yet, and `email` who
-   * signed in, kept only while something waits. Missing when no setting does, and from older apps.
+   * `waiting` are the places a sign-in found that this computer could not reach yet, `email` who
+   * signed in, and `until` when that sign-in runs out, with whatever still waits then. All kept only
+   * while something waits. Missing when no setting does, and from older apps.
    */
-  connect?: { email?: string; waiting: { id: string; name: string; computer: string; group: string }[] }
+  connect?: { email?: string; waiting: { id: string; name: string; computer: string; group: string }[]; until?: number }
 }
 
 export type EnvironmentStatus = 'connected' | 'unreachable' | 'refused' | 'outdated' | 'newer' | 'off'

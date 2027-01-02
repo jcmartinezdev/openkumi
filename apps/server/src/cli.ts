@@ -476,7 +476,7 @@ if (command === 'serve') {
         if (now.claim) {
           // The email is the one the identity provider signed, which the service cannot make up.
           const yes = /^y/i.test((await answer(`\n  ${now.claim.email} typed the code. Tie ${now.claim.person}’s bots here to this account? [y/N]: `)) ?? '')
-          now = confirm(yes)
+          now = confirm(yes, now.claim.id)
           if (yes) console.log(`  ${claims} gets to these bots by signing in as ${now.by} from now on. Pairing codes keep working.`)
           else if (/^n/i.test((await answer('  Nobody here is tied to that account. Keep this computer registered? [Y/n]: ')) ?? '')) {
             await unregister()

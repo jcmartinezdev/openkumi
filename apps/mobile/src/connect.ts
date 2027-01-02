@@ -8,14 +8,15 @@
 // and gives this phone a key, so from then on the phone is paired as a code would pair it. The phone
 // shows one computer at a time, so someone with bots on several is asked which. A computer that is
 // not on the phone's network waits: the phone gets in by itself the first time it is, while the app
-// is open. The sign-in is kept in the keychain only for that, 30 days at most, then thrown away.
+// is open. The sign-in is kept in the keychain only for that, with the key it was made for, until
+// it runs out (the identity provider says when; 30 days at most), then thrown away.
 import { useSyncExternalStore } from 'react'
 import { AppState } from 'react-native'
 import Constants from 'expo-constants'
 import * as Crypto from 'expo-crypto'
 import * as SecureStore from 'expo-secure-store'
 import * as WebBrowser from 'expo-web-browser'
-import { type BotsAt, type ConnectService, KEPT_FOR, type SignIn, SignInOver, findService, found, getIn, placeId, placeName, renewed, signInRequest, signedIn, whereBotsAre } from '@openkumi/client/connect'
+import { type BotsAt, type ConnectService, type DeviceKey, type SignIn, SignInOver, findService, found, getIn, goodUntil, placeId, placeName, renewed, signInRequest, signedIn, whereBotsAre } from '@openkumi/client/connect'
 import { t } from '@openkumi/client/i18n'
 import { ANDROID } from './platform'
 import { keepSignedIn, sessionNow } from './session'
@@ -39,7 +40,7 @@ const device = () => Constants.deviceName ?? (ANDROID ? 'Android' : 'iPhone')
  * - `working`: the sign-in sheet is open, the service is asked, or a computer is;
  * - `none`: signed in, and no computer has bots of that account;
  * - `choosing`: bots on several computers, of which the phone shows one (`near`: it answers from here);
- * - `waiting`: the computer picked is not on this network, and is looked for again;
+ * - `waiting`: the computer picked is not on this network, and is looked for again, until the sign-in runs out (`until`);
  * - `in`: the phone has its key, and `open` shows its bots.
  */
 export type Phase =
@@ -47,7 +48,7 @@ export type Phase =
   | { at: 'working'; on: 'browser' | 'service' | 'computer' }
   | { at: 'none'; email?: string }
   | { at: 'choosing'; email?: string; places: { place: BotsAt; near: boolean }[] }
-  | { at: 'waiting'; email?: string; place: BotsAt }
+  | { at: 'waiting'; email?: string; place: BotsAt; until: number }
   | { at: 'in'; email?: string; place: BotsAt; open: () => void }
 
 let state: { phase: Phase; error: string } = { phase: { at: 'idle' }, error: '' }
@@ -66,19 +67,47 @@ let held: { service: ConnectService; sign: SignIn; at: number } | null = null
 const SAVED = 'openkumi.connect'
 interface Kept {
   service: string
+  /** Renews what the service is shown, for asking it where the computer is now. */
   refresh: string
   email?: string
   at: number
   waiting: BotsAt
+  /** What gets the phone in at the computer: the ID token, the key it names, and when it runs out. */
+  id: string
+  key: DeviceKey
+  expires: number
 }
 let kept: Kept | null = null
-const keep = async (next: Kept | null) => {
+/** The keychain is behind what is held here: writing it did not work, and is tried again while the app is open (`look`). */
+let behind = false
+/** What is written to the keychain is written in the order it was asked for. */
+let writing: Promise<void> = Promise.resolve()
+
+/**
+ * Keeps what waits, or with null throws it away: here at once, and in the keychain. Rejects when
+ * the keychain did not take it. What is held here is then ahead of it, for this run of the app,
+ * and the keychain is tried again: a sign-in is not said to be kept, or gone, on the strength of
+ * a write that failed.
+ */
+function keep(next: Kept | null): Promise<void> {
   kept = next
-  await (next ? SecureStore.setItemAsync(SAVED, JSON.stringify(next), { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK }) : SecureStore.deleteItemAsync(SAVED)).catch(() => {})
+  const write = () => (next ? SecureStore.setItemAsync(SAVED, JSON.stringify(next), { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK }) : SecureStore.deleteItemAsync(SAVED))
+  const mine = writing
+    .catch(() => {})
+    .then(write)
+    .then(
+      () => void (behind = false),
+      (e) => {
+        behind = true
+        throw e
+      },
+    )
+  writing = mine
+  return mine
 }
 
 /** Where things stand with nothing under way: waiting for a computer, or nothing at all. */
-const rest = (): Phase => (kept ? { at: 'waiting', place: kept.waiting, ...(kept.email ? { email: kept.email } : {}) } : { at: 'idle' })
+const rest = (): Phase => (kept ? { at: 'waiting', place: kept.waiting, until: goodUntil(kept, kept.at), ...(kept.email ? { email: kept.email } : {}) } : { at: 'idle' })
 
 /** The screen that shows how signing in goes is open: what gets in while it is says so there first. */
 let watched = 0
@@ -91,11 +120,17 @@ export function watching() {
   }
 }
 
-/** The phone got in: its key is kept, and its bots are shown once the screen that says so has been read. */
-async function arrived(place: BotsAt, got: NonNullable<Awaited<ReturnType<typeof getIn>>>, email?: string) {
-  const open = await keepSignedIn(got, placeName(place))
+/**
+ * The phone got in: its key is kept, and its bots are shown once the screen that says so has been
+ * read. Not when this is no longer `wanted` by the time the key would be kept (forgotten, started
+ * over, or paired with a code meanwhile): then nothing the phone has is changed.
+ */
+async function arrived(place: BotsAt, got: NonNullable<Awaited<ReturnType<typeof getIn>>>, email: string | undefined, wanted: () => boolean) {
+  const open = await keepSignedIn(got, placeName(place), wanted)
+  if (!open) return
   held = null
-  await keep(null)
+  // Nothing waits any more. Were the keychain not to take that, it is told again (`look`).
+  await keep(null).catch(() => {})
   const done = () => (show({ at: 'idle' }), open())
   if (watched) show({ at: 'in', place, open: done, ...(email ? { email } : {}) })
   else done()
@@ -127,7 +162,7 @@ export async function start() {
     const code = part(result.url, 'code')
     if (!code || part(result.url, 'state') !== request.state) throw new Error(t('The sign-in was not completed in the browser.'))
     show({ at: 'working', on: 'service' })
-    const sign = await signedIn(service, { code, verifier: request.verifier, redirect: BACK })
+    const sign = await signedIn(service, { code, verifier: request.verifier, redirect: BACK, key: request.key })
     let places = await whereBotsAre(service, sign)
     // Someone who was invited a moment ago: their computer may not have made them yet.
     for (let tries = 0; tries < 4 && !places.length; tries++) {
@@ -135,9 +170,10 @@ export async function start() {
       places = await whereBotsAre(service, sign)
     }
     if (mine !== turn) return
-    held = { service, sign, at: Date.now() }
     const email = sign.email ? { email: sign.email } : {}
+    // With nowhere to get in, nothing of the sign-in is held on to.
     if (!places.length) return show({ at: 'none', ...email })
+    held = { service, sign, at: Date.now() }
     if (places.length === 1) return await choose(places[0])
     const near = await Promise.all(places.map(async (place) => ({ place, near: !!(await found(place, random)) })))
     if (mine === turn) show({ at: 'choosing', places: near, ...email })
@@ -155,16 +191,16 @@ export async function choose(place: BotsAt) {
   const before = state.phase
   show({ at: 'working', on: 'computer' })
   try {
-    // A sign-in that has been held a while is made fresh first: what a computer is shown works for minutes.
-    if (held.sign.refresh && Date.now() - held.at > 4 * 60_000) held = { ...held, sign: await renewed(held.service, held.sign), at: Date.now() }
     const { sign } = held
     const got = await getIn(place, sign, device(), random)
-    if (mine !== turn) return
-    if (got) return await arrived(place, got, sign.email)
+    // Started over, or paired with a code, while the computer was asked: the phone shows one computer, and this is not it any more.
+    if (mine !== turn || sessionNow().server) return
+    if (got) return await arrived(place, got, sign.email, () => mine === turn)
     if (!sign.refresh) return show(back(), t('{computer} cannot be reached from the network this phone is on. Sign in again when it is on the same network.', { computer: place.computer.name }))
-    await keep({ service: CONNECT, refresh: sign.refresh, at: Date.now(), waiting: place, ...(sign.email ? { email: sign.email } : {}) })
     held = null
-    show({ at: 'waiting', place, ...(sign.email ? { email: sign.email } : {}) })
+    // Kept to wait with: what gets the phone in there, and what renews the asking where it is. Never what the service takes.
+    const saved = await keep({ service: CONNECT, refresh: sign.refresh, at: Date.now(), waiting: place, id: sign.id, key: sign.key, expires: sign.expires, ...(sign.email ? { email: sign.email } : {})}).then(() => true, () => false)
+    if (mine === turn) show(rest(), saved ? '' : t('This phone could not save the sign-in just now. It goes on waiting while this app is open, and tries to save it again.'))
   } catch (e) {
     if (mine === turn) show(back(), (e as Error).message)
   }
@@ -175,45 +211,48 @@ export async function choose(place: BotsAt) {
 let looking = false
 /** Looks whether the computer that waits answers now, and gets in when it does. `asked` says so when it does not. */
 export async function look(asked = false) {
+  // What the keychain did not take the last time is written again first: a sign-in that was forgotten here is not left in it.
+  if (behind) await keep(kept).catch(() => {})
   const waits = kept
   if (!waits || looking || state.phase.at === 'working') return
   // Paired with a code meanwhile: the phone shows one computer, and it has it.
   if (sessionNow().server) return void forgetWaiting()
-  /** Whether this is still what waits: it may be forgotten, or signed in afresh, while a computer is asked. */
-  const still = () => kept?.at === waits.at
+  const mine = turn
+  /**
+   * Whether this is still what waits, and still wanted. While a computer is asked it may be
+   * forgotten, a sign-in may be started afresh, or the phone may be paired with a code: what comes
+   * back then changes nothing, and above all does not take the place of what the phone has now.
+   */
+  const still = () => turn === mine && kept?.at === waits.at && !sessionNow().server
   const computer = waits.waiting.computer.name
+  const over = () => keep(null).then(() => {}, () => {}).then(() => show({ at: 'idle' }, t('The sign-in ran out before {computer} could be reached. Sign in again.', { computer })))
   looking = true
   try {
-    if (Date.now() - waits.at > KEPT_FOR) {
-      await keep(null)
-      return show({ at: 'idle' }, t('The sign-in was kept for 30 days and has been thrown away. Sign in again.'))
-    }
+    // What gets the phone in has run out: there is nothing to wait with.
+    if (Date.now() >= goodUntil(waits, waits.at)) return await over()
     // The service is not asked while nothing answers, except on request: the computer's addresses may have changed.
     if (!asked && !(await found(waits.waiting, random))) return
     const service = await findService(waits.service)
-    const sign = await renewed(service, { access: '', refresh: waits.refresh, email: waits.email })
+    const sign = await renewed(service, { refresh: waits.refresh })
     if (!still()) return
-    // What renews it may be new each time, and then the one before is no longer taken.
-    if (sign.refresh && sign.refresh !== waits.refresh) await keep({ ...waits, refresh: sign.refresh })
+    // What renews it may be new each time, and then the one before is no longer taken. Were the keychain not to take the new one, it is written again the next time.
+    if (sign.refresh && sign.refresh !== waits.refresh) await keep({ ...waits, refresh: sign.refresh }).catch(() => {})
     const place = (await whereBotsAre(service, sign)).find((now) => placeId(now) === placeId(waits.waiting))
     if (!still()) return
     // No longer this account's: there is nothing to wait for.
     if (!place) {
-      await keep(null)
+      await keep(null).catch(() => {})
       return show({ at: 'idle' }, t('{computer} no longer has bots of this account.', { computer }))
     }
-    await keep({ ...kept!, waiting: place })
-    const got = await getIn(place, sign, device(), random)
+    await keep({ ...kept!, waiting: place }).catch(() => {})
+    const got = await getIn(place, waits, device(), random)
     if (!still()) return
-    if (got) return await arrived(place, got, sign.email)
+    if (got) return await arrived(place, got, waits.email, still)
     if (asked) show(rest(), t('{computer} does not answer from the network this phone is on.', { computer }))
   } catch (e) {
     if (!still()) return
-    // The provider no longer renews it: there is nothing to wait with.
-    if (e instanceof SignInOver) {
-      await keep(null)
-      return show({ at: 'idle' }, t('The sign-in ran out before {computer} could be reached. Sign in again.', { computer }))
-    }
+    // The provider no longer renews it: the sign-in was taken back, or ran out.
+    if (e instanceof SignInOver) return await over()
     if (asked) show(rest(), (e as Error).message)
   } finally {
     looking = false
@@ -224,8 +263,8 @@ export async function look(asked = false) {
 export async function forgetWaiting() {
   turn++
   held = null
-  await keep(null)
-  show({ at: 'idle' })
+  const gone = await keep(null).then(() => true, () => false)
+  show({ at: 'idle' }, gone ? '' : t('This phone could not throw the sign-in away just now. It tries again while this app is open.'))
 }
 
 /** Back to the start, from a list of computers or from none. */
@@ -240,7 +279,9 @@ if (CONNECT) {
   void SecureStore.getItemAsync(SAVED)
     .then((text) => {
       const saved = JSON.parse(text ?? 'null') as Kept | null
-      if (!saved?.refresh || !saved.waiting?.computer?.key || saved.service !== CONNECT) return
+      if (!saved?.refresh || !saved.waiting?.computer?.key || saved.service !== CONNECT || typeof saved.id !== 'string' || !saved.key?.private || !Number.isFinite(saved.expires)) return
+      // Forgotten, or signed in afresh, before the keychain answered: what it held is not taken up.
+      if (kept || behind || turn) return
       kept = saved
       if (state.phase.at === 'idle') show(rest())
       void look()

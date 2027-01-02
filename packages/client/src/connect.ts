@@ -2,15 +2,25 @@
 // OpenKumi Connect account, or was invited to one. Connect is a service apart from OpenKumi, and
 // none of this is offered unless a setting names its address.
 //
-// The device signs in at the identity provider in the system's own browser (`signInRequest`, then
-// `signedIn`), and asks the service where this account's bots are (`whereBotsAre`). The service
-// only says where to look. At each computer it names, the device then (`getIn`):
+// Before it signs in, the device makes a key pair for this sign-in alone. It signs in at the
+// identity provider in the system's own browser (`signInRequest`, then `signedIn`), naming that
+// key, and comes away with three things, each for one place:
+//   - the access token, shown to the service and to nobody else, to ask where this account's bots
+//     are (`whereBotsAre`). The service only says where to look;
+//   - the ID token, which names the device's key, shown to a computer;
+//   - what renews the access token, shown to the identity provider, while a computer still waits.
+// At each computer the service names, the device then (`getIn`):
 //   1. has whatever answers at the address sign a value made up here with the computer's key,
 //      which the service told it, before it shows that address anything;
-//   2. shows its sign-in to the person's server there, which checks it for itself;
+//   2. shows the person's server there its ID token, and signs that computer's key and a value
+//      the computer just made up with its own key. The server checks all of it for itself;
 //   3. is given a key of its own, as pairing gives one.
-// From then on it is a paired device like any other, and needs neither the sign-in nor the service.
-// A computer that cannot be reached from where the device is waits, and is tried again later.
+// Nothing a computer is shown opens anything anywhere else: not at the service, which takes no ID
+// token, and not at another computer, or at the same one again, since the signature is for that
+// computer and that one value and the key that made it never leaves the device.
+// From then on the device is a paired device like any other, and needs neither the sign-in nor the
+// service. A computer that cannot be reached from where the device is waits, and is tried again
+// later, for as long as the ID token lasts.
 // The server's side is in apps/server/src/connect/sign-in.ts.
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { sha256 } from '@noble/hashes/sha2.js'
@@ -39,8 +49,23 @@ export interface BotsAt {
   addresses: string[]
 }
 
-/** A sign-in: the token a computer is shown, and what renews it while a computer still waits to be reached. */
-export interface SignIn {
+/** The key pair a device makes for one sign-in: 32 bytes each, in base64url. The private one never leaves the device. */
+export interface DeviceKey {
+  public: string
+  private: string
+}
+
+/** What gets a device in at a computer: the ID token, which names the device's key, with that key. Kept only while a computer still waits to be reached. */
+export interface Pass {
+  id: string
+  key: DeviceKey
+  /** When the ID token runs out. It is not renewed: after this, the person signs in again. */
+  expires: number
+}
+
+/** A sign-in: what the service is shown, what a computer is shown, and what renews the first while a computer still waits to be reached. */
+export interface SignIn extends Pass {
+  /** Shown to the service, and to nothing else. */
   access: string
   refresh?: string
   /** Who signed in, for showing. */
@@ -108,9 +133,10 @@ export async function findService(address: string): Promise<ConnectService> {
  * is sent back to: an address on this computer, or the phone app's own. `random` makes so many
  * unpredictable bytes, the platform's own way.
  */
-export function signInRequest(service: ConnectService, redirect: string, random: (bytes: number) => Uint8Array): { url: string; state: string; verifier: string } {
+export function signInRequest(service: ConnectService, redirect: string, random: (bytes: number) => Uint8Array): { url: string; state: string; verifier: string; key: DeviceKey } {
   const verifier = base64url(random(32))
   const state = base64url(random(16))
+  const key = deviceKey(random(32))
   const query = new URLSearchParams({
     response_type: 'code',
     client_id: service.clientId,
@@ -119,45 +145,78 @@ export function signInRequest(service: ConnectService, redirect: string, random:
     audience: service.audience,
     code_challenge: base64url(sha256(text(verifier))),
     code_challenge_method: 'S256',
+    // The provider copies this into the ID token it signs, which is how that token comes to name this device's key.
+    nonce: nonceFor(key.public),
     state,
   })
-  return { url: `${service.authorize}${service.authorize.includes('?') ? '&' : '?'}${query}`, state, verifier }
+  return { url: `${service.authorize}${service.authorize.includes('?') ? '&' : '?'}${query}`, state, verifier, key }
 }
 
-/** What a token says, read without checking it: only for showing who signed in. Computers check tokens themselves. */
-function emailIn(idToken: unknown): string | undefined {
+/** The key pair of a sign-in, from 32 unpredictable bytes. */
+export function deviceKey(seed: Uint8Array): DeviceKey {
+  return { public: base64url(ed25519.getPublicKey(seed)), private: base64url(seed) }
+}
+
+/** What a sign-in made for the device with this key carries as its `nonce`: the SHA-256 of the key's 32 bytes. */
+export const nonceFor = (key: string) => base64url(sha256(fromBase64url(key) ?? new Uint8Array()))
+
+/** The device's signature for one computer: over that computer's key, as the service listed it, and the value the computer just made up. */
+export const proofFor = (key: DeviceKey, computer: string, value: string) => base64url(ed25519.sign(text(['openkumi-connect:v1:device', computer, value].join('\n')), fromBase64url(key.private) ?? new Uint8Array()))
+
+/** What a token says, read without checking it: for showing who signed in, and knowing until when it is good. Computers check tokens themselves. */
+function saidIn(idToken: unknown): Record<string, unknown> {
   try {
     const bytes = fromBase64url(String(idToken).split('.')[1] ?? '')
-    const email = bytes && JSON.parse(new TextDecoder().decode(bytes)).email
-    return typeof email === 'string' && email ? email : undefined
+    const said = bytes && JSON.parse(new TextDecoder().decode(bytes))
+    return said && typeof said === 'object' ? said : {}
   } catch {
-    return undefined
+    return {}
   }
 }
 
 /** The identity provider answered, and did not take what it was shown: a sign-in that ran out, or was taken back. Trying again will not help. */
 export class SignInOver extends Error {}
 
-async function tokens(service: ConnectService, form: Record<string, string>, before?: SignIn): Promise<SignIn> {
+/** What the identity provider's answers to "too many at once" or "too slow" come with: for trying again later, and never the end of a sign-in. */
+const LATER = new Set([408, 425, 429])
+
+async function tokens(service: ConnectService, form: Record<string, string>): Promise<Record<string, unknown>> {
   const answered = await ask(service.token, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: service.clientId, ...form }).toString() })
   if (!answered) throw new Error(t('OpenKumi Connect cannot be reached right now. Check this device’s connection and try again.'))
   const { said } = answered
-  if (answered.status >= 400 && answered.status < 500) throw new SignInOver(t('The sign-in did not finish. Try again.'))
+  // Only the provider's own no ends a sign-in: it says which (`invalid_grant`, for one that ran out or was taken back). Anything else that is not a yes may be different the next time.
+  if (answered.status >= 400 && answered.status < 500 && !LATER.has(answered.status) && typeof said?.error === 'string') throw new SignInOver(t('The sign-in did not finish. Try again.'))
   if (answered.status !== 200 || typeof said?.access_token !== 'string') throw new Error(t('The sign-in did not finish. Try again.'))
-  // The provider may give a new one to renew with each time, and then the one before no longer works.
-  const refresh = typeof said.refresh_token === 'string' && said.refresh_token ? said.refresh_token : before?.refresh
-  const email = emailIn(said.id_token) ?? before?.email
-  return { access: said.access_token, ...(refresh ? { refresh } : {}), ...(email ? { email } : {}) }
+  return said
 }
 
-/** Exchanges what the browser came back with for the sign-in. */
-export const signedIn = (service: ConnectService, back: { code: string; verifier: string; redirect: string }) => tokens(service, { grant_type: 'authorization_code', code: back.code, code_verifier: back.verifier, redirect_uri: back.redirect })
+/**
+ * Exchanges what the browser came back with for the sign-in. `key` is the one the sign-in was
+ * started with (`signInRequest`): the ID token has to name it, or no computer would take it.
+ */
+export async function signedIn(service: ConnectService, back: { code: string; verifier: string; redirect: string; key: DeviceKey }): Promise<SignIn> {
+  const said = await tokens(service, { grant_type: 'authorization_code', code: back.code, code_verifier: back.verifier, redirect_uri: back.redirect })
+  const inId = saidIn(said.id_token)
+  if (typeof said.id_token !== 'string' || inId.nonce !== nonceFor(back.key.public) || typeof inId.exp !== 'number') throw new Error(t('The sign-in did not finish. Try again.'))
+  const refresh = typeof said.refresh_token === 'string' && said.refresh_token ? said.refresh_token : undefined
+  const email = typeof inId.email === 'string' && inId.email ? inId.email : undefined
+  return { access: said.access_token as string, id: said.id_token, key: back.key, expires: inId.exp * 1000, ...(refresh ? { refresh } : {}), ...(email ? { email } : {}) }
+}
 
-/** A sign-in made fresh again, for a computer that could not be reached when it was made. Throws when the provider no longer renews it. */
-export const renewed = (service: ConnectService, signIn: SignIn) => tokens(service, { grant_type: 'refresh_token', refresh_token: signIn.refresh ?? '' }, signIn)
+/**
+ * A sign-in with what the service is shown made fresh again, for asking it where a computer that
+ * waits is now. What a computer is shown stays as the sign-in itself gave it: an ID token given for
+ * a renewal need not name the device's key. Throws `SignInOver` when the provider no longer renews it.
+ */
+export async function renewed<T extends Pick<SignIn, 'refresh'>>(service: ConnectService, signIn: T): Promise<T & { access: string }> {
+  const said = await tokens(service, { grant_type: 'refresh_token', refresh_token: signIn.refresh ?? '' })
+  // The provider may give a new one to renew with each time, and then the one before no longer works.
+  const refresh = typeof said.refresh_token === 'string' && said.refresh_token ? said.refresh_token : signIn.refresh
+  return { ...signIn, access: said.access_token as string, ...(refresh ? { refresh } : {}) }
+}
 
 /** Asks the service where this account has bots: every person tied to it, on any computer. None, for an account it has never seen. */
-export async function whereBotsAre(service: ConnectService, signIn: SignIn): Promise<BotsAt[]> {
+export async function whereBotsAre(service: ConnectService, signIn: Pick<SignIn, 'access'>): Promise<BotsAt[]> {
   const answered = await ask(`${service.address}/api/device/environments`, { headers: { Authorization: `Bearer ${signIn.access}` } })
   if (!answered) throw new Error(t('OpenKumi Connect cannot be reached right now. Check this device’s connection and try again.'))
   if (answered.status !== 200 || !Array.isArray(answered.said?.environments)) throw new Error(t('OpenKumi Connect did not take the sign-in. Try again.'))
@@ -193,15 +252,16 @@ export interface GotIn {
 
 /**
  * Gets this device in at a person's server, with a sign-in. Each address is first asked to show
- * that it is the computer the service named: nothing is shown the sign-in before it has. Gives null
+ * that it is the computer the service named: nothing is shown anything before it has. Gives null
  * when no address did (the computer is on another network, or off): it waits. Throws when the
  * computer was there and did not take the sign-in, saying why. `device` is what the server lists
  * this device as.
  */
-export async function getIn(at: BotsAt, signIn: SignIn, device: string, random: (bytes: number) => Uint8Array): Promise<GotIn | null> {
+export async function getIn(at: BotsAt, pass: Pass, device: string, random: (bytes: number) => Uint8Array): Promise<GotIn | null> {
   const there = await found(at, random)
   if (!there) return null
-  const answered = await post(`${there.url}/api/connect/sign-in`, { token: signIn.access, name: device }, 15_000)
+  // The ID token, which names this device's key, and that key's signature over this computer's key and the value it just made up: of no use to anything else that sees them.
+  const answered = await post(`${there.url}/api/connect/sign-in`, { token: pass.id, device: pass.key.public, proof: proofFor(pass.key, at.computer.key, there.value), value: there.value, name: device }, 15_000)
   if (!answered) return null
   const { said } = answered
   if (answered.status !== 200 || typeof said?.key !== 'string' || !said.key || said.server !== there.server) throw new Error(typeof said?.error === 'string' && said.error ? said.error : t('{name} did not take the sign-in.', { name: at.computer.name }))
@@ -215,7 +275,7 @@ const post = (url: string, body: unknown, ms: number) => ask(url, { method: 'POS
  * computer the service named, and that person's server on it. Null when none does. Nothing of the
  * sign-in is needed for this, so a computer that waits is looked for without renewing anything.
  */
-export async function found(at: BotsAt, random: (bytes: number) => Uint8Array): Promise<{ url: string; server: string } | null> {
+export async function found(at: BotsAt, random: (bytes: number) => Uint8Array): Promise<{ url: string; server: string; value: string } | null> {
   const key = fromBase64url(at.computer.key)
   if (!key || key.length !== 32) return null
   const shown = await Promise.all(
@@ -223,10 +283,11 @@ export async function found(at: BotsAt, random: (bytes: number) => Uint8Array): 
       const nonce = base64url(random(32))
       const said = (await post(`${url}/api/connect/hello`, { nonce }, 4000))?.said
       const signature = typeof said?.signature === 'string' ? fromBase64url(said.signature) : null
-      if (!signature || said.key !== at.computer.key || said.person !== at.person.name || typeof said.server !== 'string') return null
+      if (!signature || said.key !== at.computer.key || said.person !== at.person.name || typeof said.server !== 'string' || typeof said.value !== 'string') return null
       try {
         // Signed with the key the service knows the computer by: the value made up here, with the id of the server that answers and whose it is.
-        return ed25519.verify(signature, text(['openkumi-connect:v1:device', nonce, said.server, at.person.name].join('\n')), key) ? { url, server: said.server as string } : null
+        // With it comes the value the computer made up in its turn, for this device's answer (`getIn`).
+        return ed25519.verify(signature, text(['openkumi-connect:v1:device', nonce, said.server, at.person.name].join('\n')), key) ? { url, server: said.server as string, value: said.value as string } : null
       } catch {
         return null
       }
@@ -235,5 +296,11 @@ export async function found(at: BotsAt, random: (bytes: number) => Uint8Array): 
   return shown.find((answer) => answer) ?? null
 }
 
-/** How long a sign-in is kept for computers that wait to be reached: after this it is thrown away, whatever still waits. */
+/** How long a sign-in is kept for computers that wait to be reached, at most: after this it is thrown away, whatever still waits. */
 export const KEPT_FOR = 30 * 24 * 60 * 60_000
+/**
+ * Until when a sign-in made at `at` gets this device in anywhere: until its ID token runs out
+ * (the provider says how long that is), and 30 days at most. After that it is thrown away, and the
+ * person signs in again.
+ */
+export const goodUntil = (pass: Pick<Pass, 'expires'>, at: number) => Math.min(pass.expires, at + KEPT_FOR)

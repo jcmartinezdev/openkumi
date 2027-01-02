@@ -51,8 +51,11 @@ export interface Kept {
   registeredAt?: number
   /** The account that typed the code, by the email the identity provider signed. */
   by?: string
-  /** That account, waiting for a yes at this computer before the person who registered is tied to it. */
-  claim?: { person: string; email: string; sub: string }
+  /**
+   * That account, waiting for a yes at this computer before the person who registered is tied to it.
+   * `id` is this question's own: a yes is taken only for the question it was given to.
+   */
+  claim?: { id: string; person: string; email: string; sub: string }
   why?: 'replaced' | 'forgotten'
   /** Someone here said they are the one registering, but who typed the code could not be checked, so they were not tied to an account. */
   unchecked?: string
@@ -60,6 +63,8 @@ export interface Kept {
   touchedAt?: number
   /** What each person here was last shown by, and the port they had: said of someone removed, whom the list of people no longer has. */
   known?: Record<string, { display: string; port: number }>
+  /** What the service asked for that was done, by the command's id: asked again because the answer never arrived, it is answered and not done twice. The last hundred. */
+  done?: { id: string; at: number }[]
 }
 
 /** The account a person here is tied to: the identity provider that vouches for it, and its id there. The email is only for showing. */
@@ -68,6 +73,8 @@ export interface Tie {
   sub: string
   email: string
   since: number
+  /** For a person the service had made: the command that made them. Asked again, the same command goes on where it stopped. */
+  made?: string
 }
 
 const FILE = path.join(BASE, 'connect.json')
@@ -117,6 +124,38 @@ export const connectOn = () => !!NAMED || fs.existsSync(FILE)
  * touch, a registration at the window and one in a terminal never undo each other. `change` is
  * given what is kept now and says what is kept from now on; null takes it all away, the key with it.
  */
+/** A lock this old was left by one that stopped part-way: a change takes a moment. */
+const LEFT = 30_000
+const left = (file: string) => {
+  try {
+    return Date.now() - fs.statSync(file).mtimeMs > LEFT
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Takes a lock that was left behind out of the way. Only one at a time does, and it looks again
+ * once it is the one: two that both saw the old lock would otherwise each take "it" away, the
+ * second taking the lock the first had made for itself since.
+ */
+function clearLeft(lock: string) {
+  if (!left(lock)) return
+  const taking = `${lock}.taking`
+  try {
+    fs.writeFileSync(taking, '', { flag: 'wx' })
+  } catch {
+    // Another is at it. One that stopped while it was is itself taken out of the way, for the next try.
+    if (left(taking)) fs.rmSync(taking, { force: true })
+    return
+  }
+  try {
+    if (left(lock)) fs.rmSync(lock, { force: true })
+  } finally {
+    fs.rmSync(taking, { force: true })
+  }
+}
+
 export function keep(change: (now: Kept | null) => Kept | null): Kept | null {
   const lock = `${FILE}.lock`
   const token = `${process.pid} ${crypto.randomBytes(8).toString('hex')}\n`
@@ -128,12 +167,7 @@ export function keep(change: (now: Kept | null) => Kept | null): Kept | null {
       break
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e
-      try {
-        // Left by one that stopped part-way: a change takes a moment.
-        if (Date.now() - fs.statSync(lock).mtimeMs > 30_000) fs.rmSync(lock, { force: true })
-      } catch {
-        // Gone already.
-      }
+      clearLeft(lock)
       if (Date.now() > deadline) throw new Error('What this computer keeps for OpenKumi Connect is being changed. Try again in a moment.')
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25)
     }
@@ -180,17 +214,57 @@ const tieFile = (person: string) => path.join(homeOf(person), 'account.json')
 export function tieOf(person: string): Tie | null {
   try {
     const said = JSON.parse(fs.readFileSync(tieFile(person), 'utf8'))
-    return typeof said?.issuer === 'string' && typeof said?.sub === 'string' && said.sub ? { issuer: said.issuer, sub: said.sub, email: String(said.email ?? ''), since: Number(said.since) || 0 } : null
+    return typeof said?.issuer === 'string' && typeof said?.sub === 'string' && said.sub ? { issuer: said.issuer, sub: said.sub, email: String(said.email ?? ''), since: Number(said.since) || 0, ...(typeof said.made === 'string' ? { made: said.made } : {}) } : null
   } catch {
     return null
   }
 }
 
-/** Ties a person's folder to an account. Only ever for a folder made for that account, or on a yes at this computer. */
+/** Ties a person's folder to an account, on a yes at this computer. */
 export function tie(person: string, to: Omit<Tie, 'since'>) {
   fs.mkdirSync(homeOf(person), { recursive: true })
   fs.writeFileSync(tieFile(person), JSON.stringify({ ...to, since: Date.now() }, null, 2) + '\n', { mode: 0o600 })
   fs.chmodSync(tieFile(person), 0o600)
+}
+
+/**
+ * Makes the folder of a new person, tied to an account from its first moment: it is made beside
+ * where it belongs, with the account in it, and put there in one step. So there is never a folder
+ * under that name that is tied to nobody, whatever stops this part-way. False, and nothing is
+ * changed, when a folder of that name is there already.
+ */
+export function makeTied(person: string, to: Omit<Tie, 'since'>): boolean {
+  const home = homeOf(person)
+  if (fs.existsSync(home)) return false
+  // Under a name no person can have, so nothing takes it for someone's folder.
+  const beside = path.join(path.dirname(home), `.${person}.making`)
+  fs.rmSync(beside, { recursive: true, force: true })
+  fs.mkdirSync(beside, { recursive: true })
+  fs.writeFileSync(path.join(beside, 'account.json'), JSON.stringify({ ...to, since: Date.now() }, null, 2) + '\n', { mode: 0o600 })
+  try {
+    fs.renameSync(beside, home)
+  } catch (e) {
+    fs.rmSync(beside, { recursive: true, force: true })
+    if (fs.existsSync(home)) return false
+    throw e
+  }
+  return true
+}
+
+/**
+ * Takes away the folder of a person who could not be made after all, when it holds nothing but
+ * what making them put there: the account, and the settings a new person starts with. Anything
+ * else in it, and it stays.
+ */
+export function unmake(person: string) {
+  try {
+    const inside = fs.readdirSync(homeOf(person))
+    if (!inside.every((name) => name === 'account.json' || name === 'settings.json')) return
+    for (const name of inside) fs.rmSync(path.join(homeOf(person), name))
+    fs.rmdirSync(homeOf(person))
+  } catch {
+    // It stays as it is.
+  }
 }
 
 /** Whether a folder is there under a person's name, on the list or left by someone removed. */
@@ -213,17 +287,18 @@ export function removedHere(): string[] {
 // ---- when the service last answered
 
 let touchedAt = 0
+/** When that was last written down. */
+let writtenAt = 0
 /** When the service last answered, as this process or what is kept knows it. */
 export const touched = (now: Kept | null) => Math.max(touchedAt, now?.touchedAt ?? 0)
 /** Notes that the service answered just now. Written down at most once a minute: it is asked every half minute. */
 export function touch() {
-  const before = touchedAt
   touchedAt = Date.now()
-  if (touchedAt - before < 60_000) return
+  if (touchedAt - writtenAt < 60_000) return
   try {
     keep((now) => now && { ...now, touchedAt })
+    writtenAt = touchedAt
   } catch {
     // Being changed just now: the next answer is written down.
-    touchedAt = before
   }
 }

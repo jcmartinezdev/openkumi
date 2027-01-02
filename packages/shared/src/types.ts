@@ -2164,8 +2164,8 @@ export interface ConnectStatus {
   account?: string
   /** When the service last answered this computer. */
   touchedAt?: number
-  /** The account that typed the code, waiting for a yes at this computer before `person` here is tied to it. */
-  claim?: { person: string; email: string }
+  /** The account that typed the code, waiting for a yes at this computer before `person` here is tied to it. `id` is sent back with the answer, so that it is taken for this question and no other. */
+  claim?: { id: string; person: string; email: string }
   /** Someone here said they are the one registering, but who typed the code could not be checked, so they were not tied to an account. */
   unchecked?: string
   /** Why the service stopped taking this computer's key. */

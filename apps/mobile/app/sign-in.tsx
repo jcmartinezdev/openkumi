@@ -4,11 +4,14 @@
 import { useEffect } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { placeId, placeName } from '@openkumi/client/connect'
-import { t } from '@openkumi/client/i18n'
+import { locale, t } from '@openkumi/client/i18n'
 import { choose, forgetWaiting, look, start, startOver, useSigningIn, watching } from '../src/connect'
 import { Glyph } from '../src/icons'
 import { ScreenTitle } from '../src/ScreenTitle'
 import { useTheme } from '../src/theme'
+
+/** When a sign-in that waits runs out: the hour when that is within a day, the day otherwise. */
+const until = (time: number) => (time - Date.now() < 24 * 60 * 60_000 ? new Date(time).toLocaleString(locale(), { weekday: 'long', hour: 'numeric', minute: '2-digit' }) : new Date(time).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' }))
 
 const WORKING = {
   browser: t('Waiting for you to sign in…'),
@@ -87,7 +90,7 @@ export default function SignIn() {
             {as}
             <Text accessibilityRole="header" style={[styles.heading, { color: theme.text }]}>{t('Waiting for {computer}’s network', { computer: phase.place.computer.name })}</Text>
             {lead(t('{computer} does not answer from the network this phone is on. The phone gets in by itself the first time it does, while this app is open.', { computer: phase.place.computer.name }))}
-            {lead(t('Your sign-in is kept on this phone only until then, 30 days at most, and then thrown away.'))}
+            {lead(t('Your sign-in is kept on this phone only until then, and until {when} at most. After that, sign in again.', { when: until(phase.until) }))}
             {primary(t('Look again'), () => void look(true))}
             {plain(t('Forget'), () => void forgetWaiting())}
           </>

@@ -38,6 +38,10 @@ export async function startConnect() {
     account: { sub: 'auth0|juan', email: 'juan@martinez.example' },
     /** How many access tokens were given for a refresh token. */
     refreshed: 0,
+    /** How many answers to commands are lost before one arrives. */
+    loseAnswers: 0,
+    /** How many times the identity provider says it is asked too much before it answers again. */
+    busy: 0,
     registrations,
     computers,
 
@@ -49,6 +53,8 @@ export async function startConnect() {
       return `${head}.${body}.${crypto.sign('RSA-SHA256', Buffer.from(`${head}.${body}`), (forged ? forger : rsa).privateKey).toString('base64url')}`
     },
     accessToken: (account = service.account, more = {}) => service.token({ sub: account.sub, aud: [service.audience, `${service.issuer}userinfo`], ...more }),
+    /** The ID token of a sign-in in the apps: for the apps' own client, naming the key of the device it was made on (`nonce`). */
+    idToken: (account = service.account, nonce, more = {}) => service.token({ sub: account.sub, email: account.email, aud: service.appClientId, ...(nonce ? { nonce } : {}), ...more }),
 
     /** The admin types a code on the web page, signed in as `account`. */
     approve(code, account = service.account, { group = { id: 'grp_1', name: 'Casa Martinez' }, idToken } = {}) {
@@ -64,9 +70,8 @@ export async function startConnect() {
       const found = [...registrations.values()].find((r) => r.code === code)
       if (found) found.state = 'refused'
     },
-    /** Asks a computer for something: it is handed to it with its next report. */
-    ask(computer, command) {
-      const id = `cmd_${crypto.randomBytes(4).toString('hex')}`
+    /** Asks a computer for something: it is handed to it with its next report. With `id`, the same command is asked again. */
+    ask(computer, command, id = `cmd_${crypto.randomBytes(4).toString('hex')}`) {
       computer.commands.push({ id, ...command })
       computer.pending = true
       return id
@@ -123,15 +128,18 @@ export async function startConnect() {
       const q = url.searchParams
       if (q.get('response_type') !== 'code' || q.get('client_id') !== service.appClientId || q.get('code_challenge_method') !== 'S256' || !q.get('code_challenge') || q.get('audience') !== service.audience) return json(400, { error: 'invalid_request' })
       const code = crypto.randomBytes(12).toString('hex')
-      codes.set(code, { challenge: q.get('code_challenge'), redirect: q.get('redirect_uri'), account: service.account, offline: (q.get('scope') ?? '').split(' ').includes('offline_access') })
+      codes.set(code, { challenge: q.get('code_challenge'), redirect: q.get('redirect_uri'), account: service.account, nonce: q.get('nonce'), offline: (q.get('scope') ?? '').split(' ').includes('offline_access') })
       const back = new URL(q.get('redirect_uri'))
       back.searchParams.set('code', code)
       back.searchParams.set('state', q.get('state') ?? '')
       return res.writeHead(302, { Location: back.href }).end()
     }
     if (route === 'POST /issuer/token') {
+      // Asked too much at once: not a no to the sign-in, and the same question is taken a moment later.
+      if (service.busy > 0) return (service.busy--, json(429, { error: 'too_many_requests' }))
       const q = new URLSearchParams(text)
-      const tokens = (account, refresh) => json(200, { access_token: service.accessToken(account), id_token: service.token({ sub: account.sub, email: account.email, aud: service.appClientId }), token_type: 'Bearer', expires_in: 600, ...(refresh ? { refresh_token: refresh } : {}) })
+      // The ID token of a sign-in names the device's key, as it was asked to. The one given for a renewal does not: a provider may leave that out, so the apps are tried against one that does.
+      const tokens = (account, refresh, nonce) => json(200, { access_token: service.accessToken(account), id_token: service.idToken(account, nonce, { expiresIn: service.idLife ?? 36_000 }), token_type: 'Bearer', expires_in: 600, ...(refresh ? { refresh_token: refresh } : {}) })
       if (q.get('grant_type') === 'authorization_code') {
         const found = codes.get(q.get('code'))
         codes.delete(q.get('code'))
@@ -139,13 +147,13 @@ export async function startConnect() {
         if (!right) return json(400, { error: 'invalid_grant' })
         const refresh = found.offline ? crypto.randomBytes(12).toString('hex') : null
         if (refresh) refreshes.set(refresh, found.account)
-        return tokens(found.account, refresh)
+        return tokens(found.account, refresh, found.nonce)
       }
       if (q.get('grant_type') === 'refresh_token') {
         const account = refreshes.get(q.get('refresh_token'))
         if (!account || q.get('client_id') !== service.appClientId) return json(400, { error: 'invalid_grant' })
         service.refreshed++
-        return tokens(account, null)
+        return tokens(account, null, null)
       }
       return json(400, { error: 'unsupported_grant_type' })
     }
@@ -202,6 +210,8 @@ export async function startConnect() {
     }
     const answered = /^POST \/api\/computer\/commands\/([\w-]+)$/.exec(route)
     if (answered) {
+      // An answer that never arrives: the command goes on being asked.
+      if (service.loseAnswers > 0) return (service.loseAnswers--, json(503, { error: 'failed', message: 'The answer was lost.' }))
       const command = computer.commands.find((c) => c.id === answered[1])
       computer.commands = computer.commands.filter((c) => c.id !== answered[1])
       computer.answers.push({ id: answered[1], kind: command?.kind, ...body })

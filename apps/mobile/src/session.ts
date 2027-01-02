@@ -250,13 +250,27 @@ export async function pairWith(address: string, code: string, phone: string) {
  * Remembers the server this phone got into by signing in to OpenKumi Connect (src/connect.ts),
  * which gave it a key of its own as pairing does. It is kept at once; its bots are shown from when
  * what this gives back is called, so that the screen that says it worked comes first.
+ *
+ * Getting in takes a while, and the phone shows one computer: were it paired with a code
+ * meanwhile, or is this no longer wanted (`wanted`: the wait was forgotten, or a sign-in started
+ * afresh), nothing the phone has is touched, and this gives null. That is looked at before
+ * anything is thrown away, and again once the key is written, which is then taken out again.
  */
-export async function keepSignedIn(got: { url: string; key: string; serverId: string; called?: string }, name: string): Promise<() => void> {
+export async function keepSignedIn(got: { url: string; key: string; serverId: string; called?: string }, name: string, wanted: () => boolean = () => true): Promise<(() => void) | null> {
+  const still = () => !server && wanted()
+  if (!still()) return null
   await forgetCopy(PAIRED)
+  if (!still()) return null
   forgetWritten()
   const kept: Server = { name: got.called ?? name, addresses: [{ url: got.url }], key: got.key, serverId: got.serverId, open: true }
   await SecureStore.setItemAsync(SAVED, JSON.stringify(kept), KEPT)
-  return () => set(kept)
+  if (!still()) {
+    // Written over a pairing made while it was: that pairing is what the phone keeps. With none, nothing is kept.
+    await (server ? SecureStore.setItemAsync(SAVED, JSON.stringify(server), KEPT) : SecureStore.deleteItemAsync(SAVED)).catch(() => {})
+    return null
+  }
+  // A pairing made before its bots are shown stands, too.
+  return () => void (server || set(kept))
 }
 
 /** What the phone calls the server. Empty goes back to its address. */

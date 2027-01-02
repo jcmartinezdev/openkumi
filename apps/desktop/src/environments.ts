@@ -5,7 +5,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { type SavedAddress, isServer, ordered, probe, verdict } from '@openkumi/client/addresses'
-import type { BotsAt } from '@openkumi/client/connect'
+import type { BotsAt, DeviceKey } from '@openkumi/client/connect'
 import type { ServerLoginItem, ServerUpdate } from '@openkumi/shared'
 import { toldOfUpdate } from '@openkumi/shared/update'
 import { SCREEN_KEYS, type EnvironmentReport, type ScreenKey } from '@openkumi/shared/desktop'
@@ -43,10 +43,11 @@ interface Config {
   screenKey?: ScreenKey
   /**
    * A sign-in to OpenKumi Connect, kept for the places it found that could not be reached yet
-   * (connect.ts): what renews it, who signed in and when, and those places. It is thrown away once
-   * none waits, and after 30 days whatever still does.
+   * (connect.ts): what gets this app in there (the ID token, the key it names, and when it runs
+   * out), what renews the asking where they are, who signed in and when, and those places. It is
+   * thrown away once none waits, and when the ID token runs out (30 days at most) whatever still does.
    */
-  connect?: { service: string; refresh: string; email?: string; at: number; waiting: BotsAt[] }
+  connect?: { service: string; refresh: string; email?: string; at: number; waiting: BotsAt[]; id: string; key: DeviceKey; expires: number }
 }
 
 const FILE = path.join(USER_DATA, 'desktop.json')
@@ -67,7 +68,8 @@ function read(): Config {
       const local = { enabled: !!saved.local.enabled, ...(typeof saved.local.person === 'string' ? { person: saved.local.person } : {}) }
       const shortcut = SCREEN_KEYS.includes(saved.screenKey) ? { screenKey: saved.screenKey } : {}
       const kept = saved.connect
-      const connect = typeof kept?.service === 'string' && typeof kept?.refresh === 'string' && Number.isFinite(kept?.at) && Array.isArray(kept?.waiting) ? { connect: kept } : {}
+      const whole = typeof kept?.service === 'string' && typeof kept?.refresh === 'string' && Number.isFinite(kept?.at) && Array.isArray(kept?.waiting)
+      const connect = whole && typeof kept.id === 'string' && typeof kept.key?.public === 'string' && typeof kept.key?.private === 'string' && Number.isFinite(kept.expires) ? { connect: kept } : {}
       return { local, ...shortcut, environments: saved.environments.map(upgraded), current: saved.current ?? null, ...language, ...(saved.loginItemAsked === true ? { loginItemAsked: true } : {}), ...connect }
     }
   } catch {

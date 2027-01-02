@@ -123,10 +123,45 @@ test('with no setting that names the service, nothing of Connect is there', asyn
   assert.deepEqual(service.calls, [], 'and nothing was asked of any service')
 })
 
-test('a computer registers with a code typed on the web page, keeps in touch, does what the service may ask, and lets a device in that signed in', async () => {
+/** The apps' own code for signing in (packages/client/src/connect.ts), as a device runs it. */
+let apps
+async function clientCode() {
+  const bundle = path.join(home, 'connect-client.mjs')
+  if (!apps) await build({ entryPoints: [path.join(import.meta.dirname, '../../../packages/client/src/connect.ts')], bundle: true, platform: 'node', format: 'esm', outfile: bundle, logLevel: 'warning' })
+  return (apps ??= await import(bundle))
+}
+
+test('a device and a computer work out the same thing from a sign-in’s key: the example the protocol gives', async () => {
+  const example = {
+    seed: '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f',
+    key: 'A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg',
+    nonce: 'Vkdap1RjR0wChd9dvyvKtz2mUTWIOem3dIGy6rEHcIw',
+    computer: 'Kay64UG8yvCyLhqU000LxzYeUm0L_hLIl5S8kyKWbdc',
+    value: 'QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8',
+    proof: '5bVcb4cP1QfKy_RLD86MbFXi0e_lvBk7v8k7bkoTFukXrB0HRyPMmeR1rdk_W07XXiV61s2uK6XFPiaY6HQEDg',
+  }
+  // The device's side.
+  const device = await clientCode()
+  const key = device.deviceKey(Uint8Array.from(Buffer.from(example.seed, 'hex')))
+  assert.equal(key.public, example.key)
+  assert.equal(device.nonceFor(key.public), example.nonce)
+  assert.equal(device.proofFor(key, example.computer, example.value), example.proof)
+  // The computer's side.
+  const computer = await import('../src/connect/device.ts')
+  const shown = computer.keyOf(example.key)
+  assert.equal(computer.nonceFor(shown), example.nonce)
+  assert.equal(computer.proofHolds(shown, example.computer, example.value, example.proof), true)
+  // For another computer, for another value, or by another key, it does not hold.
+  assert.equal(computer.proofHolds(shown, example.key, example.value, example.proof), false)
+  assert.equal(computer.proofHolds(shown, example.computer, example.nonce, example.proof), false)
+  assert.equal(computer.proofHolds(computer.keyOf(example.computer), example.computer, example.value, example.proof), false)
+  assert.equal(computer.keyOf('not-a-key'), null)
+})
+
+test('a computer registers with a code typed on the web page, keeps in touch, does what the service may ask, and lets a device in that signed in', async (t) => {
   const juan = { sub: 'auth0|juan', email: 'juan@martinez.example' }
   const ana = { sub: 'auth0|ana', email: 'ana@estudio.example' }
-  const server = await start(env)
+  let server = await start(env)
   const { me } = server
   assert.equal((await server.api('GET', '/api/state')).about.connect, true)
   assert.deepEqual(await server.api('GET', '/api/connect'), { status: 200, state: 'unregistered' })
@@ -138,6 +173,9 @@ test('a computer registers with a code typed on the web page, keeps in touch, do
   command.stdout.on('data', (d) => (said += d))
   command.stderr.on('data', (d) => (said += d))
   const ended = new Promise((resolve) => command.on('exit', resolve))
+  // Stopped with everything else, should this end before it does.
+  running.add(command)
+  void ended.then(() => running.delete(command))
   await until(() => /Which person here is the one registering\?/.test(said), 'the question who is registering')
   assert.match(said, new RegExp(`1\\) ${me}\\n\\s+2\\) nobody here`))
   command.stdin.write('1\n')
@@ -154,6 +192,13 @@ test('a computer registers with a code typed on the web page, keeps in touch, do
   assert.match(said, new RegExp(`${juan.email} typed the code\\. Tie ${me}’s bots here to this account\\?`))
   assert.doesNotMatch(said, /someone-else/)
   assert.equal(fs.existsSync(folder(me, 'account.json')), false, 'nobody is tied before the yes at the computer')
+  // The yes is to one question. An answer to another, from a window that still shows the one before, ties nobody.
+  const question = (await server.api('GET', '/api/connect')).claim
+  assert.deepEqual([question.person, question.email, typeof question.id], [me, juan.email, 'string'])
+  const stale = await server.api('POST', '/api/connect/claim', { yes: true, id: 'the-question-before' })
+  assert.equal(stale.status, 409, JSON.stringify(stale))
+  assert.equal((await server.api('POST', '/api/connect/claim', { yes: true })).status, 409)
+  assert.equal(fs.existsSync(folder(me, 'account.json')), false, 'and the question is still there to answer')
   command.stdin.write('y\n')
   assert.equal(await ended, 0, said)
   assert.match(said, /This computer is “Mac mini” in Casa Martinez, added by juan@martinez\.example/)
@@ -191,12 +236,37 @@ test('a computer registers with a code typed on the web page, keeps in touch, do
   report = await until(() => computer.report.people[0].devices.length && computer.report, 'the device in a report')
   assert.deepEqual(report.people[0].devices.map((d) => [d.id, d.name, d.via]), [[paired.id, 'Juan’s laptop', 'code']])
 
-  // ---- an empty person for an account
-  const made = await ask(server, computer, { kind: 'create-person', name: 'ana-garcia', display: 'Ana García', account: ana })
+  // ---- an empty person for an account. The first answer never arrives, so the service asks again: she is made once, and not found "in use" by her own making.
+  service.loseAnswers = 1
+  const making = { kind: 'create-person', name: 'ana-garcia', display: 'Ana García', account: ana }
+  const made = await ask(server, computer, making)
   assert.deepEqual([made.ok, made.error], [true, undefined], JSON.stringify(made))
+  assert.equal(service.loseAnswers, 0, 'the answer was lost once')
   const anaHere = listed().find((p) => p.name === 'ana-garcia')
   assert.equal(anaHere.display, 'Ana García')
-  assert.deepEqual(JSON.parse(fs.readFileSync(folder('ana-garcia', 'account.json'), 'utf8')).sub, ana.sub, 'tied to the account from the start')
+  assert.equal(listed().filter((p) => p.name === 'ana-garcia').length, 1)
+  const hersTied = JSON.parse(fs.readFileSync(folder('ana-garcia', 'account.json'), 'utf8'))
+  assert.deepEqual([hersTied.issuer, hersTied.sub, hersTied.made], [service.issuer, ana.sub, made.id], 'tied to the account from the start, by the command that made her')
+  assert.deepEqual(kept().done.map((d) => d.id), [made.id], 'what was done is noted')
+  // The note of it lost too (the server stopped before writing it): the same command asked again goes on from the folder it made. Any other command for that name finds it in use.
+  // Changed under the lock the servers here take, so that none of them writes over it.
+  const lock = path.join(home, 'connect.json.lock')
+  await until(() => {
+    try {
+      fs.writeFileSync(lock, 'the test\n', { flag: 'wx' })
+      return true
+    } catch {
+      return false
+    }
+  }, 'what the computer keeps to be free to change')
+  fs.writeFileSync(path.join(home, 'connect.json'), JSON.stringify({ ...kept(), done: [] }, null, 2) + '\n', { mode: 0o600 })
+  fs.rmSync(lock)
+  computer.answers = computer.answers.filter((a) => a.id !== made.id)
+  service.ask(computer, making, made.id)
+  await server.api('POST', '/api/connect/wake')
+  assert.equal((await until(() => computer.answers.find((a) => a.id === made.id), 'the same command to be answered again', 60_000)).ok, true)
+  assert.equal(listed().filter((p) => p.name === 'ana-garcia').length, 1)
+  assert.equal((await ask(server, computer, making)).error, 'name-in-use', 'the same asked as another command')
   const hers = await until(async () => (await fetch(`http://localhost:${anaHere.port}/api/hello`).then((r) => r.json()).catch(() => null)), 'her server to answer')
   started.add(hers.pid)
   report = await until(() => computer.report.people.length === 2 && computer.report, 'her in a report')
@@ -218,19 +288,50 @@ test('a computer registers with a code typed on the web page, keeps in touch, do
   assert.equal(shown.key, computer.key)
   assert.equal(shown.person, 'ana-garcia')
   assert.ok(crypto.verify(null, Buffer.from(['openkumi-connect:v1:device', made1, shown.server, 'ana-garcia'].join('\n')), crypto.createPublicKey({ key: { kty: 'OKP', crv: 'Ed25519', x: computer.key }, format: 'jwk' }), Buffer.from(shown.signature, 'base64url')), 'signed with the key the service knows the computer by')
-  const signIn = (token, port = anaHere.port) => call(port, 'POST', '/api/connect/sign-in', { token, name: 'Ana’s iPhone' })
+  assert.match(shown.value, /^[\w-]{22,}$/, 'with a value of its own, for the device’s answer')
+  // A device that signed in: a key of its own, made for that sign-in, and the ID token that names it.
+  const nonceOf = (key) => crypto.createHash('sha256').update(Buffer.from(key, 'base64url')).digest('base64url')
+  const deviceOf = (account, more = {}) => {
+    const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519')
+    const key = publicKey.export({ format: 'jwk' }).x
+    return { key, privateKey, nonce: nonceOf(key), token: service.idToken(account, nonceOf(key), more) }
+  }
+  const hello = (port) => call(port, 'POST', '/api/connect/hello', { nonce: crypto.randomBytes(24).toString('base64url') })
+  const proofOf = (device, computerKey, value) => crypto.sign(null, Buffer.from(['openkumi-connect:v1:device', computerKey, value].join('\n')), device.privateKey).toString('base64url')
+  /** What a device shows: its token, its key, and its signature over the computer's key and the value the computer just made up. */
+  const shownBy = (device, said) => ({ token: device.token, device: device.key, proof: proofOf(device, said.key, said.value), value: said.value, name: 'Ana’s iPhone' })
+  const signIn = async (device, port = anaHere.port, change = (all) => all) => call(port, 'POST', '/api/connect/sign-in', change(shownBy(device, await hello(port))))
   const before = service.calls.length
-  // Not her account, forged, made for something else, or run out: nobody gets in.
-  assert.equal((await signIn(service.accessToken(juan))).status, 403)
-  assert.equal((await signIn(service.accessToken(ana, { forged: true }))).status, 401)
-  assert.equal((await signIn(service.token({ sub: ana.sub, aud: service.webClientId }))).status, 401)
-  assert.equal((await signIn(service.accessToken(ana, { expiresIn: -120 }))).status, 401)
-  assert.equal((await signIn('not a token')).status, 401)
+  const anasPhone = deviceOf(ana)
+  const another = deviceOf(ana)
+  // Not her account, forged, or run out: nobody gets in.
+  assert.equal((await signIn(deviceOf(juan))).status, 403)
+  assert.equal((await signIn(deviceOf(ana, { forged: true }))).status, 401)
+  assert.equal((await signIn(deviceOf(ana, { expiresIn: -120 }))).status, 401)
+  // Made for something else: what the service takes is not taken here, nor what its web page was given, nor a token for the apps and more.
+  assert.equal((await signIn({ ...anasPhone, token: service.accessToken(ana, { nonce: anasPhone.nonce }) })).status, 401)
+  assert.equal((await signIn({ ...anasPhone, token: service.token({ sub: ana.sub, aud: service.webClientId, nonce: anasPhone.nonce }) })).status, 401)
+  assert.equal((await signIn({ ...anasPhone, token: service.token({ sub: ana.sub, aud: [service.appClientId, service.audience], nonce: anasPhone.nonce }) })).status, 401)
+  assert.equal((await signIn({ ...anasPhone, token: service.idToken(ana, anasPhone.nonce, { azp: service.webClientId }) })).status, 401)
+  // Her sign-in, shown by something that does not hold the key it names: with another key, with no key named in it, or signed by another.
+  assert.equal((await signIn({ ...another, token: anasPhone.token })).status, 401)
+  assert.equal((await signIn({ ...anasPhone, token: service.idToken(ana) })).status, 401)
+  assert.equal((await signIn({ ...anasPhone, privateKey: another.privateKey })).status, 401)
+  // Signed for another computer, or for a value this server never made up.
+  assert.equal((await signIn(anasPhone, anaHere.port, (all) => ({ ...all, proof: proofOf(anasPhone, another.key, all.value) }))).status, 401)
+  const madeUp = crypto.randomBytes(40).toString('base64url')
+  assert.equal((await signIn(anasPhone, anaHere.port, (all) => ({ ...all, value: madeUp, proof: proofOf(anasPhone, computer.key, madeUp) }))).status, 401)
+  assert.equal((await signIn(anasPhone, anaHere.port, (all) => ({ ...all, token: 'not a token' }))).status, 400)
+  assert.equal((await signIn(anasPhone, anaHere.port, (all) => ({ ...all, device: 'not a key' }))).status, 400)
   // Her own sign-in at someone else's server here opens nothing there.
-  assert.equal((await signIn(service.accessToken(ana), PORT)).status, 403)
-  const phone = await signIn(service.accessToken(ana))
+  assert.equal((await signIn(anasPhone, PORT)).status, 403)
+  let sent
+  const phone = await signIn(anasPhone, anaHere.port, (all) => (sent = all))
   assert.equal(phone.status, 200, JSON.stringify(phone))
-  assert.deepEqual([phone.server, phone.person, phone.name], [shown.server, 'ana-garcia', 'Ana García on Mac mini'].map((v, i) => (i === 2 ? phone.name : v)))
+  // What to call this server comes with the key, as it does with a pairing: whose it is, by their folder's name, where several people have one here.
+  assert.deepEqual([phone.server, phone.person, phone.name], [shown.server, 'ana-garcia', 'Ana Garcia on Mac mini'])
+  // What got her in does so once: shown again as it was, it opens nothing.
+  assert.equal((await call(anaHere.port, 'POST', '/api/connect/sign-in', sent)).status, 401)
   assert.equal(service.calls.length, before, 'the service was asked nothing about any of these')
   // From here on it is a paired device like any other, and never this computer itself: it cannot let another device in.
   assert.equal((await call(anaHere.port, 'GET', '/api/state', undefined, phone.key)).status, 200)
@@ -243,9 +344,7 @@ test('a computer registers with a code typed on the web page, keeps in touch, do
   assert.doesNotMatch(JSON.stringify(report), new RegExp(phone.key), 'a device’s key is never told')
 
   // ---- the same with the apps' own code (packages/client/src/connect.ts): sign in at the provider, ask where the bots are, get in
-  const bundle = path.join(home, 'connect-client.mjs')
-  await build({ entryPoints: [path.join(import.meta.dirname, '../../../packages/client/src/connect.ts')], bundle: true, platform: 'node', format: 'esm', outfile: bundle, logLevel: 'warning' })
-  const device = await import(bundle)
+  const device = await clientCode()
   const random = (n) => crypto.randomBytes(n)
   const found = await device.findService(service.address)
   assert.deepEqual([found.web, found.issuer, found.clientId], [service.address, service.issuer, service.appClientId])
@@ -256,13 +355,19 @@ test('a computer registers with a code typed on the web page, keeps in touch, do
     const request = device.signInRequest(found, redirect, random)
     const back = new URL((await fetch(request.url, { redirect: 'manual' })).headers.get('location'))
     assert.equal(back.searchParams.get('state'), request.state)
-    await assert.rejects(device.signedIn(found, { code: back.searchParams.get('code'), verifier: 'not-the-one-it-was-asked-with', redirect }), /did not finish/, 'what came back is of no use to anything else')
-    const again = new URL((await fetch(device.signInRequest(found, redirect, random).url.replace(/state=[^&]+/, `state=${request.state}`).replace(/code_challenge=[^&]+/, `code_challenge=${new URL(request.url).searchParams.get('code_challenge')}`), { redirect: 'manual' })).headers.get('location'))
-    return device.signedIn(found, { code: again.searchParams.get('code'), verifier: request.verifier, redirect })
+    assert.equal(new URL(request.url).searchParams.get('nonce'), device.nonceFor(request.key.public), 'the sign-in is asked to name this device’s key')
+    await assert.rejects(device.signedIn(found, { code: back.searchParams.get('code'), verifier: 'not-the-one-it-was-asked-with', redirect, key: request.key }), /did not finish/, 'what came back is of no use to anything else')
+    // A sign-in that names another key than this device's is not taken up: no computer would take it from this device.
+    const other = new URL((await fetch(request.url, { redirect: 'manual' })).headers.get('location'))
+    await assert.rejects(device.signedIn(found, { code: other.searchParams.get('code'), verifier: request.verifier, redirect, key: device.deviceKey(random(32)) }), /did not finish/)
+    const again = new URL((await fetch(request.url, { redirect: 'manual' })).headers.get('location'))
+    return device.signedIn(found, { code: again.searchParams.get('code'), verifier: request.verifier, redirect, key: request.key })
   }
   const anas = await signInAs(ana)
   assert.equal(anas.email, ana.email)
   assert.ok(anas.refresh, 'with what renews it, for a computer that is not reachable yet')
+  assert.ok(anas.expires > Date.now() + 9 * 60 * 60_000 && device.goodUntil(anas, Date.now()) === anas.expires, 'and it knows until when it gets in anywhere')
+  assert.notEqual(anas.id, anas.access)
   // The service only says where to look: each person tied to this account, on any computer.
   service.addresses = ['127.0.0.1']
   const places = await device.whereBotsAre(found, anas)
@@ -279,15 +384,49 @@ test('a computer registers with a code typed on the web page, keeps in touch, do
     heard.push(`${req.url} ${body}`)
     res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ...shown, server: 's_impostor', key: computer.key }))
   })
+  t.after(() => (impostor.closeAllConnections(), impostor.close()))
   await new Promise((resolve) => impostor.listen(0, '127.0.0.1', resolve))
   assert.equal(await device.getIn({ ...places[0], person: { ...places[0].person, port: impostor.address().port } }, anas, 'Ana’s laptop', random), null, 'it waits, as for a computer that is not there')
-  assert.ok(heard.length && heard.every((line) => line.startsWith('/api/connect/hello') && !line.includes(anas.access)), 'and the sign-in was not sent')
+  assert.ok(heard.length && heard.every((line) => line.startsWith('/api/connect/hello') && !line.includes(anas.id) && !line.includes(anas.access)), 'and nothing of the sign-in was sent')
   await new Promise((resolve) => impostor.close(resolve))
-  // Nothing at any address: it waits too. The sign-in is renewed when it is tried again.
+
+  // Something on the network between the device and the computer, which passes on what each says and reads all of it.
+  // It sees what the computer hands the device, as it would with a pairing; what it saw of the sign-in opens nothing, here or anywhere.
+  const passed = []
+  const between = http.createServer(async (req, res) => {
+    let body = ''
+    for await (const chunk of req) body += chunk
+    const answer = await fetch(`${at}${req.url}`, { method: req.method, headers: { 'Content-Type': 'application/json' }, body })
+    const said = await answer.text()
+    passed.push({ url: req.url, body, said })
+    res.writeHead(answer.status, { 'Content-Type': 'application/json' }).end(said)
+  })
+  t.after(() => (between.closeAllConnections(), between.close()))
+  await new Promise((resolve) => between.listen(0, '127.0.0.1', resolve))
+  const tablet = await device.getIn({ ...places[0], person: { ...places[0].person, port: between.address().port } }, anas, 'Ana’s tablet', random)
+  assert.equal(tablet.serverId, shown.server)
+  const overheard = JSON.parse(passed.find((one) => one.url === '/api/connect/sign-in').body)
+  assert.deepEqual(Object.keys(overheard).sort(), ['device', 'name', 'proof', 'token', 'value'])
+  assert.ok(!JSON.stringify(passed).includes(anas.access) && !JSON.stringify(passed).includes(anas.key.private) && !JSON.stringify(passed).includes(anas.refresh), 'what the service takes, what renews it and the device’s own key never crossed the network')
+  // Shown again as it was, to the same server; and with a new value from it, which only the device could sign.
+  assert.equal((await call(anaHere.port, 'POST', '/api/connect/sign-in', overheard)).status, 401)
+  assert.equal((await call(anaHere.port, 'POST', '/api/connect/sign-in', { ...overheard, value: (await hello(anaHere.port)).value })).status, 401)
+  // The service does not take what a computer is shown.
+  const asDevice = await fetch(`${service.address}/api/device/environments`, { headers: { Authorization: `Bearer ${overheard.token}` } })
+  assert.equal(asDevice.status, 401)
+  assert.deepEqual(service.refused.splice(0), ['GET /api/device/environments bad-token'])
+  await new Promise((resolve) => between.close(resolve))
+
+  // Nothing at any address: it waits too. What the service is shown is made fresh when it is asked again; what a computer is shown stays the sign-in's own.
   assert.equal(await device.getIn({ ...places[0], addresses: [] }, anas, 'Ana’s laptop', random), null)
   const fresh = await device.renewed(found, anas)
-  assert.ok(fresh.access && fresh.access !== '' && fresh.refresh === anas.refresh && fresh.email === ana.email)
+  assert.ok(fresh.access && fresh.access !== anas.id && fresh.refresh === anas.refresh && fresh.email === ana.email)
+  assert.deepEqual([fresh.id, fresh.key, fresh.expires], [anas.id, anas.key, anas.expires])
   assert.equal(service.refreshed, 1)
+  // The provider asked too much at once is not the end of a sign-in; its own no to what renews it is.
+  service.busy = 1
+  await assert.rejects(device.renewed(found, anas), (e) => !(e instanceof device.SignInOver))
+  await assert.rejects(device.renewed(found, { ...anas, refresh: 'taken-back' }), (e) => e instanceof device.SignInOver)
   // Someone else's sign-in is told of no bots here by the service, and is refused by the computer if it tries all the same.
   const juans = await signInAs(juan)
   assert.deepEqual((await device.whereBotsAre(found, juans)).map((p) => p.person.name), [me])
@@ -321,9 +460,28 @@ test('a computer registers with a code typed on the web page, keeps in touch, do
   assert.equal(back.ok, true, JSON.stringify(back))
   const again = listed().find((p) => p.name === 'ana-garcia')
   assert.equal(again.display, 'Ana García')
-  started.add((await until(async () => (await fetch(`http://localhost:${again.port}/api/hello`).then((r) => r.json()).catch(() => null)), 'her server to answer again')).pid)
-  assert.equal((await signIn(service.accessToken(ana), again.port)).status, 200, 'and she signs in again')
+  const helloOf = (port) => fetch(`http://localhost:${port}/api/hello`).then((r) => r.json()).catch(() => null)
+  started.add((await until(() => helloOf(again.port), 'her server to answer again')).pid)
+  assert.equal((await signIn(deviceOf(ana), again.port)).status, 200, 'and she signs in again')
   assert.deepEqual(service.refused, [])
+
+  // ---- only so many sign-ins a minute are looked at from one address, and one that keeps trying keeps nobody else out
+  const tried = []
+  while (tried.length < 40 && tried.at(-1) !== 429) tried.push((await signIn(deviceOf(juan), again.port)).status)
+  assert.deepEqual([tried.at(-1), tried.slice(0, -1).every((status) => status === 403), tried.length <= 30], [429, true, true], tried.join(' '))
+  // Her server takes connections from the home network, so it is also reached at this computer's address there: another address to it.
+  const lan = Object.values(os.networkInterfaces()).flat().find((one) => one.family === 'IPv4' && !one.internal)?.address
+  const elsewhere = lan && (await fetch(`http://${lan}:${again.port}/api/connect/hello`, { method: 'POST', body: JSON.stringify({ nonce: crypto.randomBytes(24).toString('base64url') }), signal: AbortSignal.timeout(3000) }).then((r) => r.json()).catch(() => null))
+  if (elsewhere?.value) {
+    const fromThere = await fetch(`http://${lan}:${again.port}/api/connect/sign-in`, { method: 'POST', body: JSON.stringify(shownBy(deviceOf(juan), elsewhere)) })
+    assert.equal(fromThere.status, 403, 'looked at, and refused for what it is')
+  }
+
+  // ---- the first person's server stops and starts again, as it does to update: the servers it started by hand stop with it, and it starts them again
+  await server.stop()
+  await until(async () => !(await helloOf(again.port)), 'her server to stop with the first person’s')
+  server = await start(env)
+  started.add((await until(() => helloOf(again.port), 'her server to be started again', 60_000)).pid)
 
   // ---- taking the computer out, at the computer, with no sign-in
   assert.equal((await call(PORT, 'DELETE', '/api/connect', undefined, paired.key)).status, 403, 'not by a device that was let in')
@@ -333,7 +491,7 @@ test('a computer registers with a code typed on the web page, keeps in touch, do
   assert.equal(fs.existsSync(path.join(home, 'connect.json')), false, 'its key is forgotten')
   assert.equal(JSON.parse(fs.readFileSync(folder(me, 'account.json'), 'utf8')).sub, juan.sub, 'folders stay tied to their accounts')
   assert.equal((await call(PORT, 'GET', '/api/state', undefined, paired.key)).status, 200, 'and devices stay paired')
-  assert.equal((await signIn(service.accessToken(ana), again.port)).status, 404, 'nobody gets in by signing in any more')
+  assert.equal((await signIn(deviceOf(ana), again.port)).status, 404, 'nobody gets in by signing in any more')
   await sleep(6500)
   const quiet = service.calls.length
   await sleep(6500)
