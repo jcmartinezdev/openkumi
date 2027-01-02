@@ -4,7 +4,7 @@
 // The service is a stand-in on this computer (fixtures/connect-service.mjs), which checks every
 // signature as the real one does.
 import assert from 'node:assert/strict'
-import { spawn, spawnSync } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -109,8 +109,8 @@ const call = async (port, method, url, body, key) => {
   return { status: res.status, ...(await res.json().catch(() => ({}))) }
 }
 
-/** Starts the first person's server. */
-async function start(surroundings) {
+/** Starts the first person's server: the one of this file's computer, or of another that is kept in `where` and answers at `port`. */
+async function start(surroundings, where = home, port = PORT) {
   const server = spawn(process.execPath, ['src/index.ts'], { env: surroundings, stdio: ['ignore', 'pipe', 'pipe'] })
   const exited = new Promise((resolve) => server.on('exit', resolve))
   running.add(server)
@@ -124,9 +124,10 @@ async function start(surroundings) {
     })
     exited.then((code) => reject(new Error(`server exited with ${code}: ${printed}`)))
   })
-  const me = listed()[0].name
-  const api = (method, url, body, key = codeOf(me)) => call(PORT, method, url, body, key)
-  return { api, me, printed: () => printed, stop: () => (server.kill('SIGTERM'), exited) }
+  const me = JSON.parse(fs.readFileSync(path.join(where, 'people.json'), 'utf8'))[0].name
+  const code = () => JSON.parse(fs.readFileSync(path.join(where, 'people', me, 'auth.json'), 'utf8')).accessToken
+  const api = (method, url, body, key = code()) => call(port, method, url, body, key)
+  return { api, me, exited, printed: () => printed, stop: () => (server.kill('SIGTERM'), exited) }
 }
 
 /** The computer as the stand-in knows it, once it has been told of it `times` times or more. */
@@ -617,4 +618,93 @@ test('a computer registers with a code typed on the web page, keeps in touch, do
   assert.deepEqual([unchecked.claim, unchecked.unchecked, unchecked.by], [undefined, me, undefined])
   assert.equal(JSON.parse(fs.readFileSync(folder(me, 'account.json'), 'utf8')).sub, juan.sub, 'whom the service names is tied to nobody')
   await server.stop()
+})
+
+test('a first server that stops to update notes the servers it had started; a person’s server that stops with it leaves the note alone, and so does a second stop before it was read; the start that follows starts them again', { skip: process.platform === 'win32' }, async () => {
+  // A computer of its own, installed: only an installed server updates itself. Its "installed" version is this repository, and the version it updates to is a stand-in that is never started.
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-connect-update-'))
+  const runtime = fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-connect-runtime-'))
+  const port = PORT + 500
+  // Names nobody on the computer that runs this has: an installed server looks whether a background service by its person's name is set up here.
+  const tag = crypto.randomBytes(3).toString('hex')
+  const [first, her] = [`first-${tag}`, `ana-${tag}`]
+  const version = JSON.parse(fs.readFileSync('package.json', 'utf8')).version
+  fs.mkdirSync(path.join(runtime, 'versions', version), { recursive: true })
+  fs.symlinkSync(process.execPath, path.join(runtime, 'versions', version, 'node'))
+  fs.symlinkSync(path.join(import.meta.dirname, '..'), path.join(runtime, 'versions', version, 'server'))
+  /** What is started next, as the update itself points at it. */
+  const pointAt = (at) => {
+    fs.rmSync(path.join(runtime, 'current'), { force: true })
+    fs.symlinkSync(path.join('versions', at), path.join(runtime, 'current'))
+  }
+  pointAt(version)
+  // The release it updates to: just enough of one to be tried and pointed at (as in update.test.mjs). Not there until the test says so.
+  const made = path.join(runtime, 'made')
+  fs.mkdirSync(path.join(made, 'server', 'src'), { recursive: true })
+  fs.symlinkSync(process.execPath, path.join(made, 'node'))
+  fs.writeFileSync(path.join(made, 'server', 'package.json'), JSON.stringify({ version: '9.9.9', type: 'module' }))
+  fs.copyFileSync('src/cli.ts', path.join(made, 'server', 'src', 'cli.ts'))
+  const file = `openkumi-server-${process.platform}-${process.arch}.tar.gz`
+  execFileSync('tar', ['-czf', path.join(made, file), '-C', made, 'node', 'server'])
+  const archive = fs.readFileSync(path.join(made, file))
+  let published = false
+  const releases = http.createServer((req, res) => {
+    if (!published) return res.writeHead(503).end()
+    if (req.url === '/latest/download/openkumi-server.json') return res.end(JSON.stringify({ version: '9.9.9', archives: { [`${process.platform}-${process.arch}`]: { file, sha256: crypto.createHash('sha256').update(archive).digest('hex') } } }))
+    if (req.url === `/download/v9.9.9/${file}`) return res.end(archive)
+    res.writeHead(404).end()
+  })
+  await new Promise((resolve) => releases.listen(0, '127.0.0.1', resolve))
+  const installed = { ...env, OPENKUMI_HOME: base, OPENKUMI_PORT: String(port), OPENKUMI_HOOKS_PORT: String(port + 5), OPENKUMI_NAME: first, OPENKUMI_RUNTIME: runtime, OPENKUMI_RELEASES_URL: `http://127.0.0.1:${releases.address().port}` }
+  const noted = () => JSON.parse(fs.readFileSync(path.join(base, 'connect.json'), 'utf8')).again
+  const helloOf = (at) => fetch(`http://localhost:${at}/api/hello`).then((r) => r.json()).catch(() => null)
+  /** Stops to start the new version, as it does when one is put in place, and gives what it ended with. */
+  const update = async (server) => {
+    const asked = await server.api('POST', '/api/update', { now: true })
+    assert.deepEqual([asked.state, asked.staged], ['ready', '9.9.9'], JSON.stringify(asked))
+    return Promise.race([server.exited, sleep(20_000).then(() => 'still running')])
+  }
+  let server
+  try {
+    // ---- registered, and the service has someone made: the first person's server starts hers itself, since nothing else runs the servers here
+    server = await start(installed, base, port)
+    const begun = await server.api('POST', '/api/connect/registration', { claims: null })
+    const computer = service.approve(begun.code, { sub: 'auth0|admin', email: 'admin@estudio.example' })
+    await until(async () => (await server.api('GET', '/api/connect')).state === 'registered', 'the computer to be registered')
+    await reported(computer)
+    const answer = await ask(server, computer, { kind: 'create-person', name: her, display: 'Ana', account: { sub: `auth0|${her}`, email: 'ana@estudio.example' } })
+    assert.equal(answer.ok, true, JSON.stringify(answer))
+    const hers = JSON.parse(fs.readFileSync(path.join(base, 'people.json'), 'utf8')).find((p) => p.name === her).port
+    const running1 = await until(() => helloOf(hers), 'her server to answer', 60_000)
+    started.add(running1.pid)
+
+    // ---- it stops to update. Her server stops with it, and is noted. Her server's own stopping does not take the note off again.
+    published = true
+    assert.equal(await update(server), 75, server.printed())
+    await until(async () => !(await helloOf(hers)) && !alive(running1.pid), 'her server to stop with the first person’s', 30_000)
+    assert.deepEqual(noted(), [her], 'which servers to start again is noted, and still is once they have all stopped')
+
+    // ---- started, and stopped to update once more before it looked what to start: what was noted is still owed
+    server = await start(installed, base, port)
+    assert.equal(await update(server), 75, server.printed())
+    assert.deepEqual(noted(), [her], 'the note it had not read yet is kept')
+    assert.equal(await helloOf(hers), null)
+
+    // ---- the start that follows starts her server again, and the note is used up
+    published = false
+    pointAt(version)
+    server = await start(installed, base, port)
+    started.add((await until(() => helloOf(hers), 'her server to be started again', 60_000)).pid)
+    assert.equal(noted(), undefined, 'noted for the one start')
+    await server.stop()
+    await until(async () => !(await helloOf(hers)), 'her server to stop with the first person’s')
+    assert.equal(noted(), undefined, 'stopped for good, nothing is noted')
+  } finally {
+    await closed(releases)
+    // Whatever is still running here stops before its folders go: the file's end would stop it too, after them.
+    const left = [...running]
+    for (const one of left) one.kill('SIGTERM')
+    await allGone(left, 15_000)
+    for (const dir of [base, runtime]) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+  }
 })

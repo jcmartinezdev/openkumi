@@ -267,6 +267,30 @@ export async function pairWith(address: string, code: string, phone: string) {
   }
 }
 
+/** A sign-in's key was given up while it was written, and the keychain did not take it out again: it still has a key the phone does not go by. */
+let owed = false
+/** Whether the keychain still has a sign-in's key that was given up (`settleKept`). */
+export const keyLeft = () => owed
+
+/**
+ * Takes a sign-in's key that was given up while it was written out of the keychain again, in its
+ * turn after whatever was written meanwhile: what the phone is paired with by then is what the
+ * keychain keeps, and nothing when that is nothing. Until the keychain has taken that, it is
+ * owed, and this is called again while the app is open (src/connect.ts): a sign-in that was
+ * forgotten is not what the phone finds itself paired with the next time the app is opened. True
+ * when nothing is owed.
+ */
+export async function settleKept(): Promise<boolean> {
+  if (!owed) return true
+  try {
+    await inTurn(() => (server ? SecureStore.setItemAsync(SAVED, JSON.stringify(server), KEPT) : SecureStore.deleteItemAsync(SAVED)))
+    owed = false
+  } catch {
+    // Tried again.
+  }
+  return !owed
+}
+
 /**
  * Remembers the server this phone got into by signing in to OpenKumi Connect (src/connect.ts),
  * which gave it a key of its own as pairing does. It is kept at once; its bots are shown from when
@@ -288,8 +312,9 @@ export async function keepSignedIn(got: { url: string; key: string; serverId: st
   const kept: Server = { name: got.called ?? name, addresses: [{ url: got.url }], key: got.key, serverId: got.serverId, open: true }
   await write(kept)
   if (!still()) {
-    // Taken out again, in its turn after whatever was written meanwhile: what the phone is paired with by then is what the keychain keeps, and nothing when that is nothing.
-    await inTurn(() => (server ? SecureStore.setItemAsync(SAVED, JSON.stringify(server), KEPT) : SecureStore.deleteItemAsync(SAVED))).catch(() => {})
+    // Taken out again. Were the keychain not to take that, it is owed, and tried again (`settleKept`).
+    owed = true
+    await settleKept()
     return null
   }
   // A pairing made before its bots are shown stands, too.

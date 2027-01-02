@@ -54,15 +54,15 @@ export async function addPerson(given: string): Promise<Person> {
   const list = people()
   if (list.some((p) => p.name === name)) throw new Error(`${name} has bots here already.`)
   const person = { name, port: await pickPort(list.map((p) => p.port)) }
-  const home = homeOf(name)
-  fs.mkdirSync(home, { recursive: true })
-  const settings = path.join(home, 'settings.json')
-  if (!fs.existsSync(settings)) fs.writeFileSync(settings, JSON.stringify({ lan: true }, null, 2) + '\n')
-  // The list as it is now: someone may have changed it while the port was looked for.
+  // The list as it is now: someone may have changed it while the port was looked for. The folder is made in the same step as the line in the list, so that nothing else that makes a person (OpenKumi Connect, for an account: connect/piece.ts) finds the one without the other.
   changingPeople(() => {
     const now = people()
     if (now.some((p) => p.name === name)) throw new Error(`${name} has bots here already.`)
     if (now.some((p) => p.port === person.port)) throw new Error('Someone else was given that port meanwhile. Try again.')
+    const home = homeOf(name)
+    fs.mkdirSync(home, { recursive: true })
+    const settings = path.join(home, 'settings.json')
+    if (!fs.existsSync(settings)) fs.writeFileSync(settings, JSON.stringify({ lan: true }, null, 2) + '\n')
     savePeople([...now, person])
   })
   return person

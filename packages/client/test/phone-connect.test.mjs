@@ -95,6 +95,7 @@ after(() => fs.rmSync(out, { recursive: true, force: true }))
 const WAIT = 'openkumi.connect'
 const SERVER = 'openkumi.server'
 const UNSAVED = 'This phone could not save the sign-in just now. It goes on waiting while this app is open, and tries to save it again.'
+const UNTHROWN = 'This phone could not throw the sign-in away just now. It tries again while this app is open.'
 const place = { computer: { id: 'cmp_1', name: 'Mac mini', key: 'the-computers-key' }, group: { id: 'grp_1', name: 'Casa Martinez' }, person: { name: 'ana-garcia', display: 'Ana García', port: 4327 }, addresses: ['192.168.1.5'] }
 const key = { public: 'the-phones-key', private: 'and-its-other-half' }
 const signIn = () => ({ id: 'the-id-token', access: 'for-the-service', refresh: 'renews-1', key, expires: Date.now() + 10 * 60 * 60_000, email: 'ana@example.com' })
@@ -177,15 +178,26 @@ test('a keychain that does not take the sign-in is said, and it is written again
   await app.connect.look()
   assert.deepEqual([shown(app).error, keptWait().refresh], ['', 'renews-2'], 'written at the next look, with nothing asked of the service for it')
 
+  // ---- asked to look again, and the computer does not answer: that is said, and what the keychain does not have is said after it
+  app = await start({ [WAIT]: waiting() })
+  phone.connect.renewed = async (service, sign) => ({ ...sign, refresh: 'renews-2', access: 'for-the-service' })
+  phone.keychain.refuses = (what, name) => name === WAIT
+  await app.connect.look(true)
+  const away = 'Mac mini does not answer from the network this phone is on.'
+  assert.deepEqual([shown(app).phase.at, shown(app).error, keptWait().refresh], ['waiting', `${away} ${UNSAVED}`, 'renews-1'])
+  phone.keychain.refuses = () => false
+  await app.connect.look()
+  assert.deepEqual([shown(app).error, keptWait().refresh], [away, 'renews-2'], 'only what the keychain was behind with is taken back')
+
   // ---- thrown away, on a keychain that refuses: not said to be gone, and taken out at the next look
   app = await start({ [WAIT]: waiting() })
   phone.keychain.refuses = (what, name) => name === WAIT
   await app.connect.forgetWaiting()
-  assert.deepEqual([shown(app).phase.at, shown(app).error], ['idle', 'This phone could not throw the sign-in away just now. It tries again while this app is open.'])
+  assert.deepEqual([shown(app).phase.at, shown(app).error], ['idle', UNTHROWN])
   assert.ok(keptWait())
   phone.keychain.refuses = () => false
   await app.connect.look()
-  assert.equal(keptWait(), null)
+  assert.deepEqual([keptWait(), shown(app).error], [null, ''], 'said no longer once it is gone')
 })
 
 test('from the key being kept to its bots being shown nothing comes between; a Forget before that leaves the phone with nothing', async () => {
@@ -261,6 +273,94 @@ test('a pairing with a code stands, whatever a sign-in that gets in at the same 
   await app.connect.look()
   await settle()
   assert.deepEqual([keptWait(), shown(app).phase.at], [null, 'idle'])
+})
+
+test('a sign-in’s key that was given up and that the keychain will not take out again is said, and taken out at a later look', async () => {
+  // Forget is pressed while the key is being written, and the keychain then refuses to take the key out again.
+  const app = await start({ [WAIT]: waiting() })
+  reachable()
+  const writing = gate()
+  phone.keychain.holds = (what, name) => (what === 'set' && name === SERVER ? writing.hold() : null)
+  phone.keychain.refuses = (what, name) => what === 'delete' && name === SERVER
+  const looking = app.connect.look()
+  await writing.reached
+  const forgetting = app.connect.forgetWaiting()
+  writing.go()
+  await Promise.all([looking, forgetting])
+  await settle()
+  // The phone goes by nothing, and says what its keychain still has: unsaid, it would find itself paired with that computer the next time the app is opened.
+  assert.deepEqual([app.session.sessionNow().server, keptWait(), shown(app).phase.at, shown(app).error], [null, null, 'idle', UNTHROWN])
+  assert.equal(keptServer().key, gotIn.key)
+  assert.ok(!phone.did.includes(`shows ${gotIn.called}`))
+  // Tried again at every look, and said until the keychain has taken it.
+  await app.connect.look()
+  assert.deepEqual([keptServer().key, shown(app).error], [gotIn.key, UNTHROWN])
+  phone.keychain.refuses = () => false
+  await app.connect.look()
+  assert.deepEqual([keptServer(), shown(app).error], [null, ''])
+  // Opened again, the app is paired with nothing.
+  const again = await start(Object.fromEntries(phone.keychain.items))
+  assert.equal(again.session.sessionNow().server, null)
+})
+
+test('a sign-in that a pairing with a code got ahead of leaves signing in ready to be started again', async () => {
+  // ---- the computer lets the sign-in in while a pairing with a code is being kept
+  let app = await start()
+  const asking = gate()
+  phone.connect.getIn = async () => (await asking.hold(), gotIn)
+  const signing = app.connect.start()
+  await asking.reached
+  assert.equal(shown(app).phase.at, 'working')
+  const clearing = gate()
+  phone.first = () => clearing.hold()
+  const pairing = app.session.pairWith(paired.addresses[0].url, '1234-5678', 'Ana’s iPhone')
+  await clearing.reached
+  asking.go()
+  await signing
+  assert.deepEqual([shown(app).phase.at, shown(app).error, app.session.sessionNow().server, keptServer()], ['idle', '', null, null], 'nothing of the sign-in is kept, and nothing is left under way')
+  clearing.go()
+  await pairing
+  await settle()
+  assert.equal(app.session.sessionNow().server.key, paired.key)
+  // Unpaired later: signing in can be started again, and asks the service anew.
+  await app.session.forget()
+  phone.asked.length = 0
+  phone.connect.getIn = async () => null
+  await app.connect.start()
+  assert.ok(phone.asked.includes('signedIn'))
+  assert.equal(shown(app).phase.at, 'waiting')
+
+  // ---- paired with a code, start to end, while the computer is asked
+  app = await start()
+  const askingAgain = gate()
+  phone.connect.getIn = async () => (await askingAgain.hold(), gotIn)
+  const signingAgain = app.connect.start()
+  await askingAgain.reached
+  await app.session.pairWith(paired.addresses[0].url, '1234-5678', 'Ana’s iPhone')
+  askingAgain.go()
+  await signingAgain
+  assert.deepEqual([shown(app).phase.at, app.session.sessionNow().server.key, keptServer().key], ['idle', paired.key, paired.key])
+})
+
+test('a Forget the keychain answers late does not write over a sign-in started since', async () => {
+  const app = await start({ [WAIT]: waiting() })
+  // Forget pressed twice, on a keychain that takes its time over each.
+  const slow = [gate(), gate()]
+  let asked = 0
+  phone.keychain.holds = (what, name) => (what === 'delete' && name === WAIT ? slow[asked++]?.hold() : null)
+  const forgetting = [app.connect.forgetWaiting(), app.connect.forgetWaiting()]
+  await slow[0].reached
+  slow[0].go()
+  await slow[1].reached
+  // Signed in afresh meanwhile, with bots on two computers: the list to pick from is shown.
+  phone.connect.whereBotsAre = async () => [place, { ...place, computer: { id: 'cmp_2', name: 'Studio', key: 'the-studios-key' } }]
+  await app.connect.start()
+  assert.equal(shown(app).phase.at, 'choosing')
+  slow[1].go()
+  await Promise.all(forgetting)
+  await settle()
+  assert.equal(shown(app).phase.at, 'choosing', 'the Forget from before does not take the list away')
+  assert.equal(keptWait(), null)
 })
 
 test('until the phone knows what it is paired with, nothing is looked for and nothing it has is cleared', async () => {

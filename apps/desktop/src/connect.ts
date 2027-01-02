@@ -104,7 +104,8 @@ async function throughBrowser(service: ConnectService): Promise<{ code: string; 
       if (code) resolve({ code, verifier: request.verifier, redirect, key: request.key })
       else reject(new Error(t('The sign-in was not completed in the browser.')))
     })
-    void shell.openExternal(request.url)
+    // No browser opened: nothing can come back, so nothing is waited for.
+    shell.openExternal(request.url).catch(() => waiting?.server === server && waiting.give(new Error(t('The browser could not be opened to sign in. Try again.'))))
   })
 }
 
@@ -174,7 +175,8 @@ export function signIn(): Promise<{ email?: string; places: SignedInPlace[] }> {
         if (own && at.computer.key === own) return { ...place, state: 'here' }
         // Added by a sign-in before, and still let in there: it stays as it is. One whose key was taken away gets in again.
         const listed = config.environments.find((e) => e.signedIn?.place === place.id)
-        if (listed && (await stillIn(listed, at))) return { ...place, name: listed.name, state: 'added', environment: listed.id }
+        // Unless it was removed in the window while it was asked: it is no longer there to open, and is got into like one that was never added.
+        if (listed && (await stillIn(listed, at)) && config.environments.some((e) => e.id === listed.id)) return { ...place, name: listed.name, state: 'added', environment: listed.id }
         try {
           const got = await getIn(at, sign, device(), random)
           // It is waited for with what renews the asking where it is. A provider that gave none leaves nothing to wait with, and that is said of the computer.

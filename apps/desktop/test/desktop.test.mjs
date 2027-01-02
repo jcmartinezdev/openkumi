@@ -6344,13 +6344,22 @@ test('OpenKumi Connect: nothing of it shows without its setting; with it, this c
 
     // ---- Ana signs in on this computer's app, in its browser; the app is handed what it would open there
     connect.account = ana
+    // A browser that cannot be opened is said at once, and nothing goes on waiting for it to come back.
+    await app.evaluate(({ shell }) => {
+      shell.openExternal = async () => {
+        throw new Error('Nothing on this computer opens that.')
+      }
+    })
+    await settings(win)
+    await win.click('.set-section-head button:has-text("Add environment")')
+    const signIn = win.locator('#sign-in')
+    await signIn.getByRole('button', { name: 'Sign in' }).click()
+    await signIn.locator('.notice.error', { hasText: 'The browser could not be opened to sign in. Try again.' }).waitFor()
     await app.evaluate(({ shell }) => {
       globalThis.opened = []
       shell.openExternal = async (url) => void globalThis.opened.push(url)
     })
-    await settings(win)
-    await win.click('.set-section-head button:has-text("Add environment")')
-    await win.locator('#sign-in').getByRole('button', { name: 'Sign in' }).click()
+    await signIn.getByRole('button', { name: 'Sign in' }).click()
     let url
     await until(async () => (url = (await app.evaluate(() => globalThis.opened.splice(0)))[0]))
     assert.match(url, /redirect_uri=http%3A%2F%2F127\.0\.0\.1%3A4281[789]%2Fcallback/, 'the browser comes back to this computer, at one of the three ports')

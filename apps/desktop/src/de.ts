@@ -113,6 +113,7 @@ export const de: Translations = {
   'OpenKumi could not wait for the sign-in on this computer: something else has the ports it comes back to ({ports}).': 'OpenKumi konnte auf diesem Computer nicht auf die Anmeldung warten: Etwas anderes belegt die Ports, an die sie zurückkommt ({ports}).',
   'The sign-in was not finished in the browser. Start it again.': 'Die Anmeldung wurde im Browser nicht zu Ende gebracht. Starte sie neu.',
   'The sign-in was not completed in the browser.': 'Die Anmeldung wurde im Browser nicht abgeschlossen.',
+  'The browser could not be opened to sign in. Try again.': 'Der Browser konnte für die Anmeldung nicht geöffnet werden. Versuche es erneut.',
   'Signing in is not set up in this OpenKumi.': 'Die Anmeldung ist in diesem OpenKumi nicht eingerichtet.',
   '{computer} cannot be reached from the network this computer is on. Sign in again when it is on the same network.': '{computer} ist aus dem Netzwerk dieses Computers nicht erreichbar. Melde dich erneut an, wenn beide im selben Netzwerk sind.',
 }

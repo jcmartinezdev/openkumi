@@ -19,7 +19,7 @@ import * as WebBrowser from 'expo-web-browser'
 import { type BotsAt, type ConnectService, type DeviceKey, type SignIn, SignInOver, findService, found, getIn, goodUntil, placeId, placeName, renewed, signInRequest, signedIn, whereBotsAre } from '@openkumi/client/connect'
 import { t } from '@openkumi/client/i18n'
 import { ANDROID } from './platform'
-import { keepSignedIn, sessionNow } from './session'
+import { keepSignedIn, keyLeft, sessionNow, settleKept } from './session'
 
 /** The service's address, as the app was built with it: https, or plain http on this device while working on it. '' when there is none. */
 export const CONNECT = (() => {
@@ -52,8 +52,21 @@ export type Phase =
   | { at: 'in'; email?: string; place: BotsAt; open: () => void }
 
 let state: { phase: Phase; error: string } = { phase: { at: 'idle' }, error: '' }
+/** What was said with the phase that is shown, by whatever showed it. */
+let said = ''
 const listeners = new Set<() => void>()
 const show = (phase: Phase, error = '') => {
+  said = error
+  tell(phase)
+}
+/**
+ * Puts together what is shown: the phase, what was said with it, and after that what the keychain
+ * is behind with (`owes`), for as long as it is. Called again whenever that may have changed, it
+ * adds the sentence or takes it back, and leaves what was said with the phase as it is.
+ */
+function tell(phase: Phase = state.phase) {
+  const error = [said, owes(phase)].filter((text, n, all) => text && all.indexOf(text) === n).join(' ')
+  if (phase === state.phase && error === state.error) return
   state = { phase, error }
   listeners.forEach((fn) => fn())
 }
@@ -96,9 +109,13 @@ function keep(next: Kept | null): Promise<void> {
     .catch(() => {})
     .then(write)
     .then(
-      () => void (behind = false),
+      () => {
+        behind = false
+        tell()
+      },
       (e) => {
         behind = true
+        tell()
         throw e
       },
     )
@@ -110,16 +127,18 @@ function keep(next: Kept | null): Promise<void> {
 const rest = (): Phase => (kept ? { at: 'waiting', place: kept.waiting, until: goodUntil(kept, kept.at), ...(kept.email ? { email: kept.email } : {}) } : { at: 'idle' })
 
 const unsaved = () => t('This phone could not save the sign-in just now. It goes on waiting while this app is open, and tries to save it again.')
+const unthrown = () => t('This phone could not throw the sign-in away just now. It tries again while this app is open.')
 /**
- * Says where a computer is waited for that the keychain does not have the sign-in as it is held
- * here (what renews it is new each time it is used, and the one before may no longer be taken when
- * the app is next opened), and takes that back once the keychain has it. Nothing else that is said
- * there is written over.
+ * What the keychain is behind with, as it is said where it matters. Where a computer is waited
+ * for: the keychain does not have the sign-in as it is held here (what renews it is new each time
+ * it is used, and the one before may no longer be taken when the app is next opened). Where
+ * nothing waits: it still has a sign-in that was thrown away here, or the key of one that was
+ * given up while it was written (session.ts). '' when it is behind with nothing, and while
+ * something is under way.
  */
-function sayIfBehind() {
-  if (state.phase.at !== 'waiting') return
-  if (behind && !state.error) show(rest(), unsaved())
-  else if (!behind && state.error === unsaved()) show(rest())
+function owes(phase: Phase): string {
+  if (phase.at === 'waiting') return behind ? unsaved() : keyLeft() ? unthrown() : ''
+  return phase.at === 'idle' && (behind || keyLeft()) ? unthrown() : ''
 }
 
 /** The screen that shows how signing in goes is open: what gets in while it is says so there first. */
@@ -138,15 +157,17 @@ export function watching() {
  * read. Not when this is no longer `wanted` by the time the key would be kept (forgotten, started
  * over, or paired with a code meanwhile): then nothing the phone has is changed.
  */
-async function arrived(place: BotsAt, got: NonNullable<Awaited<ReturnType<typeof getIn>>>, email: string | undefined, wanted: () => boolean) {
+async function arrived(place: BotsAt, got: NonNullable<Awaited<ReturnType<typeof getIn>>>, email: string | undefined, wanted: () => boolean): Promise<boolean> {
   const open = await keepSignedIn(got, placeName(place), wanted)
-  if (!open) return
+  // Not kept. Where its key could not be taken out of the keychain again, that is said.
+  if (!open) return (tell(), false)
   held = null
   // Nothing waits any more. That is not waited for: from the key being kept to its bots being shown nothing can come between, a Forget least of all. Were the keychain not to take it, it is told again (`look`).
   void keep(null).catch(() => {})
   const done = () => (show({ at: 'idle' }), open())
   if (watched) show({ at: 'in', place, open: done, ...(email ? { email } : {}) })
   else done()
+  return true
 }
 
 // ---- signing in
@@ -206,14 +227,21 @@ export async function choose(place: BotsAt) {
   try {
     const { sign } = held
     const got = await getIn(place, sign, device(), random)
-    // Started over, or paired with a code, while the computer was asked: the phone shows one computer, and this is not it any more.
-    if (mine !== turn || sessionNow().server) return
-    if (got) return await arrived(place, got, sign.email, () => mine === turn)
+    // Started over while the computer was asked: what is shown now is not this any more.
+    if (mine !== turn) return
+    // Paired with a code meanwhile, or being paired: the phone shows one computer, and that is it. Nothing of the sign-in is held on to, and signing in can be started again once the phone has no computer.
+    if (sessionNow().server || (got && !(await arrived(place, got, sign.email, () => mine === turn)))) {
+      if (mine !== turn) return
+      held = null
+      return show(rest())
+    }
+    if (got) return
     if (!sign.refresh) return show(back(), t('{computer} cannot be reached from the network this phone is on. Sign in again when it is on the same network.', { computer: place.computer.name }))
     held = null
     // Kept to wait with: what gets the phone in there, and what renews the asking where it is. Never what the service takes.
-    const saved = await keep({ service: CONNECT, refresh: sign.refresh, at: Date.now(), waiting: place, id: sign.id, key: sign.key, expires: sign.expires, ...(sign.email ? { email: sign.email } : {})}).then(() => true, () => false)
-    if (mine === turn) show(rest(), saved ? '' : unsaved())
+    // Were the keychain not to take it, that is said with it (`owes`), and it is written again at the next look.
+    await keep({ service: CONNECT, refresh: sign.refresh, at: Date.now(), waiting: place, id: sign.id, key: sign.key, expires: sign.expires, ...(sign.email ? { email: sign.email } : {})}).catch(() => {})
+    if (mine === turn) show(rest())
   } catch (e) {
     if (mine === turn) show(back(), (e as Error).message)
   }
@@ -224,9 +252,10 @@ export async function choose(place: BotsAt) {
 let looking = false
 /** Looks whether the computer that waits answers now, and gets in when it does. `asked` says so when it does not. */
 export async function look(asked = false) {
-  // What the keychain did not take the last time is written again first: a sign-in that was forgotten here is not left in it.
+  // What the keychain did not take the last time is written again first: a sign-in that was forgotten here is not left in it, nor the key of one that was given up.
   if (behind) await keep(kept).catch(() => {})
-  sayIfBehind()
+  if (keyLeft()) await settleKept()
+  tell()
   const waits = kept
   if (!waits || looking || state.phase.at === 'working') return
   // What the phone is paired with is not read yet, or cannot be while it is locked: nothing is looked for until it is known, and what waits stays.
@@ -272,17 +301,19 @@ export async function look(asked = false) {
     if (asked) show(rest(), (e as Error).message)
   } finally {
     looking = false
-    // What renews the sign-in, or where the computer is now, was not taken by the keychain: said, and written again at the next look.
-    sayIfBehind()
+    // What renews the sign-in, or where the computer is now, was not taken by the keychain: said, after whatever else was, and written again at the next look.
+    tell()
   }
 }
 
 /** Stops waiting, and throws the sign-in away. */
 export async function forgetWaiting() {
-  turn++
+  const mine = ++turn
   held = null
-  const gone = await keep(null).then(() => true, () => false)
-  show({ at: 'idle' }, gone ? '' : t('This phone could not throw the sign-in away just now. It tries again while this app is open.'))
+  // Were the keychain not to take that, it is said (`owes`), and tried again at the next look.
+  await keep(null).catch(() => {})
+  // Pressed twice, or signed in afresh, while the keychain was asked: what is shown by now is not written over.
+  if (mine === turn) show({ at: 'idle' })
 }
 
 /** Back to the start, from a list of computers or from none. */

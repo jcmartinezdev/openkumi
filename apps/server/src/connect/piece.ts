@@ -152,6 +152,9 @@ const unnoted = (now: Kept): Kept => {
   return rest
 }
 
+/** The servers noted to be started again that `tend` has taken up and not yet looked at all of: still owed to a start that follows, should this server stop to be started again meanwhile (`stopPiece`). */
+let owed: string[] = []
+
 /**
  * Where the servers were started by hand, whoever the service had made or let back in has a server
  * only because this one started it, and it stopped with this one. When this one stopped to be
@@ -163,14 +166,17 @@ async function tend() {
   const names = kept()?.again
   if (!names) return
   // Noted for the one start that follows: taken off first, whatever becomes of each.
+  owed = names
   keep((now) => (now?.again ? unnoted(now) : now))
-  if (!byHand()) return
-  for (const person of people().slice(1)) {
-    if (stopping) return
-    if (!names.includes(person.name) || started.has(person.name)) continue
-    if ((await helloAt(person.port)) || openElsewhere(path.join(homeOf(person.name), 'openkumi.db'))) continue
-    await run(person.name).catch(warn)
+  if (byHand()) {
+    for (const person of people().slice(1)) {
+      if (stopping) return
+      if (!names.includes(person.name) || started.has(person.name)) continue
+      if ((await helloAt(person.port)) || openElsewhere(path.join(homeOf(person.name), 'openkumi.db'))) continue
+      await run(person.name).catch(warn)
+    }
   }
+  owed = []
 }
 
 /** Stops someone's server, whatever runs it, and waits until it has let go of their data. */
@@ -218,13 +224,16 @@ function setDisplayOf(name: string, display: string) {
  * the name is in use by anything else.
  */
 async function makePerson(name: string, to: Omit<Tie, 'since'> & { made: string }): Promise<boolean> {
+  const ours = () => {
+    const tied = tieOf(name)
+    return !!tied && tied.made === to.made && tied.issuer === to.issuer && tied.sub === to.sub
+  }
+  // Someone by that name is here already, made by this very command or not: no port is looked for then. The same command asked again finds its person also where no port is left for another.
+  const here = changingPeople(() => (people().some((p) => p.name === name) ? ours() : null))
+  if (here !== null) return here
   const port = await pickPort(people().map((p) => p.port))
   return changingPeople(() => {
     const list = people()
-    const ours = () => {
-      const tied = tieOf(name)
-      return !!tied && tied.made === to.made && tied.issuer === to.issuer && tied.sub === to.sub
-    }
     if (list.some((p) => p.name === name)) return ours()
     if (list.some((p) => p.port === port)) throw new Error('Someone else was given that port meanwhile. Try again.')
     if (!makeTied(name, to) && !ours()) return false
@@ -464,15 +473,22 @@ export function startPiece() {
  * Stops it, and the servers it started by hand, which go with this one. `again`: this server stops
  * to be started again (to update), so which those were is noted for the start that follows
  * (`tend`). Stopped for good, nothing is noted: whoever starts this one next says what runs.
+ *
+ * Only in the first person's server, as all of this is. Everyone's server stops through here, and
+ * another person's has started none: it would take off the note the first one made a moment
+ * before it told that server to stop.
  */
 export function stopPiece(again = false) {
+  if (!FIRST) return
   stopping = true
   rest()
   if (tending) clearTimeout(tending)
-  const names = again ? [...started.keys()] : []
   try {
+    const noted = kept()?.again
+    // The servers it had started, and those noted for it that it had not looked at yet: it stops again before it did (`tend` waits a while after a start), or part-way.
+    const names = again ? [...new Set([...(noted ?? []), ...owed, ...started.keys()])] : []
     // Nothing is touched where there is nothing to note and no note to take off: a computer that has nothing to do with Connect, above all.
-    if (names.length || kept()?.again) keep((now) => (!now ? now : names.length ? { ...now, again: names } : unnoted(now)))
+    if (names.length || noted) keep((now) => (!now ? now : names.length ? { ...now, again: names } : unnoted(now)))
   } catch (e) {
     warn(e)
   }
