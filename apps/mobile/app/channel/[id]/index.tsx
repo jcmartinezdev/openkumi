@@ -37,6 +37,7 @@ import {
   useOlderMessages,
   usePeople,
 } from '@openkumi/client/channels'
+import { botById } from '@openkumi/client/bots'
 import { useWriting, write, writingAt } from '@openkumi/client/drafts'
 import { type Shown, beginChange, endChange, goingWith, keepToSend, saveChange, useOutbox } from '@openkumi/client/outbox'
 import { changePlace, channelPlace } from '@openkumi/client/unsent'
@@ -133,7 +134,7 @@ export default function ChannelScreen() {
   // Who can be named here, and who is: by a tag, or by a whole name written by hand.
   const who = useMemo(() => (channel ? nameable(channel, me, people) : []), [channel, me, people])
   // In one from before, those it names are looked up again: a bot may have left the channel since.
-  const draft = useMemo<Draft>(() => (kept.before && who.length ? brought(kept, who) : kept), [kept, who])
+  const draft = useMemo<Draft>(() => (kept.before && who.length ? brought(kept, who, (id) => botById(bots, id)?.id ?? id) : kept), [kept, who, bots])
   const { text } = draft
   const tags = useMemo(() => tagsOf(draft, who), [draft, who])
   /** The draft as it is by now, for what waits on the server before it changes it. */

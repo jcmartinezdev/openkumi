@@ -73,9 +73,9 @@ function tell(change) {
   store.state = { ...store.state, ...change }
   store.onState.forEach((fn) => fn(store.state))
 }
-/** The app, started: nothing of what ran before is left but what the device keeps. `keeps`: whether it keeps files too, as the phone does. */
+/** The app, started: nothing of what ran before is left but what the device keeps. `keeps`: whether it keeps files too, as the phone does. `before` is run before the first bots are known. */
 let starts = 0
-async function start({ keeps = true, bots = store.state.bots } = {}) {
+async function start({ keeps = true, bots = store.state.bots, before } = {}) {
   const run = ++starts
   // An app that was closed writes no more. Here its timers still run, and would write into the next test.
   const whileOpen = (place) => Object.fromEntries(Object.entries(place).map(([name, fn]) => [name, (...args) => (run === starts ? fn(...args) : undefined)]))
@@ -85,6 +85,7 @@ async function start({ keeps = true, bots = store.state.bots } = {}) {
   const app = await import(`${bundle}?${run}`)
   app.keepUnsent(whileOpen(shelf))
   if (keeps) app.keepFiles(whileOpen(copies))
+  before?.(app)
   tell({ loaded: true, connected: true, bots })
   return app
 }
@@ -197,6 +198,103 @@ test('a draft follows a bot whose id changes, and goes with a bot that is delete
   assert.deepEqual([...entries.keys()], ['paired draft/bot:kumi'])
 })
 
+test('a message that could not be sent goes back in front of what was written there since', async () => {
+  const app = await start({ keeps: false })
+  const sends = (place, text) => {
+    const there = app.whereWritten(place)
+    app.write(place, { text: '' })
+    return () => there((now) => app.putBack({ text, tags: [] }, now))
+  }
+  let failed = sends('bot:chef', 'A')
+  app.write('bot:chef', { text: 'B' })
+  failed()
+  assert.equal(app.writingAt('bot:chef').text, 'A\n\nB')
+  failed = sends('bot:kumi', 'Alone')
+  failed()
+  app.saveUnsentNow()
+  assert.deepEqual([...entries].sort(), [['paired draft/bot:chef', '{"text":"A\\n\\nB"}'], ['paired draft/bot:kumi', '{"text":"Alone"}']])
+  // The bot goes by another id by then, and another has taken the one it had.
+  failed = sends('bot:chef', 'For Chef')
+  app.write('bot:chef', { text: 'And this' })
+  tell({ bots: [bot('kumi'), bot('cook', { formerIds: ['chef'] })] })
+  tell({ bots: [bot('kumi'), bot('cook', { formerIds: ['chef'] }), bot('chef')] })
+  failed()
+  assert.deepEqual([app.writingAt('bot:cook').text, app.writingAt('bot:chef').text], ['For Chef\n\nAnd this', ''])
+  // Deleted by then, there is nowhere to go: another bot made with its id does not get it.
+  failed = sends('bot:cook', 'Too late')
+  tell({ bots: [bot('kumi')] })
+  tell({ bots: [bot('kumi'), bot('cook')] })
+  failed()
+  assert.equal(app.writingAt('bot:cook').text, '')
+})
+
+test('it goes back to the environment it was written in, when another is being shown by the time it fails', async () => {
+  const named = (label, botId) => ({ mention: { kind: 'bot', owner: 'juan', botId }, label, wakes: true, off: false })
+  const sam = { id: 7, channelId: 'trip', author: { kind: 'person', person: 'sam' }, text: 'Who books?', files: [], mentions: [], at: 1 }
+  const app = await start({ keeps: false })
+  follow({ id: 'other', local: false })
+  app.write('bot:chef', { text: 'B’s own' })
+  app.write('channel:trip', { text: 'B in the channel' })
+  follow({ id: 'paired', local: false })
+  const [chat, channel] = [app.whereWritten('bot:chef'), app.whereWritten('channel:trip')]
+  // Written on in the channel before the switch.
+  app.write('channel:trip', { text: 'And bring maps' })
+  follow({ id: 'other', local: false })
+  chat((now) => app.putBack({ text: 'Private for A', tags: [] }, now))
+  channel((now) => ({ ...app.putBack({ text: '@Chef books', tags: [{ from: 0, to: 5, named: named('Chef', 'chef') }] }, now), reply: now.reply ?? sam, led: '@Chef ' }))
+  const ofB = () => [app.writingAt('bot:chef').text, app.writingAt('channel:trip').text, app.writingAt('channel:trip').reply, app.writingAt('channel:trip').tags]
+  assert.deepEqual(ofB(), ['B’s own', 'B in the channel', null, []])
+  app.saveUnsentNow()
+  assert.deepEqual([entries.get('other draft/bot:chef'), entries.get('other draft/channel:trip')], ['{"text":"B’s own"}', '{"text":"B in the channel"}'])
+  follow({ id: 'paired', local: false })
+  assert.equal(app.writingAt('bot:chef').text, 'Private for A')
+  const back = app.writingAt('channel:trip')
+  assert.deepEqual([back.text, back.reply, back.led, back.tags.map((t) => back.text.slice(t.from, t.to))], ['@Chef books\n\nAnd bring maps', sam, '@Chef ', ['@Chef']])
+  follow({ id: 'other', local: false })
+  assert.deepEqual(ofB(), ['B’s own', 'B in the channel', null, []])
+
+  // Nor while it is not known yet which environment is next (one on this computer, before it answered), which would take it for its own.
+  follow({ id: 'paired', local: false })
+  app.write('bot:chef', { text: '' })
+  const there = app.whereWritten('bot:chef')
+  tell({ bots: [bot('cook', { formerIds: ['chef'] })] })
+  store.leaving.forEach((fn) => fn())
+  store.link = { id: 'local', local: true, person: 'ana' }
+  store.state = { loaded: false, connected: false, bots: [], database: '' }
+  there((now) => app.putBack({ text: 'Private for A', tags: [] }, now))
+  tell({ loaded: true, connected: true, bots: [bot('chef')], database: 'd-ana' })
+  assert.equal(app.writingAt('bot:chef').text, '')
+  store.leaving.forEach((fn) => fn())
+  store.link = { id: 'paired', local: false }
+  store.state = { loaded: false, connected: false, bots: [], database: '' }
+  tell({ loaded: true, connected: true, bots: [bot('cook', { formerIds: ['chef'] })] })
+  assert.equal(app.writingAt('bot:cook').text, 'Private for A', 'under the id the bot had got before the switch')
+})
+
+test('a draft finds its bot also when it was read before the bots were known; one whose bot is gone goes once the environment says so', async () => {
+  const read = (app) => app.useUnsentPlaces()
+  entries.set('paired draft/bot:chef', '{"text":"Dinner?"}').set('paired draft/bot:old', '{"text":"Anyone?"}').set('paired draft/t_sub', '{"text":"Only vegetarian"}')
+  const cook = bot('cook', { formerIds: ['chef'] })
+  let app = await start({ bots: [cook], before: read })
+  assert.deepEqual([app.writingAt('bot:cook').text, app.writingAt('t_sub').text], ['Dinner?', 'Only vegetarian'])
+  app.saveUnsentNow()
+  assert.deepEqual([...entries.keys()].sort(), ['paired draft/bot:cook', 'paired draft/t_sub'])
+
+  // The copy of what the environment sent last may not have a bot yet that was made since.
+  entries.set('paired draft/bot:new', '{"text":"Welcome"}')
+  app = await start({ before: (app) => (read(app), tell({ loaded: true, bots: [cook] })), bots: [cook, bot('new')] })
+  assert.equal(app.writingAt('bot:new').text, 'Welcome')
+
+  // Something is kept under both ids, as an earlier version could leave it: neither is lost, nor written over the other.
+  entries = new Map([['paired draft/bot:chef', '{"text":"Older"}'], ['paired draft/bot:cook', '{"text":"Newer"}']])
+  for (const before of [read, undefined]) {
+    app = await start({ bots: [cook], before })
+    assert.equal(app.writingAt('bot:cook').text, 'Newer')
+    app.saveUnsentNow()
+    assert.deepEqual([...entries.values()].sort(), ['{"text":"Newer"}', '{"text":"Older"}'])
+  }
+})
+
 test('a channel’s draft keeps who it names and the message it answers; who left since is plain words', async () => {
   const named = (label, botId) => ({ mention: { kind: 'bot', owner: 'juan', botId }, label, wakes: true, off: false, bot: { id: botId, look: {} } })
   const [chef, travel, scout] = [named('Chef', 'chef'), named('Travel', 'travel'), named('Scout', 'scout')]
@@ -211,10 +309,14 @@ test('a channel’s draft keeps who it names and the message it answers; who lef
   const kept = app.writingAt(place)
   assert.deepEqual(kept.reply, reply)
   // Travel left the channel, and Chef goes by a longer name.
-  const now = app.brought(kept, [named('Head Chef', 'chef'), scout])
+  const now = app.brought(kept, [named('Head Chef', 'chef'), scout], (id) => id)
   assert.equal(now.text, '@Head Chef and @Travel, and @Scout: Friday?')
   assert.deepEqual(now.tags.map((t) => [now.text.slice(t.from, t.to), t.named.label]), [['@Head Chef', 'Head Chef'], ['@Scout', 'Scout']])
-  assert.deepEqual(app.brought(kept, [chef, travel, scout]).text, text)
+  assert.deepEqual(app.brought(kept, [chef, travel, scout], (id) => id).text, text)
+  // Chef has another id by now, and there is a second Chef: the one that was named is meant.
+  const second = named('Chef', 'chef-2')
+  const moved = app.brought(kept, [second, named('Chef', 'cook'), travel, scout], (id) => (id === 'chef' ? 'cook' : id))
+  assert.deepEqual(moved.tags.map((t) => t.named.mention.botId), ['cook', 'travel', 'scout'])
 })
 
 test('the lists mark what somebody wrote, not the name that answering put there, and say how it begins', async () => {
@@ -306,6 +408,60 @@ test('a photo the server refuses says so and can be tried again; out of reach, i
   app.usePending('bot:kumi')
   await settled()
   assert.equal(app.writingAt('bot:kumi').files[0].staged, 'staged2')
+})
+
+test('a file is never sent to another environment than the one it was picked in', async () => {
+  const app = await start({ keeps: false })
+  const works = store.request
+  // The window moves on while the picture is being made smaller.
+  let made
+  app.addFiles('bot:chef', 'chef', [{ ...photo('dish.jpg'), read: () => new Promise((resolve) => (made = () => resolve({ body: new Blob(['abc']), name: 'dish.jpg' }))) }])
+  follow({ id: 'other', local: false })
+  made()
+  await settled()
+  assert.deepEqual(uploads, [])
+  // While it is on its way, and the connection it went over is lost: it is not tried again on the next one.
+  let lost
+  store.request = (...asked) => (void works(...asked), new Promise((_, reject) => (lost = () => reject(new Error('The network connection was lost.')))))
+  app.addFiles('bot:chef', 'chef', [photo('soup.jpg')])
+  await settled()
+  store.request = works
+  follow({ id: 'paired', local: false })
+  lost()
+  await settled()
+  assert.deepEqual(uploads, ['/api/bots/chef/attachments?name=soup.jpg'])
+  // And as it arrives: the one shown by then is not asked to throw it away.
+  let arrives
+  store.request = async (...asked) => (await new Promise((resolve) => (arrives = resolve)), works(...asked))
+  app.addFiles('bot:chef', 'chef', [photo('cake.jpg')])
+  await settled()
+  follow({ id: 'other', local: false })
+  arrives()
+  await settled()
+  assert.deepEqual(store.asked, [])
+  assert.deepEqual(app.writingAt('bot:chef').files, [])
+})
+
+test('the files of a message that was sent leave its draft also when the bot goes by another id by then', async () => {
+  const app = await start({ keeps: false })
+  app.addFiles('bot:chef', 'chef', [photo('dish.jpg')])
+  await settled()
+  const [{ id }] = app.writingAt('bot:chef').files
+  tell({ bots: [bot('cook', { formerIds: ['chef'] })] })
+  app.sent('bot:chef', [id])
+  assert.deepEqual(app.writingAt('bot:cook').files, [])
+})
+
+test('the phone’s copies of a draft’s photos go with the bot they were picked for', async () => {
+  const app = await start()
+  app.addFiles('bot:chef', 'chef', [photo('dish.jpg')])
+  app.addFiles('bot:kumi', 'kumi', [photo('soup.jpg')])
+  await settled()
+  assert.equal(files.size, 2)
+  tell({ bots: [bot('kumi')] })
+  app.saveUnsentNow()
+  assert.deepEqual([...files.values()], ['file:///caches/small-soup.jpg'])
+  assert.deepEqual([...entries.keys()], ['paired draft/bot:kumi'])
 })
 
 test('a file written in a channel goes into the channel’s files, and is named by what it is there', async () => {

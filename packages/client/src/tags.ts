@@ -186,18 +186,22 @@ export function leadWith(draft: Draft, led: string, named: Named | null): { draf
 /** A message that could not be sent, put back in front of what was written since. */
 export function putBack(sent: Draft, since: Draft): Draft {
   if (!since.text) return sent
+  if (!sent.text) return { text: since.text, tags: since.tags }
   const { text, tags } = spliced(since, 0, 0, `${sent.text}\n\n`)
   return { text, tags: [...sent.tags, ...tags] }
 }
 
 /**
  * A draft from before, with the ones it names as they are by now: someone who is no longer there to
- * be named is left as plain words, and one called something else since goes by that name.
+ * be named is left as plain words, and one called something else since goes by that name. `idNow`
+ * gives the id one of the writer's own bots has now, which may have changed too.
  */
-export function brought(draft: Draft, named: Named[]): Draft {
+export function brought(draft: Draft, named: Named[], idNow: (botId: string) => string): Draft {
   let next: Draft = { text: draft.text, tags: [] }
   for (const t of [...draft.tags].reverse()) {
-    const now = named.find((n) => sameMention(n.mention, t.named.mention))
+    const { mention, wakes } = t.named
+    const meant = mention.kind === 'bot' && wakes ? { ...mention, botId: idNow(mention.botId) } : mention
+    const now = named.find((n) => sameMention(n.mention, meant))
     if (!now) continue
     const words = `@${now.label}`
     next = draft.text.slice(t.from, t.to) === words ? next : spliced(next, t.from, t.to, words)

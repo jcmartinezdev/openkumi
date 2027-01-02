@@ -71,16 +71,24 @@ export function placeNow(place: string): string {
 const movers = new Set<(from: string, to: string | null) => void>()
 /** `fn` is told when a bot's conversation goes by another name, its id having changed, and when it is gone with its bot (`to` is null). */
 export const onPlaceMoved = (fn: (from: string, to: string | null) => void) => void movers.add(fn)
+/** What became of bots' conversations since the app was opened, in order: for what was sent from one and is not answered yet. */
+const moves: { environment: string | null; from: string; to: string | null }[] = []
 let known: readonly { id: string }[] = []
-onState(({ loaded, bots }) => {
+onState(({ loaded, connected, bots }) => {
   // Nothing is shown, or not yet: no bot is gone by not being there.
   if (!loaded) return void (known = [])
   if (bots === known) return
-  const were = known
+  const were = new Set(known.map((bot) => botPlace(bot.id)))
   known = bots
-  for (const { id } of were) {
-    const now = botById(bots, id)
-    if (now?.id !== id) movers.forEach((fn) => fn(botPlace(id), now ? botPlace(now.id) : null))
+  // Also where something is kept from before the app was opened: the bot may have changed, or gone, since.
+  const kept = [...kinds].flatMap((kind) => kind.places()).filter((place) => place.startsWith('bot:') && homeOf(place) === place)
+  for (const from of new Set([...were, ...kept])) {
+    const now = botById(bots, from.slice(4))
+    const to = now ? botPlace(now.id) : null
+    // Only the environment itself says that a bot is gone. The copy of what it sent last may be from before the bot was made.
+    if (to === from || (to === null && !connected)) continue
+    if (were.has(from)) moves.push({ environment: environmentNow(), from, to })
+    movers.forEach((fn) => fn(from, to))
   }
 })
 
@@ -95,6 +103,8 @@ function later(key: string, make: () => unknown) {
   timer ??= setTimeout(saveUnsentNow, SOON)
 }
 
+const keep = (environment: string, key: string, value: unknown) => shelf?.set(environment, key, value === null ? null : JSON.stringify(value))
+
 /** Writes what changed now: the app calls it when it is being left. False when not all of it could be written. */
 export function saveUnsentNow(): boolean {
   clearTimeout(timer)
@@ -102,8 +112,7 @@ export function saveUnsentNow(): boolean {
   let written = true
   for (const [key, make] of changes) {
     try {
-      const value = make()
-      shelf?.set(whose!, key, value === null ? null : JSON.stringify(value))
+      keep(whose!, key, make())
     } catch {
       // No room for it, or no way to it: it lasts as long as the app runs.
       written = false
@@ -113,7 +122,7 @@ export function saveUnsentNow(): boolean {
   return written
 }
 
-const kinds = new Set<{ forget(): void }>()
+const kinds = new Set<{ forget(): void; places(): string[] }>()
 
 /** Removes everything kept for an environment, and what was about to be: it was removed, or this phone unpaired. */
 export function forgetUnsent(environment: string) {
@@ -145,6 +154,12 @@ export interface Remembered<T> {
   get(place: string): T | undefined
   /** Null takes it away. */
   set(place: string, value: T | null): void
+  /**
+   * The place as it is now, to be changed once the environment has answered: it is changed where it
+   * was, also when another environment is being shown by then, or the bot goes by another id. Gone
+   * with its bot, it is left alone.
+   */
+  there(place: string): (change: (now: T | undefined) => T | null) => void
   /** Everything of the kind. */
   all(): ReadonlyMap<string, T>
   /** `fn` is called after every change. */
@@ -153,9 +168,10 @@ export interface Remembered<T> {
 
 /**
  * Keeps things of one kind (`kind` begins their keys). `save` says what is written of one, null for
- * nothing; `load` makes one from that again, null when it cannot. What `outlives` its place stays when the bot is deleted.
+ * nothing; `load` makes one from that again, null when it cannot. What `outlives` its place stays when the bot is deleted;
+ * `dropped` is told of one that went with it.
  */
-export function remembered<T>(kind: string, { save, load, outlives = false }: { save: (value: T) => unknown; load: (saved: any, place: string) => T | null; outlives?: boolean }): Remembered<T> {
+export function remembered<T>(kind: string, { save, load, outlives = false, dropped }: { save: (value: T) => unknown; load: (saved: any) => T | null; outlives?: boolean; dropped?: (value: T) => void }): Remembered<T> {
   const values = new Map<string, T>()
   const listeners = new Set<() => void>()
   /** The environment whose things are in `values`. */
@@ -177,26 +193,34 @@ export function remembered<T>(kind: string, { save, load, outlives = false }: { 
     }
     for (const [key, text] of all) {
       if (!key.startsWith(`${kind}/`)) continue
-      const was = key.slice(kind.length + 1)
-      const place = placeNow(was)
+      const place = key.slice(kind.length + 1)
       if (values.has(place)) continue
       try {
-        const value = load(JSON.parse(text), place)
-        if (value === null) continue
-        values.set(place, value)
-        if (place !== was) (later(key, () => null), later(`${kind}/${place}`, () => save(value)))
+        const value = load(JSON.parse(text))
+        if (value !== null) values.set(place, value)
       } catch {
         // Written by a version that wrote it another way: left as it is.
       }
     }
+    for (const place of [...values.keys()]) move(place, placeNow(place))
   }
   const put = (place: string, value: T | null) => {
     if (value === null) values.delete(place)
     else values.set(place, value)
     later(`${kind}/${place}`, () => (value === null ? null : save(value)))
   }
+  /** To where the bot is now, or away with it. With something there already it stays where it is, and neither is lost. */
+  const move = (from: string, to: string | null): boolean => {
+    const value = values.get(from)
+    if (value === undefined || (to === null ? outlives : values.has(to))) return false
+    put(from, null)
+    if (to === null) dropped?.(value)
+    else put(to, value)
+    return true
+  }
 
   kinds.add({
+    places: () => (read(), [...values.keys()]),
     forget() {
       values.clear()
       of = null
@@ -206,16 +230,37 @@ export function remembered<T>(kind: string, { save, load, outlives = false }: { 
   })
   onPlaceMoved((from, to) => {
     read()
-    const value = values.get(from)
-    if (value === undefined || (to === null && outlives)) return
-    put(from, null)
-    if (to !== null && !values.has(to)) put(to, value)
-    changed()
+    if (move(from, to)) changed()
   })
 
   return {
     get: (place) => (read(), values.get(place)),
     set: (place, value) => (read(), put(place, value), changed()),
+    there(place) {
+      const environment = environmentNow()
+      const since = moves.length
+      return (change) => {
+        let now: string | null = place
+        for (const { environment: of, from, to } of moves.slice(since)) if (of === environment && from === now) now = to
+        if (now === null) return
+        if (environmentNow() === environment) {
+          read()
+          const at = placeNow(now)
+          put(at, change(values.get(at)))
+          return changed()
+        }
+        if (!shelf || !environment) return
+        // Written down as it was left, and there when it is shown again.
+        const key = `${kind}/${now}`
+        try {
+          const text = shelf.all(environment).find(([at]) => at === key)?.[1]
+          const value = change(text === undefined ? undefined : (load(JSON.parse(text)) ?? undefined))
+          keep(environment, key, value === null ? null : save(value))
+        } catch {
+          // No room for it there, or no way to it.
+        }
+      }
+    },
     all: () => (read(), values),
     onChange: (fn) => (listeners.add(fn), () => void listeners.delete(fn)),
   }

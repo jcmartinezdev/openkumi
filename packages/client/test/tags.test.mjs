@@ -109,6 +109,8 @@ test('a message that was not sent is put back in front, with who it names', () =
   const sent = pick('@che|', chef)
   assert.equal(drawn({ ...tags.putBack(sent, pick('@tra|', travel)), caret: undefined }), '[@Chef] \n\n[@Travel] ')
   assert.equal(tags.putBack(sent, tags.EMPTY), sent)
+  // Only files went with it: nothing goes in front.
+  assert.equal(drawn({ ...tags.putBack(tags.EMPTY, pick('@tra|', travel)), caret: undefined }), '[@Travel] ')
 })
 
 test('the composer holds a tag as one character, and gives the same text and tags back', () => {

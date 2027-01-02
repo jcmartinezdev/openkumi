@@ -4811,6 +4811,111 @@ test('what is written and not sent is there after the app was closed: in a bot�
   await until(async () => !(await up(LOCAL_PORT)), 15_000)
 })
 
+test('a message that could not be sent goes back to where it was written, in front of what was written there since, also once someone else’s bots show', async () => {
+  // Two people on this computer, each with a Kumi, and in the same channel: the same places, in two environments.
+  const home = `${tmp}/put-back-home`
+  const data = `${tmp}/put-back-app`
+  fs.mkdirSync(data, { recursive: true })
+  for (const name of ['juan', 'ana']) fs.mkdirSync(`${home}/people/${name}`, { recursive: true })
+  const ana = LOCAL_PORT + 60
+  fs.writeFileSync(`${home}/people.json`, JSON.stringify([{ name: 'juan', port: 4317 }, { name: 'ana', port: ana }]))
+  fs.writeFileSync(`${data}/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local' }))
+  const win = await launch({ ...env, OPENKUMI_DESKTOP_DATA: data, OPENKUMI_HOME: home })
+  await showsBot(win, 'Kumi')
+  await until(() => up(ana))
+  const as = (name, port) => async (method, url, body) => {
+    const token = JSON.parse(fs.readFileSync(`${home}/people/${name}/auth.json`, 'utf8')).accessToken
+    const res = await fetch(`http://127.0.0.1:${port}${url}`, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) })
+    assert.ok(res.ok, `${method} ${url} as ${name}: ${res.status}`)
+    return res.json()
+  }
+  const juans = as('juan', LOCAL_PORT)
+  const anas = as('ana', ana)
+  await juans('POST', '/api/channels', { name: 'dunes', bots: ['kumi'] })
+  await juans('POST', '/api/channels/dunes/messages', { text: 'Who counts on Friday?', mentions: [] })
+  await juans('POST', '/api/channels/dunes/invite', { person: 'ana' })
+  await anas('POST', '/api/channels/dunes/join')
+
+  const go = (hash) => win.evaluate((to) => (location.hash = to), hash)
+  const chat = win.locator('.composer:not(.ch-composer) .composer-input')
+  const box = win.locator('.ch-composer .composer-input')
+  const answering = win.locator('.ch-answering')
+  /** A line each, with a bar between them. */
+  const holds = async (composer, lines) => {
+    const now = async () => (await composer.locator('p').allTextContents()).join('|')
+    await until(async () => (await now()) === lines, 10_000).catch(async () => assert.equal(await now(), lines))
+  }
+  const show = async (name) => {
+    await pick(win, name, { on: 'here' })
+    await until(async () => (await win.locator('.sidebar .switcher-current').getAttribute('title').catch(() => ''))?.startsWith(name), 20_000)
+    await showsBot(win, 'Kumi')
+  }
+  /** What the window keeps of drafts, by what is in them: whose they are is only an id there. */
+  const kept = () => win.evaluate(() => Object.entries(localStorage).filter(([key]) => key.includes('/draft/')).map(([key, value]) => `${key.split('/draft/')[1]}: ${JSON.parse(value).text}`).sort())
+
+  // The network is dying: what is sent gets no answer, until it is said to have failed.
+  let waiting = []
+  await win.route('**/messages', (route) => (route.request().method() === 'POST' ? void waiting.push(route) : route.continue()))
+  const sends = async (composer) => {
+    await composer.press('Enter')
+    await until(() => waiting.length === 1, 10_000)
+    await until(async () => (await written(composer)) === '', 5_000)
+  }
+  const fails = async () => {
+    await Promise.all(waiting.splice(0).map((route) => route.abort()))
+    await new Promise((r) => setTimeout(r, 600))
+  }
+
+  // Written on meanwhile: neither is lost.
+  await go('/kumi')
+  await chat.fill('The first one')
+  await sends(chat)
+  await chat.pressSequentially('And the next')
+  await fails()
+  await win.locator('.notice.error').waitFor()
+  await holds(chat, 'The first one||And the next')
+
+  // Ana's bots show by the time it fails. Hers has the same id, and something she was writing.
+  await show('Ana')
+  await go('/kumi')
+  await chat.fill('What Ana was writing')
+  await go('/-channel/dunes')
+  await box.fill('Ana in the channel')
+  await show('Juan')
+  await go('/kumi')
+  await chat.fill('For Juan’s Kumi only')
+  await sends(chat)
+  await show('Ana')
+  await fails()
+  await go('/kumi')
+  await holds(chat, 'What Ana was writing')
+  await show('Juan')
+  await go('/kumi')
+  await holds(chat, 'For Juan’s Kumi only')
+
+  // The same in the channel they share, where the one named and the message answered go back with the words.
+  await go('/-channel/dunes')
+  const post = win.locator('.ch-post', { hasText: 'Who counts on Friday?' })
+  await post.hover()
+  await post.getByRole('button', { name: /^Reply/ }).click()
+  await box.pressSequentially('@Kumi can, says Juan')
+  await sends(box)
+  await show('Ana')
+  await fails()
+  await go('/-channel/dunes')
+  await holds(box, 'Ana in the channel')
+  assert.equal(await answering.count(), 0)
+  await show('Juan')
+  await go('/-channel/dunes')
+  await holds(box, '@Kumi can, says Juan')
+  assert.deepEqual(await box.locator('.composer-tag').allTextContents(), ['@Kumi'])
+  assert.match(await answering.innerText(), /Who counts on Friday\?/)
+  await until(async () => (await kept()).join('\n') === ['bot:kumi: For Juan’s Kumi only', 'bot:kumi: What Ana was writing', 'channel:dunes: @Kumi can, says Juan', 'channel:dunes: Ana in the channel'].join('\n'), 5_000)
+
+  await app.close()
+  await until(async () => !(await up(LOCAL_PORT)) && !(await up(ana)), 15_000)
+})
+
 test('master prompt: each bot’s line set from one page, and all a bot is told read there, with nothing to change it', async () => {
   fs.writeFileSync(`${tmp}/app/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local' }))
   const win = await launch()

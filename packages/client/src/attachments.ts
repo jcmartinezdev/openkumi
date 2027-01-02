@@ -8,9 +8,9 @@ import { useEffect } from 'react'
 import type { Attachment, ChannelFile } from '@openkumi/shared'
 import { t } from '@openkumi/shared/i18n'
 import { botById } from './bots'
-import { type Pending, STALE, copies, unwrite, useWriting, write, writingAt } from './drafts'
+import { type Pending, STALE, copies, onDropped, unwrite, useWriting, write, writingAt } from './drafts'
 import { ApiError, api, onEnvironmentChange, passing, request, stateNow, useStore } from './store'
-import { homeOf, placeNow } from './unsent'
+import { environmentNow, homeOf, placeNow } from './unsent'
 
 export type { Pending }
 
@@ -88,12 +88,15 @@ async function goUp(from: string, file: Pending): Promise<'trouble' | void> {
   const { id } = file
   /** Where it is by now: the bot's id may change while it is on its way. */
   let place = from
+  const environment = environmentNow()
   let read = false
   try {
     const { body, name, uri } = await (reading.get(id)?.read() ?? fromCopy(file))
     read = true
     place = placeNow(from)
-    if (copies && uri && !file.copy && fileAt(place, id)) {
+    // Taken out meanwhile, or another environment is being shown, which is not to have it.
+    if (!fileAt(place, id)) return
+    if (copies && uri && !file.copy) {
       const copy = `${id}${/\.[a-z0-9]{1,8}$/i.exec(name)?.[0] ?? ''}`
       try {
         copies.keep(uri, copy)
@@ -109,11 +112,11 @@ async function goUp(from: string, file: Pending): Promise<'trouble' | void> {
         ? request('POST', `/api/channels/${encodeURIComponent(channel)}/files?path=${encodeURIComponent(name)}`, body, 'application/octet-stream', true)
         : request('POST', `/api/bots/${encodeURIComponent(botId)}/attachments?name=${encodeURIComponent(name)}`, body, undefined, true)
     // Once more when the connection went while it was on its way, and is back by now.
-    const res = await send().catch((e) => (e instanceof ApiError || !stateNow().connected ? Promise.reject(e) : send()))
+    const res = await send().catch((e) => (e instanceof ApiError || !stateNow().connected || !fileAt(placeNow(from), id) ? Promise.reject(e) : send()))
     const saved: Pick<Attachment, 'id' | 'type'> & ChannelFile = await res.json()
     place = placeNow(from)
     // Taken out while it was on its way: it is not wanted after all. What a channel was given stays in its files.
-    if (!fileAt(place, id)) return void (channel || forget(botId, saved.id))
+    if (!fileAt(place, id)) return void (channel || environmentNow() !== environment || forget(botId, saved.id))
     patch(place, id, channel ? { staged: saved.path, shared: saved } : { staged: saved.id, stagedAt: Date.now(), type: saved.type })
   } catch (e) {
     place = placeNow(from)
@@ -176,6 +179,7 @@ export function letGo(files: Pending[]) {
     if (copy) copies?.remove(copy)
   }
 }
+onDropped(letGo)
 
 /** Throws files away on the server that were to go to a bot. What a channel was given stays in its files. */
 export const takeBack = (files: Pending[]) => files.forEach((f) => f.staged && f.botId && !holder?.find(f.id) && forget(f.botId, f.staged))
@@ -193,7 +197,8 @@ export function removeFile(place: string, id: string) {
 export const ready = (files: Pending[]) => files.every((f) => f.staged || f.error)
 
 /** Takes files that went with a message out of the draft. The conversation has them now. */
-export function sent(place: string, ids: string[]) {
+export function sent(from: string, ids: string[]) {
+  const place = placeNow(from)
   const { files } = writingAt(place)
   write(place, { files: files.filter((f) => !ids.includes(f.id)) })
   letGo(files.filter((f) => ids.includes(f.id)))

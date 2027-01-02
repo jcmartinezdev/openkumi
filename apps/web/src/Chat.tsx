@@ -12,7 +12,8 @@ import { PROACTIVE_UPDATE, goesBackTo, stopFollowing, writtenAt } from '@openkum
 import { openApprovals, usePowerIcon } from '@openkumi/client/approvals'
 import { moment, momentFromToday, runBrief } from '@openkumi/client/automations'
 import { useDictation } from '@openkumi/client/dictation'
-import { useWriting, write } from '@openkumi/client/drafts'
+import { useWriting, whereWritten, write } from '@openkumi/client/drafts'
+import { putBack } from '@openkumi/client/tags'
 import { botPlace } from '@openkumi/client/unsent'
 import { channelRequest } from '@openkumi/client/channels'
 import { SentFiles, Tray, picked } from './Attachments'
@@ -1325,6 +1326,7 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
     const ids = attached.map((f) => f.id)
     ids.forEach((id) => going.current.add(id))
     if (dictating.failure?.code === 'interrupted') dictating.dismiss()
+    const there = whereWritten(place)
     setDraft('')
     setError('')
     stick.current = true
@@ -1334,7 +1336,8 @@ export function Chat({ bot, thread, focus, browserOpen, toggleBrowser, openNav, 
       sent(place, ids)
     } catch (e: any) {
       setError(e.message)
-      setDraft(text)
+      // Back in front of whatever was written there since, so neither is lost.
+      there((now) => putBack({ text, tags: [] }, now))
     } finally {
       ids.forEach((id) => going.current.delete(id))
     }
