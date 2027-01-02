@@ -6,7 +6,8 @@ import { pt as settings } from './settings'
 import { pt as superpowers } from './superpowers'
 import { pt as screens } from './screens'
 import { pt as stats } from './stats'
+import { pt as connect } from './connect'
 
-const parts: Translations[] = [conversation, settings, superpowers, screens, stats]
+const parts: Translations[] = [conversation, settings, superpowers, screens, stats, connect]
 
 export const TRANSLATIONS = { pt: Object.assign({}, ...parts) as Translations }

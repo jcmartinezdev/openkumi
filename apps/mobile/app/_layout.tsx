@@ -46,10 +46,10 @@ export default function Layout() {
   const appearance = useAppearance()
   const { server, ready } = useSession()
   const router = useRouter()
-  // Until there is a server the app is its welcome: the first screen, the pairing it leads to, and
-  // the scanner that opens over that.
+  // Until there is a server the app is its welcome: the first screen, the pairing it leads to, the
+  // scanner that opens over that, and signing in where that is offered.
   const segments = useSegments() as string[]
-  const welcoming = ['welcome', 'pair', 'scan'].includes(segments[0])
+  const welcoming = ['welcome', 'pair', 'scan', 'sign-in'].includes(segments[0])
   // Which screen is showing, by the name of its route: "chat/[id]", never which chat. The folders
   // that only group routes, the first screen's tabs among them, are not part of a name.
   const showing = segments.filter((part) => !part.startsWith('(')).join('/') || 'home'
@@ -91,6 +91,7 @@ export default function Layout() {
         <Stack.Screen name="(tabs)" options={{ title: 'OpenKumi', headerBackTitle: 'OpenKumi', headerShown: false }} />
         <Stack.Screen name="welcome" options={{ headerShown: false, gestureEnabled: false, animation: 'fade' }} />
         <Stack.Screen name="pair" />
+        <Stack.Screen name="sign-in" />
         <Stack.Screen name="scan" options={{ title: t('Scan the code'), presentation: 'modal' }} />
         <Stack.Screen name="chat/[id]" options={{ title: '' }} />
         <Stack.Screen name="browser/[botId]" options={{ title: t('Browser') }} />

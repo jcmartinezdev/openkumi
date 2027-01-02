@@ -5,6 +5,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { type SavedAddress, isServer, ordered, probe, verdict } from '@openkumi/client/addresses'
+import type { BotsAt } from '@openkumi/client/connect'
 import type { ServerLoginItem, ServerUpdate } from '@openkumi/shared'
 import { toldOfUpdate } from '@openkumi/shared/update'
 import { SCREEN_KEYS, type EnvironmentReport, type ScreenKey } from '@openkumi/shared/desktop'
@@ -22,6 +23,8 @@ export interface Environment {
   serverId?: string
   /** Whose bots it holds, by the name they have on that computer, once it has said. */
   person?: string
+  /** It was added by signing in to OpenKumi Connect (connect.ts): which of the account's places it is, as whom, and when. */
+  signedIn?: { place: string; email?: string; at: number }
 }
 
 /** An environment as an earlier version kept it, with a single address. */
@@ -38,6 +41,12 @@ interface Config {
   /** Whether to open at login was answered on this computer (loginItem.ts), so it is not asked again. */
   loginItemAsked?: boolean
   screenKey?: ScreenKey
+  /**
+   * A sign-in to OpenKumi Connect, kept for the places it found that could not be reached yet
+   * (connect.ts): what renews it, who signed in and when, and those places. It is thrown away once
+   * none waits, and after 30 days whatever still does.
+   */
+  connect?: { service: string; refresh: string; email?: string; at: number; waiting: BotsAt[] }
 }
 
 const FILE = path.join(USER_DATA, 'desktop.json')
@@ -57,7 +66,9 @@ function read(): Config {
     if (saved.local && Array.isArray(saved.environments)) {
       const local = { enabled: !!saved.local.enabled, ...(typeof saved.local.person === 'string' ? { person: saved.local.person } : {}) }
       const shortcut = SCREEN_KEYS.includes(saved.screenKey) ? { screenKey: saved.screenKey } : {}
-      return { local, ...shortcut, environments: saved.environments.map(upgraded), current: saved.current ?? null, ...language, ...(saved.loginItemAsked === true ? { loginItemAsked: true } : {}) }
+      const kept = saved.connect
+      const connect = typeof kept?.service === 'string' && typeof kept?.refresh === 'string' && Number.isFinite(kept?.at) && Array.isArray(kept?.waiting) ? { connect: kept } : {}
+      return { local, ...shortcut, environments: saved.environments.map(upgraded), current: saved.current ?? null, ...language, ...(saved.loginItemAsked === true ? { loginItemAsked: true } : {}), ...connect }
     }
   } catch {
     // First run: nothing chosen yet.

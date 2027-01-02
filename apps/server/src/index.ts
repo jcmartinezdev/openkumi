@@ -27,6 +27,7 @@ import { resume as resumeFollows } from './follow.ts'
 import { settleAfterRestart } from './channel-runs.ts'
 import { RESTART, startUpdates } from './update.ts'
 import { commit, scaffold } from './workspace.ts'
+import { startPiece, stopPiece } from './connect/piece.ts'
 
 // Bots used to live in the database; write them out as folders once.
 const legacy = db.legacyBots()
@@ -79,6 +80,8 @@ startChannels()
 settleAfterRestart()
 // A bot's browser that nobody has used for a while is closed, to give back its memory.
 const stopIdleBrowsers = closeIdleBrowsers(agent.isRunning)
+// And, in the first person's server on a computer registered with OpenKumi Connect, keeping in touch with it. Nothing, while no setting names that service.
+startPiece()
 
 // Whether Claude Code and Codex are installed and signed in; found out in the background. The main
 // assistant, made above before any of that was known, moves to a provider that is ready if its own
@@ -125,6 +128,7 @@ async function shutdown(code = 0) {
   await agent.stopAll()
   stopChannels()
   stopIdleBrowsers()
+  stopPiece()
   await Promise.all([stopAllBrowsers(), closeAll(), stopTelemetry()])
   db.closeDb()
   process.exit(code)

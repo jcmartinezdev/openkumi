@@ -108,6 +108,12 @@ export const es: Translations = {
   // main.ts: a folder for a gallery's files
   'Choose a folder for the files': 'Elige una carpeta para los archivos',
   'Save Here': 'Guardar aquí',
+  // OpenKumi Connect: signing in as a way to add environments (connect.ts)
+  'Signing in was started again.': 'Se volvió a empezar el inicio de sesión.',
+  'OpenKumi could not wait for the sign-in on this computer: something else has the ports it comes back to ({ports}).': 'OpenKumi no pudo esperar el inicio de sesión en esta computadora: otra cosa está usando los puertos a los que vuelve ({ports}).',
+  'The sign-in was not finished in the browser. Start it again.': 'No se terminó el inicio de sesión en el navegador. Empieza de nuevo.',
+  'The sign-in was not completed in the browser.': 'No se completó el inicio de sesión en el navegador.',
+  'Signing in is not set up in this OpenKumi.': 'El inicio de sesión no está configurado en este OpenKumi.',
 }
 
 export const TRANSLATIONS = { es }

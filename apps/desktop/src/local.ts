@@ -444,3 +444,18 @@ export async function startOthers() {
   if (!local.child) return
   await Promise.all(peopleHere().filter((p) => p.name !== me()).map((p) => startOther(p.name).catch((e) => console.error(String(e.message ?? e)))))
 }
+
+// ---- people made, brought back and removed from OpenKumi Connect
+// The first person's server changes the list of people itself when the service it is registered
+// with asks (apps/server/src/connect/piece.ts), and has the app start or stop the server of whoever
+// it is about: the app runs them. Only the first person's server is listened to for this.
+onServerMessage((child, message) => {
+  if (child !== local.child) return
+  if (message.type === 'people') return changed()
+  if (message.type !== 'person' || !Number.isInteger(message.id)) return
+  const { id, name, run } = message
+  void (run === true ? startOther(String(name)) : stopOther(String(name))).then(
+    () => (tell(child, { type: 'person', id }), changed()),
+    (e) => tell(child, { type: 'person', id, error: String(e?.message ?? e) }),
+  )
+})

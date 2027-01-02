@@ -997,6 +997,13 @@ export const de: Translations = {
   'This file is too large to show here.': 'Diese Datei ist zu groß, um sie hier anzuzeigen.',
   // A message that arrived well after it was written
   'Written {written}, sent {sent}': 'Geschrieben {written}, gesendet {sent}',
+  // OpenKumi Connect: signing in as a way to add environments (connect.ts)
+  'OpenKumi Connect cannot be reached right now. Check this device’s connection and try again.': 'OpenKumi Connect ist gerade nicht erreichbar. Prüfe die Verbindung dieses Geräts und versuch es erneut.',
+  'OpenKumi Connect answered in a way this version of OpenKumi does not know. Update OpenKumi and try again.': 'OpenKumi Connect hat auf eine Weise geantwortet, die diese Version von OpenKumi nicht kennt. Aktualisiere OpenKumi und versuch es erneut.',
+  'The sign-in did not finish. Try again.': 'Die Anmeldung konnte nicht abgeschlossen werden. Versuch es erneut.',
+  'OpenKumi Connect did not take the sign-in. Try again.': 'OpenKumi Connect hat die Anmeldung nicht angenommen. Versuch es erneut.',
+  '{person} on {computer}': '{person} auf {computer}',
+  '{name} did not take the sign-in.': '{name} hat die Anmeldung nicht angenommen.',
 }
 
 export const TRANSLATIONS = { de }

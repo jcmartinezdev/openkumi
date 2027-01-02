@@ -246,6 +246,19 @@ export async function pairWith(address: string, code: string, phone: string) {
   await keep({ name: again?.name ?? called ?? new URL(url).host, addresses: [...(again?.addresses.filter((a) => a.url !== url) ?? []), { url }], key, serverId })
 }
 
+/**
+ * Remembers the server this phone got into by signing in to OpenKumi Connect (src/connect.ts),
+ * which gave it a key of its own as pairing does. It is kept at once; its bots are shown from when
+ * what this gives back is called, so that the screen that says it worked comes first.
+ */
+export async function keepSignedIn(got: { url: string; key: string; serverId: string; called?: string }, name: string): Promise<() => void> {
+  await forgetCopy(PAIRED)
+  forgetWritten()
+  const kept: Server = { name: got.called ?? name, addresses: [{ url: got.url }], key: got.key, serverId: got.serverId, open: true }
+  await SecureStore.setItemAsync(SAVED, JSON.stringify(kept), KEPT)
+  return () => set(kept)
+}
+
 /** What the phone calls the server. Empty goes back to its address. */
 export async function rename(name: string) {
   if (!server) return

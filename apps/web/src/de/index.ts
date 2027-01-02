@@ -9,7 +9,8 @@ import { de as conversation } from './conversation'
 import { de as catalog } from './catalog'
 import { de as theWindow } from './window'
 import { de as stats } from './stats'
+import { de as connect } from './connect'
 
-const parts: Translations[] = [templates, power_settings, settings, bot_page, conversation, catalog, theWindow, stats]
+const parts: Translations[] = [templates, power_settings, settings, bot_page, conversation, catalog, theWindow, stats, connect]
 
 export const TRANSLATIONS = { de: Object.assign({}, ...parts) as Translations }

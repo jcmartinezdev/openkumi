@@ -79,3 +79,5 @@ export const FAKE_LOGIN_ITEM = process.env.OPENKUMI_FAKE_LOGIN_ITEM ?? ''
 export const CATCH_SIGN_INS = process.env.OPENKUMI_DESKTOP_CATCH_SIGN_INS === '1'
 /** The language ("en", "es") taken as the computer's, whatever it is set to: the app is in it unless another was chosen in Settings. For the tests and the screenshots. */
 export const LANGUAGE = process.env.OPENKUMI_LANGUAGE ?? ''
+/** Tests have the app look sooner than every minute for the computers a sign-in to OpenKumi Connect still waits for (connect.ts). */
+export const CONNECT_LOOKS_EVERY = Number(process.env.OPENKUMI_CONNECT_LOOKS_EVERY) || 60_000

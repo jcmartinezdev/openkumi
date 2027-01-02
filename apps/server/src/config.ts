@@ -228,8 +228,8 @@ function isNote(file: string): boolean {
  * a server of that time that still has the database open: this stops then, and says so.
  */
 function moveIn(to: string) {
-  // What stays where it is: the people, the program, and what the one service from before prints, which it goes on writing there (service.ts).
-  const here = new Set(['people', 'people.json', 'runtime', 'server.log', 'tools'])
+  // What stays where it is: the people, the program, what the one service from before prints, which it goes on writing there (service.ts), and the computer's own key for OpenKumi Connect (connect/kept.ts).
+  const here = new Set(['people', 'people.json', 'runtime', 'server.log', 'tools', 'connect.json'])
   let found: string[] = []
   try {
     found = fs.readdirSync(BASE).filter((name) => !here.has(name) && !name.startsWith('people.json.') && path.join(BASE, name) !== process.env.OPENKUMI_RUNTIME)

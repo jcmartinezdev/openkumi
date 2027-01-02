@@ -2,11 +2,12 @@
 // settings' own search (Settings.tsx) and the window's search (Palette.tsx) both find settings here.
 import { MAIL_LINE_SWITCH } from '@openkumi/client/approvals'
 import { t, tx } from '@openkumi/client/i18n'
+import { desktopState } from './desktop'
 import type { Icon } from './Icon'
 import { pointAt } from './settingsUi'
-import { openSettings } from './store'
+import { openSettings, stateNow } from './store'
 
-export type PageId = 'profile' | 'general' | 'appearance' | 'chat' | 'providers' | 'bots' | 'superpowers' | 'prompt' | 'browser' | 'environments' | 'advanced' | 'privacy' | 'about'
+export type PageId = 'profile' | 'general' | 'appearance' | 'chat' | 'providers' | 'bots' | 'superpowers' | 'prompt' | 'browser' | 'environments' | 'connect' | 'advanced' | 'privacy' | 'about'
 export type IconName = Parameters<typeof Icon>[0]['name']
 
 export const PAGES: Record<PageId, { label: string; icon: IconName }> = {
@@ -20,10 +21,18 @@ export const PAGES: Record<PageId, { label: string; icon: IconName }> = {
   prompt: { label: t('Master prompt'), icon: 'compass' },
   browser: { label: t('Browser'), icon: 'globe' },
   environments: { label: t('Environments'), icon: 'monitor' },
+  connect: { label: 'Connect', icon: 'link' },
   advanced: { label: t('Advanced'), icon: 'wrench' },
   privacy: { label: t('Privacy'), icon: 'eye' },
   about: { label: t('About'), icon: 'info' },
 }
+
+/**
+ * Whether a page is there to open. Connect's is only in the app on the computer that runs the bots,
+ * and only when a setting names the service or that computer is registered with it (Connect.tsx):
+ * otherwise nothing of it shows anywhere.
+ */
+export const offered = (page: PageId) => page !== 'connect' || (!!desktopState().connection?.local && !!stateNow().about.connect)
 
 /**
  * Every setting the search can find: the page it is on, the row to bring into view, and what it is
@@ -71,6 +80,8 @@ export const SEARCH: { page: PageId; id: string; title: string; also?: string; s
   { page: 'environments', id: 'local-environment', title: t('Local environment'), also: tx('search words', 'run on this computer server') },
   { page: 'environments', id: 'login-item', title: t('Open at login'), also: tx('search words', 'startup start automatically restart reboot login items launch') },
   { page: 'environments', id: 'remote-environments', title: t('Other computers'), also: tx('search words', 'remote environments add another computer connect server lan') },
+  { page: 'connect', id: 'connect', title: 'Connect', also: tx('search words', 'openkumi connect register unregister account sign in invite people admin group code') },
+  { page: 'connect', id: 'connect-told', title: t('What the service is told'), also: tx('search words', 'openkumi connect privacy data sent report') },
   { page: 'advanced', id: 'max-steps', title: t('Steps per turn'), also: tx('search words', 'limit') },
   { page: 'advanced', id: 'max-subagents', title: t('Subagents at once'), also: tx('search words', 'limit parallel') },
   { page: 'advanced', id: 'max-depth', title: t('Subagent levels'), also: tx('search words', 'depth nested') },
@@ -90,7 +101,7 @@ export type SettingFound = (typeof SEARCH)[number]
 
 /** The settings that have every word: in their name, the words they are also found by, or their page's name. */
 export function findSettings(words: string[]): SettingFound[] {
-  return SEARCH.filter((s) => words.every((w) => `${s.title} ${s.also ?? ''} ${PAGES[s.page].label}`.toLowerCase().includes(w)))
+  return SEARCH.filter((s) => offered(s.page) && words.every((w) => `${s.title} ${s.also ?? ''} ${PAGES[s.page].label}`.toLowerCase().includes(w)))
 }
 
 /** Opens the page a setting is on, with the setting in view and lit. */

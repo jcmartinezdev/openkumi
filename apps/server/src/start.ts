@@ -13,7 +13,7 @@ import { homeOf, openElsewhere } from './config.ts'
 import { RESTART, RUNTIME } from './update.ts'
 
 /** The program a server is started with: the version that is current now, when OpenKumi was installed on its own; this one, from the repository. */
-const program = (): [string, string] => (RUNTIME ? [path.join(RUNTIME, 'current', 'node'), path.join(RUNTIME, 'current', 'server', 'src', 'index.ts')] : [process.execPath, path.join(import.meta.dirname, 'index.ts')])
+export const program = (): [string, string] => (RUNTIME ? [path.join(RUNTIME, 'current', 'node'), path.join(RUNTIME, 'current', 'server', 'src', 'index.ts')] : [process.execPath, path.join(import.meta.dirname, 'index.ts')])
 
 /** How long a server that was asked to stop is given to wind its bots down and close their browsers, before it is ended anyway. */
 const PATIENCE = 20_000

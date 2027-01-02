@@ -17,6 +17,7 @@ import { after, before, test } from 'node:test'
 import { tracker } from './fixtures/expense-tracker.mjs'
 import { _electron } from 'playwright-core'
 import { startCalDav } from '../../server/test/fixtures/caldav-server.mjs'
+import { startConnect } from '../../server/test/fixtures/connect-service.mjs'
 import { startGoogle } from '../../server/test/fixtures/google-server.mjs'
 import { startOAuthServer } from '../../server/test/fixtures/mcp-oauth.mjs'
 
@@ -6253,4 +6254,115 @@ test('Ask Kumi crops and masks a still on this computer, then follows the answer
   await until(() => again.isClosed(), 5000)
   await app.close()
   await until(async () => !(await up(LOCAL_PORT)), 15_000)
+})
+
+test('OpenKumi Connect: nothing of it shows without its setting; with it, this computer is registered from the settings by a code typed elsewhere, with no account signed in here, and bots on another computer are added by signing in', async () => {
+  // The service and the identity provider it names are stand-ins on this computer (the server's own tests use the same).
+  const connect = await startConnect()
+  const juan = { sub: 'auth0|juan', email: 'juan@martinez.example' }
+  const ana = { sub: 'auth0|ana', email: 'ana@estudio.example' }
+  const home = 'connect-home'
+  const desktop = `${tmp}/connect-app`
+  fs.mkdirSync(`${tmp}/${home}/people/someone`, { recursive: true })
+  fs.writeFileSync(`${tmp}/${home}/people.json`, JSON.stringify([{ name: 'someone', port: 4317 }]))
+  fs.mkdirSync(desktop)
+  fs.writeFileSync(`${desktop}/desktop.json`, JSON.stringify({ local: { enabled: true }, environments: [], current: 'local', loginItemAsked: true }))
+  const plain = { ...env, OPENKUMI_HOME: `${tmp}/${home}`, OPENKUMI_DESKTOP_DATA: desktop, OPENKUMI_FAKE_LOGIN_ITEM: `${tmp}/connect-login.json` }
+  const pages = (win) => win.locator('.set-nav-item').evaluateAll((all) => all.map((item) => item.textContent.trim()))
+  const kept = () => JSON.parse(fs.readFileSync(`${desktop}/desktop.json`, 'utf8'))
+  let far
+  try {
+    // ---- with no setting that names the service: no page in the settings, and no way to sign in
+    let win = await launch(plain)
+    await showsBot(win, 'Kumi')
+    await settings(win)
+    assert.ok(!(await pages(win)).includes('Connect'), 'no page in the settings')
+    await win.click('.set-section-head button:has-text("Add environment")')
+    await win.locator('input[aria-label="Address of the other computer"]').waitFor()
+    assert.equal(await win.locator('#sign-in').count(), 0, 'and no signing in where an environment is added')
+    assert.equal(fs.existsSync(`${tmp}/${home}/connect.json`), false)
+    await app.close()
+    await until(async () => !(await up(LOCAL_PORT)), 15_000)
+
+    // ---- with it: the computer is registered from its own settings
+    win = await launch({ ...plain, OPENKUMI_CONNECT_URL: connect.address })
+    await showsBot(win, 'Kumi')
+    await win.evaluate(() => (location.hash = '/settings/connect'))
+    await win.locator('#connect').waitFor()
+    assert.ok((await pages(win)).includes('Connect'))
+    // Who here the one registering is, is asked before any code is shown.
+    assert.equal(await win.locator('select[aria-label="Who is registering"]').inputValue(), 'someone')
+    await win.getByRole('button', { name: 'Register this computer' }).click()
+    const code = (await win.locator('#connect .pair-code').innerText()).trim()
+    assert.match(code, /^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/)
+    assert.deepEqual(connect.registrations.values().next().value.info.people, [{ name: 'someone', display: 'Someone' }])
+    // An admin types it on the service's web page, signed in there. The computer shows the account the identity provider signed, and asks.
+    connect.approve(code, juan)
+    const claim = win.locator('#connect-claim')
+    await claim.waitFor({ timeout: 30_000 })
+    assert.match(await claim.locator('h3').innerText(), /juan@martinez\.example/)
+    assert.equal(fs.existsSync(`${dataOf(home)}/account.json`), false, 'nobody is tied to an account before the yes at the computer')
+    await claim.getByRole('button', { name: 'Yes, tie them' }).click()
+    await win.locator('#connect .pill', { hasText: 'Registered' }).waitFor()
+    await until(async () => (await win.locator('#connect-account').innerText()).includes(juan.email))
+    assert.equal(JSON.parse(fs.readFileSync(`${dataOf(home)}/account.json`, 'utf8')).sub, juan.sub)
+    assert.doesNotMatch(fs.readFileSync(`${tmp}/${home}/connect.json`, 'utf8') + JSON.stringify(kept()), /eyJ|refresh/, 'no account is signed in on the computer: it keeps no token')
+
+    // ---- another computer, registered too, where Ana has bots tied to her account
+    fs.mkdirSync(`${tmp}/connect-far/people/ana`, { recursive: true })
+    fs.writeFileSync(`${tmp}/connect-far/people.json`, JSON.stringify([{ name: 'ana', port: 4317 }]))
+    far = spawn(process.execPath, [SERVER], { env: { ...process.env, OPENKUMI_HOME: `${tmp}/connect-far`, OPENKUMI_PORT: String(REMOTE_PORT), OPENKUMI_MOCK: '1', OPENKUMI_TELEMETRY: '0', OPENKUMI_VAULT_KEYS: `${tmp}/connect-far-keys`, OPENKUMI_COMPUTER_NAME: 'Studio Mac', OPENKUMI_CONNECT_URL: connect.address }, stdio: 'ignore' })
+    await until(() => up(REMOTE_PORT))
+    const there = (method, url, body) => ask(REMOTE_PORT, 'connect-far', method, url, body)
+    const studio = connect.approve((await there('POST', '/api/connect/registration', { claims: 'ana' })).code, ana)
+    await until(async () => (await there('GET', '/api/connect')).claim?.email === ana.email)
+    await there('POST', '/api/connect/claim', { yes: true })
+    await until(async () => {
+      await there('POST', '/api/connect/wake')
+      return studio.report?.people[0].account?.sub === ana.sub
+    })
+    // Where the service says that computer is: on this one, for the test.
+    connect.addresses = ['127.0.0.1']
+
+    // ---- Ana signs in on this computer's app, in its browser; the app is handed what it would open there
+    connect.account = ana
+    await app.evaluate(({ shell }) => {
+      globalThis.opened = []
+      shell.openExternal = async (url) => void globalThis.opened.push(url)
+    })
+    await settings(win)
+    await win.click('.set-section-head button:has-text("Add environment")')
+    await win.locator('#sign-in').getByRole('button', { name: 'Sign in' }).click()
+    let url
+    await until(async () => (url = (await app.evaluate(() => globalThis.opened.splice(0)))[0]))
+    assert.match(url, /redirect_uri=http%3A%2F%2F127\.0\.0\.1%3A4281[789]%2Fcallback/, 'the browser comes back to this computer, at one of the three ports')
+    assert.match(url, /code_challenge_method=S256/)
+    // The identity provider signs her in and sends the browser back to where the app listens.
+    assert.equal((await fetch(url)).status, 200)
+    await win.locator('.signed-in-place', { hasText: 'Ana on Studio Mac' }).waitFor({ timeout: 60_000 })
+    await until(() => kept().environments.length === 1)
+    const [added] = kept().environments
+    assert.deepEqual([added.name, added.person, added.signedIn.email], ['Ana on Studio Mac', 'ana', ana.email])
+    assert.equal(kept().connect, undefined, 'nothing waits, so nothing of the sign-in is kept')
+    assert.doesNotMatch(JSON.stringify(kept()), /eyJ|refresh/)
+    // There it is a device like one paired with a code, said to have signed in; and this app holds an ordinary key.
+    assert.deepEqual(JSON.parse(fs.readFileSync(`${tmp}/connect-far/people/ana/clients.json`, 'utf8')).map((d) => d.via), ['sign-in'])
+    assert.equal((await fetch(`http://127.0.0.1:${REMOTE_PORT}/api/state`, { headers: { Authorization: `Bearer ${added.token}` } })).status, 200)
+    assert.equal((await fetch(`http://127.0.0.1:${REMOTE_PORT}/api/connect`, { headers: { Authorization: `Bearer ${added.token}` } })).status, 403, 'which is not the computer itself')
+
+    // ---- taken out again at the computer, with no sign-in: the key is forgotten, and who was tied stays tied
+    await win.evaluate(() => (location.hash = '/settings/connect'))
+    win.once('dialog', (dialog) => dialog.accept())
+    await win.locator('#connect-unregister').getByRole('button', { name: 'Unregister' }).click()
+    await win.getByRole('button', { name: 'Register this computer' }).waitFor({ timeout: 30_000 })
+    assert.equal(connect.left, 1)
+    assert.equal(fs.existsSync(`${tmp}/${home}/connect.json`), false)
+    assert.ok(fs.existsSync(`${dataOf(home)}/account.json`))
+    assert.deepEqual(connect.refused, [], 'every call a computer made was signed right')
+  } finally {
+    far?.kill()
+    await app.close().catch(() => {})
+    await until(async () => !(await up(LOCAL_PORT)), 15_000)
+    await connect.close()
+  }
 })

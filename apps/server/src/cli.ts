@@ -54,8 +54,25 @@ const HELP = `
                                             server (openkumi pair --for ana)
 `
 
+/**
+ * OpenKumi Connect (connect/kept.ts) is part of what is said here only where a setting names the
+ * service, or this computer has registered with one. Looked for without loading anything, as help
+ * is given without touching the data folder: its own file is beside the people's folders.
+ */
+const folder = process.env.OPENKUMI_HOME ?? path.join(os.homedir(), !process.env.OPENKUMI_RUNTIME && fs.existsSync(path.join(import.meta.dirname, '..', '..', '..', '.git')) ? '.openkumi-dev' : '.openkumi')
+const CONNECT_HELP =
+  process.env.OPENKUMI_CONNECT_URL?.trim() || fs.existsSync(path.join(folder, 'connect.json'))
+    ? `
+  OpenKumi Connect lets people reach their bots here by signing in, with no pairing code.
+  openkumi connect register   register this computer: it shows a code to type on Connect's web
+                              page. No account is signed in here
+  openkumi connect status     how this computer stands with it
+  openkumi connect unregister take it out again; everyone's bots, data and devices stay
+`
+    : ''
+
 if (command === 'help' || command === '--help' || command === '-h') {
-  console.log(HELP)
+  console.log(HELP + CONNECT_HELP)
   process.exit(0)
 }
 
@@ -72,6 +89,7 @@ if (command === 'serve') {
   const { RUNTIME, VERSION, WHY_NOT, newer, update } = await import('./update.ts')
   const service = await import('./service.ts')
   const { homeAddresses } = await import('./network.ts')
+  const connect = await import('./connect/kept.ts')
 
   const stop = (message: string): never => {
     console.error(`\n  ${message}\n`)
@@ -403,9 +421,109 @@ if (command === 'serve') {
     } catch (e) {
       stop((e as Error).message)
     }
+  } else if (command === 'connect' && (connect.connectOn() || connect.MISNAMED)) {
+    // OpenKumi Connect, for a computer with no screen: what Settings › Connect does in the app.
+    const { check, confirm, register, status, unregister } = await import('./connect/register.ts')
+    const { nudge } = await import('./connect/here.ts')
+    const { helloAt } = await import('./people.ts')
+    const [what = 'status'] = rest
+    if (named) stop('OpenKumi Connect is about this computer, not one person’s server: leave out “--for”.')
+    if (connect.MISNAMED) stop('OPENKUMI_CONNECT_URL does not name an address OpenKumi Connect can be at: it begins with https://.')
+    const first = people()[0].name
+    /** What is typed in answer to a question, a line at a time. Null once nothing more comes (run from a script, say). */
+    const lines = (await import('node:readline')).createInterface({ input: process.stdin })[Symbol.asyncIterator]()
+    const answer = async (question: string): Promise<string | null> => {
+      process.stdout.write(question)
+      const { value, done } = await lines.next()
+      return done ? null : String(value).trim()
+    }
+    const day = (at: number) => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+    const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    const ago = (at: number) => {
+      const seconds = Math.max(0, Math.round((Date.now() - at) / 1000))
+      return seconds < 90 ? `${seconds} seconds ago` : seconds < 5400 ? `${Math.round(seconds / 60)} minutes ago` : seconds < 129_600 ? `${Math.round(seconds / 3600)} hours ago` : `on ${day(at)}`
+    }
+    /** The part that keeps in touch is in the first person's server: said with whether that runs. */
+    const keeping = async () => ((await helloAt(PORT)) ? `It keeps in touch in the background, as part of ${several ? `${first}’s` : 'the'} server here.` : `It keeps in touch as part of ${several ? `${first}’s` : 'the'} server here, which is not running. ${starting}`)
+    try {
+      if (what === 'register') {
+        if (status().state === 'registered') stop(`This computer is registered with OpenKumi Connect already. See “openkumi connect status”.`)
+        // Whoever registers says who they are here, before anything is shown: the account that types the code is tied to that person, once they confirm it below.
+        const list = people()
+        console.log('\n  Which person here is the one registering?')
+        list.forEach((p, i) => console.log(`    ${i + 1}) ${p.name}`))
+        console.log(`    ${list.length + 1}) nobody here (you only look after this computer)`)
+        const picked = await answer('  [1]: ')
+        // Nobody answered: nobody is claimed.
+        const at = picked === null ? list.length : picked === '' ? 0 : list.findIndex((p, i) => picked === String(i + 1) || picked.toLowerCase() === p.name)
+        if (at < 0 && picked !== String(list.length + 1) && !/^nobody/i.test(picked ?? '')) stop('Say which, by its number.')
+        const claims = list[at]?.name ?? null
+        let now = await register(claims)
+        if (now.state === 'asking') {
+          console.log(`\n  On another device, sign in at  ${now.web}`)
+          console.log('  choose “Add a computer”, and type:\n')
+          console.log(`      ${now.code}     (works once, until ${clock(now.expiresAt!)})\n`)
+          process.stdout.write('  Waiting for it to be typed there…')
+          while (now.state === 'asking') {
+            await sleep(3000)
+            // The service not answering for a moment is not the end of it: the code is good until it runs out.
+            now = await check().catch(() => status())
+          }
+          console.log()
+        }
+        if (now.state !== 'registered') stop(now.ended === 'refused' ? 'The code was refused on the web page. This computer is not registered.' : 'The code ran out before it was typed. Run this again for a new one.')
+        console.log(`\n  This computer is “${now.computer}” in ${now.group}${now.by ? `, added by ${now.by}` : ''}.`)
+        if (now.claim) {
+          // The email is the one the identity provider signed, which the service cannot make up.
+          const yes = /^y/i.test((await answer(`\n  ${now.claim.email} typed the code. Tie ${now.claim.person}’s bots here to this account? [y/N]: `)) ?? '')
+          now = confirm(yes)
+          if (yes) console.log(`  ${claims} gets to these bots by signing in as ${now.by} from now on. Pairing codes keep working.`)
+          else if (/^n/i.test((await answer('  Nobody here is tied to that account. Keep this computer registered? [Y/n]: ')) ?? '')) {
+            await unregister()
+            console.log('\n  This computer is not registered.\n')
+            process.exit(0)
+          }
+        } else if (now.unchecked) console.log(`  Who typed the code could not be checked, so ${now.unchecked} was not tied to an account.`)
+        await nudge()
+        console.log(`\n  No account is signed in on this computer: it has a key of its own, in ${shown(path.join(BASE, 'connect.json'))}.`)
+        console.log(`  ${await keeping()}`)
+        console.log(`  People, invitations and admins are looked after at ${now.web}`)
+        console.log('  How it stands:    openkumi connect status')
+        console.log('  To take it out:   openkumi connect unregister\n')
+      } else if (what === 'status') {
+        const now = status()
+        const kept = connect.kept()
+        console.log()
+        if (now.state === 'unregistered') console.log(`  This computer is not registered with OpenKumi Connect${connect.NAMED ? ` (${connect.NAMED})` : ''}.${now.ended ? ` The last code ${now.ended === 'refused' ? 'was refused' : 'ran out'}.` : ''} Register it with “openkumi connect register”.`)
+        else if (now.state === 'asking') console.log(`  A code waits to be typed at ${now.web}:  ${now.code}  (until ${clock(now.expiresAt!)})`)
+        else if (now.state === 'gone') console.log(`  OpenKumi Connect no longer knows this computer: ${now.why === 'replaced' ? 'another computer took its place there' : 'an admin forgot it there'}. Register it again with “openkumi connect register”.`)
+        else {
+          console.log(`  This computer is “${now.computer}” in ${now.group} at OpenKumi Connect (${kept?.service}), since ${day(now.registeredAt ?? 0)}${now.by ? `, added by ${now.by}` : ''}.`)
+          console.log(`  Last in touch: ${now.touchedAt ? ago(now.touchedAt) : 'not yet'}. ${await keeping()}`)
+          if (now.claim) console.log(`  ${now.claim.email} typed the code, and ${now.claim.person} is not tied to that account yet: answer in the app, under Settings › Connect.`)
+          console.log('\n  Who has bots here:')
+          const width = Math.max(...[...people().map((p) => p.name), ...connect.removedHere()].map((name) => name.length))
+          const account = (name: string) => connect.tieOf(name)?.email || (connect.tieOf(name) ? 'an account' : '')
+          for (const p of people()) console.log(`    ${p.name.padEnd(width)}   ${account(p.name) ? `signs in as ${account(p.name)}` : 'local: pairing codes only'}`)
+          for (const name of connect.removedHere()) console.log(`    ${name.padEnd(width)}   removed; their folder is kept${account(name) ? `, for ${account(name)}` : ''}`)
+          console.log(`\n  No account is signed in on this computer. People, invitations and admins: ${now.web}`)
+        }
+        console.log()
+      } else if (what === 'unregister') {
+        if (!connect.kept()) stop('This computer is not registered with OpenKumi Connect.')
+        const { told, why } = await unregister()
+        await nudge()
+        console.log('\n  This computer is out of OpenKumi Connect, and has forgotten its key for it.')
+        console.log('  Everyone’s bots, data and devices are as they were. Nobody gets in by signing in until it is registered again.')
+        if (!told) console.log(`  OpenKumi Connect could not be told (${why}). It lists this computer as one that went quiet until an admin forgets it there.`)
+        console.log()
+      } else stop('Say which: “openkumi connect register”, “openkumi connect status” or “openkumi connect unregister”.')
+    } catch (e) {
+      stop((e as Error).message)
+    }
   } else {
     console.error(`\n  “${command}” is not something openkumi does.`)
-    console.error(HELP)
+    console.error(HELP + CONNECT_HELP)
     process.exit(1)
   }
 

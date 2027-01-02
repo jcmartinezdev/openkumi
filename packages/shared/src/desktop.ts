@@ -14,6 +14,26 @@ export interface RemoteEnvironment {
   enabled: boolean
   /** Whose bots it holds, by the name they have on that computer, once it has said. */
   person?: string
+  /** It was added by signing in to OpenKumi Connect, not with a pairing code: as whom, when, and which of that account's places it is (SignedInPlace). */
+  signedIn?: { email?: string; at: number; place: string }
+}
+
+/**
+ * Somewhere the account that signed in to OpenKumi Connect has bots: a person on a computer.
+ * - `added`: this app got in there, and it is one of the environments (`environment`) from now on;
+ * - `waiting`: it cannot be reached from where this computer is, and is added by itself once it can;
+ * - `here`: it is this computer, whose bots the app shows already;
+ * - `failed`: it was there and did not take the sign-in (`error`).
+ */
+export interface SignedInPlace {
+  id: string
+  /** What it is called: "Juan on Mac mini". */
+  name: string
+  computer: string
+  group: string
+  state: 'added' | 'waiting' | 'here' | 'failed'
+  environment?: string
+  error?: string
 }
 
 /** OpenKumi on this computer, run by the app in a process of its own while it is turned on. */
@@ -131,8 +151,19 @@ export interface AppUpdate {
  *   do. The app answers with `updated` once it has looked for its new version and fetched it.
  * - `login-item`: it was asked over the network to have the app open at login, or not
  *   (POST /api/login-item). The app answers with a `login-item` of the same `id`.
+ * - `person`: someone's server here is to be started (`run`) or stopped, which is the app's to do,
+ *   since it runs them: the first person's server says so when OpenKumi Connect had someone made,
+ *   brought back or removed (apps/server/src/connect/piece.ts). The list of people is the
+ *   server's own to change. The app answers with a `person` of the same `id`.
+ * - `people`: the list of people here has just changed that way, for the app to show.
  */
-export type FromServer = { type: 'ready'; port: number } | { type: 'working'; working: number } | { type: 'update'; id: number; now: boolean } | { type: 'login-item'; id: number; on: boolean }
+export type FromServer =
+  | { type: 'ready'; port: number }
+  | { type: 'working'; working: number }
+  | { type: 'update'; id: number; now: boolean }
+  | { type: 'login-item'; id: number; on: boolean }
+  | { type: 'person'; id: number; name: string; run: boolean }
+  | { type: 'people' }
 
 /**
  * What the app tells each server it runs (apps/desktop/src/updateAsked.ts).
@@ -142,11 +173,13 @@ export type FromServer = { type: 'ready'; port: number } | { type: 'working'; wo
  * - `updated`: the answer to an `update` of the same `id`, sent after the `app-update` it ended with.
  * - `login-item`: whether the app opens at login, told when the server starts and whenever it
  *   changes; with the `id` of the `login-item` it answers, and the `error` that stopped it, if any.
+ * - `person`: the answer to a `person` of the same `id`: done, or the `error` that stopped it.
  */
 export type ToServer =
   | { type: 'app-update'; update: AppUpdate; asked: boolean; elsewhere: number }
   | { type: 'updated'; id: number }
   | { type: 'login-item'; item: LoginItem; id?: number; error?: string }
+  | { type: 'person'; id: number; error?: string }
 
 export const SCREEN_KEYS = ['Alt+Space', 'CommandOrControl+Shift+Space', 'CommandOrControl+Shift+K', ''] as const
 export type ScreenKey = (typeof SCREEN_KEYS)[number]
@@ -183,6 +216,12 @@ export interface DesktopState {
   language?: { now: Language; chosen: boolean; system: string[] }
   /** Whether the app opens when someone logs in to this computer. Missing from older apps. */
   loginItem?: LoginItem
+  /**
+   * Signing in is offered as a way to add environments: a setting names where OpenKumi Connect is.
+   * `waiting` are the places a sign-in found that this computer could not reach yet, and `email` who
+   * signed in, kept only while something waits. Missing when no setting does, and from older apps.
+   */
+  connect?: { email?: string; waiting: { id: string; name: string; computer: string; group: string }[] }
 }
 
 export type EnvironmentStatus = 'connected' | 'unreachable' | 'refused' | 'outdated' | 'newer' | 'off'
@@ -252,6 +291,16 @@ export interface DesktopBridge {
   retry(): Promise<void>
   /** Pair with OpenKumi on another computer, using the code that computer shows, and add it. */
   add(input: { address: string; code: string; name: string }): Promise<void>
+  /**
+   * Signing in to OpenKumi Connect, when `connect` is in the state. `signIn` opens the computer's
+   * browser to sign in, then adds every computer that has bots of that account and can be reached;
+   * it resolves with what it found, and who signed in. `forget` stops waiting for a place that could
+   * not be reached, and throws the sign-in away once nothing waits. Missing from older apps.
+   */
+  connect?: {
+    signIn(): Promise<{ email?: string; places: SignedInPlace[] }>
+    forget(id: string): Promise<void>
+  }
   /** Rename a remote environment, or turn it on or off. */
   update(id: string, patch: { name?: string; enabled?: boolean }): Promise<void>
   remove(id: string): Promise<void>
