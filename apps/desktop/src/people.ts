@@ -12,6 +12,7 @@ import { t } from '@openkumi/shared/i18n'
 import { hello } from './environments.ts'
 import { local, me, peopleHere, restartLocal, serverEnv, startOther, startOthers, stopOther } from './local.ts'
 import { CLI } from './paths.ts'
+import { whatItSaid } from './said.ts'
 
 const address = (port: number) => `http://127.0.0.1:${port}`
 /** The port a person's server listens on. The first person's may be another than the one written down. */
@@ -31,26 +32,19 @@ const fail = (message: string): never => {
 }
 
 /** Runs `openkumi people …` as the server's own command line does it, and resolves with what it said was done. */
-function command(port: number, ...args: string[]): Promise<Record<string, any>> {
-  return new Promise((resolve, reject) => {
-    const child = utilityProcess.fork(CLI, ['people', ...args, '--json'], { serviceName: 'OpenKumi', stdio: ['ignore', 'pipe', 'pipe'], env: serverEnv(port) })
-    let out = ''
-    let wrong = ''
-    child.stdout?.on('data', (chunk: Buffer) => (out += chunk))
-    child.stderr?.on('data', (chunk: Buffer) => (wrong += chunk))
-    const late = setTimeout(() => child.kill(), 60_000)
-    child.once('exit', (code) => {
-      clearTimeout(late)
-      let said: Record<string, any> | null = null
-      try {
-        said = JSON.parse(out.trim().split('\n').filter((line) => line.startsWith('{')).pop() ?? '')
-      } catch {
-        // It ended without saying.
-      }
-      if (code === 0 && said && !said.error) resolve(said)
-      else reject(new Error(String(said?.error ?? (wrong.trim().split('\n').pop() || t('That could not be done.')))))
-    })
-  })
+async function command(port: number, ...args: string[]): Promise<Record<string, any>> {
+  const child = utilityProcess.fork(CLI, ['people', ...args, '--json'], { serviceName: 'OpenKumi', stdio: ['ignore', 'pipe', 'pipe'], env: serverEnv(port) })
+  const late = setTimeout(() => child.kill(), 60_000)
+  // All it printed, not what had come by the time it was said to have ended: the answer can be a moment behind (said.ts).
+  const { code, out, wrong } = await whatItSaid(child).finally(() => clearTimeout(late))
+  let said: Record<string, any> | null = null
+  try {
+    said = JSON.parse(out.trim().split('\n').filter((line) => line.startsWith('{')).pop() ?? '')
+  } catch {
+    // It ended without saying.
+  }
+  if (code === 0 && said && !said.error) return said
+  throw new Error(String(said?.error ?? (wrong.trim().split('\n').pop() || t('That could not be done.'))))
 }
 
 /** Everyone with bots on this computer, the first person first, and whether each one's server answers. */
