@@ -6,7 +6,6 @@ import { SCREEN_KEYS } from '@openkumi/shared/desktop'
 import type { EnvironmentReport, EnvironmentStatus, LocalEnvironment, RemoteEnvironment } from '@openkumi/shared/desktop'
 import { shownName, typedName } from '@openkumi/shared/people'
 import { BETA_NOTE, ISSUES_URL } from '@openkumi/shared/beta'
-import qrcode from 'qrcode-generator'
 import { type Answer, KIND_NAMES, kindOf, ordered } from '@openkumi/client/addresses'
 import { BOT_SORTS, botById, useBotOrder } from '@openkumi/client/bots'
 import { MAIL_LINE_SWITCH } from '@openkumi/client/approvals'
@@ -15,15 +14,16 @@ import { setDisplayName, useHasChannels, usePeople } from '@openkumi/client/chan
 import { type BotSub, BotPage, SUBS, TABS } from './BotPage'
 import { LoginRow, RemoteLoginRow } from './LoginItem'
 import { MasterPrompt } from './MasterPrompt'
-import { PAGES, type PageId, type SettingFound, findSettings, goToSetting } from './settingsSearch'
+import { PAGES, type PageId, type SettingFound, findSettings, goToSetting, offered } from './settingsSearch'
 import { Providers } from './Providers'
+import { ConnectPage, SignInRow, WaitingPlaces, useCanSignIn, useSignIn } from './Connect'
 import { desktop, reason, useDesktop } from './desktop'
 import { Icon } from './Icon'
 import { PREF_DEFAULTS, type Prefs, setPrefs, usePrefs } from './prefs'
 import { LANGUAGES, type Language, locale, richText, t } from '@openkumi/client/i18n'
 import { chooseLanguage, chosenLanguage, systemLanguage } from './language'
 import { handNow, note } from '@openkumi/client/telemetry'
-import { CopyButton, Field, Page, Pick, Row, Section, Switch, onServer, usePref, useSetting } from './settingsUi'
+import { CopyButton, Field, Page, Pick, Qr, Row, Section, Switch, onServer, usePref, useSetting } from './settingsUi'
 import { api, closeSettings, navigate, openSettings, saveSettings, useStore } from './store'
 import { SuperpowerCatalog, SuperpowerPage } from './Superpowers'
 import { Avatar, Switcher, useShowing } from './Switcher'
@@ -38,7 +38,8 @@ import { ConversationSample, FontPicker, ModePicker, ThemeEditor, ThemePicker, n
  */
 const NAV: { heading: 'person' | 'app'; pages: PageId[] }[] = [
   { heading: 'person', pages: ['profile', 'general', 'providers', 'bots', 'superpowers', 'prompt', 'browser', 'advanced', 'privacy'] },
-  { heading: 'app', pages: ['appearance', 'chat', 'environments', 'about'] },
+  // Connect's page is only there where OpenKumi Connect is set up, in the app on the computer itself (`offered`).
+  { heading: 'app', pages: ['appearance', 'chat', 'environments', 'connect', 'about'] },
 ]
 const THIS_APP = t('This app')
 /** Whether a page is about the person picked at the top. */
@@ -86,6 +87,8 @@ function Nav({ page, openUpdates }: { page: PageId; openUpdates: () => void }) {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   const results = words.length ? findSettings(words) : null
   const counts = useNavCounts()
+  // Whether Connect's page is listed depends on what the environment's server says of itself.
+  useStore((s) => s.about.connect)
   const nav = useRef<HTMLElement>(null)
   const leave = useRef<HTMLButtonElement>(null)
   // Opened from the rail, the keyboard stays there, beside them, as with any of its tabs. Opened
@@ -147,7 +150,7 @@ function Nav({ page, openUpdates }: { page: PageId; openUpdates: () => void }) {
           NAV.map((group) => (
             <div key={group.heading} className="set-nav-group" role="group" aria-label={group.heading === 'person' ? showing.name : THIS_APP}>
               {group.heading === 'app' && <h3 aria-hidden>{THIS_APP}</h3>}
-              {group.pages.map((id) => (
+              {group.pages.filter(offered).map((id) => (
                 <a key={id} className={`set-nav-item ${id === page ? 'active' : ''}`} href={`#/settings/${id}`} aria-current={id === page ? 'page' : undefined} title={PAGES[id].label}>
                   <Icon name={PAGES[id].icon} size={16} />
                   <span>{PAGES[id].label}</span>
@@ -178,7 +181,9 @@ function useNavCounts(): Partial<Record<PageId, number | 'warn'>> {
 }
 
 export function SettingsView({ path, newBot, openUpdates }: { path: string[]; newBot: () => void; openUpdates: () => void }) {
-  const page: PageId = path[0] in PAGES ? (path[0] as PageId) : 'general'
+  // Whether Connect's page is there depends on what the environment's server says of itself.
+  useStore((s) => s.about.connect)
+  const page: PageId = path[0] in PAGES && offered(path[0] as PageId) ? (path[0] as PageId) : 'general'
   const showing = useShowing()
   const bots = useStore((s) => s.bots)
   const bot = page === 'bots' && path[1] ? botById(bots, path[1]) : undefined
@@ -245,6 +250,7 @@ export function SettingsView({ path, newBot, openUpdates }: { path: string[]; ne
           {page === 'superpowers' && (path[1] ? <SuperpowerPage id={path[1]} /> : <SuperpowerCatalog />)}
           {page === 'browser' && <BrowserPage />}
           {page === 'environments' && <Environments adding={path[1] === 'add'} />}
+          {page === 'connect' && <ConnectPage />}
           {page === 'advanced' && <Advanced />}
           {page === 'privacy' && <PrivacyPage />}
           {page === 'about' && <AboutPage />}
@@ -592,6 +598,9 @@ export function EnvironmentList({ adding: addingFirst = false }: { adding?: bool
   const [told, setTold] = useState('')
   /** Counts the times the environments were asked again by hand. */
   const [asked, setAsked] = useState(0)
+  /** Signing in to OpenKumi Connect, where a setting names it: the first way to add one. */
+  const canSignIn = useCanSignIn()
+  const signing = useSignIn()
   // Whether each remote environment answers: asked when the page opens and when the list changes.
   const listed = JSON.stringify(app.environments)
   useEffect(() => {
@@ -641,7 +650,13 @@ export function EnvironmentList({ adding: addingFirst = false }: { adding?: bool
 
       <Section title={t('Other computers')} action={<button className="ghost" onClick={() => setAdding(!adding)}><Icon name="plus" size={14} /> {t('Add environment')}</button>}>
         {/* The form stays open when the link was not accepted, so it can be corrected. */}
-        {adding && <AddEnvironment add={(input) => change(() => desktop.add(input)).then((added) => added && setAdding(false))} busy={busy} />}
+        {adding && canSignIn && (
+          <>
+            <SignInRow signing={signing} />
+            <Row title={t('Or use a pairing code')} description={t('With the address and the code that computer shows under Settings, Profile & devices, “Pair a device”.')} />
+          </>
+        )}
+        {adding && <AddEnvironment add={(input) => change(() => desktop.add(input)).then((added) => added && setAdding(false))} busy={busy} focus={!canSignIn} />}
         {app.environments.map((environment, i) => {
           const report = statuses[environment.id]
           // The address the window uses, for the one it shows; for the others, the one it would use.
@@ -707,7 +722,8 @@ export function EnvironmentList({ adding: addingFirst = false }: { adding?: bool
             </Fragment>
           )
         })}
-        {!app.environments.length && !adding && <Row id="remote-environments" title={t('No remote environments')} description={t('Add one to work with OpenKumi running on another computer on your network.')} />}
+        {canSignIn && <WaitingPlaces without={adding ? signing.found?.places : undefined} />}
+        {!app.environments.length && !adding && !app.connect?.waiting.length && <Row id="remote-environments" title={t('No remote environments')} description={t('Add one to work with OpenKumi running on another computer on your network.')} />}
       </Section>
     </>
   )
@@ -758,12 +774,13 @@ function Addresses({ environment, report, inUse, busy, change, typing, typed }: 
         <button disabled={busy || !address.trim()} onClick={() => void add()}>{t('Add address')}</button>
       </div>
       {note && <p className="faint">{note}</p>}
+      {environment.signedIn && <p className="faint">{environment.signedIn.email ? t('Added by signing in as {email} on {date}.', { email: environment.signedIn.email, date: day(environment.signedIn.at) }) : t('Added by signing in on {date}.', { date: day(environment.signedIn.at) })}</p>}
       <p className="faint">{t('This computer’s key goes to an address only after whatever answers there has shown it is {name}. Plain http works only on the home network; anywhere else, Tailscale included, the address needs https.', { name: environment.name })}</p>
     </div>
   )
 }
 
-export function AddEnvironment({ add, busy }: { add: (input: { address: string; code: string; name: string }) => void; busy: boolean }) {
+export function AddEnvironment({ add, busy, focus = true }: { add: (input: { address: string; code: string; name: string }) => void; busy: boolean; focus?: boolean }) {
   const [address, setAddress] = useState('')
   const [code, setCode] = useState('')
   const [name, setName] = useState('')
@@ -773,28 +790,12 @@ export function AddEnvironment({ add, busy }: { add: (input: { address: string; 
       <Row
         title={t('Address of the other computer')}
         description={t('On that computer, open Settings, go to Profile & devices, switch on “Let other devices connect” and choose “Pair a device”. It shows its address and a code.')}
-        control={<input {...plain} autoFocus aria-label={t('Address of the other computer')} value={address} placeholder="192.168.1.20:4317" onChange={(e) => setAddress(e.target.value)} />}
+        control={<input {...plain} autoFocus={focus} aria-label={t('Address of the other computer')} value={address} placeholder="192.168.1.20:4317" onChange={(e) => setAddress(e.target.value)} />}
       />
       <Row title={t('Pairing code')} description={t('Works once, for ten minutes. It is checked on both computers and never sent between them.')} control={<input {...plain} aria-label={t('Pairing code')} value={code} placeholder="ABCD-EFGH-JKMN" onChange={(e) => setCode(e.target.value)} />} />
       <Row title={t('Name')} description={t('What to call it here.')} control={<input {...plain} aria-label={t('Name')} value={name} placeholder={t('Optional, such as “Mac mini”')} onChange={(e) => setName(e.target.value)} />} />
       <Row title="" control={<button className="primary" disabled={busy || !address.trim() || !code.trim()} onClick={() => add({ address, code, name })}>{busy ? t('Pairing…') : t('Pair and add')}</button>} />
     </>
-  )
-}
-
-/** A QR code, drawn as squares, dark on light whatever the app's colours, so a camera can always read it. */
-function Qr({ text }: { text: string }) {
-  const code = qrcode(0, 'M')
-  code.addData(text)
-  code.make()
-  const size = code.getModuleCount()
-  const squares = []
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (code.isDark(y, x)) squares.push(`M${x + 2} ${y + 2}h1v1h-1z`)
-  return (
-    <svg className="qr" viewBox={`0 0 ${size + 4} ${size + 4}`} role="img" aria-label={t('Pairing code as a QR code')}>
-      <rect width="100%" height="100%" fill="#fff" />
-      <path d={squares.join('')} fill="#000" />
-    </svg>
   )
 }
 
@@ -827,7 +828,7 @@ function PairingCode({ code, port, addresses, children }: { code: string; port: 
       {!addresses.length && <p className="faint">{t('This computer is not connected to a network right now.')}</p>}
       {addresses[0] && (
         <div className="pair-qr">
-          <Qr text={pairingLink(`${addresses[0]}:${port}`, code)} />
+          <Qr text={pairingLink(`${addresses[0]}:${port}`, code)} label={t('Pairing code as a QR code')} />
           <p className="faint">{t('On a phone, open the OpenKumi app and choose “Scan the code”. It carries the address and the code, so there is nothing to type.')}</p>
         </div>
       )}
@@ -1004,7 +1005,7 @@ function Devices({ name }: { name: string }) {
                 key={computer.id}
                 id={i === 0 ? 'paired-computers' : undefined}
                 title={<><Icon name="monitor" size={15} />{computer.name}</>}
-                description={t('Paired {paired} · last here {seen}', { paired: day(computer.pairedAt), seen: day(computer.lastSeenAt) })}
+                description={computer.via === 'sign-in' ? t('Signed in {paired} · last here {seen}', { paired: day(computer.pairedAt), seen: day(computer.lastSeenAt) }) : t('Paired {paired} · last here {seen}', { paired: day(computer.pairedAt), seen: day(computer.lastSeenAt) })}
                 control={local && <button className="danger" onClick={() => revoke(computer)}>{t('Remove')}</button>}
               />
             ))}

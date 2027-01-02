@@ -1,7 +1,8 @@
 // The first screen, while the app has no environment at all: a few bots say hello, and under them
 // are the ways to start, running them on this computer or pairing with another one that runs them.
 // Running them here asks one more thing first: whether OpenKumi opens when someone logs in to this
-// computer (LoginItem.tsx). The iPhone has the same welcome (apps/mobile/app/welcome.tsx); keep the
+// computer (LoginItem.tsx). Where a setting names OpenKumi Connect there is a third way: signing in
+// (Connect.tsx). The iPhone has the same welcome (apps/mobile/app/welcome.tsx); keep the
 // two alike, though only a computer can run the bots, and so only it asks that.
 import { type CSSProperties, type ComponentProps, type RefObject, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { Look } from '@openkumi/shared'
@@ -10,6 +11,7 @@ import { BODY_COLORS, describeLook, surprise } from '@openkumi/client/mascot'
 import { richText, t } from '@openkumi/client/i18n'
 import { note, screen } from '@openkumi/client/telemetry'
 import { typedName } from '@openkumi/shared/people'
+import { SignInRow, WaitingPlaces, useCanSignIn, useSignIn } from './Connect'
 import { desktop, reason, useDesktop } from './desktop'
 import { Icon } from './Icon'
 import { Mascot } from './Mascot'
@@ -31,9 +33,11 @@ const CREW: Dress[] = [
 ]
 
 /** The ways to start. More can go here. */
-const STARTS: { key: 'local' | 'pair'; icon: ComponentProps<typeof Icon>['name']; title: string; detail: string }[] = [
+const STARTS: { key: 'local' | 'pair' | 'sign-in'; icon: ComponentProps<typeof Icon>['name']; title: string; detail: string }[] = [
   { key: 'local', icon: 'cpu', title: t('Run them on this computer'), detail: t('OpenKumi starts here, and your bots, their memory and their browsers stay on this computer.') },
   { key: 'pair', icon: 'monitor', title: t('Connect to another computer'), detail: t('Your bots run on it. Pair with the code it shows in its settings.') },
+  // Only where a setting names OpenKumi Connect.
+  { key: 'sign-in', icon: 'login', title: t('Sign in'), detail: t('If you have an OpenKumi Connect account, or were invited. Your bots on another computer appear by themselves.') },
 ]
 
 /** Bits of sparkle around the crew, placed as fractions of the space it stands in. */
@@ -266,6 +270,10 @@ function useChange() {
 export function Welcome({ starter }: { starter?: string }) {
   const { still, system } = useStill()
   const [pairing, setPairing] = useState(false)
+  /** Signing in to OpenKumi Connect, where it is offered: the browser is open, or what it found is shown. */
+  const [signingIn, setSigningIn] = useState(false)
+  const canSignIn = useCanSignIn()
+  const signing = useSignIn()
   /** Asked what they are called, before OpenKumi starts here for the first time. */
   const [naming, setNaming] = useState(false)
   /** Asked whether OpenKumi opens at login here, before it starts here for the first time. */
@@ -276,7 +284,7 @@ export function Welcome({ starter }: { starter?: string }) {
   const item = app.loginItem
   const { busy, error, change } = useChange()
   const crew = useRef<HTMLDivElement>(null)
-  useWatching(crew, still || pairing || naming)
+  useWatching(crew, still || pairing || naming || signingIn)
   useEffect(() => screen('welcome'), [])
   useEffect(() => {
     // Not while an answer is on its way: it goes on from the step it was given on.
@@ -287,6 +295,7 @@ export function Welcome({ starter }: { starter?: string }) {
   }, [login, busy])
   // Once OpenKumi is turned on here, or another computer is paired, the window moves on by itself.
   if (pairing) return <Pairing back={() => setPairing(false)} />
+  if (signingIn) return <SigningIn signing={signing} back={() => setSigningIn(false)} />
   if (naming) return <Naming suggested={nobodyYet ?? ''} back={() => setNaming(false)} />
   /** Bots belong to a person: the first one here says what they are called before anything starts. */
   const startHere = () => (nobodyYet === undefined ? void change(() => desktop.setLocal(true)) : setNaming(true))
@@ -348,13 +357,19 @@ export function Welcome({ starter }: { starter?: string }) {
             <section className="welcome-starts">
               <h2>{t('Get started')}</h2>
               {error && <div className="notice error">{error}</div>}
-              {STARTS.map((start) => (
+              {STARTS.filter((start) => start.key !== 'sign-in' || canSignIn).map((start) => (
                 <button
                   key={start.key}
                   type="button"
                   className="welcome-start"
                   disabled={busy}
-                  onClick={() => (note({ event: 'welcome answered', choice: start.key }), start.key === 'pair' ? setPairing(true) : runHere())}
+                  onClick={() => {
+                    // The browser opens at once; what comes of it is on the screen this goes to.
+                    if (start.key === 'sign-in') return void (setSigningIn(true), signing.start())
+                    note({ event: 'welcome answered', choice: start.key })
+                    if (start.key === 'pair') setPairing(true)
+                    else runHere()
+                  }}
                 >
                   <span className="welcome-start-icon"><Icon name={start.icon} size={22} /></span>
                   <span className="grow">
@@ -364,6 +379,8 @@ export function Welcome({ starter }: { starter?: string }) {
                   <Icon name="chevron" size={16} />
                 </button>
               ))}
+              {/* What a sign-in from before could not reach yet: it is added by itself, and shown here meanwhile. */}
+              {canSignIn && !!app.connect?.waiting.length && <div className="set-group welcome-waiting"><WaitingPlaces /></div>}
             </section>
           )}
           <p className="welcome-beta">{t(BETA_NOTE)} <a href={ISSUES_URL} target="_blank" rel="noreferrer">{t('Report a problem')}</a></p>
@@ -394,6 +411,36 @@ function Pairing({ back }: { back: () => void }) {
           {error && <div className="notice error">{error}</div>}
           <Section title={t('Pair with it')}>
             <AddEnvironment add={(input) => void change(() => desktop.add(input))} busy={busy} />
+          </Section>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Signing in to OpenKumi Connect, the third way to start, where it is offered. A computer that can
+ * be reached is added and the window moves on by itself; one that cannot waits, and says so here.
+ */
+function SigningIn({ signing, back }: { signing: ReturnType<typeof useSignIn>; back: () => void }) {
+  useEffect(() => {
+    const escape = (e: KeyboardEvent) => e.key === 'Escape' && back()
+    addEventListener('keydown', escape)
+    return () => removeEventListener('keydown', escape)
+  }, [])
+  return (
+    <div className="gate welcome">
+      <div className="gate-bar" />
+      <div className="set-scroll">
+        <div className="set-column welcome-pairing">
+          <button type="button" className="ghost welcome-back" onClick={back}><Icon name="back" size={14} /> {t('Back')}</button>
+          <div className="gate-head">
+            <h1>{t('Sign in')}</h1>
+            <p>{t('Your bots run on another computer, and you work with them from here.')}</p>
+          </div>
+          <Section title="OpenKumi Connect">
+            <SignInRow signing={signing} />
+            <WaitingPlaces without={signing.found?.places} />
           </Section>
         </div>
       </div>

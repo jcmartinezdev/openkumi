@@ -116,9 +116,18 @@ export function finishPairing(theirs: string, ours: string, proof: string, name:
     return null
   }
   pending = null
+  return admit(name)
+}
+
+/**
+ * Lets a device in: it is given a key of its own, of which only the hash is kept here. `via` says
+ * so when it got in by signing in to OpenKumi Connect (connect/sign-in.ts) and not with a code.
+ * Either way it is a paired device from here on, like any other, and never this computer itself.
+ */
+export function admit(name: string, via?: 'sign-in'): { key: string; id: string; server: string } {
   const key = crypto.randomBytes(24).toString('base64url')
   const id = `c_${crypto.randomBytes(6).toString('base64url')}`
-  clients.push({ id, name: name.trim().slice(0, 60) || 'A computer', pairedAt: Date.now(), lastSeenAt: Date.now(), hash: hashOf(key) })
+  clients.push({ id, name: name.trim().slice(0, 60) || 'A computer', pairedAt: Date.now(), lastSeenAt: Date.now(), ...(via ? { via } : {}), hash: hashOf(key) })
   save()
   return { key, id, server: serverId() }
 }

@@ -19,6 +19,7 @@ import { TRANSLATIONS as CLIENT_GERMAN } from '@openkumi/client/de'
 import { TRANSLATIONS as CLIENT_FRENCH } from '@openkumi/client/fr'
 import { TRANSLATIONS as CLIENT_PORTUGUESE } from '@openkumi/client/pt'
 import { canDictate, cancelDictation, microphone, openMicrophoneSettings, startDictation, stopDictation } from './dictation.ts'
+import { connectState, forget as forgetWaiting, signIn, startConnect } from './connect.ts'
 import { askServer, askToUpdate, config, find, hello, nameOf, save, setLoginItemOf, showing, statuses, turnedOn, updateOf } from './environments.ts'
 import { TRANSLATIONS as GERMAN } from './de.ts'
 import { TRANSLATIONS as SPANISH } from './es.ts'
@@ -294,13 +295,14 @@ function state(link = connection()): DesktopState {
     platform: process.platform,
     fullScreen: !!win?.isFullScreen(),
     local: { enabled: config.local.enabled, state: config.local.enabled ? local.state : 'off', error: local.error, startedHere: !!local.child, nobodyYet: local.state === 'running' ? undefined : nobodyYet(), ...whoIsHere() },
-    environments: config.environments.map(({ id, name, addresses, enabled, person }) => ({ id, name, addresses, enabled, person })),
+    environments: config.environments.map(({ id, name, addresses, enabled, person, signedIn }) => ({ id, name, addresses, enabled, person, ...(signedIn ? { signedIn: { email: signedIn.email, at: signedIn.at, place: signedIn.place } } : {}) })),
     current: showing(),
     connection: link,
     catchesSignIns,
     listensForSignIns: true,
     language: { now: language(), chosen: !!config.language, system: systemLanguages() },
     loginItem: loginItem(),
+    ...(connectState() ? { connect: connectState() } : {}),
   }
 }
 
@@ -492,6 +494,17 @@ async function remove(id: string) {
 }
 
 /**
+ * The key OpenKumi Connect knows this computer by, when it is registered there (its server says:
+ * GET /api/connect). What a sign-in finds on this computer is the local environment already.
+ */
+async function ownConnectKey(): Promise<string | null> {
+  if (!config.local.enabled || local.state !== 'running') return null
+  const res = await fetch(`http://127.0.0.1:${local.port}/api/connect`, { headers: { Authorization: `Bearer ${local.token}` }, signal: AbortSignal.timeout(5000) }).catch(() => null)
+  const said = res?.ok ? await res.json().catch(() => null) : null
+  return said?.state === 'registered' && typeof said.key === 'string' ? said.key : null
+}
+
+/**
  * OpenKumi on this computer when it was started outside this app, which updates itself apart from
  * the app, once what answers at its port has shown it is that server: null otherwise.
  */
@@ -601,6 +614,8 @@ answer('desktop:people-rename', (name, to) => renameSomeone(name, to))
 answer('desktop:people-remove', (name) => removeSomeone(name))
 answer('desktop:retry', () => retry())
 answer('desktop:add', (input) => add(input))
+answer('desktop:connect-sign-in', () => signIn())
+answer('desktop:connect-forget', (id) => forgetWaiting(String(id)))
 answer('desktop:update', (id, patch) => update(String(id), patch))
 answer('desktop:remove', (id) => remove(String(id)))
 answer('desktop:add-address', (id, address) => addAddress(String(id), address))
@@ -912,6 +927,8 @@ else {
     // The local environment runs whenever it is turned on, whichever environment the window shows.
     // It starts alongside the window, not after it; the window is told when it is ready.
     if (config.local.enabled) void startLocal().catch(() => {})
+    // Signing in to OpenKumi Connect, where a setting names it: what a sign-in from before still waits for is looked for again.
+    startConnect({ changed, here: ownConnectKey, page: backPage })
     createWindow(openedAtLogin())
     startUpdates()
     // Whether the app opens at login can be changed in the computer's settings too: looked at again whenever the window comes to the front.

@@ -6,6 +6,8 @@ import { takeLink } from '../src/widgets'
  * so that there is a way back.
  */
 export function redirectSystemPath({ path, initial }: { path: string; initial: boolean }): string | null {
+  // Where a sign-in to OpenKumi Connect comes back to (src/connect.ts) is no screen either: what waits for it takes it.
+  if (/(^|\/)connect\/callback([?#]|$)/.test(path)) return initial ? '/' : null
   if (!takeLink(path)) return path
   return initial ? '/' : null
 }

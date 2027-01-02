@@ -15,6 +15,11 @@ import { moveBot } from './move.ts'
 import { type Frame, browserFor, browserStates, isWebPage, letGo, stopBrowser } from './browser.ts'
 import { FIRST, FROM_REPOSITORY, HOME, HOME_LABEL, LAN, PERSON, PORT, PeopleBusy, ROOT, accessToken, botDir, emit, onEvent, people, peopleCards, readSecrets, serverId, setDisplay, shown, writeSecret } from './config.ts'
 import { beginPairing, computerWith, finishPairing, listComputers, newPairingCode, proveTo, removeComputer } from './clients.ts'
+import { computerName } from './computer.ts'
+import { nudge } from './connect/here.ts'
+import { connectOn } from './connect/kept.ts'
+import * as registration from './connect/register.ts'
+import * as signIns from './connect/sign-in.ts'
 import * as mcp from './mcp.ts'
 import * as db from './db.ts'
 import { takeIn } from './outbox.ts'
@@ -203,7 +208,7 @@ route('GET', '/api/state', (_, __, { url }): AppState => {
     briefing: currentBriefing(),
     settings: settings(),
     defaults: DEFAULTS,
-    about: { version: VERSION, node: process.version, platform: `${SYSTEMS[process.platform] ?? process.platform} ${os.release()}`, port: PORT, lanForced: LAN, timeZone: automations.TIME_ZONE, hours: true, reactions: true, screenAsk: true, outbox: true, hooksPort: hooks.HOOKS_PORT, protocol: PROTOCOL, telemetry: telemetry.telemetryInfo(), person: PERSON, computer: computerName() },
+    about: { version: VERSION, node: process.version, platform: `${SYSTEMS[process.platform] ?? process.platform} ${os.release()}`, port: PORT, lanForced: LAN, timeZone: automations.TIME_ZONE, hours: true, reactions: true, screenAsk: true, outbox: true, hooksPort: hooks.HOOKS_PORT, protocol: PROTOCOL, telemetry: telemetry.telemetryInfo(), person: PERSON, computer: computerName(), ...(connectOn() ? { connect: true } : {}) },
     update: updateInfo(),
     channels: channels.listChannels(),
     people: peopleCards(),
@@ -262,22 +267,6 @@ route('GET', '/api/access', () => ({ on: lanOn(), moving: moving(), port: PORT, 
 route('GET', '/api/addresses', () => ({ addresses: lanOn() ? homeAddresses().map((host) => `http://${host}:${PORT}`) : [] }))
 // A code for pairing one more computer. It works once, for a few minutes.
 // Who gets in is decided at this computer, not by a computer that was let in.
-/**
- * The name of the computer this runs on, as people call it: on a Mac the one its owner gave it in
- * System Settings ("Ana’s Mac mini"), elsewhere its host name without the network's part
- * ("mac-mini", not "mac-mini.fritz.box"). OPENKUMI_COMPUTER_NAME stands in for it, for tests and
- * pictures. Looked up once: a computer renamed is called the new name from the next start on.
- */
-let ownName: string | undefined
-const computerName = () => (ownName ??= process.env.OPENKUMI_COMPUTER_NAME?.trim() || macName() || os.hostname().split('.')[0] || 'OpenKumi')
-function macName(): string {
-  if (process.platform !== 'darwin') return ''
-  try {
-    return execFileSync('scutil', ['--get', 'ComputerName'], { encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] }).trim()
-  } catch {
-    return ''
-  }
-}
 /** What a computer that was just paired calls this server, unless its person names it otherwise: the computer it is on, and whose it is where several people have one there. */
 function placeName(): string {
   return people().length > 1 ? `${shown(PERSON)} on ${computerName()}` : computerName()
@@ -290,6 +279,27 @@ route('DELETE', '/api/computers/:id', ([id], _, call) => {
   if (!removeComputer(id)) fail(404, 'No such computer')
   hangUp(id)
 })
+
+// ---- OpenKumi Connect, as this computer stands with it (connect/register.ts)
+// Registering, answering whether the account that typed the code is someone here, and taking the
+// computer out again are done at the computer, like pairing: never by a device that was let in,
+// and never by the service. None of it is here while no setting names the service.
+const atComputer = (call: Call) => (connectOn() || fail(404, 'Not found')) && (whoIs(call.req, call.url) === 'owner' || fail(403, 'This computer is registered with OpenKumi Connect, and taken out of it, on the computer itself.'))
+const connectFailed = (e: Error) => fail(409, e.message)
+// While a code is shown, asking how it stands also asks the service whether it was typed yet.
+route('GET', '/api/connect', (_, __, call) => (atComputer(call), registration.check().catch(() => registration.status())))
+route('POST', '/api/connect/registration', (_, body, call) => (atComputer(call), registration.register(typeof body.claims === 'string' ? body.claims : null).catch(connectFailed)))
+route('POST', '/api/connect/claim', (_, body, call) => {
+  atComputer(call)
+  try {
+    return registration.confirm(body.yes === true, String(body.id ?? ''))
+  } catch (e) {
+    return connectFailed(e as Error)
+  }
+})
+route('DELETE', '/api/connect', (_, __, call) => (atComputer(call), registration.unregister().then((told) => ({ ...registration.status(), ...told })).catch(connectFailed)))
+// Said by a registration made in a terminal or at another person's window here: the part that keeps in touch is in the first person's server (connect/piece.ts).
+route('POST', '/api/connect/wake', (_, __, call) => (atComputer(call), void nudge()))
 /**
  * The kinds of file "Open on this Mac" hands to the app the computer uses for them: documents,
  * pictures, sound and video, which open in a viewer. Never anything that runs (a script, a
@@ -1004,8 +1014,9 @@ function createServer() {
     // and whether the access code it holds is still the right one.
     if (url.pathname === '/api/hello') {
       // The app on this computer reads the access code from the data folder, so it is told where
-      // that is. A web page that has had its own name pointed at this computer is not: it would
-      // arrive from this computer too, but asking for that other name.
+      // that is (and which process this is, for what runs the servers here to stop one). A web page
+      // that has had its own name pointed at this computer is not: it would arrive from this
+      // computer too, but asking for that other name.
       const local = fromHere(req) && LOCAL.has((req.headers.host ?? '').replace(/:\d+$/, ''))
       // Before the app sends the code it read there, it wants to know that this really is the
       // server the code belongs to, and not something else that got to the port first. So it sends
@@ -1017,7 +1028,7 @@ function createServer() {
       const tag = url.searchParams.get('device')
       const signed = challenge && tag && /^[0-9a-f]{16,128}$/.test(challenge) && /^[0-9a-f]{64}$/.test(tag) ? proveTo(tag, challenge, serverId()) : undefined
       const device = signed === undefined ? {} : { device: signed ? { known: true, proof: signed } : { known: false } }
-      return void json(200, { app: 'openkumi', version: VERSION, protocol: PROTOCOL, id: serverId(), authorized: isAllowed(req, url), ...(local ? { home: HOME } : {}), ...proof, ...device })
+      return void json(200, { app: 'openkumi', version: VERSION, protocol: PROTOCOL, id: serverId(), authorized: isAllowed(req, url), ...(local ? { home: HOME, pid: process.pid } : {}), ...proof, ...device })
     }
     try {
       // Pairing: a computer that has no key yet shows that it was given the code (see clients.ts).
@@ -1035,9 +1046,20 @@ function createServer() {
       if (req.method === 'POST' && url.pathname === '/api/parcel') {
         return void json(200, { results: [await receive(url.searchParams.get('device') ?? '', url.searchParams.get('id') ?? '', req)] })
       }
+      // Signing in to OpenKumi Connect: a device that has no key yet is shown that this is the
+      // computer the service told it of, then shows its sign-in and that the sign-in is its own,
+      // which this server checks itself (connect/sign-in.ts). It gets in as a pairing does, never
+      // as this computer. There is nothing here while no setting names the service and this
+      // computer never registered.
+      if (req.method === 'POST' && url.pathname === '/api/connect/hello' && connectOn()) return void json(200, signIns.proof(String((await readJson(req)).nonce ?? '')))
+      if (req.method === 'POST' && url.pathname === '/api/connect/sign-in' && connectOn()) {
+        const body = await readJson(req)
+        const shown = { token: String(body.token ?? ''), device: String(body.device ?? ''), proof: String(body.proof ?? ''), value: String(body.value ?? ''), name: String(body.name ?? '') }
+        return void json(200, { ...(await signIns.signIn(shown, req.socket.remoteAddress ?? '')), name: placeName(), person: PERSON })
+      }
     } catch (e: any) {
       if (e instanceof NotOurs) return void json(401, { error: 'The access code was not accepted.' })
-      return void json(e instanceof HttpError || channels.isChannelError(e) ? e.status : 500, { error: String(e?.message ?? e).split('\n')[0] })
+      return void json(e instanceof HttpError || channels.isChannelError(e) || e instanceof signIns.Refused ? e.status : 500, { error: String(e?.message ?? e).split('\n')[0] })
     }
     if (url.pathname.startsWith('/api/artifacts/')) res.setHeader('Cache-Control', 'no-store')
     if (!isAllowed(req, url)) return void json(401, { error: 'The access code was not accepted.' })

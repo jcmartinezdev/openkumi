@@ -36,7 +36,7 @@ async function free(port: number): Promise<boolean> {
 }
 
 /** A port for a new server, with the one after it for its webhooks: the first such pair nobody here has. */
-async function pickPort(taken: number[]): Promise<number> {
+export async function pickPort(taken: number[]): Promise<number> {
   for (let port = PORT + 10; port < 65_000; port += 10) {
     if (!taken.includes(port) && (await free(port)) && (await free(port + 1))) return port
   }
@@ -54,15 +54,15 @@ export async function addPerson(given: string): Promise<Person> {
   const list = people()
   if (list.some((p) => p.name === name)) throw new Error(`${name} has bots here already.`)
   const person = { name, port: await pickPort(list.map((p) => p.port)) }
-  const home = homeOf(name)
-  fs.mkdirSync(home, { recursive: true })
-  const settings = path.join(home, 'settings.json')
-  if (!fs.existsSync(settings)) fs.writeFileSync(settings, JSON.stringify({ lan: true }, null, 2) + '\n')
-  // The list as it is now: someone may have changed it while the port was looked for.
+  // The list as it is now: someone may have changed it while the port was looked for. The folder is made in the same step as the line in the list, so that nothing else that makes a person (OpenKumi Connect, for an account: connect/piece.ts) finds the one without the other.
   changingPeople(() => {
     const now = people()
     if (now.some((p) => p.name === name)) throw new Error(`${name} has bots here already.`)
     if (now.some((p) => p.port === person.port)) throw new Error('Someone else was given that port meanwhile. Try again.')
+    const home = homeOf(name)
+    fs.mkdirSync(home, { recursive: true })
+    const settings = path.join(home, 'settings.json')
+    if (!fs.existsSync(settings)) fs.writeFileSync(settings, JSON.stringify({ lan: true }, null, 2) + '\n')
     savePeople([...now, person])
   })
   return person

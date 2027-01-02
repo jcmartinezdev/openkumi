@@ -78,6 +78,10 @@ const bridge: DesktopBridge | null = initial && {
   },
   retry: () => ipcRenderer.invoke('desktop:retry'),
   add: (input) => ipcRenderer.invoke('desktop:add', input),
+  connect: {
+    signIn: () => ipcRenderer.invoke('desktop:connect-sign-in'),
+    forget: (id) => ipcRenderer.invoke('desktop:connect-forget', id),
+  },
   update: (id, patch) => ipcRenderer.invoke('desktop:update', id, patch),
   remove: (id) => ipcRenderer.invoke('desktop:remove', id),
   addAddress: (id, address) => ipcRenderer.invoke('desktop:add-address', id, address),

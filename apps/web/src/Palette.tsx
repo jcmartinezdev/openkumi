@@ -17,7 +17,7 @@ import { desktop, useDesktop } from './desktop'
 import { day } from './History'
 import { Icon } from './Icon'
 import { BotHead } from './Mascot'
-import { type IconName, PAGES, type PageId, SEARCH, goToSetting } from './settingsSearch'
+import { type IconName, PAGES, type PageId, SEARCH, goToSetting, offered } from './settingsSearch'
 import { withCommand } from './shortcuts'
 import { BotMark, ago } from './Sidebar'
 import { Tile } from './Superpowers'
@@ -247,7 +247,7 @@ export function Palette({ close, current, browserOpen, openBrowser, openChat, ne
 
   const settings = (): Entry[] => [
     // A setting called what its page is called is that page.
-    ...SEARCH.filter((s) => s.title !== PAGES[s.page].label).map(
+    ...SEARCH.filter((s) => offered(s.page) && s.title !== PAGES[s.page].label).map(
       (s): Entry => ({
         key: `setting:${s.id}`,
         group: 'settings',
@@ -259,7 +259,7 @@ export function Palette({ close, current, browserOpen, openBrowser, openChat, ne
         run: () => goToSetting(s),
       }),
     ),
-    ...(Object.keys(PAGES) as PageId[]).map(
+    ...(Object.keys(PAGES) as PageId[]).filter(offered).map(
       (id): Entry => ({
         key: `page:${id}`,
         group: 'settings',

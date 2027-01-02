@@ -67,6 +67,7 @@
     "./proactive": "./src/proactive.ts",
     "./youtube": "./src/youtube.ts",
     "./serverUpdate": "./src/serverUpdate.ts",
+    "./connect": "./src/connect.ts",
     "./i18n": "./src/i18n.ts",
     "./es": "./src/es.ts",
     "./de": "./src/de.ts",
@@ -78,6 +79,7 @@
     "test": "node --test --test-timeout=180000 test/"
   },
   "dependencies": {
+    "@noble/curves": "^2.5.2",
     "@noble/hashes": "^2.0.0",
     "highlight.js": "^11.12.0"
   },

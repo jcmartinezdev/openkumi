@@ -1743,6 +1743,12 @@ export interface About {
   /** The name of the computer it runs on ("mac-mini"), without the network's part. Missing from older servers. */
   computer?: string
   /**
+   * OpenKumi Connect is set up for this computer: a setting names the service, or the computer is
+   * registered with it (ConnectStatus). Its page in Settings is shown by the app on the computer
+   * itself. Missing when it is not, and from older servers.
+   */
+  connect?: boolean
+  /**
    * Whether this server would send anything to OpenKumi's makers if its owner agreed, and why not
    * when it would not (it runs from its source, say). Only a server that can is asked about.
    * A server from before there was any of this says nothing here.
@@ -2122,6 +2128,48 @@ export interface PairedComputer {
   name: string
   pairedAt: number
   lastSeenAt: number
+  /** It got in by signing in to OpenKumi Connect (ConnectStatus), not with a pairing code. Missing from every other one. */
+  via?: 'sign-in'
+}
+
+/**
+ * How the computer a server runs on stands with OpenKumi Connect: a service people sign in to, so
+ * that their own devices reach their bots without a pairing code, and an admin says who has bots on
+ * which computer (apps/server/src/connect/). The computer registers there with a key of its own;
+ * no account is ever signed in on it. Only the app on that computer itself is told any of this.
+ * - `unregistered`: the service does not know this computer;
+ * - `asking`: a code is shown, waiting to be typed on the service's web page;
+ * - `registered`: it is in a group there;
+ * - `gone`: the service no longer takes its key (`why`), and the computer has stopped asking.
+ */
+export interface ConnectStatus {
+  state: 'unregistered' | 'asking' | 'registered' | 'gone'
+  /** The service's web page, once it has said. */
+  web?: string
+  /** The computer's public key, which is how the service knows it, while it has one. */
+  key?: string
+  /** While asking: the code, and until when it works. */
+  code?: string
+  expiresAt?: number
+  /** While asking: who here the one registering said they are, by their name on this computer; null for nobody. */
+  claims?: string | null
+  /** Why the last code is no longer there to type, when it was not used. */
+  ended?: 'expired' | 'refused'
+  /** Once registered: what the service calls this computer and its group, since when, and the account that added it, as the identity provider signed it. */
+  computer?: string
+  group?: string
+  registeredAt?: number
+  by?: string
+  /** Once registered: the account the person this server runs for is tied to, by its email. Their devices get in by signing in with it. Missing while they are tied to none. */
+  account?: string
+  /** When the service last answered this computer. */
+  touchedAt?: number
+  /** The account that typed the code, waiting for a yes at this computer before `person` here is tied to it. `id` is sent back with the answer, so that it is taken for this question and no other. */
+  claim?: { id: string; person: string; email: string }
+  /** Someone here said they are the one registering, but who typed the code could not be checked, so they were not tied to an account. */
+  unchecked?: string
+  /** Why the service stopped taking this computer's key. */
+  why?: 'replaced' | 'forgotten'
 }
 
 export type BrowserInput =

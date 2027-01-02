@@ -228,11 +228,11 @@ function isNote(file: string): boolean {
  * a server of that time that still has the database open: this stops then, and says so.
  */
 function moveIn(to: string) {
-  // What stays where it is: the people, the program, and what the one service from before prints, which it goes on writing there (service.ts).
-  const here = new Set(['people', 'people.json', 'runtime', 'server.log', 'tools'])
+  // What stays where it is: the people, the program, what the one service from before prints, which it goes on writing there (service.ts), and the computer's own key for OpenKumi Connect (connect/kept.ts), with the lock on it: that is not moved from under whoever holds it.
+  const here = new Set(['people', 'people.json', 'runtime', 'server.log', 'tools', 'connect.json'])
   let found: string[] = []
   try {
-    found = fs.readdirSync(BASE).filter((name) => !here.has(name) && !name.startsWith('people.json.') && path.join(BASE, name) !== process.env.OPENKUMI_RUNTIME)
+    found = fs.readdirSync(BASE).filter((name) => !here.has(name) && !name.startsWith('people.json.') && !name.startsWith('connect.json.') && path.join(BASE, name) !== process.env.OPENKUMI_RUNTIME)
   } catch (e) {
     // No folder yet. One that is there and cannot be looked into is not taken for empty.
     if ((e as NodeJS.ErrnoException).code !== 'ENOENT') stop(`${BASE} could not be read (${(e as Error).message}). Nothing was changed.`)

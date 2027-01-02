@@ -4,6 +4,7 @@
 // setting is saved the moment it is changed; there are no Save buttons.
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 import type { Settings } from '@openkumi/shared'
+import qrcode from 'qrcode-generator'
 import { t } from '@openkumi/client/i18n'
 import { desktopState } from './desktop'
 import { Icon } from './Icon'
@@ -254,6 +255,22 @@ export function CopyButton({ text, label = t('Copy') }: { text: string; label?: 
     } catch {}
   }
   return <button onClick={copy}>{copied ? <><Icon name="check" size={14} /> {t('Copied')}</> : <><Icon name="copy" size={14} /> {label}</>}</button>
+}
+
+/** A QR code, drawn as squares, dark on light whatever the app's colours, so a camera can always read it. `label` says what it holds. */
+export function Qr({ text, label }: { text: string; label: string }) {
+  const code = qrcode(0, 'M')
+  code.addData(text)
+  code.make()
+  const size = code.getModuleCount()
+  const squares = []
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (code.isDark(y, x)) squares.push(`M${x + 2} ${y + 2}h1v1h-1z`)
+  return (
+    <svg className="qr" viewBox={`0 0 ${size + 4} ${size + 4}`} role="img" aria-label={label}>
+      <rect width="100%" height="100%" fill="#fff" />
+      <path d={squares.join('')} fill="#000" />
+    </svg>
+  )
 }
 
 /** True when the environment being shown is on this computer, where sign-ins can finish and folders can be opened. */

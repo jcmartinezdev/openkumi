@@ -997,6 +997,13 @@ export const pt: Translations = {
   'This file is too large to show here.': 'Este arquivo é grande demais para mostrar aqui.',
   // A message that arrived well after it was written
   'Written {written}, sent {sent}': 'Escrita {written}, enviada {sent}',
+  // OpenKumi Connect: signing in as a way to add environments (connect.ts)
+  'OpenKumi Connect cannot be reached right now. Check this device’s connection and try again.': 'O OpenKumi Connect não está acessível no momento. Verifique a conexão deste dispositivo e tente novamente.',
+  'OpenKumi Connect answered in a way this version of OpenKumi does not know. Update OpenKumi and try again.': 'O OpenKumi Connect respondeu de um jeito que esta versão do OpenKumi não conhece. Atualize o OpenKumi e tente novamente.',
+  'The sign-in did not finish. Try again.': 'O login não foi concluído. Tente novamente.',
+  'OpenKumi Connect did not take the sign-in. Try again.': 'O OpenKumi Connect não aceitou o login. Tente novamente.',
+  '{person} on {computer}': '{person} em {computer}',
+  '{name} did not take the sign-in.': '{name} não aceitou o login.',
 }
 
 export const TRANSLATIONS = { pt }

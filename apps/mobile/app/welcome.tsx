@@ -1,6 +1,6 @@
 // The first screen, while this phone is paired with no computer: a few bots say hello, and under
-// them are the ways to start. For now there is one, pairing with the computer the bots run on
-// (pair.tsx); others will join it in the list. The desktop app has the same welcome
+// them are the ways to start: pairing with the computer the bots run on (pair.tsx), and, in an app
+// built with OpenKumi Connect's address, signing in (sign-in.tsx). The desktop app has the same welcome
 // (apps/web/src/Welcome.tsx); keep the two alike.
 import { useEffect, useRef, useState } from 'react'
 import { AccessibilityInfo, Animated, Easing, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
@@ -14,6 +14,7 @@ import { PRIVACY_POLICY_URL } from '@openkumi/shared/telemetry'
 import { BODY_COLORS, describeLook, surprise } from '@openkumi/client/mascot'
 import { note } from '@openkumi/client/telemetry'
 import { BetaBadge } from '../src/Beta'
+import { CONNECT, useSigningIn } from '../src/connect'
 import { Glyph, type GlyphName } from '../src/icons'
 import { Mascot } from '../src/Mascot'
 import { useAppearance, useTheme } from '../src/theme'
@@ -31,8 +32,9 @@ const CREW: Dress[] = [
   { look: { creature: 'blob', color: 'tangerine', hat: 'chef', extra: 'bowtie', clothes: 'red' }, emoji: '🍳' },
 ]
 
-/** The ways to start. Pairing is the only one for now; the others will go here. */
-const STARTS: { key: string; icon: GlyphName; title: string; detail: string; to: Href }[] = [
+/** The ways to start. Signing in is there only in an app built with the address of OpenKumi Connect (src/connect.ts). */
+const STARTS: { key: 'pair' | 'sign-in'; icon: GlyphName; title: string; detail: string; to: Href }[] = [
+  ...(CONNECT ? [{ key: 'sign-in' as const, icon: 'key' as const, title: t('Sign in'), detail: t('If you have an OpenKumi Connect account, or were invited.'), to: '/sign-in' as const }] : []),
   { key: 'pair', icon: 'monitor', title: t('Pair with your computer'), detail: t('Your bots run on it. Scan the code it shows, or type it in.'), to: '/pair' },
 ]
 
@@ -150,6 +152,9 @@ export default function Welcome() {
   const insets = useSafeAreaInsets()
   const { width } = useWindowDimensions()
   const still = useStill()
+  // A sign-in from before that still waits for its computer's network says so on its way in.
+  const signing = useSigningIn().phase
+  const waitsFor = signing.at === 'waiting' ? signing.place.computer.name : ''
 
   // The crew stands on a stage as wide as the phone, up to a point (an iPad's is not much wider).
   const stage = Math.min(width, 440)
@@ -205,14 +210,14 @@ export default function Welcome() {
             accessibilityLabel={start.title}
             accessibilityHint={start.detail}
             style={({ pressed }) => [styles.start, { borderColor: theme.border, backgroundColor: pressed ? theme.bubble : theme.card }]}
-            onPress={() => (note({ event: 'welcome answered', choice: 'pair' }), router.push(start.to))}
+            onPress={() => (start.key === 'pair' && note({ event: 'welcome answered', choice: 'pair' }), router.push(start.to))}
           >
             <View style={[styles.icon, { backgroundColor: theme.bubble }]}>
               <Glyph name={start.icon} size={24} color={theme.text} weight={1.7} />
             </View>
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={[styles.startTitle, { color: theme.text }]}>{start.title}</Text>
-              <Text style={[styles.startDetail, { color: theme.muted }]}>{start.detail}</Text>
+              <Text style={[styles.startDetail, { color: theme.muted }]}>{start.key === 'sign-in' && waitsFor ? t('Waiting for {computer}’s network. Signed in already.', { computer: waitsFor }) : start.detail}</Text>
             </View>
             <Glyph name="chevron" size={18} color={theme.faint} weight={2} />
           </Pressable>
