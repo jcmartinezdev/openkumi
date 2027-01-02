@@ -789,7 +789,7 @@ function resultText(result: CallToolResult): string {
  * or "Session ID 1f0c… has expired". It is the id itself that has to be unknown or expired: not
  * something else named beside it, such as access, nor the id of another kind of session, such as a browser's.
  */
-const UNKNOWN_SESSION = /\b(?:unknown|expired)(?: or \w+)? (?:mcp[-_ ])?session[-_ ]?id\b|\bsession[-_ ]?id\b:?(?: \S+)?(?: (?:is|was|has|not|found|invalid|or))* (?:unknown|expired)\b/i
+const UNKNOWN_SESSION = /\b(?:unknown|expired)(?: or \w+)? (?:mcp[-_ ])?session[-_ ]?id\b|(?:^|[^\w\s-]\s*|\b(?:the|your|this|provided|mcp)[-_ ])session[-_ ]?id\b:?(?: \S+)?(?: (?:is|was|has|invalid|not found|or))* (?:unknown|expired)\b/i
 /** What servers made after the MCP SDK's own examples say of one, with a 400: "Bad Request: No valid session ID provided". */
 const NO_VALID_SESSION = /no valid session id/i
 
@@ -811,9 +811,7 @@ const replaced = new Map<Live, string>()
 
 /** Closing a connection ends the calls still under way on it, so one that was replaced is closed after the last of them. */
 function closeReplaced(connection: Live) {
-  if (!connection.next || connection.calls) return
-  replaced.delete(connection)
-  void connection.client.close().catch(() => {})
+  if (!connection.calls && replaced.delete(connection)) void connection.client.close().catch(() => {})
 }
 
 async function callOn(connection: Live, name: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<CallToolResult> {
@@ -995,7 +993,7 @@ async function drop(botId: string, id: string) {
   const connection = live.get(k)
   live.delete(k)
   failed.delete(k)
-  for (const [old, of] of replaced) if (of === k) void old.client.close().catch(() => {})
+  for (const [old, of] of replaced) if (of === k && replaced.delete(old)) void old.client.close().catch(() => {})
   await connection?.then((c) => c.client.close()).catch(() => {})
 }
 
@@ -1006,7 +1004,10 @@ async function gone(botId: string, id: string, e: unknown, from: Live) {
   if ((await entry?.catch(() => undefined)) !== from || live.get(key(botId, id)) !== entry) return
   // Said first: a connection made while the old one closes reports for itself.
   setStatus(botId, id, { state: 'error', tools: 0, error: unreachable(needService(id), e) })
-  await drop(botId, id)
+  // Only this connection: a call still under way on one it replaced may yet be answered.
+  live.delete(key(botId, id))
+  failed.delete(key(botId, id))
+  await from.client.close().catch(() => {})
 }
 
 /** A bot's account with a service stopped working: the app shows it has to sign in again. */

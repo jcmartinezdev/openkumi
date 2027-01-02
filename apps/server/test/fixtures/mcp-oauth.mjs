@@ -168,6 +168,8 @@ export async function startOAuthServer({ openList = false, webReturnsOnly = fals
         const args = msg.params.arguments ?? {}
         seen.asked.push(args)
         await seen.arriving?.(args)
+        // Told to close meanwhile, it takes no other request on this connection.
+        if (!server.listening) res.setHeader('Connection', 'close')
         if (seen.answer) return json(seen.answer.status, seen.answer.body(msg.id))
         if (!args.keep) taken = known.has(session)
       }

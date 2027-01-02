@@ -2544,6 +2544,7 @@ test('superpowers: a service that goes on forgetting sessions is asked once more
       // A session of the service's own, such as a browser's, which a tool was given and does not know.
       [{ status: 200, body: error(-32602, 'Unknown session_id: 7') }, /Unknown session_id: 7/],
       [{ status: 200, body: error(-32000, 'Unknown browser session ID') }, /Unknown browser session ID/],
+      [{ status: 200, body: error(-32000, 'Browser session ID has expired') }, /Browser session ID has expired/],
       [{ status: 400, body: error(-32600, 'Session ID is valid but the access token expired') }, /the access token expired/],
       [{ status: 200, body: (id) => ({ jsonrpc: '2.0', id, result: { isError: true, content: [{ type: 'text', text: UNKNOWN_SESSION }] } }) }, /Unknown or expired/],
     ]
@@ -2576,7 +2577,7 @@ test('superpowers: a service that goes on forgetting sessions is asked once more
 test('superpowers: calls at once that find their session forgotten share one new one, and a call still under way is left to finish', async () => {
   const wharf = await startOAuthServer({ sessions: true })
   try {
-    const { state } = await signedInTo(wharf, 'wharf', 'Wharf')
+    const { state, signIn } = await signedInTo(wharf, 'wharf', 'Wharf')
     const { seen } = wharf
     const call = (args = {}) => ['mcp__wharf__whoami', args]
     /**
@@ -2688,6 +2689,29 @@ test('superpowers: calls at once that find their session forgotten share one new
       assert.equal(await state(), undefined)
     } finally {
       held.resolve()
+    }
+
+    // The service stops taking connections, which the new one finds out: what it had taken on the old one before is still answered.
+    await signIn()
+    const answered = Promise.withResolvers()
+    try {
+      before = { sessions: seen.sessions.length, calls: seen.calls.length }
+      seen.arriving = async ({ keep, late }) => {
+        if (keep) return answered.promise
+        if (seen.sessions.length === before.sessions) seen.forget()
+        if (!late) return
+        await until(() => seen.calls.length === before.calls + 1)
+        void wharf.close()
+      }
+      const { id } = await api('POST', `/api/bots/${bot.id}/fresh`)
+      await api('POST', `/api/threads/${id}/messages`, { text: `!calls ${JSON.stringify([call({ keep: true }), call(), call({ late: true })])}` })
+      await until(async () => (await state()) === 'error')
+      answered.resolve()
+      const outputs = outputsOf(await settle(id, 5000))
+      assert.deepEqual(outputs.slice(0, 2), Array(2).fill('signed in with token-2'))
+      assert.match(outputs[2], /^Error: /)
+    } finally {
+      answered.resolve()
     }
   } finally {
     await api('PUT', `/api/bots/${bot.id}/superpowers/wharf`, { on: false }).catch(() => {})
