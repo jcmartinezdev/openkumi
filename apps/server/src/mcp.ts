@@ -18,7 +18,10 @@ import {
   InsufficientScopeError,
   OAuthError,
   OAuthErrorCode,
+  ProtocolError,
+  ProtocolErrorCode,
   SSEClientTransport,
+  SdkHttpError,
   StreamableHTTPClientTransport,
   UnauthorizedError,
   auth,
@@ -708,6 +711,10 @@ export function cancelLogin(botId: string, id: string) {
 interface Live {
   client: Client
   tools: ServiceTool[]
+  /** How many calls are under way on it. */
+  calls: number
+  /** The connection made in its place, once the service had forgotten its session. */
+  next?: Promise<Live>
 }
 
 const key = (botId: string, id: string) => `${botId}\n${id}`
@@ -768,21 +775,107 @@ function resultText(result: CallToolResult): string {
   return result.isError ? `Error: ${text || 'the tool failed'}` : text || '(no output)'
 }
 
+// ---- sessions
+//
+// A service reached over HTTP may give each connection a session, which every request then names
+// (Mcp-Session-Id), and may forget it: when it is started again, or when the session was not used
+// for a while. The MCP SDK goes on naming the old one, so each call would fail until OpenKumi is
+// started again. MCP has the client begin a new session then, which is done by connecting anew, and
+// the call, which the service never took, is made once more. Only once: if that fails too, its error
+// is the answer.
+
+/**
+ * A service's words for a session it does not know, such as T3 Code's "Unknown or expired MCP-Session-Id",
+ * or "Session ID 1f0c… has expired". It is the id itself that has to be unknown or expired: not
+ * something else named beside it, such as access, nor the id of another kind of session, such as a browser's.
+ */
+const UNKNOWN_SESSION = /\b(?:unknown|expired)(?: or \w+)? (?:mcp[-_ ])?session[-_ ]?id\b|(?:^|[^\w\s-]\s*|\b(?:the|your|this|provided|mcp)[-_ ])session[-_ ]?id\b:?(?: \S+)?(?: (?:is|was|has|invalid|not found|or))* (?:unknown|expired)\b/i
+/** What servers made after the MCP SDK's own examples say of one, with a 400: "Bad Request: No valid session ID provided". */
+const NO_VALID_SESSION = /no valid session id/i
+
+/**
+ * Whether a call failed because the service no longer knows the session it was made in: a 404, which
+ * is MCP's way to say so, or an error in so many words. The words count only where the request itself is
+ * turned down, with an HTTP status or a code for that (Invalid Request, or one of the service's
+ * own). A tool given a session of another kind that it does not know, such as a browser's, says so
+ * with Invalid params or in its answer, and that is for the bot to read.
+ */
+function sessionForgotten(e: unknown): boolean {
+  if (e instanceof SdkHttpError) return e.status === 404 || UNKNOWN_SESSION.test(e.message) || (e.status === 400 && NO_VALID_SESSION.test(e.message))
+  if (!(e instanceof ProtocolError)) return false
+  return (e.code === ProtocolErrorCode.InvalidRequest || (e.code <= -32000 && e.code >= -32099)) && UNKNOWN_SESSION.test(e.message)
+}
+
+/** Connections that were replaced and still have calls under way, each with what it was kept under in `live`. */
+const replaced = new Map<Live, string>()
+
+/** Closing a connection ends the calls still under way on it, so one that was replaced is closed after the last of them. */
+function closeReplaced(connection: Live) {
+  if (!connection.calls && replaced.delete(connection)) void connection.client.close().catch(() => {})
+}
+
+async function callOn(connection: Live, name: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<CallToolResult> {
+  connection.calls++
+  try {
+    return (await connection.client.callTool({ name, arguments: args }, { signal, timeout: 120_000 })) as CallToolResult
+  } finally {
+    connection.calls--
+    closeReplaced(connection)
+  }
+}
+
+/**
+ * The connection to use in place of `old`, whose session the service forgot (`entry` is what it is
+ * kept as in `live`). Calls at once that all find that out share the one new connection, or the
+ * reason there is none, however late each hears of it.
+ */
+function replacing(botId: string, id: string, old: Live, entry: Promise<Live>): Promise<Live> {
+  const k = key(botId, id)
+  if (live.get(k) === entry) live.delete(k)
+  old.next ??= connect(botId, id)
+  replaced.set(old, k)
+  closeReplaced(old)
+  return live.get(k) ?? old.next
+}
+
+/** What `wait` comes to, unless `signal` ends the waiting first. What is waited for goes on, for the others who need it. */
+async function untilStopped<T>(wait: Promise<T>, signal?: AbortSignal): Promise<T> {
+  let stop = () => {}
+  const stopped = new Promise<never>((_, reject) => (stop = () => reject(signal?.reason)))
+  signal?.addEventListener('abort', stop, { once: true })
+  if (signal?.aborted) stop()
+  try {
+    return await Promise.race([wait, stopped])
+  } finally {
+    signal?.removeEventListener('abort', stop)
+  }
+}
+
 async function open(botId: string, id: string): Promise<Live> {
   const service = needService(id)
   const k = key(botId, id)
-  const result: Live = { client: null as unknown as Client, tools: [] }
+  const result: Live = { client: null as unknown as Client, tools: [], calls: 0 }
 
   const toTools = (list: { name: string; description?: string; inputSchema?: unknown; annotations?: { readOnlyHint?: boolean } }[]): ServiceTool[] =>
     // Only those the superpower is for, where it says which.
     list.filter((t) => !service.tools || service.tools.includes(t.name)).map((t) => {
       const call: ServiceTool['call'] = async (args, signal) => {
-        const current = await connect(botId, id).catch((e) => {
+        const entry = connect(botId, id)
+        const connected = entry.catch((e) => {
           throw service.unreachable && refused(e) ? new Error(service.unreachable) : e
         })
+        let current = await untilStopped(connected, signal)
         try {
           if (ended(readSaved(savedFile(botId, id)))) throw new UnauthorizedError(`The bot's sign-in to ${service.name} ended.`)
-          return (await current.client.callTool({ name: t.name, arguments: args }, { signal, timeout: 120_000 })) as CallToolResult
+          const inSession = current.client.transport?.sessionId !== undefined
+          try {
+            return await callOn(current, t.name, args, signal)
+          } catch (e) {
+            // Not for a superpower that was switched off meanwhile: it is not connected again.
+            if (!inSession || !sessionForgotten(e) || !services(botId).includes(id)) throw e
+            current = await untilStopped(replacing(botId, id, current, entry), signal)
+            return await callOn(current, t.name, args, signal)
+          }
         } catch (e) {
           if (refused(e)) {
             // The service went away; once it is back, the next use connects afresh.
@@ -820,7 +913,8 @@ async function open(botId: string, id: string): Promise<Live> {
         listChanged: {
           tools: {
             onChanged: (error, tools) => {
-              if (error || !tools) return
+              // One whose place was taken says nothing of how the service stands now.
+              if (error || !tools || result.next) return
               result.tools = toTools(tools)
               setStatus(botId, id, { state: 'connected', tools: result.tools.length, signedIn: new Credentials(botId, id).hasTokens() })
             },
@@ -899,6 +993,7 @@ async function drop(botId: string, id: string) {
   const connection = live.get(k)
   live.delete(k)
   failed.delete(k)
+  for (const [old, of] of replaced) if (of === k && replaced.delete(old)) void old.client.close().catch(() => {})
   await connection?.then((c) => c.client.close()).catch(() => {})
 }
 
@@ -909,7 +1004,10 @@ async function gone(botId: string, id: string, e: unknown, from: Live) {
   if ((await entry?.catch(() => undefined)) !== from || live.get(key(botId, id)) !== entry) return
   // Said first: a connection made while the old one closes reports for itself.
   setStatus(botId, id, { state: 'error', tools: 0, error: unreachable(needService(id), e) })
-  await drop(botId, id)
+  // Only this connection: a call still under way on one it replaced may yet be answered.
+  live.delete(key(botId, id))
+  failed.delete(key(botId, id))
+  await from.client.close().catch(() => {})
 }
 
 /** A bot's account with a service stopped working: the app shows it has to sign in again. */
@@ -1119,7 +1217,7 @@ lookUpWith(
 
 /** Ends a bot's connections, when the bot is deleted. */
 export async function closeBot(botId: string) {
-  const ids = [...live.keys()].filter((k) => k.startsWith(`${botId}\n`)).map((k) => k.split('\n')[1])
+  const ids = [...live.keys(), ...replaced.values()].filter((k) => k.startsWith(`${botId}\n`)).map((k) => k.split('\n')[1])
   await Promise.all(ids.map((id) => drop(botId, id)))
   await builtin.closeBot(botId)
   for (const k of [...statuses.keys()]) if (k.startsWith(`${botId}\n`)) statuses.delete(k)

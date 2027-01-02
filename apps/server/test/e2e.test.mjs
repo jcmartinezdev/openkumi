@@ -2436,6 +2436,295 @@ test('superpowers: a renewal that fails for a moment leaves the bot signed in, a
   }
 })
 
+/** What a service says of a session it does not know, in the words T3 Code has for it. */
+const UNKNOWN_SESSION = 'Unknown or expired MCP-Session-Id; send initialize without an MCP-Session-Id header to start a new session'
+/** What calls made at once gave back, in the order they were made. */
+const outputsOf = (items) => items.filter((d) => d.type === 'function_call').map(({ call_id }) => items.find((d) => d.type === 'function_call_output' && d.call_id === call_id)?.output)
+
+test('superpowers: a service that forgot the bot’s session gets a new one, and the call is made again', async () => {
+  const lodge = await startOAuthServer({ sessions: true })
+  try {
+    const { state, saved } = await signedInTo(lodge, 'lodge', 'Lodge')
+    assert.equal(await tool('mcp__lodge__whoami', {}), 'signed in with token-1')
+    const { seen } = lodge
+    assert.equal(seen.sessions.length, 1)
+
+    const rpc = (code, message = UNKNOWN_SESSION) => (id) => ({ jsonrpc: '2.0', id, error: { code, message } })
+    const ways = {
+      'a 404 in the words of T3 Code': seen.unknown,
+      'a 404 that says nothing of sessions': () => ({ status: 404, body: { error: 'Not Found' } }),
+      'an answer that is the error': (id) => ({ status: 200, body: rpc(-32600)(id) }),
+      'the error with another status': () => ({ status: 400, body: rpc(-32600)(null) }),
+      'a 400 in the words of the MCP SDK’s examples': () => ({ status: 400, body: { jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Bad Request: No valid session ID provided' } } }),
+      'the error in a code of the service’s own': (id) => ({ status: 200, body: { jsonrpc: '2.0', id, error: { code: -32001, message: 'Session ID has expired' } } }),
+      'the error with the session’s id in it': () => ({ status: 400, body: rpc(-32600, 'Session ID 0f8fad5b-d9cb-469f-a165-70867728950e has expired')(null) }),
+    }
+    for (const [way, unknown] of Object.entries(ways)) {
+      const before = { sessions: seen.sessions.length, asked: seen.asked.length }
+      seen.unknown = unknown
+      seen.forget()
+      assert.equal(await tool('mcp__lodge__whoami', {}), 'signed in with token-1', way)
+      assert.equal(seen.sessions.length, before.sessions + 1, `one new session: ${way}`)
+      assert.equal(seen.asked.length, before.asked + 2, `the call, and once more: ${way}`)
+      assert.equal(await state(), 'connected', way)
+      // The new session is the one used from then on.
+      assert.equal(await tool('mcp__lodge__whoami', {}), 'signed in with token-1', way)
+      assert.equal(seen.sessions.length, before.sessions + 1, way)
+    }
+    assert.ok(seen.handshakes.every((session) => session === undefined), 'a new session is asked for without the old one')
+    assert.equal(seen.tokens, 1, 'with the sign-in the bot has')
+    assert.equal(saved().tokens.access_token, 'token-1')
+
+    // The bot's access ran out as well: it is renewed on the way, as ever. And a sign-in that is over is asked for again.
+    seen.forget()
+    seen.expire()
+    assert.equal(await tool('mcp__lodge__whoami', {}), 'signed in with token-2')
+    assert.equal(await state(), 'connected')
+    seen.arriving = () => {
+      seen.forget()
+      seen.refuse = true
+    }
+    assert.match(await tool('mcp__lodge__whoami', {}), /^Error: you are not signed in to Lodge any more/)
+    assert.equal(await state(), 'needs-login')
+  } finally {
+    await api('PUT', `/api/bots/${bot.id}/superpowers/lodge`, { on: false }).catch(() => {})
+    removePower('lodge')
+    await lodge.close()
+  }
+})
+
+test('superpowers: a service that goes on forgetting sessions is asked once more and no further, and other errors are not taken for it', async () => {
+  const grove = await startOAuthServer({ sessions: true })
+  const plain = await startOAuthServer()
+  try {
+    const { state } = await signedInTo(grove, 'grove', 'Grove')
+    const { seen } = grove
+    /** How many sessions were asked for and calls made while `act` ran. */
+    const during = async (on, act) => {
+      const before = [on.seen.handshakes.length, on.seen.asked.length]
+      const gave = await act()
+      return { gave, handshakes: on.seen.handshakes.length - before[0], asked: on.seen.asked.length - before[1] }
+    }
+
+    // The new session is not known either: one new session, one more call, and then the error, whichever way it is said.
+    seen.arriving = () => seen.forget()
+    const { unknown } = seen
+    for (const [says, how] of [[/^Error: .*Unknown or expired MCP-Session-Id/, unknown], [/^Error: .*No valid session ID provided/, () => ({ status: 400, body: { error: 'Bad Request: No valid session ID provided' } })]]) {
+      seen.unknown = how
+      const again = await during(grove, () => tool('mcp__grove__whoami', {}))
+      assert.match(again.gave, says)
+      assert.deepEqual([again.handshakes, again.asked], [1, 2], String(says))
+    }
+    Object.assign(seen, { arriving: null, unknown })
+
+    // No new session can be had: asked for once, and the call is not made again. Once it can, all is well.
+    assert.equal(await tool('mcp__grove__whoami', {}), 'signed in with token-1')
+    seen.forget()
+    seen.noSession = true
+    const none = await during(grove, () => tool('mcp__grove__whoami', {}))
+    assert.match(none.gave, /^Error: .*starting/)
+    assert.deepEqual([none.handshakes, none.asked], [1, 1])
+    assert.equal(await state(), 'error')
+    seen.noSession = false
+    await api('POST', `/api/bots/${bot.id}/superpowers/check`)
+    await until(async () => (await state()) === 'connected')
+    assert.equal(await tool('mcp__grove__whoami', {}), 'signed in with token-1')
+
+    // Anything else that goes wrong is said as it is, and the call is not made twice.
+    const error = (code, message) => (id) => ({ jsonrpc: '2.0', id, error: { code, message } })
+    const others = [
+      [{ status: 500, body: () => ({ error: 'broken' }) }, /broken/],
+      [{ status: 400, body: () => ({ error: 'bad request' }) }, /bad request/],
+      [{ status: 400, body: () => ({ jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Bad Request: Server not initialized' } }) }, /Server not initialized/],
+      // The words that go with a 400 count with no other status, and not as an answer.
+      [{ status: 500, body: () => ({ error: 'No valid session ID provided' }) }, /No valid session ID provided/],
+      [{ status: 200, body: error(-32000, 'No valid session ID provided') }, /No valid session ID provided/],
+      [{ status: 200, body: error(-32600, 'Invalid request') }, /Invalid request/],
+      [{ status: 200, body: error(-32603, 'Your login has expired') }, /Your login has expired/],
+      // A session of the service's own, such as a browser's, which a tool was given and does not know.
+      [{ status: 200, body: error(-32602, 'Unknown session_id: 7') }, /Unknown session_id: 7/],
+      [{ status: 200, body: error(-32000, 'Unknown browser session ID') }, /Unknown browser session ID/],
+      [{ status: 200, body: error(-32000, 'Browser session ID has expired') }, /Browser session ID has expired/],
+      [{ status: 400, body: error(-32600, 'Session ID is valid but the access token expired') }, /the access token expired/],
+      [{ status: 200, body: (id) => ({ jsonrpc: '2.0', id, result: { isError: true, content: [{ type: 'text', text: UNKNOWN_SESSION }] } }) }, /Unknown or expired/],
+    ]
+    for (const [answer, says] of others) {
+      seen.answer = answer
+      const once = await during(grove, () => tool('mcp__grove__whoami', {}))
+      assert.match(once.gave, says)
+      assert.deepEqual([once.handshakes, once.asked], [0, 1], String(says))
+    }
+    seen.answer = null
+    assert.equal(await tool('mcp__grove__whoami', {}), 'signed in with token-1')
+
+    // A service that gave the bot no session has none to forget: its 404 is an error like any other.
+    await signedInTo(plain, 'plain', 'Plain')
+    for (const [status, words] of [[404, UNKNOWN_SESSION], [400, 'Bad Request: No valid session ID provided']]) {
+      plain.seen.answer = { status, body: () => ({ error: words }) }
+      const sessionless = await during(plain, () => tool('mcp__plain__whoami', {}))
+      assert.ok(sessionless.gave.startsWith('Error: ') && sessionless.gave.includes(words), sessionless.gave)
+      assert.deepEqual([sessionless.handshakes, sessionless.asked], [0, 1], words)
+    }
+  } finally {
+    for (const id of ['grove', 'plain']) {
+      await api('PUT', `/api/bots/${bot.id}/superpowers/${id}`, { on: false }).catch(() => {})
+      removePower(id)
+    }
+    await Promise.all([grove.close(), plain.close()])
+  }
+})
+
+test('superpowers: calls at once that find their session forgotten share one new one, and a call still under way is left to finish', async () => {
+  const wharf = await startOAuthServer({ sessions: true })
+  try {
+    const { state, signIn } = await signedInTo(wharf, 'wharf', 'Wharf')
+    const { seen } = wharf
+    const call = (args = {}) => ['mcp__wharf__whoami', args]
+    /**
+     * Holds calls back until `count` are there, and then has the service forget its sessions. One with
+     * `late` hears of it only once `late()` is so, and one with `keep`, which the service had taken
+     * already, is answered once `keep()` is.
+     */
+    const forgetAt = (count, waits) => {
+      let here = 0
+      const all = Promise.withResolvers()
+      seen.arriving = async (args) => {
+        if (++here === count) {
+          seen.forget()
+          all.resolve()
+        }
+        await all.promise
+        for (const how of Object.keys(args)) await until(waits[how])
+      }
+    }
+
+    // Three hear it at once and one only after the others have their new session: that one uses it too.
+    // The last is answered after all of that: closing the old connection too early would end it, and it is not made again.
+    let before = { sessions: seen.sessions.length, asked: seen.asked.length }
+    forgetAt(5, { late: () => seen.sessions.length > before.sessions, keep: () => seen.asked.length === before.asked + 9 })
+    const items = await say(await fresh(), `!calls ${JSON.stringify([call({ keep: true }), call(), call(), call(), call({ late: true })])}`)
+    assert.deepEqual(outputsOf(items), Array(5).fill('signed in with token-1'))
+    assert.equal(seen.sessions.length, before.sessions + 1)
+    assert.equal(seen.asked.length, before.asked + 9, 'five calls, and four of them once more')
+    assert.equal(seen.asked.slice(before.asked).filter((args) => args.keep).length, 1)
+    assert.equal(await state(), 'connected')
+
+    // The bot is stopped while it waits for its new session: it stops at once, and the session is there for the next call.
+    const begin = Promise.withResolvers()
+    try {
+      const handshakes = seen.handshakes.length
+      Object.assign(seen, { arriving: null, starting: () => begin.promise })
+      seen.forget()
+      const { id } = await api('POST', `/api/bots/${bot.id}/fresh`)
+      await api('POST', `/api/threads/${id}/messages`, { text: '!tool mcp__wharf__whoami {}' })
+      await until(() => seen.handshakes.length === handshakes + 1)
+      await api('POST', `/api/threads/${id}/stop`)
+      assert.equal((await settle(id, 5000)).at(-1).text, 'Stopped.')
+      begin.resolve()
+      assert.equal(await tool('mcp__wharf__whoami', {}), 'signed in with token-1')
+      assert.equal(seen.handshakes.length, handshakes + 1)
+    } finally {
+      begin.resolve()
+      seen.starting = null
+    }
+
+    // No new session can be had: that is found out once for all of them, also for one that hears late.
+    before = { handshakes: seen.handshakes.length, asked: seen.asked.length }
+    seen.noSession = true
+    forgetAt(3, { late: async () => (await state()) === 'error' })
+    const failed = await say(await fresh(), `!calls ${JSON.stringify([call(), call(), call({ late: true })])}`)
+    for (const output of outputsOf(failed)) assert.match(output, /^Error: .*starting/)
+    assert.equal(outputsOf(failed).length, 3)
+    assert.deepEqual([seen.handshakes.length - before.handshakes, seen.asked.length - before.asked], [1, 3])
+
+    // A list of tools asked for on the old connection, and given only after no new one could be had, does not show the service as connected.
+    Object.assign(seen, { arriving: null, noSession: false })
+    await api('POST', `/api/bots/${bot.id}/superpowers/check`)
+    await until(async () => (await state()) === 'connected')
+    const list = Promise.withResolvers()
+    const end = Promise.withResolvers()
+    try {
+      let listing = 0
+      seen.listing = () => (listing++, list.promise)
+      seen.arriving = async ({ keep }) => {
+        if (keep) return end.promise
+        seen.changed()
+        await until(() => listing === 1)
+        seen.noSession = true
+        seen.forget()
+      }
+      const { id } = await api('POST', `/api/bots/${bot.id}/fresh`)
+      await api('POST', `/api/threads/${id}/messages`, { text: `!calls ${JSON.stringify([call({ keep: true }), call()])}` })
+      await until(async () => (await state()) === 'error')
+      list.resolve()
+      await new Promise((resolve) => setTimeout(resolve, 500))
+      assert.equal(await state(), 'error')
+      end.resolve()
+      const outputs = outputsOf(await settle(id))
+      assert.equal(outputs[0], 'signed in with token-1')
+      assert.match(outputs[1], /^Error: .*starting/)
+    } finally {
+      list.resolve()
+      end.resolve()
+    }
+
+    // Switched off while a call is still under way on the old connection: that call ends with it.
+    Object.assign(seen, { arriving: null, listing: null, noSession: false })
+    await api('POST', `/api/bots/${bot.id}/superpowers/check`)
+    await until(async () => (await state()) === 'connected')
+    /** Has the service forget the session once it has taken the call with `keep`, which is answered when `release` says so. */
+    const forgetBeside = (release, then) => {
+      const taken = Promise.withResolvers()
+      const { length } = seen.sessions
+      seen.arriving = async (args) => {
+        if (args.keep) return taken.resolve(), release
+        await taken.promise
+        if (seen.sessions.length === length) seen.forget()
+        await then?.(args)
+      }
+    }
+    const held = Promise.withResolvers()
+    try {
+      forgetBeside(held.promise)
+      const { id } = await api('POST', `/api/bots/${bot.id}/fresh`)
+      await api('POST', `/api/threads/${id}/messages`, { text: `!calls ${JSON.stringify([call({ keep: true }), call()])}` })
+      await until(async () => (await api('GET', `/api/threads/${id}`)).items.some(({ data }) => data.type === 'function_call_output'))
+      await api('PUT', `/api/bots/${bot.id}/superpowers/wharf`, { on: false })
+      const outputs = outputsOf(await settle(id, 5000))
+      assert.match(outputs[0], /^Error: .*closed/i)
+      assert.equal(outputs[1], 'signed in with token-1')
+      assert.equal(await state(), undefined)
+    } finally {
+      held.resolve()
+    }
+
+    // The service stops taking connections, which the new one finds out: what it had taken on the old one before is still answered.
+    await signIn()
+    const answered = Promise.withResolvers()
+    try {
+      const calls = seen.calls.length
+      forgetBeside(answered.promise, async ({ late }) => {
+        if (!late) return
+        await until(() => seen.calls.length === calls + 1)
+        void wharf.close()
+      })
+      const { id } = await api('POST', `/api/bots/${bot.id}/fresh`)
+      await api('POST', `/api/threads/${id}/messages`, { text: `!calls ${JSON.stringify([call({ keep: true }), call(), call({ late: true })])}` })
+      await until(async () => (await state()) === 'error')
+      answered.resolve()
+      const outputs = outputsOf(await settle(id, 5000))
+      assert.deepEqual(outputs.slice(0, 2), Array(2).fill('signed in with token-2'))
+      assert.match(outputs[2], /^Error: /)
+    } finally {
+      answered.resolve()
+    }
+  } finally {
+    await api('PUT', `/api/bots/${bot.id}/superpowers/wharf`, { on: false }).catch(() => {})
+    removePower('wharf')
+    await wharf.close()
+  }
+})
+
 test('superpowers: an app on this computer that refuses the desktop app’s way back is signed in to inside the bot’s browser, where it says it is, and says when it is not open', async () => {
   // Where the app writes down the address it listens at; until it has, the superpower's own address is used, where nothing answers.
   const said = path.join(powers, 'mill-runtime.json')
