@@ -830,6 +830,19 @@ function replacing(botId: string, id: string, old: Live, entry: Promise<Live>): 
   return live.get(k) ?? old.next
 }
 
+/** What `wait` comes to, unless `signal` ends the waiting first. What is waited for goes on, for the others who need it. */
+async function untilStopped<T>(wait: Promise<T>, signal?: AbortSignal): Promise<T> {
+  let stop = () => {}
+  const stopped = new Promise<never>((_, reject) => (stop = () => reject(signal?.reason)))
+  signal?.addEventListener('abort', stop, { once: true })
+  if (signal?.aborted) stop()
+  try {
+    return await Promise.race([wait, stopped])
+  } finally {
+    signal?.removeEventListener('abort', stop)
+  }
+}
+
 async function open(botId: string, id: string): Promise<Live> {
   const service = needService(id)
   const k = key(botId, id)
@@ -851,7 +864,7 @@ async function open(botId: string, id: string): Promise<Live> {
           } catch (e) {
             // Not for a superpower that was switched off meanwhile: it is not connected again.
             if (!inSession || !sessionForgotten(e) || !services(botId).includes(id)) throw e
-            current = await replacing(botId, id, current, entry)
+            current = await untilStopped(replacing(botId, id, current, entry), signal)
             return await callOn(current, t.name, args, signal)
           }
         } catch (e) {
@@ -891,7 +904,8 @@ async function open(botId: string, id: string): Promise<Live> {
         listChanged: {
           tools: {
             onChanged: (error, tools) => {
-              if (error || !tools) return
+              // One whose place was taken says nothing of how the service stands now.
+              if (error || !tools || result.next) return
               result.tools = toTools(tools)
               setStatus(botId, id, { state: 'connected', tools: result.tools.length, signedIn: new Credentials(botId, id).hasTokens() })
             },

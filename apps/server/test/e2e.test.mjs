@@ -2439,7 +2439,7 @@ test('superpowers: a renewal that fails for a moment leaves the bot signed in, a
 /** What a service says of a session it does not know, in the words T3 Code has for it. */
 const UNKNOWN_SESSION = 'Unknown or expired MCP-Session-Id; send initialize without an MCP-Session-Id header to start a new session'
 /** What calls made at once gave back, in the order they were made. */
-const outputsOf = (items) => items.filter((d) => d.type === 'function_call_output').map((d) => d.output)
+const outputsOf = (items) => items.filter((d) => d.type === 'function_call').map(({ call_id }) => items.find((d) => d.type === 'function_call_output' && d.call_id === call_id)?.output)
 
 test('superpowers: a service that forgot the bot’s session gets a new one, and the call is made again', async () => {
   const lodge = await startOAuthServer({ sessions: true })
@@ -2605,6 +2605,25 @@ test('superpowers: calls at once that find their session forgotten share one new
     assert.equal(seen.asked.slice(before.asked).filter((args) => args.keep).length, 1)
     assert.equal(await state(), 'connected')
 
+    // The bot is stopped while it waits for its new session: it stops at once, and the session is there for the next call.
+    const begin = Promise.withResolvers()
+    try {
+      const handshakes = seen.handshakes.length
+      Object.assign(seen, { arriving: null, starting: () => begin.promise })
+      seen.forget()
+      const { id } = await api('POST', `/api/bots/${bot.id}/fresh`)
+      await api('POST', `/api/threads/${id}/messages`, { text: '!tool mcp__wharf__whoami {}' })
+      await until(() => seen.handshakes.length === handshakes + 1)
+      await api('POST', `/api/threads/${id}/stop`)
+      assert.equal((await settle(id, 5000)).at(-1).text, 'Stopped.')
+      begin.resolve()
+      assert.equal(await tool('mcp__wharf__whoami', {}), 'signed in with token-1')
+      assert.equal(seen.handshakes.length, handshakes + 1)
+    } finally {
+      begin.resolve()
+      seen.starting = null
+    }
+
     // No new session can be had: that is found out once for all of them, also for one that hears late.
     before = { handshakes: seen.handshakes.length, asked: seen.asked.length }
     seen.noSession = true
@@ -2613,6 +2632,37 @@ test('superpowers: calls at once that find their session forgotten share one new
     for (const output of outputsOf(failed)) assert.match(output, /^Error: .*starting/)
     assert.equal(outputsOf(failed).length, 3)
     assert.deepEqual([seen.handshakes.length - before.handshakes, seen.asked.length - before.asked], [1, 3])
+
+    // A list of tools asked for on the old connection, and given only after no new one could be had, does not show the service as connected.
+    Object.assign(seen, { arriving: null, noSession: false })
+    await api('POST', `/api/bots/${bot.id}/superpowers/check`)
+    await until(async () => (await state()) === 'connected')
+    const list = Promise.withResolvers()
+    const end = Promise.withResolvers()
+    try {
+      let listing = 0
+      seen.listing = () => (listing++, list.promise)
+      seen.arriving = async ({ keep }) => {
+        if (keep) return end.promise
+        seen.changed()
+        await until(() => listing === 1)
+        seen.noSession = true
+        seen.forget()
+      }
+      const { id } = await api('POST', `/api/bots/${bot.id}/fresh`)
+      await api('POST', `/api/threads/${id}/messages`, { text: `!calls ${JSON.stringify([call({ keep: true }), call()])}` })
+      await until(async () => (await state()) === 'error')
+      list.resolve()
+      await new Promise((resolve) => setTimeout(resolve, 500))
+      assert.equal(await state(), 'error')
+      end.resolve()
+      const outputs = outputsOf(await settle(id))
+      assert.equal(outputs[0], 'signed in with token-1')
+      assert.match(outputs[1], /^Error: .*starting/)
+    } finally {
+      list.resolve()
+      end.resolve()
+    }
   } finally {
     await api('PUT', `/api/bots/${bot.id}/superpowers/wharf`, { on: false }).catch(() => {})
     removePower('wharf')

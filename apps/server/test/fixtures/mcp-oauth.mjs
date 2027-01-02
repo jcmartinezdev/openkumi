@@ -24,18 +24,25 @@
 // fails those, and `seen.asked` has the arguments of every call. A test holds calls back with
 // `seen.arriving(args)`, and has them answered with `seen.answer` ({ status, body(id) }). A call
 // with `{ keep: true }` is answered on the session it came with, though it is forgotten meanwhile.
+// `seen.starting()` holds back an `initialize`, and `seen.listing()` the answer to a `tools/list`,
+// which is given as the session stood when it was asked for. `seen.changed()` tells everyone
+// connected that the tools changed, on the stream each of them keeps open.
 import crypto from 'node:crypto'
 import http from 'node:http'
 
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]'])
 
 export async function startOAuthServer({ openList = false, webReturnsOnly = false, indieAuth = false, paths = ['/mcp'], port = 0, rotate = false, inBand = false, sessions = false } = {}) {
-  const seen = { registered: 0, tokens: 0, authorize: null, refuse: false, redirectUris: null, calls: [], refreshes: 0, stale: new Set(), tokenFails: 0, tokenFailure: null, tokenDelay: 0, turnedDown: 0, refreshToken: null, sessions: [], handshakes: [], noSession: false, asked: [], arriving: null, answer: null }
+  const seen = { registered: 0, tokens: 0, authorize: null, refuse: false, redirectUris: null, calls: [], refreshes: 0, stale: new Set(), tokenFails: 0, tokenFailure: null, tokenDelay: 0, turnedDown: 0, refreshToken: null, sessions: [], handshakes: [], noSession: false, asked: [], arriving: null, answer: null, starting: null, listing: null }
   seen.expire = () => {
     for (let n = 1; n <= seen.tokens; n++) seen.stale.add(`token-${n}`)
   }
   const known = new Set()
   seen.forget = () => known.clear()
+  const streams = new Set()
+  seen.changed = () => {
+    for (const stream of streams) stream.write(`data: ${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' })}\n\n`)
+  }
   seen.unknown = () => ({ status: 404, body: { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Unknown or expired MCP-Session-Id; send initialize without an MCP-Session-Id header to start a new session' } } })
   /** The codes given out, with the address each was sent back to: a code is exchanged only with that same address. */
   const codes = new Map()
@@ -143,10 +150,17 @@ export async function startOAuthServer({ openList = false, webReturnsOnly = fals
         if (msg.params?.arguments?.slow) await new Promise((resolve) => setTimeout(resolve, 600))
         return json(401, { error: 'unauthorized' }, { 'WWW-Authenticate': `Bearer resource_metadata="${base}/.well-known/oauth-protected-resource"` })
       }
-      if (req.method !== 'POST') return json(405, { error: 'method not allowed' })
       const session = req.headers['mcp-session-id']
+      if (req.method === 'GET' && known.has(session)) {
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+        res.flushHeaders()
+        streams.add(res)
+        return res.on('close', () => streams.delete(res))
+      }
+      if (req.method !== 'POST') return json(405, { error: 'method not allowed' })
       if (msg.method === 'initialize') {
         seen.handshakes.push(session)
+        await seen.starting?.()
         if (seen.noSession) return json(503, { error: 'starting' })
       }
       let taken = known.has(session)
@@ -161,6 +175,7 @@ export async function startOAuthServer({ openList = false, webReturnsOnly = fals
         const { status, body } = seen.unknown(msg.id)
         return json(status, body)
       }
+      if (msg.method === 'tools/list') await seen.listing?.()
       if (msg.id === undefined) {
         res.writeHead(202)
         return res.end()
@@ -171,7 +186,7 @@ export async function startOAuthServer({ openList = false, webReturnsOnly = fals
           known.add(seen.sessions.at(-1))
           res.setHeader('Mcp-Session-Id', seen.sessions.at(-1))
         }
-        return reply({ protocolVersion: msg.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'vault', version: '1.0.0' } })
+        return reply({ protocolVersion: msg.params.protocolVersion, capabilities: { tools: { listChanged: sessions } }, serverInfo: { name: 'vault', version: '1.0.0' } })
       }
       if (msg.method === 'tools/list') {
         return reply({ tools: [{ name: 'whoami', description: 'Which account is signed in', inputSchema: { type: 'object', properties: {} } }] })
