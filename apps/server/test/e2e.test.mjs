@@ -2672,13 +2672,20 @@ test('superpowers: calls at once that find their session forgotten share one new
     Object.assign(seen, { arriving: null, listing: null, noSession: false })
     await api('POST', `/api/bots/${bot.id}/superpowers/check`)
     await until(async () => (await state()) === 'connected')
+    /** Has the service forget the session once it has taken the call with `keep`, which is answered when `release` says so. */
+    const forgetBeside = (release, then) => {
+      const taken = Promise.withResolvers()
+      const { length } = seen.sessions
+      seen.arriving = async (args) => {
+        if (args.keep) return taken.resolve(), release
+        await taken.promise
+        if (seen.sessions.length === length) seen.forget()
+        await then?.(args)
+      }
+    }
     const held = Promise.withResolvers()
     try {
-      before = { sessions: seen.sessions.length }
-      seen.arriving = ({ keep }) => {
-        if (keep) return held.promise
-        if (seen.sessions.length === before.sessions) seen.forget()
-      }
+      forgetBeside(held.promise)
       const { id } = await api('POST', `/api/bots/${bot.id}/fresh`)
       await api('POST', `/api/threads/${id}/messages`, { text: `!calls ${JSON.stringify([call({ keep: true }), call()])}` })
       await until(async () => (await api('GET', `/api/threads/${id}`)).items.some(({ data }) => data.type === 'function_call_output'))
@@ -2695,14 +2702,12 @@ test('superpowers: calls at once that find their session forgotten share one new
     await signIn()
     const answered = Promise.withResolvers()
     try {
-      before = { sessions: seen.sessions.length, calls: seen.calls.length }
-      seen.arriving = async ({ keep, late }) => {
-        if (keep) return answered.promise
-        if (seen.sessions.length === before.sessions) seen.forget()
+      const calls = seen.calls.length
+      forgetBeside(answered.promise, async ({ late }) => {
         if (!late) return
-        await until(() => seen.calls.length === before.calls + 1)
+        await until(() => seen.calls.length === calls + 1)
         void wharf.close()
-      }
+      })
       const { id } = await api('POST', `/api/bots/${bot.id}/fresh`)
       await api('POST', `/api/threads/${id}/messages`, { text: `!calls ${JSON.stringify([call({ keep: true }), call(), call({ late: true })])}` })
       await until(async () => (await state()) === 'error')
