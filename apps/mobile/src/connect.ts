@@ -109,6 +109,19 @@ function keep(next: Kept | null): Promise<void> {
 /** Where things stand with nothing under way: waiting for a computer, or nothing at all. */
 const rest = (): Phase => (kept ? { at: 'waiting', place: kept.waiting, until: goodUntil(kept, kept.at), ...(kept.email ? { email: kept.email } : {}) } : { at: 'idle' })
 
+const unsaved = () => t('This phone could not save the sign-in just now. It goes on waiting while this app is open, and tries to save it again.')
+/**
+ * Says where a computer is waited for that the keychain does not have the sign-in as it is held
+ * here (what renews it is new each time it is used, and the one before may no longer be taken when
+ * the app is next opened), and takes that back once the keychain has it. Nothing else that is said
+ * there is written over.
+ */
+function sayIfBehind() {
+  if (state.phase.at !== 'waiting') return
+  if (behind && !state.error) show(rest(), unsaved())
+  else if (!behind && state.error === unsaved()) show(rest())
+}
+
 /** The screen that shows how signing in goes is open: what gets in while it is says so there first. */
 let watched = 0
 export function watching() {
@@ -129,8 +142,8 @@ async function arrived(place: BotsAt, got: NonNullable<Awaited<ReturnType<typeof
   const open = await keepSignedIn(got, placeName(place), wanted)
   if (!open) return
   held = null
-  // Nothing waits any more. Were the keychain not to take that, it is told again (`look`).
-  await keep(null).catch(() => {})
+  // Nothing waits any more. That is not waited for: from the key being kept to its bots being shown nothing can come between, a Forget least of all. Were the keychain not to take it, it is told again (`look`).
+  void keep(null).catch(() => {})
   const done = () => (show({ at: 'idle' }), open())
   if (watched) show({ at: 'in', place, open: done, ...(email ? { email } : {}) })
   else done()
@@ -200,7 +213,7 @@ export async function choose(place: BotsAt) {
     held = null
     // Kept to wait with: what gets the phone in there, and what renews the asking where it is. Never what the service takes.
     const saved = await keep({ service: CONNECT, refresh: sign.refresh, at: Date.now(), waiting: place, id: sign.id, key: sign.key, expires: sign.expires, ...(sign.email ? { email: sign.email } : {})}).then(() => true, () => false)
-    if (mine === turn) show(rest(), saved ? '' : t('This phone could not save the sign-in just now. It goes on waiting while this app is open, and tries to save it again.'))
+    if (mine === turn) show(rest(), saved ? '' : unsaved())
   } catch (e) {
     if (mine === turn) show(back(), (e as Error).message)
   }
@@ -213,6 +226,7 @@ let looking = false
 export async function look(asked = false) {
   // What the keychain did not take the last time is written again first: a sign-in that was forgotten here is not left in it.
   if (behind) await keep(kept).catch(() => {})
+  sayIfBehind()
   const waits = kept
   if (!waits || looking || state.phase.at === 'working') return
   // What the phone is paired with is not read yet, or cannot be while it is locked: nothing is looked for until it is known, and what waits stays.
@@ -258,6 +272,8 @@ export async function look(asked = false) {
     if (asked) show(rest(), (e as Error).message)
   } finally {
     looking = false
+    // What renews the sign-in, or where the computer is now, was not taken by the keychain: said, and written again at the next look.
+    sayIfBehind()
   }
 }
 

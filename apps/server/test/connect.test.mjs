@@ -4,7 +4,7 @@
 // The service is a stand-in on this computer (fixtures/connect-service.mjs), which checks every
 // signature as the real one does.
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -180,6 +180,10 @@ test('what a computer keeps is changed by one program at a time, also when sever
     fs.writeFileSync(left, '')
     const aMinuteAgo = new Date(Date.now() - 60_000)
     fs.utimesSync(left, aMinuteAgo, aMinuteAgo)
+    // The first start in a folder moves what lay loose in it into the first person's folder (config.ts). What belongs to Connect stays where it is, a lock included: it is not moved from under whoever holds it.
+    const first = spawnSync(process.execPath, ['--input-type=module', '-e', `await import('./src/connect/kept.ts')`], { env: { ...plain, OPENKUMI_HOME: base }, encoding: 'utf8' })
+    assert.equal(first.status, 0, first.stderr)
+    assert.ok(fs.existsSync(left) && fs.existsSync(path.join(base, 'people.json')), 'the folder is set up, and the lock is where it was')
     // Each adds one, many times over. One that waited its five seconds for the lock tries again: nothing is lost by that either.
     const adding = `
       const { keep } = await import('./src/connect/kept.ts')

@@ -70,10 +70,23 @@ const set = (next: Server | null) => {
   changed()
 }
 
+/**
+ * What is written to the keychain for the server is written in the order it was asked for, each
+ * once the one before is done: a pairing, a sign-in that got in and one that is taken out again
+ * never land the other way round.
+ */
+let writing: Promise<unknown> = Promise.resolve()
+function inTurn<T>(write: () => Promise<T>): Promise<T> {
+  const mine = writing.catch(() => {}).then(write)
+  writing = mine
+  return mine
+}
+const write = (kept: Server) => inTurn(() => SecureStore.setItemAsync(SAVED, JSON.stringify(kept), KEPT))
+
 /** Keeps a change to the server in the keychain, and shows it. */
 async function keep(next: Server) {
   const kept: Server = { ...next, open: true }
-  await SecureStore.setItemAsync(SAVED, JSON.stringify(kept), KEPT)
+  await write(kept)
   set(kept)
 }
 
@@ -217,7 +230,7 @@ export async function restore() {
   const found: Server | null = addresses.length && rest.key && rest.name ? { ...rest, name: rest.name, key: rest.key, addresses, open: true } : null
   set(found)
   // What an earlier version saved is saved again the way a locked phone can read it, once.
-  if (found && !rest.open) void SecureStore.setItemAsync(SAVED, JSON.stringify(found), KEPT).catch(() => {})
+  if (found && !rest.open) void write(found).catch(() => {})
 }
 
 /** Throws away what was written here for the paired server and not sent, with its files. */
@@ -230,20 +243,28 @@ function forgetWritten() {
   }
 }
 
+/** A pairing with a code has its key and is being kept: it is what the phone has from here on, whatever else arrives meanwhile (`keepSignedIn`). */
+let pairing = 0
+
 /** Pairs this phone with a server, using the code its owner's computer shows, and remembers it. */
 export async function pairWith(address: string, code: string, phone: string) {
   const url = parseAddress(address)
   const refused = refusal(url)
   if (refused) throw new Error(refused)
   const { key, serverId, called } = await pair(url, code, phone, () => Crypto.getRandomBytes(16))
-  // Pairing again with the same server keeps its name and the addresses it had, and what is unsent; another server's goes.
-  const again = server && serverId && server.serverId === serverId ? server : null
-  if (!again) {
-    await forgetCopy(PAIRED)
-    forgetWritten()
+  pairing++
+  try {
+    // Pairing again with the same server keeps its name and the addresses it had, and what is unsent; another server's goes.
+    const again = server && serverId && server.serverId === serverId ? server : null
+    if (!again) {
+      await forgetCopy(PAIRED)
+      forgetWritten()
+    }
+    // Called what it was called before, or what the server says it is: the computer it is on, and whose it is there.
+    await keep({ name: again?.name ?? called ?? new URL(url).host, addresses: [...(again?.addresses.filter((a) => a.url !== url) ?? []), { url }], key, serverId })
+  } finally {
+    pairing--
   }
-  // Called what it was called before, or what the server says it is: the computer it is on, and whose it is there.
-  await keep({ name: again?.name ?? called ?? new URL(url).host, addresses: [...(again?.addresses.filter((a) => a.url !== url) ?? []), { url }], key, serverId })
 }
 
 /**
@@ -258,17 +279,17 @@ export async function pairWith(address: string, code: string, phone: string) {
  * again once the key is written, which is then taken out again.
  */
 export async function keepSignedIn(got: { url: string; key: string; serverId: string; called?: string }, name: string, wanted: () => boolean = () => true): Promise<(() => void) | null> {
-  // Until the keychain was read (it cannot be while the phone is locked), no server here does not mean the phone has none.
-  const still = () => ready && !server && wanted()
+  // Until the keychain was read (it cannot be while the phone is locked), no server here does not mean the phone has none. Nor does it while a pairing with a code is being kept.
+  const still = () => ready && !server && !pairing && wanted()
   if (!still()) return null
   await forgetCopy(PAIRED)
   if (!still()) return null
   forgetWritten()
   const kept: Server = { name: got.called ?? name, addresses: [{ url: got.url }], key: got.key, serverId: got.serverId, open: true }
-  await SecureStore.setItemAsync(SAVED, JSON.stringify(kept), KEPT)
+  await write(kept)
   if (!still()) {
-    // Written over a pairing made while it was: that pairing is what the phone keeps. With none, nothing is kept.
-    await (server ? SecureStore.setItemAsync(SAVED, JSON.stringify(server), KEPT) : SecureStore.deleteItemAsync(SAVED)).catch(() => {})
+    // Taken out again, in its turn after whatever was written meanwhile: what the phone is paired with by then is what the keychain keeps, and nothing when that is nothing.
+    await inTurn(() => (server ? SecureStore.setItemAsync(SAVED, JSON.stringify(server), KEPT) : SecureStore.deleteItemAsync(SAVED))).catch(() => {})
     return null
   }
   // A pairing made before its bots are shown stands, too.
@@ -305,7 +326,7 @@ export async function removeAddress(url: string) {
 
 /** Forgets the server. (The server still lists this phone until it is removed there.) */
 export async function forget() {
-  await SecureStore.deleteItemAsync(SAVED)
+  await inTurn(() => SecureStore.deleteItemAsync(SAVED))
   set(null)
   forgetWritten()
   await forgetCopy(PAIRED)
