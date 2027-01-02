@@ -36,6 +36,7 @@
     "./unsent": "./src/unsent.ts",
     "./drafts": "./src/drafts.ts",
     "./outbox": "./src/outbox.ts",
+    "./share": "./src/share.ts",
     "./late": "./src/late.ts",
     "./fileCards": "./src/fileCards.ts",
     "./composer": "./src/composer.ts",

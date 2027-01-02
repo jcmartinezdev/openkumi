@@ -99,9 +99,12 @@ const copyShelf: CopyShelf = {
 }
 keepCopies(copyShelf)
 const unsent = jsonFile('unsent.json')
+/** The phone's storage is full. */
+let full = false
 keepUnsent({
   all: (environment) => Object.entries(unsent.held).filter(([k]) => k.startsWith(`${environment} `)).map(([k, v]) => [k.slice(environment.length + 1), v]),
   set(environment, key, value) {
+    if (full) throw new Error('database or disk is full')
     if (value === null) delete unsent.held[`${environment} ${key}`]
     else unsent.held[`${environment} ${key}`] = value
     unsent.write()
@@ -112,7 +115,8 @@ keepUnsent({
 const photos = path.join(dir, 'photos')
 fs.mkdirSync(photos, { recursive: true })
 keepFiles({
-  keep: (uri, name) => fs.copyFileSync(uri, path.join(photos, name)),
+  // As on the phone, one that is there is not written over.
+  keep: (uri, name) => fs.copyFileSync(uri, path.join(photos, name), fs.constants.COPYFILE_EXCL),
   uri: (name) => (fs.existsSync(path.join(photos, name)) ? `data:image/jpeg;base64,${fs.readFileSync(path.join(photos, name)).toString('base64')}` : null),
   remove: (name) => fs.rmSync(path.join(photos, name), { force: true }),
 })
@@ -591,16 +595,20 @@ if (mode === 'handed') {
   const id = crypto.randomUUID()
   const given = { id, to: { kind: 'bot' as const, id: chef, name: 'Chef' }, text: 'from Photos', files: [{ uri: file, name: 'shared.jpg', type: 'image/jpeg' }], writtenAt: Date.now() - 60 * 60_000 }
   await goAway()
+  // A copy is left from when the app was ended before it had written the message down.
+  fs.writeFileSync(path.join(photos, `${id}-0.jpg`), 'half of it')
   assert.equal(handIn(given), true)
   assert.equal(handIn(given), true)
   assert.equal(outboxAt(place).length, 1)
   fs.rmSync(file)
   await comeBack()
   await empty(place)
-  // Under the name it came with: one that got there before, without its app hearing, is not there twice.
+  // Under the name it came with: one that got there before, without its app hearing, is not there twice, and its files do not go up again.
   fs.writeFileSync(file, 'shared')
+  asked.length = 0
   handIn(given)
   await empty(place)
+  assert.ok(!asked.some((a) => a.includes('attachments')))
   assert.deepEqual((await said(chef)).filter((s) => !s.startsWith('Echo')), ['from Photos'])
   const conv = (await http('GET', '/api/state')).threads.find((t: any) => t.botId === chef)
   const [first] = (await http('GET', `/api/threads/${conv.id}`)).items
@@ -609,6 +617,30 @@ if (mode === 'handed') {
   // One whose file is gone is not taken, and nothing of it stays.
   assert.equal(handIn({ ...given, id: crypto.randomUUID(), files: [{ uri: path.join(dir, 'none.jpg'), name: 'none.jpg', type: 'image/jpeg' }] }), false)
   assert.equal(kept(place), '')
+
+  // With no room to write it down, whoever handed it in keeps it, until there is.
+  await goAway()
+  const later = { ...given, id: crypto.randomUUID(), text: 'no room yet', files: [] }
+  full = true
+  assert.equal(handIn(later), false)
+  assert.equal(handIn(later), false)
+  assert.equal(outboxAt(place).filter((s) => s.message.id === later.id).length, 1)
+  full = false
+  assert.equal(handIn(later), true)
+  assert.ok(kept(place).includes(later.id))
+  await comeBack()
+  await empty(place)
+  // It goes from memory as well, and handed in once more after that it is still there once.
+  const never = { ...given, id: crypto.randomUUID(), text: 'never any room', files: [] }
+  await goAway()
+  full = true
+  assert.equal(handIn(never), false)
+  await comeBack()
+  await until(async () => (await said(chef)).includes(never.text))
+  full = false
+  assert.equal(handIn(never), true)
+  await empty(place)
+  assert.deepEqual((await said(chef)).filter((s) => !s.startsWith('Echo')), ['from Photos', 'no room yet', 'never any room'])
 }
 saveUnsentNow()
 process.exit(0)

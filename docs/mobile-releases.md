@@ -14,7 +14,8 @@ and nearly everything we change is the JavaScript. So there are two ways a chang
 Which of the two a change needs is not left to anyone's judgment. The app has a **fingerprint**: a
 hash of everything native about it (its native packages and their versions, the settings in
 `app.json`, the dictation module in `packages/dictation`, the call sound module in
-`apps/mobile/modules/call-audio`, the car's screen in `apps/mobile/modules/car`, the widgets in `apps/mobile/modules/widgets`). A build remembers the fingerprint it was
+`apps/mobile/modules/call-audio`, the car's screen in `apps/mobile/modules/car`, the widgets in `apps/mobile/modules/widgets`, the
+share sheet in `apps/mobile/modules/share`). A build remembers the fingerprint it was
 made with, and an update over the air is only offered to builds with the same one. It cannot land
 on an app it does not fit.
 
@@ -252,6 +253,50 @@ The Android app has no calls and no dictation yet.
 - **Before the app goes on Google Play.** Play leaves out the texts in languages the phone is not in,
   and the widgets are in the language OpenKumi is set to, which can be another: turn that off for
   languages in the app's Gradle build (`bundle { language { enableSplit = false } }`).
+
+## The share sheet
+
+What the share sheet of other apps opens (`apps/mobile/modules/share`) is a program of its own too, in
+Swift, drawn over the other app. It sends what was shared to the server itself, with the app closed.
+
+- **Signing: set up by hand, once, on 2027-01-02.** The app and the sheet share a folder, which
+  is an **App Group** at Apple: `group.ai.openkumi.mobile`. A build without questions cannot make one.
+  Should it have to be done again, at <https://developer.apple.com/account/resources/identifiers/list>, as the account holder or an Admin:
+  1. Register the App Group `group.ai.openkumi.mobile` (Identifiers › + › App Groups).
+  2. Register the identifier `ai.openkumi.mobile.share` (Identifiers › + › App IDs › App), if a build has not yet.
+  3. In both `ai.openkumi.mobile` and `ai.openkumi.mobile.share`, tick the capability **App Groups**, press
+     **Configure** and choose the group. That makes the profiles made before invalid.
+  4. In `apps/mobile`, `npx eas-cli credentials:configure-build -p ios -e production`: a new profile for each
+     of the two, on the distribution certificate there is (answer no to reusing the old one). Look at the
+     app's new one for the CarPlay entitlement (above) and the group before the release.
+
+  Expo's tool switches off at Apple what `app.json` does not name for a program beside the app. So the group is
+  also in `appExtensions` there, under the sheet's `entitlements`.
+- **What they are handed.** The phone's key and the server's addresses, and the bots' pictures, through the
+  keychain the widgets use. Whom the sheet offers is a file in the shared folder, which `apps/mobile/src/share.ts`
+  writes (worked out in `packages/client/src/share.ts`, tried by its test). It is good only for the computer it
+  was written for.
+- **How it is sent.** A share is one request, `POST /api/parcel` (`apps/server/src/parcels.ts`), which the sheet
+  hands to iOS as a background upload, so that it goes on once the sheet is closed. iOS may send it again later,
+  when something else may answer at that address, so it does not carry the phone's key: it is sealed with one only
+  this phone and its computer know. `extension/Parcel.swift` seals it and `parcels.ts` opens it: change both.
+  For the same reason the phone lets go of it only once the answer has the computer's own receipt.
+- **What did not arrive** stays in the shared folder (`shared/Kept.swift`), and the app takes it into what waits to
+  be sent (`handIn` in `packages/client/src/outbox.ts`) when it opens, or at once when iOS gives up on it while the
+  app runs. Each message has an id of its own, and the server takes it once, whoever brings it.
+  A server from before the share sheet does not know the request: then everything shared goes this way.
+- **While iOS sends, the app waits.** Only one program at a time may look after a background upload, and iOS keeps
+  the closed sheet running for a while. The app cannot see the upload then, and is not told so either. So a message
+  the sheet is sending has a mark (`sealed`) for as long as it does, and the app leaves it alone for two
+  minutes, or until it stands still for ten seconds when the app can see it (`app/Deliveries.swift`).
+- **The bots in the row at the top** of every share sheet are people to iOS: each message written to a bot is told
+  to it (`modules/widgets/shared/Talked.swift`), with the bot's picture. iOS decides which it shows, and the
+  simulator shows none.
+- **How it is built.** `plugin.js` adds the program to the Xcode project at each prebuild, with the same code as the
+  widgets' (`modules/shell/program.js`).
+
+Still to do on a real iPhone: the row at the top of the share sheet, and a large video
+sent on the move, from Wi-Fi to the mobile network.
 
 ## Versions
 

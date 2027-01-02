@@ -56,11 +56,12 @@ id: `es` for Spanish, `de` for German, `fr` for French, `pt` for Brazilian Portu
 | the iPhone's questions for permission (camera, microphone…) | apps/mobile/locales/`<lang>`.json |
 | the car's call screen, drawn in Swift | `said(…)` in apps/mobile/modules/car/apple/CarCallScreen.swift |
 | the iPhone's widgets | apps/mobile/modules/widgets/extension/Localizable.xcstrings (a test looks for what is missing) |
+| the iPhone's share sheet | apps/mobile/modules/share/extension/Localizable.xcstrings (likewise) |
 | Android's widgets | apps/mobile/modules/widgets-android/android/src/main/res/values-`<lang>`/strings.xml, in the iPhone's words where it says the same (the same test looks) |
 
-The permissions, the car's screen and the iPhone's widgets are part of the iPhone app's build: a
-change to them comes with a new build from TestFlight, not over the air. Android's widgets come with
-a new build of the Android app.
+The permissions, the car's screen, the iPhone's widgets and its share sheet are part of the iPhone
+app's build: a change to them comes with a new build from TestFlight, not over the air. Android's
+widgets come with a new build of the Android app.
 
 Still in English whatever the language: what the server writes itself (its error messages, a
 superpower's sign-in steps and its page, its README), and what only the bots read: the master
@@ -119,8 +120,9 @@ A language is added in all these places at once; the tests say when one is missi
 - **The superpowers**: `translations.<lang>` in every superpower.json under apps/server/superpowers.
 - **The iPhone's build**: apps/mobile/locales/`<lang>`.json, its line under `locales` in
   apps/mobile/app.json and its id in `CFBundleLocalizations` there; the car's call screen, `said(…)`
-  in apps/mobile/modules/car/apple/CarCallScreen.swift; the widgets, in
-  apps/mobile/modules/widgets/extension/Localizable.xcstrings. These come with a new TestFlight build.
+  in apps/mobile/modules/car/apple/CarCallScreen.swift; the widgets and the
+  share sheet, in the Localizable.xcstrings of apps/mobile/modules/widgets/extension and
+  apps/mobile/modules/share/extension. These come with a new TestFlight build.
 - **The Android app's build**: its widgets, in a folder `values-<lang>` beside the others in
   apps/mobile/modules/widgets-android/android/src/main/res.
 - **The server**: its English name in `LANGUAGES` in apps/server/src/settings.ts (the server ships

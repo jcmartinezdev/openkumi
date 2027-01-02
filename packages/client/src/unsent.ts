@@ -95,19 +95,22 @@ function later(key: string, make: () => unknown) {
   timer ??= setTimeout(saveUnsentNow, SOON)
 }
 
-/** Writes what changed now: the app calls it when it is being left. */
-export function saveUnsentNow() {
+/** Writes what changed now: the app calls it when it is being left. False when not all of it could be written. */
+export function saveUnsentNow(): boolean {
   clearTimeout(timer)
   timer = undefined
+  let written = true
   for (const [key, make] of changes) {
     try {
       const value = make()
       shelf?.set(whose!, key, value === null ? null : JSON.stringify(value))
     } catch {
       // No room for it, or no way to it: it lasts as long as the app runs.
+      written = false
     }
   }
   changes.clear()
+  return written
 }
 
 const kinds = new Set<{ forget(): void }>()

@@ -379,8 +379,9 @@ apps/
   mobile/            the iPhone app (Expo, React Native): pairing, each bot's conversation, calls, a bot's
                      browser, settings and automations. Its own native modules (Swift) are
                      `modules/call-audio`, where a call's sound comes out, `modules/car`, the app
-                     on a car's screen (see [In a car](mobile-releases.md#in-a-car)), and
-                     `modules/widgets`, its widgets (see [Widgets](mobile-releases.md#widgets)).
+                     on a car's screen (see [In a car](mobile-releases.md#in-a-car)),
+                     `modules/widgets`, its widgets (see [Widgets](mobile-releases.md#widgets)), and
+                     `modules/share`, its share sheet (see [The share sheet](mobile-releases.md#the-share-sheet)).
                      What only Android needs (Kotlin) is in folders of its own, so that the iPhone
                      app's fingerprint stays as it is: `modules/widgets-android`, its widgets (see
                      [Widgets on Android](mobile-releases.md#widgets-on-android)),

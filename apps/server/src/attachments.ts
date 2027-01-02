@@ -64,12 +64,14 @@ export const inGallery = (type: string) => (type.startsWith('image/') && type !=
 const isPdf = (type: string) => type === 'application/pdf'
 
 /** How many files may go with one message, the owner's or a bot's. */
-const MAX_FILES = 10
+export const MAX_FILES = 10
+/** The most one file of the owner's may weigh. */
+export const MAX_FILE = 100_000_000
 /** The most a picture or a PDF may weigh to be shown to a model; a larger one is only named. A picture is sent as base64, which Claude takes up to 5 MB of. */
 const MAX_PICTURE = 3_750_000
 const MAX_PDF = 20_000_000
 /** The most the files a bot sends another with one message may weigh together: what one file of the owner's may. */
-const MAX_SENT = 100_000_000
+const MAX_SENT = MAX_FILE
 /** How many files a bot may show its owner at once, and what they may weigh together: a day's class photos and a video or two. */
 const MAX_SHOWN = 200
 const MAX_SHOWN_WEIGHT = 2_000_000_000

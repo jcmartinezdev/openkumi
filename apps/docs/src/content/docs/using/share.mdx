@@ -1,0 +1,71 @@
+---
+title: Sharing to a bot from any iPhone app
+description: "Send a page, a photo, a video, a file or a piece of text to a bot or a channel from another app's share sheet, without opening OpenKumi."
+---
+
+import { Aside } from '@astrojs/starlight/components'
+import Screenshot from '../../../components/Screenshot.astro'
+
+On an iPhone, from iOS 17 on, OpenKumi is in the share sheet of every other app. Share a page from
+Safari, photos from Photos or a PDF from Files with it, and it goes to one of your bots as a message
+of yours. You stay in the app you are in.
+
+<Screenshot name="share-sheet" width={360} alt="OpenKumi's sheet over Safari, with Send to at the top. Kumi is ticked; under it are the bots used last, Travel, Chef and Reading, then all the others, then the channels. The message box at the foot holds the page, Porto on Wikipedia, and the words Two quiet days here in May? To Kumi, and the arrow to send it." caption="A page from Safari, about to go to Kumi." />
+
+1. Tap the share button in any app, and choose **OpenKumi** among the apps. The first time it may be
+   behind **More**, at the end of the row; there you can also add it to your favourites.
+2. Your main assistant is ticked. Tap another bot, or a channel at the end of the list, to send it there.
+3. Add a few words if you like, and tap the arrow.
+
+The answer comes in the bot's conversation, as to any message. The iPhone has to be [paired with the
+computer](/environments/#on-an-iphone) that runs your bots, and the app opened once since.
+
+## What you can share
+
+| From an app | The bot gets |
+| --- | --- |
+| A page | its address, and its title when the app says it |
+| Selected text | the text; a long one, over 10,000 letters, as a text file |
+| Photos | the photos, made smaller as the app does with any photo you send |
+| A video, a PDF or any other file | the file as it is |
+
+One message takes ten files of up to 100 MB each. Share more photos than that, and the first ten are
+ticked: tap one to take it out and another to put it in. A file that is too large is marked, and the
+rest can go without it.
+
+**To a channel**, it is posted like any message of yours. No bot starts by itself there, so name the
+one that is to have a look, as in **@Travel**.
+
+## When you close the sheet, or are offline
+
+Tap the arrow and you can close the sheet at once: iOS goes on sending, also a large video, with
+OpenKumi closed.
+
+When the sheet cannot reach your computer it says so, and the button reads **Send later**. What you
+share is kept on the phone, and goes once OpenKumi is open and can reach your computer, like anything
+else you [send while it is out of reach](/using/conversation/#sending-while-your-computer-is-out-of-reach).
+It is in the conversation until then, where you can change or delete it.
+
+## The bots at the top of the share sheet
+
+iOS puts people you write to often in a row at the top of every share sheet, and the bots you write to
+can be among them. A tap on one opens the sheet with that bot ticked. Which ones are there is up to
+iOS, which learns it from how you use the phone. A bot you [hide](/setup/bots/#hiding-a-bot) is not
+offered there.
+
+To take one out, hold it in the row and choose **Suggest Less**. For no such row in
+any app, turn off **Show When Sharing** in the iPhone's Settings, under **Siri → Suggestions**.
+
+<Aside title="On its way to your computer">
+  What you share goes from the phone to your computer and nowhere else, and it is encrypted on the way,
+  on your home network too. What waits on the phone is in a folder only OpenKumi and its share sheet can
+  open. Unpairing the phone deletes it.
+</Aside>
+
+## When the sheet says something else
+
+- **Pair this phone first.** The phone knows no computer yet: open OpenKumi and [pair
+  it](/environments/#on-an-iphone), then share again.
+- **Open OpenKumi once.** The app tells the sheet which bots you have when it opens, and has not done so yet.
+- **Your computer no longer lets this phone in.** It was removed from the computer's list of devices.
+  Pair it again, then share again: what you were sharing was not kept.

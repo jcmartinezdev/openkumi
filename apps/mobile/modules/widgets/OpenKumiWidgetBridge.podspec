@@ -14,5 +14,5 @@ Pod::Spec.new do |s|
   s.static_framework = true
   s.dependency 'ExpoModulesCore'
   s.source_files = 'app/*.swift', 'shared/*.swift'
-  s.frameworks = 'UIKit', 'WidgetKit', 'Security'
+  s.frameworks = 'UIKit', 'WidgetKit', 'Security', 'Intents'
 end

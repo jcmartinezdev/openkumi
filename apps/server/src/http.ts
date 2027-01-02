@@ -9,7 +9,7 @@ import path from 'node:path'
 import { WebSocketServer, type WebSocket } from 'ws'
 import type { AppState, ClientEvent, Item, ServerEvent } from '@openkumi/shared'
 import * as agent from './agent.ts'
-import { checkWaiting, isMedia, isPicture, kept, stage, typeOf, unstage } from './attachments.ts'
+import { MAX_FILE, checkWaiting, isMedia, isPicture, kept, stage, typeOf, unstage } from './attachments.ts'
 import { announce, createBot, deleteBot, findBot, getBot, listBots, pickLook, updateBot } from './bots.ts'
 import { moveBot } from './move.ts'
 import { type Frame, browserFor, browserStates, isWebPage, letGo, stopBrowser } from './browser.ts'
@@ -18,6 +18,7 @@ import { beginPairing, computerWith, finishPairing, listComputers, newPairingCod
 import * as mcp from './mcp.ts'
 import * as db from './db.ts'
 import { takeIn } from './outbox.ts'
+import { NotOurs, receive } from './parcels.ts'
 import { homeAddresses, served, tailscaleAddresses } from './network.ts'
 import { announceProviders, callsInfo, getProvider, lookAgain, providerInfos, refreshProviders } from './providers/index.ts'
 import * as secrets from './secrets.ts'
@@ -621,7 +622,7 @@ route('POST', '/api/bots/:id/upload', async ([id], _, { url, req }) => {
 }, true)
 // A file picked to go with a message. It waits, out of the bot's sight, until the message is sent,
 // and is thrown away if it is taken out of the message first.
-route('POST', '/api/bots/:id/attachments', async ([id], _, { url, req }) => stage(needBot(id).id, url.searchParams.get('name') ?? 'file', await readBody(req, 100_000_000)), true)
+route('POST', '/api/bots/:id/attachments', async ([id], _, { url, req }) => stage(needBot(id).id, url.searchParams.get('name') ?? 'file', await readBody(req, MAX_FILE)), true)
 route('DELETE', '/api/bots/:id/attachments/:file', ([id, file]) => unstage(needBot(id).id, file))
 route('GET', '/api/bots/:id/history', ([id], _, { url }) => ws.history(needBot(id).id, Number(url.searchParams.get('skip')) || 0))
 route('GET', '/api/bots/:id/history/:change', async ([id, change]) => ({ diff: await ws.diff(needBot(id).id, change) }))
@@ -1030,8 +1031,13 @@ function createServer() {
         // With its key, the computer is told what to call this server: whose it is, where several people have one here.
         return void (paired ? json(200, { ...paired, name: placeName() }) : json(403, { error: 'The pairing code was not right, or it has run out. Make a new one on the other computer.' }))
       }
+      // What a phone's share sheet sends comes without the phone's key: what it is sealed with says whose it is (parcels.ts).
+      if (req.method === 'POST' && url.pathname === '/api/parcel') {
+        return void json(200, { results: [await receive(url.searchParams.get('device') ?? '', url.searchParams.get('id') ?? '', req)] })
+      }
     } catch (e: any) {
-      return void json(e instanceof HttpError ? e.status : 500, { error: String(e?.message ?? e).split('\n')[0] })
+      if (e instanceof NotOurs) return void json(401, { error: 'The access code was not accepted.' })
+      return void json(e instanceof HttpError || channels.isChannelError(e) ? e.status : 500, { error: String(e?.message ?? e).split('\n')[0] })
     }
     if (url.pathname.startsWith('/api/artifacts/')) res.setHeader('Cache-Control', 'no-store')
     if (!isAllowed(req, url)) return void json(401, { error: 'The access code was not accepted.' })
@@ -1052,6 +1058,9 @@ function createServer() {
       json(e instanceof HttpError || channels.isChannelError(e) ? e.status : 500, { error: String(e?.message ?? e).split('\n')[0] })
     }
   })
+  // A hundred megabytes from a phone take a while over a slow line: as long as iOS is given for what
+  // is shared (Kept.swift in apps/mobile/modules/share). Node would hang up after five minutes.
+  server.requestTimeout = 30 * 60_000
   // Only this computer and the local network are served. Anywhere else, Tailscale included, a
   // device's key goes only over https, through an address put in front of this server, which
   // connects from this computer. So a connection straight from there is closed before anything is

@@ -79,6 +79,7 @@
       "expo-sqlite",
       "./modules/car/plugin",
       "./modules/widgets/plugin",
+      "./modules/share/plugin",
       "./modules/shell/android-plugin"
     ],
     "extra": {
@@ -88,7 +89,12 @@
           "experimental": {
             "ios": {
               "appExtensions": [
-                { "targetName": "OpenKumiWidgets", "bundleIdentifier": "ai.openkumi.mobile.widgets" }
+                { "targetName": "OpenKumiWidgets", "bundleIdentifier": "ai.openkumi.mobile.widgets" },
+                {
+                  "targetName": "OpenKumiShare",
+                  "bundleIdentifier": "ai.openkumi.mobile.share",
+                  "entitlements": { "com.apple.security.application-groups": ["group.ai.openkumi.mobile"] }
+                }
               ]
             }
           }

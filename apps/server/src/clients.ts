@@ -58,6 +58,12 @@ export function proveTo(tag: string, challenge: string, server: string): string 
   return found ? crypto.createHmac('sha256', found.hash).update(`server:${server}:${challenge}`).digest('hex') : null
 }
 
+/** What of a parcel only this server and the paired computer with this tag can make, or null when no paired computer has it: what it is sealed with, and what shows that it was taken (parcels.ts). */
+export function parcelSecret(tag: string, what: 'parcel' | 'taken', parcel: string): Buffer | null {
+  const found = clients.find((c) => tagOf(c.hash) === tag)
+  return found ? crypto.createHmac('sha256', found.hash).update(`${what}:${parcel}`).digest() : null
+}
+
 export function removeComputer(id: string): boolean {
   const before = clients.length
   clients = clients.filter((c) => c.id !== id)

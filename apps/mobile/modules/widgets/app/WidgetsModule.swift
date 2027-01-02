@@ -66,7 +66,10 @@ public class WidgetsModule: Module {
       )
       if now == before { return now.pass }
       // Another computer: what is kept of the one before goes.
-      if let before, before.key != now.key { Handed.forgetAll() }
+      if let before, before.key != now.key {
+        Handed.forgetAll()
+        Talked.forgetAll()
+      }
       let status = Handed.write(now)
       guard status == errSecSuccess else { throw Exception(name: "ERR_KEYCHAIN", description: "The widgets could not be told of the computer (\(status)).") }
       reloadAll()
@@ -77,6 +80,7 @@ public class WidgetsModule: Module {
     AsyncFunction("forget") { () throws in
       let paired = Handed.readPaired() != nil
       let status = Handed.forgetAll()
+      Talked.forgetAll()
       if paired { reloadAll() }
       guard status == errSecSuccess || status == errSecItemNotFound else { throw Exception(name: "ERR_KEYCHAIN", description: "The widgets could not be made to forget the computer (\(status)).") }
     }
@@ -91,7 +95,14 @@ public class WidgetsModule: Module {
     }
 
     // A bot that is gone.
-    AsyncFunction("erase") { (id: String) in Handed.forgetBot(id) }
+    AsyncFunction("erase") { (id: String) in
+      Handed.forgetBot(id)
+      Talked.forget(id)
+    }
+
+    // The owner wrote to this bot: iOS may offer it at the top of its share sheet (shared/Talked.swift).
+    Function("talked") { (id: String, name: String) in Talked.to(id, name: name) }
+    Function("untalked") { (id: String) in Talked.forget(id) }
 
     // There is something new to show: every widget asks the computer again.
     Function("reload") { reloadAll() }

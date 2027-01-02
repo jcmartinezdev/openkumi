@@ -60,6 +60,7 @@ import { FollowCard } from '../../src/Follows'
 import { useTextScale } from '../../src/prefs'
 import { richText, t } from '@openkumi/client/i18n'
 import { ScreenTitle } from '../../src/ScreenTitle'
+import { wroteTo } from '../../src/share'
 import { BarHead, NAME_ROOM, NamePill, TopFade } from '../../src/BotTop'
 import { PILL_ROOM, SyncNote } from '../../src/SyncNote'
 import { BotColors, type Theme, useTheme } from '../../src/theme'
@@ -1530,6 +1531,7 @@ function Conversation() {
     // Kept on the phone first, and only then out of the composer: nothing can come between that loses it.
     if (changing) return saveChange(home, message)
     keepToSend(home, bot.name, { ...message, seen: seenOf(thread) })
+    wroteTo(bot)
     // Emptied in the field as well: on the iPhone it otherwise stays as tall as the message was.
     input.current?.clear()
     setText('')
