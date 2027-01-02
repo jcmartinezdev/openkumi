@@ -76,7 +76,7 @@ Once you have the new iPhone app, open it once. Then open any page in Safari, ta
 :::know
 - It needs iOS 17 or later, and an iPhone paired with the computer that runs your bots.
 - One message takes up to ten files of up to 100 MB each. Photos are made smaller, as the app does with any photo you send.
-- In a channel no bot starts by itself. Name the one that should have a look, as in **@Travel**.
+- In a channel no bot starts by itself. Name the one that should have a look, with an **@** before its name.
 - iOS can also show the bots you write to often in the row at the top of every share sheet. Which ones, and when, is up to iOS.
 - We tried all of this on simulated iPhones only. That top row, and a large video while you move from Wi-Fi to mobile data, still have to prove themselves on a real one. If something misbehaves on yours, tell us.
 :::
@@ -91,12 +91,12 @@ Now you can press it at any time. The message takes its place in the conversatio
 
 :::phones[Written on a train, out of reach: two messages for Chef, and the sign for them in the list.]
 ![Chef's conversation on the iPhone while the computer can't be reached. Two messages stand as outlines, each with Change and Delete: We'll be six on Friday, not four, and And Ana doesn't eat fish. Under the last one: Not sent yet. Goes once OpenKumi is open and can reach your computer.](./offline-iphone.webp)
-![The list of bots on the iPhone at the same moment. A strip at the top says that two messages are waiting to be sent, and Chef's row has a small phone with the number 2 before the time.](./offline-list-iphone.webp)
+![The list of bots on the iPhone at the same moment. A strip at the top says that the computer can't be reached and 2 messages are not sent, and Chef's row has a small phone with the number 2 before the time.](./offline-list-iphone.webp)
 :::
 
 Messages that waited arrive together, and the bot reads them all before it answers once. So "six on Friday" and "Ana doesn't eat fish" get one dinner plan, not two. The bot is also told when you wrote a message that comes late, and you see it under the message.
 
-![The same conversation on the computer, later. Alex's two messages stand under each other, each with the line Written 14:05, sent 19:32, and Chef answers both at once with a dinner for six without fish.](./offline-answer.webp "Back in reach: Chef answers both at once, and sees when they were written.")
+![The same conversation on the computer, later. Alex's two messages stand under each other, each with the line Written 14:05, sent 19:18, and Chef answers both at once with a dinner for six without fish.](./offline-answer.webp "Back in reach: Chef answers both at once, and sees when they were written.")
 
 :::know
 - Messages go while OpenKumi is open. iOS doesn't let an app count on running in the background, so open it once you're back online.
@@ -131,7 +131,7 @@ Now what you write stays in the message box until you send it or delete it, also
 Dictating on the iPhone took two steps: finish first, then send. Now the words appear in the message box as you speak, with the sound as a wave below, and **Send** does both in one tap: it waits for your last words, then sends. To change something first, press the stop button. The cross throws away what you said and keeps what was there before.
 
 :::phones[Speak, then tap the arrow.]
-![Inbox's conversation on the iPhone while Alex dictates: the words appear in the message box, with a wave, a cross and the time 0:06 under them, a red stop button, and the arrow to send.](./dictate-iphone.webp)
+![Inbox's conversation on the iPhone. Inbox asks when the engineer can come to fix the boiler, and Alex dictates an answer: the words are in the message box, with a wave, a cross and the time 0:04 under them, a red stop button, and the arrow to send.](./dictate-iphone.webp)
 :::
 
 You can also take a photo without leaving the chat. Tap **+**, then **Take Photo**: the camera opens where the keyboard was, with the conversation still above it. Tap once, and the photo is in your message, ready to send. It works in channels too.
