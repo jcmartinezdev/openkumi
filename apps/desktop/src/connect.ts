@@ -66,9 +66,16 @@ export function connectState(): DesktopState['connect'] | undefined {
 /** The sign-in that waits for the browser, if one does. A new one takes its place. */
 let waiting: { server: http.Server; give(up: Error): void } | null = null
 
-/** Opens the browser to sign in, and resolves with what it came back with. */
-async function throughBrowser(service: ConnectService): Promise<{ code: string; verifier: string; redirect: string; key: DeviceKey }> {
-  waiting?.give(new Error(t('Signing in was started again.')))
+/**
+ * Opens the browser to sign in, and resolves with what it came back with. `still`: this is still
+ * the sign-in that was started last. One that was started before it, and gets here late (the
+ * service was slow to say where people sign in), opens no browser and does not take the place of
+ * the one that waits.
+ */
+async function throughBrowser(service: ConnectService, still: () => boolean): Promise<{ code: string; verifier: string; redirect: string; key: DeviceKey }> {
+  const again = () => new Error(t('Signing in was started again.'))
+  if (!still()) throw again()
+  waiting?.give(again())
   const server = http.createServer()
   let port = 0
   for (const candidate of PORTS) {
@@ -78,6 +85,11 @@ async function throughBrowser(service: ConnectService): Promise<{ code: string; 
     if (free && (port = candidate)) break
   }
   if (!port) throw new Error(t('OpenKumi could not wait for the sign-in on this computer: something else has the ports it comes back to ({ports}).', { ports: PORTS.join(', ') }))
+  // Started again while a port was looked for.
+  if (!still()) {
+    server.close()
+    throw again()
+  }
   const redirect = `http://127.0.0.1:${port}/callback`
   const request = signInRequest(service, redirect, random)
   return new Promise((resolve, reject) => {
@@ -160,7 +172,7 @@ export function signIn(): Promise<{ email?: string; places: SignedInPlace[] }> {
   const run = ++runs
   const mine = (async () => {
     const service = await findService(SERVICE)
-    const sign = await signedIn(service, await throughBrowser(service))
+    const sign = await signedIn(service, await throughBrowser(service, () => run === runs))
     let places = await whereBotsAre(service, sign)
     // Someone who was invited a moment ago: their computer may not have made them yet.
     for (let tries = 0; tries < 4 && !places.length; tries++) {

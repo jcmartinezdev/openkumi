@@ -6355,16 +6355,37 @@ test('OpenKumi Connect: nothing of it shows without its setting; with it, this c
     const signIn = win.locator('#sign-in')
     await signIn.getByRole('button', { name: 'Sign in' }).click()
     await signIn.locator('.notice.error', { hasText: 'The browser could not be opened to sign in. Try again.' }).waitFor()
+    // Started twice, with the service slow to tell the first where people sign in: the second opens the browser and waits for it.
     await app.evaluate(({ shell }) => {
       globalThis.opened = []
       shell.openExternal = async (url) => void globalThis.opened.push(url)
+      const real = globalThis.fetch
+      const asking = (globalThis.asking = { real, first: true, held: null, providers: 0 })
+      globalThis.fetch = (url, init) => {
+        const asked = String(url)
+        if (asking.first && asked.endsWith('/.well-known/openkumi-connect')) {
+          asking.first = false
+          return new Promise((go) => (asking.held = go)).then(() => real(url, init))
+        }
+        const answer = real(url, init)
+        if (asked.endsWith('/.well-known/openid-configuration')) answer.then(() => asking.providers++, () => asking.providers++)
+        return answer
+      }
     })
     await signIn.getByRole('button', { name: 'Sign in' }).click()
+    await until(() => app.evaluate(() => !!globalThis.asking.held))
+    await signIn.getByRole('button', { name: 'Open the browser again' }).click()
     let url
     await until(async () => (url = (await app.evaluate(() => globalThis.opened.splice(0)))[0]))
     assert.match(url, /redirect_uri=http%3A%2F%2F127\.0\.0\.1%3A4281[789]%2Fcallback/, 'the browser comes back to this computer, at one of the three ports')
     assert.match(url, /code_challenge_method=S256/)
     assert.match(url, /[?&]nonce=[\w-]{43}(&|$)/, 'and the sign-in is asked to name a key this app made for it')
+    // The first is told only now, after the second: it opens no browser of its own, and the second goes on waiting where it was.
+    await app.evaluate(() => globalThis.asking.held())
+    await until(() => app.evaluate(() => globalThis.asking.providers >= 2))
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    assert.deepEqual(await app.evaluate(() => globalThis.opened), [], 'the sign-in started first opens no browser once a later one has')
+    await app.evaluate(() => (globalThis.fetch = globalThis.asking.real))
     // The identity provider signs her in and sends the browser back to where the app listens.
     assert.equal((await fetch(url)).status, 200)
     await win.locator('.signed-in-place', { hasText: 'Ana on Studio Mac' }).waitFor({ timeout: 60_000 })

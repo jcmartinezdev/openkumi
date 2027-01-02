@@ -11,6 +11,7 @@ import os from 'node:os'
 import path from 'node:path'
 import http from 'node:http'
 import { after, before, test } from 'node:test'
+import { pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
 import { startConnect } from './fixtures/connect-service.mjs'
 
@@ -706,5 +707,61 @@ test('a first server that stops to update notes the servers it had started; a pe
     for (const one of left) one.kill('SIGTERM')
     await allGone(left, 15_000)
     for (const dir of [base, runtime]) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+  }
+})
+
+test('a person whose removal does not go through, because their server takes too long to stop, has a server again once it has stopped', { skip: process.platform === 'win32' }, async () => {
+  // A computer of its own, its servers started by hand. Her server is slow to stop while the test says so (fixtures/slow-stop.mjs), as one is whose bots' browsers take long to close.
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-connect-slow-'))
+  const port = PORT + 600
+  // Names nobody on the computer that runs this has: stopping someone's server looks whether a background service by their name is set up here.
+  const tag = crypto.randomBytes(3).toString('hex')
+  const [first, her] = [`first-${tag}`, `ana-${tag}`]
+  const slow = path.join(base, 'slow-to-stop')
+  const shim = pathToFileURL(path.join(import.meta.dirname, 'fixtures', 'slow-stop.mjs')).href
+  const byHand = { ...env, OPENKUMI_HOME: base, OPENKUMI_PORT: String(port), OPENKUMI_HOOKS_PORT: String(port + 5), OPENKUMI_NAME: first, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --import=${shim}`.trim(), OPENKUMI_TEST_SLOW_STOP: slow }
+  const helloOf = (at) => fetch(`http://localhost:${at}/api/hello`).then((r) => r.json()).catch(() => null)
+  const here = () => JSON.parse(fs.readFileSync(path.join(base, 'people.json'), 'utf8')).map((p) => p.name)
+  try {
+    const server = await start(byHand, base, port)
+    const begun = await server.api('POST', '/api/connect/registration', { claims: null })
+    const computer = service.approve(begun.code, { sub: 'auth0|admin', email: 'admin@estudio.example' })
+    await until(async () => (await server.api('GET', '/api/connect')).state === 'registered', 'the computer to be registered')
+    await reported(computer)
+    const made = await ask(server, computer, { kind: 'create-person', name: her, display: 'Ana', account: { sub: `auth0|${her}`, email: 'ana@estudio.example' } })
+    assert.equal(made.ok, true, JSON.stringify(made))
+    const hers = JSON.parse(fs.readFileSync(path.join(base, 'people.json'), 'utf8')).find((p) => p.name === her).port
+    const before = await until(() => helloOf(hers), 'her server to answer', 60_000)
+    started.add(before.pid)
+
+    // ---- asked to remove her while her server takes longer to stop than is waited for: it is refused, and she stays
+    fs.writeFileSync(slow, '')
+    const refused = await ask(server, computer, { kind: 'remove-person', name: her })
+    assert.deepEqual([refused.ok, refused.error], [false, 'failed'], JSON.stringify(refused))
+    assert.deepEqual(here(), [first, her])
+    assert.ok(alive(before.pid), 'her server was told to stop, and has not yet')
+
+    // ---- once it has stopped, it is started again: she is not left on the list with no server
+    fs.rmSync(slow)
+    await until(() => !alive(before.pid), 'her server to stop at last', 30_000)
+    const again = await until(async () => {
+      const now = await helloOf(hers)
+      return now && now.pid !== before.pid ? now : null
+    }, 'her server to be started again', 60_000)
+    started.add(again.pid)
+
+    // ---- asked again, with a server that stops as it should: she is removed, and her server stays stopped
+    const gone = await ask(server, computer, { kind: 'remove-person', name: her })
+    assert.equal(gone.ok, true, JSON.stringify(gone))
+    assert.deepEqual(here(), [first])
+    await sleep(3000)
+    assert.deepEqual([await helloOf(hers), alive(again.pid)], [null, false], 'nothing starts it again')
+    assert.ok(fs.existsSync(path.join(base, 'people', her, 'openkumi.db')), 'nothing of hers is deleted')
+  } finally {
+    fs.rmSync(slow, { force: true })
+    const left = [...running]
+    for (const one of left) one.kill('SIGTERM')
+    await allGone(left, 15_000)
+    fs.rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
   }
 })

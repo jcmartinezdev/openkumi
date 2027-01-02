@@ -111,6 +111,8 @@ function askApp(name: string, run: boolean): Promise<void> {
 
 /** The servers this one started by hand, by their person's name. They stop with it. */
 const started = new Map<string, ChildProcess>()
+/** Those of them that were told to stop for a removal that then did not go through, and had not stopped yet: each is started again once it has (`run`). */
+const back = new Set<string>()
 /** This server is stopping, and theirs with it: none is started again. */
 let stopping = false
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -132,12 +134,13 @@ async function run(name: string) {
   const child = spawn(node, [server, '--for', name], { stdio: ['ignore', log, log] })
   fs.closeSync(log)
   started.set(name, child)
-  child.once('error', () => started.get(name) === child && started.delete(name))
+  child.once('error', () => started.get(name) === child && (started.delete(name), back.delete(name)))
   child.once('exit', (code) => {
     if (started.get(name) !== child) return
     started.delete(name)
-    // It stopped to update: it is started again, in the version that is current then, as "openkumi start" does for the servers it runs.
-    if (code === RESTART) void run(name).catch(warn)
+    const wanted = back.delete(name)
+    // It stopped to update: it is started again, in the version that is current then, as "openkumi start" does for the servers it runs. So is one that was told to stop for a removal that did not go through.
+    if (code === RESTART || wanted) void run(name).catch(warn)
   })
   for (let tries = 0; tries < 80 && started.get(name) === child; tries++) {
     if (await helloAt(port)) return
@@ -179,21 +182,32 @@ async function tend() {
   owed = []
 }
 
-/** Stops someone's server, whatever runs it, and waits until it has let go of their data. */
-async function halt(name: string) {
+/** Stops someone's server, whatever runs it, and waits a while until it has let go of their data. Gives the process it told to stop, if it told one. */
+async function halt(name: string): Promise<number | null> {
   if (HOW === 'app') await askApp(name, false)
   if (serviceStatus(name).installed) removeService(name)
   const data = path.join(homeOf(name), 'openkumi.db')
   // One started by hand, here or in a terminal: asked to stop as Ctrl-C asks it, once it has shown it is that person's server.
   const there = await serverOf(name)
+  let told: number | null = null
   if (there?.pid) {
     try {
       process.kill(there.pid, 'SIGTERM')
+      told = there.pid
     } catch {
       // Gone already.
     }
   }
   for (let tries = 0; tries < 50 && openElsewhere(data); tries++) await sleep(500)
+  return told
+}
+
+/** Has a person's own server take a device's key away, which also ends what the device has open there. */
+async function takeAway(there: { port: number; code: string }, person: string, device: string): Promise<Answer> {
+  const res = await fetch(`http://127.0.0.1:${there.port}/api/computers/${encodeURIComponent(device)}`, { method: 'DELETE', headers: { Authorization: `Bearer ${there.code}` }, signal: AbortSignal.timeout(10_000) })
+  if (res.status === 404) return no('no-such-device', `${person} has no such device.`)
+  if (!res.ok) return no('failed', `${person}’s server answered ${res.status}.`)
+  return { ok: true }
 }
 
 // ---- what the service asks for
@@ -273,14 +287,17 @@ async function carryOut(command: Record<string, any>, now: Kept): Promise<Answer
     // Asked again after it was done.
     if (!person) return folderOf(name) ? { ok: true } : no('no-such-person', `Nobody called ${name} has bots on this computer.`)
     if (person === list[0]) return no('first-person', `${name} is the first person on this computer, and is not removed.`)
-    await halt(name)
+    const told = await halt(name)
     try {
       forgetPerson(name)
     } catch (e) {
-      // Something still has their data open: they stay, and so does their server.
-      await run(name).catch(() => {})
+      // Something still has their data open: they stay, and so does their server. One this server started, which was told to stop and is still at it, is started again once it has stopped: until then no other starts on their data.
+      const child = started.get(name)
+      if (child && told !== null && child.pid === told) back.add(name)
+      else await run(name).catch(() => {})
       throw e
     }
+    back.delete(name)
     return { ok: true }
   }
   if (command.kind === 'restore-person') {
@@ -300,16 +317,12 @@ async function carryOut(command: Record<string, any>, now: Kept): Promise<Answer
     const person = String(command.person ?? '')
     const device = String(command.device ?? '')
     if (!list.some((p) => p.name === person)) return no('no-such-person', `Nobody called ${person} has bots on this computer.`)
-    // Their own server takes the key away, which also ends what the device has open.
+    // Their own server takes the key away.
     const there = await serverOf(person)
-    if (there) {
-      const res = await fetch(`http://127.0.0.1:${there.port}/api/computers/${encodeURIComponent(device)}`, { method: 'DELETE', headers: { Authorization: `Bearer ${there.code}` }, signal: AbortSignal.timeout(10_000) })
-      if (res.status === 404) return no('no-such-device', `${person} has no such device.`)
-      if (!res.ok) return no('failed', `${person}’s server answered ${res.status}.`)
-      return { ok: true }
-    }
+    if (there) return takeAway(there, person, device)
     // With no server running, the key is taken out of where the next start reads it. Not from under one that does not answer.
-    if (openElsewhere(path.join(homeOf(person), 'openkumi.db'))) return no('failed', `${person}’s server did not answer.`)
+    const data = path.join(homeOf(person), 'openkumi.db')
+    if (openElsewhere(data)) return no('failed', `${person}’s server did not answer.`)
     const file = path.join(homeOf(person), 'clients.json')
     let devices: PairedComputer[] = []
     try {
@@ -319,6 +332,17 @@ async function carryOut(command: Record<string, any>, now: Kept): Promise<Answer
     }
     if (!devices.some((c) => c.id === device)) return no('no-such-device', `${person} has no such device.`)
     fs.writeFileSync(file, JSON.stringify(devices.filter((c) => c.id !== device), null, 2) + '\n', { mode: 0o600 })
+    // A server of theirs that started in that very moment may have read the list as it was. It has their data open by now (a server opens its database before it reads that list), so it is asked too, once it answers. One that read the list after the key was taken out never had it.
+    if (openElsewhere(data)) {
+      let now = await serverOf(person)
+      for (let tries = 0; tries < 20 && !now; tries++) {
+        await sleep(500)
+        now = await serverOf(person)
+      }
+      if (!now) return no('failed', `${person}’s server was starting and did not answer.`)
+      const said = await takeAway(now, person, device)
+      return said.ok || said.error === 'no-such-device' ? { ok: true } : said
+    }
     return { ok: true }
   }
   return no('unknown-command', `This OpenKumi does not know “${String(command.kind)}”.`)
