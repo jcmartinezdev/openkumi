@@ -18,7 +18,10 @@ import {
   InsufficientScopeError,
   OAuthError,
   OAuthErrorCode,
+  ProtocolError,
+  ProtocolErrorCode,
   SSEClientTransport,
+  SdkHttpError,
   StreamableHTTPClientTransport,
   UnauthorizedError,
   auth,
@@ -708,6 +711,10 @@ export function cancelLogin(botId: string, id: string) {
 interface Live {
   client: Client
   tools: ServiceTool[]
+  /** How many calls are under way on it. */
+  calls: number
+  /** The connection made in its place, once the service had forgotten its session. */
+  next?: Promise<Live>
 }
 
 const key = (botId: string, id: string) => `${botId}\n${id}`
@@ -768,21 +775,83 @@ function resultText(result: CallToolResult): string {
   return result.isError ? `Error: ${text || 'the tool failed'}` : text || '(no output)'
 }
 
+// ---- sessions
+//
+// A service reached over HTTP may give each connection a session, which every request then names
+// (Mcp-Session-Id), and may forget it: when it is started again, or when the session was not used
+// for a while. The MCP SDK goes on naming the old one, so each call would fail until OpenKumi is
+// started again. MCP has the client begin a new session then, which is done by connecting anew, and
+// the call, which the service never took, is made once more. Only once: if that fails too, its error
+// is the answer.
+
+/** A service's words for a session it does not know, such as T3 Code's "Unknown or expired MCP-Session-Id". */
+const UNKNOWN_SESSION = /\b(?:unknown|expired)\b[^.;\n]{0,40}session[-_ ]?id\b|session[-_ ]?id\b[^.;\n]{0,40}\b(?:unknown|expired)\b/i
+
+/**
+ * Whether a call failed because the service no longer knows the session it was made in: a 404, which
+ * is MCP's way to say so, or an error in so many words. The words count only where the request itself is
+ * turned down, with an HTTP status or a code for that (Invalid Request, or one of the service's
+ * own). A tool given a session of another kind that it does not know, such as a browser's, says so
+ * with Invalid params or in its answer, and that is for the bot to read.
+ */
+function sessionForgotten(e: unknown): boolean {
+  if (e instanceof SdkHttpError) return e.status === 404 || UNKNOWN_SESSION.test(e.message)
+  if (!(e instanceof ProtocolError)) return false
+  return (e.code === ProtocolErrorCode.InvalidRequest || (e.code <= -32000 && e.code >= -32099)) && UNKNOWN_SESSION.test(e.message)
+}
+
+/** Closing a connection ends the calls still under way on it, so one that was replaced is closed after the last of them. */
+function closeReplaced(connection: Live) {
+  if (connection.next && !connection.calls) void connection.client.close().catch(() => {})
+}
+
+async function callOn(connection: Live, name: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<CallToolResult> {
+  connection.calls++
+  try {
+    return (await connection.client.callTool({ name, arguments: args }, { signal, timeout: 120_000 })) as CallToolResult
+  } finally {
+    connection.calls--
+    closeReplaced(connection)
+  }
+}
+
+/**
+ * The connection to use in place of `old`, whose session the service forgot (`entry` is what it is
+ * kept as in `live`). Calls at once that all find that out share the one new connection, or the
+ * reason there is none, however late each hears of it.
+ */
+function replacing(botId: string, id: string, old: Live, entry: Promise<Live>): Promise<Live> {
+  const k = key(botId, id)
+  if (live.get(k) === entry) live.delete(k)
+  old.next ??= connect(botId, id)
+  closeReplaced(old)
+  return live.get(k) ?? old.next
+}
+
 async function open(botId: string, id: string): Promise<Live> {
   const service = needService(id)
   const k = key(botId, id)
-  const result: Live = { client: null as unknown as Client, tools: [] }
+  const result: Live = { client: null as unknown as Client, tools: [], calls: 0 }
 
   const toTools = (list: { name: string; description?: string; inputSchema?: unknown; annotations?: { readOnlyHint?: boolean } }[]): ServiceTool[] =>
     // Only those the superpower is for, where it says which.
     list.filter((t) => !service.tools || service.tools.includes(t.name)).map((t) => {
       const call: ServiceTool['call'] = async (args, signal) => {
-        const current = await connect(botId, id).catch((e) => {
+        const entry = connect(botId, id)
+        let current = await entry.catch((e) => {
           throw service.unreachable && refused(e) ? new Error(service.unreachable) : e
         })
         try {
           if (ended(readSaved(savedFile(botId, id)))) throw new UnauthorizedError(`The bot's sign-in to ${service.name} ended.`)
-          return (await current.client.callTool({ name: t.name, arguments: args }, { signal, timeout: 120_000 })) as CallToolResult
+          const inSession = current.client.transport?.sessionId !== undefined
+          try {
+            return await callOn(current, t.name, args, signal)
+          } catch (e) {
+            // Not for a superpower that was switched off meanwhile: it is not connected again.
+            if (!inSession || !sessionForgotten(e) || !services(botId).includes(id)) throw e
+            current = await replacing(botId, id, current, entry)
+            return await callOn(current, t.name, args, signal)
+          }
         } catch (e) {
           if (refused(e)) {
             // The service went away; once it is back, the next use connects afresh.
