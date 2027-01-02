@@ -36,7 +36,7 @@ async function free(port: number): Promise<boolean> {
 }
 
 /** A port for a new server, with the one after it for its webhooks: the first such pair nobody here has. */
-async function pickPort(taken: number[]): Promise<number> {
+export async function pickPort(taken: number[]): Promise<number> {
   for (let port = PORT + 10; port < 65_000; port += 10) {
     if (!taken.includes(port) && (await free(port)) && (await free(port + 1))) return port
   }

@@ -128,7 +128,7 @@ async function shutdown(code = 0) {
   await agent.stopAll()
   stopChannels()
   stopIdleBrowsers()
-  stopPiece()
+  stopPiece(code === RESTART)
   await Promise.all([stopAllBrowsers(), closeAll(), stopTelemetry()])
   db.closeDb()
   process.exit(code)

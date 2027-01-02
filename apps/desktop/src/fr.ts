@@ -114,6 +114,7 @@ export const fr: Translations = {
   'The sign-in was not finished in the browser. Start it again.': 'La connexion n’a pas été terminée dans le navigateur. Recommencez.',
   'The sign-in was not completed in the browser.': 'La connexion n’a pas abouti dans le navigateur.',
   'Signing in is not set up in this OpenKumi.': 'La connexion avec un compte n’est pas configurée dans cet OpenKumi.',
+  '{computer} cannot be reached from the network this computer is on. Sign in again when it is on the same network.': '{computer} est injoignable depuis le réseau où se trouve cet ordinateur. Reconnectez-vous quand les deux seront sur le même réseau.',
 }
 
 export const TRANSLATIONS = { fr }

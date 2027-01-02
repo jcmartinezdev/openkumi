@@ -63,8 +63,10 @@ export interface Kept {
   touchedAt?: number
   /** What each person here was last shown by, and the port they had: said of someone removed, whom the list of people no longer has. */
   known?: Record<string, { display: string; port: number }>
-  /** What the service asked for that was done, by the command's id: asked again because the answer never arrived, it is answered and not done twice. The last hundred. */
-  done?: { id: string; at: number }[]
+  /** What the service asked for that was answered, by the command's id, with why not when it was not done: asked again because the answer never arrived, it is given the same answer, and nothing is done or tried twice. The last hundred. */
+  done?: { id: string; at: number; error?: string; message?: string }[]
+  /** The servers the part that keeps in touch had started by hand when it stopped to be started again (to update): it starts those again, and no others. */
+  again?: string[]
 }
 
 /** The account a person here is tied to: the identity provider that vouches for it, and its id there. The email is only for showing. */
@@ -119,60 +121,81 @@ export function kept(): Kept | null {
 /** Whether any of Connect shows or runs here: a setting names the service, or this computer has registered with one. */
 export const connectOn = () => !!NAMED || fs.existsSync(FILE)
 
+// ---- the lock on what is kept
+// A folder with one file in it, named for whoever holds it. It is made beside and put in its place
+// in one step, which the system refuses while a folder with something in it is there: a lock is
+// never there without its holder's file in it. All that is ever taken away is a holder's own file,
+// by its name (its own when it is done, or one left by a holder that stopped part-way, once it is
+// old), and a folder with nothing in it. So whatever is done about a lock that was left behind,
+// and however two that do it fall together, it cannot take away a lock someone has made since.
+
+/** A holder's file this old was left by one that stopped part-way: a change takes a moment. */
+const LEFT = 30_000
+const HELD = new Set(['ENOTEMPTY', 'EEXIST', 'EPERM', 'EACCES'])
+
+/** Takes what was left of a lock out of the way: the file of a holder that stopped part-way, and the folder once nothing is in it. */
+function clearLeft(lock: string) {
+  try {
+    for (const holder of fs.readdirSync(lock)) {
+      const file = path.join(lock, holder)
+      try {
+        if (Date.now() - fs.statSync(file).mtimeMs > LEFT) fs.rmSync(file, { force: true })
+      } catch {
+        // Gone already.
+      }
+    }
+    // Only a folder with nothing in it goes: the system refuses any other.
+    fs.rmdirSync(lock)
+  } catch {
+    // Held, or gone already.
+  }
+}
+
+/** Runs `fn` while nothing else here changes what is kept. */
+function locked<T>(fn: () => T): T {
+  const lock = `${FILE}.lock`
+  const mine = `${process.pid}-${crypto.randomBytes(8).toString('hex')}`
+  const beside = `${lock}.${mine}`
+  const deadline = Date.now() + 5000
+  fs.mkdirSync(beside, { recursive: true })
+  try {
+    for (;;) {
+      // Written afresh each time: how old a holder's file is says how long the lock has been held.
+      fs.writeFileSync(path.join(beside, mine), '')
+      try {
+        fs.renameSync(beside, lock)
+        break
+      } catch (e) {
+        if (!HELD.has((e as NodeJS.ErrnoException).code ?? '')) throw e
+        clearLeft(lock)
+        if (Date.now() > deadline) throw new Error('What this computer keeps for OpenKumi Connect is being changed. Try again in a moment.')
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25)
+      }
+    }
+  } catch (e) {
+    fs.rmSync(beside, { recursive: true, force: true })
+    throw e
+  }
+  try {
+    return fn()
+  } finally {
+    // Its own file, and the folder if that leaves it empty: a lock taken over after a long change is not taken away.
+    try {
+      fs.rmSync(path.join(lock, mine), { force: true })
+      fs.rmdirSync(lock)
+    } catch {
+      // Taken over, or gone already.
+    }
+  }
+}
+
 /**
  * Changes what is kept, under a lock every server and command here takes: the part that keeps in
  * touch, a registration at the window and one in a terminal never undo each other. `change` is
  * given what is kept now and says what is kept from now on; null takes it all away, the key with it.
  */
-/** A lock this old was left by one that stopped part-way: a change takes a moment. */
-const LEFT = 30_000
-const left = (file: string) => {
-  try {
-    return Date.now() - fs.statSync(file).mtimeMs > LEFT
-  } catch {
-    return false
-  }
-}
-
-/**
- * Takes a lock that was left behind out of the way. Only one at a time does, and it looks again
- * once it is the one: two that both saw the old lock would otherwise each take "it" away, the
- * second taking the lock the first had made for itself since.
- */
-function clearLeft(lock: string) {
-  if (!left(lock)) return
-  const taking = `${lock}.taking`
-  try {
-    fs.writeFileSync(taking, '', { flag: 'wx' })
-  } catch {
-    // Another is at it. One that stopped while it was is itself taken out of the way, for the next try.
-    if (left(taking)) fs.rmSync(taking, { force: true })
-    return
-  }
-  try {
-    if (left(lock)) fs.rmSync(lock, { force: true })
-  } finally {
-    fs.rmSync(taking, { force: true })
-  }
-}
-
 export function keep(change: (now: Kept | null) => Kept | null): Kept | null {
-  const lock = `${FILE}.lock`
-  const token = `${process.pid} ${crypto.randomBytes(8).toString('hex')}\n`
-  const deadline = Date.now() + 5000
-  fs.mkdirSync(BASE, { recursive: true })
-  for (;;) {
-    try {
-      fs.writeFileSync(lock, token, { flag: 'wx' })
-      break
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e
-      clearLeft(lock)
-      if (Date.now() > deadline) throw new Error('What this computer keeps for OpenKumi Connect is being changed. Try again in a moment.')
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25)
-    }
-  }
-  try {
+  return locked(() => {
     const now = kept()
     const next = change(now)
     // Given back as it was: nothing to write.
@@ -185,13 +208,7 @@ export function keep(change: (now: Kept | null) => Kept | null): Kept | null {
       fs.renameSync(beside, FILE)
     }
     return next
-  } finally {
-    try {
-      if (fs.readFileSync(lock, 'utf8') === token) fs.rmSync(lock, { force: true })
-    } catch {
-      // Gone already.
-    }
-  }
+  })
 }
 
 /** A new key pair for this computer. */

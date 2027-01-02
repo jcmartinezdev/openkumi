@@ -13,7 +13,8 @@
 // That is all the service can ask. It cannot have a pairing code made, nor be given one; it has no
 // way to tie a folder that exists to an account, or to another account; and the first person is
 // never removed. Nothing is deleted by any of it. The service asks until it is answered, so what
-// was done is noted: asked again, it is answered, and not done twice.
+// was answered is noted, done or not: asked again, it is given the same answer, and nothing is
+// done or tried twice.
 //
 // The service is told what `reportOf` gives, and nothing else.
 import { type ChildProcess, spawn } from 'node:child_process'
@@ -22,13 +23,13 @@ import path from 'node:path'
 import type { PairedComputer } from '@openkumi/shared'
 import { FIRST, NAME, PERSON, PORT, changingPeople, cleanDisplay, displayOf, homeOf, openElsewhere, people, savePeople, shown } from '../config.ts'
 import { homeAddresses } from '../network.ts'
-import { addPerson, forgetPerson, helloAt } from '../people.ts'
+import { addPerson, forgetPerson, helloAt, pickPort } from '../people.ts'
 import { installService, removeService, serviceStatus } from '../service.ts'
 import { program } from '../start.ts'
 import { APP, HOW, RESTART, RUNTIME, VERSION } from '../update.ts'
 import { Gone, call } from './calls.ts'
 import { onNudge, serverOf } from './here.ts'
-import { type Kept, connectOn, folderOf, keep, kept, makeTied, removedHere, tieOf, unmake } from './kept.ts'
+import { type Kept, type Tie, connectOn, folderOf, keep, kept, makeTied, removedHere, tieOf, unmake } from './kept.ts'
 import { check } from './register.ts'
 
 /** How often it looks at who has bots here and which devices they let in: what changed is told within this. */
@@ -123,6 +124,8 @@ async function run(name: string) {
   if (RUNTIME && serviceStatus(PERSON).installed) return void installService(name)
   const port = people().find((p) => p.name === name)?.port
   if (!port || stopping || started.has(name) || (await helloAt(port))) return
+  // While it was asked, this server may have begun to stop, or another start of the same one may have got there first: from here to where it is noted as started, nothing waits.
+  if (stopping || started.has(name)) return
   const [node, server] = program()
   // What it prints goes where a background service's would: into its person's folder.
   const log = fs.openSync(path.join(homeOf(name), 'server.log'), 'a')
@@ -143,18 +146,28 @@ async function run(name: string) {
   throw new Error(`${name}’s server did not start.`)
 }
 
+/** What is kept, without the note of the servers to start again. */
+const unnoted = (now: Kept): Kept => {
+  const { again: _, ...rest } = now
+  return rest
+}
+
 /**
  * Where the servers were started by hand, whoever the service had made or let back in has a server
- * only because this one started it, and it stopped with this one: when this one starts again
- * (after an update, say), theirs are started again too. Only for people tied to an account under
- * this registration, and only a server that nothing else runs.
+ * only because this one started it, and it stopped with this one. When this one stopped to be
+ * started again (to update), it noted which those were (`stopPiece`), and starts them again here:
+ * those and no others, so that a server someone chose not to run stays as it is. Only one that
+ * nothing else runs by now.
  */
 async function tend() {
-  const now = kept()
-  if (now?.state !== 'registered' || !byHand()) return
+  const names = kept()?.again
+  if (!names) return
+  // Noted for the one start that follows: taken off first, whatever becomes of each.
+  keep((now) => (now?.again ? unnoted(now) : now))
+  if (!byHand()) return
   for (const person of people().slice(1)) {
     if (stopping) return
-    if (!accountOf(person.name, now) || started.has(person.name)) continue
+    if (!names.includes(person.name) || started.has(person.name)) continue
     if ((await helloAt(person.port)) || openElsewhere(path.join(homeOf(person.name), 'openkumi.db'))) continue
     await run(person.name).catch(warn)
   }
@@ -193,30 +206,50 @@ function setDisplayOf(name: string, display: string) {
   })
 }
 
+/**
+ * Makes a person for an account: their folder, tied to the account from its first moment, and
+ * their line in the list of people, in one step under the lock every change to that list takes.
+ * So nothing at this computer gets between the two. Someone who adds the same name here at the
+ * same moment either finds the name taken, or was first and has a person no account is tied to.
+ *
+ * Only ever an empty person: a folder that is there, whoever left it, is not handed to an account
+ * from outside this computer. The one that is gone on with is the one this very command made, for
+ * this account: it was stopped part-way, or its answer was lost with the note of it. False when
+ * the name is in use by anything else.
+ */
+async function makePerson(name: string, to: Omit<Tie, 'since'> & { made: string }): Promise<boolean> {
+  const port = await pickPort(people().map((p) => p.port))
+  return changingPeople(() => {
+    const list = people()
+    const ours = () => {
+      const tied = tieOf(name)
+      return !!tied && tied.made === to.made && tied.issuer === to.issuer && tied.sub === to.sub
+    }
+    if (list.some((p) => p.name === name)) return ours()
+    if (list.some((p) => p.port === port)) throw new Error('Someone else was given that port meanwhile. Try again.')
+    if (!makeTied(name, to) && !ours()) return false
+    try {
+      // Reachable from other computers from its first start, as someone added at the computer is (people.ts).
+      const settings = path.join(homeOf(name), 'settings.json')
+      if (!fs.existsSync(settings)) fs.writeFileSync(settings, JSON.stringify({ lan: true }, null, 2) + '\n')
+      savePeople([...list, { name, port }])
+    } catch (e) {
+      // Not made after all: nothing of them is left, so the same name can be asked for again.
+      unmake(name)
+      throw e
+    }
+    return true
+  })
+}
+
 async function carryOut(command: Record<string, any>, now: Kept): Promise<Answer> {
   const name = String(command.name ?? '').toLowerCase()
   const list = people()
   if (command.kind === 'create-person') {
     const sub = String(command.account?.sub ?? '')
     if (!NAME.test(name) || !sub) return no('failed', 'A person needs a name of small letters, digits and dashes, and an account.')
-    const listed = list.some((p) => p.name === name)
-    // Only ever an empty person: a folder that is there, whoever left it, is not handed to an account from outside this computer.
-    // The folder is made tied to the account, in one step, and says which command made it.
-    const fresh = !listed && makeTied(name, { issuer: now.auth.issuer, sub, email: String(command.account?.email ?? ''), made: String(command.id) })
-    if (!fresh) {
-      // The one folder that is gone on with is the one this very command made, for this account: it was stopped part-way, or its answer was lost with the note of it.
-      const tied = tieOf(name)
-      if (!tied || tied.made !== command.id || tied.issuer !== now.auth.issuer || tied.sub !== sub) return no('name-in-use', `There is still a folder called ${name} on this computer.`)
-    }
-    if (!listed) {
-      try {
-        await addPerson(name)
-      } catch (e) {
-        // Not made after all: nothing of them is left, so the same name can be asked for again.
-        if (!people().some((p) => p.name === name)) unmake(name)
-        throw e
-      }
-    }
+    // The folder says which command made it, and for which account.
+    if (!(await makePerson(name, { issuer: now.auth.issuer, sub, email: String(command.account?.email ?? ''), made: String(command.id) }))) return no('name-in-use', `${name} is in use on this computer: someone has bots under that name, or left a folder under it.`)
     // They are here now, whatever becomes of the name they are shown by, and of the start: the report says so.
     try {
       setDisplayOf(name, cleanDisplay(String(command.display ?? '')))
@@ -304,7 +337,7 @@ function remember(report: ReturnType<typeof reportOf>, answer: Record<string, an
   })
 }
 
-/** How many commands that were done are remembered, for answering one that is asked again. */
+/** How many commands that were answered are remembered, for answering one that is asked again. */
 const REMEMBERED = 100
 
 /**
@@ -333,18 +366,19 @@ async function report(now: Kept) {
     for (const command of commands) {
       const current = stillRegistered(now)
       if (!current) return
-      // The service asks until it is answered. Asked again for something that was done (the answer never arrived), it is answered, and the thing is not done twice: a person made is not found "in use" by their own making.
-      const before = current.done?.some((d) => d.id === command.id)
-      const done = before ? { ok: true as const } : await carryOut(command, current).catch((e): Answer => no('failed', String((e as Error).message ?? e).split('\n')[0]))
-      if (done.ok && !before) {
+      // The service asks until it is answered. Asked again for something that was answered (the answer never arrived), it is given the same answer, and nothing is done twice: a person made is not found "in use" by their own making, and what could not be done is not tried again under the same command, when it might go another way.
+      const before = current.done?.find((d) => d.id === command.id)
+      const done: Answer = before ? (before.error ? no(before.error, before.message ?? '') : { ok: true }) : await carryOut(command, current).catch((e): Answer => no('failed', String((e as Error).message ?? e).split('\n')[0]))
+      if (!before) {
+        const noted = { id: command.id as string, at: Date.now(), ...(done.ok ? {} : { error: done.error, message: done.message }) }
         try {
-          keep((k) => (k?.state === 'registered' && k.key.public === now.key.public ? { ...k, done: [...(k.done ?? []), { id: command.id as string, at: Date.now() }].slice(-REMEMBERED) } : k))
+          keep((k) => (k?.state === 'registered' && k.key.public === now.key.public ? { ...k, done: [...(k.done ?? []), noted].slice(-REMEMBERED) } : k))
         } catch (e) {
           // Not noted: the service is answered all the same.
           warn(e)
         }
         // The app this server runs inside shows who has bots here.
-        if (command.kind !== 'remove-device') APP?.postMessage({ type: 'people' })
+        if (done.ok && command.kind !== 'remove-device') APP?.postMessage({ type: 'people' })
       }
       await call(now, 'POST', `/api/computer/commands/${command.id}`, done)
     }
@@ -426,10 +460,21 @@ export function startPiece() {
   if (connectOn()) tending = setTimeout(() => void tend().catch(warn), TEND_AFTER)
 }
 
-/** Stops it, and the servers it started by hand, which go with this one. */
-export function stopPiece() {
+/**
+ * Stops it, and the servers it started by hand, which go with this one. `again`: this server stops
+ * to be started again (to update), so which those were is noted for the start that follows
+ * (`tend`). Stopped for good, nothing is noted: whoever starts this one next says what runs.
+ */
+export function stopPiece(again = false) {
   stopping = true
   rest()
   if (tending) clearTimeout(tending)
+  const names = again ? [...started.keys()] : []
+  try {
+    // Nothing is touched where there is nothing to note and no note to take off: a computer that has nothing to do with Connect, above all.
+    if (names.length || kept()?.again) keep((now) => (!now ? now : names.length ? { ...now, again: names } : unnoted(now)))
+  } catch (e) {
+    warn(e)
+  }
   for (const child of started.values()) child.kill('SIGTERM')
 }

@@ -504,7 +504,9 @@ if (command === 'serve') {
           console.log('\n  Who has bots here:')
           const width = Math.max(...[...people().map((p) => p.name), ...connect.removedHere()].map((name) => name.length))
           const account = (name: string) => connect.tieOf(name)?.email || (connect.tieOf(name) ? 'an account' : '')
-          for (const p of people()) console.log(`    ${p.name.padEnd(width)}   ${account(p.name) ? `signs in as ${account(p.name)}` : 'local: pairing codes only'}`)
+          // A sign-in is taken only for an account of the identity provider this registration is under (connect/sign-in.ts). One tied under an earlier registration is kept, and says so.
+          const how = (name: string) => (!account(name) ? 'local: pairing codes only' : connect.tieOf(name)?.issuer === kept?.auth.issuer ? `signs in as ${account(name)}` : `pairing codes only: tied to ${account(name)} under an earlier registration, which cannot sign in under this one`)
+          for (const p of people()) console.log(`    ${p.name.padEnd(width)}   ${how(p.name)}`)
           for (const name of connect.removedHere()) console.log(`    ${name.padEnd(width)}   removed; their folder is kept${account(name) ? `, for ${account(name)}` : ''}`)
           console.log(`\n  No account is signed in on this computer. People, invitations and admins: ${now.web}`)
         }

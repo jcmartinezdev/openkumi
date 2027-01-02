@@ -29,10 +29,26 @@ before(async () => {
   service = await startConnect()
   env = { ...plain, OPENKUMI_CONNECT_URL: service.address }
 })
+/** Whether a process is still there. */
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+/** Resolves once every process of `all` has gone, or after `ms` at most. */
+const allGone = (all, ms) => Promise.race([Promise.all(all.map((one) => new Promise((resolve) => (one.exitCode !== null || one.signalCode !== null ? resolve() : one.once('exit', resolve))))), new Promise((resolve) => setTimeout(resolve, ms))])
+/** Closes a stand-in server, and resolves once it has closed (at once when it had already). */
+const closed = (server) => new Promise((resolve) => (server.closeAllConnections(), server.close(() => resolve())))
 after(async () => {
-  for (const server of running) server.kill('SIGTERM')
-  await Promise.race([Promise.all([...running].map((server) => new Promise((resolve) => server.once('exit', resolve)))), new Promise((resolve) => setTimeout(resolve, 8000))])
-  for (const server of running) server.kill('SIGKILL')
+  // Nothing of this is left running when the file ends: each is waited for, the ones that had to be killed too.
+  const all = [...running]
+  for (const server of all) server.kill('SIGTERM')
+  await allGone(all, 8000)
+  for (const server of all) server.kill('SIGKILL')
+  await allGone(all, 5000)
   for (const pid of started) {
     try {
       process.kill(pid, 'SIGKILL')
@@ -40,6 +56,7 @@ after(async () => {
       // Stopped with the server that started it.
     }
   }
+  for (const end = Date.now() + 5000; Date.now() < end && [...started].some(alive); ) await new Promise((resolve) => setTimeout(resolve, 50))
   await service.close()
   fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
 })
@@ -65,6 +82,27 @@ function openkumi(surroundings, ...args) {
 const folder = (who, ...parts) => path.join(home, 'people', who, ...parts)
 const listed = () => JSON.parse(fs.readFileSync(path.join(home, 'people.json'), 'utf8'))
 const kept = () => JSON.parse(fs.readFileSync(path.join(home, 'connect.json'), 'utf8'))
+/** Changes what the computer keeps, under the lock the servers here take (kept.ts: a folder with its holder's file in it, put in its place in one step), so that none of them writes over it. */
+async function changeKept(change) {
+  const lock = path.join(home, 'connect.json.lock')
+  const beside = `${lock}.the-test`
+  fs.mkdirSync(beside, { recursive: true })
+  await until(() => {
+    fs.writeFileSync(path.join(beside, 'the-test'), '')
+    try {
+      fs.renameSync(beside, lock)
+      return true
+    } catch {
+      return false
+    }
+  }, 'what the computer keeps to be free to change')
+  try {
+    fs.writeFileSync(path.join(home, 'connect.json'), JSON.stringify(change(kept()), null, 2) + '\n', { mode: 0o600 })
+  } finally {
+    fs.rmSync(path.join(lock, 'the-test'))
+    fs.rmdirSync(lock)
+  }
+}
 const codeOf = (who) => JSON.parse(fs.readFileSync(folder(who, 'auth.json'), 'utf8')).accessToken
 const call = async (port, method, url, body, key) => {
   const res = await fetch(`http://127.0.0.1:${port}${url}`, { method, headers: { 'Content-Type': 'application/json', ...(key ? { Authorization: `Bearer ${key}` } : {}) }, body: body ? JSON.stringify(body) : undefined })
@@ -130,6 +168,44 @@ async function clientCode() {
   if (!apps) await build({ entryPoints: [path.join(import.meta.dirname, '../../../packages/client/src/connect.ts')], bundle: true, platform: 'node', format: 'esm', outfile: bundle, logLevel: 'warning' })
   return (apps ??= await import(bundle))
 }
+
+test('what a computer keeps is changed by one program at a time, also when several find a lock that was left behind', async () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-connect-lock-'))
+  try {
+    const file = path.join(base, 'connect.json')
+    fs.writeFileSync(file, JSON.stringify({ service: 'https://connect.example', key: { public: 'a', private: 'b' }, web: 'https://connect.example', poll: 30, auth: { issuer: 'https://id.example/', audience: 'x', appClientId: 'y', webClientId: 'z' }, state: 'registered', touchedAt: 0 }))
+    // Left by a program that stopped while it held the lock, a minute ago: every one of them finds it, at the same moment.
+    const left = path.join(`${file}.lock`, '999-left')
+    fs.mkdirSync(path.dirname(left))
+    fs.writeFileSync(left, '')
+    const aMinuteAgo = new Date(Date.now() - 60_000)
+    fs.utimesSync(left, aMinuteAgo, aMinuteAgo)
+    // Each adds one, many times over. One that waited its five seconds for the lock tries again: nothing is lost by that either.
+    const adding = `
+      const { keep } = await import('./src/connect/kept.ts')
+      for (let n = 0; n < 150; n++) {
+        for (;;) {
+          try {
+            keep((now) => ({ ...now, touchedAt: now.touchedAt + 1 }))
+            break
+          } catch (e) {
+            if (!/being changed/.test(e.message)) throw e
+          }
+        }
+      }`
+    const programs = Array.from({ length: 6 }, () => {
+      const program = spawn(process.execPath, ['--input-type=module', '-e', adding], { env: { ...plain, OPENKUMI_HOME: base }, stdio: ['ignore', 'ignore', 'pipe'] })
+      let said = ''
+      program.stderr.on('data', (d) => (said += d))
+      return new Promise((resolve) => program.on('exit', (code) => resolve({ code, said })))
+    })
+    for (const ended of await Promise.all(programs)) assert.equal(ended.code, 0, ended.said)
+    assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).touchedAt, 6 * 150, 'every change counts: no two were made at once')
+    assert.deepEqual(fs.readdirSync(base).filter((name) => name.startsWith('connect.json.')), [], 'and no lock is left, nor anything one was made from')
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true })
+  }
+})
 
 test('a device and a computer work out the same thing from a sign-in’s key: the example the protocol gives', async () => {
   const example = {
@@ -249,18 +325,7 @@ test('a computer registers with a code typed on the web page, keeps in touch, do
   assert.deepEqual([hersTied.issuer, hersTied.sub, hersTied.made], [service.issuer, ana.sub, made.id], 'tied to the account from the start, by the command that made her')
   assert.deepEqual(kept().done.map((d) => d.id), [made.id], 'what was done is noted')
   // The note of it lost too (the server stopped before writing it): the same command asked again goes on from the folder it made. Any other command for that name finds it in use.
-  // Changed under the lock the servers here take, so that none of them writes over it.
-  const lock = path.join(home, 'connect.json.lock')
-  await until(() => {
-    try {
-      fs.writeFileSync(lock, 'the test\n', { flag: 'wx' })
-      return true
-    } catch {
-      return false
-    }
-  }, 'what the computer keeps to be free to change')
-  fs.writeFileSync(path.join(home, 'connect.json'), JSON.stringify({ ...kept(), done: [] }, null, 2) + '\n', { mode: 0o600 })
-  fs.rmSync(lock)
+  await changeKept((now) => ({ ...now, done: [] }))
   computer.answers = computer.answers.filter((a) => a.id !== made.id)
   service.ask(computer, making, made.id)
   await server.api('POST', '/api/connect/wake')
@@ -280,6 +345,20 @@ test('a computer registers with a code typed on the web page, keeps in touch, do
   assert.equal((await ask(server, computer, { kind: 'restore-person', name: 'marco', account: { sub: ana.sub } })).error, 'not-the-same-account')
   assert.equal((await ask(server, computer, { kind: 'restore-person', name: 'nobody', account: { sub: ana.sub } })).error, 'no-such-person')
   assert.equal((await ask(server, computer, { kind: 'make-pairing-code', person: me })).error, 'unknown-command', 'the service has no way to a pairing code')
+  // What could not be done is answered the same when it is asked again, its answer lost: it is not tried a second time, when it might go another way.
+  fs.mkdirSync(folder('pia', 'bots'), { recursive: true })
+  service.loseAnswers = 1
+  const refusing = { kind: 'create-person', name: 'pia', display: 'Pia', account: ana }
+  const refused = await ask(server, computer, refusing)
+  assert.deepEqual([refused.error, service.loseAnswers], ['name-in-use', 0], 'the answer was lost once, and given again')
+  assert.equal(kept().done.find((d) => d.id === refused.id).error, 'name-in-use', 'why not is noted with it')
+  // The folder gone meanwhile: carried out now, the same command would make her.
+  fs.rmSync(folder('pia'), { recursive: true })
+  computer.answers = computer.answers.filter((a) => a.id !== refused.id)
+  service.ask(computer, refusing, refused.id)
+  await server.api('POST', '/api/connect/wake')
+  assert.equal((await until(() => computer.answers.find((a) => a.id === refused.id), 'the same answer again', 60_000)).error, 'name-in-use')
+  assert.deepEqual([listed().some((p) => p.name === 'pia'), fs.existsSync(folder('pia'))], [false, false], 'and nobody was made')
 
   // ---- a device signs in: the computer shows who it is first, then checks the sign-in itself
   const at = `http://127.0.0.1:${anaHere.port}`
@@ -384,7 +463,7 @@ test('a computer registers with a code typed on the web page, keeps in touch, do
     heard.push(`${req.url} ${body}`)
     res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ...shown, server: 's_impostor', key: computer.key }))
   })
-  t.after(() => (impostor.closeAllConnections(), impostor.close()))
+  t.after(() => closed(impostor))
   await new Promise((resolve) => impostor.listen(0, '127.0.0.1', resolve))
   assert.equal(await device.getIn({ ...places[0], person: { ...places[0].person, port: impostor.address().port } }, anas, 'Ana’s laptop', random), null, 'it waits, as for a computer that is not there')
   assert.ok(heard.length && heard.every((line) => line.startsWith('/api/connect/hello') && !line.includes(anas.id) && !line.includes(anas.access)), 'and nothing of the sign-in was sent')
@@ -401,7 +480,7 @@ test('a computer registers with a code typed on the web page, keeps in touch, do
     passed.push({ url: req.url, body, said })
     res.writeHead(answer.status, { 'Content-Type': 'application/json' }).end(said)
   })
-  t.after(() => (between.closeAllConnections(), between.close()))
+  t.after(() => closed(between))
   await new Promise((resolve) => between.listen(0, '127.0.0.1', resolve))
   const tablet = await device.getIn({ ...places[0], person: { ...places[0].person, port: between.address().port } }, anas, 'Ana’s tablet', random)
   assert.equal(tablet.serverId, shown.server)
@@ -466,9 +545,13 @@ test('a computer registers with a code typed on the web page, keeps in touch, do
   assert.deepEqual(service.refused, [])
 
   // ---- only so many sign-ins a minute are looked at from one address, and one that keeps trying keeps nobody else out
+  // What is not a sign-in at all is refused before it is counted, a token of three empty parts too: more of those than are looked at in a minute use up nothing.
+  const none = []
+  for (let n = 0; n < 40; n++) none.push((await signIn(deviceOf(juan), again.port, (all) => ({ ...all, token: '..' }))).status)
+  assert.ok(none.every((status) => status === 400), none.join(' '))
   const tried = []
   while (tried.length < 40 && tried.at(-1) !== 429) tried.push((await signIn(deviceOf(juan), again.port)).status)
-  assert.deepEqual([tried.at(-1), tried.slice(0, -1).every((status) => status === 403), tried.length <= 30], [429, true, true], tried.join(' '))
+  assert.deepEqual([tried.at(-1), tried.slice(0, -1).every((status) => status === 403), tried.length <= 30, tried.length > 20], [429, true, true, true], tried.join(' '))
   // Her server takes connections from the home network, so it is also reached at this computer's address there: another address to it.
   const lan = Object.values(os.networkInterfaces()).flat().find((one) => one.family === 'IPv4' && !one.internal)?.address
   const elsewhere = lan && (await fetch(`http://${lan}:${again.port}/api/connect/hello`, { method: 'POST', body: JSON.stringify({ nonce: crypto.randomBytes(24).toString('base64url') }), signal: AbortSignal.timeout(3000) }).then((r) => r.json()).catch(() => null))
@@ -477,11 +560,20 @@ test('a computer registers with a code typed on the web page, keeps in touch, do
     assert.equal(fromThere.status, 403, 'looked at, and refused for what it is')
   }
 
-  // ---- the first person's server stops and starts again, as it does to update: the servers it started by hand stop with it, and it starts them again
+  // ---- the servers the first person's server started by hand stop with it. Stopped for good, it notes nothing, and starts none of them when it is next started: whoever starts it says what runs
   await server.stop()
   await until(async () => !(await helloOf(again.port)), 'her server to stop with the first person’s')
+  assert.equal(kept().again, undefined)
+  server = await start(env)
+  // Longer than it waits before it looks what to start again.
+  await sleep(18_000)
+  assert.equal(await helloOf(again.port), null, 'a server that was stopped stays stopped')
+  // Stopped to be started again, as it is to update, it notes which servers it had started, and starts those again.
+  await server.stop()
+  fs.writeFileSync(path.join(home, 'connect.json'), JSON.stringify({ ...kept(), again: ['ana-garcia', 'marco', 'nobody'] }))
   server = await start(env)
   started.add((await until(() => helloOf(again.port), 'her server to be started again', 60_000)).pid)
+  assert.equal(kept().again, undefined, 'noted for the one start')
 
   // ---- taking the computer out, at the computer, with no sign-in
   assert.equal((await call(PORT, 'DELETE', '/api/connect', undefined, paired.key)).status, 403, 'not by a device that was let in')

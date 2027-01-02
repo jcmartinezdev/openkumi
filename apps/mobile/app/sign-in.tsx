@@ -1,11 +1,12 @@
 // Signing in to OpenKumi Connect, the other way to start that the welcome offers where the app was
 // built with the service's address (src/connect.ts): for someone who has an account there, or was
 // invited. No code is typed: the computer with their bots lets the phone in by itself.
+import { Redirect } from 'expo-router'
 import { useEffect } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { placeId, placeName } from '@openkumi/client/connect'
 import { locale, t } from '@openkumi/client/i18n'
-import { choose, forgetWaiting, look, start, startOver, useSigningIn, watching } from '../src/connect'
+import { CONNECT, choose, forgetWaiting, look, start, startOver, useSigningIn, watching } from '../src/connect'
 import { Glyph } from '../src/icons'
 import { ScreenTitle } from '../src/ScreenTitle'
 import { useTheme } from '../src/theme'
@@ -19,7 +20,12 @@ const WORKING = {
   computer: t('Getting in at your computer…'),
 }
 
+/** Only where the app was built with the service's address. A link that opens this screen anywhere else goes to the app's start. */
 export default function SignIn() {
+  return CONNECT ? <SigningIn /> : <Redirect href="/" />
+}
+
+function SigningIn() {
   const theme = useTheme()
   const { phase, error } = useSigningIn()
   // What gets in while this is open says so here first.

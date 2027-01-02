@@ -177,7 +177,8 @@ export function signIn(): Promise<{ email?: string; places: SignedInPlace[] }> {
         if (listed && (await stillIn(listed, at))) return { ...place, name: listed.name, state: 'added', environment: listed.id }
         try {
           const got = await getIn(at, sign, device(), random)
-          if (!got) return { ...place, state: 'waiting' }
+          // It is waited for with what renews the asking where it is. A provider that gave none leaves nothing to wait with, and that is said of the computer.
+          if (!got) return sign.refresh ? { ...place, state: 'waiting' } : { ...place, state: 'failed', error: t('{computer} cannot be reached from the network this computer is on. Sign in again when it is on the same network.', { computer: at.computer.name }) }
           return { ...place, state: 'added', environment: addEnvironment(at, got, sign.email).id }
         } catch (e) {
           return { ...place, state: 'failed', error: (e as Error).message }
@@ -189,8 +190,11 @@ export function signIn(): Promise<{ email?: string; places: SignedInPlace[] }> {
     const unreached = places.filter((at) => found.some((place) => place.id === placeId(at) && place.state === 'waiting'))
     if (run > saved) {
       saved = run
-      if (unreached.length && sign.refresh) config.connect = { service: SERVICE, refresh: sign.refresh, ...(sign.email ? { email: sign.email } : {}), at: Date.now(), waiting: unreached, id: sign.id, key: sign.key, expires: sign.expires }
-      else delete config.connect
+      if (unreached.length && sign.refresh) {
+        config.connect = { service: SERVICE, refresh: sign.refresh, ...(sign.email ? { email: sign.email } : {}), at: Date.now(), waiting: unreached, id: sign.id, key: sign.key, expires: sign.expires }
+        // The service was asked just now, for this sign-in.
+        listed = { of: config.connect, at: Date.now() }
+      } else delete config.connect
     }
     // With nothing else to look at, what was just added is shown at once.
     const first = found.find((place) => place.environment)?.environment
@@ -216,8 +220,10 @@ export function forget(id: string) {
 
 let timer: ReturnType<typeof setInterval> | null = null
 let looking = false
-/** When the service was last asked where the account's bots are: their addresses change, and so may whose they are. */
-let listedAt = 0
+/** When the service was last asked where the bots of the sign-in that waits are, and which sign-in that was: their addresses change, and so may whose they are. */
+let listed: { of: object; at: number } | null = null
+/** It is asked afresh this often at least while nothing answers, and four times in the life of a sign-in that does not last that long. */
+const ASKED_AGAIN = 6 * 60 * 60_000
 
 /** Looks whether a place that waits can be reached now, and gets in where it can. */
 async function look() {
@@ -230,8 +236,10 @@ async function look() {
     // What gets this app in has run out: there is nothing to wait with, and the person signs in again.
     if (Date.now() >= goodUntil(kept, kept.at)) return void drop()
     const there = (await Promise.all(kept.waiting.map(async (at) => ((await found(at, random)) ? at : null)))).filter((at) => at)
-    // Nothing answers: asked again in a while. Every few hours the service is asked afresh all the same, since a computer's addresses change.
-    if (!still() || (!there.length && Date.now() - listedAt < 6 * 60 * 60_000)) return
+    // Nothing answers: asked again in a while. Every few hours the service is asked afresh all the same, since a computer's addresses change, and in time before what gets this app in runs out.
+    const asked = listed?.of === kept ? listed.at : 0
+    const again = Math.min(ASKED_AGAIN, (goodUntil(kept, kept.at) - kept.at) / 4)
+    if (!still() || (!there.length && Date.now() - asked < again)) return
     let places: BotsAt[]
     try {
       const service = await findService(kept.service)
@@ -243,7 +251,7 @@ async function look() {
         around?.changed()
       }
       places = await whereBotsAre(service, sign)
-      listedAt = Date.now()
+      listed = { of: kept, at: Date.now() }
     } catch (e) {
       // The provider no longer renews it: the sign-in was taken back, or ran out. Only the one that was asked about is thrown away.
       if (e instanceof SignInOver && still()) drop()

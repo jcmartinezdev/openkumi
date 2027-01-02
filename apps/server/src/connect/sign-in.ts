@@ -129,8 +129,8 @@ export interface Shown {
 export async function signIn(shown: Shown, from: string): Promise<{ key: string; id: string; server: string }> {
   const now = registered()
   const key = keyOf(shown.device)
-  // Not a sign-in at all: said at once, and not counted.
-  if (!key || shown.token.length > 20_000 || shown.token.split('.').length !== 3 || !/^[A-Za-z0-9_-]{86}$/.test(shown.proof)) throw new Refused(400, 'A sign-in comes with its token, the key of the device it was made on, and that key’s signature.')
+  // Not a sign-in at all: said at once, and not counted. A token is three parts, each of them something: “..” is none.
+  if (!key || shown.token.length > 20_000 || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(shown.token) || !/^[A-Za-z0-9_-]{86}$/.test(shown.proof)) throw new Refused(400, 'A sign-in comes with its token, the key of the device it was made on, and that key’s signature.')
   counted(from)
   if (!take(shown.value)) throw new Refused(401, 'That try has run out. Try again.')
   const tied = tieOf(PERSON)

@@ -215,6 +215,8 @@ export async function look(asked = false) {
   if (behind) await keep(kept).catch(() => {})
   const waits = kept
   if (!waits || looking || state.phase.at === 'working') return
+  // What the phone is paired with is not read yet, or cannot be while it is locked: nothing is looked for until it is known, and what waits stays.
+  if (!sessionNow().ready) return
   // Paired with a code meanwhile: the phone shows one computer, and it has it.
   if (sessionNow().server) return void forgetWaiting()
   const mine = turn

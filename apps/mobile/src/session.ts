@@ -253,11 +253,13 @@ export async function pairWith(address: string, code: string, phone: string) {
  *
  * Getting in takes a while, and the phone shows one computer: were it paired with a code
  * meanwhile, or is this no longer wanted (`wanted`: the wait was forgotten, or a sign-in started
- * afresh), nothing the phone has is touched, and this gives null. That is looked at before
- * anything is thrown away, and again once the key is written, which is then taken out again.
+ * afresh), nothing the phone has is touched, and this gives null. Neither is it while the phone
+ * does not yet know what it is paired with. That is looked at before anything is thrown away, and
+ * again once the key is written, which is then taken out again.
  */
 export async function keepSignedIn(got: { url: string; key: string; serverId: string; called?: string }, name: string, wanted: () => boolean = () => true): Promise<(() => void) | null> {
-  const still = () => !server && wanted()
+  // Until the keychain was read (it cannot be while the phone is locked), no server here does not mean the phone has none.
+  const still = () => ready && !server && wanted()
   if (!still()) return null
   await forgetCopy(PAIRED)
   if (!still()) return null
