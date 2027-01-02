@@ -115,7 +115,8 @@ keepUnsent({
 const photos = path.join(dir, 'photos')
 fs.mkdirSync(photos, { recursive: true })
 keepFiles({
-  keep: (uri, name) => fs.copyFileSync(uri, path.join(photos, name)),
+  // As on the phone, one that is there is not written over.
+  keep: (uri, name) => fs.copyFileSync(uri, path.join(photos, name), fs.constants.COPYFILE_EXCL),
   uri: (name) => (fs.existsSync(path.join(photos, name)) ? `data:image/jpeg;base64,${fs.readFileSync(path.join(photos, name)).toString('base64')}` : null),
   remove: (name) => fs.rmSync(path.join(photos, name), { force: true }),
 })
@@ -594,16 +595,20 @@ if (mode === 'handed') {
   const id = crypto.randomUUID()
   const given = { id, to: { kind: 'bot' as const, id: chef, name: 'Chef' }, text: 'from Photos', files: [{ uri: file, name: 'shared.jpg', type: 'image/jpeg' }], writtenAt: Date.now() - 60 * 60_000 }
   await goAway()
+  // A copy is left from when the app was ended before it had written the message down.
+  fs.writeFileSync(path.join(photos, `${id}-0.jpg`), 'half of it')
   assert.equal(handIn(given), true)
   assert.equal(handIn(given), true)
   assert.equal(outboxAt(place).length, 1)
   fs.rmSync(file)
   await comeBack()
   await empty(place)
-  // Under the name it came with: one that got there before, without its app hearing, is not there twice.
+  // Under the name it came with: one that got there before, without its app hearing, is not there twice, and its files do not go up again.
   fs.writeFileSync(file, 'shared')
+  asked.length = 0
   handIn(given)
   await empty(place)
+  assert.ok(!asked.some((a) => a.includes('attachments')))
   assert.deepEqual((await said(chef)).filter((s) => !s.startsWith('Echo')), ['from Photos'])
   const conv = (await http('GET', '/api/state')).threads.find((t: any) => t.botId === chef)
   const [first] = (await http('GET', `/api/threads/${conv.id}`)).items

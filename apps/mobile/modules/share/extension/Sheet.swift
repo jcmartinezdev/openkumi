@@ -28,8 +28,9 @@ struct Sheet: View {
     .foregroundStyle(look.text)
     .background(look.sheet.ignoresSafeArea())
     .environment(\.locale, words.locale)
-    // What was typed is not lost to a swipe meant for the list or the keyboard. The cross still closes it.
-    .onChange(of: share.stage == .writing && !share.text.trimmed.isEmpty) { _, typed in hold(typed) }
+    // What was typed is not lost to a swipe meant for the list or the keyboard, nor what is not iOS's to
+    // send yet. The cross still closes it, and waits for that.
+    .onChange(of: share.holding || (share.stage == .writing && !share.text.trimmed.isEmpty)) { _, holds in hold(holds) }
     .onChange(of: share.stage) { _, now in
       if now != .writing { writing = false }
       switch now {

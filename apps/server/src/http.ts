@@ -1058,6 +1058,9 @@ function createServer() {
       json(e instanceof HttpError || channels.isChannelError(e) ? e.status : 500, { error: String(e?.message ?? e).split('\n')[0] })
     }
   })
+  // A hundred megabytes from a phone take a while over a slow line: as long as iOS is given for what
+  // is shared (Kept.swift in apps/mobile/modules/share). Node would hang up after five minutes.
+  server.requestTimeout = 30 * 60_000
   // Only this computer and the local network are served. Anywhere else, Tailscale included, a
   // device's key goes only over https, through an address put in front of this server, which
   // connects from this computer. So a connection straight from there is closed before anything is

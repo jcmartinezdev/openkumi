@@ -12,6 +12,8 @@ import { after, before, test } from 'node:test'
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-parcels-'))
 const keys = fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-keys-'))
+/** Where the server holds what is not all there yet. */
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-tmp-'))
 const freePort = () => new Promise((resolve) => {
   const s = net.createServer().listen(0, '127.0.0.1', () => {
     const { port } = s.address()
@@ -30,7 +32,7 @@ let key
 before(async () => {
   const port = await freePort()
   base = `http://127.0.0.1:${port}`
-  const env = { ...process.env, OPENKUMI_HOME: home, OPENKUMI_PORT: String(port), OPENKUMI_HOOKS_PORT: String(await freePort()), OPENKUMI_MOCK: '1', OPENKUMI_RUNTIME: '', OPENKUMI_VAULT_KEYS: keys }
+  const env = { ...process.env, OPENKUMI_HOME: home, OPENKUMI_PORT: String(port), OPENKUMI_HOOKS_PORT: String(await freePort()), OPENKUMI_MOCK: '1', OPENKUMI_RUNTIME: '', OPENKUMI_VAULT_KEYS: keys, TMPDIR: tmp }
   server = spawn(process.execPath, ['src/index.ts'], { env, stdio: ['ignore', 'pipe', 'pipe'] })
   let printed = ''
   server.stderr.on('data', (d) => (printed += d))
@@ -45,7 +47,7 @@ before(async () => {
 })
 after(() => {
   server?.kill('SIGKILL')
-  for (const dir of [home, keys]) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+  for (const dir of [home, keys, tmp]) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
 })
 
 async function api(method, url, body, auth = token) {
@@ -93,7 +95,29 @@ const parcel = (to, id, text, files = [], more = {}) => pack({ to, message: { id
 async function post(body, id, k = key) {
   const res = await fetch(`${base}/api/parcel?device=${tagOf(k)}&id=${id}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body })
   const json = await res.json()
-  return { status: res.status, result: json.results?.[0], error: json.error }
+  const { receipt, ...result } = json.results?.[0] ?? {}
+  // Only the phone's own computer can say that it has it.
+  assert.equal(receipt, result.state === 'taken' ? crypto.createHmac('sha256', hashOf(k)).update(`taken:${id}`).digest('hex') : undefined)
+  return { status: res.status, result: json.results ? result : undefined, error: json.error }
+}
+/** Sends one of which the end only comes once `meanwhile` is over, which starts when the server has its first file. */
+async function slowly(body, id, meanwhile, k = key) {
+  let goOn
+  const over = new Promise((resolve) => (goOn = resolve))
+  const parts = (async function* () {
+    yield body.subarray(0, 2_100_000)
+    await over
+    yield body.subarray(2_100_000)
+  })()
+  const sent = fetch(`${base}/api/parcel?device=${tagOf(k)}&id=${id}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: parts, duplex: 'half' })
+  const held = () => waitingFiles().length || fs.readdirSync(tmp, { recursive: true }).some((f) => /openkumi-parcel-[^/]+\/0$/.test(String(f)))
+  const deadline = Date.now() + 15_000
+  while (!held() && Date.now() < deadline) await new Promise((r) => setTimeout(r, 20))
+  assert.ok(held())
+  await meanwhile()
+  goOn()
+  const res = await sent
+  return { status: res.status, state: (await res.json()).results?.[0].state }
 }
 
 const named = () => crypto.randomUUID()
@@ -141,33 +165,42 @@ test('one the phone brings itself while its parcel is still on its way is here o
   const channel = await api('POST', '/api/channels', { name: 'late' })
   for (const to of [toBot(), { kind: 'channel', id: channel.id }]) {
     const id = named()
-    const files = [1, 2].map((n) => ({ name: `${n}.bin`, data: crypto.randomBytes(1_200_000) }))
-    const sealed = seal(key, id, parcel(to, id, 'twice', files))
-    const before = { bot: waitingFiles(), channel: (await api('GET', `/api/channels/${channel.id}/files`)).entries.length }
-    let goOn
-    const brought = new Promise((resolve) => (goOn = resolve))
-    const body = (async function* () {
-      // The first file is there, and the second is not.
-      yield sealed.subarray(0, 2_100_000)
-      await brought
-      yield sealed.subarray(2_100_000)
-    })()
-    const sent = fetch(`${base}/api/parcel?device=${tagOf(key)}&id=${id}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body, duplex: 'half' })
-    const arrived = async () => (to.kind === 'bot' ? waitingFiles().length > before.bot.length : (await api('GET', `/api/channels/${channel.id}/files`)).entries.length > before.channel)
-    const deadline = Date.now() + 15_000
-    while (!(await arrived()) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 20))
-    assert.ok(await arrived())
-    assert.equal((await api('POST', '/api/outbox', { to, messages: [{ id, text: 'twice', age: 0 }] })).results[0].state, 'taken')
-    goOn()
-    const res = await sent
-    assert.deepEqual([res.status, (await res.json()).results], [200, [{ id, state: 'taken' }]])
-    assert.deepEqual(waitingFiles(), before.bot)
+    const sealed = seal(key, id, parcel(to, id, 'twice', [1, 2].map((n) => ({ name: `${n}.bin`, data: crypto.randomBytes(1_200_000) }))))
+    const bring = async () => assert.equal((await api('POST', '/api/outbox', { to, messages: [{ id, text: 'twice', age: 0 }] })).results[0].state, 'taken')
+    assert.deepEqual(await slowly(sealed, id, bring), { status: 200, state: 'taken' })
     if (to.kind === 'bot') assert.equal((await told(id)).length, 1)
-    else {
-      assert.equal((await api('GET', `/api/channels/${channel.id}/messages`)).messages.length, 1)
-      assert.deepEqual((await api('GET', `/api/channels/${channel.id}/files`)).entries.map((e) => e.path), ['1.bin'])
-    }
+    else assert.equal((await api('GET', `/api/channels/${channel.id}/messages`)).messages.length, 1)
   }
+  assert.deepEqual(waitingFiles(), [])
+  assert.deepEqual((await api('GET', `/api/channels/${channel.id}/files`)).entries, [])
+})
+
+test('nothing of one is taken when the phone is shut out before all of it has come', async () => {
+  const channel = await api('POST', '/api/channels', { name: 'shut' })
+  for (const to of [toBot(), { kind: 'channel', id: channel.id }]) {
+    const { key: lost } = await pair('Lost phone')
+    const id = named()
+    const sealed = seal(lost, id, parcel(to, id, 'let me in', [1, 2].map((n) => ({ name: `${n}.bin`, data: crypto.randomBytes(1_200_000) }))))
+    const shutOut = async () => api('DELETE', `/api/computers/${(await api('GET', '/api/access')).computers.find((c) => c.name === 'Lost phone').id}`)
+    assert.deepEqual(await slowly(sealed, id, shutOut, lost), { status: 401, state: undefined })
+    assert.deepEqual(await told(id), [])
+  }
+  assert.deepEqual(waitingFiles(), [])
+  assert.deepEqual((await api('GET', `/api/channels/${channel.id}/messages`)).messages, [])
+  assert.deepEqual((await api('GET', `/api/channels/${channel.id}/files`)).entries, [])
+})
+
+test('what the bot asked stays asked: who shares from another app has not seen it', async () => {
+  const asker = await api('POST', '/api/bots', { name: 'Asker', provider: 'mock' })
+  const thread = async () => (await api('GET', '/api/state')).threads.find((t) => t.botId === asker.id && !t.parentId)
+  await api('POST', `/api/bots/${asker.id}/messages`, { text: `!tool ask_user ${JSON.stringify({ questions: [{ question: 'Fish or meat?', options: ['Fish', 'Meat'] }] })}` })
+  const deadline = Date.now() + 15_000
+  while (!(await thread())?.flag && Date.now() < deadline) await new Promise((r) => setTimeout(r, 40))
+  const { flag } = await thread()
+  assert.ok(flag)
+  const id = named()
+  assert.equal((await post(seal(key, id, parcel({ kind: 'bot', id: asker.id }, id, 'https://example.com')), id)).result.state, 'taken')
+  assert.deepEqual((await thread()).flag, flag)
 })
 
 test('a parcel that fills its pieces to the edge is read to its end', async () => {
@@ -244,6 +277,8 @@ test('a share to a channel puts its files there, and a bot it names starts', asy
   const mine = messages.filter((m) => m.author.kind === 'person')
   assert.equal(mine.length, 1)
   assert.deepEqual([mine[0].text, mine[0].files.map((f) => [f.path, f.size]), mine[0].mentions], ['@Travel is it free?', [['Cabin.jpg', photo.length]], mentions])
+  // As it was shared, whatever is shared under its name later.
+  assert.ok(mine[0].files[0].version)
   // The bot it names was asked once, and answers there.
   const answers = async () => (await api('GET', `/api/channels/${channel.id}/messages`)).messages.filter((m) => m.author.kind === 'bot')
   const deadline = Date.now() + 15_000

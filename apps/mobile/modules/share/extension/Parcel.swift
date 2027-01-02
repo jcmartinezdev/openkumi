@@ -28,6 +28,13 @@ enum Parcel {
     var files: [File]
   }
 
+  /** What of a parcel only the computer and this phone can make: `parcelSecret` in apps/server/src/clients.ts. */
+  private static func secret(_ what: String, _ id: String, _ hash: String) -> HMAC<SHA256>.MAC {
+    HMAC<SHA256>.authenticationCode(for: Data("\(what):\(id)".utf8), using: SymmetricKey(data: Data(hash.utf8)))
+  }
+  /** What the computer says once it has this one. */
+  static func receipt(_ id: String, hash: String) -> String { secret("taken", id, hash).map { String(format: "%02x", $0) }.joined() }
+
   /** Seals `kept` and its `files` into one at `place`. */
   static func seal(_ kept: Kept, files: [URL], hash: String, at place: URL) throws {
     let header = try JSONEncoder().encode(Header(
@@ -35,7 +42,7 @@ enum Parcel {
       message: .init(id: kept.id, text: kept.text, age: max(0, Int(Date.now.timeIntervalSince(kept.written) * 1000)), mentions: kept.mentions.isEmpty ? nil : kept.mentions),
       files: kept.files.map { .init(name: $0.name, size: $0.size) }
     ))
-    let key = SymmetricKey(data: HMAC<SHA256>.authenticationCode(for: Data("parcel:\(kept.id)".utf8), using: SymmetricKey(data: Data(hash.utf8))))
+    let key = SymmetricKey(data: secret("parcel", kept.id, hash))
     FileManager.default.createFile(atPath: place.path, contents: nil)
     let out = try FileHandle(forWritingTo: place)
     defer { try? out.close() }

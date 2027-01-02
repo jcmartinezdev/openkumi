@@ -31,6 +31,8 @@ struct Kept: Codable {
   var mentions: [Whom.Named.Mention]
   var files: [File]
   var written: Date
+  /** What only its computer can say once it has it (`ParcelResult` in packages/shared/src/types.ts). Anything else may answer at the address by then. */
+  var receipt: String
 }
 
 enum Shelf {
@@ -103,18 +105,19 @@ enum Sending {
     return set
   }
 
-  /** What the computer said became of it: `OutboxResult` in packages/shared/src/types.ts. */
+  /** What the computer said became of it: `ParcelResult` in packages/shared/src/types.ts. */
   struct Answer: Decodable {
     struct One: Decodable {
       var state: String
       var reason: String?
+      var receipt: String?
     }
     var results: [One]
   }
 
-  /** Whether it has arrived; if not, why not, when the computer says. */
-  static func outcome(_ response: URLResponse?, _ data: Data) -> (taken: Bool, reason: String?) {
+  /** Whether the one with this name has arrived; if not, why not, when the computer says. */
+  static func outcome(_ id: String, _ response: URLResponse?, _ data: Data) -> (taken: Bool, reason: String?) {
     guard (response as? HTTPURLResponse)?.statusCode == 200, let one = (try? JSONDecoder().decode(Answer.self, from: data))?.results.first else { return (false, nil) }
-    return (one.state == "taken", one.state == "refused" ? one.reason : nil)
+    return (one.state == "taken" && one.receipt != nil && one.receipt == Shelf.read(id)?.receipt, one.state == "refused" ? one.reason : nil)
   }
 }

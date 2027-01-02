@@ -280,6 +280,7 @@ Swift, drawn over the other app. It sends what was shared to the server itself, 
   hands to iOS as a background upload, so that it goes on once the sheet is closed. iOS may send it again later,
   when something else may answer at that address, so it does not carry the phone's key: it is sealed with one only
   this phone and its computer know. `extension/Parcel.swift` seals it and `parcels.ts` opens it: change both.
+  For the same reason the phone lets go of it only once the answer has the computer's own receipt.
 - **What did not arrive** stays in the shared folder (`shared/Kept.swift`), and the app takes it into what waits to
   be sent (`handIn` in `packages/client/src/outbox.ts`) when it opens, or at once when iOS gives up on it while the
   app runs. Each message has an id of its own, and the server takes it once, whoever brings it.

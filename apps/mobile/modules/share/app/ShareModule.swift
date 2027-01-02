@@ -44,6 +44,9 @@ public class ShareModule: Module {
 /** Hears from iOS of what it sent while the app was not running. */
 public class ShareDelegate: ExpoAppDelegateSubscriber {
   public func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
-    if !Deliveries.shared.ended(identifier, done: completionHandler) { completionHandler() }
+    // Expo tells iOS that the app is done once each module it asked has said so, and the others never do
+    // for what they did not send. iOS would keep the app awake for half a minute: this answers for them.
+    let asked = ExpoAppDelegateSubscriberRepository.subscribers.filter { $0.responds(to: #selector(UIApplicationDelegate.application(_:handleEventsForBackgroundURLSession:completionHandler:))) }.count
+    if !Deliveries.shared.ended(identifier, done: { (0..<asked).forEach { _ in completionHandler() } }) { completionHandler() }
   }
 }

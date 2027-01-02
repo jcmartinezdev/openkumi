@@ -511,6 +511,8 @@ export function handIn({ id, to, text, files, mentions, writtenAt }: HandedIn): 
     for (const [n, file] of files.entries()) {
       const copy = `${id}-${n}${/\.[a-z0-9]{1,8}$/i.exec(file.name)?.[0] ?? ''}`
       if (!copies) throw new Error('This app keeps no files.')
+      // Still there from the last time, when the app was ended before the message was written down.
+      copies.remove(copy)
       copies.keep(file.uri, copy)
       const preview = file.type.startsWith('image/') ? copies.uri(copy) : null
       kept.push({ id: `${id}-${n}`, name: file.name, type: file.type, copy, ...(preview && { preview }), ...(to.kind === 'bot' && { botId: place.slice('bot:'.length) }) })
@@ -521,7 +523,9 @@ export function handIn({ id, to, text, files, mentions, writtenAt }: HandedIn): 
   }
   // Its writer saw nothing of the conversation: what the bot asked there stays asked.
   const more = to.kind === 'bot' ? { seen: { item: 0, flag: null } } : { mentions: mentions ?? [] }
-  put(place, [...at(place), { id, text, at: writtenAt, files: kept, ...more }], to.name)
+  // It may have got there without anyone here hearing of it, so the server is asked before its files go up.
+  const tried = stateNow().about.outbox ? { named: true as const, last: 0, same: 0, files: [] } : undefined
+  put(place, [...at(place), { id, text, at: writtenAt, files: kept, ...more, ...(tried && { tried }) }], to.name)
   const written = saveUnsentNow()
   nudge()
   return written

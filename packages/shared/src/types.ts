@@ -1283,6 +1283,12 @@ export interface Parcel {
   files: { name: string; size: number }[]
 }
 
+/** What became of a parcel. What was posted is not in it: the answer is not sealed. */
+export interface ParcelResult extends Omit<OutboxResult, 'posted'> {
+  /** With 'taken': shows the phone that its own computer says so. Only then does it let go of what it sent. */
+  receipt?: string
+}
+
 export interface Item {
   id: number
   threadId: string

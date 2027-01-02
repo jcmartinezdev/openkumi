@@ -42,7 +42,8 @@ import Observation
   @ObservationIgnored private let reader = Reader()
   @ObservationIgnored private var address: Task<String?, Never>?
   @ObservationIgnored private var upload: Upload?
-  /** Until it is handed to iOS, the sheet is not to go: what is not written down yet would be lost. */
+  /** Until it is handed to iOS, the sheet is not to go: iOS could not go on with it, and what is not written down yet would be lost. */
+  private(set) var holding = false
   @ObservationIgnored private var handing: Task<Void, Never>?
   @ObservationIgnored private let leave: () -> Void
 
@@ -116,8 +117,10 @@ import Observation
   var tooMany: Bool { files.count > Limits.files }
   var going: [Thing] { things.filter { !$0.isFile } + (tooMany ? picked.compactMap { id in files.first { $0.id == id } } : files) }
   var tooLarge: [Thing] { going.filter(\.tooLarge) }
+  /** Which ten of more files go is only known once all of them are read. */
+  private var reading: Bool { things.contains { if case .loading = $0.what { true } else { false } } }
   var ready: Bool {
-    !going.isEmpty && tooLarge.isEmpty && !going.contains { switch $0.what { case .loading, .failed: true; default: false } }
+    !reading && !going.isEmpty && tooLarge.isEmpty && !going.contains { if case .failed = $0.what { true } else { false } }
   }
 
   func remove(_ id: UUID) {
@@ -127,6 +130,7 @@ import Observation
 
   /** Takes a file in or out; one more than fit takes the place of the last one taken in. */
   func pick(_ id: UUID) {
+    if reading { return }
     if picked.contains(id) { return picked.removeAll { $0 == id } }
     if picked.count == Limits.files { picked.removeLast() }
     picked.append(id)
@@ -157,7 +161,11 @@ import Observation
   func send() {
     guard stage == .writing, ready, let paired else { return }
     stage = .sending
-    handing = Task { await hand(paired) }
+    holding = true
+    handing = Task {
+      await hand(paired)
+      holding = false
+    }
   }
 
   private func hand(_ paired: Paired) async {
@@ -176,7 +184,8 @@ import Observation
     case .bot(let id): Kept.To(kind: "bot", id: id)
     case .channel(let id): Kept.To(kind: "channel", id: id)
     }
-    let kept = Kept(id: UUID().uuidString.lowercased(), tag: paired.tag, to: to, text: text, mentions: named.map(\.mention), files: files.map(\.file), written: .now)
+    let id = UUID().uuidString.lowercased()
+    let kept = Kept(id: id, tag: paired.tag, to: to, text: text, mentions: named.map(\.mention), files: files.map(\.file), written: .now, receipt: Parcel.receipt(id, hash: paired.hash))
     weight = files.reduce(0) { $0 + $1.file.size }
     let urls = files.map(\.url)
     let written = await Task.detached { (try? Shelf.keep(kept, files: urls)) != nil }.value
@@ -250,7 +259,7 @@ private final class Upload: NSObject, URLSessionDataDelegate {
   }
   func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) { heard.append(data) }
   func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-    let outcome = Sending.outcome(task.response, heard)
+    let outcome = Sending.outcome(id, task.response, heard)
     Shelf.ended(id, taken: outcome.taken)
     session.finishTasksAndInvalidate()
     MainActor.assumeIsolated { done(outcome.taken, outcome.reason) }

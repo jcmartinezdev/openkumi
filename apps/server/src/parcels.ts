@@ -7,19 +7,23 @@
 // iOS may try again later, on another network, where something else answers at the computer's home
 // address. So a parcel does not carry the phone's key, as every other request does. It is sealed
 // with one made from the key's hash, which only this server and that phone know (clients.ts): to
-// anyone else it says nothing, and nobody else can make one.
+// anyone else it says nothing, and nobody else can make one, nor the receipt the phone waits for
+// before it lets go of what it sent.
 //
 // Sealed, it is pieces of 1 MB, each with AES-256-GCM: its number in the nonce, and whether it is
 // the last, so that none can be left out, moved or cut off. Opened, it is the length of a header
 // (four bytes), the header (JSON), and the files one after the other. The phone's side is
 // apps/mobile/modules/share/extension/Parcel.swift: change both.
 import crypto from 'node:crypto'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import type { Readable } from 'node:stream'
-import type { OutboxResult, Parcel } from '@openkumi/shared'
+import type { ChannelFile, OutboxResult, Parcel, ParcelResult } from '@openkumi/shared'
 import { MAX_FILE, MAX_FILES, stage, unstage } from './attachments.ts'
 import { findBot } from './bots.ts'
 import * as channels from './channels.ts'
-import { parcelKey } from './clients.ts'
+import { parcelSecret } from './clients.ts'
 import * as db from './db.ts'
 import { takeIn } from './outbox.ts'
 
@@ -115,12 +119,13 @@ function isOpen(channelId: string): boolean {
 }
 
 /** Takes in a parcel named `id` from the paired phone with this tag, and says what became of it. */
-export async function receive(tag: string, id: string, body: Readable): Promise<OutboxResult> {
-  const key = parcelKey(tag, id)
+export async function receive(tag: string, id: string, body: Readable): Promise<ParcelResult> {
+  const key = parcelSecret(tag, 'parcel', id)
   if (!key) throw new NotOurs()
   const opened = pieces(body, key)
   try {
-    return await unpack(id, reader(opened))
+    const { posted: _, ...result } = await unpack(id, reader(opened), () => !!parcelSecret(tag, 'parcel', id))
+    return result.state === 'taken' ? { ...result, receipt: parcelSecret(tag, 'taken', id)?.toString('hex') } : result
   } finally {
     // What was not read is thrown away as it comes: cut off in the middle, the phone would not hear the answer.
     await opened.return(undefined)
@@ -128,7 +133,7 @@ export async function receive(tag: string, id: string, body: Readable): Promise<
   }
 }
 
-async function unpack(id: string, read: ReturnType<typeof reader>): Promise<OutboxResult> {
+async function unpack(id: string, read: ReturnType<typeof reader>, stillPaired: () => boolean): Promise<OutboxResult> {
   const length = (await read.take(4)).readUInt32BE(0)
   if (length > MAX_HEADER) throw new Error('The share says too much about itself.')
   const { to, message, files } = headerOf((await read.take(length)).toString('utf8'), id)
@@ -139,24 +144,30 @@ async function unpack(id: string, read: ReturnType<typeof reader>): Promise<Outb
   // With nowhere to put its files, the outbox says why the message cannot be taken either.
   const somewhere = bot || (to.kind === 'channel' && isOpen(to.id))
   const staged: string[] = []
-  const shared: { path: string }[] = []
+  const shared: ChannelFile[] = []
+  // What goes to a channel is there for everyone in it, so it is held here until all of it has come.
+  const held = fs.mkdtempSync(path.join(os.tmpdir(), 'openkumi-parcel-'))
+  const heldAt = (n: number) => path.join(held, String(n))
   let taken = false
   try {
     if (somewhere) {
-      for (const file of files) {
+      for (const [n, file] of files.entries()) {
         const data = await read.take(file.size)
-        // The phone may bring the message itself while this is still on its way.
-        if (db.hasArrived(id)) return { id, state: 'taken' }
         if (bot) staged.push(stage(bot.id, file.name, data).id)
-        else shared.push({ path: (await channels.personAddFile(to.id, file.name, data)).path })
+        else fs.writeFileSync(heldAt(n), data)
       }
       await read.end()
+      // It may have taken half an hour: the phone may be let in no more, or have brought the message itself.
+      if (!stillPaired()) throw new NotOurs()
       if (db.hasArrived(id)) return { id, state: 'taken' }
+      if (!bot) for (const [n, file] of files.entries()) shared.push(await channels.personAddFile(to.id, file.name, fs.readFileSync(heldAt(n))))
     }
-    const [result] = takeIn({ to, messages: [{ ...message, attachments: staged, files: shared }] })
+    // Who shares from another app sees nothing of the conversation: what the bot asked there stays asked.
+    const [result] = takeIn({ to, messages: [{ ...message, seen: { item: 0, flag: null }, attachments: staged, files: shared }] })
     taken = result.state === 'taken'
     return result
   } finally {
+    fs.rmSync(held, { recursive: true, force: true })
     // The phone still has them, and sends them with the message when its time comes.
     if (!taken && bot) for (const file of staged) unstage(bot.id, file)
   }

@@ -92,7 +92,7 @@ final class Deliveries: NSObject, URLSessionDataDelegate {
 
   func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
     guard let id = session.configuration.identifier.flatMap(Sending.id(ofSession:)), sessions[id] === session else { return }
-    let outcome = Sending.outcome(task.response, heard.removeValue(forKey: id) ?? Data())
+    let outcome = Sending.outcome(id, task.response, heard.removeValue(forKey: id) ?? Data())
     sessions[id] = nil
     gone[id] = nil
     session.finishTasksAndInvalidate()
