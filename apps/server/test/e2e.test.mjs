@@ -2455,6 +2455,7 @@ test('superpowers: a service that forgot the bot’s session gets a new one, and
       'a 404 that says nothing of sessions': () => ({ status: 404, body: { error: 'Not Found' } }),
       'an answer that is the error': (id) => ({ status: 200, body: rpc(-32600)(id) }),
       'the error with another status': () => ({ status: 400, body: rpc(-32600)(null) }),
+      'a 400 in the words of the MCP SDK’s examples': () => ({ status: 400, body: { jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Bad Request: No valid session ID provided' } } }),
       'the error in a code of the service’s own': (id) => ({ status: 200, body: { jsonrpc: '2.0', id, error: { code: -32001, message: 'Session ID has expired' } } }),
     }
     for (const [way, unknown] of Object.entries(ways)) {
@@ -2504,12 +2505,16 @@ test('superpowers: a service that goes on forgetting sessions is asked once more
       return { gave, handshakes: on.seen.handshakes.length - before[0], asked: on.seen.asked.length - before[1] }
     }
 
-    // The new session is not known either: one new session, one more call, and then the error.
+    // The new session is not known either: one new session, one more call, and then the error, whichever way it is said.
     seen.arriving = () => seen.forget()
-    const again = await during(grove, () => tool('mcp__grove__whoami', {}))
-    assert.match(again.gave, /^Error: .*Unknown or expired MCP-Session-Id/)
-    assert.deepEqual([again.handshakes, again.asked], [1, 2])
-    seen.arriving = null
+    const { unknown } = seen
+    for (const [says, how] of [[/^Error: .*Unknown or expired MCP-Session-Id/, unknown], [/^Error: .*No valid session ID provided/, () => ({ status: 400, body: { error: 'Bad Request: No valid session ID provided' } })]]) {
+      seen.unknown = how
+      const again = await during(grove, () => tool('mcp__grove__whoami', {}))
+      assert.match(again.gave, says)
+      assert.deepEqual([again.handshakes, again.asked], [1, 2], String(says))
+    }
+    Object.assign(seen, { arriving: null, unknown })
 
     // No new session can be had: asked for once, and the call is not made again. Once it can, all is well.
     assert.equal(await tool('mcp__grove__whoami', {}), 'signed in with token-1')
@@ -2529,6 +2534,10 @@ test('superpowers: a service that goes on forgetting sessions is asked once more
     const others = [
       [{ status: 500, body: () => ({ error: 'broken' }) }, /broken/],
       [{ status: 400, body: () => ({ error: 'bad request' }) }, /bad request/],
+      [{ status: 400, body: () => ({ jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Bad Request: Server not initialized' } }) }, /Server not initialized/],
+      // The words that go with a 400 count with no other status, and not as an answer.
+      [{ status: 500, body: () => ({ error: 'No valid session ID provided' }) }, /No valid session ID provided/],
+      [{ status: 200, body: error(-32000, 'No valid session ID provided') }, /No valid session ID provided/],
       [{ status: 200, body: error(-32600, 'Invalid request') }, /Invalid request/],
       [{ status: 200, body: error(-32603, 'Your login has expired') }, /Your login has expired/],
       // A session of the service's own, such as a browser's, which a tool was given and does not know.
@@ -2546,10 +2555,12 @@ test('superpowers: a service that goes on forgetting sessions is asked once more
 
     // A service that gave the bot no session has none to forget: its 404 is an error like any other.
     await signedInTo(plain, 'plain', 'Plain')
-    plain.seen.answer = { status: 404, body: () => ({ error: UNKNOWN_SESSION }) }
-    const sessionless = await during(plain, () => tool('mcp__plain__whoami', {}))
-    assert.match(sessionless.gave, /^Error: .*Unknown or expired/)
-    assert.deepEqual([sessionless.handshakes, sessionless.asked], [0, 1])
+    for (const [status, words] of [[404, UNKNOWN_SESSION], [400, 'Bad Request: No valid session ID provided']]) {
+      plain.seen.answer = { status, body: () => ({ error: words }) }
+      const sessionless = await during(plain, () => tool('mcp__plain__whoami', {}))
+      assert.ok(sessionless.gave.startsWith('Error: ') && sessionless.gave.includes(words), sessionless.gave)
+      assert.deepEqual([sessionless.handshakes, sessionless.asked], [0, 1], words)
+    }
   } finally {
     for (const id of ['grove', 'plain']) {
       await api('PUT', `/api/bots/${bot.id}/superpowers/${id}`, { on: false }).catch(() => {})

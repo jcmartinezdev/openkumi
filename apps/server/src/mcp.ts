@@ -786,6 +786,8 @@ function resultText(result: CallToolResult): string {
 
 /** A service's words for a session it does not know, such as T3 Code's "Unknown or expired MCP-Session-Id". */
 const UNKNOWN_SESSION = /\b(?:unknown|expired)\b[^.;\n]{0,40}session[-_ ]?id\b|session[-_ ]?id\b[^.;\n]{0,40}\b(?:unknown|expired)\b/i
+/** What servers made after the MCP SDK's own examples say of one, with a 400: "Bad Request: No valid session ID provided". */
+const NO_VALID_SESSION = /no valid session id/i
 
 /**
  * Whether a call failed because the service no longer knows the session it was made in: a 404, which
@@ -795,7 +797,7 @@ const UNKNOWN_SESSION = /\b(?:unknown|expired)\b[^.;\n]{0,40}session[-_ ]?id\b|s
  * with Invalid params or in its answer, and that is for the bot to read.
  */
 function sessionForgotten(e: unknown): boolean {
-  if (e instanceof SdkHttpError) return e.status === 404 || UNKNOWN_SESSION.test(e.message)
+  if (e instanceof SdkHttpError) return e.status === 404 || UNKNOWN_SESSION.test(e.message) || (e.status === 400 && NO_VALID_SESSION.test(e.message))
   if (!(e instanceof ProtocolError)) return false
   return (e.code === ProtocolErrorCode.InvalidRequest || (e.code <= -32000 && e.code >= -32099)) && UNKNOWN_SESSION.test(e.message)
 }
