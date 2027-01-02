@@ -303,6 +303,64 @@ test('a sign-in’s key that was given up and that the keychain will not take ou
   assert.equal(again.session.sessionNow().server, null)
 })
 
+test('a sign-in made while a key that was given up is still owed keeps its own key: what is owed is the other key, and is gone with it', async () => {
+  /** A phone whose keychain still has the key of a sign-in that was given up while it was written, and refuses to take it out. */
+  const owing = async () => {
+    const app = await start({ [WAIT]: waiting() })
+    reachable()
+    const writing = gate()
+    phone.keychain.holds = (what, name) => (what === 'set' && name === SERVER ? writing.hold() : null)
+    phone.keychain.refuses = (what, name) => what === 'delete' && name === SERVER
+    const looking = app.connect.look()
+    await writing.reached
+    const forgetting = app.connect.forgetWaiting()
+    writing.go()
+    await Promise.all([looking, forgetting])
+    await settle()
+    phone.keychain.holds = () => null
+    assert.deepEqual([app.session.sessionNow().server, keptServer().key, shown(app).phase.at, shown(app).error], [null, gotIn.key, 'idle', UNTHROWN])
+    return app
+  }
+  const newer = { ...gotIn, key: 'a-newer-key-from-the-mac-mini' }
+
+  // ---- signed in again, with the screen that says so open: the key is kept, and its bots are not shown yet
+  let app = await owing()
+  phone.connect.getIn = async () => newer
+  let leave = app.connect.watching()
+  await app.connect.start()
+  assert.deepEqual([shown(app).phase.at, app.session.sessionNow().server, keptServer().key], ['in', null, newer.key])
+  // A look in that while, on a keychain that takes everything by now: the key it has is not the one that was owed, and stays.
+  phone.keychain.refuses = () => false
+  await app.connect.look()
+  await settle()
+  assert.equal(keptServer()?.key, newer.key, 'the newer sign-in’s key is still in the keychain')
+  shown(app).phase.open()
+  leave()
+  assert.deepEqual([app.session.sessionNow().server.key, shown(app).phase.at, shown(app).error], [newer.key, 'idle', ''])
+  // Opened again, the app is paired with that computer.
+  let again = await start(Object.fromEntries(phone.keychain.items))
+  assert.equal(again.session.sessionNow().server?.key, newer.key)
+
+  // ---- a look while the newer key is being written: taking the other out waits its turn behind it, and then has nothing to take out
+  app = await owing()
+  phone.connect.getIn = async () => newer
+  leave = app.connect.watching()
+  const writing = gate()
+  phone.keychain.holds = (what, name) => (what === 'set' && name === SERVER ? writing.hold() : null)
+  const signing = app.connect.start()
+  await writing.reached
+  const looking = app.connect.look()
+  phone.keychain.refuses = () => false
+  writing.go()
+  await Promise.all([signing, looking])
+  await settle()
+  assert.deepEqual([shown(app).phase.at, app.session.sessionNow().server, keptServer()?.key], ['in', null, newer.key])
+  leave()
+  assert.equal(app.session.sessionNow().server.key, newer.key, 'left with the key in hand, its bots are shown')
+  again = await start(Object.fromEntries(phone.keychain.items))
+  assert.equal(again.session.sessionNow().server?.key, newer.key)
+})
+
 test('a sign-in that a pairing with a code got ahead of leaves signing in ready to be started again', async () => {
   // ---- the computer lets the sign-in in while a pairing with a code is being kept
   let app = await start()

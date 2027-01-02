@@ -71,13 +71,23 @@ const set = (next: Server | null) => {
 }
 
 /**
+ * A sign-in's key was given up while it was written, and the keychain did not take it out again:
+ * it still has a key the phone does not go by (`settleKept`). Whatever the keychain takes for the
+ * server after that is there in that key's place, so nothing is owed from then on.
+ */
+let owed = false
+
+/**
  * What is written to the keychain for the server is written in the order it was asked for, each
  * once the one before is done: a pairing, a sign-in that got in and one that is taken out again
  * never land the other way round.
  */
 let writing: Promise<unknown> = Promise.resolve()
 function inTurn<T>(write: () => Promise<T>): Promise<T> {
-  const mine = writing.catch(() => {}).then(write)
+  const mine = writing
+    .catch(() => {})
+    .then(write)
+    .then((done) => ((owed = false), done))
   writing = mine
   return mine
 }
@@ -267,24 +277,25 @@ export async function pairWith(address: string, code: string, phone: string) {
   }
 }
 
-/** A sign-in's key was given up while it was written, and the keychain did not take it out again: it still has a key the phone does not go by. */
-let owed = false
 /** Whether the keychain still has a sign-in's key that was given up (`settleKept`). */
 export const keyLeft = () => owed
 
 /**
  * Takes a sign-in's key that was given up while it was written out of the keychain again, in its
- * turn after whatever was written meanwhile: what the phone is paired with by then is what the
+ * turn after whatever was asked before it: what the phone is paired with by then is what the
  * keychain keeps, and nothing when that is nothing. Until the keychain has taken that, it is
  * owed, and this is called again while the app is open (src/connect.ts): a sign-in that was
  * forgotten is not what the phone finds itself paired with the next time the app is opened. True
  * when nothing is owed.
+ *
+ * Whether it is still owed is looked at when its turn comes. What the keychain took meanwhile is
+ * left as it is: a pairing with a code, or the key of a sign-in made since, which the phone does
+ * not go by until its bots are shown and which is not to be taken out in the other's place.
  */
 export async function settleKept(): Promise<boolean> {
   if (!owed) return true
   try {
-    await inTurn(() => (server ? SecureStore.setItemAsync(SAVED, JSON.stringify(server), KEPT) : SecureStore.deleteItemAsync(SAVED)))
-    owed = false
+    await inTurn(() => (!owed ? Promise.resolve() : server ? SecureStore.setItemAsync(SAVED, JSON.stringify(server), KEPT) : SecureStore.deleteItemAsync(SAVED)))
   } catch {
     // Tried again.
   }
