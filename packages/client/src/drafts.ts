@@ -97,7 +97,11 @@ const writings = remembered<Writing>('draft', {
   load({ text = '', tags = [] as Tag[], reply = null, led = '', files = [] as Pending[] }) {
     return { text, tags, reply, led, files: files.map(back), before: true }
   },
+  dropped: ({ files }) => dropped(files),
 })
+let dropped = (_files: Pending[]) => {}
+/** `fn` lets go of the files of a draft that went with its bot (attachments.ts). */
+export const onDropped = (fn: (files: Pending[]) => void) => void (dropped = fn)
 
 /** What is being written at a place, as it stands, outside of any view. */
 export const writingAt = (place: string): Writing => writings.get(place) ?? NOTHING
@@ -107,10 +111,23 @@ export const useWriting = (place: string): Writing => useRemembered(writings, pl
 /** The message answered there, for what shows only that: it is not drawn again with every letter. */
 export const useReplying = (place: string): ChannelMessage | null => useSyncExternalStore(writings.onChange, () => writingAt(place).reply)
 
-/** Changes what is being written at a place. What has nothing in it any more is gone. */
-export function write(place: string, change: Partial<Writing>) {
-  const next = { ...writingAt(place), ...change }
-  writings.set(place, next.text || next.reply || next.files.length ? next : null)
+/** With a change to it. What has nothing in it any more is gone. */
+function changed(now: Writing, change: Partial<Writing>): Writing | null {
+  const next = { ...now, ...change }
+  return next.text || next.reply || next.files.length ? next : null
+}
+
+/** Changes what is being written at a place. */
+export const write = (place: string, change: Partial<Writing>) => writings.set(place, changed(writingAt(place), change))
+
+/**
+ * For a message about to be sent from a place: changes what is being written there once it is known
+ * whether the message got there. By then another environment may be showing, with a bot or a channel
+ * of the same id, which is none of this one's business.
+ */
+export function whereWritten(place: string): (change: (now: Writing) => Partial<Writing>) => void {
+  const there = writings.there(place)
+  return (change) => there((now = NOTHING) => changed(now, change(now)))
 }
 
 /** Takes away all that is being written at a place. Its files are let go of in attachments.ts. */

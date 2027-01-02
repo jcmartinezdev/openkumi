@@ -48,7 +48,8 @@ import {
   usePeople,
   withMentions,
 } from '@openkumi/client/channels'
-import { useReplying, useWriting, write, writingAt } from '@openkumi/client/drafts'
+import { botById } from '@openkumi/client/bots'
+import { useReplying, useWriting, whereWritten, write, writingAt } from '@openkumi/client/drafts'
 import { channelPlace } from '@openkumi/client/unsent'
 import { type Draft, type Named, EMPTY, begun, brought, edited, leadWith, putBack, sameMention, tagged, tagsOf, toSend, typedAt, unbegun, untagged } from '@openkumi/client/tags'
 import { moment, momentFromToday } from '@openkumi/client/automations'
@@ -280,7 +281,7 @@ function Composer({ channel, me, people, reply, setReply, onSent, setError }: { 
   // Who can be named here, and who is: by a tag, or by a whole name just written.
   const who = useMemo(() => nameable(channel, me, people), [channel, me, people])
   // In a draft from before, those it names are looked up again: a bot may have left the channel since.
-  const draft = useMemo<Draft>(() => (kept.before && who.length ? brought(kept, who) : kept), [kept, who])
+  const draft = useMemo<Draft>(() => (kept.before && who.length ? brought(kept, who, (id) => botById(ownBots, id)?.id ?? id) : kept), [kept, who, ownBots])
   const { text } = draft
   const [sharing, setSharing] = useState<Sharing[]>([])
   const [picked, setPicked] = useState(0)
@@ -386,6 +387,7 @@ function Composer({ channel, me, people, reply, setReply, onSent, setError }: { 
     if ((!words && !ready.length) || uploading || !connected) return
     const wasSharing = sharing
     const { led } = writingAt(here)
+    const there = whereWritten(here)
     if (dictating.failure?.code === 'interrupted') dictating.dismiss()
     setDraft(EMPTY)
     setSeveral(false)
@@ -398,12 +400,13 @@ function Composer({ channel, me, people, reply, setReply, onSent, setError }: { 
     } catch (e: any) {
       setError(e.message)
       // Put back in front of whatever was written or added since, so neither is lost.
-      setDraft(putBack(going, writingAt(here)))
       setSharing((later) => [...wasSharing, ...later])
-      // As it was, with the name it was led by or without: taking up the answer again adds none.
-      const again = writingAt(here).reply ?? reply
-      answered.current = again
-      write(here, { reply: again, led })
+      there((now) => {
+        // As it was, with the name it was led by or without: taking up the answer again adds none.
+        const again = now.reply ?? reply
+        answered.current = again
+        return { ...putBack(going, now), reply: again, led }
+      })
     }
   }
   const starts = sendingStarts(tags, people, 3)
