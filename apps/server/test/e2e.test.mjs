@@ -2449,7 +2449,7 @@ test('superpowers: a service that forgot the bot’s session gets a new one, and
     const { seen } = lodge
     assert.equal(seen.sessions.length, 1)
 
-    const rpc = (code) => (id) => ({ jsonrpc: '2.0', id, error: { code, message: UNKNOWN_SESSION } })
+    const rpc = (code, message = UNKNOWN_SESSION) => (id) => ({ jsonrpc: '2.0', id, error: { code, message } })
     const ways = {
       'a 404 in the words of T3 Code': seen.unknown,
       'a 404 that says nothing of sessions': () => ({ status: 404, body: { error: 'Not Found' } }),
@@ -2457,6 +2457,7 @@ test('superpowers: a service that forgot the bot’s session gets a new one, and
       'the error with another status': () => ({ status: 400, body: rpc(-32600)(null) }),
       'a 400 in the words of the MCP SDK’s examples': () => ({ status: 400, body: { jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Bad Request: No valid session ID provided' } } }),
       'the error in a code of the service’s own': (id) => ({ status: 200, body: { jsonrpc: '2.0', id, error: { code: -32001, message: 'Session ID has expired' } } }),
+      'the error with the session’s id in it': () => ({ status: 400, body: rpc(-32600, 'Session ID 0f8fad5b-d9cb-469f-a165-70867728950e has expired')(null) }),
     }
     for (const [way, unknown] of Object.entries(ways)) {
       const before = { sessions: seen.sessions.length, asked: seen.asked.length }
@@ -2542,6 +2543,8 @@ test('superpowers: a service that goes on forgetting sessions is asked once more
       [{ status: 200, body: error(-32603, 'Your login has expired') }, /Your login has expired/],
       // A session of the service's own, such as a browser's, which a tool was given and does not know.
       [{ status: 200, body: error(-32602, 'Unknown session_id: 7') }, /Unknown session_id: 7/],
+      [{ status: 200, body: error(-32000, 'Unknown browser session ID') }, /Unknown browser session ID/],
+      [{ status: 400, body: error(-32600, 'Session ID is valid but the access token expired') }, /the access token expired/],
       [{ status: 200, body: (id) => ({ jsonrpc: '2.0', id, result: { isError: true, content: [{ type: 'text', text: UNKNOWN_SESSION }] } }) }, /Unknown or expired/],
     ]
     for (const [answer, says] of others) {
@@ -2662,6 +2665,29 @@ test('superpowers: calls at once that find their session forgotten share one new
     } finally {
       list.resolve()
       end.resolve()
+    }
+
+    // Switched off while a call is still under way on the old connection: that call ends with it.
+    Object.assign(seen, { arriving: null, listing: null, noSession: false })
+    await api('POST', `/api/bots/${bot.id}/superpowers/check`)
+    await until(async () => (await state()) === 'connected')
+    const held = Promise.withResolvers()
+    try {
+      before = { sessions: seen.sessions.length }
+      seen.arriving = ({ keep }) => {
+        if (keep) return held.promise
+        if (seen.sessions.length === before.sessions) seen.forget()
+      }
+      const { id } = await api('POST', `/api/bots/${bot.id}/fresh`)
+      await api('POST', `/api/threads/${id}/messages`, { text: `!calls ${JSON.stringify([call({ keep: true }), call()])}` })
+      await until(async () => (await api('GET', `/api/threads/${id}`)).items.some(({ data }) => data.type === 'function_call_output'))
+      await api('PUT', `/api/bots/${bot.id}/superpowers/wharf`, { on: false })
+      const outputs = outputsOf(await settle(id, 5000))
+      assert.match(outputs[0], /^Error: .*closed/i)
+      assert.equal(outputs[1], 'signed in with token-1')
+      assert.equal(await state(), undefined)
+    } finally {
+      held.resolve()
     }
   } finally {
     await api('PUT', `/api/bots/${bot.id}/superpowers/wharf`, { on: false }).catch(() => {})
